@@ -15,6 +15,7 @@ import { partEvent, partKey, sourceObservations, type CoordinatedSourcesInput, t
 import { localChoiceStarts, localChoiceWithCopies, type LocalChoiceJudge } from '../search/ordinary/coordinated-sources';
 import { emitMakerLog, makerLogOn, reasonOf, type MakerReason } from '../maker-log';
 import { noteMakerCopiesVerdict, verdictWithCopies, type VerdictWithCopies } from '../copies-verdict';
+import { copiesFailureCause } from '../assessment';
 import { withLaneCheckScope } from '../lane-check-observer';
 import { meteredOutputWindows } from './metered-output-windows';
 import { chooseInputWindows, meteredInputWindows, type InputJointStage, type InputWindowJudge, type InputWindowProposal } from './metered-input-windows';
@@ -227,7 +228,7 @@ export function coordinatedSourcesClock(
     };
     const holdsWithCopies = (trial: Trial): boolean => copiesVerdictOf(trial)?.holds === true;
     const copiesReasonOf = (trial: Trial): MakerReason => reasonOf("does_not_hold_with_copies",
-        { check: (copiesVerdictOf(trial)?.lane_check.losses.length ?? 0) > 0 ? "shared_lanes" : "loss_trials" });
+        { check: copiesFailureCause(copiesVerdictOf(trial)) === "shared_lane_loss" ? "shared_lanes" : "loss_trials" });
 
     // the judge of the local choice; with the copies, a composition is taken, or kept as the current choice, only where it also holds with
     // the copies, and a clock that does not is no result. A composition whose loss trial on one copy fails is passed as before, unjudged.

@@ -3,28 +3,21 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { flushSync } from 'react-dom';
 import { AppBar, Box, CircularProgress, Container, CssBaseline, Typography, Alert, useMediaQuery } from '@mui/material';
 import { Abc, Code } from '@mui/icons-material';
-import type { Config, InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
+import type { InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
 import { type ItemRef, rateText, entityLabel } from 'clock-generator/light';
-import { page_results } from './pageResults';
 import { GenerationProvider, useCheckAndRun, useSimulationWorker } from '@/features/generation';
-import { useStartupTimeout } from '@/hooks/useStartupTimeout';
 import { usePersistedConfigForm } from '@/hooks/usePersistedConfigForm';
 import type { BeltFormData, ConfigFormData } from '@/utils/configForm/formData';
 import { useOutputTransfers } from '@/hooks/useOutputTransfers';
 import { useRegionOrbits } from '@/hooks/useRegionOrbits';
 import { useAnnounce } from '@/hooks/useMessages';
-import { useStickyHeaderHeight } from '@/hooks/useStickyHeaderHeight';
 import { EditingDialogContext } from '@/controls/editingDialogs';
 import { useUndo } from '@/hooks/useUndo';
-import { useIntroCard } from '@/hooks/useIntroCard';
 import { BuildSectionsContext } from '@/hooks/useBuildSection';
-import { useBuildViewContext, type BuildContextReady } from './useBuildViewContext';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
-import { selectBuildEntity } from '@/utils/buildViewContext';
 import { page_local } from '@/hooks/browserStorage';
 import { ConfigImportExport, type BuildEntryHandle, type ToolsMenuItem } from '@/features/import';
 import { outputChestIssues } from '@/utils/outputChestIssues';
-import { importedAsOneUnitText } from '@/utils/pasteText';
 import type { BuildSection, BuildView } from '@/components/BuildPanel';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { ItemIcon } from '@/controls/FactorioIcon';
@@ -33,7 +26,8 @@ import { PreviewBanner } from '@/components/PreviewBanner';
 import { MessageSlot } from '@/components/Messages';
 import { ResultsProvider, ResultsWorkspace, useClockCopy } from '@/features/results';
 import { WorkflowBar, type WorkflowView } from '@/components/WorkflowBar';
-import { focusProblemTarget, type FocusTarget } from '@/utils/firstProblem';
+import { focusProblemTarget, needsListView, type FocusTarget, type Problem } from '@/utils/firstProblem';
+import { navigateToOutputRouteRepair } from '@/utils/buildValidation';
 import { checkChipOf, checkKeyOf, checkStatusOf } from '@/utils/checkThenGenerate';
 import { buildChangesText } from '@/utils/buildChanges';
 import { configKeyOf, isStale } from '@/utils/resultsStaleness';
@@ -42,15 +36,20 @@ import { ANNOUNCEMENTS } from '@/utils/workflowAnnouncement';
 import { useLaneFacts } from '@/hooks/useLaneFacts';
 import { draftLaneFactsOf, inputLaneEnds } from '@/utils/laneFacts';
 import { PROGRESS_NAMES } from '@/utils/a11yLabels';
-import { developerToolsInitial, readDeveloperTools, writeDeveloperTools } from '@/utils/developerTools';
 import { itemName } from '@/utils/gameNames';
 import type { LiveCoverage } from '@/worker/types';
 import { isBlankBuild } from '@/utils/introCard';
 import { applyInserterFix, inserterFixProblem } from '@/utils/configForm/inserterFix';
-
 import { BuildSwitcher, ConfigurationFocusContext, ConfigurationProvider, useBuildLibrary, useConfigForm, useUndoableActions, useConfigurationFocus, type ConfigurationActions, type ConfigurationState } from '@/features/configuration';
 import { AppConfigureView } from './AppConfigureView';
 import { AppDialogs, AppFooter, LiveBuildCoverage, PageProviders } from './AppDialogs';
+import { selectBuildEntity } from './buildViewContext';
+import { developerToolsInitial, readDeveloperTools, writeDeveloperTools } from './developerTools';
+import { page_results } from './pageResults';
+import { sameBuildOpening, useBuildViewContext, type BuildContextReady } from './useBuildViewContext';
+import { useIntroCard } from './useIntroCard';
+import { useStartupTimeout } from './useStartupTimeout';
+import { useStickyHeaderHeight } from './useStickyHeaderHeight';
 
 /** The page's own items in ⋮ */
 const TOOLS_MENU = {
@@ -169,7 +168,7 @@ function App() {
     const [replaced_count, setReplacedCount] = useState(0);
     const [context_ready, setContextReady] = useState<BuildContextReady | null>(null);
     const context_form_key = useMemo(() => serializeConfig(config), [config]);
-    const context_identity = useRef({ build_id: library.current_id, form_key: context_form_key, replacement_revision: replaced_count });
+    const context_identity = useRef<BuildContextReady>({ build_id: library.current_id, form_key: context_form_key, replacement_revision: replaced_count });
     useLayoutEffect(() => { context_identity.current = { build_id: library.current_id, form_key: context_form_key, replacement_revision: replaced_count }; }, [library.current_id, context_form_key, replaced_count]);
     const { context: build_context, patch: patchContext, cancelRestore, saveDeparture, resetForReplacement, forgetBuild } = useBuildViewContext({
         build_id: library.current_id, ready: is_initialized ? context_ready : null, form: config, form_key: context_form_key, has_results: alternatives.length > 0, has_fuel: fuel_view !== null, replacement_revision: replaced_count,
@@ -204,10 +203,19 @@ function App() {
     }, [selectSection, patchContext, build_context.sections]);
     const setConfigView = useCallback((config_view: BuildView) => patchContext({ configView: config_view }), [patchContext]);
     const setView = useCallback((view: WorkflowView) => patchContext({ view }), [patchContext]);
-    const setAdvancedOpen = useCallback((open: boolean) => patchContext({ sections: { ...build_context.sections, advanced: open } }), [patchContext, build_context.sections]);
+    const showResults = useCallback(() => patchContext({ view: 'results' }), [patchContext]);
+    const setAdvancedOpen = useCallback((open: boolean) => {
+        if (!open && section === 'advanced') {
+            selectSection('machines');
+            patchContext({ configView: 'list', sections: { ...build_context.sections, advanced: false } });
+            return;
+        }
+        patchContext({ sections: { ...build_context.sections, advanced: open } });
+    }, [section, selectSection, patchContext, build_context.sections]);
     const section_context = useMemo(() => ({ sections: build_context.sections, onSectionChange: (key: string, open: boolean) => patchContext({ sections: { ...build_context.sections, [key]: open } }) }), [build_context.sections, patchContext]);
-    const diagram = useState(false);
-    const [diagram_fullscreen, setDiagramFullscreen] = diagram;
+    const [diagram_fullscreen, setDiagramFullscreen] = useState(false);
+    const openDiagramFullscreen = useCallback(() => setDiagramFullscreen(true), []);
+    const closeDiagramFullscreen = useCallback(() => setDiagramFullscreen(false), []);
     const pending_diagram_target = useRef<FocusTarget | null>(null);
     const diagram_target_frame = useRef<number | null>(null);
     useEffect(() => () => {
@@ -217,19 +225,57 @@ function App() {
         library.current_id, replaced_count, view === 'configure' && configView === 'list' ? section : null,
     );
     const { requestFocus } = configuration_focus;
+    // to where the problem is fixed: the Configure view, the List for the machines' fields, and the field itself
+    const focusTargetOnPage = useCallback((target: FocusTarget) => {
+        // shown before the focus moves: a hidden element takes no focus
+        flushSync(() => {
+            if (needsListView(target)) chooseSection('all');
+            else selectSection('all');
+            setView('configure');
+        });
+        focusProblemTarget(target);
+    }, [chooseSection, selectSection, setView]);
+    const goToTarget = useCallback((target: FocusTarget) => {
+        cancelRestore();
+        // The entity editor may have exited, while its enclosing fullscreen dialog
+        // still owns focus. Wait for that modal to release the page as well.
+        if (diagram_fullscreen) {
+            pending_diagram_target.current = target;
+            setDiagramFullscreen(false);
+            return;
+        }
+        focusTargetOnPage(target);
+    }, [cancelRestore, diagram_fullscreen, focusTargetOnPage]);
+    const goToProblem = useCallback((problem: Problem) => {
+        if (problem.target) goToTarget(problem.target);
+    }, [goToTarget]);
+    // after a check, its alert is focused once it is on the page; a new object each time, so the same target again
+    // still moves the focus
+    const [focus_request, setFocusRequest] = useState<{ target: FocusTarget } | null>(null);
+    useEffect(() => {
+        if (focus_request) {
+            if (!focusProblemTarget(focus_request.target) && focus_request.target.kind === 'validation-panel')
+                focusProblemTarget({ kind: 'validation-error' });
+        }
+    }, [focus_request]);
+    const goToCheckError = useCallback(() => {
+        cancelRestore();
+        setView('configure');
+        setFocusRequest({ target: { kind: 'validation-panel' } });
+    }, [cancelRestore, setView]);
     const focusInserter = useCallback((id: number, action: 'source' | 'pickup' | 'filters') => {
         cancelRestore();
-        setDiagramFullscreen(false);
+        closeDiagramFullscreen();
         chooseSection('all');
         setView('configure');
         requestFocus(config.inserters.find(row => row.id === id)?._uuid, action);
-    }, [cancelRestore, chooseSection, setView, requestFocus, config.inserters, setDiagramFullscreen]);
+    }, [cancelRestore, closeDiagramFullscreen, chooseSection, setView, requestFocus, config.inserters]);
     const reviewPickup = useCallback((id: number) => focusInserter(id, 'pickup'), [focusInserter]);
     const editOutputInserter = useCallback((id: number) => focusInserter(id, 'source'), [focusInserter]);
     const handleInserterFix = useCallback((issue: InserterCoverageIssue, fix: InserterFixOption) => {
         if (fixUnavailable(fix, issue)) return;
         if (fix.type === 'review_filters') return focusInserter(fix.inserter_id, 'filters');
-        setDiagramFullscreen(false);
+        closeDiagramFullscreen();
         chooseSection('all');
         const before = captureBuildMutation().form;
         const next = applyInserterFix(before, issue, fix);
@@ -238,7 +284,7 @@ function App() {
         setConfig(next);
         if (fix.type === 'fill_empty_lane') requestFocus(next.belts.find(row => row.id === fix.belt_id)?._uuid, 'belt');
         else requestFocus(next.inserters.at(-1)?._uuid, 'source');
-    }, [fixUnavailable, chooseSection, captureBuildMutation, offerUndo, setConfig, requestFocus, focusInserter, setDiagramFullscreen]);
+    }, [fixUnavailable, closeDiagramFullscreen, chooseSection, captureBuildMutation, offerUndo, setConfig, requestFocus, focusInserter]);
 
     // another research profile on the build, as one step that Undo takes back
     const applyResearchProfile = useCallback((next: ConfigFormData, message: string) => {
@@ -270,8 +316,6 @@ function App() {
         initialize();
     }, [initialize]);
 
-    // Extract IDs for dropdown population
-
     // The items, in the order of their in-game names: no resource that is not an item (a vent, a geyser), as nothing carries one
     const item_names_composite = useMemo(() => {
         const nameOf = (id: string) => itemName(game_names, id);
@@ -299,9 +343,8 @@ function App() {
         if (is_config_loaded && results_store_ready && !results_restored) {
             const requested = context_identity.current;
             void restoreResultsFor(config_key_ref.current, 'load').then(outcome => {
-                const current = context_identity.current;
                 // On a miss the empty Results lookup below still has to settle before repairing the saved view.
-                if (outcome === true && current.build_id === requested.build_id && current.form_key === requested.form_key && current.replacement_revision === requested.replacement_revision) setContextReady(requested);
+                if (outcome === true && sameBuildOpening(context_identity.current, requested)) setContextReady(requested);
                 setResultsRestored(true);
             });
         }
@@ -330,9 +373,8 @@ function App() {
         const complete = (back: boolean) => {
             // The cache's own render does not cancel its completion. A newer replacement, edit or unmount does.
             if (!mounted_ref.current || revision !== replacement_revision_ref.current || config_key !== config_key_ref.current) return;
-            const current = context_identity.current;
-            if (current.build_id !== requested.build_id || current.form_key !== requested.form_key || current.replacement_revision !== requested.replacement_revision) return;
-            setContextReady(previous => previous?.build_id === requested.build_id && previous.form_key === requested.form_key && previous.replacement_revision === requested.replacement_revision ? previous : requested);
+            if (!sameBuildOpening(context_identity.current, requested)) return;
+            setContextReady(previous => sameBuildOpening(previous, requested) ? previous : requested);
             if (typeof switched === 'function') switched(back);
             else if (switched !== null) announce(back ? `${switched} ${ANNOUNCEMENTS.itsClocksBack}` : switched);
         };
@@ -350,17 +392,6 @@ function App() {
     // likewise a check, except that the switches only the clock search reads leave it current
     const check_key = useMemo(() => checkKeyOf(engine_config), [engine_config]);
     const check_status = checkStatusOf(validation, check_key);
-    // a build of several identical copies, which Check clocks as given: the Build check note, with one copy where it can be offered
-    const repeated_copies = validation.status === 'valid' && check_status === 'valid' && validation.recovery?.sourceConfigKey === config_key
-        ? validation.recovery : undefined;
-    const repeated_copies_text = useMemo(() => {
-        if (repeated_copies === undefined) return null;
-        const conversion = repeated_copies.conversion;
-        if (conversion.kind === 'available') return `This build holds ${conversion.multiplicity} identical copies.`;
-        const text = importedAsOneUnitText({ stage: conversion.stage, reason: { code: conversion.code, message: conversion.message },
-            repeatedGroups: repeated_copies.detectedCopies }, engine_config);
-        return `${text.what} ${text.next}`;
-    }, [repeated_copies, engine_config]);
 
     const clock_copy = useClockCopy({
         build_id: library.current_id, input_key: context_form_key, alternatives, selected_alternative_index, recommended_index,
@@ -388,31 +419,61 @@ function App() {
         },
     ], [developer_tools, toggleDeveloperTools, setTermsAnchor]);
 
-    const handle_build_replaced_ref = useRef<() => void>(() => {});
+    const retire_conversion_ref = useRef<() => void>(() => {});
     const replaced_key_ref = useRef<string | null>(null);
     const offerUndoOfBuild = useCallback((message: string, options?: Parameters<typeof offerUndo>[1], source_key?: string) => {
         replaced_key_ref.current = source_key ?? config_key_ref.current;
         return offerUndo(message, { ...options, onExpire: discardDroppedResults });
     }, [offerUndo, discardDroppedResults]);
-    const offerUndoOfReplace = useCallback((message: string) => offerUndoOfBuild(message), [offerUndoOfBuild]);
+
+    // Import, a Paste that replaced something, and Reset land on Configure, where the build's problems are shown. The
+    // clocks are set aside for the Undo offered just before, if any
+    const clearForBuildChange = useCallback((reason?: 'undo') => {
+        cancelRestore();
+        retire_conversion_ref.current();
+        build_entry_ref.current?.retireEntry();
+        replacement_revision_ref.current++;
+        const form_key = replaced_key_ref.current ?? undefined;
+        replaced_key_ref.current = null;
+        clearResults(reason ?? { form_key });
+        setReplacedCount((count) => count + 1);
+    }, [cancelRestore, clearResults]);
+    const handleBuildReplaced = useCallback(() => {
+        resetForReplacement();
+        clearForBuildChange();
+    }, [resetForReplacement, clearForBuildChange]);
+    // the same for a switch to another build, which says `message` once it is known whether its clocks come back
+    const handleBuildSwitched = useCallback((message: string | ((restored: boolean) => void)) => {
+        switch_message_ref.current = message;
+        clearForBuildChange();
+    }, [clearForBuildChange]);
+
     const {
         target_counts, machines_max, destroyedItemNames, eligibleOutputs, fluid_setpoint,
         setpoint_reason, mined_item_names, validation_issues, problems, invalid_rate,
         refused_inserter_ids, refused, checking_for, conversion_pending, retireConversion,
         busy, checking, note, primary_action, checked_for_generate,
-        focusTargetOnPage, goToTarget, fixOutputRoute, handleGoToProblem,
         handleCancel, handleCheckOnly, handleGenerate, handleSearchDeeper,
         generation_recovery, conversion_recovery, conversion_is_next_step, handleConvertRepeatedUnit,
     } = useCheckAndRun({
-        config, engine_config, config_key, config_key_ref, mounted_ref, is_initialized, is_running,
+        config, engine_config, config_key, is_initialized, is_running,
         run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, checked_plan,
-        chest_issues, output_generation_issues, repeated_copies, repeated_copies_text, game_names,
+        chest_issues, output_generation_issues, game_names,
         resource_names, item_names, getRecipeInfo, blank_build, built_by_hand: builtByHand, blueprint_string,
-        results_are_stale, view, diagram_fullscreen, pending_diagram_target, setDiagramFullscreen,
-        editOutputInserter, chooseSection, selectSection, setView, cancelRestore, withdrawUndo, isEditing,
+        results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, isEditing,
         validate, cancel, runSimulation, updateOverrides, captureBuildMutation, commitBuildReplacement,
-        offerUndoOfBuild, handle_build_replaced_ref,
+        offerUndoOfBuild, onBuildReplaced: handleBuildReplaced,
     });
+    useLayoutEffect(() => { retire_conversion_ref.current = retireConversion; }, [retireConversion]);
+    const fixOutputRoute = useCallback((machine_id: number, item: ItemRef) => {
+        if (!checked_coverage?.refusal
+            && navigateToOutputRouteRepair({ kind: 'missing_output_inserter', machine_id, item_name: item },
+                validation_issues, chest_issues, config.inserters, closeDiagramFullscreen, goToTarget)) return;
+        const connected = config.inserters.find(inserter => inserter.source.type === 'machine' && inserter.source.id === machine_id);
+        if (connected) return editOutputInserter(connected.id);
+        goToTarget({ kind: 'add-inserter' });
+    }, [checked_coverage, validation_issues, chest_issues, config.inserters, closeDiagramFullscreen, editOutputInserter, goToTarget]);
+
     const { undoable, duplicate, updateInsertersUndoable } = useUndoableActions({
         offerUndo, removeEntity, reorderEntity, switchChestType, updateChest, duplicateEntity, updateInserters,
     });
@@ -420,38 +481,10 @@ function App() {
     // the build as the install dialog draws it, a small picture beside each row of its wiring reference
     const install_build = useMemo(() => ({ machines: config.machines, drills: drill_configs, inserters: config.inserters, belts: config.belts, chests: config.chests }),
         [config.machines, drill_configs, config.inserters, config.belts, config.chests]);
-    const openDiagramFullscreen = useCallback(() => setDiagramFullscreen(true), [setDiagramFullscreen]);
 
     // The diagram and the layout share the selection and the diagram's detail, which the build's view keeps
     const selectEntity = (selection: Parameters<typeof selectBuildEntity>[1]) => patchContext({ entity: selectBuildEntity(config, selection), entityConfigKey: context_form_key });
     const setDiagramDetailed = (diagram_detailed: boolean) => patchContext({ diagramDetailed: diagram_detailed });
-    const handleImportConfig = useCallback((imported: Config, prototype_source?: 'sample') => {
-        importConfig(imported, prototype_source);
-    }, [importConfig]);
-
-    // Import, a Paste that replaced something, and Reset land on Configure, where the build's problems are shown. The
-    // clocks are set aside for the Undo offered just before, if any
-    const clearForBuildChange = useCallback((reason?: 'undo') => {
-        cancelRestore();
-        retireConversion();
-        build_entry_ref.current?.retireEntry();
-        replacement_revision_ref.current++;
-        const form_key = replaced_key_ref.current ?? undefined;
-        replaced_key_ref.current = null;
-        clearResults(reason ?? { form_key });
-        setReplacedCount((count) => count + 1);
-    }, [cancelRestore, clearResults, retireConversion]);
-    const handleBuildReplaced = useCallback(() => {
-        resetForReplacement();
-        clearForBuildChange();
-    }, [resetForReplacement, clearForBuildChange]);
-
-    useLayoutEffect(() => { handle_build_replaced_ref.current = handleBuildReplaced; }, [handleBuildReplaced]);
-    // the same for a switch to another build, which says `message` once it is known whether its clocks come back
-    const handleBuildSwitched = useCallback((message: string | ((restored: boolean) => void)) => {
-        switch_message_ref.current = message;
-        clearForBuildChange();
-    }, [clearForBuildChange]);
 
     const builds = useBuildLibrary({
         library, is_initialized, blank_build, itemLabel, retireConversion, saveDeparture,
@@ -476,7 +509,7 @@ function App() {
         view, config_view: configView, section, load_notice, config, engine_config, error, generation_recovery, validation,
         check_status, intro_visible, blank_build, build_entry_ref, show_configure_side_layout, show_advanced, advanced_open,
         library, target_counts, machines_max, item_names_composite, eligible_outputs: eligibleOutputs,
-        destroyed_item_names: destroyedItemNames, mined_item_names, recipe_names, fluid_setpoint, setpoint_reason,
+        destroyed_item_names: destroyedItemNames, mined_item_names, recipe_names, setpoint_reason,
         checked_coverage, busy, note, input_ends, lane_facts, drill_configs, validation_issues, output_transfers,
         output_generation_issues, output_transfers_loading, conversion_recovery, conversion_pending, refused_inserter_ids,
         region_orbits, entity_selection: build_context.entity, diagram_detailed: build_context.diagramDetailed, layout_install, replaced_count, getRecipeInfo, fixUnavailable,
@@ -489,6 +522,28 @@ function App() {
         dismissLoadNotice, handleBuildByHand, dismissIntro, reviewPickup, editOutputInserter, applyResearchProfile,
         setConfigView, chooseSection, setAdvancedOpen, handleInserterFix, goToTarget, handleConvertRepeatedUnit,
         fixOutputRoute, openDiagramFullscreen, handleCheckOnly, selectEntity, setDiagramDetailed,
+    };
+
+    const diagram_dialog = {
+        open: diagram_fullscreen,
+        onClose: closeDiagramFullscreen,
+        onEnter: () => {
+            onDiagramEnter();
+            pending_diagram_target.current = null;
+            if (diagram_target_frame.current !== null) cancelAnimationFrame(diagram_target_frame.current);
+            diagram_target_frame.current = null;
+        },
+        onExited: () => {
+            onDiagramExited();
+            const target = pending_diagram_target.current;
+            pending_diagram_target.current = null;
+            // Transition callbacks run inside React's commit; navigation
+            // must wait until that commit and modal cleanup have finished.
+            if (target) diagram_target_frame.current = requestAnimationFrame(() => {
+                diagram_target_frame.current = null;
+                focusTargetOnPage(target);
+            });
+        },
     };
 
     return (
@@ -509,11 +564,11 @@ function App() {
                             ref={build_entry_ref}
                             config={exportable_config}
                             target={config.setpoint}
-                            onImport={handleImportConfig}
+                            onImport={importConfig}
                             onApplyPaste={setConfig}
                             onReset={handleReset}
                             onBuildReplaced={handleBuildReplaced}
-                            onUndoable={offerUndoOfReplace}
+                            onUndoable={offerUndoOfBuild}
                             onShowIntro={showIntro}
                             paste_is_next_step={blank_build && !intro_visible}
                             build_name={library.current_meta.name}
@@ -540,7 +595,7 @@ function App() {
                                     }}
                                     actions={{
                                         generate: handleGenerate, checkOnly: handleCheckOnly, copy: () => { cancelRestore(); workflow_copy.request(); },
-                                        goToProblem: handleGoToProblem, cancel: handleCancel,
+                                        goToProblem, cancel: handleCancel,
                                     }}>
                                     <WorkflowBar
                                         entry_action={paste}
@@ -606,25 +661,7 @@ function App() {
             </Box>
 
             <AppDialogs builds={builds} clock_copy={clock_copy} stale_changes={stale_changes}
-                terms={terms} changelog={changelog} research={research} diagram={diagram}
-                onDiagramEnter={() => {
-                    onDiagramEnter();
-                    pending_diagram_target.current = null;
-                    if (diagram_target_frame.current !== null) cancelAnimationFrame(diagram_target_frame.current);
-                    diagram_target_frame.current = null;
-                }}
-                onDiagramExited={() => {
-                    onDiagramExited();
-                    const target = pending_diagram_target.current;
-                    pending_diagram_target.current = null;
-                    // Transition callbacks run inside React's commit; navigation
-                    // must wait until that commit and modal cleanup have finished.
-                    if (target) diagram_target_frame.current = requestAnimationFrame(() => {
-                        diagram_target_frame.current = null;
-                        focusTargetOnPage(target);
-                    });
-                }}
-            />
+                terms={terms} changelog={changelog} research={research} diagram={diagram_dialog} />
         </PageProviders>
         </ConfigurationProvider>
         </EditingDialogContext>

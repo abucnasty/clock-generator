@@ -15,7 +15,8 @@ import { capitalized, inserterNameInText, lanesInSentence, listedInText, textWor
 import { figure } from './other-clocks';
 import { takenTogether } from './shared-lane-lanes';
 import type { CopiesTrialVerdict, JudgedKeyUnavailable } from './shared-lane-trial';
-import type { SharedLanesNotChecked, MissedInWindowCycle, MissedSwingStops, SharedLaneJudgement, SharedLaneLoss, CopiesMade, RateJudgeOpenCase } from './shared-lane-verdict-types';
+import type { MissedInWindowCycle, MissedSwingStops, SharedLaneLoss, CopiesMade, RateJudgeOpenCase } from './shared-lane-verdict-types';
+import type { SharedLaneCheckRead } from './assessment';
 import type { FlowDirection, LaneRowLayout } from './shared-lane-model';
 import type { JudgedConfigHash } from './judged-config-hash';
 
@@ -330,7 +331,7 @@ export interface CheckedLanesInput {
     /** Whether the clock holds its output on one copy: only such a clock is run with the copies */
     holds: boolean;
     /** The check of the shared lanes; null where it was not made; the loss that says it stopped, where it stopped */
-    judged: SharedLaneJudgement | { stopped: SharedLanesNotChecked } | null;
+    judged: SharedLaneCheckRead;
     window_cycle_ticks: number;
     /** The disturbance trials on the copies, where they were made */
     copies_trial: CopiesTrialVerdict | null;

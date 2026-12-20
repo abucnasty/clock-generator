@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { pendingStartupStep, STARTUP_TIMEOUT_MS, startupTimeoutText, type StartupProgress } from '../utils/startupSteps';
+import { pendingStartupStep, STARTUP_TIMEOUT_MS, startupTimeoutText, type StartupProgress } from '@/utils/startupSteps';
 
 /**
  * Null while the page starts, and the text for the startup alert once `timeoutMs` has passed after mounting with a step

@@ -1,7 +1,7 @@
 import { invokeNode } from "./search/node-entry";
 import { preparedInvocation, nodeAttempt, nodePass, richListing, type NodeAttempt } from "./search/node-host";
 import { recordPricing, shortVerification, verificationRequest } from "./search/verification/record";
-import { openOrdinaryModel, smallerAfterParent, signaturesOf, stagesFor, startsShort, listedForFind, recommendationOf, canRecommendClock, listWithModel, SHORT_PERIOD_CLOCK_ID, type PreferenceModel, type StableClockOnOffer, SMALLER_TIME_STUDY_MAKER } from "./search";
+import { openOrdinaryModel, smallerAfterParent, signaturesOf, stagesFor, startsShort, listedForFind, recommendationOf, canRecommendClock, listWithModel, SHORT_PERIOD_CLOCK_ID, type PreferenceModel, SMALLER_TIME_STUDY_MAKER } from "./search";
 import { activeOutputSwingPass, withOutputSwingPass, withOutputWaitEvidence, outputSwingListingOf, type OutputSwingLimit, type OutputSwingListing, type OutputSwingPass, type OutputSwingReport, outputSwingLimitInsights } from './output-swing-pass';
 import { outputSwingLimitOf } from './plan/output-swing-limit';
 import type { Config } from '../config';
@@ -38,7 +38,7 @@ import { withOtherClocks } from './other-clocks';
 import { inFindMaker, nextFindPreviewPass, withFindPreview, withoutFindPreview, type FindPreviewObserver } from './find-production-preview';
 import { fillsAreObserved } from './fill-report';
 import { captureStaged, inStagedOutside, inStagedPass, inStagedSlot, noteStagedActiveWait, noteStagedRanked, noteStagedRuns, noteStagedSlot, stagedCaptureOn, stagedGatesOpen, type StagedCapture } from './staged-capture';
-import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, localFeedsField, onlyWhenNeeded, ownedProgressIsUnobserved, quietOptions, quiet_fractional_generator, runnable, shouldRecordProof, withSmallerTimeStudyAllowance } from './alternatives-types';
+import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, localFeedsField, ownedProgressIsUnobserved, quietOptions, quiet_fractional_generator, runnable, shouldRecordProof, withSmallerTimeStudyAllowance } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativesResult, QuietAlternativeOptions } from './alternatives-types';
 import { alternativeDefinitions } from './alternatives-definitions';
 import type { VerificationAssessment } from './alternatives-definitions';
@@ -433,13 +433,8 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     };
     const ran = new Set<number>([0]);
     const refused_parts: (CheckedGroupedPart[] | undefined)[] = [plan.composition_parts];
-    // the confirmation cut (confirmation-cut.ts), where the options ask for it: a search's checks compared with the stable clock on
-    // offer when the stage of searches started, never one a search of the same stage made, as the site's coordinator sends it
-    const may_cut = confirmationCutApplies(config, options.confirmation_cut, currentRegionScope() !== undefined);
-    const cutOf = (definition: AlternativeDefinition, incumbent: StableClockOnOffer | undefined) => {
-        if (open || incumbent === undefined || !may_cut || !onlyWhenNeeded(definition, config, options.search_stage) || definition.fallback === true) return undefined;
-        return { maker: definition.id, incumbent, onCut: options.onConfirmationCut };
-    };
+    // The planner attaches an incumbent only to non-nested, non-exhaustive search tasks; this host only checks the build/option guard.
+    const may_cut = confirmationCutApplies(config, options.confirmation_cut, nested);
     const skipped_searches: string[] = [];
     total = 1;
     // Replies extend the planner's ordered batches.
@@ -468,7 +463,8 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
             // a run made again without the cut starts from the verifications made before the first
             const verified_before = new Map(verification_cache);
             let made_runs = 0;
-            const run = madeUnderConfirmationCut(cutOf(definition, incumbent), () => {
+            const cut = incumbent !== undefined && may_cut ? { maker: definition.id, incumbent, onCut: options.onConfirmationCut } : undefined;
+            const run = madeUnderConfirmationCut(cut, () => {
                 if (made_runs++ > 0) {
                     verification_cache.clear();
                     verified_before.forEach((verified, signature) => verification_cache.set(signature, verified));

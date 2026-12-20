@@ -14,7 +14,7 @@ import { sameItem, type ItemRef } from "../../../data/item-ref";
 import { FeasibilityIssue } from "../../../config";
 import type { InserterEdge } from "../../../data-types/planner-facts";
 import type { GraphEdge } from "../../../data-types/planner-graph";
-import { BuildView, DemandResult, nodeKeyOf } from "./demand";
+import { BuildView, DemandResult, nodeKeyOf, resultMustLeaveByEdge } from "./demand";
 
 /** The number of an entity key, "inserter:6" -> 6 */
 export const numberOf = (key: string): number => Number(key.split("/")[0].split(":")[1]);
@@ -83,8 +83,7 @@ export function trappedResultsOf(view: BuildView): TrappedResult[] {
     for (const node of view.facts.nodes) {
         if (node.kind !== "machine") continue;
         for (const item of view.group_of.get(node.key)!.yields.keys()) {
-            if (node.spoilage.items.some(it => sameItem(it.item, item))
-                || node.yield.results.some(result => sameItem(result.item, item) && result.product_kind === "fluid")) continue;
+            if (!resultMustLeaveByEdge(node, item)) continue;
             const out = (view.out_of.get(node.key) ?? []).filter(edge => sameItem(edge.item, item));
             if (out.some(edge => leaks(view, edge, new Set()))) continue;
             const port = out.find(edge => edge.to.includes("#"))?.to ?? null;

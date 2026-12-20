@@ -43,6 +43,37 @@ export function ordinaryPlanner(model: string): { id: string } & Pick<Owner, "ve
     return { id: "ordinary", version: "1", model, preferences: {}, budget: 1 };
 }
 
+type RankedRows = readonly { ranking: { no_enable_windows?: boolean } }[];
+type ListingSummary =
+    | { recommendation?: number | null; selected_index?: number; display?: number | null; alternatives: RankedRows }
+    | { recommendation?: number | null; legacy: { selected_index: number; alternatives: RankedRows } };
+
+/** How a host settles a finished listing: a recommended clock, a clock without enable windows, or nothing. */
+function listingOutcome(result: ListingSummary): "success" | "no-clock" | "exhausted" {
+    const listing = "legacy" in result ? result.legacy : result;
+    const index = result.recommendation ?? ("display" in listing ? listing.display ?? listing.selected_index : listing.selected_index);
+    const row = index == null ? undefined : listing.alternatives[index];
+    if (row?.ranking.no_enable_windows) return "no-clock";
+    return result.recommendation != null && row ? "success" : "exhausted";
+}
+
+export function ordinaryOutcome<R extends ListingSummary>(result: R): Outcome<R> {
+    return listingOutcome(result) === "success" ? { kind: "verified", evidence: result } : { kind: "observed", observation: result };
+}
+
+/** Single-ticket ordinary route: dispatch once, then settle a verified winner or observed diagnostic. */
+export function ordinaryAdvance<R extends ListingSummary>(): Advance<null, R> {
+    return reply => {
+        if (!reply) return { kind: "dispatch", tasks: [{ slot: "generation", payload: null }] };
+        if (reply.outcome.kind === "verified") return { kind: "success", source: reply.task, result: reply.outcome.evidence };
+        if (reply.outcome.kind === "observed") {
+            const kind = listingOutcome(reply.outcome.observation as ListingSummary);
+            return { kind: kind === "no-clock" ? "no-clock" : "exhausted", diagnostics: reply.outcome.observation };
+        }
+        throw new Error("Unexpected ordinary generation outcome");
+    };
+}
+
 // The worker can decide before construction while the coordinator owns the
 // asynchronous lifetime. Admission itself owns no session or outstanding work.
 export function admitPlanner<I extends Ready>(input: I, planner: Pick<Planner<I, never, never>,

@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ConfigFormData } from '@/utils/configForm/formData';
-import { defaultBuildViewContext, readBuildViewContext, removeBuildViewContext, restoreBuildViewContext, writeBuildViewContext, selectBuildEntity, type BuildAnchor, type BuildViewContext } from '@/utils/buildViewContext';
+import { defaultBuildViewContext, readBuildViewContext, removeBuildViewContext, restoreBuildViewContext, writeBuildViewContext, selectBuildEntity, type BuildAnchor, type BuildViewContext } from './buildViewContext';
 
 export interface BuildContextReady { build_id: string; form_key: string; replacement_revision: number }
+export function sameBuildOpening(a: BuildContextReady | null | undefined, b: BuildContextReady | null | undefined): boolean {
+    return !!a && !!b && a.build_id === b.build_id && a.form_key === b.form_key && a.replacement_revision === b.replacement_revision;
+}
 type Patch = Partial<BuildViewContext>;
 function storage(): Storage | null { try { return window.localStorage; } catch { return null; } }
 function stickyHeight(): number { return Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-header-height')) || 0; }
@@ -27,8 +30,8 @@ export function useBuildViewContext({ build_id, ready, form, form_key, has_resul
         context = { ...context, entity: null, position: {}, sections: Object.fromEntries(Object.entries(context.sections).filter(([key]) => !key.startsWith('machine-facts:'))) };
         setState({ ...state, structure, context });
     }
-    const latest = useRef({ buildId: build_id, ownerKey: owner_key, formKey: form_key, structure, context, ready });
-    useLayoutEffect(() => { latest.current = { buildId: build_id, ownerKey: owner_key, formKey: form_key, structure, context, ready }; }, [build_id, owner_key, form_key, structure, context, ready]);
+    const latest = useRef({ buildId: build_id, ownerKey: owner_key, revision: replacement_revision, formKey: form_key, structure, context, ready });
+    useLayoutEffect(() => { latest.current = { buildId: build_id, ownerKey: owner_key, revision: replacement_revision, formKey: form_key, structure, context, ready }; }, [build_id, owner_key, replacement_revision, form_key, structure, context, ready]);
     const hydrated = useRef<string | null>(null);
     const pending_patch = useRef<{ owner: string; patch: Patch } | null>(null);
     const replacement = useRef<{ owner: string; context: BuildViewContext } | null>(null);
@@ -63,7 +66,7 @@ export function useBuildViewContext({ build_id, ready, form, form_key, has_resul
     }, []);
     // No passive save may run for a different/unhydrated owner, including StrictMode effect replay.
     useLayoutEffect(() => {
-        if (!ready || ready.build_id !== build_id || ready.form_key !== form_key || ready.replacement_revision !== replacement_revision || hydrated.current === owner_key) return;
+        if (!sameBuildOpening(ready, { build_id, form_key, replacement_revision }) || hydrated.current === owner_key) return;
         const saved = readSavedView(owner_key, build_id);
         const loaded = restoreBuildViewContext(saved, form, has_results, has_fuel, insight_ids);
         const next = withPendingEdits(owner_key, loaded);
@@ -142,7 +145,7 @@ export function useBuildViewContext({ build_id, ready, form, form_key, has_resul
         cancelRestore();
         const current = latest.current;
         // The caller increments the same revision synchronously with its authoritative replacement.
-        const next_owner = `${current.buildId}:${Number(current.ownerKey.slice(current.ownerKey.lastIndexOf(':') + 1)) + 1}`;
+        const next_owner = `${current.buildId}:${current.revision + 1}`;
         const next = { ...current.context, view: 'configure' as const, entity: null, entityConfigKey: null, position: {}, sections: { ...current.context.sections, advanced: false } };
         replacement.current = { owner: next_owner, context: next };
         hydrated.current = null;

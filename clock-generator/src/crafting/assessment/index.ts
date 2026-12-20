@@ -16,6 +16,10 @@ export {
     longRunWindowCycles, outputReasonOf, wholeOutputRepeats,
     type BinOutput, type LongRunVerdict, type OscillationFacts, type OutputReason, type WindowCycleRepeat,
 } from "./long-run";
+export {
+    copiesFailureCause, holdsWithCopies, isNotChecked, sharedLaneCheckRead, sharedLanesNotChecked,
+    type ClockSharedLaneLoss, type CopiesFailureCause, type SharedLaneCheck, type SharedLaneCheckRead,
+} from "./shared-lanes";
 export { assessTargetProduction, type TargetProduction } from "./target-production";
 export {
     clockRunProofOf, clockVerdictOf, clock_run_proof, exactWitnessTrial, firstSpanCycles,

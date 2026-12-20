@@ -4,7 +4,7 @@ import { admitBrowser, validateAdmission, type Admission, type BrowserInput } fr
 import { BrowserAttempt } from './browserAttempt';
 import type { InternalError } from '@/utils/internalError';
 import type { ValidationDiagnostic } from '@/utils/buildValidation';
-import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, SmallerTimeStudyAllowanceState, FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
+import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
 import { canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, type OrdinaryState, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, SHORT_PERIOD_CLOCK_ID, TAKT_WITNESS_MAKER } from 'clock-generator/light';
 import type { FindPreviewTracker } from 'clock-generator/light';
 import type { CraftingMachineData, DispatchTicket, PricedProofRequest, ProofIdentity, ProofReplays, RecipeLookup, WorkerRequest, PlannedResponse, PrimaryCompletedResponse, RepeatedUnitsRecovery, ShortPeriodCompletedResponse, TaskCompletedResponse } from '@/worker/types';
@@ -229,7 +229,6 @@ export interface Generation {
     run_id: number;
     finding?: boolean;
     find_note?: UseSimulationWorkerResult['find_note'];
-    find_winner?: NonNullable<OrdinaryState['found']>['winner'];
     find_pass: number;
     find_confirmed: Set<string>;
     find_confirmations_by_worker: Map<Worker, string>;
@@ -239,8 +238,6 @@ export interface Generation {
     config: Config;
     stream_logs: boolean;
     context: ClockAlternativeContext | null;
-    output_swing_waits: Set<number>;
-    output_swing_skipped: Set<number>;
     output_swing_report?: OutputSwingReport;
     tasks: ClockAlternativeTask[];
     /**
@@ -263,8 +260,6 @@ export interface Generation {
     /** Primary run first, then ordinary tasks, then the smaller Time Study slot, then composition/region/witness */
     runs: (ClockAlternativeRunView | null)[];
     smaller_time_study_slot: number;
-    /** Carried across output-swing passes so `derived` spends at most one smaller Time Study allowance per generation. */
-    smaller_time_study_allowance?: SmallerTimeStudyAllowanceState;
     composition_parts: TaskCompletedResponse['compositionParts'][];
     /** The alternatives of each run that could not be made, in the order of `runs` */
     not_made: NotMadeClock[][];
@@ -277,8 +272,6 @@ export interface Generation {
     planner?: Worker;
     short_run?: ClockAlternativeRunView | null;
     tightening_target?: ClockAlternativeView;
-    /** Clocks the primary alternative assesses, which a task that makes one again need not assess */
-    assessed_signatures: string[];
     detail?: string;
     /** What was on screen when it started, for a Cancel to bring back */
     previous: ShownResults | null;
@@ -512,7 +505,6 @@ export function acceptPlan(generation: Generation, response: PlannedResponse,
     generation.not_made = [[], ...tasks.map(() => []), []];
     generation.waiting = tasks.filter(task => task.only_when_needed && !task.coordinated_sources && !task.region_layer);
     generation.primary_pending = true;
-    generation.assessed_signatures = response.primarySignature === null ? [] : [response.primarySignature];
 }
 
 export function acceptPrimary(generation: Generation, response: PrimaryCompletedResponse): void {
@@ -536,9 +528,6 @@ export function acceptTask(generation: Generation, response: TaskCompletedRespon
         && (search.request.stage !== 'find' || !search.found || search.found.slot === search.smaller)) {
         generation.runs[generation.smaller_time_study_slot] = response.smallerTimeStudy.run;
         generation.composition_parts[generation.smaller_time_study_slot] = response.smallerTimeStudy.compositionParts;
-    }
-    if (response.smallerTimeStudyAllowance !== undefined) {
-        generation.smaller_time_study_allowance = response.smallerTimeStudyAllowance;
     }
 }
 

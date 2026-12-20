@@ -17,7 +17,7 @@ import { belt, build, infinityChest, inserter, machine } from '@/test/fixtures';
 import { straightTurboPickup } from '@/test/straightTurboPickup';
 import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
 import { buildKey, LEGACY_BUILD_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
-import { contextKeyOf, readBuildViewContext, writeBuildViewContext } from '@/utils/buildViewContext';
+import { contextKeyOf, readBuildViewContext, writeBuildViewContext } from './buildViewContext';
 import type { ResultsStore } from '@/features/results/storage/keptResults';
 import { encodeShareLink } from '@/utils/shareLink';
 import { parseFormConfig } from '@/utils/configForm/formConfig';

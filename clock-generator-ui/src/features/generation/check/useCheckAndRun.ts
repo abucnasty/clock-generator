@@ -1,21 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import { flushSync } from 'react-dom';
 import type { Config } from 'clock-generator/browser';
 import { compareItems, ItemSet, RecipeMap, refusalOfPickIn, sameItem } from 'clock-generator/light';
-import type { ItemRef, RecipeRef, SetpointOutput } from 'clock-generator/light';
-import { FLUIDS } from '@/utils/fluids';
+import type { RecipeRef, SetpointOutput } from 'clock-generator/light';
+import { isFluidSetpoint } from '@/utils/fluids';
 import { minedItemNamesOf } from '@/utils/minedItems';
 import { countsOf } from '@/utils/targetCounts';
 import { rateMaxOf, resultComesBack } from '@/utils/targetRateLimit';
-import { buildValidationIssues, isRefused, navigateToOutputRouteRepair, refusedInserterIdsOf } from '@/utils/buildValidation';
-import { barNoteOf, focusBarNote, focusProblemTarget, needsListView, PROBLEM_TEXT, problemsOf } from '@/utils/firstProblem';
-import type { FocusTarget, Problem } from '@/utils/firstProblem';
+import { buildValidationIssues, isRefused, refusedInserterIdsOf } from '@/utils/buildValidation';
+import { barNoteOf, focusBarNote, focusProblemTarget, PROBLEM_TEXT, problemsOf } from '@/utils/firstProblem';
+import type { FocusTarget } from '@/utils/firstProblem';
 import { afterCheck, decideCheckOnly, decideGenerate, startsRun } from '@/utils/checkThenGenerate';
 import type { CheckOutcome, CheckStatus } from '@/utils/checkThenGenerate';
 import { configKeyOf } from '@/utils/resultsStaleness';
 import { withDeeperSearch } from '@/utils/deeperSearch';
 import { nextStepOf } from '@/utils/nextStep';
+import { importedAsOneUnitText } from '@/utils/pasteText';
 import { itemName, nameIdsInText } from '@/utils/gameNames';
 import type { GameNames } from '@/utils/gameNames';
 import type { ConfigFormData } from '@/utils/configForm/formData';
@@ -25,7 +24,6 @@ import { askEngine } from '@/worker/engineClient';
 import type { LiveCoverage, RecipeLookup, RepeatedUnitsRecovery, ValidatedResponse } from '@/worker/types';
 import type { useOutputTransfers } from '@/hooks/useOutputTransfers';
 import type { OutputChestIssue } from '@/utils/outputChestIssues';
-import type { BuildSection } from '@/components/BuildPanel';
 import type { WorkflowView } from '@/components/WorkflowBar';
 import { useMachinesMax } from '@/hooks/useMachineFacts';
 import { useTargetRateMax } from '@/hooks/useTargetRateMax';
@@ -43,8 +41,6 @@ interface UseCheckAndRunArgs {
     config: ConfigFormData;
     engine_config: Config;
     config_key: string;
-    config_key_ref: MutableRefObject<string>;
-    mounted_ref: MutableRefObject<boolean>;
     is_initialized: boolean;
     is_running: boolean;
     run_stream_logs: boolean;
@@ -56,8 +52,6 @@ interface UseCheckAndRunArgs {
     checked_plan: ValidatedResponse['validation'] | null;
     chest_issues: OutputChestIssue[];
     output_generation_issues: ReturnType<typeof useOutputTransfers>['generationIssues'];
-    repeated_copies: RepeatedUnitsRecovery | undefined;
-    repeated_copies_text: string | null;
     game_names: GameNames;
     resource_names: string[];
     item_names: string[];
@@ -67,13 +61,9 @@ interface UseCheckAndRunArgs {
     blueprint_string: string | null;
     results_are_stale: boolean;
     view: WorkflowView;
-    diagram_fullscreen: boolean;
-    pending_diagram_target: MutableRefObject<FocusTarget | null>;
-    setDiagramFullscreen: Dispatch<SetStateAction<boolean>>;
-    editOutputInserter: (id: number) => void;
-    chooseSection: (next: BuildSection) => void;
-    selectSection: (next: BuildSection) => void;
-    setView: (view: WorkflowView) => void;
+    goToTarget: (target: FocusTarget) => void;
+    goToCheckError: () => void;
+    showResults: () => void;
     cancelRestore: () => void;
     withdrawUndo: () => void;
     isEditing: () => boolean;
@@ -84,25 +74,41 @@ interface UseCheckAndRunArgs {
     captureBuildMutation: () => BuildMutationSnapshot;
     commitBuildReplacement: ReturnType<typeof useConfigForm>['commitBuildReplacement'];
     offerUndoOfBuild: (message: string, options?: Parameters<ReturnType<typeof useUndo>['offerUndo']>[1], source_key?: string) => ((suffix?: string) => void) | undefined;
-    handle_build_replaced_ref: MutableRefObject<() => void>;
+    onBuildReplaced: () => void;
 }
 
 /** Check and Generate for the open build: what blocks it, the next step, and the stale-safe repeated-unit conversion. */
 export function useCheckAndRun({
-    config, engine_config, config_key, config_key_ref, mounted_ref, is_initialized, is_running,
+    config, engine_config, config_key, is_initialized, is_running,
     run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, checked_plan,
-    chest_issues, output_generation_issues, repeated_copies, repeated_copies_text, game_names,
+    chest_issues, output_generation_issues, game_names,
     resource_names, item_names, getRecipeInfo, blank_build, built_by_hand, blueprint_string,
-    results_are_stale, view, diagram_fullscreen, pending_diagram_target, setDiagramFullscreen,
-    editOutputInserter, chooseSection, selectSection, setView, cancelRestore, withdrawUndo, isEditing,
+    results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, isEditing,
     validate, cancel, runSimulation, updateOverrides, captureBuildMutation, commitBuildReplacement,
-    offerUndoOfBuild, handle_build_replaced_ref,
+    offerUndoOfBuild, onBuildReplaced,
 }: UseCheckAndRunArgs) {
     const notify = useNotify();
+    const config_key_ref = useRef(config_key);
+    useEffect(() => { config_key_ref.current = config_key; }, [config_key]);
+    const mounted_ref = useRef(false);
+    useEffect(() => {
+        mounted_ref.current = true;
+        return () => { mounted_ref.current = false; };
+    }, []);
     // a check whose worker crashed did not judge the build; one that did judge it and refused it
     const check_crashed = validation.status === 'invalid' && validation.crashed === true;
     const check_refused = validation.status === 'invalid' && check_status === 'invalid' && !validation.crashed;
-    const handleBuildReplaced = useCallback(() => handle_build_replaced_ref.current(), [handle_build_replaced_ref]);
+    // a build of several identical copies, which Check clocks as given: the Build check note, with one copy where it can be offered
+    const repeated_copies = validation.status === 'valid' && check_status === 'valid' && validation.recovery?.sourceConfigKey === config_key
+        ? validation.recovery : undefined;
+    const repeated_copies_text = useMemo(() => {
+        if (repeated_copies === undefined) return null;
+        const conversion = repeated_copies.conversion;
+        if (conversion.kind === 'available') return `This build holds ${conversion.multiplicity} identical copies.`;
+        const text = importedAsOneUnitText({ stage: conversion.stage, reason: { code: conversion.code, message: conversion.message },
+            repeatedGroups: repeated_copies.detectedCopies }, engine_config);
+        return `${text.what} ${text.next}`;
+    }, [repeated_copies, engine_config]);
     // the most the machines making the target recipe can make (or destroy, for a target that counts the item destroyed): a target above it is a problem
     const target_counts = countsOf(config.setpoint);
     const machines_with_return = useMemo(() => config.machines.map(machine => ({ ...machine,
@@ -141,7 +147,7 @@ export function useCheckAndRun({
     }, [config.machines, getRecipeInfo]);
     const recipeOutputOf = useCallback((recipe: RecipeRef) => configuredOutputs.get(recipe) ?? null, [configuredOutputs]);
     // The unit belongs to the product, even before a machine making it has been added.
-    const fluid_setpoint = target_counts === 'made' && config.setpoint.item !== null && FLUIDS.has(config.setpoint.item.name);
+    const fluid_setpoint = isFluidSetpoint(config.setpoint);
     // a setpoint item the machines make, but not as the output the engine counts, is refused with the one it counts
     const setpoint_reason = target_counts === 'made' && config.setpoint.item !== null ? refusalOfPickIn(config.setpoint.item, machineRecipes, recipeOutputOf) : null;
     // what a drill can mine: the resources that are items
@@ -172,7 +178,7 @@ export function useCheckAndRun({
         ...issue,
         text: nameIdsInText(game_names, issue.text),
         lead: issue.lead === undefined ? undefined : nameIdsInText(game_names, issue.lead),
-    })), [config.setpoint, config.machines, config.chests, config.inserters, config.belts, config._ground_inserters, checked_coverage, checked_plan, chest_issues, machines_max, fluid_setpoint, game_names, validation, check_refused, error, error_recovery, config_key, output_generation_issues, repeated_copies_text]);
+    })), [config.setpoint, config.machines, config.chests, config.inserters, config.belts, config._ground_inserters, checked_coverage, checked_plan, chest_issues, fluid_setpoint, game_names, validation, check_refused, error, error_recovery, config_key, output_generation_issues, repeated_copies_text]);
     const problems = useMemo(() => validation_issues.filter(issue => issue.blocks_generation), [validation_issues]);
     const invalid_rate = problems.some(problem => problem.field_target?.kind === 'target-rate');
     // the inserters the engine's refusal names, live or from the last check: their rows are outlined while it stands
@@ -216,57 +222,6 @@ export function useCheckAndRun({
     // who started the running or last check, for the announcements: Generate leads on by itself
     const [checked_for_generate, setCheckedForGenerate] = useState(false);
 
-    // to where the problem is fixed: the Configure view, the List for the machines' fields, and the field itself
-    const focusTargetOnPage = useCallback((target: FocusTarget) => {
-        // shown before the focus moves: a hidden element takes no focus
-        flushSync(() => {
-            if (needsListView(target)) chooseSection('all');
-            else selectSection('all');
-            setView('configure');
-        });
-        focusProblemTarget(target);
-    }, [chooseSection, selectSection, setView]);
-    const goToTarget = useCallback((target: FocusTarget) => {
-        cancelRestore();
-        // The entity editor may have exited, while its enclosing fullscreen dialog
-        // still owns focus. Wait for that modal to release the page as well.
-        if (diagram_fullscreen) {
-            pending_diagram_target.current = target;
-            setDiagramFullscreen(false);
-            return;
-        }
-        focusTargetOnPage(target);
-    }, [cancelRestore, diagram_fullscreen, focusTargetOnPage, pending_diagram_target, setDiagramFullscreen]);
-    const fixOutputRoute = useCallback((machine_id: number, item: ItemRef) => {
-        if (!checked_coverage?.refusal) {
-            // The panel's output facts may settle before coverage. Resolve the
-            // requested item against diagnostics already rendered on the page.
-            if (navigateToOutputRouteRepair({ kind: 'missing_output_inserter', machine_id, item_name: item },
-                validation_issues, chest_issues, config.inserters, setDiagramFullscreen, goToTarget)) return;
-        }
-        const connected = config.inserters.find(inserter => inserter.source.type === 'machine' && inserter.source.id === machine_id);
-        if (connected) return editOutputInserter(connected.id);
-        goToTarget({ kind: 'add-inserter' });
-    }, [checked_coverage, validation_issues, chest_issues, config.inserters, setDiagramFullscreen, editOutputInserter, goToTarget]);
-    const handleGoToProblem = useCallback((problem: Problem) => {
-        if (problem.target) goToTarget(problem.target);
-    }, [goToTarget]);
-
-    // after a check, its alert is focused once it is on the page; a new object each time, so the same target again
-    // still moves the focus
-    const [focus_request, setFocusRequest] = useState<{ target: FocusTarget } | null>(null);
-    useEffect(() => {
-        if (focus_request) {
-            if (!focusProblemTarget(focus_request.target) && focus_request.target.kind === 'validation-panel')
-                focusProblemTarget({ kind: 'validation-error' });
-        }
-    }, [focus_request]);
-    const goToCheckError = useCallback(() => {
-        cancelRestore();
-        setView('configure');
-        setFocusRequest({ target: { kind: 'validation-panel' } });
-    }, [cancelRestore, setView]);
-
     /**
      * What Generate and Search deeper share: go to the first problem, or to the reason the last check failed; or check
      * the build first; then `start` the generation for the build as it was checked
@@ -283,7 +238,7 @@ export function useCheckAndRun({
             case 'wait':
                 return;
             case 'go-to-problem':
-                handleGoToProblem(decision.problem);
+                if (decision.problem.target) goToTarget(decision.problem.target);
                 return;
             case 'go-to-check-error':
                 goToCheckError();
@@ -305,7 +260,7 @@ export function useCheckAndRun({
                 });
                 return;
         }
-    }, [cancelRestore, engine_config, config_key_ref, is_initialized, isGenerating, check_status, check_crashed, problems, withdrawUndo, handleGoToProblem, goToCheckError, validate]);
+    }, [cancelRestore, engine_config, is_initialized, isGenerating, check_status, check_crashed, problems, withdrawUndo, goToTarget, goToCheckError, validate]);
 
     // stops the generation, or the check Generate started (whose Generate then does not start)
     const handleCancel = useCallback(() => {
@@ -348,13 +303,13 @@ export function useCheckAndRun({
             conversion.complete?.(outcome.kind === 'valid' ? 'Check passed.' : 'The check failed. Review the reason in Configure.');
             if (outcome.kind === 'invalid') goToCheckError();
         });
-    }, [cancelRestore, engine_config, mounted_ref, validate, captureBuildMutation, goToCheckError]);
+    }, [cancelRestore, engine_config, validate, captureBuildMutation, goToCheckError]);
 
     // a checked run: progress and the clocks arrive on Results
     const runToResults = useCallback((config: Config, search_deeper?: boolean) => {
         runSimulation(config, run_stream_logs, search_deeper);
-        setView('results');
-    }, [runSimulation, run_stream_logs, setView]);
+        showResults();
+    }, [runSimulation, run_stream_logs, showResults]);
     const handleGenerate = useCallback(() => runChecked(config => runToResults(config)), [runChecked, runToResults]);
 
     // A conversion capability belongs to the complete current input, including generation-only settings.
@@ -393,7 +348,7 @@ export function useCheckAndRun({
                     { defer_announcement: true, snapshot: snapshot.form }, old_key);
             });
             if (!committed) return;
-            handleBuildReplaced();
+            onBuildReplaced();
             const committed_token = conversion_token_ref.current;
             conversion_recheck_ref.current = { token: committed_token, owner: captureBuildMutation(), key: configKeyOf(formDataToConfig(next)), complete };
         } catch (failure) {
@@ -406,7 +361,7 @@ export function useCheckAndRun({
                 setConversionPending(false);
             }
         }
-    }, [is_initialized, busy, isEditing, conversion_recovery, mounted_ref, captureBuildMutation, commitBuildReplacement, offerUndoOfBuild, handleBuildReplaced, notify]);
+    }, [is_initialized, busy, isEditing, conversion_recovery, captureBuildMutation, commitBuildReplacement, offerUndoOfBuild, onBuildReplaced, notify]);
     // Generate with the slower searches, checked first as Generate is: for this run only, or, kept on, by turning the
     // switch on in the form (one the check does not read, so it stays current)
     const handleSearchDeeper = useCallback((keep_on: boolean) => runChecked((config) => {
@@ -423,7 +378,6 @@ export function useCheckAndRun({
         setpoint_reason, mined_item_names, validation_issues, problems, invalid_rate,
         refused_inserter_ids, refused, checking_for, conversion_pending, retireConversion,
         busy, checking, note, primary_action, checked_for_generate,
-        focusTargetOnPage, goToTarget, fixOutputRoute, handleGoToProblem,
         handleCancel, handleCheckOnly, handleGenerate, handleSearchDeeper,
         generation_recovery, conversion_recovery, conversion_is_next_step, handleConvertRepeatedUnit,
     };

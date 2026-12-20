@@ -7,7 +7,7 @@ import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { MessageProvider } from '@/components/Messages';
 import App from './App';
 
-vi.mock('@/components/SetpointForm', () => ({ SetpointForm: () => null }));
+vi.mock('@/features/configuration/SetpointForm', () => ({ SetpointForm: () => null }));
 vi.mock('@/components/OverridesForm', () => ({
     OverridesForm: ({ expanded, onExpandedChange }: { expanded: boolean; onExpandedChange: (open: boolean) => void }) => (
         <button type="button" aria-expanded={expanded} onClick={() => onExpandedChange(!expanded)}>Advanced</button>

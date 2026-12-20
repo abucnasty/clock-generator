@@ -264,44 +264,6 @@ export interface BehindTarget {
 
 
 /**
- * The lanes the copies share could not be checked: the check stopped with an error (a config it cannot lay out the
- * copies of, for one). A clock is never taken to hold on lanes that were not checked, so this is a loss of its own.
- */
-export interface SharedLanesNotChecked {
-    kind: "not_checked";
-    /** The message of the error the check stopped with */
-    reason: string;
-    /** The sentence the result shows */
-    text: string;
-    /**
-     * `missing_feature`: the simulator does not run this check yet (its refusal says so, `isMissingFeature`): a feature the
-     * generator does not have, not a fault of the build or the clock; absent for any other error
-     */
-    code?: "missing_feature";
-}
-
-
-/** What keeps a clock from being stable on the lanes its copies share: a taker that loses swings, or lanes that could not be checked */
-export type ClockSharedLaneLoss = SharedLaneLoss | SharedLanesNotChecked;
-
-
-/** The loss of a clock whose shared lanes could not be checked, for the reason given, with its code where it has one */
-export function sharedLanesNotChecked(reason: string, code?: SharedLanesNotChecked["code"]): SharedLanesNotChecked {
-    const end = /[.!?]$/.test(reason) ? "" : ".";
-    if (code === "missing_feature") {
-        return { kind: "not_checked", reason, text: `The generator cannot do a check of the lanes its copies share at this time: ${reason}${end}`, code };
-    }
-    return { kind: "not_checked", reason, text: `The lanes its copies share could not be checked: ${reason}${end}` };
-}
-
-
-/** Whether the loss is that the lanes could not be checked, not a taker that loses swings */
-export function isNotChecked(loss: ClockSharedLaneLoss): loss is SharedLanesNotChecked {
-    return "kind" in loss && loss.kind === "not_checked";
-}
-
-
-/**
  * What stopped the hand of one taker of one copy in the window cycles where it made fewer swings than in the run of one
  * copy alone, read in the same run of the copies (`StopRecorder`). A window cycle counts as many missed swings as it has
  * fewer swings than the run alone; `gap` and `machine_full` count missed swings, and a swing that shows both counts in

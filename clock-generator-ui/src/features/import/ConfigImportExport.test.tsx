@@ -30,7 +30,9 @@ import ironFluidChain from 'clock-generator/test-data/import/fluid-rate/iron.jso
 import copperFluidChain from 'clock-generator/test-data/import/fluid-rate/copper.json';
 import { fluidRateHandConfig } from 'clock-generator/test-data/fluid-rate-hand-config';
 import lava from 'clock-generator/test-data/import/fluid-setpoint-mixed-recipe.json';
-import { SetpointForm } from '@/components/SetpointForm';
+import { SetpointForm } from '@/features/configuration';
+import { configurationActions, configured } from '@/test/configured';
+import { build } from '@/test/fixtures';
 import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
 import { GameNamesContext } from '@/hooks/useGameNames';
 import { workerAnswerOf } from '@/test/madeBuild';
@@ -2044,9 +2046,20 @@ describe('a pasted blueprint', () => {
         cleanup();
         function ReopenedSetpoint() {
             const [item, setItem] = useState<ItemRef | null>(reopened_config.setpoint.item);
-            return <SetpointForm item={item} counts="made" copies={1} items_per_second={2} machines_max={null}
-                item_names={[gear]} made_items={[itemRef(gear), setpoint.item]}
-                onItemChange={next => { change(next); setItem(next); }} onCopiesChange={vi.fn()} onItemsPerSecondChange={vi.fn()} onCountsChange={vi.fn()} />;
+            return configured(<SetpointForm />, {
+                config: build({ setpoint: { item, items_per_second: 2, copies: 1 } }),
+                state: { item_names_composite: [gear], eligible_outputs: [itemRef(gear), setpoint.item] },
+                actions: {
+                    ...configurationActions(),
+                    updateSetpoint: (field, value) => {
+                        if (field === 'item') {
+                            const next = value as ItemRef | null;
+                            change(next);
+                            setItem(next);
+                        }
+                    },
+                },
+            });
         }
         render(<GameNamesContext.Provider value={data.names!}><ReopenedSetpoint /></GameNamesContext.Provider>);
         const itemField = () => screen.getByRole<HTMLInputElement>('button', { name: TARGET_ITEM_NAME });

@@ -10,7 +10,8 @@ import { assumedCopySpacingInsights, droppedOntoSharedLaneInsights, onePerCopyFe
 import { automationRow } from "../test-data/automation-row";
 import { quiet as silent } from "./generate-blueprint-test-helpers";
 import { judgeSharedLanes } from "./shared-lane-verdict";
-import { assumedCopySpacings, droppedOntoSharedLanes, sharedLanesNotChecked, type SharedLaneJudgement } from "./shared-lane-verdict-types";
+import { assumedCopySpacings, droppedOntoSharedLanes, type SharedLaneJudgement } from "./shared-lane-verdict-types";
+import { sharedLanesNotChecked } from "./assessment";
 
 /**
  * The "copy spacing assumed" label of a lane row (`copy_spacing_assumed`), and a belt the build drops onto stated per copy

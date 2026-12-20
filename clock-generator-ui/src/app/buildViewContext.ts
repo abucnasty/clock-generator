@@ -1,10 +1,10 @@
-import { knownSection } from './buildSections';
-import type { EntitySelection, SelectorEntityType } from './entitySelector';
-import type { ConfigFormData } from './configForm/formData';
+import { knownSection } from '@/utils/buildSections';
+import type { EntitySelection, SelectorEntityType } from '@/utils/entitySelector';
+import type { ConfigFormData } from '@/utils/configForm/formData';
 import type { ResultDetail } from '@/features/results/selection';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
-import { CATEGORY_COLORS, DRILL_STATUS_COLORS, INSERTER_STATUS_COLORS, MACHINE_STATUS_COLORS } from '../components/colors';
-import { validInspection, type TimelineInspection } from './timelineInspection';
+import { CATEGORY_COLORS, DRILL_STATUS_COLORS, INSERTER_STATUS_COLORS, MACHINE_STATUS_COLORS } from '@/components/colors';
+import { validInspection, type TimelineInspection } from '@/utils/timelineInspection';
 
 export type DetailsTab = 'insights' | 'fuel' | 'blueprint';
 export type BuildAnchor = 'configure' | 'target' | 'build' | 'advanced' | 'results' | 'selected-clock' | 'comparison' | 'clock-context' | 'details' | 'developer';

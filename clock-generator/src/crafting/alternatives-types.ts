@@ -19,12 +19,11 @@ import type { TightenSelectedInput, WindowMergeCost } from './tighten-selected-t
 import { deciderGroupsOf, keepsDeciderGroups } from './installation';
 import { inserterSignalsOf } from './tighten-verified-clock';
 import { TargetProductionRate } from './target-production-rate';
-import { proofRequested, type ClockAssessment, type ClockVerdict, type ReturnWitness } from './assessment';
+import { isNotChecked, proofRequested, type ClockAssessment, type ClockSharedLaneLoss, type ClockVerdict, type ReturnWitness } from './assessment';
 import type { ClockStrategy, DefinitionSettings, DefinitionStrategyId, ListedStrategyId, StrategyRef } from './clock-strategy';
 import { catalogRowOf, fixedTuningMethodOf, routerRowOf, settingChipsOf, strategyRowOf } from './strategy-catalog';
 import { type ExploredClocks, isExplored } from './explore';
 import type { NotMadeClock, WhyNotStable } from './why-not-stable';
-import { ClockSharedLaneLoss, isNotChecked } from './shared-lane-verdict-types';
 import type { BuildRegions } from './graph/build-regions';
 import { currentRegionScope } from './candidates/region-lift';
 import { BuildLane, CheckedLanes, localFeedsOf, type LocalFeedEntry } from './checked-lanes-types';

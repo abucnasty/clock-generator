@@ -7,6 +7,7 @@
 import { default_logger, type Logger } from "../common/logger";
 import type { CheckedLaneRow } from "./checked-lanes-types";
 import type { OutputLinesStatus } from "./plan/core-result";
+import type { CopiesFailureCause } from "./assessment";
 
 /**
  * Where a check of the shared lanes was called: `main` a maker of the build, `region_cut` a maker of a region's cut group,
@@ -32,7 +33,7 @@ export interface LaneCheckEvent {
      */
     null_reason?: "single_copy_no_shared_lanes" | "unjudged_rounded_output_lines" | "one_copy_does_not_hold";
     /** At a maker's own judgement whose clock does not hold with the copies: a swing lost on a shared lane, or a trial on the copies a copy is not back from */
-    copies_failure_cause?: "shared_lane_loss" | "copies_trial_failed";
+    copies_failure_cause?: CopiesFailureCause;
     rows: CheckedLaneRow[];
     output_lines_statuses?: OutputLinesStatus[];
 }

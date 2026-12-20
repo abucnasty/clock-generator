@@ -1,4 +1,3 @@
-import { sameItem } from "../../../data/item-ref";
 /**
  * The groups of a build: the connected parts of its condensed planner graph once the SINK and the sources of no known
  * bound are taken out. Such a source brings what the build takes from outside: a container or a lane port nothing drops
@@ -10,6 +9,7 @@ import type { PlannerGraph } from "../../../data-types/planner-graph";
 import type { UnboundedSource } from "../../../data-types/build-plan";
 import { arcsOf, SINK } from "../../graph/build-graph";
 import type { Arc } from "../../graph/components";
+import { isConstantSupplyOf, nodeKeyOf } from "../feasibility/demand";
 
 /** A group before its window cycles and utilization are planned */
 export interface GroupShape {
@@ -27,9 +27,6 @@ export interface Groups {
     readonly groups: readonly GroupShape[];
 }
 
-/** The node key of a vertex: a port belongs to the node before its `#` */
-const nodeOf = (vertex: string): string => vertex.split("#")[0];
-
 /**
  * The container and lane ports something takes from that a group may not hold: those of a container of constant supply
  * that gives the item, unless it lies in a loop (a loop is one node and stays whole), and those nothing drops on
@@ -41,10 +38,9 @@ function unboundedSourcesOf(facts: PlannerFacts, graph: PlannerGraph, arcs: read
     const in_loop = new Set(graph.components.flatMap(component => component.members));
     return graph.nodes.flatMap(graph_node => graph_node.kind !== "container" && graph_node.kind !== "lane" ? []
         : graph_node.ports.filter(port => taken.has(port)).flatMap((port): UnboundedSource[] => {
-            const facts_node = node.get(nodeOf(port));
+            const facts_node = node.get(nodeKeyOf(port));
             const item = graph.edges.find(edge => edge.from_ports.includes(port))?.item;
-            if (facts_node?.kind === "container" && facts_node.storage.constant_supply && facts_node.storage.gives.some(entry => sameItem(entry, item))
-                && !in_loop.has(port)) {
+            if (isConstantSupplyOf(facts_node, item) && !in_loop.has(port)) {
                 return [{ vertex: port, kind: "infinity-supply" }];
             }
             return filled.has(port) ? [] : [{ vertex: port, kind: "nothing-drops-on" }];

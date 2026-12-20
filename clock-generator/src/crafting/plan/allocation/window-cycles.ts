@@ -1,6 +1,6 @@
 import { planningPeriodOf } from "../../../config/planning-period";
 import { activeOutputSwingPass, NoAllowedOutputSwingCount, swingCountAllowed, withOutputSwingPass, type OutputSwingPass } from "../../output-swing-pass";
-import { composedPeriod, periodAtLimit } from "../../../config/setpoint-rate";
+import { composedPeriod } from "../../../config/setpoint-rate";
 /**
  * The main-period choices of a build: the output swing counts today's alternatives are listed for (the planned count,
  * the counts above and below the main one, and fractional swings), each with its window cycle, kept or
@@ -16,9 +16,9 @@ import assert from "../../../common/assert";
 import type { Config } from "../../../config";
 import type { WindowCycleChoice, WindowCycleListing, ExhaustDecision } from "../../../data-types/build-plan";
 import Fraction, { fraction } from "../../../data-types/fraction";
-import { Entity, type ReadableEntityRegistry } from "../../../entities";
+import { Entity, type Inserter, type ReadableEntityRegistry } from "../../../entities";
 import { targetInsertersOf, targetMachinesOf, type TargetItem } from "../../sequence/cycle/target-ends";
-import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS, SIMULATION_BUDGET_TICKS, counterOverLimitOf } from "../clock-window-cycle-limit";
+import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS, SIMULATION_BUDGET_TICKS, periodLimitViolation, periodOverBudget } from "../clock-window-cycle-limit";
 import { OutputCyclePlan, plannedTerminalSwingCount, usesMachineOutputShares } from "../../sequence/cycle/output-cycle";
 import { OutputShareAllocationError } from "../../sequence/cycle/output-shares";
 import { FractionalSwingsRefusedError, fractionalSwingsWholeAt } from "../../sequence/cycle/swing-distribution";
@@ -126,13 +126,67 @@ function choiceOf(count: ListedCount, group: number): WindowCycleChoice {
     const period = composedPeriod(count.measure.cycle_ticks, cycles, rate);
     const window_cycle_ticks = period.toDecimal();
     const base = { ...head, cycle_ticks: ratioOf(count.measure.cycle_ticks), cycles, window_cycle_ticks };
-    if (periodAtLimit(period, SIMULATION_BUDGET_TICKS, !!rate)) {
-        return { ...base, pruned: { rule: "P-limit", terms: { window_cycle_ticks, limit_ticks: SIMULATION_BUDGET_TICKS } } };
+    const limit = periodLimitViolation(period, rate);
+    return limit === null ? { ...base, kept: true }
+        : { ...base, pruned: { rule: "P-limit", terms: { window_cycle_ticks, limit_ticks: SIMULATION_BUDGET_TICKS,
+            ...(limit.kind === "counter" && { counter_ticks: limit.counter_ticks }) } } };
+}
+
+/**
+ * The output-share allocation error when automatic whole-swing planning may skip the count and try lower counts, else
+ * null. Forced counts, explicit planning periods, fractional swings and destroyed targets are never lowered here.
+ */
+export function skippedOutputShareError(
+    config: Config,
+    error: unknown,
+    { forced, fractional, attempted_count }: { forced: boolean; fractional?: boolean; attempted_count?: number },
+): OutputShareAllocationError | null {
+    if (forced || fractional || config.setpoint.counts === "destroyed" || planningPeriodOf(config) !== undefined
+        || !(error instanceof OutputShareAllocationError)) {
+        return null;
     }
-    const counter_ticks = counterOverLimitOf(window_cycle_ticks, rate && ratioOf(period));
-    return counter_ticks !== null
-        ? { ...base, pruned: { rule: "P-limit", terms: { window_cycle_ticks, limit_ticks: SIMULATION_BUDGET_TICKS, counter_ticks } } }
-        : { ...base, kept: true };
+    if (attempted_count !== undefined && attempted_count !== error.terminal_swing_count) return null;
+    return error;
+}
+
+/**
+ * The next whole output-swing count strictly below a refused fractional plan (5 below 5 1/3, 4 below 5), or `below: null`
+ * when no whole count remains; null when the error is not a lowerable fractional refusal.
+ */
+export function loweredFractionalSwing(
+    error: unknown,
+    forced: boolean,
+    fractional = true,
+): { refusal: FractionalSwingsRefusedError; below: number | null } | null {
+    if (forced || !fractional || !(error instanceof FractionalSwingsRefusedError) || error.swings_per_cycle === undefined) {
+        return null;
+    }
+    const refused = error.swings_per_cycle;
+    const below = Math.ceil(refused.get_numerator / refused.get_denominator) - 1;
+    return { refusal: error, below: below >= 1 ? below : null };
+}
+
+/**
+ * The hands the first output machine gives up a cycle over all inserters sharing its output end (or, for a destroyed
+ * target, the hands brought into the first destroying machine over all inserters bringing them).
+ */
+export function outputSwingsPerCycleOf(
+    cycle: OutputCyclePlan,
+    first_output_inserter: Inserter,
+    all_output_inserters: readonly Inserter[],
+): number {
+    if (usesMachineOutputShares(cycle)) return plannedTerminalSwingCount(cycle)!;
+    const destroyed = cycle.production_rate.counts === "destroyed";
+    const endOf = (inserter: Inserter) => (destroyed ? inserter.sink : inserter.source).entity_id.id;
+    const first_end_id = endOf(first_output_inserter);
+    const output_ids = new Set(all_output_inserters
+        .filter(it => endOf(it) === first_end_id)
+        .map(it => it.entity_id.id));
+    let swings = 0;
+    for (const [entity_id, planned] of cycle.entity_transfer_map.entries()) {
+        if (output_ids.has(entity_id.id)) swings += planned.total_transfer_count.toDecimal();
+    }
+    return swings || 1;
 }
 
 /**
@@ -145,16 +199,10 @@ function outputSwingsOf(cycle: OutputCyclePlan, registry: ReadableEntityRegistry
     const machines = targetMachinesOf(target, registry);
     const takers_of = machines.map(machine => new Set(targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
     const inserters = registry.getAll().filter(Entity.isInserter);
-    const takers = new Set(takers_of.flatMap(ids => inserters.filter(inserter => ids.has(inserter.entity_id.id)).map(inserter => inserter.entity_id.id)));
+    const all_takers = Array.from(new Set(takers_of.flatMap(ids => inserters.filter(inserter => ids.has(inserter.entity_id.id)))));
     const first = inserters.find(inserter => takers_of[0].has(inserter.entity_id.id));
     assert(first !== undefined, "the first output machine has no inserter taking the target from it");
-    let swings = 0;
-    for (const [entity_id, planned] of cycle.entity_transfer_map.entries()) {
-        if (takers.has(entity_id.id) && Entity.isInserter(planned.entity) && planned.entity.source.entity_id.id === first.source.entity_id.id) {
-            swings += planned.total_transfer_count.toDecimal();
-        }
-    }
-    return Math.max(1, Math.round(swings));
+    return Math.max(1, Math.round(outputSwingsPerCycleOf(cycle, first, all_takers)));
 }
 
 /**
@@ -203,7 +251,7 @@ function listWindowCycles(
     const maxSwings = input.maxSwings;
     const atCount = (count: number, listed_as: WindowCycleListing) => planned(OutputCyclePlan.create(target, registry, config, fraction(count),
         { ...overrides, terminal_swing_count: count }), listed_as);
-    const under = (count: PlannedCount) => !periodAtLimit(count.measure.main_window_cycle, SIMULATION_BUDGET_TICKS, !!target.exact_setpoint);
+    const under = (count: PlannedCount) => !periodOverBudget(count.measure.main_window_cycle, target.exact_setpoint);
 
     // the planning run's count, then today's swing backoff while the window cycle is over the limit; the main clock's count
     // is the first under it, or the planned one where there is none
@@ -213,9 +261,10 @@ function listWindowCycles(
         try {
             return make();
         } catch (error) {
-            if (!can_back_off || planningPeriodOf(config) !== undefined || !(error instanceof OutputShareAllocationError)) throw error;
-            first_refusal ??= error;
-            return { swings: error.terminal_swing_count, listed_as, fractional: false, refused: error.message };
+            const skipped = skippedOutputShareError(config, error, { forced });
+            if (skipped === null) throw error;
+            first_refusal ??= skipped;
+            return { swings: skipped.terminal_swing_count, listed_as, fractional: false, refused: skipped.message };
         }
     };
     const max_whole = maxSwings(false);
@@ -260,10 +309,10 @@ function listWindowCycles(
         try {
             return planned(fractionalAt(exact, overrides), "fractional", true, exact);
         } catch (error) {
-            if (forced || !(error instanceof FractionalSwingsRefusedError) || error.swings_per_cycle === undefined) throw error;
+            const lowered = loweredFractionalSwing(error, forced);
+            if (lowered === null) throw error;
             // as the run backs off (generateClockWithSwingBackoff): the first whole count below that the cycle plan accepts
-            const refused = error.swings_per_cycle;
-            for (let count = Math.ceil(refused.get_numerator / refused.get_denominator) - 1; count >= 1; count--) {
+            for (let count = lowered.below ?? 0; count >= 1; count--) {
                 let cycle: OutputCyclePlan;
                 try {
                     cycle = fractionalAt(fraction(count), { ...overrides, terminal_swing_count: count });
@@ -271,10 +320,10 @@ function listWindowCycles(
                     if (lower instanceof FractionalSwingsRefusedError) continue;
                     throw lower;
                 }
-                if (!cycle.fractional_swings_enabled) throw fractionalSwingsWholeAt(error, count);
+                if (!cycle.fractional_swings_enabled) throw fractionalSwingsWholeAt(lowered.refusal, count);
                 return planned(cycle, "fractional", true, fraction(count));
             }
-            throw error;
+            throw lowered.refusal;
         }
     });
     const counts: ListedCount[] = [

@@ -1,4 +1,4 @@
-import { page_local } from './browserStorage';
+import { page_local } from '@/hooks/browserStorage';
 import { useCallback, useState } from 'react';
 import { readIntroDismissed, shouldShowIntro, writeIntroDismissed } from '@/utils/introCard';
 

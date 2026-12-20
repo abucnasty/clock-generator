@@ -12,7 +12,8 @@ import { machineNameInText } from './machine-name';
 import { figure } from './other-clocks';
 import { modelLanesOf, takerSpacingUnknown } from './shared-lane-lanes';
 import type { CopiesTrialVerdict } from './shared-lane-trial';
-import { assumedCopySpacings, droppedOntoSharedLanes, isNotChecked, sharedLanesNotChecked, type MissedSwingStops, type SharedLaneJudgement, type SharedLaneLoss, type SharedLaneLossFacts, type TakerSwings } from './shared-lane-verdict-types';
+import { assumedCopySpacings, droppedOntoSharedLanes, type MissedSwingStops, type SharedLaneJudgement, type SharedLaneLoss, type SharedLaneLossFacts, type TakerSwings } from './shared-lane-verdict-types';
+import { isNotChecked, sharedLanesNotChecked } from './assessment';
 import { buildLanesOf, copiesAtFullJoin, copiesNamed, copiesShortOn, lanesNamed, missedSentence, onLane, outputEndsOf, outputInserterOf, ratio, rounded, rowStatusOf, sharedLanesOf, togetherOf } from './checked-lanes-types';
 import type { BuildLane, CheckedLaneProvenance, CheckedLaneRow, CheckedLaneState, CheckedLanes, CheckedLanesInput, CheckedLine, LaneNotCheckedReason, LaneTogether, MissedSwings, SharedLaneCause } from './checked-lanes-types';
 

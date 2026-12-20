@@ -9,7 +9,8 @@ import type { SerializableClockWindows } from "./clock";
 import { checkedLanesOf } from "./checked-lanes";
 import { rowStatusOf, type CheckedLaneRow, type CheckedLaneRowStatus, type CheckedLanes, type CheckedLaneState } from "./checked-lanes-types";
 import { judgeSharedLanes as judgeSharedLanesOnDefault } from "./shared-lane-verdict";
-import { sharedLanesNotChecked, type SharedLaneJudgement } from "./shared-lane-verdict-types";
+import type { SharedLaneJudgement } from "./shared-lane-verdict-types";
+import { sharedLanesNotChecked } from "./assessment";
 import { rowMembersOf, type LaneRow } from "./shared-lane-model";
 import { lithiumRows } from "../../tests/configs/lithium-rows";
 

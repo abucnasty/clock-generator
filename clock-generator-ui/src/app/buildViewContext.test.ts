@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDefaultConfig } from './configForm/formData';
+import { createDefaultConfig } from '@/utils/configForm/formData';
 import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { contextKeyOf, defaultBuildViewContext, readBuildViewContext, removeBuildViewContext, restoreBuildViewContext, selectBuildEntity, writeBuildViewContext } from './buildViewContext';
 

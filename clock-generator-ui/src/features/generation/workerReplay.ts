@@ -1,6 +1,6 @@
 import type { ClockAlternativeTask, Config } from 'clock-generator/browser';
 import { canonicalVerificationJson, ORDINARY_MODEL_VERSION, rebindOrdinary, smallerStudyForReuse, type OrdinaryBinding, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, SHORT_PERIOD_CLOCK_ID } from 'clock-generator/light';
-import { proofClocksOf, type ProofIdentity } from '@/worker/types';
+import { proofClocksOf, validProofReplay, type ProofIdentity } from '@/worker/types';
 import type { TaskAssessment } from '@/worker/ordinaryTasks';
 import type { Generation, SavedResponse, PlanListing } from './simulationWorkerState';
 
@@ -59,16 +59,8 @@ export function reusable(g: Generation, response: SavedResponse, task: ClockAlte
             ? { identity: replay.identity, ledger, recipes: replay.recipes } : ledger);
         if (row.proof !== proof || (clock.proofIdentity && !row.priceable)) return false;
         if (replay) {
-            if (!row.priceable || !ledger || replay.identity?.id !== clock.id
-                || typeof replay.identity.clock_sha256 !== 'string' || !replay.identity.clock_sha256.trim()
-                || !Array.isArray(replay.recipes) || replay.recipes.length !== ledger.length
+            if (!row.priceable || !validProofReplay(clock.id, ledger, replay.identity, replay.recipes)
                 || (clock.proofIdentity && !sameProofIdentity(clock.proofIdentity, replay.identity))) return false;
-            if (!ledger.some((part, i) => {
-                const recipe = replay.recipes[i];
-                return part.part === 'recovery' && part.status !== 'not_tried' && part.loss === 'none'
-                    && part.copies_run === undefined && !!recipe && 'witness' in recipe && typeof recipe.witness === 'boolean'
-                    && typeof recipe.request === 'string' && recipe.request.length > 0;
-            })) return false;
         } else if (row.priceable && !short && proofRequested(g.config, {})) return false;
     }
     const current = primary ? { slot: 0, attempt: 1 } : pendingTicket(g, task.id);

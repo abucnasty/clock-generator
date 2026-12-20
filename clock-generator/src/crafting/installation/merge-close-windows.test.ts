@@ -48,6 +48,19 @@ function countMergedWakeUps(baseline: ReturnType<typeof clockWithOffset>, delta 
     });
 }
 
+type ClockResult = ReturnType<typeof clockWithOffset>;
+type TightenTask = NonNullable<ReturnType<typeof tightenSelectedInputOf>>;
+
+function tightenTask(clock: ReturnType<typeof listedRun>["alternatives"][number], base: ClockResult, extra?: Partial<TightenTask>) {
+    return { ...tightenSelectedInputOf(clock)!, ...extra, baseline_blueprint: encodeBlueprintFileBrowser(blueprintFileFor(base)) };
+}
+
+function runTighten(task: ReturnType<typeof tightenTask>, result: ClockResult, counters: NonNullable<ClockResult["stability_check"]["as_built"]>["counters"], uses_slice_three: boolean, selection: "task" | "selected" = "task") {
+    vi.spyOn(tightener, "tightenInPasses").mockImplementationOnce(({ selected }, accept) =>
+        accept(result, selection === "task" ? task : selected, counters, uses_slice_three));
+    return runTightenSelectedTask(config, task, { logger: quiet });
+}
+
 describe("merging close enable windows", () => {
     afterEach(() => vi.restoreAllMocks());
     it("shares one decider at two ticks and rechecks recovery on the copies", () => {
@@ -131,21 +144,14 @@ describe("merging close enable windows", () => {
         const result = unclocked.clockFromWindows(config, separatedAutomationWindows(), period, quiet);
         expect(listedRun(result).merged_windows).toBeUndefined();
 
-        const input = tightenSelectedInputOf(run.alternatives[0])!;
+        const task = tightenTask(run.alternatives[0], original, { merged_baseline: windowMergeCostOf(merged!) });
         const counters = original.stability_check.as_built!.counters!;
         const as_built = result.stability_check.as_built!;
         const tightened = { ...result, stability_check: { ...result.stability_check, as_built: {
-            ...as_built, wake_ups: { ...as_built.wake_ups!, wake_ups_per_minute: input.wake_ups - 1 },
+            ...as_built, wake_ups: { ...as_built.wake_ups!, wake_ups_per_minute: task.wake_ups - 1 },
         } } };
-        const merged_baseline = windowMergeCostOf(merged!);
-        const task = { ...input, merged_baseline, baseline_blueprint: encodeBlueprintFileBrowser(blueprintFileFor(original)) };
-        const runTightening = (uses_slice_three: boolean) => {
-            vi.spyOn(tightener, "tightenInPasses").mockImplementationOnce((_input, accept) =>
-                accept(tightened, input, counters, uses_slice_three));
-            return runTightenSelectedTask(config, task, { logger: quiet });
-        };
-        expect(runTightening(false)?.alternatives[0].deciders).toBe(3);
-        expect(runTightening(true)).toBeNull();
+        expect(runTighten(task, tightened, counters, false)?.alternatives[0].deciders).toBe(3);
+        expect(runTighten(task, tightened, counters, true)).toBeNull();
     });
 
     it("ships the verified merge when generation refuses a Slice 3 cut that separates its deciders", () => {
@@ -175,17 +181,12 @@ describe("merging close enable windows", () => {
         const original = clockWithOffset(2);
         countMergedWakeUps(original, -2);
         const run = listedRun(original);
-        const clock = run.alternatives[0];
         const merged = run.merged_windows![0];
-        const input = tightenSelectedInputOf(clock)!;
         const merged_baseline = windowMergeCostOf(merged);
-        expect(merged_baseline.wake_ups_per_minute).toBe(input.wake_ups - 2);
-        const task = { ...input, merged_baseline, baseline_blueprint: encodeBlueprintFileBrowser(blueprintFileFor(original)) };
-        const confirmed = (uses_slice_three: boolean) => {
-            vi.spyOn(tightener, "tightenInPasses").mockImplementationOnce(({ selected }, accept) =>
-                accept(merged.result, selected, original.stability_check.as_built!.counters, uses_slice_three));
-            return runTightenSelectedTask(config, task, { logger: quiet });
-        };
+        const task = tightenTask(run.alternatives[0], original, { merged_baseline });
+        expect(merged_baseline.wake_ups_per_minute).toBe(task.wake_ups - 2);
+        const confirmed = (uses_slice_three: boolean) =>
+            runTighten(task, merged.result, original.stability_check.as_built!.counters, uses_slice_three, "selected");
         const without_gate = confirmed(false);
         expect(without_gate?.alternatives[0]).toBeDefined();
         expect(windowMergeCostOf(without_gate!.alternatives[0])).toEqual(merged_baseline);
@@ -197,8 +198,7 @@ describe("merging close enable windows", () => {
     ])("applies the %s bound only to merges of Slice 3 clocks", metric => {
         const result = clockWithOffset(2);
         const original = listedRun(result).alternatives[0];
-        const input = { ...tightenSelectedInputOf(original)!, wake_ups: original.assessment.wake_ups_per_minute! + 2,
-            baseline_blueprint: encodeBlueprintFileBrowser(blueprintFileFor(result)) };
+        const input = tightenTask(original, result, { wake_ups: original.assessment.wake_ups_per_minute! + 2 });
         const counters = result.stability_check.as_built!.counters!;
         vi.spyOn(trialLongRun, "wakeUpsFromStartsOf").mockReturnValue(null);
         vi.spyOn(signals, "signalsPerMinuteOf").mockImplementation((_, blueprint) =>
@@ -221,9 +221,7 @@ describe("merging close enable windows", () => {
         }
         const runTightening = (uses_slice_three: boolean) => {
             countMergedWakeUps(result, -1, metric === "planned inserter signals");
-            vi.spyOn(tightener, "tightenInPasses").mockImplementationOnce((_input, accept) =>
-                accept(result, input, counters, uses_slice_three));
-            return runTightenSelectedTask(config, input, { logger: quiet });
+            return runTighten(input, result, counters, uses_slice_three);
         };
         expect(runTightening(false)?.merged_windows?.[0].deciders).toBe(2);
         const refined = runTightening(true);

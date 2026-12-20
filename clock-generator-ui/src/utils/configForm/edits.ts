@@ -13,7 +13,6 @@ import {
     type ContainerSettingsMemory,
     isContainerChest,
     isRocketSilo,
-    sanitizePickupPathPositions,
 } from './formData';
 
 // Plain edits of the form state: each takes the state and returns the edited state, for `setConfig`
@@ -110,19 +109,6 @@ function followRenumber(prev: ConfigFormData, kind: EntityKind, id_map: Map<numb
 function removeAndRenumber<T extends { id: number }>(items: T[], index: number): { items: T[]; id_map: Map<number, number> } | undefined {
     if (index < 0 || index >= items.length) return undefined;
     return renumberKind(items.filter((_, i) => i !== index));
-}
-
-// Target output
-export function updateSetpoint(
-    prev: ConfigFormData,
-    field: keyof ConfigFormData['setpoint'],
-    value: ConfigFormData['setpoint'][keyof ConfigFormData['setpoint']],
-): ConfigFormData {
-    // an optional field cleared is left out, not kept as undefined
-    const target: Record<string, unknown> = { ...prev.setpoint };
-    if (value === undefined) delete target[field];
-    else target[field] = value;
-    return sanitizePickupPathPositions({ ...prev, setpoint: target as ConfigFormData['setpoint'] });
 }
 
 // Machines

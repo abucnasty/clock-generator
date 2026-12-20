@@ -4,7 +4,7 @@ import { ChestType } from 'clock-generator/light';
 import { belt, bufferChest, build, inserter, machine } from '../../test/fixtures';
 import { configToFormData, formDataToConfig } from './configMapping';
 import * as edits from './edits';
-import { updateBelt, updateInserter, updateInserters, updateMachine } from '@/features/configuration/editor';
+import { updateBelt, updateInserter, updateInserters, updateMachine, updateSetpoint } from '@/features/configuration/editor';
 import { effectiveInserterStackSize } from '../inserterMetadata';
 import {
     createDefaultConfig, type ConfigFormData, type DrillFormData, type EntityKind, type EnableControlOverride, type InfinityChestFormData, type InserterFormData,
@@ -82,11 +82,19 @@ describe('ids', () => {
 
 describe('target output', () => {
     it('sets one field, and leaves an optional one, the gap between copies, out when it is cleared', () => {
-        const set = edits.updateSetpoint(edits.updateSetpoint(createDefaultConfig(), 'item', fixtureItem("iron-gear-wheel")), 'copy_offset', { x: -12, y: 0 });
+        const set = updateSetpoint(updateSetpoint(createDefaultConfig(), 'item', fixtureItem("iron-gear-wheel")), 'copy_offset', { x: -12, y: 0 });
         expect(set.setpoint).toEqual({ item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1, copy_offset: { x: -12, y: 0 } });
-        const cleared = edits.updateSetpoint(set, 'copy_offset', undefined);
+        const cleared = updateSetpoint(set, 'copy_offset', undefined);
         expect(cleared.setpoint).toEqual({ item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 });
         expect('copy_offset' in cleared.setpoint).toBe(false);
+    });
+
+    it('omits counts when set to made, and clears a fluid item when switching to destroyed', () => {
+        const fluid = updateSetpoint(createDefaultConfig(), 'item', fixtureItem('molten-iron'));
+        const destroyed = updateSetpoint(fluid, 'counts', 'destroyed');
+        expect(destroyed.setpoint).toEqual({ item: null, items_per_second: 1, copies: 1, counts: 'destroyed' });
+        const made = updateSetpoint(destroyed, 'counts', 'made');
+        expect('counts' in made.setpoint).toBe(false);
     });
 });
 

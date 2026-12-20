@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { STARTUP_TIMEOUT_MS, type StartupProgress } from '../utils/startupSteps';
+import { STARTUP_TIMEOUT_MS, type StartupProgress } from '@/utils/startupSteps';
 import { useStartupTimeout } from './useStartupTimeout';
 
 const ALL_DONE: StartupProgress = { data_loaded: true, engine_ready: true, workers_ready: true, config_loaded: true, store_opened: true, results_restored: true };

@@ -6,7 +6,7 @@ import { build, inserter } from '../test/fixtures';
 import { selectionLabel } from './bulkEdit';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
 import * as edits from './configForm/edits';
-import { updateBelt, updateInserter, updateInserters, updateMachine } from '@/features/configuration/editor';
+import { updateBelt, updateInserter, updateInserters, updateMachine, updateSetpoint } from '@/features/configuration/editor';
 import { createDefaultConfig, type ConfigFormData, type EntityKind } from './configForm/formData';
 import { applyInserterFix } from './configForm/inserterFix';
 import { applyPaste } from './pastePreview';
@@ -19,7 +19,7 @@ import {
 /** Three machines, a belt, two chests, two drills, inserters between them, one with a rule and one forced on */
 function form(): ConfigFormData {
     let config = createDefaultConfig();
-    config = edits.updateSetpoint(config, 'item', fixtureItem('electronic-circuit'));
+    config = updateSetpoint(config, 'item', fixtureItem('electronic-circuit'));
     config = edits.addMachine(edits.addMachine(config));
     config = updateMachine(config, 0, 'recipe', { name: 'copper-cable', quality: 'normal' });
     config = edits.addBelt(config);
@@ -147,7 +147,7 @@ describe('Undo', () => {
         const text = JSON.stringify(original);
         const issue: InserterCoverageIssue = { kind: 'missing_input_inserter', machine_id: 2, recipe: { name: 'electronic-circuit', quality: 'normal' as const }, item_name: { name: "copper-cable", quality: "normal" }, fix_options: [] };
         const all: ((config: ConfigFormData) => unknown)[] = [
-            (c) => edits.updateSetpoint(c, 'items_per_second', 3),
+            (c) => updateSetpoint(c, 'items_per_second', 3),
             (c) => edits.addMachine(c), (c) => updateMachine(c, 0, 'productivity', 10), (c) => edits.removeMachine(c, 0),
             (c) => edits.reorderMachines(c, 0, 2),
             (c) => edits.addInserter(c), (c) => updateInserter(c, 0, { stack_size: 4 }), (c) => edits.removeInserter(c, 0),

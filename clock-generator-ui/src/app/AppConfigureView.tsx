@@ -1,35 +1,30 @@
 import { useState } from 'react';
 import { Alert, Box, Paper, Typography } from '@mui/material';
-import { modeledFluidProducts, sameItem } from 'clock-generator/light';
-import { FLUIDS } from '@/utils/fluids';
-import { SetpointForm } from '@/components/SetpointForm';
 import { BuildResearchLine } from '@/components/BuildResearchLine';
-import { MachinesForm, InsertersForm, BeltsForm, ChestsForm, DrillsForm, useConfigurationActions, useConfigurationState } from '@/features/configuration';
+import { SetpointForm, MachinesForm, InsertersForm, BeltsForm, ChestsForm, DrillsForm, useConfigurationActions, useConfigurationState } from '@/features/configuration';
 import { OverridesForm } from '@/components/OverridesForm';
 import { IntroCard } from '@/components/IntroCard';
-import { BuildValidationPanel, CheckErrorAlert, CheckPlanSection } from '@/features/generation';
+import { CheckErrorAlert, CheckPlanSection } from '@/features/generation';
 import { ConfigFlowDiagram } from '@/components/ConfigFlowDiagram';
 import { BuildPanel } from '@/components/BuildPanel';
 import { EditableLayout } from '@/components/LayoutView';
 import { advancedSetCount } from '@/utils/advancedSummary';
 import { PickupGeometrySummary } from '@/components/PickupGeometrySummary';
-import { asksCopyOffset } from '@/utils/copyOffset';
+import { AppValidationPanel } from './AppDialogs';
 
 export function AppConfigureView() {
     const {
         view, load_notice, config, engine_config, error, generation_recovery, validation, check_status, intro_visible,
-        build_entry_ref, show_configure_side_layout, library, target_counts, machines_max, item_names_composite,
-        eligible_outputs, destroyed_item_names, fluid_setpoint, setpoint_reason, checked_coverage, busy, input_ends,
-        config_view, section, drill_configs, blank_build, validation_issues, output_transfers, fixUnavailable,
-        conversion_recovery, conversion_pending, getRecipeInfo, output_generation_issues, output_transfers_loading,
-        recipe_names, lane_facts, refused_inserter_ids, region_orbits, entity_selection, layout_install,
-        replaced_count, mined_item_names, show_advanced, advanced_open, note,
+        build_entry_ref, show_configure_side_layout, library, target_counts, item_names_composite,
+        busy, input_ends,
+        config_view, section, drill_configs, blank_build, output_transfers, getRecipeInfo, output_generation_issues,
+        output_transfers_loading, recipe_names, lane_facts, refused_inserter_ids, region_orbits, entity_selection,
+        layout_install, replaced_count, mined_item_names, show_advanced, advanced_open, note,
     } = useConfigurationState();
     // the sections' Lists take their edits from the same provider; only the build's rows and facts go to them as props
     const {
-        dismissLoadNotice, handleBuildByHand, dismissIntro, updateSetpoint, reviewPickup, applyResearchProfile,
-        setConfigView, chooseSection, handleInserterFix, undoable, goToTarget, editOutputInserter,
-        handleConvertRepeatedUnit, openDiagramFullscreen, updateOverrides, setAdvancedOpen, handleCheckOnly, selectEntity,
+        dismissLoadNotice, handleBuildByHand, dismissIntro, reviewPickup, applyResearchProfile,
+        setConfigView, chooseSection, openDiagramFullscreen, updateOverrides, setAdvancedOpen, handleCheckOnly, selectEntity,
     } = useConfigurationActions();
     // the docked layout's zoom buttons sit in its header
     const [layout_zoom_slot, setLayoutZoomSlot] = useState<HTMLDivElement | null>(null);
@@ -69,29 +64,6 @@ export function AppConfigureView() {
         }}>
         <Box sx={{ minWidth: 0 }}>
         <SetpointForm key={library.current_id}
-            item={config.setpoint.item}
-            items_per_second={config.setpoint.items_per_second}
-            copies={config.setpoint.copies}
-            counts={target_counts}
-            machines_max={machines_max}
-            item_names={item_names_composite}
-            made_items={eligible_outputs}
-            used_items={destroyed_item_names}
-            fluid={fluid_setpoint}
-            reason={setpoint_reason}
-            modeled_fluid={modeledFluidProducts(engine_config.fluid_topology).some(fluid => sameItem(fluid, engine_config.setpoint.item))}
-            onItemChange={(item) => updateSetpoint('item', item)}
-            onItemsPerSecondChange={(value) => updateSetpoint('items_per_second', value)}
-            onCountsChange={(counts) => {
-                updateSetpoint('counts', counts === 'made' ? undefined : counts);
-                // an item destroyed is never a fluid: the field asks for an item again
-                if (counts === 'destroyed' && config.setpoint.item !== null && FLUIDS.has(config.setpoint.item.name)) updateSetpoint('item', null);
-            }}
-            onCopiesChange={(value) => updateSetpoint('copies', value)}
-            copy_offset={config.setpoint.copy_offset}
-            show_copy_offset={asksCopyOffset(config.setpoint)}
-            onCopyOffsetChange={(value) => updateSetpoint('copy_offset', value)}
-            copy_offset_note={checked_coverage?.dropRoom}
             research_slot={<>
                 <PickupGeometrySummary compact build={config} onEdit={reviewPickup} busy={busy}
                     backed_up={input_ends === null ? null : input_ends.infinite + input_ends.unknown === 0 && input_ends.dead_end > 0} />
@@ -103,9 +75,7 @@ export function AppConfigureView() {
             section={section} onSectionChange={chooseSection} docked={show_configure_side_layout}
             counts={{ machines: config.machines.length, storage: config.belts.length + config.chests.length,
                 inserters: config.inserters.length, drills: drill_configs.length }}>
-            {!(intro_visible && blank_build) && <BuildValidationPanel issues={validation_issues} machines={config.machines} belts={config.belts} chests={config.chests} inserters={config.inserters} output_transfers={output_transfers}
-                onApplyFix={handleInserterFix} fixUnavailable={fixUnavailable} onSwitchType={undoable.switchChestType} onEnableRemoval={undoable.enableChestRemoval}
-                onReview={goToTarget} onReviewInserter={editOutputInserter} recovery={conversion_recovery} conversion_pending={conversion_pending} onConvert={handleConvertRepeatedUnit} counts={target_counts} />}
+            {!(intro_visible && blank_build) && <AppValidationPanel />}
             {/* in the order a row's sources are made in: an inserter's machines, belts and chests are above it */}
             {config_view === 'list' ? (
                 <>
@@ -195,10 +165,7 @@ export function AppConfigureView() {
                 judged_start={config.overrides?.judged_start}
                 onUpdate={updateOverrides}
                 expanded={advanced_open || section === 'advanced'}
-                onExpandedChange={open => {
-                    setAdvancedOpen(open);
-                    if (!open && section === 'advanced') chooseSection('machines');
-                }}
+                onExpandedChange={setAdvancedOpen}
                 set_count={advancedSetCount(config.overrides)}
                 plan_slot={(
                     <CheckPlanSection

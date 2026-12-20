@@ -1,12 +1,11 @@
-import { planningPeriodOf } from "../../config/planning-period";
 import { Config, type TargetCounts } from "../../config";
 import { assertLaneCapacity } from "../../config/lane-capacity-validator";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { SerializableTransferPlan } from "../sequence/cycle/swing-counts";
-import { OutputCyclePlan, plannedTerminalSwingCount, usesMachineOutputShares } from "../sequence/cycle/output-cycle";
-import { OutputShareAllocationError } from "../sequence/cycle/output-shares";
+import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { Logger } from "../../common/logger";
-import { Inserter, type ReadableEntityRegistry } from "../../entities";
+import type { ReadableEntityRegistry } from "../../entities";
+import { outputSwingsPerCycleOf, skippedOutputShareError } from "./allocation";
 import { plannedOutputCycleOf, transferPlanOf, type PreparedCrafts } from "./unclocked-run-helpers";
 import { withTickPurpose } from "../tick-ledger";
 import { coreFluidCheck, corePrepare } from "./core-check";
@@ -58,18 +57,19 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
     const { entity_registry, crafts } = preparedBuildOf(config);
 
     const fractional = options.fractional_swings === true;
-    const can_lower_output_shares = !fractional && config.overrides?.terminal_swing_count === undefined && planningPeriodOf(config) === undefined;
+    const forced = config.overrides?.terminal_swing_count !== undefined;
     const { output_cycle_plan, output_inserters, all_output_inserters } = withTickPurpose("config_check", () => {
         let candidate = config;
-        let first_refusal: OutputShareAllocationError | undefined;
+        let first_refusal: Error | undefined;
         for (;;) {
             try {
                 return plannedOutputCycleOf(candidate, entity_registry, crafts, logger, fractional);
             } catch (error) {
-                if (!can_lower_output_shares || !(error instanceof OutputShareAllocationError)) throw error;
-                first_refusal ??= error;
-                if (error.terminal_swing_count <= 1) throw first_refusal;
-                candidate = { ...config, overrides: { ...config.overrides, terminal_swing_count: error.terminal_swing_count - 1 } };
+                const skipped = skippedOutputShareError(config, error, { forced, fractional });
+                if (skipped === null) throw error;
+                first_refusal ??= skipped;
+                if (skipped.terminal_swing_count <= 1) throw first_refusal;
+                candidate = { ...config, overrides: { ...config.overrides, terminal_swing_count: skipped.terminal_swing_count - 1 } };
             }
         }
     }, { claim: true });
@@ -80,15 +80,7 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
     // the hands one output machine gives up a cycle, over all the inserters that take from it; for a target that counts an
     // item destroyed, the hands brought into one machine that destroys it, over all the inserters that bring them (as the
     // clocks are named)
-    const destroyed = output_cycle_plan.production_rate.counts === "destroyed";
-    const machineOf = (inserter: Inserter) => (destroyed ? inserter.sink : inserter.source).entity_id.id;
-    const first_output_machine_id = machineOf(output_inserters[0]);
-    const output_ids = new Set(all_output_inserters
-        .filter(it => machineOf(it) === first_output_machine_id)
-        .map(it => it.entity_id.id));
-    const output_swings_per_cycle = usesMachineOutputShares(output_cycle_plan) ? plannedTerminalSwingCount(output_cycle_plan)! : output_cycle_plan.entity_transfer_map.entriesArray()
-        .filter(([entity_id]) => output_ids.has(entity_id.id))
-        .reduce((sum, [, planned]) => sum + planned.total_transfer_count.toDecimal(), 0) || 1;
+    const output_swings_per_cycle = outputSwingsPerCycleOf(output_cycle_plan, output_inserters[0], all_output_inserters);
     return {
         ...notes,
         transfer_plan: serializable_transfer_plan,

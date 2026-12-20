@@ -1,6 +1,6 @@
 import { planningPeriodOf } from "../../../config/planning-period";
 import { ItemMap, sameItem, type ItemRef } from "../../../data/item-ref";
-import { composedPeriod, exactCycleLcm, periodAtLimit } from "../../../config/setpoint-rate";
+import { composedPeriod, exactCycleLcm } from "../../../config/setpoint-rate";
 /**
  * The composition of a build's group window cycles into its one main window cycle, as today makes it: the cycle's ticks times the
  * lcm of the denominators of every hand a cycle (`EntityTransferCountMap.lcm`), or the config's own lcm. A group's
@@ -10,7 +10,7 @@ import { composedPeriod, exactCycleLcm, periodAtLimit } from "../../../config/se
 import type { Config } from "../../../config";
 import type { OverLimitAction, PlanComposition } from "../../../data-types/build-plan";
 import Fraction, { gcdNumberSigned } from "../../../data-types/fraction";
-import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS, SIMULATION_BUDGET_TICKS } from "../clock-window-cycle-limit";
+import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS, periodOverBudget, SIMULATION_BUDGET_TICKS } from "../clock-window-cycle-limit";
 import { carriedItemsOf } from "../../exhaust";
 import type { OutputCyclePlan } from "../../sequence/cycle/output-cycle";
 import { EntityTransferCountMap } from "../../sequence/cycle/swing-counts";
@@ -81,14 +81,14 @@ export function compositionOf(window_cycles: PlannedWindowCycles, groups: readon
     const { main, tried } = window_cycles;
     const measure = main.measure;
     const first = tried[0];
-    const over = periodAtLimit(first.measure.main_window_cycle, SIMULATION_BUDGET_TICKS, !!first.cycle.production_rate.exact_setpoint);
+    const over = periodOverBudget(first.measure.main_window_cycle, first.cycle.production_rate.exact_setpoint);
     const terms = {
         requested_swings: first.swings,
         limit_ticks: SIMULATION_BUDGET_TICKS,
         tried: tried.map(count => ({ swings: count.swings, window_cycle_ticks: count.measure.main_window_cycle.toDecimal() })),
     };
     const over_limit_action: OverLimitAction = !over ? { action: "none" }
-        : window_cycles.can_back_off && !periodAtLimit(measure.main_window_cycle, SIMULATION_BUDGET_TICKS, !!main.cycle.production_rate.exact_setpoint)
+        : window_cycles.can_back_off && !periodOverBudget(measure.main_window_cycle, main.cycle.production_rate.exact_setpoint)
             ? { action: "swing-backoff", rule: "P-limit", terms }
             : { action: "refused", rule: "P-limit", terms };
     return {

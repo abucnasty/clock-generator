@@ -23,7 +23,7 @@ import { busyWorkersOf, crashOutcome, replaceWorkers } from '@/worker/pool';
 import { withOtherClocksOf } from '@/utils/checkedLanes';
 import { recordCrash, NOT_STARTED, emptyResults, endCore, generationRequest, rankedGeneration, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
 import type { DeeperSearchSource, FinishedProof, Generation, ResultsView, SimulatorStartup, UseSimulationWorkerResult, ValidationState } from './simulationWorkerState';
-import { dispatchGenerationTasks } from './simulationWorkerDispatch';
+import { continueGeneration } from './simulationWorkerDispatch';
 import { handleWorkerResponse, type ResponseDeps } from './replies/workerReplies';
 import { createProgressStore } from './progress/generationProgress';
 
@@ -258,10 +258,10 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
     }, [setShown, updateResults]);
 
     /** Ends the generation where it stands: its workers are replaced, and the screen is what `afterCancel` says */
-    const stopGeneration = useCallback((generation: Generation): RunStop['kept'] => {
+    const stopGeneration = useCallback((generation: Generation, reason: 'cancel' | 'edit' = 'cancel'): RunStop['kept'] => {
         withdrawFindPreviews(generation, 'stopped');
         setFindPreviews([]);
-        generation.attempt?.stop('cancel');
+        generation.attempt?.stop(reason);
         replace(busyWorkersOf(workers_ref.current, generation));
         generation_ref.current = null;
         endCore(generation, workers_ref.current, 'stopped');
@@ -508,8 +508,8 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
             original, data_revision: data_ref.current, tickets: new Map(),
             finding: find && !run.searched_deeper, run_id, find_pass: 0, find_confirmed: new Set(), find_confirmations_by_worker: new Map(), find_confirmed_listed: false,
             find_previews: new FindPreviewTracker(), find_promotions: new Map(),
-            config: engine_config, stream_logs, context: null, output_swing_waits: new Set(), output_swing_skipped: new Set(), tasks: [], waiting: [], skipped: [], region_deferred: false, runs: [], smaller_time_study_slot: 1, composition_parts: [], not_made: [], assumptions: null,
-            running: new Map(), done: new Set(), idle: [], completed: 0, primary_pending: false, assessed_signatures: [],
+            config: engine_config, stream_logs, context: null, tasks: [], waiting: [], skipped: [], region_deferred: false, runs: [], smaller_time_study_slot: 1, composition_parts: [], not_made: [], assumptions: null,
+            running: new Map(), done: new Set(), idle: [], completed: 0, primary_pending: false,
             previous: shown_ref.current, generated_for: run.generated_for, pick_rule: rule, searched_deeper: run.searched_deeper,
             capture: run.searched_deeper ? undefined : { original, effective: engine_config, observed: fillsAreObserved(), data_revision: data_ref.current, generated_for: run.generated_for, passes: new Map() },
             resume, plan_wait: undefined, plan_listing: undefined, task_assessments: new Map(), reused_proofs: new WeakMap(),
@@ -531,13 +531,12 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
         generation_ref.current = generation;
         if (reusePlan(generation, progress_store)) {
             generation.idle = [...workers_ref.current];
-            publishAlternatives(generation);
-            dispatchGenerationTasks(generation_deps, generation);
+            continueGeneration(generation_deps, generation);
         } else {
             generation.planner = worker;
             worker.postMessage({ type: 'plan', ...generationRequest(generation, worker, true), findPreviewPass: generation.find_pass } satisfies WorkerRequest);
         }
-    }, [complete, enabled, find, replace, invalidateKepler, generation_deps, prepareWorkers, progress_store, publishAlternatives, updateResults]);
+    }, [complete, enabled, find, replace, invalidateKepler, generation_deps, prepareWorkers, progress_store, updateResults]);
 
     const validate = useCallback((config: Config): Promise<CheckOutcome> => {
         setErrorRecovery(null);
@@ -587,8 +586,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
         // a run still going stops now, and what it leaves is what is set aside
         const generation = generation_ref.current;
         if (generation) {
-            generation.attempt?.stop('edit');
-            stopGeneration(generation);
+            stopGeneration(generation, 'edit');
         }
         if (options !== 'undo') {
             const shown = shown_ref.current;

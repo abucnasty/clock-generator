@@ -6,7 +6,7 @@ import * as formEdits from '@/utils/configForm/edits';
 import type { ConfigFormData, MachineFormData } from '@/utils/configForm/formData';
 import { applyInserterFix } from '@/utils/configForm/inserterFix';
 import type { usePersistedConfigForm } from '@/hooks/usePersistedConfigForm';
-import { patchMachine, updateBelt, updateInserter, updateInserters, updateMachine } from '../editor';
+import { patchMachine, updateBelt, updateInserter, updateInserters, updateMachine, updateSetpoint } from '../editor';
 
 /**
  * The open build as the page edits it. The shell passes in the saved form it holds in browser storage; this adds the
@@ -23,7 +23,7 @@ export function useConfigForm(saved: ReturnType<typeof usePersistedConfigForm>) 
             reorderEntity: edit(reorderEntity),
             duplicateEntity: edit(formEdits.duplicateEntity),
             updateInserters: edit(updateInserters),
-            updateSetpoint: edit(formEdits.updateSetpoint),
+            updateSetpoint: edit(updateSetpoint),
             addMachine: edit(formEdits.addMachine),
             updateMachine: edit(updateMachine),
             patchMachine: edit(patchMachine),

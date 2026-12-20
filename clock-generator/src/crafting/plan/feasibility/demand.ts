@@ -194,6 +194,18 @@ export function takesPerCraft(view: BuildView, member: ProducerNode): ItemMap<Fr
 // Roots
 // ---------------------------------------------------------------------------------------------------------------------
 
+/** Whether a producer's result must leave by an edge: not a fluid, and not an item that can spoil in place. */
+export function resultMustLeaveByEdge(node: ProducerNode, item: ItemRef): boolean {
+    if (node.kind === "machine" && node.spoilage.items.some(it => sameItem(it.item, item))) return false;
+    return !node.yield.results.some(result => sameItem(result.item, item) && result.product_kind === "fluid");
+}
+
+/** Whether a container node provides an unbounded constant supply of `item` (an infinity chest giving it). */
+export function isConstantSupplyOf(node: PlannerNode | undefined, item: ItemRef | undefined): boolean {
+    return node?.kind === "container" && node.storage.constant_supply
+        && item !== undefined && node.storage.gives.some(entry => sameItem(entry, item));
+}
+
 /** Whether an item can appear in a node by spoiling: something it holds spoils into it, which no edge carries */
 export function spoilsInto(node: PlannerNode, item: ItemRef): boolean {
     return node.kind !== "drill" && node.spoilage.items.some(it => sameItem(it.spoil_result, item));
@@ -230,7 +242,7 @@ export function rootsOf(view: BuildView, vertices: readonly string[], item: Item
             lanes.set(vertex, exact((node as Extract<PlannerNode, { kind: "lane" }>).lane.items_per_second_ceiling));
             outside = true;
         }
-        if (node.kind === "container" && node.storage.constant_supply && node.storage.gives.some(entry => sameItem(entry, item))) {
+        if (isConstantSupplyOf(node, item)) {
             unbounded = true;
             outside = true;
         }

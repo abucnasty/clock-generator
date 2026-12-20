@@ -10,7 +10,7 @@ import { configured } from '@/test/configured';
 import { configToFormData } from '../utils/configForm/configMapping';
 import { duplicateEntity } from '../utils/configForm/edits';
 import type { ConfigFormData } from '../utils/configForm/formData';
-import { selectBuildEntity } from '../utils/buildViewContext';
+import { selectBuildEntity } from '@/app/buildViewContext';
 import { beltColour, regionColour } from '../utils/layoutColours';
 import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import { overlap } from '../utils/layoutMarks';

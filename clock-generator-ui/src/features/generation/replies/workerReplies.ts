@@ -11,7 +11,7 @@ import type { ShownResults } from '@/features/results/storage/keptResults';
 import { outputIdentity, ordinaryListing, pickOf, occurrenceOf } from '@/features/results/selection';
 import { recordCrash, acceptPlan, acceptPrimary, acceptTask, finishFindPreview, setProofOwners, takeCounts, takeFindConfirmation, visibleFindPreviews } from '../simulationWorkerState';
 import type { Generation, ValidationState } from '../simulationWorkerState';
-import { dispatchGenerationTasks, type DispatchDeps } from '../simulationWorkerDispatch';
+import { continueGeneration, dispatchGenerationTasks, type DispatchDeps } from '../simulationWorkerDispatch';
 import { reportProgress } from '../progress/generationProgress';
 import { sameProofIdentity } from '../workerReplay';
 
@@ -92,7 +92,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         finished_proof_ref, run_id_ref, results_view_ref, updateResults, shown_ref, keepShown, user_selection_ref,
         setValidation, pending_checks, generation_ref, progress_store,
         setError, setErrorRecovery, setFindPreviews, setLogs, workers_ref,
-        publishAlternatives, proof_owners_ref, endRunWithError,
+        proof_owners_ref, endRunWithError,
     } = deps;
     if (response.type === 'priced-proof-completed') {
         const finished = finished_proof_ref.current;
@@ -131,25 +131,22 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
     if (response.type === 'answer' || response.type === 'query-failed') {
         return;
     }
+    if (response.type === 'initialized') return;
     const generation = generation_ref.current;
-    if (response.type !== 'initialized' && response.runId !== undefined
-        && (!generation || response.runId !== generation.run_id || !ownsReply(endRunWithError, generation, worker, response))) return;
-    // what the core did in a plan or task, posted just before its result; one of a generation that ended counts nowhere
-    if (response.type === 'core-counts') {
-        if (generation?.core !== undefined && response.runId === generation.run_id) {
-            addCoreCounts(generation.core, response.counts);
-            generation.counted.set(worker, response.counts);
-        }
-        return;
-    }
-    if (response.type === 'initialized' || !generation || response.runId !== generation.run_id) {
-        if (!generation && response.type === 'error' && response.runId === undefined) {
+    if (response.runId === undefined) {
+        if (!generation && response.type === 'error') {
             setError(response.message);
             setErrorRecovery(null);
         }
         return;
     }
+    if (!generation || response.runId !== generation.run_id || !ownsReply(endRunWithError, generation, worker, response)) return;
     switch (response.type) {
+        // what the core did in a plan or task, posted just before its result; one of a generation that ended counts nowhere
+        case 'core-counts':
+            addCoreCounts(generation.core, response.counts);
+            generation.counted.set(worker, response.counts);
+            break;
         case 'find-preview': {
             const { preview } = response;
             const expected = generation.running.get(worker)?.id ?? (worker === generation.planner ? 'primary' : undefined);
@@ -206,10 +203,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
             }
             if (generation.capture !== undefined) generation.capture.short_period = structuredClone(response);
             generation.short_run = response.run;
-            generation.running.delete(worker);
-            generation.idle.push(worker);
-            publishAlternatives(generation);
-            dispatchGenerationTasks(deps, generation);
+            continueGeneration(deps, generation, worker);
             break;
         }
         case 'primary-completed': {
@@ -221,9 +215,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
             if (kept !== undefined) kept.primary = { response: structuredClone(response), find_confirmation };
             acceptPrimary(generation, response);
             finishFindPreview(generation, worker, [response.primary]);
-            generation.idle.push(worker);
-            publishAlternatives(generation);
-            dispatchGenerationTasks(deps, generation);
+            continueGeneration(deps, generation, worker);
             break;
         }
         case 'task-completed': {
@@ -250,12 +242,9 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
                 acceptTask(generation, response);
                 finishFindPreview(generation, worker, task_runs);
             }
-            generation.running.delete(worker);
-            generation.idle.push(worker);
             generation.completed++;
             generation.done.add(response.taskId);
-            publishAlternatives(generation);
-            dispatchGenerationTasks(deps, generation);
+            continueGeneration(deps, generation, worker);
             break;
         }
         case 'error':

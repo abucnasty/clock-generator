@@ -1,4 +1,3 @@
-import { planningPeriodOf } from "../config/planning-period";
 import { activeOutputSwingPass, NoAllowedOutputSwingCount, swingCountAllowed, userForcedTerminalSwingCount, withInternalTerminalSwingCount } from "./output-swing-pass";
 import { ClockWindowCycleLimitError, type SwingWindowCycleRejection } from "./plan/clock-window-cycle-limit";
 import { wholeSwingWindowCyclesBelow } from "./whole-swing-window-cycles";
@@ -23,8 +22,8 @@ import { startPhaseProofOn, withStartPhaseProof } from "./trial-core";
 import { OpenRange } from "../data-types";
 import { primitiveRoundRobinPollingOptionsSupported, verifiedPrimitiveRoundRobinPollingClock } from "./candidates/round-robin-polling-primitive-verified";
 import type { PrimitiveRoundRobinPollingAttemptReport } from "./round-robin-polling-primitive-policy";
-import { FractionalSwingsRefusedError, fractionalSwingsWholeAt } from "./sequence/cycle/swing-distribution";
-import { OutputShareAllocationError } from "./sequence/cycle/output-shares";
+import { type FractionalSwingsRefusedError, fractionalSwingsWholeAt } from "./sequence/cycle/swing-distribution";
+import { loweredFractionalSwing, skippedOutputShareError } from "./plan/allocation";
 import { currentRunMemo } from "./plan/run-backend";
 import { graphOf } from "./plan";
 import { machineLoopsOf } from "./candidates/loop-windows";
@@ -567,16 +566,14 @@ export function generateClockWithSwingBackoff(
     };
     const can_prune_window_cycles = !swing_count_forced && options.fractional_swings !== true
         && config.setpoint.counts !== "destroyed";
-    const can_lower_output_shares = can_prune_window_cycles && planningPeriodOf(config) === undefined;
     const window_cycle_rejections: SwingWindowCycleRejection[] = [];
     let requested_initial_count: number | undefined;
     let first_window_cycle_refusal: ClockWindowCycleLimitError | undefined;
-    let first_output_share_refusal: OutputShareAllocationError | undefined;
+    let first_output_share_refusal: Error | undefined;
     let first_takt_refusal: TaktOutputHandsError | undefined;
     let window_cycle_frontier: ReturnType<typeof wholeSwingWindowCyclesBelow> | undefined;
     let generated_count: number | undefined;
     let primitive_attempt: PrimitiveRoundRobinPollingAttemptReport | undefined;
-    const can_lower_refused_fractions = !swing_count_forced && options.fractional_swings === true;
     let first_fractional_refusal: FractionalSwingsRefusedError | undefined;
     const withCount = (count: number): Config => withInternalTerminalSwingCount(config, count);
     // the counts tried after the first are told so where the clock is the planned one (GenerateClockOptions.backoff_count):
@@ -622,22 +619,23 @@ export function generateClockWithSwingBackoff(
                     candidate = withCount(error.terminal_swing_count - 1);
                     continue;
                 }
-                if (can_lower_refused_fractions && error instanceof FractionalSwingsRefusedError && error.swings_per_cycle !== undefined) {
-                    first_fractional_refusal ??= error;
-                    // the first whole count below the swings refused: 5 below 5 1/3, 4 below 5
-                    const refused = error.swings_per_cycle;
-                    const below = Math.ceil(refused.get_numerator / refused.get_denominator) - 1;
-                    if (below < 1) return null;
-                    candidate = withCount(below);
+                const lowered_fraction = loweredFractionalSwing(error, swing_count_forced, options.fractional_swings === true);
+                if (lowered_fraction !== null) {
+                    first_fractional_refusal ??= lowered_fraction.refusal;
+                    if (lowered_fraction.below === null) return null;
+                    candidate = withCount(lowered_fraction.below);
                     continue;
                 }
-                if (can_lower_output_shares && error instanceof OutputShareAllocationError
-                    && (attempted.overrides?.terminal_swing_count ?? error.terminal_swing_count) === error.terminal_swing_count) {
-                    first_output_share_refusal ??= error;
-                    requested_initial_count ??= error.terminal_swing_count;
-                    logger.log(`Skipping terminal_swing_count=${error.terminal_swing_count}: ${error.message}`);
-                    if (error.terminal_swing_count <= 1) return null;
-                    candidate = withCount(error.terminal_swing_count - 1);
+                const skipped_share = skippedOutputShareError(config, error, {
+                    forced: swing_count_forced, fractional: options.fractional_swings === true,
+                    attempted_count: attempted.overrides?.terminal_swing_count,
+                });
+                if (skipped_share !== null) {
+                    first_output_share_refusal ??= skipped_share;
+                    requested_initial_count ??= skipped_share.terminal_swing_count;
+                    logger.log(`Skipping terminal_swing_count=${skipped_share.terminal_swing_count}: ${skipped_share.message}`);
+                    if (skipped_share.terminal_swing_count <= 1) return null;
+                    candidate = withCount(skipped_share.terminal_swing_count - 1);
                     continue;
                 }
                 if (!can_prune_window_cycles || !(error instanceof ClockWindowCycleLimitError) || error.arithmetic === undefined) throw error;

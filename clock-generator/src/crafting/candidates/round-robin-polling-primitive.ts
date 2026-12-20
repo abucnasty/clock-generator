@@ -1,7 +1,7 @@
 import { planningPeriodOf } from "../../config/planning-period";
 import { sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
-import { compareRateToCapacity, composedPeriod, periodAtLimit, rateText } from "../../config/setpoint-rate";
+import { compareRateToCapacity, composedPeriod, rateText } from "../../config/setpoint-rate";
 import { ratioOf } from "../../entities/traits/ratio";
 import assert from "../../common/assert";
 import type { Config } from "../../config/schema";
@@ -16,7 +16,7 @@ import { EntityTransferCountMap, outputPathOf, type SerializableTransferPlan } f
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { alwaysEnabledInserters, unplannedInserterClocks } from "../sequence/unplanned-inserter-clock";
 import { canonicalVerificationJson } from "../verification-signature";
-import { ClockWindowCycleLimitError, SIMULATION_BUDGET_TICKS } from "../plan/clock-window-cycle-limit";
+import { ClockWindowCycleLimitError, periodOverBudget, SIMULATION_BUDGET_TICKS } from "../plan/clock-window-cycle-limit";
 import { roundRobinPollingCycles, roundRobinPollingPlan, RoundRobinPollingHandLimitError, RoundRobinPollingNotApplicable, type RoundRobinPollingComposition, type RoundRobinPollingHandLimit, type RoundRobinPollingOptions } from "./round-robin-polling-plan";
 
 type Windows = Record<string, { start: number; end: number }[]>;
@@ -114,7 +114,7 @@ export function constructPrimitiveRoundRobinPolling(config: Config): PrimitiveRo
     if (grouped_cycles === null) throw new RoundRobinPollingNotApplicable("the plan has no output hands");
     const period = target.exact_setpoint && composedPeriod(cycle.total_duration_ticks, grouped_cycles, target.exact_setpoint);
     const window_cycle_ticks = period?.toDecimal() ?? OutputCyclePlan.ticksOfCycles(cycle, grouped_cycles);
-    if (Number.isFinite(window_cycle_ticks) && window_cycle_ticks > 0 && (period ? periodAtLimit(period, SIMULATION_BUDGET_TICKS, true) : window_cycle_ticks >= SIMULATION_BUDGET_TICKS)) {
+    if (Number.isFinite(window_cycle_ticks) && window_cycle_ticks > 0 && (period ? periodOverBudget(period, target.exact_setpoint) : window_cycle_ticks >= SIMULATION_BUDGET_TICKS)) {
         throw new ClockWindowCycleLimitError({ terminal_swing_count: plannedTerminalSwingCount(cycle)!,
             base_cycle_ticks: cycle.total_duration_ticks.toDecimal(), computed_lcm: EntityTransferCountMap.lcm(cycle.entity_transfer_map, undefined, target.exact_setpoint),
             effective_lcm: grouped_cycles, window_cycle_ticks, limit_ticks: SIMULATION_BUDGET_TICKS });

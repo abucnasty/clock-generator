@@ -1,7 +1,9 @@
 import type { ReactElement } from 'react';
 import { vi } from 'vitest';
 import { build } from './fixtures';
+import { formDataToConfig } from '@/utils/configForm/configMapping';
 import type { ConfigFormData } from '@/utils/configForm/formData';
+import { countsOf } from '@/utils/targetCounts';
 import { ConfigurationProvider, type ConfigurationActions, type ConfigurationState } from '@/features/configuration';
 
 type GivenActions = Partial<Omit<ConfigurationActions, 'undoable' | 'duplicate'>> & {
@@ -9,7 +11,7 @@ type GivenActions = Partial<Omit<ConfigurationActions, 'undoable' | 'duplicate'>
 };
 
 export const configurationActions = () => ({
-    addMachine: vi.fn(), updateMachine: vi.fn(), patchMachine: vi.fn(), addInserter: vi.fn(), updateInserter: vi.fn(),
+    updateSetpoint: vi.fn(), addMachine: vi.fn(), updateMachine: vi.fn(), patchMachine: vi.fn(), addInserter: vi.fn(), updateInserter: vi.fn(),
     updateInsertersUndoable: vi.fn(), addBelt: vi.fn(), updateBelt: vi.fn(), addChest: vi.fn(), updateChest: vi.fn(),
     addDrill: vi.fn(), updateDrill: vi.fn(), fixOutputRoute: vi.fn(), editOutputInserter: vi.fn(),
     undoable: {
@@ -38,7 +40,9 @@ interface Configured {
  */
 export function configured(ui: ReactElement, { config = build(), state = {}, actions = configurationActions() }: Configured = {}) {
     const page = {
-        config, drill_configs: config.drills?.configs ?? [], recipe_names: [], item_names_composite: [], mined_item_names: [],
+        config, engine_config: formDataToConfig(config), target_counts: countsOf(config.setpoint),
+        machines_max: null, eligible_outputs: [], destroyed_item_names: [], setpoint_reason: null, checked_coverage: null,
+        drill_configs: config.drills?.configs ?? [], recipe_names: [], item_names_composite: [], mined_item_names: [],
         getRecipeInfo: () => null, laneFactsOf: () => null, output_transfers: null, output_generation_issues: [], output_transfers_loading: false,
         ...state,
     } as ConfigurationState;

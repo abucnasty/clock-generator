@@ -8,7 +8,7 @@ import { ConfigSchema, FactorioDataService } from 'clock-generator/browser';
 import { inserter } from '@/test/fixtures';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import * as edits from '@/utils/configForm/edits';
-import { updateBelt, updateInserter, updateMachine } from '@/features/configuration/editor';
+import { updateBelt, updateInserter, updateMachine, updateSetpoint } from '@/features/configuration/editor';
 import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
 import { hasFormItemRefs, parseFormConfig, readConfigFile, withFormItemQualities } from './formConfig';
 
@@ -22,7 +22,7 @@ function formWithUnsetEnd() {
     form = edits.addInserter(form);
     form = updateInserter(form, 0, { source: { type: 'machine', id: 2 } });
     form = edits.removeMachine(form, 1);
-    return edits.updateSetpoint(form, 'items_per_second', 0);
+    return updateSetpoint(form, 'items_per_second', 0);
 }
 
 /** The file Export writes, read back the way Import reads it */
@@ -32,7 +32,7 @@ const gearForm = () => updateMachine(createDefaultConfig(), 0, 'recipe', fixture
 
 describe('parseFormConfig', () => {
     it('preserves imported geometry, fuel and explicit overrides, refuses unsupported geometry edits, and keeps mixed-drop drafts recoverable', () => {
-        let form = edits.updateSetpoint(createDefaultConfig(), 'item', fixtureItem('rocket-fuel'));
+        let form = updateSetpoint(createDefaultConfig(), 'item', fixtureItem('rocket-fuel'));
         form.machines[0] = { ...form.machines[0], recipe: { name: 'rocket-fuel-from-jelly', quality: 'normal' as const }, prototype: 'biochamber', fuel: { name: "nutrients", quality: "normal" } };
         form = edits.addBelt(form);
         form = edits.addBelt(form);
@@ -49,7 +49,7 @@ describe('parseFormConfig', () => {
         expect(formDataToConfig(updateInserter(form, 0, { sink: { type: 'belt', id: 2 } }))).toEqual(original);
         expect(edits.duplicateEntity(form, 'inserters', 0)).toBe(form);
         expect(updateBelt(form, 0, { type: 'fast-transport-belt' })).toBe(form);
-        const edited = edits.updateSetpoint(updateInserter(form, 0, { stack_size: 12 }), 'items_per_second', 2);
+        const edited = updateSetpoint(updateInserter(form, 0, { stack_size: 12 }), 'items_per_second', 2);
         const reopened = configToFormData(exportAndImport(edited).data!);
         expect(reopened.inserters.map(ins => ins.sink)).toEqual(form.inserters.map(ins => ins.sink));
         expect(reopened.machines[0].fuel).toEqual({ name: "nutrients", quality: "normal" });
@@ -85,7 +85,7 @@ describe('parseFormConfig', () => {
     });
 
     it('gives the checked config when nothing is wrong with it', () => {
-        const form = edits.updateSetpoint(gearForm(), 'item', fixtureItem('iron-gear-wheel'));
+        const form = updateSetpoint(gearForm(), 'item', fixtureItem('iron-gear-wheel'));
         const result = exportAndImport(form);
         expect(result.success).toBe(true);
         expect(result.data).toEqual(ConfigSchema.parse(formDataToConfig(form)));
@@ -106,7 +106,7 @@ describe('parseFormConfig', () => {
     it('rejects malformed entities even when Copies needs editing', () => {
         const cases = [1, 0.0001, 1 / 3];
         for (const copies of cases) {
-            const config = formDataToConfig(edits.updateSetpoint(createDefaultConfig(), 'copies', copies));
+            const config = formDataToConfig(updateSetpoint(createDefaultConfig(), 'copies', copies));
             const without_machines: Record<string, unknown> = { ...config };
             delete without_machines.machines;
             expect(parseFormConfig(ConfigSchema, without_machines).success, String(copies)).toBe(false);
@@ -124,7 +124,7 @@ describe('fractional Copies and metadata draft round trips', () => {
     it('retains fractional Copies without resetting the editable build', () => {
         const cases = [0.0625, 0.0001, 1 / 3];
         for (const copies of cases) {
-            const form = edits.updateSetpoint(edits.updateSetpoint(gearForm(), 'item', fixtureItem('iron-gear-wheel')), 'copies', copies);
+            const form = updateSetpoint(updateSetpoint(gearForm(), 'item', fixtureItem('iron-gear-wheel')), 'copies', copies);
             form.inserters = [inserter(1, { prototype: 'bulk-inserter', quality: 'normal', sink: { type: 'belt', id: 1 } })];
             const saved = readSavedConfig(serializeConfig(form))!;
             expect(saved.setpoint.copies, String(copies)).toBe(copies);
@@ -148,7 +148,7 @@ describe('fractional Copies and metadata draft round trips', () => {
         ['the Copies message at another path', ['machines'], COPIES_DECIMAL_ERROR],
     ])('does not allow %s', (_, path, message) => {
         const schema = ConfigSchema.superRefine((_value, ctx) => ctx.addIssue({ code: z.ZodIssueCode.custom, path, message }));
-        const form = edits.updateSetpoint(gearForm(), 'item', fixtureItem('iron-gear-wheel'));
+        const form = updateSetpoint(gearForm(), 'item', fixtureItem('iron-gear-wheel'));
         expect(parseFormConfig(schema, formDataToConfig(form)).success).toBe(false);
     });
 });
@@ -177,7 +177,7 @@ describe('parseFormConfig, for a setpoint the engine does not count yet', () => 
 });
 
 it('keeps a valid pair through an editable precision failure and rejects a malformed pair beside it', () => {
-    const config = formDataToConfig(edits.updateSetpoint(gearForm(), 'item', fixtureItem('iron-gear-wheel')));
+    const config = formDataToConfig(updateSetpoint(gearForm(), 'item', fixtureItem('iron-gear-wheel')));
     const rate = { denominator: 100_000_000_000_000, numerator: 1 };
     const build = { ...config, setpoint: { ...config.setpoint, copies: 2, items_per_second: rate } };
     expect(ConfigSchema.safeParse(build).success).toBe(false);

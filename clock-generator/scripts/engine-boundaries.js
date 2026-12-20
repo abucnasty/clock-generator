@@ -25,6 +25,14 @@ function check(from, to) {
     if (!nodeHost.test(from) && privateNodeHost.test(to)) throw Error("Use the Node entry: " + from + " → " + to);
 }
 
+// Assessment judges values that the runs give it. At run time it loads only its own modules and item references,
+// so any module can ask for a verdict without an import cycle. Type-only imports are erased and stay allowed.
+function checkAssessment(from, to) {
+    if (/^dist\/crafting\/assessment\//.test(from) && !/^dist\/(?:crafting\/assessment\/|data\/item-ref$)/.test(to)) {
+        throw Error("Assessment loads a module at run time: " + from + " → " + to);
+    }
+}
+
 // Resolve aliases and type-only imports before TypeScript erases them. Check intermediaries too.
 const cache = ts.createModuleResolutionCache(path.dirname(project), file => ts.sys.useCaseSensitiveFileNames ? file : file.toLowerCase(), options);
 const resolveImport = (specifier, file) => ts.resolveModuleName(specifier, file, options, ts.sys, cache).resolvedModule;
@@ -56,6 +64,7 @@ if (path.dirname(project) === root) {
             if (!specifier.startsWith(".")) continue;
             const base = path.resolve(path.dirname(file), specifier);
             check(relative(file), relative(base));
+            checkAssessment(relative(file), relative(base));
             if (base.endsWith(".json") && fs.existsSync(base)) continue;
             const target = [base, base + ".js", path.join(base, "index.js")].find(candidate => outputs.has(candidate));
             if (!target) throw Error("Cannot resolve " + specifier + " from " + relative(file));

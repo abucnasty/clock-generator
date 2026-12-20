@@ -52,7 +52,6 @@ export interface ConfigurationState {
     destroyed_item_names: ItemRef[];
     mined_item_names: string[];
     recipe_names: string[];
-    fluid_setpoint: boolean;
     setpoint_reason: SetpointReason | null;
     checked_coverage: LiveCoverage | null;
     busy: boolean;

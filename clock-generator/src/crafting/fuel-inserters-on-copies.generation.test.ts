@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { generateClockAlternatives } from "./alternatives";
-import { isNotChecked } from "./shared-lane-verdict-types";
+import { isNotChecked } from "./assessment";
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 

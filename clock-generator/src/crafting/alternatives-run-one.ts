@@ -30,9 +30,9 @@ import { CodedError, emitMakerLog, makerLogOn, noteClockCompletion, noteClockLan
 import { notMadeEvent } from './maker-log-events';
 import { loopStockBoundOf } from './candidates/loop-stock-bound';
 import {
-    clockRunProofOf, clockVerdictOf, exactWitnessTrial, materializeReturnWitnesses,
-    recoveredOnSampledCounter, withSampledCounterRecovery,
-    type ClockAssessment, type ProofLedgerRow, type RecoveryProof,
+    clockRunProofOf, clockVerdictOf, exactWitnessTrial, isNotChecked, materializeReturnWitnesses,
+    recoveredOnSampledCounter, sharedLaneCheckRead, withSampledCounterRecovery,
+    type ClockAssessment, type ClockSharedLaneLoss, type ProofLedgerRow, type RecoveryProof, type SharedLaneCheck,
 } from './assessment';
 import { assessDisturbanceReport, DisturbanceTrialAssessment, disturbanceTrialVerdictOf, clockVerificationSignature, roundedClockTrial, startDependenceVerdictOf, withSettledOutput } from './trial';
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, deciderBuildOrderOf, withExportedWiring } from './trial-core';
@@ -44,8 +44,7 @@ import { StartDependence, startDependenceNote } from './start-dependence';
 import type { NotMadeClock } from './why-not-stable';
 import { DEFAULT_KICK_START_ITEMS } from './kick-start';
 import { judgeSharedLanes, sharedLaneRunsOf } from './shared-lane-verdict';
-import { ClockSharedLaneLoss, isNotChecked } from './shared-lane-verdict-types';
-import { buildFeeders, type ClockOnCopies, isInternalError, SharedLaneCheck, verdictWithCopies, VerdictWithCopies, type CopiesChecks } from './copies-verdict';
+import { buildFeeders, type ClockOnCopies, isInternalError, verdictWithCopies, VerdictWithCopies, type CopiesChecks } from './copies-verdict';
 import { judgedConfigHashOf, type JudgedConfigHash } from './judged-config-hash';
 import { emitLaneCheck, laneCheckObserved } from './lane-check-observer';
 import { copyMembershipAssumed, lossOutcomeOnSharedLanes } from './shared-lane-model';
@@ -460,11 +459,8 @@ export function runAlternativeOfWithModel(
     const checkedLanes = (trial: Trial, copies_trial: CopiesTrialVerdict | null): CheckedLanes | null => {
         if (!checked_lanes_of.has(trial)) {
             const on = used.planned_on ?? config;
-            const check = sharedLaneCheck(trial);
-            const judgement = check?.judgement ?? null;
-            const stopped = check?.losses.find(isNotChecked);
             checked_lanes_of.set(trial, checkedLanesOf({ config: on, holds: trial.held,
-                judged: stopped !== undefined ? { stopped } : judgement, window_cycle_ticks: trial.clock_window_cycle, copies_trial, judged_config: judgedConfigOf(trial), logger }));
+                judged: sharedLaneCheckRead(sharedLaneCheck(trial)), window_cycle_ticks: trial.clock_window_cycle, copies_trial, judged_config: judgedConfigOf(trial), logger }));
         }
         return checked_lanes_of.get(trial)!;
     };

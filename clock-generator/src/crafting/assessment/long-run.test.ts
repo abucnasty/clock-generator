@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { judgeLongRun, judgeProvenCycle, longRunWindowCycles, outputReasonOf, type WindowCycleRepeat } from "./assessment";
-import { OUTPUT_REASON_MAX_BINS } from "./assessment/long-run";
+import { judgeLongRun, judgeProvenCycle, longRunWindowCycles, OUTPUT_REASON_MAX_BINS, outputReasonOf, type WindowCycleRepeat } from "./long-run";
 
 /**
  * What an output inserter holds after each tick when it drops a hand at the given positions of every window cycle.

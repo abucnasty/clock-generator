@@ -3,7 +3,7 @@ import { Activity, createElement, type ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultConfig } from '@/utils/configForm/formData';
-import { contextKeyOf, defaultBuildViewContext, readBuildViewContext, writeBuildViewContext } from '@/utils/buildViewContext';
+import { contextKeyOf, defaultBuildViewContext, readBuildViewContext, writeBuildViewContext } from './buildViewContext';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { useBuildViewContext } from './useBuildViewContext';
 

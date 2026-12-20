@@ -1,6 +1,6 @@
 import { ORDINARY_MODEL_VERSION, SHORT_PERIOD_CLOCK_ID, deeperVerificationSignature, proofRequested, smallerStudyForReuse } from 'clock-generator/light';
 import type { ClockAlternativeRun, Config, GenerateClockOptions, OutputSwingPass } from 'clock-generator/browser';
-import { proofClocksOf } from './types';
+import { proofClocksOf, validProofReplay } from './types';
 import type { PlanRequest, PrimaryCompletedResponse, ProofIdentity, ShortPeriodCompletedResponse, ShortPeriodRequest, TaskCompletedResponse, TaskRequest } from './types';
 import type { ClockAlternativeRunView, ClockAlternativeView } from './resultTypes';
 import type { WorkerClockGenerator } from './workerViews';
@@ -144,16 +144,9 @@ export async function completeProofs(engine: WorkerClockGenerator, response: Com
         const recipes = engine.clockProofReplayOf(ledger);
         (response.proofReplays ??= {})[index] = { identity, recipes };
         if (!evidence?.deeper) continue;
-        const pilot = ledger.some((part, i) => {
-            const recipe = recipes[i];
-            return part.part === 'recovery' && part.status !== 'not_tried' && part.loss === 'none'
-                && part.copies_run === undefined && recipe && 'witness' in recipe
-                && typeof recipe.witness === 'boolean' && !!recipe.request;
-        });
         const target = evidence.deeper.rows[index];
-        if (!row?.priceable || !target?.priceable || identity.id !== clock.id || !identity.clock_sha256.trim()
-            || !pilot || recipes.length !== ledger.length || row.proof !== engine.canonicalVerificationJson(ledger)
-            || target.proof !== row.proof) {
+        if (!row?.priceable || !target?.priceable || !validProofReplay(clock.id, ledger, identity, recipes)
+            || row.proof !== engine.canonicalVerificationJson(ledger) || target.proof !== row.proof) {
             delete evidence.deeper;
             continue;
         }

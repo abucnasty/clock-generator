@@ -217,7 +217,7 @@ export default defineConfig([
   },
   // Persisted localStorage: build view context & timeline inspection
   {
-    files: ['src/utils/buildViewContext.ts', 'src/utils/timelineInspection.ts'],
+    files: ['src/app/buildViewContext.ts', 'src/utils/timelineInspection.ts'],
     rules: {
       '@typescript-eslint/naming-convention': [
         'error',

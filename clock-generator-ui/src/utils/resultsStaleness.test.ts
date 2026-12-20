@@ -1,4 +1,4 @@
-import { updateMachine, updateInserter } from '@/features/configuration/editor';
+import { updateMachine, updateInserter, updateSetpoint } from '@/features/configuration/editor';
 import { itemRef, type ItemRef } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
@@ -18,8 +18,8 @@ import {
 /** A build as the page holds it: a target, a machine, and two inserters that differ */
 function form(): ConfigFormData {
     let config = createDefaultConfig();
-    config = edits.updateSetpoint(config, 'item', itemRef('logistic-science-pack'));
-    config = edits.updateSetpoint(config, 'items_per_second', 240);
+    config = updateSetpoint(config, 'item', itemRef('logistic-science-pack'));
+    config = updateSetpoint(config, 'items_per_second', 240);
     config = updateMachine(config, 0, 'recipe', { name: 'logistic-science-pack', quality: 'normal' });
     config = edits.addInserter(edits.addInserter(config));
     return updateInserter(config, 1, { stack_size: 12 });
@@ -44,8 +44,8 @@ describe('isStale', () => {
 
     it('marks results stale after edits to the generated build', () => {
         const cases: [string, Edit][] = [
-            ['the target rate goes from 240 to 200', (config) => edits.updateSetpoint(config, 'items_per_second', 200)],
-            ['the recipe changes', (config) => edits.updateSetpoint(config, 'item', itemRef('automation-science-pack'))],
+            ['the target rate goes from 240 to 200', (config) => updateSetpoint(config, 'items_per_second', 200)],
+            ['the recipe changes', (config) => updateSetpoint(config, 'item', itemRef('automation-science-pack'))],
             ['a machine is added', (config) => edits.addMachine(config)],
             ['the inserters are reordered', (config) => edits.reorderInserters(config, 0, 1)],
             ['an override changes', (config) => edits.updateOverrides(config, 'terminal_swing_count', 3)],
@@ -57,7 +57,7 @@ describe('isStale', () => {
 
     it('recognizes a return to the generated build', () => {
         const cases: [string, Edit][] = [
-            ['an edit is put back', (config) => edits.updateSetpoint(edits.updateSetpoint(config, 'items_per_second', 200), 'items_per_second', 240)],
+            ['an edit is put back', (config) => updateSetpoint(updateSetpoint(config, 'items_per_second', 200), 'items_per_second', 240)],
             ['a machine is added and removed again, since the form\'s own ids are not in the key', (config) => {
                 const added = edits.addMachine(config);
                 return edits.removeMachine(added, added.machines.length - 1);
@@ -75,8 +75,8 @@ describe('generatedForOf', () => {
         const snapshot = formDataToConfig(config);
         const generated_for = generatedForOf(snapshot, 1_000);
         const key = keyOf(config);
-        config = edits.updateSetpoint(config, 'items_per_second', 200);
-        config = edits.updateSetpoint(config, 'item', itemRef('automation-science-pack'));
+        config = updateSetpoint(config, 'items_per_second', 200);
+        config = updateSetpoint(config, 'item', itemRef('automation-science-pack'));
         expect(generated_for).toEqual({
             key,
             config: snapshot,
@@ -178,11 +178,11 @@ describe('configKeyOf', () => {
 
 describe('fractional and metadata identity', () => {
     it('keeps omitted and explicit stack, type, quality and Copies distinct', () => {
-        let original = edits.updateSetpoint(form(), 'copies', 0.0625);
+        let original = updateSetpoint(form(), 'copies', 0.0625);
         original = updateInserter(original, 0, { prototype: 'stack-inserter', quality: 'normal', stack_size: undefined });
         const generated = generatedOf(original);
         const variants = [
-            edits.updateSetpoint(original, 'copies', 0.5),
+            updateSetpoint(original, 'copies', 0.5),
             updateInserter(original, 0, { prototype: 'fast-inserter' }),
             updateInserter(original, 0, { quality: 'legendary' }),
             updateInserter(original, 0, { stack_size: 16 }),

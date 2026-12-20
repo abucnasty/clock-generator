@@ -19,7 +19,8 @@ import { type LaneFeeders, laneFeedersOfConfig } from "./shared-lane-model";
 import { SHARED_LANES_JUDGED_BY_RATE } from "./shared-lane-judge-switch";
 import { copiesCheckKeys, sharedLaneJudgedKeyOf } from "./shared-lane-trial";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
-import { isNotChecked, type SharedLaneJudgement } from "./shared-lane-verdict-types";
+import type { SharedLaneJudgement } from "./shared-lane-verdict-types";
+import { isNotChecked } from "./assessment";
 import { deciderBuildOrderOf } from "./trial-core";
 import { withTrialWiring } from "./plan/unclocked-run-types";
 

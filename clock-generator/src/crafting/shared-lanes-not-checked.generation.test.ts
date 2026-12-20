@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { generateClockAlternatives } from "./alternatives";
-import { isNotChecked } from "./shared-lane-verdict-types";
+import { isNotChecked } from "./assessment";
 
 /** A logger that keeps the warnings that the lanes the copies share could not be checked */
 function unchecked(): { warnings: string[]; logger: { log(): void; warn(message: string): void; error(): void; debug(): void } } {

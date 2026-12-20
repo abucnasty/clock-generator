@@ -69,6 +69,24 @@ export function proofClocksOf(run: ClockAlternativeRunView | null): ClockAlterna
 }
 
 
+/** Check that a saved proof replay carries a valid identity, full recipe array and one-copy pilot recovery row. */
+export function validProofReplay(
+    clock_id: string,
+    ledger: ClockAlternativeView['assessment']['proof_ledger'],
+    identity: ProofIdentity | undefined,
+    recipes: import('clock-generator/browser').ClockProofReplay | undefined,
+): boolean {
+    if (!ledger || !identity || identity.id !== clock_id || typeof identity.clock_sha256 !== 'string'
+        || !identity.clock_sha256.trim() || !Array.isArray(recipes) || recipes.length !== ledger.length) return false;
+    return ledger.some((part, i) => {
+        const recipe = recipes[i];
+        return part.part === 'recovery' && part.status !== 'not_tried' && part.loss === 'none'
+            && part.copies_run === undefined && !!recipe && 'witness' in recipe && typeof recipe.witness === 'boolean'
+            && typeof recipe.request === 'string' && recipe.request.length > 0;
+    });
+}
+
+
 /** Unpriced inputs indexed in the same order as proofClocksOf, for a later Search deeper. */
 export type ProofReplays = Record<number, {
     identity: ProofIdentity;

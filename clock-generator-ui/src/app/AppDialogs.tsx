@@ -59,7 +59,6 @@ export function LiveBuildCoverage({ config, ready, onCoverage }: {
 }
 
 export function AppFooter({ onOpenChangelog }: { onOpenChangelog: () => void }) {
-    const setChangelogOpen = (open: boolean) => { if (open) onOpenChangelog(); };
     return (
     <Box
         component="footer"
@@ -71,7 +70,7 @@ export function AppFooter({ onOpenChangelog }: { onOpenChangelog: () => void }) 
             '& .MuiButton-root': { textTransform: 'none', py: 0, px: 1, minHeight: 24, fontSize: 12.5, borderColor: 'var(--studio-control)' },
         }}
     >
-        <Button variant="outlined" size="small" color="inherit" onClick={() => setChangelogOpen(true)} title="View changelog"
+        <Button variant="outlined" size="small" color="inherit" onClick={onOpenChangelog} title="View changelog"
             sx={{ color: 'var(--studio-pulse)' }}>v{APP_VERSION} · Changelog</Button>
         <Typography sx={{ fontSize: 13 }}>
             Created by <Link href="https://www.youtube.com/@abucnasty" target="_blank" rel="noopener noreferrer"
@@ -94,7 +93,20 @@ export function AppFooter({ onOpenChangelog }: { onOpenChangelog: () => void }) 
     );
 }
 
+export function AppValidationPanel({ focus_targets }: { focus_targets?: boolean }) {
+    const { fixUnavailable, validation_issues, config, output_transfers, conversion_recovery,
+        conversion_pending, target_counts } = useConfigurationState();
+    const { handleInserterFix, undoable, goToTarget, editOutputInserter, handleConvertRepeatedUnit } = useConfigurationActions();
+    return (
+        <BuildValidationPanel issues={validation_issues} machines={config.machines} belts={config.belts} chests={config.chests} inserters={config.inserters} output_transfers={output_transfers}
+            onApplyFix={handleInserterFix} fixUnavailable={fixUnavailable} onSwitchType={undoable.switchChestType} onEnableRemoval={undoable.enableChestRemoval}
+            onReview={goToTarget} onReviewInserter={editOutputInserter} recovery={conversion_recovery} conversion_pending={conversion_pending} onConvert={handleConvertRepeatedUnit} counts={target_counts} focus_targets={focus_targets} />
+    );
+}
+
 type DialogState<T = boolean> = [T, Dispatch<SetStateAction<T>>];
+
+interface DiagramDialogProps { open: boolean; onClose: () => void; onEnter: () => void; onExited: () => void }
 
 interface AppDialogsProps {
     clock_copy: ReturnType<typeof useClockCopy>;
@@ -103,18 +115,15 @@ interface AppDialogsProps {
     terms: DialogState<HTMLElement | null>;
     changelog: DialogState;
     research: DialogState;
-    diagram: DialogState;
-    onDiagramEnter: () => void;
-    onDiagramExited: () => void;
+    diagram: DiagramDialogProps;
 }
 
-export function AppDialogs({ builds, clock_copy, stale_changes, onDiagramEnter, onDiagramExited,
+export function AppDialogs({ builds, clock_copy, stale_changes, diagram,
     terms: [terms_anchor, setTermsAnchor], changelog: [changelog_open, setChangelogOpen],
-    research: [research_profiles_open, setResearchProfilesOpen], diagram: [diagram_fullscreen, setDiagramFullscreen] }: AppDialogsProps) {
+    research: [research_profiles_open, setResearchProfilesOpen] }: AppDialogsProps) {
     const { manual_copy, setManualCopy } = clock_copy;
-    const { build_entry_ref, fixUnavailable, validation_issues, config, output_transfers, conversion_recovery,
-        conversion_pending, target_counts, entity_selection, recipe_names } = useConfigurationState();
-    const { handleInserterFix, undoable, goToTarget, editOutputInserter, handleConvertRepeatedUnit, selectEntity } = useConfigurationActions();
+    const { build_entry_ref, entity_selection, recipe_names } = useConfigurationState();
+    const { selectEntity } = useConfigurationActions();
     return (
         <>
     <ChangelogDialog open={changelog_open} onClose={() => setChangelogOpen(false)} />
@@ -125,11 +134,11 @@ export function AppDialogs({ builds, clock_copy, stale_changes, onDiagramEnter, 
     <Dialog
         fullScreen
         aria-labelledby="diagram-fullscreen-title"
-        open={diagram_fullscreen}
-        onClose={() => setDiagramFullscreen(false)}
+        open={diagram.open}
+        onClose={diagram.onClose}
         slotProps={{ transition: {
-            onEnter: onDiagramEnter,
-            onExited: onDiagramExited,
+            onEnter: diagram.onEnter,
+            onExited: diagram.onExited,
         } }}
         PaperProps={{ sx: { bgcolor: 'background.default' } }}
         // a view of the build, not an edit of one entity: Ctrl/Cmd+Z undoes in it as on the page
@@ -152,15 +161,13 @@ export function AppDialogs({ builds, clock_copy, stale_changes, onDiagramEnter, 
             >
                 <Typography id="diagram-fullscreen-title" variant="h6" component="h2" sx={{ flex: 1 }}>Flow Diagram</Typography>
                 {/* the page's header is behind this dialog, so its message shows here */}
-                <MessageSlot active={diagram_fullscreen} in_bar />
-                <IconButton onClick={() => setDiagramFullscreen(false)} size="small" aria-label="Exit fullscreen">
+                <MessageSlot active={diagram.open} in_bar />
+                <IconButton onClick={diagram.onClose} size="small" aria-label="Exit fullscreen">
                     <FullscreenExit />
                 </IconButton>
             </Box>
             <Box sx={{ px: 2, pt: 1, flexShrink: 0 }}>
-                <BuildValidationPanel issues={validation_issues} machines={config.machines} belts={config.belts} chests={config.chests} inserters={config.inserters} output_transfers={output_transfers}
-                    onApplyFix={handleInserterFix} fixUnavailable={fixUnavailable} onSwitchType={undoable.switchChestType} onEnableRemoval={undoable.enableChestRemoval}
-                    onReview={target => { setDiagramFullscreen(false); goToTarget(target); }} onReviewInserter={editOutputInserter} recovery={conversion_recovery} conversion_pending={conversion_pending} onConvert={handleConvertRepeatedUnit} counts={target_counts} focus_targets={false} />
+                <AppValidationPanel focus_targets={false} />
             </Box>
             <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                 <ConfigFlowDiagram

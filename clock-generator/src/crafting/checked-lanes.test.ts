@@ -7,7 +7,8 @@ import { checkedLanesOf } from "./checked-lanes";
 import { buildLanesOf, CheckedLanes, CheckedLanesInput } from "./checked-lanes-types";
 import { withOtherClocks } from "./other-clocks";
 import type { CopiesTrialVerdict } from "./shared-lane-trial";
-import { sharedLanesNotChecked, type SharedLaneJudgement, type SharedLaneLoss, type SharedLaneLossFacts } from "./shared-lane-verdict-types";
+import type { SharedLaneJudgement, SharedLaneLoss, SharedLaneLossFacts } from "./shared-lane-verdict-types";
+import { sharedLanesNotChecked } from "./assessment";
 
 type Parts = Partial<Pick<Config, "machines" | "inserters" | "belts" | "overrides">> & { copies?: number };
 

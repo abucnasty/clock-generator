@@ -1,5 +1,8 @@
 import { useEffect, type RefObject } from 'react';
-import { isUnderHeader } from '../utils/headerOverlap';
+
+function isUnderHeader(rect: { top: number; bottom: number }, header_bottom: number): boolean {
+    return rect.bottom > 0 && rect.top < header_bottom;
+}
 
 /**
  * Keeps the CSS variable `--app-header-height` at the height in pixels of the sticky header, as it grows and shrinks

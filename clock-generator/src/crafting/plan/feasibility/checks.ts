@@ -24,7 +24,7 @@ import Fraction, { fraction } from "../../../data-types/fraction";
 import type { LaneNode, OutputLane } from "../../../data-types/planner-facts";
 import type { GraphEdge } from "../../../data-types/planner-graph";
 import { laneItemsPerSecond } from "../../../entities/belt/belt-speed";
-import { above, BuildView, Demand, DemandResult, exact, laneBrings, less, lowest, nodeKeyOf, ProducerGroup, ProducerNode, spoilsInto, sumOf, takesPerCraft, ZERO } from "./demand";
+import { above, BuildView, Demand, DemandResult, exact, laneBrings, less, lowest, nodeKeyOf, ProducerGroup, ProducerNode, resultMustLeaveByEdge, spoilsInto, sumOf, takesPerCraft, ZERO } from "./demand";
 import { leaks, numberOf, trappedResultIssue, trappedResultsOf } from "./traps";
 import { textWords } from "../../entity-name";
 
@@ -140,9 +140,8 @@ function machineCapacityOf(view: BuildView, member: ProducerNode): MachineCapaci
         const edges = (view.into.get(member.key) ?? []).filter(edge => sameItem(edge.item, item));
         consider(ceilingOf(edges)?.divide(per_craft) ?? null, { kind: "input", item, edges, per_craft });
     }
-    const spoils = member.kind === "machine" ? new ItemSet(member.spoilage.items.map(it => it.item)) : new ItemSet();
     for (const [item, made] of view.group_of.get(member.key)!.yields) {
-        if (spoils.has(item) || member.yield.results.some(result => sameItem(result.item, item) && result.product_kind === "fluid")) continue;
+        if (!resultMustLeaveByEdge(member, item)) continue;
         const edges = (view.out_of.get(member.key) ?? []).filter(edge => sameItem(edge.item, item) && leaks(view, edge, new Set()));
         consider(ceilingOf(edges)?.divide(made) ?? null, { kind: "output", item, edges, per_craft: made });
     }

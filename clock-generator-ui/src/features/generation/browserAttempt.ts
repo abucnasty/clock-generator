@@ -1,12 +1,12 @@
 import type { OrdinaryState } from 'clock-generator/light';
-import { addWork, checkedWork, routeSearch, browserPlanner, browserReady, validateAdmission, type Admission, type BrowserInput, type Work } from 'clock-generator/search-route';
+import { addWork, checkedWork, ordinaryAdvance, ordinaryOutcome, routeSearch, browserPlanner, browserReady, validateAdmission, type Admission, type BrowserInput, type Work } from 'clock-generator/search-route';
 
 type Listing = NonNullable<OrdinaryState['result']>;
 const none: Work = { calls: 0, members: 0, steps: 0, credits: 0, hits: 0, unknown: false };
 
 // One asynchronous search spans all passes. Its executor owns the nested
 // worker dispatches. The initial plan and primary share one indivisible report.
-function begin(request: BrowserInput, admission: Admission, start: () => void, outstanding: () => Work, noClock: () => boolean) {
+function begin(request: BrowserInput, admission: Admission, start: () => void, outstanding: () => Work) {
     const input = browserReady(request);
     const admitted = validateAdmission(request, admission);
     return routeSearch<typeof input, null, Listing>(input, {
@@ -15,13 +15,7 @@ function begin(request: BrowserInput, admission: Admission, start: () => void, o
             ...browserPlanner(request),
             open() {
                 start();
-                return reply => {
-                    if (!reply) return { kind: 'dispatch', tasks: [{ slot: 'generation', payload: null }] };
-                    const outcome = reply.outcome;
-                    if (outcome.kind === 'verified') return { kind: 'success', source: reply.task, result: outcome.evidence };
-                    if (outcome.kind !== 'observed') throw new Error('Missing ordinary listing');
-                    return { kind: noClock() ? 'no-clock' : 'exhausted', diagnostics: outcome.observation };
-                };
+                return ordinaryAdvance<Listing>();
             },
         },
         retire: (_owner, pending) => pending.length ? outstanding() : undefined,
@@ -35,7 +29,6 @@ export class BrowserAttempt {
     private pending = new Set<number>();
     private measured = none;
     private closed = false;
-    private no_clock = false;
     inconsistent = false;
 
     get work(): Work {
@@ -59,7 +52,7 @@ export class BrowserAttempt {
     start<T>(request: BrowserInput, admission: Admission, open: () => T): T {
         if (this.closed || this.route) throw new Error('Generation already opened');
         let state!: T;
-        this.route = begin(request, admission, () => { state = open(); }, () => this.work, () => this.no_clock);
+        this.route = begin(request, admission, () => { state = open(); }, () => this.work);
         const result = this.route.result;
         if (result && 'error' in result) throw result.error;
         if (!this.route.owner) throw new Error('Ordinary generation unavailable');
@@ -75,12 +68,7 @@ export class BrowserAttempt {
             return false;
         }
         this.closed = true;
-        const choice = result.recommendation ?? result.display;
-        const row = choice === null ? undefined : result.alternatives[choice];
-        this.no_clock = row?.ranking.no_enable_windows === true;
-        if (!route.complete(task, result.recommendation === null || !row || row.ranking.no_enable_windows
-            ? { kind: 'observed', observation: result }
-            : { kind: 'verified', evidence: result }, this.work)) return false;
+        if (!route.complete(task, ordinaryOutcome(result), this.work)) return false;
         const terminal = route.result;
         return terminal?.kind === 'success' || terminal?.kind === 'exhausted' || terminal?.kind === 'no-clock';
     }
