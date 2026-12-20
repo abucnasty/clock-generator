@@ -1,8 +1,7 @@
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import scaffold from '../test/supercapacitor-paste.scaffold?raw';
 import { ordinaryDispatchInput, taktWitnessTaskOf } from 'clock-generator/light';
 import { afterEach, expect, it, vi } from 'vitest';
-import { core_module } from '../test/coreWasm';
+import { core_assets } from '../test/coreWasm';
 import { formDataToConfig } from '../utils/configForm/configMapping';
 import { createDefaultConfig } from '../utils/configForm/formData';
 import { applyPaste } from '../utils/pastePreview';
@@ -10,8 +9,8 @@ import { targetToFill } from '../utils/pasteTarget';
 import { templateOf } from '../utils/researchProfiles';
 import { timelineRequestFor } from '../utils/timelineRequest';
 import { settleSlot } from '../hooks/simulationWorkerState';
-import { runPlannedTasks } from '../test/coreGeneration';
-import type { EngineAnswers, EngineQuery, WorkerRequest, WorkerResponse } from './types';
+import { runPlannedTasks, startWorker } from '../test/coreGeneration';
+import type { EngineAnswers, EngineQuery, WorkerRequest } from './types';
 
 const { process } = globalThis as unknown as {
     process: { getBuiltinModule(name: 'node:module'): {
@@ -27,16 +26,9 @@ const copies = fromCore('./crafting/copies-verdict.js') as typeof import('../../
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it('selects the timed-output witness for a supercapacitor paste at 960/11 and records both timelines', async () => {
-    let posted: WorkerResponse[] = [];
-    const port = {
-        onmessage: null as ((event: { data: WorkerRequest }) => Promise<void>) | null,
-        postMessage: (response: WorkerResponse) => posted.push(response),
-    };
-    vi.stubGlobal('self', port);
-    await import('./simulation.worker');
+    const requestWorker = await startWorker(core_assets);
     const send = async (data: WorkerRequest) => {
-        posted = [];
-        await port.onmessage!({ data });
+        const posted = await requestWorker(data);
         const error = posted.find(response => response.type === 'error' || response.type === 'query-failed');
         expect(error?.message ?? null, `worker ${data.type}`).toBeNull();
         return posted;
@@ -49,7 +41,6 @@ it('selects the timed-output witness for a supercapacitor paste at 960/11 and re
         return answer.answer as EngineAnswers[K];
     };
 
-    expect(await send({ type: 'initialize', factorioData, core: { module: core_module } })).toEqual([{ type: 'initialized' }]);
     try {
         const template = templateOf('all-finite-research')!;
         const pasted = await query<'pasted-blueprint'>({ kind: 'pasted-blueprint', text: scaffold.trim(), inputs: {
