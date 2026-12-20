@@ -22,7 +22,7 @@ The generated blueprints use circuit network clocks to control when inserters ar
 ```bash
 npm install
 npm run build:core-addon
-npm run build   # tsc, into dist/
+npm run build   # tsc and scripts/engine-boundaries.js, into dist/
 ```
 
 The native add-on requires the Rust toolchain described in the [core build instructions](../clock-generator-core/README.md#install-rust).
@@ -31,12 +31,13 @@ The native add-on requires the Rust toolchain described in the [core build instr
 
 | Script | What it does |
 |--------|--------------|
-| `npm run build` | Compiles `src/` into `dist/` |
-| `npm test` | The unit tests |
+| `npm run build` | Compiles `src/` into `dist/` and checks package boundaries ([engine-boundaries.js](scripts/engine-boundaries.js)) |
+| `npm run lint` | Runs ESLint and [item-ref-guard.js](scripts/item-ref-guard.js) |
+| `npm test` | The `unit` and `core-replay` projects ([vitest.config.ts](vitest.config.ts)) |
 | `npm run test:typecheck` | Type-check simulator and game tests without running Factorio |
 | `npm run probe -- --help` | Retained raw mechanic captures using shared Lua helpers |
 | `npm run test:generation` | The generation tests (`*.generation.test.ts`): the clocks of whole samples, a few minutes |
-| `npm run test:all` | Both |
+| `npm run test:all` | All three Vitest projects |
 | `npm run test:game -- <file>` | Selected game mechanic or clock-build checks; requires Factorio |
 | `npm run test:game:watch` | Sample scaffold clock checks with the game open to watch |
 | `npm run record` | Records a blueprint in a headless Factorio (see below) |
@@ -53,32 +54,43 @@ links the runnable fixtures and their detailed findings.
 
 The package has these entries (`exports` in `package.json`):
 
-- `clock-generator` (`src/index.ts`): everything in the browser entry, for Node. Importing it makes the game data be
-  read from `resources/data-filtered.json` on first use (`src/data/factorio-data-file.ts`). Simulation uses the native add-on built above.
-- `clock-generator/browser` (`src/browser/index.ts`): the config schema and parsers, the generator, the blueprint encoding and
-  the types, without Node built-ins. It does not read the game data: call `FactorioDataService.initialize(data)` with
-  the contents of `data-filtered.json` and install a WebAssembly simulator session before generating. The UI workers do both.
-- `clock-generator/light` (`src/light/index.ts`): the constants, status categories, clock ranking, the lane facts of a config
-  (each lane's supply rate, capacity, end and sharing and its belt's flow direction, `beltLaneFactsOf`; whether every
-  input lane is a dead end) and `Option`, without the simulation, the game data or zod. A lane's capacity comes from
-  the engine's belt speeds (`src/entities/belt/belt-speed.ts`), which a test ties to the game data. The UI's main
-  thread takes its values from here and only types from `browser`, so the generator is bundled once, in its web
+- `clock-generator` ([src/index.ts](src/index.ts)): everything in the browser entry plus Node-only
+  staged generation (`generateStaged`, `resumeStaged`, `STAGED_POLICY_VERSION`), for Node. Importing it makes the game
+  data be read from `resources/data-filtered.json` on first use
+  ([src/data/factorio-data-file.ts](src/data/factorio-data-file.ts)). Simulation uses the native add-on built above.
+- `clock-generator/browser` ([src/browser/index.ts](src/browser/index.ts)): the configuration schema and parsers, the
+  generator, blueprint encoding and the types, without Node built-ins. It does not read the game data: call
+  `FactorioDataService.initialize(data)` with the contents of `data-filtered.json` and install a WebAssembly simulator
+  session (`installRunBackend`) before generating. The UI workers do both.
+- `clock-generator/light` ([src/light/index.ts](src/light/index.ts)): the constants, status categories, clock ranking and
+  ordinary search planner (`openOrdinary`, `advanceOrdinary`), the lane facts of a configuration (each lane's supply
+  rate, capacity, lane end and sharing and its belt's flow direction, `beltLaneFactsOf`; whether every input lane is a
+  dead end) and `Option`, without the simulation, the game data or zod. A lane's capacity comes from the engine's belt
+  speeds ([src/entities/belt/belt-speed.ts](src/entities/belt/belt-speed.ts)), which a test ties to the game data. The
+  UI's main thread takes its values from here and only types from `browser`, so the generator is bundled once, in its web
   worker.
-- `clock-generator/worker-engine` (`src/worker-engine/index.ts`) and `clock-generator/search-route`
-  (`src/search-route/index.ts`): internal to the UI, not a general API. The simulation worker loads the engine from
-  `worker-engine`; `search-route` is the simulator-free contract between the worker and its coordinator. Neither
-  reaches the Node host.
-- `clock-generator/node` (`src/node/index.ts`): the Node host: the native add-on, its sessions and the data file path.
-- `clock-generator/testing` (`src/testing/index.ts`): test support for the UI, for Node only. It gives the named example
-  configs and their file loader, the engine functions that the UI worker tests replace with spies, and the request text
-  that the native add-on and the WebAssembly core both run. Product code does not import it.
-- `clock-generator/committed-data` (`tests/committed-data.cjs`): reads and writes committed data, which is kept as zstd.
+- `clock-generator/worker-engine` ([src/worker-engine/index.ts](src/worker-engine/index.ts)) and
+  `clock-generator/search-route` ([src/search-route/index.ts](src/search-route/index.ts)): internal to the UI, not a
+  general API. The simulation worker loads the engine from `worker-engine` (which re-exports `browser` alongside search
+  verification/session helpers and `admitBrowser`/`continueBrowser`); `search-route` is the simulator-free contract
+  between the worker and its coordinator. Neither reaches `src/node/`, enforced at build time by
+  [scripts/engine-boundaries.js](scripts/engine-boundaries.js), which also keeps private `search/` and `node/` internals
+  behind their entries and ensures `assessment/` loads only its own modules and
+  [item-ref.ts](src/data/item-ref.ts) at run time.
+- `clock-generator/node` ([src/node/index.ts](src/node/index.ts)): the Node host: the native add-on, its sessions, the
+  native search route ([src/node/route.ts](src/node/route.ts)) and the data version file beside `data-filtered.json`.
+- `clock-generator/testing` ([src/testing/index.ts](src/testing/index.ts)): test support for the UI, for Node only. It
+  gives the named example configurations and their file loader, the engine functions that the UI worker tests replace
+  with spies, and the request text that the native add-on and the WebAssembly core both run. Product code does not import
+  it.
+- `clock-generator/committed-data` ([tests/committed-data.cjs](tests/committed-data.cjs)): reads and writes committed
+  data, which is kept as zstd.
 
 A file of your own under `src/` that imports modules directly, not through `index.ts`, imports
 `./data/factorio-data-file` itself, as `verify-recording.ts` and `record-in-factorio.ts` do.
 
 The Node, browser and worker-engine entries also read a pasted blueprint of a build.
-`importBlueprint(text, inputs, data)` (`src/import/`) returns the five lists of a configuration (machines, mining
+`importBlueprint(text, inputs, data)` ([src/import/](src/import/)) returns the five lists of a configuration (machines, mining
 drills, inserters, belts and chests) with its `research` block, the questions that the blueprint cannot answer, and
 the notes on what rests on no read of the game; or it returns why the text gives no build. Its steps run in this order:
 `decode.ts` reads the string; `world.ts` places each entity;
@@ -105,9 +117,9 @@ node resources/filter-raw.js --dump=<write-data>/script-output/data-raw-dump.jso
 enables the mods that ship with the game (every folder beside `base` in `data`: space-age, quality, elevated-rails,
 recycler), the way the harness sets a game up (`src/harness/factorio-harness.ts`). The dump itself is not committed.
 Factorio 2.1 renamed the ore melting recipes (`iron-ore-melting`, `copper-ore-melting`) and gives a recipe a list of
-crafting categories; the filter writes that list for any version of the dump. After a refresh, check the recipe list of the
-All template in `clock-generator-ui/src/utils/researchProfiles.ts` against the `change-recipe-productivity` effects of the
-dump, because no test can see them in the filtered data.
+crafting categories; the filter writes that list for any version of the dump. After a refresh, check the recipe list of
+the All template in [src/import/research-templates.ts](src/import/research-templates.ts) against the
+`change-recipe-productivity` effects of the dump, because no test can see them in the filtered data.
 
 ## Usage
 
@@ -147,12 +159,14 @@ Configuration files are JSON. The samples live in `resources/config-samples/`, g
 target item, each holding the config(s) of that item's builds and, where one exists, a build's scaffold (`<name>.scaffold`): a blueprint of one copy of the
 build without a clock, for recording it in the game.
 
-- `science/`: automation, logistic, chemical, production, utility, agriculture, metallurgic, electromagnetic and military science
-- `intermediates/`: advanced circuit, processing units, flying robot frame, productivity module, low density structure, accumulator
+- `science/`: agricultural, automation, chemical, electromagnetic, logistic, metallurgic, military, production and utility science
+- `intermediates/`: accumulator, advanced circuit, copper cable, electronic circuit, electric furnace, flying robot frame, grenade, inserter crafting, iron gear wheel, low density structure, processing unit and productivity module
 - `gleba/`: rocket fuel from jelly, iron bacteria cultivation
-- `smelting/`: stone bricks, electric furnace
+- `smelting/`: iron plate, lithium plate, steel plate, stone bricks
+- `recycling/`: iron ore
 
-`src/config/config-paths.ts` names every sample.
+[src/config/config-paths.ts](src/config/config-paths.ts) names every sample, and
+[resources/config-samples/README.md](resources/config-samples/README.md) lists their builds and recordings.
 
 A config describes one copy of a build, and `setpoint.copies` says how many identical copies stand side by side:
 the generator plans one and multiplies its rate. The copies are assumed identical, with no inserter from one to another,
@@ -610,8 +624,8 @@ timing; a dead end on each input lane (`lane_end`) selects supply with backpress
 - `terminal_swing_count`: force the output swings per cycle, instead of the count the plan works out
 - `lcm`: override the LCM calculation for the cycle length
 - `search_for_fewer_wake_ups`: run the four searches for every build (default false)
-- `check_start_dependence`: try every clock from other starts than the cold start too, and name the clocks that reach their target from some starts only (default false; see `docs/stability.md`, "Start dependence")
-- `judged_start`: the start every clock is judged from, `"backpressure"` (the part of the build that no clock controls is filled until it settles, then the clock starts) or `"cold"` (machines, buffers and hands empty); default `"backpressure"` (see `docs/stability.md`, "How a clock is started")
+- `check_start_dependence`: try every clock from other starts than the cold start too, and name the clocks that reach their target from some starts only (default false; see [docs/stability.md](docs/stability.md), "Start dependence")
+- `judged_start`: the start every clock is judged from, `"backpressure"` (the part of the build that no clock controls is filled until it settles, then the clock starts) or `"cold"` (machines, buffers and hands empty); default `"backpressure"` (see [docs/stability.md](docs/stability.md), "How a clock is started")
 - `kick_start_items`: items a machine that makes its own ingredient (pentapod eggs) is given once when a clock starts (default 200, the same kick start as the harness gives)
 
 `src/config/schema.ts` (`ConfigOverridesSchema`) lists the others.
@@ -676,46 +690,56 @@ A search can still find a stable clock with fewer wakeups than the one selected.
 
 ```
 src/
-├── index.ts          # Node entry: the browser entry plus the game data from resources/
-├── browser/index.ts  # Browser entry
-├── light/index.ts    # Light entry: constants, status categories, clock ranking, lane ends
-├── record-in-factorio.ts # npm run record
-├── verify-recording.ts   # npm run verify
-├── common/           # Shared constants (entity types, enable control types), logger
-├── config/           # Configuration loading and validation
-│   ├── schema.ts     # Zod schemas for config validation
-│   ├── loader.ts     # config file loader (Node)
-│   ├── config-browser.ts # config parsers without Node built-ins
-│   └── config-paths.ts # Path constants for sample configs
-├── data/             # The game data: FactorioDataService, and factorio-data-file.ts that reads resources/
-├── crafting/         # Core simulation and blueprint generation
-│   ├── plan/         # The planning run
-│   ├── candidates/   # The clocks made from another clock, and their search
-│   ├── runner/       # Step-based execution framework
-│   └── sequence/     # Simulation logic and interceptors
-├── simulation/       # The tick: archetypes, components, phase table, takers' order, enable controls, tick provider, and the observers that record histories
-├── entities/         # Machine, inserter, belt, chest and drill models
-├── state/            # Entity states, status categories and the reason table of recorded histories
-├── blueprints/       # Blueprint encoding/decoding
-├── harness/          # Running a build in a headless Factorio (record, test:game)
-└── verification/     # Comparing a recording with the simulator (verify)
+├── index.ts                # Node entry: the browser entry plus staged generation and data from resources/
+├── browser/index.ts        # Browser entry (without Node built-ins)
+├── light/index.ts          # Light entry: constants, status categories, search planner, ranking, lane facts
+├── worker-engine/index.ts  # UI simulation worker entry: browser entry plus verification/session helpers
+├── search-route/index.ts   # Simulator-free worker/coordinator contract
+├── node/index.ts           # Node host: native add-on sessions, route.ts, data version
+├── testing/index.ts        # Node-only test support for the UI
+├── record-in-factorio.ts   # npm run record
+├── verify-recording.ts     # npm run verify
+├── common/                 # Shared constants (entity types, enable control types), logger
+├── config/                 # Configuration schemas, parsers, format and lane/copy checks
+│   ├── schema.ts           # Zod schemas for configuration checks
+│   ├── loader.ts           # Configuration file loader (Node)
+│   ├── config-browser.ts   # Configuration parsers without Node built-ins
+│   └── config-paths.ts     # Path constants for sample configurations
+├── data/                   # FactorioDataService, item/recipe refs and factorio-data-file.ts
+├── data-types/             # Duration, Fraction, OpenRange, planner fact/graph types
+├── import/                 # Blueprint import (importBlueprint), research templates and research application
+├── crafting/               # Planning, search, assessment and blueprint export (tick simulation runs in ../clock-generator-core)
+│   ├── plan/               # Feasibility, cycle allocation, planning runs and core backend binding (run-backend.ts)
+│   ├── search/             # Ordinary search scheduling (ordinary/), ranking, eligibility, verification and Node host bridge
+│   ├── assessment/         # Clock evidence, proof ledger, return witnesses, long-run/shared-lane/target verdicts
+│   ├── installation/       # Enable-window grouping, decider order and blueprint export
+│   ├── candidates/         # Clocks built from another clock or search
+│   ├── sequence/           # Cycle counts, transfer and state history serializers
+│   ├── graph/              # Component and build-region graphs
+│   ├── kepler/             # Optimization-model comparison
+│   └── facts/              # Planner facts
+├── entities/               # Machine, inserter, belt, chest and drill models and traits
+├── state/                  # Entity states, status categories and the reason table of recorded histories
+├── blueprints/             # Blueprint encoding/decoding
+├── harness/                # Running a build in a headless Factorio (record, test:game)
+└── verification/           # Comparing a recording with the simulator (verify)
 
 resources/
-├── data-filtered.json # The game data, and under `names` the in-game English names of its items and recipes
-├── filter-raw.js     # Makes data-filtered.json from `factorio --dump-data` and the game's locale (FACTORIO_DATA_DIR)
+├── data-filtered.json      # The game data, and under `names` the in-game English names of its items and recipes
+├── filter-raw.js           # Makes data-filtered.json from `factorio --dump-data` and the game's locale (FACTORIO_DATA_DIR)
 ├── clock_generator_staging.zip # The save test:game builds in
-└── config-samples/   # sample configurations and scaffolds, by build
+└── config-samples/         # Sample configurations and scaffolds, by build
 ```
 
 ### Running Tests
 
 ```bash
-npm test                 # the unit tests: under a minute
-npm run test:generation  # the generation tests: the clock alternatives of whole samples, a few minutes
-npm run test:all         # both
+npm test                 # the `unit` and `core-replay` projects: under a minute
+npm run test:generation  # the `generation` project: the clocks of whole samples, a few minutes
+npm run test:all         # all projects in vitest.config.ts
 ```
 
-The generation tests are the files named `*.generation.test.ts`. They generate every clock of a sample and check what is selected, so they take as long as the slowest sample (most of it one test of agricultural science). They run the engine as tsc builds it into `dist/`, which `npm run test:generation` and `npm run test:all` build first: run from the TypeScript as Vite transforms it for the tests, they take 1.8 times as long. A run of `npx vitest` on a generation test stops and asks for `npm run build` when `dist/` is older than `src/`. Pull requests run the unit tests; pull requests to master run the generation tests too (`.github/workflows/test.yml`). Run `npm run test:all` before opening one.
+The generation tests are the files named `*.generation.test.ts` ([vitest.config.ts](vitest.config.ts)). They generate every clock of a sample and check what is selected, so they take as long as the slowest sample (most of it one test of agricultural science). They run the engine as tsc builds it into `dist/`, which `npm run test:generation` and `npm run test:all` build first: run from the TypeScript as Vite transforms it for the tests, they take 1.8 times as long. A run of `npx vitest` on a generation test stops and asks for `npm run build` when `dist/` is older than `src/`. Pull requests run the `unit` and `core-replay` projects; pull requests to master run the generation tests too (`.github/workflows/test.yml`). Run `npm run test:all` before opening one.
 
 ### Recording a Build in Factorio
 

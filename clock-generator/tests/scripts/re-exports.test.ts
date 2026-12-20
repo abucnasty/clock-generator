@@ -54,6 +54,12 @@ it("keeps re-exports at feature entries, including aliases and type-only imports
             "const first = raw; const second = first; export const alias = second as View;",
             "export const rawText = text as string;",
             "export const inferred = raw as typeof raw;",
+            "type Raw = typeof raw; export const hidden = raw as Raw;",
+            "export const wrapped = raw as Readonly<typeof raw>;",
+            "export const widened = raw as unknown | View;",
+            'export const queried = raw as typeof import("./fixture.json");',
+            "export const rows = raw as unknown as { ok: boolean }[];",
+            "export const lookup = raw as unknown as Record<string, View>;",
         ].join("\n"));
         const run = spawnSync(process.execPath, [resolve("scripts/engine-boundaries.js"), join(dir, "tsconfig.json")], { encoding: "utf8" });
         expect(run.status).toBe(1);
@@ -66,7 +72,7 @@ it("keeps re-exports at feature entries, including aliases and type-only imports
             "src/alias.ts:9 Re-export",
             "src/features/search/deep/index.ts:1 Re-export",
             "src/index.ts:1 Re-export",
-            ...[6, 7, 8, 9, 10, 11, 12, 13].map(line => `src/json.ts:${line} Re-export`).sort(),
+            ...[6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17].map(line => `src/json.ts:${line} Re-export`).sort(),
             "src/view.tsx:1 Re-export",
             "src/view.tsx:2 Re-export",
             "src/view.tsx:4 Re-export",

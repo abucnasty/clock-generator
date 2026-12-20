@@ -2,11 +2,11 @@
 import { itemRef as fixtureItem } from 'clock-generator/light';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { page_builds } from '@/app/pageBuilds';
+import { useConfigForm } from '@/features/configuration';
+import { savedFormatProblem, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { createDefaultConfig } from '@/utils/configForm/formData';
 import { backupKey, buildKey, LIBRARY_KEY, REFUSED_BUILD_LABELS, refusedOpenNotice, refusedStartNotice } from '@/utils/buildLibrary';
-import { savedFormatProblem, serializeConfig } from './savedBuild';
-import { useConfigForm } from './useConfigForm';
+import { page_builds } from './pageBuilds';
 
 const { ask, notify, quiet } = vi.hoisted(() => ({ ask: vi.fn(), notify: vi.fn(), quiet: vi.fn() }));
 vi.mock('@/worker/engineClient', () => ({ askEngine: ask }));

@@ -4,9 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { page_builds } from '@/app/pageBuilds';
 import { buildKey } from '@/utils/buildLibrary';
 import { createDefaultConfig } from '@/utils/configForm/formData';
-import { useUndoableActions } from '../useUndoableActions';
-import { serializeConfig } from './savedBuild';
-import { useConfigForm } from './useConfigForm';
+import { useConfigForm, useUndoableActions } from '@/features/configuration';
+import { serializeConfig } from '@/features/configuration/build/savedBuild';
 
 const { ask, quiet } = vi.hoisted(() => ({ ask: vi.fn(), quiet: vi.fn() }));
 vi.mock('@/worker/engineClient', () => ({ askEngine: ask }));

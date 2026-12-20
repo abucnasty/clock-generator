@@ -205,12 +205,9 @@ function App() {
     const setView = useCallback((view: WorkflowView) => patchContext({ view }), [patchContext]);
     const showResults = useCallback(() => patchContext({ view: 'results' }), [patchContext]);
     const setAdvancedOpen = useCallback((open: boolean) => {
-        if (!open && section === 'advanced') {
-            selectSection('machines');
-            patchContext({ configView: 'list', sections: { advanced: false } });
-            return;
-        }
-        patchContext({ sections: { advanced: open } });
+        const leave_advanced = !open && section === 'advanced';
+        if (leave_advanced) selectSection('machines');
+        patchContext({ ...(leave_advanced && { configView: 'list' }), sections: { advanced: open } });
     }, [section, selectSection, patchContext]);
     const [diagram_fullscreen, setDiagramFullscreen] = useState(false);
     const openDiagramFullscreen = useCallback(() => setDiagramFullscreen(true), []);
@@ -228,47 +225,41 @@ function App() {
     const focusTargetOnPage = useCallback((target: FocusTarget) => {
         // shown before the focus moves: a hidden element takes no focus
         flushSync(() => {
-            if (needsListView(target)) chooseSection('all');
-            else selectSection('all');
-            setView('configure');
+            selectSection('all');
+            patchContext({ view: 'configure', ...(needsListView(target) && { configView: 'list' }) });
         });
         focusProblemTarget(target);
-    }, [chooseSection, selectSection, setView]);
+    }, [selectSection, patchContext]);
     const goToTarget = useCallback((target: FocusTarget) => {
-        cancelRestore();
         // The entity editor may have exited, while its enclosing fullscreen dialog
         // still owns focus. Wait for that modal to release the page as well.
         if (diagram_fullscreen) {
+            cancelRestore();
             pending_diagram_target.current = target;
-            setDiagramFullscreen(false);
+            closeDiagramFullscreen();
             return;
         }
         focusTargetOnPage(target);
-    }, [cancelRestore, diagram_fullscreen, focusTargetOnPage]);
+    }, [cancelRestore, closeDiagramFullscreen, diagram_fullscreen, focusTargetOnPage]);
     const goToProblem = useCallback((problem: Problem) => {
         if (problem.target) goToTarget(problem.target);
     }, [goToTarget]);
-    // after a check, its alert is focused once it is on the page; a new object each time, so the same target again
-    // still moves the focus
-    const [focus_request, setFocusRequest] = useState<{ target: FocusTarget } | null>(null);
+    // after a check, its alert is focused once it is on the page; each bump moves focus even for a repeated check
+    const [check_error_focus, setCheckErrorFocus] = useState(0);
     useEffect(() => {
-        if (focus_request) {
-            if (!focusProblemTarget(focus_request.target) && focus_request.target.kind === 'validation-panel')
-                focusProblemTarget({ kind: 'validation-error' });
-        }
-    }, [focus_request]);
+        if (check_error_focus && !focusProblemTarget({ kind: 'validation-panel' }))
+            focusProblemTarget({ kind: 'validation-error' });
+    }, [check_error_focus]);
     const goToCheckError = useCallback(() => {
-        cancelRestore();
         setView('configure');
-        setFocusRequest({ target: { kind: 'validation-panel' } });
-    }, [cancelRestore, setView]);
+        setCheckErrorFocus(count => count + 1);
+    }, [setView]);
     const focusInserter = useCallback((id: number, action: 'source' | 'pickup' | 'filters') => {
-        cancelRestore();
         closeDiagramFullscreen();
-        chooseSection('all');
-        setView('configure');
+        selectSection('all');
+        patchContext({ view: 'configure', configView: 'list' });
         requestFocus(config.inserters.find(row => row.id === id)?._uuid, action);
-    }, [cancelRestore, closeDiagramFullscreen, chooseSection, setView, requestFocus, config.inserters]);
+    }, [closeDiagramFullscreen, selectSection, patchContext, requestFocus, config.inserters]);
     const reviewPickup = useCallback((id: number) => focusInserter(id, 'pickup'), [focusInserter]);
     const editOutputInserter = useCallback((id: number) => focusInserter(id, 'source'), [focusInserter]);
     const handleInserterFix = useCallback((issue: InserterCoverageIssue, fix: InserterFixOption) => {
@@ -315,21 +306,21 @@ function App() {
         initialize();
     }, [initialize]);
 
+    const itemLabel = useCallback((id: string | ItemRef) => itemName(game_names, id), [game_names]);
     // The items, in the order of their in-game names: no resource that is not an item (a vent, a geyser), as nothing carries one
-    const item_names_composite = useMemo(() => {
-        const nameOf = (id: string) => itemName(game_names, id);
-        return [...new Set(item_names)].sort((a, b) => nameOf(a).localeCompare(nameOf(b)) || a.localeCompare(b));
-    }, [item_names, game_names]);
+    const item_names_composite = useMemo(
+        () => [...new Set(item_names)].sort((a, b) => itemLabel(a).localeCompare(itemLabel(b)) || a.localeCompare(b)),
+        [item_names, itemLabel],
+    );
 
     // the clocks on screen are for the build as it was when Generate was pressed
     useLayoutEffect(() => invalidateKepler?.(), [context_form_key, config_key, library.current_id, replaced_count, invalidateKepler]);
     const results_are_stale = isStale(generated_for, config_key);
     const stale_for = results_are_stale ? generated_for : null;
     // what changed since the clocks on screen were made, for the stale banner and the Copy-old dialog
-    const itemLabel = useCallback((id: string | ItemRef) => itemName(game_names, id), [game_names]);
     const stale_changes = useMemo(
-        () => (stale_for?.config ? buildChangesText(stale_for.config, engine_config, 3, (item) => itemName(game_names, item)) : []),
-        [stale_for, engine_config, game_names],
+        () => (stale_for?.config ? buildChangesText(stale_for.config, engine_config, 3, itemLabel) : []),
+        [stale_for, engine_config, itemLabel],
     );
     // the key of the form as last rendered: a build replaced as a whole still has it when its replacement is handled
     const config_key_ref = useRef(config_key);
@@ -495,7 +486,7 @@ function App() {
         : rateText(config.setpoint.items_per_second);
     const setpoint_summary = config.setpoint.item ? <>
         <ItemIcon item={config.setpoint.item} size={16} alt="" titled />
-        <Box component="span" sx={VISUALLY_HIDDEN}>{itemName(game_names, config.setpoint.item)} </Box>
+        <Box component="span" sx={VISUALLY_HIDDEN}>{itemLabel(config.setpoint.item)} </Box>
         <Typography component="span" sx={{ fontSize: 12.5, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--studio-title)' }}>
             {target_rate}{fluid_setpoint ? ' fluid/s' : '/s'}
         </Typography>
@@ -555,7 +546,7 @@ function App() {
             <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', '--footer-height': { xs: '56px', sm: '30px' } }}>
                 <PreviewBanner />
                 <AppBar position="sticky" ref={header_ref}>
-                    {is_initialized && (
+                    {is_initialized ? (
                         <ConfigImportExport
                             profile_storage={page_local}
                             onEntryStart={conversion_pending ? retireConversion : undefined}
@@ -615,15 +606,14 @@ function App() {
                                 </GenerationProvider>
                             )}
                         />
-                    )}
-                    {!is_initialized && <Box sx={{ px: 2, py: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+                    ) : <Box sx={{ px: 2, py: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
                         <Typography component="h1" variant="subtitle1">Clock Generator</Typography>
                     </Box>}
                     {/* outside the condition: a message can come before the workflow bar is there */}
                     <MessageSlot active={!diagram_fullscreen} />
                 </AppBar>
 
-                <Container component="main" maxWidth={results_active || show_configure_side_layout ? false : 'xl'} sx={results_active ? { py: 0.75, px: { xs: 1, sm: 1.25 }, flexGrow: 1 } : { py: 1, px: { xs: 1, sm: 1.25 }, flexGrow: 1 }}>
+                <Container component="main" maxWidth={results_active || show_configure_side_layout ? false : 'xl'} sx={{ py: results_active ? 0.75 : 1, px: { xs: 1, sm: 1.25 }, flexGrow: 1 }}>
                     {startup_error ? (
                         <Alert severity="error" sx={{ mb: 2 }}>
                             The page could not start: {startup_error}. Reload the page to try again.

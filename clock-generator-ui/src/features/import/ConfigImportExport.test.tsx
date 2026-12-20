@@ -28,7 +28,7 @@ import { PASTE_PROMPTS } from '@/utils/wayIn';
 import molten from 'clock-generator/test-data/import/fluid-setpoint-mock.json';
 import ironFluidChain from 'clock-generator/test-data/import/fluid-rate/iron.json';
 import copperFluidChain from 'clock-generator/test-data/import/fluid-rate/copper.json';
-import { fluidRateHandConfig } from 'clock-generator/test-data/fluid-rate-hand-config';
+import { fluidRateHandConfig } from 'clock-generator/test-data';
 import lava from 'clock-generator/test-data/import/fluid-setpoint-mixed-recipe.json';
 import { SetpointForm } from '@/features/configuration';
 import { configurationActions, configured } from '@/test/configured';

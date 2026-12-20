@@ -7,14 +7,17 @@ import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { MessageProvider } from '@/components/Messages';
 import App from './App';
 
-vi.mock('@/features/configuration/SetpointForm', () => ({ SetpointForm: () => null }));
+vi.mock('@/features/configuration', async importOriginal => ({
+    ...await importOriginal<typeof import('@/features/configuration')>(),
+    SetpointForm: () => null,
+    BuildSwitcher: () => null,
+}));
 vi.mock('@/components/OverridesForm', () => ({
     OverridesForm: ({ expanded, onExpandedChange }: { expanded: boolean; onExpandedChange: (open: boolean) => void }) => (
         <button type="button" aria-expanded={expanded} onClick={() => onExpandedChange(!expanded)}>Advanced</button>
     ),
 }));
 vi.mock('@/components/BuildResearchLine', () => ({ BuildResearchLine: () => null }));
-vi.mock('@/features/configuration/library/BuildSwitcher', () => ({ BuildSwitcher: () => null }));
 vi.mock('@/features/import', () => ({ ConfigImportExport: () => null }));
 
 // The page with no engine: a saved build is read as it is, the lookups know one recipe, the workers start at once, and

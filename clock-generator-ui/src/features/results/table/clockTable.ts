@@ -31,14 +31,18 @@ export interface ClockTable {
     rows: ClockTableRow[];
 }
 
-// Standalone rows without an occurrence use indices local to the listing.
-function clockRowKey(clock: Published<{ id: string }>, index: number): string {
-    return publishedOccurrence(clock) ?? JSON.stringify(['legacy', clock.id, index]);
-}
-
 // A standalone row without an occurrence is held by its id only while that id is unique in the listing.
-function rowKey(row: Published<{ id: string }>, rows: { id: string }[]) {
-    return publishedOccurrence(row) ?? (rows.filter(other => other.id === row.id).length === 1 ? row.id : undefined);
+function heldKeyOf(rows: readonly { id: string }[]) {
+    let counts: Map<string, number> | undefined;
+    return (row: Published<{ id: string }>) => {
+        const occurrence = publishedOccurrence(row);
+        if (occurrence !== undefined) return occurrence;
+        if (!counts) {
+            counts = new Map();
+            for (const { id } of rows) counts.set(id, (counts.get(id) ?? 0) + 1);
+        }
+        return counts.get(row.id) === 1 ? row.id : undefined;
+    };
 }
 
 /**
@@ -47,11 +51,24 @@ function rowKey(row: Published<{ id: string }>, rows: { id: string }[]) {
  * their ranks. The worker lists the clocks by their task, so a clock that arrives can move the index of every other one.
  */
 export function heldOrderOf(held: readonly string[], alternatives: Pick<ClockAlternativeView, 'id' | 'ranking'>[]): string[] {
-    const ranked = rankOrderOf(alternatives).flatMap(index => rowKey(alternatives[index], alternatives) ?? []);
+    const keyOf = heldKeyOf(alternatives);
+    const ranked = rankOrderOf(alternatives).flatMap(index => keyOf(alternatives[index]) ?? []);
+    if (!held.length) return ranked;
     const there = new Set(ranked);
     const kept = held.filter(id => there.has(id));
     const kept_ids = new Set(kept);
     return [...kept, ...ranked.filter(id => !kept_ids.has(id))];
+}
+
+function orderedRowsOf<T extends Pick<ClockAlternativeView, 'id' | 'ranking'>>(alternatives: T[], held?: readonly string[]): ClockRow<T>[] {
+    const rows = rankOrderOf(alternatives).map((index, at) => ({ alternative: alternatives[index], index, rank: at + 1 }));
+    if (!held?.length) return rows;
+    const keyOf = heldKeyOf(alternatives);
+    const place = new Map<string | undefined, number>();
+    for (let i = held.length - 1; i >= 0; i--) place.set(held[i], i);
+    const end = held.length;
+    // a stable sort: the clocks the order does not name keep their ranks' order
+    return rows.sort((a, b) => (place.get(keyOf(a.alternative)) ?? end) - (place.get(keyOf(b.alternative)) ?? end));
 }
 
 /**
@@ -68,18 +85,10 @@ export function partitionClockRows<T extends Pick<ClockAlternativeView, 'id' | '
         held?: readonly string[];
     },
 ): { stable: ClockRow<T>[]; unstable: ClockRow<T>[] } {
-    const ranked = rankOrderOf(alternatives).map((index, at) => ({ alternative: alternatives[index], index, rank: at + 1 }));
-    const { held } = options;
-    const placeOf = (order: readonly string[], id: string | undefined) => {
-        const at = id === undefined ? -1 : order.indexOf(id);
-        return at === -1 ? order.length : at;
-    };
-    // a stable sort: the clocks the order does not name keep their ranks' order
-    const rows = held === undefined ? ranked : [...ranked].sort((a, b) => placeOf(held, rowKey(a.alternative, alternatives)) - placeOf(held, rowKey(b.alternative, alternatives)));
-    return {
-        stable: rows.filter(({ alternative }) => options.isStable(alternative)),
-        unstable: rows.filter(({ alternative }) => !options.isStable(alternative)),
-    };
+    const stable: ClockRow<T>[] = [];
+    const unstable: ClockRow<T>[] = [];
+    for (const row of orderedRowsOf(alternatives, options.held)) (options.isStable(row.alternative) ? stable : unstable).push(row);
+    return { stable, unstable };
 }
 
 /**
@@ -87,36 +96,32 @@ export function partitionClockRows<T extends Pick<ClockAlternativeView, 'id' | '
  * hold the rate, omitting empty groups. Held while a run adds clocks.
  */
 export function clockTableOf(alternatives: ClockAlternativeView[], held?: readonly string[]): ClockTable {
-    const statuses = new Map(alternatives.map(clock => [clock, statusOf(clock)]));
-    const toRow = (row: ClockRow<ClockAlternativeView>): ClockTableRow => ({
-        ...row,
-        key: clockRowKey(row.alternative, row.index),
-        status: statuses.get(row.alternative)!,
-    });
-    const { stable, unstable } = partitionClockRows(alternatives, {
-        held,
-        isStable: clock => statuses.get(clock)!.kind === 'stable',
-    });
+    const stable: ClockTableRow[] = [];
+    const unstable: ClockTableRow[] = [];
     const holds: ClockTableRow[] = [];
     const off: ClockTableRow[] = [];
     let recovery_only = true;
-    const stable_rows = stable.map(toRow);
-    const rows = stable_rows.slice();
-    for (const row of unstable) {
-        const entry = toRow(row);
-        rows.push(entry);
-        const { kind } = entry.status;
-        if (kind === 'no-recovery' || kind === 'start-dependent' || kind === 'no-lane-check') {
+    for (const row of orderedRowsOf(alternatives, held)) {
+        const status = statusOf(row.alternative);
+        // Standalone rows without an occurrence use indices local to the listing.
+        const key = publishedOccurrence(row.alternative) ?? JSON.stringify(['legacy', row.alternative.id, row.index]);
+        const entry: ClockTableRow = { ...row, key, status };
+        if (status.kind === 'stable') {
+            stable.push(entry);
+            continue;
+        }
+        unstable.push(entry);
+        if (status.kind === 'no-recovery' || status.kind === 'start-dependent' || status.kind === 'no-lane-check') {
             holds.push(entry);
-            if (kind !== 'no-recovery') recovery_only = false;
+            if (status.kind !== 'no-recovery') recovery_only = false;
         } else {
             off.push(entry);
         }
     }
     const groups: ClockTableGroup[] = [
-        { label: 'Stable', clocks: stable_rows },
+        { label: 'Stable', clocks: stable },
         { label: recovery_only ? 'Holds rate · no recovery' : 'Holds rate · caveats', clocks: holds },
         { label: 'Does not hold rate', clocks: off },
     ].filter(group => group.clocks.length > 0);
-    return { groups, rows };
+    return { groups, rows: [...stable, ...unstable] };
 }

@@ -1,6 +1,6 @@
 import type { LoopStockBound } from "../candidates/loop-stock-bound";
 import type { ConfirmationCut } from "../confirmation-cut";
-import type { CopyAfterLoss, DisturbanceTrialVerdict, LossOutcome, LossTrial } from "../disturbance-trial";
+import type { CopyAfterLoss, DisturbanceTrialVerdict, LossOutcome, TrialCountAtRate } from "../disturbance-trial";
 import type { CopiesTrialVerdict } from "../shared-lane-trial";
 import type { ExportShortfall } from "../export-delivery";
 import type { FullOutputChest } from "../full-output-chests";
@@ -252,8 +252,6 @@ export interface StartUpShortfall {
     orbit_start_window_cycle: number;
     items: number;
 }
-
-type TrialCountAtRate = Pick<LossTrial, "recovers" | "ends_in" | "ends_in_on_the_clock">;
 
 /** A witness promises whole hands in every judged counter bin: a full copy's `expected`, a partial copy its own target. */
 export function exactWitnessTrial(trial: TrialCountAtRate & { proven: boolean }, copies: readonly (TrialCountAtRate & Pick<CopyAfterLoss, "part">)[] | undefined,

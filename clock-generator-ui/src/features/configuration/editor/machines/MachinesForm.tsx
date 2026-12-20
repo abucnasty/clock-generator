@@ -38,7 +38,7 @@ import { nameWithId } from '@/utils/gameNames';
 import { settingsSlotId } from '@/utils/entityLabel';
 import { ELEMENT_IDS, machineRecipeElementId } from '@/utils/firstProblem';
 import { BUTTON_NAMES, changeMachineName, recipeName } from '@/utils/a11yLabels';
-import { useConfigurationActions } from '@/features/configuration/useConfiguration';
+import { useConfigurationActions } from '../../useConfiguration';
 
 interface MachinesFormProps {
     engine_config: Config;

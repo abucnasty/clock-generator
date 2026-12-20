@@ -40,6 +40,7 @@ import { timelineRequestFor } from '@/utils/timelineRequest';
 import { furnaceBuild } from '@/test/furnaceBuild';
 import { withDeeperSearch } from '@/utils/deeperSearch';
 import { generate } from '@/test/coreGeneration';
+import { automationRow, mergeable_automation_period, mergeable_automation_row, mergeableAutomationWindows, separatedAutomationWindows } from 'clock-generator/test-data';
 import { engineSeams } from 'clock-generator/testing';
 import regionLayerTightenInput from '@/test/region-layer-tighten-input.json?raw';
 import { straightTurboPickup } from '@/test/straightTurboPickup';
@@ -663,8 +664,6 @@ it.each([
 ])('posts verified merge cost and refuses a Slice 3 cut (deeper: $searchDeeper, capture: $keepProofReplay)', async ({ searchDeeper, keepProofReplay }) => {
     // The worker loads the built engine. Supply the maker's clock and the verified cut at that boundary.
     const { trial, plan, generator, tightener, proof, checks } = engineSeams();
-    // Vite loads the shared fixture using Vitest's source transform, without pulling engine source into the UI typecheck.
-    const { mergeable_automation_row, mergeable_automation_period, mergeableAutomationWindows, separatedAutomationWindows } = await import('clock-generator/test-data/mergeable-automation-row');
     const config = searchDeeper ? withDeeperSearch(mergeable_automation_row) : mergeable_automation_row;
     const quiet = { log() {}, warn() {}, error() {}, debug() {} };
     const [original, edited] = await withCoreBackend(() =>
@@ -786,7 +785,6 @@ const mixedQualityGears = (target_quality: 'normal' | 'uncommon') => ConfigSchem
 });
 
 it('carries "copy membership assumed" on the copies verdict of the worker view', async () => {
-    const { automationRow } = await import('clock-generator/test-data/automation-row');
     // two assemblers at 1.5 copies whose takers on the lanes the copies share have no positions: the partial copy's
     // takers follow the config's array order (FIO-6)
     const row = automationRow({ machines: 2, pitch: 9, copies: 1.5, copy_offset: { x: 18, y: 0 }, items_per_second: 80 });

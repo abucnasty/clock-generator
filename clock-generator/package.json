@@ -28,18 +28,6 @@
     "./test-data/record/config-AUTOMATION_SCIENCE_240.json": "./record/config-AUTOMATION_SCIENCE_240.json",
     "./test-data/record/containers-container-wagon-legendary.json": "./record/containers-container-wagon-legendary.json",
     "./test-data/fluid-clock/*.json.zst": "./tests/game/builds/fluid-clock-configs/*.json.zst",
-    "./test-data/fluid-rate-hand-config": {
-      "types": "./dist/test-data/fluid-rate-hand-config.d.ts",
-      "default": "./dist/test-data/fluid-rate-hand-config.js"
-    },
-    "./test-data/automation-row": {
-      "types": "./dist/test-data/automation-row.d.ts",
-      "default": "./dist/test-data/automation-row.js"
-    },
-    "./test-data/mergeable-automation-row": {
-      "types": "./dist/test-data/mergeable-automation-row.d.ts",
-      "default": "./dist/test-data/mergeable-automation-row.js"
-    },
     "./test-data": {
       "types": "./dist/test-data/index.d.ts",
       "import": "./dist/test-data/index.js",

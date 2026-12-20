@@ -16,6 +16,7 @@ import { afterFocusRelease } from '../useConfigurationFocus';
 import { useConfigurationActions, useConfigurationState } from '../useConfiguration';
 import { flushSync } from 'react-dom';
 import { useGameNames } from '@/hooks/useGameNames';
+import { useAnnounce } from '@/hooks/useMessages';
 import { useMachineFacts } from '@/hooks/useMachineFacts';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import { placesResults } from '@/utils/machinePrototype';
@@ -49,6 +50,9 @@ import { ItemPickerField } from '@/controls/ItemPickerField';
 import { MINED_NO_QUALITY } from '@/utils/minedItems';
 import { DrillSpeedField } from '../fields/DrillSpeedField';
 import { InserterConfigPanel } from './inserters/InserterConfigPanel';
+import { useInserterRule } from './inserters/useInserterRule';
+import { enableControlOverrideChanged } from '@/utils/enableControlDraft';
+import { blockedSummaryOf } from '@/utils/ruleProblems';
 import { InserterIcon } from '@/components/InserterIcon';
 import { DRILL_TYPES, entityTypeLabel } from '@/components/entityTypes';
 import { beltGeometryEditProblem } from '@/utils/inserterMetadata';
@@ -72,7 +76,6 @@ interface EntityEditDialogProps {
 
 function DrillEditSection({
     drill,
-    entity_index,
     build,
     getRecipeInfo,
     mined_item_names,
@@ -82,31 +85,30 @@ function DrillEditSection({
     onUpdate,
 }: {
     drill: DrillFormData;
-    entity_index: number;
     build: DrillTargetBuild;
     getRecipeInfo: RecipeLookup;
     mined_item_names: string[];
     output_transfer: OutputTransferSummary | null;
     output_transfer_loading: boolean;
     onEditInserter: (id: number) => void;
-    onUpdate: (index: number, updates: Partial<DrillFormData>) => void;
+    onUpdate: (updates: Partial<DrillFormData>) => void;
 }) {
     const { itemLabel } = useGameNames();
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <EntityTypeField label="Drill Type" value={drill.type} options={DRILL_TYPES}
                 input_aria_label={SELECT_NAMES.drillType} nameOf={value => entityTypeLabel(value, itemLabel)}
-                onChange={type => onUpdate(entity_index, { type: type as DrillFormData['type'] })} sx={{ width: '100%' }} />
+                onChange={type => onUpdate({ type: type as DrillFormData['type'] })} sx={{ width: '100%' }} />
 
             <ItemPickerField value={drill.mined_item_name} options={mined_item_names} label="Mined Resource"
                 input_aria_label={`Mined Resource, ${entityLabel('drill', drill.id)}`} clearable={false} no_quality={MINED_NO_QUALITY}
-                onChange={value => { if (value) onUpdate(entity_index, { mined_item_name: value }); }} />
+                onChange={value => { if (value) onUpdate({ mined_item_name: value }); }} />
 
-            <DrillSpeedField value={drill.speed_bonus} onChange={speed_bonus => onUpdate(entity_index, { speed_bonus })} />
+            <DrillSpeedField value={drill.speed_bonus} onChange={speed_bonus => onUpdate({ speed_bonus })} />
 
             <OutputTransferPanel summary={output_transfer} chests={build.chests} inserters={build.inserters} belts={build.belts} fallback_items={drill.mined_item_name ? [drill.mined_item_name] : []} loading={output_transfer_loading} onEditInserter={onEditInserter}
                 control={<DrillTargetField drill={drill} build={build} getRecipeInfo={getRecipeInfo} sx={{ width: '100%', mb: 1 }}
-                    onChange={target => onUpdate(entity_index, { target })} />} />
+                    onChange={target => onUpdate({ target })} />} />
         </Box>
     );
 }
@@ -120,6 +122,7 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
         output_transfers, output_generation_issues, output_transfers_loading,
     } = useConfigurationState();
     const { patchMachine, updateInserter, updateBelt, updateChest, updateDrill, undoable, fixOutputRoute, editOutputInserter } = useConfigurationActions();
+    const announce = useAnnounce();
     const crafting_machines = useCraftingMachines();
     const { entity, entityIndex, title, iconName } = useMemo(() => {
         const missing = { entity: null, entityIndex: -1, title: '', iconName: '' };
@@ -152,16 +155,17 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
     };
 
     // Each opening starts from the current saved entity.
-    const [inserter_dirty, setInserterDirty] = useState(false);
-    // the inserter as its draft stands: the title icon shows a picked kind and quality before Save
-    const [inserter_draft, setInserterDraft] = useState<InserterFormData | null>(null);
     const saved_chest = entity_type === 'chest' ? entity as ChestFormData | null : null;
+    const saved_inserter = entity_type === 'inserter' ? entity as InserterFormData | null : null;
     const opening = open && entity ? `${saved_chest?.type ?? entity_type}:${entity._uuid}` : null;
+    const [open_count, setOpenCount] = useState(0);
+    // Keep the inserter draft through the closing transition, then reset with the panel on reopen.
+    const draft_key = saved_inserter ? `${open_count}:${saved_inserter._uuid}` : opening;
     // A switch changes the shape of the row. Compare against the same conversion Save will apply.
     const [switched, setSwitched] = useState<ChestType | null>(null);
     const chest_base = useMemo(() => saved_chest && switched ? switchedChest(saved_chest, switched) : saved_chest, [saved_chest, switched]);
     const base = chest_base ?? entity;
-    const { fields, update, replace } = useDraftFields(base, opening);
+    const { fields, update, replace } = useDraftFields(base, draft_key);
     const edits = useMemo(() => {
         // Normal still clears export rates that arrive after the choice, before Save.
         if (entity_type !== 'belt' || !base || !('strategy' in fields) || fields.strategy !== undefined || 'lanes' in fields) return fields;
@@ -173,6 +177,9 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
     const draft = useMemo(() => base && {
         ...base, ...edits, ...(chest_base && switched && { _chest_settings: { ...chest_base._chest_settings, ...memory.fields } }),
     } as typeof entity, [base, edits, chest_base, switched, memory.fields]);
+    const inserter_rule = useInserterRule(saved_inserter?.overrides?.enable_control, draft_key);
+    const [inserter_tab, setInserterTab] = useState(0);
+    const [reveal_problems, setRevealProblems] = useState(0);
     const switchDraft = (type: ChestType, disposal = false) => {
         if (!saved_chest) return;
         const next = switchedChest(draft as ChestFormData, type, disposal);
@@ -191,52 +198,45 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
         if (!open && route) return afterFocusRelease(exited, route, () => setRoute(null));
     }, [open, route, exited]);
     // each opening gets a fresh panel: one reopened while the last closing fades out must not keep that draft
-    const [open_count, setOpenCount] = useState(0);
     const [previous_opening, setPreviousOpening] = useState(opening);
     if (opening !== previous_opening) {
         setPreviousOpening(opening);
         if (open) {
             setOpenCount((count) => count + 1);
             setSwitched(null);
-            setInserterDirty(false);
+            setInserterTab(0);
+            setRevealProblems(0);
             setConfirmOpen(false);
             setSaveProblem(null);
         }
     }
-    const requestClose = () => {
+
+    const config_dirty = Object.keys(edits).length > 0;
+    const type_changed = switched && saved_chest && switched !== saved_chest.type;
+    const dirty = !!type_changed || config_dirty || (entity_type === 'inserter' && inserter_rule.dirty);
+    const closeOrConfirm = (nextRoute: (() => void) | null = null) => {
         // a closing dialog (its fade-out) has nothing left to ask about
         if (!open) return;
-        setRoute(null);
-        if (dirty) {
-            setConfirmOpen(true);
-        } else {
-            onClose();
-        }
-    };
-
-    const type_changed = switched && saved_chest && switched !== saved_chest.type;
-    const dirty = entity_type === 'inserter' ? inserter_dirty : !!type_changed || Object.keys(edits).length > 0;
-    const requestRouteAction = (action: () => void) => {
-        if (!open) return;
-        setRoute(() => action);
+        setRoute(() => nextRoute);
         if (dirty) setConfirmOpen(true);
         else onClose();
     };
-    const updateDraft = (_index: number, updates: object) => {
+    const requestClose = () => closeOrConfirm();
+    const updateDraft = (updates: object) => {
         setSaveProblem(null);
         update(updates);
     };
-    const updateDrillDraft = (index: number, updates: Partial<DrillFormData>) => {
+    const updateDrillDraft = (updates: Partial<DrillFormData>) => {
         const saved_target = (entity as DrillFormData | null)?.target;
         const target = updates.target;
         if (target && saved_target?.type === target.type && saved_target.id === target.id) {
-            updateDraft(index, { ...updates, target: saved_target });
+            updateDraft({ ...updates, target: saved_target });
         } else {
-            updateDraft(index, updates);
+            updateDraft(updates);
         }
     };
     const saveDraft = () => {
-        if (!draft || !entity) return;
+        if (!open || !draft || !entity) return;
         if (entity_type === 'belt') {
             const problem = beltGeometryEditProblem(inserters, entity as BeltFormData, edits as Partial<BeltFormData>);
             if (problem) {
@@ -248,12 +248,32 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
             case 'machine': patchMachine(entityIndex, edits as Partial<MachineFormData>); break;
             case 'belt': updateBelt(entityIndex, edits as Partial<BeltFormData>); break;
             case 'drill': updateDrill(entityIndex, edits as Partial<DrillFormData>); break;
+            case 'inserter': {
+                const { problems, override } = inserter_rule.rule;
+                // A rule with problems is not saved: show the override tab, focus the first problem, and say why.
+                if (problems.length > 0) {
+                    flushSync(() => {
+                        setInserterTab(1);
+                        setRevealProblems(count => count + 1);
+                    });
+                    document.getElementById(problems[0].field_id)?.focus();
+                    announce(blockedSummaryOf(problems));
+                    return;
+                }
+                // A change in the text alone (00 for 0) must not replace a captured rule.
+                if (enableControlOverrideChanged(override, saved_inserter?.overrides?.enable_control)) {
+                    updateInserter(entityIndex, { ...edits as Partial<InserterFormData>, overrides: { enable_control: override } });
+                } else if (config_dirty) {
+                    updateInserter(entityIndex, edits as Partial<InserterFormData>);
+                }
+                break;
+            }
             case 'chest': {
                 const chest = draft as ChestFormData;
                 if (type_changed) undoable.switchChestType(entityIndex, chest.type);
                 // Container settings live across type switches but never dirty the visible fields on their own.
                 const remember = (type_changed || isContainerChest(chest)) && Object.keys(memory.fields).length > 0;
-                if (remember || Object.keys(edits).length) updateChest(entityIndex, {
+                if (remember || config_dirty) updateChest(entityIndex, {
                     ...edits as Partial<ChestFormData>, ...(remember && { _chest_settings: chest._chest_settings }),
                 });
                 break;
@@ -288,8 +308,8 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
                 // named by the title text, not by the title bar with its buttons
                 aria-labelledby="entity-edit-title"
             >            <DialogTitle id="entity-edit-bar" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pr: 1, pb: 1 }}>
-                    {entity_type === 'inserter' && entity
-                        ? <InserterIcon value={inserter_draft?._uuid === (entity as InserterFormData)._uuid ? inserter_draft : entity as InserterFormData} size={28} />
+                    {entity_type === 'inserter' && draft
+                        ? <InserterIcon value={draft as InserterFormData} size={28} />
                         : machine_entity?.recipe ? <ItemIcon item={machine_entity.recipe} recipe size={28} alt="" />
                             : iconName && <FactorioIcon name={iconName} size={28} alt="" />}
                     <Typography id="entity-edit-title" variant="h6" component="span" sx={{ flex: 1 }}>
@@ -312,21 +332,21 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
                         <Box sx={{ p: 2 }}>
                             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                                 <MachineRecipeField machine={machine_entity} recipe_names={recipe_names} input_aria_label="Recipe"
-                                    onPatch={patch => updateDraft(entityIndex, patch)} />
+                                    onPatch={updateDraft} />
                                 <RecipeNotMadeNote machine={machine_entity} sx={{ mt: -1 }} />
                                 <OutputTransferPanel
                                     summary={machine_routes.transfer}
                                     chests={chests} inserters={inserters} belts={belts} facts={machine_facts_updating ? null : machine_facts}
                                     fallback_items={machine_entity.recipe ? getRecipeInfo(machine_entity.recipe)?.results ?? [] : []} loading={Boolean(routes_match_draft && output_transfers_loading)}
                                     generation_issues={machine_routes.issues}
-                                    onFix={item => requestRouteAction(() => fixOutputRoute(machine_entity.id, item))}
-                                    onEditInserter={id => requestRouteAction(() => editOutputInserter(id))}
+                                    onFix={item => closeOrConfirm(() => fixOutputRoute(machine_entity.id, item))}
+                                    onEditInserter={id => closeOrConfirm(() => editOutputInserter(id))}
                                     control={placesResults(machine_entity, crafting_machines) ? <ResultTargetField machine={machine_entity} machine_label={title}
                                         build={drill_target_build} getRecipeInfo={getRecipeInfo} sx={{ width: '100%', mb: 1 }}
-                                        onChange={result_target => updateDraft(entityIndex, { result_target })} /> : undefined} />
+                                        onChange={result_target => updateDraft({ result_target })} /> : undefined} />
                                 <MachineSettingsFields machine={machine_entity} dialog
-                                    onChange={(field, value) => updateDraft(entityIndex, { [field]: value })}
-                                    onPatch={patch => updateDraft(entityIndex, patch)} />
+                                    onChange={(field, value) => updateDraft({ [field]: value })}
+                                    onPatch={updateDraft} />
                             </Box>
                             {machine_entity.recipe && (
                                 <MachineFactsAccordion machine_id={machine_entity.id} facts={machine_facts_updating ? null : machine_facts} error={machine_facts_error} heading_level={3} />
@@ -334,40 +354,35 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
                         </Box>
                     )}
                     {draft && entity_type === 'belt' && <BeltEditSection belt={draft as BeltFormData} inserters={inserters} item_names={item_names}
-                        facts={laneFactsOf(draft as BeltFormData)} copies={copies} onChange={update => updateDraft(entityIndex, update)} />}
+                        facts={laneFactsOf(draft as BeltFormData)} copies={copies} onChange={updateDraft} />}
                     {draft && entity_type === 'chest' && (
                         <Box sx={{ p: 2 }}>
                             <OutputChestAlert chests={[draft as ChestFormData]} inserters={inserters} belts={belts} focus_targets={false}
-                                onEnableRemoval={() => updateDraft(entityIndex, { remove_unfiltered_items: true })}
+                                onEnableRemoval={() => updateDraft({ remove_unfiltered_items: true })}
                                 onSwitchType={(_index, type) => switchDraft(type, true)} />
                             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                                 <ChestFields chest={draft as ChestFormData} item_names={item_names} dialog
-                                    onChange={update => updateDraft(entityIndex, update)}
+                                    onChange={updateDraft}
                                     onSwitchType={type => switchDraft(type)} />
                             </Box></Box>
                     )}
-                    {entity && entity_type === 'inserter' && (
+                    {draft && entity_type === 'inserter' && (
                         <InserterConfigPanel
                             inserter={entity as InserterFormData}
-                            entity_index={entityIndex}
-                            machines={machines}
-                            inserters={inserters}
-                            belts={belts}
-                            chests={chests}
-                            drills={drills}
-                            item_names={item_names}
-                            getRecipeInfo={getRecipeInfo}
-                            onUpdate={updateInserter}
-                            onClose={onClose}
-                            onDirtyChange={setInserterDirty}
-                            onDraftChange={setInserterDraft}
-                            onCancel={requestClose}
+                            draft={draft as InserterFormData}
+                            config_dirty={config_dirty}
+                            rule_dirty={inserter_rule.dirty}
+                            rule_revision={inserter_rule.revision}
+                            active_tab={inserter_tab}
+                            reveal_problems={reveal_problems}
+                            onChange={updateDraft}
+                            onRuleChange={inserter_rule.setRule}
+                            onTabChange={setInserterTab}
                         />
                     )}
                     {draft && entity_type === 'drill' && (
                         <Box sx={{ p: 2 }}><DrillEditSection
                             drill={draft as DrillFormData}
-                            entity_index={entityIndex}
                             build={drill_target_build}
                             getRecipeInfo={getRecipeInfo}
                             mined_item_names={mined_item_names}
@@ -375,12 +390,20 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
                                 && sameItem((draft as DrillFormData).mined_item_name, (entity as DrillFormData).mined_item_name)
                                 ? output_transfers?.find(transfer => transfer.source.type === 'drill' && transfer.source.id === entity_id) ?? null : null}
                             output_transfer_loading={output_transfers_loading}
-                            onEditInserter={id => requestRouteAction(() => editOutputInserter(id))}
+                            onEditInserter={id => closeOrConfirm(() => editOutputInserter(id))}
                             onUpdate={updateDrillDraft}
                         /></Box>
                     )}
                     {save_problem && <Alert role="alert" severity="warning" sx={{ mx: 2 }} data-geometry-save-problem>{save_problem}</Alert>}
-                    {entity && entity_type !== 'inserter' && <DraftFooter dirty={dirty} onCancel={requestClose} onSave={saveDraft} />}
+                    {entity && (
+                        <DraftFooter dirty={dirty} onCancel={requestClose} onSave={saveDraft}>
+                            {entity_type === 'inserter' && reveal_problems > 0 && inserter_rule.rule.problems.length > 0 && (
+                                <Typography variant="body2" color="error" sx={{ mr: 1 }} data-rule-blocked="">
+                                    {blockedSummaryOf(inserter_rule.rule.problems)}
+                                </Typography>
+                            )}
+                        </DraftFooter>
+                    )}
                     {!entity && (
                         <Typography color="text.secondary" variant="body2">Entity not found.</Typography>
                     )}

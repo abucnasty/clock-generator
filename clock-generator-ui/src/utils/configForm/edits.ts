@@ -7,7 +7,6 @@ import {
     type ConfigFormData,
     type DrillFormData,
     type EntityKind,
-    type InserterFormData,
     type ContainerChestFormData,
     type ContainerSettingsMemory,
     isContainerChest,
@@ -16,32 +15,49 @@ import {
 
 // Plain edits of the form state: each takes the state and returns the edited state, for `setConfig`
 
-type EntityRow = ConfigFormData['machines'][number] | InserterFormData | ConfigFormData['belts'][number] | ChestFormData | DrillFormData;
+type EntityRow = Pick<DrillFormData, 'id' | '_uuid'>;
 
-function rowsOf(prev: ConfigFormData, kind: EntityKind): EntityRow[] {
-    return kind === 'drills' ? prev.drills?.configs ?? [] : prev[kind];
+function nextRowId(items: readonly { id: number }[]): number {
+    return Math.max(1, ...items.map((item) => item.id + 1));
 }
 
-function withRows(prev: ConfigFormData, kind: EntityKind, items: EntityRow[]): ConfigFormData {
-    return kind === 'drills'
-        ? { ...prev, drills: { ...prev.drills!, configs: items as DrillFormData[] } }
-        : { ...prev, [kind]: items };
+function editRows(
+    prev: ConfigFormData,
+    kind: EntityKind,
+    edit: <T extends EntityRow>(items: T[]) => { items: T[]; id_map?: Map<number, number> } | undefined,
+): ConfigFormData {
+    if (kind === 'drills') {
+        if (!prev.drills) return prev;
+        const next = edit(prev.drills.configs);
+        // nothing refers to a drill
+        return next ? { ...prev, drills: { ...prev.drills, configs: next.items } } : prev;
+    }
+    const target_kind = kind;
+    const finish = (next: ConfigFormData, id_map?: Map<number, number>): ConfigFormData =>
+        id_map ? followRenumber(next, target_kind, id_map) : next;
+    switch (target_kind) {
+        case 'machines': { const next = edit(prev.machines); return next ? finish({ ...prev, machines: next.items }, next.id_map) : prev; }
+        case 'inserters': { const next = edit(prev.inserters); return next ? finish({ ...prev, inserters: next.items }, next.id_map) : prev; }
+        case 'belts': { const next = edit(prev.belts); return next ? finish({ ...prev, belts: next.items }, next.id_map) : prev; }
+        case 'chests': { const next = edit(prev.chests); return next ? finish({ ...prev, chests: next.items }, next.id_map) : prev; }
+    }
 }
 
 /** The id for a new entity of a kind: one past the highest of the kind's entities */
 export function nextId(prev: ConfigFormData, kind: EntityKind): number {
-    return Math.max(1, ...rowsOf(prev, kind).map((item) => item.id + 1));
+    return nextRowId(kind === 'drills' ? prev.drills?.configs ?? [] : prev[kind]);
 }
 
 /** Append a deep copy without changing references to the original entity. */
 export function duplicateEntity(prev: ConfigFormData, kind: EntityKind, index: number): ConfigFormData {
-    const list = rowsOf(prev, kind);
-    const item = list[index];
-    if (!item) return prev;
     // A second inserter needs its own physical drop position; copying that position would invent geometry.
-    if (kind === 'inserters' && (item as InserterFormData).sink.drop !== undefined) return prev;
-    const copy = { ...structuredClone(item), id: nextId(prev, kind), _uuid: crypto.randomUUID() };
-    return withRows(prev, kind, [...list, copy]);
+    if (kind === 'inserters' && prev.inserters[index]?.sink.drop !== undefined) return prev;
+    return editRows(prev, kind, <T extends EntityRow>(list: T[]) => {
+        const item = list[index];
+        if (!item) return undefined;
+        const copy: T = { ...structuredClone(item), id: nextRowId(list), _uuid: crypto.randomUUID() };
+        return { items: [...list, copy] };
+    });
 }
 
 /**
@@ -71,19 +87,19 @@ function reorderWithIdReassignment<T extends { id: number }>(
 /** No entity has id 0: a reference to it is one not chosen, which the form shows empty and the generator rejects */
 const UNSET_ID = 0;
 
+const TARGET_TYPE = { machines: 'machine', belts: 'belt', chests: 'chest' } as const;
+
 /**
  * Moves the references to the entities of a kind along with their renumbering. A reference to an id that is not in
  * the map (the removed entity's, or one no entity had) is unset.
  */
-function followRenumber(prev: ConfigFormData, kind: EntityKind, id_map: Map<number, number>): ConfigFormData {
+function followRenumber(prev: ConfigFormData, kind: Exclude<EntityKind, 'drills'>, id_map: Map<number, number>): ConfigFormData {
     if (kind === 'inserters') {
         return { ...prev, inserters: prev.inserters.map(arm => ({
             ...arm, source: remapSplitterFeeds(arm.source, (list, id) => list === 'inserters' ? id_map.get(id) : id),
         })) };
     }
-    const type = kind === 'machines' ? 'machine' : kind === 'belts' ? 'belt' : kind === 'chests' ? 'chest' : undefined;
-    // nothing refers to a drill
-    if (type === undefined) return prev;
+    const type = TARGET_TYPE[kind];
     const followedId = (end: { type: string; id: number }): number =>
         end.type !== type || end.id === UNSET_ID ? end.id : id_map.get(end.id) ?? UNSET_ID;
     const follow = <E extends { type: string; id: number }>(end: E): E => {
@@ -124,15 +140,11 @@ function removeAndRenumber<T extends { id: number }>(items: T[], index: number):
 }
 
 function removeKind(prev: ConfigFormData, kind: EntityKind, index: number): ConfigFormData {
-    const removed = removeAndRenumber(rowsOf(prev, kind), index);
-    if (!removed) return prev;
-    return followRenumber(withRows(prev, kind, removed.items), kind, removed.id_map);
+    return editRows(prev, kind, <T extends EntityRow>(items: T[]) => removeAndRenumber(items, index));
 }
 
 function reorderKind(prev: ConfigFormData, kind: EntityKind, from_index: number, to_index: number): ConfigFormData {
-    if (kind === 'drills' && !prev.drills) return prev;
-    const { items, id_map } = reorderWithIdReassignment(rowsOf(prev, kind), from_index, to_index);
-    return followRenumber(withRows(prev, kind, items), kind, id_map);
+    return editRows(prev, kind, <T extends EntityRow>(items: T[]) => reorderWithIdReassignment(items, from_index, to_index));
 }
 
 // Machines

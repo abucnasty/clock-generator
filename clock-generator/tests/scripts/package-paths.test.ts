@@ -9,9 +9,11 @@ it("keeps every module path of a linted package inside the package", () => {
     const outside = mkdtempSync(join(tmpdir(), "package-paths-outside-"));
     try {
         for (const folder of ["src/ok", "scripts", "node_modules", "dist"]) mkdirSync(join(dir, folder), { recursive: true });
+        writeFileSync(join(outside, "index.d.ts"), "export {};");
+        symlinkSync(join(outside, "index.d.ts"), join(dir, "src/leak.ts"));
         symlinkSync(outside, join(dir, "node_modules/linked"));
         writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({
-            compilerOptions: { paths: { "@/*": ["./src/*"], "foreign/*": ["../other/*"], linked: ["./node_modules/linked/file"] } },
+            compilerOptions: { module: "ESNext", moduleResolution: "bundler", paths: { "@/*": ["./src/*"], "foreign/*": ["../other/*"], linked: ["./node_modules/linked/file"] } },
         }));
         writeFileSync(join(dir, "src/a.ts"), [
             'import type { T } from "../../out/types";',
@@ -27,6 +29,10 @@ it("keeps every module path of a linted package inside the package", () => {
             'const url = new URL("../../out/file.txt", import.meta.url);',
             'const template = import(`../../out/${name}`);',
             `import sibling from "../../${basename(dir)}-x/file";`,
+            'import "./leak";',
+            'import "@/leak";',
+            'import "/src/leak";',
+            'import "linked/index";',
             // Deliberate negative probes: each line below stays inside or is not a module path.
             'import inside from "../inside";',
             'import root from "..";',
@@ -70,6 +76,9 @@ it("keeps every module path of a linted package inside the package", () => {
             "src/a.ts:11 ../../out/file.txt",
             "src/a.ts:12 ../../out/*",
             `src/a.ts:13 ../../${basename(dir)}-x/file`,
+            "src/a.ts:14 ./leak",
+            "src/a.ts:15 @/leak",
+            "src/a.ts:16 /src/leak",
             "src/a.ts:2 ../../out/re",
             "src/a.ts:3 ../../out/data.json?raw",
             "src/a.ts:4 ../../out/lazy",
@@ -106,10 +115,12 @@ it("keeps Node and fixture readers out of product UI, including through local he
             'import "clock-generator/resources/data-filtered.json?raw";',
             'import("node:fs");',
             'import "@/test/bridge";',
+            'import "/scripts/root";',
             'import "clock-generator/light";',
             'import type { Config } from "clock-generator/browser";',
         ].join("\n"));
         writeFileSync(join(dir, "src/test/bridge.ts"), 'import("../../scripts/shared");');
+        writeFileSync(join(dir, "scripts/root.ts"), 'import "node:path";');
         writeFileSync(join(dir, "scripts/shared.ts"), [
             'import "clock-generator/committed-data";',
             'import(`clock-generator/test-data/import/${name}.json`);',
@@ -122,6 +133,7 @@ it("keeps Node and fixture readers out of product UI, including through local he
         const run = spawnSync(process.execPath, [resolve("scripts/engine-boundaries.js"), join(dir, "tsconfig.json")], { encoding: "utf8" });
         expect(run.status).toBe(1);
         expect(run.stderr.trim().split(/\r?\n/).sort()).toEqual([
+            "scripts/root.ts:1 Product UI cannot import: node:path.",
             "scripts/shared.ts:1 Product UI cannot import: clock-generator/committed-data.",
             "scripts/shared.ts:2 Product UI cannot import: clock-generator/test-data/import/*.",
             "src/app.ts:1 Product UI cannot import: clock-generator.",

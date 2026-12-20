@@ -1,5 +1,6 @@
 /// <reference types="vitest/config" />
 import { resolve } from 'node:path'
+import { compilerOptions } from './tsconfig.app.json'
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -30,13 +31,18 @@ function revision(path: string, enabled: boolean) {
   return hash.digest('hex')
 }
 
+// Vitest inherits these paths too. A feature entry matches only its exact name.
+const aliases = Object.entries(compilerOptions.paths).map(([name, [target]]) => ({
+  find: name.endsWith('/*') ? name.slice(0, -2) : new RegExp(`^${name}$`),
+  replacement: fileURLToPath(new URL(target.replace(/\/\*$/, ''), import.meta.url)),
+}))
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const enabled = loadEnv(mode, process.cwd()).VITE_KEPLER_COMPARE === '1'
   return {
   plugins: [react(), gameDataPlugin(), uiBoundaries()],
-  resolve: { alias: {
-    '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  resolve: { alias: aliases },
   define: {
     ORDINARY_ENGINE_REVISION: JSON.stringify(revision('', true)),
     KEPLER_ENGINE: JSON.stringify(revision('', enabled)),

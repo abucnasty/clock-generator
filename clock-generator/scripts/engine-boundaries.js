@@ -127,18 +127,26 @@ if (base !== root) {
     }
     const wildcard = segment => ["*", "?", "[", "{"].some(mark => segment.includes(mark));
     // `absolute` is where "/x" points: the package root for Vite, the file system for Node and URLs.
-    function escapes(file, specifier, pattern, absolute) {
+    function resolvePackage(file, specifier, pattern = false, absolute = false) {
         const segments = specifier.split("/");
         const first = pattern ? segments.findIndex(wildcard) : -1;
-        const fixed = first < 0 ? segments : segments.slice(0, first);
-        if (first >= 0 && segments.slice(first).includes("..")) return true;
-        let text = fixed.join("/");
-        for (const mark of ["?", "#"]) if (!pattern && text.includes(mark)) text = text.slice(0, text.indexOf(mark));
-        if (text === "." || text === ".." || text.startsWith("./") || text.startsWith("../")) return leaves(path.resolve(path.dirname(file), text));
-        if (text.startsWith("/")) return leaves(absolute ? text : path.join(base, text));
-        if (text === "" && pattern) return leaves(path.dirname(file));
-        // Reject traversal supplied by the caller even when the alias root is local.
-        return segments.includes("..");
+        if (first >= 0 && segments.slice(first).includes("..")) return { escaped: true };
+        let text = first >= 0 ? segments.slice(0, first).join("/") : specifier;
+        if (!pattern) text = text.split(/[?#]/, 1)[0];
+        const relativePath = /^\.\.?(?:\/|$)/.test(text);
+        const rooted = text.startsWith("/");
+        if (rooted && !absolute) text = path.join(base, text);
+        if (relativePath || rooted || (text === "" && pattern)) {
+            if (leaves(path.resolve(path.dirname(file), text))) return { escaped: true };
+        } else if (segments.includes("..")) {
+            // Reject traversal supplied by the caller even when the alias root is local.
+            return { escaped: true };
+        }
+        if (pattern || !text) return { escaped: false };
+        // Follow TS resolution for extensionless relative paths and local aliases, without rejecting external packages.
+        const target = resolveImport(text, file);
+        const escaped = Boolean(target && (relativePath || !target.isExternalLibraryImport) && leaves(target.resolvedFileName));
+        return { escaped, target };
     }
     function literal(node) {
         if (node && ts.isStringLiteralLike(node)) return { value: node.text, pattern: false };
@@ -156,15 +164,14 @@ if (base !== root) {
             if (!found) return;
             const pattern = glob || found.pattern;
             const value = glob && found.value.startsWith("!") ? found.value.slice(1) : found.value;
-            if (escapes(file, value, pattern, absolute)) return reportEscape(source, node, found.value);
+            const { escaped, target } = resolvePackage(file, value, pattern, absolute);
+            if (escaped) return reportEscape(source, node, found.value);
             if (!product) return;
             const name = value.split(/[?#]/, 1)[0];
             if (name.startsWith("node:") || isBuiltin(name)
                 || (/^clock-generator(?:$|\/)/.test(name) && !browserEntries.some(entry => name === "clock-generator/" + entry))) {
                 return report(source, node, "Product UI cannot import: " + found.value + ".");
             }
-            if (pattern) return;
-            const target = resolveImport(name, file);
             if (target && pending.has(target.resolvedFileName)) productFiles.add(target.resolvedFileName);
         }
         function visit(node) {
@@ -202,7 +209,7 @@ if (base !== root) {
             ts.forEachChild(node, visit);
         }
         for (const reference of source.referencedFiles) {
-            if (escapes(file, reference.fileName, false, false)) reportEscape(source, reference.pos, reference.fileName);
+            if (resolvePackage(file, reference.fileName).escaped) reportEscape(source, reference.pos, reference.fileName);
         }
         visit(source);
     }
@@ -266,13 +273,15 @@ function checkExports(file) {
         if (ts.isIdentifier(expression)) return (member ? namespaces : imports).has(expression.text);
         return ts.isPropertyAccessExpression(expression) && forwards(expression.expression, true);
     }
+    // Accept an explicit fixture shape rather than trying to evaluate arbitrary TypeScript aliases.
     function isViewType(type) {
-        while (type && ts.isParenthesizedTypeNode(type)) type = type.type;
-        if (!type) return false;
-        if (type.kind === ts.SyntaxKind.AnyKeyword || type.kind === ts.SyntaxKind.UnknownKeyword
-            || type.kind === ts.SyntaxKind.ObjectKeyword || ts.isTypeQueryNode(type)) return false;
-        if (ts.isTypeLiteralNode(type) && type.members.length === 0) return false;
-        return !(ts.isTypeReferenceNode(type) && ts.isIdentifier(type.typeName) && type.typeName.text === "const");
+        if (ts.isParenthesizedTypeNode(type)) return isViewType(type.type);
+        if (ts.isArrayTypeNode(type)) return isViewType(type.elementType);
+        if (ts.isTypeLiteralNode(type)) return type.members.length > 0;
+        if (!ts.isTypeReferenceNode(type) || !ts.isIdentifier(type.typeName)) return false;
+        const name = type.typeName.text;
+        if (name === "Record" && type.typeArguments?.length === 2) return isViewType(type.typeArguments[1]);
+        return source.statements.some(node => ts.isInterfaceDeclaration(node) && node.name.text === name && node.members.length > 0);
     }
     // A typed view of an imported JSON fixture owns its schema. It forwards no code.
     function isTypedJsonView(declaration) {

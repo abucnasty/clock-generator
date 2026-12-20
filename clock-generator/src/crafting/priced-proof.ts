@@ -5,8 +5,8 @@ import { wire_priced_span } from "./plan/core-run-wire";
 import { currentRunBackend } from "./plan/run-backend";
 import type { RepeatCertificate } from "./plan/unclocked-run-build";
 import {
-    attachRecoveryWitness, clockProofOf, proofRecipeOf, recoveryLayoutOf, recoveryTrialPasses,
-    releaseReturnWitnessInterning, rememberWireWitness, replaceLedgerRows,
+    SINGLE_COPY_SCOPE, attachRecoveryWitness, attachRowWitness, clockProofOf, proofRecipeOf, recoveryLayoutOf,
+    recoveryTrialPasses, releaseReturnWitnessInterning, rememberWireWitness, replaceLedgerRows,
     type PricedProofSummary, type ProofLedgerRow, type RecoveryProof,
 } from "./assessment";
 import type { LossTrial } from "./disturbance-trial";
@@ -34,12 +34,6 @@ function pilotOf(ledger: readonly ProofLedgerRow[]): RecoveryProof | undefined {
 
 export function hasPricedProof(ledger: readonly ProofLedgerRow[] | undefined): boolean {
     return ledger !== undefined && clockProofOf({ proof_ledger: ledger }).status === "sampled" && pilotOf(ledger) !== undefined;
-}
-
-function recoveryPasses(trial: LossTrial, expected: number, witness: boolean): boolean {
-    const proof = trial.priced_repeat;
-    return proof?.status === "proved"
-        && recoveryTrialPasses(proof.judgment, proof.copies ?? undefined, trial.copies_not_judged, expected, witness);
 }
 
 function checked<Row extends Sample>(row: Row, evidence: RepeatCertificate, before: boolean, after: boolean): ProofLedgerRow {
@@ -92,7 +86,8 @@ function priceProof(ledger: readonly ProofLedgerRow[], pilot: RecoveryProof): Pr
         const priced = trial?.priced_repeat;
         if (priced === undefined) return false;
         const next = priced.status === "sampled" ? { ...row, reason: priced.reason }
-            : checked(row, priced.evidence, source.baseline, recoveryPasses(trial!, expected, source.witness));
+            : checked(row, priced.evidence, source.baseline,
+                recoveryTrialPasses(priced.judgment, priced.copies ?? undefined, trial!.copies_not_judged, expected, source.witness));
         if (next.status === "proved" && priced.status === "proved") {
             attachRecoveryWitness(next, priced, row.copies_run, recoveryLayoutOf(row), priced.copies, trial!.copies_not_judged);
         }
@@ -161,7 +156,7 @@ function priceProof(ledger: readonly ProofLedgerRow[], pilot: RecoveryProof): Pr
         if (priced.status === "sampled") rows.set(row, { ...row, reason: priced.reason });
         else if (priced.repeat.certification !== undefined) {
             const next = checked(row, priced.repeat.certification, span.baseline, spanProofPasses(span.inputs, verifiedStockOf(priced.stock), priced.repeat));
-            if (next.status === "proved") attachRecoveryWitness(next, priced, undefined, undefined, undefined, undefined);
+            attachRowWitness(next, priced, SINGLE_COPY_SCOPE);
             rows.set(row, next);
         }
     }

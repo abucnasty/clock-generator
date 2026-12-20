@@ -91,16 +91,16 @@ export function useCheckAndRun({
     const config_key_ref = useRef(config_key);
     useEffect(() => { config_key_ref.current = config_key; }, [config_key]);
     const mounted_ref = useRef(false);
-    useEffect(() => {
-        mounted_ref.current = true;
-        return () => { mounted_ref.current = false; };
-    }, []);
     // a check whose worker crashed did not judge the build; one that did judge it and refused it
     const check_crashed = validation.status === 'invalid' && validation.crashed === true;
-    const check_refused = validation.status === 'invalid' && check_status === 'invalid' && !validation.crashed;
+    const refused_validation = validation.status === 'invalid' && check_status === 'invalid' && !validation.crashed ? validation : null;
+    // A conversion capability belongs to the complete current input, including generation-only settings.
+    const recoveryForBuild = (recovery?: RepeatedUnitsRecovery | null) => recovery?.sourceConfigKey === config_key ? recovery : undefined;
     // a build of several identical copies, which Check clocks as given: the Build check note, with one copy where it can be offered
-    const repeated_copies = validation.status === 'valid' && check_status === 'valid' && validation.recovery?.sourceConfigKey === config_key
-        ? validation.recovery : undefined;
+    const repeated_copies = validation.status === 'valid' && check_status === 'valid' ? recoveryForBuild(validation.recovery) : undefined;
+    const generation_recovery = recoveryForBuild(error_recovery);
+    const failure_recovery = recoveryForBuild(refused_validation?.recovery) ?? generation_recovery;
+    const conversion_recovery = failure_recovery ?? repeated_copies;
     const repeated_copies_text = useMemo(() => {
         if (repeated_copies === undefined) return null;
         const conversion = repeated_copies.conversion;
@@ -171,14 +171,14 @@ export function useCheckAndRun({
         names: game_names,
         coverageText: issue => (issue.kind === 'missing_input_inserter' ? PROBLEM_TEXT.missingInput : PROBLEM_TEXT.missingOutput)(
             issue.machine_id, issue.item_name, id => itemName(game_names, id)),
-        failure: check_refused && validation.status === 'invalid'
-            ? { message: validation.message, diagnostics: validation.diagnostics }
-            : error && error_recovery?.sourceConfigKey === config_key ? { message: error } : undefined,
+        failure: refused_validation
+            ? { message: refused_validation.message, diagnostics: refused_validation.diagnostics }
+            : error && generation_recovery ? { message: error } : undefined,
     }).map(issue => ({
         ...issue,
         text: nameIdsInText(game_names, issue.text),
         lead: issue.lead === undefined ? undefined : nameIdsInText(game_names, issue.lead),
-    })), [config.setpoint, config.machines, config.chests, config.inserters, config.belts, config._ground_inserters, checked_coverage, checked_plan, chest_issues, machines_max, fluid_setpoint, game_names, validation, check_refused, error, error_recovery, config_key, output_generation_issues, repeated_copies_text]);
+    })), [config.setpoint, config.machines, config.chests, config.inserters, config.belts, config._ground_inserters, checked_coverage, checked_plan, chest_issues, machines_max, fluid_setpoint, game_names, refused_validation, error, generation_recovery, output_generation_issues, repeated_copies_text]);
     const problems = useMemo(() => validation_issues.filter(issue => issue.blocks_generation), [validation_issues]);
     const invalid_rate = problems.some(problem => problem.field_target?.kind === 'target-rate');
     // the inserters the engine's refusal names, live or from the last check: their rows are outlined while it stands
@@ -194,17 +194,25 @@ export function useCheckAndRun({
     const conversion_recheck_ref = useRef<{
         token: number; owner: BuildMutationSnapshot; key: string; complete?: (suffix?: string) => void;
     } | null>(null);
+    useEffect(() => {
+        mounted_ref.current = true;
+        const token = conversion_token_ref;
+        return () => { mounted_ref.current = false; token.current++; };
+    }, []);
+    const setPendingConversion = useCallback((pending: boolean) => {
+        conversion_pending_ref.current = pending;
+        setConversionPending(pending);
+    }, []);
+    const isConversionCurrent = useCallback((token: number, owner?: BuildMutationSnapshot) =>
+        mounted_ref.current && token === conversion_token_ref.current && (!owner || sameBuild(captureBuildMutation(), owner)), [captureBuildMutation]);
     const retireConversion = useCallback(() => {
         conversion_token_ref.current++;
-        conversion_pending_ref.current = false;
         conversion_recheck_ref.current = null;
-        setConversionPending(false);
-    }, []);
-    useEffect(() => () => { conversion_token_ref.current++; }, []);
-    // read at the press: a conversion starting in the same frame has not rendered yet
-    const isGenerating = useCallback(() => is_running || checking_for !== null || conversion_pending_ref.current, [is_running, checking_for]);
+        setPendingConversion(false);
+    }, [setPendingConversion]);
+    const generating = is_running || checking_for !== null;
     // both buttons are off while a check or a generation runs
-    const busy = is_running || validation.status === 'running' || checking_for !== null || conversion_pending;
+    const busy = generating || validation.status === 'running' || conversion_pending;
     // a running check that Generate did not start shows on Check only
     const checking: 'generate' | 'check-only' | null = conversion_pending ? 'generate' : validation.status === 'running' ? (checking_for ?? 'check-only') : null;
     const note = blank_build ? barNoteOf({ problems, busy, check_status, blank: true, entry_route: built_by_hand ? 'manual' : 'routes' }) : null;
@@ -212,7 +220,7 @@ export function useCheckAndRun({
     const primary_action = nextStepOf({
         problem_count: problems.length,
         // a generation, with the check Generate starts first; Check only alone leaves fresh clocks the next step
-        is_running: is_running || checking_for !== null,
+        is_running: generating,
         has_blueprint: blueprint_string !== null,
         stale: results_are_stale,
         view,
@@ -222,18 +230,23 @@ export function useCheckAndRun({
     // who started the running or last check, for the announcements: Generate leads on by itself
     const [checked_for_generate, setCheckedForGenerate] = useState(false);
 
+    const preflight = useCallback(<D extends Parameters<typeof startsRun>[0]>(decide: (input: Parameters<typeof decideGenerate>[0]) => D, issues: typeof problems) => {
+        cancelRestore();
+        // read at the press: a conversion starting in the same frame has not rendered yet
+        const decision = decide({ initialized: is_initialized, generating: generating || conversion_pending_ref.current, check_status, problems: issues, last_check_crashed: check_crashed });
+        // running the build accepts it: an Undo offered before this press ends here, once (not when the check's own generation starts later)
+        if (startsRun(decision)) withdrawUndo();
+        return decision;
+    }, [cancelRestore, is_initialized, generating, check_status, check_crashed, withdrawUndo]);
+
     /**
      * What Generate and Search deeper share: go to the first problem, or to the reason the last check failed; or check
      * the build first; then `start` the generation for the build as it was checked
      */
     const runChecked = useCallback((start: (config: Config) => void) => {
-        cancelRestore();
         const config = engine_config;
         // a crashed check: Generate checks again instead of going to its error
-        const decision = decideGenerate({ initialized: is_initialized, generating: isGenerating(), check_status, problems, last_check_crashed: check_crashed });
-        // running the build accepts it: an Undo offered before this press ends here, once (not when the check's own
-        // generation starts later)
-        if (startsRun(decision)) withdrawUndo();
+        const decision = preflight(decideGenerate, problems);
         switch (decision.kind) {
             case 'wait':
                 return;
@@ -260,7 +273,7 @@ export function useCheckAndRun({
                 });
                 return;
         }
-    }, [cancelRestore, engine_config, is_initialized, isGenerating, check_status, check_crashed, problems, withdrawUndo, goToTarget, goToCheckError, validate]);
+    }, [preflight, engine_config, problems, goToTarget, goToCheckError, validate]);
 
     // stops the generation, or the check Generate started (whose Generate then does not start)
     const handleCancel = useCallback(() => {
@@ -271,10 +284,8 @@ export function useCheckAndRun({
 
     // checks without moving the page: the result shows as the chip, the alert and the swing plan
     const handleCheckOnly = useCallback(() => {
-        cancelRestore();
         const live_problems = problems.filter(issue => issue.source !== 'engine');
-        const decision = decideCheckOnly({ initialized: is_initialized, generating: isGenerating(), check_status, problems: live_problems });
-        if (startsRun(decision)) withdrawUndo();
+        const decision = preflight(decideCheckOnly, live_problems);
         if (decision.kind === 'show-problems') {
             if (blank_build) focusBarNote();
             else if (live_problems[0]?.target) goToTarget(live_problems[0].target);
@@ -282,7 +293,7 @@ export function useCheckAndRun({
             setCheckedForGenerate(false);
             validate(engine_config);
         }
-    }, [cancelRestore, is_initialized, isGenerating, check_status, problems, withdrawUndo, validate, engine_config, blank_build, goToTarget]);
+    }, [preflight, problems, validate, engine_config, blank_build, goToTarget]);
 
     // After a committed conversion renders, check the converted build once, while it is still the one converted.
     useEffect(() => {
@@ -290,7 +301,7 @@ export function useCheckAndRun({
         if (!conversion) return;
         conversion_recheck_ref.current = null;
         const current = captureBuildMutation();
-        if (conversion.token !== conversion_token_ref.current || !sameBuild(current, conversion.owner)
+        if (!isConversionCurrent(conversion.token) || !sameBuild(current, conversion.owner)
             || configKeyOf(engine_config) !== conversion.key) return;
         setCheckedForGenerate(true); // D10 owns the single deferred announcement and focus.
         // The accepted action has disappeared; move focus only while this committed owner is current.
@@ -298,12 +309,11 @@ export function useCheckAndRun({
         focusProblemTarget({ kind: 'target-rate' });
         // Internal Check intentionally retains whole-build Undo; it never starts Generate.
         void validate(formDataToConfig(current.form)).then(outcome => {
-            if (!mounted_ref.current || conversion.token !== conversion_token_ref.current || outcome.kind === 'dropped'
-                || !sameBuild(captureBuildMutation(), current)) return;
+            if (outcome.kind === 'dropped' || !isConversionCurrent(conversion.token, current)) return;
             conversion.complete?.(outcome.kind === 'valid' ? 'Check passed.' : 'The check failed. Review the reason in Configure.');
             if (outcome.kind === 'invalid') goToCheckError();
         });
-    }, [cancelRestore, engine_config, validate, captureBuildMutation, goToCheckError]);
+    }, [cancelRestore, engine_config, validate, captureBuildMutation, isConversionCurrent, goToCheckError]);
 
     // a checked run: progress and the clocks arrive on Results
     const runToResults = useCallback((config: Config, search_deeper?: boolean) => {
@@ -312,14 +322,8 @@ export function useCheckAndRun({
     }, [runSimulation, run_stream_logs, showResults]);
     const handleGenerate = useCallback(() => runChecked(config => runToResults(config)), [runChecked, runToResults]);
 
-    // A conversion capability belongs to the complete current input, including generation-only settings.
-    const check_recovery = check_refused && validation.status === 'invalid'
-        && validation.recovery?.sourceConfigKey === config_key ? validation.recovery : undefined;
-    const generation_recovery = error_recovery?.sourceConfigKey === config_key ? error_recovery : undefined;
-    const conversion_recovery = check_recovery ?? generation_recovery ?? repeated_copies;
     // only a build that cannot be clocked as it is has the conversion as its next step: one of copies is clocked as given
-    const conversion_is_next_step = view === 'configure' && !busy && (check_recovery ?? generation_recovery)?.conversion.kind === 'available'
-        && !check_crashed;
+    const conversion_is_next_step = view === 'configure' && !busy && failure_recovery?.conversion.kind === 'available' && !check_crashed;
     const handleConvertRepeatedUnit = useCallback(async () => {
         if (!is_initialized || busy || conversion_pending_ref.current || conversion_recovery?.conversion.kind !== 'available'
             || isEditing()) return;
@@ -327,12 +331,10 @@ export function useCheckAndRun({
         const captured_config = formDataToConfig(snapshot.form), old_key = configKeyOf(captured_config);
         if (old_key !== conversion_recovery.sourceConfigKey) return;
         const token = ++conversion_token_ref.current;
-        conversion_pending_ref.current = true;
-        setConversionPending(true);
+        setPendingConversion(true);
         try {
             const checked = await askEngine({ kind: 'repeated-unit-conversion', config: captured_config });
-            if (!mounted_ref.current || token !== conversion_token_ref.current) return;
-            if (!sameBuild(captureBuildMutation(), snapshot) || isEditing()) return;
+            if (!isConversionCurrent(token, snapshot) || isEditing()) return;
             if (checked.kind === 'unavailable') {
                 notify({ severity: 'warning', text: checked.stage === 'check'
                     ? `One complete copy was identified, but its check failed: ${checked.reason.message} Your build has not changed.`
@@ -349,19 +351,15 @@ export function useCheckAndRun({
             });
             if (!committed) return;
             onBuildReplaced();
-            const committed_token = conversion_token_ref.current;
-            conversion_recheck_ref.current = { token: committed_token, owner: captureBuildMutation(), key: configKeyOf(formDataToConfig(next)), complete };
+            conversion_recheck_ref.current = { token: conversion_token_ref.current, owner: captureBuildMutation(), key: configKeyOf(formDataToConfig(next)), complete };
         } catch (failure) {
-            if (mounted_ref.current && token === conversion_token_ref.current && sameBuild(captureBuildMutation(), snapshot)) {
+            if (isConversionCurrent(token, snapshot)) {
                 notify({ severity: 'error', text: `Could not check the conversion: ${failure instanceof Error ? failure.message : 'The engine did not answer.'} Your build has not changed. Try again, or select one complete copy in Factorio and paste it again. Keep Items per Second as the total rate.` });
             }
         } finally {
-            if (mounted_ref.current && token === conversion_token_ref.current) {
-                conversion_pending_ref.current = false;
-                setConversionPending(false);
-            }
+            if (isConversionCurrent(token)) setPendingConversion(false);
         }
-    }, [is_initialized, busy, isEditing, conversion_recovery, captureBuildMutation, commitBuildReplacement, offerUndoOfBuild, onBuildReplaced, notify]);
+    }, [is_initialized, busy, isEditing, conversion_recovery, captureBuildMutation, commitBuildReplacement, offerUndoOfBuild, onBuildReplaced, notify, isConversionCurrent, setPendingConversion]);
     // Generate with the slower searches, checked first as Generate is: for this run only, or, kept on, by turning the
     // switch on in the form (one the check does not read, so it stays current)
     const handleSearchDeeper = useCallback((keep_on: boolean) => runChecked((config) => {

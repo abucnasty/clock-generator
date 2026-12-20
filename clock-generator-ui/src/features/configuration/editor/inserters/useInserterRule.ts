@@ -11,18 +11,19 @@ export function ruleCopySources(inserters: readonly InserterFormData[]) {
     });
 }
 
-/** Both editors mount once per UUID. Refresh clean controls, but keep a pending rule and its focus. */
-export function useInserterRule(saved?: EnableControlOverride) {
+/** Refresh clean controls, but keep a pending rule and its focus; a new opening starts clean. */
+export function useInserterRule(saved?: EnableControlOverride, opening?: string | null) {
     const [rule, setRule] = useState<EnableControlFormState>({ override: saved, changed: false, problems: [] });
-    const [base, setBase] = useState({ saved, revision: 0 });
+    const [base, setBase] = useState({ saved, opening, revision: 0 });
     const reset = (next: EnableControlOverride | undefined) => {
         setRule({ override: next, changed: false, problems: [] });
-        setBase({ saved: next, revision: base.revision + 1 });
+        setBase({ saved: next, opening, revision: base.revision + 1 });
     };
 
     // Compare the text with the latest row, even after it diverges from the opening value.
-    const dirty = rule.draft ? enableControlDraftChanged(rule.draft, enableControlDraftOf(base.saved)) : rule.changed;
-    if (base.saved !== saved && enableControlOverrideChanged(saved, base.saved)) {
+    const dirty = base.opening === opening && (rule.draft ? enableControlDraftChanged(rule.draft, enableControlDraftOf(base.saved)) : rule.changed);
+    if (base.opening !== opening) reset(saved);
+    else if (base.saved !== saved && enableControlOverrideChanged(saved, base.saved)) {
         if (dirty) setBase({ ...base, saved });
         else reset(saved);
     }

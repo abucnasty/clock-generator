@@ -2,13 +2,13 @@
 import { itemRef as fixtureItem } from "clock-generator/light";
 import { act, renderHook, type RenderHookResult } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { page_builds } from '@/app/pageBuilds';
 import { useConfigForm, type BuildMutationSnapshot } from '@/features/configuration';
-import { useUndo } from './useUndo';
-import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
-import { formDataToConfig } from '../utils/configForm/configMapping';
-import type { MessageInput } from '../utils/messages';
-import { backupKey, buildKey, LIBRARY_KEY } from '../utils/buildLibrary';
+import { useUndo } from '@/hooks/useUndo';
+import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
+import { formDataToConfig } from '@/utils/configForm/configMapping';
+import type { MessageInput } from '@/utils/messages';
+import { backupKey, buildKey, LIBRARY_KEY } from '@/utils/buildLibrary';
+import { page_builds } from './pageBuilds';
 
 const { ask, notify, dismiss, quiet } = vi.hoisted(() => ({
     ask: vi.fn(), notify: vi.fn<(input: MessageInput) => number>(), dismiss: vi.fn(), quiet: vi.fn(),
