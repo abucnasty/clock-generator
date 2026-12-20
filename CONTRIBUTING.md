@@ -104,6 +104,21 @@ Changelogs and pull requests say "user", never "player".
 
 The [game verification guide](clock-generator/tests/game/README.md) explains setup, fixture conventions, capture commands and measured evidence.
 
+### Where to change a decision
+
+- **Which ordinary search runs next?** Change admission in [gates.ts](clock-generator/src/crafting/search/ordinary/gates.ts)
+  and order in [planner.ts](clock-generator/src/crafting/search/ordinary/planner.ts). The Node and browser callers execute
+  the plan. Keep the [planner examples](clock-generator/src/crafting/search/ordinary/planner.test.ts) and the
+  [worker requests](clock-generator-ui/src/hooks/useSimulationWorker.test.ts) independent. A search can do extra work and
+  still pick the same clock.
+- **What does an inserter edit replace?** [applyInserterEdit](clock-generator-ui/src/utils/configForm/edits.ts)
+  applies a single or bulk change to each current row. Omit an untouched field. Send an explicit `undefined` to clear
+  an optional setting. [useInserterRule](clock-generator-ui/src/hooks/useInserterRule.ts) keeps a pending rule through
+  a refresh in both List and the diagram.
+- **Does a belt lane line up?** Exercise the geometry in a [configuration test](clock-generator/src/config/military-lanes.rule.test.ts).
+  Keep the [loaded build and generated clocks](clock-generator/src/crafting/military-science.test.ts) together.
+  Put generation setup inside the group that needs it so a lane check can run alone.
+
 ## Coding standard
 
 Lint rules are enforced in [clock-generator/eslint.config.mjs](clock-generator/eslint.config.mjs) and [clock-generator-ui/eslint.config.js](clock-generator-ui/eslint.config.js).
