@@ -382,7 +382,7 @@ describe("a molten setpoint through a passive caster pool", () => {
 
         const real = currentRunBackend()!;
         let tested = false;
-        let observedOwner: typeof real | undefined;
+        let observed_owner: typeof real | undefined;
         let held: boolean | undefined;
         const wrapper: typeof real = {
             ...real,
@@ -392,7 +392,7 @@ describe("a molten setpoint through a passive caster pool", () => {
                 if (tested || disturbance_trial?.loss.kind !== "none") return real.core.run(request);
                 tested = true;
                 // Give the loss-free follow-up the refusal from a real run after the primary has held.
-                observedOwner = backendOwner(currentRunBackend()!);
+                observed_owner = backendOwner(currentRunBackend()!);
                 const curtailed = lateIronFeeds();
                 curtailed.set("inserter:1", [OpenRange.from(1, 1)]);
                 const refusal = runClockOnBuild(config, curtailed, 7200, quiet);
@@ -406,7 +406,7 @@ describe("a molten setpoint through a passive caster pool", () => {
         try {
             const after = generateClockAlternatives(config, { logger: quiet });
             expect(tested).toBe(true);
-            expect(observedOwner).toBe(wrapper);
+            expect(observed_owner).toBe(wrapper);
             expect(held).toBe(false);
             const selected = after.alternatives[after.selected_index];
             expect(selected.verdict).toBe("stable");

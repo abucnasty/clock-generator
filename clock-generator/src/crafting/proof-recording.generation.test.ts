@@ -73,12 +73,12 @@ it("records the pilot for deeper search and drops recording for the next quiet g
     search.overrides = { ...search.overrides, search_for_fewer_wake_ups: true };
     const owner = currentRunBackend()!;
     const core = owner.core;
-    let pilotOwner: typeof owner | undefined;
+    let pilot_owner: typeof owner | undefined;
     const run = core.run;
     let forks = 0;
     core.run = function (this: unknown, text: string): string {
         if (isPilotCertificate(text) && ++forks === 1) {
-            pilotOwner = backendOwner(currentRunBackend()!);
+            pilot_owner = backendOwner(currentRunBackend()!);
             return JSON.stringify({ ok: false, refused: "pilot certificate refused" });
         }
         return run.call(this, text);
@@ -90,7 +90,7 @@ it("records the pilot for deeper search and drops recording for the next quiet g
         core.run = run;
     }
     // exactly one pilot request was refused, and none was asked again
-    expect(pilotOwner).toBe(owner);
+    expect(pilot_owner).toBe(owner);
     expect(forks).toBe(1);
     expect(deeper.alternatives[deeper.selected_index].assessment.priced_proof?.pilot).toBe("fork_failed");
     expectPilotRecorded(deeper);
