@@ -10,12 +10,12 @@ import { composedPeriod, exactCycleLcm, periodAtLimit } from "../../config/setpo
 import type { Config } from "../../config";
 import type { OverLimitAction, PlanComposition } from "../../data-types/build-plan";
 import Fraction, { gcdNumberSigned } from "../../data-types/fraction";
-import { SIMULATION_BUDGET_TICKS } from "../plan/clock-window-cycle-limit";
+import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS, SIMULATION_BUDGET_TICKS } from "../plan/clock-window-cycle-limit";
 import { carriedItemsOf } from "../exhaust";
 import type { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { EntityTransferCountMap } from "../sequence/cycle/swing-counts";
 import type { GroupShape } from "./groups";
-import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS, type PlannedWindowCycles } from "./window-cycles";
+import type { PlannedWindowCycles } from "./window-cycles";
 
 /**
  * The items whose hands are left out of a cycle's lcm: the results whose hands their windows carry from one window cycle to

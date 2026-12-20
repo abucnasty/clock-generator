@@ -18,16 +18,13 @@ import type { WindowCycleChoice, WindowCycleListing, ExhaustDecision } from "../
 import Fraction, { fraction } from "../../data-types/fraction";
 import { Entity, type ReadableEntityRegistry } from "../../entities";
 import { targetInsertersOf, targetMachinesOf, type TargetItem } from "../sequence/cycle/target-ends";
-import { SIMULATION_BUDGET_TICKS, counterOverLimitOf } from "../plan/clock-window-cycle-limit";
+import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS, SIMULATION_BUDGET_TICKS, counterOverLimitOf } from "../plan/clock-window-cycle-limit";
 import { OutputCyclePlan, plannedTerminalSwingCount, usesMachineOutputShares } from "../sequence/cycle/output-cycle";
 import { OutputShareAllocationError } from "../sequence/cycle/output-shares";
 import { FractionalSwingsRefusedError, fractionalSwingsWholeAt } from "../sequence/cycle/swing-distribution";
 import { TargetProductionRate } from "../target-production-rate";
 import { CycleMeasure, cycleMeasureOf, type TransferGroups } from "./composition";
 import type { GroupShape } from "./groups";
-
-/** Time-Study Windows re-simulate the build hundreds of times; above this window cycle (a high LCM) that takes minutes */
-export const MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS = 2400;
 
 /**
  * Output swing counts above the planned one offered as alternatives. A cost skip, kept until the pricing release, not a

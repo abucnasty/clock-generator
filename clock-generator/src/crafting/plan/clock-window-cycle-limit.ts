@@ -9,6 +9,9 @@ import { SubtickWindowCycle, subtickClockForWindowCycle } from "../../common/sub
  */
 export const SIMULATION_BUDGET_TICKS = 500_000;
 
+/** Time-Study Windows re-simulate the build hundreds of times; above this window cycle (a high LCM) that takes minutes */
+export const MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS = 2400;
+
 /**
  * The whole counter a clock of this window cycle is checked over (p ticks, q window cycles), which one run must then hold: its p/q
  * where the window cycle is fractional and p is under SIMULATION_BUDGET_TICKS. Null for a whole-tick window cycle, and for a counter

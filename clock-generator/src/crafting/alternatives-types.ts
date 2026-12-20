@@ -12,7 +12,7 @@ import type { Logger } from '../common/logger';
 import type { SharedItemDeadlockRisk } from './deadlock-risk';
 import type { ClockInsight } from './insights';
 import type { ClockBelt } from './clock';
-import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS } from './planner/window-cycles';
+import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS } from './plan/clock-window-cycle-limit';
 import type { SecondaryPlanningCount } from './round-robin-polling-primitive-policy';
 import type { CheckedGroupedPart, CoordinatedSourcesPart, WiderCompositionRun } from './candidates/coordinated-sources-parts';
 import type { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run';

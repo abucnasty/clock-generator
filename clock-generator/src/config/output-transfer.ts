@@ -9,7 +9,7 @@ import { filtersExclude } from './inserter-filters';
 import { machineFuelOf } from './supplied-fuel';
 import { filterRowsOf } from './belt-buffer';
 import { chestAsModelled } from './modelled-chest';
-import { dropSpotLaneOf } from '../entities/inserter/inserter';
+import { dropSpotLaneOf } from '../common/belt-drop-spot';
 
 export interface OutputTransferTarget { type: 'machine' | 'belt' | 'chest'; id: number }
 export interface OutputTransferResult {

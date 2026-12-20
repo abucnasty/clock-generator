@@ -1,6 +1,6 @@
 import { withPlanningPeriod } from "../../config/planning-period";
 import { CodedError } from "../maker-log";
-import * as moved from "./moved-output-swing";
+import * as moved from "./time-study-derive";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { config_paths } from "../../config/config-paths";
@@ -15,7 +15,7 @@ import { InventoryTransferHistory } from "../sequence/inventory-transfer-history
 import * as trial from "../trial";
 import { pickupClockCase, pickupClockConfig } from "../../../tests/game/builds/pickup-clock-speed-coverage";
 import * as windowSearch from "./search";
-import { deriveTimeStudyWindows, timeStudyWindowsClock } from "./time-study-windows";
+import { timeStudyWindowsClock } from "./time-study-windows";
 import { paddedWindows } from "./transforms";
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
@@ -72,7 +72,7 @@ describe("hand room in derived busy windows", () => {
         const quick = vi.spyOn(windowSearch, "quickTrial").mockReturnValue({
             holds, result, run: { result, check: { holds, actual_output_items: result.stability_check.actual_output_items, start_phases_checked: 1 } },
         });
-        const run = (confirm_pick = false) => deriveTimeStudyWindows(config, new Map(), new Map(), new Set(),
+        const run = (confirm_pick = false) => moved.deriveTimeStudyWindows(config, new Map(), new Map(), new Set(),
             new Map([[belt_inserter, room]]), period, "test", quiet, undefined, confirm_pick);
         return { run, quick, result };
     }

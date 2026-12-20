@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { OpenRange } from "../data-types";
 import { subtickClockForWindowCycle, windowOfTicks, windowTicks, withWindowsAtLeast, withWindowsKeepingLength, withWindowsLengthened } from "./clock";
 import { evenlySpacedOutputWindows, paddedWindows } from "./candidates/transforms";
-import { movedOutputSwingCandidates } from "./candidates/moved-output-swing";
+import { movedOutputSwingCandidates } from "./candidates/time-study-derive";
 import { shiftedCycleCandidates } from "./candidates/phase-shifted-batch";
 import { gearSetpoint } from "../../tests/configs/fractional-setpoint";
 import { planClockAlternatives } from "./alternatives";
