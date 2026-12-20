@@ -6,7 +6,7 @@ const none: Work = { calls: 0, members: 0, steps: 0, credits: 0, hits: 0, unknow
 
 // One asynchronous A4 search spans all passes. Its executor owns the nested
 // worker dispatches. The initial plan and primary share one indivisible report.
-function begin(request: BrowserInput, admission: Admission, start: () => void, outstanding: () => Work) {
+function begin(request: BrowserInput, admission: Admission, start: () => void, outstanding: () => Work, noClock: () => boolean) {
     const input = browserReady(request);
     const admitted = validateAdmission(request, admission);
     return routeSearch<typeof input, null, Listing>(input, {
@@ -20,10 +20,7 @@ function begin(request: BrowserInput, admission: Admission, start: () => void, o
                     const outcome = reply.outcome;
                     if (outcome.kind === 'verified') return { kind: 'success', source: reply.task, result: outcome.evidence };
                     if (outcome.kind !== 'observed') throw new Error('Missing ordinary listing');
-                    const result = outcome.observation as Listing;
-                    const index = result.recommendation ?? result.display;
-                    const displayed = index === null ? undefined : result.alternatives[index];
-                    return { kind: displayed?.ranking.no_enable_windows ? 'no-clock' : 'exhausted', diagnostics: result };
+                    return { kind: noClock() ? 'no-clock' : 'exhausted', diagnostics: outcome.observation };
                 };
             },
         },
@@ -38,6 +35,7 @@ export class BrowserAttempt {
     private pending = new Set<number>();
     private measured = none;
     private closed = false;
+    private no_clock = false;
     inconsistent = false;
 
     get work(): Work {
@@ -61,7 +59,7 @@ export class BrowserAttempt {
     start<T>(request: BrowserInput, admission: Admission, open: () => T): T {
         if (this.closed || this.route) throw new Error('Generation already opened');
         let state!: T;
-        this.route = begin(request, admission, () => { state = open(); }, () => this.work);
+        this.route = begin(request, admission, () => { state = open(); }, () => this.work, () => this.no_clock);
         const result = this.route.result;
         if (result && 'error' in result) throw result.error;
         if (!this.route.owner) throw new Error('Ordinary generation unavailable');
@@ -79,6 +77,7 @@ export class BrowserAttempt {
         this.closed = true;
         const choice = result.recommendation ?? result.display;
         const row = choice === null ? undefined : result.alternatives[choice];
+        this.no_clock = row?.ranking.no_enable_windows === true;
         if (!route.complete(task, result.recommendation === null || !row || row.ranking.no_enable_windows
             ? { kind: 'observed', observation: result }
             : { kind: 'verified', evidence: result }, this.work)) return false;
