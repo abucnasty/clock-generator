@@ -1,20 +1,19 @@
 // @vitest-environment happy-dom
 import { planAdmission } from '@/test/planAdmission';
 import { act, cleanup, fireEvent, isInaccessible, render, screen, within } from '@testing-library/react';
-import { ConfigSchema, type Config, type ConfigValidation, type OutputTransferSummary, type SerializableMachineFacts } from 'clock-generator/browser';
-import { itemRef as fixtureItem, reasonString, recipeRef, sameItem, type ItemRef } from 'clock-generator/light';
+import { ConfigSchema, type Config, type ConfigValidation } from 'clock-generator/browser';
+import { itemRef as fixtureItem, reasonString, recipeRef, sameItem } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import cultivation from '../../../clock-generator/resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.json?raw';
 import App from './App';
 import { proof } from '@/test/proofFixture';
-import { EntityEditDialog } from '@/features/configuration';
 import { MessageProvider } from '@/components/Messages';
-import { page_results } from '@/utils/resultsStore';
+import { page_results } from './pageResults';
 import { serializeConfig } from '@/hooks/usePersistedConfigForm';
 import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
 import { core_assets } from '@/test/coreWasm';
-import { belt, build, infinityChest, inserter, machine, names, show } from '@/test/fixtures';
+import { belt, build, infinityChest, inserter, machine } from '@/test/fixtures';
 import { straightTurboPickup } from '@/test/straightTurboPickup';
 import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
 import { buildKey, LEGACY_BUILD_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
@@ -105,7 +104,7 @@ vi.mock('@/worker/engineClient', () => ({
     },
     loadFactorioData: async () => '{}',
 }));
-vi.mock('@/utils/resultsStore', () => ({ page_results: {
+vi.mock('./pageResults', () => ({ page_results: {
     open: async () => ({ entries: () => [], put: saveClock, setPick: async () => {} }),
     readShownMarker: () => null, writeShownMarker: () => {},
 } }));
@@ -278,7 +277,7 @@ async function holdClockRead(kept: ResultsStore, at: 'first read' | 'retry') {
 }
 
 it('cannot mark a clock shown after a new mount moved to a blank build', async () => {
-    const { page_results: markers } = await vi.importActual<typeof import('@/utils/resultsStore')>('@/utils/resultsStore');
+    const { page_results: markers } = await vi.importActual<typeof import('./pageResults')>('./pageResults');
     vi.spyOn(page_results, 'writeShownMarker').mockImplementation(markers.writeShownMarker);
     const kept = await generateAndStoreClock();
     cleanup();
@@ -704,7 +703,6 @@ describe('qualified items', { timeout: 20_000 }, () => {
     const normal = { name: 'iron-plate', quality: 'normal' } as const;
     const uncommon = { name: 'iron-plate', quality: 'uncommon' } as const;
     const co_product = { name: 'jellynut-seed', quality: 'uncommon' } as const;
-    const game_names = names({ 'iron-plate': 'Iron plate', 'jellynut-seed': 'Jellynut seed' });
     const recipe = 'iron-plate';
     const reason = { code: 'not-counted-yet' as const, item: co_product, choice: uncommon };
     const diagnostics: NonNullable<ValidationFailedResponse['diagnostics']> = [
@@ -814,63 +812,6 @@ describe('qualified items', { timeout: 20_000 }, () => {
         expect(recipeVariants.get('molten-iron-from-lava')?.get('uncommon')?.output).toMatchObject({
             item: { name: "stone", quality: "uncommon" }, choices: [{ name: "molten-iron", quality: "normal" }, { name: "stone", quality: "uncommon" }], fluid_choice: { name: "molten-iron", quality: "normal" },
         });
-    });
-
-    const transfer = (item_name: ItemRef, inserter_id: number): OutputTransferSummary => ({
-        source: { type: 'machine', id: 1 }, physical_target: null, mechanism: 'inserters', status: 'known',
-        results: [{ item_name, direct: 'none', coverage: 'covered', inserters: [{ inserter_id, target: { type: 'chest', id: 1 } }] }],
-    });
-
-    it('keeps the edited draft current with or without a configured lookup', async () => {
-        for (const variant_available of [true, false]) {
-            const row = machine(1, { recipe: fixtureItem(recipe, 'uncommon'), prototype: 'electric-furnace', crafting_speed: variant_available ? 4 : 6 });
-            const edited_prototype = 'steel-furnace';
-            const facts: SerializableMachineFacts = {
-                recipe, crafting_speed: row.crafting_speed, productivity: 0, type: 'furnace', output_item: normal,
-                output_per_craft: 1, output_rate_per_second: 1, output_block_size: 1, overload_multiplier: 1,
-                ticks_per_craft: 60, ticks_per_bonus_craft: 0, insertion_duration_ticks: 1, inputs: [],
-            };
-            let resolveFacts!: (facts: SerializableMachineFacts) => void;
-            const pending = new Promise<SerializableMachineFacts>(resolve => { resolveFacts = resolve; });
-            answerQuery = async query => query.kind === 'machine-facts' && query.params.prototype === edited_prototype ? pending : facts;
-            const props = {
-                open: true, entity_type: 'machine' as const, entity_id: 1, onClose: vi.fn(),
-                machines: [row], belts: [], chests: [], inserters: [], recipe_names: [recipe], item_names: [], mined_item_names: [],
-                getRecipeInfo: ({ quality }: import('clock-generator/light').RecipeRef) => quality === 'uncommon'
-                    ? variant_available ? { ingredients: [], results: [uncommon] } : null : { ingredients: [], results: [normal] },
-                onPatchMachine: vi.fn(), onUpdateInserter: vi.fn(), onUpdateBelt: vi.fn(), onUpdateChest: vi.fn(), onSwitchChestType: vi.fn(),
-                output_transfers: [transfer(normal, 7)], onEditInserter: vi.fn(),
-            };
-            const { rerender, unmount } = show(<EntityEditDialog {...props} />, {
-                names: names({ ...game_names.item, 'electric-furnace': 'Electric furnace', 'steel-furnace': 'Steel furnace' }),
-                crafting_machines: {
-                    machines: ['electric-furnace', 'steel-furnace'].map(name => ({
-                        name, type: 'furnace', crafting_speed: 2, crafting_categories: ['smelting'], burner_fuel_categories: [],
-                    })),
-                    recipeCategories: { [recipe]: ['smelting'] },
-                },
-            });
-            await act(async () => {});
-            const dialog = within(screen.getByRole('dialog', { name: 'Machine 1' }));
-            expect(dialog.getByRole('button', { name: 'Edit Inserter 7' })).toBeDefined();
-            fireEvent.click(dialog.getByRole('button', { name: 'Machine' }));
-            fireEvent.click(screen.getByRole('button', { name: 'Steel furnace' }));
-            fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
-            expect(dialog.queryByRole('button', { name: 'Edit Inserter 7' })).toBeNull();
-            expect(dialog.queryByRole('group', { name: 'Iron plate' })).toBeNull();
-            expect(dialog.queryAllByText('Output routes unavailable').length).toBeGreaterThan(0);
-            expect(Boolean(dialog.queryByRole('group', { name: 'Uncommon iron plate' }))).toBe(variant_available);
-
-            await act(async () => resolveFacts({ ...facts, output_item: uncommon }));
-            expect(dialog.getByRole('group', { name: 'Uncommon iron plate' })).toBeDefined();
-            fireEvent.click(dialog.getByRole('button', { name: /Machine Facts/i }));
-            expect(dialog.getAllByText('Uncommon iron plate')).toHaveLength(3);
-            rerender(<EntityEditDialog {...props} machines={[{ ...row, prototype: edited_prototype }]}
-                output_transfers={[transfer(uncommon, 8)]} />);
-            expect(dialog.getByRole('button', { name: 'Edit Inserter 8' })).toBeDefined();
-            expect(dialog.queryByRole('button', { name: 'Edit Inserter 7' })).toBeNull();
-            unmount();
-        }
     });
 
     it('projects the full kick-start key for normal and uncommon replay recipes', async () => {

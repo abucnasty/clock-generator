@@ -17,7 +17,6 @@ import {
     TOTAL_BYTES_CAP,
     usableEntry,
     type ResultsStore,
-    type ResultsStorage,
     type KeptEntry,
     type KeptPick,
     type KeptResults,
@@ -149,29 +148,6 @@ export function createMemoryResultsStore(app_version: string = APP_VERSION): Res
             if (record) records.set(entry.key, record);
         },
     }, [], app_version);
-}
-
-/** Per tab, kept over a reload: the key of the results on screen, so a reload shows them and nothing else */
-const SHOWN_MARKER = 'clock-generator-results-shown';
-
-function readShownMarker(): string | null {
-    try {
-        return sessionStorage.getItem(SHOWN_MARKER);
-    } catch {
-        return null;
-    }
-}
-
-function writeShownMarker(key: string | null): void {
-    try {
-        if (key === null) {
-            sessionStorage.removeItem(SHOWN_MARKER);
-        } else {
-            sessionStorage.setItem(SHOWN_MARKER, key);
-        }
-    } catch {
-        // a page without storage opens with nothing on screen
-    }
 }
 
 const DATABASE = 'clock-generator-results';
@@ -364,11 +340,3 @@ export async function openResultsStore(
         return createMemoryResultsStore(app_version);
     }
 }
-
-// Open once per page, including when StrictMode mounts the worker hook twice.
-let shared: Promise<ResultsStore> | undefined;
-export const page_results: ResultsStorage = {
-    open: () => shared ??= openResultsStore(),
-    readShownMarker,
-    writeShownMarker,
-};

@@ -44,7 +44,7 @@ vi.mock('@/worker/engineClient', () => ({
     },
     loadFactorioData: () => Promise.resolve('{}'),
 }));
-vi.mock('@/utils/resultsStore', () => ({ page_results: {
+vi.mock('./pageResults', () => ({ page_results: {
     open: async () => ({ entries: () => [], put: async () => {}, setPick: async () => {} }),
     readShownMarker: () => null, writeShownMarker: () => {},
 } }));
