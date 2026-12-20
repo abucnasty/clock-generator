@@ -13,7 +13,7 @@ import { EntitySettings } from './EntitySettings';
 import { memo, useMemo, useState } from 'react';
 import type { Config, MachineTargetRate, OutputTransferGenerationIssue, OutputTransferSummary } from 'clock-generator/browser';
 import { prototypeTraitsOf } from 'clock-generator/light';
-import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
+import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
 import type { RecipeLookup } from '../worker/types';
 import { useMachineFacts } from '../hooks/useMachineFacts';
 import { useMachineRowFuels } from '../hooks/useMachineRowFuels';

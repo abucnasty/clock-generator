@@ -2,7 +2,7 @@ import { Box, Tooltip } from '@mui/material';
 import type { ItemRef } from 'clock-generator/light';
 import { useId, useState } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
-import type { BeltFormData, InserterFormData } from '../hooks/useConfigForm';
+import type { BeltFormData, InserterFormData } from '@/utils/configForm/formData';
 import { nearLaneItems, withNearLane } from '../utils/nearLane';
 import { GameName } from './GameName';
 import { ItemIcon } from './ItemIcon';

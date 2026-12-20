@@ -16,7 +16,7 @@ import { InserterIcon } from '@/components/InserterIcon';
 import { EntitySettings } from '@/components/EntitySettings';
 import { effectiveInserterStackSize, inserterTimingLabels } from '@/utils/inserterMetadata';
 import { useMemo, useState, useCallback, useEffect, useRef, memo, type MouseEvent } from 'react';
-import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '@/hooks/useConfigForm';
+import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
 import { useEntityRows } from '@/hooks/useEntityRows';
 import { themeTokens } from '@/theme/runtimeTokens';
 import { PanelSection } from '@/components/Panel';

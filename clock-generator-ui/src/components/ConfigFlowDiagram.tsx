@@ -23,7 +23,7 @@ import { useTheme, type Theme } from '@mui/material/styles';
 import { retainFlowMeasurements, useFlowMeasurements } from '../hooks/useMeasuredFlowNodes';
 import { useFlowFitBounds } from '../hooks/useFlowFitBounds';
 import { useGameNames } from '../hooks/useGameNames';
-import type { MachineFormData, BeltFormData, ChestFormData, InserterFormData, DrillFormData } from '../hooks/useConfigForm';
+import type { MachineFormData, BeltFormData, ChestFormData, InserterFormData, DrillFormData } from '@/utils/configForm/formData';
 import { buildFlowGraph, flowNodeEntity } from '../utils/buildFlowGraph';
 import { EntityFlowNode } from './EntityFlowNode';
 import { InserterFlowNode } from './InserterFlowNode';

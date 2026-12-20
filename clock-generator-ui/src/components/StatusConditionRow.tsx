@@ -12,7 +12,7 @@ import {
     TargetType,
     ValueReferenceType 
 } from 'clock-generator/light';
-import type { Condition } from '../hooks/useConfigForm';
+import type { Condition } from '@/utils/configForm/formData';
 import { BUTTON_NAMES, GROUP_NAMES, SELECT_NAMES } from '../utils/a11yLabels';
 import { STATUS_LABELS } from '../utils/ruleSentence';
 import { useFullscreen } from './FullscreenContext';

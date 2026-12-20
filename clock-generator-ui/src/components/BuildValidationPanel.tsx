@@ -1,7 +1,7 @@
 import { Box, Button, Typography } from '@mui/material';
 import type { InserterCoverageIssue, InserterFixOption, OutputTransferSummary } from 'clock-generator/browser';
 import type { ChestType } from 'clock-generator/light';
-import type { BeltFormData, ChestFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
+import type { BeltFormData, ChestFormData, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
 import type { RepeatedUnitsRecovery } from '../worker/types';
 import type { BuildValidationIssue } from '../utils/buildValidation';
 import type { TargetCounts } from '../utils/targetCounts';

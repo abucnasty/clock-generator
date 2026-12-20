@@ -3,7 +3,7 @@ import { Delete } from '@mui/icons-material';
 import { Box, IconButton } from '@mui/material';
 import type { TargetType } from 'clock-generator/browser';
 import { ComparisonOperator, ValueReferenceType } from 'clock-generator/light';
-import type { Condition, ValueReference } from '../hooks/useConfigForm';
+import type { Condition, ValueReference } from '@/utils/configForm/formData';
 import { BUTTON_NAMES, SELECT_NAMES } from '../utils/a11yLabels';
 import { itemFieldId, itemFieldName, type RuleProblem } from '../utils/ruleProblems';
 import { StatusConditionRow } from './StatusConditionRow';

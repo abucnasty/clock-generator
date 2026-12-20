@@ -4,7 +4,7 @@ import { Box, Button, Typography } from '@mui/material';
 import { formatNumberText } from '../utils/numberText';
 import { TargetType } from 'clock-generator/light';
 import { useState, memo, useMemo } from 'react';
-import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
+import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
 import type { RecipeLookup } from '../worker/types';
 import type { DrillTargetBuild } from '../utils/drillTarget';
 import { DrillTargetField } from './DrillTargetField';

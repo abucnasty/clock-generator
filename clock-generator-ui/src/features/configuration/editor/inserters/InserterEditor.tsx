@@ -2,7 +2,14 @@ import { Box, Button, Typography } from '@mui/material';
 import { ArrowForward } from '@mui/icons-material';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import { memo, useMemo, useRef, type ReactNode } from 'react';
-import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '@/hooks/useConfigForm';
+import {
+    isContainerChest,
+    type BeltFormData,
+    type ChestFormData,
+    type DrillFormData,
+    type InserterFormData,
+    type MachineFormData,
+} from '@/utils/configForm/formData';
 import type { RecipeLookup } from '@/worker/types';
 import { useGameNames } from '@/hooks/useGameNames';
 import { useAnnounce } from '@/hooks/useMessages';
@@ -16,7 +23,6 @@ import { NearLaneSelect } from '@/components/NearLaneSelect';
 import { PickupTypeSelect } from '@/components/PickupTypeSelect';
 import { InserterStackSizeControl } from './InserterStackSizeControl';
 import { EntitySelector } from '@/components/EntitySelector';
-import { isContainerChest } from '@/utils/configForm/formData';
 import { entityLabel } from '@/utils/entityLabel';
 
 const PICKER_GROUP_SX = { display: 'flex', gap: 1, alignItems: 'center', minWidth: 0, alignSelf: 'start' };

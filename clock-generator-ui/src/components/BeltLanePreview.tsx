@@ -1,5 +1,5 @@
 import { Box } from '@mui/material';
-import type { BeltFormData } from '../hooks/useConfigForm';
+import type { BeltFormData } from '@/utils/configForm/formData';
 import { useGameNames } from '../hooks/useGameNames';
 import { ItemIcon } from './ItemIcon';
 

@@ -1,5 +1,5 @@
 import { createContext, useContext, useState } from 'react';
-import { knownSection } from '@/utils/buildViewContext';
+import { knownSection } from '@/utils/buildSections';
 
 interface SectionContext { sections: Record<string, boolean>; onSectionChange(key: string, open: boolean): void }
 export const BuildSectionsContext = createContext<SectionContext | null>(null);

@@ -5,7 +5,7 @@ import {
     RuleOperator, 
     TargetType 
 } from 'clock-generator/light';
-import type { Condition, RuleSet } from '../hooks/useConfigForm';
+import type { Condition, RuleSet } from '@/utils/configForm/formData';
 import { GROUP_NAMES, removeGroupName } from '../utils/a11yLabels';
 import type { RuleProblem } from '../utils/ruleProblems';
 import { ConditionRow } from './ConditionRow';

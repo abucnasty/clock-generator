@@ -2,9 +2,17 @@ import { compareItems, isItemRef, itemLabel as defaultItemLabel, ItemSet, sameIt
 import { effectiveInserterStackSize } from './inserterMetadata';
 import dagre from '@dagrejs/dagre';
 import { MarkerType, type Node, type Edge } from '@xyflow/react';
-import type { MachineFormData, BeltFormData, ChestFormData, InserterFormData, DrillFormData } from '../hooks/useConfigForm';
-import { containerItems, isBufferChest, isInfinityChest } from '../hooks/useConfigForm';
-import { beltBufferItemOf } from './configForm/formData';
+import {
+    containerItems,
+    isBufferChest,
+    isInfinityChest,
+    beltBufferItemOf,
+    type MachineFormData,
+    type BeltFormData,
+    type ChestFormData,
+    type InserterFormData,
+    type DrillFormData,
+} from '@/utils/configForm/formData';
 import type { RecipeLookup } from '../worker/types';
 import type { OutputTransferSummary } from 'clock-generator/browser';
 import { describeEnableRule } from './enableRuleLabel';

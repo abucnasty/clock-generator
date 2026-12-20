@@ -1,8 +1,17 @@
 import { AlertTitle, Box, Button, Typography } from '@mui/material';
 import { beltBufferItemsOf, ChestType } from 'clock-generator/light';
-import type { BeltFormData, ChestFormData, InserterFormData } from '../hooks/useConfigForm';
+import {
+    CHEST_TYPE_LABELS,
+    chestTypeIcon,
+    isBufferChest,
+    isInfinityChest,
+    isRocketSilo,
+    type BeltFormData,
+    type ChestFormData,
+    type InserterFormData,
+    type ContainerChestFormData,
+} from '@/utils/configForm/formData';
 import { outputChestIssues, outputChestIssueTitle, type OutputChestIssue } from '../utils/outputChestIssues';
-import { CHEST_TYPE_LABELS, chestTypeIcon, isBufferChest, isInfinityChest, isRocketSilo, type ContainerChestFormData } from '../utils/configForm/formData';
 import { chestLabel } from '../utils/entityLabel';
 import { EntityBadge } from './EntityBadge';
 import { FactorioIcon } from './FactorioIcon';

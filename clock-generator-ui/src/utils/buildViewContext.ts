@@ -1,3 +1,4 @@
+import { knownSection } from './buildSections';
 import type { EntitySelection, SelectorEntityType } from './entitySelector';
 import type { ConfigFormData } from './configForm/formData';
 import type { ResultDetail } from './resultsView';
@@ -30,9 +31,6 @@ export interface BuildViewContext {
     position: Partial<Record<'configure' | 'results', { anchor: BuildAnchor; offset: number }>>;
 }
 const ANCHORS: BuildAnchor[] = ['configure', 'target', 'build', 'advanced', 'results', 'selected-clock', 'comparison', 'clock-context', 'details', 'developer'];
-// a view saved before the clocks were a list keeps `comparison` (the table's columns and fold) and the section
-// 'comparison-open': both are dropped as unknown, so the page opens with the list and the compare table closed
-const SECTIONS = ['advanced', 'transfer-plan', 'insights-build', 'model-assumptions'];
 const KINDS: SelectorEntityType[] = ['machine', 'inserter', 'belt', 'chest', 'drill'];
 const MAX_OFFSET = 4000;
 const MAX_TEXT = 2_000_000;
@@ -47,10 +45,6 @@ const record = (value: unknown): Record<string, unknown> => value !== null && ty
 const bool = (value: unknown, fallback: boolean) => typeof value === 'boolean' ? value : fallback;
 const oneOf = <T extends string>(value: unknown, values: readonly T[], fallback: T): T => values.includes(value as T) ? value as T : fallback;
 const text = (value: unknown): value is string => typeof value === 'string' && value.length <= MAX_TEXT;
-/** Only these real disclosures may be stored. Entity/insight keys are further checked against the loaded build. */
-export function knownSection(key: string): boolean {
-    return SECTIONS.includes(key) || /^machine-facts:[1-9]\d{0,5}$/.test(key) || /^insight:[a-zA-Z0-9_-]{1,100}$/.test(key);
-}
 function validateBuildViewContext(value: unknown): BuildViewContext {
     const d = defaultBuildViewContext();
     const v = record(value);

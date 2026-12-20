@@ -1,7 +1,7 @@
 import type { ItemRef } from "clock-generator/light";
 import { Box, Button, Popover, Typography } from '@mui/material';
 import { useEffect, useLayoutEffect, useId, useRef, useState } from 'react';
-import type { InserterFormData } from '@/hooks/useConfigForm';
+import type { InserterFormData } from '@/utils/configForm/formData';
 import { commonValue, selectionLabel } from '@/utils/bulkEdit';
 import { editableRule } from '@/utils/enableControlDraft';
 import { effectiveInserterStackSize } from '@/utils/inserterMetadata';

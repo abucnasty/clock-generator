@@ -6,7 +6,7 @@ import {
     ToggleButtonGroup,
 } from '@mui/material';
 import { ValueReferenceType, EntityReference, TargetType } from 'clock-generator/light';
-import type { ValueReference } from '../hooks/useConfigForm';
+import type { ValueReference } from '@/utils/configForm/formData';
 import { SelectField } from './SelectField';
 import { GROUP_NAMES, SELECT_NAMES } from '../utils/a11yLabels';
 import { useFullscreen } from './FullscreenContext';

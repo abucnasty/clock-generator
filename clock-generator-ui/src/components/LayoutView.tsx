@@ -8,8 +8,16 @@ import { Add, CenterFocusStrong, HighlightAlt, Remove } from '@mui/icons-materia
 import type { FoundOrbit } from 'clock-generator/browser';
 import { wiringGroupSummary } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
-import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
-import { machineIconName, chestTypeIcon, type GroundInserterNote } from '../utils/configForm/formData';
+import {
+    machineIconName,
+    chestTypeIcon,
+    type BeltFormData,
+    type ChestFormData,
+    type DrillFormData,
+    type InserterFormData,
+    type MachineFormData,
+    type GroundInserterNote,
+} from '@/utils/configForm/formData';
 import { chestLabel, entityLabel, nameInSentence, type LabelKind } from '../utils/entityLabel';
 import { boundsOf, LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import { beltColour, LAYOUT_GROUND, regionColour } from '../utils/layoutColours';

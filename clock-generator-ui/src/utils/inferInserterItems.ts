@@ -1,6 +1,16 @@
 import { isItemRef, itemRef, ItemSet, sameItem, type ItemRef } from "clock-generator/light";
-import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
-import { beltBufferItemOf, containerItems, isBufferChest, isInfinityChest, isRocketSilo } from './configForm/formData';
+import {
+    beltBufferItemOf,
+    containerItems,
+    isBufferChest,
+    isInfinityChest,
+    isRocketSilo,
+    type BeltFormData,
+    type ChestFormData,
+    type DrillFormData,
+    type InserterFormData,
+    type MachineFormData,
+} from '@/utils/configForm/formData';
 import type { CraftingMachineData, RecipeLookup } from '../worker/types';
 import { burnsNutrients, NO_CRAFTING_MACHINES } from './machinePrototype';
 

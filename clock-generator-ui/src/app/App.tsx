@@ -9,7 +9,7 @@ import { page_results } from '@/utils/resultsStore';
 import { useSimulationWorker } from '@/features/generation';
 import { useStartupTimeout } from '@/hooks/useStartupTimeout';
 import { useConfigForm } from '@/hooks/useConfigForm';
-import type { BeltFormData } from '@/hooks/useConfigForm';
+import type { BeltFormData, ConfigFormData } from '@/utils/configForm/formData';
 import { useOutputTransfers } from '@/hooks/useOutputTransfers';
 import { useRegionOrbits } from '@/hooks/useRegionOrbits';
 import { useAnnounce } from '@/hooks/useMessages';
@@ -46,7 +46,6 @@ import { entityLabel } from '@/utils/entityLabel';
 import { developerToolsInitial, readDeveloperTools, writeDeveloperTools } from '@/utils/developerTools';
 import { itemName } from '@/utils/gameNames';
 import type { LiveCoverage } from '@/worker/types';
-import type { ConfigFormData } from '@/utils/configForm/formData';
 import { isBlankBuild } from '@/utils/introCard';
 import { applyInserterFix, inserterFixProblem } from '@/utils/configForm/inserterFix';
 

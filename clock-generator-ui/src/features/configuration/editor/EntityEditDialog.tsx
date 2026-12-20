@@ -16,15 +16,16 @@ import { flushSync } from 'react-dom';
 import { useGameNames } from '@/hooks/useGameNames';
 import { useMachineFacts } from '@/hooks/useMachineFacts';
 import type { ChestType } from 'clock-generator/light';
-import type {
-    BeltFormData,
-    ChestFormData,
-    DrillFormData,
-    InserterFormData,
-    MachineFormData,
-} from '@/hooks/useConfigForm';
-import { isContainerChest } from '@/hooks/useConfigForm';
-import { beltStrategyUpdate, chestTypeIcon } from '@/utils/configForm/formData';
+import {
+    isContainerChest,
+    beltStrategyUpdate,
+    chestTypeIcon,
+    type BeltFormData,
+    type ChestFormData,
+    type DrillFormData,
+    type InserterFormData,
+    type MachineFormData,
+} from '@/utils/configForm/formData';
 import type { FormLaneFacts } from '@/utils/laneFacts';
 import { chestLabel, entityLabel } from '@/utils/entityLabel';
 import { SELECT_NAMES } from '@/utils/a11yLabels';

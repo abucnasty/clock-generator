@@ -21,33 +21,6 @@ import { applyInserterFix } from '../utils/configForm/inserterFix';
 import { usePersistedConfigForm, type BuildLibrary, type BuildMutationSnapshot } from './usePersistedConfigForm';
 export type { BuildMutationSnapshot } from './usePersistedConfigForm';
 
-// The form data types and helpers, for the components that use the form
-export {
-    BELT_FORM_DEFAULT_STACK_SIZE,
-    BELT_STRATEGIES,
-    LANE_CONSUMPTION_TOOLTIP,
-    beltStrategyUpdate,
-    containerItems,
-    isBufferChest,
-    isContainerChest,
-    isInfinityChest,
-    laneFieldUpdate,
-} from '../utils/configForm/formData';
-export type {
-    BeltFormData,
-    BeltLaneFormData,
-    BeltStrategyFormValue,
-    ChestFormData,
-    Condition,
-    DrillFormData,
-    EnableControlOverride,
-    InserterFormData,
-    MachineFormData,
-    RuleSet,
-    ValueReference,
-} from '../utils/configForm/formData';
-export { readConfigFile } from './usePersistedConfigForm';
-
 interface UseConfigFormResult {
     config: ConfigFormData;
     /** False until the config saved in localStorage is checked and loaded */

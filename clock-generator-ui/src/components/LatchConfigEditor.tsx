@@ -8,7 +8,7 @@ import {
     Typography,
 } from '@mui/material';
 import type { TargetType } from 'clock-generator/browser';
-import type { RuleSet } from '../hooks/useConfigForm';
+import type { RuleSet } from '@/utils/configForm/formData';
 import { FIELD_NAMES } from '../utils/a11yLabels';
 import type { RuleProblem } from '../utils/ruleProblems';
 import { entityNoun } from '../utils/ruleSentence';

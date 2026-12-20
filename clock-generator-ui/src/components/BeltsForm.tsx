@@ -3,7 +3,7 @@ import { EntitySettings } from './EntitySettings';
 import { memo } from 'react';
 import { InfoOutlined } from '@mui/icons-material';
 import { Box, Typography } from '@mui/material';
-import { BELT_STRATEGIES, type BeltFormData, type BeltLaneFormData } from '../hooks/useConfigForm';
+import { BELT_STRATEGIES, type BeltFormData, type BeltLaneFormData } from '@/utils/configForm/formData';
 import { useEntityRows } from '../hooks/useEntityRows';
 import { PanelSection } from './Panel';
 import { ItemPickerField } from './ItemPickerField';

@@ -4,8 +4,8 @@ import type { ChestType, Config, InserterCoverageIssue, InserterFixOption } from
 import { modeledFluidProducts, sameItem } from 'clock-generator/light';
 import type { ItemRef, SetpointReason } from 'clock-generator/light';
 import { FLUIDS } from '@/utils/fluids';
-import type { InserterFormData, useConfigForm } from '@/hooks/useConfigForm';
-import type { ConfigFormData } from '@/utils/configForm/formData';
+import type { InserterFormData, ConfigFormData } from '@/utils/configForm/formData';
+import type { useConfigForm } from '@/hooks/useConfigForm';
 import type { ValidationState } from '@/features/generation';
 import { SetpointForm } from '@/components/SetpointForm';
 import { BuildResearchLine } from '@/components/BuildResearchLine';

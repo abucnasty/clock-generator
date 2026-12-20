@@ -1,9 +1,15 @@
 import * as O from 'fp-ts/Option';
 import type { ItemRef } from "clock-generator/light";
 import type { ImportInputs, ImportQuestion } from 'clock-generator/browser';
-import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
+import {
+    createDefaultConfig,
+    type BeltFormData,
+    type ChestFormData,
+    type DrillFormData,
+    type InserterFormData,
+    type MachineFormData,
+} from '@/utils/configForm/formData';
 import type { PastedBlueprint, PastedWhole } from '../worker/types';
-import { createDefaultConfig } from './configForm/formData';
 import { notClockedText } from './blueprintPaste';
 import type { NotClockedRow } from './layoutOf';
 import { applyPaste } from './pastePreview';

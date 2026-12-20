@@ -19,7 +19,7 @@ import {
 import { OptionWithNote, SelectField } from './SelectField';
 import { EnableControlMode, TargetType } from 'clock-generator/light';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { EnableControlOverride, RuleSet } from '../hooks/useConfigForm';
+import type { EnableControlOverride, RuleSet } from '@/utils/configForm/formData';
 import { useGameNames } from '../hooks/useGameNames';
 import { useAnnounce } from '../hooks/useMessages';
 import {

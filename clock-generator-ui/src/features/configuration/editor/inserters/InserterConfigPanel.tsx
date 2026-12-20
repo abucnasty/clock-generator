@@ -22,7 +22,7 @@ import type {
     DrillFormData,
     InserterFormData,
     MachineFormData,
-} from '@/hooks/useConfigForm';
+} from '@/utils/configForm/formData';
 import type { RecipeLookup } from '@/worker/types';
 import { describeEnableRule } from '@/utils/enableRuleLabel';
 import { entityLabel } from '@/utils/entityLabel';

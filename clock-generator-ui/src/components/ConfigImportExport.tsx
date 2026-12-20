@@ -4,7 +4,7 @@ import { configFormatProblem, isItemRef, retiredPeriodSettingsProblem, sameItem,
 import { useRef, useState, useCallback, useImperativeHandle } from 'react';
 import type { Config } from 'clock-generator/browser';
 import { Option } from 'clock-generator/light';
-import { readConfigFile } from '../hooks/useConfigForm';
+import { readConfigFile } from '@/hooks/persistedConfigStorage';
 import { useDismissMessage, useNotify } from '../hooks/useMessages';
 import { useGameNames } from '../hooks/useGameNames';
 import { countOf, describePaste, exampleUndoMessage, UNDO_IMPORT_MESSAGE, UNDO_RESET_MESSAGE } from '../utils/undoSnapshot';

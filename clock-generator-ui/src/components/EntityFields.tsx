@@ -4,8 +4,24 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import type { ChestType } from 'clock-generator/light';
 import { GameName } from './GameName';
-import { BELT_FORM_DEFAULT_STACK_SIZE, BELT_STRATEGIES, LANE_CONSUMPTION_TOOLTIP, beltStrategyUpdate, isBufferChest, isContainerChest, isInfinityChest, laneFieldUpdate,
-    type BeltFormData, type BeltLaneFormData, type BeltStrategyFormValue, type ChestFormData, type MachineFormData } from '../hooks/useConfigForm';
+import {
+    BELT_FORM_DEFAULT_STACK_SIZE,
+    BELT_STRATEGIES,
+    LANE_CONSUMPTION_TOOLTIP,
+    beltStrategyUpdate,
+    isBufferChest,
+    isContainerChest,
+    isInfinityChest,
+    laneFieldUpdate,
+    CHEST_TYPES,
+    CHEST_TYPE_LABELS,
+    chestTypeIcon,
+    type BeltFormData,
+    type BeltLaneFormData,
+    type BeltStrategyFormValue,
+    type ChestFormData,
+    type MachineFormData,
+} from '@/utils/configForm/formData';
 import { SELECT_NAMES } from '../utils/a11yLabels';
 import { entityLabel } from '../utils/entityLabel';
 import { FactorioIcon } from './FactorioIcon';
@@ -17,7 +33,6 @@ import { ItemPickerField } from './ItemPickerField';
 import { NumberField } from './NumberField';
 import { OptionWithNote, SelectField } from './SelectField';
 import { CraftingSpeedField, CraftingSpeedHint, MachinePrototypeField, MachineQualityField, ProductivityField } from './MachineFields';
-import { CHEST_TYPES, CHEST_TYPE_LABELS, chestTypeIcon } from '../utils/configForm/formData';
 import { isTakenLane, LANE_FACT_COPY, type FormLaneFacts } from '../utils/laneFacts';
 import { FlowDirectionField, LaneEndField, LaneRateField, LaneSharingField } from './LaneFactFields';
 
