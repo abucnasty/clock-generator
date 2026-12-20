@@ -104,3 +104,14 @@ it('keeps a newer manual selection when an earlier restore finishes late', async
     expect(await act(() => pending)).toBe(false);
     expect(latest().selected_alternative_index).toBe(1);
 });
+
+it('rejects a foreign worker clock before publishing or saving it', async () => {
+    const store = await setup();
+    generate();
+    const foreign = { ...row('foreign'), planner: 'experimental' as const };
+    answerPlan([], { signature: 'primary', alternatives: [foreign] });
+    expect(latest().alternatives).toEqual([]);
+    expect(latest().is_running).toBe(false);
+    expect(latest().error).toMatch(/ordinary/);
+    expect(store.entries()).toEqual([]);
+});
