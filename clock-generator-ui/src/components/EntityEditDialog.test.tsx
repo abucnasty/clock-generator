@@ -359,17 +359,33 @@ describe('a belt edited from the diagram', () => {
     });
 });
 
-it('saves storage size without replacing a refreshed chest filter', async () => {
+it.each(['directly', 'after switching back'])('saves storage size without replacing a refreshed chest filter (%s)', async route => {
     const { user, rerender } = Render({ entity_type: 'chest', chests: [bufferChest()] });
     const size = screen.getByRole('spinbutton', { name: 'Storage Size' });
     await user.clear(size);
     await user.type(size, '12');
     await user.tab();
+    if (route === 'after switching back') {
+        for (const name of ['Infinity chest', 'Buffer chest']) {
+            await user.click(screen.getByRole('combobox', { name: 'Chest type' }));
+            await user.click(screen.getByRole('option', { name }));
+        }
+    }
     rerender({ chests: [bufferChest(1, { item_filter: fixtureItem('iron-plate') })] });
     expect(screen.getByRole('button', { name: 'Filter 1: iron-plate' })).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(props.onSwitchChestType).not.toHaveBeenCalled();
     expect(vi.mocked(props.onUpdateChest).mock.calls).toStrictEqual([[0, { storage_size: 12 }]]);
+});
+
+it.each([false, true])('switches to an infinity chest and patches only explicit settings (enable removal: %s)', async enable => {
+    const { user } = Render({ entity_type: 'chest', chests: [bufferChest(1, { item_filter: fixtureItem('iron-plate') })] });
+    await user.click(screen.getByRole('combobox', { name: 'Chest type' }));
+    await user.click(screen.getByRole('option', { name: 'Infinity chest' }));
+    if (enable) await user.click(screen.getByRole('checkbox', { name: 'Also remove unfiltered items' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(props.onSwitchChestType).toHaveBeenCalledExactlyOnceWith(0, 'infinity-chest');
+    expect(vi.mocked(props.onUpdateChest).mock.calls).toStrictEqual(enable ? [[0, { remove_unfiltered_items: true }]] : []);
 });
 
 describe('EntityEditDialog of an infinity chest that a belt pickup fills', () => {
