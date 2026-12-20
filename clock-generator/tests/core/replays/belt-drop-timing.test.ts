@@ -227,27 +227,27 @@ describe("the core's lane rule against the game (the core's lane traffic, with t
     };
     test.each(Object.keys(COUNTS))("%s: first-hand ticks and landings for each lane state", run_name => {
         const results = compareRun(run(run_name), recording(run_name));
-        expect([results.length, results.filter(result => result.ticks && result.landings).length]).toEqual(COUNTS[run_name]);
+        expect.soft([results.length, results.filter(result => result.ticks && result.landings).length]).toEqual(COUNTS[run_name]);
 
         // Side or back empty lanes, full and half-full streams, and three-quarter-full side streams agree.
         for (const pattern of [/^(left|right|back)-\w+-legendary-stack-empty$/, /^(left|right|back)-east-legendary-stack-(d50|full)/, /^(left|right)-east-legendary-stack-d75/]) {
             const matching = results.filter(result => pattern.test(result.name));
-            expect(matching.length, String(pattern)).toBeGreaterThan(0);
-            for (const result of matching) expect(result.ticks && result.landings, result.name).toBe(true);
+            expect.soft(matching.length, String(pattern)).toBeGreaterThan(0);
+            for (const result of matching) expect.soft(result.ticks && result.landings, result.name).toBe(true);
         }
 
         if (run_name !== "stack-1") return;
         // For a quarter-full lane the second stack can land within a tile of the stream.
         const wrong = results.filter(it => /-d25-/.test(it.name) && !(it.ticks && it.landings)).map(it => it.name.replace("-east-legendary-stack", ""));
-        expect(wrong).toEqual(["left-d25-p4", "left-d25-p6", "right-d25-p4", "right-d25-p6", "back-d25-p2", "back-d25-p4"]);
+        expect.soft(wrong).toEqual(["left-d25-p4", "left-d25-p6", "right-d25-p4", "right-d25-p6", "back-d25-p2", "back-d25-p4"]);
         const left = results.find(it => it.name === name("left", "d25-p4"))!;
-        expect(left.game.offsets.slice(0, 4)).toEqual([0, 1, 4, 6]);
-        expect(left.sim!.offsets.slice(0, 4)).toEqual([0, 2, 4, 6]);
+        expect.soft(left.game.offsets.slice(0, 4)).toEqual([0, 1, 4, 6]);
+        expect.soft(left.sim!.offsets.slice(0, 4)).toEqual([0, 2, 4, 6]);
 
         // At the end of the line only the game stops once the last tile fills.
         const front = results.find(it => it.name === name("front", "empty"))!;
-        expect(front.game.counts.length).toBe(4);
-        expect(front.sim!.counts.length).toBe(16);
+        expect.soft(front.game.counts.length).toBe(4);
+        expect.soft(front.sim!.counts.length).toBe(16);
     });
 });
 

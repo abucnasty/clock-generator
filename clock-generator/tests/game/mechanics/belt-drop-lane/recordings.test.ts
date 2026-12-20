@@ -47,22 +47,22 @@ describe.each(RUNS)("%s run", run => {
 
     test.each(scenarios)("$name: position, lane and group size of the drop", scenario => {
         const { name } = scenario;
-        expect(scenario.pickup, `${name}: pickup`).toBe("steel-chest");
-        expect(scenario.drop_target, `${name}: drop_target`).toBe("transport-belt");
-        expect(scenario.allow_custom_vectors, `${name}: allow_custom_vectors`).toBe(false);
+        expect.soft(scenario.pickup, `${name}: pickup`).toBe("steel-chest");
+        expect.soft(scenario.drop_target, `${name}: drop_target`).toBe("transport-belt");
+        expect.soft(scenario.allow_custom_vectors, `${name}: allow_custom_vectors`).toBe(false);
 
         const {u, v} = scenario.drop;
         if (scenario.side === "left" || scenario.side === "right") {
-            expect([u, v], `${name}: drop position`).toEqual([3, scenario.side === "left" ? 0.2 : -0.2].map(value => expect.closeTo(value, 2)));
+            expect.soft([u, v], `${name}: drop position`).toEqual([3, scenario.side === "left" ? 0.2 : -0.2].map(value => expect.closeTo(value, 2)));
         } else {
             // along the belt: on the middle line, a fifth of a tile past the inserter's own tile edge
-            expect(v, `${name}: drop v`).toBeCloseTo(0, 6);
-            expect(u, `${name}: drop u`).toBeCloseTo(scenario.side === "back" ? 0.2 : 4.8, 2);
+            expect.soft(v, `${name}: drop v`).toBeCloseTo(0, 6);
+            expect.soft(u, `${name}: drop u`).toBeCloseTo(scenario.side === "back" ? 0.2 : 4.8, 2);
         }
 
         const seen = observed(recording, scenario);
-        expect(seen.lanes, `${name}: lanes used`).toEqual([GAME_LANE[scenario.side]]);
-        expect(seen.left === 0 || seen.right === 0, `${name}: only one lane occupied (left=${seen.left}, right=${seen.right})`).toBe(true);
-        expect(seen.groups, `${name}: drop group sizes`).toEqual(scenario.inserter === "stack-inserter" ? [BELT_STACK[run]] : [1]);
+        expect.soft(seen.lanes, `${name}: lanes used`).toEqual([GAME_LANE[scenario.side]]);
+        expect.soft(seen.left === 0 || seen.right === 0, `${name}: only one lane occupied (left=${seen.left}, right=${seen.right})`).toBe(true);
+        expect.soft(seen.groups, `${name}: drop group sizes`).toEqual(scenario.inserter === "stack-inserter" ? [BELT_STACK[run]] : [1]);
     });
 });

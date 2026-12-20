@@ -109,30 +109,30 @@ describe("the clocks recorded on the inserter build whose copies share flowing o
     it("fails takt_batches_swings_6 on copy 3 alone, its ore inserters short", () => {
         const { losses, longer_run } = judged("takt_batches_swings_6");
         expect(new Set(losses.map(loss => loss.copy))).toEqual(new Set([3]));
-        expect(losses.some(loss => loss.belt_id === 1 && sameItem(loss.item, itemRef("iron-ore")))).toBe(true);
-        expect(longer_run).toBe(false);
-        expect(losses.some(loss => loss.alone_items - loss.items > 16)).toBe(true);
+        expect.soft(losses.some(loss => loss.belt_id === 1 && sameItem(loss.item, itemRef("iron-ore")))).toBe(true);
+        expect.soft(longer_run).toBe(false);
+        expect.soft(losses.some(loss => loss.alone_items - loss.items > 16)).toBe(true);
 
         // Inserter 1 takes iron ore from both lanes of belt 1: a hand of it cannot be told by the lane it came from, so the loss
         // is one for the inserter and the item, naming both lanes, with the inserter's swings with the ore. Belt 2 states no way
         // its items move, so the copies are run twice, once each way, and each run gives its loss.
         const ore = losses.filter(loss => loss.inserter_id === 1 && sameItem(loss.item, itemRef("iron-ore")));
-        expect(ore).toHaveLength(2);
+        expect.soft(ore).toHaveLength(2);
         for (const loss of ore) {
-            expect([loss.belt_id, loss.lane, loss.other_lanes?.map(it => it.lane), loss.swings, loss.alone_swings, loss.short_swings])
+            expect.soft([loss.belt_id, loss.lane, loss.other_lanes?.map(it => it.lane), loss.swings, loss.alone_swings, loss.short_swings])
                 .toEqual([1, 1, [2], 326, 390, 0]);
             // belts 1 and 4 both carry iron ore, and inserters 1 and 2 both take it from belt 1: they are told apart by their numbers
-            expect(loss.text).toMatch(/^Both lanes of the iron ore belt \(belt 1\) end in an infinite end\. The 3 copies take iron ore from them\. /);
-            expect(loss.text).toContain("Its inserter (inserter 1) that takes iron ore misses 64 of its 390 swings with iron ore in 65 window cycles.");
+            expect.soft(loss.text).toMatch(/^Both lanes of the iron ore belt \(belt 1\) end in an infinite end\. The 3 copies take iron ore from them\. /);
+            expect.soft(loss.text).toContain("Its inserter (inserter 1) that takes iron ore misses 64 of its 390 swings with iron ore in 65 window cycles.");
         }
 
         // Keep the target deficit for diagnosis but report the loss in swings.
         const behind = losses[0].behind!;
-        expect([behind.copy, behind.kind]).toEqual([3, "machine"]);
-        expect(behind.behind).toBeGreaterThan(1000);
+        expect.soft([behind.copy, behind.kind]).toEqual([3, "machine"]);
+        expect.soft(behind.behind).toBeGreaterThan(1000);
         for (const loss of losses) {
-            expect(loss.text).toMatch(/misses [\d,]+ of its [\d,]+ swings with /);
-            expect(loss.text).not.toMatch(/crafts|behind its target|takes [\d,]+ in/);
+            expect.soft(loss.text).toMatch(/misses [\d,]+ of its [\d,]+ swings with /);
+            expect.soft(loss.text).not.toMatch(/crafts|behind its target|takes [\d,]+ in/);
         }
     });
 

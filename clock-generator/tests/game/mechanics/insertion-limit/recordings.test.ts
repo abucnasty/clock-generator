@@ -54,10 +54,10 @@ for (const run of RUNS) describe(`${run}: ${(() => { const f = recordings[run].i
         const capacity = capacityOf(recording, scenario);
         const limit = simulatorLimit(scenario);
         const trials = recording.trials[name];
-        expect(scenario.inserter_pickup).toBe("steel-chest");
-        expect(scenario.inserter_drop).toBe(scenario.entity);
-        expect(firstRefused(trials)).toBe(limit);
-        expect(SIMULATOR_LIMITS[name.replace(/-(stack-)?inserter$/, "")]).toBe(limit);
+        expect.soft(scenario.inserter_pickup).toBe("steel-chest");
+        expect.soft(scenario.inserter_drop).toBe(scenario.entity);
+        expect.soft(firstRefused(trials)).toBe(limit);
+        expect.soft(SIMULATOR_LIMITS[name.replace(/-(stack-)?inserter$/, "")]).toBe(limit);
 
         let max_full = -Infinity;
         let max_bumped = -Infinity;
@@ -66,18 +66,18 @@ for (const run of RUNS) describe(`${run}: ${(() => { const f = recordings[run].i
             if (trial.bump !== undefined) {
                 // A hand picked up before the stock changed still goes in whole.
                 max_bumped = Math.max(max_bumped, trial.bump);
-                expect(trial.dropped, label).toBe(true);
+                expect.soft(trial.dropped, label).toBe(true);
             } else if (trial.n === 0) {
-                expect(trial.dropped, label).toBe(trial.s0 < limit);
+                expect.soft(trial.dropped, label).toBe(trial.s0 < limit);
                 if (trial.dropped) max_full = Math.max(max_full, trial.after);
             }
             const hand = trial.n === 0 ? capacity : Math.min(trial.n, capacity);
             const held = trial.dropped ? hand : 0;
-            expect(trial.held, label).toBe(held);
-            expect(trial.after, label).toBe((trial.bump ?? trial.s0) + held);
+            expect.soft(trial.held, label).toBe(held);
+            expect.soft(trial.after, label).toBe((trial.bump ?? trial.s0) + held);
         }
-        expect(max_full).toBe(limit - 1 + capacity);
-        expect(max_bumped).toBeGreaterThanOrEqual(limit);
+        expect.soft(max_full).toBe(limit - 1 + capacity);
+        expect.soft(max_bumped).toBeGreaterThanOrEqual(limit);
     });
 });
 
