@@ -173,7 +173,7 @@ export function deliveredHands(held: number[]): DeliveredHand[] {
  * the fed lane of the replay: the lanes of the build as a run makes them, the sink chest emptied before each tick. `phases`: the stream phase of
  * each lane, 0 to 7 (a moving lane), as a run tries them.
  */
-export function heldOnProductLanes(trace: KindTrace, ticks: number, phases: [number, number] | null): number[] {
+function heldOnProductLanes(trace: KindTrace, ticks: number, phases: [number, number] | null): number[] {
     const steps: PartStep[] = [];
     if (phases) for (const lane of [0, 1]) steps.push({ seed_phase: { inserter: INSERTER, lane, phase: phases[lane] } });
     const first = steps.length;
@@ -184,7 +184,7 @@ export function heldOnProductLanes(trace: KindTrace, ticks: number, phases: [num
 }
 
 /** The stream phase of each lane at a moving trace's first sample: where its first stack stands in its 64/256 tile of spacing, in steps of 8; an empty lane has the other's */
-export function recordedPhases(trace: KindTrace): [number, number] {
+function recordedPhases(trace: KindTrace): [number, number] {
     const of = (line: number[]) => (line[0]! % 64) / 8;
     const nominal = of(trace.lines[0]!.find(line => line.length > 0)!);
     const phases = trace.lines[0]!.map(line => line.length === 0 ? nominal : of(line)) as [number, number];
@@ -193,18 +193,20 @@ export function recordedPhases(trace: KindTrace): [number, number] {
 }
 
 /**
- * Whether the product's lanes give the hands of a recording. A moving lane: the full stream that a run builds, seeded with
+ * Where the product's lanes differ from a recording. A moving lane: the full stream that a run builds, seeded with
  * the recording's own phase, gives the recorded held count at every sample. A backed-up lane, as built: the recording's
  * delivered hands after its second (the start is the fed lane's) are a run of the product's.
  */
-export function productLanesGiveTheHands(trace: KindTrace): boolean {
+export function productLaneDifference(trace: KindTrace): string | null {
     if (trace.key.supply === "moving") {
         const held = heldOnProductLanes(trace, trace.last, recordedPhases(trace));
-        return held.length === trace.held.length && held.every((count, sample) => count === trace.held[sample]);
+        if (held.length !== trace.held.length) return `${trace.id}: held samples: the core ${held.length}, the game ${trace.held.length}`;
+        const sample = trace.held.findIndex((count, s) => held[s] !== count);
+        return sample === -1 ? null : `${trace.id}: held at sample ${sample}: the core ${held[sample]}, the game ${trace.held[sample]}`;
     }
     const game = deliveredHands(trace.held).slice(2).map(hand => hand.join("/"));
-    if (game.length < 2) return false;
+    if (game.length < 2) return trace.id;
     const core = deliveredHands(heldOnProductLanes(trace, 3000, null)).slice(2).map(hand => hand.join("/"));
-    for (let from = 0; from + game.length <= core.length; from++) if (game.every((hand, k) => core[from + k] === hand)) return true;
-    return false;
+    for (let from = 0; from + game.length <= core.length; from++) if (game.every((hand, k) => core[from + k] === hand)) return null;
+    return trace.id;
 }
