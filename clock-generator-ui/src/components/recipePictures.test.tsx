@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { FilterItemPicker } from './FilterItemPicker';
+import { FilterItemPicker } from '@/controls/FilterItemPicker';
 import { RichText } from './RichText';
 import { ContentIcons } from './RouteIdentity';
 

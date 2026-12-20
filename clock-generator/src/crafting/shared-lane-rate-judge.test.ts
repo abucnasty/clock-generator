@@ -5,7 +5,7 @@ import { Config } from "../config/schema";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { SerializableClockWindows } from "./clock";
-import { automationRow } from "../../tests/configs/automation-row";
+import { automationRow } from "../test-data/automation-row";
 import { judgeSharedLanes, ladderInputsOf, rateOpenCaseOfBuild, sharedLaneRunsOf } from "./shared-lane-verdict";
 import { BehindTarget, CopyMade } from "./shared-lane-verdict-types";
 import { copiesSpanOf, growing, ladderRunOf, rateBehind, runAlone, RunOfCopies, shortfallsSpanOf, TargetRates } from "./shared-lane-verdict-runs";

@@ -7,7 +7,7 @@ import { useGameNames } from '../hooks/useGameNames';
 import { sourceItemsOf } from '../utils/inferInserterItems';
 import type { ResultTargetBuild } from '../utils/resultTarget';
 import { entityLabelIn } from '../utils/entityLabel';
-import { GameName } from './GameName';
+import { GameName } from '@/controls/GameName';
 import { ItemIcon } from '@/controls/FactorioIcon';
 
 interface InputRoutesPanelProps {

@@ -2,26 +2,26 @@ import { ORDINARY_MODEL_VERSION, ItemSet, itemRef as fixtureItem, researchTempla
 import { core_assets } from '@/test/coreWasm';
 import { openCoreJob } from './coreSession';
 import { applyRepeatedUnitConversion } from '@/utils/configForm/repeatedUnitConversion';
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
-import automationSample from '../../../clock-generator/resources/config-samples/science/automation/automation-240.json?raw';
-import grenadeSample from '../../../clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly.json?raw';
-import advancedCircuitSample from '../../../clock-generator/resources/config-samples/intermediates/advanced-circuit/advanced-circuit-240.json?raw';
-import shortCircuitChain from '../../../clock-generator/src/crafting/fixtures/short-period-circuit-chain.json?raw';
-import accumulatorSample from '../../../clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.json?raw';
-import utilityMeteredSample from '../../../clock-generator/resources/config-samples/science/utility/utility-320-metered-takers.json?raw';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
+import automationSample from 'clock-generator/resources/config-samples/science/automation/automation-240.json?raw';
+import grenadeSample from 'clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly.json?raw';
+import advancedCircuitSample from 'clock-generator/resources/config-samples/intermediates/advanced-circuit/advanced-circuit-240.json?raw';
+import shortCircuitChain from 'clock-generator/test-data/crafting/short-period-circuit-chain.json?raw';
+import accumulatorSample from 'clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.json?raw';
+import utilityMeteredSample from 'clock-generator/resources/config-samples/science/utility/utility-320-metered-takers.json?raw';
 import utilityRegionSelection from '@/test/region-layer-tighten-result.json';
-import electricFurnaceSample from '../../../clock-generator/resources/config-samples/intermediates/electric-furnace/electric-furnace-20.json?raw';
-import militarySample from '../../../clock-generator/resources/config-samples/science/military/military-240.json?raw';
-import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
-import ironSample from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.json?raw';
-import steelChestSample from '../../../clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-belt-chest.json?raw';
-import ironLines from '../../../clock-generator/src/entities/belt/join/fixtures/converted-output-lines/iron-plate-80-car-chest.json?raw';
-import madeScaffold from '../../../clock-generator/src/import/fixtures/parts/chemical-blade.scaffold?raw';
-import allResearchJson from '../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
-import chestChainScaffold from '../../../clock-generator/resources/config-samples/intermediates/productivity-module/productivity-module-80-chest-chain.scaffold?raw';
+import electricFurnaceSample from 'clock-generator/resources/config-samples/intermediates/electric-furnace/electric-furnace-20.json?raw';
+import militarySample from 'clock-generator/resources/config-samples/science/military/military-240.json?raw';
+import ironScaffold from 'clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
+import ironSample from 'clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.json?raw';
+import steelChestSample from 'clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-belt-chest.json?raw';
+import ironLines from 'clock-generator/test-data/belt-join/converted-output-lines/iron-plate-80-car-chest.json?raw';
+import madeScaffold from 'clock-generator/test-data/import/parts/chemical-blade.scaffold?raw';
+import allResearchJson from 'clock-generator/test-data/import/parts/all-research.json?raw';
+import chestChainScaffold from 'clock-generator/resources/config-samples/intermediates/productivity-module/productivity-module-80-chest-chain.scaffold?raw';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyResearch, BeltConfigSchema, decodeBlueprintFileBrowser, encodeBlueprintFileBrowser, ChestConfigSchema, ConfigSchema, importBlueprint, InserterConfigSchema, MachineConfigurationSchema, MiningDrillConfigSchema, researchDifferences,
-    type Config, type FactorioData, type ImportInputs, type SerializableClockWindows } from 'clock-generator/browser';
+    type Config, type FactorioData, type ImportInputs } from 'clock-generator/browser';
 import { proofClocksOf, REFUSED_CONFIG_ERRORS, refusedConfigOf, type EngineAnswers, type EngineQuery, type LiveCoverage, type PrimaryCompletedResponse, type ValidationFailedResponse, type WorkerRequest, type WorkerResponse } from './types';
 import { readConfigFile } from '@/utils/configForm/formConfig';
 import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
@@ -40,7 +40,7 @@ import { timelineRequestFor } from '@/utils/timelineRequest';
 import { furnaceBuild } from '@/test/furnaceBuild';
 import { withDeeperSearch } from '@/utils/deeperSearch';
 import { generate } from '@/test/coreGeneration';
-import { mergeTestEngine } from '@/test/mergeTestEngine.cjs';
+import { engineSeams } from 'clock-generator/testing';
 import regionLayerTightenInput from '@/test/region-layer-tighten-input.json?raw';
 import { straightTurboPickup } from '@/test/straightTurboPickup';
 import type { PlannedResponse, TaskCompletedResponse } from './types';
@@ -57,7 +57,7 @@ function ticketFor(run: number, id = 'primary', slot = 0, pass = 0) {
 }
 
 it('retains a validation refusal before admission and accounts for the failed dispatch', async () => {
-    const engine = await import('worker-engine');
+    const engine = await import('clock-generator/worker-engine');
     const choose = vi.spyOn(engine, 'admitBrowser');
     const construct = vi.spyOn(engine, 'planClockAlternatives');
     const config = {} as Config;
@@ -76,7 +76,7 @@ it('retains a validation refusal before admission and accounts for the failed di
 });
 
 it.each([true, false])('admits the prepared plan before construction (supported %s)', async supported => {
-    const engine = await import('worker-engine');
+    const engine = await import('clock-generator/worker-engine');
     const strip = vi.spyOn(engine, 'withoutOutsideSupply');
     const limit = vi.spyOn(engine, 'outputSwingLimitOf');
     const choose = vi.spyOn(engine, 'admitBrowser');
@@ -181,7 +181,7 @@ it('assesses the short clock on a separate request after the primary', async () 
     expect((await send({ type: 'plan', config, runId: run_id, streamLogs: false })).type).toBe('primary-completed');
     expect(posted.some(response => response.type === 'short-period-completed')).toBe(false);
     const ticket = ticketFor(run_id, 'short_period', -1);
-    const priced = vi.spyOn(mergeTestEngine().proof, 'hasPricedProof').mockReturnValue(true);
+    const priced = vi.spyOn(engineSeams().proof, 'hasPricedProof').mockReturnValue(true);
     await send({ type: 'short-period', config, runId: run_id, ticket, keepProofReplay: true, streamLogs: false });
     priced.mockRestore();
     const arrivals = posted.filter(response => response.type === 'short-period-completed');
@@ -629,15 +629,9 @@ it.each([
     { searchDeeper: true, keepProofReplay: false },
 ])('posts verified merge cost and refuses a Slice 3 cut (deeper: $searchDeeper, capture: $keepProofReplay)', async ({ searchDeeper, keepProofReplay }) => {
     // The worker loads the built engine. Supply the maker's clock and the verified cut at that boundary.
-    const { trial, plan, generator, tightener, proof, checks } = mergeTestEngine();
+    const { trial, plan, generator, tightener, proof, checks } = engineSeams();
     // Vite loads the shared fixture using Vitest's source transform, without pulling engine source into the UI typecheck.
-    const [fixture] = Object.values(import.meta.glob<{
-        mergeable_automation_row: Config;
-        mergeable_automation_period: number;
-        mergeableAutomationWindows(offset: number): SerializableClockWindows;
-        separatedAutomationWindows(): SerializableClockWindows;
-    }>('../../../clock-generator/tests/configs/mergeable-automation-row.ts'));
-    const { mergeable_automation_row, mergeable_automation_period, mergeableAutomationWindows, separatedAutomationWindows } = await fixture();
+    const { mergeable_automation_row, mergeable_automation_period, mergeableAutomationWindows, separatedAutomationWindows } = await import('clock-generator/test-data/mergeable-automation-row');
     const config = searchDeeper ? withDeeperSearch(mergeable_automation_row) : mergeable_automation_row;
     const quiet = { log() {}, warn() {}, error() {}, debug() {} };
     const engine = await import('clock-generator/browser');
@@ -772,10 +766,7 @@ const mixedQualityGears = (target_quality: 'normal' | 'uncommon') => ConfigSchem
 });
 
 it('carries "copy membership assumed" on the copies verdict of the worker view', async () => {
-    const [fixture] = Object.values(import.meta.glob<{
-        automationRow(options: { machines: number; pitch: number; copies?: number; copy_offset?: { x: number; y: number }; items_per_second?: number }): Config;
-    }>('../../../clock-generator/tests/configs/automation-row.ts'));
-    const { automationRow } = await fixture();
+    const { automationRow } = await import('clock-generator/test-data/automation-row');
     // two assemblers at 1.5 copies whose takers on the lanes the copies share have no positions: the partial copy's
     // takers follow the config's array order (FIO-6)
     const row = automationRow({ machines: 2, pitch: 9, copies: 1.5, copy_offset: { x: 18, y: 0 }, items_per_second: 80 });
@@ -1836,7 +1827,7 @@ describe('fluid refusal wording', () => {
             ['Unsolved', 'Check could not balance fluid stock over the window cycle.'],
         ] as const;
         for (const [code, message] of cases) {
-            const engine = await import('worker-engine');
+            const engine = await import('clock-generator/worker-engine');
             const spy = vi.spyOn(engine, 'validateConfig').mockImplementationOnce(() => { throw new engine.FluidModelError(code); });
             try {
                 expect(await send({ type: 'validate', requestId: 30, config }), code).toStrictEqual({
@@ -1860,7 +1851,7 @@ describe('an unexpected error in the check is not an engine refusal', () => {
     });
 
     it('an error the engine does not own is internal, with its stack', async () => {
-        const engine = await import('worker-engine');
+        const engine = await import('clock-generator/worker-engine');
         const spy = vi.spyOn(engine, 'validateConfig').mockImplementation(() => { throw new TypeError('Cannot convert undefined or null to object'); });
         try {
             const response = await send({ type: 'validate', requestId: 32, config }) as ValidationFailedResponse;
@@ -1873,7 +1864,7 @@ describe('an unexpected error in the check is not an engine refusal', () => {
     });
 
     it('a plain Error from a planning refusal is a refusal', async () => {
-        const engine = await import('worker-engine');
+        const engine = await import('clock-generator/worker-engine');
         const spy = vi.spyOn(engine, 'validateConfig').mockImplementation(() => { throw new Error('Machine 1: the target is not made'); });
         try {
             const response = await send({ type: 'validate', requestId: 34, config }) as ValidationFailedResponse;
@@ -1885,7 +1876,7 @@ describe('an unexpected error in the check is not an engine refusal', () => {
     });
 
     it('a thrown value that is not an Error is internal', async () => {
-        const engine = await import('worker-engine');
+        const engine = await import('clock-generator/worker-engine');
         const spy = vi.spyOn(engine, 'validateConfig').mockImplementation(() => { throw 'oops'; });
         try {
             expect((await send({ type: 'validate', requestId: 35, config }) as ValidationFailedResponse).internal).toMatchObject({ message: 'oops' });
@@ -1898,7 +1889,7 @@ describe('an unexpected error in the check is not an engine refusal', () => {
         const older = JSON.parse(factorioData);
         delete older.quality_inventory;
         expect(await send({ type: 'initialize', factorioData: JSON.stringify(older), core: core_assets })).toEqual({ type: 'initialized' });
-        const engine = await import('worker-engine');
+        const engine = await import('clock-generator/worker-engine');
         const spy = vi.spyOn(engine, 'validateConfig').mockImplementation(() => { throw new TypeError('x'); });
         try {
             const response = await send({ type: 'validate', requestId: 33, config }) as ValidationFailedResponse;

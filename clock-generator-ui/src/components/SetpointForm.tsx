@@ -1,5 +1,5 @@
-import { SetpointRateField } from './SetpointRateField';
-import { CopiesField } from './CopiesField';
+import { SetpointRateField } from '@/controls/SetpointRateField';
+import { CopiesField } from '@/controls/CopiesField';
 import type { SetpointRate } from 'clock-generator/light';
 import { Box, ButtonBase, Paper, Typography } from '@mui/material';
 import { ExpandLess, ExpandMore, InfoOutlined, WarningAmber } from '@mui/icons-material';
@@ -8,8 +8,8 @@ import type { ItemRef, SetpointReason } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
 import { setpointRefusalWords } from '../utils/setpointRefusalText';
 import { COPY_OFFSET_MIN_TILES, copyOffsetOf, copyOffsetShown, SIDES, type CopyOffset } from '../utils/copyOffset';
-import { HelpButton } from './HelpButton';
-import { ItemPickerField } from './ItemPickerField';
+import { HelpButton } from '@/controls/HelpButton';
+import { ItemPickerField } from '@/controls/ItemPickerField';
 import { NumberField } from '@/controls/NumberField';
 import { SelectField } from '@/controls/SelectField';
 import { TARGET_ITEM_NAME } from '../utils/a11yLabels';

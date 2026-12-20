@@ -4,7 +4,7 @@ import { ConfigSchema } from "./schema";
 import { config_paths } from "./config-paths";
 import { OutputBelt, outputBeltGeometry, outputBeltProblems, streamPhase } from "./output-belt";
 import { outputBeltJoinOf } from "../entities/belt/join/output-belt-join";
-import { automationRow } from "../../tests/configs/automation-row";
+import { automationRow } from "../test-data/automation-row";
 
 /**
  * The output belt of the automation science build of nine copies, as its scaffold has it (read in Factorio
@@ -349,7 +349,7 @@ describe("the geometry derived from the sample's output belt", () => {
     });
 
     it("is the same with each side load at a point of its own, 9 tiles apart, and no copy_offset", () => {
-        // as tests/configs/automation-row.ts states it for a row of nine assemblers, one copy or three of three
+        // as src/test-data/automation-row.ts states it for a row of nine assemblers, one copy or three of three
         const own_points = automationRow({ machines: 9, pitch: 9, output_line: {} }).output_belt!;
         expect(outputBeltProblems(own_points, undefined)).toEqual([]);
         const apart = outputBeltGeometry(own_points, 0);

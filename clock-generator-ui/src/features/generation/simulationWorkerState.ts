@@ -1,6 +1,6 @@
 import { settleSlot, type TaskAssessment } from '@/worker/ordinaryTasks';
 import { reusable, stageOf, pendingTicket } from './workerReplay';
-import { admitBrowser, validateAdmission, type Admission, type BrowserInput } from 'search-route';
+import { admitBrowser, validateAdmission, type Admission, type BrowserInput } from 'clock-generator/search-route';
 import { BrowserAttempt } from './browserAttempt';
 import type { InternalError } from '@/utils/internalError';
 import type { ValidationDiagnostic } from '@/utils/buildValidation';

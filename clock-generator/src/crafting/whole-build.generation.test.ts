@@ -3,7 +3,7 @@ import {
     clockOf, nineOnLine, onNine, shortAssemblers, threeCopiesOnLine, threeOf, TWO_SWINGS,
     COORDINATED, COORDINATED_ON_LINE, SIX_OUTPUT_WINDOWS, TIME_STUDY, TWO_OUTPUT_WINDOWS,
 } from "../../tests/configs/whole-build-clocks";
-import { automationRow } from "../../tests/configs/automation-row";
+import { automationRow } from "../test-data/automation-row";
 import { validateConfig } from "./plan/validate-config";
 import { generateClockAlternatives } from "./alternatives";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";

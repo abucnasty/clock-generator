@@ -1,5 +1,5 @@
 import { automationRow } from "./automation-row";
-import type { Config } from "../../src/config/schema";
+import type { Config } from "../config/schema";
 
 const row = automationRow({ machines: 3, pitch: 9, copies: 2, copy_offset: { x: 27, y: 0 }, items_per_second: 160 });
 export const mergeable_automation_row: Config = {

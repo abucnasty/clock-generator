@@ -1,7 +1,9 @@
+const { isBuiltin } = require("node:module");
 const fs = require("node:fs");
 const path = require("node:path");
 const ts = require("typescript");
 
+const browserEntries = ["browser", "light", "worker-engine", "search-route"];
 const root = path.resolve(__dirname, "..");
 const project = path.resolve(process.argv[2] ?? "tsconfig.json");
 const { config, error } = ts.readConfigFile(project, ts.sys.readFile);
@@ -24,10 +26,12 @@ function check(from, to) {
 }
 
 // Resolve aliases and type-only imports before TypeScript erases them. Check intermediaries too.
+const cache = ts.createModuleResolutionCache(path.dirname(project), file => ts.sys.useCaseSensitiveFileNames ? file : file.toLowerCase(), options);
+const resolveImport = (specifier, file) => ts.resolveModuleName(specifier, file, options, ts.sys, cache).resolvedModule;
 const files = fileNames.filter(file => !/(?:\.d\.ts$|\.test\.tsx?$|\/src\/test\/)/.test(file));
 for (const file of files) {
     for (const specifier of imports(file)) {
-        const target = ts.resolveModuleName(specifier, file, options, ts.sys).resolvedModule;
+        const target = resolveImport(specifier, file);
         check(relative(file), target ? relative(target.resolvedFileName) : specifier);
     }
 }
@@ -65,7 +69,12 @@ if (path.dirname(project) === root) {
     for (const file of outputs) visit(file);
 
     // Browser and worker entries never load the Node host, directly or through another module.
-    for (const entry of ["browser", "light", "worker-engine", "search-route"]) {
+    const declared = require("../package.json").exports;
+    for (const entry of browserEntries) {
+        const { types, import: esm, require: cjs } = declared["./" + entry];
+        if (types !== "./dist/" + entry + "/index.d.ts" || [esm, cjs].some(file => file !== "./dist/" + entry + "/index.js")) throw Error("The " + entry + " export must name dist/" + entry + "/index");
+    }
+    for (const entry of browserEntries) {
         const start = path.join(options.outDir, entry, "index.js");
         if (!outputs.has(start)) throw Error("Cannot resolve the " + entry + " entry");
         const route = reachesNode.get(start);
@@ -73,9 +82,140 @@ if (path.dirname(project) === root) {
     }
 }
 
+// Each file is parsed once, for the package walk and the export check.
+const parsed = new Map();
+function parse(file) {
+    if (!parsed.has(file)) parsed.set(file, ts.createSourceFile(file, ts.sys.readFile(file), ts.ScriptTarget.Latest, true));
+    return parsed.get(file);
+}
+
+// A package linted through its own tsconfig keeps every module path inside its folder:
+// source, tests, scripts and config, in every import form a bundler or Node follows.
+const base = path.dirname(project);
+if (base !== root) {
+    const realBase = fs.realpathSync(base);
+    // Follow the deepest existing folder through links, so node_modules/clock-generator is outside.
+    function real(target) {
+        const tail = [];
+        while (!fs.existsSync(target) && path.dirname(target) !== target) {
+            tail.unshift(path.basename(target));
+            target = path.dirname(target);
+        }
+        return path.join(fs.realpathSync(target), ...tail);
+    }
+    function leaves(target) {
+        const rel = path.relative(realBase, real(target));
+        return path.isAbsolute(rel) || rel.split(path.sep)[0] === "..";
+    }
+    const wildcard = segment => ["*", "?", "[", "{"].some(mark => segment.includes(mark));
+    // `absolute` is where "/x" points: the package root for Vite, the file system for Node and URLs.
+    function escapes(file, specifier, pattern, absolute) {
+        const segments = specifier.split("/");
+        const first = pattern ? segments.findIndex(wildcard) : -1;
+        const fixed = first < 0 ? segments : segments.slice(0, first);
+        if (first >= 0 && segments.slice(first).includes("..")) return true;
+        let text = fixed.join("/");
+        for (const mark of ["?", "#"]) if (!pattern && text.includes(mark)) text = text.slice(0, text.indexOf(mark));
+        if (text === "." || text === ".." || text.startsWith("./") || text.startsWith("../")) return leaves(path.resolve(path.dirname(file), text));
+        if (text.startsWith("/")) return leaves(absolute ? text : path.join(base, text));
+        if (text === "" && pattern) return leaves(path.dirname(file));
+        // Aliases and packages stay inside unless they climb out with "..".
+        return segments.includes("..");
+    }
+    function literal(node) {
+        if (node && ts.isStringLiteralLike(node)) return { value: node.text, pattern: false };
+        // A template keeps its literal head; the rest is unknown, so read it as a wildcard.
+        if (node && ts.isTemplateExpression(node)) return { value: node.head.text + "*", pattern: true };
+        return null;
+    }
+    const isImportMeta = node => ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword;
+    const mocks = new Set(["mock", "doMock", "unmock", "doUnmock", "importActual", "importMock"]);
+
+    function checkPackage(source, product) {
+        const file = source.fileName;
+        function check(node, specifier, { glob = false, absolute = false } = {}) {
+            const found = literal(specifier);
+            if (!found) return;
+            const pattern = glob || found.pattern;
+            const value = glob && found.value.startsWith("!") ? found.value.slice(1) : found.value;
+            if (escapes(file, value, pattern, absolute)) return reportEscape(source, node, found.value);
+            if (!product) return;
+            const name = value.split(/[?#]/, 1)[0];
+            if (name.startsWith("node:") || isBuiltin(name)
+                || (/^clock-generator(?:$|\/)/.test(name) && !browserEntries.some(entry => name === "clock-generator/" + entry))) {
+                return report(source, node, "Product UI cannot import: " + found.value + ".");
+            }
+            if (pattern) return;
+            const target = resolveImport(name, file);
+            if (target && pending.has(target.resolvedFileName)) productFiles.add(target.resolvedFileName);
+        }
+        function visit(node) {
+            if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node) || ts.isJSDocImportTag?.(node)) && node.moduleSpecifier) {
+                check(node, node.moduleSpecifier);
+            } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
+                check(node, node.moduleReference.expression, { absolute: true });
+            } else if (ts.isModuleDeclaration(node) && ts.isStringLiteral(node.name)) {
+                check(node, node.name);
+            } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+                check(node, node.argument.literal);
+            } else if (ts.isCallExpression(node)) {
+                const callee = node.expression;
+                const [first] = node.arguments;
+                if (callee.kind === ts.SyntaxKind.ImportKeyword) check(node, first);
+                else if (ts.isIdentifier(callee) && callee.text === "require") check(node, first, { absolute: true });
+                else if (ts.isPropertyAccessExpression(callee)) {
+                    const owner = callee.expression;
+                    const name = callee.name.text;
+                    if (ts.isIdentifier(owner) && owner.text === "require" && name === "resolve") check(node, first, { absolute: true });
+                    else if (ts.isIdentifier(owner) && owner.text === "vi" && mocks.has(name)) check(node, first);
+                    else if (isImportMeta(owner) && name === "resolve") check(node, first);
+                    else if (isImportMeta(owner) && (name === "glob" || name === "globEager")) {
+                        for (const item of first && ts.isArrayLiteralExpression(first) ? first.elements : [first]) check(node, item, { glob: true });
+                    }
+                }
+            } else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "URL") {
+                // Vite and Node read new URL("<path>", import.meta.url) as a file next to this module.
+                const [first, second] = node.arguments ?? [];
+                if (second && ts.isPropertyAccessExpression(second) && isImportMeta(second.expression) && second.name.text === "url") {
+                    check(node, first, { absolute: true });
+                }
+            }
+            for (const doc of node.jsDoc ?? []) visit(doc);
+            ts.forEachChild(node, visit);
+        }
+        for (const reference of source.referencedFiles) {
+            if (escapes(file, reference.fileName, false, false)) reportEscape(source, reference.pos, reference.fileName);
+        }
+        visit(source);
+    }
+    function reportEscape(source, at, specifier) {
+        report(source, at, "Module path leaves the package: " + specifier + ". Keep the file inside or import a published entry.");
+    }
+    function report(source, at, message) {
+        const position = typeof at === "number" ? at : at.getStart(source);
+        const line = source.getLineAndCharacterOfPosition(position).line + 1;
+        const name = path.relative(base, source.fileName).split(path.sep).join("/");
+        console.error(name + ":" + line + " " + message);
+        process.exitCode = 1;
+    }
+
+    const kinds = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
+    const pending = new Set(ts.sys.readDirectory(base, kinds, ["node_modules", "dist"]));
+    const productFiles = new Set([...pending].filter(file => {
+        const name = path.relative(base, file).split(path.sep).join("/");
+        return name.startsWith("src/") && !/(?:\.d\.ts$|\.(?:test|spec)\.[^.]+$|\/(?:test|tests|__tests__)\/)/.test(name);
+    }));
+    // Set iteration includes newly discovered helpers, even outside src. Visit each file once.
+    for (const file of productFiles) {
+        pending.delete(file);
+        checkPackage(parse(file), true);
+    }
+    for (const file of pending) checkPackage(parse(file), false);
+}
+
 // Public entry points collect names. Everywhere else a caller should be able to go straight to the definition.
 function checkExports(file) {
-    const source = ts.createSourceFile(file, ts.sys.readFile(file), ts.ScriptTarget.Latest);
+    const source = parse(file);
     const imports = new Set();
     // Members of these names are another module's definitions.
     const namespaces = new Set();

@@ -19,6 +19,55 @@
       "types": "./dist/light/index.d.ts",
       "import": "./dist/light/index.js",
       "require": "./dist/light/index.js"
+    },
+    "./resources/data-filtered.json": "./resources/data-filtered.json",
+    "./resources/config-samples/*": "./resources/config-samples/*",
+    "./test-data/import/*": "./src/import/fixtures/*",
+    "./test-data/crafting/short-period-circuit-chain.json": "./src/crafting/fixtures/short-period-circuit-chain.json",
+    "./test-data/belt-join/converted-output-lines/iron-plate-80-car-chest.json": "./src/entities/belt/join/fixtures/converted-output-lines/iron-plate-80-car-chest.json",
+    "./test-data/record/config-AUTOMATION_SCIENCE_240.json": "./record/config-AUTOMATION_SCIENCE_240.json",
+    "./test-data/record/containers-container-wagon-legendary.json": "./record/containers-container-wagon-legendary.json",
+    "./test-data/fluid-clock/*.json.zst": "./tests/game/builds/fluid-clock-configs/*.json.zst",
+    "./test-data/fluid-rate-hand-config": {
+      "types": "./dist/test-data/fluid-rate-hand-config.d.ts",
+      "default": "./dist/test-data/fluid-rate-hand-config.js"
+    },
+    "./test-data/automation-row": {
+      "types": "./dist/test-data/automation-row.d.ts",
+      "default": "./dist/test-data/automation-row.js"
+    },
+    "./test-data/mergeable-automation-row": {
+      "types": "./dist/test-data/mergeable-automation-row.d.ts",
+      "default": "./dist/test-data/mergeable-automation-row.js"
+    },
+    "./test-data": {
+      "types": "./dist/test-data/index.d.ts",
+      "import": "./dist/test-data/index.js",
+      "require": "./dist/test-data/index.js"
+    },
+    "./search-route": {
+      "types": "./dist/search-route/index.d.ts",
+      "import": "./dist/search-route/index.js",
+      "require": "./dist/search-route/index.js"
+    },
+    "./worker-engine": {
+      "types": "./dist/worker-engine/index.d.ts",
+      "import": "./dist/worker-engine/index.js",
+      "require": "./dist/worker-engine/index.js"
+    },
+    "./node": {
+      "types": "./dist/node/index.d.ts",
+      "import": "./dist/node/index.js",
+      "require": "./dist/node/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js",
+      "require": "./dist/testing/index.js"
+    },
+    "./committed-data": {
+      "types": "./tests/committed-data.d.cts",
+      "default": "./tests/committed-data.cjs"
     }
   },
   "scripts": {

@@ -13,9 +13,9 @@ import { drillItemsInto, inferInserterItems, itemsAround, sourceItemsOf } from '
 import { buildFlowGraph, flowNodeEntity } from '@/utils/buildFlowGraph';
 import { entityOptionsOf, findOption } from '@/utils/inserterOptions';
 import { InserterEditor } from './InserterEditor';
-import factorioData from '../../../../../../clock-generator/resources/data-filtered.json?raw';
-import scaffold from '../../../../../../clock-generator/resources/config-samples/gleba/rocket-fuel/rocket-fuel-60.scaffold?raw';
-import allResearchJson from '../../../../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
+import scaffold from 'clock-generator/resources/config-samples/gleba/rocket-fuel/rocket-fuel-60.scaffold?raw';
+import allResearchJson from 'clock-generator/test-data/import/parts/all-research.json?raw';
 import type { CraftingMachineData } from '@/worker/types';
 
 const items = (...names: string[]) => names.map(name => itemRef(name));

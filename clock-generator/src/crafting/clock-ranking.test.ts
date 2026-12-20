@@ -8,7 +8,7 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { type Config } from "../config";
 import * as laneCapacity from "../config/lane-capacity-validator";
-import { automationRow } from "../../tests/configs/automation-row";
+import { automationRow } from "../test-data/automation-row";
 import { checkedLanesOf } from "./checked-lanes";
 import type { DisturbanceTrialVerdict } from "./disturbance-trial";
 import { findTopologyOf } from "./find-topology";

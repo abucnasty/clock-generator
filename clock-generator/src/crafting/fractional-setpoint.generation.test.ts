@@ -3,7 +3,7 @@ import { readCommittedJson } from "../../tests/committed-data.cjs";
 import { expect, it, vi } from "vitest";
 import { currentRunBackend } from "./plan/run-backend";
 import { encodeCorpus } from "./plan/run-corpus";
-import { automationRow } from "../../tests/configs/automation-row";
+import { automationRow } from "../test-data/automation-row";
 import { gearSetpoint } from "../../tests/configs/fractional-setpoint";
 import { OpenRange } from "../data-types";
 import { ratioOf } from "../entities/traits/ratio";

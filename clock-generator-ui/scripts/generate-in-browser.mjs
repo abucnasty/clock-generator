@@ -15,7 +15,7 @@ import { withFindExpectations } from '../src/test/findExpectations.ts';
 import { chromium } from 'playwright';
 import { createServer, preview } from 'vite';
 import { encodeBlueprintFileBrowser } from 'clock-generator/browser';
-import { readCommittedJson } from '../../clock-generator/tests/committed-data.cjs';
+import { readCommittedJson } from 'clock-generator/committed-data';
 
 // one machine and two inserters, so quick, and its generation runs the as-built check that read process.env
 // (automation science's does not reach it)

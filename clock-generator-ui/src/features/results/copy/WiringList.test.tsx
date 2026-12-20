@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { itemRef as fixtureItem } from 'clock-generator/light';
+import { itemRef as fixtureItem, wiringGroupSummary } from 'clock-generator/light';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, beforeAll } from 'vitest';
 import { inserter, machine, names, show } from '@/test/fixtures';
@@ -7,9 +7,8 @@ import { INSTALL_COPY, wiringRowKey, type WiringMoves } from '@/utils/installSte
 import type { ClockInstallFacts } from '@/worker/installFacts';
 import { WiringList, type WiringPictures } from './InstallSteps';
 import { FactorioDataService } from 'clock-generator/browser';
-import factorioData from '../../../../../clock-generator/resources/data-filtered.json?raw';
-import { config_paths } from '../../../../../clock-generator/dist/config/config-paths.js';
-import { loadConfigFromFile } from '../../../../../clock-generator/dist/config/loader.js';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
+import { config_paths, loadConfigFromFile } from 'clock-generator/testing';
 import { installOf, UTILITY_320_WIRING } from '@/test/utilityWiring';
 import { COMBINATOR_COLOURS } from '@/utils/combinatorColours';
 import { configToFormData } from '@/utils/configForm/configMapping';
@@ -17,9 +16,6 @@ import type { ConfigFormData } from '@/utils/configForm/formData';
 import { layoutOf, type Layout } from '@/utils/layoutOf';
 import { tileSizeOf } from '@/utils/layoutSizes';
 import { LayoutView } from '@/components/LayoutView';
-import { fraction } from 'clock-generator/light';
-import { EntityId, type ReadableEntityRegistry } from '../../../../../clock-generator/dist/entities/index.js';
-import { plannedDescriptionLines } from '../../../../../clock-generator/dist/crafting/installation/descriptions.js';
 
 const noMoves = () => ({ items: [], route: '' });
 const game_names = names({ car: 'Car', 'iron-ore': 'Iron ore', 'big-mining-drill': 'Big mining drill', 'iron-plate': 'Iron plate', 'iron-gear-wheel': 'Iron gear wheel' }, { 'iron-plate': 'Iron plate', 'iron-gear-wheel': 'Iron gear wheel' });
@@ -136,23 +132,21 @@ describe('wiring group summaries and details', () => {
         const arms = first.map(id => inserter(id, {
             source: { type: 'machine', id }, sink: { type: 'belt', id: id % 2 === 0 ? 5 : 4 },
         }));
-        const ids = arms.map(arm => EntityId.forInserter(arm.id));
-        const models = arms.map((arm, index) => ({
-            entity_id: ids[index], source: { entity_id: EntityId.forMachine(arm.source.id) }, sink: { entity_id: EntityId.forBelt(arm.sink.id) },
+        const routes = arms.map(arm => ({
+            from: `Machine ${arm.source.id}`, to: `Belt ${arm.sink.id}`,
         }));
-        const registry = { getEntityById: (id: EntityId) => models.find(model => model.entity_id.id === id.id) ?? null } as unknown as ReadableEntityRegistry;
-        const [description] = plannedDescriptionLines(ids, registry, [], ids.map(entity_id => ({ entity_id, swings: fraction(2) })),
-            { count: 1, listed: null }, '60', undefined, 'A');
+        const summary = wiringGroupSummary('inserter', arms.length, routes);
+        const with_description = { ...install, lines: { [first_key]: `${summary} (A)` } };
         const view = show(<>
-            <WiringList install={install} movesOf={id => {
-                const arm = arms.find(arm => id === `inserter:${arm.id}`);
-                return arm ? { items: [], route: '', from: { label: `Machine ${arm.source.id}` }, to: { label: `Belt ${arm.sink.id}` } } : noMoves();
+            <WiringList install={with_description} movesOf={id => {
+                const route = routes[arms.findIndex(arm => id === `inserter:${arm.id}`)];
+                return route ? { ...noMoves(), from: { label: route.from }, to: { label: route.to } } : noMoves();
             }} />
             <LayoutView install={install} machines={[machine(1, { position: { x: 0, y: 0 } })]} inserters={arms}
                 belts={[]} chests={[]} drills={[]} orbits={null} selection={null} onSelectionChange={() => {}} />
         </>);
         const text = '7 inserters · machines → Belt 4 and Belt 5';
-        expect(description).toBe(`${text} (A)`);
+        expect(list().querySelector('[data-wiring-line]')?.textContent).toBe(`${text} (A)`);
         expect(within(list()).getByText(`· ${text}`)).toBeTruthy();
         expect(view.container.querySelector('[data-layout-combinator="A"]')?.textContent).toContain(text);
     });

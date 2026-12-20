@@ -1,11 +1,9 @@
 import { expect, it } from 'vitest';
-import { loadConfigFromFile } from '../../../clock-generator/dist/config/loader.js';
+import { loadConfigFromFile } from 'clock-generator/testing';
 import { EXAMPLES } from '../../scripts/examples.ts';
 import { configToFormData } from './configForm/configMapping';
 import { layoutOf, type LayoutLists, type Point } from './layoutOf';
 import { tileSizeOf } from './layoutSizes';
-
-const SAMPLES = new URL('../../../clock-generator/resources/config-samples/', import.meta.url);
 
 /** Whether a coordinate is on the grid a side of this many tiles sets: a whole tile for an even side, a half tile for an odd one */
 const onGrid = (coordinate: number, side: number): boolean => {
@@ -40,7 +38,7 @@ const KNOWN_MISMATCHES: KnownMismatch[] = [
 // every example "Try an example" offers: a tenth one is held to the same, whatever its length
 it('opens each shipped example in Layout with its entities placed and inserter ends attached', async () => {
     for (const { id, path } of EXAMPLES) {
-        const config = await loadConfigFromFile(new URL(path, SAMPLES).pathname);
+        const config = await loadConfigFromFile(new URL(import.meta.resolve(`clock-generator/resources/config-samples/${path}`)).pathname);
         const form = configToFormData(config);
         const lists: LayoutLists = { machines: form.machines, drills: form.drills?.configs ?? [], inserters: form.inserters, belts: form.belts, chests: form.chests };
         const layout = layoutOf(lists, tileSizeOf);

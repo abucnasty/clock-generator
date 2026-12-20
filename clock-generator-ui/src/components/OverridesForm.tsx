@@ -11,7 +11,7 @@ import {
 } from '@mui/material';
 import { catalogRowOf } from 'clock-generator/light';
 import { useId, type ReactNode } from 'react';
-import { HelpButton } from './HelpButton';
+import { HelpButton } from '@/controls/HelpButton';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import type { ConfigFormData } from '../utils/configForm/formData';
 import { FORCE_TEXT, type TargetCounts } from '../utils/targetCounts';

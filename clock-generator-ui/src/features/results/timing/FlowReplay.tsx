@@ -19,7 +19,7 @@ import { themeTokens } from '@/theme/runtimeTokens';
 import { useMeasuredFlowNodes } from '@/hooks/useMeasuredFlowNodes';
 import { useGameNames } from '@/hooks/useGameNames';
 import { formatNumberText } from '@/utils/numberText';
-import { GameName } from '@/components/GameName';
+import { GameName } from '@/controls/GameName';
 import { FactorioIcon, ItemIcon } from '@/controls/FactorioIcon';
 import { InserterChipIcon } from '@/components/NoteLine';
 import { FLOW_EDGE_TYPES } from '@/utils/flowEdgeTypes';

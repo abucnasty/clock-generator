@@ -3,7 +3,7 @@ import { useGameNames } from '../hooks/useGameNames';
 import { richTextParts, type RichTextPart } from '../utils/richText';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { FactorioIcon } from '@/controls/FactorioIcon';
-import { GameName } from './GameName';
+import { GameName } from '@/controls/GameName';
 import { QualityPip, WithQuality } from '@/controls/QualityBadge';
 
 /** The size of an icon in a line of text: the game draws one the height of its words */

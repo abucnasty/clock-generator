@@ -6,9 +6,9 @@
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports
 import { encodeBlueprintFileBrowser, importBlueprint, type FactorioData, type ImportInputs } from 'clock-generator/browser';
 import { Option } from 'clock-generator/light';
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
-import madeScaffold from '../../../clock-generator/src/import/fixtures/parts/chemical-blade.scaffold?raw';
-import allResearchJson from '../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
+import madeScaffold from 'clock-generator/test-data/import/parts/chemical-blade.scaffold?raw';
+import allResearchJson from 'clock-generator/test-data/import/parts/all-research.json?raw';
 import type { PastedBlueprint } from '../worker/types';
 
 const data = JSON.parse(factorioData) as FactorioData;

@@ -3,7 +3,7 @@ import type { ClockInsight, SwingBackoffReport } from 'clock-generator/browser';
 import type { FuelViewData, ShiftOptionsView } from '@/worker/resultTypes';
 import { FuelPanel } from './FuelPanel';
 import { DataTable } from '@/components/DataTable';
-import { Disclosure } from '@/components/Disclosure';
+import { Disclosure } from '@/controls/Disclosure';
 import type { NoteInserter } from './ClockNoteLine';
 import { InsightsPanel } from './InsightsPanel';
 import { hasShiftPlaces } from '@/utils/clockNotes';

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import factorioData from '../../../../../../clock-generator/resources/data-filtered.json';
+import factorioData from 'clock-generator/resources/data-filtered.json';
 import { machine as machineRow, show } from '@/test/fixtures';
 import type { MachineFormData } from '@/utils/configForm/formData';
 import type { CraftingMachineData } from '@/worker/types';

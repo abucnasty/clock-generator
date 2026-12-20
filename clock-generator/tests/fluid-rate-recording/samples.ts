@@ -1,4 +1,4 @@
-import { fluidRateHandConfig } from "../fixtures/fluid-rate-hand-config";
+import { fluidRateHandConfig } from "../../src/test-data/fluid-rate-hand-config";
 
 export const PERIOD = 7200;
 type Metal = "iron" | "copper";

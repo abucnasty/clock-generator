@@ -1,5 +1,5 @@
 import type { OrdinaryState } from 'clock-generator/light';
-import { addWork, checkedWork, routeSearch, browserPlanner, browserReady, validateAdmission, type Admission, type BrowserInput, type Work } from 'search-route';
+import { addWork, checkedWork, routeSearch, browserPlanner, browserReady, validateAdmission, type Admission, type BrowserInput, type Work } from 'clock-generator/search-route';
 
 type Listing = NonNullable<OrdinaryState['result']>;
 const none: Work = { calls: 0, members: 0, steps: 0, credits: 0, hits: 0, unknown: false };

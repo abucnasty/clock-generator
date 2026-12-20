@@ -45,7 +45,7 @@ import { changedFields, useDraftFields } from './useDraftFields';
 import { DrillTargetField } from '../fields/DrillTargetField';
 import type { DrillTargetBuild } from '@/utils/drillTarget';
 import { OutputChestAlert } from '@/components/OutputChestAlert';
-import { ItemPickerField } from '@/components/ItemPickerField';
+import { ItemPickerField } from '@/controls/ItemPickerField';
 import { MINED_NO_QUALITY } from '@/utils/minedItems';
 import { DrillSpeedField } from '../fields/DrillSpeedField';
 import { InserterConfigPanel } from './inserters/InserterConfigPanel';

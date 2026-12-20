@@ -6,8 +6,7 @@ import type { ClockAlternativeView } from '@/worker/resultTypes';
 it('picks the eight-swing clock at the Stone Brick plan’s original slot before sixteen', async () => {
     await initialize(true);
     const { planClockAlternatives } = await import('clock-generator');
-    const { config_paths } = await import('../../../../clock-generator/dist/config/config-paths.js');
-    const { loadConfigFromFile } = await import('../../../../clock-generator/dist/config/loader.js');
+    const { config_paths, loadConfigFromFile } = await import('clock-generator/testing');
     const build = await loadConfigFromFile(config_paths.STONE_BRICK_HALF_DRILL_BELT);
     const plan = planClockAlternatives(build, { search_stage: 'find', logger: { log() {}, warn() {}, error() {}, debug() {} } });
     const tasks = plan.tasks.filter(task => !task.explored);

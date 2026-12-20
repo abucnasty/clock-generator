@@ -6,7 +6,7 @@ import type { Config, RepeatedUnitConversionPlan } from 'clock-generator/browser
 import type { CheckedRepeatedUnitConversion } from '@/worker/types';
 import { askEngine } from '@/worker/engineClient';
 import { useConfigSnapshot } from "@/hooks/useConfigSnapshot";
-import { GameName } from '@/components/GameName';
+import { GameName } from '@/controls/GameName';
 import { importReduction, type ImportReduction } from '@/utils/importReduction';
 import { IMPORTED_AS_ONE_BUILD, importedAsOneUnitText } from '@/utils/pasteText';
 

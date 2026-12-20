@@ -1,10 +1,10 @@
 import { isItemRef, type ItemRef, type RecipeRef } from "clock-generator/light";
 import { Box } from '@mui/material';
-import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
-import { useGameNames } from '../hooks/useGameNames';
-import { nameInSentence } from '../utils/entityLabel';
-import { nameWithId } from '../utils/gameNames';
-import { ItemIcon } from '@/controls/FactorioIcon';
+import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
+import { useGameNames } from '@/hooks/useGameNames';
+import { nameInSentence } from '@/utils/entityLabel';
+import { nameWithId } from '@/utils/gameNames';
+import { ItemIcon } from './FactorioIcon';
 
 interface GameNameProps {
     id: string | ItemRef | RecipeRef;

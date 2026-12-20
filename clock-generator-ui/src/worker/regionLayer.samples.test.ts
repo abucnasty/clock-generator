@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { generateClockAlternatives, withoutOutsideSupply } from 'clock-generator';
 import { mergedWindowReplacementOf, tightenSelectedTaskOf } from 'clock-generator/light';
-import { config_paths } from '../../../clock-generator/dist/config/config-paths.js';
-import { loadConfigFromFile } from '../../../clock-generator/dist/config/loader.js';
+import { config_paths, loadConfigFromFile } from 'clock-generator/testing';
 import { runPlannedTasks, startWorker } from '../test/coreGeneration';
 import { core_assets } from '../test/coreWasm';
 import { withDeeperSearch } from '../utils/deeperSearch';

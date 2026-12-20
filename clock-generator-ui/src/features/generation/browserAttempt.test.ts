@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { ORDINARY_MODEL_VERSION, type OrdinaryState } from 'clock-generator/light';
-import { admitBrowser, continueBrowser, validateAdmission } from 'search-route';
+import { admitBrowser, continueBrowser, validateAdmission } from 'clock-generator/search-route';
 import { BrowserAttempt } from './browserAttempt';
 
 const request = { run: '7', attempt: 1, stage: 'default', model: ORDINARY_MODEL_VERSION,

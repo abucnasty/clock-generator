@@ -5,7 +5,7 @@ import {
 } from "./assessment";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Duration, OpenRange } from "../data-types";
-import { automationRow } from "../../tests/configs/automation-row";
+import { automationRow } from "../test-data/automation-row";
 import { runAlternativeOf } from "./alternatives-run-one";
 import { runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives-tasks";
 import * as copies from "./copies-verdict";

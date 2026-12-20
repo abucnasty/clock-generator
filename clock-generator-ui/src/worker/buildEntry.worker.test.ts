@@ -1,8 +1,9 @@
 import { core_assets } from '@/test/coreWasm';
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { configSampleFiles } from 'clock-generator/test-data';
 import type { Config } from 'clock-generator/browser';
-import { config_paths } from '../../../clock-generator/dist/config/config-paths.js';
+import { config_paths } from 'clock-generator/testing';
 import type { EngineAnswers, EngineQuery, WorkerRequest, WorkerResponse } from './types';
 import { readConfigFile } from '@/utils/configForm/formConfig';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
@@ -38,9 +39,9 @@ async function ask<K extends EngineQuery['kind']>(query: Extract<EngineQuery, { 
     return (response as unknown as { answer: EngineAnswers[K] }).answer;
 }
 
-const SAMPLE_FILES = import.meta.glob('../../../clock-generator/resources/config-samples/**/*.json', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
+const SAMPLE_FILES = configSampleFiles();
 function sampleText(file: string): string {
-    const key = Object.keys(SAMPLE_FILES).find(it => file.endsWith(it.replace(/^(\.\.\/)+clock-generator/, '')));
+    const key = Object.keys(SAMPLE_FILES).find(it => file.endsWith(it));
     if (key === undefined) throw new Error(`no sample ${file}`);
     return SAMPLE_FILES[key];
 }

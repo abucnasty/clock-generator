@@ -73,7 +73,7 @@ const notMadeView = (clock: NotMadeClock): NotMadeClock => ({ ...clock, label: s
 async function handleInitialize(factorio_data: string, assets: CoreAssets | undefined): Promise<void> {
     try {
         // Dynamically import the clock-generator browser module
-        clock_generator = await import('worker-engine');
+        clock_generator = await import('clock-generator/worker-engine');
         resetCore();
         proof_run_id = undefined;
         proof_ledgers.clear();
@@ -539,7 +539,7 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
             const limit = outputSwingWait === null ? undefined : clock_generator.outputSwingLimitOf(config);
             const pass = limit === undefined ? undefined : { limit, wait: outputSwingWait ?? 0, listing: outputSwingListing };
             if (capture) capture.pass = pass;
-            let admission: import('search-route').Admission | undefined;
+            let admission: import('clock-generator/search-route').Admission | undefined;
             if (request.ticket?.dispatch !== undefined) {
                 const { ticket, binding } = request;
                 if (!binding) throw new Error('Missing ordinary binding');

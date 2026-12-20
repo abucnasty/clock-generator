@@ -9,7 +9,7 @@ import { PROFILES_KEY, STARTING_TEMPLATE_ID, checkBonuses, cloneBonuses, inserte
 import type { ResearchBonuses as Bonuses } from 'clock-generator/browser';
 import { AppDialog } from '@/controls/AppDialog';
 import { FactorioIcon } from '@/controls/FactorioIcon';
-import { ItemPickerField } from './ItemPickerField';
+import { ItemPickerField } from '@/controls/ItemPickerField';
 import { NumberField } from '@/controls/NumberField';
 import { ResearchProfileSelect } from './ResearchProfileSelect';
 

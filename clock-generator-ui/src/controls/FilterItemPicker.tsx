@@ -1,22 +1,22 @@
-import { decimalInputToken } from '../utils/numberText';
-import { NumberField } from '@/controls/NumberField';
+import { decimalInputToken } from '@/utils/numberText';
+import { NumberField } from './NumberField';
 import { Check, Close, DeleteOutline, Search } from '@mui/icons-material';
 import { Box, Typography, Popover, TextField, Button, ButtonBase, IconButton, InputAdornment, Tab, Tabs, Tooltip } from '@mui/material';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { useGameNames } from '../hooks/useGameNames';
-import { FactorioIcon, ItemIcon } from '@/controls/FactorioIcon';
+import { useGameNames } from '@/hooks/useGameNames';
+import { FactorioIcon, ItemIcon } from './FactorioIcon';
 import { GameName } from './GameName';
-import { QualityPip } from '@/controls/QualityBadge';
+import { QualityPip } from './QualityBadge';
 import type { ItemQuality, ItemRef } from 'clock-generator/light';
-import { FLUIDS } from '../utils/fluids';
-import { MACHINE_QUALITIES, qualityLabel } from '../utils/machinePrototype';
-import { searchIds } from '../utils/gameNames';
-import recipePickerGroups from '../data/recipePickerGroups.json';
+import { FLUIDS } from '@/utils/fluids';
+import { MACHINE_QUALITIES, qualityLabel } from '@/utils/machinePrototype';
+import { searchIds } from '@/utils/gameNames';
+import recipePickerGroups from '@/data/recipePickerGroups.json';
 import { insetSlotSx } from './insetSlot';
 // Snapshot of the game's category/subgroup order; unfamiliar items are offered under Other, quality variants never.
-import itemPickerGroups from '../data/itemPickerGroups.json';
+import itemPickerGroups from '@/data/itemPickerGroups.json';
 // The crafting machines as the game groups them: a tab for each group, and a row for each of its subgroups.
-import machinePickerGroups from '../data/machinePickerGroups.json';
+import machinePickerGroups from '@/data/machinePickerGroups.json';
 
 interface FilterItemPickerProps {
     anchor: HTMLElement;

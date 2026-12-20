@@ -1,7 +1,7 @@
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
-import chemicalSample from '../../../clock-generator/resources/config-samples/science/chemical/chemical-240-shared-foundry.json?raw';
-import electromagneticSample from '../../../clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.json?raw';
-import utilitySample from '../../../clock-generator/resources/config-samples/science/utility/utility-120.json?raw';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
+import chemicalSample from 'clock-generator/resources/config-samples/science/chemical/chemical-240-shared-foundry.json?raw';
+import electromagneticSample from 'clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.json?raw';
+import utilitySample from 'clock-generator/resources/config-samples/science/utility/utility-120.json?raw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from 'clock-generator/browser';
 import utilityCheck from '../test/worker-reference/utility-check.json';

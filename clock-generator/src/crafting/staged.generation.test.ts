@@ -21,7 +21,7 @@ import { withStagedCapture, type StagedCapture, type StagedSlotRow } from "./sta
 import { generateStaged, resumeStaged, valueKeyOf, type StagedResult } from "./staged";
 import type { GenerateClockOptions } from "./plan/unclocked-run-types";
 import { openNativeSession } from "../node";
-import { automationRow } from "../../tests/configs/automation-row";
+import { automationRow } from "../test-data/automation-row";
 import { isolatedPair } from "../../tests/configs/isolated-output-swing-pair";
 import { blockedOutputClockCases, blockedOutputClockConfig } from "../../tests/game/builds/blocked-output-clock-fixtures";
 import { variantJobs } from "../../tests/game/builds/variant-jobs";

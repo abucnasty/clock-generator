@@ -11,8 +11,8 @@ import {
 import type { DraftAccess, SessionRow } from '@/utils/importSessionModel';
 import { STATE_TEXT, wordValue, type LaneState } from './importPanelWords';
 import { MINED_NO_QUALITY } from '@/utils/minedItems';
-import { GameName } from '@/components/GameName';
-import { ItemPickerField, ItemPickerSuggestions } from '@/components/ItemPickerField';
+import { GameName } from '@/controls/GameName';
+import { ItemPickerField, ItemPickerSuggestions } from '@/controls/ItemPickerField';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { ConfirmationChoiceField, LaneRateField, LaneSharingField } from '@/components/LaneFactFields';
 import { CutLanes } from './PartPicker';

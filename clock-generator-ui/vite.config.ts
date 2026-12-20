@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -9,7 +10,9 @@ import { gameDataPlugin } from './scripts/game-data-plugin.ts'
 import { uiBoundaries } from './scripts/ui-boundaries.ts'
 
 const package_json = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
-const changelog = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8')
+// Repository inputs are read by the host. Tests receive the original text without bundling it in the app.
+const repositoryText = (file: string) => readFileSync(resolve(import.meta.dirname, '..', file), 'utf8')
+const changelog = repositoryText('CHANGELOG.md')
 // The preview of `master` sets `PREVIEW_COMMIT` to the short commit and shows it in a bar; any other value, or none,
 // gives no bar
 const preview_commit = /^[0-9a-f]{7,40}$/.test(process.env.PREVIEW_COMMIT ?? '') ? process.env.PREVIEW_COMMIT : ''
@@ -33,9 +36,7 @@ export default defineConfig(({ mode }) => {
   return {
   plugins: [react(), gameDataPlugin(), uiBoundaries()],
   resolve: { alias: {
-    '@': fileURLToPath(new URL('./src', import.meta.url)),
-    'search-route': fileURLToPath(new URL('../clock-generator/dist/search-route/index.js', import.meta.url)),
-    'worker-engine': fileURLToPath(new URL('../clock-generator/dist/worker-engine/index.js', import.meta.url)) } },
+    '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   define: {
     ORDINARY_ENGINE_REVISION: JSON.stringify(revision('', true)),
     KEPLER_ENGINE: JSON.stringify(revision('', enabled)),
@@ -45,7 +46,7 @@ export default defineConfig(({ mode }) => {
     PREVIEW_COMMIT: JSON.stringify(preview_commit),
   },
   optimizeDeps: {
-    include: ['search-route', 'worker-engine', 'clock-generator/light'],
+    include: ['clock-generator/search-route', 'clock-generator/worker-engine', 'clock-generator/light'],
     force: true, // Force re-optimization after clock-generator changes
   },
   build: {
@@ -56,6 +57,10 @@ export default defineConfig(({ mode }) => {
   },
   test: {
     // Node by default; a component or hook test asks for a DOM with `// @vitest-environment happy-dom`
+    provide: process.env.VITEST ? {
+      maintainer_glossary: repositoryText('docs/maintainer/glossary.md'),
+      fractional_loss: repositoryText('clock-generator-core/crates/core/tests/fixtures/fractional-loss.json'),
+    } : undefined,
     setupFiles: ['src/test/setup.ts'],
   },
   worker: {

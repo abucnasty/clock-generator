@@ -1,10 +1,9 @@
 import { describe, expect, it, beforeAll } from 'vitest';
-import ironCar from '../../../clock-generator/src/import/fixtures/assemble/reads/iron.json?raw';
-import lithiumSilo from '../../../clock-generator/src/import/fixtures/assemble/reads/lithium.json?raw';
-import steelWagon from '../../../clock-generator/src/import/fixtures/assemble/reads/steel.json?raw';
+import ironCar from 'clock-generator/test-data/import/assemble/reads/iron.json?raw';
+import lithiumSilo from 'clock-generator/test-data/import/assemble/reads/lithium.json?raw';
+import steelWagon from 'clock-generator/test-data/import/assemble/reads/steel.json?raw';
 import { type Config, FactorioDataService, regionOrbitsOfConfig, type FoundOrbit } from 'clock-generator/browser';
-import { config_paths } from '../../../clock-generator/dist/config/config-paths.js';
-import { loadConfigFromFile } from '../../../clock-generator/dist/config/loader.js';
+import { config_paths, loadConfigFromFile } from 'clock-generator/testing';
 import { configToFormData } from './configForm/configMapping';
 import { layoutOf, type LayoutLists } from './layoutOf';
 import { tileSizeOf, INSERTER_REACH, TILE_SIZES, reachOf } from './layoutSizes';
@@ -15,9 +14,9 @@ import { COMBINATOR_COLOURS, COMBINATOR_INK, combinatorColour } from './combinat
 import { boundsOf, LAYOUT_TILE_PX } from './layoutBounds';
 import { isBoxDrag, machineIdsInBox, pixelRectIn, tileRectOf } from './layoutBoxHits';
 import { beltColour } from './layoutColours';
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import { regionTintsOf } from './layoutRegions';
-import data from '../../../clock-generator/resources/data-filtered.json';
+import data from 'clock-generator/resources/data-filtered.json';
 import { madeBuild } from '../test/madeBuild';
 import { toCutRow, toEntityNumber, toWholeRow } from './selectionIds';
 

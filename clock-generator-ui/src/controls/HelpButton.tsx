@@ -1,8 +1,8 @@
 import { Close, HelpOutline } from '@mui/icons-material';
 import { Box, Button, IconButton, Popover, Typography } from '@mui/material';
 import { useState, type ReactNode } from 'react';
-import { POPOVER_MS } from '../theme/tokens';
-import { themeTokens } from '../theme/runtimeTokens';
+import { POPOVER_MS } from '@/theme/tokens';
+import { themeTokens } from '@/theme/runtimeTokens';
 import type { Theme } from '@mui/material/styles';
 
 /** The name of the button that closes the popover */

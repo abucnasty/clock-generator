@@ -3,11 +3,11 @@ import { Box, Typography } from '@mui/material';
 import type { ItemRef } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
 import { usesAutomaticFilters } from '../utils/inserterFilters';
-import { FilterItemPicker } from './FilterItemPicker';
-import { FilterSlotTrigger } from './FilterSlotTrigger';
+import { FilterItemPicker } from '@/controls/FilterItemPicker';
+import { FilterSlotTrigger } from '@/controls/FilterSlotTrigger';
 import { useFilterSlotPicker } from '../hooks/useFilterSlotPicker';
 import { ItemIcon } from '@/controls/FactorioIcon';
-import { AUTO_BADGE_SX } from './insetSlot';
+import { AUTO_BADGE_SX } from '@/controls/insetSlot';
 
 interface FilterSlotSelectorProps {
     first_ref?: RefObject<HTMLButtonElement | null>;

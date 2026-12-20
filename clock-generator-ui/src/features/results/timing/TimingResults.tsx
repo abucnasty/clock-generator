@@ -16,7 +16,7 @@ import { makesText, recoversOf, showsWakeUps, signalsText, statusOf, SUMMARY_COP
 import { UNCLOCKED_RECOVERY_UNAVAILABLE } from '@/utils/rateWarning';
 import { nameIdsInText } from '@/utils/gameNames';
 import { strategyNameOf } from '@/utils/strategyNames';
-import { clockRowKey, partitionClockRows } from '../clockTable';
+import { clockRowKey, clockTableOf } from '../clockTable';
 import { testPipelineOf } from '@/utils/testPipeline';
 import { MISSED_SWINGS_COPY, textPartsOf } from '@/utils/missedSwings';
 import { formatNumberText, secondsText } from '@/utils/numberText';
@@ -29,7 +29,7 @@ import { TickScrubberRuler } from './TickScrubberRuler';
 import { AppDialog } from '@/controls/AppDialog';
 import { ClockDiagnostics } from '../details/ClockDiagnostics';
 import { ClockStatusMark } from './ClockStatusMark';
-import { GameName } from '@/components/GameName';
+import { GameName } from '@/controls/GameName';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { ClockRail } from './ClockRail';
 import { LayoutDock } from './LayoutDock';
@@ -259,7 +259,7 @@ export function TimingResults(props: TimingResultsProps) {
     const styles = useMemo(() => itemStylesOf(alternatives, config), [alternatives, config]);
     const known = useMemo(() => knownItemsOf(alternatives), [alternatives]);
     const held = useHeldOrder(alternatives, props.running);
-    const ranked = useMemo(() => partitionClockRows(alternatives, { held, isStable: clock => statusOf(clock).kind === 'stable' }), [alternatives, held]);
+    const ranked = useMemo(() => clockTableOf(alternatives, held), [alternatives, held]);
     const rankOf = (index: number | null) => [...ranked.stable, ...ranked.unstable].find(clock => clock.index === index)?.rank;
 
     const is_flow = view === 'flow';

@@ -2099,7 +2099,7 @@ describe('Kepler publication', () => {
 
 describe('ordinary worker ownership', () => {
     it('keeps the specific failure when no worker can take the next task', async () => {
-        const { admitBrowser } = await import('search-route');
+        const { admitBrowser } = await import('clock-generator/search-route');
         const generation = {
             original: config, config, run_id: 99, find_pass: 0, data_revision: 'data', searched_deeper: false,
             tickets: new Map(), core: newCoreTally(performance.now()),
@@ -2334,7 +2334,7 @@ describe('rejected reuse falls back once', () => {
         finishTask(initial, 'one', run('old-task'));
         expect(latest().is_running).toBe(false);
         expect(latest().skipped_searches.length).toBeGreaterThan(0);
-        const routing = await import('search-route');
+        const routing = await import('clock-generator/search-route');
         const admission = vi.spyOn(routing, 'admitBrowser');
         const { BrowserAttempt } = await import('./browserAttempt');
         const opening = vi.spyOn(BrowserAttempt.prototype, 'start');
@@ -2382,7 +2382,7 @@ describe('rejected reuse falls back once', () => {
         finishTask(first, region.id, null);
         answerPlan([region], primary, { context: regionsAtWait(300) });
         expect(latest().is_running).toBe(false);
-        const routing = await import('search-route');
+        const routing = await import('clock-generator/search-route');
         const choose = vi.spyOn(routing, 'admitBrowser');
         const resume = vi.spyOn(routing, 'continueBrowser');
         probe.reject = '1/primary';

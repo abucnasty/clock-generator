@@ -1,4 +1,4 @@
-import factorioData from '../../../../clock-generator/resources/data-filtered.json?raw';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { COPIES_DECIMAL_ERROR, itemRef as fixtureItem } from 'clock-generator/light';

@@ -1,4 +1,5 @@
 import type { ClockAlternativeView } from '@/worker/resultTypes';
+import { statusOf } from '@/utils/clockSummary';
 import { publishedOccurrence, rankOrderOf, type Published } from './recommendedClock';
 
 /*
@@ -63,3 +64,7 @@ export function partitionClockRows<T extends Pick<ClockAlternativeView, 'id' | '
         unstable: rows.filter(({ alternative }) => !options.isStable(alternative)),
     };
 }
+
+/** The clock table of a listing: the clocks whose Status says Stable, then the others, held while a run adds clocks */
+export const clockTableOf = (alternatives: ClockAlternativeView[], held?: readonly string[]) =>
+    partitionClockRows(alternatives, { held, isStable: clock => statusOf(clock).kind === 'stable' });

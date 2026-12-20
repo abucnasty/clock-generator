@@ -196,8 +196,8 @@ Lint rules are enforced in [clock-generator/eslint.config.mjs](clock-generator/e
 Use the shared component for a kind of input everywhere it appears, including dialogs. Add variants as props on the
 shared component. In review, treat a one-off duplicate as a defect.
 
-- Item, fluid and recipe: [ItemPickerField.tsx](clock-generator-ui/src/components/ItemPickerField.tsx) uses the picker in [FilterItemPicker.tsx](clock-generator-ui/src/components/FilterItemPicker.tsx).
-- Setpoint rate: [SetpointRateField.tsx](clock-generator-ui/src/components/SetpointRateField.tsx).
+- Item, fluid and recipe: [ItemPickerField.tsx](clock-generator-ui/src/controls/ItemPickerField.tsx) uses the picker in [FilterItemPicker.tsx](clock-generator-ui/src/controls/FilterItemPicker.tsx).
+- Setpoint rate: [SetpointRateField.tsx](clock-generator-ui/src/controls/SetpointRateField.tsx).
 - Copies and numbers with units: [NumberField.tsx](clock-generator-ui/src/controls/NumberField.tsx), with [copiesProblem.ts](clock-generator-ui/src/utils/copiesProblem.ts) for copies validation.
 - Quality: `QualityField` and the quality icons in [QualityBadge.tsx](clock-generator-ui/src/controls/QualityBadge.tsx).
 - Entity labels: [entityLabel.ts](clock-generator-ui/src/utils/entityLabel.ts) for text, [EntityBadge.tsx](clock-generator-ui/src/components/EntityBadge.tsx) for badges and [EntitySelector.tsx](clock-generator-ui/src/components/EntitySelector.tsx) for selection.

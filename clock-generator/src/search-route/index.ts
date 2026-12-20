@@ -1,4 +1,4 @@
-// Private, simulator-free worker/coordinator contract.
+// clock-generator/search-route: the simulator-free worker/coordinator contract. Only the UI imports it.
 import { admitPlanner, ordinaryPlanner } from "../crafting/search/routing";
 import type { Owner } from "../crafting/search/lifetime";
 import { ORDINARY_MODEL_VERSION } from "../crafting/search";

@@ -1,10 +1,11 @@
 import { itemRef as fixtureItem } from "clock-generator/light";
 import { describe, expect, it } from 'vitest';
+import { configSampleFiles } from 'clock-generator/test-data';
 import { itemRef } from 'clock-generator/light';
 import type { TargetCounts } from './targetCounts';
 import { isTargetAboveMax, machinesMaxOf, maxRateText, rateMaxOf, targetRateLineOf, totalMachineCapacity, type MachinesMax, resultComesBack } from './targetRateLimit';
 import { installBrowserSimulatorForTests } from '../test/browserSimulator';
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import {
     installRunBackend,
     computeMachineFacts,
@@ -16,8 +17,8 @@ import {
     validateConfig,
     type Config,
 } from 'clock-generator/browser';
-import oreVoiderExact from '../../../clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-exact-speed.json';
-import oreVoiderOverbeaconed from '../../../clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-overbeaconed.json';
+import oreVoiderExact from 'clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-exact-speed.json';
+import oreVoiderOverbeaconed from 'clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-overbeaconed.json';
 import { configToFormData } from './configForm/configMapping';
 
 /**
@@ -467,7 +468,7 @@ describe('agreement with the engine', () => {
     });
 
     describe('over the samples, a target the field allows is never refused by a feasibility check, and one above it always is', () => {
-        const files = import.meta.glob('../../../clock-generator/resources/config-samples/**/*.json', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
+        const files = configSampleFiles();
         const builds = Object.entries(files).flatMap(([file, text]) => {
             const parsed = ConfigSchema.safeParse(JSON.parse(text));
             return parsed.success ? [{ file, config: parsed.data }] : [];

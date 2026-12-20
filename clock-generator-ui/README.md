@@ -51,9 +51,10 @@ it. A share link and a configuration file carry the numbers and the name of the 
 
 ## Maintaining the UI
 
-The simulation worker owns engine runtime imports. Other UI modules use engine types from `clock-generator/browser`,
-small runtime values from `clock-generator/light`, or requests to the worker. ESLint enforces this boundary; Node tests
-can import the engine directly.
+The simulation worker owns engine runtime imports and loads them from `clock-generator/worker-engine`. Other UI modules
+use engine types from `clock-generator/browser` or `clock-generator/worker-engine`, small runtime values from
+`clock-generator/light`, the coordinator contract from `clock-generator/search-route`, or requests to the worker. ESLint
+enforces this boundary; Node tests can import the engine directly.
 
 Keep build data separate from presentation state. Named builds and saved results are managed by the build-library and
 results-cache utilities. Working views belong to `useBuildViewContext`; theme preferences are browser-wide and managed

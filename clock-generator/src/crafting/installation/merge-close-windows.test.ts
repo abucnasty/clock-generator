@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { automation_output_windows as outputs, mergeable_automation_period as period, mergeable_automation_row as config,
-    mergeableAutomationWindows, separatedAutomationWindows } from "../../../tests/configs/mergeable-automation-row";
+    mergeableAutomationWindows, separatedAutomationWindows } from "../../test-data/mergeable-automation-row";
 import { generateClockAlternatives } from "../alternatives";
 import { runAlternativeOf } from "../alternatives-run-one";
 import { runTightenSelectedTask, tightenSelectedInputOf } from "../alternatives-tasks";

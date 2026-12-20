@@ -16,7 +16,7 @@ import {
     templatesFor,
     type RuleTemplate,
 } from '../utils/ruleTemplates';
-import { ItemPickerField } from './ItemPickerField';
+import { ItemPickerField } from '@/controls/ItemPickerField';
 
 type EndType = typeof TargetType[keyof typeof TargetType];
 

@@ -10,7 +10,7 @@ import { inserterNumbered } from '@/utils/inserterMetadata';
 import { InserterChipIcon } from '@/components/NoteLine';
 import { TickScrubberRuler } from './TickScrubberRuler';
 import { FactorioIcon, ItemIcon } from '@/controls/FactorioIcon';
-import { GameName } from '@/components/GameName';
+import { GameName } from '@/controls/GameName';
 import { barLabel, rangesText, spansText, timingKey, type End, type RowGroup, type TimingRow, type TimingView } from './timingRows';
 import { compareNote, missedText, recordedSwingText, type CompareTags, type Missed } from './chartLogic';
 

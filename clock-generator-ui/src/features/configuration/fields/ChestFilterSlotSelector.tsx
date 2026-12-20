@@ -1,8 +1,8 @@
 import { Box, Typography } from '@mui/material';
 import type { ItemRef } from 'clock-generator/light';
 import { useGameNames } from '@/hooks/useGameNames';
-import { FilterItemPicker } from '@/components/FilterItemPicker';
-import { FilterSlotTrigger } from '@/components/FilterSlotTrigger';
+import { FilterItemPicker } from '@/controls/FilterItemPicker';
+import { FilterSlotTrigger } from '@/controls/FilterSlotTrigger';
 import { useFilterSlotPicker } from '@/hooks/useFilterSlotPicker';
 import { ItemIcon } from '@/controls/FactorioIcon';
 

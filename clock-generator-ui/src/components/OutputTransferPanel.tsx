@@ -7,7 +7,7 @@ import { useGameNames } from '../hooks/useGameNames';
 import { isInfinityChest, type ChestFormData, type BeltBufferBuild } from '@/utils/configForm/formData';
 import { entityLabelIn } from '../utils/entityLabel';
 import { formatNumberText, formatRateText } from '../utils/numberText';
-import { GameName } from './GameName';
+import { GameName } from '@/controls/GameName';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { PanelSection } from './Panel';
 

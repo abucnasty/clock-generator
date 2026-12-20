@@ -10,7 +10,7 @@ import { coverageIssueElementId } from '@/utils/firstProblem';
 import { entitySelectorDetail } from '@/utils/entitySelector';
 import { EntityBadge } from '@/components/EntityBadge';
 import { ItemIcon } from '@/controls/FactorioIcon';
-import { GameName } from '@/components/GameName';
+import { GameName } from '@/controls/GameName';
 import { entityOptionsOf, findOption, type EntityOption } from '@/utils/inserterOptions';
 import { RouteBadge, ContentIcons } from '@/components/RouteIdentity';
 import { directReceiverRemovalOptions } from '@/utils/directReceiverRemoval';

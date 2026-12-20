@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { automationRow } from "../../tests/configs/automation-row";
+import { automationRow } from "../test-data/automation-row";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { copiesDisturbanceTrial, copiesTrialKey, describeCopiesShort } from "./shared-lane-trial";
 import { canonicalKey } from "./plan/canonical-key";

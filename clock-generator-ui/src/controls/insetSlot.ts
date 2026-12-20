@@ -1,5 +1,5 @@
 import type { SxProps, Theme } from '@mui/material';
-import { themeTokens } from '../theme/runtimeTokens';
+import { themeTokens } from '@/theme/runtimeTokens';
 
 /** A slot's side; its item icon is 24px */
 const INSET_SLOT_SIZE = 32;

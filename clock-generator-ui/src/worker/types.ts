@@ -113,7 +113,7 @@ interface GenerationRequest extends GenerationTicket {
 
 export interface PlanRequest extends GenerationRequest, FindObservationRequest {
     type: 'plan';
-    binding?: { original: Config; model: string; continuing?: import('search-route').Admission['owner'] };
+    binding?: { original: Config; model: string; continuing?: import('clock-generator/search-route').Admission['owner'] };
     /** Null requests the ordinary unpruned fallback. */
     outputSwingWait?: number | null;
     outputSwingListing?: import("clock-generator/browser").OutputSwingListing;
@@ -210,7 +210,7 @@ export interface CoreCountsResponse extends GenerationTicket {
     type: 'core-counts';
     runId: number;
     counts: CoreTaskCounts;
-    work?: import('search-route').Work;
+    work?: import('clock-generator/search-route').Work;
     inconsistent?: boolean;
 }
 
@@ -262,7 +262,7 @@ export interface ProgressResponse extends GenerationTicket {
 export interface PlannedResponse extends GenerationTicket {
     comparisonConfig?: Config;
     type: 'planned';
-    admission?: import('search-route').Admission;
+    admission?: import('clock-generator/search-route').Admission;
     runId: number;
     context: ClockAlternativeContext;
     tasks: ClockAlternativeTask[];

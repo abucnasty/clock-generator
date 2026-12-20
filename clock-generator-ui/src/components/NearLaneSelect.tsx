@@ -4,7 +4,7 @@ import { useId, useState } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
 import type { BeltFormData, InserterFormData } from '@/utils/configForm/formData';
 import { nearLaneItems, withNearLane } from '../utils/nearLane';
-import { GameName } from './GameName';
+import { GameName } from '@/controls/GameName';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { SelectField } from '@/controls/SelectField';
 

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { automationRow } from "../../tests/configs/automation-row";
+import { automationRow } from "../test-data/automation-row";
 import { sha256 } from "../common/sha256";
 import { windowCycleTicks, type WindowCycle } from "../common/subtick-window-cycle";
 import { config_paths } from "../config/config-paths";

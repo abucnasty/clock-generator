@@ -1,7 +1,7 @@
 import { Box, Paper, Typography, type SxProps, type Theme } from '@mui/material';
 import { useId, type FocusEventHandler, type ReactNode, type Ref } from 'react';
 import { themeTokens } from '../theme/runtimeTokens';
-import { HelpButton } from './HelpButton';
+import { HelpButton } from '@/controls/HelpButton';
 
 interface PanelProps {
     title: string;

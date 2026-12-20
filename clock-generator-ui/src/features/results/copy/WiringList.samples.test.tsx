@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { generateClockAlternatives, generateClockForConfig, type BlueprintGenerationResult, type Config } from 'clock-generator';
-import { config_paths } from '../../../../../clock-generator/dist/config/config-paths.js';
-import { loadConfigFromFile } from '../../../../../clock-generator/dist/config/loader.js';
+import { config_paths, loadConfigFromFile } from 'clock-generator/testing';
 import { GameNamesContext } from '@/hooks/useGameNames';
 import { installFactsOf, type ClockInstallFacts } from '@/worker/installFacts';
 import { firstLineOf, wiringRowKey } from '@/utils/installSteps';

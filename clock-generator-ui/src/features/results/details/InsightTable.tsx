@@ -1,10 +1,10 @@
 import { Box } from '@mui/material';
 import type { ClockInsight } from 'clock-generator/browser';
 import type { ReactNode } from 'react';
-import { useGameNames } from '../hooks/useGameNames';
-import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
-import { DataTable } from './DataTable';
-import { GameName } from './GameName';
+import { useGameNames } from '@/hooks/useGameNames';
+import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
+import { DataTable } from '@/components/DataTable';
+import { GameName } from '@/controls/GameName';
 
 /** A cell that is a number, with a unit or none: "12", "4.5 ticks", "93%", "240/s" */
 const NUMERIC_CELL = /^[-+−]?\d[\d,.]*\s*(ticks?|%|\/s|\/min|s|×)?$/;

@@ -1,4 +1,4 @@
-import type { TaskCounts } from 'worker-engine';
+import type { TaskCounts } from 'clock-generator/worker-engine';
 import { openWorkerAttempt, openCoreJob, type CoreJob } from './coreSession';
 import { stageTicksOf, taskCountsOf, type StageTicks } from './coreTally';
 import type { CoreAssets, TaskRequest, WorkerResponse } from './types';

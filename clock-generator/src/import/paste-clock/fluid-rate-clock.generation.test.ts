@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { fluidRateHandConfig } from "../../../tests/fixtures/fluid-rate-hand-config";
+import { fluidRateHandConfig } from "../../test-data/fluid-rate-hand-config";
 import { FluidModelError } from "../../config/fluid-topology";
 import { parseConfig } from "../../config/loader";
 import type { Config } from "../../config/schema";

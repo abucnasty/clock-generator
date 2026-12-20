@@ -11,12 +11,12 @@ import { entityLabel, InserterStatus, MachineStatus } from 'clock-generator/ligh
 import { useGameNames } from '@/hooks/useGameNames';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { ChartSwatch } from '@/components/BeltChart';
-import { GameName } from '@/components/GameName';
+import { GameName } from '@/controls/GameName';
 import { useChartColors } from '@/hooks/useChartColors';
 import { Panel } from '@/components/Panel';
 import { CHART_MIN_WIDTH, ScrollX } from '@/components/ScrollX';
 import { DataTable } from '@/components/DataTable';
-import { Disclosure } from '@/components/Disclosure';
+import { Disclosure } from '@/controls/Disclosure';
 import { fuelEventRows, fuelTraceSummary, type FuelEventRow } from '@/utils/fuelAccessibility';
 import { durationText, formatNumberText, formatRateText } from '@/utils/numberText';
 import { swingCountText } from '@/utils/swingCounts';

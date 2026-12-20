@@ -18,9 +18,9 @@ import {
 } from '@/utils/configForm/formData';
 import { useEntityRows } from '@/hooks/useEntityRows';
 import { PanelSection } from '@/components/Panel';
-import { ItemPickerField } from '@/components/ItemPickerField';
+import { ItemPickerField } from '@/controls/ItemPickerField';
 import { StackSizeField } from '@/components/StackSizeField';
-import { GameName } from '@/components/GameName';
+import { GameName } from '@/controls/GameName';
 import { FlowDirectionField, LaneEndField, LaneRateField, LaneSharingField } from '@/components/LaneFactFields';
 import { OptionWithNote, SelectField } from '@/controls/SelectField';
 import { EntityTypeField } from '../../EntityFields';
@@ -35,7 +35,7 @@ import { BELT_TYPES, entityTypeLabel } from '@/components/entityTypes';
 import { DROP_BELT_READ_ONLY, hasImportedBeltDrops } from '@/utils/inserterMetadata';
 import type { Config } from 'clock-generator/browser';
 import { LANE_FACT_COPY, beltRoleLine, inputLaneEnds, inputLanesText, isTakenLane, outputBeltSummary, type FormLaneFacts } from '@/utils/laneFacts';
-import { HelpButton } from '@/components/HelpButton';
+import { HelpButton } from '@/controls/HelpButton';
 
 interface BeltsFormProps {
     belts: BeltFormData[];

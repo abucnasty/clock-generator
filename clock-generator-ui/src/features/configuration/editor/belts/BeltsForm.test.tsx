@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { itemRef as fixtureItem } from 'clock-generator/light';
-import data from '../../../../../../clock-generator/resources/data-filtered.json?raw';
+import data from 'clock-generator/resources/data-filtered.json?raw';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { beltPickupSinkRefusal, ConfigSchema, FactorioDataService, laneFactsOfConfig } from 'clock-generator/browser';
-import automation from '../../../../../../clock-generator/resources/config-samples/science/automation/automation-240.json';
-import metallurgic from '../../../../../../clock-generator/resources/config-samples/science/metallurgic/metallurgic-45.json';
-import military from '../../../../../../clock-generator/resources/config-samples/science/military/military-240.json';
+import automation from 'clock-generator/resources/config-samples/science/automation/automation-240.json';
+import metallurgic from 'clock-generator/resources/config-samples/science/metallurgic/metallurgic-45.json';
+import military from 'clock-generator/resources/config-samples/science/military/military-240.json';
 import { belt as beltRow, build, containerChest, inserter, machine, names, show } from '@/test/fixtures';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import { addBelt } from '@/utils/configForm/edits';

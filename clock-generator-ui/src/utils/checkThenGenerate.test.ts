@@ -20,7 +20,7 @@ import * as edits from './configForm/edits';
 import { updateInserter, updateMachine } from '@/features/configuration/editor';
 import { createDefaultConfig, type ConfigFormData } from './configForm/formData';
 import { PROBLEM_TEXT, type Problem } from './firstProblem';
-import factorioData from '../../../clock-generator/resources/data-filtered.json';
+import factorioData from 'clock-generator/resources/data-filtered.json';
 import { ENGINE_DATA_SECTIONS, bugReportText, missingDataSections } from './internalError';
 import { pendingStartupStep, startupFailureText, startupTimeoutText, type StartupProgress } from './startupSteps';
 

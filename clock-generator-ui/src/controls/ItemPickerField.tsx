@@ -1,12 +1,12 @@
 import { ArrowDropDown } from '@mui/icons-material';
 import { Box, Button, FormControl, FormHelperText, IconButton, InputAdornment, InputLabel, OutlinedInput, Tooltip, Typography } from '@mui/material';
-import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
+import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { useContext, useId, useState, type ReactNode } from 'react';
-import { NoQualityRecipesContext, SearchOnlyRecipesContext, useGameNames } from '../hooks/useGameNames';
+import { NoQualityRecipesContext, SearchOnlyRecipesContext, useGameNames } from '@/hooks/useGameNames';
 import { sameItem, type ItemRef, type RecipeRef } from 'clock-generator/light';
-import { FactorioIcon, ItemIcon } from '@/controls/FactorioIcon';
+import { FactorioIcon, ItemIcon } from './FactorioIcon';
 import { FilterItemPicker } from './FilterItemPicker';
-import { SUGGESTION_LIMIT } from '../utils/itemSuggestions';
+import { SUGGESTION_LIMIT } from '@/utils/itemSuggestions';
 
 const itemKey = (item: ItemRef) => `${item.name}:${item.quality}`;
 /** The width a labelled suggestion's column takes at most: a box narrower than all of them wraps the suggestions */

@@ -14,7 +14,7 @@ import type { ClockInsight } from 'clock-generator/browser';
 import { useGameNames } from '@/hooks/useGameNames';
 import { CLOCK_NOTE_COPY, groupClockInsights } from '@/utils/clockNotes';
 import { ClockNoteLine, type NoteInserter } from './ClockNoteLine';
-import { InsightTable } from '@/components/InsightTable';
+import { InsightTable } from './InsightTable';
 import { Panel } from '@/components/Panel';
 import { ExactTicks, SwingComparison } from './SwingComparison';
 

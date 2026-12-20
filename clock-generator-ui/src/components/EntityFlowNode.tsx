@@ -6,7 +6,7 @@ import { flowNodeTitleColor } from '../theme/flowDiagram';
 import type { NodeProps, Node } from '@xyflow/react';
 import { FactorioIcon, ItemIcon } from '@/controls/FactorioIcon';
 import { FlowNodeHandles } from './FlowNodeHandles';
-import { GameName } from './GameName';
+import { GameName } from '@/controls/GameName';
 import { ENTITY_NODE_WIDTH, type EntityNodeData, type MachineNodeParams } from '../utils/buildFlowGraph';
 import { useMachineFacts } from '../hooks/useMachineFacts';
 import { formatRateText, machineNodeCraftLine } from '../utils/numberText';

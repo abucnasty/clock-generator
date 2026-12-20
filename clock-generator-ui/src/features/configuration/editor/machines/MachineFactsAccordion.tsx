@@ -13,7 +13,7 @@ import {
 import type { MachineTargetRate, SerializableMachineFacts } from 'clock-generator/browser';
 import type { ReactNode } from 'react';
 import { ItemIcon } from '@/controls/FactorioIcon';
-import { GameName } from '@/components/GameName';
+import { GameName } from '@/controls/GameName';
 import { useBuildSection } from '@/hooks/useBuildSection';
 import { productKindOf } from '@/utils/fluids';
 import { TICK_DECIMALS, formatNumberText, formatRateText, maxRateLabel } from '@/utils/numberText';

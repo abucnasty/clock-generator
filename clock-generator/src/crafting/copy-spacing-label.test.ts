@@ -7,7 +7,7 @@ import { itemRef } from "../data/item-ref";
 import { checkedLanesOf } from "./checked-lanes";
 import { sharedLanesOf, type CheckedLanes, type CheckedLanesInput } from "./checked-lanes-types";
 import { assumedCopySpacingInsights, droppedOntoSharedLaneInsights, onePerCopyFeedInsights } from "./insights";
-import { automationRow } from "../../tests/configs/automation-row";
+import { automationRow } from "../test-data/automation-row";
 import { quiet as silent } from "./generate-blueprint-test-helpers";
 import { judgeSharedLanes } from "./shared-lane-verdict";
 import { assumedCopySpacings, droppedOntoSharedLanes, sharedLanesNotChecked, type SharedLaneJudgement } from "./shared-lane-verdict-types";

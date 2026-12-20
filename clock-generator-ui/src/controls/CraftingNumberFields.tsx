@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { NumberField } from '@/controls/NumberField';
+import { NumberField } from './NumberField';
 
 type CraftingNumberProps = Pick<ComponentProps<typeof NumberField>,
     'label' | 'value' | 'defaultValue' | 'placeholder' | 'input_aria_label' | 'sx' | 'onValueChange' | 'onValueCommitted'>;

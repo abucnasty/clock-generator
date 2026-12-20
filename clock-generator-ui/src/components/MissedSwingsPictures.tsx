@@ -12,7 +12,7 @@ import {
     stripRowsOf, swingsEachOf, takersOf, textPartsOf, type StripMark, type StripRow,
 } from '../utils/missedSwings';
 import type { ClockModelAssumptions } from '../worker/resultTypes';
-import { Disclosure } from './Disclosure';
+import { Disclosure } from '@/controls/Disclosure';
 
 /** The width the pictures are drawn at before the page has measured their place (and in a test, which has no layout) */
 const UNMEASURED_WIDTH = 760;

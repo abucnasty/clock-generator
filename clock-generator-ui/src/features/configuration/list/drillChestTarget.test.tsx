@@ -2,8 +2,8 @@
 import { screen } from '@testing-library/react';
 import { ConfigSchema, importBlueprint, type Config, type FactorioData } from 'clock-generator/browser';
 import { expect, it, vi } from 'vitest';
-import factorioData from '../../../../../clock-generator/resources/data-filtered.json?raw';
-import stoneScaffold from '../../../../../clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-120-drill-direct-insert.scaffold?raw';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
+import stoneScaffold from 'clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-120-drill-direct-insert.scaffold?raw';
 import { core_module } from '@/test/coreWasm';
 import { show } from '@/test/fixtures';
 import { openCoreJob } from '@/worker/coreSession';

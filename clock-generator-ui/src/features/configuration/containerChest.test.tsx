@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { itemRef as fixtureItem, sameItem, ChestType } from "clock-generator/light";
 import { installBrowserSimulatorForTests } from '@/test/browserSimulator';
-import factorioData from '../../../../clock-generator/resources/data-filtered.json?raw';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import { ChestFilterSlotSelector } from './fields/ChestFilterSlotSelector';
 import { screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';

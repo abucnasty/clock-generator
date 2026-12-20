@@ -1,10 +1,10 @@
 import { TextField, Typography } from '@mui/material';
 import { useState } from 'react';
 import { rateText, type SetpointRate } from 'clock-generator/light';
-import { ratePrecisionProblem } from '../utils/ratePrecision';
-import { ELEMENT_IDS } from '../utils/firstProblem';
-import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
-import { formatNumberInput, readRate } from '../utils/numberText';
+import { ratePrecisionProblem } from '@/utils/ratePrecision';
+import { ELEMENT_IDS } from '@/utils/firstProblem';
+import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
+import { formatNumberInput, readRate } from '@/utils/numberText';
 
 /** The draft stays in the field. The form holds its parsed value or its existing incomplete value, zero. */
 export function SetpointRateField({ value, copies, onChange, onCommit, capacity_problem, fluid = false, id = ELEMENT_IDS.targetRate }: {

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import data from "../../../clock-generator/resources/data-filtered.json?raw";
+import data from "clock-generator/resources/data-filtered.json?raw";
 import { core_module } from "../test/coreWasm";
 import { openCoreJob, openWorkerAttempt, type CoreJob } from "./coreSession";
 

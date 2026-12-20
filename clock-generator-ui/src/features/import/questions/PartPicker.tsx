@@ -10,7 +10,7 @@ import { IMPORT_CAUSE_WORDS, PLEASE_CHECK, PRODUCT_UNAVAILABLE } from '@/utils/b
 import type { DraftAccess } from '@/utils/importSessionModel';
 import { pictureOf } from '@/utils/questionLayoutFeed';
 import type { PastedBlueprint } from '@/worker/types';
-import { GameName } from '@/components/GameName';
+import { GameName } from '@/controls/GameName';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { LaneRateField } from '@/components/LaneFactFields';
 

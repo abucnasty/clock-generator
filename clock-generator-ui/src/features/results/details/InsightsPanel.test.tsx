@@ -1,26 +1,22 @@
 // @vitest-environment happy-dom
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { ConfigSchema, type ClockInsight } from 'clock-generator/browser';
-import { outputLinesInsights, sideLoadedDropInsights } from '../../../../../clock-generator/dist/crafting/insights.js';
+import type { ClockInsight } from 'clock-generator/browser';
+import { OUTPUT_BELT_MISS_COPY, UNMAPPED_SIDE_LOAD_ADVICE, UNMAPPED_SIDE_LOAD_TITLE, UNMAPPED_SIDE_LOAD_WHY } from 'clock-generator/light';
 import type { ShiftOptionsView } from '@/worker/resultTypes';
 import { names, show } from '@/test/fixtures';
 import { DetailsPanel } from './DetailsPanel';
 import { InsightCard, InsightsPanel } from './InsightsPanel';
 
 it('shows one note when many waits on the output belts cost swings', async () => {
-    const config = ConfigSchema.parse({
-        setpoint: { item: { name: 'iron-plate', quality: 'normal' }, items_per_second: 1, copies: 6 },
-        machines: [], inserters: [], belts: [], chests: [],
-        output_lines: { fallbacks: [{ inserter: 1, copy: 1, entity: null, rule: 'graph-refused', reason: 'Unmapped drop' }] },
-    });
-    const waits = Array.from({ length: 24 }, (_, index) => ({
-        inserter: index % 2 + 1, copy: index % 6 + 1, line: 'output',
-        start: index + 1, recovery: 'open' as const, join: null,
+    const waits = Array.from({ length: 24 }, (_, index): ClockInsight => ({
+        id: `output-line-wait-${index + 1}`, scope: 'clock', title: 'Waiting for the belt',
+        what: `Wait at tick ${index + 1}.`, why: '', explanation: '',
     }));
-    const misses = waits.slice(0, 6).map(({ inserter, copy, start }) => ({ inserter, copy, tick: start, join: null }));
-    const evidence = { statuses: [], window: [0, 60] as [number, number], deliveries: [], waits, misses };
-    const insights = outputLinesInsights(config, evidence, true);
+    const misses = Array.from({ length: 6 }, (_, index): ClockInsight => ({
+        ...OUTPUT_BELT_MISS_COPY, scope: 'clock', inserters: [index % 2 + 1],
+    }));
+    const insights = [...waits, ...misses];
     const review = vi.fn();
     const { user, rerender } = show(<InsightsPanel insights={insights} onReviewInserter={review} />);
     expect(screen.getAllByRole('button', { name: 'Details' })).toHaveLength(1);
@@ -33,7 +29,7 @@ it('shows one note when many waits on the output belts cost swings', async () =>
     expect(dialog.getByText('These inserters missed swings because a join on the output belt was full.')).toBeTruthy();
     expect(dialog.getByText('Give the affected inserters separate output lanes or belts.')).toBeTruthy();
     expect(dialog.queryByText(/Update the build and generate again/)).toBeNull();
-    rerender(<InsightsPanel insights={outputLinesInsights(config, { ...evidence, misses: [] }, true)} />);
+    rerender(<InsightsPanel insights={waits} />);
     expect(screen.queryByRole('button', { name: 'Details' })).toBeNull();
 });
 
@@ -46,17 +42,12 @@ it('marks output-line fallback notes as cautions because the result uses a less 
 });
 
 it('shows the unmapped side-load caution independently of the note ID', async () => {
-    const item = { name: 'iron-plate', quality: 'normal' };
-    const config = ConfigSchema.parse({
-        setpoint: { item, items_per_second: 1, copies: 2 },
-        machines: [],
-        inserters: [{ id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 1, drop_capture: { status: 'side-loaded', tiles: 4 } } }],
-        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: item, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
-        chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: item, request_count: 50 }] }],
-        output_lines: { fallbacks: [{ inserter: 1, copy: 2, entity: null, rule: 'graph-refused', cause: 'unmapped-drop', reason: '' }] },
-    });
-    const [insight] = sideLoadedDropInsights(config);
-    const { user } = show(<InsightsPanel insights={[{ ...insight, id: 'renamed-advisory' }]} />);
+    const insight: ClockInsight = {
+        id: 'renamed-advisory', scope: 'build', mark: 'caution', inserters: [1],
+        title: UNMAPPED_SIDE_LOAD_TITLE, what: 'Inserter 1 side-loads onto belt 1 in copy 2.',
+        why: UNMAPPED_SIDE_LOAD_WHY, explanation: UNMAPPED_SIDE_LOAD_ADVICE,
+    };
+    const { user } = show(<InsightsPanel insights={[insight]} />);
     await user.click(screen.getByRole('button', { name: /About this build/ }));
     const note = within(screen.getByRole('group', { name: 'Side loads not simulated' }));
     expect(note.getByTitle('Caution')).toBeTruthy();

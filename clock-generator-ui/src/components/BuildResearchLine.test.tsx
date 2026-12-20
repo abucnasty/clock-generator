@@ -2,9 +2,9 @@
 import { itemRef as fixtureItem, Option } from "clock-generator/light";
 import { act, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
-import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
-import stoneScaffold from '../../../clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-120-drill-direct-insert.scaffold?raw';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
+import ironScaffold from 'clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
+import stoneScaffold from 'clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-120-drill-direct-insert.scaffold?raw';
 import { applyResearch, BeltConfigSchema, ChestConfigSchema, importBlueprint, InserterConfigSchema, MachineConfigurationSchema, MiningDrillConfigSchema, researchDifferences, type Config, type FactorioData } from 'clock-generator/browser';
 import { show } from '../test/fixtures';
 import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';

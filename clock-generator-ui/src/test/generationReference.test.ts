@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { readCommittedJson, writeCommitted } from '../../../clock-generator/tests/committed-data.cjs';
+import { readCommittedJson, writeCommitted } from 'clock-generator/committed-data';
 import * as reference from './generationReference';
 
 const { process } = globalThis as unknown as { process: {

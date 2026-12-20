@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { automationRow } from "../../tests/configs/automation-row";
+import { automationRow } from "../test-data/automation-row";
 import type { Config } from "../config";
 import { OpenRange } from "../data-types";
 import type { ClockAlternative } from "./alternatives-types";

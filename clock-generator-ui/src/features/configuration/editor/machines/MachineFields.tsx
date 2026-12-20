@@ -6,9 +6,9 @@ import { useCallback, useMemo, useState, type ComponentProps, type ReactNode } f
 import { CraftingSpeedField, ProductivityField } from '@/controls/CraftingNumberFields';
 import { NumberField } from '@/controls/NumberField';
 import { QualityField } from '@/controls/QualityBadge';
-import { FilterItemPicker } from '@/components/FilterItemPicker';
-import { HelpButton } from '@/components/HelpButton';
-import { ItemPickerField } from '@/components/ItemPickerField';
+import { FilterItemPicker } from '@/controls/FilterItemPicker';
+import { HelpButton } from '@/controls/HelpButton';
+import { ItemPickerField } from '@/controls/ItemPickerField';
 import { MachineIcon } from '@/components/MachineIcon';
 import { useCraftingMachines, useMachineRecipeOptions } from '@/hooks/useCraftingMachines';
 import { useGameNames } from '@/hooks/useGameNames';

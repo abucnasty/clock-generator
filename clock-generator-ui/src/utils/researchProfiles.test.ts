@@ -1,4 +1,4 @@
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import { describe, expect, it, vi, expectTypeOf } from 'vitest';
 import { FactorioDataService, applyResearch, type ResearchBonuses, type ResearchBonuses as Bonuses } from 'clock-generator/browser';
 import { copyName, type StorageLike } from './buildLibrary';

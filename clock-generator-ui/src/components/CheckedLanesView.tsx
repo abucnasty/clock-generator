@@ -3,7 +3,7 @@ import { Box, Table, TableBody, TableCell, TableHead, TableRow, Typography, useM
 import { useId, type ReactNode } from 'react';
 import type { BuildLane, CheckedLaneRow, CheckedLanes, LocalFeedEntry, SharedLaneCause } from 'clock-generator/browser';
 import type { ClockAlternativeView, ClockModelAssumptions } from '../worker/resultTypes';
-import { GameName } from './GameName';
+import { GameName } from '@/controls/GameName';
 import {
     CHECKED_LANES_COPY, endText, laneOf, lanesCountText, laneText, lineShownText, roleText, rowSentenceShown, stateLabelOf, stateTone, supplyText, togetherText,
     type OneCopyRow, type StateTone,

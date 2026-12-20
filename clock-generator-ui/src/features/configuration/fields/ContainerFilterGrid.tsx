@@ -7,12 +7,12 @@ import { useAnnounce } from '@/hooks/useMessages';
 import { containerSlotCount, isBlockMarker, paintSlotFilters, shownSlotFilter, slotCounts, slotCountsText, slotRange } from '@/utils/containerSlotFilters';
 import type { SlotContainerFormData, SlotFilterFormData } from '@/utils/configForm/formData';
 import { chestLabel, nameInSentence } from '@/utils/entityLabel';
-import { FilterItemPicker } from '@/components/FilterItemPicker';
-import { FilterSlotTrigger } from '@/components/FilterSlotTrigger';
+import { FilterItemPicker } from '@/controls/FilterItemPicker';
+import { FilterSlotTrigger } from '@/controls/FilterSlotTrigger';
 import { useFilterSlotPicker } from '@/hooks/useFilterSlotPicker';
-import { GameName } from '@/components/GameName';
+import { GameName } from '@/controls/GameName';
 import { ItemIcon } from '@/controls/FactorioIcon';
-import { ItemPickerField } from '@/components/ItemPickerField';
+import { ItemPickerField } from '@/controls/ItemPickerField';
 import { themeTokens } from '@/theme/runtimeTokens';
 
 interface Props {

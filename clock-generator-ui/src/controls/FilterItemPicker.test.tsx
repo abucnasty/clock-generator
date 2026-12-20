@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { fireEvent, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { names, show } from '../test/fixtures';
+import { names, show } from '@/test/fixtures';
 import { FilterItemPicker } from './FilterItemPicker';
 
 it('opens with the saved quality and applies the full item reference', () => {

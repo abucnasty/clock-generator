@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { itemRef as fixtureItem } from 'clock-generator/light';
-import data from '../../../../../../clock-generator/resources/data-filtered.json?raw';
+import data from 'clock-generator/resources/data-filtered.json?raw';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { computeMachineFacts, ConfigSchema, FactorioDataService, type Config } from 'clock-generator/browser';
 import { expect, it, vi } from 'vitest';

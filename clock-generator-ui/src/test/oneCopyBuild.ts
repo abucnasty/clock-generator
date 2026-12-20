@@ -1,6 +1,6 @@
 /**
  * A build of one copy for the page's tests: a row of nine automation science assemblers on two belts (the engine's
- * `tests/configs/automation-row.ts`: belt 1 brings gear wheels on lane 1 and copper plates on lane 2 to nine input inserters,
+ * `src/test-data/automation-row.ts`: belt 1 brings gear wheels on lane 1 and copper plates on lane 2 to nine input inserters,
  * each with an output inserter onto belt 2), with the engine's results for it (oneCopyResults.ts, as they came), and the views
  * of its clocks as the worker gives them.
  */

@@ -4,7 +4,7 @@ import type { OscillationFacts } from 'clock-generator/browser';
 import { useElementWidth } from '@/hooks/useElementWidth';
 import { formatNumberText } from '@/utils/numberText';
 import { OUTPUT_CHART_COPY, offByText, outputChartOf, type OutputBar } from './outputBars';
-import { Disclosure } from '@/components/Disclosure';
+import { Disclosure } from '@/controls/Disclosure';
 
 /** The width the chart is drawn at before the page has measured its place (and in a test, which has no layout) */
 const UNMEASURED_WIDTH = 760;

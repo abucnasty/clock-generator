@@ -5,7 +5,7 @@ import type { RecipeLookup } from '../worker/types';
 import type { MachineFormData } from '../utils/configForm/formData';
 import { focusIdOf } from '../utils/firstProblem';
 import { RESULT_TARGET_TEXT, resultTargetName, resultTargetOptions, type ResultTargetBuild } from '../utils/resultTarget';
-import { HelpButton } from './HelpButton';
+import { HelpButton } from '@/controls/HelpButton';
 import { EntitySelector } from './EntitySelector';
 
 /**

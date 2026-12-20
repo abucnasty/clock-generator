@@ -51,7 +51,7 @@ links the runnable fixtures and their detailed findings.
 
 ## Entries and the Game Data
 
-The package has three entries (`exports` in `package.json`):
+The package has these entries (`exports` in `package.json`):
 
 - `clock-generator` (`src/index.ts`): everything in the browser entry, for Node. Importing it makes the game data be
   read from `resources/data-filtered.json` on first use (`src/data/factorio-data-file.ts`). Simulation uses the native add-on built above.
@@ -64,14 +64,24 @@ The package has three entries (`exports` in `package.json`):
   the engine's belt speeds (`src/entities/belt/belt-speed.ts`), which a test ties to the game data. The UI's main
   thread takes its values from here and only types from `browser`, so the generator is bundled once, in its web
   worker.
+- `clock-generator/worker-engine` (`src/worker-engine/index.ts`) and `clock-generator/search-route`
+  (`src/search-route/index.ts`): internal to the UI, not a general API. The simulation worker loads the engine from
+  `worker-engine`; `search-route` is the simulator-free contract between the worker and its coordinator. Neither
+  reaches the Node host.
+- `clock-generator/node` (`src/node/index.ts`): the Node host: the native add-on, its sessions and the data file path.
+- `clock-generator/testing` (`src/testing/index.ts`): test support for the UI, for Node only. It gives the named example
+  configs and their file loader, the engine functions that the UI worker tests replace with spies, and the request text
+  that the native add-on and the WebAssembly core both run. Product code does not import it.
+- `clock-generator/committed-data` (`tests/committed-data.cjs`): reads and writes committed data, which is kept as zstd.
 
 A file of your own under `src/` that imports modules directly, not through `index.ts`, imports
 `./data/factorio-data-file` itself, as `verify-recording.ts` and `record-in-factorio.ts` do.
 
-The entries also read a pasted blueprint of a build. `importBlueprint(text, inputs, data)` (`src/import/`) returns the
-five lists of a configuration (machines, mining drills, inserters, belts and chests) with its `research` block, the
-questions that the blueprint cannot answer, and the notes on what rests on no read of the game; or it returns why the
-text gives no build. Its steps run in this order: `decode.ts` reads the string; `world.ts` places each entity;
+The Node, browser and worker-engine entries also read a pasted blueprint of a build.
+`importBlueprint(text, inputs, data)` (`src/import/`) returns the five lists of a configuration (machines, mining
+drills, inserters, belts and chests) with its `research` block, the questions that the blueprint cannot answer, and
+the notes on what rests on no read of the game; or it returns why the text gives no build. Its steps run in this order:
+`decode.ts` reads the string; `world.ts` places each entity;
 `geometry.ts` reads what each inserter takes from and drops into, and how each belt line ends; `flows.ts` finds the items
 on each lane and the questions; `speeds.ts` works out the crafting speed and productivity of each machine; `ids.ts`
 numbers the entities; `assemble.ts` writes the lists and puts the research of a profile on their values

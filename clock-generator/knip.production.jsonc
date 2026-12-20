@@ -19,6 +19,10 @@
     "src/verification/recorded-bar.ts!",
     // Node host entry: tests, scripts/refresh-transition-history.js and blast.blastrun.ts load it by path
     "src/node/index.ts!",
+    // Test data entry: the UI tests read the samples and test configs through clock-generator/test-data
+    "src/test-data/index.ts!",
+    // Test-support entry: the UI worker tests load it through the package export ./testing
+    "src/testing/index.ts!",
     "resources/filter-raw.js!",
     "resources/dump-item-weights.js!"
   ],

@@ -7,8 +7,8 @@ import type { ClockAlternativeRunView } from './resultTypes';
 // The engine's plan, with its primary's first clock marked as one with no enable windows, as the engine marks a clock whose
 // controls switch nothing (the engine's own test makes such a clock and checks its mark)
 const wrapped = vi.hoisted(() => ({ calls: 0 }));
-vi.mock('worker-engine', async importOriginal => {
-    const actual = await importOriginal<typeof import('worker-engine')>();
+vi.mock('clock-generator/worker-engine', async importOriginal => {
+    const actual = await importOriginal<typeof import('clock-generator/worker-engine')>();
     return {
         ...actual,
         planClockAlternatives: (...args: Parameters<typeof actual.planClockAlternatives>): ClockAlternativesPlan => {

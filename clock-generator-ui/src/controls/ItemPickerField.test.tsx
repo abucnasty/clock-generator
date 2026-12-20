@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { names, show } from '../test/fixtures';
+import { names, show } from '@/test/fixtures';
 import type { ItemRef } from 'clock-generator/light';
 import { FilterItemPicker } from './FilterItemPicker';
 import { ItemPickerField, ItemPickerSuggestions } from './ItemPickerField';
-import { suggestionPriority } from '../utils/itemSuggestions';
+import { suggestionPriority } from '@/utils/itemSuggestions';
 
 const game_names = names({ 'iron-ore': 'Iron ore', 'copper-cable': 'Copper cable', 'molten-iron': 'Molten iron', 'no-item': 'No item',
     'iron-plate': 'Iron plate', 'automation-science-pack': 'Automation science pack' });

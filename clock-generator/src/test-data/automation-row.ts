@@ -1,4 +1,4 @@
-import type { Config } from '../../src/config/schema';
+import type { Config } from '../config/schema';
 
 /** Where a row of automation science assemblers stands and what it holds (`automationRow`) */
 export interface AutomationRowOptions {

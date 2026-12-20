@@ -1,5 +1,5 @@
 /** A saved build written from the measured box profiles and the passive connections. */
-import { itemRef as fixtureItem, recipeRef } from '../../src/data/item-ref';
+import { itemRef as fixtureItem, recipeRef } from '../data/item-ref';
 
 export function fluidRateHandConfig(metal: "iron" | "copper", copies = 1) {
     const copper = metal === "copper";

@@ -4,8 +4,8 @@ import { act, cleanup, fireEvent, isInaccessible, render, screen, within } from 
 import { ConfigSchema, type Config, type ConfigValidation } from 'clock-generator/browser';
 import { itemRef as fixtureItem, reasonString, recipeRef, sameItem } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
-import cultivation from '../../../clock-generator/resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.json?raw';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
+import cultivation from 'clock-generator/resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.json?raw';
 import App from './App';
 import { proof } from '@/test/proofFixture';
 import { MessageProvider } from '@/components/Messages';

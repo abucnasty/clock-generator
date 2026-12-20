@@ -3,7 +3,7 @@ import type { ClockInsight } from 'clock-generator/browser';
 import type { ReactNode } from 'react';
 import { useGameNames } from '@/hooks/useGameNames';
 import { CLOCK_NOTE_COPY, clockNoteInserters, clockNoteMark } from '@/utils/clockNotes';
-import { InsightTable } from '@/components/InsightTable';
+import { InsightTable } from './InsightTable';
 import { InserterChipIcon, NoteChips, NoteFacts, NoteLine } from '@/components/NoteLine';
 
 /** An inserter of the saved configuration, as its chip draws it */

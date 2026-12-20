@@ -11,16 +11,9 @@ import { settleSlot } from '@/worker/ordinaryTasks';
 import { runPlannedTasks, startWorker } from '../test/coreGeneration';
 import type { EngineAnswers, EngineQuery, WorkerRequest } from './types';
 
-const { process } = globalThis as unknown as {
-    process: { getBuiltinModule(name: 'node:module'): {
-        createRequire(path: string): { (id: string): unknown; resolve(id: string): string };
-    } };
-};
-const { createRequire } = process.getBuiltinModule('node:module');
-const fromCore = createRequire(createRequire(import.meta.url).resolve('clock-generator'));
-const trial = fromCore('./crafting/trial-long-run.js') as typeof import('../../../clock-generator/dist/crafting/trial-long-run');
-const { reportOf } = fromCore('./crafting/disturbance-trial.js') as typeof import('../../../clock-generator/dist/crafting/disturbance-trial');
-const copies = fromCore('./crafting/copies-verdict.js') as typeof import('../../../clock-generator/dist/crafting/copies-verdict');
+import { engineSeams } from 'clock-generator/testing';
+
+const { trial, disturbance: { reportOf }, copies } = engineSeams();
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 

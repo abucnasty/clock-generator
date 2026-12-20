@@ -1,10 +1,10 @@
 // `npm run refresh:worker-reference`: makes the three examples' worker results and Checks again and refreshes the files of
 // worker-reference/ that changed (CONTRIBUTING.md, "The UI's worker references"). It runs in Vitest, as the tests that read
 // the files do, through its own configuration (vitest.refresh.config.ts): no other test command runs it.
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
-import chemicalSample from '../../../clock-generator/resources/config-samples/science/chemical/chemical-240-shared-foundry.json?raw';
-import electromagneticSample from '../../../clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.json?raw';
-import utilitySample from '../../../clock-generator/resources/config-samples/science/utility/utility-120.json?raw';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
+import chemicalSample from 'clock-generator/resources/config-samples/science/chemical/chemical-240-shared-foundry.json?raw';
+import electromagneticSample from 'clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.json?raw';
+import utilitySample from 'clock-generator/resources/config-samples/science/utility/utility-120.json?raw';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Config } from 'clock-generator/browser';
 import { generate } from './coreGeneration';

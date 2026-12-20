@@ -11,7 +11,7 @@ import {
 } from '@/utils/configForm/formData';
 import { containerSlotCount, slotCounts, slotCountsText } from '@/utils/containerSlotFilters';
 import { chestLabel } from '@/utils/entityLabel';
-import { ItemPickerField } from '@/components/ItemPickerField';
+import { ItemPickerField } from '@/controls/ItemPickerField';
 import { NumberField } from '@/controls/NumberField';
 import { ContainerFilterGrid } from './ContainerFilterGrid';
 import { QualityField } from '@/controls/QualityBadge';

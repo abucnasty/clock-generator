@@ -6,8 +6,8 @@ import { encodeBlueprintFileBrowser, importBlueprint, installRunBackend, validat
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import { updateBelt } from '@/features/configuration/editor';
 import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
-import factorioData from '../../../../../clock-generator/resources/data-filtered.json?raw';
-import researchJson from '../../../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
+import researchJson from 'clock-generator/test-data/import/parts/all-research.json?raw';
 import { show } from '@/test/fixtures';
 import { installBrowserSimulatorForTests } from '@/test/browserSimulator';
 import type { PastedBlueprint } from '@/worker/types';

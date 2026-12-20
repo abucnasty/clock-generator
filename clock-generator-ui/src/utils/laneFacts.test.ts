@@ -1,6 +1,7 @@
 import { itemRef as fixtureItem } from 'clock-generator/light';
-import data from '../../../clock-generator/resources/data-filtered.json?raw';
+import data from 'clock-generator/resources/data-filtered.json?raw';
 import { describe, expect, it } from 'vitest';
+import { configSampleFiles } from 'clock-generator/test-data';
 import { ConfigSchema, FactorioDataService, laneFactsOfConfig, type Config } from 'clock-generator/browser';
 import { laneRolesAnswer } from '../worker/laneRoles';
 import { beltRoleLine, formLaneFactsOf, inputLaneEnds, inputLanesText, isTakenLane, laneRolesKeyOf, outputBeltSummary } from './laneFacts';
@@ -15,7 +16,7 @@ import { endpointUpdate } from './inserterMetadata';
 
 FactorioDataService.initialize(JSON.parse(data));
 
-const SAMPLE_FILES = import.meta.glob('../../../clock-generator/resources/config-samples/**/*.json', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
+const SAMPLE_FILES = configSampleFiles();
 /** The examples of the page (scripts/game-data-plugin.ts), with the count line each one's Belts section shows */
 const EXAMPLES: [string, string, string][] = [
     ['logistic-science', 'science/logistic/logistic-240.json', '2 dead ends · 0 infinite'],
@@ -28,7 +29,7 @@ const EXAMPLES: [string, string, string][] = [
     ['metallurgic-science', 'science/metallurgic/metallurgic-45.json', '4 dead ends · 0 infinite'],
     ['agriculture-science', 'science/agricultural/agricultural-250.json', '4 dead ends · 0 infinite'],
 ];
-const example = (file: string) => ConfigSchema.parse(JSON.parse(SAMPLE_FILES[`../../../clock-generator/resources/config-samples/${file}`]));
+const example = (file: string) => ConfigSchema.parse(JSON.parse(SAMPLE_FILES[`resources/config-samples/${file}`]));
 /** The example with no lane stating its end, so that every lane shows the end the engine gives it */
 const noEnds = (config: Config): Config => ({ ...config, belts: config.belts.map(belt => ({ ...belt,
     lanes: (belt.lanes as Config['belts'][number]['lanes'][number][]).map(({ lane_end: _end, ...lane }) => { void _end; return lane; }) })) as Config['belts'] });

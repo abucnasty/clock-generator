@@ -10,7 +10,7 @@ import type { ValueReference } from '@/utils/configForm/formData';
 import { SelectField } from '@/controls/SelectField';
 import { GROUP_NAMES, SELECT_NAMES } from '../utils/a11yLabels';
 import { useFullscreen } from './FullscreenContext';
-import { ItemPickerField } from './ItemPickerField';
+import { ItemPickerField } from '@/controls/ItemPickerField';
 
 const VALUE_TYPES = [
     { value: ValueReferenceType.CONSTANT, label: 'Constant' },

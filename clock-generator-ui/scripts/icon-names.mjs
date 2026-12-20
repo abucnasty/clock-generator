@@ -9,7 +9,7 @@ const UI_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SOURCE_DIR = path.join(UI_ROOT, 'src');
 
 export const ICONS_DIR = path.join(UI_ROOT, 'public', 'icons');
-const FACTORIO_DATA_FILE = path.resolve(UI_ROOT, '..', 'clock-generator', 'resources', 'data-filtered.json');
+const FACTORIO_DATA_FILE = fileURLToPath(import.meta.resolve('clock-generator/resources/data-filtered.json'));
 
 /** The file FactorioIcon loads for a name, without the .png */
 function iconFileName(name) {

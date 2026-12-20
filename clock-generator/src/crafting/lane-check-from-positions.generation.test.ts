@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { automationRow } from "../../tests/configs/automation-row";
+import { automationRow } from "../test-data/automation-row";
 import { generateClockAlternatives } from "./alternatives";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
 import { type ClockAlternativesResult } from "./alternatives-types";
