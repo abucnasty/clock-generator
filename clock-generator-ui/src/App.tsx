@@ -322,7 +322,8 @@ function App() {
             const requested = context_identity.current;
             void restoreResultsFor(config_key_ref.current, 'load').then(outcome => {
                 const current = context_identity.current;
-                if (outcome !== 'superseded' && current.build_id === requested.build_id && current.form_key === requested.form_key && current.replacement_revision === requested.replacement_revision) setContextReady(requested);
+                // On a miss the empty Results lookup below still has to settle before repairing the saved view.
+                if (outcome === true && current.build_id === requested.build_id && current.form_key === requested.form_key && current.replacement_revision === requested.replacement_revision) setContextReady(requested);
                 setResultsRestored(true);
             });
         }

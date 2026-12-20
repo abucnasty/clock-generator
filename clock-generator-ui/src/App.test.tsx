@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { planAdmission } from './test/planAdmission';
-import { act, fireEvent, isInaccessible, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, isInaccessible, render, screen, within } from '@testing-library/react';
 import { ConfigSchema, type Config, type ConfigValidation, type OutputTransferSummary, type SerializableMachineFacts } from 'clock-generator/browser';
 import { itemRef as fixtureItem, reasonString, recipeRef, sameItem, type ItemRef } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -256,6 +256,25 @@ async function memoryStore() {
     vi.spyOn(simulationWorkerState, 'resultsStore').mockResolvedValue(kept);
     return kept;
 }
+
+it('keeps the saved Results view until the startup retry resolves', async () => {
+    const kept = await memoryStore();
+    await generated(clock(false));
+    cleanup();
+    const savedView = () => readBuildViewContext(localStorage, 'default').view;
+    expect(savedView()).toBe('results');
+    const saved = await kept.get(kept.entries()[0].key);
+    let release!: () => void;
+    const reads = vi.spyOn(kept, 'get').mockResolvedValueOnce(null)
+        .mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(saved); }));
+    render(<MessageProvider><App /></MessageProvider>);
+    await act(async () => {});
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(savedView()).toBe('results');
+    await act(async () => release());
+    expect(screen.getByRole('button', { name: 'Results' }).getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector('[data-clock-header] [data-clock-name]')).not.toBeNull();
+});
 
 async function generateDuringRestore() {
     const kept = await memoryStore();
