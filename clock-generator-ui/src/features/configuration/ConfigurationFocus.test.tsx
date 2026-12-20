@@ -3,7 +3,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { belt, infinityChest, inserter, machine, show } from '@/test/fixtures';
 import { InsertersForm } from './editor/inserters/InsertersForm';
-import { BeltsForm } from './list/BeltsForm';
+import { BeltsForm } from './editor/belts/BeltsForm';
 import { ConfigurationFocusContext, useConfigurationFocus } from './useConfigurationFocus';
 
 const first = inserter(1, { source: { type: 'belt', id: 1 } });

@@ -6,7 +6,9 @@ import { expect, it, vi } from 'vitest';
 import { ChestType } from 'clock-generator/light';
 import { belt as beltRow, bufferChest, infinityChest, machine as machineRow, names, show } from '@/test/fixtures';
 import { SELECT_NAMES } from '@/utils/a11yLabels';
-import { BeltLaneFields, BeltStrategyField, ChestFields, MachineSettingsFields } from './EntityFields';
+import { ChestFields } from './EntityFields';
+import { BeltLaneFields, BeltStrategyField } from './editor/belts/BeltsForm';
+import { MachineSettingsFields } from './editor/machines/MachinesForm';
 
 const belt = beltRow(3, { strategy: 'export', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 8, consumption_per_second: 2 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 8 }] });
 const field = (name: string) => screen.getByRole('spinbutton', { name });

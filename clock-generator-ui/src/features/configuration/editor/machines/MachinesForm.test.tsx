@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { itemRef as fixtureItem } from 'clock-generator/light';
-import data from '../../../../../clock-generator/resources/data-filtered.json?raw';
+import data from '../../../../../../clock-generator/resources/data-filtered.json?raw';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { computeMachineFacts, ConfigSchema, FactorioDataService, type Config } from 'clock-generator/browser';
 import type { ComponentProps } from 'react';
@@ -12,11 +12,10 @@ import { configToFormData, formDataToConfig } from '@/utils/configForm/configMap
 import type { ConfigFormData, MachineFormData } from '@/utils/configForm/formData';
 import { askEngine } from '@/worker/engineClient';
 import type { EngineAnswers, CraftingMachineData, RecipeLookup } from '@/worker/types';
-import { MachinesForm } from './MachinesForm';
+import { MachineSettingsFields, MachinesForm } from './MachinesForm';
 import { SearchOnlyRecipesContext } from '@/hooks/useGameNames';
-import factorioData from '../../../../../clock-generator/resources/data-filtered.json';
+import factorioData from '../../../../../../clock-generator/resources/data-filtered.json';
 import { MachineIconPicker, MachinePrototypeField, RecipeNotMadeNote } from '@/components/MachineFields';
-import { MachineSettingsFields } from '../EntityFields';
 
 vi.mock('@/worker/engineClient', () => ({ askEngine: vi.fn() }));
 FactorioDataService.initialize(JSON.parse(data));

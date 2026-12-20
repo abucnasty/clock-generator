@@ -11,7 +11,7 @@ import {
     IconButton,
     Typography,
 } from '@mui/material';
-import { useLayoutEffect, useId, useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { afterFocusRelease } from '../useConfigurationFocus';
 import { flushSync } from 'react-dom';
 import { useGameNames } from '@/hooks/useGameNames';
@@ -31,7 +31,9 @@ import type { FormLaneFacts } from '@/utils/laneFacts';
 import { chestLabel, entityLabel } from '@/utils/entityLabel';
 import { SELECT_NAMES } from '@/utils/a11yLabels';
 import { RecipeNotMadeNote } from '@/components/MachineFields';
-import { BeltLaneFields, BeltStrategyField, ChestFields, EntityTypeField, MachineSettingsFields } from '../EntityFields';
+import { ChestFields, EntityTypeField } from '../EntityFields';
+import { BeltEditSection } from './belts/BeltsForm';
+import { MachineSettingsFields } from './machines/MachinesForm';
 import { DiscardChangesDialog } from '@/components/DiscardChangesDialog';
 import { DraftFooter } from './DraftFooter';
 import { switchedChest } from '@/utils/configForm/edits';
@@ -48,9 +50,10 @@ import { ResultTargetField } from '@/components/ResultTargetField';
 import { DrillSpeedField } from '../fields/DrillSpeedField';
 import { InserterConfigPanel } from './inserters/InserterConfigPanel';
 import { InserterIcon } from '@/components/InserterIcon';
-import { MachineFactsAccordion } from '../fields/MachineFactsAccordion';
-import { BELT_TYPES, DRILL_TYPES, entityTypeLabel } from '@/components/entityTypes';
-import { DROP_BELT_READ_ONLY, beltGeometryEditProblem, hasImportedBeltDrops } from '@/utils/inserterMetadata';
+import { DRILL_TYPES, entityTypeLabel } from '@/components/entityTypes';
+import { beltGeometryEditProblem } from '@/utils/inserterMetadata';
+import { MachineFactsAccordion } from './machines/MachineFactsAccordion';
+import { machineOutputRoutes } from './machines/machineDetails';
 import type { OutputTransferGenerationIssue, OutputTransferSummary } from 'clock-generator/browser';
 import type { RecipeLookup } from '@/worker/types';
 import { OutputTransferPanel } from '@/components/OutputTransferPanel';
@@ -173,8 +176,6 @@ export function EntityEditDialog({
     laneFactsOf,
     copies = 1,
 }: EntityEditDialogProps) {
-    const { itemLabel } = useGameNames();
-    const geometry_help_id = useId();
     const { entity, entityIndex, title, iconName, onDelete } = useMemo(() => {
         const missing = { entity: null, entityIndex: -1, title: '', iconName: '', onDelete: undefined };
         if (!entity_type || entity_id === null) return missing;
@@ -316,6 +317,7 @@ export function EntityEditDialog({
     const saved_machine = entity_type === 'machine' ? entity as MachineFormData | null : null;
     const routes_match_draft = machine_entity && saved_machine && sameRecipe(machine_entity.recipe, saved_machine.recipe)
         && Object.keys(changedFields(machine_entity, saved_machine, ['prototype', 'result_target'])).length === 0;
+    const machine_routes = routes_match_draft ? machineOutputRoutes(output_transfers, output_generation_issues, entity_id) : { transfer: null, issues: [] };
 
     return (
         <>
@@ -362,11 +364,10 @@ export function EntityEditDialog({
                                     label="Recipe" input_aria_label="Recipe" allow_custom />
                                 <RecipeNotMadeNote machine={machine_entity} sx={{ mt: -1 }} />
                                 <OutputTransferPanel
-                                    summary={routes_match_draft
-                                        ? output_transfers?.find(transfer => transfer.source.type === 'machine' && transfer.source.id === entity_id) ?? null : null}
+                                    summary={machine_routes.transfer}
                                     chests={chests} inserters={inserters} belts={belts} facts={machine_facts_updating ? null : machine_facts}
                                     fallback_items={machine_entity.recipe ? getRecipeInfo(machine_entity.recipe)?.results ?? [] : []} loading={Boolean(routes_match_draft && output_transfers_loading)}
-                                    generation_issues={routes_match_draft ? output_generation_issues.filter(issue => issue.machine_id === entity_id) : []}
+                                    generation_issues={machine_routes.issues}
                                     onFix={onFixOutput ? item => requestRouteAction(() => onFixOutput(entity_id ?? 0, item)) : undefined}
                                     onEditInserter={onEditInserter ? id => requestRouteAction(() => onEditInserter(id)) : undefined}
                                     control={placesResults(machine_entity, crafting_machines) ? <ResultTargetField machine={machine_entity} machine_label={title}
@@ -381,20 +382,8 @@ export function EntityEditDialog({
                             )}
                         </Box>
                     )}
-                    {draft && entity_type === 'belt' && (
-                        <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                            {hasImportedBeltDrops(inserters, draft.id) && <Typography id={geometry_help_id} variant="body2">{DROP_BELT_READ_ONLY}</Typography>}
-                            <EntityTypeField label="Belt Type" value={(draft as BeltFormData).type} options={BELT_TYPES}
-                                read_only={hasImportedBeltDrops(inserters, draft.id)}
-                                described_by={hasImportedBeltDrops(inserters, draft.id) ? geometry_help_id : undefined}
-                                input_aria_label={SELECT_NAMES.beltType} nameOf={value => entityTypeLabel(value, itemLabel)}
-                                onChange={type => updateDraft(entityIndex, { type })} sx={{ width: '100%' }} />
-                            <BeltStrategyField belt={draft as BeltFormData} dialog onChange={update => updateDraft(entityIndex, update)} />
-                            <BeltLaneFields belt={draft as BeltFormData} item_names={item_names} read_only={hasImportedBeltDrops(inserters, draft.id)} dialog
-                                facts={laneFactsOf?.(draft as BeltFormData) ?? null} copies={copies}
-                                onChange={update => updateDraft(entityIndex, update)} />
-                        </Box>
-                    )}
+                    {draft && entity_type === 'belt' && <BeltEditSection belt={draft as BeltFormData} inserters={inserters} item_names={item_names}
+                        facts={laneFactsOf?.(draft as BeltFormData) ?? null} copies={copies} onChange={update => updateDraft(entityIndex, update)} />}
                     {draft && entity_type === 'chest' && (
                         <Box sx={{ p: 2 }}>
                             <OutputChestAlert chests={[draft as ChestFormData]} inserters={inserters} belts={belts} focus_targets={false}
