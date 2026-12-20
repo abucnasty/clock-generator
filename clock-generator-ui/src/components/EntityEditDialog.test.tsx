@@ -120,6 +120,27 @@ it('keeps an unfinished Clocked rule through a refresh', async () => {
     expect(radio(/^Clocked/).checked).toBe(true);
 });
 
+it('keeps raw Clocked text and focus until a refresh matches the text', async () => {
+    const { user, refresh, rules, save } = editInserter();
+    const clocked = (start: number) => refresh({ overrides: { enable_control: { mode: 'CLOCKED', ranges: [{ start, end: 10 }] } } });
+    const startTick = () => screen.getByLabelText<HTMLInputElement>('Start tick, enable window 1');
+    clocked(1);
+    await rules();
+    const input = startTick();
+    await user.clear(input);
+    await user.type(input, '00');
+    clocked(0);
+    expect.soft(save.disabled).toBe(false);
+    clocked(2);
+    expect(startTick().value).toBe('00');
+    expect(document.activeElement).toBe(input);
+    await user.keyboard('{Backspace}');
+    clocked(0);
+    expect(save.disabled).toBe(true);
+    clocked(3);
+    expect(startTick().value).toBe('3');
+});
+
 it('retires a matched rule and preserves an explicit return to Auto', async () => {
     const { user, refresh, radio, save, rules } = editInserter();
     await rules();
