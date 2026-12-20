@@ -77,11 +77,7 @@ export function strongComponents(vertices: readonly string[], successors: Readon
     return found;
 }
 
-/**
- * The condensation of a graph: its strongly connected components and one topological order of them, ties broken by
- * registry order (the order of `vertices`). An arc whose end is not a vertex is a mistake of the caller.
- */
-export function condense(vertices: readonly string[], arcs: readonly Arc[]): Condensation {
+function partition(vertices: readonly string[], arcs: readonly Arc[]) {
     const successors = new Map<string, string[]>();
     for (const arc of arcs) {
         if (!successors.has(arc.from)) successors.set(arc.from, []);
@@ -93,14 +89,32 @@ export function condense(vertices: readonly string[], arcs: readonly Arc[]): Con
         .map(component => component.sort(byRank)).sort((a, b) => byRank(a[0], b[0]));
     const component_of = new Map<string, number>();
     components.forEach((component, at) => component.forEach(vertex => component_of.set(vertex, at)));
+    const to_itself = new Set(arcs.filter(arc => arc.from === arc.to).map(arc => arc.from));
+    const loops = components.flatMap((component, at) => component.length > 1 || to_itself.has(component[0]) ? [at] : []);
+
+    return { components, component_of, loops };
+}
+
+/** Directed loops, including self loops. Only compare the group numbers within one graph. */
+export function loopMembership(arcs: readonly Arc[]): ReadonlyMap<string, number> {
+    const vertices = new Set(arcs.flatMap(({ from, to }) => [from, to]));
+    const { components, loops } = partition([...vertices], arcs);
+    const group = new Map<string, number>();
+    for (const index of loops) for (const vertex of components[index]) group.set(vertex, index);
+    return group;
+}
+
+/**
+ * The condensation of a graph: its strongly connected components and one topological order of them, ties broken by
+ * registry order (the order of `vertices`). An arc whose end is not a vertex is a mistake of the caller.
+ */
+export function condense(vertices: readonly string[], arcs: readonly Arc[]): Condensation {
+    const { components, component_of, loops } = partition(vertices, arcs);
     const of = (vertex: string): number => {
         const at = component_of.get(vertex);
         if (at === undefined) throw new Error(`An arc ends at ${vertex}, which is no vertex of the graph`);
         return at;
     };
-
-    const to_itself = new Set(arcs.filter(arc => arc.from === arc.to).map(arc => arc.from));
-    const loops = components.flatMap((component, at) => component.length > 1 || to_itself.has(component[0]) ? [at] : []);
 
     // Kahn's algorithm over the condensed arcs; the components are numbered in registry order, so the lowest ready
     // number is the tie-break
