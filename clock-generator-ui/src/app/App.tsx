@@ -366,7 +366,7 @@ function App() {
         build_id: library.current_id, input_key: context_form_key, alternatives, selected_alternative_index, recommended_index,
         is_running, blueprint_string, generated_for, stale_for, validation, check_status, selectAlternative,
     });
-    const { selected_clock, selected_name, copy_label, copied, workflow_blueprint, show_disabled_best, workflow_rate_warning,
+    const { clocks_are_for_this_build, layout_install, selected_clock, selected_name, copy_label, copied, workflow_blueprint, show_disabled_best, workflow_rate_warning,
         workflow_label, workflow_copied, checked_plan, rule_timing, copy, workflow_copy } = clock_copy;
 
     // ⋮ > Terms and ⋮ > Developer tools; the setting is kept for the next visit, and said, as the section it adds is at
@@ -479,7 +479,7 @@ function App() {
         destroyed_item_names: destroyedItemNames, mined_item_names, recipe_names, fluid_setpoint, setpoint_reason,
         checked_coverage, busy, note, input_ends, lane_facts, drill_configs, validation_issues, output_transfers,
         output_generation_issues, output_transfers_loading, conversion_recovery, conversion_pending, refused_inserter_ids,
-        region_orbits, entity_selection: build_context.entity, diagram_detailed: build_context.diagramDetailed, stale_for, selected_clock, replaced_count, getRecipeInfo, fixUnavailable,
+        region_orbits, entity_selection: build_context.entity, diagram_detailed: build_context.diagramDetailed, layout_install, replaced_count, getRecipeInfo, fixUnavailable,
         // the edit dialog's belt shows the Lanes fields of the Belts section, with the engine's facts of the belt it edits
         laneFactsOf: (draft: BeltFormData) => draftLaneFactsOf(draft, config.belts, lane_roles, config.overrides),
     };
@@ -530,7 +530,7 @@ function App() {
                                     state={{
                                         is_loading: is_running, generation_failed: error !== null, progress_store,
                                         primary_action: conversion_is_next_step ? null : primary_action, invalid_rate, busy, checking, check_status, checked_for_generate,
-                                        chip: checkChipOf({ check_status, clocks_are_for_this_build: generated_for !== null && !results_are_stale }),
+                                        chip: checkChipOf({ check_status, clocks_are_for_this_build }),
                                         blueprint_string: workflow_blueprint, copy_disabled: show_disabled_best, selected_label: selected_name,
                                         selected_line: selected_clock ? familyCopyOf(selected_clock)?.line ?? null : null, selected_id: selected_clock?.id ?? null,
                                         selection_quiet: false, rate_warning: workflow_rate_warning, copy_label: workflow_label,

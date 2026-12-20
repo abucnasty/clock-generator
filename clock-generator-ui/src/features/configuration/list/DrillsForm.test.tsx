@@ -28,8 +28,8 @@ describe('the drills offer the solid resources only', () => {
 
     it('in the Drills list', async () => {
         const form = build({ drills: { configs: [drill(1)] } });
-        const { user } = show(<DrillsForm drills={form.drills!.configs} mined_item_names={mined_item_names} machines={form.machines} belts={[]} chests={[]}
-            inserters={[]} onAdd={vi.fn()} onUpdate={vi.fn()} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} />, { names: game.names });
+        const { user } = show(configured(<DrillsForm drills={form.drills!.configs} mined_item_names={mined_item_names} machines={form.machines} belts={[]} chests={[]}
+            inserters={[]} />), { names: game.names });
         await user.click(screen.getByRole('button', { name: 'Mined Resource, Drill 1' }));
         const picker = screen.getByRole('dialog');
         const tiles = [];
@@ -76,8 +76,8 @@ describe('the drills offer the solid resources only', () => {
     it('in the Drills list, where a saved fluid resource stays in sight and cannot be picked again', async () => {
         const form = build({ drills: { configs: [drill(1, { mined_item_name: { name: "fluorine-vent", quality: "normal" } })] } });
         const onUpdate = vi.fn();
-        const { user } = show(<DrillsForm drills={form.drills!.configs} mined_item_names={mined_item_names} machines={form.machines} belts={[]} chests={[]}
-            inserters={[]} onAdd={vi.fn()} onUpdate={onUpdate} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} />, { names: game.names });
+        const { user } = show(configured(<DrillsForm drills={form.drills!.configs} mined_item_names={mined_item_names} machines={form.machines} belts={[]} chests={[]}
+            inserters={[]} />, { actions: { ...configurationActions(), updateDrill: onUpdate } }), { names: game.names });
         await savedVent(user, onUpdate);
     });
 
@@ -93,8 +93,8 @@ describe('the drills offer the solid resources only', () => {
 
 it('steps both drill percentages by ten in the list (11)', async () => {
     const onUpdate = vi.fn();
-    const { user } = show(<DrillsForm drills={[drill(1)]} mined_item_names={mined_item_names} machines={[machine()]} belts={[]} chests={[]}
-        inserters={[]} onAdd={vi.fn()} onUpdate={onUpdate} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} />);
+    const { user } = show(configured(<DrillsForm drills={[drill(1)]} mined_item_names={mined_item_names} machines={[machine()]} belts={[]} chests={[]}
+        inserters={[]} />, { actions: { ...configurationActions(), updateDrill: onUpdate } }));
     await user.click(screen.getByRole('button', { name: 'Entity details for Drill 1' }));
     for (const [label, patch] of [['Mining speed bonus (%)', { speed_bonus: 0.1 }], ['Productivity (%)', { productivity: 10 }]] as const) {
         const input = screen.getByLabelText(label);

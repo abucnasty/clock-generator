@@ -2,14 +2,14 @@ import { Box, useMediaQuery } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
 import { focusSubject } from '@/utils/subjectFocus';
 import { AppDialog } from '@/controls/AppDialog';
-import { BlueprintImportPanel, BlueprintNotes } from '@/features/import/questions/BlueprintImportPanel';
-import { ImportProvider } from '@/features/import/questions/ImportProvider';
-import { withoutAnswer, withoutAnswers } from '@/features/import/questions/answers';
-import { SUBJECT_HEADING } from '@/features/import/questions/importPicture';
-import { ChooseWhatToImport, CopyFallbackLine, ImportActions, PasteAlerts, PasteGuidance, type ConfigImportConfirmDialogProps } from '@/features/import/preview/ImportDialogParts';
-import { ImportChoices } from '@/features/import/preview/ImportChoices';
-import { PlanAs } from '@/features/import/preview/PlanAs';
-import { machineNumbersOf, overridesInEveryCopy } from '@/features/import/preview/pendingImport';
+import { BlueprintImportPanel, BlueprintNotes } from './questions/BlueprintImportPanel';
+import { ImportProvider } from './questions/ImportProvider';
+import { withoutAnswer, withoutAnswers } from './questions/answers';
+import { SUBJECT_HEADING } from './questions/importPicture';
+import { ChooseWhatToImport, CopyFallbackLine, ImportActions, PasteAlerts, PasteGuidance, type ConfigImportConfirmDialogProps } from './preview/ImportDialogParts';
+import { ImportChoices } from './preview/ImportChoices';
+import { PlanAs } from './preview/PlanAs';
+import { machineNumbersOf, overridesInEveryCopy } from './preview/pendingImport';
 
 /** A window this narrow takes the whole screen for the dialog */
 const NARROW = '(max-width: 699.95px)';
@@ -44,7 +44,7 @@ function useShortWindow(): boolean {
  */
 export function BlueprintConfirmDialog({
     state, current_form, current_target, profile_store, mined_item_names, names, itemLabel,
-    changeBlueprint, handleConfirmImport, handleCancelImport, handleConfirmExited, handleSelectionChange, toggleBlueprintTarget, retryBlueprint,
+    changeBlueprint, handleConfirmImport, handleCancelImport, handleConfirmExited, toggleBlueprintTarget, retryBlueprint,
 }: ConfigImportConfirmDialogProps) {
     const {
         pending_import, setPlanned, blueprint, product_mode, section_product_mode, blueprint_ask_out, section_copies,
@@ -101,7 +101,7 @@ export function BlueprintConfirmDialog({
                         }} />}
                         <CopyFallbackLine state={state} />
                         <ImportChoices state={state} current_form={current_form} current_target={current_target} names={names} itemLabel={itemLabel}
-                            changeBlueprint={changeBlueprint} handleSelectionChange={handleSelectionChange} toggleBlueprintTarget={toggleBlueprintTarget} />
+                            changeBlueprint={changeBlueprint} toggleBlueprintTarget={toggleBlueprintTarget} />
                         <BlueprintNotes pasted={session.pasted} copies={imported_copies} shown_as_causes={notes_shown_as_causes} collapsed />
                     </>} />
                 </ImportProvider>

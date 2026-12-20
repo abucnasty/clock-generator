@@ -14,7 +14,6 @@ import { EditableLayout } from '@/components/LayoutView';
 import { advancedSetCount } from '@/utils/advancedSummary';
 import { PickupGeometrySummary } from '@/components/PickupGeometrySummary';
 import { asksCopyOffset } from '@/utils/copyOffset';
-import { hasImportedBeltDrops } from '@/utils/inserterMetadata';
 
 export function AppConfigureView() {
     const {
@@ -23,15 +22,14 @@ export function AppConfigureView() {
         eligible_outputs, destroyed_item_names, fluid_setpoint, setpoint_reason, checked_coverage, busy, input_ends,
         config_view, section, drill_configs, blank_build, validation_issues, output_transfers, fixUnavailable,
         conversion_recovery, conversion_pending, getRecipeInfo, output_generation_issues, output_transfers_loading,
-        recipe_names, lane_facts, refused_inserter_ids, region_orbits, entity_selection, stale_for, selected_clock,
+        recipe_names, lane_facts, refused_inserter_ids, region_orbits, entity_selection, layout_install,
         replaced_count, mined_item_names, show_advanced, advanced_open, note,
     } = useConfigurationState();
+    // the sections' Lists take their edits from the same provider; only the build's rows and facts go to them as props
     const {
         dismissLoadNotice, handleBuildByHand, dismissIntro, updateSetpoint, reviewPickup, applyResearchProfile,
         setConfigView, chooseSection, handleInserterFix, undoable, goToTarget, editOutputInserter,
-        handleConvertRepeatedUnit, fixOutputRoute, addMachine, updateMachine, patchMachine, duplicate, addBelt,
-        updateBelt, addChest, updateChest, addInserter, updateInserter, updateInsertersUndoable, openDiagramFullscreen,
-        addDrill, updateDrill, updateOverrides, setAdvancedOpen, handleCheckOnly, selectEntity,
+        handleConvertRepeatedUnit, openDiagramFullscreen, updateOverrides, setAdvancedOpen, handleCheckOnly, selectEntity,
     } = useConfigurationActions();
     // the docked layout's zoom buttons sit in its header
     const [layout_zoom_slot, setLayoutZoomSlot] = useState<HTMLDivElement | null>(null);
@@ -123,42 +121,20 @@ export function AppConfigureView() {
                         output_transfers={output_transfers}
                         output_generation_issues={output_generation_issues}
                         output_transfers_loading={output_transfers_loading}
-                        onFixOutput={fixOutputRoute}
-                        onEditInserter={editOutputInserter}
                         recipe_names={recipe_names}
-                        onAdd={addMachine}
-                        onUpdate={updateMachine}
-                        onPatch={patchMachine}
-                        onRemove={undoable.removeMachine}
-                        onReorder={undoable.reorderMachines}
-                        onDuplicate={duplicate.machines}
                     />
                     </Box>
 
                     <Box data-section="belts-chests" hidden={section !== 'all' && section !== 'belts-chests'}>
                         <BeltsForm
-                            geometry_belt_ids={config.belts.filter(belt => hasImportedBeltDrops(config.inserters, belt.id)).map(belt => belt.id)}
                             belts={config.belts}
+                            inserters={config.inserters}
                             item_names={item_names_composite}
-                            onAdd={addBelt}
-                            onUpdate={updateBelt}
-                            onRemove={undoable.removeBelt}
-                            onReorder={undoable.reorderBelts}
-                            onDuplicate={duplicate.belts}
                             lane_facts={lane_facts}
                             copies={config.setpoint.copies}
                             output_belt={config.output_belt}
                         />
-                        <ChestsForm
-                            chests={config.chests}
-                            item_names={item_names_composite}
-                            onAdd={addChest}
-                            onUpdate={updateChest}
-                            onSwitchType={undoable.switchChestType}
-                            onRemove={undoable.removeChest}
-                            onReorder={undoable.reorderChests}
-                            onDuplicate={duplicate.chests}
-                        />
+                        <ChestsForm chests={config.chests} item_names={item_names_composite} />
                     </Box>
 
                     <Box data-section="inserters" hidden={section !== 'all' && section !== 'inserters'}>
@@ -172,12 +148,6 @@ export function AppConfigureView() {
                         drills={drill_configs}
                         item_names={item_names_composite}
                         getRecipeInfo={getRecipeInfo}
-                        onAdd={addInserter}
-                        onUpdate={updateInserter}
-                        onRemove={undoable.removeInserter}
-                        onReorder={undoable.reorderInserters}
-                        onDuplicate={duplicate.inserters}
-                        onBulkUpdate={updateInsertersUndoable}
                     />
                     </Box>
                 </>
@@ -186,7 +156,7 @@ export function AppConfigureView() {
                     orbits={region_orbits}
                     selection={entity_selection}
                     onSelectionChange={selectEntity}
-                    install={stale_for === null ? selected_clock?.install ?? null : null}
+                    install={layout_install}
                 />
             ) : (
                 <Box sx={{ mb: 3 }}>
@@ -211,11 +181,6 @@ export function AppConfigureView() {
                 getRecipeInfo={getRecipeInfo}
                 output_transfers={output_transfers}
                 output_transfers_loading={output_transfers_loading}
-                onAdd={addDrill}
-                onUpdate={updateDrill}
-                onRemove={undoable.removeDrill}
-                onReorder={undoable.reorderDrills}
-                onDuplicate={duplicate.drills}
             />
             </Box>
         </BuildPanel>
@@ -274,7 +239,7 @@ export function AppConfigureView() {
                     orbits={region_orbits}
                     selection={entity_selection}
                     onSelectionChange={selectEntity}
-                    install={stale_for === null ? selected_clock?.install ?? null : null}
+                    install={layout_install}
                     zoom_slot={layout_zoom_slot}
                     height={500}
                 />

@@ -1,9 +1,8 @@
 import { ContentPaste, MoreVert } from '@mui/icons-material';
 import { Box, Button, Tooltip, Typography, IconButton, TextField, useMediaQuery, useTheme } from '@mui/material';
-import { configFormatProblem, isItemRef, retiredPeriodSettingsProblem, sameItem, type ItemRef } from 'clock-generator/light';
+import { configFormatProblem, isItemRef, Option, retiredPeriodSettingsProblem, sameItem, type ItemRef } from 'clock-generator/light';
 import { useRef, useState, useCallback, useImperativeHandle, useLayoutEffect } from 'react';
-import type { Config } from 'clock-generator/browser';
-import { Option } from 'clock-generator/light';
+import type { Config, ImportInputs } from 'clock-generator/browser';
 import { readConfigFile } from '@/utils/configForm/formConfig';
 import { useDismissMessage, useNotify } from '@/hooks/useMessages';
 import { useGameNames } from '@/hooks/useGameNames';
@@ -14,7 +13,6 @@ import { targetToFill } from '@/utils/pasteTarget';
 import type { ExampleBuild } from '@/utils/exampleBuilds';
 import { focusSetpointHeading } from '@/utils/introCard';
 import { createDefaultConfig } from '@/utils/configForm/formData';
-import type { ImportSelections } from 'clock-generator/light';
 import { buildFileName } from '@/utils/buildLibrary';
 import { configKeyOf } from '@/utils/resultsStaleness';
 import { canShare, encodeShareLink, SHARE_COPIED_MESSAGE, SHARE_FALLBACK_TEXT, SHARE_TOO_BIG_MESSAGE, SHARE_UNSUPPORTED_MESSAGE, shareLinkNotice, shareLongMessage } from '@/utils/shareLink';
@@ -24,16 +22,15 @@ import { AppDialog } from '@/controls/AppDialog';
 import { RefusedConfigDialog, type RefusedKind } from '@/components/RefusedConfigDialog';
 import { ConfigImportConfirmDialog } from './ConfigImportConfirmDialog';
 import { PasteFromFactorioDialog } from './PasteFromFactorioDialog';
-import { useImportPreviewState } from '@/features/import/preview/useImportPreviewState';
+import { useImportPreviewState } from './preview/useImportPreviewState';
 import { ExamplesDialog } from './ExamplesDialog';
 import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, isJsonText } from '@/utils/blueprintPaste';
 import { openProfileStore, STARTING_TEMPLATE_ID } from '@/utils/researchProfiles';
 import { researchChoiceOf } from '@/utils/researchLine';
-import type { ImportInputs } from 'clock-generator/browser';
-import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, SAVED_MESSAGE, configurationFileText, isSidecarExportText, withRouteGeometry } from './configImportExportHelpers';
-import type { ConfigImportExportProps, PreparedLink } from './configImportExportHelpers';
-import { freshImportSelections, hasCurrentProduct, machineNumbersOf, type BlueprintChange, type BlueprintSession, type PendingImport } from '@/features/import/preview/pendingImport';
-import { withoutBoundaryAnswers } from '@/features/import/questions/answers';
+import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, SAVED_MESSAGE, configurationFileText, isSidecarExportText, withRouteGeometry,
+    type ConfigImportExportProps, type PreparedLink } from './configImportExportHelpers';
+import { freshImportSelections, hasCurrentProduct, machineNumbersOf, type BlueprintChange, type BlueprintSession, type PendingImport } from './preview/pendingImport';
+import { withoutBoundaryAnswers } from './questions/answers';
 import { ConfigImportExportMenu } from './ConfigImportExportMenu';
 
 export function ConfigImportExport({
@@ -78,7 +75,7 @@ export function ConfigImportExport({
 
     const preview_state = useImportPreviewState({ current_form, current_target, item_names, itemLabel });
     const {
-        pending_import, setPendingImport, import_selections, setImportSelections, setPlanned, setAcknowledged,
+        pending_import, setPendingImport, import_selections, setImportSelections, reset, toggleSelection,
         setBlueprintAskOut, live_blueprint_ref, selected_incoming, selected_selections, selected_preview,
         can_import, importedForm,
     } = preview_state;
@@ -98,13 +95,9 @@ export function ConfigImportExport({
     const retireEntry = useCallback(() => {
         entry_request_ref.current++;
         paste_busy_ref.current = false;
-        setPendingImport(null);
-        setPlanned(null);
-        setBlueprintAskOut(false);
         setPasteDialog(null);
-        setAcknowledged(null);
-        setImportSelections(freshImportSelections());
-    }, [setAcknowledged, setBlueprintAskOut, setImportSelections, setPendingImport, setPlanned]);
+        reset();
+    }, [reset]);
     // what had the focus when the confirm dialog opened, for it to go back to; see handleConfirmExited
     const confirm_opener_ref = useRef<Element | null>(null);
     const [examples_open, setExamplesOpen] = useState(false);
@@ -351,7 +344,7 @@ export function ConfigImportExport({
         const routed = withRouteGeometry(answer, undefined);
         setPendingImport(pendingOf({ ...settled.session, pasted: routed.pasted, route_pieces: routed.route_pieces, failed: false }));
         // everything there is; the setpoint only where the user's build has none
-        setImportSelections({ target: ticked, machines: true, drills: true, inserters: true, belts: true, chests: true });
+        setImportSelections({ ...freshImportSelections(), target: ticked });
         return null;
     }, [settle, current_target, emptyRow, pendingOf, profile_store, setBlueprintAskOut, setImportSelections, setPendingImport]);
 
@@ -384,12 +377,15 @@ export function ConfigImportExport({
         };
         const keepTyped = (answered: BlueprintSession) => (previous: PendingImport | null): PendingImport => pendingOf(withTyped(answered, previous?.blueprint));
         const run = (next: BlueprintSession, ticked: boolean) => {
-            const failed = (previous: PendingImport | null): PendingImport => pendingOf({ ...(previous?.blueprint ?? next), failed: true });
+            // the dialog keeps the values this ask tried, and says it failed
+            const fail = () => {
+                setBlueprintAskOut(false);
+                setPendingImport(previous => pendingOf({ ...(previous?.blueprint ?? next), failed: true }));
+            };
             settle(next, ticked, followSuggestion).then(({ session, answer, item }) => {
                 if (!isCurrent()) return;
                 if (answer.kind !== 'build') {
-                    setBlueprintAskOut(false);
-                    setPendingImport(failed);
+                    fail();
                     return;
                 }
                 const selection = answer.selection?.product === undefined ? answer.selection?.units ?? [] : session.selection;
@@ -408,8 +404,7 @@ export function ConfigImportExport({
             }, error => {
                 if (!isCurrent()) return;
                 console.error('Blueprint paste error:', error);
-                setBlueprintAskOut(false);
-                setPendingImport(failed);
+                fail();
             });
         };
         run(first, first_ticked);
@@ -600,21 +595,13 @@ export function ConfigImportExport({
         }
     }, []);
 
-    const handleSelectionChange = useCallback((key: keyof ImportSelections) => {
-        setPlanned(null);
-        setImportSelections(prev => ({
-            ...prev,
-            [key]: !prev[key],
-        }));
-    }, [setImportSelections, setPlanned]);
-
     /** Ticks or unticks the setpoint row of a pasted blueprint; the import is asked again where that changes the item that holds after import */
     const toggleBlueprintTarget = useCallback(() => {
-        handleSelectionChange('target');
+        toggleSelection('target');
         const current = pending_import?.blueprint;
         const ticked = !import_selections.target;
         if (current && !sameItem(heldItem(current, ticked), heldItem(current, import_selections.target))) askAgain(current, ticked);
-    }, [handleSelectionChange, pending_import, import_selections.target, heldItem, askAgain]);
+    }, [toggleSelection, pending_import, import_selections.target, heldItem, askAgain]);
 
     const handleMenuOpen = useCallback((event: React.MouseEvent<HTMLElement>) => {
         setMenuAnchorEl(event.currentTarget);
@@ -731,7 +718,7 @@ export function ConfigImportExport({
                 profile_store={profile_store} mined_item_names={mined_item_names}
                 names={names} itemLabel={itemLabel} changeBlueprint={changeBlueprint} retryBlueprint={retryBlueprint}
                 handleConfirmImport={handleConfirmImport} handleCancelImport={handleCancelImport}
-                handleConfirmExited={handleConfirmExited} handleSelectionChange={handleSelectionChange}
+                handleConfirmExited={handleConfirmExited}
                 toggleBlueprintTarget={toggleBlueprintTarget}
             />
 

@@ -4,7 +4,7 @@ import type { BuildSwitcher } from './BuildSwitcher';
 import type { BuildLibraryDialogs } from './BuildLibraryDialogs';
 import { useSharedBuildLink } from './useSharedBuildLink';
 import { useAnnounce, useDismissMessage, useNotify } from '@/hooks/useMessages';
-import type { BuildLibrary } from '@/hooks/persistedConfigStorage';
+import type { BuildLibrary } from './libraryTypes';
 import type { useUndo } from '@/hooks/useUndo';
 import { configToFormData } from '@/utils/configForm/configMapping';
 import { ANNOUNCEMENTS } from '@/utils/workflowAnnouncement';

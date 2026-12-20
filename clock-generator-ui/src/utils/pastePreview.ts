@@ -18,32 +18,31 @@ const endpoint_category = { machine: 'machines', belt: 'belts', chest: 'chests' 
 /** Mirrors Apply's replacement policy without changing either input; ordinary pastes retain empty categories. */
 export function pastePreview(current: ConfigFormData, incoming: PastedEntities, selections: ImportSelections, policy: ImportPolicy = 'selected-parts') {
     const existing = { ...current, drills: current.drills?.configs ?? [] };
-    const replaced = importReplaces(incoming, selections, policy);
-    const replacing = (category: ImportList) => replaced[category];
+    const replacing = importReplaces(incoming, selections, policy);
     const counts = IMPORT_LISTS.map(category => ({
         category,
         current: existing[category].length,
         incoming: incoming[category].length,
-        result: replacing(category) ? incoming[category].length : existing[category].length,
-        replacing: replacing(category),
+        result: replacing[category] ? incoming[category].length : existing[category].length,
+        replacing: replacing[category],
     }));
     const result_ids = Object.fromEntries(IMPORT_LISTS.map(category => [category,
-        new Set((replacing(category) ? incoming[category] : existing[category]).map(entity => entity.id)),
+        new Set((replacing[category] ? incoming[category] : existing[category]).map(entity => entity.id)),
     ])) as Record<ImportList, Set<number>>;
     const crossings: PasteReferenceWarning[] = [];
     const inspect = (owner_type: 'inserter' | 'drill', owner_id: number, slot: PasteReferenceWarning['slot'], endpoint: { type: PasteReferenceWarning['endpoint_type']; id: number }) => {
         if (endpoint.id === 0) return;
-        const owner_replaced = replacing(owner_type === 'inserter' ? 'inserters' : 'drills');
+        const owner_replaced = replacing[owner_type === 'inserter' ? 'inserters' : 'drills'];
         const category = endpoint_category[endpoint.type];
-        if (owner_replaced === replacing(category)) return;
+        if (owner_replaced === replacing[category]) return;
         crossings.push({ owner_type, owner_id, slot, endpoint_type: endpoint.type, endpoint_id: endpoint.id,
             direction: owner_replaced ? 'incoming-to-retained' : 'retained-to-replaced',
             destination_exists: result_ids[category].has(endpoint.id) });
     };
-    const inserters = replacing('inserters')
+    const inserters = replacing.inserters
         ? incoming.inserters.map((inserter, index) => ({ ...inserter, id: inserter.id ?? index + 1 }))
         : existing.inserters;
-    const drills = replacing('drills') ? incoming.drills : existing.drills;
+    const drills = replacing.drills ? incoming.drills : existing.drills;
     for (const drill of [...drills].sort((a, b) => a.id - b.id)) inspect('drill', drill.id, 'target', drill.target);
     for (const inserter of [...inserters].sort((a, b) => a.id - b.id)) {
         inspect('inserter', inserter.id, 'source', inserter.source);
@@ -115,14 +114,12 @@ function outputLinesAfterPaste(current: ConfigFormData, incoming: PastedEntities
  */
 export function applyPaste(current: ConfigFormData, incoming: PastedEntities, selections: ImportSelections,
     target?: TargetValues, blueprint?: BlueprintPaste, policy: ImportPolicy = 'selected-parts'): ConfigFormData {
-    const answers = { selections, policy, incoming, target_supplied: target !== undefined, ...(blueprint && { research: blueprint.research }) };
-    const asked = configurationFromImport(answers);
+    const asked = configurationFromImport({ selections, policy, incoming, target_supplied: target !== undefined, research: blueprint?.research });
     // a selected target that is not supplied keeps the current setpoint: Apply never invents one
     const decision = asked.kind === 'ready' ? asked : asked.without;
     const replacing = (category: ImportList) => decision.replaced[category];
     const withUuid = <T,>(row: T) => ({ ...row, _uuid: crypto.randomUUID() });
     const setpoint = decision.setpoint === 'target' && target ? target : current.setpoint;
-    const research = typeof decision.research === 'string' ? null : decision.research;
     const rest = { ...current };
     const incoming_ground = incoming.ground_inserters;
     if (replacing('inserters') || (selections.inserters && incoming_ground?.length)) {
@@ -183,7 +180,7 @@ export function applyPaste(current: ConfigFormData, incoming: PastedEntities, se
         ...lines,
         ...(output_lines !== undefined && { output_lines }),
         setpoint: blueprint ? withCopyOffset(setpoint, blueprint.copy_offset) : setpoint,
-        ...(research !== null && { research }),
+        ...(typeof decision.research === 'object' && { research: decision.research }),
         machines: replacing('machines')
             ? incoming.machines.map(row => withUuid({ ...row, ...(blueprint && row.prototype !== undefined && { _prototype_source: 'blueprint' as const }) }))
             : current.machines,

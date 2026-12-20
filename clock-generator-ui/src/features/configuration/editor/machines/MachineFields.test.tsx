@@ -5,7 +5,7 @@ import factorioData from '../../../../../../clock-generator/resources/data-filte
 import { machine as machineRow, show } from '@/test/fixtures';
 import type { MachineFormData } from '@/utils/configForm/formData';
 import type { CraftingMachineData } from '@/worker/types';
-import { MachineIconPicker, MachineSettingsFields, RecipeNotMadeNote } from '@/features/configuration/editor/machines/MachineFields';
+import { MachineIconPicker, MachineSettingsFields, RecipeNotMadeNote } from './MachineFields';
 
 const field = (name: string) => screen.getByRole('spinbutton', { name });
 

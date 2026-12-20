@@ -137,24 +137,6 @@ export function withSavedFormat(text: string, form: object): unknown {
 }
 
 
-/**
- * Copies a saved build that cannot be loaded to `key` (its backup key), as the defaults are saved over it next; gives
- * the message that tells the user so
- */
-export function backUpSavedConfig(storage: Pick<Storage, 'setItem'>, text: string, key: string): string {
-    const failed = 'Your saved build could not be loaded.';
-    try {
-        storage.setItem(key, text);
-    } catch (e) {
-        // the console is then the only place it is kept
-        console.warn('Failed to back up the saved config, which was:', text, e);
-        return `${failed} A copy of it could not be kept, so the browser console shows it.`;
-    }
-    return `${failed} A copy of it is kept in this browser's localStorage under the key "${key}"; `
-        + 'the browser console says what is wrong with it.';
-}
-
-
 /** The form state as saved in localStorage, its `format` first */
 export function serializeConfig(config: ConfigFormData): string {
     // Strip internal _uuid fields — they are UI-only and shouldn't be in the exported config.

@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { AppDialog } from '@/controls/AppDialog';
 import { BlueprintConfirmDialog } from './BlueprintConfirmDialog';
-import { ChooseWhatToImport, CopyFallbackLine, ImportActions, PasteAlerts, PasteGuidance, type ConfigImportConfirmDialogProps } from '@/features/import/preview/ImportDialogParts';
-import { ImportChoices } from '@/features/import/preview/ImportChoices';
-import { ImportSimplification } from '@/features/import/preview/ImportSimplification';
+import { ChooseWhatToImport, CopyFallbackLine, ImportActions, PasteAlerts, PasteGuidance, type ConfigImportConfirmDialogProps } from './preview/ImportDialogParts';
+import { ImportChoices } from './preview/ImportChoices';
+import { ImportSimplification } from './preview/ImportSimplification';
 import { importReduction } from '@/utils/importReduction';
 
 /**
@@ -21,7 +21,7 @@ export function ConfigImportConfirmDialog(props: ConfigImportConfirmDialogProps)
 /** The confirm dialog of any paste that is not a blueprint: a build file, or a paste a simpler build stands in for */
 function PlainConfirmDialog({
     state, current_form, current_target, names, itemLabel, changeBlueprint, handleConfirmImport, handleCancelImport, handleConfirmExited,
-    handleSelectionChange, toggleBlueprintTarget,
+    toggleBlueprintTarget,
 }: ConfigImportConfirmDialogProps) {
     const {
         pending_import, setPendingImport, import_selections, setImportSelections, blueprint_asked, simplification_config, simplification_key,
@@ -62,7 +62,7 @@ function PlainConfirmDialog({
                     setImportSelections(current => ({ ...current, target: true }));
                 }} />}
             <ImportChoices state={state} current_form={current_form} current_target={current_target} names={names} itemLabel={itemLabel}
-                changeBlueprint={changeBlueprint} handleSelectionChange={handleSelectionChange} toggleBlueprintTarget={toggleBlueprintTarget} />
+                changeBlueprint={changeBlueprint} toggleBlueprintTarget={toggleBlueprintTarget} />
         </AppDialog>
     );
 }

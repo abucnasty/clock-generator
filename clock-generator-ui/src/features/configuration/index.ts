@@ -17,3 +17,4 @@ export { BuildLibraryDialogs } from './library/BuildLibraryDialogs';
 // is the pure ./build/savedBuild module, which hosts and tests import directly.
 export { useConfigForm } from './build/useConfigForm';
 export type { BuildMutationSnapshot } from './build/savedBuild';
+export type { BuildLibrary, RefusedBuild } from './library/libraryTypes';

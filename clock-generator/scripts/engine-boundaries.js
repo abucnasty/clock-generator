@@ -77,30 +77,57 @@ if (path.dirname(project) === root) {
 function checkExports(file) {
     const source = ts.createSourceFile(file, ts.sys.readFile(file), ts.ScriptTarget.Latest);
     const imports = new Set();
+    // Members of these names are another module's definitions.
+    const namespaces = new Set();
+    const lines = new Set();
+    const exported = node => node.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword);
     for (const node of source.statements) {
         if (ts.isImportEqualsDeclaration(node)) {
-            if (node.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword)) report(node);
+            if (exported(node)) report(node);
             imports.add(node.name.text);
+            namespaces.add(node.name.text);
         }
         if (!ts.isImportDeclaration(node) || !node.importClause) continue;
         const { name, namedBindings } = node.importClause;
-        if (name) imports.add(name.text);
-        if (namedBindings && ts.isNamespaceImport(namedBindings)) imports.add(namedBindings.name.text);
-        else for (const item of namedBindings?.elements ?? []) imports.add(item.name.text);
+        // A typed view of an imported JSON fixture owns its schema. It forwards no code.
+        if (name && !node.moduleSpecifier.text.endsWith(".json")) imports.add(name.text);
+        if (namedBindings && ts.isNamespaceImport(namedBindings)) {
+            imports.add(namedBindings.name.text);
+            namespaces.add(namedBindings.name.text);
+        } else for (const item of namedBindings?.elements ?? []) imports.add(item.name.text);
+    }
+    // A bare import or a namespace member forwards it. Casts do not change runtime identity.
+    function forwards(expression, member) {
+        expression = ts.skipOuterExpressions(expression);
+        if (ts.isIdentifier(expression)) return (member ? namespaces : imports).has(expression.text);
+        return ts.isPropertyAccessExpression(expression) && forwards(expression.expression, true);
+    }
+    // A const that only renames an import forwards it, exported directly or later.
+    for (const node of source.statements) {
+        if (!ts.isVariableStatement(node) || !(node.declarationList.flags & ts.NodeFlags.Const)) continue;
+        for (const { name, initializer } of node.declarationList.declarations) {
+            if (!initializer || !forwards(initializer, !ts.isIdentifier(name))) continue;
+            if (exported(node)) report(node);
+            else if (ts.isIdentifier(name)) {
+                imports.add(name.text);
+                if (forwards(initializer, true)) namespaces.add(name.text);
+            } else for (const item of name.elements) if (item.name && ts.isIdentifier(item.name)) imports.add(item.name.text);
+        }
     }
     for (const node of source.statements) {
         if (ts.isExportDeclaration(node)) {
             if (node.moduleSpecifier) report(node);
             else if (node.exportClause.elements.some(item => imports.has((item.propertyName ?? item.name).text))) report(node);
         } else if (ts.isExportAssignment(node)) {
-            const name = ts.skipOuterExpressions(node.expression);
-            if (ts.isIdentifier(name) && imports.has(name.text)) report(node);
+            if (forwards(node.expression, false)) report(node);
         }
     }
-    function report(node) {
-        const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+    for (const line of [...lines].sort((a, b) => a - b)) {
         console.error(relative(file) + ":" + line + " Re-export only at a context index.ts. Import the definition at the caller.");
         process.exitCode = 1;
+    }
+    function report(node) {
+        lines.add(source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1);
     }
 }
 

@@ -10,7 +10,8 @@ import military from '../../../../../../clock-generator/resources/config-samples
 import { belt as beltRow, build, containerChest, inserter, machine, names, show } from '@/test/fixtures';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import { addBelt } from '@/utils/configForm/edits';
-import type { BeltFormData, ConfigFormData } from '@/utils/configForm/formData';
+import type { BeltFormData, ConfigFormData, InserterFormData } from '@/utils/configForm/formData';
+import { configurationActions, configured } from '@/test/configured';
 import { formLaneFactsOf, type FormLaneFacts } from '@/utils/laneFacts';
 import { laneRolesAnswer } from '@/worker/laneRoles';
 import { ChestsForm } from '../../list/ChestsForm';
@@ -24,12 +25,10 @@ it('uses the same row labels in a belt-to-wagon refusal and the rendered forms',
         chests: [containerChest(2, 'cargo-wagon'), containerChest(3, 'cargo-wagon')],
         inserters: [inserter(3, { source: { type: 'belt', id: 2 }, sink: { type: 'chest', id: 2 } })],
     });
-    show(<>
-        <BeltsForm belts={form.belts} item_names={[]} onAdd={vi.fn()} onUpdate={vi.fn()} onRemove={vi.fn()} onReorder={vi.fn()}
-            onDuplicate={vi.fn()} copies={form.setpoint.copies} />
-        <ChestsForm chests={form.chests} item_names={[]} onAdd={vi.fn()} onUpdate={vi.fn()} onSwitchType={vi.fn()} onRemove={vi.fn()}
-            onReorder={vi.fn()} onDuplicate={vi.fn()} />
-    </>);
+    show(configured(<>
+        <BeltsForm belts={form.belts} inserters={form.inserters} item_names={[]} copies={form.setpoint.copies} />
+        <ChestsForm chests={form.chests} item_names={[]} />
+    </>, { config: form }));
     expect(screen.getByRole('button', { name: 'Entity details for Belt 2' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Entity details for Cargo wagon 2' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Entity details for Cargo wagon 3' })).toBeDefined();
@@ -60,9 +59,9 @@ const withoutEnds = (form: ConfigFormData): ConfigFormData => ({ ...form, belts:
 
 function showBelts(form: ConfigFormData, facts: FormLaneFacts | null = factsOf(form)) {
     const onUpdate = vi.fn();
-    const view = show(<BeltsForm belts={form.belts} item_names={[]} onAdd={vi.fn()} onUpdate={onUpdate} onRemove={vi.fn()} onReorder={vi.fn()}
-        onDuplicate={vi.fn()} lane_facts={facts}
-        copies={form.setpoint.copies} output_belt={form.output_belt} />);
+    // no inserter drops onto a belt here: every belt's lanes stay editable
+    const view = show(configured(<BeltsForm belts={form.belts} inserters={[]} item_names={[]} lane_facts={facts}
+        copies={form.setpoint.copies} output_belt={form.output_belt} />, { config: form, actions: { ...configurationActions(), updateBelt: onUpdate } }));
     return { ...view, onUpdate };
 }
 async function openLanes(user: ReturnType<typeof show>['user'], belt: number) {
@@ -76,8 +75,9 @@ const combo = (name: string) => screen.queryByRole('combobox', { name });
 describe('the Belts section', () => {
     it('shows No item in the empty lane of a read-only belt row', () => {
         const belt = beltRow(2, { lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] });
-        show(<BeltsForm belts={[belt]} geometry_belt_ids={[2]} item_names={[]} onAdd={vi.fn()} onUpdate={vi.fn()}
-            onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} />);
+        // an imported drop position onto belt 2 keeps its lanes read-only
+        const drop = inserter(1, { sink: { type: 'belt', id: 2, drop: { lane: 1, position: 0.5 } } } as Partial<InserterFormData>);
+        show(configured(<BeltsForm belts={[belt]} inserters={[drop]} item_names={[]} />));
         expect(screen.getByRole('textbox', { name: 'Ingredient, Belt 2, lane 2' }).getAttribute('placeholder')).toBe('No item');
     });
 
@@ -369,8 +369,8 @@ describe('the item+quality picker on a belt row', () => {
 
     it('writes uncommon iron ore picked on lane 1 with its quality', async () => {
         const onUpdate = vi.fn();
-        const { user } = show(<BeltsForm belts={[beltRow(1, { lanes: lanes('', '') })]} item_names={['iron-ore', 'iron-plate']} onAdd={vi.fn()}
-            onUpdate={onUpdate} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} copies={1} />,
+        const { user } = show(configured(<BeltsForm belts={[beltRow(1, { lanes: lanes('', '') })]} inserters={[]} item_names={['iron-ore', 'iron-plate']}
+            copies={1} />, { actions: { ...configurationActions(), updateBelt: onUpdate } }),
         { names: names({ 'iron-ore': 'Iron ore', 'iron-plate': 'Iron plate' }) });
         await user.click(screen.getByRole('button', { name: 'Ingredient, Belt 1, lane 1' }));
         const picker = screen.getByRole('dialog');

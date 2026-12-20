@@ -14,10 +14,10 @@ import type { PastedBlueprint } from '@/worker/types';
 import type { ComponentProps } from 'react';
 import { BlueprintImportPanel as Panel, BlueprintNotes } from './BlueprintImportPanel';
 import { ImportProvider, useImportActions, useImportState, type ImportPanelActions, type ImportPanelState } from '@/features/import';
-import { BlueprintMachineValues } from '@/features/import/preview/ImportChoices';
+import { BlueprintMachineValues } from '../preview/ImportChoices';
 import { settledMadeBuild, workerAnswerOfEntities } from '@/test/madeBuild';
 import { BLUEPRINT_COPY_STEPS } from '@/utils/blueprintPaste';
-import { PasteFromFactorioDialog } from '@/features/import/PasteFromFactorioDialog';
+import { PasteFromFactorioDialog } from '../PasteFromFactorioDialog';
 import type { RouteCamera } from '@/utils/layoutRouteCamera';
 
 /** A camera a test can pin: the view then frames a belt at the origin, one tile to 24 pixels, so a click lands on a known tile */

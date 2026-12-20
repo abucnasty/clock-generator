@@ -3,7 +3,9 @@ import { fileURLToPath } from 'node:url'
 import { normalizePath, type Plugin } from 'vite'
 
 const root = normalizePath(fileURLToPath(new URL('../src/', import.meta.url)))
-const storage = new Set(['hooks/browserStorage.ts', 'utils/resultsStore.ts', 'hooks/persistedConfigStorage.ts', 'hooks/usePersistedConfigForm.ts'])
+const storage = new Set(['hooks/browserStorage.ts', 'utils/resultsStore.ts', 'hooks/persistedConfigStorage.ts', 'hooks/usePersistedConfigForm.ts', 'utils/developerTools.ts'])
+// A package such as @mui/material or @xyflow/react loads React through node_modules, so the walk follows packages too.
+const react = /\/node_modules\/react\//
 
 // Lint checks individual imports, including types. Vite sees the runtime paths through intermediate modules.
 export function uiBoundaries(): Plugin {
@@ -12,18 +14,18 @@ export function uiBoundaries(): Plugin {
     apply: 'build',
     buildEnd(error) {
       if (error) return
+      // Source files are named relative to src/; every other module keeps its full id.
+      const name = (id: string) => (id.startsWith(root) ? id.slice(root.length) : id)
       const graph = new Map<string, string[]>()
-      const uses_react = new Set<string>()
-      const local = (id: string) => id.startsWith(root)
-      const name = (id: string) => id.slice(root.length)
+      const sources = new Set<string>()
       for (const id of this.getModuleIds()) {
-        if (!local(id)) continue
         const info = this.getModuleInfo(id)!
-        const imports = [...info.importedIds, ...info.dynamicallyImportedIds]
-        if (imports.some(dep => dep.includes('/node_modules/react/'))) uses_react.add(name(id))
-        graph.set(name(id), imports.filter(local).map(name))
+        if (id.startsWith(root)) sources.add(name(id))
+        graph.set(name(id), [...info.importedIds, ...info.dynamicallyImportedIds].map(name))
       }
       if (!graph.has('main.tsx')) this.error('Cannot check UI dependencies without src/main.tsx')
+      // An entry the build never loads is never checked here.
+      for (const entry of pureEntries) if (!graph.has(entry)) this.error('Pure entry is not in the build: ' + entry)
 
       const visited = new Set<string>()
       const stack = new Set<string>()
@@ -32,23 +34,24 @@ export function uiBoundaries(): Plugin {
         if (visited.has(file)) return
         visited.add(file)
         stack.add(file)
-        for (const dependency of graph.get(file) ?? []) visit(dependency)
+        for (const dependency of graph.get(file) ?? []) if (sources.has(dependency)) visit(dependency)
         stack.delete(file)
       }
-      for (const file of graph.keys()) visit(file)
+      for (const file of sources) visit(file)
 
       for (const area of ['controls/', 'features/', ...pureEntries]) {
+        const pure = pureEntries.includes(area)
         const seen = new Set<string>()
         const check = (file: string, path: string[]) => {
           if (seen.has(file)) return
           seen.add(file)
-          const loads_host = pureEntries.includes(area) && (file.startsWith('worker/') || file.endsWith('.tsx') || uses_react.has(file))
+          const loads_host = pure && (file.startsWith('worker/') || file.endsWith('.tsx') || react.test(file))
           if (loads_host || file.startsWith('app/') || storage.has(file) || (area === 'controls/' && file.startsWith('features/'))) {
             this.error('UI dependency crosses a boundary: ' + [...path, file].join(' → '))
           }
-          for (const dependency of graph.get(file) ?? []) check(dependency, [...path, file])
+          for (const dependency of graph.get(file) ?? []) if (pure || sources.has(dependency)) check(dependency, [...path, file])
         }
-        for (const file of graph.keys()) if (file.startsWith(area)) check(file, [])
+        for (const file of sources) if (file.startsWith(area)) check(file, [])
       }
     },
   }

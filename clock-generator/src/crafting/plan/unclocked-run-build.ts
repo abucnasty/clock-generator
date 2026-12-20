@@ -91,16 +91,21 @@ function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
 
 
 
-/**
- * Preserve the generator's validation order and user-facing diagnostics before native simulation.
- * Callers can change a config in place, so the target and its outputs are checked each time.
- */
-function assertTheRunChecks(config: Config, options: Pick<RunOptions, "cold_start" | "logger">): void {
+/** The build checks a generation and `validateConfig` both make first, in this order: each throws its own refusal */
+export function assertBuildChecks(config: Config): void {
     assertOutputTransferGenerationSupported(config);
     assertInserterCoverage(config);
     validateCopies(config);
     assertFlowAlongCopySpacing(config);
     assertFeasible(config);
+}
+
+/**
+ * Preserve the generator's validation order and user-facing diagnostics before native simulation.
+ * Callers can change a config in place, so the target and its outputs are checked each time.
+ */
+function assertTheRunChecks(config: Config, options: Pick<RunOptions, "cold_start" | "logger">): void {
+    assertBuildChecks(config);
     const registry = createEntityRegistryFromConfig(config);
     const outputs = outputsOfBuild(config, registry);
     if (options.cold_start !== true) {

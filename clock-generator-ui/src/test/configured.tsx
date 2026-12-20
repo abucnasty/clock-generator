@@ -4,12 +4,22 @@ import { build } from './fixtures';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import { ConfigurationProvider, type ConfigurationActions, type ConfigurationState } from '@/features/configuration';
 
-/** The changes the entity edit dialog makes, each a mock to check: the plain edits, the undoable ones and the routes out */
+type GivenActions = Partial<Omit<ConfigurationActions, 'undoable' | 'duplicate'>> & {
+    undoable?: Partial<ConfigurationActions['undoable']>; duplicate?: Partial<ConfigurationActions['duplicate']>;
+};
+
 export const configurationActions = () => ({
-    patchMachine: vi.fn(), updateInserter: vi.fn(), updateBelt: vi.fn(), updateChest: vi.fn(), updateDrill: vi.fn(),
-    fixOutputRoute: vi.fn(), editOutputInserter: vi.fn(),
-    undoable: { switchChestType: vi.fn(), removeMachine: vi.fn(), removeInserter: vi.fn(), removeBelt: vi.fn(), removeChest: vi.fn(), removeDrill: vi.fn() },
+    addMachine: vi.fn(), updateMachine: vi.fn(), patchMachine: vi.fn(), addInserter: vi.fn(), updateInserter: vi.fn(),
+    updateInsertersUndoable: vi.fn(), addBelt: vi.fn(), updateBelt: vi.fn(), addChest: vi.fn(), updateChest: vi.fn(),
+    addDrill: vi.fn(), updateDrill: vi.fn(), fixOutputRoute: vi.fn(), editOutputInserter: vi.fn(),
+    undoable: {
+        switchChestType: vi.fn(), enableChestRemoval: vi.fn(),
+        removeMachine: vi.fn(), removeInserter: vi.fn(), removeBelt: vi.fn(), removeChest: vi.fn(), removeDrill: vi.fn(),
+        reorderMachines: vi.fn(), reorderInserters: vi.fn(), reorderBelts: vi.fn(), reorderChests: vi.fn(), reorderDrills: vi.fn(),
+    },
+    duplicate: { machines: vi.fn(), inserters: vi.fn(), belts: vi.fn(), chests: vi.fn(), drills: vi.fn() },
 });
+
 export type ConfigurationMocks = ReturnType<typeof configurationActions>;
 
 interface Configured {
@@ -17,13 +27,14 @@ interface Configured {
     config?: ConfigFormData;
     /** Any other value of the page the test is about: names offered, lookups, output routes */
     state?: Partial<ConfigurationState>;
-    /** Default `configurationActions()`; another change is called only where the test gives it */
-    actions?: Partial<Omit<ConfigurationActions, 'undoable'>> & { undoable?: Partial<ConfigurationActions['undoable']> };
+    /** Default `configurationActions()`; `{ ...configurationActions(), updateBelt }` gives the mocks a test checks */
+    actions?: GivenActions;
 }
 
 /**
  * `ui` inside the Configuration provider, as the page puts what edits its build: `show(configured(<EntityEditDialog … />,
- * { config, actions }))`. Render it again with another build to refresh it, as a change on the page does
+ * { config, actions }))` or `show(configured(<BeltsForm … />, { actions: { ...configurationActions(), updateBelt } }))`. Render it again with another
+ * build to refresh it, as a change on the page does
  */
 export function configured(ui: ReactElement, { config = build(), state = {}, actions = configurationActions() }: Configured = {}) {
     const page = {

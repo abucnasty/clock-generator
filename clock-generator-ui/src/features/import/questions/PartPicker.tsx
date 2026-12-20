@@ -1,9 +1,8 @@
-import { RecipeSet } from 'clock-generator/light';
 import { Box, Button, Checkbox, Chip, FormControlLabel, Link, Radio, RadioGroup, Typography } from '@mui/material';
 import { useId } from 'react';
 import { formatNumberText } from '@/utils/numberText';
 import type { ImportCutLane, ImportInputs, ImportPart, ImportUnit } from 'clock-generator/browser';
-import { isItemRef, sameItem, type ItemRef } from 'clock-generator/light';
+import { isItemRef, RecipeSet, sameItem, type ItemRef } from 'clock-generator/light';
 import { useGameNames } from '@/hooks/useGameNames';
 import { beltLaneLabel, entityListLabel } from '@/utils/entityLabel';
 import { regionColour } from '@/utils/layoutColours';

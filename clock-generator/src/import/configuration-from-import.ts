@@ -55,9 +55,9 @@ export function importReplaces(incoming: ImportRowIds, selections: ImportSelecti
 
 /** The research block an import writes: its base names only the rows the import writes. Null where it writes none of them */
 function researchOfImport(block: ResearchBlock, incoming: ImportRowIds, replaced: Record<ImportList, boolean>): ResearchBlock | null {
+    if (!IMPORT_LISTS.some(list => replaced[list] && incoming[list].length > 0)) return null;
     const ids = (list: ImportList) => new Set<number | undefined>(replaced[list] ? incoming[list].map(row => row.id) : []);
     const [machines, drills, inserters, belts, chests] = IMPORT_LISTS.map(ids);
-    if (machines.size + drills.size + inserters.size + belts.size + chests.size === 0) return null;
     return {
         ...block,
         base: {
@@ -73,9 +73,9 @@ function researchOfImport(block: ResearchBlock, incoming: ImportRowIds, replaced
 /** The import's decision from the client's answers, or a request for the answer it is missing */
 export function configurationFromImport({ selections, policy, incoming, target_supplied, research }: ImportAnswers): ImportReady | ImportInputRequest {
     const replaced = importReplaces(incoming, selections, policy);
-    const written = research === undefined ? null : researchOfImport(research, incoming, replaced);
-    const ready = (setpoint: ImportReady["setpoint"]): ImportReady => ({ kind: "ready", replaced, setpoint,
-        research: written ?? (research === undefined && IMPORT_LISTS.some(list => replaced[list]) ? "clear" : "keep") });
+    const written: ImportReady["research"] = research === undefined ? (IMPORT_LISTS.some(list => replaced[list]) ? "clear" : "keep")
+        : researchOfImport(research, incoming, replaced) ?? "keep";
+    const ready = (setpoint: ImportReady["setpoint"]): ImportReady => ({ kind: "ready", replaced, setpoint, research: written });
     if (selections.target && !target_supplied) return { kind: "input", missing: "target", without: ready("base") };
     return ready(selections.target ? "target" : "base");
 }

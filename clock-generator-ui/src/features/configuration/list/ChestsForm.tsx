@@ -14,31 +14,22 @@ import { EntitySettings } from './EntitySettings';
 import { PanelSection } from '@/components/Panel';
 import { SortableList } from '@/components/SortableList';
 import { chestLabel, settingsSlotId } from '@/utils/entityLabel';
+import { useConfigurationActions } from '../useConfiguration';
 
 interface ChestsFormProps {
     chests: ChestFormData[];
     item_names: string[];
-    onAdd: (chestType?: ChestType) => void;
-    onUpdate: (index: number, updates: Partial<ChestFormData>) => void;
-    onSwitchType: (index: number, newType: ChestType) => void;
-    onRemove: (index: number) => void;
-    onReorder: (fromIndex: number, toIndex: number) => void;
-    onDuplicate: (index: number) => void;
 }
 
-function ChestsFormComponent({
-    chests,
-    item_names,
-    onAdd,
-    onUpdate,
-    onSwitchType,
-    onRemove,
-    onReorder,
-    onDuplicate,
-}: ChestsFormProps) {
+/** The build's chests; their edits come from the nearest Configuration provider, as the entity dialog's do */
+function ChestsFormComponent({ chests, item_names }: ChestsFormProps) {
+    const {
+        addChest, updateChest: onUpdate, undoable: { switchChestType: onSwitchType, removeChest, reorderChests: onReorder },
+        duplicate: { chests: duplicateChest },
+    } = useConfigurationActions();
     // the row's delete button goes with it: the keyboard moves on to a neighbour's
-    const { cardRef, add: addRow, duplicate, remove } = useEntityRows(chests, { labelOf: chestLabel, onRemove, onDuplicate });
-    const add = (type: ChestType) => addRow(() => onAdd(type), { type } as ChestFormData);
+    const { cardRef, add: addRow, duplicate, remove } = useEntityRows(chests, { labelOf: chestLabel, onRemove: removeChest, onDuplicate: duplicateChest });
+    const add = (type: ChestType) => addRow(() => addChest(type), { type } as ChestFormData);
 
     return (
         // the same element in both shapes, so that the focus finds the Add row in it once the last chest goes

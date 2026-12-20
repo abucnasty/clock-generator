@@ -9,35 +9,36 @@ import {
 } from '@mui/material';
 import { formatNumberText } from '@/utils/numberText';
 import { EntityBadge } from '@/components/EntityBadge';
-import { EntitySettings } from '@/features/configuration/list/EntitySettings';
+import { EntitySettings } from '../../list/EntitySettings';
 import { memo, useMemo, useState } from 'react';
 import type { Config, MachineTargetRate, OutputTransferGenerationIssue, OutputTransferSummary } from 'clock-generator/browser';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
 import type { RecipeLookup } from '@/worker/types';
 import { useMachineFacts } from '@/hooks/useMachineFacts';
-import { machineOutputRoutes, useMachineRowFuels, useMachineTargetRates } from '@/features/configuration/editor/machines/machineDetails';
+import { machineOutputRoutes, useMachineRowFuels, useMachineTargetRates } from './machineDetails';
 import { useEntityRows } from '@/hooks/useEntityRows';
 import { MachineIcon } from '@/components/MachineIcon';
-import { MachineIconPicker, MachineRecipeField, MachineSettingsFields, RecipeNotMadeNote } from '@/features/configuration/editor/machines/MachineFields';
+import { MachineIconPicker, MachineRecipeField, MachineSettingsFields, RecipeNotMadeNote } from './MachineFields';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import { burnsNutrients, craftingMachineOf, machineIconText, placesResults } from '@/utils/machinePrototype';
 import { ResultTargetField } from '@/components/ResultTargetField';
 import type { ResultTargetBuild } from '@/utils/resultTarget';
 import { HelpCommand } from '@/components/HelpButton';
 import { PanelSection } from '@/components/Panel';
-import { MachineFactsAccordion } from '@/features/configuration/editor/machines/MachineFactsAccordion';
-import { MachineProductionSummary } from '@/features/configuration/editor/machines/MachineProductionSummary';
+import { MachineFactsAccordion } from './MachineFactsAccordion';
+import { MachineProductionSummary } from './MachineProductionSummary';
 import { OutputTransferPanel } from '@/components/OutputTransferPanel';
 import { InputRoutesPanel } from '@/components/InputRoutesPanel';
 import { SortableList } from '@/components/SortableList';
-import { AddButton } from '@/features/configuration/list/AddRow';
-import { EntityRow, EntityRowActions, EntityRowTop } from '@/features/configuration/list/EntityRow';
+import { AddButton } from '../../list/AddRow';
+import { EntityRow, EntityRowActions, EntityRowTop } from '../../list/EntityRow';
 import { GameName } from '@/components/GameName';
 import { useGameNames } from '@/hooks/useGameNames';
 import { nameWithId } from '@/utils/gameNames';
 import { settingsSlotId } from '@/utils/entityLabel';
 import { ELEMENT_IDS, machineRecipeElementId } from '@/utils/firstProblem';
 import { BUTTON_NAMES, changeMachineName, recipeName } from '@/utils/a11yLabels';
+import { useConfigurationActions } from '@/features/configuration/useConfiguration';
 
 interface MachinesFormProps {
     engine_config: Config;
@@ -49,17 +50,9 @@ interface MachinesFormProps {
     drills: readonly DrillFormData[];
     getRecipeInfo?: RecipeLookup;
     recipe_names: string[];
-    onAdd: () => void;
-    onUpdate: <Field extends keyof MachineFormData>(index: number, field: Field, value: MachineFormData[Field]) => void;
-    onPatch: (index: number, patch: Partial<MachineFormData>) => void;
-    onRemove: (index: number) => void;
-    onReorder: (fromIndex: number, toIndex: number) => void;
-    onDuplicate: (index: number) => void;
     output_transfers?: readonly OutputTransferSummary[] | null;
     output_generation_issues?: OutputTransferGenerationIssue[];
     output_transfers_loading?: boolean;
-    onFixOutput?: (machineId: number, item: ItemRef) => void;
-    onEditInserter?: (id: number) => void;
 }
 
 const CRAFTING_SPEED_COMMAND = '/c game.print(game.player.selected.crafting_speed)';
@@ -73,18 +66,15 @@ function MachinesFormComponent({
     drills,
     getRecipeInfo,
     recipe_names,
-    onAdd,
-    onUpdate,
-    onPatch,
-    onRemove,
-    onReorder,
-    onDuplicate,
     output_transfers = null,
     output_generation_issues = [],
     output_transfers_loading = false,
-    onFixOutput,
-    onEditInserter,
 }: MachinesFormProps) {
+    // the edits come from the nearest Configuration provider, as the entity dialog's do
+    const {
+        addMachine, updateMachine, patchMachine, undoable: { removeMachine, reorderMachines }, duplicate: { machines: duplicateMachine },
+        fixOutputRoute, editOutputInserter,
+    } = useConfigurationActions();
     const crafting_machines = useCraftingMachines();
     const needs_fuel = useMemo(() => new Set(machines.filter(machine => {
         if (!machine.recipe || machine.fuel !== undefined || machine.prototype === undefined) return false;
@@ -101,7 +91,7 @@ function MachinesFormComponent({
         machines.every(row => burnsNutrients(row, crafting_machines) && (row.energy_consumption_bonus ?? 0) === (machines[0].energy_consumption_bonus ?? 0)) ? `energy consumption ${machines[0].energy_consumption_bonus ?? 0}%` : null,
     ].filter(Boolean);
     // the row's delete button goes with it: the keyboard moves on to a neighbour's
-    const { cardRef, add: addRow, duplicate, remove } = useEntityRows(machines, { labelOf: machine => entityLabel('machine', machine.id), onRemove, onDuplicate });
+    const { cardRef, add: addRow, duplicate, remove } = useEntityRows(machines, { labelOf: machine => entityLabel('machine', machine.id), onRemove: removeMachine, onDuplicate: duplicateMachine });
 
     return (
         <PanelSection
@@ -135,14 +125,14 @@ function MachinesFormComponent({
                     <ToggleButton value="max" sx={{ px: 1, py: 0.5 }}>Max</ToggleButton>
                     <ToggleButton value="target" sx={{ px: 1, py: 0.5 }}>At target</ToggleButton>
                 </ToggleButtonGroup>
-                <AddButton id={ELEMENT_IDS.addMachine} label="Add Machine" onClick={() => addRow(onAdd)} />
+                <AddButton id={ELEMENT_IDS.addMachine} label="Add Machine" onClick={() => addRow(addMachine)} />
                 </Box>
             )}
         >
             {rate_view === 'target' && target_rates.error && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
                 Rates at the setpoint unavailable: {target_rates.error}
             </Typography>}
-            <SortableList item_keys={machines.map((m) => m._uuid)} onReorder={onReorder}>
+            <SortableList item_keys={machines.map((m) => m._uuid)} onReorder={reorderMachines}>
                 {machines.map((machine, index) => <MachineRow
                     key={machine._uuid}
                     machine={machine}
@@ -158,13 +148,13 @@ function MachinesFormComponent({
                     all_generation_issues={output_generation_issues}
                     output_transfers_loading={output_transfers_loading}
                     all_output_transfers={output_transfers}
-                    onFixOutput={onFixOutput}
-                    onEditInserter={onEditInserter}
-                    onUpdate={onUpdate}
-                    onPatch={onPatch}
+                    onFixOutput={fixOutputRoute}
+                    onEditInserter={editOutputInserter}
+                    onUpdate={updateMachine}
+                    onPatch={patchMachine}
                     onRemove={remove}
                     onDuplicate={duplicate}
-                    onReorder={onReorder}
+                    onReorder={reorderMachines}
                 />)}
             </SortableList>
         </PanelSection>

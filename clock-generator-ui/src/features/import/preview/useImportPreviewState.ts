@@ -1,14 +1,12 @@
-import { IMPORT_LISTS } from 'clock-generator/light';
-import { useEffect, useRef, useState } from 'react';
-import { isItemRef, modeledFluidProducts, outputLinesAtSetpoint, sameItem, Option, entityLabel } from 'clock-generator/light';
-import type { ItemRef } from 'clock-generator/light';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { IMPORT_LISTS, isItemRef, modeledFluidProducts, outputLinesAtSetpoint, sameItem, Option, entityLabel,
+    type ImportSelections, type ImportList, type ItemRef } from 'clock-generator/light';
 import type { Config, ImportNote, PasteRefusal, RepeatedUnitConversionPlan, RepeatedUnitSource } from 'clock-generator/browser';
 import { FLUIDS } from '@/utils/fluids';
 import { ratePrecisionProblem } from '@/utils/ratePrecision';
 import { useConfigSnapshot } from '@/hooks/useConfigSnapshot';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import { applyPaste, pastePreview } from '@/utils/pastePreview';
-import type { ImportSelections, ImportList } from 'clock-generator/light';
 import { askEngine } from '@/worker/engineClient';
 import { planUnitOutline, usePlanAs, usePlanStructure } from './planAsState';
 import { unresolvedCount } from '@/utils/importSessionModel';
@@ -16,10 +14,8 @@ import { researchForPlan } from '@/utils/importReduction';
 import { formDataToConfig } from '@/utils/configForm/configMapping';
 import { remapGroundInserters } from '@/utils/configForm/repeatedUnitConversion';
 import { leftOutLine, noteText } from '@/utils/blueprintPaste';
-import { pasteBlockers, selectedPasteCauses } from '@/utils/pasteBlockers';
-import type { PasteState } from '@/utils/pasteBlockers';
-import { freshImportSelections, hasCurrentProduct, machineNumbersOf, planSourceKey, withUnitOverrides } from './pendingImport';
-import type { BlueprintSession, MachineOverrides, PendingImport } from './pendingImport';
+import { pasteBlockers, selectedPasteCauses, type PasteState } from '@/utils/pasteBlockers';
+import { freshImportSelections, hasCurrentProduct, machineNumbersOf, planSourceKey, withUnitOverrides, type BlueprintSession, type MachineOverrides, type PendingImport } from './pendingImport';
 
 interface UseImportPreviewStateArgs {
     current_form: ConfigFormData;
@@ -45,6 +41,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
     } | null>(null);
     const preview = pending_import ? pastePreview(current_form, pending_import, import_selections) : null;
     const blueprint = pending_import?.blueprint;
+    const pasted = blueprint?.pasted;
     const product_mode = blueprint?.product !== undefined;
     const section_product_mode = product_mode && blueprint.selection.length > 0;
     const current_product = blueprint !== undefined && hasCurrentProduct(blueprint);
@@ -60,16 +57,29 @@ export function useImportPreviewState({ current_form, current_target, item_names
     // the dialog's session and setpoint tick as they are now, for an answer that comes in after the user changed them
     const live_blueprint_ref = useRef<{ session: BlueprintSession | undefined; ticked: boolean }>({ session: undefined, ticked: false });
     useEffect(() => {
-        live_blueprint_ref.current = { session: pending_import?.blueprint, ticked: import_selections.target };
-    }, [pending_import, import_selections.target]);
+        live_blueprint_ref.current = { session: blueprint, ticked: import_selections.target };
+    }, [blueprint, import_selections.target]);
+    // Closes the preview. Consent clears itself once it no longer matches; the identity-gated plan is dropped so it does not
+    // keep the closed paste alive.
+    const reset = useCallback(() => {
+        setPendingImport(null);
+        setPlanned(null);
+        setBlueprintAskOut(false);
+        setImportSelections(freshImportSelections());
+    }, [setBlueprintAskOut]);
+    /** Ticks or unticks a category; a unit plan picked for the old selections no longer applies */
+    const toggleSelection = useCallback((key: keyof ImportSelections) => {
+        setPlanned(null);
+        setImportSelections(prev => ({ ...prev, [key]: !prev[key] }));
+    }, []);
     // the panel of a pasted blueprint shows the layout once a question was asked, so the dialog is wider then
-    const blueprint_asked = pending_import?.blueprint !== undefined && !pending_import.reduction
-        && (pending_import.blueprint.pasted.questions.length > 0 || Object.keys(pending_import.blueprint.answers).length > 0);
+    const blueprint_asked = blueprint !== undefined && !pending_import?.reduction
+        && (blueprint.pasted.questions.length > 0 || Object.keys(blueprint.answers).length > 0);
     // a pasted blueprint imports nothing while a blocking question is open, after its last ask failed, or while its last ask is out
-    const blueprint_state: PasteState['blueprint'] = pending_import?.blueprint
-        ? { questions: unresolvedCount(pending_import.blueprint.pasted.questions), failed: pending_import.blueprint.failed, asking: blueprint_ask_out,
-            missing_circuit_recipes: pending_import.blueprint.pasted.missing_circuit_recipes,
-            requester_blockers: pending_import.blueprint.pasted.requester_blockers,
+    const blueprint_state: PasteState['blueprint'] = blueprint
+        ? { questions: unresolvedCount(blueprint.pasted.questions), failed: blueprint.failed, asking: blueprint_ask_out,
+            missing_circuit_recipes: blueprint.pasted.missing_circuit_recipes,
+            requester_blockers: blueprint.pasted.requester_blockers,
             choosing_product: product_mode && !current_product ? (section_product_mode ? 'section' : 'blueprint') : undefined } : null;
     // the paste's own causes, with no split: the split's candidate rests on these, so it cannot read its own
     const paste_causes = pending_import && preview ? pasteBlockers({ preview, writes_setpoint: writes_target && pending_import.fill != null,
@@ -78,11 +88,10 @@ export function useImportPreviewState({ current_form, current_target, item_names
     // Simplification can replace a complete import, never a category the user chose to retain.
     const complete_preview = pending_import && !pending_import.reduction && paste_causes.length === 0
         && preview?.counts.every(row => (row.incoming === 0 || row.replacing) && (row.current === 0 || row.replacing));
-    const pasted_blueprint = pending_import?.blueprint;
-    const picked_units = pasted_blueprint?.pasted.selection?.units;
-    const section_copies = picked_units?.length ? pasted_blueprint?.pasted.parts.find(part => part.copies !== undefined
+    const picked_units = pasted?.selection?.units;
+    const section_copies = picked_units?.length ? pasted?.parts.find(part => part.copies !== undefined
         && part.units.length === picked_units.length && part.units.every(key => picked_units.includes(key)))?.copies : undefined;
-    const no_suggestion = pasted_blueprint !== undefined && Option.isNone(pasted_blueprint.pasted.suggested_target);
+    const no_suggestion = pasted !== undefined && Option.isNone(pasted.suggested_target);
     let structure_source: RepeatedUnitSource | null = null;
     let simplification_config: Config | null = null;
     if (complete_preview && pending_import) {
@@ -118,13 +127,13 @@ export function useImportPreviewState({ current_form, current_target, item_names
     }
 
     const structure = usePlanStructure(structure_source);
-    const { answer: plan_as, pending: checking_plan } = usePlanAs(pasted_blueprint ? simplification_config : null, no_suggestion ? pasted_blueprint : undefined);
-    const plan_preview = !simplification_config && structure_source && pasted_blueprint
+    const { answer: plan_as, pending: checking_plan } = usePlanAs(blueprint ? simplification_config : null, no_suggestion ? blueprint : undefined);
+    const plan_preview = !simplification_config && structure_source && blueprint
         ? { ...structure_source, setpoint: prospective_target } : simplification_config;
     const setpoint_prompt = !no_suggestion ? undefined : pending_import?.fill == null ? 'Set a setpoint to check these splits.'
         : !writes_target ? 'Select the Setpoint box to check these splits.' : undefined;
     const manual_plan = planned?.source === pending_import ? planned : null;
-    const default_copy_plan = section_copies !== undefined && !pasted_blueprint?.prefer_whole_section;
+    const default_copy_plan = section_copies !== undefined && !blueprint?.prefer_whole_section;
     const simplification_key = simplification_config ? planSourceKey(simplification_config) : null;
     const chosen_split = plan_as?.kind === 'available' ? plan_as.splits.find(choice => choice.kind === 'available'
         && choice.plan.sourceConfigKey === simplification_key && (manual_plan ? choice.plan === manual_plan.plan
@@ -137,7 +146,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
         const source = it.sourceId ?? pending_import.machines[it.sourceIndex]?.id;
         return source === undefined ? [] : [[it.resultId, source] as const];
     })) : null;
-    const candidate = selected_plan && pending_import?.blueprint && manual_plan ? withUnitOverrides(selected_plan.candidate, kept_of!, machineNumbersOf(pending_import.blueprint.pasted), manual_plan.overrides)
+    const candidate = selected_plan && pasted && manual_plan ? withUnitOverrides(selected_plan.candidate, kept_of!, machineNumbersOf(pasted), manual_plan.overrides)
         : selected_plan?.candidate;
     // what Import applies: a repeated-unit candidate replaces the original rows, with its own output lines, never the original paste's
     const selected_incoming = selected_plan && candidate && pending_import ? { ...pending_import, machines: candidate.machines, inserters: candidate.inserters,
@@ -150,8 +159,8 @@ export function useImportPreviewState({ current_form, current_target, item_names
     const selected_selections = candidate || current_product ? { ...import_selections, target: true } : import_selections;
     const selected_policy = candidate ? 'complete-candidate' : 'selected-parts';
     const selected_preview = selected_incoming ? pastePreview(current_form, selected_incoming, selected_selections, selected_policy) : null;
-    const selected_blueprint_state = blueprint_state && pasted_blueprint && pending_import && selected_incoming
-        ? { ...blueprint_state, paste_causes: selectedPasteCauses(pasted_blueprint.pasted,
+    const selected_blueprint_state = blueprint_state && pasted && pending_import && selected_incoming
+        ? { ...blueprint_state, paste_causes: selectedPasteCauses(pasted,
             selected_plan === null ? null : { plan: selected_plan, source: pending_import, result: selected_incoming }) }
         : blueprint_state;
     // the setpoint Import writes: the chosen split's, the fallback's or the whole build's, as Import would apply it. Its rate
@@ -170,7 +179,6 @@ export function useImportPreviewState({ current_form, current_target, item_names
     const importedForm = (): ConfigFormData | null => {
         if (!pending_import || !selected_incoming) return null;
         const fill = selected_selections.target ? selected_incoming.fill : null;
-        const blueprint = pending_import.blueprint;
         return applyPaste(current_form, selected_incoming, selected_selections, fill?.values,
             blueprint ? { research: selected_plan ? researchForPlan(blueprint.pasted.research, selected_plan) : blueprint.pasted.research,
                 copy_offset: candidate ? candidate.setpoint.copy_offset ?? null : blueprint.pasted.copy_offset } : undefined, selected_policy);
@@ -196,16 +204,16 @@ export function useImportPreviewState({ current_form, current_target, item_names
     }, [refusal_snapshot]);
     const refusals = clock_refusals !== null && clock_refusals.key === refusal_key ? clock_refusals.refusals : [];
     // a refused capture of an inserter imported with its pasted id is said in its note's words, and that note leaves Notes
-    const pasted_inserters = pending_import?.blueprint && !candidate && selected_preview?.counts.find(row => row.category === 'inserters')?.replacing === true
-        ? pending_import.blueprint.pasted : null;
+    const pasted_inserters = pasted && !candidate && selected_preview?.counts.find(row => row.category === 'inserters')?.replacing === true
+        ? pasted : null;
     const notes_shown_as_causes = new Set<ImportNote>();
     const ground_inserters = selected_incoming?.ground_inserters ?? [];
     if (ground_inserters.length > 0) {
-        for (const note of pasted_blueprint?.pasted.notes ?? []) {
+        for (const note of pasted?.notes ?? []) {
             if (note.code.startsWith('inserter-left-out:ground-')) notes_shown_as_causes.add(note);
         }
     }
-    const requester_notes = pending_import?.blueprint?.pasted.notes.filter(note => note.code === 'chest:requester-stock') ?? [];
+    const requester_notes = pasted?.notes.filter(note => note.code === 'chest:requester-stock') ?? [];
     for (const note of requester_notes) notes_shown_as_causes.add(note);
     const clock_causes = refusals.map(refusal => {
         if (refusal.kind !== 'capture') return refusal.text;
@@ -219,12 +227,11 @@ export function useImportPreviewState({ current_form, current_target, item_names
     // a wait that is not the first cause stands in a line of its own, so the line of the first cause does not hide it
     const later_progress = import_causes.slice(1).find(cause => cause.progress);
     // what each category row does not import of what the paste read, by reason: of the import's own answer, never of a split or a selection
-    const left_out: Partial<Record<ImportList, string | null>> = pending_import?.blueprint && !pending_import.reduction
-        ? Object.fromEntries(IMPORT_LISTS.map(category => [category, leftOutLine(category, pending_import.blueprint!.pasted)])) : {};
-    const displayed_setpoint = candidate?.setpoint ?? pending_import?.blueprint?.setpoint;
+    const left_out: Partial<Record<ImportList, string | null>> = pasted && !pending_import?.reduction
+        ? Object.fromEntries(IMPORT_LISTS.map(category => [category, leftOutLine(category, pasted)])) : {};
+    const displayed_setpoint = candidate?.setpoint ?? blueprint?.setpoint;
     const imported_copies = (selected_selections.target ? selected_incoming?.fill?.values.copies : undefined) ?? current_target.copies;
-    const fluid_products = pending_import?.blueprint?.pasted.fluid_products ?? [];
-    const pasted = pending_import?.blueprint?.pasted;
+    const fluid_products = pasted?.fluid_products ?? [];
     const paste_setpoint_refusal = pasted?.setpoint_refusal;
     const show_paste_setpoint_refusal = paste_setpoint_refusal !== undefined && (
         !pending_import?.fill || paste_setpoint_refusal.code !== 'unsupported-fluid-recipe'
@@ -243,17 +250,17 @@ export function useImportPreviewState({ current_form, current_target, item_names
     // the unit is the product's own: a fluid's, whether or not a pasted machine makes it
     const fluid_selected = displayed_setpoint !== undefined && displayed_setpoint.item !== null && FLUIDS.has(displayed_setpoint.item.name);
     const modeled_fluid = displayed_setpoint !== undefined && modeledFluidProducts(candidate?.fluid_topology
-        ?? pending_import?.blueprint?.pasted.fluid_topology).some(entry => sameItem(entry, displayed_setpoint.item));
+        ?? pasted?.fluid_topology).some(entry => sameItem(entry, displayed_setpoint.item));
     const selected_inserters = candidate?.inserters ?? prospective_inserters;
     const selected_machines = candidate?.machines ?? prospective_machines;
     const unit_outline = planUnitOutline(plan_as, selected_plan, structure);
-    const force_full_import = !pending_import?.blueprint && simplification_key !== null && pending_import?.repeated_source_key === simplification_key;
+    const force_full_import = !blueprint && simplification_key !== null && pending_import?.repeated_source_key === simplification_key;
     return {
         pending_import, setPendingImport,
         import_selections, setImportSelections,
         setSetpointDraft, setLaneRateDrafts,
         setPlanned,
-        setAcknowledged,
+        setAcknowledged, reset, toggleSelection,
         acknowledged_current,
         blueprint, product_mode, section_product_mode, current_product,
         blueprint_ask_out, setBlueprintAskOut,

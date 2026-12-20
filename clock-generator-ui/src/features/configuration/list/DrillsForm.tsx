@@ -30,6 +30,7 @@ import { EntityTypeField } from '../EntityFields';
 import { drillsListed, focusLeaves, speedBonusPercent } from '@/utils/drillsSection';
 import type { OutputTransferSummary } from 'clock-generator/browser';
 import { OutputTransferPanel } from '@/components/OutputTransferPanel';
+import { useConfigurationActions } from '../useConfiguration';
 
 const SPEED_BONUS_COMMAND = '/c game.print(game.player.selected.speed_bonus * 100)';
 const PRODUCTIVITY_COMMAND = '/c game.print(game.player.selected.productivity_bonus * 100)';
@@ -44,24 +45,20 @@ interface DrillsFormProps {
     chests: ChestFormData[];
     inserters: InserterFormData[];
     getRecipeInfo?: RecipeLookup;
-    /** Adds a drill, and turns drills on in the build if they were not */
-    onAdd: () => void;
-    onUpdate: (index: number, updates: Partial<DrillFormData>) => void;
-    onRemove: (index: number) => void;
-    onReorder: (fromIndex: number, toIndex: number) => void;
-    onDuplicate: (index: number) => void;
     output_transfers?: readonly OutputTransferSummary[] | null;
     output_transfers_loading?: boolean;
 }
 
 
-function DrillRow({ drill, index, count, mined_item_names, build, getRecipeInfo, output_transfer, output_transfers_loading, onUpdate, onRemove, onDuplicate, onReorder }: Pick<DrillsFormProps, 'mined_item_names' | 'getRecipeInfo' | 'onUpdate' | 'onReorder'> & {
+function DrillRow({ drill, index, count, mined_item_names, build, getRecipeInfo, output_transfer, output_transfers_loading, onUpdate, onRemove, onDuplicate, onReorder }: Pick<DrillsFormProps, 'mined_item_names' | 'getRecipeInfo'> & {
     drill: DrillFormData;
     output_transfer: OutputTransferSummary | null;
     output_transfers_loading: boolean;
     build: DrillTargetBuild;
     index: number;
     count: number;
+    onUpdate: (index: number, updates: Partial<DrillFormData>) => void;
+    onReorder: (fromIndex: number, toIndex: number) => void;
     onRemove: (index: number) => void;
     onDuplicate: (index: number) => void;
 }) {
@@ -120,7 +117,7 @@ function DrillRow({ drill, index, count, mined_item_names, build, getRecipeInfo,
 
 /**
  * The build's mining drills. With none, the section is one "Add mining drill" row: a build without drills and one with
- * drills turned off are the same to the generator.
+ * drills turned off are the same to the generator. Its edits come from the nearest Configuration provider.
  */
 function DrillsFormComponent({
     drills,
@@ -132,16 +129,13 @@ function DrillsFormComponent({
     getRecipeInfo,
     output_transfers = null,
     output_transfers_loading = false,
-    onAdd,
-    onUpdate,
-    onRemove,
-    onReorder,
-    onDuplicate,
 }: DrillsFormProps) {
+    // addDrill also turns drills on in the build if they were not
+    const { addDrill, updateDrill, undoable: { removeDrill, reorderDrills }, duplicate: { drills: duplicateDrill } } = useConfigurationActions();
 
     const build = useMemo(() => ({ machines, belts, chests, inserters, drills }), [machines, belts, chests, inserters, drills]);
     // the row's delete button goes with it: the keyboard moves on to a neighbour's, or to the Add row
-    const { cardRef, add: addRow, duplicate, remove } = useEntityRows(drills, { labelOf: drill => entityLabel('drill', drill.id), onRemove, onDuplicate });
+    const { cardRef, add: addRow, duplicate, remove } = useEntityRows(drills, { labelOf: drill => entityLabel('drill', drill.id), onRemove: removeDrill, onDuplicate: duplicateDrill });
     // the section does not fold while the focus is in it: not under a click on its Add button (which a fold before the
     // click would swallow)
     const [focus_in_section, setFocusInSection] = useState(false);
@@ -153,7 +147,7 @@ function DrillsFormComponent({
     }
     const listed = drillsListed({ drill_count: drills.length, focus_in_section });
 
-    const add = () => addRow(onAdd);
+    const add = () => addRow(addDrill);
 
     return (
         // the same section in both shapes, so that the focus finds the Add row in it once the last drill goes
@@ -183,11 +177,11 @@ function DrillsFormComponent({
                 : <AddRow label="Add mining drill" data-row-add="" onClick={add} />}
         >
             {listed && (
-                <SortableList item_keys={drills.map((d) => d._uuid)} onReorder={onReorder}>
+                <SortableList item_keys={drills.map((d) => d._uuid)} onReorder={reorderDrills}>
                     {drills.map((drill, index) => <DrillRow key={drill._uuid} drill={drill} index={index} count={drills.length} mined_item_names={mined_item_names}
                         build={build} getRecipeInfo={getRecipeInfo} output_transfers_loading={output_transfers_loading}
                         output_transfer={output_transfers?.find(transfer => transfer.source.type === 'drill' && transfer.source.id === drill.id) ?? null}
-                        onUpdate={onUpdate} onRemove={remove} onDuplicate={duplicate} onReorder={onReorder} />)}
+                        onUpdate={updateDrill} onRemove={remove} onDuplicate={duplicate} onReorder={reorderDrills} />)}
                 </SortableList>
             )}
 

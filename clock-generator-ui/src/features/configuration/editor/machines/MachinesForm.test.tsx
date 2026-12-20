@@ -3,7 +3,6 @@ import { itemRef as fixtureItem } from 'clock-generator/light';
 import data from '../../../../../../clock-generator/resources/data-filtered.json?raw';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { computeMachineFacts, ConfigSchema, FactorioDataService, type Config } from 'clock-generator/browser';
-import type { ComponentProps } from 'react';
 import { expect, it, vi } from 'vitest';
 import { serializeConfig } from '../../build/savedBuild';
 import { names, show } from '@/test/fixtures';
@@ -12,18 +11,20 @@ import { configToFormData, formDataToConfig } from '@/utils/configForm/configMap
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import { askEngine } from '@/worker/engineClient';
 import type { EngineAnswers, RecipeLookup } from '@/worker/types';
-import { MachinesForm } from '@/features/configuration/editor/machines/MachinesForm';
+import { MachinesForm } from './MachinesForm';
 import { SearchOnlyRecipesContext } from '@/hooks/useGameNames';
+import { configurationActions, configured } from '@/test/configured';
+import type { ConfigurationActions } from '@/features/configuration';
 
 vi.mock('@/worker/engineClient', () => ({ askEngine: vi.fn() }));
 FactorioDataService.initialize(JSON.parse(data));
 
-type PatchMachine = ComponentProps<typeof MachinesForm>['onPatch'];
+type PatchMachine = ConfigurationActions['patchMachine'];
 
 function rowsOf(form: ConfigFormData, onPatch: PatchMachine = vi.fn(), getRecipeInfo?: RecipeLookup) {
-    return <MachinesForm engine_config={formDataToConfig(form)} machines={form.machines} belts={form.belts}
-        chests={form.chests} inserters={form.inserters} drills={[]} recipe_names={['iron-plate']} getRecipeInfo={getRecipeInfo}
-        onAdd={vi.fn()} onUpdate={vi.fn()} onPatch={onPatch} onRemove={vi.fn()} onDuplicate={vi.fn()} onReorder={vi.fn()} />;
+    return configured(<MachinesForm engine_config={formDataToConfig(form)} machines={form.machines} belts={form.belts}
+        chests={form.chests} inserters={form.inserters} drills={[]} recipe_names={['iron-plate']} getRecipeInfo={getRecipeInfo} />,
+    { config: form, actions: { ...configurationActions(), patchMachine: onPatch } });
 }
 
 /** One normal iron plate machine, and nothing else */

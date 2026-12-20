@@ -2,6 +2,7 @@ import { BeltLanePreview } from '@/components/BeltLanePreview';
 import { EntitySettings } from '../../list/EntitySettings';
 import { memo, useContext, useId } from 'react';
 import { ConfigurationFocusContext } from '../../useConfigurationFocus';
+import { useConfigurationActions } from '../../useConfiguration';
 import { InfoOutlined } from '@mui/icons-material';
 import { Box, Tooltip, Typography } from '@mui/material';
 import {
@@ -37,14 +38,10 @@ import { LANE_FACT_COPY, beltRoleLine, inputLaneEnds, inputLanesText, isTakenLan
 import { HelpButton } from '@/components/HelpButton';
 
 interface BeltsFormProps {
-    geometry_belt_ids?: number[];
     belts: BeltFormData[];
+    /** The build's inserters: a belt with imported drop positions keeps its type and lanes read-only, as in the dialog */
+    inserters: readonly InserterFormData[];
     item_names: string[];
-    onAdd: () => void;
-    onUpdate: (index: number, updates: Partial<BeltFormData>) => void;
-    onRemove: (index: number) => void;
-    onReorder: (fromIndex: number, toIndex: number) => void;
-    onDuplicate: (index: number) => void;
     /** The lanes as the engine reads them; null while it cannot tell */
     lane_facts?: FormLaneFacts | null;
     /** The copies of the build */
@@ -53,19 +50,16 @@ interface BeltsFormProps {
     output_belt?: Config['output_belt'];
 }
 
+/** The build's belts; their edits come from the nearest Configuration provider, as the entity dialog's do */
 function BeltsFormComponent({
-    geometry_belt_ids = [],
     belts,
+    inserters,
     item_names,
-    onAdd,
-    onUpdate,
-    onRemove,
-    onReorder,
-    onDuplicate,
     lane_facts = null,
     copies = 1,
     output_belt,
 }: BeltsFormProps) {
+    const { addBelt, updateBelt: onUpdate, undoable: { removeBelt, reorderBelts: onReorder }, duplicate: { belts: duplicateBelt } } = useConfigurationActions();
     const context = useContext(ConfigurationFocusContext);
     const focus = context?.target;
     const input_ends = inputLaneEnds(lane_facts);
@@ -79,7 +73,7 @@ function BeltsFormComponent({
 
     // the row's delete button goes with it: the keyboard moves on to a neighbour's
     const { cardRef, add: addRow, duplicate, remove } = useEntityRows(belts, {
-        labelOf: belt => entityLabel('belt', belt.id), onRemove, onDuplicate,
+        labelOf: belt => entityLabel('belt', belt.id), onRemove: removeBelt, onDuplicate: duplicateBelt,
         focusAdded: context ? () => context.requestFocus(belts.at(-1)?._uuid, 'belt') : undefined,
     });
 
@@ -119,13 +113,13 @@ function BeltsFormComponent({
                         </HelpButton>
                     </Box>
                 )}
-                <AddButton label="Add Belt" onClick={() => addRow(onAdd)} />
+                <AddButton label="Add Belt" onClick={() => addRow(addBelt)} />
             </>}
         >
             <SortableList item_keys={belts.map((b) => b._uuid)} onReorder={onReorder}>
             {belts.map((belt, belt_index) => {
                 const label = entityLabel('belt', belt.id);
-                const read_only = geometry_belt_ids.includes(belt.id);
+                const read_only = hasImportedBeltDrops(inserters, belt.id);
                 return <EntityRow key={belt._uuid} kind="belt" row={belt} label={label} icon={<BeltLanePreview belt={belt} />}>
                     {drag_handle => <>
                         <EntityRowTop drag_handle={drag_handle} stack_below={700} actions={<EntityRowActions kind="belt" id={belt.id} label={label}

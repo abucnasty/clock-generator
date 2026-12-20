@@ -18,7 +18,7 @@ import type { LiveCoverage, RecipeLookup, RepeatedUnitsRecovery } from '@/worker
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { useOutputTransfers } from '@/hooks/useOutputTransfers';
 import type { useRegionOrbits } from '@/hooks/useRegionOrbits';
-import type { BuildLibrary } from '@/hooks/persistedConfigStorage';
+import type { BuildLibrary } from './library/libraryTypes';
 import type { TargetCounts } from '@/utils/targetCounts';
 import type { rateMaxOf } from '@/utils/targetRateLimit';
 
@@ -72,8 +72,8 @@ export interface ConfigurationState {
     entity_selection: EntitySelection | null;
     /** Whether the diagram shows each machine's facts */
     diagram_detailed: boolean;
-    stale_for: { config?: Config } | null;
-    selected_clock: ClockAlternativeView | undefined;
+    /** The selected clock's install while the clocks on screen are for the build as it is, else null */
+    layout_install: ClockAlternativeView['install'] | null;
     replaced_count: number;
     getRecipeInfo: RecipeLookup;
     fixUnavailable: (fix: InserterFixOption, issue?: InserterCoverageIssue) => string | null;

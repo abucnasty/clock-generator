@@ -3,7 +3,6 @@ import { Option, type ItemRef } from 'clock-generator/light';
 import type { ReactNode } from 'react';
 import type { GameNames } from '@/utils/gameNames';
 import type { ConfigFormData } from '@/utils/configForm/formData';
-import type { ImportSelections } from 'clock-generator/light';
 import type { openProfileStore } from '@/utils/researchProfiles';
 import { GroundInserterList } from '@/components/AdvisoryLine';
 import { CLOCK_CAUSES_HEADING, groundInsertersGuidance, groundInsertersHeading, IMPORT_CAUSES_HEADING } from '@/utils/blueprintPaste';
@@ -22,7 +21,6 @@ export interface ConfigImportConfirmDialogProps {
     handleConfirmImport: () => void;
     handleCancelImport: () => void;
     handleConfirmExited: () => void;
-    handleSelectionChange: (key: keyof ImportSelections) => void;
     toggleBlueprintTarget: () => void;
     /** Asks the import again with what the failed ask tried */
     retryBlueprint?: () => void;

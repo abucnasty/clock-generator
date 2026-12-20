@@ -5,10 +5,13 @@ import { belt, infinityChest, inserter, machine, show } from '@/test/fixtures';
 import { InsertersForm } from './editor/inserters/InsertersForm';
 import { BeltsForm } from './editor/belts/BeltsForm';
 import { ConfigurationFocusContext, useConfigurationFocus } from './useConfigurationFocus';
+import { configurationActions, configured } from '@/test/configured';
 
 const first = inserter(1, { source: { type: 'belt', id: 1 } });
 const second = inserter(2);
 const input = belt();
+// made once: each render of the List keeps the same commands, as the page does
+const actions = configurationActions();
 
 function List({ revision = 1, rows = [first, second], visible = true }) {
     const { context, onDiagramEnter, onDiagramExited } = useConfigurationFocus('build', revision, visible ? 'all' : null);
@@ -20,11 +23,11 @@ function List({ revision = 1, rows = [first, second], visible = true }) {
         <button onClick={() => requestFocus(first._uuid, 'pickup')}>Pickup</button>
         <button onClick={() => requestFocus(second._uuid, 'filters')}>Review</button>
         <button onClick={() => requestFocus(input._uuid, 'belt')}>Fill lane</button>
-        {visible && <InsertersForm inserters={rows} machines={[machine()]} belts={[input]} chests={[infinityChest()]}
-            item_names={[]} getRecipeInfo={() => null} onAdd={vi.fn()} onUpdate={vi.fn()} onRemove={vi.fn()}
-            onReorder={vi.fn()} onDuplicate={vi.fn()} onBulkUpdate={vi.fn()} />}
-        <BeltsForm belts={[input]} item_names={[]} onAdd={vi.fn()} onUpdate={vi.fn()} onRemove={vi.fn()}
-            onReorder={vi.fn()} onDuplicate={vi.fn()} />
+        {configured(<>
+            {visible && <InsertersForm inserters={rows} machines={[machine()]} belts={[input]} chests={[infinityChest()]}
+                item_names={[]} getRecipeInfo={() => null} />}
+            <BeltsForm belts={[input]} inserters={rows} item_names={[]} />
+        </>, { actions })}
     </ConfigurationFocusContext>;
 }
 

@@ -1,10 +1,5 @@
 import { planningPeriodOf } from "../../config/planning-period";
-import { assertOutputTransferGenerationSupported } from "../../config/output-transfer-generation";
 import { Config, type TargetCounts } from "../../config";
-import { assertInserterCoverage } from "../../config/inserter-coverage-validator";
-import { validateCopies } from "../../config/copies-validator";
-import { assertFlowAlongCopySpacing } from "../shared-lane-lanes";
-import { assertFeasible } from "./feasibility/assert-feasible";
 import { assertLaneCapacity } from "../../config/lane-capacity-validator";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { SerializableTransferPlan } from "../sequence/cycle/swing-counts";
@@ -15,6 +10,7 @@ import { Inserter, type ReadableEntityRegistry } from "../../entities";
 import { plannedOutputCycleOf, transferPlanOf, type PreparedCrafts } from "./unclocked-run-helpers";
 import { withTickPurpose } from "../tick-ledger";
 import { coreFluidCheck, corePrepare } from "./core-check";
+import { assertBuildChecks } from "./unclocked-run-build";
 import { isFluidSetpoint } from "../../config/setpoint-check";
 import { splitterRouteNoteOf } from "../../config/splitter-feeds";
 import type { FluidBalance, FluidTopology } from "../../config/fluid-topology";
@@ -50,11 +46,7 @@ export interface ConfigValidation {
  */
 export function validateConfig(config: Config, options: { logger?: Logger; fractional_swings?: true } = {}): ConfigValidation {
     const logger = options.logger ?? { log: () => { }, warn: () => { }, error: () => { }, debug: () => { } };
-    assertOutputTransferGenerationSupported(config);
-    assertInserterCoverage(config);
-    validateCopies(config);
-    assertFlowAlongCopySpacing(config);
-    assertFeasible(config);
+    assertBuildChecks(config);
     const splitter_route_note = splitterRouteNoteOf(config);
     const notes = splitter_route_note === undefined ? {} : { splitter_route_note };
 

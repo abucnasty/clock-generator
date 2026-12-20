@@ -38,6 +38,7 @@ import { selectRowName } from '@/utils/a11yLabels';
 import { describeBulkEdit, type BulkEditKind } from '@/utils/undoSnapshot';
 import { usesAutomaticFilters } from '@/utils/inserterFilters';
 import { describeEnableRule } from '@/utils/enableRuleLabel';
+import { useConfigurationActions } from '../../useConfiguration';
 
 interface InsertersFormProps {
     /** The ids of the inserters the engine's refusal names: their rows carry an outline for as long as it stands */
@@ -50,12 +51,6 @@ interface InsertersFormProps {
     drills?: readonly DrillFormData[];
     item_names: string[];
     getRecipeInfo: RecipeLookup;
-    onAdd: () => void;
-    onUpdate: (index: number, updates: Partial<InserterFormData>) => void;
-    onRemove: (index: number) => void;
-    onReorder: (fromIndex: number, toIndex: number) => void;
-    onDuplicate: (index: number) => void;
-    onBulkUpdate: (uuids: string[], updates: Partial<InserterFormData>, message: string) => void;
 }
 
 const InserterRow = memo(function InserterRow({ refused, value, index, onUpdate, onRemove, rule_copy_sources, count, onDuplicate, onReorder, selecting, checked, onSelect, ...editor }: Omit<InserterEditorProps, 'layout' | 'label' | 'onChange' | 'rowActions'> & {
@@ -63,11 +58,11 @@ const InserterRow = memo(function InserterRow({ refused, value, index, onUpdate,
     index: number;
     count: number;
     onDuplicate: (index: number) => void;
-    onReorder: InsertersFormProps['onReorder'];
+    onReorder: (fromIndex: number, toIndex: number) => void;
     selecting: boolean;
     checked: boolean;
     onSelect: (uuid: string, event: MouseEvent<HTMLButtonElement>) => void;
-    onUpdate: InsertersFormProps['onUpdate'];
+    onUpdate: (index: number, updates: Partial<InserterFormData>) => void;
     onRemove: (index: number) => void;
     rule_copy_sources: ReturnType<typeof ruleCopySources>;
 }) {
@@ -129,6 +124,7 @@ const InserterRow = memo(function InserterRow({ refused, value, index, onUpdate,
     </EntityRow>;
 });
 
+/** The build's inserters; their edits, one row's or Bulk edit's, come from the nearest Configuration provider, as the entity dialog's do */
 function InsertersFormComponent({
     refused_ids,
     inserters,
@@ -138,13 +134,11 @@ function InsertersFormComponent({
     drills,
     item_names,
     getRecipeInfo,
-    onAdd,
-    onUpdate,
-    onRemove,
-    onReorder,
-    onDuplicate,
-    onBulkUpdate,
 }: InsertersFormProps) {
+    const {
+        addInserter, updateInserter, undoable: { removeInserter, reorderInserters: onReorder }, duplicate: { inserters: duplicateInserter },
+        updateInsertersUndoable,
+    } = useConfigurationActions();
     const { itemLabel, recipeLabel } = useGameNames();
     const typeText = (row: InserterFormData) => `Type: ${row.prototype === undefined ? 'Automatic' : 'Explicit'} ${inserterTimingLabels(row, itemLabel).type}`;
     const qualityText = (row: InserterFormData) => `Quality: ${row.quality === undefined ? 'Automatic' : 'Explicit'} ${inserterTimingLabels(row, itemLabel).quality}`;
@@ -163,7 +157,7 @@ function InsertersFormComponent({
     const focus = context?.target;
     const { cardRef, add: addRow, duplicate, remove } = useEntityRows(inserters, {
         focusAdded: context ? () => context.requestFocus(inserters.at(-1)?._uuid, 'source') : undefined,
-        labelOf: row => entityLabel('inserter', row.id), onRemove, onDuplicate,
+        labelOf: row => entityLabel('inserter', row.id), onRemove: removeInserter, onDuplicate: duplicateInserter,
         duplicateRefusal: (row, label) => row.sink.drop === undefined ? null
             : `${label} cannot be duplicated: its imported drop position belongs to one inserter. Edit and reopen the configuration file to supply another position.`,
     });
@@ -196,9 +190,9 @@ function InsertersFormComponent({
         if (selected_rows.length === 0) return;
         const detail = kind === 'stack' ? updates.stack_size ?? 'Automatic'
             : kind === 'rule' ? describeEnableRule(updates.overrides?.enable_control).chip.replace(/^Enable: /, '') : undefined;
-        onBulkUpdate(selected_rows.map(row => row._uuid), updates, describeBulkEdit(kind, selected_rows.map(row => row.id), detail));
+        updateInsertersUndoable(selected_rows.map(row => row._uuid), updates, describeBulkEdit(kind, selected_rows.map(row => row.id), detail));
     };
-    const add = () => addRow(onAdd);
+    const add = () => addRow(addInserter);
     // Appending a route must not replace every row's action props or copy-from options.
     const copyable = ruleCopySources(inserters);
     const rule_copy_sources = useKeyedSnapshot(JSON.stringify(copyable), copyable);
@@ -237,7 +231,7 @@ function InsertersFormComponent({
                 onSelectAll={() => setSelection(new Set(inserters.map(row => row._uuid)))} onClear={clearSelection} onDone={finishBulkEdit} onReturnFocus={returnSelectionFocus} onApply={apply} />}
             <SortableList item_keys={item_keys} onReorder={onReorder}>
             {inserters.map((inserter, index) => (
-                <InserterRow key={inserter._uuid} refused={refused_ids?.has(inserter.id) ?? false} focus={focus?.uuid === inserter._uuid ? focus : undefined} value={inserter} index={index} inserters={inserters} machines={machines} belts={belts} chests={chests} drills={drills} item_names={item_names} getRecipeInfo={getRecipeInfo} options={options} onUpdate={onUpdate} onRemove={remove} rule_copy_sources={rule_copy_sources}
+                <InserterRow key={inserter._uuid} refused={refused_ids?.has(inserter.id) ?? false} focus={focus?.uuid === inserter._uuid ? focus : undefined} value={inserter} index={index} inserters={inserters} machines={machines} belts={belts} chests={chests} drills={drills} item_names={item_names} getRecipeInfo={getRecipeInfo} options={options} onUpdate={updateInserter} onRemove={remove} rule_copy_sources={rule_copy_sources}
                     count={inserters.length} onDuplicate={duplicate} onReorder={onReorder}
                     selecting={selecting} checked={selected.has(inserter._uuid)} onSelect={selectRow} />
             ))}

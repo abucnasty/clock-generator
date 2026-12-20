@@ -14,6 +14,8 @@ import { removeChest, removeInserter, removeMachine, updateDrill } from '@/utils
 import { RESEARCH_TEMPLATES as TEMPLATES } from 'clock-generator/light';
 import { removalMessage } from '@/utils/undoSnapshot';
 import { DrillsForm } from './DrillsForm';
+import { configurationActions, configured } from '@/test/configured';
+import type { ConfigurationActions } from '../configurationTypes';
 
 // a big mining drill dropping into a car, which two inserters empty into a furnace
 const config: Config = {
@@ -32,9 +34,9 @@ it("keeps a drill's chest target through the form and a saved build", () => {
     expect(ConfigSchema.parse(formDataToConfig(saved))).toEqual(config);
 });
 
-const showDrills = (form: ConfigFormData, onUpdate: Parameters<typeof DrillsForm>[0]['onUpdate'] = vi.fn()) => show(<DrillsForm drills={form.drills!.configs} mined_item_names={['iron-ore', 'stone']}
-    machines={form.machines} belts={form.belts} chests={form.chests} inserters={form.inserters}
-    onAdd={vi.fn()} onUpdate={onUpdate} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} />);
+const showDrills = (form: ConfigFormData, onUpdate: ConfigurationActions['updateDrill'] = vi.fn()) => show(configured(<DrillsForm drills={form.drills!.configs}
+    mined_item_names={['iron-ore', 'stone']} machines={form.machines} belts={form.belts} chests={form.chests} inserters={form.inserters} />,
+{ config: form, actions: { ...configurationActions(), updateDrill: onUpdate } }));
 const target = () => screen.getByRole<HTMLInputElement>('combobox', { name: 'Drop target, Drill 1' });
 // the icons are drawn for the eye; the field says what they show
 const pictures = () => screen.queryAllByRole('presentation', { hidden: true }).map(picture => picture.getAttribute('src'));

@@ -7,7 +7,6 @@ import type { GameNames } from '@/utils/gameNames';
 import { setpointRefusalWords } from '@/utils/setpointRefusalText';
 import { FLUID_SETPOINT_CAPTION, MODELED_FLUID_SETPOINT_CAPTION, maximumTargetNote, NO_TARGET_NOTE, replacesTargetNote, targetRowCaption, targetRowLabel, type TargetValues } from '@/utils/pasteTarget';
 import type { ConfigFormData } from '@/utils/configForm/formData';
-import type { ImportSelections } from 'clock-generator/light';
 import { InserterDetails } from '@/components/InserterDetails';
 import { Disclosure } from '@/components/Disclosure';
 import { chestTypesText } from '@/utils/pasteText';
@@ -32,7 +31,6 @@ interface ImportChoicesProps {
     names: GameNames;
     itemLabel: (item: string | ItemRef) => string;
     changeBlueprint: (change: BlueprintChange) => void;
-    handleSelectionChange: (key: keyof ImportSelections) => void;
     toggleBlueprintTarget: () => void;
 }
 
@@ -40,9 +38,9 @@ interface ImportChoicesProps {
  * What Import writes, for every paste: the pickup geometry, the setpoint row, each list with its counts and Keep, the
  * machine values of a blueprint, the crossings to acknowledge and the import details
  */
-export function ImportChoices({ state, current_form, current_target, names, itemLabel, changeBlueprint, handleSelectionChange, toggleBlueprintTarget }: ImportChoicesProps) {
+export function ImportChoices({ state, current_form, current_target, names, itemLabel, changeBlueprint, toggleBlueprintTarget }: ImportChoicesProps) {
     const {
-        pending_import, import_selections, setSetpointDraft, setPlanned, setAcknowledged, acknowledged_current, product_mode, current_product,
+        pending_import, import_selections, setSetpointDraft, setPlanned, setAcknowledged, toggleSelection, acknowledged_current, product_mode, current_product,
         blueprint_ask_out, section_copies, selected_plan, kept_of, candidate, selected_incoming, selected_selections, selected_preview,
         requester_notes, left_out, displayed_setpoint, paste_setpoint_refusal, show_paste_setpoint_refusal, paste_setpoint_items, fluid_selected,
         modeled_fluid, selected_inserters, selected_machines,
@@ -74,7 +72,7 @@ export function ImportChoices({ state, current_form, current_target, names, item
                             control={
                                 <Checkbox
                                     checked={import_selections.target}
-                                    onChange={() => handleSelectionChange('target')}
+                                    onChange={() => toggleSelection('target')}
                                     slotProps={{ input: { 'aria-describedby': maximumTargetNote(pending_import.fill.source) ? `${TARGET_CAPTION_ID} ${TARGET_MAXIMUM_ID}` : TARGET_CAPTION_ID } }}
                                 />
                             }
@@ -114,7 +112,7 @@ export function ImportChoices({ state, current_form, current_target, names, item
                     <Box key={row.category} data-paste-category={row.category}>
                         <FormControlLabel
                             control={<Checkbox checked={selected_selections[row.category]}
-                                onChange={() => handleSelectionChange(row.category)} disabled={row.incoming === 0}
+                                onChange={() => toggleSelection(row.category)} disabled={row.incoming === 0}
                                 slotProps={{ input: { 'aria-describedby': `paste-${row.category}-counts` } }} />}
                             label={`${title} (${row.incoming})`}
                         />

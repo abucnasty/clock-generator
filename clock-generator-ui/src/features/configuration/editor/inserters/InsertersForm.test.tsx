@@ -16,9 +16,8 @@ import { InserterStackSizeControl } from './InserterStackSizeControl';
 const base = inserter(2, { filters: [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }] });
 // two items on its lanes, so an inserter taking from it has a pickup type and a nearest lane
 const mixed_belt = belt(1, { lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4 }] });
-const showForm = (fields: Partial<InserterFormData> = {}) => show(<InsertersForm inserters={[{ ...base, ...fields }]} machines={[machine()]}
-    belts={[mixed_belt]} chests={[infinityChest()]} item_names={['iron-plate', 'copper-plate', 'iron-gear-wheel']} getRecipeInfo={() => null}
-    onAdd={vi.fn()} onUpdate={vi.fn()} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} onBulkUpdate={vi.fn()} />);
+const showForm = (fields: Partial<InserterFormData> = {}) => show(configured(<InsertersForm inserters={[{ ...base, ...fields }]} machines={[machine()]}
+    belts={[mixed_belt]} chests={[infinityChest()]} item_names={['iron-plate', 'copper-plate', 'iron-gear-wheel']} getRecipeInfo={() => null} />));
 const route = (side: 'Source' | 'Destination') => screen.getByRole<HTMLInputElement>('combobox', { name: `${side}, Inserter 2` });
 const slots = () => within(screen.getByRole('group', { name: 'Inserter filter slots' }));
 const slotNames = () => slots().getAllByRole('button').map(slot => slot.getAttribute('aria-label'));
@@ -30,7 +29,7 @@ it.each(['List', 'dialog'])('%s offers only another inserter’s non-Auto rule t
     const rows = [inserter(1, fixed), inserter(2), inserter(3, { overrides: { enable_control: { mode: 'AUTO' } } }), inserter(4, fixed)];
     const common = { machines: [machine()], inserters: rows, belts: [], chests: [bufferChest()], item_names: [], getRecipeInfo: () => null };
     const { user } = show(view === 'List'
-        ? <InsertersForm {...common} onAdd={vi.fn()} onUpdate={vi.fn()} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} onBulkUpdate={vi.fn()} />
+        ? configured(<InsertersForm {...common} />)
         : configured(<EntityEditDialog open entity_type="inserter" entity_id={1} onClose={vi.fn()} />,
             { config: build({ machines: common.machines, inserters: rows, chests: common.chests }) }));
     if (view === 'List') await user.click(screen.getByRole('button', { name: 'Entity details for Inserter 1' }));
@@ -124,9 +123,8 @@ it('retains unavailable endpoint identities in the editable route', () => {
 
 it('outlines the rows of the inserters the engine refuses (#650), in the theme error colour, and no other', () => {
     const rows = [inserter(2), inserter(3), inserter(4), inserter(5)];
-    show(<InsertersForm inserters={rows} refused_ids={new Set([3, 5])} machines={[machine()]}
-        belts={[mixed_belt]} chests={[infinityChest()]} item_names={['iron-plate']} getRecipeInfo={() => null}
-        onAdd={vi.fn()} onUpdate={vi.fn()} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} onBulkUpdate={vi.fn()} />);
+    show(configured(<InsertersForm inserters={rows} refused_ids={new Set([3, 5])} machines={[machine()]}
+        belts={[mixed_belt]} chests={[infinityChest()]} item_names={['iron-plate']} getRecipeInfo={() => null} />));
     const row = (id: number) => document.getElementById(`entity-inserter-${id}`)!;
     expect([2, 3, 4, 5].map(id => row(id).getAttribute('data-refused'))).toEqual([null, 'true', null, 'true']);
     // the error token of the theme, not a colour written in the row
@@ -240,9 +238,9 @@ describe("Inserter type and quality", () => {
     describe('the List row', () => {
         function showRows(rows: InserterFormData[]) {
             const onUpdate = vi.fn();
-            const list = (inserters: InserterFormData[]) => <InsertersForm inserters={inserters} machines={[machine()]}
-                belts={[]} chests={[infinityChest()]} item_names={['iron-plate']} getRecipeInfo={() => null}
-                onAdd={vi.fn()} onUpdate={onUpdate} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} onBulkUpdate={vi.fn()} />;
+            const actions = { ...configurationActions(), updateInserter: onUpdate };
+            const list = (inserters: InserterFormData[]) => configured(<InsertersForm inserters={inserters} machines={[machine()]}
+                belts={[]} chests={[infinityChest()]} item_names={['iron-plate']} getRecipeInfo={() => null} />, { actions });
             const { user, rerender } = show(list(rows), { names: GAME_NAMES });
             return { user, onUpdate, refresh: (next: InserterFormData[]) => rerender(list(next)) };
         }
