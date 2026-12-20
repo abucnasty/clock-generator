@@ -35,6 +35,7 @@ import { WakeUpsFromStarts, hasStockTheClockDoesNotSet, wakeUpsFromStarts } from
 import { withTickPurpose } from './tick-ledger';
 import { clockBuildInputs, clockBuildRun, fillersHeldOf, quietLogger, runClockOnBuild } from './trial-core';
 import type { ClockTrialOptions } from './trial-core';
+import { windowMap } from './installation';
 
 /** Ticks a clock is run on its own to see that the build keeps up: ten minutes of game time */
 export const FREE_RUNNING_CHECK_TICKS = 36000;
@@ -459,8 +460,7 @@ export function simulateClockOnly(
      */
     start: Pick<ClockTrialOptions, "cold_start" | "competing_takers_order" | "keep_output_buffers" | "warmup_window_cycles" | "start_stock" | "start_hands" | "start_containers" | "main_clock_shift"> = {},
 ): StockRecording {
-    const windows = new Map(Object.entries(clock_windows).map(([entity_id, ranges]) =>
-        [entity_id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
+    const windows = windowMap(clock_windows);
     const run = clockBuildRun(
         { ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, windows, window_cycle_ticks, logger,
         { ...start, simulate_window_cycles: window_cycles, machine_stock: true, factorio_states: false },
@@ -496,8 +496,7 @@ export function disturbanceTrialOf(
     /** How the clock's runs plan, as the clock was planned (`fractionalSwingsOf`) */
     swings: FractionalSwings = {},
 ): DisturbanceTrialReport {
-    const windows = new Map(Object.entries(clock_windows).map(([entity_id, ranges]) =>
-        [entity_id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
+    const windows = windowMap(clock_windows);
     const check_config = { ...config, overrides: { ...config.overrides, derive_clock_windows: false } };
     // each loss on a run of its own, so that a clock one loss breaks is not broken for the next
     const runOf = (loss: DisturbanceTrialOptions["loss"], skipped?: readonly SkippedTrial[]): LossOutcome => runClockOnBuild(check_config, windows, window_cycle_ticks, logger, {
@@ -552,8 +551,7 @@ export function startDependenceOf(
     /** How the clock's runs plan, as the clock was planned (`fractionalSwingsOf`) */
     swings: FractionalSwings = {},
 ): StartDependence {
-    const windows = new Map(Object.entries(clock_windows).map(([entity_id, ranges]) =>
-        [entity_id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
+    const windows = windowMap(clock_windows);
     const check_config = { ...config, overrides: { ...config.overrides, derive_clock_windows: false } };
     // a clock stands at another place of a window cycle of a whole number of ticks only; a fractional one is tried unshifted
     const tried = starts.filter(start => start.clock_shift === 0 || Number.isInteger(window_cycle_ticks));
@@ -608,8 +606,7 @@ export function wakeUpsFromStartsOf(
     if (!hasStockTheClockDoesNotSet(createEntityRegistryFromConfig(check_config))) {
         return null;
     }
-    const windows = withChestDrillWindows(check_config, new Map(Object.entries(clock_windows).map(([entity_id, ranges]) =>
-        [entity_id, ranges.map(range => OpenRange.from(range.start, range.end))] as const)), window_cycle_ticks);
+    const windows = withChestDrillWindows(check_config, windowMap(clock_windows), window_cycle_ticks);
     const ends = inserterEnds(check_config);
     const repeat = subtickClockForWindowCycle(window_cycle_ticks, swings.exact_window_cycle);
     const bin = Number.isInteger(window_cycle_ticks) ? window_cycle_ticks : repeat?.window_cycle_ticks ?? null;

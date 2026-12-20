@@ -5,7 +5,7 @@ import assert from '../common/assert';
 import type { Config } from '../config';
 import { unplannedInserterClocks } from './sequence/unplanned-inserter-clock';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
-import { Duration, OpenRange } from '../data-types';
+import { Duration } from '../data-types';
 import type { Logger } from '../common/logger';
 import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, LATE_AFTER_WINDOW_CYCLES, MAX_RECOVERY_WINDOW_CYCLES, verdictOf, recoveryProofRows } from './disturbance-trial';
 import type { SerializableClockWindows } from './clock';
@@ -25,6 +25,7 @@ import { timedCheck } from './maker-log';
 import { withTickPurpose } from './tick-ledger';
 import { AS_BUILT_START_PHASES, buildAsBuiltConfig, quietLogger, withExportedWiring } from './trial-core';
 import { FREE_RUNNING_CHECK_TICKS, disturbanceTrialOf, longRunOfFreeRunningBuild, startDependenceOf } from './trial-long-run';
+import { windowMap } from "./installation";
 
 export { completedAsBuiltCheck, runAsBuiltCheck, startPhaseProofOn, withStartPhaseProof, type AsBuiltRun } from './trial-as-built';
 
@@ -225,8 +226,7 @@ export function roundedClockTrial(
     const clock_windows = windowsRoundedTo(result.clock_windows, window_cycle_ticks);
     const planning = withExportedWiring(verificationPlanningConfigOf(planned_on, result), result, true);
     const config = { ...planning, overrides: { ...planning.overrides, derive_clock_windows: false } };
-    const windows = new Map(Object.entries(clock_windows).map(([entity_id, ranges]) =>
-        [entity_id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
+    const windows = windowMap(clock_windows);
     const as_built = verifiedCheck("check", config, windows, window_cycle_ticks, quietLogger(logger), AS_BUILT_START_PHASES,
         (n, total) => report?.(`Checking the clock rounded to ${window_cycle_ticks} ticks, clock start ${n}/${total}`), FREE_RUNNING_CHECK_TICKS,
         undefined, false, "loop-windows", fractionalSwingsOf(result.output_cycle_plan));
@@ -271,8 +271,7 @@ export function withSettledOutput(
         const planning = withExportedWiring(verificationPlanningConfigOf(planned_on, result), result);
         const config = { ...planning, overrides: { ...planning.overrides, derive_clock_windows: false } };
         const swings = fractionalSwingsOf(result.output_cycle_plan, typeof window_cycle === "number" ? undefined : window_cycle);
-        const windows = withChestDrillWindows(config, new Map(Object.entries(result.clock_windows).map(([entity_id, ranges]) =>
-            [entity_id, ranges.map(range => OpenRange.from(range.start, range.end))] as const)), window_cycle_ticks);
+        const windows = withChestDrillWindows(config, windowMap(result.clock_windows), window_cycle_ticks);
         const long_run = longRunOfFreeRunningBuild(config, windows, window_cycle_ticks, result.stability_check.expected_output_items, quietLogger(logger), FREE_RUNNING_CHECK_TICKS, swings, "hands", undefined, true);
         return reported(long_run === null ? one_window_cycle
             : { ...as_built, actual_output_items: long_run.output_items_per_window_cycle, output_basis: "long-run mean", [clock_run_proof]: long_run.proof });
@@ -289,8 +288,7 @@ export function withSettledOutput(
  */
 function verificationConfigOf(config: Config, result: BlueprintGenerationResult): { config: Config; fractional_swings: boolean } {
     config = withExportedWiring(verificationPlanningConfigOf(config, result), result);
-    const windows = new Map(Object.entries(result.clock_windows).map(([id, ranges]) =>
-        [id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
+    const windows = windowMap(result.clock_windows);
     const verification_config = buildAsBuiltConfig({ ...config, overrides: { ...config.overrides,
         derive_clock_windows: false, terminal_swing_count: verificationTerminalCountOf(result) } }, windows, result.simulation_duration.ticks);
     const fractional_swings = fractionalSwingsChangeChecksOn(verification_config, result) && plannedWithFractionalSwings(result.output_cycle_plan);

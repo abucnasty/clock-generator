@@ -54,7 +54,7 @@ import { CheckedLanes, checkedLanesOf } from './checked-lanes';
 import { buildToNameOf } from './build-names';
 import { copiesJudged, CopiesTrialVerdict } from './shared-lane-trial';
 import { carryFindPreview, inFindMaker, noteFindJudgement, withdrawFindCheck, withdrawFindMaker } from './find-production-preview';
-import { deciderOrderMatches, mergeCloseWindows } from './installation';
+import { deciderOrderMatches, mergeCloseWindows, windowMap } from './installation';
 import { SMALLER_TIME_STUDY_MAKER, acceptsWindowMerge, fastPercent, holds, keepsWindowMergeCost, outputCapacityPerSecond, sharedLaneLossNote, windowDeciderCount, windowMergeCostOf, withOutputSwings, withResolvedName, withSmallerTimeStudyMaker } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeRun } from './alternatives-types';
 import { SkippedWindowVariant, TILED_LCM_REPEAT, asBuiltNotes, beltNote, disturbanceTrialNote, itemsPerSecondOverCopies, movedNamed, plannedChestDrillWindows, wakeUpsFromStartsNote, withCopiesTrial } from './alternatives-definitions';
@@ -109,8 +109,7 @@ const WITNESS_COPY_CHECKS: CopiesChecks = {
         const lanes = model.lanes.filter(lane => lane.shared).map(lane => `${lane.belt_id}/${lane.lane}`);
         if (lanes.length === 0) return null;
         const period = windowCycleTicks(window_cycle);
-        const windows = new Map(Object.entries(clock_windows).map(([arm, ranges]) =>
-            [arm, ranges.map(range => OpenRange.from(range.start, range.end))]));
+        const windows = windowMap(clock_windows);
         const registry = createEntityRegistryFromConfig(config);
         const losses = disturbanceTrialsOf(registry, config.setpoint.item);
         const limit = lossLimitOf(registry);

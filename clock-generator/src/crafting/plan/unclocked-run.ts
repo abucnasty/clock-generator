@@ -18,7 +18,7 @@ import { Entity, EntityId, ReadableEntityRegistry, handSizeFor } from '../../ent
 import Fraction from '../../data-types/fraction';
 import {
     createSignalPerInserterBlueprint, mergedClockTicks, namesWindowInserters, SignalPerInserterBlueprint, splitClockWindows,
-    SubtickClock, withWitnessDeciderOrder, type TurnGroup,
+    SubtickClock, windowMap, withWitnessDeciderOrder, type TurnGroup,
 } from '../installation';
 import type { FactorioBlueprint } from '../../blueprints/blueprint';
 import { CraftingMargin, RandomAmountMargin, randomAmountMargins } from '../random-margins';
@@ -508,8 +508,7 @@ export function clockFromWindows(
     const plan = unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, { logger, ...swings });
     // the windows are built as they are: nothing is added to them, and the inserters of a loop without windows stay always enabled
     const clock = clockOfPlan(plan, { lane_hand_room: "never" });
-    const windows = new Map(Object.entries(clock_windows).map(([entity_id, ranges]) =>
-        [entity_id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
+    const windows = windowMap(clock_windows);
     const result = checkedClock(plan, clock, windows, { logger, verify_as_built: true, loop_windows: false });
     assert(result.simulation_duration.ticks === window_cycle_ticks,
         `The enable windows are of a clock of ${window_cycle_ticks} ticks, and the configuration is planned on one of ${result.simulation_duration.ticks}`);

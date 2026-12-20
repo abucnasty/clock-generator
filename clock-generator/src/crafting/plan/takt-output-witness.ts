@@ -22,6 +22,7 @@ import { checkedClock, clockBeltOf, fractionalSwingsOf, SIMULATION_BUDGET_TICKS 
 import type { BlueprintGenerationResult, GenerateClockOptions, MachineStartStock, TrialRun, UnclockedRun } from './unclocked-run';
 import { DRAINED_WARMUP_BINS, activeFeeds, boundaryAt, effectiveBits, openingsOf, pairedOutputs, upstreamItems, withDeclaredOutputs, witnessHorizons, witnessRefusal } from './takt-output-witness-helpers';
 import type { Witness } from './takt-output-witness-helpers';
+import { windowMap } from '../installation';
 
 export { witnessHorizons, witnessRefusal } from './takt-output-witness-helpers';
 export type { Witness, WitnessSummary } from './takt-output-witness-helpers';
@@ -98,8 +99,7 @@ export function outputWitnessClock(plan: UnclockedRun, options: GenerateClockOpt
         if (!result.stability_check.holds || result.stability_check.as_built?.holds !== true) {
             return witnessRefusal("The output clock did not hold in the as-built check.");
         }
-        const final = new Map(Object.entries(result.clock_windows).map(([id, ranges]) =>
-            [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
+        const final = windowMap(result.clock_windows);
         if ([...feeds.keys()].some(id => final.has(id) || result.unplanned_inserter_clocks?.[id] !== undefined)) {
             return witnessRefusal("Export added enable windows to an open supply route.");
         }

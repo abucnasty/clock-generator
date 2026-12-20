@@ -11,7 +11,7 @@ import { ruleCount, RuleCountRun } from "./rule-count";
 import { ruleCountInputOfStock } from "./rule-count-stock";
 import { FREE_RUNNING_CHECK_TICKS, longRunWindowCyclesOf, LOOP_WINDOW_CHECK_TICKS, rateObservationOf, runClockOnBuild } from "./trial";
 import { wakeUpsOfStock } from "./wake-ups";
-import { OpenRange } from "../data-types";
+import { windowMap } from "./installation";
 
 /**
  * The rule of the inserter cost series applied to a build and its clock (see rule-count.ts and rule-call.ts), worked
@@ -51,8 +51,7 @@ function clockedStockOf(config: Config, selected: ClockAlternative, logger: Logg
     const long_run = result.stability_check.as_built?.wake_ups;
     assert(long_run !== undefined, `The recommended clock (${selected.id}, ${selected.verdict}) has no long-run wakeup count: its check failed `
         + "before the long run, or the window cycle time is too long for one");
-    const windows = new Map(Object.entries(result.clock_windows).map(([entity_id, ranges]) =>
-        [entity_id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
+    const windows = windowMap(result.clock_windows);
     const clocked = { ...config, overrides: { ...config.overrides, derive_clock_windows: false } };
     // the long run is the standard length, or twice that for a clock with the windows of a loop (LOOP_WINDOW_CHECK_TICKS);
     // the one that gives the ticks the long run counted is the one the generator ran

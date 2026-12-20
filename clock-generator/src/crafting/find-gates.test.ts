@@ -79,7 +79,8 @@ it("hashes compact reasons like the same portable text", async () => {
 });
 
 it("lists verified shared windows on primary and combines earlier aliases before the smaller trial", async () => {
-    const { listedForFind, findContextOf, derivedQualifies } = await import("./search");
+    const { listedForFind, findContextOf } = await import("./search");
+    const { derivedQualifies } = await import("./search/rank");
     const blocked = candidate("primary", 4, true, false);
     const original = candidate("shared", 8, true, false);
     const verified = candidate("shared", 7, true, true);
