@@ -8,7 +8,7 @@ export function sortedJson(value: unknown): string | undefined {
 }
 
 /**
- * The Config tab's fields that differ in the draft from the saved inserter, with their draft values. A field the draft
+ * The edited fields that differ from the saved row, with their draft values. A field the draft
  * removed is there with the value undefined, so that the update removes it too.
  */
 export function changedFields<T extends object>(draft: Partial<T>, saved: T, fields: readonly (keyof T)[] = Object.keys(draft) as (keyof T)[]): Partial<T> {
@@ -18,5 +18,3 @@ export function changedFields<T extends object>(draft: Partial<T>, saved: T, fie
             .map((key) => [key, draft[key]]),
     ) as Partial<T>;
 }
-
-export const CHEST_FIELDS = ['type', 'storage_size', 'item_filter', 'remove_unfiltered_items'] as const;

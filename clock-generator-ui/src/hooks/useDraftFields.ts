@@ -10,5 +10,6 @@ export function useDraftFields<T extends object>(saved: T | null, opening: strin
         setPending({ opening, fields: edits });
     }
     const update = (patch: Partial<T>) => setPending(previous => ({ opening, fields: { ...previous.fields, ...patch } }));
-    return { fields, update };
+    const replace = (patch: Partial<T>) => setPending({ opening, fields: patch });
+    return { fields, update, replace };
 }
