@@ -1854,7 +1854,7 @@ describe('the selected clock tightening task', () => {
         expect(owner.terminate).toHaveBeenCalled();
         owner.send({ type: 'task-completed', runId: run_id, taskId: 'tighten-selected',
             run: { signature: 'late', alternatives: [selectionClock(winner.id, 1)] } });
-        expect(latest().alternatives).toEqual([{ ...winner, ordinary: expect.any(Object), occurrence: expect.any(String) }]);
+        expect(latest().alternatives).toEqual([{ ...winner, planner: 'ordinary', ordinary: expect.any(Object), occurrence: expect.any(String) }]);
         expect(latest().is_running).toBe(false);
     });
 });
