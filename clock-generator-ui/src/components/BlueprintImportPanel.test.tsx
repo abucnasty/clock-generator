@@ -4,25 +4,26 @@ import { fireEvent, within, screen } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { encodeBlueprintFileBrowser, importBlueprint, installRunBackend, validateConfig, FactorioDataService, ConfigSchema, type Config, type FactorioData, type ImportQuestion } from 'clock-generator/browser';
 import { Option } from 'clock-generator/light';
-import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
-import { updateBelt } from '../utils/configForm/edits';
-import { readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
+import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
+import { updateBelt } from '@/utils/configForm/edits';
+import { readSavedConfig, serializeConfig } from '@/hooks/usePersistedConfigForm';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import researchJson from '../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
-import { show } from '../test/fixtures';
-import { installBrowserSimulatorForTests } from '../test/browserSimulator';
-import type { PastedBlueprint } from '../worker/types';
+import { show } from '@/test/fixtures';
+import { installBrowserSimulatorForTests } from '@/test/browserSimulator';
+import type { PastedBlueprint } from '@/worker/types';
 import type { ComponentProps } from 'react';
-import { BlueprintImportPanel, BlueprintMachineValues, BlueprintNotes } from './BlueprintImportPanel';
-import { settledMadeBuild, workerAnswerOfEntities } from '../test/madeBuild';
-import { BLUEPRINT_COPY_STEPS } from '../utils/blueprintPaste';
+import { BlueprintImportPanel, BlueprintNotes } from './BlueprintImportPanel';
+import { BlueprintMachineValues } from './ImportSettingsPanel';
+import { settledMadeBuild, workerAnswerOfEntities } from '@/test/madeBuild';
+import { BLUEPRINT_COPY_STEPS } from '@/utils/blueprintPaste';
 import { PasteFromFactorioDialog } from './PasteFromFactorioDialog';
-import type { RouteCamera } from '../utils/layoutRouteCamera';
+import type { RouteCamera } from '@/utils/layoutRouteCamera';
 
 /** A camera a test can pin: the view then frames a belt at the origin, one tile to 24 pixels, so a click lands on a known tile */
 const framing: { camera: RouteCamera | null } = { camera: null };
-vi.mock('../utils/layoutRouteCamera', async original => {
-    const actual = await original<typeof import('../utils/layoutRouteCamera')>();
+vi.mock('@/utils/layoutRouteCamera', async original => {
+    const actual = await original<typeof import('@/utils/layoutRouteCamera')>();
     return { ...actual, frameStretchOf: (...args: Parameters<typeof actual.frameStretchOf>) => framing.camera ?? actual.frameStretchOf(...args) };
 });
 

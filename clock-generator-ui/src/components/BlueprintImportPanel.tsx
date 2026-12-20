@@ -1,40 +1,33 @@
-import { CraftingSpeedField, ProductivityField } from './MachineFields';
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, Typography } from '@mui/material';
-import type { GroundInserter, ImportCutLane, ImportEntity, ImportInputs, ImportNote, ImportSpeed } from 'clock-generator/browser';
-import { rateText, sameItem, type ItemRef, type SetpointRate } from 'clock-generator/light';
-import { useGameNames } from '../hooks/useGameNames';
-import { useImportSession } from '../hooks/useImportSession';
-import { escapeIsAbove } from '../utils/escapeOrder';
+import { Alert, Box, Button, Chip, Typography } from '@mui/material';
+import type { GroundInserter, ImportCutLane, ImportEntity, ImportInputs, ImportNote } from 'clock-generator/browser';
+import { sameItem, type ItemRef } from 'clock-generator/light';
+import { useGameNames } from '@/hooks/useGameNames';
+import { useImportSession } from '@/hooks/useImportSession';
+import { escapeIsAbove } from '@/utils/escapeOrder';
 import {
-    duplicateNoteText, entitiesByNumber, entityName, GROUPED_NOTE, noteText, NOTES_HEADING, PLEASE_CHECK, productivityText, questionText,
-    speedText, circuitEnableNote, type BlueprintNoteValues,
-} from '../utils/blueprintPaste';
-import { entityLabel, sentenceStart } from '../utils/entityLabel';
-import { beltPair, type ReviewFilter, type SessionLayout, type SessionRow, type Stop } from '../utils/importSessionModel';
-import type { UnitOutline } from '../utils/layoutRegions';
-import { pictureOf } from '../utils/questionLayoutFeed';
-import type { TargetValues } from '../utils/pasteTarget';
-import type { PastedBlueprint } from '../worker/types';
+    duplicateNoteText, entitiesByNumber, entityName, GROUPED_NOTE, noteText, NOTES_HEADING, PLEASE_CHECK, questionText,
+    circuitEnableNote, type BlueprintNoteValues,
+} from '@/utils/blueprintPaste';
+import { sentenceStart } from '@/utils/entityLabel';
+import { beltPair, type ReviewFilter, type SessionLayout, type SessionRow, type Stop } from '@/utils/importSessionModel';
+import type { UnitOutline } from '@/utils/layoutRegions';
+import { pictureOf } from '@/utils/questionLayoutFeed';
+import type { PastedBlueprint } from '@/worker/types';
 import { FactorioIcon } from './FactorioIcon';
 import { WithQuality } from './QualityBadge';
-import { ItemPickerField } from './ItemPickerField';
-import { MachineIcon } from './MachineIcon';
 import { PartPicker, ProductPicker, type CutLaneAsk } from './PartPicker';
-import { partTintsOf } from '../utils/partTints';
-import { entityAtPicture, outlineToWhole, pictureKeyOf, toWholeRow } from '../utils/selectionIds';
+import { partTintsOf } from '@/utils/partTints';
+import { entityAtPicture, outlineToWhole, pictureKeyOf } from '@/utils/selectionIds';
 import { LayoutView, type LayoutRouteMode } from './LayoutView';
-import { SetpointRateField } from './SetpointRateField';
-import { CopiesField } from './CopiesField';
-import { copiesProblem } from '../utils/copiesProblem';
 import { ResearchProfileSelect } from './ResearchProfileSelect';
 import { ImportReviewPanel } from './ImportReviewPanel';
 import { ImportSettingsButton, ImportSettingsPanel } from './ImportSettingsPanel';
 import { circuitFilterRows, PART_WORDS } from './importPanelWords';
 import { fixedBeltsOf, reviewSummariesOf, routeAnswersOf, SUBJECT_HEADING, useImportPicture } from './importPicture';
 import { DefaultsList, Editor, FindBelt, ImportPictureArea, SubjectHeading } from './ImportPanelParts';
-import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
+import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 
 /** A value of a machine the user typed over in the dialog, by the machine's entity number in the blueprint */
 export type MachineOverrides = Readonly<Record<number, { crafting_speed?: number; productivity?: number }>>;
@@ -348,146 +341,6 @@ export function BlueprintImportPanel({ pasted, profiles, profile_id, onProfileCh
         {footer && createPortal(footer_buttons, footer)}
     </Box>;
 }
-
-interface BlueprintSetpointRowProps {
-    setpoint: TargetValues;
-    onSetpointChange: (setpoint: TargetValues) => void;
-    item_names: readonly string[];
-    checked: boolean;
-    fluid?: boolean;
-    /** A selected complete split always imports its setpoint. Editing a value first restores Whole build. */
-    locked?: boolean;
-    copies_locked?: boolean;
-    fixed_item?: boolean;
-    onToggle: () => void;
-    /** The ids of the lines under the row that say where the setpoint comes from */
-    described_by?: string;
-    /** Which field holds an entry it does not pass on (a bad rate or count), so that Import says so; null when none */
-    onDraftProblem?: (field: 'rate' | 'copies' | null) => void;
-}
-
-/**
- * The setpoint's rate in the paste dialog: the Setpoint panel's field (2, 2.5 or 16/7, the fraction kept exactly). What is
- * typed stays here until it is committed, so the paste is read again once per rate, not for each key. The field reads
- * the rate only: whether it is exact at the Copies of the build Import makes is the dialog's to say, of that build.
- */
-function PasteRateField({ setpoint, fluid, onSetpointChange, onBad }: { setpoint: TargetValues; fluid: boolean; onSetpointChange: (setpoint: TargetValues) => void; onBad: (bad: boolean) => void }) {
-    const id = useId();
-    const held = rateText(setpoint.items_per_second);
-    // the rate typed over the held one; it lapses when the held rate changes
-    const [typed, setTyped] = useState<{ over: string; rate: SetpointRate } | null>(null);
-    const shown = typed?.over === held ? typed.rate : setpoint.items_per_second;
-    // a rate the field cannot read is 0: it stays in sight, is not passed on, and keeps Import off
-    const bad = shown === 0;
-    useEffect(() => onBad(bad), [bad, onBad]);
-    return <Box sx={{ width: 150 }}>
-        <SetpointRateField id={`paste-rate-${id}`} value={shown} capacity_problem={null} fluid={fluid}
-            onChange={rate => setTyped({ over: held, rate })}
-            onCommit={rate => { if (rate !== 0 && rateText(rate) !== held) onSetpointChange({ ...setpoint, items_per_second: rate }); }} />
-    </Box>;
-}
-
-/** The setpoint's copies in the paste dialog: the Setpoint panel's field. A count is held here until it is committed, and only a valid one is passed on */
-function PasteCopiesField({ setpoint, disabled = false, onSetpointChange, onBad }: { setpoint: TargetValues; disabled?: boolean; onSetpointChange: (setpoint: TargetValues) => void; onBad: (bad: boolean) => void }) {
-    const id = useId();
-    // the count typed over the held one; it lapses when the held count changes
-    const [typed, setTyped] = useState<{ over: number; copies: number } | null>(null);
-    const shown = typed?.over === setpoint.copies ? typed.copies : setpoint.copies;
-    const bad = copiesProblem(shown) !== null;
-    useEffect(() => onBad(bad), [bad, onBad]);
-    return <CopiesField id={`paste-copies-${id}`} value={shown} sx={{ width: 110 }} disabled={disabled}
-        onChange={copies => setTyped({ over: setpoint.copies, copies })}
-        onCommit={copies => { if (copiesProblem(copies) === null && copies !== setpoint.copies) onSetpointChange({ ...setpoint, copies }); }} />;
-}
-
-/** The one setpoint row of the confirm dialog of a pasted blueprint: its checkbox and the item, rate and copies it would write, which can be typed over */
-export function BlueprintSetpointRow({ setpoint, onSetpointChange, item_names, checked, fluid = false, locked = false, copies_locked = false, fixed_item = false, onToggle, described_by, onDraftProblem }: BlueprintSetpointRowProps) {
-    const [bad, setBad] = useState({ rate: false, copies: false });
-    const badRate = useCallback((rate: boolean) => setBad(current => current.rate === rate ? current : { ...current, rate }), []);
-    const badCopies = useCallback((copies: boolean) => setBad(current => current.copies === copies ? current : { ...current, copies }), []);
-    const draft = bad.rate ? 'rate' : bad.copies ? 'copies' : null;
-    useEffect(() => { onDraftProblem?.(draft); }, [draft, onDraftProblem]);
-    // the row gone (another paste, the dialog closed), nothing it held stops an import
-    useEffect(() => () => onDraftProblem?.(null), [onDraftProblem]);
-    return <Box role="group" aria-label="Setpoint" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
-        <FormControlLabel control={<Checkbox checked={checked && setpoint.item !== null} onChange={onToggle} disabled={setpoint.item === null || locked}
-            slotProps={{ input: { 'aria-describedby': described_by } }} />} label="Setpoint" sx={{ mr: 0 }} />
-        {!fixed_item && <ItemPickerField label="Setpoint item" input_aria_label="Setpoint item" value={setpoint.item} options={item_names} allow_fluids
-            onChange={item => onSetpointChange({ ...setpoint, item })}
-            sx={{ flex: '1 1 300px', width: 'auto', minWidth: 200, maxWidth: 320 }} />}
-        <PasteRateField setpoint={setpoint} fluid={fluid} onSetpointChange={onSetpointChange} onBad={badRate} />
-        <PasteCopiesField setpoint={setpoint} disabled={copies_locked} onSetpointChange={onSetpointChange} onBad={badCopies} />
-    </Box>;
-}
-
-interface BlueprintMachineValuesProps {
-    pasted: PastedBlueprint;
-    /** The machines as they will be imported, with the values typed over */
-    machines: PastedBlueprint['machines'];
-    /** A unit plan's machines: the pasted machine each listed one keeps, by the listed machine's id after import. The rows are then numbered as imported */
-    kept?: ReadonlyMap<number, number>;
-    onOverride: (entity_number: number, field: 'crafting_speed' | 'productivity', value: number) => void;
-}
-
-/** Under the Machines row: each machine's speed and productivity with what they are made of, and the fields to type over them */
-export function BlueprintMachineValues({ pasted, machines, kept, onOverride }: BlueprintMachineValuesProps) {
-    // what each row reads of the paste, worked out once per paste
-    const number_of = useMemo(() => new Map(pasted.entities.flatMap(entity => entity.row ? [[`${entity.row.list}:${entity.row.id}`, entity.entity_number] as const] : [])), [pasted]);
-    const speed_of = useMemo(() => new Map(pasted.speeds.map(row => [`${row.list}:${row.id}`, row])), [pasted]);
-    // a machine is labelled by its whole paste's id, the number the picture and the unit boxes use; a selection renumbers the cut's rows
-    const whole_id_of = useMemo(() => new Map(pasted.entities.flatMap(entity => entity.row?.list === 'machines' ? [[entity.row.id, toWholeRow(pasted, entity.row)?.id ?? entity.row.id] as const] : [])), [pasted]);
-    const checked = useMemo(() => new Set(pasted.notes.flatMap(note => note.please_check && note.code.startsWith('speeds') ? [note.entity_number] : [])), [pasted]);
-    // the rows get one function for the dialog's life, which calls the latest one the dialog gave: a row draws again only when its own values change
-    const latest_override = useRef(onOverride);
-    useLayoutEffect(() => { latest_override.current = onOverride; }, [onOverride]);
-    const override = useCallback<MachineValuesRowProps['onOverride']>((number, field, value) => latest_override.current(number, field, value), []);
-    if (machines.length === 0) return null;
-    return <Box role="group" aria-label="Machine values" sx={{ display: 'flex', flexDirection: 'column', gap: 1, ml: 4, mt: 1 }}>
-        {machines.map(machine => {
-            // the row of the paste the machine comes from: its own, or the one the unit plan keeps
-            const source = kept ? kept.get(machine.id) : machine.id;
-            const number = source === undefined ? undefined : number_of.get(`machines:${source}`);
-            return <MachineValuesRow key={machine.id} id={machine.id} prototype={machine.prototype} quality={machine.quality}
-                speed={machine.crafting_speed} productivity={machine.productivity}
-                row={source === undefined ? undefined : speed_of.get(`machines:${source}`)} check={number !== undefined && checked.has(number)}
-                label={entityLabel('machine', kept ? machine.id : whole_id_of.get(machine.id) ?? machine.id)} number={number} onOverride={override} />;
-        })}
-    </Box>;
-}
-
-interface MachineValuesRowProps {
-    id: number;
-    prototype: string | undefined;
-    quality: PastedBlueprint['machines'][number]['quality'];
-    speed: number;
-    productivity: number;
-    /** What the speed and productivity are made of, from the paste */
-    row: ImportSpeed | undefined;
-    label: string;
-    /** A note asks the user to check the machine's values */
-    check: boolean;
-    /** The machine's entity number in the blueprint; without one its values cannot be typed over */
-    number: number | undefined;
-    onOverride: BlueprintMachineValuesProps['onOverride'];
-}
-
-/** One machine's values and its fields; it gets only its own values, so that a change in another row or elsewhere in the dialog does not draw it */
-const MachineValuesRow = memo(function MachineValuesRow({ id, prototype, quality, speed, productivity, row, label, check, number, onOverride }: MachineValuesRowProps) {
-    return <Box data-machine-values={id} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
-        {prototype && <MachineIcon machine={{ prototype, quality }} size={20} />}
-        <Typography variant="body2" sx={{ minWidth: 90 }}>{label}</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ flex: '1 1 320px' }}>
-            {speedText(speed, row)}; {productivityText(productivity, row)}
-            {check && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" sx={{ ml: 1 }} />}
-        </Typography>
-        {number !== undefined && <>
-            <CraftingSpeedField label="Speed" imported sx={{ width: 120 }} value={speed} input_aria_label={`Speed, ${label}`}
-                onValueCommitted={(value: number | null) => { if (value !== null && value > 0) onOverride(number, 'crafting_speed', value); }} />
-            <ProductivityField label="Productivity %" sx={{ width: 140 }} value={productivity} input_aria_label={`Productivity, ${label}`}
-                onValueCommitted={(value: number | null) => { if (value !== null && value >= 0) onOverride(number, 'productivity', value); }} />
-        </>}
-    </Box>;
-});
 
 /**
  * The last part of the confirm dialog of a pasted blueprint: the notes, each beside the entity it is about. A note the
