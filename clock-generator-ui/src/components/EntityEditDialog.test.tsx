@@ -32,6 +32,7 @@ function Render(overrides: Partial<Props> = {}) {
     };
     return { user: userEvent.setup(), rerender, close, unmount: view.unmount };
 }
+const saveButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Save' });
 const discardPrompt = () => screen.queryByRole('dialog', { name: /^Discard changes/, hidden: true });
 async function dirtyMachineDraft(user: UserEvent) {
     const speed = screen.getByRole('spinbutton', { name: 'Crafting Speed' });
@@ -77,18 +78,17 @@ function editInserter() {
     const { user, rerender } = Render({ entity_type: 'inserter', inserters: [inserter()], chests: [bufferChest()] });
     const refresh = (fields: Partial<ReturnType<typeof inserter>>) => rerender({ inserters: [inserter(1, fields)] });
     const override = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Override stack size, Inserter 1' });
-    const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Save' });
     const radio = (name: RegExp) => screen.getByRole<HTMLInputElement>('radio', { name });
     const rules = () => user.click(screen.getByRole('tab', { name: /^Enable control override/ }));
-    return { user, refresh, override, save, radio, rules };
+    return { user, refresh, override, radio, rules };
 }
 
 it('retires matched edits and saves only the pending setting across refreshes', async () => {
-    const { user, refresh, override, save, radio, rules } = editInserter();
+    const { user, refresh, override, radio, rules } = editInserter();
     await user.click(override());
-    expect(save.disabled).toBe(false);
+    expect(saveButton().disabled).toBe(false);
     await user.click(override());
-    expect(save.disabled).toBe(true);
+    expect(saveButton().disabled).toBe(true);
     await user.click(override());
     refresh({ stack_size: 16 });
     refresh({});
@@ -97,18 +97,18 @@ it('retires matched edits and saves only the pending setting across refreshes', 
     refresh({ quality: 'rare', overrides: { enable_control: { mode: 'ALWAYS' } } });
     await rules();
     expect(radio(/^Always on/).checked).toBe(true);
-    await user.click(save);
+    await user.click(saveButton());
     expect(vi.mocked(props.onUpdateInserter).mock.calls).toStrictEqual([[0, { stack_size: 16 }]]);
 });
 
 it('saves both tabs together without copying a refreshed animation', async () => {
-    const { user, refresh, override, rules, radio, save } = editInserter();
+    const { user, refresh, override, rules, radio } = editInserter();
     await user.click(override());
     await rules();
     await user.click(radio(/^Always on/));
     refresh({ overrides: { animation: { pickup_duration_ticks: 8 } } });
     expect(props.onUpdateInserter).not.toHaveBeenCalled();
-    await user.click(save);
+    await user.click(saveButton());
     expect(vi.mocked(props.onUpdateInserter).mock.calls).toStrictEqual([[0, { stack_size: 16, overrides: { enable_control: { mode: 'ALWAYS' } } }]]);
 });
 
@@ -121,7 +121,7 @@ it('keeps an unfinished Clocked rule through a refresh', async () => {
 });
 
 it('keeps raw Clocked text and focus until a refresh matches the text', async () => {
-    const { user, refresh, rules, save } = editInserter();
+    const { user, refresh, rules } = editInserter();
     const clocked = (start: number) => refresh({ overrides: { enable_control: { mode: 'CLOCKED', ranges: [{ start, end: 10 }] } } });
     const startTick = () => screen.getByLabelText<HTMLInputElement>('Start tick, enable window 1');
     clocked(1);
@@ -130,47 +130,48 @@ it('keeps raw Clocked text and focus until a refresh matches the text', async ()
     await user.clear(input);
     await user.type(input, '00');
     clocked(0);
-    expect.soft(save.disabled).toBe(false);
+    expect.soft(saveButton().disabled).toBe(false);
     clocked(2);
     expect(startTick().value).toBe('00');
     expect(document.activeElement).toBe(input);
     await user.keyboard('{Backspace}');
     clocked(0);
-    expect(save.disabled).toBe(true);
+    expect(saveButton().disabled).toBe(true);
     clocked(3);
     expect(startTick().value).toBe('3');
 });
 
 it('saves stack size without replacing captured Clocked metadata for a formatting-only edit', async () => {
-    const { user, refresh, override, rules, save } = editInserter();
+    const { user, refresh, override, rules } = editInserter();
     refresh({ overrides: { enable_control: { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }], decider_build_order: 0 } } });
     await user.click(override());
     await rules();
     const input = screen.getByLabelText<HTMLInputElement>('Start tick, enable window 1');
     await user.type(input, '0');
     expect(input.value).toBe('00');
-    await user.click(save);
+    await user.click(saveButton());
     expect(vi.mocked(props.onUpdateInserter).mock.calls).toStrictEqual([[0, { stack_size: 16 }]]);
 });
 
 it('retires a matched rule and preserves an explicit return to Auto', async () => {
-    const { user, refresh, radio, save, rules } = editInserter();
+    const { user, refresh, radio, rules } = editInserter();
     await rules();
     await user.click(radio(/^Always on/));
     refresh({ overrides: { enable_control: { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }] } } });
     await user.click(radio(/^Auto/));
-    expect(document.activeElement).toBe(radio(/^Auto/));
-    expect(radio(/^Auto/).checked).toBe(true);
-    expect(save.disabled).toBe(false);
+    const auto = radio(/^Auto/);
+    expect(document.activeElement).toBe(auto);
+    expect(auto.checked).toBe(true);
+    expect(saveButton().disabled).toBe(false);
     await user.click(radio(/^Always on/));
     refresh({ overrides: { enable_control: { mode: 'ALWAYS' } } });
-    expect(save.disabled).toBe(true);
+    expect(saveButton().disabled).toBe(true);
     refresh({});
     expect(radio(/^Auto/).checked).toBe(true);
-    expect(save.disabled).toBe(true);
+    expect(saveButton().disabled).toBe(true);
     refresh({ overrides: { enable_control: { mode: 'ALWAYS' } } });
     await user.click(radio(/^Auto/));
-    await user.click(save);
+    await user.click(saveButton());
     expect(vi.mocked(props.onUpdateInserter).mock.calls).toStrictEqual([[0, { overrides: { enable_control: undefined } }]]);
 });
 
@@ -182,7 +183,7 @@ it('discards pending edits when a replacement reuses the inserter number', async
     refresh({ _uuid: 'replacement' });
     await waitFor(() => expect(discardPrompt()).toBeNull());
     expect(override().checked).toBe(false);
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
+    expect(saveButton().disabled).toBe(true);
     expect(props.onUpdateInserter).not.toHaveBeenCalled();
 });
 
@@ -191,7 +192,7 @@ it('clears the recipe without restoring an older crafting speed after a refresh'
     fireEvent.contextMenu(screen.getByRole('button', { name: 'Recipe' }));
     rerender({ machines: [{ ...props.machines[0], crafting_speed: 3 }] });
     expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Crafting Speed' }).value).toBe('3');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(saveButton());
     expect(vi.mocked(props.onPatchMachine).mock.calls).toStrictEqual([[0, { recipe: null }]]);
 });
 
@@ -208,7 +209,7 @@ it('saves a zero mining bonus without undoing a refreshed drill target', async (
     await user.tab();
     rerender({ drills: [{ ...row, target: { type: 'machine', id: 2, stop_margin: 20 } }] });
     expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Drop target, Drill 1' }).value).toContain('Machine 2');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(saveButton());
     expect(onUpdateDrill.mock.calls).toStrictEqual([[0, { speed_bonus: 0 }]]);
 });
 
@@ -217,12 +218,9 @@ it('clears unsaved changes when a drill returns to its original machine', async 
         entity_type: 'drill',
         onUpdateDrill: vi.fn(),
         machines: [props.machines[0], { ...props.machines[0], id: 2, _uuid: 'other-machine' }],
-        drills: [{
-            id: 1, _uuid: 'drill', type: 'electric-mining-drill', mined_item_name: { name: "stone", quality: "normal" }, speed_bonus: 0, productivity: 0,
-            target: { type: 'machine', id: 1, stop_margin: 20 },
-        }],
+        drills: [drill(1, { _uuid: 'drill', mined_item_name: fixtureItem('stone'), target: { type: 'machine', id: 1, stop_margin: 20 } })],
     });
-    const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Save' });
+    const save = saveButton();
     const picker = screen.getByRole('combobox', { name: 'Drop target, Drill 1' });
     expect(save.disabled).toBe(true);
     await user.click(picker);
@@ -330,7 +328,7 @@ describe('a belt edited from the diagram', () => {
         const { user } = Render({ entity_type: 'belt', belts: [{ ...belt, flow_direction: 4 }] });
         await user.click(screen.getByRole('combobox', { name: /^Flow direction/ }));
         await user.click(screen.getByRole('option', { name }));
-        await user.click(screen.getByRole('button', { name: 'Save' }));
+        await user.click(saveButton());
         expect(vi.mocked(props.onUpdateBelt).mock.calls).toStrictEqual([[0, { flow_direction: direction }]]);
     });
 
@@ -359,20 +357,26 @@ describe('a belt edited from the diagram', () => {
     });
 });
 
+const storageSize = () => screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Storage Size' });
+
+async function editStorageSize(value: string) {
+    const editor = Render({ entity_type: 'chest', chests: [bufferChest()] });
+    await editor.user.clear(storageSize());
+    await editor.user.type(storageSize(), value);
+    return editor;
+}
+
 async function chooseChest(user: UserEvent, name: string) {
     await user.click(screen.getByRole('combobox', { name: 'Chest type' }));
     await user.click(screen.getByRole('option', { name }));
 }
 
 it('drops focused input text when another chest takes the same number', async () => {
-    const { user, rerender } = Render({ entity_type: 'chest', chests: [bufferChest()] });
-    const size = () => screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Storage Size' });
-    await user.clear(size());
-    await user.type(size(), '12');
+    const { user, rerender } = await editStorageSize('12');
     rerender({ chests: [bufferChest(1, { _uuid: 'new', storage_size: 27 })] });
     await user.tab();
-    expect(size().value).toBe('27');
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
+    expect(storageSize().value).toBe('27');
+    expect(saveButton().disabled).toBe(true);
 });
 
 it.each(['Infinity chest', 'Cargo wagon'])('follows a storage refresh while editing another chest type (%s)', async name => {
@@ -380,15 +384,12 @@ it.each(['Infinity chest', 'Cargo wagon'])('follows a storage refresh while edit
     await chooseChest(user, name);
     rerender({ chests: [bufferChest(1, { storage_size: 27 })] });
     await chooseChest(user, 'Buffer chest');
-    expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Storage Size' }).value).toBe('27');
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
+    expect(storageSize().value).toBe('27');
+    expect(saveButton().disabled).toBe(true);
 });
 
 it.each(['directly', 'after switching back'])('saves storage size without replacing a refreshed chest filter (%s)', async route => {
-    const { user, rerender } = Render({ entity_type: 'chest', chests: [bufferChest()] });
-    const size = screen.getByRole('spinbutton', { name: 'Storage Size' });
-    await user.clear(size);
-    await user.type(size, '12');
+    const { user, rerender } = await editStorageSize('12');
     await user.tab();
     if (route === 'after switching back') {
         await chooseChest(user, 'Infinity chest');
@@ -396,18 +397,15 @@ it.each(['directly', 'after switching back'])('saves storage size without replac
     }
     rerender({ chests: [bufferChest(1, { item_filter: fixtureItem('iron-plate') })] });
     expect(screen.getByRole('button', { name: 'Filter 1: iron-plate' })).toBeDefined();
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(saveButton());
     expect(props.onSwitchChestType).not.toHaveBeenCalled();
     expect(vi.mocked(props.onUpdateChest).mock.calls).toStrictEqual([[0, { storage_size: 12 }]]);
 });
 
 it('remembers a pending storage size when saving a switch to an infinity chest', async () => {
-    const { user } = Render({ entity_type: 'chest', chests: [bufferChest()] });
-    const size = screen.getByRole('spinbutton', { name: 'Storage Size' });
-    await user.clear(size);
-    await user.type(size, '12');
+    const { user } = await editStorageSize('12');
     await chooseChest(user, 'Infinity chest');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(saveButton());
     expect(props.onSwitchChestType).toHaveBeenCalledExactlyOnceWith(0, 'infinity-chest');
     expect(props.onUpdateChest).toHaveBeenCalledExactlyOnceWith(0, { _chest_settings: expect.objectContaining({ storage_size: 12 }) });
 });
@@ -416,7 +414,7 @@ it.each([false, true])('switches to an infinity chest and patches only explicit 
     const { user } = Render({ entity_type: 'chest', chests: [bufferChest(1, { item_filter: fixtureItem('iron-plate') })] });
     await chooseChest(user, 'Infinity chest');
     if (enable) await user.click(screen.getByRole('checkbox', { name: 'Also remove unfiltered items' }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(saveButton());
     expect(props.onSwitchChestType).toHaveBeenCalledExactlyOnceWith(0, 'infinity-chest');
     expect(vi.mocked(props.onUpdateChest).mock.calls).toStrictEqual(enable ? [[0, { remove_unfiltered_items: true }]] : []);
 });
