@@ -141,6 +141,18 @@ it('keeps raw Clocked text and focus until a refresh matches the text', async ()
     expect(startTick().value).toBe('3');
 });
 
+it('saves stack size without replacing captured Clocked metadata for a formatting-only edit', async () => {
+    const { user, refresh, override, rules, save } = editInserter();
+    refresh({ overrides: { enable_control: { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }], decider_build_order: 0 } } });
+    await user.click(override());
+    await rules();
+    const input = screen.getByLabelText<HTMLInputElement>('Start tick, enable window 1');
+    await user.type(input, '0');
+    expect(input.value).toBe('00');
+    await user.click(save);
+    expect(vi.mocked(props.onUpdateInserter).mock.calls).toStrictEqual([[0, { stack_size: 16 }]]);
+});
+
 it('retires a matched rule and preserves an explicit return to Auto', async () => {
     const { user, refresh, radio, save, rules } = editInserter();
     await rules();
