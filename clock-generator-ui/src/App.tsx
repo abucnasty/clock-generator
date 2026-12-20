@@ -119,35 +119,27 @@ function App() {
         captureBuildMutation,
         commitBuildReplacement,
         updateSetpoint,
+        removeEntity,
+        reorderEntity,
         duplicateEntity,
         updateInserters,
         addMachine,
         updateMachine,
         patchMachine,
-        removeMachine,
         addInserter,
         updateInserter,
-        removeInserter,
         addBelt,
         updateBelt,
-        removeBelt,
         addChest,
         updateChest,
         switchChestType,
-        removeChest,
         addDrill,
         updateDrill,
-        removeDrill,
         updateOverrides,
         importConfig,
         engine_config,
         exportable_config,
         resetConfig,
-        reorderMachines,
-        reorderInserters,
-        reorderBelts,
-        reorderChests,
-        reorderDrills,
     } = useConfigForm();
 
     const { offerUndo, withdrawUndo } = useUndo(config, setConfig, is_config_loaded, library.current_id);
@@ -443,9 +435,7 @@ function App() {
         offerUndoOfBuild, handle_build_replaced_ref,
     });
     const { undoable, duplicate, updateInsertersUndoable } = useAppUndoableActions({
-        offerUndo, removeMachine, removeInserter, removeBelt, removeChest, removeDrill,
-        switchChestType, updateChest, reorderMachines, reorderInserters, reorderBelts,
-        reorderChests, reorderDrills, duplicateEntity, updateInserters,
+        offerUndo, removeEntity, reorderEntity, switchChestType, updateChest, duplicateEntity, updateInserters,
     });
     const drill_configs = useMemo(() => config.drills?.configs ?? [], [config.drills]);
     // the build as the install dialog draws it, a small picture beside each row of its wiring reference

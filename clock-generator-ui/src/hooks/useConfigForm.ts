@@ -6,6 +6,7 @@ import type {
     InserterFixOption,
 } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
+import { removeEntity, reorderEntity } from '../utils/configForm/rowEdits';
 import * as formEdits from '../utils/configForm/edits';
 import type {
     BeltFormData,
@@ -63,6 +64,8 @@ interface UseConfigFormResult {
     captureBuildMutation: () => BuildMutationSnapshot;
     commitBuildReplacement: (expected: BuildMutationSnapshot, next: ConfigFormData, beforeCommit: () => void) => boolean;
     
+    removeEntity: (kind: EntityKind, index: number) => void;
+    reorderEntity: (kind: EntityKind, from: number, to: number) => void;
     duplicateEntity: (kind: EntityKind, index: number) => void;
     updateInserters: (uuids: readonly string[], updates: Partial<InserterFormData>) => void;
 
@@ -74,33 +77,23 @@ interface UseConfigFormResult {
     updateMachine: <Field extends keyof MachineFormData>(index: number, field: Field, value: MachineFormData[Field]) => void;
     /** Sets several fields of a machine as one edit; a field set to undefined is removed */
     patchMachine: (index: number, patch: Partial<MachineFormData>) => void;
-    removeMachine: (index: number) => void;
-    reorderMachines: (fromIndex: number, toIndex: number) => void;
     
     // Inserters
     addInserter: () => void;
     updateInserter: (index: number, updates: Partial<InserterFormData>) => void;
-    removeInserter: (index: number) => void;
-    reorderInserters: (fromIndex: number, toIndex: number) => void;
     
     // Belts
     addBelt: () => void;
     updateBelt: (index: number, updates: Partial<BeltFormData>) => void;
-    removeBelt: (index: number) => void;
-    reorderBelts: (fromIndex: number, toIndex: number) => void;
     
     // Chests
     addChest: (chestType?: ChestType) => void;
     updateChest: (index: number, updates: Partial<ChestFormData>) => void;
     switchChestType: (index: number, newType: ChestType, disposal?: boolean) => void;
-    removeChest: (index: number) => void;
-    reorderChests: (fromIndex: number, toIndex: number) => void;
     
     // Drills
     addDrill: () => void;
     updateDrill: (index: number, updates: Partial<DrillFormData>) => void;
-    removeDrill: (index: number) => void;
-    reorderDrills: (fromIndex: number, toIndex: number) => void;
     
     // Overrides
     updateOverrides: (field: Parameters<typeof formEdits.updateOverrides>[1], value: Parameters<typeof formEdits.updateOverrides>[2]) => void;
@@ -129,31 +122,23 @@ export function useConfigForm(): UseConfigFormResult {
         const edit = <A extends unknown[]>(fn: (prev: ConfigFormData, ...args: A) => ConfigFormData) =>
             (...args: A) => setConfig((prev) => fn(prev, ...args));
         return {
+            removeEntity: edit(removeEntity),
+            reorderEntity: edit(reorderEntity),
             duplicateEntity: edit(formEdits.duplicateEntity),
             updateInserters: edit(formEdits.updateInserters),
             updateSetpoint: edit(formEdits.updateSetpoint),
             addMachine: edit(formEdits.addMachine),
             updateMachine: edit(formEdits.updateMachine),
             patchMachine: edit(formEdits.patchMachine),
-            removeMachine: edit(formEdits.removeMachine),
-            reorderMachines: edit(formEdits.reorderMachines),
             addInserter: edit(formEdits.addInserter),
             updateInserter: edit(formEdits.updateInserter),
-            removeInserter: edit(formEdits.removeInserter),
-            reorderInserters: edit(formEdits.reorderInserters),
             addBelt: edit(formEdits.addBelt),
             updateBelt: edit(formEdits.updateBelt),
-            removeBelt: edit(formEdits.removeBelt),
-            reorderBelts: edit(formEdits.reorderBelts),
             addChest: edit(formEdits.addChest),
             updateChest: edit(formEdits.updateChest),
             switchChestType: edit(formEdits.switchChestType),
-            removeChest: edit(formEdits.removeChest),
-            reorderChests: edit(formEdits.reorderChests),
             addDrill: edit(formEdits.addDrill),
             updateDrill: edit(formEdits.updateDrill),
-            removeDrill: edit(formEdits.removeDrill),
-            reorderDrills: edit(formEdits.reorderDrills),
             updateOverrides: edit(formEdits.updateOverrides),
             applyInserterFix: edit(applyInserterFix),
         };

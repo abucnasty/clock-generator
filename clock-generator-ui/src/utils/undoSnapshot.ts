@@ -1,7 +1,7 @@
 import { canonicalRate, ChestType, type ItemRef } from 'clock-generator/light';
 import { selectionLabel } from './bulkEdit';
 import { itemTitle } from './buildLibrary';
-import * as edits from './configForm/edits';
+import { removeEntity, reorderEntity } from './configForm/rowEdits';
 import { CHEST_TYPE_LABELS, type ConfigFormData, type EntityKind } from './configForm/formData';
 import { chestLabel, entityLabel, entityListLabel, idList, nameInSentence, PLURAL_LABELS, type LabelKind } from './entityLabel';
 import type { MessageInput } from './messages';
@@ -181,17 +181,9 @@ export function describeRemoval(before: ConfigFormData, after: ConfigFormData, k
     return sentences.join(' ');
 }
 
-const REMOVE: Record<EntityKind, (form: ConfigFormData, index: number) => ConfigFormData> = {
-    machines: edits.removeMachine,
-    inserters: edits.removeInserter,
-    belts: edits.removeBelt,
-    chests: edits.removeChest,
-    drills: edits.removeDrill,
-};
-
 /** The message for deleting the entity at the index, made by the same edit the form applies; null if there is none */
 export function removalMessage(form: ConfigFormData, kind: EntityKind, index: number): string | null {
-    return describeRemoval(form, REMOVE[kind](form, index), kind, index);
+    return describeRemoval(form, removeEntity(form, kind, index), kind, index);
 }
 
 /** The name of the deleted entity's delete button, which is back after an Undo, for focus to go to; null if none */
@@ -228,14 +220,9 @@ export function describeReorder(before: ConfigFormData, after: ConfigFormData, k
     return sentences.join(' ');
 }
 
-const REORDER = {
-    machines: edits.reorderMachines, inserters: edits.reorderInserters, belts: edits.reorderBelts,
-    chests: edits.reorderChests, drills: edits.reorderDrills,
-};
-
 export function reorderMessage(form: ConfigFormData, kind: EntityKind, from: number, to: number): string | null {
     if (from === to) return null;
-    return describeReorder(form, REORDER[kind](form, from, to), kind, from, to);
+    return describeReorder(form, reorderEntity(form, kind, from, to), kind, from, to);
 }
 
 export type BulkEditKind = 'stack' | 'filters' | 'auto-filters' | 'rule';
