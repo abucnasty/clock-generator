@@ -1,34 +1,33 @@
 import { Alert, Box, Paper, Typography, useTheme } from '@mui/material';
 import { ItemMap } from 'clock-generator/light';
-import { JudgedStartContext } from '../hooks/useJudgedStart';
-import { judgedStartOf } from '../utils/judgedStart';
+import { JudgedStartContext } from '../../hooks/useJudgedStart';
+import { judgedStartOf } from '../../utils/judgedStart';
 import type {
     FoundOrbit,
     LogMessage,
     SwingBackoffReport,
 } from 'clock-generator/browser';
-import type { ClockAlternativeView } from '../hooks/useSimulationWorker';
-import type { FuelViewData, GenerationAssumptions, ShiftOptionsView } from '../worker/types';
-import { startCheckSummary } from '../utils/modelAssumptions';
-import { DeeperSearchNotice } from './DeeperSearchNotice';
-import { InstallClockDialog } from './InstallClockDialog';
-import type { LayoutLists } from '../utils/layoutOf';
-import { DeveloperToolsPanel } from './DeveloperToolsPanel';
-import { StaleResultsBanner } from './StaleResultsBanner';
-import { RunNotes } from './RunNotes';
-import { ModelChecks } from './ModelChecks';
-import { DetailsPanel } from './DetailsPanel';
-import { InserterAssumptions } from './InserterAssumptions';
-import { notesOf, DIAGNOSTICS_COPY } from '../utils/diagnostics';
+import type { ClockAlternativeView, FuelViewData, GenerationAssumptions, ShiftOptionsView } from '../../worker/types';
+import { startCheckSummary } from '../../utils/modelAssumptions';
+import { DeeperSearchNotice } from '../../components/DeeperSearchNotice';
+import { InstallClockDialog } from '../../components/InstallClockDialog';
+import type { LayoutLists } from '../../utils/layoutOf';
+import { DeveloperToolsPanel } from '../../components/DeveloperToolsPanel';
+import { StaleResultsBanner } from '../../components/StaleResultsBanner';
+import { RunNotes } from '../../components/RunNotes';
+import { ModelChecks } from '../../components/ModelChecks';
+import { DetailsPanel } from '../../components/DetailsPanel';
+import { InserterAssumptions } from '../../components/InserterAssumptions';
+import { notesOf, DIAGNOSTICS_COPY } from '../../utils/diagnostics';
 import { TimingResults } from './timing/TimingResults';
-import type { GeneratedFor } from '../utils/resultsStaleness';
+import type { GeneratedFor } from '../../utils/resultsStaleness';
 import { ClockRail } from './timing/ClockRail';
-import { statusOf } from '../utils/clockSummary';
-import { partitionClockRows } from '../utils/recommendedClock';
-import { useGameNames } from '../hooks/useGameNames';
-import { deeperSearchNoticeOf } from '../utils/deeperSearch';
-import { generationStatsLine, type RunStats } from '../utils/nerdStats';
-import type { Problem } from '../utils/firstProblem';
+import { statusOf } from '../../utils/clockSummary';
+import { partitionClockRows } from '../../utils/recommendedClock';
+import { useGameNames } from '../../hooks/useGameNames';
+import { deeperSearchNoticeOf } from '../../utils/deeperSearch';
+import { generationStatsLine, type RunStats } from '../../utils/nerdStats';
+import type { Problem } from '../../utils/firstProblem';
 
 interface ResultsWorkspaceProps {
     active: boolean;

@@ -1,17 +1,17 @@
-import { useGameNames } from '../../hooks/useGameNames';
+import { useGameNames } from '../../../hooks/useGameNames';
 import { Box, ButtonBase, Tooltip, Typography, useTheme } from '@mui/material';
 import { ChevronRight, ExpandMore } from '@mui/icons-material';
 import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { timingPaint, UNRECORDED_PAINT } from '../../theme/timingPaint';
+import { timingPaint, UNRECORDED_PAINT } from '../../../theme/timingPaint';
 import { ChangeButtons, EnableProfile, type Overview } from './EnableOverview';
 import type { Config } from 'clock-generator/browser';
-import { PLAYHEAD_KEYLINE_SX, tickGridStep, useTickScrub, type TickDomain } from '../../utils/tickScrub';
-import { inserterNumbered } from '../../utils/inserterMetadata';
-import { InserterChipIcon } from '../NoteLine';
-import { TickScrubberRuler } from '../TickScrubberRuler';
-import { FactorioIcon } from '../FactorioIcon';
-import { GameName } from '../GameName';
-import { ItemIcon } from '../ItemIcon';
+import { PLAYHEAD_KEYLINE_SX, tickGridStep, useTickScrub, type TickDomain } from '../../../utils/tickScrub';
+import { inserterNumbered } from '../../../utils/inserterMetadata';
+import { InserterChipIcon } from '../../../components/NoteLine';
+import { TickScrubberRuler } from './TickScrubberRuler';
+import { FactorioIcon } from '../../../components/FactorioIcon';
+import { GameName } from '../../../components/GameName';
+import { ItemIcon } from '../../../components/ItemIcon';
 import { barLabel, rangesText, spansText, timingKey, type End, type RowGroup, type TimingRow, type TimingView } from './timingRows';
 import { compareNote, missedText, recordedSwingText, type CompareTags, type Missed } from './chartLogic';
 

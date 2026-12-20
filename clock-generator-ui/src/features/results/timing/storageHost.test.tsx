@@ -2,7 +2,7 @@
 import { ItemMap } from 'clock-generator/light';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { AUTOMATION_240, viewsOf } from '../../test/checkedLanesFixtures';
+import { AUTOMATION_240, viewsOf } from '../../../test/checkedLanesFixtures';
 import { ClockRail } from './ClockRail';
 
 afterEach(cleanup);

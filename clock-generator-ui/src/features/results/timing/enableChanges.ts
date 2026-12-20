@@ -1,5 +1,5 @@
-import type { ClockAlternativeView } from '../../worker/types';
-import { lastTickOf, normalizeWindows } from '../../utils/wakeWindows';
+import type { ClockAlternativeView } from '../../../worker/types';
+import { lastTickOf, normalizeWindows } from '../../../utils/wakeWindows';
 
 export interface EnableChange { tick: number; on: number[]; changed: boolean }
 

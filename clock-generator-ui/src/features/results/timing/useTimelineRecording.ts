@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { RecordTimelineRequest, TimelineRecording } from 'clock-generator/browser';
-import { requestTimelineRecording, timelineRecordingKey } from '../worker/timelineClient';
+import { requestTimelineRecording, timelineRecordingKey } from '../../../worker/timelineClient';
 
 interface TimelineRecordingState { status: 'idle' | 'loading' | 'ready' | 'error'; data: TimelineRecording | null; error: string | null }
 

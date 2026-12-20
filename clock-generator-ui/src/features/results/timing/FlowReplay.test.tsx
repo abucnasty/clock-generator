@@ -2,15 +2,15 @@
 import { installRunBackend } from 'clock-generator/browser';
 import type { TimelineRecording } from 'clock-generator/browser';
 import type { ReactFlowProps, useStoreApi } from '@xyflow/react';
-import { installBrowserSimulatorForTests } from '../test/browserSimulator';
+import { installBrowserSimulatorForTests } from '../../../test/browserSimulator';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
-import agricultureConfig from '../../../clock-generator/resources/config-samples/science/agricultural/agricultural-250.json?raw';
-import { belt, bufferChest, build, drill, inserter, names, show } from '../test/fixtures';
-import { formDataToConfig } from '../utils/configForm/configMapping';
-import { DEFAULT_INSPECTION } from '../utils/timelineInspection';
-import { flowReplayIndex, flowReplaySnapshot } from '../utils/flowReplay';
+import factorioData from '../../../../../clock-generator/resources/data-filtered.json?raw';
+import agricultureConfig from '../../../../../clock-generator/resources/config-samples/science/agricultural/agricultural-250.json?raw';
+import { belt, bufferChest, build, drill, inserter, names, show } from '../../../test/fixtures';
+import { formDataToConfig } from '../../../utils/configForm/configMapping';
+import { DEFAULT_INSPECTION } from '../../../utils/timelineInspection';
+import { flowReplayIndex, flowReplaySnapshot } from '../../../utils/flowReplay';
 import { FlowReplay } from './FlowReplay';
 
 installBrowserSimulatorForTests(installRunBackend);

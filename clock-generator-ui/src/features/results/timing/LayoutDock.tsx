@@ -1,10 +1,10 @@
-import type { EntitySelection } from '../../utils/entitySelector';
+import type { EntitySelection } from '../../../utils/entitySelector';
 import { Box, Button, Typography } from '@mui/material';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { Config } from 'clock-generator/browser';
-import type { ClockInstallFacts } from '../../worker/installFacts';
-import { configToFormData } from '../../utils/configForm/configMapping';
-import { LayoutView } from '../LayoutView';
+import type { ClockInstallFacts } from '../../../worker/installFacts';
+import { configToFormData } from '../../../utils/configForm/configMapping';
+import { LayoutView } from '../../../components/LayoutView';
 import type { Hover } from './TimingChart';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';

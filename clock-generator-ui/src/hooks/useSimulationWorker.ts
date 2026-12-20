@@ -33,7 +33,6 @@ import { dispatchGenerationTasks, handleWorkerResponse } from './simulationWorke
 export { useGenerationProgress } from './simulationWorkerState';
 export type { GenerationProgressStore, ValidationState } from './simulationWorkerState';
 
-export type { ClockAlternativeView } from '../worker/types';
 
 
 export function useSimulationWorker(find = false): UseSimulationWorkerResult {

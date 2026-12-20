@@ -1,7 +1,7 @@
 import { ItemMap, itemRef as fixtureItem, type ItemRef } from 'clock-generator/light';
 import type { Config, TimelineRecording } from 'clock-generator/browser';
 import { describe, expect, it } from 'vitest';
-import { AUTOMATION_240, viewsOf } from '../../test/checkedLanesFixtures';
+import { AUTOMATION_240, viewsOf } from '../../../test/checkedLanesFixtures';
 import { groupRows, rowsOf } from './timingRows';
 
 const config: Config = {

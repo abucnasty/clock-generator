@@ -1,4 +1,4 @@
-import type { ItemChartStyle } from '../theme/beltCharts';
+import type { ItemChartStyle } from '../../../theme/beltCharts';
 
 const STATE_LABELS: Record<string, string> = {
     working: 'Working', item_ingredient_shortage: 'Waiting for ingredients', full_output: 'Output buffer full',
