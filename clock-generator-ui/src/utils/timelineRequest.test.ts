@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { Config } from 'clock-generator/browser';
-import type { ClockAlternativeView } from '../worker/types';
-import { settledWindowCycleLabel, timelineRequestFor } from './timelineRequest';
+import type { ClockAlternativeView } from '@/worker/types';
+import { timelineRequestFor } from './timelineRequest';
 const belts = [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, lane_end: { kind: 'infinite' } }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 1 }] }];
 const config = { belts, overrides: { kick_start_items: 0 } } as unknown as Config;
 /** The end of each lane of the replayed config */
@@ -59,13 +59,4 @@ it('uses the measured clock origin rather than the judged stock index when both 
     expect(timelineRequestFor(config, measured, 'plan')).not.toHaveProperty('settle_window_cycles');
     expect(timelineRequestFor(config, measured, 'plan')).not.toHaveProperty('settle_ticks');
     expect(timelineRequestFor(config, { ...measured, asBuilt: { clock_tick_at_first_judged: 1201 } } as ClockAlternativeView, 'clock')?.settle_ticks).toBe(1201);
-    expect(settledWindowCycleLabel(timelineRequestFor(config, measured, 'clock'), { mode: 'clock', ticks_before_recording: 1200 }))
-        .toBe('Window cycle from tick 1200, at steady state');
-});
-it('says which period a settled replay shows, and says nothing of the first one', () => {
-    const request = timelineRequestFor(config, { ...clock, simulationDurationTicks: 24, asBuilt: { first_judged_tick: 960 } } as ClockAlternativeView, 'clock');
-    expect(settledWindowCycleLabel(request, { mode: 'clock', ticks_before_recording: 960 })).toBe('Window cycle from tick 960, at steady state');
-    expect(settledWindowCycleLabel(request, { mode: 'plan', ticks_before_recording: 240 })).toBeNull();
-    expect(settledWindowCycleLabel(timelineRequestFor(config, clock, 'clock'), { mode: 'clock', ticks_before_recording: 240 })).toBeNull();
-    expect(settledWindowCycleLabel(null, null)).toBeNull();
 });

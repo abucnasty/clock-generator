@@ -2,23 +2,22 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { Accordion, AccordionDetails, AccordionSummary, Box, Button, Typography } from '@mui/material';
 import { WIRING_DETAILS_OPEN_LIMIT, wiringGroupCount, wiringGroupSummary } from 'clock-generator/light';
 import { Fragment, useId, useState } from 'react';
-import type { ClockInstallFacts } from '../worker/installFacts';
-import { WIRING_LIST_NAME } from '../utils/a11yLabels';
-import { INSTALL_COPY, installSteps, wiringList, type WiringEnd, type WiringMoves, type WiringRow } from '../utils/installSteps';
-import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
+import type { ClockInstallFacts } from '@/worker/installFacts';
+import { WIRING_LIST_NAME } from '@/utils/a11yLabels';
+import { INSTALL_COPY, installSteps, wiringList, type WiringEnd, type WiringMoves, type WiringRow } from '@/utils/installSteps';
+import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { FactorioIcon } from './FactorioIcon';
 import { ItemIcon } from './ItemIcon';
 import { GameName } from './GameName';
 import { RichText } from './RichText';
-import { WakeRowMoves } from './WakeRowMoves';
 import { CombinatorTag } from './CombinatorTag';
 import { Disclosure } from './Disclosure';
 import { LayoutRowPicture } from './LayoutRowPicture';
-import { combinatorColour } from '../utils/combinatorColours';
-import { boundsOf } from '../utils/layoutBounds';
-import { regionColour } from '../utils/layoutColours';
-import type { Layout } from '../utils/layoutOf';
-import type { RegionTints } from '../utils/layoutRegions';
+import { combinatorColour } from '@/utils/combinatorColours';
+import { boundsOf } from '@/utils/layoutBounds';
+import { regionColour } from '@/utils/layoutColours';
+import type { Layout } from '@/utils/layoutOf';
+import type { RegionTints } from '@/utils/layoutRegions';
 
 /** Where the steps being folded away is remembered, so a player who knows them is not shown them again */
 const COLLAPSED_KEY = 'clock-generator-install-steps-collapsed';
@@ -114,17 +113,17 @@ function RegionSquare({ region }: { region: number | undefined }) {
  * ends keeps the earlier line, "Inserter 1 — [icon]: Belt 1 to Machine 1".
  */
 function WiringEntryText({ entry, region }: { entry: WiringRow['entries'][number]; region?: number }) {
+    const items = (
+        <Box component="span" sx={{ display: 'inline-flex', flexShrink: entry.to ? undefined : 0, gap: 0.5 }}>
+            {entry.items.map((item, index) => (
+                <Fragment key={index}>
+                    {index > 0 && <Box component="span" sx={VISUALLY_HIDDEN}>, </Box>}
+                    <ItemIcon item={item} size={20} titled fallback={<GameName id={item} />} />
+                </Fragment>
+            ))}
+        </Box>
+    );
     if (entry.to !== undefined) {
-        const items = (
-            <Box component="span" sx={{ display: 'inline-flex', gap: 0.5 }}>
-                {entry.items.map((item, index) => (
-                    <Fragment key={index}>
-                        {index > 0 && <Box component="span" sx={VISUALLY_HIDDEN}>, </Box>}
-                        <ItemIcon item={item} size={20} titled fallback={<GameName id={item} />} />
-                    </Fragment>
-                ))}
-            </Box>
-        );
         return (
             <Box component="span" data-wiring-moves="" sx={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 0.75, maxWidth: '100%' }}>
                 <span>{entry.label}</span>
@@ -151,7 +150,10 @@ function WiringEntryText({ entry, region }: { entry: WiringRow['entries'][number
                 <>
                     <span aria-hidden="true"> — </span>
                     <Box component="span" sx={VISUALLY_HIDDEN}>, </Box>
-                    <WakeRowMoves row={entry} />
+                    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', maxWidth: '100%', verticalAlign: 'middle' }}>
+                        {items}
+                        <Box component="span" sx={{ minWidth: 0 }}>{entry.items.length > 0 && entry.route ? ': ' : ''}{entry.route}</Box>
+                    </Box>
                 </>
             )}
         </>

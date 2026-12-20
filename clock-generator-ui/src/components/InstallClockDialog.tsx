@@ -1,24 +1,23 @@
 import { Check, ContentCopy } from '@mui/icons-material';
 import { Alert, Box, Button, Tab, Tabs, Tooltip, Typography } from '@mui/material';
 import { useId, useLayoutEffect, useMemo, useState } from 'react';
-import type { ClockAlternativeView } from '../worker/types';
-import { wakeUpsText } from '../utils/clockSummary';
-import { fullClockName } from '../utils/strategyNames';
-import { INSTALL_COPY, needsNoClock, type WiringMoves } from '../utils/installSteps';
-import { cardWarningOf } from '../utils/rateWarning';
-import type { GeneratedFor } from '../utils/resultsStaleness';
-import { tabProps } from '../utils/tabIds';
-import { buildWakeWindowRows } from '../utils/wakeWindows';
+import type { ClockAlternativeView } from '@/worker/types';
+import { wakeUpsText } from '@/utils/clockSummary';
+import { fullClockName } from '@/utils/strategyNames';
+import { INSTALL_COPY, needsNoClock, wiringMoves } from '@/utils/installSteps';
+import { cardWarningOf } from '@/utils/rateWarning';
+import type { GeneratedFor } from '@/utils/resultsStaleness';
+import { tabProps } from '@/utils/tabIds';
 import { AppDialog } from '@/controls/AppDialog';
 import { Disclosure } from './Disclosure';
 import { BlueprintOutput } from './BlueprintOutput';
 import { InstallSteps, WiringList, type WiringPictures } from './InstallSteps';
 import { TabBody } from './TabBody';
-import { outputSwingDetail, outputSwingText } from '../utils/swingCounts';
+import { outputSwingDetail, outputSwingText } from '@/utils/swingCounts';
 import type { FoundOrbit } from 'clock-generator/browser';
-import { layoutOf, type LayoutLists } from '../utils/layoutOf';
-import { regionTintsOf } from '../utils/layoutRegions';
-import { tileSizeOf } from '../utils/layoutSizes';
+import { layoutOf, type LayoutLists } from '@/utils/layoutOf';
+import { regionTintsOf } from '@/utils/layoutRegions';
+import { tileSizeOf } from '@/utils/layoutSizes';
 
 /** On-demand help shared by the toolbar and fullscreen workspace. Closing keeps the last reference tab. */
 export function InstallClockDialog({ open, onClose, selected, blueprint_string, stale_for, copy_label, copied, onCopy, build = null, orbits = null }: {
@@ -48,8 +47,7 @@ export function InstallClockDialog({ open, onClose, selected, blueprint_string, 
         for (const { element } of background) element.inert = true;
         return () => { for (const { element, inert } of background) element.inert = inert; };
     }, [open, modal_root]);
-    const moves = useMemo(() => new Map<string, WiringMoves>(open ? buildWakeWindowRows(selected).map(row => [row.id, { items: row.items, route: row.route, ...(row.from ? { from: row.from } : {}), ...(row.to ? { to: row.to } : {}) }]) : []), [open, selected]);
-    const movesOf = (entity: string) => moves.get(entity) ?? { items: [], route: '' };
+    const movesOf = useMemo(() => wiringMoves(open ? selected.stateTransitionHistory.entities : []), [open, selected]);
     const warning = cardWarningOf(selected);
     const swings = outputSwingText(selected);
     // the pictures of the rows are of the build as it is, which is the build of the clock while the clock is not stale

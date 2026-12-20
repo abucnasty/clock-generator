@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { canonicalRate, isBlockingQuestion, isItemRef, modeledFluidProducts, outputLinesAtSetpoint, sameItem } from 'clock-generator/light';
+import { canonicalRate, isItemRef, modeledFluidProducts, outputLinesAtSetpoint, sameItem } from 'clock-generator/light';
 import type { ItemRef } from 'clock-generator/light';
 import type { Config, ImportNote, PasteRefusal, RepeatedUnitConversionPlan, RepeatedUnitSource } from 'clock-generator/browser';
 import { Option } from 'clock-generator/light';
@@ -12,6 +12,7 @@ import type { ImportSelections, PasteCategory } from '@/utils/pastePreview';
 import { entityLabel } from '@/utils/entityLabel';
 import { askEngine } from '@/worker/engineClient';
 import { planUnitOutline, usePlanAs, usePlanStructure } from './planAsState';
+import { unresolvedCount } from '@/utils/importSessionModel';
 import { researchForPlan } from '@/utils/importReduction';
 import { formDataToConfig } from '@/utils/configForm/configMapping';
 import { remapGroundInserters } from '@/utils/configForm/repeatedUnitConversion';
@@ -67,7 +68,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
         && (pending_import.blueprint.pasted.questions.length > 0 || Object.keys(pending_import.blueprint.answers).length > 0);
     // a pasted blueprint imports nothing while a blocking question is open, after its last ask failed, or while its last ask is out
     const blueprint_state: PasteState['blueprint'] = pending_import?.blueprint
-        ? { questions: pending_import.blueprint.pasted.questions.filter(isBlockingQuestion).length, failed: pending_import.blueprint.failed, asking: blueprint_ask_out,
+        ? { questions: unresolvedCount(pending_import.blueprint.pasted.questions), failed: pending_import.blueprint.failed, asking: blueprint_ask_out,
             missing_circuit_recipes: pending_import.blueprint.pasted.missing_circuit_recipes,
             requester_blockers: pending_import.blueprint.pasted.requester_blockers,
             choosing_product: product_mode && !current_product ? (section_product_mode ? 'section' : 'blueprint') : undefined } : null;
