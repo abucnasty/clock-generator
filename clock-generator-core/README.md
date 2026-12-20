@@ -32,7 +32,7 @@ The first Rust import retained the TypeScript model’s binary64 results. A test
 
 1. [`requestOf` in the TypeScript run backend][backend] encodes the config, options and requested answer fields.
    `CoreCall.run` sends the text through one of two bindings. [Node][node-host] calls the [native add-on][node],
-   which delegates a single request to [`run_one`][batch]. A [browser worker][worker-host] writes the text into the
+   which delegates a single request to [`run_at`][batch]. A [browser worker][worker-host] writes the text into the
    [WebAssembly session][wasm] and calls `run_job`.
 2. Both paths call [`Request::read`][request]. [`Request::run`][session] dispatches ordinary runs, prepare-only
    requests and [part commands][part]. For an ordinary run, the session first checks for a saved answer. On a miss,

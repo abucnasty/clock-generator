@@ -10,7 +10,7 @@
 
 use engine::codec::{same_answer, Session};
 use engine::config::RadiusTable;
-use engine_batch::{run_batch, run_one};
+use engine_batch::{run_at, run_batch};
 use engine::config::FactorioGameData;
 use serde_json::Value;
 
@@ -40,6 +40,16 @@ fn first_difference(a: &[String], b: &[String]) -> Option<usize> {
 }
 
 #[test]
+fn bad_requests_take_precedence_over_a_closed_job() {
+    for text in ["not json", r#"{"kind":null,"config":"{}","options":"{}"}"#, r#"{"config":"{}","options":"{}","copies":3}"#] {
+        let answer = run_at(7, text, || panic!("looked up a job for {text}"));
+        assert!(answer.starts_with(r#"{"ok":false,"refused":"request: "#), "{answer}");
+    }
+    let valid = r#"{"config":"{}","options":"{}"}"#;
+    assert_eq!(run_at(7, valid, || None), r#"{"ok":false,"refused":"no job 7","panic":false}"#);
+}
+
+#[test]
 fn a_batch_equals_single_calls() {
     let Some(sample) = std::env::var_os("CLOCK_GENERATOR_CORE_BATCH_SAMPLE") else {
         println!("a_batch_equals_single_calls: not checked: CLOCK_GENERATOR_CORE_BATCH_SAMPLE is unset");
@@ -48,7 +58,7 @@ fn a_batch_equals_single_calls() {
     let requests = requests(std::path::Path::new(&sample));
     assert!(requests.len() >= 50, "a sample of {} requests", requests.len());
     let mut alone = session();
-    let singles: Vec<String> = requests.iter().map(|r| run_one(&mut alone, r)).collect();
+    let singles: Vec<String> = requests.iter().map(|r| run_at(7, r, || Some(&mut alone))).collect();
     let ok = singles.iter().filter(|a| serde_json::from_str::<Value>(a).is_ok_and(|v| v["ok"] == Value::Bool(true))).count();
     eprintln!("{} requests, {} answered, {} refused; {} answer bytes", requests.len(), ok, requests.len() - ok,
         singles.iter().map(String::len).sum::<usize>());
@@ -57,7 +67,7 @@ fn a_batch_equals_single_calls() {
     // answered from them (the sample's answers are more than it keeps), the same answers
     let (_, _, kept_bytes) = alone.answers_kept();
     assert!(kept_bytes <= 32 << 20, "the session keeps {kept_bytes} bytes");
-    let mut asked_again: Vec<String> = requests.iter().rev().map(|r| run_one(&mut alone, r)).collect();
+    let mut asked_again: Vec<String> = requests.iter().rev().map(|r| run_at(7, r, || Some(&mut alone))).collect();
     asked_again.reverse();
     assert_eq!(first_difference(&asked_again, &singles), None, "asked again on the same session");
     let (hits, _, _) = alone.answers_kept();
@@ -83,7 +93,7 @@ fn a_batch_equals_single_calls() {
     // another order, on a session that has already seen every run: single calls backwards, then a batch backwards
     let mut seen = session();
     let _ = run_batch(&mut seen, &requests, 8);
-    let backwards: Vec<String> = requests.iter().rev().map(|r| run_one(&mut seen, r)).collect();
+    let backwards: Vec<String> = requests.iter().rev().map(|r| run_at(7, r, || Some(&mut seen))).collect();
     let mut again: Vec<String> = backwards.into_iter().rev().collect();
     assert_eq!(first_difference(&again, &singles), None, "singles backwards on a used session");
     let reversed: Vec<String> = requests.iter().rev().cloned().collect();

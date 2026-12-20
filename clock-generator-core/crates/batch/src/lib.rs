@@ -1,5 +1,5 @@
 //! A job's requests as the Node add-on takes them (crates/node), with no Node in it, so that they are tested here:
-//! - `run_one(session, request)`: the add-on's `runJob` (the request text in, the answer text out, a refusal for a bad
+//! - `run_at(handle, request, lookup)`: the add-on's `runJob` (the request text in, the answer text out, a refusal for a bad
 //!   request, a refusal of the core and a caught panic);
 //!   A request with `"kind": "prepare_only"` asks for the prepare step alone (`Session::prepare_only`), no run; one with
 //!   `"kind": "part"` the steps of one part of the build (`Session::part`), no tick.
@@ -38,10 +38,6 @@ pub fn caught<T>(work: impl FnOnce() -> T) -> Result<T, String> {
     catch_unwind(AssertUnwindSafe(work)).map_err(panic_text)
 }
 
-pub fn request_refusal(request: &str) -> Option<String> {
-    Request::read(request).err().map(|why| refused(why,false))
-}
-
 fn run_request(session: &mut Session, request: &Request) -> String {
     match caught(|| request.run(session)) {
         Ok(Ok(text)) => text,
@@ -53,10 +49,11 @@ fn run_request(session: &mut Session, request: &Request) -> String {
     }
 }
 
-pub fn run_one(session: &mut Session, text: &str) -> String {
-    match Request::read(text) {
-        Ok(request) => run_request(session,&request),
-        Err(why) => refused(why,false),
+/// Decode before looking up the session, then contain any panic from running the request.
+pub fn run_at<'s>(handle: u32, text: &str, job: impl FnOnce() -> Option<&'s mut Session>) -> String {
+    match Request::read_for_job(text, handle, job) {
+        Ok((request, session)) => run_request(session, &request),
+        Err(why) => refused(why, false),
     }
 }
 
@@ -67,14 +64,14 @@ pub struct Batch {
     pub member_ms: Vec<f64>,
 }
 
-/// The runs of `requests`, each answer the same as `run_one`'s, made on up to `threads` threads (1: on the calling thread,
+/// The runs of `requests`, each answer the same as `run_at`'s, made on up to `threads` threads (1: on the calling thread,
 /// one after another, no thread spawned)
 pub fn run_batch(session: &mut Session, requests: &[String], threads: usize) -> Batch {
     let n = requests.len();
     let mut answers: Vec<Option<String>> = vec![None; n];
     let mut member_ms = vec![0.0; n];
     let mut admitted: Vec<(usize, Admitted)> = Vec::with_capacity(n);
-    // admitted in request order, on the calling thread: the session's caches grow as `run_one` in sequence grows them
+    // admitted in request order, on the calling thread: the session's caches grow as `run_at` in sequence grows them
     for (i, request) in requests.iter().enumerate() {
         let started = Instant::now();
         match Request::read(request) {
@@ -106,7 +103,7 @@ pub fn run_batch(session: &mut Session, requests: &[String], threads: usize) -> 
         panicked |= panic;
     }
     if panicked {
-        // as `run_one` after a panic: no preparation is kept
+        // as `run_at` after a panic: no preparation is kept
         session.forget_prepared();
     }
     Batch { answers: answers.into_iter().map(|a| a.unwrap_or_else(|| refused("batch: no answer", false))).collect(), member_ms }
@@ -192,7 +189,7 @@ mod tests {
         let requests: Vec<String> = vec!["not json".into(), r#"{"config":1}"#.into(), r#"{"config":"{}","options":"{}","members":{"x":true}}"#.into(),
             r#"{"config":"{}","options":"{}"}"#.into(), r#"{"kind":"prepare_only","config":"{}","options":"{}"}"#.into(),
             r#"{"kind":"prepare","config":"{}","options":"{}"}"#.into(), r#"{"kind":"prepare_only","config":"{}","options":"{}","members":{}}"#.into()];
-        let alone: Vec<String> = requests.iter().map(|r| run_one(&mut session, r)).collect();
+        let alone: Vec<String> = requests.iter().map(|r| run_at(7, r, || Some(&mut session))).collect();
         // every one a refusal: the kinds by name, the prepare's of a config it cannot read
         assert!(alone.iter().all(|a| a.starts_with(r#"{"ok":false"#)), "{alone:?}");
         assert!(alone[5].contains("kind \\\"prepare\\\"") && alone[6].contains("prepare_only request with members"), "{alone:?}");
