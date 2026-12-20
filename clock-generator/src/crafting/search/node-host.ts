@@ -116,13 +116,13 @@ export function nodePass(model: PreferenceModel, attempt: NodeAttempt, config: C
 
 // Node's manifest compacts absent smaller, composition and region slots. Resolve
 // rows by the issued slot and structural offset, never by a clock's strategy ID.
-export function richListing(state: State, runs: (ClockAlternativeRun | null)[], slots: number[]) {
+export function richListing(state: State, runs: (ClockAlternativeRun | null)[], position: (slot: number) => number) {
     const result = state.result!;
     const clocks = new Map<number, ClockAlternative[]>();
     const alternatives = result.occurrences.filter(o => o.slot !== -1).map(o => {
         let rows = clocks.get(o.slot);
         if (!rows) {
-            const run = runs[slots[o.slot]];
+            const run = runs[position(o.slot)];
             if (!run) throw Error("Missing source run for ordinary listing");
             const flatten = (node: ClockAlternativeRun): ClockAlternative[] => [
                 ...node.alternatives, ...Object.values(node.merged_windows ?? {}), ...(node.also ?? []).flatMap(flatten),

@@ -74,6 +74,33 @@ const task = (id: string, label: string, fields: Pick<Partial<ClockAlternativeTa
 const two_tasks = [task('one', 'One'), task('two', 'Two')];
 const remaining = task('remaining', 'Remaining');
 
+it.each([1, 3])('issues each ticket once with %i synchronous replies during dispatch', async count => {
+    const issued: string[] = [];
+    cores(6);
+    await initialize();
+    for (const worker of workers) {
+        const post = worker.postMessage.bind(worker);
+        worker.postMessage = message => {
+            post(message);
+            if (message.type !== 'task') return;
+            issued.push(message.taskId);
+            if (issued.length <= count)
+                worker.send({ type: 'task-completed', taskId: message.taskId, runId: message.runId, run: null });
+        };
+    }
+    generate();
+    const run = answerPlan([...two_tasks, remaining]);
+    expect(issued).toEqual(['one', 'two', 'remaining']);
+    if (count === 1) {
+        finishTask(run, 'remaining', null);
+        finishTask(run, 'two', null);
+    }
+    expect(workers.flatMap(w => w.requests('takt-witness'))).toHaveLength(1);
+    finishWitness(run);
+    expect(latest().is_running).toBe(false);
+    expect(latest().error).toBeNull();
+});
+
 const witnessWorker = (run_id: number) => workers.find(worker =>
     worker.requests('takt-witness').some(request => request.runId === run_id));
 function finishWitness(run_id: number, run: ClockAlternativeRunView | null = null) {
@@ -1498,9 +1525,6 @@ describe('tasks alongside the primary alternative', () => {
                 composition_parts: [],
                 not_made: [],
                 waiting: [],
-                last: [],
-                region_last: [],
-                queue: [],
                 primary_pending: false,
                 assessed_signatures: [],
             } as unknown as Generation;

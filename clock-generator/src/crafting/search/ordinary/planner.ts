@@ -111,6 +111,8 @@ export interface State {
     request: Request;
     status: "running" | "check" | "refusal" | "cancelled" | "failed" | "complete" | "next-pass" | "advanced";
     slots: Slot[];
+    // Ordered admissions and the explanation for skipped slots in staged history.
+    batches: { group: Group; admitted: Slot[]; skipped: Slot[]; reason: string | null }[];
     smaller: number;
     runs: (Run | null)[];
     names: string[];
@@ -164,7 +166,7 @@ export function open(input: Request, model: PreferenceModel = openOrdinaryModel(
     const names = ["primary", ...tasks.map(t => t.id)];
     names.splice(smaller, 0, SMALLER_TIME_STUDY_MAKER);
     const s: State = { [preference]: model, request, slots, names, smaller, runs: names.map(() => null), status: request.stop ?? "running",
-        phase: 0, pending: [], queue: [], omissions: [], receipts: [], work: 0, unknown: false,
+        phase: 0, pending: [], queue: [], omissions: [], batches: [], receipts: [], work: 0, unknown: false,
         short: request.nested || request.exhaustive ? undefined : request.short, short_pass: request.short_pass ?? request.pass,
         allowance: request.nested ? undefined : request.allowance };
     if (!request.stop) {
@@ -252,12 +254,24 @@ function enqueue(s: State, group: Exclude<Group, "composition" | "region">) {
     if (!tasks.length) return;
     const { initial = [], cycle, exhaustive, stage } = s.request;
     const decision = gate(modelOf(s), group, tasks, s.runs, ranking(s), cycle, exhaustive);
-    for (const t of tasks) if (!decision.tasks.includes(t)) omit(s, t.id, group);
+    const skipped = tasks.filter(t => !decision.tasks.includes(t));
+    for (const t of skipped) omit(s, t.id, group);
     const place = (task: Slot) => initial.includes(task.id) ? initial.indexOf(task.id) : initial.length;
-    if ((stage === "find" && !s.request.nested) || (group === "initial" && !s.request.resume && initial.length)) {
+    if (s.request.host === "browser" && !serial(s)) {
+        // Offer one swing early, then overlap slower tasks. Ties keep display order.
+        const priority = (t: Slot) => t.id === "swings-1" ? 0
+            : ["full-hand", "uneven-output", "derived", "fractional"].includes(t.id) ? 1 : 2;
+        decision.tasks.sort((a, b) => priority(a) - priority(b));
+    } else if ((stage === "find" && !s.request.nested) || (group === "initial" && !s.request.resume && initial.length)) {
         decision.tasks.sort((a, b) => place(a) - place(b));
     }
+    const reason = !skipped.length || (group === "lower" && !findingStage(s.request)) ? null : decision.reason;
+    s.batches.push({ group, admitted: decision.tasks, skipped, reason });
     for (const t of decision.tasks) {
+        if (findingStage(s.request) && s.found) {
+            omit(s, t.id, "found");
+            continue;
+        }
         const ticket = { ...job(s, t.id, t.slot), incumbent: s.request.nested ? undefined : decision.incumbent };
         (serial(s) ? s.queue : s.pending).push(ticket);
     }
@@ -266,7 +280,9 @@ function enqueue(s: State, group: Exclude<Group, "composition" | "region">) {
 function startShort(s: State) {
     if (!s.request.nested && !s.request.exhaustive && s.short === undefined
         && !s.pending.some(t => t.id === SHORT_PERIOD_CLOCK_ID)) {
-        s.pending.push(job(s, SHORT_PERIOD_CLOCK_ID, -1));
+        const ticket = job(s, SHORT_PERIOD_CLOCK_ID, -1);
+        if (s.request.host === "browser") s.pending.unshift(ticket);
+        else s.pending.push(ticket);
     }
 }
 
@@ -344,7 +360,7 @@ function drive(s: State) {
             const task = tightenSelectedTaskOf(selected, merged?.window_merge_cost);
             if (!task) omit(s, TIGHTEN_SELECTED_MAKER, "no-input");
             else s.pending.push({ ...job(s, task.id, -2), input: { ...task.input, output_swing_wait: q.output?.wait } });
-        } else if (stopped) {
+        } else if (stopped && q.host !== "node") {
             s.phase++;
             for (const t of s.slots) if (t.group === phase) omit(s, t.id, "found");
         } else enqueue(s, phase);

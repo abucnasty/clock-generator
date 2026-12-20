@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { advance, continuePass, listing, dispatchInput, open, type Request, type Task, type State, type Row, type Ticket } from "./planner";
 import { openOrdinaryModel } from "../../rank";
 import type { PreferenceModel } from "../models/ordinary";
-import { rebind, type Binding } from "./resume";
+import { canCaptureReplay, rebind, smallerStudyForReuse, type Binding } from "./resume";
 import { stagesFor, nextPass } from "./stages";
 
 const task = (id: string, flags: Partial<Task> = {}): Task => ({ id, label: id, only_when_needed: false, ...flags });
@@ -71,6 +71,36 @@ function reply(s: State, t: Ticket, clock?: Row) {
 const ids = (s: State) => s.pending.map(t => t.id);
 
 describe("ordinary decisions across hosts", () => {
+    it.each(["node", "browser"] as const)("skips a belt fallback for a qualifying uncounted clock on %s", host => {
+        const s = open({ ...request, host, short: null, tasks: [
+            task("belt", { only_when_needed: true, fallback: true }),
+            task("long", { only_when_needed: true, fallback: true, wake_less_fallback: true }),
+        ] });
+        const winner = row("winner");
+        winner.ranking.wake_ups_per_minute = null;
+        reply(s, ticket(s, "primary"), winner);
+        expect(ids(s)).toEqual(["long"]);
+        reply(s, ticket(s, "long"));
+        expect(s.result?.recommendation).toBe(0);
+    });
+
+    it("reports why a node fallback was skipped after the primary ended Find", () => {
+        const s = open({ ...request, host: "node", stage: "find", short: null,
+            tasks: [task("belt", { only_when_needed: true, fallback: true })] });
+        reply(s, ticket(s, "primary"), row("winner"));
+        expect(ids(s)).toEqual([]);
+        expect(s.omissions).toContainEqual({ id: "belt", status: "deferred", reason: "fallback" });
+        expect(s.batches.at(-1)).toMatchObject({ skipped: [{ id: "belt" }], reason: "a clock made so far qualifies for Find" });
+    });
+
+    it("issues one swing first to the browser without changing the slot used for display", () => {
+        const s = open({ ...request, host: "browser", tasks: [task("other"), task("derived"), task("swings-1")] });
+        expect(ids(s)).toEqual(["primary", "swings-1", "derived", "other"]);
+        expect(ticket(s, "swings-1").slot).toBe(3);
+        reply(s, ticket(s, "primary"), row("p"));
+        expect(ids(s)[0]).toBe("short_period");
+    });
+
     it("keeps listing slots, ties and distinct evidence under reordered cloned replies", () => {
         function trace(order: string[]) {
             let s = open(request);
@@ -461,6 +491,13 @@ describe("host transitions", () => {
 });
 
 describe("resume identity", () => {
+    it("requires the smaller study only for the Find parent and excludes non-replayable work at dispatch", () => {
+        expect(smallerStudyForReuse("find", "derived")).toBe("required");
+        expect(smallerStudyForReuse("default", "derived")).toBe("optional");
+        expect(smallerStudyForReuse("find", "other")).toBe("absent");
+        const cases: Partial<Task>[] = [{}, { fallback: true }, { coordinated_sources: true }, { region_layer: true }];
+        expect(cases.map(flags => canCaptureReplay(task("a", flags)))).toEqual([true, false, false, false]);
+    });
     const evidence = { origin: "source", lineage: ["primary"], ordinal: 0, plan: "same",
         controls: "windows", required: false, priceable: false, proof: null };
     const saved: Binding = { run: "saved", stage: "default", attempt: 1, pass: 3, slot: 0, wait: 4,

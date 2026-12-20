@@ -2,7 +2,7 @@ import { invokeNode } from "./search/node-entry";
 import { openOrdinaryModel } from "./rank";
 import type { PreferenceModel } from "./search/models/ordinary";
 import { preparedInvocation, nodeAttempt, nodePass, richListing, type NodeAttempt } from "./search/node-host";
-import { gate, smallerAfterParent, type Group } from "./search/ordinary/gates";
+import { smallerAfterParent } from "./search/ordinary/gates";
 import { stagesFor } from "./search/ordinary/stages";
 import { recordPricing, shortVerification, verificationRequest } from "./search/verification/record";
 import { activeOutputSwingPass, qualifiesAtOutputWait, withOutputSwingPass, withOutputWaitEvidence, outputSwingListingOf, outputSwingRanking, type OutputSwingLimit, type OutputSwingListing, type OutputSwingPass, type OutputSwingReport } from './output-swing-pass';
@@ -440,8 +440,9 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     // listed in the order of the definitions, whichever are made first
     let runs: (ClockAlternativeRun | null)[] = [plan.primary, ...definitions.map(() => null)];
     // the slot of each run, and which slots ran, for a staged generation's manifest
-    const run_slots: string[] = ["primary", ...definitions.map(definition => definition.id)];
-    const compact = run_slots.map((_, index) => index);
+    const run_slots = state.names.slice(0, state.smaller);
+    // Only realized optional slots occupy space in the historical Node listing.
+    const position = (slot: number) => slot < state.smaller ? slot : run_slots.indexOf(state.names[slot]);
     const arrival_ticks: (number | null)[] = [primary_arrival];
     const searchRanking = (clock: ClockAlternative) => outputSwingRanking(clock, pass);
     const finding = options.search_stage === "find" && currentRegionScope() === undefined;
@@ -450,7 +451,6 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         if (!state.found && recommendationOf(listed) !== null) arrival_ticks[index] = ticksSoFar();
         reportClockArrival(runs[index], onArrival, { id: run_slots[index], index }, listed.alternatives);
     };
-    const stopped = () => finding && state.found !== undefined;
     const ran = new Set<number>([0]);
     const refused_parts: (CheckedGroupedPart[] | undefined)[] = [plan.composition_parts];
     // the confirmation cut (confirmation-cut.ts), where the options ask for it: a search's checks compared with the stable clock on
@@ -460,13 +460,27 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         if (open || incumbent === undefined || !may_cut || !onlyWhenNeeded(definition, config, options.search_stage) || definition.fallback === true) return undefined;
         return { maker: definition.id, incumbent, onCut: options.onConfirmationCut };
     };
-    const generate = (made: AlternativeDefinition[]) => {
-        for (const definition of made) {
-            if (stopped()) {
-                noteSlot(definition.id, "deferred", "Find already has a qualifying clock");
+    const skipped_searches: string[] = [];
+    total = 1;
+    // Replies extend the planner's ordered batches.
+    for (const { group, admitted, skipped, reason } of state.batches) {
+        total += admitted.length;
+        const labels = skipped.map(t => t.label);
+        if (group === "lower") {
+            if (admitted.length && !open) logger.log(`Fallback (${admitted.length} deferred lower output swing counts): no stable clock with counted wake-ups is on offer.`);
+            if (skipped.length) logger.log(`Not made (${labels.join(", ")}): a stable clock with counted wake-ups is on offer from the shortest output swing counts.`);
+        }
+        if (group === "uncounted" && skipped.length) {
+            logger.log(`Not made (${labels.join(", ")}): a stable clock with counted wake-ups ranks above `
+                + "every clock whose wake-ups the long run cannot count.");
+        }
+        for (const task of admitted) {
+            if (!pending(task.id)) {
+                noteSlot(task.id, "deferred", "Find already has a qualifying clock");
                 continue;
             }
-            const { ticket, input } = dispatch(definition.id, 1 + definitions.indexOf(definition));
+            const definition = definitions[task.slot - 1];
+            const { ticket, input } = dispatch(task.id, task.slot);
             const incumbent = input.confirmation_cut?.incumbent;
             const index = ticket.slot;
             current_step = definition.label;
@@ -498,10 +512,9 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
                     !plan.context.primary_stable, runs, model);
                 if (smaller !== undefined && (smaller.run !== null || smaller.composition_parts !== undefined)) {
                     const slot = runs.length;
-                    compact[state.smaller] = slot;
                     child = runs[slot] = smaller.run;
                     // its own slot, so the steps after the definitions (composition, region, witness) keep theirs
-                    run_slots[slot] = SMALLER_TIME_STUDY_MAKER;
+                    run_slots[slot] = state.names[state.smaller];
                     ran.add(slot);
                     refused_parts[slot] = smaller.composition_parts;
                     if (smaller.run !== null) arrive(slot);
@@ -509,139 +522,68 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
             }
             reply(ticket, run, child);
         }
-    };
+        for (const t of skipped) {
+            if (reason === null) noteSlot(t.id, "attempted", null, false);
+            else noteSlot(t.id, "deferred", reason);
+        }
+        if (group === "search" && skipped.length) {
+            skipped_searches.push(...labels);
+            logger.log(`Not searched (${labels.join(", ")}): a clock made without a search qualifies for Find. `
+                + "Set overrides.search_for_fewer_wake_ups to search for one with fewer wakeups.");
+        }
+    }
 
-    // Find can close the queue mid-group. Its manifest still distinguishes policy
-    // omissions from eligible tasks skipped after confirmation.
-    const group = (kind: Group) => state.slots.filter(t => t.group === kind);
-    const definitionOf = (slot: { slot: number }) => definitions[slot.slot - 1];
-    const admitted = (kind: "lower" | "search" | "fallback" | "uncounted") => {
-        const slots = group(kind);
-        if (stopped()) return gate(model, kind, slots, runs, searchRanking, plan.context.window_cycle_ticks, open).tasks.map(definitionOf);
-        return slots.filter(t => !state.omissions.some(o => o.id === t.id && o.reason === kind)).map(definitionOf);
-    };
-    const first_run = group("initial").sort((a, b) => {
-        const ids = plan.context.initial_task_ids ?? [];
-        return ids.indexOf(a.id) - ids.indexOf(b.id);
-    }).map(definitionOf);
-    total = 1 + first_run.length;
-    generate(first_run);
-    const deferred_lower = group("lower").map(definitionOf);
-    if (deferred_lower.length > 0) {
-        if (admitted("lower").length) {
-            if (!open) logger.log(`Fallback (${deferred_lower.length} deferred lower output swing counts): no stable clock with counted wake-ups is on offer.`);
-            total += deferred_lower.length;
-            generate(deferred_lower);
-        } else {
-            deferred_lower.forEach(definition => finding ? noteSlot(definition.id, "deferred", "longer output swing count")
-                : noteSlot(definition.id, "attempted", null, false));
-            logger.log(`Not made (${deferred_lower.map(it => it.label).join(", ")}): a stable clock with counted wake-ups is on offer from the shortest output swing counts.`);
-        }
-    }
-    const searches = group("search").map(definitionOf);
-    const searched = admitted("search");
-    const not_searched = searches.filter(it => !searched.includes(it));
-    total += searched.length;
-    generate(searched);
-    not_searched.forEach(definition => noteSlot(definition.id, "deferred", "a clock made without a search qualifies for Find (searchesToRun)"));
-    if (not_searched.length > 0) {
-        logger.log(`Not searched (${not_searched.map(it => it.label).join(", ")}): a clock made without a search qualifies for Find. `
-            + "Set overrides.search_for_fewer_wake_ups to search for one with fewer wakeups.");
-    }
-    // last, a clock for another belt than the config's, where nothing made so far can be selected as stable
-    const fallbacks = group("fallback").map(definitionOf);
-    if (admitted("fallback").length) {
-        total += fallbacks.length;
-        generate(fallbacks);
-    } else fallbacks.forEach(definition => noteSlot(definition.id, "deferred", "a clock made so far qualifies for Find"));
-    // then the swing counts whose wake-ups the long run cannot count, where no stable clock with counted wake-ups is on offer
-    const wake_less_fallbacks = group("uncounted").map(definitionOf);
-    if (wake_less_fallbacks.length > 0) {
-        const wake_less_run = admitted("uncounted");
-        if (wake_less_run.length === 0) {
-            logger.log(`Not made (${wake_less_fallbacks.map(it => it.label).join(", ")}): a stable clock with counted wake-ups ranks above `
-                + "every clock whose wake-ups the long run cannot count.");
-        }
-        total += wake_less_run.length;
-        generate(wake_less_run);
-        wake_less_fallbacks.filter(definition => !wake_less_run.includes(definition)).forEach(definition => noteSlot(definition.id, "deferred",
-            "a stable clock with counted wake-ups ranks above every clock whose wake-ups the long run cannot count (wakeLessFallbacksToRun)"));
-    }
-    // and after every other clock, the per-branch clock, composed from their parts on the window cycles of the best two of them,
-    // the one they recommend first (their ids in the selection's order)
     const so_far = listWithModel(model, runs, it => it.ranking);
     const ranked_ids = so_far.order.map(index => so_far.alternatives[index].id);
     const fluid = isFluidSetpoint(config);
-    if (stopped() && !fluid) noteSlot(COORDINATED_SOURCES_MAKER, "deferred", "Find already has a qualifying clock");
-    else if (pending(COORDINATED_SOURCES_MAKER)) {
-        const { ticket } = dispatch(COORDINATED_SOURCES_MAKER);
-        current_step = COORDINATED_SOURCES_LABEL;
+    const found_before_composition = finding && state.found !== undefined;
+    let region_input: ReturnType<typeof regionLayerInputOfWithModel> = null;
+    const omission = (id: string) => state.omissions.find(o => o.id === id);
+    // The planner issues any remaining whole-build tasks. Short and tightening have separate reply formats.
+    for (let ticket; (ticket = state.pending.find(t => t.slot > 0));) {
+        if (ticket.kind === "region-input") {
+            region_input = regionLayerInputOfWithModel(model, runs, plan.context.regions, it => it.ranking, recommendedForRegions);
+            send({ kind: "region", ticket, applicable: region_input !== null && regionCutOf(config, region_input.regions) !== null });
+            if (omission(ticket.id)?.status === "deferred") {
+                skipped_searches.push(REGION_LAYER_LABEL);
+                logger.log(`Not searched (${REGION_LAYER_LABEL}): a stable clock with counted wakeups is on offer. `
+                    + "Set overrides.search_for_fewer_wake_ups to search for one with fewer wakeups.");
+            }
+            continue;
+        }
+        const id = ticket.id;
+        const group = state.slots.find(t => t.slot === ticket.slot)?.group;
+        current_step = group === "composition" ? COORDINATED_SOURCES_LABEL : group === "region" ? REGION_LAYER_LABEL : state.request.witness!.label;
         total++;
         report();
-        const run = timedMaker(COORDINATED_SOURCES_MAKER, () =>
-            runCoordinatedSourcesTaskWithModel(model, config, coordinatedSourcesInputOfWithModel(model, runs, ranked_ids, refused_parts), { ...options, onProgressDetail: report, onNotMade }, signaturesOf(runs),
-                plan.context.regions));
-        compact[ticket.slot] = runs.length;
+        const settings = { ...options, onProgressDetail: report, onNotMade };
+        const run = group === "composition" ? timedMaker(id, () =>
+            runCoordinatedSourcesTaskWithModel(model, config, coordinatedSourcesInputOfWithModel(model, runs, ranked_ids, refused_parts), settings, signaturesOf(runs), plan.context.regions))
+            : group === "region" ? runRegionLayerTaskWithModel(model, config, region_input!, settings, signaturesOf(runs))
+            : runTaktWitnessOnBuild(config, settings, signaturesOf(runs), model);
         runs.push(run);
-        run_slots.push(COORDINATED_SOURCES_MAKER);
+        run_slots.push(id);
         ran.add(runs.length - 1);
         arrive(runs.length - 1);
         reply(ticket, run);
         completed++;
-    } else {
-        noteSlot(COORDINATED_SOURCES_MAKER, isExplored("coordinated_sources") ? "excluded" : "inapplicable", fluid ? "a fluid setpoint"
-            : ranked_ids.length === 0 ? "no clock is ranked to compose from" : "an explored strategy, made only where explore_strategies asks for it");
-    }
-    // then, where the build has repeated groups of machines, one group's clocks on every group (region-layer.ts), beside the clocks above;
-    // not inside a group's own generation
-    const region_input = !fluid && currentRegionScope() === undefined ? regionLayerInputOfWithModel(model, runs, plan.context.regions, it => it.ranking, recommendedForRegions) : null;
-    const region_applicable = region_input !== null && regionCutOf(config, region_input.regions) !== null;
-    const check = pending(REGION_LAYER_MAKER);
-    if (check) send({ kind: "region", ticket: check, applicable: region_applicable });
-    const region_deferred = state.omissions.some(o => o.id === REGION_LAYER_MAKER && o.status === "deferred");
-    if (region_deferred) {
-        logger.log(`Not searched (${REGION_LAYER_LABEL}): a stable clock with counted wakeups is on offer. `
-            + "Set overrides.search_for_fewer_wake_ups to search for one with fewer wakeups.");
-    }
-    if (region_applicable && pending(REGION_LAYER_MAKER)) {
-        const { ticket } = dispatch(REGION_LAYER_MAKER);
-        current_step = REGION_LAYER_LABEL;
-        total++;
-        report();
-        const run = runRegionLayerTaskWithModel(model, config, region_input, { ...options, onProgressDetail: report }, signaturesOf(runs));
-        compact[ticket.slot] = runs.length;
-        runs.push(run);
-        run_slots.push(REGION_LAYER_MAKER);
-        ran.add(runs.length - 1);
-        arrive(runs.length - 1);
-        reply(ticket, run);
-        completed++;
-    } else if (region_deferred) noteSlot(REGION_LAYER_MAKER, "deferred", "a stable clock with counted wake-ups is on offer (regionSearchIsNeeded)");
-    else {
-        noteSlot(REGION_LAYER_MAKER, "inapplicable", fluid ? "a fluid setpoint" : region_input === null ? "no repeated groups of machines"
-            : "the repeated groups give no cut (regionCutOf)");
     }
 
-    const witness = state.request.witness;
-    const omission = state.omissions.find(o => o.id === TAKT_WITNESS_MAKER);
-    if (omission?.reason === "found") noteSlot(TAKT_WITNESS_MAKER, "deferred", "Find already has a qualifying clock");
-    else if (witness && pending(TAKT_WITNESS_MAKER)) {
-        const { ticket } = dispatch(TAKT_WITNESS_MAKER);
-        current_step = witness.label;
-        total++;
-        report();
-        const run = runTaktWitnessOnBuild(config, { ...options, onProgressDetail: report, onNotMade }, signaturesOf(runs), model);
-        compact[ticket.slot] = runs.length;
-        runs.push(run);
-        run_slots.push(TAKT_WITNESS_MAKER);
-        ran.add(runs.length - 1);
-        arrive(runs.length - 1);
-        reply(ticket, run);
-        completed++;
-    } else {
-        const holds = omission?.reason === "holds";
-        noteSlot(TAKT_WITNESS_MAKER, holds ? "deferred" : "inapplicable",
-            holds ? "a listed clock holds (taktWitnessTaskOf)" : "the build is not eligible (taktWitnessEligible)");
+    if (stagedCaptureOn() && !nested) {
+        if (found_before_composition && !fluid)
+            noteSlot(COORDINATED_SOURCES_MAKER, "deferred", "Find already has a qualifying clock");
+        else if (!run_slots.includes(COORDINATED_SOURCES_MAKER))
+            noteSlot(COORDINATED_SOURCES_MAKER, isExplored("coordinated_sources") ? "excluded" : "inapplicable", fluid ? "a fluid setpoint"
+                : ranked_ids.length === 0 ? "no clock is ranked to compose from" : "an explored strategy, made only where explore_strategies asks for it");
+        if (omission(REGION_LAYER_MAKER)?.status === "deferred")
+            noteSlot(REGION_LAYER_MAKER, "deferred", "a stable clock with counted wake-ups is on offer (regionSearchIsNeeded)");
+        else if (!run_slots.includes(REGION_LAYER_MAKER))
+            noteSlot(REGION_LAYER_MAKER, "inapplicable", fluid ? "a fluid setpoint" : region_input === null ? "no repeated groups of machines"
+                : "the repeated groups give no cut (regionCutOf)");
+        const witness = omission(TAKT_WITNESS_MAKER);
+        if (witness?.reason === "found") noteSlot(TAKT_WITNESS_MAKER, "deferred", "Find already has a qualifying clock");
+        else if (witness) noteSlot(TAKT_WITNESS_MAKER, witness.status, witness.reason === "holds"
+            ? "a listed clock holds (taktWitnessTaskOf)" : "the build is not eligible (taktWitnessEligible)");
     }
 
     if (currentRegionScope() === undefined) noteStagedRanked(runs);
@@ -687,10 +629,10 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     }
     const found = state.found;
     const find_note = found ? {
-        slot: { id: found.id, index: compact[found.slot] }, pass: pass?.wait ?? null,
-        ticks: arrival_ticks[compact[found.slot]], clock: found.clock, labels: found.labels,
+        slot: { id: found.id, index: position(found.slot) }, pass: pass?.wait ?? null,
+        ticks: arrival_ticks[position(found.slot)], clock: found.clock, labels: found.labels,
     } : null;
-    const ranked = state.result ? richListing(state, runs, compact) : listWithModel(model, runs, searchRanking, !nested,
+    const ranked = state.result ? richListing(state, runs, position) : listWithModel(model, runs, searchRanking, !nested,
         pass === undefined ? undefined : clock => qualifiesAtOutputWait(clock, pass.wait));
     // each clock's "what changes it" names another clock of this result that holds with all the copies (checked-lanes.ts)
     const combined = { ...ranked, alternatives: withOtherClocks(ranked.alternatives, ranked.selected_index, config.setpoint.copies) };
@@ -701,7 +643,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         ...(plan.context.output_swing_skipped === undefined ? {} : { output_swing_skipped: plan.context.output_swing_skipped }),
         lanes: buildLanesOf(config),
         ...localFeedsField(config, logger),
-        skipped_searches: [...not_searched.map(it => it.label), ...(region_deferred ? [REGION_LAYER_LABEL] : [])],
+        skipped_searches,
         ...startDependenceSummary(config, combined.alternatives),
         not_made,
         why_not_stable: whyNotStableOf(config, combined.alternatives, combined.selected_index, not_made),

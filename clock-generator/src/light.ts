@@ -159,4 +159,4 @@ export {
     listing as ordinaryListing, continuePass as continueOrdinaryPass, ORDINARY_MODEL_VERSION,
     type State as OrdinaryState, type Ticket as OrdinaryTicket,
 } from "./crafting/search/ordinary/planner";
-export { rebind as rebindOrdinary, type Binding as OrdinaryBinding } from "./crafting/search/ordinary/resume";
+export { rebind as rebindOrdinary, canCaptureReplay, smallerStudyForReuse, type Binding as OrdinaryBinding } from "./crafting/search/ordinary/resume";

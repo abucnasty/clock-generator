@@ -1,4 +1,4 @@
-import { ORDINARY_MODEL_VERSION, SHORT_PERIOD_CLOCK_ID, deeperVerificationSignature, proofRequested } from 'clock-generator/light';
+import { ORDINARY_MODEL_VERSION, SHORT_PERIOD_CLOCK_ID, deeperVerificationSignature, proofRequested, smallerStudyForReuse } from 'clock-generator/light';
 import type { ClockAlternativeRun, Config, GenerateClockOptions, OutputSwingPass } from 'clock-generator/browser';
 import { proofClocksOf } from './types';
 import type { ClockAlternativeRunView, ClockAlternativeView, PlanRequest, PrimaryCompletedResponse, ProofIdentity,
@@ -107,7 +107,7 @@ export function withEvidence(engine: WorkerClockGenerator, request: Request, con
             const saved = protocol(engine, config, dispatch, result, capture, false);
             if (saved) {
                 result.resumeEvidence = { saved };
-                if (ticket.stage === 'find' && request.type === 'task' && request.taskId === 'derived'
+                if (request.type === 'task' && smallerStudyForReuse(ticket.stage, request.taskId) === 'required'
                     && result.type === 'task-completed' && !result.smallerTimeStudy) return result;
                 const deeper = protocol(engine, config, dispatch, result, capture, true);
                 if (deeper && engine.canonicalVerificationJson(saved) === engine.canonicalVerificationJson(deeper)) {

@@ -1,6 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, Config, FindPreviewEntry, LogMessage } from 'clock-generator/browser';
-import { ordinaryDispatchInput, advanceOrdinary, canRecommendClock, coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, outputSwingListingOf, proofRequested, replaceAlternativeInRuns, reportFill, SHORT_PERIOD_CLOCK_ID, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
+import { ordinaryDispatchInput, advanceOrdinary, canCaptureReplay, canRecommendClock, coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, outputSwingListingOf, proofRequested, replaceAlternativeInRuns, reportFill, SHORT_PERIOD_CLOCK_ID, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
 import type { ProofIdentity, RepeatedUnitsRecovery, WorkerRequest, WorkerResponse } from '../worker/types';
 import { addCoreCounts, totalTicks } from '../worker/coreTally';
 import { withRequestStats, withTriedTightening } from '../utils/nerdStats';
@@ -10,7 +10,7 @@ import { ordinaryListing } from '../utils/resultsView';
 import { proofClocksOf } from "../worker/types";
 import { pendingClockName } from '../utils/strategyNames';
 import { selectionAfterRun, type KeptPick, type KeptResults, type ShownResults } from '../utils/resultsCache';
-import { reuseTask, pendingTicket, recordCrash, settleSlot, acceptPlan, acceptPrimary, acceptTask, endCore, finishFindPreview, generationRequest, queueOf, rankedGeneration, regionInputOf, reusePlan, sameProofIdentity, setProofOwners, skippedSearchesOf, takeCounts, takeFindConfirmation, visibleFindPreviews, withStrategies, withdrawFindPreviews } from './simulationWorkerState';
+import { reuseTask, recordCrash, settleSlot, acceptPlan, acceptPrimary, acceptTask, endCore, finishFindPreview, generationRequest, rankedGeneration, regionInputOf, reusePlan, sameProofIdentity, setProofOwners, skippedSearchesOf, takeCounts, takeFindConfirmation, visibleFindPreviews, withStrategies, withdrawFindPreviews } from './simulationWorkerState';
 import type { DeeperSearchSource, Generation, GenerationProgressStore, ResultsView, ValidationState } from './simulationWorkerState';
 
 interface DispatchDeps {
@@ -41,33 +41,14 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     if (generation_ref.current !== generation) return;
     const dispatch = (next_generation: Generation) => dispatchGenerationTasks(deps, next_generation);
     if (!generation.primary_pending && generation.running.size === 0) generation.detail = undefined;
-    const startShortPeriod = () => {
-        if (generation.short_period_started) return;
-        const task = { id: SHORT_PERIOD_CLOCK_ID, label: 'Short-period clock', only_when_needed: false };
-        const kept = fillsAreObserved() ? undefined : generation.resume?.short_period;
-        if (!generation.idle.length) return;
-        if (kept && reuseTask(generation, task, kept)) {
-            reportProgress(generation, task);
-            publishAlternatives(generation);
-            return;
-        }
-        const worker = generation.idle.pop();
-        if (worker === undefined) return;
-        generation.short_period_started = true;
-        generation.running.set(worker, task);
-        worker.postMessage({ type: 'short-period', ...generationRequest(generation, worker, true) } satisfies WorkerRequest);
-    };
     const search = generation.search;
     if (!search || !generation.context) return;
     const pass = generation.context.output_swing_pass;
     const issued = (id: string) => search.pending.some(ticket => ticket.id === id);
-    const busy = (id: string) => [...generation.running.values()].some(task => task.id === id);
 
     // A region request must be resolved against the actual recommendation and worker input.
-    for (const task of generation.region_last) {
-        const ticket = search.pending.find(item => item.id === task.id);
-        if (ticket?.kind === 'region-input') advanceOrdinary(search, { kind: 'region', ticket, applicable: regionInputOf(generation) !== null });
-    }
+    const region = search.pending.find(ticket => ticket.kind === 'region-input');
+    if (region) advanceOrdinary(search, { kind: 'region', ticket: region, applicable: regionInputOf(generation) !== null });
     const previous = generation.skipped.length;
     const waiting = generation.waiting.length;
     const queued = new Set(search.queue.map(ticket => ticket.id));
@@ -77,7 +58,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
         return task && item.id !== TIGHTEN_SELECTED_MAKER ? [task] : [];
     });
     generation.region_deferred = search.omissions.some(item => item.status === 'deferred'
-        && generation.region_last.some(task => task.id === item.id));
+        && search.slots.some(slot => slot.id === item.id && slot.group === 'region'));
     generation.waiting = generation.waiting.filter(task => !issued(task.id) && !queued.has(task.id) && !omitted.has(task.id));
     if (generation.finding && search.found && !generation.find_note) {
         const found = search.found;
@@ -93,16 +74,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
         generation.runs.push(null);
         generation.not_made.push([]);
     }
-    generation.queue = queueOf(generation, generation.tasks.filter(task =>
-        task.id !== TIGHTEN_SELECTED_MAKER && issued(task.id) && !busy(task.id)));
     if (previous !== generation.skipped.length || waiting !== generation.waiting.length || issued(TAKT_WITNESS_MAKER)) publishAlternatives(generation);
-    if (issued(SHORT_PERIOD_CLOCK_ID)) {
-        startShortPeriod();
-        if (!issued(SHORT_PERIOD_CLOCK_ID) && generation.short_period_started) {
-            dispatch(generation);
-            return;
-        }
-    }
     // A pending worker may release capacity. With no owner left the run cannot progress.
     if (!generation.idle.length && !generation.tickets.size && search.status !== 'complete') {
         deps.endRunWithError('No simulation worker available');
@@ -147,21 +119,40 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             return;
         }
     }
-    if (issued(TIGHTEN_SELECTED_MAKER) && !busy(TIGHTEN_SELECTED_MAKER)) {
-        const ticket = pendingTicket(generation, TIGHTEN_SELECTED_MAKER);
-        const combined = rankedGeneration(generation);
-        generation.tightening_target = combined.alternatives[combined.selected_index];
-        const task = { id: ticket.id, label: 'Tighten enable windows', only_when_needed: false };
-        const worker = generation.idle.pop();
-        if (!worker) return;
-        generation.tasks.push(task);
-        generation.running.set(worker, task);
-        worker.postMessage({ type: 'tighten-selected', ...generationRequest(generation, worker),
-            input: ticket.input! } satisfies WorkerRequest);
-    }
-    while (generation.idle.length > 0 && generation.queue.length > 0) {
-        const task = generation.queue[0]!;
-        const input = ordinaryDispatchInput(search, pendingTicket(generation, task.id));
+    // An in-process worker can reply and dispatch more tickets before postMessage returns.
+    for (;;) {
+        if (generation_ref.current !== generation || generation.search !== search) return;
+        if (!generation.idle.length) break;
+        const assigned = new Set([...generation.tickets.values()].map(({ ticket }) => ticket.id));
+        const ticket = search.pending.find(t => t.kind === 'execute' && !assigned.has(t.id));
+        if (!ticket) break;
+        if (ticket.id === SHORT_PERIOD_CLOCK_ID) {
+            const task = { id: ticket.id, label: 'Short-period clock', only_when_needed: false };
+            const kept = fillsAreObserved() ? undefined : generation.resume?.short_period;
+            if (kept && reuseTask(generation, task, kept)) {
+                reportProgress(generation, task);
+                publishAlternatives(generation);
+                dispatch(generation);
+                return;
+            }
+            const worker = generation.idle.pop()!;
+            generation.running.set(worker, task);
+            worker.postMessage({ type: 'short-period', ...generationRequest(generation, worker, true) } satisfies WorkerRequest);
+            continue;
+        }
+        if (ticket.id === TIGHTEN_SELECTED_MAKER) {
+            const combined = rankedGeneration(generation);
+            generation.tightening_target = combined.alternatives[combined.selected_index];
+            const task = { id: ticket.id, label: 'Tighten enable windows', only_when_needed: false };
+            const worker = generation.idle.pop()!;
+            generation.tasks.push(task);
+            generation.running.set(worker, task);
+            worker.postMessage({ type: 'tighten-selected', ...generationRequest(generation, worker),
+                input: ticket.input! } satisfies WorkerRequest);
+            continue;
+        }
+        const task = generation.tasks.find(candidate => candidate.id === ticket.id)!;
+        const input = ordinaryDispatchInput(search, ticket);
         const { listed_ids, find_context, confirmation_cut: cut } = input;
         const assessment = {
             assessedSignatures: input.assessed_signatures,
@@ -171,7 +162,6 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
         };
         const assessed_signatures = assessment.assessedSignatures;
         if (task.id === TAKT_WITNESS_MAKER) {
-            generation.queue.shift();
             const worker = generation.idle.pop()!;
             generation.running.set(worker, task);
             worker.postMessage({ type: 'takt-witness', ...generationRequest(generation, worker),
@@ -180,9 +170,9 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             continue;
         }
         const kept = generation.reused_pass?.tasks.get(task.id);
-        if (!fillsAreObserved() && !task.fallback && !task.coordinated_sources && !task.region_layer && kept
+        const can_reuse = canCaptureReplay(task);
+        if (!fillsAreObserved() && can_reuse && kept
             && reuseTask(generation, task, kept.response, assessment, kept.assessment, kept.find_confirmation)) {
-            generation.queue.shift();
             reportProgress(generation, task);
             generation.done.add(task.id);
             generation.completed++;
@@ -190,13 +180,12 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             dispatch(generation);
             return;
         }
-        generation.queue.shift();
         if (generation.capture !== undefined) generation.task_assessments.set(task.id, assessment);
         const worker = generation.idle.pop()!;
         generation.running.set(worker, task);
         worker.postMessage({
             type: 'task',
-            ...generationRequest(generation, worker, !task.fallback && !task.coordinated_sources && !task.region_layer),
+            ...generationRequest(generation, worker, can_reuse),
             context: generation.context!,
             taskId: task.id,
             ...(generation.finding && { finding: true }),
@@ -208,7 +197,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             ...(task.region_layer === true && { regionLayer: regionInputOf(generation)! }),
         } satisfies WorkerRequest);
     }
-    if (search.status !== 'complete' || generation.tickets.size > 0 || generation.running.size > 0 || generation.queue.length > 0 || generation.primary_pending) {
+    if (search.status !== 'complete' || generation.tickets.size > 0 || generation.running.size > 0 || generation.primary_pending) {
         reportProgress(generation);
         return;
     }

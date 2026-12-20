@@ -1,5 +1,5 @@
 import { reusable, stageOf, pendingTicket } from './workerReplay';
-export { sameProofIdentity, pendingTicket } from './workerReplay';
+export { sameProofIdentity } from './workerReplay';
 import { admitBrowser, validateAdmission, type Admission, type BrowserInput } from 'search-route';
 import { BrowserAttempt } from './browserAttempt';
 import type { InternalError } from '../utils/internalError';
@@ -22,7 +22,6 @@ import { pendingClockName } from '../utils/strategyNames';
 import type { RunStop, ShownResults } from '../utils/resultsCache';
 import { openResultsStore, type ResultsStore } from '../utils/resultsStore';
 import type { StartupProgress } from '../utils/startupSteps';
-import { orderAlternativeTasks } from '../worker/alternativeQueue';
 import type { GenerationAssumptions, PlannedResponse, PrimaryCompletedResponse, RepeatedUnitsRecovery, ShortPeriodCompletedResponse, TaskCompletedResponse } from '../worker/types';
 
 /**
@@ -273,7 +272,6 @@ export interface Generation {
     output_swing_skipped: Set<number>;
     output_swing_report?: OutputSwingReport;
     tasks: ClockAlternativeTask[];
-    queue: ClockAlternativeTask[];
     /**
      * The searches that wait for every other task, and the fallbacks that wait for them too: whether they run is
      * decided from the runs before them
@@ -281,16 +279,6 @@ export interface Generation {
     waiting: ClockAlternativeTask[];
     /** The searches and fallbacks that were not run */
     skipped: ClockAlternativeTask[];
-    /**
-     * The per-branch clock's task, which waits for every other task: it is made from their runs and the clock they recommend,
-     * so it is queued once nothing else is waiting, queued or running
-     */
-    last: ClockAlternativeTask[];
-    /**
-     * The region step's task (one group's clock on every repeated group), which waits for the per-branch clock: it is made from the
-     * clock every run before it recommends, so it is queued once the per-branch clock is in
-     */
-    region_last: ClockAlternativeTask[];
     region_deferred: boolean;
     /** Default progress saved before the listing or tightening can mutate its clocks. */
     capture?: DeeperSearchSource;
@@ -316,7 +304,6 @@ export interface Generation {
     /** The planning worker is still assessing the primary alternative, after it sent the tasks */
     primary_pending: boolean;
     planner?: Worker;
-    short_period_started: boolean;
     short_run?: ClockAlternativeRunView | null;
     tightening_target?: ClockAlternativeView;
     /** Clocks the primary alternative assesses, which a task that makes one again need not assess */
@@ -513,12 +500,6 @@ export function regionInputOf(generation: Generation): RegionLayerInput | null {
 }
 
 
-/** A replay uses the display order so earlier slots have arrived before their signatures are read. */
-export function queueOf(generation: Generation, tasks: ClockAlternativeTask[]): ClockAlternativeTask[] {
-    return generation.resume || generation.finding ? tasks : orderAlternativeTasks(tasks);
-}
-
-
 function runSlotOf(generation: Generation, task_id: string): number {
     return generation.search!.names.indexOf(task_id);
 }
@@ -581,9 +562,6 @@ export function acceptPlan(generation: Generation, response: PlannedResponse,
     generation.composition_parts = [];
     generation.not_made = [[], ...tasks.map(() => []), []];
     generation.waiting = tasks.filter(task => task.only_when_needed && !task.coordinated_sources && !task.region_layer);
-    generation.last = tasks.filter(task => task.coordinated_sources === true);
-    generation.region_last = tasks.filter(task => task.region_layer === true);
-    generation.queue = queueOf(generation, tasks.filter(task => !task.only_when_needed && !task.coordinated_sources && !task.region_layer));
     generation.primary_pending = true;
     generation.assessed_signatures = response.primarySignature === null ? [] : [response.primarySignature];
 }
@@ -677,7 +655,6 @@ export function reuseTask(g: Generation, task: ClockAlternativeTask,
         restoreFindConfirmation(g, response.smallerTimeStudy?.run ?? null, confirmation);
         acceptTask(g, { ...response, run: prepared.run, smallerTimeStudy: prepared.smaller });
     } else {
-        g.short_period_started = true;
         g.short_run = prepared.run;
     }
     return true;

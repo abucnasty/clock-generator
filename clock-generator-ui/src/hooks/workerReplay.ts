@@ -1,5 +1,5 @@
 import type { ClockAlternativeTask, Config } from 'clock-generator/browser';
-import { canonicalVerificationJson, ORDINARY_MODEL_VERSION, rebindOrdinary, type OrdinaryBinding, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, SHORT_PERIOD_CLOCK_ID } from 'clock-generator/light';
+import { canonicalVerificationJson, ORDINARY_MODEL_VERSION, rebindOrdinary, smallerStudyForReuse, type OrdinaryBinding, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, SHORT_PERIOD_CLOCK_ID } from 'clock-generator/light';
 import { proofClocksOf, type ProofIdentity } from '../worker/types';
 import type { Generation, SavedResponse, TaskAssessment, PlanListing } from './simulationWorkerState';
 
@@ -23,13 +23,15 @@ export function sameProofIdentity(a: ProofIdentity | undefined, b: ProofIdentity
 export function reusable(g: Generation, response: SavedResponse, task: ClockAlternativeTask,
     assessment?: TaskAssessment, previous?: TaskAssessment): boolean {
     const { ticket, resumeEvidence: evidence } = response;
-    if (response.type === 'task-completed' && (response.taskId !== task.id ||
-        (response.smallerTimeStudy !== undefined && task.id !== 'derived'))) return false;
     const source = g.resume;
     if (!source || !ticket || !evidence?.saved || !evidence.deeper || ticket.kind !== 'execute'
         || !/^[a-f0-9]{64}$/.test(ORDINARY_ENGINE_REVISION)
         || evidence.saved.engine !== ORDINARY_ENGINE_REVISION || evidence.deeper.engine !== ORDINARY_ENGINE_REVISION
         || ticket.id !== task.id || ticket.run !== String(response.runId) || evidence.deeper.model !== ORDINARY_MODEL_VERSION) return false;
+    const study = smallerStudyForReuse(ticket.stage, task.id);
+    if (response.type === 'task-completed' && (response.taskId !== task.id ||
+        (study === 'absent' && response.smallerTimeStudy !== undefined) ||
+        (study === 'required' && !response.smallerTimeStudy))) return false;
     const short = task.id === SHORT_PERIOD_CLOCK_ID;
     const primary = task.id === 'primary';
     const pass = source.passes.get(g.plan_wait);
@@ -40,9 +42,7 @@ export function reusable(g: Generation, response: SavedResponse, task: ClockAlte
         || (!short && plan.pass !== ticket.pass) || ticket.try !== 1) return false;
     const original = short || primary ? { id: ticket.id, label: task.label, only_when_needed: false }
         : pass?.planned.tasks.find(item => item.id === task.id);
-    if (!original || (task.id === 'derived' && (!previous || !assessment))) return false;
-    if (ticket.stage === 'find' && task.id === 'derived'
-        && response.type === 'task-completed' && !response.smallerTimeStudy) return false;
+    if (!original || (study !== 'absent' && (!previous || !assessment))) return false;
     const runs = response.type === 'primary-completed' ? [response.primary] :
         [response.run, response.type === 'task-completed' ? response.smallerTimeStudy?.run ?? null : null];
     const clocks = runs.flatMap(proofClocksOf);
@@ -95,5 +95,5 @@ export function reusable(g: Generation, response: SavedResponse, task: ClockAlte
         listing: listing(g.plan_listing), signatures: assessment?.assessedSignatures ?? [],
         listed_ids: assessment?.listedIds ?? [],
         allowance: assessment?.smallerTimeStudyAllowance, cut: !!assessment?.confirmationCut, observed: fillsAreObserved(),
-    }, response.type === 'task-completed' && task.id === 'derived' ? response.smallerTimeStudy?.run ?? null : undefined) !== undefined;
+    }, response.type === 'task-completed' && study !== 'absent' ? response.smallerTimeStudy?.run ?? null : undefined) !== undefined;
 }

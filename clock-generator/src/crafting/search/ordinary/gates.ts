@@ -24,13 +24,16 @@ export function scheduledTask(t: ClockAlternativeTask, reused: boolean): ClockAl
 export function gate<T extends { id: string; label: string; qualification?: FindQualification }, S extends { id: string }>(
     model: PreferenceModel, group: Exclude<Group, "region" | "composition">, tasks: S[], runs: (ClockAlternativeRun<T> | null)[],
     ranking: (row: T) => ClockRanking, cycle: number, exhaustive: boolean,
-): { tasks: S[]; incumbent?: StableClockOnOffer } {
-    if (exhaustive || group === "initial") return { tasks };
+): { tasks: S[]; reason: string | null; incumbent?: StableClockOnOffer } {
+    if (exhaustive || group === "initial") return { tasks, reason: null };
     if (group === "search") return { tasks: searchesToRunWithModel(model, runs, ranking, tasks, cycle),
+        reason: "a clock made without a search qualifies for Find (searchesToRun)",
         incumbent: confirmationIncumbentWithModel(model, runs, ranking) };
-    if (group === "uncounted") return { tasks: wakeLessFallbacksToRun(runs, ranking, tasks, model) };
-    const run = group === "fallback" ? nothingQualifiesWithModel(model, runs, ranking) : stableClockOnOfferWithModel(model, runs, ranking) === undefined;
-    return { tasks: run ? tasks : [] };
+    if (group === "uncounted") return { tasks: wakeLessFallbacksToRun(runs, ranking, tasks, model),
+        reason: "a stable clock with counted wake-ups ranks above every clock whose wake-ups the long run cannot count (wakeLessFallbacksToRun)" };
+    if (group === "fallback") return { tasks: nothingQualifiesWithModel(model, runs, ranking) ? tasks : [],
+        reason: "a clock made so far qualifies for Find" };
+    return { tasks: stableClockOnOfferWithModel(model, runs, ranking) === undefined ? tasks : [], reason: "longer output swing count" };
 }
 
 export function startsShort<T extends Parameters<typeof isListedOrdinaryClock>[0]>(run: ClockAlternativeRun<T>): boolean {
