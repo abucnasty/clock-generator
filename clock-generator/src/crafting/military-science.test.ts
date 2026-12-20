@@ -50,42 +50,47 @@ describe("the military science sample", () => {
             .toEqual([[3, 1], [4, 2], [5, 1], [6, 2]]);
     });
 
-    it("states both lines with no problem: two output inserters a copy, one on each line", () => {
-        expect(config.inserters.filter(inserter => inserter.source.type === "machine" && inserter.sink.type === "belt")).toHaveLength(2);
-        const sample = JSON.parse(readFileSync(config_paths.MILITARY_SCIENCE_240, "utf8"));
-        expect(config.output_belt).toEqual(OutputBeltSchema.parse(sample.output_belt));
-        expect(outputBeltProblems(config.output_belt!, config.setpoint.copy_offset, 2)).toEqual([]);
+    // Any clock check can be first under a name filter. The loader checks need no generation.
+    const slow = { timeout: 400_000 };
+    let generated: ClockAlternativesResult | undefined;
+    let rows: TickLedgerRow[] = [];
+    function clocks() {
+        generated ??= withTickLedger(count => { rows = count.rows; }, () => generateClockAlternatives(config, { logger: quiet }));
+        return { generated, rows };
+    }
+
+    it("generates, and its selected clock is stable at 240 a second", slow, () => {
+        const { generated } = clocks();
+        const selected = selectedAlternativeOf(generated);
+        expect(selected.verdict).toBe("stable");
+        expect(selected.assessment.items_per_second).toBeCloseTo(240, 6);
+        // the per-branch clock on a window cycle of 80 ticks: machine 3's one coal inserter brings five hands of 16 a cycle, 60 a second
+        expect([selected.id, selected.result.simulation_duration.ticks]).toEqual(["coordinated_sources", 80]);
+        expect(generated.why_not_stable).toBeNull();
     });
 
-    describe("its generated clocks", () => {
-        let generated: ClockAlternativesResult;
-        // the ticks the generation simulates, by the run they were for
-        let rows: TickLedgerRow[] = [];
-
-        beforeAll(() => {
-            generated = withTickLedger(count => { rows = count.rows; }, () => generateClockAlternatives(config, { logger: quiet }));
-        }, 400_000);
-
-        it("generates, and its selected clock is stable at 240 a second", () => {
-            const selected = selectedAlternativeOf(generated);
-            expect(selected.verdict).toBe("stable");
-            expect(selected.assessment.items_per_second).toBeCloseTo(240, 6);
-            // the per-branch clock on a window cycle of 80 ticks: machine 3's one coal inserter brings five hands of 16 a cycle, 60 a second
-            expect([selected.id, selected.result.simulation_duration.ticks]).toEqual(["coordinated_sources", 80]);
-            expect(generated.why_not_stable).toBeNull();
+    describe("its output belt", () => {
+        it("states both lines with no problem: two output inserters a copy, one on each line", () => {
+            expect(config.inserters.filter(inserter => inserter.source.type === "machine" && inserter.sink.type === "belt")).toHaveLength(2);
+            const sample = JSON.parse(readFileSync(config_paths.MILITARY_SCIENCE_240, "utf8"));
+            expect(config.output_belt).toEqual(OutputBeltSchema.parse(sample.output_belt));
+            expect(outputBeltProblems(config.output_belt!, config.setpoint.copy_offset, 2)).toEqual([]);
         });
 
         // Recorded in the game: the selected clock makes 64 packs a copy in each of 134 window cycles of 80 ticks, on
         // both lines. Time-Study Windows (480 ticks) makes 384 a copy in each of 22 window cycles on copies 1 to 4, and 352 (13
         // window cycles) or 368 (9) on copy 5: its output inserter on the lower line makes 160 or 176 of its 192.
-        it("keeps the clock that holds in the game stable, and finds the clock that falls short in the game on the output belt, at copy 5", () => {
-            expect([selectedAlternativeOf(generated).id, selectedAlternativeOf(generated).verdict]).toEqual(["coordinated_sources", "stable"]);
+        it("keeps the clock that holds in the game stable, and finds the clock that falls short in the game on the output belt, at copy 5", slow, () => {
+            const { generated } = clocks();
+            const selected = selectedAlternativeOf(generated);
+            expect([selected.id, selected.verdict]).toEqual(["coordinated_sources", "stable"]);
             const short = generated.alternatives.find(alternative => alternative.id === "time_study_windows")!;
             expect(short.verdict).toBe("unstable");
             expect(short.shared_lane_loss_note).toMatch(/^It is not stable on its output belt\. The side belt of copy 5 from the entry is full at its join onto the output belt\./);
         });
 
-        it("runs no count of fewer copies for the clock that falls short, and names the other clock that has no full join", () => {
+        it("runs no count of fewer copies for the clock that falls short, and names the other clock that has no full join", slow, () => {
+            const { generated, rows } = clocks();
             expect(rows.filter(row => String(row.purpose) === "fewer_copies")).toEqual([]);
             const cause = generated.alternatives.find(alternative => alternative.id === "time_study_windows")!.checked_lanes!.cause!;
             expect(cause.alone.text).toBe("The same inserter makes all 3,672 swings. The clock is right for one copy.");
@@ -97,8 +102,8 @@ describe("the military science sample", () => {
 
         // the rate judge of the clock that falls short goes on to four times the long run (36,000 ticks): one run of the copies
         // to there, the run of one copy alone and the run without the output belt, each of 144,000 ticks
-        it("counts the two shorter ladder attempts and the three full runs of the copies", () => {
-            const judged = rows.filter(row => row.maker === "derived" && row.purpose === "shared_lane_check" && row.loop === "simulate_step");
+        it("counts the two shorter ladder attempts and the three full runs of the copies", slow, () => {
+            const judged = clocks().rows.filter(row => row.maker === "derived" && row.purpose === "shared_lane_check" && row.loop === "simulate_step");
             expect({ runs: judged.reduce((sum, row) => sum + row.runs, 0), ticks: judged.reduce((sum, row) => sum + row.ticks, 0) })
                 .toEqual({ runs: 5, ticks: 540_000 });
         });
