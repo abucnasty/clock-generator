@@ -18,6 +18,9 @@ function trace() {
         path.resolve(__dirname, "../../dist/crafting/alternatives-plan.js"));
     const layers: typeof import("./staged-exhaustive") = createRequire(__filename)(
         path.resolve(__dirname, "../../dist/crafting/staged-exhaustive.js"));
+    const tasks: typeof import("./alternatives-tasks") = createRequire(__filename)(
+        path.resolve(__dirname, "../../dist/crafting/alternatives-tasks.js"));
+    const compose = vi.spyOn(tasks, "runCoordinatedSourcesTaskWithModel");
     const compared = vi.spyOn(layers, "compareLayers");
     const prepared = vi.spyOn(plans, "planClockAlternativesWithModel");
     const opened = vi.spyOn(planner, "open");
@@ -62,8 +65,16 @@ function trace() {
                 event.kind === "reply" && event.ticket.slot > 0 ? [event.ticket] : []);
             expect(replies.length).toBeGreaterThan(0);
             // Nested work replies before its enclosing region ticket.
-            expect(dispatch.mock.calls).toHaveLength(replies.length);
-            for (const [, ticket] of dispatch.mock.calls) expect(replies).toContainEqual(ticket);
+            const dispatched = dispatch.mock.calls.map(([, ticket]) => ticket);
+            expect(dispatched).toHaveLength(replies.length);
+            const key = (t: typeof replies[number]) => JSON.stringify([t.run, t.attempt, t.stage, t.pass, t.slot, t.try, t.id, t.kind]);
+            expect(new Set(dispatched.map(key)).size).toBe(replies.length);
+            expect(dispatched.map(key).sort()).toEqual(replies.map(key).sort());
+            // The native maker must receive the planner's list, not a second walk over the rich runs.
+            const inputs = dispatch.mock.calls.flatMap(([, ticket], i) =>
+                ticket.id === "per-branch" ? [dispatch.mock.results[i].value.assessed_signatures] : []);
+            expect(compose.mock.calls).toHaveLength(inputs.length);
+            compose.mock.calls.forEach((args, i) => expect(args[4]).toBe(inputs[i]));
         },
     };
 }

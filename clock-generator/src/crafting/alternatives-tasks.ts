@@ -444,23 +444,6 @@ export function runTightenSelectedTask(configuration: Config, selected: TightenS
     }), undefined, undefined, shouldRecordProof(configuration, options)));
 }
 
-
-
-
-
-
-export function signaturesOf(runs: readonly (ClockAlternativeRun | null)[]): string[] {
-    const out: string[] = [];
-    const walk = (run: ClockAlternativeRun) => { out.push(run.signature); run.also?.forEach(walk); };
-    for (const run of runs) if (run !== null) walk(run);
-    return out;
-}
-
-
-
-
-
-
 /** The start dependence of a build's clocks in a line: that it was not checked, or which clocks depend on the start */
 export function startDependenceSummary(config: Config, alternatives: readonly Pick<ClockAlternative, "id" | "assessment">[]): Pick<ClockAlternativesResult, "start_dependence_checked" | "start_dependence_note"> {
     if (config.overrides?.check_start_dependence !== true) {

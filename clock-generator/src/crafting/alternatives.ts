@@ -3,6 +3,7 @@ import { openOrdinaryModel } from "./rank";
 import type { PreferenceModel } from "./search/models/ordinary";
 import { preparedInvocation, nodeAttempt, nodePass, richListing, type NodeAttempt } from "./search/node-host";
 import { smallerAfterParent } from "./search/ordinary/gates";
+import { signaturesOf } from "./search/ordinary/planner";
 import { stagesFor } from "./search/ordinary/stages";
 import { recordPricing, shortVerification, verificationRequest } from "./search/verification/record";
 import { activeOutputSwingPass, qualifiesAtOutputWait, withOutputSwingPass, withOutputWaitEvidence, outputSwingListingOf, outputSwingRanking, type OutputSwingLimit, type OutputSwingListing, type OutputSwingPass, type OutputSwingReport } from './output-swing-pass';
@@ -50,7 +51,7 @@ import type { VerificationAssessment } from './alternatives-definitions';
 import { runAlternativeOfWithModel } from './alternatives-run-one';
 import { planClockAlternativesWithModel, reportClockArrival, runAlternative, runPendingSmallerTimeStudy } from './alternatives-plan';
 import type { ClockArrival } from './alternatives-plan';
-import { listsOrdinaryClock, runCoordinatedSourcesTaskWithModel, runShortPeriodClockWithModel, runTaktWitnessOnBuild, signaturesOf, startDependenceSummary, tightenSelectedOnBuild, whyNotStableOf } from './alternatives-tasks';
+import { listsOrdinaryClock, runCoordinatedSourcesTaskWithModel, runShortPeriodClockWithModel, runTaktWitnessOnBuild, startDependenceSummary, tightenSelectedOnBuild, whyNotStableOf } from './alternatives-tasks';
 
 export { acceptsTightenedClock, runCoordinatedSourcesTask, runShortPeriodClock, runTaktWitnessTask, runTightenSelectedTask, startDependenceSummary, tightenSelectedInputOf, whyNotStableOf } from './alternatives-tasks';
 
@@ -548,7 +549,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
             }
             continue;
         }
-        const { ticket } = dispatch(next.id, next.slot);
+        const { ticket, input } = dispatch(next.id, next.slot);
         const id = ticket.id;
         const group = state.slots.find(t => t.slot === ticket.slot)?.group;
         current_step = group === "composition" ? COORDINATED_SOURCES_LABEL : group === "region" ? REGION_LAYER_LABEL : state.request.witness!.label;
@@ -556,9 +557,9 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         report();
         const settings = { ...options, onProgressDetail: report, onNotMade };
         const run = group === "composition" ? timedMaker(id, () =>
-            runCoordinatedSourcesTaskWithModel(model, config, coordinatedSourcesInputOfWithModel(model, runs, ranked_ids, refused_parts), settings, signaturesOf(runs), plan.context.regions))
-            : group === "region" ? runRegionLayerTaskWithModel(model, config, region_input!, settings, signaturesOf(runs))
-            : runTaktWitnessOnBuild(config, settings, signaturesOf(runs), model);
+            runCoordinatedSourcesTaskWithModel(model, config, coordinatedSourcesInputOfWithModel(model, runs, ranked_ids, refused_parts), settings, input.assessed_signatures, plan.context.regions))
+            : group === "region" ? runRegionLayerTaskWithModel(model, config, region_input!, settings, input.assessed_signatures)
+            : runTaktWitnessOnBuild(config, settings, input.assessed_signatures, model);
         runs.push(run);
         run_slots.push(id);
         ran.add(runs.length - 1);

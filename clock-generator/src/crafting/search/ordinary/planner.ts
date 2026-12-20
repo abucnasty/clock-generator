@@ -486,8 +486,11 @@ export function advance(s: State, event: Event): boolean {
     return true;
 }
 
-function signatures(run: Run): string[] {
-    return [run.signature, ...(run.also ?? []).flatMap(signatures)];
+export function signaturesOf(runs: readonly (ClockAlternativeRun<unknown> | null)[]): string[] {
+    const out: string[] = [];
+    const walk = (run: ClockAlternativeRun<unknown>) => { out.push(run.signature); run.also?.forEach(walk); };
+    for (const run of runs) if (run !== null) walk(run);
+    return out;
 }
 
 function listedIds(run: Run): string[] {
@@ -515,8 +518,10 @@ export function dispatchInput(s: State, ticket: Ticket): {
     const before = finding ? s.runs : s.runs.slice(0, t.slot);
     const unique = (values: string[]) => [...new Set(values)];
     const initial = s.request.primary_signature;
-    const assessed_signatures = unique([...(initial === undefined ? [] : [initial]),
-        ...before.flatMap(run => !run ? [] : recursive ? signatures(run) : run.alternatives.length ? [run.signature] : [])]);
+    const realized = recursive ? signaturesOf(before) : before.flatMap(run => run?.alternatives.length ? [run.signature] : []);
+    // Native whole-build makers consume completed runs in order, including repeated signatures.
+    const assessed_signatures = recursive && s.request.host === "node" ? realized
+        : unique(initial === undefined ? realized : [initial, ...realized]);
     const listed_ids_before = !s.request.nested && t.id === "derived" ? unique(before.flatMap(run => run ? listedIds(run) : [])) : [];
     const stable = () => unique(before.flatMap(run => run && run.alternatives.length && allStable(run) ? [run.signature] : []));
     return { assessed_signatures,

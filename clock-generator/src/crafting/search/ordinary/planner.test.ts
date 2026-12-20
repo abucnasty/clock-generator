@@ -35,6 +35,19 @@ describe("ordinary arrivals", () => {
         reply(s, derived, row("derived"));
         expect(dispatchInput(s, ticket(s, "compose")).assessed_signatures).toEqual(["p", "shared", "derived"]);
     });
+    it.each(["node", "browser"] as const)("dispatches recursive signatures after an unrealized primary on %s", host => {
+        const s = open({ ...request, host, short: null, primary_signature: "planned",
+            tasks: [task("a"), task("compose", { coordinated_sources: true })] });
+        reply(s, ticket(s, "primary"));
+        advance(s, { kind: "reply", ticket: ticket(s, "a"), work: 0, run: {
+            signature: "actual", alternatives: [row("a")], also: [
+                { signature: "child", alternatives: [], also: [{ signature: "actual", alternatives: [] }] },
+            ],
+        } });
+        expect(dispatchInput(s, ticket(s, "compose")).assessed_signatures).toEqual(
+            host === "node" ? ["actual", "child", "actual"] : ["planned", "actual", "child"]);
+    });
+
     it("reads earlier signatures at dispatch, preserving the Find parent context", () => {
         const s = open({ ...request, stage: "find", tasks: [task("derived")], primary_signature: "plan" });
         reply(s, ticket(s, "primary"), row("x", false));
