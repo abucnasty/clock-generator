@@ -13,12 +13,13 @@ import { generationCore } from '../worker/coreClient';
 import { newCoreTally } from '../worker/coreTally';
 import { runStatsOf } from '../utils/nerdStats';
 import { CHECK_TEXT, PendingChecks, type CheckOutcome } from '../utils/checkThenGenerate';
-import { pickRuleOf, recommendedIndexOf, pickOf, outputIdentity, occurrenceOf, restoredRecommendation, type OrdinaryRow } from '../utils/recommendedClock';
+import { pickRuleOf, recommendedIndexOf, pickOf, restoredRecommendation, type OrdinaryRow } from '../utils/recommendedClock';
 import { planGenerationRun } from '../utils/deeperSearch';
 import { NO_NAMES, pickerIds, type GameNames } from '../utils/gameNames';
 import { NO_CRAFTING_MACHINES } from '../utils/machinePrototype';
 import { fullClockName, pendingClockName } from '../utils/strategyNames';
 import { afterCancel, keyToShow, selectionAfterRun, type DroppedResults, type KeptPick, type KeptResults, type RunStop, type ShownResults } from '../utils/resultsCache';
+import { ordinaryListing } from '../utils/resultsView';
 import { readShownMarker, writeShownMarker, type ResultsStore } from '../utils/resultsStore';
 import { pendingStartupStep, startupFailureText } from '../utils/startupSteps';
 import { busyWorkersOf, checkToResend, crashOutcome, replaceWorkers } from '../worker/pool';
@@ -34,15 +35,9 @@ export type { GenerationProgressStore, ValidationState } from './simulationWorke
 export type { ClockAlternativeView } from '../worker/types';
 
 
-// Keep a live selection bound to its occurrence even when two rows share a maker id.
-function selectOccurrence(rows: ClockAlternativeView[], pick: KeptPick, recommended: number | null) {
-    if (!pick) return selectionAfterRun(rows, null, recommended);
-    const { occurrence, output } = pick as Partial<ReturnType<typeof pickOf>>;
-    const matches = rows.flatMap((row, i) => row.id === pick.id
-        && (occurrence === undefined || occurrenceOf(row) === occurrence)
-        && (output === undefined || outputIdentity(row) === output) ? [i] : []);
-    return matches.length === 1 ? { index: matches[0], pick_gone: false }
-        : { ...selectionAfterRun(rows, null, recommended), pick_gone: true };
+function ordinaryResults(results: KeptResults): boolean {
+    return (results.planner === undefined || results.planner === 'ordinary')
+        && results.alternatives.every(ordinaryListing);
 }
 
 // A resumed plan may already carry the original parsed input. A fresh one includes the one-run flag.
@@ -222,12 +217,13 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
                 occurrence, rank: combined.ranks[index], recommended: index === preferred,
                 recommendation: index === combined.recommendation,
             };
-            return { ...clock, occurrence, ordinary };
+            // Preserve the worker's output_binding and never relabel a foreign row.
+            return { ...(ordinaryListing(clock) && { planner: 'ordinary' as const }), ...clock, occurrence, ordinary };
         });
         generation.find_confirmed_listed ||= listed.some(clock => generation.find_confirmed.has(clock.id));
         setFindPreviews(visibleFindPreviews(generation));
         const recommended = combined.display ?? preferred;
-        const selection = selectOccurrence(listed, user_selection_ref.current, recommended);
+        const selection = selectionAfterRun(listed, user_selection_ref.current, recommended);
         if (selection.pick_gone) user_selection_ref.current = null;
         const not_started = [...generation.waiting, ...generation.skipped];
         updateResults({
@@ -245,6 +241,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
 
     /** The generation's clocks so far, as they are kept */
     const keptResultsOf = useCallback((generation: Generation, stopped: boolean): KeptResults => ({
+        planner: 'ordinary',
         generatedFor: generation.generated_for,
         generationAssumptions: generation.assumptions === null ? null : { ...generation.assumptions, complete: !stopped },
         alternatives: results_view_ref.current.alternatives,
@@ -259,6 +256,10 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
 
     /** Keeps results that are on screen now, for a reload and a Cancel to bring back */
     const keepShown = useCallback((shown: ShownResults) => {
+        if (!ordinaryResults(shown.results)) {
+            setShown(null);
+            return;
+        }
         setShown(shown);
         if (shown.results.alternatives.length > 0) {
             void store_ref.current?.put(shown.results, shown.pick, Date.now());
@@ -269,7 +270,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
     const showResults = useCallback((shown: ShownResults) => {
         setFindPreviews([]);
         const { results } = shown;
-        const { index, pick_gone: lost } = selectOccurrence(results.alternatives, shown.pick, recommendedIndexOf(results.alternatives));
+        const { index, pick_gone: lost } = selectionAfterRun(results.alternatives, shown.pick, recommendedIndexOf(results.alternatives));
         const pick = lost ? null : shown.pick;
         user_selection_ref.current = pick;
         setShown({ results, pick });
@@ -666,6 +667,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
     /** The pick changed: kept with the results on screen, unless a run is going (it keeps it when it ends) */
     const keepPick = useCallback((pick: KeptPick) => {
         invalidate();
+        restore_token_ref.current++;
         user_selection_ref.current = pick;
         const shown = shown_ref.current;
         if (!generation_ref.current && shown) {
@@ -678,7 +680,8 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         const clock = alternatives[index];
         if (!clock) return;
         const pick = pickOf(clock, fullClockName(clock));
-        const current = selectOccurrence(results_view_ref.current.alternatives, pick, null);
+        if (!pick) return;
+        const current = selectionAfterRun(results_view_ref.current.alternatives, pick, null);
         if (current.pick_gone) return;
         keepPick(pick);
         updateResults({ selected_alternative_index: current.index });
@@ -707,13 +710,15 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         if (choice.from === 'kept' && store) {
             const results = await store.get(choice.key);
             const pick = entries.find(entry => entry.key === choice.key)?.pick ?? null;
-            shown = results && { results, pick };
+            if (results && results.generatedFor.key === choice.key && ordinaryResults(results)) {
+                shown = { results, pick };
+            }
         }
         // set aside by Import, Paste or Reset: also when the kept copy could not be read (or is not written yet)
         if (!shown && dropped !== null && dropped.form_key === key) {
             shown = dropped.shown;
         }
-        if (!shown || token !== restore_token_ref.current || generation_ref.current) {
+        if (!shown || !ordinaryResults(shown.results) || token !== restore_token_ref.current || generation_ref.current) {
             return false;
         }
         showResults(shown);

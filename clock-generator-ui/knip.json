@@ -1,5 +1,5 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
-  "entry": ["src/globals.d.ts", "src/test/mergeTestEngine.d.cts", "scripts/check-icons.mjs", "scripts/generate-in-browser.mjs"],
+  "entry": ["src/globals.d.ts", "src/test/mergeTestEngine.d.cts", "scripts/check-icons.mjs", "scripts/generate-in-browser.mjs", "scripts/resultsStore-rollback.mjs"],
   "ignoreDependencies": ["clock-generator"]
 }

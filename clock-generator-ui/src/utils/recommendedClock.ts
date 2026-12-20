@@ -1,6 +1,7 @@
 import { combineClockAlternativeRuns, canRecommendClock } from 'clock-generator/light';
 import type { Config } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '../worker/types';
+import { pickOf as storedPickOf } from './resultsCache';
 import type { TargetCounts } from './targetCounts';
 
 /** What the selection rule is given by the config a generation ran with */
@@ -44,18 +45,17 @@ export function occurrenceOf(clock: { id: string; occurrence?: string }): string
     return clock.occurrence;
 }
 
-// Transitional A4 helpers. A5 owns the identical binding and selector.
-export function outputIdentity(clock: Published<ClockAlternativeView> & { output_binding?: string }): string {
-    return JSON.stringify([
-        clock.id, clock.occurrence, clock.output_binding, clock.strategy, clock.judged_output_wait, clock.cycleTicks,
-        clock.simulationDurationTicks, clock.roundedWindowCycleTicks, clock.clockWindows, clock.inserterClocks,
-        clock.install, clock.alwaysOnReasons, clock.proofIdentity, clock.outputWitness, clock.assessment,
-        clock.qualification, clock.verdict, clock.install?.book ? 'book' : 'plain', clock.blueprintString,
-    ]);
-}
+// The dispatch adapter uses these same bindings when a proof arrives after publication.
+export { outputIdentity } from './resultsView';
 
 export function pickOf(clock: ClockAlternativeView, label: string) {
-    return { id: clock.id, label, occurrence: occurrenceOf(clock), output: outputIdentity(clock) };
+    const pick = storedPickOf(clock, label);
+    return pick && { ...pick, planner: 'ordinary' as const };
+}
+
+// A legacy list has no occurrence. Its indices are local to that immutable listing.
+export function clockRowKey(clock: Published<{ id: string }>, index: number): string {
+    return clock.occurrence ?? clock.ordinary?.occurrence ?? JSON.stringify(['legacy', clock.id, index]);
 }
 
 // Schema 8 and standalone unannotated tables lack the engine publication.

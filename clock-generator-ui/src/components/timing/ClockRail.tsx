@@ -1,5 +1,6 @@
 import { Box, IconButton, Popper, Tooltip, Typography, useTheme } from '@mui/material';
 import { CompareArrows } from '@mui/icons-material';
+import { clockRowKey } from '../../utils/recommendedClock';
 import { formatNumberText } from '../../utils/numberText';
 import { timingColor } from '../../theme/timingPaint';
 import { memo, useId, useMemo, useRef, useState, type ReactNode, type KeyboardEvent } from 'react';
@@ -92,7 +93,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
         ].filter(group => group.clocks.length);
     }, [ranked]);
     const all = useMemo(() => groups.flatMap(group => group.clocks), [groups]);
-    const previews = useMemo(() => new Map(all.map(({ alternative }) => [alternative.id, rowsOf('windows', config, alternative, styles, null, itemLabel, known)])), [all, config, styles, itemLabel, known]);
+    const previews = useMemo(() => new Map(all.map(({ alternative, index }) => [clockRowKey(alternative, index), rowsOf('windows', config, alternative, styles, null, itemLabel, known)])), [all, config, styles, itemLabel, known]);
     const [big, setBig] = useState<{ anchor: ReturnType<typeof anchorFor>; clock: RankedClock } | null>(null);
     const [swing_tooltip, setSwingTooltip] = useState<string | null>(null);
     const list_ref = useRef<HTMLDivElement>(null);
@@ -104,7 +105,11 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
         const next = all[Math.max(0, Math.min(all.length - 1, at + (event.key === 'ArrowDown' ? 1 : -1)))];
         if (!next) return;
         onSelect(next.index);
-        requestAnimationFrame(() => (list_ref.current?.querySelector(`[data-rail-clock="${next.alternative.id}"]`) as HTMLElement | null)?.focus());
+        const key = clockRowKey(next.alternative, next.index);
+        requestAnimationFrame(() => {
+            const cards = list_ref.current?.querySelectorAll<HTMLElement>('[data-rail-key]');
+            if (cards) Array.from(cards).find(card => card.dataset.railKey === key)?.focus();
+        });
     };
 
     const card = (clock: RankedClock) => {
@@ -118,9 +123,10 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
         const show_wakeups = showsWakeUps(alternative);
         const wakeups = perMinute(alternative.assessment.wake_ups_per_minute);
         const signals = perMinute(alternative.assessment.signals_per_minute);
-        const rows = previews.get(alternative.id) ?? [];
-        const closeSwingTooltip = () => setSwingTooltip(open => open === alternative.id ? null : open);
-        return <Box key={alternative.id} role="option" aria-selected={selected} tabIndex={selected ? 0 : -1} data-rail-clock={alternative.id}
+        const key = clockRowKey(alternative, index);
+        const rows = previews.get(key) ?? [];
+        const closeSwingTooltip = () => setSwingTooltip(open => open === key ? null : open);
+        return <Box key={key} data-rail-key={key} role="option" aria-selected={selected} tabIndex={selected ? 0 : -1} data-rail-clock={alternative.id}
             aria-label={`Rank ${rank}: ${[strategyNameOf(alternative), swing_detail].filter(Boolean).join(', ')}; ${status.text}; makes ${rate}; ${show_wakeups ? `${wakeups} wakeups and ` : ''}${signals} signals a minute${other ? '; shown as the other clock' : ''}`}
             onClick={event => { setBig(null); if (event.shiftKey && onCompare) onCompare(index === selected_index ? null : index); else onSelect(index); }}
             onPointerMove={event => {
@@ -129,7 +135,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
             }}
             onPointerLeave={() => setBig(null)}
             onFocus={event => {
-                if (swing_detail && event.target === event.currentTarget && event.currentTarget.matches(':focus-visible')) setSwingTooltip(alternative.id);
+                if (swing_detail && event.target === event.currentTarget && event.currentTarget.matches(':focus-visible')) setSwingTooltip(key);
             }}
             onBlur={() => { setBig(null); closeSwingTooltip(); }}
             sx={{
@@ -158,8 +164,8 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
                     {strategyNameOf(alternative)}
                 </Typography>
                 {index === recommended_index && <Typography component="span" sx={{ color: HOVER, fontSize: 12, lineHeight: 1, flexShrink: 0 }} title="Recommended">★</Typography>}
-                {swings ? <Tooltip title={swing_detail} describeChild open={swing_tooltip === alternative.id}
-                    onOpen={() => setSwingTooltip(alternative.id)} onClose={closeSwingTooltip}>
+                {swings ? <Tooltip title={swing_detail} describeChild open={swing_tooltip === key}
+                    onOpen={() => setSwingTooltip(key)} onClose={closeSwingTooltip}>
                     <Typography component="span" sx={{ ml: 'auto', fontSize: 11, fontFamily: MONO, color: 'var(--studio-quiet)', whiteSpace: 'nowrap', flexShrink: 0 }} data-rail-swings="">
                         {swings}<Box component="span" sx={{ fontFamily: (theme) => theme.typography.fontFamily }}>{outputSwingSpanText(alternative)}</Box>
                     </Typography>
@@ -197,7 +203,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
         </Box>;
     };
 
-    const big_rows = big ? previews.get(big.clock.alternative.id) ?? [] : [];
+    const big_rows = big ? previews.get(clockRowKey(big.clock.alternative, big.clock.index)) ?? [] : [];
     const total = all.length;
 
     // below md the list stands above the selected clock, at most 45% of the screen tall, and scrolls inside
