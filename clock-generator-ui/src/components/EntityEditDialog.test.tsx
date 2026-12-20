@@ -359,6 +359,19 @@ describe('a belt edited from the diagram', () => {
     });
 });
 
+it('saves storage size without replacing a refreshed chest filter', async () => {
+    const { user, rerender } = Render({ entity_type: 'chest', chests: [bufferChest()] });
+    const size = screen.getByRole('spinbutton', { name: 'Storage Size' });
+    await user.clear(size);
+    await user.type(size, '12');
+    await user.tab();
+    rerender({ chests: [bufferChest(1, { item_filter: fixtureItem('iron-plate') })] });
+    expect(screen.getByRole('button', { name: 'Filter 1: iron-plate' })).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(props.onSwitchChestType).not.toHaveBeenCalled();
+    expect(vi.mocked(props.onUpdateChest).mock.calls).toStrictEqual([[0, { storage_size: 12 }]]);
+});
+
 describe('EntityEditDialog of an infinity chest that a belt pickup fills', () => {
     it('offers no Enable removal once removal is turned off', async () => {
         const belt: BeltFormData = { id: 1, _uuid: 'belt-1', type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }] };
