@@ -121,6 +121,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
     }, []);
 
     const terminateWorkers = useCallback(() => {
+        pending_checks.dropAll();
         finished_proof_ref.current = null;
         const active = generation_ref.current;
         generation_ref.current = null;
@@ -128,7 +129,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         workers_ref.current.forEach(worker => worker.terminate());
         workers_ref.current = [];
         unusable_workers_ref.current.clear();
-    }, []);
+    }, [pending_checks]);
 
     useEffect(() => terminateWorkers, [terminateWorkers]);
 

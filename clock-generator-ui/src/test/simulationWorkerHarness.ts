@@ -73,8 +73,8 @@ class WorkerTransport {
 const workers: WorkerTransport[] = [];
 // Worker creation order differs from dispatch order, especially when a reply is synchronous.
 const dispatched: { worker: WorkerTransport; message: Extract<WorkerRequest, { type: 'task' }> }[] = [];
-export function taskRequests(runId: number) {
-    return dispatched.filter(entry => entry.message.runId === runId).map(entry => entry.message);
+export function taskRequests(run_id: number) {
+    return dispatched.filter(entry => entry.message.runId === run_id).map(entry => entry.message);
 }
 let auto_finish_short_period: boolean;
 const cores = (count: number) => vi.spyOn(navigator, 'hardwareConcurrency', 'get').mockReturnValue(count);

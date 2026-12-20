@@ -2063,6 +2063,14 @@ describe('worker startup failure recovery through the hook', () => {
         expect(repaired_other.requests('task')).toHaveLength(1);
         expect(other_worker.requests('task')).toHaveLength(0);
     });
+
+    it('drops a pending Check when unmount terminates its worker', async () => {
+        await initialize();
+        const pending = call(hook => hook.validate(config));
+        rendered.unmount();
+        expect(await Promise.race([pending, Promise.resolve('unsettled')])).toEqual({ kind: 'dropped' });
+    });
+
     it('rejects the right Check number from a different live worker', async () => {
         await initialize();
         const pending = call(hook => hook.validate(config));
