@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { generateClockAlternatives, withoutOutsideSupply } from 'clock-generator';
-import { combineClockAlternativeRuns, mergedWindowReplacementOf, tightenSelectedTaskOf } from 'clock-generator/light';
+import { mergedWindowReplacementOf, tightenSelectedTaskOf } from 'clock-generator/light';
 import { config_paths } from '../../../clock-generator/dist/config/config-paths.js';
 import { loadConfigFromFile } from '../../../clock-generator/dist/config/loader.js';
 import { runPlannedTasks, startWorker } from '../test/coreGeneration';
@@ -20,21 +20,22 @@ async function pageAndEngine(file: string) {
         if (!plan) throw new Error('Missing region plan');
         expect(plan.tasks).toContainEqual(expect.objectContaining({ id: 'region-layer', region_layer: true }));
         const dispatched: string[] = [];
-        const { search, runs } = await runPlannedTasks(config, plan, planning, async request => {
+        const { search, runs, rank } = await runPlannedTasks(config, plan, planning, async request => {
             dispatched.push(request.taskId);
             return send(request);
         });
+        expect(search.request.stage).toBe('improve');
         expect(search.status).toBe('complete');
         expect(search.receipts[0]).toMatchObject({ kind: 'reply', ticket: { id: 'primary' } });
         expect(dispatched.slice(-2)).toEqual(['per-branch', 'region-layer']);
         expect(search.omissions.slice(-2)).toMatchObject([
             { id: 'takt-witness', reason: 'holds' }, { id: 'tighten-selected', reason: 'stage' },
         ]);
-        const shipped = combineClockAlternativeRuns(runs, clock => clock.ranking);
+        const shipped = rank();
         const selected = shipped.alternatives[shipped.selected_index];
         const merged = mergedWindowReplacementOf(runs, selected);
         const tighten = tightenSelectedTaskOf({ tightenInput: selected.tightenInput }, merged?.windowMergeCost);
-        const page = combineClockAlternativeRuns(runs, clock => clock.ranking, true);
+        const page = rank(true);
         return { page: page.alternatives[page.selected_index], engine: engine.alternatives[engine.selected_index], tightenInput: tighten?.input };
     } finally {
         await send({ type: 'core-end' });

@@ -1,6 +1,6 @@
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import scaffold from '../test/supercapacitor-paste.scaffold?raw';
-import { combineClockAlternativeRuns, ordinaryDispatchInput, taktWitnessTaskOf } from 'clock-generator/light';
+import { ordinaryDispatchInput, taktWitnessTaskOf } from 'clock-generator/light';
 import { afterEach, expect, it, vi } from 'vitest';
 import { core_module } from '../test/coreWasm';
 import { formDataToConfig } from '../utils/configForm/configMapping';
@@ -70,8 +70,7 @@ it('selects the timed-output witness for a supercapacitor paste at 960/11 and re
         const primary = planning.find(response => response.type === 'primary-completed');
         if (!plan || !primary) throw new Error('The worker did not plan the pasted build');
 
-        const { search, runs } = await runPlannedTasks(config, plan, planning, send);
-        const rank = () => combineClockAlternativeRuns(runs, clock => clock.ranking);
+        const { search, runs, rank } = await runPlannedTasks(config, plan, planning, send);
         expect(taktWitnessTaskOf(config, rank().alternatives)?.id).toBe('takt-witness');
         expect(search.pending).toMatchObject([{ kind: 'execute', id: 'takt-witness' }]);
         const ticket = search.pending[0];

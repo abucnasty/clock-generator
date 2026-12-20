@@ -2,7 +2,7 @@ import factorioData from '../../../clock-generator/resources/data-filtered.json?
 import { expect, vi } from 'vitest';
 import type { CheckedGroupedPart, Config } from 'clock-generator/browser';
 import { advanceOrdinary, combineClockAlternativeRuns, coordinatedSourcesInputOf, openOrdinary, ORDINARY_MODEL_VERSION,
-    ordinaryDispatchInput, replaceAlternativeInRuns, taktWitnessTaskOf } from 'clock-generator/light';
+    ordinaryDispatchInput, outputSwingRanking, qualifiesAtOutputWait, taktWitnessTaskOf } from 'clock-generator/light';
 import { settleSlot, withStrategies } from '../hooks/simulationWorkerState';
 import { totalTicks, type CoreTaskCounts } from '../worker/coreTally';
 import type { ClockAlternativeRunView, CoreAssets, PlannedResponse, WorkerRequest, WorkerResponse } from '../worker/types';
@@ -10,24 +10,29 @@ import type { ClockAlternativeRunView, CoreAssets, PlannedResponse, WorkerReques
 /** One worker, one pass. The caller observes any witness or tightening ticket separately. */
 export async function runPlannedTasks(config: Config, plan: PlannedResponse, planning: WorkerResponse[],
     send: (request: Extract<WorkerRequest, { type: 'task' }>) => Promise<WorkerResponse[]>) {
+    // The page runs Improve for a deeper request. That stage deliberately omits tightening.
+    const deeper = config.overrides?.search_for_fewer_wake_ups === true;
     const search = openOrdinary({
-        run: String(plan.runId), attempt: 1, stage: 'default', pass: 0, host: 'browser',
+        run: String(plan.runId), attempt: 1, stage: deeper ? 'improve' : 'default', pass: 0, host: 'browser',
         original: config, effective: config, data: factorioData, model: ORDINARY_MODEL_VERSION, options: { streamLogs: false },
         tasks: plan.tasks, cycle: plan.context.window_cycle_ticks, primary_signature: plan.primarySignature ?? undefined,
         output: plan.context.output_swing_pass, skipped: plan.context.output_swing_skipped, initial: plan.context.initial_task_ids,
-        deeper: config.overrides?.search_for_fewer_wake_ups === true, exhaustive: false,
+        deeper, exhaustive: false,
         witness: taktWitnessTaskOf(config, []) ?? undefined, short: null,
     });
     const primary = planning.find(it => it.type === 'primary-completed');
     if (!primary || primary.runId !== plan.runId || !settleSlot(search, 'primary', primary.primary, planning.find(it => it.type === 'core-counts')?.counts))
         throw new Error('Missing or unexpected primary response');
     const runs: (ClockAlternativeRunView | null)[] = [primary.primary, ...search.slots.map(() => null), null];
+    const pass = plan.context.output_swing_pass;
+    const rank = (merged = false) => combineClockAlternativeRuns(runs, clock => outputSwingRanking(clock, pass), merged,
+        pass && (clock => qualifiesAtOutputWait(clock, pass.wait)));
     const parts: (CheckedGroupedPart[] | undefined)[] = [primary.compositionParts];
     while (search.pending.length) {
         const next = search.pending[0];
         if (next.id === search.request.witness?.id || next.input) break;
         if (next.kind === 'region-input') {
-            if (!advanceOrdinary(search, { kind: 'region', ticket: next, applicable: plan.context.regions !== undefined }))
+            if (!advanceOrdinary(search, { kind: 'region', ticket: next, applicable: plan.context.regions !== undefined && rank().alternatives.length > 0 }))
                 throw new Error('Unexpected region request');
             continue;
         }
@@ -35,17 +40,17 @@ export async function runPlannedTasks(config: Config, plan: PlannedResponse, pla
         if (!task) throw new Error(`Unexpected dispatch: ${next.id}`);
         const input = ordinaryDispatchInput(search, next);
         const { confirmation_cut: cut, listed_ids, smaller_time_study_allowance } = input;
-        const ranked = combineClockAlternativeRuns(runs, it => it.ranking);
-        const clock = ranked.alternatives[ranked.selected_index];
+        const ranked = task.coordinated_sources || task.region_layer ? rank() : undefined;
+        const clock = ranked?.alternatives[ranked.selected_index];
         const answer = await send({
             type: 'task', runId: plan.runId, config, streamLogs: false, context: plan.context, taskId: task.id,
             assessedSignatures: input.assessed_signatures,
             ...(listed_ids && { listedIds: listed_ids }),
             ...(cut && { confirmationCut: { incumbent: cut.incumbent, stableSignatures: cut.stable_signatures } }),
             ...(smaller_time_study_allowance && { smallerTimeStudyAllowance: smaller_time_study_allowance }),
-            ...(task.coordinated_sources && { coordinatedSources: coordinatedSourcesInputOf(runs.map(withStrategies),
+            ...(task.coordinated_sources && ranked && { coordinatedSources: coordinatedSourcesInputOf(runs.map(withStrategies),
                 ranked.order.map(at => ranked.alternatives[at].id), parts) }),
-            ...(task.region_layer && { regionLayer: { regions: plan.context.regions!, recommended: {
+            ...(task.region_layer && clock && { regionLayer: { regions: plan.context.regions!, recommended: {
                 id: clock.id, wake_ups: clock.assessment.wake_ups_per_minute,
                 window_cycle_ticks: clock.simulationDurationTicks, windows: clock.clockWindows,
             } } }),
@@ -62,7 +67,7 @@ export async function runPlannedTasks(config: Config, plan: PlannedResponse, pla
             parts[search.smaller] = reply.smallerTimeStudy.compositionParts;
         }
     }
-    return { search, runs };
+    return { search, runs, rank };
 }
 
 /**
@@ -167,13 +172,12 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         const planning = await send({ type: 'plan', runId: run_id, config, streamLogs: false });
         take(planning);
         const planned = planning.find(it => it.type === 'planned') as PlannedResponse;
-        const { search, runs } = await runPlannedTasks(config, planned, planning, async request => {
+        const { search } = await runPlannedTasks(config, planned, planning, async request => {
             onTask?.(request);
             const responses = await send(request);
             take(responses);
             return responses;
         });
-        let listing = runs;
         for (let ticket; (ticket = search.pending[0]);) {
             const answer = await send(ticket.input
                 ? { type: 'tighten-selected', runId: run_id, config, streamLogs: false, input: ticket.input }
@@ -184,23 +188,20 @@ export async function generate(config: Config, given?: CoreAssets, generations =
             if (!reply || reply.runId !== run_id || reply.taskId !== ticket.id ||
                 !settleSlot(search, ticket.id, reply.run, answer.find(it => it.type === 'core-counts')?.counts))
                 throw new Error(`Unexpected response for ${ticket.id}`);
-            if (!ticket.input) runs[ticket.slot] = reply.run;
-            else if (reply.run) {
-                const before = combineClockAlternativeRuns(runs, it => it.ranking);
-                listing = replaceAlternativeInRuns(runs, reply.run, before.alternatives[before.selected_index]);
-            }
         }
+        if (search.status !== 'complete' || !search.result)
+            throw new Error(`Single-pass worker sample ended with ${search.status}`);
         // Compare the planner's receipts against the actual worker messages, even if the same clock wins.
         const issued = (made as WorkerResponse[]).flatMap(r => r.type === 'task-completed' ? [r.taskId] : []);
         expect(search.receipts.flatMap(r => r.kind === 'reply' ? [r.ticket.id] : [])).toEqual(['primary', ...issued]);
         expect(search.omissions.filter(item => issued.includes(item.id))).toEqual([]);
         expect(search.work).toBe(counted.reduce((sum, item) => sum + (item.ticks ? totalTicks(item.ticks) : 0), 0));
-        const ranked = combineClockAlternativeRuns(listing, it => it.ranking, true);
+        const { alternatives, display, order } = search.result;
         // and the clock the page recommends, with the order it lists them in
-        made.push({ selected: ranked.alternatives[ranked.selected_index]?.id ?? null, order: ranked.order.map(at => ranked.alternatives[at].id) });
+        made.push({ selected: display === null ? null : alternatives[display].id, order: order.map(at => alternatives[at].id) });
         results.push(made);
         counts.push(counted);
-        listed.push(ranked.alternatives.map(it => it.id));
+        listed.push(alternatives.map(it => it.id));
         // the generation ends: the page tells each worker, which drops its core session
         expect(await send({ type: 'core-end' })).toEqual([]);
     }
