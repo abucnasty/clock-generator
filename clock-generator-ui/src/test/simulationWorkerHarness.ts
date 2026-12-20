@@ -27,7 +27,10 @@ class WorkerTransport {
     onmessage: ((event: MessageEvent<WorkerResponse>) => void) | null = null;
     onerror: ((event: ErrorEvent) => void) | null = null;
     terminate = vi.fn();
-    postMessage(message: WorkerRequest) { this.messages.push(message); }
+    postMessage(message: WorkerRequest) {
+        this.messages.push(message);
+        if (message.type === 'task') dispatched.push({ worker: this, message });
+    }
     // each message and crash reaches the page as its own event
     send(data: WorkerResponse) {
         if (data.type === 'planned') prepared_wait = data.context.output_swing_pass?.wait ?? null;
@@ -68,11 +71,17 @@ class WorkerTransport {
 }
 /** Every worker the hook made, in the order made */
 const workers: WorkerTransport[] = [];
+// Worker creation order differs from dispatch order, especially when a reply is synchronous.
+const dispatched: { worker: WorkerTransport; message: Extract<WorkerRequest, { type: 'task' }> }[] = [];
+export function taskRequests(runId: number) {
+    return dispatched.filter(entry => entry.message.runId === runId).map(entry => entry.message);
+}
 let auto_finish_short_period: boolean;
 const cores = (count: number) => vi.spyOn(navigator, 'hardwareConcurrency', 'get').mockReturnValue(count);
 beforeEach(() => {
     prepared_wait = null;
     workers.length = 0;
+    dispatched.length = 0;
     auto_finish_short_period = true;
     createWorker.mockImplementation(() => {
         const worker = new WorkerTransport(); workers.push(worker); return worker as unknown as Worker;
@@ -120,7 +129,7 @@ function answerPlan(tasks: ClockAlternativeTask[], primary: ClockAlternativeRunV
 }
 /** The worker running this task of the run finishes it, with these clocks (none when null) */
 function finishTask(run_id: number, task_id: string, run: ClockAlternativeRunView | null, extra: Pick<TaskCompletedResponse, 'notMade' | 'compositionParts' | 'smallerTimeStudy'> = {}) {
-    const worker = workers.find(w => w.requests('task').some(m => m.runId === run_id && m.taskId === task_id))!;
+    const { worker } = dispatched.filter(({ message }) => message.runId === run_id && message.taskId === task_id).at(-1)!;
     worker.send({ type: 'task-completed', runId: run_id, taskId: task_id, run, ...extra });
 }
 function selectionClock(id: string, wake_ups: number): ClockAlternativeView {

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { answerPlan, call, config, cores, finishTask, flush, generate, initialize, latest, loadData, mount, rendered, selectionClock, setAutoFinish, workers, type WorkerTransport } from '../test/simulationWorkerHarness';
+import { answerPlan, call, config, cores, finishTask, flush, generate, initialize, latest, loadData, mount, rendered, selectionClock, setAutoFinish, taskRequests, workers, type WorkerTransport } from '../test/simulationWorkerHarness';
 import { act } from '@testing-library/react';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { ClockAlternativeContext, ClockAlternativeTask, ConfigValidation } from 'clock-generator/browser';
@@ -75,28 +75,34 @@ const two_tasks = [task('one', 'One'), task('two', 'Two')];
 const remaining = task('remaining', 'Remaining');
 
 it.each([1, 3])('issues each ticket once with %i synchronous replies during dispatch', async count => {
-    const issued: string[] = [];
+    let replies = 0;
     cores(6);
     await initialize();
     for (const worker of workers) {
         const post = worker.postMessage.bind(worker);
         worker.postMessage = message => {
             post(message);
-            if (message.type !== 'task') return;
-            issued.push(message.taskId);
-            if (issued.length <= count)
+            if (message.type === 'takt-witness') {
+                worker.send({ type: 'task-completed', taskId: 'takt-witness', runId: message.runId,
+                    run: { signature: 'timed', alternatives: [selectionClock('takt_batches_observed_witness', 10)] } });
+            }
+            if (message.type === 'task' && replies++ < count)
                 worker.send({ type: 'task-completed', taskId: message.taskId, runId: message.runId, run: null });
         };
     }
     generate();
     const run = answerPlan([...two_tasks, remaining]);
-    expect(issued).toEqual(['one', 'two', 'remaining']);
+    const issued = taskRequests(run);
+    expect(issued.map(m => m.taskId)).toEqual(['one', 'two', 'remaining']);
+    expect(issued.map(m => m.ticket?.id)).toEqual(['one', 'two', 'remaining']);
     if (count === 1) {
         finishTask(run, 'remaining', null);
         finishTask(run, 'two', null);
     }
     expect(workers.flatMap(w => w.requests('takt-witness'))).toHaveLength(1);
-    finishWitness(run);
+    expect(latest().progress_store.get()).toBeNull();
+    expect(latest().alternatives.map(clock => clock.id)).toEqual(['takt_batches_observed_witness']);
+    expect(latest().selected_alternative_index).toBe(0);
     expect(latest().is_running).toBe(false);
     expect(latest().error).toBeNull();
 });
@@ -800,7 +806,7 @@ describe('tasks alongside the primary alternative', () => {
         const start = (tasks: ClockAlternativeTask[]) => {
             generate();
             const run_id = answerPlan(tasks);
-            const requested = () => workers.flatMap(w => w.requests('task')).filter(m => m.runId === run_id).map(m => m.taskId);
+            const requested = () => taskRequests(run_id).map(m => m.taskId);
             const finish = (task_id: string, clock: ClockAlternativeView | null) => finishTask(run_id, task_id, clock && { signature: task_id, alternatives: [clock] });
             return { requested, finish };
         };
@@ -859,7 +865,7 @@ describe('tasks alongside the primary alternative', () => {
         const start = (tasks: ClockAlternativeTask[], context = {} as ClockAlternativeContext) => {
             generate();
             const run_id = answerPlan(tasks, null, { context });
-            const requested = () => workers.flatMap(w => w.requests('task')).filter(m => m.runId === run_id).map(m => m.taskId);
+            const requested = () => taskRequests(run_id).map(m => m.taskId);
             const finish = (task_id: string, clocks: ClockAlternativeView[] | null) => finishTask(run_id, task_id, clocks && { signature: task_id, alternatives: clocks });
             return { requested, finish };
         };
@@ -923,8 +929,8 @@ describe('tasks alongside the primary alternative', () => {
         const start = (tasks: ClockAlternativeTask[] = full_tasks, context = { window_cycle_ticks: 1200 } as ClockAlternativeContext) => {
             generate();
             const run_id = answerPlan(tasks, null, { context });
-            const requests = () => workers.flatMap(w => w.requests('task')).filter(m => m.runId === run_id);
-            const requested = () => requests().map(m => m.taskId).sort();
+            const requests = () => taskRequests(run_id);
+            const requested = () => requests().map(m => m.taskId);
             const finish = (task_id: string, clocks: ClockAlternativeView[] | null) => finishTask(run_id, task_id, clocks && { signature: task_id, alternatives: clocks });
             return { run_id, requests, requested, finish };
         };
@@ -989,7 +995,7 @@ describe('tasks alongside the primary alternative', () => {
             await initialize(true);
             generate({ ...config, overrides: { ...config.overrides, derive_clock_windows: true } });
             const run_id = answerPlan([first_batch, deferred_one], null);
-            const requested = () => workers.flatMap(w => w.requests('task')).filter(m => m.runId === run_id).map(m => m.taskId);
+            const requested = () => taskRequests(run_id).map(m => m.taskId);
             const clock = selectionClock('one', 1);
             clock.assessment.holds = false;
             finishTask(run_id, 'one', { signature: 'one', alternatives: [{ ...clock, qualification: { qualifies: false, failed_clause: 'one_copy_recovery', labels: [] } }] });
@@ -1013,7 +1019,7 @@ describe('tasks alongside the primary alternative', () => {
             expect(latest().progress_store.get()?.total).toBe(3);
 
             finish('one', [selectionClock('one', wake_ups)]);
-            expect(requested()).toEqual(['one', 'per-branch'].sort());
+            expect(requested()).toEqual(['one', 'per-branch']);
             expect(latest().pending_alternatives).not.toContain(pendingClockName(deferred_one));
             expect(latest().pending_alternatives).not.toContain(pendingClockName(deferred_two));
             expect(latest().progress_store.get()?.total).toBe(3);
@@ -1037,10 +1043,10 @@ describe('tasks alongside the primary alternative', () => {
                 { window_cycle_ticks: 120 } as ClockAlternativeContext,
             );
             finish('one', [selectionClock('one', 5)]);
-            expect(requested()).toEqual(['one', 'derived'].sort());
+            expect(requested()).toEqual(['one', 'derived']);
             expect(requests().find(it => it.taskId === 'derived')?.confirmationCut?.incumbent.id).toBe('one');
             finish('derived', [selectionClock('derived', 3)]);
-            expect(requested()).toEqual(['one', 'derived', 'per-branch'].sort());
+            expect(requested()).toEqual(['one', 'derived', 'per-branch']);
             finish('per-branch', null);
             expect(latest().is_running).toBe(false);
             expect(latest().skipped_searches).toEqual([]);
@@ -1055,7 +1061,7 @@ describe('tasks alongside the primary alternative', () => {
             const makeReply = (id: string) => kind === 'unstable' ? unstable(id) : uncounted(id);
             finish('one', [makeReply('one')]);
 
-            expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id].sort());
+            expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id]);
             for (const id of [deferred_one.id, deferred_two.id]) {
                 expect(requests().find(it => it.taskId === id)?.confirmationCut).toBeUndefined();
             }
@@ -1064,21 +1070,21 @@ describe('tasks alongside the primary alternative', () => {
             expect(latest().progress_store.get()?.total).toBe(5);
 
             finish(deferred_one.id, [makeReply(deferred_one.id)]);
-            expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id].sort());
+            expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id]);
             finish(deferred_two.id, [makeReply(deferred_two.id)]);
 
             if (kind === 'unstable') {
-                expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id, search.id].sort());
+                expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id, search.id]);
                 finish(search.id, [unstable(search.id)]);
-                expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id, search.id, fallback.id].sort());
+                expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id, search.id, fallback.id]);
                 finish(fallback.id, null);
-                expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id, search.id, fallback.id, wake_less.id].sort());
+                expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id, search.id, fallback.id, wake_less.id]);
                 finish(wake_less.id, [selectionClock(wake_less.id, 2)]);
-                expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id, search.id, fallback.id, wake_less.id, per_branch.id].sort());
+                expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id, search.id, fallback.id, wake_less.id, per_branch.id]);
             } else {
-                expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id, wake_less.id].sort());
+                expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id, wake_less.id]);
                 finish(wake_less.id, [selectionClock(wake_less.id, 2)]);
-                expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id, wake_less.id, per_branch.id].sort());
+                expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id, wake_less.id, per_branch.id]);
             }
             finish(per_branch.id, null);
             expect(latest().is_running).toBe(false);
@@ -1092,7 +1098,7 @@ describe('tasks alongside the primary alternative', () => {
             const late = { ...selectionClock('one', 1), judged_output_wait: 900, insights: [] } as unknown as ClockAlternativeView;
             const early = { ...uncounted('one-long'), judged_output_wait: 300, insights: [] } as unknown as ClockAlternativeView;
             finishTask(workers.flatMap(w => w.requests('task')).at(-1)!.runId, 'one', { signature: 'one', alternatives: [late, early] });
-            expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id].sort());
+            expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id]);
             expect(requests().filter(it => it.taskId === deferred_one.id || it.taskId === deferred_two.id).every(it => it.confirmationCut === undefined)).toBe(true);
         });
     });
@@ -1111,7 +1117,7 @@ describe('tasks alongside the primary alternative', () => {
         const start = () => {
             generate();
             const run_id = answerPlan(tasks, null, { context: { regions: {} } as ClockAlternativeContext });
-            const requests = () => workers.flatMap(w => w.requests('task')).filter(m => m.runId === run_id);
+            const requests = () => taskRequests(run_id);
             const finish = (task_id: string, clock: ClockAlternativeView) => finishTask(run_id, task_id, { signature: task_id, alternatives: [clock] });
             return { requests, finish };
         };
@@ -1213,7 +1219,7 @@ describe('tasks alongside the primary alternative', () => {
             await initialize();
             generate();
             const run_id = answerPlan([task('one', 'One'), task('derived', 'Observed windows', { only_when_needed: true }), coordinated_sources]);
-            const requests = () => workers.flatMap(w => w.requests('task')).filter(m => m.runId === run_id);
+            const requests = () => taskRequests(run_id);
             expect(requests().map(m => m.taskId)).toEqual(['one']);
             finishTask(run_id, 'one', { signature: 'one', alternatives: [selectionClock('one', 3)], parts: [part('one')] });
             expect(requests().map(m => m.taskId)).not.toContain('per-branch');
@@ -1237,7 +1243,7 @@ describe('tasks alongside the primary alternative', () => {
             await initialize();
             generate();
             const run_id = answerPlan([task('one', 'One'), task('two', 'Two'), coordinated_sources]);
-            const requests = () => workers.flatMap(w => w.requests('task')).filter(m => m.runId === run_id);
+            const requests = () => taskRequests(run_id);
             const on = (id: string, ticks: number) => ({ ...part(id), window_cycle_ticks: ticks });
             finishTask(run_id, 'two', { signature: 'two', alternatives: [selectionClock('two', 5)], parts: [on('two', 5)] });
             finishTask(run_id, 'one', { signature: 'one', alternatives: [selectionClock('one', 3)], parts: [on('one', 10)] });
@@ -1252,7 +1258,7 @@ describe('tasks alongside the primary alternative', () => {
                 copies_conversion: 'not-repeated' as const };
             const run_id = answerPlan([task('one', 'One'), coordinated_sources, task('region-layer', 'One group\'s clock on every repeated group', { region_layer: true })],
                 null, { context: { regions } as unknown as ClockAlternativeContext });
-            const requests = () => workers.flatMap(w => w.requests('task')).filter(m => m.runId === run_id);
+            const requests = () => taskRequests(run_id);
             finishTask(run_id, 'one', { signature: 'one', alternatives: [{ ...selectionClock('one', 3), simulationDurationTicks: 10, clockWindows: { 'inserter:1': [] } }],
                 parts: [part('one')] });
             expect(requests().map(m => m.taskId)).toEqual(['one', 'per-branch']);
@@ -1728,7 +1734,7 @@ describe('tasks alongside the primary alternative', () => {
             const run_id = answerPlan([task('one', 'One'), coordinated_sources]);
             finishTask(run_id, 'one', { signature: 'one', alternatives: [selectionClock('one', 3)], parts: [part('one')] });
             finishTask(run_id, 'per-branch', null);
-            expect(workers.flatMap(w => w.requests('task')).filter(m => m.runId === run_id).map(m => m.taskId)).toEqual(['one', 'per-branch']);
+            expect(taskRequests(run_id).map(m => m.taskId)).toEqual(['one', 'per-branch']);
             expect(latest().is_running).toBe(false);
         });
 
@@ -1737,7 +1743,7 @@ describe('tasks alongside the primary alternative', () => {
             generate();
             const run_id = answerPlan([task('one', 'One'), coordinated_sources]);
             finishTask(run_id, 'one', null);
-            expect(workers.flatMap(w => w.requests('task')).filter(m => m.runId === run_id).map(m => m.taskId)).toEqual(['one']);
+            expect(taskRequests(run_id).map(m => m.taskId)).toEqual(['one']);
             finishWitness(run_id);
             expect(latest().is_running).toBe(false);
             expect(latest().skipped_searches).toEqual([]);
