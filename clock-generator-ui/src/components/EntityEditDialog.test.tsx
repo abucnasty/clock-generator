@@ -277,9 +277,9 @@ describe('a belt edited from the diagram', () => {
         expect(within(dialog).getByRole('combobox', { name: 'Flow direction (the way items pass the copies), Belt 1' })).toBeDefined();
     });
 
-    it('opens on the belt after the dialog showed a machine, never reading the machine\'s draft as the belt', async () => {
+    it.each(['reopen', 'switch'])('starts a fresh belt draft after a machine (%s)', async route => {
         const { close, rerender } = Render({ belts: [belt], laneFactsOf: draft => draftLaneFactsOf(draft, [belt], roles, undefined) });
-        await close();
+        if (route === 'reopen') await close();
         rerender({ open: true, entity_type: 'belt', entity_id: 1 });
         expect(screen.getByRole('dialog', { name: 'Belt 1' })).toBeDefined();
     });

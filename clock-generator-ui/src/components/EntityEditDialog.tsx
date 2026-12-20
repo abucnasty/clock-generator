@@ -252,7 +252,7 @@ export function EntityEditDialog({
     }, []);
     // each opening gets a fresh panel: one reopened while the last closing fades out must not keep that draft
     const [open_count, setOpenCount] = useState(0);
-    const opening = open && entity_type === 'inserter' ? entity?._uuid : open;
+    const opening = open && entity ? `${entity_type}:${entity._uuid}` : null;
     const [previous_opening, setPreviousOpening] = useState(opening);
     if (opening !== previous_opening) {
         setPreviousOpening(opening);
