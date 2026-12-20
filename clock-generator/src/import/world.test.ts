@@ -629,15 +629,7 @@ describe("the lane of a drop on a curve, outside the pin and unmeasured: this pi
 
 // ---------------------------------------------------------------- every scaffold of the repository
 
-function scaffoldFiles(directory: string): string[] {
-    const found: string[] = [];
-    for (const item of fs.readdirSync(directory, { withFileTypes: true })) {
-        const file = path.join(directory, item.name);
-        if (item.isDirectory()) found.push(...scaffoldFiles(file));
-        else if (item.name.endsWith(".scaffold")) found.push(file);
-    }
-    return found;
-}
+const scaffoldFiles = (directory: string) => fs.readdirSync(directory, { recursive: true, encoding: "utf8" }).filter(file => file.endsWith(".scaffold")).map(file => path.join(directory, file));
 
 /** Where a run that wants the graph of each scaffold says to write it; unset, nothing is written */
 const DUMP_DIRECTORY = process.env.WORLD_DUMP_DIRECTORY;

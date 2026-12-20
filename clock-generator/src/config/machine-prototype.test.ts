@@ -55,10 +55,7 @@ describe("the warnings of a machine's prototype", () => {
 
 describe("the config samples' machines", () => {
     const root = path.resolve(__dirname, "../../resources/config-samples");
-    const filesUnder = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true })
-        .flatMap(entry => entry.isDirectory()
-            ? filesUnder(path.join(dir, entry.name))
-            : entry.name.endsWith(".json") ? [path.join(dir, entry.name)] : []);
+    const filesUnder = (dir: string) => fs.readdirSync(dir, { recursive: true, encoding: "utf8" }).filter(file => file.endsWith(".json")).map(file => path.join(dir, file));
 
     // each kept the rule its former type gave when it was rewritten (U7); the legacy fixture tests the mapping
     it("agree with their recipes and name no type", async () => {

@@ -36,15 +36,10 @@ const drillEntry = (overrides: Record<string, unknown> = {}) => ({
     ...overrides,
 });
 
-const parseValidationError = async (json: string): Promise<ConfigValidationError> => {
-    try {
-        await parseConfig(json);
-        expect.fail("Should have thrown");
-    } catch (error) {
-        expect(error).toBeInstanceOf(ConfigValidationError);
-        return error as ConfigValidationError;
-    }
-};
+const parseValidationError = (json: string): Promise<ConfigValidationError> => parseConfig(json).then(() => expect.fail("Should have thrown"), (error: unknown) => {
+    expect(error).toBeInstanceOf(ConfigValidationError);
+    return error as ConfigValidationError;
+});
 
 describe("parseConfig", () => {
     describe("valid configurations", () => {
