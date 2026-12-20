@@ -2,18 +2,18 @@
 import { screen } from '@testing-library/react';
 import { ConfigSchema, importBlueprint, type Config, type FactorioData } from 'clock-generator/browser';
 import { expect, it, vi } from 'vitest';
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
-import stoneScaffold from '../../../clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-120-drill-direct-insert.scaffold?raw';
-import { core_module } from '../test/coreWasm';
-import { show } from '../test/fixtures';
-import { openCoreJob } from '../worker/coreSession';
-import { configToFormData, formDataToConfig } from './configForm/configMapping';
-import type { ConfigFormData } from './configForm/formData';
-import { readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
-import { removeChest, removeInserter, removeMachine, updateDrill } from './configForm/edits';
-import { TEMPLATES } from './researchProfiles';
-import { removalMessage } from './undoSnapshot';
-import { DrillsForm } from '../components/DrillsForm';
+import factorioData from '../../../../../clock-generator/resources/data-filtered.json?raw';
+import stoneScaffold from '../../../../../clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-120-drill-direct-insert.scaffold?raw';
+import { core_module } from '@/test/coreWasm';
+import { show } from '@/test/fixtures';
+import { openCoreJob } from '@/worker/coreSession';
+import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
+import type { ConfigFormData } from '@/utils/configForm/formData';
+import { readSavedConfig, serializeConfig } from '@/hooks/usePersistedConfigForm';
+import { removeChest, removeInserter, removeMachine, updateDrill } from '@/utils/configForm/edits';
+import { TEMPLATES } from '@/utils/researchProfiles';
+import { removalMessage } from '@/utils/undoSnapshot';
+import { DrillsForm } from './DrillsForm';
 
 // a big mining drill dropping into a car, which two inserters empty into a furnace
 const config: Config = {

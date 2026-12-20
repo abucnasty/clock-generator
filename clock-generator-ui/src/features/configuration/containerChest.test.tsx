@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { itemRef as fixtureItem, sameItem } from "clock-generator/light";
-import { installBrowserSimulatorForTests } from '../test/browserSimulator';
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
+import { installBrowserSimulatorForTests } from '@/test/browserSimulator';
+import factorioData from '../../../../clock-generator/resources/data-filtered.json?raw';
 import { screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -15,27 +15,27 @@ import {
     type OutputTransferSummary,
 } from 'clock-generator/browser';
 import { ChestType } from 'clock-generator/light';
-import { configToFormData, formDataToConfig } from './configForm/configMapping';
-import { addChest, switchedChest, updateChest } from './configForm/edits';
-import { type ChestFormData, type ConfigFormData, type SlotFilterFormData, chestConfigItems } from './configForm/formData';
-import { readConfigFile, readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
-import { decodeShareLink, encodeShareLink, readShareHash } from './shareLink';
-import { containerChest, show, infinityChest, inserter, machine, bufferChest } from '../test/fixtures';
-import { ContainerChestSummary } from '../components/ContainerChestFields';
-import { ChestFields } from '../components/EntityFields';
-import { paintSlotFilters, slotCountsText, containerSlotCount, shownSlotFilter, slotCounts, slotRange } from './containerSlotFilters';
-import { chestLabel } from './entityLabel';
-import { qualityLabel, MACHINE_QUALITIES } from './machinePrototype';
-import type { RecipeInfo } from '../worker/types';
-import { beltBufferConfig, beltBufferForm, mixedBeltForm, plainBufferForm } from '../test/beltBufferBuild';
-import { buildFlowGraph } from './buildFlowGraph';
-import { applyInserterFix } from './configForm/inserterFix';
-import { directReceiverRemovalOptions } from './directReceiverRemoval';
-import { inferInserterItems } from './inferInserterItems';
-import { entityOptionsOf } from './inserterOptions';
-import { parseFormConfig } from '../worker/formConfig';
-import { configKeyOf } from './resultsStaleness';
-import { InfinityChestSettings } from '../components/InfinityChestSettings';
+import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
+import { addChest, switchedChest, updateChest } from '@/utils/configForm/edits';
+import { type ChestFormData, type ConfigFormData, type SlotFilterFormData, chestConfigItems } from '@/utils/configForm/formData';
+import { readConfigFile, readSavedConfig, serializeConfig } from '@/hooks/usePersistedConfigForm';
+import { decodeShareLink, encodeShareLink, readShareHash } from '@/utils/shareLink';
+import { containerChest, show, infinityChest, inserter, machine, bufferChest } from '@/test/fixtures';
+import { ContainerChestSummary } from '@/components/ContainerChestFields';
+import { ChestFields } from './EntityFields';
+import { paintSlotFilters, slotCountsText, containerSlotCount, shownSlotFilter, slotCounts, slotRange } from '@/utils/containerSlotFilters';
+import { chestLabel } from '@/utils/entityLabel';
+import { qualityLabel, MACHINE_QUALITIES } from '@/utils/machinePrototype';
+import type { RecipeInfo } from '@/worker/types';
+import { beltBufferConfig, beltBufferForm, mixedBeltForm, plainBufferForm } from '@/test/beltBufferBuild';
+import { buildFlowGraph } from '@/utils/buildFlowGraph';
+import { applyInserterFix } from '@/utils/configForm/inserterFix';
+import { directReceiverRemovalOptions } from '@/utils/directReceiverRemoval';
+import { inferInserterItems } from '@/utils/inferInserterItems';
+import { entityOptionsOf } from '@/utils/inserterOptions';
+import { parseFormConfig } from '@/worker/formConfig';
+import { configKeyOf } from '@/utils/resultsStaleness';
+import { InfinityChestSettings } from '@/components/InfinityChestSettings';
 
 installBrowserSimulatorForTests(installRunBackend);
 

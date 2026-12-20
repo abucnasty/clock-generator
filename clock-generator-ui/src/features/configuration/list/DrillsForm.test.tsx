@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
-import data from '../../../clock-generator/resources/data-filtered.json?raw';
+import data from '../../../../../clock-generator/resources/data-filtered.json?raw';
 import { screen, within } from '@testing-library/react';
 import { FactorioDataService, type FactorioData } from 'clock-generator/browser';
 import { describe, expect, it, vi } from 'vitest';
-import { build, drill, machine, show } from '../test/fixtures';
-import { minedItemNamesOf } from '../utils/minedItems';
+import { build, drill, machine, show } from '@/test/fixtures';
+import { minedItemNamesOf } from '@/utils/minedItems';
 import { DrillsForm } from './DrillsForm';
-import { EntityEditDialog } from '@/features/configuration';
+import { EntityEditDialog } from '../editor/EntityEditDialog';
 
 const game = JSON.parse(data) as FactorioData;
 FactorioDataService.initialize(game);

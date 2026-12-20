@@ -1,9 +1,9 @@
-import { StackSizeField } from './StackSizeField';
+import { StackSizeField } from '@/components/StackSizeField';
 import { Box, InputAdornment, Tooltip, Typography } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 import type { ChestType } from 'clock-generator/light';
-import { GameName } from './GameName';
+import { GameName } from '@/components/GameName';
 import {
     BELT_FORM_DEFAULT_STACK_SIZE,
     BELT_STRATEGIES,
@@ -22,19 +22,19 @@ import {
     type ChestFormData,
     type MachineFormData,
 } from '@/utils/configForm/formData';
-import { SELECT_NAMES } from '../utils/a11yLabels';
-import { entityLabel } from '../utils/entityLabel';
-import { FactorioIcon } from './FactorioIcon';
-import { ChestFilterSlotSelector } from './ChestFilterSlotSelector';
-import { ContainerChestFields } from './ContainerChestFields';
-import { HelpButton } from './HelpButton';
-import { InfinityChestSettings } from './InfinityChestSettings';
-import { ItemPickerField } from './ItemPickerField';
+import { SELECT_NAMES } from '@/utils/a11yLabels';
+import { entityLabel } from '@/utils/entityLabel';
+import { FactorioIcon } from '@/components/FactorioIcon';
+import { ChestFilterSlotSelector } from '@/components/ChestFilterSlotSelector';
+import { ContainerChestFields } from '@/components/ContainerChestFields';
+import { HelpButton } from '@/components/HelpButton';
+import { InfinityChestSettings } from '@/components/InfinityChestSettings';
+import { ItemPickerField } from '@/components/ItemPickerField';
 import { NumberField } from '@/controls/NumberField';
 import { OptionWithNote, SelectField } from '@/controls/SelectField';
-import { CraftingSpeedField, CraftingSpeedHint, MachinePrototypeField, MachineQualityField, ProductivityField } from './MachineFields';
-import { isTakenLane, LANE_FACT_COPY, type FormLaneFacts } from '../utils/laneFacts';
-import { FlowDirectionField, LaneEndField, LaneRateField, LaneSharingField } from './LaneFactFields';
+import { CraftingSpeedField, CraftingSpeedHint, MachinePrototypeField, MachineQualityField, ProductivityField } from '@/components/MachineFields';
+import { isTakenLane, LANE_FACT_COPY, type FormLaneFacts } from '@/utils/laneFacts';
+import { FlowDirectionField, LaneEndField, LaneRateField, LaneSharingField } from '@/components/LaneFactFields';
 
 /** Controlled type fields shared by the list and diagram editors. Draft ownership stays with the caller. */
 export function EntityTypeField<T extends string>({ label, value, options, nameOf, iconOf = value => value, icons = true,

@@ -4,8 +4,8 @@ import { screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
 import { ChestType } from 'clock-generator/light';
-import { belt as beltRow, bufferChest, infinityChest, machine as machineRow, names, show } from '../test/fixtures';
-import { SELECT_NAMES } from '../utils/a11yLabels';
+import { belt as beltRow, bufferChest, infinityChest, machine as machineRow, names, show } from '@/test/fixtures';
+import { SELECT_NAMES } from '@/utils/a11yLabels';
 import { BeltLaneFields, BeltStrategyField, ChestFields, MachineSettingsFields } from './EntityFields';
 
 const belt = beltRow(3, { strategy: 'export', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 8, consumption_per_second: 2 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 8 }] });

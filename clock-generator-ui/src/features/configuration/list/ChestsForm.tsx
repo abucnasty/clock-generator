@@ -1,19 +1,19 @@
-import { FactorioIcon } from './FactorioIcon';
+import { FactorioIcon } from '@/components/FactorioIcon';
 import { Box, Typography } from '@mui/material';
 import { memo } from 'react';
 import { ChestType } from 'clock-generator/light';
 import { CHEST_TYPE_LABELS, CONTAINER_CHEST_TYPES, chestTypeIcon, isContainerChest, type ChestFormData } from '@/utils/configForm/formData';
-import { useEntityRows } from '../hooks/useEntityRows';
-import { themeTokens } from '../theme/runtimeTokens';
+import { useEntityRows } from '@/hooks/useEntityRows';
+import { themeTokens } from '@/theme/runtimeTokens';
 import type { Theme } from '@mui/material/styles';
-import { AddButton, AddMenuButton, AddRow } from './AddRow';
-import { EntityRow, EntityRowActions, EntityRowTop } from './EntityRow';
-import { ChestFields } from './EntityFields';
-import { ContainerChestFields, ContainerChestSummary } from './ContainerChestFields';
-import { EntitySettings } from './EntitySettings';
-import { PanelSection } from './Panel';
-import { SortableList } from './SortableList';
-import { chestLabel, settingsSlotId } from '../utils/entityLabel';
+import { AddButton, AddMenuButton, AddRow } from '@/components/AddRow';
+import { EntityRow, EntityRowActions, EntityRowTop } from '@/components/EntityRow';
+import { ChestFields } from '../EntityFields';
+import { ContainerChestFields, ContainerChestSummary } from '@/components/ContainerChestFields';
+import { EntitySettings } from '@/components/EntitySettings';
+import { PanelSection } from '@/components/Panel';
+import { SortableList } from '@/components/SortableList';
+import { chestLabel, settingsSlotId } from '@/utils/entityLabel';
 
 interface ChestsFormProps {
     chests: ChestFormData[];

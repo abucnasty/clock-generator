@@ -30,7 +30,7 @@ import type { FormLaneFacts } from '@/utils/laneFacts';
 import { chestLabel, entityLabel } from '@/utils/entityLabel';
 import { SELECT_NAMES } from '@/utils/a11yLabels';
 import { RecipeNotMadeNote } from '@/components/MachineFields';
-import { BeltLaneFields, BeltStrategyField, ChestFields, EntityTypeField, MachineSettingsFields } from '@/components/EntityFields';
+import { BeltLaneFields, BeltStrategyField, ChestFields, EntityTypeField, MachineSettingsFields } from '../EntityFields';
 import { DiscardChangesDialog } from '@/components/DiscardChangesDialog';
 import { DraftFooter } from './DraftFooter';
 import { switchedChest } from '@/utils/configForm/edits';
