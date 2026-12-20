@@ -3,7 +3,7 @@ import { expect, vi } from 'vitest';
 import type { CheckedGroupedPart, Config } from 'clock-generator/browser';
 import { advanceOrdinary, combineClockAlternativeRuns, coordinatedSourcesInputOf, openOrdinary, ORDINARY_MODEL_VERSION,
     ordinaryDispatchInput, outputSwingRanking, qualifiesAtOutputWait, taktWitnessTaskOf } from 'clock-generator/light';
-import { settleSlot, withStrategies } from '../hooks/simulationWorkerState';
+import { settleSlot, taskAssessmentOf, withStrategies } from '../hooks/simulationWorkerState';
 import { totalTicks, type CoreTaskCounts } from '../worker/coreTally';
 import type { ClockAlternativeRunView, CoreAssets, PlannedResponse, WorkerRequest, WorkerResponse } from '../worker/types';
 
@@ -38,16 +38,12 @@ export async function runPlannedTasks(config: Config, plan: PlannedResponse, pla
         }
         const task = search.slots.find(slot => slot.slot === next.slot);
         if (!task) throw new Error(`Unexpected dispatch: ${next.id}`);
-        const input = ordinaryDispatchInput(search, next);
-        const { confirmation_cut: cut, listed_ids, smaller_time_study_allowance } = input;
+        const assessment = taskAssessmentOf(ordinaryDispatchInput(search, next));
         const ranked = task.coordinated_sources || task.region_layer ? rank() : undefined;
         const clock = ranked?.alternatives[ranked.selected_index];
         const answer = await send({
             type: 'task', runId: plan.runId, config, streamLogs: false, context: plan.context, taskId: task.id,
-            assessedSignatures: input.assessed_signatures,
-            ...(listed_ids && { listedIds: listed_ids }),
-            ...(cut && { confirmationCut: { incumbent: cut.incumbent, stableSignatures: cut.stable_signatures } }),
-            ...(smaller_time_study_allowance && { smallerTimeStudyAllowance: smaller_time_study_allowance }),
+            ...assessment,
             ...(task.coordinated_sources && ranked && { coordinatedSources: coordinatedSourcesInputOf(runs.map(withStrategies),
                 ranked.order.map(at => ranked.alternatives[at].id), parts) }),
             ...(task.region_layer && clock && { regionLayer: { regions: plan.context.regions!, recommended: {

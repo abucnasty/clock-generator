@@ -10,7 +10,7 @@ import { ordinaryListing } from '../utils/resultsView';
 import { proofClocksOf } from "../worker/types";
 import { pendingClockName } from '../utils/strategyNames';
 import { selectionAfterRun, type KeptPick, type KeptResults, type ShownResults } from '../utils/resultsCache';
-import { reuseTask, recordCrash, settleSlot, acceptPlan, acceptPrimary, acceptTask, endCore, finishFindPreview, generationRequest, rankedGeneration, regionInputOf, reusePlan, sameProofIdentity, setProofOwners, skippedSearchesOf, takeCounts, takeFindConfirmation, visibleFindPreviews, withStrategies, withdrawFindPreviews } from './simulationWorkerState';
+import { reuseTask, recordCrash, settleSlot, acceptPlan, acceptPrimary, acceptTask, endCore, finishFindPreview, generationRequest, rankedGeneration, regionInputOf, reusePlan, sameProofIdentity, setProofOwners, skippedSearchesOf, takeCounts, takeFindConfirmation, taskAssessmentOf, visibleFindPreviews, withStrategies, withdrawFindPreviews } from './simulationWorkerState';
 import type { DeeperSearchSource, Generation, GenerationProgressStore, ResultsView, ValidationState } from './simulationWorkerState';
 
 interface DispatchDeps {
@@ -153,22 +153,15 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
         }
         const task = generation.tasks.find(candidate => candidate.id === ticket.id)!;
         const input = ordinaryDispatchInput(search, ticket);
-        const { listed_ids, find_context, confirmation_cut: cut } = input;
-        const assessment = {
-            assessedSignatures: input.assessed_signatures,
-            ...(listed_ids && { listedIds: listed_ids }),
-            ...(cut && { confirmationCut: { incumbent: cut.incumbent, stableSignatures: cut.stable_signatures } }),
-            ...(input.smaller_time_study_allowance && { smallerTimeStudyAllowance: input.smaller_time_study_allowance }),
-        };
-        const assessed_signatures = assessment.assessedSignatures;
         if (task.id === TAKT_WITNESS_MAKER) {
             const worker = generation.idle.pop()!;
             generation.running.set(worker, task);
             worker.postMessage({ type: 'takt-witness', ...generationRequest(generation, worker),
                 ...(generation.find_confirmed.size === 0 && { findPreviewPass: generation.find_pass }),
-                assessedSignatures: assessed_signatures } satisfies WorkerRequest);
+                assessedSignatures: input.assessed_signatures } satisfies WorkerRequest);
             continue;
         }
+        const assessment = taskAssessmentOf(input);
         const kept = generation.reused_pass?.tasks.get(task.id);
         const can_reuse = canCaptureReplay(task);
         if (!fillsAreObserved() && can_reuse && kept
@@ -191,7 +184,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             ...(generation.finding && { finding: true }),
             ...(generation.find_confirmed.size === 0 && { findPreviewPass: generation.find_pass }),
             ...assessment,
-            ...(find_context && { findContext: find_context }),
+            ...(input.find_context && { findContext: input.find_context }),
             ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(generation.runs.map(withStrategies),
                 (({ alternatives, order }) => order.map(index => alternatives[index].id))(rankedGeneration(generation)), generation.composition_parts) }),
             ...(task.region_layer === true && { regionLayer: regionInputOf(generation)! }),

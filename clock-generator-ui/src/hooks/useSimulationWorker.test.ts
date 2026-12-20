@@ -947,7 +947,7 @@ describe('tasks alongside the primary alternative', () => {
             const { run_id, requests } = start([task('derived', 'Time Study'), first_batch], { initial_task_ids: ['derived', 'one'] } as ClockAlternativeContext);
             finishTask(run_id, 'derived', null, { smallerTimeStudy: { run: { signature: 'child', alternatives: [selectionClock('child', 1)] } } });
             expect(latest().find_note?.slot).toEqual({ id: 'time_study_smaller', index: 3 });
-            expect(requests()[0]).toMatchObject({ finding: true });
+            expect(requests()[0]).toMatchObject({ taskId: 'derived', finding: true, findContext: { index: 1 } });
         });
 
         it('uses the actual composition slot if no smaller Time Study ran', async () => {

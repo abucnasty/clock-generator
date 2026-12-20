@@ -9,7 +9,7 @@ import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, Se
 import { canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, type OrdinaryState, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, SHORT_PERIOD_CLOCK_ID, TAKT_WITNESS_MAKER } from 'clock-generator/light';
 import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, SmallerTimeStudyAllowanceState } from 'clock-generator/browser';
 import type { FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
-import type { FindPreviewTracker, coordinatedSourcesInputOf } from 'clock-generator/light';
+import type { FindPreviewTracker, coordinatedSourcesInputOf, ordinaryDispatchInput } from 'clock-generator/light';
 import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FuelViewData, PricedProofRequest, ProofIdentity, ProofReplays, RecipeLookup, ShiftOptionsView, TaskRequest, WorkerRequest } from '../worker/types';
 import { proofClocksOf } from '../worker/types';
 import { totalTicks, CORE_LOG_PREFIX, coreSummaryOf, type CoreTally, type CoreTaskCounts } from '../worker/coreTally';
@@ -193,6 +193,16 @@ export type PlanListing = PlanRequest['outputSwingListing'];
 
 export type TaskAssessment = Pick<TaskRequest, 'assessedSignatures' | 'confirmationCut' | 'smallerTimeStudyAllowance' | 'listedIds'>;
 
+/** The assessment sent to the worker and retained for replay. Find context belongs only to the live request. */
+export function taskAssessmentOf(input: ReturnType<typeof ordinaryDispatchInput>): TaskAssessment {
+    const { listed_ids, confirmation_cut: cut, smaller_time_study_allowance } = input;
+    return {
+        assessedSignatures: input.assessed_signatures,
+        ...(listed_ids && { listedIds: listed_ids }),
+        ...(cut && { confirmationCut: { incumbent: cut.incumbent, stableSignatures: cut.stable_signatures } }),
+        ...(smaller_time_study_allowance && { smallerTimeStudyAllowance: smaller_time_study_allowance }),
+    };
+}
 
 // The plan request starts before preparation has produced a task list. Its primary
 // assessment keeps the same ticket after open. One worker owns one live request.
