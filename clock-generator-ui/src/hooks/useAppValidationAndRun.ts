@@ -31,7 +31,7 @@ import { useMachinesMax } from './useMachineFacts';
 import { useTargetRateMax } from './useTargetRateMax';
 import { useNotify } from './useMessages';
 import type { BuildMutationSnapshot, useConfigForm } from './useConfigForm';
-import type { ValidationState } from './useSimulationWorker';
+import type { ValidationState } from '@/features/generation';
 import type { useUndo } from './useUndo';
 
 interface UseAppValidationAndRunArgs {

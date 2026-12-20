@@ -3,7 +3,7 @@ import { expect, vi } from 'vitest';
 import type { CheckedGroupedPart, Config } from 'clock-generator/browser';
 import { advanceOrdinary, combineClockAlternativeRuns, coordinatedSourcesInputOf, openOrdinary, ORDINARY_MODEL_VERSION,
     ordinaryDispatchInput, outputSwingRanking, qualifiesAtOutputWait, taktWitnessTaskOf } from 'clock-generator/light';
-import { settleSlot, taskAssessmentOf, withStrategies } from '../hooks/simulationWorkerState';
+import { settleSlot, taskAssessmentOf, withStrategies } from '@/worker/ordinaryTasks';
 import { totalTicks, type CoreTaskCounts } from '../worker/coreTally';
 import type { ClockAlternativeRunView, CoreAssets, PlannedResponse, WorkerRequest, WorkerResponse } from '../worker/types';
 

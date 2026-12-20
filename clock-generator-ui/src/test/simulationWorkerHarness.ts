@@ -8,7 +8,7 @@ import type { ClockAlternativeContext, ClockAlternativeTask } from 'clock-genera
 import type { ClockAlternativeRunView, ClockAlternativeView, TaskCompletedResponse, WorkerRequest, WorkerResponse } from '../worker/types';
 import { formDataToConfig } from '../utils/configForm/configMapping';
 import { createDefaultConfig } from '../utils/configForm/formData';
-import { useSimulationWorker } from '../hooks/useSimulationWorker';
+import { useSimulationWorker } from '@/features/generation';
 
 const { createWorker, loadData } = vi.hoisted(() => ({ createWorker: vi.fn<() => Worker>(), loadData: vi.fn<() => Promise<string>>() }));
 vi.mock('../worker/coreClient', () => ({ generationCore: () => Promise.resolve({ module: 'test' }) }));

@@ -1,6 +1,6 @@
 import type { Config, ConfigValidation } from 'clock-generator/browser';
 import type { RepeatedUnitsRecovery } from '../worker/types';
-import type { ValidationState } from '../hooks/useSimulationWorker';
+import type { ValidationState } from '@/features/generation';
 import type { Problem } from './firstProblem';
 import { configKeyOf } from './resultsStaleness';
 

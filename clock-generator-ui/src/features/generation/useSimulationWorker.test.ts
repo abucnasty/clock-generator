@@ -1,18 +1,18 @@
 // @vitest-environment happy-dom
-import { answerPlan, call, config, cores, finishTask, flush, generate, initialize, latest, loadData, mount, rendered, selectionClock, setAutoFinish, taskRequests, workers, type WorkerTransport } from '../test/simulationWorkerHarness';
-import { evidence, proof } from '../test/proofFixture';
+import { answerPlan, call, config, cores, finishTask, flush, generate, initialize, latest, loadData, mount, rendered, selectionClock, setAutoFinish, taskRequests, workers, type WorkerTransport } from '@/test/simulationWorkerHarness';
+import { evidence, proof } from '@/test/proofFixture';
 import { act } from '@testing-library/react';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { ClockAlternativeContext, ClockAlternativeTask, ConfigValidation } from 'clock-generator/browser';
 import { canonicalVerificationJson, observeFills, type FillReport } from 'clock-generator/light';
 import type {
     ClockAlternativeRunView, ClockAlternativeView, RepeatedUnitsRecovery, TaskCompletedResponse,
-} from '../worker/types';
-import { afterCheck, CHECK_TEXT, decideGenerate, PendingChecks } from '../utils/checkThenGenerate';
-import { pendingClockName } from '../utils/strategyNames';
+} from '@/worker/types';
+import { afterCheck, CHECK_TEXT, decideGenerate, PendingChecks } from '@/utils/checkThenGenerate';
+import { pendingClockName } from '@/utils/strategyNames';
 import { acceptPlan, endCore, type Generation } from './simulationWorkerState';
-import { newCoreTally, type CoreTaskCounts } from '../worker/coreTally';
-import { statusOf } from '../utils/clockSummary';
+import { newCoreTally, type CoreTaskCounts } from '@/worker/coreTally';
+import { statusOf } from '@/utils/clockSummary';
 
 type ObservedEvent = { kind: string; work?: number | null; ticket?: { id: string; pass: number } };
 const probe = vi.hoisted(() => ({

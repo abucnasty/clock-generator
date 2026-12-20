@@ -1,27 +1,28 @@
+import { settleSlot, type TaskAssessment } from '@/worker/ordinaryTasks';
 import { reusable, stageOf, pendingTicket } from './workerReplay';
 export { sameProofIdentity } from './workerReplay';
 import { admitBrowser, validateAdmission, type Admission, type BrowserInput } from 'search-route';
 import { BrowserAttempt } from './browserAttempt';
-import type { InternalError } from '../utils/internalError';
-import type { ValidationDiagnostic } from '../utils/buildValidation';
+import type { InternalError } from '@/utils/internalError';
+import type { ValidationDiagnostic } from '@/utils/buildValidation';
 import { useSyncExternalStore } from 'react';
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, GenerationProgress } from 'clock-generator/browser';
 import { canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, type OrdinaryState, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, SHORT_PERIOD_CLOCK_ID, TAKT_WITNESS_MAKER } from 'clock-generator/light';
 import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, SmallerTimeStudyAllowanceState } from 'clock-generator/browser';
 import type { FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
-import type { FindPreviewTracker, coordinatedSourcesInputOf, ordinaryDispatchInput } from 'clock-generator/light';
-import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FuelViewData, PricedProofRequest, ProofIdentity, ProofReplays, RecipeLookup, ShiftOptionsView, TaskRequest, WorkerRequest } from '../worker/types';
-import { proofClocksOf } from '../worker/types';
-import { totalTicks, CORE_LOG_PREFIX, coreSummaryOf, type CoreTally, type CoreTaskCounts } from '../worker/coreTally';
-import type { RunStats } from '../utils/nerdStats';
-import type { GeneratedFor } from '../utils/resultsStaleness';
-import type { CheckOutcome } from '../utils/checkThenGenerate';
-import type { PickRule } from '../utils/recommendedClock';
-import type { GameNames } from '../utils/gameNames';
-import { pendingClockName } from '../utils/strategyNames';
-import type { RunStop, ShownResults } from '../utils/resultsCache';
-import type { StartupProgress } from '../utils/startupSteps';
-import type { GenerationAssumptions, PlannedResponse, PrimaryCompletedResponse, RepeatedUnitsRecovery, ShortPeriodCompletedResponse, TaskCompletedResponse } from '../worker/types';
+import type { FindPreviewTracker } from 'clock-generator/light';
+import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FuelViewData, PricedProofRequest, ProofIdentity, ProofReplays, RecipeLookup, ShiftOptionsView, WorkerRequest } from '@/worker/types';
+import { proofClocksOf } from '@/worker/types';
+import { totalTicks, CORE_LOG_PREFIX, coreSummaryOf, type CoreTally, type CoreTaskCounts } from '@/worker/coreTally';
+import type { RunStats } from '@/utils/nerdStats';
+import type { GeneratedFor } from '@/utils/resultsStaleness';
+import type { CheckOutcome } from '@/utils/checkThenGenerate';
+import type { PickRule } from '@/utils/recommendedClock';
+import type { GameNames } from '@/utils/gameNames';
+import { pendingClockName } from '@/utils/strategyNames';
+import type { RunStop, ShownResults } from '@/utils/resultsCache';
+import type { StartupProgress } from '@/utils/startupSteps';
+import type { GenerationAssumptions, PlannedResponse, PrimaryCompletedResponse, RepeatedUnitsRecovery, ShortPeriodCompletedResponse, TaskCompletedResponse } from '@/worker/types';
 
 /**
  * Where the check stands. `config` is the config the result or error is for, so the page can tell when
@@ -40,7 +41,7 @@ export type ValidationState =
 
 
 export interface UseSimulationWorkerResult {
-    kepler: import('./useKepler').KeplerCard | null;
+    kepler: import('@/hooks/useKepler').KeplerCard | null;
     invalidateKepler: () => void;
     run_stats: RunStats | undefined;
     generation_assumptions: GenerationAssumptions | null;
@@ -190,20 +191,6 @@ type PlanWait = PlanRequest['outputSwingWait'];
 
 export type PlanListing = PlanRequest['outputSwingListing'];
 
-
-export type TaskAssessment = Pick<TaskRequest, 'assessedSignatures' | 'confirmationCut' | 'smallerTimeStudyAllowance' | 'listedIds'>;
-
-/** The assessment sent to the worker and retained for replay. Find context belongs only to the live request. */
-export function taskAssessmentOf(input: ReturnType<typeof ordinaryDispatchInput>): TaskAssessment {
-    const { listed_ids, confirmation_cut: cut, smaller_time_study_allowance } = input;
-    return {
-        assessedSignatures: input.assessed_signatures,
-        ...(listed_ids && { listedIds: listed_ids }),
-        ...(cut && { confirmationCut: { incumbent: cut.incumbent, stableSignatures: cut.stable_signatures } }),
-        ...(smaller_time_study_allowance && { smallerTimeStudyAllowance: smaller_time_study_allowance }),
-    };
-}
-
 // The plan request starts before preparation has produced a task list. Its primary
 // assessment keeps the same ticket after open. One worker owns one live request.
 export function generationRequest(generation: Generation, worker: Worker, can_reuse = false) {
@@ -260,7 +247,7 @@ export interface Generation {
     attempt?: BrowserAttempt;
     original: Config;
     data_revision: string;
-    tickets: Map<Worker, { ticket: import('../worker/types').DispatchTicket; planned: boolean }>;
+    tickets: Map<Worker, { ticket: import('@/worker/types').DispatchTicket; planned: boolean }>;
     search?: OrdinaryState;
     comparison_config?: Config;
     onQualifiedCompletion?: (selected: ClockAlternativeView) => void;
@@ -458,28 +445,6 @@ export function finishFindPreview(generation: Generation, worker: Worker, runs: 
     }
 }
 
-
-/**
- * Engine listing of the current prefix. The short clock participates only in table presentation.
- */
-function ordinaryRun(run: ClockAlternativeRunView | null, lineage: string[] = []): OrdinaryState['runs'][number] {
-    if (!run) return null;
-    const parent = [...lineage, run.signature];
-    const project = (clock: ClockAlternativeView) => ({
-        id: clock.id, label: clock.label, ranking: clock.ranking, qualification: clock.qualification,
-        assessment: { holds: clock.assessment.holds }, verdict: clock.verdict, judged_output_wait: clock.judged_output_wait,
-        origin: JSON.stringify(clock.strategy ?? clock.id), lineage: parent,
-        proof: clock.proofIdentity && JSON.stringify(clock.proofIdentity),
-        tightenInput: clock.tightenInput, blueprintString: clock.blueprintString, window_merge_cost: clock.windowMergeCost, outputSwingQualified: clock.outputSwingQualified,
-    });
-    return {
-        signature: run.signature, alternatives: run.alternatives.map(project),
-        merged_windows: run.merged_windows && Object.fromEntries(Object.entries(run.merged_windows)
-            .map(([index, clock]) => [index, project(clock)])),
-        also: run.also?.map(child => ordinaryRun(child, parent)!),
-    };
-}
-
 export function rankedGeneration(generation: Generation, use_merged_windows = false) {
     const search = generation.search!;
     const result = use_merged_windows && search.result ? search.result : ordinaryListing(search, use_merged_windows);
@@ -574,16 +539,6 @@ export function acceptPlan(generation: Generation, response: PlannedResponse,
     generation.waiting = tasks.filter(task => task.only_when_needed && !task.coordinated_sources && !task.region_layer);
     generation.primary_pending = true;
     generation.assessed_signatures = response.primarySignature === null ? [] : [response.primarySignature];
-}
-
-
-export function settleSlot(search: OrdinaryState, id: string, run: ClockAlternativeRunView | null,
-    counts?: CoreTaskCounts, smaller?: TaskCompletedResponse['smallerTimeStudy'], reused = false, allowance?: SmallerTimeStudyAllowanceState): boolean {
-    const ticket = search.pending.find(item => item.id === id);
-    if (!ticket) return false;
-    const work = reused ? 0 : counts?.ticks === undefined ? null : totalTicks(counts.ticks);
-    return advanceOrdinary(search, { kind: 'reply', ticket, work,
-        run: ordinaryRun(run), allowance, smaller: smaller && ordinaryRun(smaller.run) });
 }
 
 export function acceptPrimary(generation: Generation, response: PrimaryCompletedResponse): void {
@@ -723,17 +678,4 @@ export function reusePlan(generation: Generation, reportProgress: (generation: G
     reportProgress(generation);
     acceptPrimary(generation, { ...primary, primary: prepared.run });
     return true;
-}
-
-
-/** A run for `coordinatedSourcesInputOf`: its alternatives that carry a strategy (a live generation's all do; a clock kept before it was carried does not) */
-export function withStrategies(run: ClockAlternativeRunView | null): Parameters<typeof coordinatedSourcesInputOf>[0][number] {
-    if (run === null) return null;
-    return {
-        signature: run.signature,
-        parts: run.parts,
-        wider_composition: run.wider_composition,
-        alternatives: run.alternatives.flatMap(({ id, strategy, ranking }) => strategy === undefined ? [] : [{ id, strategy, ranking }]),
-        also: run.also?.map(withStrategies).filter(also => also !== null),
-    };
 }

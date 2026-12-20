@@ -8,7 +8,7 @@ import { ANNOUNCEMENTS } from '../utils/workflowAnnouncement';
 import { copyBytes, outputIdentity, type BlueprintVariant } from '../utils/resultsView';
 import { ruleTimingOf } from '../utils/ruleTiming';
 import type { CheckStatus } from '../utils/checkThenGenerate';
-import type { ValidationState } from './useSimulationWorker';
+import type { ValidationState } from '@/features/generation';
 import { useAnnounce, useDismissMessage, useNotify } from './useMessages';
 import { useCopyBlueprint, type BlueprintCopyFailure } from './useCopyBlueprint';
 

@@ -123,7 +123,7 @@ Search for `Source of truth` at the decision itself. Keep the rule there and poi
 - **Which ordinary search runs next?** Change admission in [gates.ts](clock-generator/src/crafting/search/ordinary/gates.ts)
   and order in [planner.ts](clock-generator/src/crafting/search/ordinary/planner.ts). The Node and browser callers execute
   the plan. Keep the [planner examples](clock-generator/src/crafting/search/ordinary/planner.test.ts) and the
-  [worker requests](clock-generator-ui/src/hooks/useSimulationWorker.test.ts) independent. A search can do extra work and
+  [worker requests](clock-generator-ui/src/features/generation/useSimulationWorker.test.ts) independent. A search can do extra work and
   still pick the same clock.
 - **What does an inserter edit replace?** [applyInserterEdit](clock-generator-ui/src/utils/configForm/edits.ts)
   applies a single or bulk change to each current row. Omit an untouched field. Send an explicit `undefined` to clear

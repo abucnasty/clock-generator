@@ -1,7 +1,8 @@
 import type { ClockAlternativeTask, Config } from 'clock-generator/browser';
 import { canonicalVerificationJson, ORDINARY_MODEL_VERSION, rebindOrdinary, smallerStudyForReuse, type OrdinaryBinding, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, SHORT_PERIOD_CLOCK_ID } from 'clock-generator/light';
-import { proofClocksOf, type ProofIdentity } from '../worker/types';
-import type { Generation, SavedResponse, TaskAssessment, PlanListing } from './simulationWorkerState';
+import { proofClocksOf, type ProofIdentity } from '@/worker/types';
+import type { TaskAssessment } from '@/worker/ordinaryTasks';
+import type { Generation, SavedResponse, PlanListing } from './simulationWorkerState';
 
 export function stageOf(generation: Generation) {
     return generation.finding ? 'find' : generation.searched_deeper ? 'improve' : 'default';

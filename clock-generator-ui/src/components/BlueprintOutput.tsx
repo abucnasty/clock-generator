@@ -8,7 +8,7 @@ import {
     TextField,
     Typography,
 } from '@mui/material';
-import { useGenerationProgress, type GenerationProgressStore } from '../hooks/useSimulationWorker';
+import { useGenerationProgress, type GenerationProgressStore } from '@/features/generation';
 import { BUTTON_NAMES, FIELD_NAMES, PROGRESS_NAMES } from '../utils/a11yLabels';
 import { themeTokens } from '../theme/runtimeTokens';
 import type { Theme } from '@mui/material/styles';

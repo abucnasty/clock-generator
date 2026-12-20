@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
-import { answerPlan, finishTask, generate, initialize, latest, selectionClock, workers } from '../test/simulationWorkerHarness';
+import { answerPlan, finishTask, generate, initialize, latest, selectionClock, workers } from '@/test/simulationWorkerHarness';
 import { expect, it } from 'vitest';
-import type { ClockAlternativeView } from '../worker/types';
+import type { ClockAlternativeView } from '@/worker/types';
 
 it('picks the eight-swing clock at the Stone Brick plan’s original slot before sixteen', async () => {
     await initialize(true);
     const { planClockAlternatives } = await import('clock-generator');
-    const { config_paths } = await import('../../../clock-generator/dist/config/config-paths.js');
-    const { loadConfigFromFile } = await import('../../../clock-generator/dist/config/loader.js');
+    const { config_paths } = await import('../../../../clock-generator/dist/config/config-paths.js');
+    const { loadConfigFromFile } = await import('../../../../clock-generator/dist/config/loader.js');
     const build = await loadConfigFromFile(config_paths.STONE_BRICK_HALF_DRILL_BELT);
     const plan = planClockAlternatives(build, { search_stage: 'find', logger: { log() {}, warn() {}, error() {}, debug() {} } });
     const tasks = plan.tasks.filter(task => !task.explored);

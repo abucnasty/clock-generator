@@ -8,7 +8,7 @@ import { applyPaste } from '../utils/pastePreview';
 import { targetToFill } from '../utils/pasteTarget';
 import { templateOf } from '../utils/researchProfiles';
 import { timelineRequestFor } from '../utils/timelineRequest';
-import { settleSlot } from '../hooks/simulationWorkerState';
+import { settleSlot } from '@/worker/ordinaryTasks';
 import { runPlannedTasks, startWorker } from '../test/coreGeneration';
 import type { EngineAnswers, EngineQuery, WorkerRequest } from './types';
 

@@ -1,16 +1,17 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, FindPreviewEntry, LogMessage } from 'clock-generator/browser';
 import { ordinaryDispatchInput, advanceOrdinary, canCaptureReplay, canRecommendClock, coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, outputSwingListingOf, proofRequested, replaceAlternativeInRuns, reportFill, SHORT_PERIOD_CLOCK_ID, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
-import type { ProofIdentity, RepeatedUnitsRecovery, WorkerRequest, WorkerResponse } from '../worker/types';
-import { addCoreCounts, totalTicks } from '../worker/coreTally';
-import { withRequestStats, withTriedTightening } from '../utils/nerdStats';
-import type { PendingChecks } from '../utils/checkThenGenerate';
-import { outputIdentity, pickOf, occurrenceOf, recommendedIndexOf } from '../utils/recommendedClock';
-import { ordinaryListing } from '../utils/resultsView';
-import { proofClocksOf } from "../worker/types";
-import { pendingClockName } from '../utils/strategyNames';
-import { selectionAfterRun, type KeptPick, type KeptResults, type ShownResults } from '../utils/resultsCache';
-import { reuseTask, recordCrash, settleSlot, acceptPlan, acceptPrimary, acceptTask, endCore, finishFindPreview, generationRequest, rankedGeneration, regionInputOf, reusePlan, sameProofIdentity, setProofOwners, skippedSearchesOf, takeCounts, takeFindConfirmation, taskAssessmentOf, visibleFindPreviews, withStrategies, withdrawFindPreviews } from './simulationWorkerState';
+import type { ProofIdentity, RepeatedUnitsRecovery, WorkerRequest, WorkerResponse } from '@/worker/types';
+import { addCoreCounts, totalTicks } from '@/worker/coreTally';
+import { withRequestStats, withTriedTightening } from '@/utils/nerdStats';
+import type { PendingChecks } from '@/utils/checkThenGenerate';
+import { outputIdentity, pickOf, occurrenceOf, recommendedIndexOf } from '@/utils/recommendedClock';
+import { ordinaryListing } from '@/utils/resultsView';
+import { proofClocksOf } from "@/worker/types";
+import { pendingClockName } from '@/utils/strategyNames';
+import { selectionAfterRun, type KeptPick, type KeptResults, type ShownResults } from '@/utils/resultsCache';
+import { settleSlot, taskAssessmentOf, withStrategies } from '@/worker/ordinaryTasks';
+import { reuseTask, recordCrash, acceptPlan, acceptPrimary, acceptTask, endCore, finishFindPreview, generationRequest, rankedGeneration, regionInputOf, reusePlan, sameProofIdentity, setProofOwners, skippedSearchesOf, takeCounts, takeFindConfirmation, visibleFindPreviews, withdrawFindPreviews } from './simulationWorkerState';
 import type { DeeperSearchSource, Generation, GenerationProgressStore, ResultsView, ValidationState } from './simulationWorkerState';
 
 interface DispatchDeps {
@@ -256,7 +257,7 @@ interface ResponseDeps extends DispatchDeps {
 
 // Even an error or a progress message must belong to the current dispatch.
 // Plan and primary are two ordered replies to the same request.
-function ownsReply(fail: (message: string) => void, generation: Generation, worker: Worker, response: WorkerResponse & { ticket?: import('../worker/types').DispatchTicket }): boolean {
+function ownsReply(fail: (message: string) => void, generation: Generation, worker: Worker, response: WorkerResponse & { ticket?: import('@/worker/types').DispatchTicket }): boolean {
     const active = generation.tickets.get(worker);
     const got = response.ticket;
     if (!active || !got) return false;

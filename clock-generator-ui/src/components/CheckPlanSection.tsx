@@ -2,7 +2,7 @@ import { Alert, Box, Button, CircularProgress, Tooltip, Typography } from '@mui/
 import { ticksText } from '../utils/ruleTiming';
 import type { ConfigValidation } from 'clock-generator/browser';
 import { useState } from 'react';
-import type { ValidationState } from '../hooks/useSimulationWorker';
+import type { ValidationState } from '@/features/generation';
 import { CHECK_TEXT, type CheckStatus } from '../utils/checkThenGenerate';
 import { ELEMENT_IDS, type Problem } from '../utils/firstProblem';
 import { HANDS_TEXT } from '../utils/targetCounts';

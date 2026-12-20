@@ -1,7 +1,7 @@
 import { itemRef as fixtureItem } from 'clock-generator/light';
 import type { Config, ConfigValidation } from 'clock-generator/browser';
 import { describe, expect, it } from 'vitest';
-import type { ValidationState } from '../hooks/useSimulationWorker';
+import type { ValidationState } from '@/features/generation';
 import {
     CHECK_TEXT,
     PendingChecks,

@@ -6,7 +6,7 @@ import { Abc, Code } from '@mui/icons-material';
 import type { Config, InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
 import { type ItemRef, rateText } from 'clock-generator/light';
 import { page_results } from '@/utils/resultsStore';
-import { useSimulationWorker } from './hooks/useSimulationWorker';
+import { useSimulationWorker } from '@/features/generation';
 import { useStartupTimeout } from './hooks/useStartupTimeout';
 import { useConfigForm } from './hooks/useConfigForm';
 import type { BeltFormData } from './hooks/useConfigForm';

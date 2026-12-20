@@ -2,7 +2,7 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Config, ConfigValidation } from 'clock-generator/browser';
-import type { ValidationState } from '../hooks/useSimulationWorker';
+import type { ValidationState } from '@/features/generation';
 import { CHECK_TEXT } from '../utils/checkThenGenerate';
 import { CheckPlanSection } from './CheckPlanSection';
 

@@ -6,7 +6,7 @@ import type { ItemRef, SetpointReason } from 'clock-generator/light';
 import { FLUIDS } from './utils/fluids';
 import type { InserterFormData, useConfigForm } from './hooks/useConfigForm';
 import type { ConfigFormData } from './utils/configForm/formData';
-import type { ValidationState } from './hooks/useSimulationWorker';
+import type { ValidationState } from '@/features/generation';
 import { SetpointForm } from './components/SetpointForm';
 import { BuildResearchLine } from './components/BuildResearchLine';
 import { MachinesForm } from './components/MachinesForm';

@@ -2,7 +2,7 @@ import { Check, ContentCopy, Warning } from '@mui/icons-material';
 import { Box, Button, ButtonBase, Chip, CircularProgress, LinearProgress, ToggleButton, ToggleButtonGroup, Toolbar, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useAnnounce } from '../hooks/useMessages';
-import type { GenerationProgressStore } from '../hooks/useSimulationWorker';
+import type { GenerationProgressStore } from '@/features/generation';
 import { CHECK_TEXT, type CheckStatus } from '../utils/checkThenGenerate';
 import { ELEMENT_IDS, type Problem } from '../utils/firstProblem';
 import { validationCountLabel } from '../utils/buildValidation';
