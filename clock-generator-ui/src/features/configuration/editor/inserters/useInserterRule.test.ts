@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import { createDefaultStatusCondition } from '../components/ruleSetUtils';
-import { enableControlDraftOf } from '../utils/enableControlDraft';
-import type { EnableControlOverride } from '../utils/configForm/formData';
+import { createDefaultStatusCondition } from '@/components/ruleSetUtils';
+import { enableControlDraftOf } from '@/utils/enableControlDraft';
+import type { EnableControlOverride } from '@/utils/configForm/formData';
 import { useInserterRule } from './useInserterRule';
 
 afterEach(cleanup);

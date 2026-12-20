@@ -2,14 +2,14 @@
 import { itemRef as fixtureItem } from 'clock-generator/light';
 import { screen, within, render } from '@testing-library/react';
 import { expect, it, vi, describe } from 'vitest';
-import { belt, bufferChest, infinityChest, inserter, machine, show, names } from '../test/fixtures';
-import type { InserterFormData } from '../utils/configForm/formData';
-import { describeEnableRule } from '../utils/enableRuleLabel';
-import { DROP_ROUTE_READ_ONLY, INSERTER_TIMING_ASSUMPTION } from '../utils/inserterMetadata';
+import { belt, bufferChest, infinityChest, inserter, machine, show, names } from '@/test/fixtures';
+import type { InserterFormData } from '@/utils/configForm/formData';
+import { describeEnableRule } from '@/utils/enableRuleLabel';
+import { DROP_ROUTE_READ_ONLY, INSERTER_TIMING_ASSUMPTION } from '@/utils/inserterMetadata';
 import { InserterEditor } from './InserterEditor';
 import { InsertersForm } from './InsertersForm';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
-import { EntityEditDialog } from '@/features/configuration';
+import { EntityEditDialog } from '../EntityEditDialog';
 import { InserterStackSizeControl } from './InserterStackSizeControl';
 
 const base = inserter(2, { filters: [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }] });

@@ -127,7 +127,7 @@ Search for `Source of truth` at the decision itself. Keep the rule there and poi
   still pick the same clock.
 - **What does an inserter edit replace?** [applyInserterEdit](clock-generator-ui/src/utils/configForm/edits.ts)
   applies a single or bulk change to each current row. Omit an untouched field. Send an explicit `undefined` to clear
-  an optional setting. [useInserterRule](clock-generator-ui/src/hooks/useInserterRule.ts) keeps a pending rule through
+  an optional setting. [useInserterRule](clock-generator-ui/src/features/configuration/editor/inserters/useInserterRule.ts) keeps a pending rule through
   a refresh in both List and the diagram.
 - **Which Check reply counts?** [PendingChecks](clock-generator-ui/src/utils/checkThenGenerate.ts) owns the request,
   worker and promise. A replacement worker inherits the request number. Test the old worker answering with that

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { inserter, show } from '../test/fixtures';
+import { inserter, show } from '@/test/fixtures';
 import { BulkEditBar } from './BulkEditBar';
 
 const clocked = (id: number, start: number) => inserter(id, { overrides: {

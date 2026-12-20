@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import type { EnableControlFormState } from '../components/EnableControlModal';
-import type { EnableControlOverride } from '../utils/configForm/formData';
-import { enableControlDraftChanged, enableControlDraftOf, enableControlOverrideChanged } from '../utils/enableControlDraft';
+import type { EnableControlFormState } from '@/components/EnableControlModal';
+import type { EnableControlOverride } from '@/utils/configForm/formData';
+import { enableControlDraftChanged, enableControlDraftOf, enableControlOverrideChanged } from '@/utils/enableControlDraft';
 
 /** Both editors mount once per UUID. Refresh clean controls, but keep a pending rule and its focus. */
 export function useInserterRule(saved?: EnableControlOverride) {

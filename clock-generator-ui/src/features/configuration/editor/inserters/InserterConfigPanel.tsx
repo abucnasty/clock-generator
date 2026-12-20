@@ -13,7 +13,7 @@ import { EnableControlMode } from 'clock-generator/light';
 import { useId, useLayoutEffect, useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useAnnounce } from '@/hooks/useMessages';
-import { useInserterRule } from '@/hooks/useInserterRule';
+import { useInserterRule } from './useInserterRule';
 import { enableControlOverrideChanged } from '@/utils/enableControlDraft';
 import { blockedSummaryOf } from '@/utils/ruleProblems';
 import type {
@@ -27,9 +27,9 @@ import type { RecipeLookup } from '@/worker/types';
 import { describeEnableRule } from '@/utils/enableRuleLabel';
 import { entityLabel } from '@/utils/entityLabel';
 import { inferInserterItems, itemsAround } from '@/utils/inferInserterItems';
-import { InserterEditor } from '@/components/InserterEditor';
-import { DraftFooter } from './DraftFooter';
-import { useDraftFields } from './useDraftFields';
+import { InserterEditor } from './InserterEditor';
+import { DraftFooter } from '../DraftFooter';
+import { useDraftFields } from '../useDraftFields';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { EnableControlFormContent, type CopyFromOption } from '@/components/EnableControlModal';
 

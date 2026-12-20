@@ -44,7 +44,7 @@ import { useCraftingMachines, useMachineRecipeOptions } from '@/hooks/useCraftin
 import { placesResults, recipePatch } from '@/utils/machinePrototype';
 import { ResultTargetField } from '@/components/ResultTargetField';
 import { DrillSpeedField } from '@/components/DrillSpeedField';
-import { InserterConfigPanel } from './InserterConfigPanel';
+import { InserterConfigPanel } from './inserters/InserterConfigPanel';
 import { InserterIcon } from '@/components/InserterIcon';
 import { MachineFactsAccordion } from '@/components/MachineFactsAccordion';
 import { BELT_TYPES, DRILL_TYPES, entityTypeLabel } from '@/components/entityTypes';

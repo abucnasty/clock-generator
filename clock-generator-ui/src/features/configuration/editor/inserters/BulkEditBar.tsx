@@ -1,17 +1,17 @@
 import type { ItemRef } from "clock-generator/light";
 import { Box, Button, Popover, Typography } from '@mui/material';
 import { useEffect, useLayoutEffect, useId, useRef, useState } from 'react';
-import type { InserterFormData } from '../hooks/useConfigForm';
-import { commonValue, selectionLabel } from '../utils/bulkEdit';
-import { editableRule } from '../utils/enableControlDraft';
-import { effectiveInserterStackSize } from '../utils/inserterMetadata';
-import { removeFilterSlot, setFilterSlot } from '../utils/inserterFilters';
-import type { BulkEditKind } from '../utils/undoSnapshot';
-import { themeTokens } from '../theme/runtimeTokens';
+import type { InserterFormData } from '@/hooks/useConfigForm';
+import { commonValue, selectionLabel } from '@/utils/bulkEdit';
+import { editableRule } from '@/utils/enableControlDraft';
+import { effectiveInserterStackSize } from '@/utils/inserterMetadata';
+import { removeFilterSlot, setFilterSlot } from '@/utils/inserterFilters';
+import type { BulkEditKind } from '@/utils/undoSnapshot';
+import { themeTokens } from '@/theme/runtimeTokens';
 import type { Theme } from '@mui/material/styles';
-import { EnableControlModal } from './EnableControlModal';
-import { FilterSlotSelector } from './FilterSlotSelector';
-import { StackSizeField } from './InserterStackSizeControl';
+import { EnableControlModal } from '@/components/EnableControlModal';
+import { FilterSlotSelector } from '@/components/FilterSlotSelector';
+import { StackSizeField } from '@/components/StackSizeField';
 
 interface BulkEditBarProps {
     selected: InserterFormData[];

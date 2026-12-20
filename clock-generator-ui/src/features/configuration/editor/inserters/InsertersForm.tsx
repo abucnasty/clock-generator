@@ -1,5 +1,5 @@
-import { useInserterRule } from '../hooks/useInserterRule';
-import { useKeyedSnapshot } from '../hooks/useConfigSnapshot';
+import { useInserterRule } from './useInserterRule';
+import { useKeyedSnapshot } from '@/hooks/useConfigSnapshot';
 import { sameItem } from 'clock-generator/light';
 import { ArrowDownward, ArrowUpward } from '@mui/icons-material';
 import {
@@ -11,33 +11,33 @@ import {
     Typography,
 } from '@mui/material';
 import type { Theme } from '@mui/material/styles';
-import { useCraftingMachines } from '../hooks/useCraftingMachines';
-import { InserterIcon } from './InserterIcon';
-import { EntitySettings } from './EntitySettings';
-import { effectiveInserterStackSize, inserterTimingLabels } from '../utils/inserterMetadata';
+import { useCraftingMachines } from '@/hooks/useCraftingMachines';
+import { InserterIcon } from '@/components/InserterIcon';
+import { EntitySettings } from '@/components/EntitySettings';
+import { effectiveInserterStackSize, inserterTimingLabels } from '@/utils/inserterMetadata';
 import { useMemo, useState, useCallback, useEffect, useRef, memo, type MouseEvent } from 'react';
-import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
-import { useEntityRows } from '../hooks/useEntityRows';
-import { themeTokens } from '../theme/runtimeTokens';
-import { PanelSection } from './Panel';
-import { EnableControlFormContent, type CopyFromOption } from './EnableControlModal';
-import { enableControlOverrideChanged } from '../utils/enableControlDraft';
-import type { RecipeLookup } from '../worker/types';
-import { useGameNames } from '../hooks/useGameNames';
-import { SortableList } from './SortableList';
-import { AddButton } from './AddRow';
-import { EntityRow, EntityRowActions } from './EntityRow';
-import { entityLabel, settingsSlotId } from '../utils/entityLabel';
-import { inferInserterItems, itemsAround } from '../utils/inferInserterItems';
+import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '@/hooks/useConfigForm';
+import { useEntityRows } from '@/hooks/useEntityRows';
+import { themeTokens } from '@/theme/runtimeTokens';
+import { PanelSection } from '@/components/Panel';
+import { EnableControlFormContent, type CopyFromOption } from '@/components/EnableControlModal';
+import { enableControlOverrideChanged } from '@/utils/enableControlDraft';
+import type { RecipeLookup } from '@/worker/types';
+import { useGameNames } from '@/hooks/useGameNames';
+import { SortableList } from '@/components/SortableList';
+import { AddButton } from '@/components/AddRow';
+import { EntityRow, EntityRowActions } from '@/components/EntityRow';
+import { entityLabel, settingsSlotId } from '@/utils/entityLabel';
+import { inferInserterItems, itemsAround } from '@/utils/inferInserterItems';
 import { InserterEditor, type InserterEditorProps } from './InserterEditor';
-import { entityOptionsOf } from '../utils/inserterOptions';
+import { entityOptionsOf } from '@/utils/inserterOptions';
 import { BulkEditBar } from './BulkEditBar';
-import { itemsUnion, pruneSelection, rangeSelect } from '../utils/bulkEdit';
-import { sourceItemsOf } from '../utils/inferInserterItems';
-import { selectRowName } from '../utils/a11yLabels';
-import { describeBulkEdit, type BulkEditKind } from '../utils/undoSnapshot';
-import { usesAutomaticFilters } from '../utils/inserterFilters';
-import { describeEnableRule } from '../utils/enableRuleLabel';
+import { itemsUnion, pruneSelection, rangeSelect } from '@/utils/bulkEdit';
+import { sourceItemsOf } from '@/utils/inferInserterItems';
+import { selectRowName } from '@/utils/a11yLabels';
+import { describeBulkEdit, type BulkEditKind } from '@/utils/undoSnapshot';
+import { usesAutomaticFilters } from '@/utils/inserterFilters';
+import { describeEnableRule } from '@/utils/enableRuleLabel';
 
 interface InsertersFormProps {
     focus_request?: { id: number; filters: boolean; pickup?: boolean } | null;

@@ -1,4 +1,4 @@
-import { StackSizeField } from './InserterStackSizeControl';
+import { StackSizeField } from './StackSizeField';
 import { Box, InputAdornment, Tooltip, Typography } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import type { ReactNode } from 'react';

@@ -1,16 +1,10 @@
 import { Box, Checkbox, FormControlLabel } from '@mui/material';
-import { useState, type ComponentProps } from 'react';
-import type { InserterFormData } from '../utils/configForm/formData';
-import { effectiveInserterStackSize } from '../utils/inserterMetadata';
-import { NumberField } from './NumberField';
+import { useState } from 'react';
+import type { InserterFormData } from '@/utils/configForm/formData';
+import { effectiveInserterStackSize } from '@/utils/inserterMetadata';
+import { StackSizeField } from '@/components/StackSizeField';
 
 /** Uses the existing omitted stack_size contract when the override is off. */
-export function StackSizeField({ defer_validation = false, ...props }: Omit<ComponentProps<typeof NumberField>, 'label' | 'step' | 'size' | 'whole'> & {
-    defer_validation?: boolean;
-}) {
-    return <NumberField label="Stack size" step={1} size="small" whole={!defer_validation} {...props} />;
-}
-
 export function InserterStackSizeControl({ value, label, id, compact = false, onChange }: {
     value: Pick<InserterFormData, 'prototype' | 'stack_size'>;
     label: string;

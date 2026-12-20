@@ -1,23 +1,23 @@
 import { Box, Button, Typography } from '@mui/material';
 import { ArrowForward } from '@mui/icons-material';
-import { useCraftingMachines } from '../hooks/useCraftingMachines';
+import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import { memo, useMemo, useRef, type ReactNode } from 'react';
-import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
-import type { RecipeLookup } from '../worker/types';
-import { useGameNames } from '../hooks/useGameNames';
-import { useAnnounce } from '../hooks/useMessages';
-import { entityOptionsOf, findOption, type EntityOption } from '../utils/inserterOptions';
-import { inferInserterItems, sourceItemsOf } from '../utils/inferInserterItems';
-import { BLACKLIST_NOTE, filtersLabel, removeFilterSlot, setFilterSlot, usesAutomaticFilters, usesBlacklist } from '../utils/inserterFilters';
-import { DROP_ROUTE_READ_ONLY, endpointUpdate } from '../utils/inserterMetadata';
+import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '@/hooks/useConfigForm';
+import type { RecipeLookup } from '@/worker/types';
+import { useGameNames } from '@/hooks/useGameNames';
+import { useAnnounce } from '@/hooks/useMessages';
+import { entityOptionsOf, findOption, type EntityOption } from '@/utils/inserterOptions';
+import { inferInserterItems, sourceItemsOf } from '@/utils/inferInserterItems';
+import { BLACKLIST_NOTE, filtersLabel, removeFilterSlot, setFilterSlot, usesAutomaticFilters, usesBlacklist } from '@/utils/inserterFilters';
+import { DROP_ROUTE_READ_ONLY, endpointUpdate } from '@/utils/inserterMetadata';
 import { InserterKindFields } from './InserterKindFields';
-import { FilterSlotSelector } from './FilterSlotSelector';
-import { NearLaneSelect } from './NearLaneSelect';
-import { PickupTypeSelect } from './PickupTypeSelect';
+import { FilterSlotSelector } from '@/components/FilterSlotSelector';
+import { NearLaneSelect } from '@/components/NearLaneSelect';
+import { PickupTypeSelect } from '@/components/PickupTypeSelect';
 import { InserterStackSizeControl } from './InserterStackSizeControl';
-import { EntitySelector } from './EntitySelector';
-import { isContainerChest } from '../utils/configForm/formData';
-import { entityLabel } from '../utils/entityLabel';
+import { EntitySelector } from '@/components/EntitySelector';
+import { isContainerChest } from '@/utils/configForm/formData';
+import { entityLabel } from '@/utils/entityLabel';
 
 const PICKER_GROUP_SX = { display: 'flex', gap: 1, alignItems: 'center', minWidth: 0, alignSelf: 'start' };
 

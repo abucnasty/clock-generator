@@ -10,7 +10,7 @@ import type { ValidationState } from './hooks/useSimulationWorker';
 import { SetpointForm } from './components/SetpointForm';
 import { BuildResearchLine } from './components/BuildResearchLine';
 import { MachinesForm } from './components/MachinesForm';
-import { InsertersForm } from './components/InsertersForm';
+import { InsertersForm } from '@/features/configuration';
 import { BeltsForm } from './components/BeltsForm';
 import { ChestsForm } from './components/ChestsForm';
 import { DrillsForm } from './components/DrillsForm';
