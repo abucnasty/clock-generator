@@ -19,6 +19,7 @@ import { straightTurboPickup } from './test/straightTurboPickup';
 import { TARGET_ITEM_NAME } from './utils/a11yLabels';
 import { buildKey, LEGACY_BUILD_KEY, TAB_BUILD_KEY } from './utils/buildLibrary';
 import { contextKeyOf, readBuildViewContext, writeBuildViewContext } from './utils/buildViewContext';
+import type { ResultsStore } from './utils/resultsStore';
 import { encodeShareLink } from './utils/shareLink';
 import { parseFormConfig } from './worker/formConfig';
 import type { ClockAlternativeView, EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from './worker/types';
@@ -180,15 +181,24 @@ function saveGearBuild(deeper = false) {
     })));
 }
 
+async function mountApp() {
+    const page = render(<MessageProvider><App /></MessageProvider>);
+    await act(async () => {});
+    return page;
+}
+
+const clockName = () => document.querySelector('[data-clock-header] [data-clock-name]');
+const header = () => within(document.querySelector('header')!);
+const click = (element: Element) => act(async () => { fireEvent.click(element); });
+const openMenu = () => document.querySelector<HTMLElement>('[role="menu"]')!;
+
 /** Opens the page on its saved build and generates; gives once the clock is on screen */
 async function generated(view: ClockAlternativeView) {
     saveGearBuild(view.proofIdentity !== undefined);
     planned_view = view;
-    const page = render(<MessageProvider><App /></MessageProvider>);
-    await act(async () => {});
-    const header = within(page.container.querySelector('header')!);
-    await act(async () => { fireEvent.click(header.getByText('Generate', { selector: 'button' })); });
-    expect(page.container.querySelector('[data-clock-header] [data-clock-name]')).not.toBeNull();
+    await mountApp();
+    await click(header().getByText('Generate', { selector: 'button' }));
+    expect(clockName()).not.toBeNull();
 }
 
 const installGuide = () => screen.queryByRole('button', { name: 'Install guide' });
@@ -212,17 +222,15 @@ it('copies the best ordinary clock from the bar while the short clock is open', 
     saveGearBuild();
     planned_short_view = { ...clock(false), id: 'short_period', label: 'Short-period clock (simulator only)', blueprintString: 'short-blueprint' };
     const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
-    const page = render(<MessageProvider><App /></MessageProvider>);
-    const header = within(page.container.querySelector('header')!);
-    await act(async () => {});
-    await act(async () => { fireEvent.click(header.getByRole('button', { name: 'Generate' })); });
-    const best = () => header.getByRole<HTMLButtonElement>('button', { name: 'Copy current best' });
+    await mountApp();
+    await click(header().getByRole('button', { name: 'Generate' }));
+    const best = () => header().getByRole<HTMLButtonElement>('button', { name: 'Copy current best' });
     expect(screen.queryByRole('option', { name: /Short-period clock/ })).toBeNull();
 
     await act(async () => { publishOrdinary?.(); });
-    await act(async () => { fireEvent.click(screen.getByRole('option', { name: /Short-period clock/ })); });
+    await click(screen.getByRole('option', { name: /Short-period clock/ }));
     expect(best().disabled).toBe(false);
-    await act(async () => { fireEvent.click(best()); });
+    await click(best());
     expect(write).toHaveBeenCalledExactlyOnceWith('ordinary-blueprint');
 });
 
@@ -250,39 +258,42 @@ it.each(['Delete', 'Open shared'])('brings back the clock set aside for %s when 
     expect(write).toHaveBeenCalledExactlyOnceWith('uncached-clock');
 });
 
-async function memoryStore() {
+async function generateAndStoreClock() {
     const { createMemoryResultsStore } = await vi.importActual<typeof import('./utils/resultsStore')>('./utils/resultsStore');
     const kept = createMemoryResultsStore();
     vi.spyOn(simulationWorkerState, 'resultsStore').mockResolvedValue(kept);
+    await generated(clock(false));
+    expect(kept.entries()).toHaveLength(1);
     return kept;
 }
 
+async function holdClockRead(kept: ResultsStore, at: 'first read' | 'retry') {
+    const saved = await kept.get(kept.entries()[0].key);
+    expect(saved).toBeTruthy();
+    const reads = vi.spyOn(kept, 'get');
+    if (at === 'retry') reads.mockResolvedValueOnce(null);
+    let release!: () => void;
+    reads.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(saved); }));
+    return { reads, release: () => release() };
+}
+
 it('keeps the saved Results view until the startup retry resolves', async () => {
-    const kept = await memoryStore();
-    await generated(clock(false));
+    const kept = await generateAndStoreClock();
     cleanup();
     const savedView = () => readBuildViewContext(localStorage, 'default').view;
     expect(savedView()).toBe('results');
-    const saved = await kept.get(kept.entries()[0].key);
-    let release!: () => void;
-    const reads = vi.spyOn(kept, 'get').mockResolvedValueOnce(null)
-        .mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(saved); }));
-    render(<MessageProvider><App /></MessageProvider>);
-    await act(async () => {});
+    const { reads, release } = await holdClockRead(kept, 'retry');
+    await mountApp();
     expect(reads).toHaveBeenCalledTimes(2);
     expect(savedView()).toBe('results');
     await act(async () => release());
     expect(screen.getByRole('button', { name: 'Results' }).getAttribute('aria-pressed')).toBe('true');
-    expect(document.querySelector('[data-clock-header] [data-clock-name]')).not.toBeNull();
+    expect(clockName()).not.toBeNull();
 });
 
 async function generateDuringRestore() {
-    const kept = await memoryStore();
-    await generated(clock(false));
-    const saved = await kept.get(kept.entries()[0].key);
-    expect(saved).toBeTruthy();
-    let release!: () => void;
-    const reads = vi.spyOn(kept, 'get').mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(saved); }));
+    const kept = await generateAndStoreClock();
+    const { reads, release } = await holdClockRead(kept, 'first read');
     await switchBuild('Duplicate build');
     const id = sessionStorage.getItem(TAB_BUILD_KEY)!;
     writeBuildViewContext(localStorage, id, { ...readBuildViewContext(localStorage, id), view: 'results', detailsTab: 'fuel' });
@@ -300,7 +311,7 @@ it('retries a superseded read exactly once on empty cancellation', async () => {
     await click(header().getByRole('button', { name: 'Cancel' }));
     await act(async () => release());
     expect(reads).toHaveBeenCalledTimes(2);
-    expect(document.querySelector('[data-clock-header] [data-clock-name]')).not.toBeNull();
+    expect(clockName()).not.toBeNull();
 });
 
 it.each(['before', 'after'])('keeps a generation failure when a held read returns %s the failure', async order => {
@@ -318,25 +329,23 @@ it.each(['before', 'after'])('keeps a generation failure when a held read return
     planned_view = clock(false);
     await click(header().getByText('Generate', { selector: 'button' }));
     expect(reads).toHaveBeenCalledOnce();
-    expect(document.querySelector('[data-clock-header] [data-clock-name]')).not.toBeNull();
+    expect(clockName()).not.toBeNull();
     expect(document.body.textContent).not.toContain('Held plan failed');
 });
 
 it('leaves a new build without clocks when Undo returns from a build with stored results', async () => {
-    const kept = await memoryStore();
-    await generated(clock(false));
-    expect(kept.entries()).toHaveLength(1);
+    await generateAndStoreClock();
     await switchBuild('New build');
     const blank = sessionStorage.getItem(TAB_BUILD_KEY);
     expect(blank).toBeTruthy();
     await switchBuild('Delete build');
     expect(sessionStorage.getItem(TAB_BUILD_KEY)).toBe('default');
     await click(screen.getByRole('button', { name: 'Results' }));
-    expect(document.querySelector('[data-clock-header] [data-clock-name]')).not.toBeNull();
+    expect(clockName()).not.toBeNull();
     await click(await screen.findByRole('button', { name: 'Undo' }));
     expect(sessionStorage.getItem(TAB_BUILD_KEY)).toBe(blank);
     await click(screen.getByRole('button', { name: 'Results' }));
-    expect(document.querySelector('[data-clock-header] [data-clock-name]')).toBeNull();
+    expect(clockName()).toBeNull();
 });
 
 it('restores a sampled clock on Reset and Undo without accepting a late proof or saving it', async () => {
@@ -349,7 +358,7 @@ it('restores a sampled clock on Reset and Undo without accepting a late proof or
     await generated(sample);
     const original = finishProof;
     expect(original).toBeDefined();
-    const name = () => document.querySelector('[data-clock-header] [data-clock-name]')?.textContent;
+    const name = () => clockName()?.textContent;
     const initial = name();
     expect(initial).toBeTruthy();
     expect(saveClock).toHaveBeenCalledOnce();
@@ -374,9 +383,8 @@ it('shows the qualified setpoint as a pip in the Results header', async () => {
     localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(build({
         setpoint: { item, items_per_second: 1, copies: 1 },
     })));
-    const { container } = render(<MessageProvider><App /></MessageProvider>);
-    await act(async () => {});
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Results' })); });
+    const { container } = await mountApp();
+    await click(screen.getByRole('button', { name: 'Results' }));
     const summary = container.querySelector('[data-header-setpoint]');
     expect.soft(summary?.querySelector('img[src$="/badge-uncommon.png"]')).not.toBeNull();
     expect(summary?.textContent).toMatch(/Uncommon iron gear wheel/i);
@@ -388,8 +396,7 @@ describe('the page footer', () => {
             await generated(clock(false));
         } else {
             if (stage === 'Configure') saveGearBuild();
-            render(<MessageProvider><App /></MessageProvider>);
-            await act(async () => {});
+            await mountApp();
             expect(screen.queryByRole('region', { name: 'Make a clock for your build' }) !== null).toBe(stage === 'Paste');
         }
         const footer = within(screen.getByRole('contentinfo'));
@@ -404,8 +411,7 @@ describe('the page footer', () => {
 
 describe('the blank build introduction', () => {
     it.each(['Build by hand', 'Hide this introduction'])('reveals Build check when choosing %s', async (action) => {
-        const { container } = render(<MessageProvider><App /></MessageProvider>);
-        await act(async () => {});
+        const { container } = await mountApp();
         const intro = screen.getByRole('region', { name: 'Make a clock for your build' });
         expect({
             buildCheck: container.querySelector('#build-validation') !== null,
@@ -445,17 +451,13 @@ function captureDownloads() {
 
 const row = (id: number) => document.getElementById(`entity-inserter-${id}`)!;
 const details = (id: number) => within(row(id)).getByLabelText(`Entity details for Inserter ${id}`);
-const header = () => within(document.querySelector('header')!);
 const buildPanel = () => within(document.querySelector<HTMLElement>('[data-build-anchor="build"]')!);
 const showView = (name: string) => fireEvent.click(buildPanel().getByLabelText(name));
-const click = (element: Element) => act(async () => { fireEvent.click(element); });
-const openMenu = () => document.querySelector<HTMLElement>('[role="menu"]')!;
 const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
 /** Opens a build file through the page's file input and shows the List view. */
 async function opened(file: object = FILE) {
-    const { container } = render(<MessageProvider><App /></MessageProvider>);
-    await act(async () => {});
+    const { container } = await mountApp();
     const input = container.querySelector<HTMLInputElement>('input[type="file"]');
     expect(input).not.toBeNull();
     await act(async () => { fireEvent.change(input!, { target: { files: [new File([JSON.stringify(file)], 'build.json')] } }); });
@@ -652,8 +654,7 @@ it.each([
     ['petroleum-gas', 'Basic oil processing uses fluid inputs. This recipe’s petroleum gas can’t be counted yet. Leave its section out.'],
 ])('explains the oil refinery refusal in Build check for %s', async (name, message) => {
     validate = validateBuild;
-    const { container } = render(<MessageProvider><App /></MessageProvider>);
-    await act(async () => {});
+    const { container } = await mountApp();
     const config = {
         format: 2, setpoint: { item: fixtureItem(name), items_per_second: 1, copies: 1 },
         machines: [
@@ -674,9 +675,8 @@ it.each([
         const file = new File([JSON.stringify(config)], 'oil-and-gears.json');
         fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
     });
-    const header = within(document.querySelector('header')!);
-    fireEvent.click(header.getByLabelText('More options'));
-    await act(async () => { fireEvent.click(within(screen.getByRole('menu')).getByText('Check only')); });
+    fireEvent.click(header().getByLabelText('More options'));
+    await click(within(screen.getByRole('menu')).getByText('Check only'));
     const panel = within(await screen.findByRole('region', { name: 'Build check' }));
     expect(await panel.findByRole('group', { name: `Item: ${message}` })).toBeDefined();
 });
@@ -699,8 +699,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
     it('opens a format-2 build on its saved uncommon output in the Item field, and saves each item picked with its quality', async () => {
         answerQuery = async query => query.kind === 'lookups' || query.kind === 'config-file'
             ? queryWorker(query) : new Promise(() => {});
-        const { container } = render(<MessageProvider><App /></MessageProvider>);
-        await act(async () => {});
+        const { container } = await mountApp();
         const base = { recipe: fixtureItem(recipe), prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 };
         const config = {
             format: 2, setpoint: { item: uncommon, items_per_second: 1, copies: 1 },
@@ -724,12 +723,12 @@ describe('qualified items', { timeout: 20_000 }, () => {
 
         /** Opens the Item picker, clicks the entry of the build's tab by its name, and applies it */
         const pick = async (tab: string, name: string) => {
-            await act(async () => { fireEvent.click(itemField()); });
+            await click(itemField());
             const picker = screen.getByRole('dialog');
-            await act(async () => { fireEvent.click(within(picker).getByRole('tab', { name: tab })); });
+            await click(within(picker).getByRole('tab', { name: tab }));
             expect(within(picker).getAllByRole('tab')[0].getAttribute('aria-label')).toBe(tab);
-            await act(async () => { fireEvent.click(within(picker).getByRole('button', { name })); });
-            await act(async () => { fireEvent.click(within(picker).getByRole('button', { name: 'Apply' })); });
+            await click(within(picker).getByRole('button', { name }));
+            await click(within(picker).getByRole('button', { name: 'Apply' }));
         };
         await pick('Made by this build', 'Iron plate');
         expect(saved().setpoint.item).toEqual(normal);
@@ -745,8 +744,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
     it('offers items and, for an item made, fluids as the Setpoint, never a resource, and gives a fluid its unit by its kind', async () => {
         answerQuery = async query => query.kind === 'lookups' || query.kind === 'config-file'
             ? queryWorker(query) : new Promise(() => {});
-        const { container } = render(<MessageProvider><App /></MessageProvider>);
-        await act(async () => {});
+        const { container } = await mountApp();
         const config = {
             format: 2, setpoint: { item: normal, items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe: { name: recipe, quality: 'normal' as const }, prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 }],
@@ -764,24 +762,24 @@ describe('qualified items', { timeout: 20_000 }, () => {
             await act(async () => { fireEvent.change(within(picker).getByRole('textbox', { name: 'Search items' }), { target: { value: search } }); });
             return within(within(picker).getByRole('group', { name: 'Choose an item' })).queryAllByRole('button').map(tile => tile.getAttribute('aria-label'));
         };
-        await act(async () => { fireEvent.click(itemField()); });
+        await click(itemField());
         // the vents and geysers are resources, neither an item nor a fluid
         expect(await found('fluorine vent')).not.toContain('Fluorine vent');
         expect(await found('sulfuric acid geyser')).not.toContain('Sulfuric acid geyser');
         expect(await found('molten iron')).toContain('Molten iron');
-        await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Molten iron' })); });
-        await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Apply' })); });
+        await click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Molten iron' }));
+        await click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Apply' }));
         expect(saved().setpoint.item).toEqual(fixtureItem('molten-iron'));
         // no machine of the build makes it: the unit is still the fluid's
         expect(setpoint.getByRole('textbox', { name: 'Fluid per Second' })).toBeDefined();
 
         // an item destroyed is never a fluid: the fluid goes, and the picker offers none
         fireEvent.mouseDown(setpoint.getByRole('combobox', { name: 'Counts' }), { button: 0 });
-        await act(async () => { fireEvent.click(screen.getByRole('option', { name: 'Items destroyed' })); });
+        await click(screen.getByRole('option', { name: 'Items destroyed' }));
         expect(saved().setpoint).toMatchObject({ item: null, counts: 'destroyed' });
         expect(itemField().value).toBe('');
         expect(setpoint.getByRole('textbox', { name: 'Items per Second' })).toBeDefined();
-        await act(async () => { fireEvent.click(itemField()); });
+        await click(itemField());
         expect(within(screen.getByRole('dialog')).queryByRole('tab', { name: 'Fluids' })).toBeNull();
         expect(await found('molten iron')).not.toContain('Molten iron');
         expect(await found('fluorine vent')).not.toContain('Fluorine vent');
@@ -880,8 +878,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
     it('names the setpoint and refusal lead in Build check while preserving the reason and focus target', async () => {
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         validate = checked;
-        const { container } = render(<MessageProvider><App /></MessageProvider>);
-        await act(async () => {});
+        const { container } = await mountApp();
         const config = {
             format: 2, setpoint: { item: co_product, items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe: { name: recipe, quality: 'normal' as const }, prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 }],
@@ -892,9 +889,8 @@ describe('qualified items', { timeout: 20_000 }, () => {
         await act(async () => {
             fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
         });
-        const header = within(document.querySelector('header')!);
-        fireEvent.click(header.getByLabelText('More options'));
-        await act(async () => { fireEvent.click(within(screen.getByRole('menu')).getByText('Check only')); });
+        fireEvent.click(header().getByLabelText('More options'));
+        await click(within(screen.getByRole('menu')).getByText('Check only'));
         await act(async () => { await vi.advanceTimersByTimeAsync(200); });
         expect(checked).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ config: expect.objectContaining({ setpoint: config.setpoint }) }));
         const panel = within(document.getElementById('build-validation')!);
@@ -904,7 +900,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
         expect(panel.getByText('Check refused Uncommon jellynut seed.')).toBeDefined();
         expect(document.getElementById('build-validation')!.textContent).not.toMatch(/(?:iron-plate|jellynut-seed)\/uncommon/);
         expect(panel.getByRole('group', { name: issue }).id).toBe('validation-issue-target-item');
-        await act(async () => { fireEvent.click(group.getByRole('button', { name: 'Review setting' })); });
+        await click(group.getByRole('button', { name: 'Review setting' }));
         await act(async () => { await vi.advanceTimersByTimeAsync(200); });
         expect(document.activeElement).toBe(screen.getByRole('button', { name: TARGET_ITEM_NAME }));
         expect(checked.mock.results[0].value.diagnostics?.[0]).toMatchObject({
@@ -921,7 +917,7 @@ it('withdraws a comparison when switching to a duplicate of the same build', asy
         fireEvent.click(screen.getByText('Compare Kepler'));
         expect(screen.getByText('Cancel comparison')).toBeDefined();
         fireEvent.click(screen.getByRole('button', { name: /^Build: / }));
-        await act(async () => { fireEvent.click(screen.getByText('Duplicate build')); });
+        await click(screen.getByText('Duplicate build'));
         expect(sessionStorage.getItem(TAB_BUILD_KEY)).not.toBe(previous);
         expect(screen.queryByLabelText('Kepler comparison')).toBeNull();
     } finally {
