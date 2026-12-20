@@ -1,8 +1,9 @@
+import { page_local } from '@/hooks/browserStorage';
 import { Close } from '@mui/icons-material';
 import { Alert, Box, Button, FormControl, FormControlLabel, FormHelperText, FormLabel, IconButton, Radio, RadioGroup, TextField, Typography } from '@mui/material';
 import { useEffect, useState, type ReactNode } from 'react';
-import { useGameNames } from '../hooks/useGameNames';
-import type { StorageLike } from '../utils/buildLibrary';
+import { useGameNames } from '@/hooks/useGameNames';
+import type { StorageLike } from '@/utils/buildLibrary';
 import {
     PROFILES_KEY,
     STARTING_TEMPLATE_ID,
@@ -18,23 +19,13 @@ import {
     type Outcome,
     type Refusal,
     type TemplateId,
-} from '../utils/researchProfiles';
+} from '@/utils/researchProfiles';
 import { AppDialog } from '@/controls/AppDialog';
 import { FactorioIcon } from './FactorioIcon';
 import { ItemPickerField } from './ItemPickerField';
 import { NumberField } from '@/controls/NumberField';
 import { ResearchProfileSelect } from './ResearchProfileSelect';
 
-/** The page's localStorage, reached only inside the calls: in some browsers merely reading `localStorage` throws */
-const page_storage: StorageLike = {
-    getItem: key => window.localStorage.getItem(key),
-    setItem: (key, value) => window.localStorage.setItem(key, value),
-    removeItem: key => window.localStorage.removeItem(key),
-    key: i => window.localStorage.key(i),
-    get length() {
-        return window.localStorage.length;
-    },
-};
 
 const REFUSALS: Record<Refusal, string> = {
     'empty-name': 'Type a name.',
@@ -93,7 +84,7 @@ interface ResearchProfilesDialogProps {
 export function ResearchProfilesDialog({ open, onClose, recipe_options, storage, newId }: ResearchProfilesDialogProps) {
     return <AppDialog open={open} onClose={onClose} title="Research profiles" max_width="md" cancel="Close"
         description="The research numbers of your game, kept in this browser under a name.">
-        <ProfilesPanel recipe_options={recipe_options} storage={storage ?? page_storage} newId={newId} />
+        <ProfilesPanel recipe_options={recipe_options} storage={storage ?? page_local} newId={newId} />
     </AppDialog>;
 }
 

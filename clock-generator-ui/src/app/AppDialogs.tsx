@@ -16,7 +16,7 @@ import type { RuleTiming } from '@/utils/ruleTiming';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import type { BuildLibrary } from '@/hooks/usePersistedConfigForm';
 import type { BlueprintCopyFailure } from '@/hooks/useCopyBlueprint';
-import type { BuildEntryHandle } from '@/components/ConfigImportExport';
+import type { BuildEntryHandle } from '@/features/imports';
 import { ChangelogDialog } from '@/components/ChangelogDialog';
 import { RenameBuildDialog } from '@/components/RenameBuildDialog';
 import { OpenSharedBuildDialog } from '@/components/OpenSharedBuildDialog';

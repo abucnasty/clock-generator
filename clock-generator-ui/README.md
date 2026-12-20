@@ -33,7 +33,8 @@ One word per idea in every string a user reads. The terms, what they mean and th
 
 ## Pasting a blueprint
 
-A pasted text that is not JSON is a blueprint of a build. `ConfigImportExport` sends it to the simulation worker as the
+[ConfigImportExport](src/features/imports/ConfigImportExport.tsx) handles files, examples and clipboard input.
+It sends pasted text that is not JSON to the simulation worker as the
 query `pasted-blueprint`, which runs the engine's `importBlueprint` (`clock-generator/src/import/`). The answer is a
 problem, or the build with its questions. The dialog asks again after each answer, each change of the setpoint's item or
 copies, each pick of a section and each change of the research profile. Two more queries serve the research line under the

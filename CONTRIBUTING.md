@@ -113,7 +113,7 @@ and its bootstrap cannot import the shell.
 
 | UI entry | What changes here | What comes from elsewhere |
 | --- | --- | --- |
-| [Import](clock-generator-ui/src/features/imports/index.ts) | Paste questions, preview, simplification and confirmation | The engine computes conversion options |
+| [Import](clock-generator-ui/src/features/imports/index.ts) | File and clipboard entry, examples, paste questions, preview and confirmation | The shell supplies profile storage and the engine computes conversion options |
 | [Configuration](clock-generator-ui/src/features/configuration/index.ts) | List forms, entity drafts and bulk inserter edits | The form applies each patch to current rows |
 | [Generation](clock-generator-ui/src/features/generation/index.ts) | Worker ownership, cancellation, replay and progress | Search issues tickets and the [worker adapter](clock-generator-ui/src/worker/ordinaryTasks.ts) translates replies |
 | [Results](clock-generator-ui/src/features/results/index.ts) | Clock selection, comparison, timing and playback | Search publishes rank and the shell supplies storage |
@@ -129,7 +129,8 @@ Put reusable UI primitives such as [SelectField](clock-generator-ui/src/controls
 and [AppDialog](clock-generator-ui/src/controls/AppDialog.tsx) in `src/controls`. The
 [production build](clock-generator-ui/scripts/ui-boundaries.ts) checks the UI module graph for
 cycles and follows intermediate imports. Controls cannot reach features. Neither controls nor
-features may load the app shell or the saved-build and results adapters.
+features may load the app shell, [browser storage](clock-generator-ui/src/hooks/browserStorage.ts),
+or the saved-build and results adapters.
 
 Search for `Source of truth` at the decision itself. Keep the rule there and point callers to it.
 

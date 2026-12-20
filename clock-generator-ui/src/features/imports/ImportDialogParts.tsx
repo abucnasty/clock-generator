@@ -7,8 +7,8 @@ import type { ImportSelections } from '@/utils/pastePreview';
 import type { openProfileStore } from '@/utils/researchProfiles';
 import { GroundInserterList } from '@/components/AdvisoryLine';
 import { CLOCK_CAUSES_HEADING, groundInsertersGuidance, groundInsertersHeading, IMPORT_CAUSES_HEADING } from '@/utils/blueprintPaste';
-import { CLOCK_CAUSES_ID, GROUND_INSERTERS_ID, IMPORT_CAUSES_ID, IMPORT_LINE_ID, IMPORT_PROGRESS_ID } from '@/components/configImportExportHelpers';
-import type { BlueprintSession } from '@/components/configImportExportHelpers';
+import { CLOCK_CAUSES_ID, GROUND_INSERTERS_ID, IMPORT_CAUSES_ID, IMPORT_LINE_ID, IMPORT_PROGRESS_ID } from './configImportExportHelpers';
+import type { BlueprintSession } from './configImportExportHelpers';
 import type { ImportPreviewState } from './useImportPreviewState';
 
 export interface ConfigImportConfirmDialogProps {

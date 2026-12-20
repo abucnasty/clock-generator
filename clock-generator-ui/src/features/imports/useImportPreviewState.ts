@@ -18,8 +18,8 @@ import { remapGroundInserters } from '@/utils/configForm/repeatedUnitConversion'
 import { leftOutLine, noteText } from '@/utils/blueprintPaste';
 import { pasteBlockers, selectedPasteCauses } from '@/utils/pasteBlockers';
 import type { PasteState } from '@/utils/pasteBlockers';
-import { PASTE_CATEGORIES, freshImportSelections, hasCurrentProduct, machineNumbersOf, withUnitOverrides } from '@/components/configImportExportHelpers';
-import type { BlueprintSession, MachineOverrides, PendingImport } from '@/components/configImportExportHelpers';
+import { PASTE_CATEGORIES, freshImportSelections, hasCurrentProduct, machineNumbersOf, withUnitOverrides } from './configImportExportHelpers';
+import type { BlueprintSession, MachineOverrides, PendingImport } from './configImportExportHelpers';
 
 interface UseImportPreviewStateArgs {
     current_form: ConfigFormData;

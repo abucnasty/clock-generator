@@ -1,9 +1,10 @@
+import { page_local } from './browserStorage';
 import { isItemRef } from 'clock-generator/light';
 import { canonicalRate, configFormatProblem, isRatePair, retiredPeriodSettingsOf, withConfigFormat } from 'clock-generator/light';
 import { ChestType } from 'clock-generator/light';
-import { hasFormItemRefs, withFormItemQualities } from '../worker/formConfig';
-import { buildKey, LIBRARY_KEY, type SavedBuildProblem, readIndex, type BuildMeta, type ConflictState, type LibraryIndex, type StorageLike } from '../utils/buildLibrary';
-import { sanitizePickupPathPositions, type ConfigFormData, type GroundInserterNote } from '../utils/configForm/formData';
+import { hasFormItemRefs, withFormItemQualities } from '@/worker/formConfig';
+import { buildKey, LIBRARY_KEY, type SavedBuildProblem, readIndex, type BuildMeta, type ConflictState, type LibraryIndex } from '@/utils/buildLibrary';
+import { sanitizePickupPathPositions, type ConfigFormData, type GroundInserterNote } from '@/utils/configForm/formData';
 
 function recordOf(value: unknown): Record<string, unknown> | null {
     return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -29,12 +30,6 @@ function chestRow(value: unknown): unknown {
         ...(prototype !== undefined && { prototype }),
         ...(position !== undefined && { position }),
     };
-}
-
-
-/** The config in an imported file, not yet checked against the config schema */
-export function readConfigFile(content: string): unknown {
-    return JSON.parse(content);
 }
 
 
@@ -158,23 +153,6 @@ export interface RefusedBuild {
     /** As saved, for Download */
     text: string;
 }
-
-
-/** The page's localStorage, reached only inside the calls: in some browsers merely reading `localStorage` throws */
-export const page_local: StorageLike = {
-    getItem: (key) => window.localStorage.getItem(key),
-    setItem: (key, value) => window.localStorage.setItem(key, value),
-    removeItem: (key) => window.localStorage.removeItem(key),
-    key: (i) => window.localStorage.key(i),
-    get length() {
-        return window.localStorage.length;
-    },
-};
-
-export const page_session: Pick<Storage, 'getItem' | 'setItem'> = {
-    getItem: (key) => window.sessionStorage.getItem(key),
-    setItem: (key, value) => window.sessionStorage.setItem(key, value),
-};
 
 
 /** A localStorage read; null when there is nothing, or the storage is blocked */

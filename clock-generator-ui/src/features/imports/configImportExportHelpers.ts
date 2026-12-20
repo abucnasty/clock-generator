@@ -1,3 +1,4 @@
+import type { StorageLike } from '@/utils/buildLibrary';
 import type { MachineFormData } from '@/utils/configForm/formData';
 import { DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined } from '@mui/icons-material';
 import { canonicalRate, sameItem, withConfigFormat, type ItemRef, type SetpointRate } from 'clock-generator/light';
@@ -195,6 +196,7 @@ export interface BuildEntryHandle {
 
 
 export interface ConfigImportExportProps {
+    profile_storage: StorageLike;
     ref?: Ref<BuildEntryHandle>;
     /** Null disables Save build file */
     config: Config | null;

@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { normalizePath, type Plugin } from 'vite'
 
 const root = normalizePath(fileURLToPath(new URL('../src/', import.meta.url)))
-const storage = new Set(['utils/resultsStore.ts', 'hooks/persistedConfigStorage.ts', 'hooks/usePersistedConfigForm.ts'])
+const storage = new Set(['hooks/browserStorage.ts', 'utils/resultsStore.ts', 'hooks/persistedConfigStorage.ts', 'hooks/usePersistedConfigForm.ts'])
 
 // Lint checks individual imports, including types. Vite sees the runtime paths through intermediate modules.
 export function uiBoundaries(): Plugin {

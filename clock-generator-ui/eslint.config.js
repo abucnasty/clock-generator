@@ -370,7 +370,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/test/fixtures.tsx', 'src/components/ConfigImportExport.test.tsx'],
+    files: ['src/test/fixtures.tsx', 'src/features/imports/ConfigImportExport.test.tsx'],
     rules: {
       '@typescript-eslint/naming-convention': [
         'error',

@@ -1,10 +1,10 @@
 import { Box, CircularProgress, List, ListItemButton, ListItemIcon, ListItemText, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
-import { itemTitle } from '../utils/buildLibrary';
-import { EXAMPLE_MANIFEST_URL, exampleSummary, readExampleManifest, type ExampleBuild } from '../utils/exampleBuilds';
+import { itemTitle } from '@/utils/buildLibrary';
+import { EXAMPLE_MANIFEST_URL, exampleSummary, readExampleManifest, type ExampleBuild } from '@/utils/exampleBuilds';
 import { AppDialog } from '@/controls/AppDialog';
-import { FactorioIcon } from './FactorioIcon';
-import { useGameNames } from '../hooks/useGameNames';
+import { FactorioIcon } from '@/components/FactorioIcon';
+import { useGameNames } from '@/hooks/useGameNames';
 
 const INTRO = 'Pick a sample build to see how the tool works. It replaces your current build; Undo brings it back.';
 const UNAVAILABLE = 'Examples are not available right now.';

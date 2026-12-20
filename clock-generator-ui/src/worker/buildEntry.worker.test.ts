@@ -1,14 +1,15 @@
-import { core_assets } from '../test/coreWasm';
+import { core_assets } from '@/test/coreWasm';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { Config } from 'clock-generator/browser';
 import { config_paths } from '../../../clock-generator/dist/config/config-paths.js';
 import type { EngineAnswers, EngineQuery, WorkerRequest, WorkerResponse } from './types';
-import { readConfigFile, serializeConfig } from '../hooks/usePersistedConfigForm';
-import { readSavedBuild } from '../test/savedBuild';
-import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
-import type { ConfigFormData } from '../utils/configForm/formData';
-import { decodeShareLink, encodeShareLink, readShareHash } from '../utils/shareLink';
+import { readConfigFile } from './formConfig';
+import { serializeConfig } from '@/hooks/usePersistedConfigForm';
+import { readSavedBuild } from '@/test/savedBuild';
+import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
+import type { ConfigFormData } from '@/utils/configForm/formData';
+import { decodeShareLink, encodeShareLink, readShareHash } from '@/utils/shareLink';
 
 // Each way a build enters the form, through the real worker as the page asks it: the copy spacing and the facts the
 // belts state of their lanes come out of the form as they went in, and nothing is added

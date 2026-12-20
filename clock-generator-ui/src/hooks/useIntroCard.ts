@@ -1,11 +1,6 @@
+import { page_local } from './browserStorage';
 import { useCallback, useState } from 'react';
-import { readIntroDismissed, shouldShowIntro, writeIntroDismissed } from '../utils/introCard';
-
-/** The page's storage, reached only inside the calls: in some browsers merely reading `localStorage` throws */
-const page_storage: Pick<Storage, 'getItem' | 'setItem'> = {
-    getItem: (key) => window.localStorage.getItem(key),
-    setItem: (key, value) => window.localStorage.setItem(key, value),
-};
+import { readIntroDismissed, shouldShowIntro, writeIntroDismissed } from '@/utils/introCard';
 
 /**
  * Whether the intro card shows, and what hides or shows it. `blank`: nothing has been entered in the build yet.
@@ -15,12 +10,12 @@ const page_storage: Pick<Storage, 'getItem' | 'setItem'> = {
  *  - `afterReset`: the build was reset, so a card hidden by `buildByHand` comes back (one closed stays closed)
  */
 export function useIntroCard(blank: boolean) {
-    const [dismissed, setDismissed] = useState(() => readIntroDismissed(page_storage));
+    const [dismissed, setDismissed] = useState(() => readIntroDismissed(page_local));
     const [built_by_hand, setBuiltByHand] = useState(false);
     const [forced, setForced] = useState(false);
 
     const dismiss = useCallback(() => {
-        writeIntroDismissed(page_storage);
+        writeIntroDismissed(page_local);
         setDismissed(true);
         setForced(false);
     }, []);

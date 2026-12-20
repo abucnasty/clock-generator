@@ -2,14 +2,14 @@ import factorioData from '../../../clock-generator/resources/data-filtered.json?
 import { beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { COPIES_DECIMAL_ERROR, itemRef as fixtureItem } from 'clock-generator/light';
-import { copiesProblem } from '../utils/copiesProblem';
-import { readConfigFile, readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
+import { copiesProblem } from '@/utils/copiesProblem';
+import { readSavedConfig, serializeConfig } from '@/hooks/usePersistedConfigForm';
 import { ConfigSchema, FactorioDataService } from 'clock-generator/browser';
-import { inserter } from '../test/fixtures';
-import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
-import * as edits from '../utils/configForm/edits';
-import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
-import { hasFormItemRefs, parseFormConfig, withFormItemQualities } from './formConfig';
+import { inserter } from '@/test/fixtures';
+import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
+import * as edits from '@/utils/configForm/edits';
+import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
+import { hasFormItemRefs, parseFormConfig, readConfigFile, withFormItemQualities } from './formConfig';
 
 /** A form whose inserter took from a machine that was then removed, set to make 0 items per second */
 function formWithUnsetEnd() {

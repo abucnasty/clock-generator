@@ -1,39 +1,40 @@
 // @vitest-environment happy-dom
 import { itemRef as fixtureItem } from "clock-generator/light";
 import { useState } from 'react';
-import { core_assets } from '../test/coreWasm';
+import { page_local } from '@/hooks/browserStorage';
+import { core_assets } from '@/test/coreWasm';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { configFormatProblem, Option, itemRef, sameItem, type ItemRef } from 'clock-generator/light';
 import { ConfigImportExport, type BuildEntryHandle } from './ConfigImportExport';
-import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
-import { REFUSED_CONFIG_ERRORS, type EngineAnswers, type EngineQuery, type PastedEntities, type WorkerRequest, type WorkerResponse } from '../worker/types';
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
-import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
+import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
+import { REFUSED_CONFIG_ERRORS, type EngineAnswers, type EngineQuery, type PastedEntities, type WorkerRequest, type WorkerResponse } from '@/worker/types';
+import factorioData from '../../../../clock-generator/resources/data-filtered.json?raw';
+import ironScaffold from '../../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
 import { applyResearch, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, parseConfigFromJson, pasteRefusals, planRepeatedUnitConversion, withConfigFormat, recipeWithItemQuality, setpointOutputOfRecipe, type FactorioData, type ImportInputs } from 'clock-generator/browser';
-import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
+import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 // two units of one machine each: the split flows paste this. Its dialog is a sixth of the accumulator's, whose 54 machine rows
 // make every render and query of a case slow
-import twoUnitScaffold from '../../../clock-generator/resources/config-samples/science/utility/utility-120-processing-unit-and-lds-on-one-belt.scaffold?raw';
-import madeScaffold from '../../../clock-generator/src/import/fixtures/parts/chemical-blade.scaffold?raw';
-import allResearchJson from '../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
-import logisticScaffold from '../../../clock-generator/resources/config-samples/science/logistic/logistic-240.scaffold?raw';
-import { BLUEPRINT_FAILED_PROMPT, leftOutRows, notReadText } from '../utils/blueprintPaste';
-import { NO_TARGET_NOTE, targetToFill } from '../utils/pasteTarget';
-import { openProfileStore, PROFILES_KEY, templateOf } from '../utils/researchProfiles';
-import { researchChoiceOf } from '../utils/researchLine';
-import { PASTE_PROMPTS } from '../utils/wayIn';
-import molten from '../../../clock-generator/src/import/fixtures/fluid-setpoint-mock.json';
-import ironFluidChain from '../../../clock-generator/src/import/fixtures/fluid-rate/iron.json';
-import copperFluidChain from '../../../clock-generator/src/import/fixtures/fluid-rate/copper.json';
-import { fluidRateHandConfig } from '../../../clock-generator/tests/fixtures/fluid-rate-hand-config';
-import lava from '../../../clock-generator/src/import/fixtures/fluid-setpoint-mixed-recipe.json';
-import { SetpointForm } from './SetpointForm';
-import { TARGET_ITEM_NAME } from '../utils/a11yLabels';
-import { GameNamesContext } from '../hooks/useGameNames';
-import { workerAnswerOf } from '../test/madeBuild';
-import { MessageActionsContext } from '../hooks/useMessages';
+import twoUnitScaffold from '../../../../clock-generator/resources/config-samples/science/utility/utility-120-processing-unit-and-lds-on-one-belt.scaffold?raw';
+import madeScaffold from '../../../../clock-generator/src/import/fixtures/parts/chemical-blade.scaffold?raw';
+import allResearchJson from '../../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
+import logisticScaffold from '../../../../clock-generator/resources/config-samples/science/logistic/logistic-240.scaffold?raw';
+import { BLUEPRINT_FAILED_PROMPT, leftOutRows, notReadText } from '@/utils/blueprintPaste';
+import { NO_TARGET_NOTE, targetToFill } from '@/utils/pasteTarget';
+import { openProfileStore, PROFILES_KEY, templateOf } from '@/utils/researchProfiles';
+import { researchChoiceOf } from '@/utils/researchLine';
+import { PASTE_PROMPTS } from '@/utils/wayIn';
+import molten from '../../../../clock-generator/src/import/fixtures/fluid-setpoint-mock.json';
+import ironFluidChain from '../../../../clock-generator/src/import/fixtures/fluid-rate/iron.json';
+import copperFluidChain from '../../../../clock-generator/src/import/fixtures/fluid-rate/copper.json';
+import { fluidRateHandConfig } from '../../../../clock-generator/tests/fixtures/fluid-rate-hand-config';
+import lava from '../../../../clock-generator/src/import/fixtures/fluid-setpoint-mixed-recipe.json';
+import { SetpointForm } from '@/components/SetpointForm';
+import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
+import { GameNamesContext } from '@/hooks/useGameNames';
+import { workerAnswerOf } from '@/test/madeBuild';
+import { MessageActionsContext } from '@/hooks/useMessages';
 
 async function selectedProduct(dialog: HTMLElement, item: string) {
     await waitFor(() => {
@@ -46,14 +47,14 @@ async function selectedProduct(dialog: HTMLElement, item: string) {
 const validate = vi.hoisted(() => vi.fn());
 // what the import's drawing is built from: each scene's input is recorded, and the scene is the real one
 const scenes = vi.hoisted(() => ({ inputs: [] as { layout?: { ground_inserters?: readonly { entity_number: number }[] } }[] }));
-vi.mock('../utils/layoutRouteScene', async importOriginal => {
-    const actual = await importOriginal<typeof import('../utils/layoutRouteScene')>();
+vi.mock('@/utils/layoutRouteScene', async importOriginal => {
+    const actual = await importOriginal<typeof import('@/utils/layoutRouteScene')>();
     return { ...actual, routeSceneOf: (input: Parameters<typeof actual.routeSceneOf>[0]) => { scenes.inputs.push(input); return actual.routeSceneOf(input); } };
 });
-vi.mock('../hooks/useDisplayPreferences', () => ({ useDisplayPreferences: () => ({ scheme: 'dark', setScheme: vi.fn() }) }));
+vi.mock('@/hooks/useDisplayPreferences', () => ({ useDisplayPreferences: () => ({ scheme: 'dark', setScheme: vi.fn() }) }));
 // the clock generator's refusals of the build an import would make: each query's config is recorded, and the case answers it
 const refusals = vi.hoisted(() => ({ configs: [] as unknown[], answer: (() => []) as (config: unknown) => unknown }));
-vi.mock('../worker/engineClient', () => ({ askEngine: async (request: EngineQuery) => {
+vi.mock('@/worker/engineClient', () => ({ askEngine: async (request: EngineQuery) => {
     const raw = request as unknown as { kind: string; config?: unknown };
     if (raw.kind === 'paste-refusals') {
         refusals.configs.push(raw.config);
@@ -172,7 +173,7 @@ function resetBuildEntry() {
     incoming = { machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0, prototype: 'assembling-machine-1' }],
         drills: [], inserters: [], belts: [], chests: [], guidance: Option.none, suggested_target: Option.none };
     validate.mockResolvedValue(incoming);
-    props = { ref: entry, config: null, current_form, target: current_form.setpoint, onImport: vi.fn(), onApplyPaste: vi.fn(), onReset: vi.fn(), onBuildReplaced: vi.fn(), onUndoable: vi.fn(), onShowIntro: vi.fn(),
+    props = { ref: entry, profile_storage: page_local, config: null, current_form, target: current_form.setpoint, onImport: vi.fn(), onApplyPaste: vi.fn(), onReset: vi.fn(), onBuildReplaced: vi.fn(), onUndoable: vi.fn(), onShowIntro: vi.fn(),
         paste_is_next_step: false, build_name: null, build_title: 'Test build' };
 }
 beforeEach(resetBuildEntry);
@@ -1143,7 +1144,7 @@ describe('a pasted blueprint', () => {
         if (!worker_port) {
             worker_port = { postMessage: response => { worker_response = response; }, onmessage: null };
             vi.stubGlobal('self', worker_port);
-            try { await import('../worker/simulation.worker'); } finally { vi.stubGlobal('self', browser_self); }
+            try { await import('@/worker/simulation.worker'); } finally { vi.stubGlobal('self', browser_self); }
         }
         const send = async (request: WorkerRequest) => {
             vi.stubGlobal('self', worker_port);

@@ -11,7 +11,7 @@ import { SetpointForm } from '@/components/SetpointForm';
 import { BuildResearchLine } from '@/components/BuildResearchLine';
 import { MachinesForm, InsertersForm, BeltsForm, ChestsForm, DrillsForm } from '@/features/configuration';
 import { OverridesForm } from '@/components/OverridesForm';
-import type { BuildEntryHandle } from '@/components/ConfigImportExport';
+import type { BuildEntryHandle } from '@/features/imports';
 import { IntroCard } from '@/components/IntroCard';
 import { BuildValidationPanel } from '@/components/BuildValidationPanel';
 import type { buildValidationIssues } from '@/utils/buildValidation';

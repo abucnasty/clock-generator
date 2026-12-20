@@ -2,6 +2,11 @@ import { canonicalRate, isItemRef, isRecipeRef } from 'clock-generator/light';
 import { COPIES_DECIMAL_ERROR } from 'clock-generator/light';
 import type { z } from 'zod';
 
+/** The config in an imported file, not yet checked against the config schema */
+export function readConfigFile(content: string): unknown {
+    return JSON.parse(content);
+}
+
 const DRAFT_ITEM_FIELDS = new Set<PropertyKey>(['item', 'mined_item_name', 'item_filter', 'item_name']);
 const ITEM_FIELDS = new Set([...DRAFT_ITEM_FIELDS, 'ingredient', 'fuel', 'filters']);
 

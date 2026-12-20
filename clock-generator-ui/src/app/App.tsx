@@ -21,7 +21,8 @@ import { BuildSectionsContext } from '@/hooks/useBuildSection';
 import { useBuildViewContext, type BuildContextReady } from './useBuildViewContext';
 import { serializeConfig } from '@/hooks/usePersistedConfigForm';
 import { selectBuildEntity } from '@/utils/buildViewContext';
-import { ConfigImportExport, type BuildEntryHandle, type ToolsMenuItem } from '@/components/ConfigImportExport';
+import { page_local } from '@/hooks/browserStorage';
+import { ConfigImportExport, type BuildEntryHandle, type ToolsMenuItem } from '@/features/imports';
 import { BuildSwitcher } from '@/components/BuildSwitcher';
 import { outputChestIssues } from '@/utils/outputChestIssues';
 import { importedAsOneUnitText } from '@/utils/pasteText';
@@ -547,6 +548,7 @@ function App() {
                 <AppBar position="sticky" ref={header_ref}>
                     {is_initialized && (
                         <ConfigImportExport
+                            profile_storage={page_local}
                             current_form={config}
                             ref={build_entry_ref}
                             config={exportable_config}

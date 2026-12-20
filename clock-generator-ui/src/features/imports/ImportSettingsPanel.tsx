@@ -27,8 +27,8 @@ import {
     circuitFilterCheck, circuitFilterLabel, entitiesByNumber, GROUPED_NOTE, leftOutRows, notReadText, numbersUsedText, PLEASE_CHECK, productivityText, readText, speedText,
 } from '@/utils/blueprintPaste';
 import { removeFilterSlot, setFilterSlot } from '@/utils/inserterFilters';
-import { TARGET_CAPTION_ID, TARGET_MAXIMUM_ID, crossingText } from '@/components/configImportExportHelpers';
-import type { BlueprintSession } from '@/components/configImportExportHelpers';
+import { TARGET_CAPTION_ID, TARGET_MAXIMUM_ID, crossingText } from './configImportExportHelpers';
+import type { BlueprintSession } from './configImportExportHelpers';
 import type { ImportPreviewState } from './useImportPreviewState';
 import type { PastedBlueprint } from '@/worker/types';
 import { circuitFilterRows } from './importPanelWords';

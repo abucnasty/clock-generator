@@ -8,7 +8,7 @@ import { ImportActions, PasteAlerts, type ConfigImportConfirmDialogProps } from 
 import { ImportChoices } from './ImportSettingsPanel';
 import { SUBJECT_HEADING } from './importPicture';
 import { PlanAs } from './PlanAs';
-import { machineNumbersOf, overridesInEveryCopy, withoutAnswer } from '@/components/configImportExportHelpers';
+import { machineNumbersOf, overridesInEveryCopy, withoutAnswer } from './configImportExportHelpers';
 
 /** A window this narrow takes the whole screen for the dialog */
 const NARROW = '(max-width: 699.95px)';

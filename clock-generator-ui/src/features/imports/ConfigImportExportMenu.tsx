@@ -2,8 +2,8 @@ import { Check, ContentCopy, Download, Link, MenuBook, RestartAlt, Science, Tune
 import { Divider, ListItemIcon, ListItemText, Menu, MenuItem } from '@mui/material';
 import type { RefObject } from 'react';
 import type { Config } from 'clock-generator/browser';
-import { BUTTON_NAMES } from '../utils/a11yLabels';
-import { useDisplayPreferences } from '../hooks/useDisplayPreferences';
+import { BUTTON_NAMES } from '@/utils/a11yLabels';
+import { useDisplayPreferences } from '@/hooks/useDisplayPreferences';
 import { THEME_CHOICES } from './configImportExportHelpers';
 import type { ToolsMenuItem } from './configImportExportHelpers';
 

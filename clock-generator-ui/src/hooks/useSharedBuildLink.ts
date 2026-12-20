@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Config } from 'clock-generator/browser';
-import { askEngine } from '../worker/engineClient';
-import { refusedConfigOf } from '../worker/types';
+import { askEngine } from '@/worker/engineClient';
+import { refusedConfigOf } from '@/worker/types';
 import { retiredPeriodSettingsOf, retiredPeriodSettingsSentence, type ConfigFormatProblem } from 'clock-generator/light';
-import { decodeShareLink, readShareHash, shareInvalidMessage, shareRetiredMessage, SHARE_PROBLEM_MESSAGES, type SharedBuild } from '../utils/shareLink';
-import { readConfigFile } from './usePersistedConfigForm';
+import { decodeShareLink, readShareHash, shareInvalidMessage, shareRetiredMessage, SHARE_PROBLEM_MESSAGES, type SharedBuild } from '@/utils/shareLink';
+import { readConfigFile } from '@/worker/formConfig';
 import { useNotify } from './useMessages';
 
 interface QueuedLink {

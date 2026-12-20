@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChestType } from 'clock-generator/light';
 import type { Config } from 'clock-generator/browser';
-import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
-import * as edits from '../utils/configForm/edits';
-import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
-import { backupKey } from '../utils/buildLibrary';
-import { backUpSavedConfig, readConfigFile, readSavedConfig, savedFormatProblem, serializeConfig } from './usePersistedConfigForm';
-import { outputChestIssues } from '../utils/outputChestIssues';
+import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
+import * as edits from '@/utils/configForm/edits';
+import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
+import { backupKey } from '@/utils/buildLibrary';
+import { readConfigFile } from '@/worker/formConfig';
+import { backUpSavedConfig, readSavedConfig, savedFormatProblem, serializeConfig } from './usePersistedConfigForm';
+import { outputChestIssues } from '@/utils/outputChestIssues';
 import { beltPickupSinkRefusal, BufferChestConfigSchema } from 'clock-generator/browser';
 
 afterEach(() => {

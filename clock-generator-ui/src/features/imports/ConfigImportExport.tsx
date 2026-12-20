@@ -4,7 +4,7 @@ import { configFormatProblem, isItemRef, retiredPeriodSettingsProblem, sameItem,
 import { useRef, useState, useCallback, useImperativeHandle } from 'react';
 import type { Config } from 'clock-generator/browser';
 import { Option } from 'clock-generator/light';
-import { readConfigFile } from '@/hooks/persistedConfigStorage';
+import { readConfigFile } from '@/worker/formConfig';
 import { useDismissMessage, useNotify } from '@/hooks/useMessages';
 import { useGameNames } from '@/hooks/useGameNames';
 import { countOf, describePaste, exampleUndoMessage, UNDO_IMPORT_MESSAGE, UNDO_RESET_MESSAGE } from '@/utils/undoSnapshot';
@@ -21,12 +21,14 @@ import { canShare, encodeShareLink, SHARE_COPIED_MESSAGE, SHARE_FALLBACK_TEXT, S
 import { askEngine } from '@/worker/engineClient';
 import { refusedConfigOf } from '@/worker/types';
 import { AppDialog } from '@/controls/AppDialog';
-import { RefusedConfigDialog, type RefusedKind } from './RefusedConfigDialog';
-import { ConfigImportConfirmDialog, PasteFromFactorioDialog, useImportPreviewState } from '@/features/imports';
+import { RefusedConfigDialog, type RefusedKind } from '@/components/RefusedConfigDialog';
+import { ConfigImportConfirmDialog } from './ConfigImportConfirmDialog';
+import { PasteFromFactorioDialog } from './PasteFromFactorioDialog';
+import { useImportPreviewState } from './useImportPreviewState';
 import { ExamplesDialog } from './ExamplesDialog';
 import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, isJsonText } from '@/utils/blueprintPaste';
 import { openProfileStore, STARTING_TEMPLATE_ID } from '@/utils/researchProfiles';
-import { page_storage, researchChoiceOf } from '@/utils/researchLine';
+import { researchChoiceOf } from '@/utils/researchLine';
 import type { ImportInputs } from 'clock-generator/browser';
 import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, SAVED_MESSAGE, configurationFileText, freshImportSelections, hasCurrentProduct, isSidecarExportText, machineNumbersOf, withRouteGeometry } from './configImportExportHelpers';
 import type { BlueprintSession, ConfigImportExportProps, PendingImport, PreparedLink } from './configImportExportHelpers';
@@ -36,6 +38,7 @@ export type { BuildEntryHandle, ToolsMenuItem } from './configImportExportHelper
 
 export function ConfigImportExport({
     ref,
+    profile_storage,
     config,
     current_form,
     target: current_target,
@@ -212,7 +215,7 @@ export function ConfigImportExport({
     }, [onImport, onBuildReplaced, onUndoable]);
 
     // the research profiles, for the chooser of a pasted blueprint; the choice is remembered
-    const [profile_store] = useState(() => openProfileStore(page_storage));
+    const [profile_store] = useState(() => openProfileStore(profile_storage));
     const blueprint_ask_ref = useRef(0);
     /** Asks the import for the session, with `item`: the item of the setpoint that holds after import */
     const askBlueprint = useCallback((session: Pick<BlueprintSession, 'text' | 'answers' | 'inserter_filters' | 'profile_id' | 'setpoint' | 'selection' | 'product' | 'route_pieces'>, item: ItemRef | null) => {
