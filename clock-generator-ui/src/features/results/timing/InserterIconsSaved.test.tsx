@@ -55,7 +55,7 @@ function showTimeline(build: Config = config, changes: Partial<ClockAlternativeV
 describe("a run's saved inserters", () => {
     it('draws the replay node from the saved config', async () => {
         show(<FlowReplay config={config} recording={recording} tick={0} inspection={{ ...DEFAULT_INSPECTION, view: 'flow' }}
-            cycle_ticks={120} onTick={() => {}} onChange={() => {}} onInspectActivity={() => {}} />);
+            cycle_ticks={120} onTick={() => {}} onChange={() => {}} />);
         expect(pictures((await screen.findByText('Inserter 2')).parentElement!)).toEqual(fast_rare);
     });
 

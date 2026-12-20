@@ -1,9 +1,9 @@
 import { isItemRef, type ItemRef } from 'clock-generator/light';
-import { Box, Button, Checkbox, FormControlLabel, LinearProgress, Typography } from '@mui/material';
-import { Pause, PlayArrow, SkipNext, SkipPrevious } from '@mui/icons-material';
+import { Box, Button, LinearProgress, Typography } from '@mui/material';
+import { SkipNext, SkipPrevious } from '@mui/icons-material';
 import { useTheme } from '@mui/material/styles';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { Controls, ReactFlow, ReactFlowProvider, useReactFlow, useStore, type Node, type NodeProps, type EdgeMarker, type Viewport } from '@xyflow/react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Controls, ReactFlow, ReactFlowProvider, useStore, type Node, type NodeProps, type EdgeMarker } from '@xyflow/react';
 import type { Config, TimelineEvent, TimelineRecording } from 'clock-generator/browser';
 import { buildFlowGraph, type EntityNodeData, type InserterNodeData, type DrillNodeData, ENTITY_NODE_WIDTH, INSERTER_NODE_WIDTH, INSERTER_NODE_CHIP_WIDTH, DRILL_NODE_WIDTH } from '@/utils/buildFlowGraph';
 import { configToFormData } from '@/utils/configForm/configMapping';
@@ -31,7 +31,6 @@ import { useFlowPortUpdates } from '@/hooks/useFlowPortUpdates';
 import { FlowTileBackground } from '@/components/FlowTileBackground';
 import { FlowFitButton } from '@/components/FlowFitButton';
 import { entityLabel, nameInSentence } from '@/utils/entityLabel';
-import { TickScrubberRuler } from './TickScrubberRuler';
 import { SelectField } from '@/controls/SelectField';
 
 const NODE_HEIGHT = 168;
@@ -125,10 +124,7 @@ const node_types = { entityNode: ReplayNode, inserterNode: ReplayNode, drillNode
 
 interface FlowReplayProps {
     config: Config; recording: TimelineRecording; tick: number; inspection: TimelineInspection; cycle_ticks: number;
-    onTick(tick: number): void; onChange(patch: Partial<TimelineInspection>): void; onInspectActivity(): void;
-    fullscreen?: boolean;
-    shared_transport?: boolean;
-    graph_height?: number | string;
+    onTick(tick: number): void; onChange(patch: Partial<TimelineInspection>): void;
     /** Entity keys whose routes are highlighted, such as "inserter:5". */
     highlight?: readonly string[];
 }
@@ -137,52 +133,16 @@ export function FlowReplay(props: FlowReplayProps) {
     return <ReactFlowProvider><ReplayContent {...props} /></ReactFlowProvider>;
 }
 
-function ReplayContent({ config, recording, tick, inspection, cycle_ticks, onTick, onChange, onInspectActivity, fullscreen, shared_transport = false, graph_height, highlight }: FlowReplayProps) {
+function ReplayContent({ config, recording, tick, inspection, cycle_ticks, onTick, onChange, highlight }: FlowReplayProps) {
     const tokens = themeTokens(useTheme());
     const { itemLabel, recipeLabel } = useGameNames();
     const index = useMemo(() => flowReplayIndex(recording), [recording]);
     const form = useMemo(() => configToFormData(config), [config]);
     const graph = useMemo(() => buildFlowGraph(form.machines, form.inserters, form.belts, form.chests, form.drills?.configs ?? [], undefined, false, { itemLabel, recipeLabel }, NODE_HEIGHT), [form, itemLabel, recipeLabel]);
-    const [playing_recording, setPlayingRecording] = useState<TimelineRecording | null>(null);
-    const playing = !shared_transport && playing_recording === recording;
-    const speed = inspection.replaySpeed ?? 0.25;
     const cycles = useMemo(() => flowReplayCycles(cycle_ticks, recording), [cycle_ticks, recording]);
     const cycle = outputCycleAt(cycles, outputCycleIndex(cycles, tick));
     const first_tick = inspection.replayCycleOnly && cycle ? Math.ceil(cycle.start) : 0;
     const last_tick = inspection.replayCycleOnly && cycle ? Math.min(recording.end_tick, Math.ceil(cycle.end) - (cycle.end === cycles?.end ? 0 : 1)) : recording.end_tick;
-    const cursor = useRef({ tick, onTick, lastTick: last_tick });
-    useEffect(() => { cursor.current = { tick, onTick, lastTick: last_tick }; }, [tick, onTick, last_tick]);
-    // A new recording starts paused, including when a cached clock is selected again.
-    const [previous_recording, setPreviousRecording] = useState(recording);
-    if (previous_recording !== recording) {
-        setPreviousRecording(recording);
-        setPlayingRecording(null);
-    }
-    useEffect(() => {
-        if (!playing) return;
-        let frame = 0, previous: number | null = null, position = cursor.current.tick, published = cursor.current.tick;
-        const advance = (time: number) => {
-            if (cursor.current.tick !== published) { setPlayingRecording(null); return; }
-            if (previous === null) previous = time;
-            if (time - previous >= 50) {
-                position += Math.min(250, time - previous) * 60 * speed / 1000;
-                previous = time;
-                const next = Math.min(cursor.current.lastTick, Math.floor(position));
-                published = next;
-                cursor.current.onTick(next);
-                if (next >= cursor.current.lastTick) { setPlayingRecording(null); return; }
-            }
-            frame = requestAnimationFrame(advance);
-        };
-        frame = requestAnimationFrame(advance);
-        return () => cancelAnimationFrame(frame);
-    }, [playing, speed]);
-    useEffect(() => {
-        const pauseWhenHidden = () => { if (document.hidden) setPlayingRecording(null); };
-        document.addEventListener('visibilitychange', pauseWhenHidden);
-        return () => document.removeEventListener('visibilitychange', pauseWhenHidden);
-    }, []);
-    const seek = (next: number) => { setPlayingRecording(null); onTick(next); };
     const frame = useMemo(() => flowReplayFrame(index, tick), [index, tick]);
     const effects = frame.events;
     const transfer_scope = inspection.replayTransferScope ?? 'selection';
@@ -215,22 +175,9 @@ function ReplayContent({ config, recording, tick, inspection, cycle_ticks, onTic
     const fitGraph = useFlowFitBounds(graph.nodes, routes, measured.measurements, false);
     const geometry = useStore(state => state.width > 0 && state.height > 0 ? `${state.width}x${state.height}` : '');
     const measured_count = Object.keys(measured.measurements).length;
-    const auto_fit = shared_transport || !inspection.replayViewport;
-    const { getViewport } = useReactFlow();
-    const automatic_viewport = useRef<Viewport | null>(null);
     useEffect(() => {
-        if (!auto_fit || !geometry || !measured_count) return;
-        void fitGraph().then(fitted => {
-            if (fitted) automatic_viewport.current = getViewport();
-        });
-    }, [auto_fit, geometry, fitGraph, getViewport, measured_count]);
-    const saveViewport = (event: MouseEvent | TouchEvent | null, viewport: Viewport) => {
-        const fitted = automatic_viewport.current;
-        automatic_viewport.current = null;
-        // An automatic fit leaves the diagram eligible to refit on the next resize.
-        if (!event && fitted && fitted.x === viewport.x && fitted.y === viewport.y && fitted.zoom === viewport.zoom) return;
-        onChange({ replayViewport: viewport });
-    };
+        if (geometry && measured_count) void fitGraph();
+    }, [geometry, fitGraph, measured_count]);
     useFlowPortUpdates(graph.nodes);
     const edges = useMemo(() => graph.edges.map(edge => {
         const from = node_keys.get(edge.source)!;
@@ -267,56 +214,37 @@ function ReplayContent({ config, recording, tick, inspection, cycle_ticks, onTic
         <Typography variant="caption" component="p" sx={{ mb: 1 }}>Swing quantities show tick {tick}. ↑ pickup · ↓ delivery. {tick > 0 ? `Dotted trails show recent activity (ticks ${frame.recentStart}–${tick - 1}).` : 'No earlier activity at tick 0.'} Belts show routes, not physical item positions.</Typography>
     </>;
     const chooseNode = (node: Node) => {
-        setPlayingRecording(null);
         onChange({ entityId: flowEntityKey(node), replayFocus: true, replayTransferScope: 'selection' });
     };
-    return <Box component="section" aria-label="Flow replay" sx={shared_transport ? {
+    return <Box component="section" aria-label="Flow replay" sx={{
         flex: 1, display: 'flex', flexDirection: 'column',
         minHeight: 0, '& > *': { flexShrink: 0 },
-    } : undefined}>
-        <Box sx={shared_transport ? {
+    }}>
+        <Box sx={{
             display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1,
             '& .MuiButton-root': { fontSize: 12, px: 0.5, py: 0.15 },
             '& > div': { mb: 0.25, gap: 0.6 },
-        } : undefined}>
+        }}>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', mb: 1 }}>
-                {!shared_transport && <>
-                    <Button startIcon={playing ? <Pause /> : <PlayArrow />} variant="contained" color="success" onClick={() => {
-                        if (playing) setPlayingRecording(null);
-                        else { if (tick >= last_tick) onTick(first_tick); setPlayingRecording(recording); }
-                    }}>{playing ? 'Pause' : 'Play'}</Button>
-                    <Button color="inherit" size="small" onClick={() => seek(Math.max(first_tick, tick - 1))} disabled={tick <= first_tick}>−1 tick</Button>
-                    <Button color="inherit" size="small" onClick={() => seek(Math.min(last_tick, tick + 1))} disabled={tick >= last_tick}>+1 tick</Button>
-                </>}
                 <SelectField label="Swing scope" value={transfer_scope} options={['selection', 'all']}
                     render={value => value === 'selection' ? selection_label : 'Whole build'} disabled={value => value === 'selection' && !selected_entity}
                     onChange={value => {
-                        setPlayingRecording(null);
                         onChange(value === 'selection' ? { replayTransferScope: 'selection', replayFocus: true } : { replayTransferScope: 'all' });
                     }} sx={{ minWidth: 165 }} />
-                <Button color="inherit" size="small" startIcon={<SkipPrevious />} disabled={previous === null} onClick={() => previous !== null && seek(previous)}>Previous swing</Button>
-                <Button color="inherit" size="small" endIcon={<SkipNext />} disabled={next === null} onClick={() => next !== null && seek(next)}>Next swing</Button>
-                {!shared_transport && <SelectField label="Playback speed" value={speed} options={[0.25, 0.5, 1, 2, 4, 8]}
-                    render={value => `${value}×`} onChange={value => onChange({ replaySpeed: value })} sx={{ minWidth: 130 }} />}
-                {shared_transport ? <Button color="inherit" size="small" onClick={() => setLegendOpen(true)}>Legend</Button>
-                    : <Button color="inherit" size="small" onClick={() => { setPlayingRecording(null); onInspectActivity(); }}>Inspect activity</Button>}
+                <Button color="inherit" size="small" startIcon={<SkipPrevious />} disabled={previous === null} onClick={() => previous !== null && onTick(previous)}>Previous swing</Button>
+                <Button color="inherit" size="small" endIcon={<SkipNext />} disabled={next === null} onClick={() => next !== null && onTick(next)}>Next swing</Button>
+                <Button color="inherit" size="small" onClick={() => setLegendOpen(true)}>Legend</Button>
                 {inspection.replayFocus && <Button color="inherit" size="small" onClick={showAllRoutes}>Show all routes</Button>}
             </Box>
             {transfer_scope === 'selection' && transfer_ticks.length === 0 && <Typography variant="caption" component="p" sx={{ mb: 1 }}>No swings were recorded for these routes. Choose Whole build to step through other swings.</Typography>}
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, mb: 1 }}>
-                {!shared_transport && <FormControlLabel label="Play one output cycle" control={<Checkbox size="small" disabled={!cycles} checked={inspection.replayCycleOnly === true && Boolean(cycles)} onChange={(_, checked) => { setPlayingRecording(null); onChange({ replayCycleOnly: checked }); }} />} />}
                 {cycle && <>
-                    <Button size="small" color="inherit" disabled={cycle.start === 0} onClick={() => { const target = outputCycleAt(cycles, outputCycleIndex(cycles, tick) - 1); if (target) seek(Math.ceil(target.start)); }}>Previous output cycle</Button>
+                    <Button size="small" color="inherit" disabled={cycle.start === 0} onClick={() => { const target = outputCycleAt(cycles, outputCycleIndex(cycles, tick) - 1); if (target) onTick(Math.ceil(target.start)); }}>Previous output cycle</Button>
                     <Typography variant="caption">Output cycle {outputCycleIndex(cycles, tick) + 1} of {cycles?.count} · {number(cycle.start)}–{number(cycle.end)} ticks</Typography>
-                    <Button size="small" color="inherit" disabled={outputCycleIndex(cycles, tick) + 1 === cycles?.count} onClick={() => { const target = outputCycleAt(cycles, outputCycleIndex(cycles, tick) + 1); if (target) seek(Math.ceil(target.start)); }}>Next output cycle</Button>
+                    <Button size="small" color="inherit" disabled={outputCycleIndex(cycles, tick) + 1 === cycles?.count} onClick={() => { const target = outputCycleAt(cycles, outputCycleIndex(cycles, tick) + 1); if (target) onTick(Math.ceil(target.start)); }}>Next output cycle</Button>
                 </>}
             </Box>
         </Box>
-        {!shared_transport && <>
-            {legend}
-            <TickScrubberRuler domain={{ start: first_tick, end: last_tick + 1 }} tick={Math.max(first_tick, Math.min(last_tick, tick))}
-                onSeek={seek} label="Recording · ticks" />
-        </>}
         <Box data-flow-detail="" sx={{ my: 0.5, px: 1, py: 0.45, bgcolor: 'var(--studio-head)', color: 'var(--studio-title)', fontSize: 13, fontWeight: 600 }}>
             {detail && detail_id ? [
                 detail_id.replace(':', ' ').replace(/^./, c => c.toUpperCase()),
@@ -329,12 +257,12 @@ function ReplayContent({ config, recording, tick, inspection, cycle_ticks, onTic
                 ...detail.inventory.slice(0, 2).map(stock => <StockLabel stock={stock} />),
             ].filter(Boolean).map((part, index) => <Fragment key={index}>{index > 0 && ' · '}{part}</Fragment>) : 'Select an entity to inspect this tick · Zoom for full labels'}
         </Box>
-        {shared_transport && legend_open && <AppDialog title="Flow legend" close_button onClose={() => setLegendOpen(false)}>
+        {legend_open && <AppDialog title="Flow legend" close_button onClose={() => setLegendOpen(false)}>
             <Typography sx={{ mb: 1 }}>I · Inserter · M · Machine · B · Belt · C · Chest · D · Drill</Typography>
             {legend}
             <Typography variant="caption">One modelled copy. Production totals start at tick 0. Routes are schematic.</Typography>
         </AppDialog>}
-        <Box sx={{ height: graph_height ?? (fullscreen ? 'max(450px, calc(100vh - 440px))' : 600), flex: shared_transport ? '1 1 0' : undefined, minHeight: shared_transport ? 130 : graph_height ? 240 : 400, bgcolor: tokens.surface.inset, border: 1, borderColor: 'divider',
+        <Box sx={{ height: 'auto', flex: '1 1 0', minHeight: 130, bgcolor: tokens.surface.inset, border: 1, borderColor: 'divider',
             '--xy-node-color': tokens.text.primary, '--xy-handle-background-color': tokens.control.border,
             '& .react-flow__edge-path': { vectorEffect: 'non-scaling-stroke' },
             '& .react-flow__node.selected > div:first-of-type': { outline: `2px solid ${tokens.role.orange.main}`, outlineOffset: 3 },
@@ -342,8 +270,7 @@ function ReplayContent({ config, recording, tick, inspection, cycle_ticks, onTic
             '& .react-flow__controls-button': { bgcolor: tokens.surface.panel, color: tokens.text.primary, borderColor: tokens.control.border, '& svg': { fill: 'currentColor' } },
         }}>
             <ReactFlow nodes={measured.nodes} onNodesChange={measured.onNodesChange} edges={edges} nodeTypes={node_types} edgeTypes={FLOW_EDGE_TYPES} nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false} deleteKeyCode={null}
-                minZoom={MIN_ZOOM} maxZoom={2} defaultViewport={shared_transport ? undefined : inspection.replayViewport}
-                onMoveEnd={shared_transport ? undefined : saveViewport}
+                minZoom={MIN_ZOOM} maxZoom={2}
                 onNodeClick={(_, node) => chooseNode(node)} onNodeMouseEnter={(_, node) => setHovered(flowEntityKey(node))} onNodeMouseLeave={() => setHovered(null)}
                 onPaneClick={showAllRoutes}
                 onKeyDown={event => { const target = event.target as HTMLElement; if (event.key === 'Enter' && target.classList.contains('react-flow__node')) { const node = graph.nodes.find(node => node.id === target.dataset.id); if (node) { event.preventDefault(); chooseNode(node); } } }}
@@ -352,6 +279,5 @@ function ReplayContent({ config, recording, tick, inspection, cycle_ticks, onTic
                 <FlowTileBackground /><Controls showInteractive={false} showFitView={false}><FlowFitButton onFit={fitGraph} /></Controls>
             </ReactFlow>
         </Box>
-        {!shared_transport && <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>Node values describe one modelled copy at the selected tick. Production totals start at tick 0. Swings are schematic, without simulated arm or belt positions. Playback stops at the recorded endpoint.</Typography>}
     </Box>;
 }

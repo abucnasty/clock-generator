@@ -9,11 +9,16 @@ import factorioData from '../../../../../clock-generator/resources/data-filtered
 import agricultureConfig from '../../../../../clock-generator/resources/config-samples/science/agricultural/agricultural-250.json?raw';
 import { belt, bufferChest, build, drill, inserter, names, show } from '@/test/fixtures';
 import { formDataToConfig } from '@/utils/configForm/configMapping';
-import { DEFAULT_INSPECTION } from '@/utils/timelineInspection';
+import { DEFAULT_INSPECTION, validInspection } from '@/utils/timelineInspection';
 import { flowReplayIndex, flowReplaySnapshot } from '@/utils/flowReplay';
+import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
+import { TimingResults } from './TimingResults';
+import { useTimelineRecording } from './useTimelineRecording';
 import { FlowReplay } from './FlowReplay';
 
 installBrowserSimulatorForTests(installRunBackend);
+
+vi.mock('./useTimelineRecording', () => ({ useTimelineRecording: vi.fn() }));
 
 let flow_props: ReactFlowProps;
 let flow_store: ReturnType<typeof useStoreApi>;
@@ -45,21 +50,19 @@ it('renders replay controls using an agricultural build with recorded fuel and m
     const snapshot = flowReplaySnapshot(flowReplayIndex(recording), machine.id, 10);
     expect(snapshot.inventory.some(value => value.unit === 'MJ' && Number(value.value) > 0)).toBe(true);
     show(<FlowReplay config={config} recording={recording} tick={10} inspection={{ ...DEFAULT_INSPECTION, view: 'flow' }} cycle_ticks={96}
-        onTick={() => {}} onChange={() => {}} onInspectActivity={() => {}} />);
+        onTick={() => {}} onChange={() => {}} />);
+    expect(screen.getByRole('combobox', { name: 'Swing scope' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Previous swing' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: /Add Entity/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Legend' }));
     const connections = screen.getByRole('list', { name: 'Connection legend' });
     expect(within(connections).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Selected or hovered route',
         'Swing at this tick · item and quantity', 'Recent activity · no quantity', 'Selected entity outline']);
     // the routes' legend comes before the states'
     expect(connections.compareDocumentPosition(screen.getByText('Entity states')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('list', { name: 'Flow replay legend' })).toBeDefined();
-    expect(screen.getByRole('combobox', { name: 'Swing scope' })).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Previous swing' })).toBeDefined();
-    expect(screen.getByRole('checkbox', { name: 'Play one output cycle' })).toBeDefined();
     expect(screen.getByText(/Belts show routes, not physical item positions\.$/)).toBeDefined();
     expect(screen.queryByText(/Highlights cover ticks/)).toBeNull();
-    // a replay, not an editor
-    expect(screen.queryByRole('button', { name: /Add Entity/i })).toBeNull();
-    expect(screen.queryByText(/Add Entity/)).toBeNull();
 });
 
 const config = formDataToConfig(build({
@@ -88,7 +91,7 @@ const recording: TimelineRecording = {
 
 const replay = (props: Partial<Parameters<typeof FlowReplay>[0]> = {}) => <FlowReplay
     config={config} recording={recording} tick={0} cycle_ticks={20} inspection={DEFAULT_INSPECTION}
-    onTick={() => {}} onChange={() => {}} onInspectActivity={() => {}} {...props} />;
+    onTick={() => {}} onChange={() => {}} {...props} />;
 
 it('uses a pip and plain name for the drill ore caption', () => {
     const qualified = formDataToConfig(build({ drills: { configs: [drill(1, {
@@ -101,7 +104,7 @@ it('uses a pip and plain name for the drill ore caption', () => {
     expect.soft(within(caption).queryByTitle('Uncommon iron ore (iron-ore)')).not.toBeNull();
 });
 
-it('scrubs standalone and updates the selected detail, nodes and edges at the supplied tick', () => {
+it('steps through swings and updates the selected detail, nodes and edges at the supplied tick', () => {
     const onTick = vi.fn();
     const onChange = vi.fn();
     const { container, rerender } = show(replay({ onTick, onChange }), { names: names({ 'iron-plate': 'Iron plate' }) });
@@ -113,11 +116,13 @@ it('scrubs standalone and updates the selected detail, nodes and edges at the su
     const selection = { entityId: 'machine:1', replayFocus: true, replayTransferScope: 'selection' } as const;
     expect(onChange).toHaveBeenCalledWith(selection);
     const inspection = { ...DEFAULT_INSPECTION, ...selection };
-    rerender(replay({ onTick, inspection }));
+    rerender(replay({ onTick, onChange, inspection }));
     expect(detail.textContent).toContain('Machine 1 · Waiting for ingredients · Craft 0%');
     expect(flow_props.edges?.some(edge => edge.ariaLabel?.startsWith('Pickup at tick'))).toBe(false);
 
-    rerender(replay({ onTick, inspection, tick: 10 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next swing' }));
+    expect(onTick).toHaveBeenCalledWith(10);
+    rerender(replay({ onTick, onChange, inspection, tick: 10 }));
     expect(detail.textContent).toContain('Machine 1 · Working · Craft 35% · 3 made · 4 Iron plate');
     expect(within(machine_node).getByText('Craft 35%')).toBeDefined();
     expect(flow_props.edges?.some(edge => edge.ariaLabel?.startsWith('Pickup at tick 10: 2 iron plate'))).toBe(true);
@@ -127,22 +132,44 @@ it('scrubs standalone and updates the selected detail, nodes and edges at the su
     expect(detail.textContent).toMatch(/Inserter 1 · Circuit enabled · Holding 2 iron plate/i);
     fireEvent.mouseLeave(inserter_node);
     expect(detail.textContent).toMatch(/^Machine 1/);
-    fireEvent.keyDown(screen.getByRole('slider', { name: 'Playhead tick scrubber' }), { key: 'ArrowRight' });
-    expect(onTick).toHaveBeenCalledWith(11);
+    fireEvent.keyDown(inserter_node, { key: 'Enter' });
+    expect(onChange).toHaveBeenCalledWith({ ...selection, entityId: 'inserter:1' });
 });
 
-it('uses the selected output cycle as the scrubber domain', () => {
-    const onTick = vi.fn();
-    show(replay({ tick: 22, onTick, inspection: { ...DEFAULT_INSPECTION, replayCycleOnly: true } }));
+it('shares one playhead across clocks and holds the shorter replay at its last recorded tick', () => {
+    const shorter = { ...recording, end_tick: 19, window_cycle_ticks: 20, requested_ticks: 20 };
+    vi.mocked(useTimelineRecording).mockImplementation(request => request
+        ? { status: 'ready', data: request.window_cycle_ticks === 20 ? shorter : recording, error: null }
+        : { status: 'idle', data: null, error: null });
+    const clocks = viewsOf(AUTOMATION_240).slice(0, 2).map((clock, index) => {
+        const duration = index ? 20 : 40;
+        return {
+            ...clock, cycleTicks: 20, simulationDurationTicks: duration,
+            stateTransitionHistory: { total_duration_ticks: duration, entities: [], reasons: [] },
+            clockWindows: { 'inserter:1': [{ start: 2, end: 4 }] },
+        };
+    });
+    show(<TimingResults active config={config} alternatives={clocks} selected_index={0} onSelect={() => {}}
+        recommended_index={0} running={false} details={null} search={null} pending={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Compare…' }));
+    fireEvent.click(screen.getByRole('menuitem'));
+    fireEvent.click(screen.getByRole('button', { name: 'Flow replay' }));
+    const [long, short] = screen.getAllByRole('region', { name: 'Flow replay' });
     const ruler = screen.getByRole('slider', { name: 'Playhead tick scrubber' });
-    expect(ruler.getAttribute('aria-valuemin')).toBe('20');
     expect(ruler.getAttribute('aria-valuemax')).toBe('39');
-    fireEvent.keyDown(ruler, { key: 'Home' });
-    expect(onTick).toHaveBeenCalledWith(20);
+    fireEvent.click(within(long).getByRole('button', { name: 'Next output cycle' }));
+    expect(ruler.getAttribute('aria-valuenow')).toBe('20');
+    expect(screen.getByText('Not recorded at tick 20.').parentElement?.textContent).toContain('ends at tick 19');
+    fireEvent.keyDown(ruler, { key: 'ArrowLeft' });
+    expect(ruler.getAttribute('aria-valuenow')).toBe('19');
+    expect(screen.queryByText(/Not recorded at tick/)).toBeNull();
+    fireEvent.click(within(short).getByRole('button', { name: 'Previous swing' }));
+    expect(ruler.getAttribute('aria-valuenow')).toBe('10');
+    for (const pane of [long, short]) expect(within(pane).getByText('Craft 35%')).toBeDefined();
 });
 
 it('leaves transport to the surrounding pane and opens and closes the flow legend', async () => {
-    const { container, user } = show(replay({ shared_transport: true }));
+    const { container, user } = show(replay());
     for (const name of ['Play', '−1 tick', '+1 tick']) expect(screen.queryByRole('button', { name })).toBeNull();
     expect(screen.queryByRole('checkbox', { name: 'Play one output cycle' })).toBeNull();
     expect(screen.queryByRole('combobox', { name: 'Playback speed' })).toBeNull();
@@ -165,9 +192,11 @@ it('shows contained, inverse-scaled node IDs with the same state paint as the le
     expect(getComputedStyle(machine_id).fontSize).toBe('28px');
     expect(getComputedStyle(machine_id.parentElement!).overflow).toBe('hidden');
     const node_paint = getComputedStyle(machine_id.nextElementSibling!).background;
+    fireEvent.click(screen.getByRole('button', { name: 'Legend' }));
     const legend_state = within(screen.getByRole('list', { name: 'Flow replay legend' })).getByText('Working');
     expect(node_paint).toBeTruthy();
     expect(node_paint).toBe(getComputedStyle(legend_state.previousElementSibling!).background);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     act(() => flow_store.setState({ transform: [0, 0, 0.025] }));
     expect(getComputedStyle(machine_id.parentElement!).borderLeftWidth).toBe('16px');
     furnace_identity = true;
@@ -180,16 +209,14 @@ it('shows contained, inverse-scaled node IDs with the same state paint as the le
     }
 });
 
-it.each([
-    { sharedTransport: true, saved: true, refits: true },
-    { sharedTransport: false, saved: false, refits: true },
-    { sharedTransport: false, saved: true, refits: false },
-])('refits valid geometry when shared=$sharedTransport and a saved viewport exists=$saved', ({ sharedTransport, saved, refits }) => {
-    const replay_viewport = saved ? { x: 3, y: 5, zoom: 1 } : undefined;
-    show(replay({ shared_transport: sharedTransport, inspection: { ...DEFAULT_INSPECTION, replayViewport: replay_viewport } }));
+it('refits measured geometry on resize even with a historical saved viewport', () => {
+    const saved = { view: 'flow', replayViewport: { x: 3, y: 5, zoom: 1 }, replaySpeed: 8, replayCycleOnly: true };
+    const inspection = validInspection(saved);
+    expect(inspection).toMatchObject(saved);
+    show(replay({ inspection }));
     expect(flow_props.minZoom).toBe(0.025);
-    expect(flow_props.defaultViewport).toBe(sharedTransport ? undefined : replay_viewport);
-    if (sharedTransport) expect(flow_props.onMoveEnd).toBeUndefined();
+    expect(flow_props.defaultViewport).toBeUndefined();
+    expect(flow_props.onMoveEnd).toBeUndefined();
     fitBounds.mockClear();
     act(() => flow_store.setState({ width: 800, height: 450 }));
     expect(fitBounds).not.toHaveBeenCalled();
@@ -200,5 +227,5 @@ it.each([
     act(() => flow_store.setState({ width: 0, height: 450 }));
     expect(fitBounds).not.toHaveBeenCalled();
     act(() => flow_store.setState({ width: 900, height: 500 }));
-    expect(fitBounds).toHaveBeenCalledTimes(refits ? 1 : 0);
+    expect(fitBounds).toHaveBeenCalledTimes(1);
 });

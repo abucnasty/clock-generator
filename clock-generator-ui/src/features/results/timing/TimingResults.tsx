@@ -429,8 +429,7 @@ export function TimingResults(props: TimingResultsProps) {
                 <b>Not recorded at tick {tick}.</b> This clock’s recording ends at tick {recording.end_tick} (one window cycle of {clock.simulationDurationTicks} ticks); it shows its last recorded tick.
             </Typography>}
             {recording && config ? <FlowReplay config={config} recording={recording} tick={Math.min(recording.end_tick, tick)} inspection={flow_inspection} cycle_ticks={clock.cycleTicks}
-                onTick={seek} onChange={patchFlow} onInspectActivity={() => setView('activity')} shared_transport highlight={flow_highlight}
-                graph_height="auto" />
+                onTick={seek} onChange={patchFlow} highlight={flow_highlight} />
                 : <Typography role="status" sx={{ p: 2 }}>{error ?? (config ? 'Recording this clock’s activity…' : 'This recording needs the saved build.')}</Typography>}
         </Box>;
     };
