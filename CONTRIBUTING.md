@@ -132,6 +132,15 @@ cycles and follows intermediate imports. Controls cannot reach features. Neither
 features may load the app shell, [browser storage](clock-generator-ui/src/hooks/browserStorage.ts),
 or the saved-build and results adapters.
 
+In the engine, start with the operation you need. [Plan](clock-generator/src/crafting/plan/index.ts)
+checks feasibility and balance. [Allocation](clock-generator/src/crafting/plan/allocation/index.ts)
+chooses cycle counts. [Installation](clock-generator/src/crafting/installation/index.ts) groups windows
+and builds blueprints. [Assessment](clock-generator/src/crafting/assessment/index.ts) owns evidence
+and verdicts. [Search](clock-generator/src/crafting/search/index.ts) decides which attempts to run and
+how to rank them. Keep ranking and scheduling inside Search. The
+[engine build](clock-generator/scripts/engine-boundaries.js) checks source imports and follows emitted
+dependencies for cycles. UI lint checks resolved engine imports, including types.
+
 Search for `Source of truth` at the decision itself. Keep the rule there and point callers to it.
 
 - **Can this preview show a worker answer?** [usePlanAnswer](clock-generator-ui/src/features/imports/planAsState.ts)
