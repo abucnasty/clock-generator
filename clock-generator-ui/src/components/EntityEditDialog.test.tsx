@@ -5,7 +5,7 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import type { SerializableMachineFacts } from 'clock-generator/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultConfig } from '../utils/configForm/formData';
-import { bufferChest, inserter } from '../test/fixtures';
+import { bufferChest, drill, inserter } from '../test/fixtures';
 import { EntityEditDialog } from './EntityEditDialog';
 import { draftLaneFactsOf } from '../utils/laneFacts';
 import type { BeltFormData } from '../utils/configForm/formData';
@@ -186,6 +186,32 @@ it('discards pending edits when a replacement reuses the inserter number', async
     expect(props.onUpdateInserter).not.toHaveBeenCalled();
 });
 
+it('clears the recipe without restoring an older crafting speed after a refresh', async () => {
+    const { user, rerender } = Render();
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Recipe' }));
+    rerender({ machines: [{ ...props.machines[0], crafting_speed: 3 }] });
+    expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Crafting Speed' }).value).toBe('3');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(vi.mocked(props.onPatchMachine).mock.calls).toStrictEqual([[0, { recipe: null }]]);
+});
+
+it('saves a zero mining bonus without undoing a refreshed drill target', async () => {
+    const onUpdateDrill = vi.fn();
+    const row = drill(1, { speed_bonus: 0.5 });
+    const { user, rerender } = Render({
+        entity_type: 'drill', drills: [row], onUpdateDrill,
+        machines: [props.machines[0], { ...props.machines[0], id: 2, _uuid: 'other-machine' }],
+    });
+    const speed = screen.getByRole('spinbutton', { name: 'Mining speed bonus (%)' });
+    await user.clear(speed);
+    await user.type(speed, '0');
+    await user.tab();
+    rerender({ drills: [{ ...row, target: { type: 'machine', id: 2, stop_margin: 20 } }] });
+    expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Drop target, Drill 1' }).value).toContain('Machine 2');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onUpdateDrill.mock.calls).toStrictEqual([[0, { speed_bonus: 0 }]]);
+});
+
 it('clears unsaved changes when a drill returns to its original machine', async () => {
     const { user } = Render({
         entity_type: 'drill',
@@ -299,6 +325,14 @@ describe('EntityEditDialog route actions', () => {
 describe('a belt edited from the diagram', () => {
     const belt: BeltFormData = { id: 1, _uuid: 'b1', type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: 'infinite' } }] };
     const roles = [{ belt_id: 1, lane: 1 as const, role: 'input' as const }, { belt_id: 1, lane: 2 as const, role: 'input' as const }];
+
+    it.each([['North', 0], ['Not stated', undefined]] as const)('saves a flow direction of %s on its own', async (name, direction) => {
+        const { user } = Render({ entity_type: 'belt', belts: [{ ...belt, flow_direction: 4 }] });
+        await user.click(screen.getByRole('combobox', { name: /^Flow direction/ }));
+        await user.click(screen.getByRole('option', { name }));
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+        expect(vi.mocked(props.onUpdateBelt).mock.calls).toStrictEqual([[0, { flow_direction: direction }]]);
+    });
 
     it('shows the Lanes fields of the Belts section, with the engine\'s values in grey', () => {
         Render({ entity_type: 'belt', entity_id: 1, belts: [belt], copies: 9, laneFactsOf: draft => draftLaneFactsOf(draft, [belt], roles, undefined) });
