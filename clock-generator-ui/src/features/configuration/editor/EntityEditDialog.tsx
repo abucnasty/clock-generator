@@ -1,3 +1,4 @@
+import { EditingDialog } from '@/controls/AppDialog';
 import type { SelectorEntityType } from '@/utils/entitySelector';
 import { ItemIcon } from '@/components/ItemIcon';
 import { sameItem, sameRecipe, type ItemRef } from "clock-generator/light";
@@ -5,7 +6,6 @@ import { Close, DeleteOutline } from '@mui/icons-material';
 import {
     Alert,
     Box,
-    Dialog,
     DialogContent,
     DialogTitle,
     IconButton,
@@ -355,7 +355,7 @@ export function EntityEditDialog({
 
     return (
         <>
-            <Dialog
+            <EditingDialog
                 open={open}
                 onClose={requestClose}
                 // Let the modal release focus and finish its React commit before
@@ -372,8 +372,6 @@ export function EntityEditDialog({
                         action();
                     });
                 } } }}
-                // it edits an entity by its place in the list, which an Undo could move: it withdraws the offer
-                data-edits-build=""
                 maxWidth={entity_type === 'inserter' ? 'md' : 'sm'}
                 fullWidth
                 PaperProps={{ sx: { bgcolor: 'background.paper' } }}
@@ -491,7 +489,7 @@ export function EntityEditDialog({
                         <Typography color="text.secondary" variant="body2">Entity not found.</Typography>
                     )}
                 </DialogContent>
-            </Dialog>
+            </EditingDialog>
             <DiscardChangesDialog
                 open={confirm_open}
                 title={`Discard changes to ${title}?`}

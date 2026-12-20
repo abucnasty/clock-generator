@@ -71,6 +71,7 @@ interface UseAppValidationAndRunArgs {
     setView: (view: WorkflowView) => void;
     cancelRestore: () => void;
     withdrawUndo: () => void;
+    isEditing: () => boolean;
     validate: (config: Config) => Promise<CheckOutcome>;
     cancel: () => void;
     runSimulation: (config: Config, stream_logs: boolean, search_deeper?: boolean) => void;
@@ -87,7 +88,7 @@ export function useAppValidationAndRun({
     chest_issues, output_generation_issues, repeated_copies, repeated_copies_text, game_names,
     resource_names, item_names, getRecipeInfo, blank_build, built_by_hand, blueprint_string,
     results_are_stale, view, diagram_fullscreen, pending_diagram_target, setDiagramFullscreen,
-    setInserterFocusRequest, chooseSection, selectSection, setView, cancelRestore, withdrawUndo,
+    setInserterFocusRequest, chooseSection, selectSection, setView, cancelRestore, withdrawUndo, isEditing,
     validate, cancel, runSimulation, updateOverrides, captureBuildMutation, commitBuildReplacement,
     offerUndoOfBuild, handle_build_replaced_ref,
 }: UseAppValidationAndRunArgs) {
@@ -382,7 +383,7 @@ export function useAppValidationAndRun({
         && !(validation.status === 'invalid' && validation.crashed === true);
     const handleConvertRepeatedUnit = useCallback(async () => {
         if (!is_initialized || busy || conversion_pending_ref.current || conversion_recovery?.conversion.kind !== 'available'
-            || document.querySelector('[data-edits-build]')) return;
+            || isEditing()) return;
         const snapshot = captureBuildMutation();
         const captured_config = formDataToConfig(snapshot.form), old_key = configKeyOf(captured_config);
         if (old_key !== conversion_recovery.sourceConfigKey) return;
@@ -394,7 +395,7 @@ export function useAppValidationAndRun({
             if (!mounted_ref.current || token !== conversion_token_ref.current) return;
             const current = captureBuildMutation();
             if (current.build_id !== snapshot.build_id || current.revision !== snapshot.revision || current.form !== snapshot.form
-                || document.querySelector('[data-edits-build]')) return;
+                || isEditing()) return;
             if (checked.kind === 'unavailable') {
                 notify({ severity: 'warning', text: checked.stage === 'check'
                     ? `One complete copy was identified, but its check failed: ${checked.reason.message} Your build has not changed.`
@@ -425,7 +426,7 @@ export function useAppValidationAndRun({
                 setConversionPending(false);
             }
         }
-    }, [is_initialized, busy, conversion_recovery, mounted_ref, captureBuildMutation, commitBuildReplacement, offerUndoOfBuild, handleBuildReplaced, notify]);
+    }, [is_initialized, busy, isEditing, conversion_recovery, mounted_ref, captureBuildMutation, commitBuildReplacement, offerUndoOfBuild, handleBuildReplaced, notify]);
     // Generate with the slower searches, checked first as Generate is: for this run only, or, kept on, by turning the
     // switch on in the form (one the check does not read, so it stays current)
     const handleSearchDeeper = useCallback((keep_on: boolean) => runChecked((config) => {

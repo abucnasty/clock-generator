@@ -1,6 +1,18 @@
 import { Close } from '@mui/icons-material';
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, IconButton, type DialogProps } from '@mui/material';
-import { useId, useRef, type FormEvent, type ReactNode, type Ref } from 'react';
+import { EditingDialogContext } from './editingDialogs';
+import { useContext, useLayoutEffect, useId, useRef, type FormEvent, type ReactNode, type Ref } from 'react';
+
+// An editor owns a draft even before its focus trap runs, and releases it as soon as it closes.
+export function EditingDialog(props: DialogProps) {
+    const register = useContext(EditingDialogContext);
+    useLayoutEffect(() => {
+        if (!props.open) return;
+        if (!register) throw new Error('An open EditingDialog requires a EditingDialogContext provider');
+        return register();
+    }, [props.open, register]);
+    return <Dialog {...props} />;
+}
 
 interface AppDialogProps {
     open?: boolean;

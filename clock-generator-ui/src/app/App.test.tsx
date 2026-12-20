@@ -508,13 +508,12 @@ async function openInserterDialog(id: number) {
     const node = document.querySelector(`.react-flow__node[data-id="inserter-${id}"]`);
     expect(node).not.toBeNull();
     fireEvent.click(node!);
-    return within(document.querySelector<HTMLElement>('[data-edits-build]')!).getByRole('dialog', { name: `Inserter ${id}` });
+    return screen.getByRole('dialog', { name: `Inserter ${id}` });
 }
 async function saveDialog(dialog: HTMLElement, id: number) {
     await click(within(dialog).getByText('Save', { selector: 'button' }));
     await advance(200);
-    const editor = document.querySelector<HTMLElement>('[data-edits-build]');
-    expect(editor && within(editor).queryByRole('dialog', { name: `Inserter ${id}` })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: `Inserter ${id}` })).toBeNull();
 }
 // The icon's name and its quality pip. The page's game pictures do not load in the test page and hide themselves once
 // their load fails, so the asset is read from the name the icon gives it (InserterKindPicker.test reads the asset itself)

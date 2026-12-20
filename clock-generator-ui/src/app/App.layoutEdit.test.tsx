@@ -63,10 +63,7 @@ const savedMachines = () => Object.keys(localStorage).filter(key => key === LEGA
     .map(key => (JSON.parse(localStorage.getItem(key)!) as { machines: { id: number; crafting_speed: number }[] }).machines.find(it => it.id === 1));
 const savedSpeeds = () => savedMachines().map(it => it?.crafting_speed);
 const layoutMachine = (panel: HTMLElement) => panel.querySelector('svg[aria-label="The layout of the build"] [role="button"][aria-label="Machine 1"]')!;
-const editDialog = () => {
-    const editor = document.querySelector<HTMLElement>('[data-edits-build]');
-    return editor && within(editor).queryByRole('dialog', { name: 'Machine 1' });
-};
+const editDialog = () => screen.queryByRole('dialog', { name: 'Machine 1' });
 
 /** Opens the page on its saved build, shows the view, and sets machine 1's crafting speed to 2 in the dialog that choosing it opens */
 async function editSpeedFrom(view: 'Layout view' | 'Diagram view', choose: (panel: HTMLElement) => void) {

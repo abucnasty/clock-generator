@@ -14,6 +14,7 @@ import { useOutputTransfers } from '@/hooks/useOutputTransfers';
 import { useRegionOrbits } from '@/hooks/useRegionOrbits';
 import { useAnnounce } from '@/hooks/useMessages';
 import { useStickyHeaderHeight } from '@/hooks/useStickyHeaderHeight';
+import { EditingDialogContext } from '@/controls/editingDialogs';
 import { useUndo } from '@/hooks/useUndo';
 import { useIntroCard } from '@/hooks/useIntroCard';
 import { BuildSectionsContext } from '@/hooks/useBuildSection';
@@ -143,7 +144,7 @@ function App() {
         resetConfig,
     } = useConfigForm();
 
-    const { offerUndo, withdrawUndo } = useUndo(config, setConfig, is_config_loaded, library.current_id);
+    const { offerUndo, withdrawUndo, registerEditor, isEditing } = useUndo(config, setConfig, is_config_loaded, library.current_id);
     const fixUnavailable = useCallback((fix: InserterFixOption, issue?: InserterCoverageIssue) => inserterFixProblem({ belts: config.belts, inserters: config.inserters }, fix, issue), [config.belts, config.inserters]);
 
     // nothing entered yet: the intro card shows above Target Output (its ways in are the app bar's), and the bar says
@@ -436,7 +437,7 @@ function App() {
         chest_issues, output_generation_issues, repeated_copies, repeated_copies_text, game_names,
         resource_names, item_names, getRecipeInfo, blank_build, built_by_hand: builtByHand, blueprint_string,
         results_are_stale, view, diagram_fullscreen, pending_diagram_target, setDiagramFullscreen,
-        setInserterFocusRequest, chooseSection, selectSection, setView, cancelRestore, withdrawUndo,
+        setInserterFocusRequest, chooseSection, selectSection, setView, cancelRestore, withdrawUndo, isEditing,
         validate, cancel, runSimulation, updateOverrides, captureBuildMutation, commitBuildReplacement,
         offerUndoOfBuild, handle_build_replaced_ref,
     });
@@ -547,6 +548,7 @@ function App() {
 
     return (
         <BuildSectionsContext value={section_context}>
+        <EditingDialogContext value={registerEditor}>
         <PageProviders game_names={game_names} search_only_recipes={search_only_recipes} no_quality_recipes={no_quality_recipes} crafting_machines={crafting_machines} rule_timing={rule_timing}>
             <LiveBuildCoverage key={output_lines_key} config={engine_config} ready={is_initialized} onCoverage={onCoverage} />
             <CssBaseline />
@@ -789,6 +791,7 @@ function App() {
                 setResearchProfilesOpen={setResearchProfilesOpen} recipe_names={recipe_names}
             />
         </PageProviders>
+        </EditingDialogContext>
         </BuildSectionsContext>
     );
 }

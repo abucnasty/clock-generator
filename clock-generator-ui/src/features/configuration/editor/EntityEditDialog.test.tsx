@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { itemRef as fixtureItem } from 'clock-generator/light';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { UserEvent } from '@testing-library/user-event';
 import type { SerializableMachineFacts } from 'clock-generator/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultConfig } from '@/utils/configForm/formData';
-import { bufferChest, drill, inserter } from '@/test/fixtures';
+import { bufferChest, drill, inserter, show } from '@/test/fixtures';
 import { EntityEditDialog } from './EntityEditDialog';
 import { draftLaneFactsOf } from '@/utils/laneFacts';
 import type { BeltFormData } from '@/utils/configForm/formData';
@@ -23,14 +23,14 @@ type Props = Parameters<typeof EntityEditDialog>[0];
 let props: Props;
 function Render(overrides: Partial<Props> = {}) {
     props = { ...props, ...overrides };
-    const view = render(<EntityEditDialog {...props} />);
+    const view = show(<EntityEditDialog {...props} />);
     const rerender = (next: Partial<Props>) => { props = { ...props, ...next }; view.rerender(<EntityEditDialog {...props} />); };
     // the parent closes the editor, and its fade-out ends with the exit callback
     const close = async () => {
         rerender({ open: false });
         await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Machine 1', hidden: true })).toBeNull());
     };
-    return { user: userEvent.setup(), rerender, close, unmount: view.unmount };
+    return { user: view.user, rerender, close, unmount: view.unmount };
 }
 const saveButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Save' });
 const discardPrompt = () => screen.queryByRole('dialog', { name: /^Discard changes/, hidden: true });

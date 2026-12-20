@@ -1,10 +1,10 @@
+import { EditingDialog } from '@/controls/AppDialog';
 import { NumberField } from '@/controls/NumberField';
 import type { ItemRef } from 'clock-generator/light';
 import { Add, Close, ContentCopy, Delete, Fullscreen, FullscreenExit, WarningAmber } from '@mui/icons-material';
 import {
     Box,
     Button,
-    Dialog,
     DialogContent,
     DialogTitle,
     FormControl,
@@ -677,10 +677,8 @@ function EnableControlModalContent({
 
     return (
         <>
-            <Dialog
+            <EditingDialog
                 open
-                // it edits an entity by its place in the list, which an Undo could move: it withdraws the offer
-                data-edits-build=""
                 // a click outside does nothing, so a half-built rule is not lost to a stray click
                 onClose={(_event, reason) => {
                     if (reason === 'backdropClick') return;
@@ -731,7 +729,7 @@ function EnableControlModalContent({
                         copy_from_options={copy_from_options}
                     />
                 </DialogContent>
-            </Dialog>
+            </EditingDialog>
             <DiscardChangesDialog
                 open={confirm_open}
                 title={`Discard changes to ${entity_label}'s rule?`}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { ConfigFormData } from '../utils/configForm/formData';
-import { entersEditingDialog, isInOtherDialog, isTextField, isUndoShortcut } from '../utils/undoKeys';
+import { isInOtherDialog, isTextField, isUndoShortcut } from '../utils/undoKeys';
 import {
     createUndoEntry,
     describeConfigEdit,
@@ -69,6 +69,7 @@ export function useUndo(
     const config_ref = useRef(config);
     const is_loaded_ref = useRef(is_loaded);
     const entry_ref = useRef<ActiveEntry | null>(null);
+    const editors = useRef(0);
     const counter_ref = useRef(0);
     const observed_ref = useRef({ config, isLoaded: is_loaded, buildId: build_id });
     const undone_form_ref = useRef<ConfigFormData | null>(null);
@@ -81,7 +82,7 @@ export function useUndo(
         is_loaded_ref.current = is_loaded;
     }, [config, is_loaded]);
 
-    const { offerUndo, withdrawUndo, undo } = useMemo(() => {
+    const { offerUndo, withdrawUndo, undo, registerEditor, isEditing } = useMemo(() => {
         // Entry and message must retire together even if React batches an offer and its withdrawal.
         const retire = (accepted: boolean) => {
             const previous = entry_ref.current;
@@ -158,8 +159,15 @@ export function useUndo(
             return show({ ...entry, revert: options?.revert, onExpire: options?.onExpire }, record, options?.defer_announcement);
         };
 
-        return { offerUndo, withdrawUndo, undo };
-    }, [notify, dismiss, announceMessage, setConfig]);
+        const registerEditor = () => {
+            editors.current++;
+            // Undo could replace the row being edited. Tell screen reader users why the offer disappeared.
+            if (entry_ref.current?.snapshot) announce(UNDO_WITHDRAWN_MESSAGE);
+            withdrawUndo();
+            return () => { editors.current--; };
+        };
+        return { offerUndo, withdrawUndo, undo, registerEditor, isEditing: () => editors.current > 0 };
+    }, [notify, dismiss, announceMessage, announce, setConfig]);
 
     // One owner catches every persisted configuration edit, including new inline controls and both diagram views.
     // Explicit offers made just before an action retain their detailed messages and whole-build restore callbacks.
@@ -222,15 +230,6 @@ export function useUndo(
         const onFocusIn = (event: FocusEvent) => {
             const target = event.target instanceof HTMLElement ? event.target : null;
             if (!target) return;
-            // an editing dialog opening withdraws the offer, as an Undo would change the entity it shows; a screen reader
-            // user is told, since the message goes without anything they did to it
-            if (entersEditingDialog(target, event.relatedTarget)) {
-                if (entry_ref.current?.snapshot) {
-                    announce(UNDO_WITHDRAWN_MESSAGE);
-                }
-                withdrawUndo();
-                return;
-            }
             const record = return_ref.current;
             if (record && target !== record.offered_from && !target.closest('[data-message]')) {
                 record.next = target;
@@ -242,7 +241,7 @@ export function useUndo(
             document.removeEventListener('keydown', onKeyDown);
             document.removeEventListener('focusin', onFocusIn);
         };
-    }, [undo, announce, withdrawUndo]);
+    }, [undo]);
 
-    return { offerUndo, withdrawUndo };
+    return { offerUndo, withdrawUndo, registerEditor, isEditing };
 }
