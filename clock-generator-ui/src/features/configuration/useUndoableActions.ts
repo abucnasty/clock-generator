@@ -8,13 +8,13 @@ import type { useUndo } from '@/hooks/useUndo';
 
 type FormHook = ReturnType<typeof useConfigForm>;
 
-type UseAppUndoableActionsArgs = Pick<FormHook,
+type UseUndoableActionsArgs = Pick<FormHook,
     'removeEntity' | 'reorderEntity' | 'switchChestType' | 'updateChest' | 'duplicateEntity' | 'updateInserters'
 > & { offerUndo: ReturnType<typeof useUndo>['offerUndo'] };
 
-export function useAppUndoableActions({
+export function useUndoableActions({
     offerUndo, removeEntity, reorderEntity, switchChestType, updateChest, duplicateEntity, updateInserters,
-}: UseAppUndoableActionsArgs) {
+}: UseUndoableActionsArgs) {
     // the actions that throw part of the build away offer Undo, just before they are applied
     const undoable = useMemo(() => {
         // a delete offers Undo, which brings the deleted row's delete button back for focus to go to

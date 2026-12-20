@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Alert, Box, Button, Chip, Typography } from '@mui/material';
-import type { GroundInserter, ImportCutLane, ImportEntity, ImportInputs, ImportNote } from 'clock-generator/browser';
-import { sameItem, type ItemRef } from 'clock-generator/light';
+import type { ImportCutLane, ImportEntity, ImportNote } from 'clock-generator/browser';
+import { sameItem } from 'clock-generator/light';
+import { useImportActions, useImportState } from './useImport';
 import { useGameNames } from '@/hooks/useGameNames';
 import { useImportSession } from './useImportSession';
 import { escapeIsAbove } from '@/utils/escapeOrder';
@@ -12,9 +13,7 @@ import {
 } from '@/utils/blueprintPaste';
 import { sentenceStart } from '@/utils/entityLabel';
 import { beltPair, type ReviewFilter, type SessionLayout, type SessionRow, type Stop } from '@/utils/importSessionModel';
-import type { UnitOutline } from '@/utils/layoutRegions';
 import { pictureOf } from '@/utils/questionLayoutFeed';
-import type { PastedBlueprint } from '@/worker/types';
 import { FactorioIcon } from '@/components/FactorioIcon';
 import { WithQuality } from '@/components/QualityBadge';
 import { PartPicker, ProductPicker, type CutLaneAsk } from './PartPicker';
@@ -34,41 +33,7 @@ const EDITOR_ID = 'import-editor';
 const NOTES_PAGE = 50;
 const NEXT_WAITS_ID = 'import-next-waits';
 
-interface ProfileChoice {
-    id: string;
-    name: string;
-    is_template: boolean;
-}
-
 interface BlueprintImportPanelProps {
-    pasted: PastedBlueprint;
-    profiles: readonly ProfileChoice[];
-    profile_id: string;
-    onProfileChange: (id: string) => void;
-    answers: ImportInputs["answers"];
-    onAnswer: (key: string, value: string | ItemRef | null) => void;
-    /** Takes an answer away: the import's default or assumption applies again (Use default, a cleared supply) */
-    onClearAnswer?: (key: string) => void;
-    /** Set by the panel: opens the first open question or rate entry and moves the focus to it, for the footer's cause */
-    first_blocker?: { current: (() => void) | null };
-    /** Something other than a question keeps Import off (a setpoint to correct, a refusal): the settings are not Ready to import */
-    blocked?: boolean;
-    /** Takes away answers whose question no longer applies, so the next ask does not send them */
-    onStaleAnswers?: (keys: readonly string[]) => void;
-    filter_edits?: ImportInputs['inserterFilters'];
-    onFilterEdit?: (entity: number, items: ItemRef[]) => void;
-    item_names: readonly string[];
-    /** What a drill can mine: the solid resources, offered to a question of what a drill mines */
-    mined_item_names?: readonly string[];
-    unit_outline?: UnitOutline | null;
-    ground_inserters?: readonly GroundInserter[];
-    /** Asks the import for a selection of unit keys (none: the whole paste); the picker is offered only where this is given */
-    onSelectUnits?: (units: readonly number[]) => void;
-    onSelectProduct?: (item: ItemRef | null) => void;
-    requested_product?: ItemRef | null;
-    product_scope?: readonly number[];
-    /** The paste's text: rate entries belong to it */
-    paste_key?: string;
     /** The dialog's rows for Import settings (Plan as, the setpoint, the lists, the notes) */
     settings?: ReactNode;
     /** Where Review all and Next go: the dialog's footer, between Cancel and Import. Absent: under the editor */
@@ -77,11 +42,6 @@ interface BlueprintImportPanelProps {
     narrow?: boolean;
     /** A short window (a phone held sideways, a big zoom, a keyboard): the picture folds to a strip */
     short?: boolean;
-    /** The import is being asked again: what is shown is the last answer, and forward moves wait */
-    checking?: boolean;
-    onRateDraftsChange?: (count: number) => void;
-    /** The setpoint's copies the import is asked with */
-    copies?: number;
 }
 
 const HEADING_ARROW: Record<string, string> = { north: '↑', east: '→', south: '↓', west: '←' };
@@ -92,8 +52,10 @@ const HEADING_ARROW: Record<string, string> = { north: '↑', east: '→', south
  * the whole paste drawn across the width, and below it one subject at a time (the scope, a belt's two lanes, a drill,
  * Review all or Import settings). Nothing moves until the user presses Next or picks another place; Review all is optional.
  */
-export function BlueprintImportPanel({ pasted, profiles, profile_id, onProfileChange, answers, onAnswer, onClearAnswer, onStaleAnswers, first_blocker, blocked = false, filter_edits, onFilterEdit, item_names, mined_item_names = [], unit_outline = null, ground_inserters,
-    onSelectUnits, onSelectProduct, requested_product, product_scope, paste_key = '', settings, footer, narrow = false, short = false, checking = false, onRateDraftsChange, copies }: BlueprintImportPanelProps) {
+export function BlueprintImportPanel({ settings, footer, narrow = false, short = false }: BlueprintImportPanelProps) {
+    const { pasted, profiles, profile_id, answers, first_blocker, blocked = false, filter_edits, item_names, mined_item_names = [], unit_outline = null,
+        ground_inserters, requested_product, product_scope, paste_key = '', checking = false, copies } = useImportState();
+    const { onProfileChange, onAnswer, onClearAnswer, onStaleAnswers, onFilterEdit, onSelectUnits, onSelectProduct, onRateDraftsChange } = useImportActions();
     const { itemLabel } = useGameNames();
     const clearAnswer = onClearAnswer ?? ((key: string) => onAnswer(key, null));
     const section_units = product_scope ?? pasted.selection?.units ?? [];

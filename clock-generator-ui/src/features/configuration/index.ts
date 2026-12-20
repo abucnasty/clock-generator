@@ -6,3 +6,7 @@ export { BeltsForm } from './editor/belts/BeltsForm';
 export { ChestsForm } from './list/ChestsForm';
 export { DrillsForm } from './list/DrillsForm';
 export { ConfigurationFocusContext, useConfigurationFocus } from './useConfigurationFocus';
+export { ConfigurationProvider } from './ConfigurationProvider';
+export { useConfigurationActions, useConfigurationState } from './useConfiguration';
+export type { ConfigurationActions, ConfigurationState } from './configurationTypes';
+export { useUndoableActions } from './useUndoableActions';

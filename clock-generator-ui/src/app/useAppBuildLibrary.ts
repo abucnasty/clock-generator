@@ -213,7 +213,7 @@ export function useAppBuildLibrary({
     }, [saveDeparture, forgetBuild, shared, library, shared_replaces_blank, itemLabel, offerUndoOfBuild, handleBuildSwitched, restoreBuild]);
 
     return {
-        current_title, switcher_builds, handleDownloadRefused, switcher_ref, focusSwitcher,
+        itemLabel, current_title, switcher_builds, handleDownloadRefused, switcher_ref, focusSwitcher,
         handleOpenBuild, handleNewBuild, handleDuplicateBuild,
         renaming, handleRenameBuild, closeRename, automatic_name, handleRenameSave,
         handleDeleteBuild,

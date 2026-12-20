@@ -1,0 +1,101 @@
+import type { useUndoableActions } from './useUndoableActions';
+import type { ComponentProps, RefObject } from 'react';
+import type { Config, InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
+import type { ItemRef, SetpointReason } from 'clock-generator/light';
+import type { ConfigFormData } from '@/utils/configForm/formData';
+import type { useConfigForm } from '@/hooks/useConfigForm';
+import type { ValidationState } from '@/features/generation';
+import type { BuildEntryHandle } from '@/features/imports';
+import type { buildValidationIssues } from '@/utils/buildValidation';
+import type { ConfigFlowDiagram } from '@/components/ConfigFlowDiagram';
+import type { BuildSection, BuildView } from '@/components/BuildPanel';
+import type { LayoutView } from '@/components/LayoutView';
+import type { WorkflowView } from '@/components/WorkflowBar';
+import type { FocusTarget, Problem } from '@/utils/firstProblem';
+import type { CheckStatus } from '@/utils/checkThenGenerate';
+import type { inputLaneEnds } from '@/utils/laneFacts';
+import type { useLaneFacts } from '@/hooks/useLaneFacts';
+import type { ClockAlternativeView, LiveCoverage, RecipeLookup, RepeatedUnitsRecovery } from '@/worker/types';
+import type { useOutputTransfers } from '@/hooks/useOutputTransfers';
+import type { useRegionOrbits } from '@/hooks/useRegionOrbits';
+import type { BuildLibrary } from '@/hooks/usePersistedConfigForm';
+import type { TargetCounts } from '@/utils/targetCounts';
+import type { rateMaxOf } from '@/utils/targetRateLimit';
+
+type OutputTransfers = ReturnType<typeof useOutputTransfers>;
+/**
+ * What the Configure view and the page's dialogs read. Functions called while rendering (getRecipeInfo,
+ * fixUnavailable, the diagram's props) are here, not in the actions: they must change with the build they read.
+ */
+export interface ConfigurationState {
+    view: WorkflowView;
+    config_view: BuildView;
+    section: BuildSection;
+    load_notice: string | null;
+    config: ConfigFormData;
+    engine_config: Config;
+    error: string | null;
+    generation_recovery: RepeatedUnitsRecovery | undefined;
+    validation: ValidationState;
+    check_status: CheckStatus;
+    intro_visible: boolean;
+    blank_build: boolean;
+    build_entry_ref: RefObject<BuildEntryHandle | null>;
+    show_configure_side_layout: boolean;
+    show_advanced: boolean;
+    advanced_open: boolean;
+    library: BuildLibrary;
+    target_counts: TargetCounts;
+    machines_max: ReturnType<typeof rateMaxOf>;
+    item_names_composite: string[];
+    eligible_outputs: ItemRef[];
+    destroyed_item_names: ItemRef[];
+    mined_item_names: string[];
+    recipe_names: string[];
+    fluid_setpoint: boolean;
+    setpoint_reason: SetpointReason | null;
+    checked_coverage: LiveCoverage | null;
+    busy: boolean;
+    note: Problem | null;
+    input_ends: ReturnType<typeof inputLaneEnds>;
+    lane_facts: ReturnType<typeof useLaneFacts>['facts'];
+    drill_configs: NonNullable<ConfigFormData['drills']>['configs'];
+    validation_issues: ReturnType<typeof buildValidationIssues>;
+    output_transfers: OutputTransfers['transfers'];
+    output_generation_issues: OutputTransfers['generationIssues'];
+    output_transfers_loading: boolean;
+    conversion_recovery: RepeatedUnitsRecovery | undefined;
+    conversion_pending: boolean;
+    refused_inserter_ids: ReadonlySet<number>;
+    region_orbits: ReturnType<typeof useRegionOrbits>;
+    flow_diagram_props: Omit<ComponentProps<typeof ConfigFlowDiagram>, 'height' | 'onRequestFullscreen'>;
+    entity_dialog_props: NonNullable<ComponentProps<typeof LayoutView>['edit']>;
+    stale_for: { config?: Config } | null;
+    selected_clock: ClockAlternativeView | undefined;
+    replaced_count: number;
+    getRecipeInfo: RecipeLookup;
+    fixUnavailable: (fix: InserterFixOption, issue?: InserterCoverageIssue) => string | null;
+}
+
+type FormActions = Pick<ReturnType<typeof useConfigForm>,
+    | 'updateSetpoint' | 'updateOverrides' | 'addMachine' | 'updateMachine' | 'patchMachine' | 'addInserter' | 'updateInserter'
+    | 'addBelt' | 'updateBelt' | 'addChest' | 'updateChest' | 'addDrill' | 'updateDrill'>;
+
+/** What the Configure view and the dialogs do to the build. Each keeps its identity and always calls the latest handler */
+export interface ConfigurationActions extends FormActions, ReturnType<typeof useUndoableActions> {
+    dismissLoadNotice: () => void;
+    handleBuildByHand: () => void;
+    dismissIntro: () => void;
+    reviewPickup: (id: number) => void;
+    editOutputInserter: (id: number) => void;
+    applyResearchProfile: (next: ConfigFormData, message: string) => void;
+    setConfigView: (view: BuildView) => void;
+    chooseSection: (next: BuildSection) => void;
+    setAdvancedOpen: (open: boolean) => void;
+    handleInserterFix: (issue: InserterCoverageIssue, fix: InserterFixOption) => void;
+    goToTarget: (target: FocusTarget) => void;
+    handleConvertRepeatedUnit: () => void;
+    fixOutputRoute: (machine_id: number, item: ItemRef) => void;
+    openDiagramFullscreen: () => void;
+    handleCheckOnly: () => void;
+}

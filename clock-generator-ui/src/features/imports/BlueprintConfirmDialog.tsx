@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { focusSubject } from '@/utils/subjectFocus';
 import { AppDialog } from '@/controls/AppDialog';
 import { BlueprintImportPanel, BlueprintNotes } from './BlueprintImportPanel';
+import { ImportProvider } from './ImportProvider';
 import { ImportActions, PasteAlerts, type ConfigImportConfirmDialogProps } from './ImportDialogParts';
 import { ImportChoices } from './ImportSettingsPanel';
 import { SUBJECT_HEADING } from './importPicture';
@@ -68,22 +69,21 @@ export function BlueprintConfirmDialog({
                 )(pending_import.guidance)}
             </Box>
             {session && pending_import && !pending_import.reduction && (
-                <BlueprintImportPanel key={session.text} paste_key={session.text} pasted={session.pasted} ground_inserters={ground_inserters}
-                    profiles={profile_store.entries()} profile_id={session.profile_id}
-                    onProfileChange={id => { profile_store.select(id); changeBlueprint({ profile_id: id }); }}
-                    answers={session.answers} copies={session.setpoint.copies}
-                    onAnswer={(key, value) => changeBlueprint({ answers: { ...session.answers, [key]: value } })}
-                    onClearAnswer={key => changeBlueprint({ answers: withoutAnswer(session.answers, key) })}
-                    first_blocker={first_blocker} blocked={state.import_errors.length > 0}
-                    onStaleAnswers={keys => changeBlueprint({ answers: keys.reduce(withoutAnswer, session.answers) })}
-                    filter_edits={session.inserter_filters}
-                    onFilterEdit={(entity, items) => changeBlueprint({ inserter_filters: { ...session.inserter_filters, [entity]: items } })}
-                    item_names={paste_item_names} mined_item_names={mined_item_names} unit_outline={unit_outline}
-                    onSelectUnits={product_mode && !section_product_mode ? undefined : units => changeBlueprint({ selection: units })}
-                    product_scope={section_product_mode ? blueprint?.selection : undefined}
-                    onSelectProduct={product_mode ? product => changeBlueprint({ product }) : undefined}
-                    requested_product={blueprint?.product} footer={footer} narrow={narrow} short={short} checking={blueprint_ask_out}
-                    onRateDraftsChange={setLaneRateDrafts}
+                <ImportProvider key={session.text} state={{ pasted: session.pasted, paste_key: session.text, ground_inserters, profiles: profile_store.entries(),
+                    profile_id: session.profile_id, answers: session.answers, copies: session.setpoint.copies, first_blocker, blocked: state.import_errors.length > 0,
+                    filter_edits: session.inserter_filters, item_names: paste_item_names, mined_item_names, unit_outline,
+                    product_scope: section_product_mode ? blueprint?.selection : undefined, requested_product: blueprint?.product, checking: blueprint_ask_out }}
+                actions={{
+                    onProfileChange: id => { profile_store.select(id); changeBlueprint({ profile_id: id }); },
+                    onAnswer: (key, value) => changeBlueprint({ answers: { ...session.answers, [key]: value } }),
+                    onClearAnswer: key => changeBlueprint({ answers: withoutAnswer(session.answers, key) }),
+                    onStaleAnswers: keys => changeBlueprint({ answers: keys.reduce(withoutAnswer, session.answers) }),
+                    onFilterEdit: (entity, items) => changeBlueprint({ inserter_filters: { ...session.inserter_filters, [entity]: items } }),
+                    onSelectUnits: product_mode && !section_product_mode ? undefined : units => changeBlueprint({ selection: units }),
+                    onSelectProduct: product_mode ? product => changeBlueprint({ product }) : undefined,
+                    onRateDraftsChange: setLaneRateDrafts,
+                }}>
+                <BlueprintImportPanel footer={footer} narrow={narrow} short={short}
                     settings={<>
                         <Typography variant="body2">
                             Choose what to import. Selected parts replace those in your current build; unselected parts stay as they are.
@@ -111,6 +111,7 @@ export function BlueprintConfirmDialog({
                             changeBlueprint={changeBlueprint} handleSelectionChange={handleSelectionChange} toggleBlueprintTarget={toggleBlueprintTarget} />
                         <BlueprintNotes pasted={session.pasted} copies={imported_copies} shown_as_causes={notes_shown_as_causes} collapsed />
                     </>} />
+                </ImportProvider>
             )}
         </AppDialog>
     );

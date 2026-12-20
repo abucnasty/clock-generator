@@ -1,8 +1,10 @@
-import { useEffect, type ComponentProps, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
+import { useConfigurationState, useConfigurationActions } from '@/features/configuration';
+import type { useAppBuildLibrary } from './useAppBuildLibrary';
+import type { useAppClockCopy } from './useAppClockCopy';
+import { useEffect, type ReactNode, type Dispatch, type SetStateAction } from 'react';
 import { Box, Button, Dialog, IconButton, Link, ThemeProvider, Typography } from '@mui/material';
 import { FullscreenExit, LocalCafe } from '@mui/icons-material';
-import type { ChestType, Config, InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
-import type { ItemRef } from 'clock-generator/light';
+import type { Config } from 'clock-generator/browser';
 import { useInserterValidation } from '@/hooks/useInserterValidation';
 import { useResolvedColorScheme } from '@/hooks/useResolvedColorScheme';
 import { DisplayPreferencesProvider } from '@/hooks/useDisplayPreferences';
@@ -11,12 +13,8 @@ import { CraftingMachinesContext } from '@/hooks/useCraftingMachines';
 import { RuleTimingContext } from '@/components/RuleTimingContext';
 import { createAppTheme } from '@/theme/theme';
 import type { GameNames } from '@/utils/gameNames';
-import type { CraftingMachineData, LiveCoverage, RepeatedUnitsRecovery } from '@/worker/types';
+import type { CraftingMachineData, LiveCoverage } from '@/worker/types';
 import type { RuleTiming } from '@/utils/ruleTiming';
-import type { ConfigFormData } from '@/utils/configForm/formData';
-import type { BuildLibrary } from '@/hooks/usePersistedConfigForm';
-import type { BlueprintCopyFailure } from '@/hooks/useCopyBlueprint';
-import type { BuildEntryHandle } from '@/features/imports';
 import { ChangelogDialog } from '@/components/ChangelogDialog';
 import { RenameBuildDialog } from '@/components/RenameBuildDialog';
 import { OpenSharedBuildDialog } from '@/components/OpenSharedBuildDialog';
@@ -28,13 +26,7 @@ import { ConfigFlowDiagram } from '@/components/ConfigFlowDiagram';
 import { StaleCopyDialog } from '@/components/StaleCopyDialog';
 import { ManualBlueprintDialog } from '@/components/ManualBlueprintDialog';
 import { ResearchProfilesDialog } from '@/components/ResearchProfilesDialog';
-import type { buildValidationIssues } from '@/utils/buildValidation';
-import type { useOutputTransfers } from '@/hooks/useOutputTransfers';
-import type { FocusTarget } from '@/utils/firstProblem';
-import type { TargetCounts } from '@/utils/targetCounts';
-import { sharedBuildSummary, sharedPlaceNote, type SharedBuild } from '@/utils/shareLink';
-import type { useSharedBuildLink } from '@/hooks/useSharedBuildLink';
-import type { GeneratedFor } from '@/utils/resultsStaleness';
+import { sharedBuildSummary, sharedPlaceNote } from '@/utils/shareLink';
 
 function DisplayThemeProvider({ children }: { children: ReactNode }) {
     const mode = useResolvedColorScheme();
@@ -108,67 +100,29 @@ export function AppFooter({ onOpenChangelog }: { onOpenChangelog: () => void }) 
     );
 }
 
+type DialogState<T = boolean> = [T, Dispatch<SetStateAction<T>>];
+
 interface AppDialogsProps {
-    changelog_open: boolean;
-    setChangelogOpen: Dispatch<SetStateAction<boolean>>;
-    renaming: { key: number; open: boolean };
-    library: BuildLibrary;
-    automatic_name: string;
-    handleRenameSave: (text: string) => void;
-    closeRename: () => void;
-    focusSwitcher: () => void;
-    shared: ReturnType<typeof useSharedBuildLink>;
-    shared_shown: SharedBuild | null;
-    sharedTitle: (build: SharedBuild) => string;
-    itemLabel: (id: string | ItemRef) => string;
-    shared_replaces_blank: boolean;
-    current_title: string;
-    handleOpenShared: () => void;
-    build_entry_ref: RefObject<BuildEntryHandle | null>;
-    terms_anchor: HTMLElement | null;
-    setTermsAnchor: Dispatch<SetStateAction<HTMLElement | null>>;
-    diagram_fullscreen: boolean;
-    setDiagramFullscreen: Dispatch<SetStateAction<boolean>>;
+    builds: ReturnType<typeof useAppBuildLibrary>;
+    clock_copy: ReturnType<typeof useAppClockCopy>;
+    stale_changes: string[];
+    terms: DialogState<HTMLElement | null>;
+    changelog: DialogState;
+    research: DialogState;
+    diagram: DialogState;
     onDiagramEnter: () => void;
     onDiagramExited: () => void;
-    validation_issues: ReturnType<typeof buildValidationIssues>;
-    config: ConfigFormData;
-    output_transfers: ReturnType<typeof useOutputTransfers>['transfers'];
-    handleInserterFix: (issue: InserterCoverageIssue, fix: InserterFixOption) => void;
-    fixUnavailable: (fix: InserterFixOption, issue?: InserterCoverageIssue) => string | null;
-    undoable: {
-        switchChestType: (index: number, type: ChestType, disposal?: boolean) => void;
-        enableChestRemoval: (index: number) => void;
-    };
-    goToTarget: (target: FocusTarget) => void;
-    editOutputInserter: (id: number) => void;
-    conversion_recovery: RepeatedUnitsRecovery | undefined;
-    conversion_pending: boolean;
-    handleConvertRepeatedUnit: () => void;
-    target_counts: TargetCounts;
-    flow_diagram_props: Omit<ComponentProps<typeof ConfigFlowDiagram>, 'height' | 'onRequestFullscreen'>;
-    stale_for: GeneratedFor | null;
-    stale_copy: { confirming_stale: boolean; cancel: () => void; confirm: () => void };
-    stale_changes: string[];
-    manual_copy: BlueprintCopyFailure | null;
-    setManualCopy: Dispatch<SetStateAction<BlueprintCopyFailure | null>>;
-    research_profiles_open: boolean;
-    setResearchProfilesOpen: Dispatch<SetStateAction<boolean>>;
-    recipe_names: string[];
 }
 
-export function AppDialogs(props: AppDialogsProps) {
-    const {
-        changelog_open, setChangelogOpen, renaming, library, automatic_name, handleRenameSave,
-        closeRename, focusSwitcher, shared, shared_shown, sharedTitle, itemLabel,
-        shared_replaces_blank, current_title, handleOpenShared, build_entry_ref, terms_anchor,
-        setTermsAnchor, diagram_fullscreen, setDiagramFullscreen, onDiagramEnter,
-        onDiagramExited, validation_issues, config, output_transfers,
-        handleInserterFix, fixUnavailable, undoable, goToTarget, editOutputInserter,
-        conversion_recovery, conversion_pending, handleConvertRepeatedUnit, target_counts,
-        flow_diagram_props, stale_for, stale_copy, stale_changes, manual_copy, setManualCopy,
-        research_profiles_open, setResearchProfilesOpen, recipe_names,
-    } = props;
+export function AppDialogs({ builds, clock_copy, stale_changes, onDiagramEnter, onDiagramExited,
+    terms: [terms_anchor, setTermsAnchor], changelog: [changelog_open, setChangelogOpen],
+    research: [research_profiles_open, setResearchProfilesOpen], diagram: [diagram_fullscreen, setDiagramFullscreen] }: AppDialogsProps) {
+    const { renaming, automatic_name, handleRenameSave, closeRename, focusSwitcher, shared, shared_shown,
+        sharedTitle, itemLabel, shared_replaces_blank, current_title, handleOpenShared } = builds;
+    const { stale_for, stale_copy, manual_copy, setManualCopy } = clock_copy;
+    const { library, build_entry_ref, fixUnavailable, validation_issues, config, output_transfers, conversion_recovery,
+        conversion_pending, target_counts, flow_diagram_props, recipe_names } = useConfigurationState();
+    const { handleInserterFix, undoable, goToTarget, editOutputInserter, handleConvertRepeatedUnit } = useConfigurationActions();
     return (
         <>
     <ChangelogDialog open={changelog_open} onClose={() => setChangelogOpen(false)} />

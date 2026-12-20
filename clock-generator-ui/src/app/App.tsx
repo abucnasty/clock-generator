@@ -6,7 +6,7 @@ import { Abc, Code } from '@mui/icons-material';
 import type { Config, InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
 import { type ItemRef, rateText } from 'clock-generator/light';
 import { page_results } from './pageResults';
-import { useSimulationWorker } from '@/features/generation';
+import { GenerationProvider, useSimulationWorker } from '@/features/generation';
 import { useStartupTimeout } from '@/hooks/useStartupTimeout';
 import { useConfigForm } from '@/hooks/useConfigForm';
 import type { BeltFormData, ConfigFormData } from '@/utils/configForm/formData';
@@ -32,7 +32,7 @@ import { ItemIcon } from '@/components/ItemIcon';
 import { formatNumberText } from '@/utils/numberText';
 import { PreviewBanner } from '@/components/PreviewBanner';
 import { MessageSlot } from '@/components/Messages';
-import { ResultsWorkspace } from '@/features/results';
+import { ResultsProvider, ResultsWorkspace } from '@/features/results';
 import { WorkflowBar, type WorkflowView } from '@/components/WorkflowBar';
 import { focusProblemTarget, type FocusTarget } from '@/utils/firstProblem';
 import { checkChipOf, checkKeyOf, checkStatusOf } from '@/utils/checkThenGenerate';
@@ -53,9 +53,8 @@ import { applyInserterFix, inserterFixProblem } from '@/utils/configForm/inserte
 
 import { useAppBuildLibrary } from './useAppBuildLibrary';
 import { useAppClockCopy } from './useAppClockCopy';
-import { useAppUndoableActions } from './useAppUndoableActions';
 import { useAppValidationAndRun } from './useAppValidationAndRun';
-import { ConfigurationFocusContext, useConfigurationFocus } from '@/features/configuration';
+import { ConfigurationFocusContext, ConfigurationProvider, useUndoableActions, useConfigurationFocus, type ConfigurationActions, type ConfigurationState } from '@/features/configuration';
 import { AppConfigureView } from './AppConfigureView';
 import { AppDialogs, AppFooter, LiveBuildCoverage, PageProviders } from './AppDialogs';
 
@@ -66,6 +65,7 @@ const TOOLS_MENU = {
 };
 
 function App() {
+    const simulation = useSimulationWorker(page_results);
     const {
         is_initialized: workers_ready,
         is_running,
@@ -77,19 +77,12 @@ function App() {
         item_names,
         game_names,
         crafting_machines,
-        logs,
         blueprint_string,
         fuel_view,
-        shift_options,
-        swing_backoff_report,
         alternatives,
         selected_alternative_index,
         selectAlternative,
         recommended_index,
-        pending_alternatives,
-        find_previews,
-        skipped_searches,
-        searched_deeper,
         validation,
         validate,
         error,
@@ -98,19 +91,16 @@ function App() {
         startup,
         runSimulation,
         generated_for,
-        run_stats,
-        generation_assumptions,
         clearResults, discardDroppedResults,
         cancel,
         last_stop,
-        stopped_early,
         pick_gone,
         restored_id,
         restoreResultsFor,
         results_store_ready,
-        clearLogs, getRecipeInfo,
+        getRecipeInfo,
         kepler, invalidateKepler,
-    } = useSimulationWorker(page_results);
+    } = simulation;
 
     const {
         config,
@@ -178,7 +168,8 @@ function App() {
     const [developer_tools, setDeveloperTools] = useState(() => developerToolsInitial(window.location.search, readDeveloperTools()));
     const run_stream_logs = developer_tools && stream_logs;
     // ⋮ > Terms: the popover hangs from the ⋮ button
-    const [terms_anchor, setTermsAnchor] = useState<HTMLElement | null>(null);
+    const terms = useState<HTMLElement | null>(null);
+    const [, setTermsAnchor] = terms;
 
     const replacement_revision_ref = useRef(0);
     const [replaced_count, setReplacedCount] = useState(0);
@@ -200,7 +191,6 @@ function App() {
         || config.chests.some(chest => chest.position != null)
         || Boolean(config.drills?.configs.some(drill => drill.position != null))
     ), [config.machines, config.inserters, config.chests, config.drills]);
-    const [layout_zoom_slot, setLayoutZoomSlot] = useState<HTMLDivElement | null>(null);
     const show_configure_side_layout = view === 'configure' && configure_wide && configView === 'list' && has_layout_positions && !blank_build;
     const [filter, setFilter] = useState<{ build: string; revision: number; section: BuildSection } | null>(null);
     const active_filter = filter?.build === library.current_id && filter.revision === replaced_count ? filter : null;
@@ -222,7 +212,8 @@ function App() {
     const setView = useCallback((view: WorkflowView) => patchContext({ view }), [patchContext]);
     const setAdvancedOpen = useCallback((open: boolean) => patchContext({ sections: { ...build_context.sections, advanced: open } }), [patchContext, build_context.sections]);
     const section_context = useMemo(() => ({ sections: build_context.sections, onSectionChange: (key: string, open: boolean) => patchContext({ sections: { ...build_context.sections, [key]: open } }) }), [build_context.sections, patchContext]);
-    const [diagram_fullscreen, setDiagramFullscreen] = useState(false);
+    const diagram = useState(false);
+    const [diagram_fullscreen, setDiagramFullscreen] = diagram;
     const pending_diagram_target = useRef<FocusTarget | null>(null);
     const diagram_target_frame = useRef<number | null>(null);
     useEffect(() => () => {
@@ -238,7 +229,7 @@ function App() {
         chooseSection('all');
         setView('configure');
         requestFocus(config.inserters.find(row => row.id === id)?._uuid, action);
-    }, [cancelRestore, chooseSection, setView, requestFocus, config.inserters]);
+    }, [cancelRestore, chooseSection, setView, requestFocus, config.inserters, setDiagramFullscreen]);
     const reviewPickup = useCallback((id: number) => focusInserter(id, 'pickup'), [focusInserter]);
     const editOutputInserter = useCallback((id: number) => focusInserter(id, 'source'), [focusInserter]);
     const handleInserterFix = useCallback((issue: InserterCoverageIssue, fix: InserterFixOption) => {
@@ -253,14 +244,14 @@ function App() {
         setConfig(next);
         if (fix.type === 'fill_empty_lane') requestFocus(next.belts.find(row => row.id === fix.belt_id)?._uuid, 'belt');
         else requestFocus(next.inserters.at(-1)?._uuid, 'source');
-    }, [fixUnavailable, chooseSection, captureBuildMutation, offerUndo, setConfig, requestFocus, focusInserter]);
+    }, [fixUnavailable, chooseSection, captureBuildMutation, offerUndo, setConfig, requestFocus, focusInserter, setDiagramFullscreen]);
 
     // another research profile on the build, as one step that Undo takes back
     const applyResearchProfile = useCallback((next: ConfigFormData, message: string) => {
         offerUndo(message, { snapshot: captureBuildMutation().form });
         setConfig(next);
     }, [captureBuildMutation, offerUndo, setConfig]);
-    const [changelog_open, setChangelogOpen] = useState(false);
+    const changelog = useState(false);
 
     const config_key = useMemo(() => configKeyOf(engine_config), [engine_config]);
     const output_lines_key = useMemo(() => JSON.stringify(engine_config.output_lines), [engine_config.output_lines]);
@@ -270,7 +261,7 @@ function App() {
     const { transfers: output_transfers, generationIssues: output_generation_issues, updating: output_transfers_loading } = useOutputTransfers(engine_config, is_initialized);
     // asked only while the Layout view or the install dialog is open: they are the ones that tint the regions
     const [install_open, setInstallOpen] = useState(false);
-    const [research_profiles_open, setResearchProfilesOpen] = useState(false);
+    const research = useState(false);
     const region_orbits = useRegionOrbits(engine_config, is_initialized && (configView === 'layout' || install_open || show_configure_side_layout));
     // the lanes as the engine reads them: each lane's role, and the end of a lane that states none
     const { facts: lane_facts, roles: lane_roles } = useLaneFacts(engine_config, is_initialized);
@@ -377,16 +368,13 @@ function App() {
         return `${text.what} ${text.next}`;
     }, [repeated_copies, engine_config]);
 
-    const {
-        selected_clock, selected_name, rate_warning, best_clock, copy_best_separately,
-        copy_label, best_rate_warning, workflow_blueprint, show_disabled_best,
-        checked_plan, rule_timing, manual_copy, setManualCopy,
-        copy, best_copy, workflow_copy, stale_copy,
-    } = useAppClockCopy({
+    const clock_copy = useAppClockCopy({
         build_id: library.current_id, input_key: context_form_key, alternatives, selected_alternative_index, recommended_index,
         is_running, blueprint_string, generated_for, results_are_stale, stale_for, validation,
         check_status, selectAlternative,
     });
+    const { selected_clock, selected_name, rate_warning, best_clock, copy_best_separately, copy_label, best_rate_warning,
+        workflow_blueprint, show_disabled_best, checked_plan, rule_timing, copy, best_copy, workflow_copy } = clock_copy;
 
     // ⋮ > Terms and ⋮ > Developer tools; the setting is kept for the next visit, and said, as the section it adds is at
     // the end of Results
@@ -405,7 +393,7 @@ function App() {
             checked: developer_tools,
             onClick: toggleDeveloperTools,
         },
-    ], [developer_tools, toggleDeveloperTools]);
+    ], [developer_tools, toggleDeveloperTools, setTermsAnchor]);
 
     const handle_build_replaced_ref = useRef<() => void>(() => {});
     const replaced_key_ref = useRef<string | null>(null);
@@ -432,14 +420,14 @@ function App() {
         validate, cancel, runSimulation, updateOverrides, captureBuildMutation, commitBuildReplacement,
         offerUndoOfBuild, handle_build_replaced_ref,
     });
-    const { undoable, duplicate, updateInsertersUndoable } = useAppUndoableActions({
+    const { undoable, duplicate, updateInsertersUndoable } = useUndoableActions({
         offerUndo, removeEntity, reorderEntity, switchChestType, updateChest, duplicateEntity, updateInserters,
     });
     const drill_configs = useMemo(() => config.drills?.configs ?? [], [config.drills]);
     // the build as the install dialog draws it, a small picture beside each row of its wiring reference
     const install_build = useMemo(() => ({ machines: config.machines, drills: drill_configs, inserters: config.inserters, belts: config.belts, chests: config.chests }),
         [config.machines, drill_configs, config.inserters, config.belts, config.chests]);
-    const openDiagramFullscreen = useCallback(() => setDiagramFullscreen(true), []);
+    const openDiagramFullscreen = useCallback(() => setDiagramFullscreen(true), [setDiagramFullscreen]);
 
     // The edit dialog of an entity, which the diagrams and the Layout view open
     const entity_dialog_props = {
@@ -513,17 +501,13 @@ function App() {
         clearForBuildChange();
     }, [clearForBuildChange]);
 
-    const {
-        current_title, switcher_builds, handleDownloadRefused, switcher_ref, focusSwitcher,
-        handleOpenBuild, handleNewBuild, handleDuplicateBuild,
-        renaming, handleRenameBuild, closeRename, automatic_name, handleRenameSave,
-        handleDeleteBuild,
-        shared, shared_shown, shared_replaces_blank, sharedTitle, handleOpenShared,
-    } = useAppBuildLibrary({
+    const builds = useAppBuildLibrary({
         library, is_initialized, blank_build, itemLabel, retireConversion, saveDeparture,
         cancelRestore, forgetBuild, withdrawUndo, afterReset, offerUndoOfBuild,
         clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
     });
+    const { current_title, switcher_builds, handleDownloadRefused, switcher_ref, handleOpenBuild, handleNewBuild,
+        handleDuplicateBuild, handleRenameBuild, handleDeleteBuild } = builds;
     const target_rate = typeof config.setpoint.items_per_second === 'number'
         ? formatNumberText(config.setpoint.items_per_second)
         : rateText(config.setpoint.items_per_second);
@@ -538,9 +522,28 @@ function App() {
         </Typography>
     </> : null;
 
+    const configuration_state: ConfigurationState = {
+        view, config_view: configView, section, load_notice, config, engine_config, error, generation_recovery, validation,
+        check_status, intro_visible, blank_build, build_entry_ref, show_configure_side_layout, show_advanced, advanced_open,
+        library, target_counts, machines_max, item_names_composite, eligible_outputs: eligibleOutputs,
+        destroyed_item_names: destroyedItemNames, mined_item_names, recipe_names, fluid_setpoint, setpoint_reason,
+        checked_coverage, busy, note, input_ends, lane_facts, drill_configs, validation_issues, output_transfers,
+        output_generation_issues, output_transfers_loading, conversion_recovery, conversion_pending, refused_inserter_ids,
+        region_orbits, flow_diagram_props, entity_dialog_props, stale_for, selected_clock, replaced_count, getRecipeInfo,
+        fixUnavailable,
+    };
+    const configuration_actions: ConfigurationActions = {
+        updateSetpoint, updateOverrides, addMachine, updateMachine, patchMachine, addInserter, updateInserter, addBelt,
+        updateBelt, addChest, updateChest, addDrill, updateDrill, undoable, duplicate, updateInsertersUndoable,
+        dismissLoadNotice, handleBuildByHand, dismissIntro, reviewPickup, editOutputInserter, applyResearchProfile,
+        setConfigView, chooseSection, setAdvancedOpen, handleInserterFix, goToTarget, handleConvertRepeatedUnit,
+        fixOutputRoute, openDiagramFullscreen, handleCheckOnly,
+    };
+
     return (
         <BuildSectionsContext value={section_context}>
         <EditingDialogContext value={registerEditor}>
+        <ConfigurationProvider state={configuration_state} actions={configuration_actions}>
         <PageProviders game_names={game_names} search_only_recipes={search_only_recipes} no_quality_recipes={no_quality_recipes} crafting_machines={crafting_machines} rule_timing={rule_timing}>
             <LiveBuildCoverage key={output_lines_key} config={engine_config} ready={is_initialized} onCoverage={onCoverage} />
             <CssBaseline />
@@ -568,72 +571,57 @@ function App() {
                             onInstall={blueprint_string ? () => setInstallOpen(true) : undefined}
                             onCheckOnly={handleCheckOnly}
                             check_disabled={busy || invalid_rate}
-                            onOpenResearchProfiles={() => setResearchProfilesOpen(true)}
+                            onOpenResearchProfiles={() => research[1](true)}
                             item_names={item_names_composite}
                             mined_item_names={mined_item_names}
                             renderControls={(paste, menu) => (
-                                <WorkflowBar
-                                    entry_action={paste}
-                                    menu={menu}
-                                    setpoint_summary={setpoint_summary}
-                                    hide_start_note={intro_visible}
-                                    identity={
-                                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center', minWidth: 0 }}>
-                                            <Typography variant="subtitle1" component="h1" sx={{ minWidth: 0, fontWeight: 600 }}>
-                                                Clock Generator
-                                            </Typography>
-                                            <BuildSwitcher
-                                                ref={switcher_ref}
-                                                builds={switcher_builds}
-                                                current_id={library.current_id}
-                                                current_title={current_title}
-                                                onOpen={handleOpenBuild}
-                                                onNew={handleNewBuild}
-                                                onDuplicate={handleDuplicateBuild}
-                                                onRename={handleRenameBuild}
-                                                onDelete={handleDeleteBuild}
-                                                onDownloadRefused={handleDownloadRefused}
-                                                onRemoveRefused={library.removeRefused}
-                                                read_only={!library.writable}
-                                            />
-                                        </Box>
-                                    }
-                                    view={view}
-                                    onViewChange={setView}
-                                    is_loading={is_running}
-                                    generation_failed={error !== null}
-                                    progress_store={progress_store}
-                                    onGenerate={handleGenerate}
-                                    onCheckOnly={handleCheckOnly}
-                                    primary_action={conversion_is_next_step ? null : primary_action}
-                                    invalid_rate={invalid_rate}
-                                    busy={busy}
-                                    checking={checking}
-                                    check_status={check_status}
-                                    checked_for_generate={checked_for_generate}
-                                    chip={checkChipOf({ check_status, clocks_are_for_this_build: generated_for !== null && !results_are_stale })}
-                                    blueprint_string={workflow_blueprint}
-                                    copy_disabled={show_disabled_best}
-                                    selected_label={selected_name}
-                                    selected_line={selected_clock ? familyCopyOf(selected_clock)?.line ?? null : null}
-                                    selected_id={selected_clock?.id ?? null}
-                                    selection_quiet={false}
-                                    rate_warning={copy_best_separately ? best_rate_warning : rate_warning}
-                                    copy_label={copy_best_separately || show_disabled_best ? copyBlueprintLabelOf(best_clock, results_are_stale, true) : copy_label}
-                                    stale_for={stale_for}
-                                    copied={workflow_copy.copied || !copy_best_separately && best_copy.copied}
-                                    onCopy={() => { cancelRestore(); workflow_copy.request(); }}
-                                    problems={problems}
-                                    refused={refused}
-                                    note={note}
-                                    start_here={blank_build && problems.length > 0}
-                                    onGoToProblem={handleGoToProblem}
-                                    running={is_running || checking_for !== null || conversion_pending}
-                                    onCancel={handleCancel}
-                                    last_stop={last_stop}
-                                    restored_id={restored_id}
-                                    pick_gone={pick_gone?.label ?? null}
-                                />
+                                <GenerationProvider
+                                    state={{
+                                        is_loading: is_running, generation_failed: error !== null, progress_store,
+                                        primary_action: conversion_is_next_step ? null : primary_action, invalid_rate, busy, checking, check_status, checked_for_generate,
+                                        chip: checkChipOf({ check_status, clocks_are_for_this_build: generated_for !== null && !results_are_stale }),
+                                        blueprint_string: workflow_blueprint, copy_disabled: show_disabled_best, selected_label: selected_name,
+                                        selected_line: selected_clock ? familyCopyOf(selected_clock)?.line ?? null : null, selected_id: selected_clock?.id ?? null,
+                                        selection_quiet: false, rate_warning: copy_best_separately ? best_rate_warning : rate_warning,
+                                        copy_label: copy_best_separately || show_disabled_best ? copyBlueprintLabelOf(best_clock, results_are_stale, true) : copy_label,
+                                        stale_for, copied: workflow_copy.copied || !copy_best_separately && best_copy.copied, problems, refused, note,
+                                        start_here: blank_build && problems.length > 0, running: is_running || checking_for !== null || conversion_pending,
+                                        last_stop, restored_id, pick_gone: pick_gone?.label ?? null,
+                                    }}
+                                    actions={{
+                                        generate: handleGenerate, checkOnly: handleCheckOnly, copy: () => { cancelRestore(); workflow_copy.request(); },
+                                        goToProblem: handleGoToProblem, cancel: handleCancel,
+                                    }}>
+                                    <WorkflowBar
+                                        entry_action={paste}
+                                        menu={menu}
+                                        setpoint_summary={setpoint_summary}
+                                        hide_start_note={intro_visible}
+                                        identity={
+                                            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center', minWidth: 0 }}>
+                                                <Typography variant="subtitle1" component="h1" sx={{ minWidth: 0, fontWeight: 600 }}>
+                                                    Clock Generator
+                                                </Typography>
+                                                <BuildSwitcher
+                                                    ref={switcher_ref}
+                                                    builds={switcher_builds}
+                                                    current_id={library.current_id}
+                                                    current_title={current_title}
+                                                    onOpen={handleOpenBuild}
+                                                    onNew={handleNewBuild}
+                                                    onDuplicate={handleDuplicateBuild}
+                                                    onRename={handleRenameBuild}
+                                                    onDelete={handleDeleteBuild}
+                                                    onDownloadRefused={handleDownloadRefused}
+                                                    onRemoveRefused={library.removeRefused}
+                                                    read_only={!library.writable}
+                                                />
+                                            </Box>
+                                        }
+                                        view={view}
+                                        onViewChange={setView}
+                                    />
+                                </GenerationProvider>
                             )}
                         />
                     )}
@@ -658,107 +646,30 @@ function App() {
                         <>
                         {/* both views stay mounted so switching keeps what was expanded, filtered or scrolled */}
                         <ConfigurationFocusContext value={configuration_focus}>
-                        <AppConfigureView
-                            view={view} load_notice={load_notice} dismissLoadNotice={dismissLoadNotice}
-                            config={config} engine_config={engine_config} error={error}
-                            generation_recovery={generation_recovery} validation={validation} check_status={check_status}
-                            intro_visible={intro_visible} build_entry_ref={build_entry_ref}
-                            handleBuildByHand={handleBuildByHand} dismissIntro={dismissIntro}
-                            show_configure_side_layout={show_configure_side_layout} library={library}
-                            target_counts={target_counts} machines_max={machines_max}
-                            item_names_composite={item_names_composite} eligible_outputs={eligibleOutputs}
-                            destroyed_item_names={destroyedItemNames} fluid_setpoint={fluid_setpoint}
-                            setpoint_reason={setpoint_reason} updateSetpoint={updateSetpoint}
-                            checked_coverage={checked_coverage} reviewPickup={reviewPickup} busy={busy}
-                            input_ends={input_ends} applyResearchProfile={applyResearchProfile}
-                            config_view={configView} setConfigView={setConfigView} section={section}
-                            chooseSection={chooseSection} drill_configs={drill_configs} blank_build={blank_build}
-                            validation_issues={validation_issues} output_transfers={output_transfers}
-                            handleInserterFix={handleInserterFix} fixUnavailable={fixUnavailable}
-                            undoable={undoable} goToTarget={goToTarget} editOutputInserter={editOutputInserter}
-                            conversion_recovery={conversion_recovery} conversion_pending={conversion_pending}
-                            handleConvertRepeatedUnit={handleConvertRepeatedUnit} getRecipeInfo={getRecipeInfo}
-                            output_generation_issues={output_generation_issues}
-                            output_transfers_loading={output_transfers_loading} fixOutputRoute={fixOutputRoute}
-                            recipe_names={recipe_names} addMachine={addMachine} updateMachine={updateMachine}
-                            patchMachine={patchMachine} duplicate={duplicate} addBelt={addBelt}
-                            updateBelt={updateBelt} lane_facts={lane_facts} addChest={addChest}
-                            updateChest={updateChest} refused_inserter_ids={refused_inserter_ids}
-                            addInserter={addInserter} updateInserter={updateInserter}
-                            updateInsertersUndoable={updateInsertersUndoable} region_orbits={region_orbits}
-                            flow_diagram_props={flow_diagram_props} stale_for={stale_for}
-                            selected_clock={selected_clock} entity_dialog_props={entity_dialog_props}
-                            replaced_count={replaced_count} openDiagramFullscreen={openDiagramFullscreen}
-                            mined_item_names={mined_item_names} addDrill={addDrill} updateDrill={updateDrill}
-                            show_advanced={show_advanced} updateOverrides={updateOverrides}
-                            advanced_open={advanced_open} setAdvancedOpen={setAdvancedOpen}
-                            handleCheckOnly={handleCheckOnly} note={note}
-                            layout_zoom_slot={layout_zoom_slot} setLayoutZoomSlot={setLayoutZoomSlot}
-                        />
+                        <AppConfigureView />
                         </ConfigurationFocusContext>
 
                         <Box data-build-view="results" data-build-anchor="results" sx={{ display: results_active ? 'block' : 'none' }}>
                             {kepler && !results_are_stale && <KeplerComparison card={kepler} />}
-                            <ResultsWorkspace key={library.current_id} active={results_active}
-                                install_open={install_open}
-                                install_build={install_build}
-                                install_orbits={region_orbits}
-                                onInstallClose={() => setInstallOpen(false)}
-                                onInstall={() => setInstallOpen(true)}
-                                copy_label={copy_label}
-                                generated_for={generated_for}
-                                run_stats={run_stats}
-                                generation_assumptions={generation_assumptions}
-                                is_running={is_running}
-                                error={error}
-                                alternatives={alternatives}
-                                selected_index={selected_alternative_index}
-                                onSelect={selectAlternative}
-                                recommended_index={recommended_index}
-                                pending={pending_alternatives}
-                                find_previews={find_previews}
-                                skipped_searches={skipped_searches}
-                                searched_deeper={searched_deeper}
-                                kept_on={config.overrides?.search_for_fewer_wake_ups === true}
-                                can_search_deeper={!busy}
-                                search_deeper_blocked_by={note}
-                                onSearchDeeper={handleSearchDeeper}
-                                blueprint_string={blueprint_string}
-                                fuel_view={fuel_view}
-                                shift_options={shift_options}
-                                swing_backoff_report={swing_backoff_report}
-                                onReviewInserter={editOutputInserter}
-                                developer_tools={developer_tools}
-                                logs={logs}
-                                stream_logs={stream_logs}
-                                onStreamLogsChange={setStreamLogs}
-                                onClearLogs={clearLogs}
-                                stale_for={stale_for}
-                                changes={stale_changes}
-                                onGenerate={handleGenerate}
-                                can_generate={!busy && !invalid_rate}
-                                stopped_early={stopped_early}
-                                pick_gone={pick_gone}
-                                copied={copy.copied || !copy_best_separately && best_copy.copied}
-                                onCopy={() => { cancelRestore(); copy.request(); }}
-                            />
+                            <ResultsProvider key={library.current_id} active={results_active} simulation={simulation}
+                                install={{ open: install_open, build: install_build, orbits: region_orbits, onOpen: () => setInstallOpen(true), onClose: () => setInstallOpen(false) }}
+                                copy={{ label: copy_label, copied: copy.copied || !copy_best_separately && best_copy.copied, onCopy: () => { cancelRestore(); copy.request(); } }}
+                                search={{ kept_on: config.overrides?.search_for_fewer_wake_ups === true, can_search_deeper: !busy, blocked_by: note, onSearchDeeper: handleSearchDeeper }}
+                                stale={{ stale_for, changes: stale_changes, can_generate: !busy && !invalid_rate, onGenerate: handleGenerate }}
+                                developer={{ tools: developer_tools, stream_logs, onStreamLogsChange: setStreamLogs }}
+                                onReviewInserter={editOutputInserter}>
+                                <ResultsWorkspace />
+                            </ResultsProvider>
                         </Box>
                         </>
                     )}
                 </Container>
 
-                <AppFooter onOpenChangelog={() => setChangelogOpen(true)} />
+                <AppFooter onOpenChangelog={() => changelog[1](true)} />
             </Box>
 
-            <AppDialogs
-                changelog_open={changelog_open} setChangelogOpen={setChangelogOpen}
-                renaming={renaming} library={library} automatic_name={automatic_name}
-                handleRenameSave={handleRenameSave} closeRename={closeRename} focusSwitcher={focusSwitcher}
-                shared={shared} shared_shown={shared_shown} sharedTitle={sharedTitle}
-                itemLabel={itemLabel} shared_replaces_blank={shared_replaces_blank}
-                current_title={current_title} handleOpenShared={handleOpenShared}
-                build_entry_ref={build_entry_ref} terms_anchor={terms_anchor} setTermsAnchor={setTermsAnchor}
-                diagram_fullscreen={diagram_fullscreen} setDiagramFullscreen={setDiagramFullscreen}
+            <AppDialogs builds={builds} clock_copy={clock_copy} stale_changes={stale_changes}
+                terms={terms} changelog={changelog} research={research} diagram={diagram}
                 onDiagramEnter={() => {
                     onDiagramEnter();
                     pending_diagram_target.current = null;
@@ -776,18 +687,9 @@ function App() {
                         focusTargetOnPage(target);
                     });
                 }}
-                validation_issues={validation_issues} config={config}
-                output_transfers={output_transfers} handleInserterFix={handleInserterFix}
-                fixUnavailable={fixUnavailable} undoable={undoable} goToTarget={goToTarget}
-                editOutputInserter={editOutputInserter} conversion_recovery={conversion_recovery}
-                conversion_pending={conversion_pending} handleConvertRepeatedUnit={handleConvertRepeatedUnit}
-                target_counts={target_counts} flow_diagram_props={flow_diagram_props}
-                stale_for={stale_for} stale_copy={stale_copy} stale_changes={stale_changes}
-                manual_copy={manual_copy} setManualCopy={setManualCopy}
-                research_profiles_open={research_profiles_open}
-                setResearchProfilesOpen={setResearchProfilesOpen} recipe_names={recipe_names}
             />
         </PageProviders>
+        </ConfigurationProvider>
         </EditingDialogContext>
         </BuildSectionsContext>
     );

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { itemRef as fixtureItem } from 'clock-generator/light';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { useState, type ComponentProps } from 'react';
+import { useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from 'clock-generator/browser';
 import { oscillatingOf } from '@/test/oscillationFixture';
@@ -11,21 +11,23 @@ import { AUTOMATION_240, ELECTROMAGNETIC_330_TWO_SWINGS, MILITARY_240, viewsOf }
 import { rankOrderOf, recommendedIndexOf } from './recommendedClock';
 import { statusOf } from '@/utils/clockSummary';
 import { strategyNameOf } from '@/utils/strategyNames';
-import { ResultsWorkspace } from './ResultsWorkspace';
+import { ResultsProvider, ResultsWorkspace, useResultsActions, useResultsState, type ResultsProviderProps as Props } from '@/features/results';
 import { ChangeButtons, NextChanges } from './timing/EnableOverview';
 import { UNCLOCKED_RECOVERY_UNAVAILABLE } from '@/utils/rateWarning';
 
 const game_names = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack',
     'accumulator': 'Accumulator', 'supercapacitor': 'Supercapacitor', 'military-science-pack': 'Military science pack' });
 
-type Props = ComponentProps<typeof ResultsWorkspace>;
-type FixtureProps = Partial<Pick<Props, 'run_stats' | 'generated_for' | 'fuel_view' | 'shift_options' | 'pending' | 'skipped_searches' | 'is_running' | 'searched_deeper' | 'onSearchDeeper'>>;
+type Simulation = Props['simulation'];
+type FixtureProps = Partial<Pick<Simulation, 'run_stats' | 'generated_for' | 'fuel_view' | 'shift_options' | 'pending_alternatives' | 'skipped_searches' | 'is_running' | 'searched_deeper'>
+    & Pick<Props['search'], 'onSearchDeeper'>>;
 
 /** The results of a kept result as the page shows them, with the selection and the workspace's tab kept as the page keeps them */
-function Results({ alternatives, recommended_index, initial_index, swing_backoff_report = null, is_running = false, judged_start, fixture, active = true }: {
+function Results({ alternatives, recommended_index, initial_index, swing_backoff_report = null, is_running = false, judged_start, fixture, active = true, children = <ResultsWorkspace /> }: {
+    children?: ReactNode;
     active?: boolean;
     alternatives: ClockAlternativeView[]; recommended_index: number | null; initial_index: number;
-    swing_backoff_report?: Props['swing_backoff_report'];
+    swing_backoff_report?: Simulation['swing_backoff_report'];
     is_running?: boolean;
     /** The start the results were made for, in the config they were generated from; none names none */
     judged_start?: 'cold';
@@ -34,21 +36,25 @@ function Results({ alternatives, recommended_index, initial_index, swing_backoff
     const [selected_index, setSelectedIndex] = useState(initial_index);
     const config: Config = { setpoint: { item: fixtureItem('automation-science-pack'), items_per_second: 4, copies: 1 },
         machines: [], inserters: [], belts: [], chests: [], ...(judged_start && { overrides: { judged_start } }) };
-    const props: Props = {
-        active,
-        install_open: false, onInstallClose: () => {}, onInstall: () => {}, copy_label: 'Copy blueprint',
+    const { onSearchDeeper = () => {}, ...simulation_fixture } = fixture ?? {};
+    const simulation: Simulation = {
         generated_for: judged_start === undefined ? null
             : { key: JSON.stringify(config), config, item: config.setpoint.item, itemsPerSecond: 4, generatedAt: 0 },
-        generation_assumptions: null, is_running, error: null,
-        alternatives, selected_index, onSelect: setSelectedIndex, recommended_index,
-        pending: [], skipped_searches: [], searched_deeper: false, kept_on: false, can_search_deeper: true,
-        search_deeper_blocked_by: null, onSearchDeeper: () => {}, blueprint_string: null,
-        fuel_view: null, shift_options: null, swing_backoff_report,
-        developer_tools: false, logs: [], stream_logs: false,
-        onStreamLogsChange: () => {}, onClearLogs: () => {}, stale_for: null, changes: [], onGenerate: () => {}, can_generate: true,
-        stopped_early: false, pick_gone: null, copied: false, onCopy: () => {}, ...fixture,
+        run_stats: undefined, generation_assumptions: null, is_running, error: null,
+        alternatives, selected_alternative_index: selected_index, selectAlternative: setSelectedIndex, recommended_index,
+        pending_alternatives: [], find_previews: [], skipped_searches: [], searched_deeper: false, blueprint_string: null,
+        fuel_view: null, shift_options: null, swing_backoff_report, logs: [], clearLogs: () => {},
+        stopped_early: false, pick_gone: null, ...simulation_fixture,
     };
-    return <ResultsWorkspace {...props} />;
+    const props: Props = {
+        active, simulation, onReviewInserter: undefined,
+        install: { open: false, onOpen: () => {}, onClose: () => {} },
+        copy: { label: 'Copy blueprint', copied: false, onCopy: () => {} },
+        search: { kept_on: false, can_search_deeper: true, blocked_by: null, onSearchDeeper },
+        stale: { stale_for: null, changes: [], can_generate: true, onGenerate: () => {} },
+        developer: { tools: false, stream_logs: false, onStreamLogsChange: () => {} },
+    };
+    return <ResultsProvider {...props}>{children}</ResultsProvider>;
 }
 
 /** With nothing to wire: the install dialog, closed, reads it */
@@ -57,7 +63,7 @@ const withInstall = (clock: ClockAlternativeView): ClockAlternativeView => ({
     clockWindows: { 'inserter:1': [{ start: 2, end: 4 }] }, install: { book: false, wiring: [], drills: [], lines: {} } });
 
 function results(alternatives: ClockAlternativeView[], recommended_index: number | null, initial_index: number,
-    swing_backoff_report: Props['swing_backoff_report'] = null, judged_start?: 'cold', fixture?: FixtureProps) {
+    swing_backoff_report: Simulation['swing_backoff_report'] = null, judged_start?: 'cold', fixture?: FixtureProps) {
     const view = show(<Results alternatives={alternatives.map(withInstall)} recommended_index={recommended_index} initial_index={initial_index} swing_backoff_report={swing_backoff_report} judged_start={judged_start} fixture={fixture} />, { names: game_names });
     return view;
 }
@@ -73,6 +79,20 @@ const diagnostics = async (user: ReturnType<typeof results>['user']) => {
 describe('the shared timing workspace', () => {
     const views = viewsOf(AUTOMATION_240);
     const index = AUTOMATION_240.selected_index;
+
+    it('keeps a selection button subscribed only to actions as the current row changes', () => {
+        const render = vi.fn();
+        function Pick() {
+            const { selectAlternative } = useResultsActions();
+            render();
+            return <button onClick={() => selectAlternative(1)}>Pick second</button>;
+        }
+        function Current() { return <output>{useResultsState().selected_alternative_index}</output>; }
+        show(<Results alternatives={views} initial_index={0} recommended_index={null}><Pick /><Current /></Results>);
+        fireEvent.click(screen.getByRole('button', { name: 'Pick second' }));
+        expect(screen.getByRole('status').textContent).toBe('1');
+        expect(render).toHaveBeenCalledTimes(1);
+    });
 
     it('shows the proof line and mark beside Stable', async () => {
         const stable = views[index];
@@ -496,7 +516,7 @@ describe('model details in diagnostics', () => {
     const index = AUTOMATION_240.selected_index;
     it('says a back-off that found a swing count that holds inside "Model and tested starts", in plain text, with its details', async () => {
         const report = { triggered: true, initial_terminal_swing_count: 4, stable_terminal_swing_count: 3, initial_attempt: { terminal_swing_count: 4, holds: false, actual_output_items: 320, expected_output_items: 336 }, attempts: [{ terminal_swing_count: 3, holds: true, actual_output_items: 336, expected_output_items: 336 }] };
-        const { user } = results(views, index, index, report satisfies Props['swing_backoff_report']);
+        const { user } = results(views, index, index, report satisfies Simulation['swing_backoff_report']);
         const fold = (await diagnostics(user)).querySelector<HTMLDetailsElement>('[data-model-assumptions]')!;
         const backoff = fold.querySelector('[data-swing-backoff]')!;
         expect(backoff.textContent).toContain('Output Swing Backoff Triggered');
@@ -724,7 +744,7 @@ describe('enable changes and deeper search', () => {
     });
 
     it('shows the pending rows and the search progress while waiting for the first clock', async () => {
-        const { user } = results([], 0, 0, null, undefined, { pending: ['Time-Study Windows'], is_running: true, searched_deeper: true });
+        const { user } = results([], 0, 0, null, undefined, { pending_alternatives: ['Time-Study Windows'], is_running: true, searched_deeper: true });
         expect(within(screen.getByRole('listbox', { name: 'Clocks' })).getByText('Time-Study Windows · Computing…')).toBeTruthy();
         await user.click(screen.getByText('Deeper search', { selector: 'summary' }));
         expect(screen.getByRole('note')).toBeTruthy();

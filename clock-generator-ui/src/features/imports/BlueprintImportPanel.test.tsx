@@ -13,7 +13,8 @@ import { show } from '@/test/fixtures';
 import { installBrowserSimulatorForTests } from '@/test/browserSimulator';
 import type { PastedBlueprint } from '@/worker/types';
 import type { ComponentProps } from 'react';
-import { BlueprintImportPanel, BlueprintNotes } from './BlueprintImportPanel';
+import { BlueprintImportPanel as Panel, BlueprintNotes } from './BlueprintImportPanel';
+import { ImportProvider, useImportActions, useImportState, type ImportPanelActions, type ImportPanelState } from '@/features/imports';
 import { BlueprintMachineValues } from './ImportSettingsPanel';
 import { settledMadeBuild, workerAnswerOfEntities } from '@/test/madeBuild';
 import { BLUEPRINT_COPY_STEPS } from '@/utils/blueprintPaste';
@@ -96,6 +97,31 @@ it('draws the proof numbered unit of a plan on the whole paste, without a questi
 });
 
 type ImportProps = Pick<ComponentProps<typeof BlueprintImportPanel>, 'answers' | 'onAnswer'>;
+
+/** The panel under its provider, from one flat list of what a test sets */
+function BlueprintImportPanel({ settings, footer, narrow, short, onProfileChange, onAnswer, onClearAnswer, onStaleAnswers, onFilterEdit, onSelectUnits, onSelectProduct, onRateDraftsChange, ...state }:
+    ImportPanelState & ImportPanelActions & ComponentProps<typeof Panel>) {
+    return <ImportProvider state={state} actions={{ onProfileChange, onAnswer, onClearAnswer, onStaleAnswers, onFilterEdit, onSelectUnits, onSelectProduct, onRateDraftsChange }}>
+        <Panel settings={settings} footer={footer} narrow={narrow} short={short} />
+    </ImportProvider>;
+}
+
+it('sends an answer only to the current profile after the import changes', () => {
+    const previous = vi.fn(), current = vi.fn();
+    function Answer() {
+        const { profile_id } = useImportState();
+        const { onAnswer } = useImportActions();
+        return <button onClick={() => onAnswer('profile', profile_id)}>Answer</button>;
+    }
+    const form = (profile_id: string, onAnswer: ImportPanelActions['onAnswer']) =>
+        <ImportProvider state={{ pasted: pastedOf(), profiles: PROFILES, profile_id, answers: {}, item_names: ITEMS }}
+            actions={{ onProfileChange: vi.fn(), onAnswer }}><Answer /></ImportProvider>;
+    const { rerender } = show(form('old', previous));
+    rerender(form('new', current));
+    fireEvent.click(screen.getByRole('button', { name: 'Answer' }));
+    expect(current).toHaveBeenCalledWith('profile', 'new');
+    expect(previous).not.toHaveBeenCalled();
+});
 
 function draw(pasted: PastedBlueprint, props: Partial<ImportProps> = {}) {
     const onAnswer = props.onAnswer ?? vi.fn();

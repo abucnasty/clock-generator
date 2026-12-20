@@ -2,7 +2,7 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultConfig } from '../utils/configForm/formData';
-import { useAppUndoableActions } from '@/app/useAppUndoableActions';
+import { useUndoableActions } from '@/features/configuration';
 import { useConfigForm } from './useConfigForm';
 
 const persistence = vi.hoisted(() => vi.fn());
@@ -16,7 +16,7 @@ it('moves and deletes the machine named in Undo, even after renumbering', () => 
     form.machines.push(second);
     const notices: string[] = [];
     persistence.mockReturnValue({ config: form, unchecked: null, setConfig: (edit: (prev: typeof form) => typeof form) => { form = edit(form); } });
-    const { undoable } = renderHook(() => useAppUndoableActions({
+    const { undoable } = renderHook(() => useUndoableActions({
         ...useConfigForm(),
         offerUndo: (message, options) => {
             notices.push(String(typeof message === 'function' ? message(form) : message));

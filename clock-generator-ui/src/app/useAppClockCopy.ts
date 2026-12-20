@@ -114,7 +114,7 @@ export function useAppClockCopy({
     const stale_copy = best_copy.confirming_stale ? best_copy : copy;
 
     return {
-        selected_clock, selected_name, rate_warning, best_clock, copy_best_separately,
+        stale_for, selected_clock, selected_name, rate_warning, best_clock, copy_best_separately,
         copy_label, best_rate_warning, workflow_blueprint, show_disabled_best,
         checked_plan, rule_timing, manual_copy, setManualCopy,
         copy, best_copy, workflow_copy, stale_copy,
