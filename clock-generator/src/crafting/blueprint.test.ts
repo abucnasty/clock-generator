@@ -1,5 +1,5 @@
 import { itemRef } from "../data/item-ref";
-import { describe, it, expect } from "vitest";
+import { beforeAll, describe, it, expect } from "vitest";
 import { OpenRange } from "../data-types";
 import { lockWires, mergedClockTicks, splitRepeatingRanges, WIRE_REACH_TILES } from "./blueprint";
 import { PART_OF_THE_CLOCK } from "./descriptions";
@@ -105,15 +105,34 @@ describe("splitRepeatingRanges", () => {
     });
 });
 
-describe("combinator descriptions of the rocket fuel biochambers", async () => {
-    const result = generateClockForConfig(await loadConfigFromFile(config_paths.ROCKET_FUEL_60), { logger: quiet });
-    // each combinator's header and the line of each inserter under it, before the lines of counts and windows
-    const identity_lines = (result.blueprint.entities ?? [])
-        .map(entity => (entity.player_description ?? "").split("\n"))
-        .filter(lines => /^(By-product: |Fuel: )?\d+ inserters? /.test(lines[0]))
-        .map(lines => lines.filter(line => /^(By-product: |Fuel: )?\d+ inserters? /.test(line) || /^Inserters? \d/.test(line)));
+// Filtered tests only need their own samples. Share each generation across the read-only checks below.
+function sample<T>(make: () => Promise<T>) {
+    let result: Promise<T> | undefined;
+    return () => result ??= make();
+}
 
-    it("name source, item and sink of every inserter, the biochambers by the machine their former type gives them", () => {
+const rocketFuel = sample(async () =>
+    generateClockForConfig(await loadConfigFromFile(config_paths.ROCKET_FUEL_60), { logger: quiet }).blueprint);
+const agriculturalScience = sample(async () =>
+    generateClockForConfig(await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250), { logger: quiet }).blueprint);
+const mergedFuel = sample(async () =>
+    generateClockForConfig(await loadConfigFromFile(config_paths.ROCKET_FUEL_60), { logger: quiet, fuel_consumption_view: false }));
+const separateFuel = sample(async () => {
+    const config = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
+    const slower = { ...config, setpoint: { ...config.setpoint, items_per_second: 54 } };
+    return generateClockForConfig(slower, { logger: quiet, fuel_consumption_view: false });
+});
+
+type Blueprint = ReturnType<typeof generateClockForConfig>["blueprint"];
+
+describe("combinator descriptions of the rocket fuel biochambers", () => {
+    it("name source, item and sink of every inserter, the biochambers by the machine their former type gives them", async () => {
+        const blueprint = await rocketFuel();
+        // each combinator's header and the line of each inserter under it, before the lines of counts and windows
+        const identity_lines = (blueprint.entities ?? [])
+            .map(entity => (entity.player_description ?? "").split("\n"))
+            .filter(lines => /^(By-product: |Fuel: )?\d+ inserters? /.test(lines[0]))
+            .map(lines => lines.filter(line => /^(By-product: |Fuel: )?\d+ inserters? /.test(line) || /^Inserters? \d/.test(line)));
         expect(identity_lines.map(lines => lines.join("\n")).sort()).toEqual([
             "2 inserters [item=rocket-fuel] (2, 4) (B)\nInserters 2, 4: [entity=biochamber] → [item=rocket-fuel] → [entity=turbo-transport-belt]",
             "2 inserters [item=bioflux] (1, 5) (A)\nInserters 1, 5: [entity=turbo-transport-belt] → [item=bioflux] → [entity=biochamber] [recipe=rocket-fuel-from-jelly]",
@@ -125,8 +144,9 @@ describe("combinator descriptions of the rocket fuel biochambers", async () => {
         ].sort());
     });
 
-    it("give the fuel and by-product windows as their conditions read them", () => {
-        const texts = (result.blueprint.entities ?? []).map(entity => entity.player_description ?? "");
+    it("give the fuel and by-product windows as their conditions read them", async () => {
+        const blueprint = await rocketFuel();
+        const texts = (blueprint.entities ?? []).map(entity => entity.player_description ?? "");
         expect(texts.find(text => text.includes("(11) (F)\n"))!.split("\n")[2])
             .toBe("Clears it: open [virtual-signal=signal-clock] 7–11 of every 32 ticks; outside the main plan");
         expect(texts.find(text => text.includes("(10, 13) (E)\n"))!.split("\n")[2])
@@ -173,7 +193,6 @@ describe("mergedClockTicks", () => {
 });
 
 describe("the clock of a blueprint with fuel inserters", () => {
-    type Blueprint = ReturnType<typeof generateClockForConfig>["blueprint"];
     const behavior = (entity: Blueprint["entities"][number]) => JSON.stringify(entity.control_behavior ?? {});
     const constantOf = (entity: Blueprint["entities"][number]) => Number(/"constant":(\d+)/.exec(behavior(entity))![1]);
 
@@ -212,8 +231,7 @@ describe("the clock of a blueprint with fuel inserters", () => {
     };
 
     it("enables each fuel inserter for its window of every count of its fuel clock, and the others every period", async () => {
-        const config = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
-        const result = generateClockForConfig(config, { logger: quiet, fuel_consumption_view: false });
+        const result = await mergedFuel();
         const window_cycle_ticks = result.simulation_duration.ticks;
         const fuel_clock = Object.values(result.unplanned_inserter_clocks!).find(clock => clock.own_clock)!;
         const window_ticks = fuel_clock.window.end - fuel_clock.window.start + 1;
@@ -253,9 +271,7 @@ describe("the clock of a blueprint with fuel inserters", () => {
     });
 
     it("keeps a clock per fuel interval, on a network of its own, when the period is not a whole number of ticks", async () => {
-        const config = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
-        const slower = { ...config, setpoint: { ...config.setpoint, items_per_second: 54 } };
-        const result = generateClockForConfig(slower, { logger: quiet, fuel_consumption_view: false });
+        const result = await separateFuel();
 
         expect(Number.isInteger(result.simulation_duration.ticks)).toBe(false);
         expect(result.fuel_plan?.separate_clocks_reason).toBe("fractional_period");
@@ -270,12 +286,12 @@ describe("the clock of a blueprint with fuel inserters", () => {
     });
 });
 
-describe("the target rate in a blueprint", async () => {
-    const rocket_fuel = generateClockForConfig(await loadConfigFromFile(config_paths.ROCKET_FUEL_60), { logger: quiet }).blueprint;
-    const clockDescription = (blueprint: typeof rocket_fuel) =>
+describe("the target rate in a blueprint", () => {
+    const clockDescription = (blueprint: Blueprint) =>
         (blueprint.entities ?? []).map(entity => entity.player_description ?? "").find(text => text.startsWith("Clock for"))!;
 
-    it("is in the description of the blueprint, with the clock period", () => {
+    it("is in the description of the blueprint, with the clock period", async () => {
+        const rocket_fuel = await rocketFuel();
         expect(rocket_fuel.description).toBe([
             "Setpoint: 60 [item=rocket-fuel] per second",
             "Window cycle time: 128 ticks",
@@ -284,7 +300,8 @@ describe("the target rate in a blueprint", async () => {
         ].join("\n"));
     });
 
-    it("says on the clock decider which generator made it, in its last line and in its tags", () => {
+    it("says on the clock decider which generator made it, in its last line and in its tags", async () => {
+        const rocket_fuel = await rocketFuel();
         const clock = (rocket_fuel.entities ?? []).find(entity => (entity.player_description ?? "").startsWith("Clock for"))!;
         expect((clock.player_description ?? "").split("\n").at(-1)).toBe(`Made by Clock Generator ${GENERATOR.version}: clock.abucnasty.dev`);
         expect(clock.tags).toEqual({ clock_generator: { generator: {
@@ -294,14 +311,16 @@ describe("the target rate in a blueprint", async () => {
         expect(GENERATOR.version).toBe(JSON.parse(fs.readFileSync(path.join(__dirname, "../../package.json"), "utf8")).version);
     });
 
-    it("is on the clock combinator, with the period and how the one clock counts", () => {
+    it("is on the clock combinator, with the period and how the one clock counts", async () => {
+        const rocket_fuel = await rocketFuel();
         expect(clockDescription(rocket_fuel).split("\n").slice(0, 2)).toEqual([
             "Clock for [item=rocket-fuel] 60/s. Window cycle time 128 ticks; counts 1–2688 on [virtual-signal=signal-T] (21 window cycles, for the fuel clocks); [virtual-signal=signal-clock] = that mod 128",
             "Wire every other combinator's output to the inserters it names; set them Enable if Anything > 0",
         ]);
     });
 
-    it("says on each modulo of the clock that it is part of the clock, and what it counts", () => {
+    it("says on each modulo of the clock that it is part of the clock, and what it counts", async () => {
+        const rocket_fuel = await rocketFuel();
         const modulo_descriptions = (rocket_fuel.entities ?? [])
             .filter(entity => entity.name === "arithmetic-combinator")
             .map(entity => entity.player_description ?? "");
@@ -313,14 +332,13 @@ describe("the target rate in a blueprint", async () => {
     });
 
     it("gives the rate of all copies and of one", async () => {
-        const blueprint = generateClockForConfig(await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250), { logger: quiet }).blueprint;
+        const blueprint = await agriculturalScience();
         expect(blueprint.description?.split("\n")[0])
             .toBe("Setpoint: 250 [item=agricultural-science-pack] per second over 5 copies (50 each)");
     });
 });
 
-describe("the count of a clock", async () => {
-    type Blueprint = ReturnType<typeof generateClockForConfig>["blueprint"];
+describe("the count of a clock", () => {
     type Entity = Blueprint["entities"][number];
     type Condition = { first_signal: { name: string }; comparator: string; constant?: number; compare_type?: string };
     type Output = { signal: { name: string }; copy_count_from_input?: boolean; constant?: number };
@@ -335,14 +353,13 @@ describe("the count of a clock", async () => {
     const windowDeciders = (blueprint: Blueprint) => deciders(blueprint).filter(entity => !readsLock(entity));
     const numberOf = (entity: Entity) => entity.entity_number;
 
-    const rocket_fuel = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
-    const blueprints: [string, Blueprint][] = [
-        ["agricultural science", generateClockForConfig(await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250), { logger: quiet }).blueprint],
-        ["rocket fuel, one clock with the fuel clocks", generateClockForConfig(rocket_fuel, { logger: quiet, fuel_consumption_view: false }).blueprint],
-        ["rocket fuel, subtick clock and fuel clocks of their own", generateClockForConfig(
-            { ...rocket_fuel, setpoint: { ...rocket_fuel.setpoint, items_per_second: 54 } },
-            { logger: quiet, fuel_consumption_view: false },
-        ).subtick!.blueprint],
+    const merged = async () => (await mergedFuel()).blueprint;
+    const subtick = async () => (await separateFuel()).subtick!.blueprint;
+    const samples = { agriculturalScience, merged, subtick };
+    const blueprints: [string, keyof typeof samples][] = [
+        ["agricultural science", "agriculturalScience"],
+        ["rocket fuel, one clock with the fuel clocks", "merged"],
+        ["rocket fuel, subtick clock and fuel clocks of their own", "subtick"],
     ];
 
     /** The networks of one colour of a blueprint, as the sets of connectors ("entity number:connector") a wire joins */
@@ -376,14 +393,16 @@ describe("the count of a clock", async () => {
     const networkOf = (networks: Set<string>[], entity: Entity, connector: number): Set<string> =>
         networks.find(members => members.has(`${numberOf(entity)}:${connector}`)) ?? new Set<string>();
 
-    it.each(blueprints)("starts at 1 for every window (%s), so a switched-off clock, which reads as 0, enables nothing", (_, blueprint) => {
+    it.each(blueprints)("starts at 1 for every window (%s), so a switched-off clock, which reads as 0, enables nothing", async (_, kind) => {
+        const blueprint = await samples[kind]();
         const lower_bounds = conditionsOf(blueprint).filter(condition => condition.comparator === "≥" || (condition.comparator === "=" && condition.first_signal.name !== "signal-lock"));
         expect(lower_bounds.length).toBeGreaterThan(0);
         expect(lower_bounds.every(condition => condition.constant! >= 1)).toBe(true);
         expect(conditionsOf(blueprint).filter(condition => condition.comparator === "≤").every(condition => condition.constant! >= 1)).toBe(true);
     });
 
-    it.each(blueprints)("has one constant combinator, the lock, which is off (%s)", (_, blueprint) => {
+    it.each(blueprints)("has one constant combinator, the lock, which is off (%s)", async (_, kind) => {
+        const blueprint = await samples[kind]();
         const constants = blueprint.entities.filter(entity => entity.name === "constant-combinator");
         expect(constants).toHaveLength(1);
         expect(constants[0].control_behavior).toEqual({
@@ -394,7 +413,8 @@ describe("the count of a clock", async () => {
             "Clock lock: switch on to stop every clock; no inserter or drill is enabled while it is on. Off by default. Switching off starts the clocks again from the beginning, and the first window cycle after may be a tick off");
     });
 
-    it.each(blueprints)("is counted by deciders that start over at 1 and wait there while the lock is on (%s)", (_, blueprint) => {
+    it.each(blueprints)("is counted by deciders that start over at 1 and wait there while the lock is on (%s)", async (_, kind) => {
+        const blueprint = await samples[kind]();
         const loops = deciders(blueprint).filter(isLoop);
         expect(loops.length).toBeGreaterThan(0);
         const rows = (list: Output[] | undefined, signal: string, copy: boolean) =>
@@ -420,7 +440,8 @@ describe("the count of a clock", async () => {
         }
     });
 
-    it.each(blueprints)("is read through one filter per clock, which the lock switches off (%s)", (_, blueprint) => {
+    it.each(blueprints)("is read through one filter per clock, which the lock switches off (%s)", async (_, kind) => {
+        const blueprint = await samples[kind]();
         const filters = deciders(blueprint).filter(isFilter);
         expect(filters).toHaveLength(deciders(blueprint).filter(isLoop).length);
         for (const filter of filters) {
@@ -439,7 +460,8 @@ describe("the count of a clock", async () => {
         }
     });
 
-    it.each(blueprints)("reaches every clock and every filter with the lock, on red wires within reach (%s)", (_, blueprint) => {
+    it.each(blueprints)("reaches every clock and every filter with the lock, on red wires within reach (%s)", async (_, kind) => {
+        const blueprint = await samples[kind]();
         const [lock] = blueprint.entities.filter(entity => entity.name === "constant-combinator");
         const network = networkOf(networksOf(blueprint, true), lock, 1);
         deciders(blueprint).filter(entity => isLoop(entity) || isFilter(entity)).forEach(receiver =>
@@ -453,7 +475,8 @@ describe("the count of a clock", async () => {
             expect(Math.hypot(position(from).x - position(to).x, position(from).y - position(to).y)).toBeLessThanOrEqual(9));
     });
 
-    it.each(blueprints)("is read by the combinators of the windows only through a filter (%s)", (_, blueprint) => {
+    it.each(blueprints)("is read by the combinators of the windows only through a filter (%s)", async (_, kind) => {
+        const blueprint = await samples[kind]();
         const green = networksOf(blueprint, false);
         const filters = new Set(deciders(blueprint).filter(isFilter).map(numberOf));
         const windows = windowDeciders(blueprint);
@@ -472,7 +495,8 @@ describe("the count of a clock", async () => {
         }
     });
 
-    it.each(blueprints)("keeps the clock off the network of the combinators of the windows (%s)", (_, blueprint) => {
+    it.each(blueprints)("keeps the clock off the network of the combinators of the windows (%s)", async (_, kind) => {
+        const blueprint = await samples[kind]();
         const green = networksOf(blueprint, false);
         const windows = new Set(windowDeciders(blueprint).map(numberOf));
         for (const filter of deciders(blueprint).filter(isFilter)) {
@@ -482,8 +506,8 @@ describe("the count of a clock", async () => {
         }
     });
 
-    it("ends at the period, where the clock starts over", () => {
-        const [, blueprint] = blueprints[0];
+    it("ends at the period, where the clock starts over", async () => {
+        const blueprint = await agriculturalScience();
         const window_cycle_ticks = Number(/Window cycle time: (\d+) ticks/.exec(blueprint.description ?? "")![1]);
         const clock = blueprint.entities.find(entity => (entity.player_description ?? "").startsWith("Clock for"))!;
         expect(deciderOf(clock).conditions[0]).toMatchObject({ first_signal: { name: "signal-clock" }, comparator: "<", constant: window_cycle_ticks });
@@ -491,8 +515,8 @@ describe("the count of a clock", async () => {
         expect((clock.player_description ?? "").split("\n")[0]).toContain(`Window cycle time ${window_cycle_ticks} ticks; counts 1–${window_cycle_ticks}`);
     });
 
-    it("is, with no modulo and no fuel clock, a clock, the lock and a filter, like the example it follows", () => {
-        const [, blueprint] = blueprints[0];
+    it("is, with no modulo and no fuel clock, a clock, the lock and a filter, like the example it follows", async () => {
+        const blueprint = await agriculturalScience();
         expect(blueprint.entities.filter(entity => entity.name !== "decider-combinator" || readsLock(entity)).map(entity => entity.name))
             .toEqual(["decider-combinator", "constant-combinator", "decider-combinator"]);
         const clock = blueprint.entities.find(isLoop)!;
@@ -500,8 +524,8 @@ describe("the count of a clock", async () => {
         expect(deciderOf(clock).else_outputs!.map(row => row.signal.name)).toEqual(["signal-clock"]);
     });
 
-    it("gives each modulo of the one clock 1 more than its position, from the decider that counts", () => {
-        const [, blueprint] = blueprints[1];
+    it("gives each modulo of the one clock 1 more than its position, from the decider that counts", async () => {
+        const blueprint = await merged();
         const clock = blueprint.entities.find(isLoop)!;
         const derived = deciderOf(clock).else_outputs!.map(row => row.signal.name).filter(name => name !== "signal-T");
         const modulo_outputs = blueprint.entities.filter(entity => entity.name === "arithmetic-combinator")
@@ -510,8 +534,8 @@ describe("the count of a clock", async () => {
         expect(derived).toContain("signal-clock");
     });
 
-    it("gives the subtick clock its 1 in the filter after it, and not on the network it counts on", () => {
-        const [, blueprint] = blueprints[2];
+    it("gives the subtick clock its 1 in the filter after it, and not on the network it counts on", async () => {
+        const blueprint = await subtick();
         // the decider of the clock and the fuel clocks add 1 to their own count only
         deciders(blueprint).filter(isLoop).forEach(loop =>
             expect(deciderOf(loop).outputs.filter(row => row.copy_count_from_input === false)).toHaveLength(1));
@@ -520,7 +544,8 @@ describe("the count of a clock", async () => {
         expect(deciderOf(with_row[0]).outputs[1]).toMatchObject({ signal: { name: "signal-clock" }, copy_count_from_input: false, constant: 1 });
     });
 
-    it.each(blueprints)("wires the filter of the main network to the output of the last combinator of it, not to the clock (%s)", (_, blueprint) => {
+    it.each(blueprints)("wires the filter of the main network to the output of the last combinator of it, not to the clock (%s)", async (_, kind) => {
+        const blueprint = await samples[kind]();
         const entity = (entity_number: number) => blueprint.entities.find(it => it.entity_number === entity_number)!;
         // what the input of each filter is wired to directly, by the output connector of the other end
         const sources = (filter: Entity) => blueprint.wires.flatMap(([from, from_connector, to, to_connector]) => {
@@ -538,7 +563,7 @@ describe("the count of a clock", async () => {
         if (last_arithmetic === null) {
             // a plain clock: the filter reads the clock
             expect(sourced).toEqual([["Clock for [item=agricultural-science-pack] 250/s over 5 copies (50/s each)"]]);
-        } else if (blueprint === blueprints[1][1]) {
+        } else if (kind === "merged") {
             // modulos of the one clock: the filter reads the last of them
             expect(filters.map(wired)).toEqual([[numberOf(last_arithmetic)]]);
         } else {
@@ -554,7 +579,8 @@ describe("the count of a clock", async () => {
         }
     });
 
-    it.each(blueprints)("has red wires between inputs only, so nothing outputs onto the red network of the lock (%s)", (_, blueprint) => {
+    it.each(blueprints)("has red wires between inputs only, so nothing outputs onto the red network of the lock (%s)", async (_, kind) => {
+        const blueprint = await samples[kind]();
         const red = blueprint.wires.filter(([, from_connector]) => from_connector % 2 === 1);
         expect(red.length).toBeGreaterThan(0);
         // the red connector of the input is 1; the lock is a constant combinator, whose only one is 1 as well
@@ -581,7 +607,8 @@ describe("the count of a clock", async () => {
         const readingTheClock = (blueprint: Blueprint) => windowDeciders(blueprint)
             .filter(decider => deciderOf(decider).conditions.every(condition => condition.first_signal.name === "signal-clock"));
 
-        it.each(blueprints)("counts 1 to the period on every clock and starts over (%s)", (_, blueprint) => {
+        it.each(blueprints)("counts 1 to the period on every clock and starts over (%s)", async (_, kind) => {
+            const blueprint = await samples[kind]();
             const replay = new CircuitReplay(blueprint);
             const loops = deciders(blueprint).filter(isLoop);
             const longest = Math.max(...loops.map(windowCycleOfLoop));
@@ -593,7 +620,8 @@ describe("the count of a clock", async () => {
             loops.forEach((loop, index) => expect(counts[index]).toEqual(counts[index].map((_, tick) => tick % windowCycleOfLoop(loop) + 1)));
         });
 
-        it.each(blueprints)("gives the combinators of the windows a clock that counts 1 to its period (%s)", (_, blueprint) => {
+        it.each(blueprints)("gives the combinators of the windows a clock that counts 1 to its period (%s)", async (_, kind) => {
+            const blueprint = await samples[kind]();
             const replay = new CircuitReplay(blueprint);
             const [first] = windowDeciders(blueprint);
             const seen: number[] = [];
@@ -602,7 +630,7 @@ describe("the count of a clock", async () => {
                 seen.push(valueOf(replay, first, 2, "signal-clock"));
             }
             const steady = seen.slice(20);
-            if (blueprint === blueprints[2][1]) {
+            if (kind === "subtick") {
                 // the subtick clock: the position in the window cycle in 1/9 ticks, from 1, a step of the scale each tick
                 const [scale, modulus] = blueprint.entities.filter(it => it.name === "arithmetic-combinator")
                     .map(it => (it.control_behavior as { arithmetic_conditions: { second_constant: number } }).arithmetic_conditions.second_constant);
@@ -616,7 +644,8 @@ describe("the count of a clock", async () => {
             }
         });
 
-        it.each(blueprints.slice(0, 2))("enables a combinator of a window for its planned window, two ticks after the clock counts it (%s)", (_, blueprint) => {
+        it.each(blueprints.filter(([, kind]) => kind !== "subtick"))("enables a combinator of a window for its planned window, two ticks after the clock counts it (%s)", async (_, kind) => {
+            const blueprint = await samples[kind]();
             const replay = new CircuitReplay(blueprint);
             const loop = blueprint.entities.find(isLoop)!;
             const window_cycle_ticks = windowCycleOf(blueprint);
@@ -639,7 +668,8 @@ describe("the count of a clock", async () => {
             });
         });
 
-        it.each(blueprints)("enables nothing from the third tick the lock is on, for as long as it is, and exactly again from the second period after it is off (%s)", (_, blueprint) => {
+        it.each(blueprints)("enables nothing from the third tick the lock is on, for as long as it is, and exactly again from the second period after it is off (%s)", async (_, kind) => {
+            const blueprint = await samples[kind]();
             const replay = new CircuitReplay(blueprint);
             const lock = blueprint.entities.find(entity => entity.name === "constant-combinator")!;
             const loops = deciders(blueprint).filter(isLoop);
@@ -647,7 +677,7 @@ describe("the count of a clock", async () => {
             const windows = windowDeciders(blueprint);
             const window_cycle_ticks = Number.isInteger(windowCycleOf(blueprint)) ? windowCycleOf(blueprint) : windowCycleOfLoop(loops[0]);
             // the windows of the subtick clock are in 1/9 ticks and left to the other tests
-            const reading = blueprint === blueprints[2][1] ? [] : readingTheClock(blueprint);
+            const reading = kind === "subtick" ? [] : readingTheClock(blueprint);
             const counted = loops[0];
             const run = (ticks: number, each: () => void) => { for (let tick = 0; tick < ticks; tick++) { replay.step(); each(); } };
             const quiet = () => [...filters, ...windows].every(entity => replay.output(numberOf(entity)).size === 0);
@@ -769,9 +799,14 @@ describe("clocks for an electronic circuit chain with recipe quality", () => {
         return generateQuietClockAlternatives(config);
     }
 
+    let normal: ReturnType<typeof circuitChain>;
+    let uncommon: ReturnType<typeof circuitChain>;
+    beforeAll(() => {
+        normal = circuitChain(false);
+        uncommon = circuitChain(true);
+    });
+
     it("offers the same candidates, clocks and insights as the normal chain", () => {
-        const normal = circuitChain(false);
-        const uncommon = circuitChain(true);
         const planning = (result: typeof normal) => result.alternatives.map(alternative => ({
             id: alternative.id,
             windows: alternative.result.clock_windows,
@@ -784,10 +819,10 @@ describe("clocks for an electronic circuit chain with recipe quality", () => {
     });
 
     it("labels an uncommon clock with the quality before the item name", () => {
-        const normal = circuitChain(false).alternatives[0].result.blueprint;
-        const uncommon = circuitChain(true).alternatives[0].result.blueprint;
-        expect(normal.label).toBe("[item=electronic-circuit] Electronic circuit clock");
-        expect(uncommon.label).toBe("[item=electronic-circuit,quality=uncommon] Uncommon electronic circuit clock");
-        expect(JSON.stringify(uncommon)).not.toContain("/uncommon");
+        const normal_blueprint = normal.alternatives[0].result.blueprint;
+        const uncommon_blueprint = uncommon.alternatives[0].result.blueprint;
+        expect(normal_blueprint.label).toBe("[item=electronic-circuit] Electronic circuit clock");
+        expect(uncommon_blueprint.label).toBe("[item=electronic-circuit,quality=uncommon] Uncommon electronic circuit clock");
+        expect(JSON.stringify(uncommon_blueprint)).not.toContain("/uncommon");
     });
 });
