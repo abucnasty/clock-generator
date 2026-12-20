@@ -40,7 +40,7 @@ const isRecord = (value: unknown): value is Json => typeof value === "object" &&
 
 /** The value of a key the record has itself, so that a key like `constructor` is not read from the prototype */
 function field(record: Json, key: string): unknown {
-    return Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
+    return has(record, key) ? record[key] : undefined;
 }
 
 const has = (record: Json, key: string): boolean => Object.prototype.hasOwnProperty.call(record, key);
@@ -75,13 +75,17 @@ const requireBoolean = (value: unknown): boolean => (typeof value === "boolean" 
 const compareNumbers = (a: number, b: number): number => (a < b ? -1 : a > b ? 1 : 0);
 const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+function readQuality(record: Json): string {
+    return optional(record, "quality", requireString) ?? "normal";
+}
+
 function readRequests(value: unknown): RequestRead[] {
     const rows: RequestRead[] = [];
     for (const raw of requireList(value)) {
         const row = requireRecord(raw);
         const id = requireRecord(field(row, "id"));
         const item = requireString(field(id, "name"));
-        const quality = optional(id, "quality", requireString) ?? "normal";
+        const quality = readQuality(id);
         const slots = optional(row, "items", requireRecord);
         for (const raw_slot of slots ? optional(slots, "in_inventory", requireList) ?? [] : []) {
             const slot = requireRecord(raw_slot);
@@ -99,19 +103,22 @@ function readRequests(value: unknown): RequestRead[] {
 }
 
 function readFilters(value: unknown): FilterRead[] {
-    return requireList(value).map(readFilter).sort((a, b) => compareNumbers(a.index, b.index));
+    return requireList(value).map(raw => readIndexedFilter(requireRecord(raw)))
+        .sort((a, b) => compareNumbers(a.index, b.index));
 }
 
-function readFilter(value: unknown): FilterRead {
-    const row = requireRecord(value);
-    const item = optional(row, "name", requireString);
-    const comparator = optional(row, "comparator", requireString);
+function readFilterFields(filter: Json): SplitterFilterRead {
+    const item = optional(filter, "name", requireString);
+    const comparator = optional(filter, "comparator", requireString);
     return {
-        index: requireNumber(field(row, "index")),
         ...(item !== undefined ? { item } : {}),
-        quality: optional(row, "quality", requireString) ?? "normal",
+        quality: readQuality(filter),
         ...(comparator !== undefined ? { comparator } : {}),
     };
+}
+
+function readIndexedFilter(row: Json): FilterRead {
+    return { index: requireNumber(field(row, "index")), ...readFilterFields(row) };
 }
 
 function readLogisticRequests(value: unknown): LogisticRequestsRead {
@@ -130,7 +137,7 @@ function readLogisticRequests(value: unknown): LogisticRequestsRead {
             const minimum_delivery_count = optional(row, "minimum_delivery_count", requireNumber);
             const request_from = optional(row, "request_from", requireString);
             return {
-                ...readFilter(row),
+                ...readIndexedFilter(row),
                 count: requireNumber(field(row, "count")),
                 ...(type !== undefined && { type }),
                 ...(import_from !== undefined && { import_from }),
@@ -159,7 +166,7 @@ function readInfinity(settings: Json): InfinityRead {
         const mode = optional(row, "mode", requireString);
         return {
             item: requireString(field(row, "name")),
-            quality: optional(row, "quality", requireString) ?? "normal",
+            quality: readQuality(row),
             ...(index !== undefined ? { index } : {}),
             ...(count !== undefined ? { count } : {}),
             ...(mode !== undefined ? { mode } : {}),
@@ -177,17 +184,6 @@ function readInventory(inventory: Json): InventoryRead {
     return {
         filters: optional(inventory, "filters", readFilters) ?? [],
         ...(bar !== undefined ? { bar } : {}),
-    };
-}
-
-function readSplitterFilter(value: unknown): SplitterFilterRead {
-    const filter = requireRecord(value);
-    const item = optional(filter, "name", requireString);
-    const comparator = optional(filter, "comparator", requireString);
-    return {
-        ...(item !== undefined ? { item } : {}),
-        quality: optional(filter, "quality", requireString) ?? "normal",
-        ...(comparator !== undefined ? { comparator } : {}),
     };
 }
 
@@ -226,7 +222,7 @@ function readEntity(raw: unknown): BlueprintEntityRead {
     const type = optional(entity, "type", requireString);
     const input_priority = optional(entity, "input_priority", requireString);
     const output_priority = optional(entity, "output_priority", requireString);
-    const filter = optional(entity, "filter", readSplitterFilter);
+    const filter = optional(entity, "filter", value => readFilterFields(requireRecord(value)));
     const control_behavior = optional(entity, "control_behavior", requireRecord);
     // an inserter's spoil priority is kept only as text: any other value is passed over, and the blueprint is still read
     const spoil = field(entity, "spoil_priority");
@@ -238,7 +234,7 @@ function readEntity(raw: unknown): BlueprintEntityRead {
         position: { x: requireNumber(field(position, "x")), y: requireNumber(field(position, "y")) },
         direction: optional(entity, "direction", requireNumber) ?? 0,
         mirror: optional(entity, "mirror", requireBoolean) ?? false,
-        quality: optional(entity, "quality", requireString) ?? "normal",
+        quality: readQuality(entity),
         ...(recipe !== undefined ? { recipe } : {}),
         ...(recipe_quality !== undefined ? { recipe_quality } : {}),
         ...(infinity_fluid !== undefined && { infinity_fluid }),
