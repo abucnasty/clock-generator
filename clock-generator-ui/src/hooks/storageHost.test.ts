@@ -1,13 +1,12 @@
 // @vitest-environment happy-dom
-import { act, cleanup, renderHook } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
 import { answerPlan, call, config, generate, initialize, latest, selectionClock, workers } from '../test/simulationWorkerHarness';
 import { outputIdentity } from '../utils/resultsView';
 import * as state from './simulationWorkerState';
 import { useAppClockCopy } from './useAppClockCopy';
 
 vi.mock('./useMessages', () => ({ useAnnounce: () => vi.fn(), useNotify: () => vi.fn(), useDismissMessage: () => vi.fn() }));
-afterEach(cleanup);
 
 async function setup() {
     const { createMemoryResultsStore } = await vi.importActual<typeof import('../utils/resultsStore')>('../utils/resultsStore');
@@ -105,7 +104,7 @@ it('keeps a newer manual selection when an earlier restore finishes late', async
     expect(latest().selected_alternative_index).toBe(1);
 });
 
-it('does not mark an unreadable generation shown when Undo restores an earlier clock instead', async () => {
+async function setAsideEarlierClock() {
     const store = await setup();
     generate();
     answerPlan([], { signature: 'primary', alternatives: [row('current')] });
@@ -119,6 +118,11 @@ it('does not mark an unreadable generation shown when Undo restores an earlier c
 
     // The form was edited back to one copy while the two-copy clock was still on screen.
     call(hook => hook.clearResults({ form_key: current }));
+    return { store, current, earlier };
+}
+
+it('does not mark an unreadable generation shown when Undo restores an earlier clock instead', async () => {
+    const { store, current, earlier } = await setAsideEarlierClock();
     const saved = await store.get(current);
     let release!: () => void;
     vi.spyOn(store, 'get').mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(saved); }))
@@ -157,22 +161,15 @@ it('rejects a foreign worker clock before publishing or saving it', async () => 
 });
 
 it('cannot revive the expired Undo clock after a held read fails or the form is edited back', async () => {
-    const store = await setup();
-    generate();
-    answerPlan([], { signature: 'primary', alternatives: [row('current')] });
-    const key = latest().generated_for!.key;
-    generate({ ...config, setpoint: { ...config.setpoint, copies: 2 } });
-    answerPlan([], { signature: 'primary', alternatives: [row('earlier')] });
-    await store.touch(key, 1);
-    call(hook => hook.clearResults({ form_key: key }));
+    const { store, current } = await setAsideEarlierClock();
     let fail!: () => void;
     vi.spyOn(store, 'get').mockImplementationOnce(() => new Promise((_, reject) => {
         fail = () => reject(new Error('read failed'));
     })).mockResolvedValueOnce(null);
-    const pending = latest().restoreResultsFor(key, 'replace');
+    const pending = latest().restoreResultsFor(current, 'replace');
     call(hook => hook.discardDroppedResults());
     fail();
     expect(await act(() => pending)).toBe(false);
-    expect(await act(() => latest().restoreResultsFor(key, 'replace'))).toBe(false);
+    expect(await act(() => latest().restoreResultsFor(current, 'replace'))).toBe(false);
     expect(latest().alternatives).toEqual([]);
 });

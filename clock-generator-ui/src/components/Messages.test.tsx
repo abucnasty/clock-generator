@@ -8,7 +8,7 @@ import { useUndo } from '../hooks/useUndo';
 import { useNotify } from '../hooks/useMessages';
 import { MessageHost, MessageProvider, MessageSlot } from './Messages';
 
-function Page({ replace = false }: { replace?: boolean }) {
+function Page({ replace }: { replace: boolean }) {
     const [config, setConfig] = useState(createDefaultConfig);
     const { offerUndo } = useUndo(config, setConfig, true);
     const notify = useNotify();
@@ -25,10 +25,17 @@ function Page({ replace = false }: { replace?: boolean }) {
     </>;
 }
 
-it('does not keep a keyboard Undo behind a replacement message in the same update', async () => {
+async function changeCopies({ replace = false } = {}) {
     const user = userEvent.setup();
-    render(<MessageProvider><Page replace /></MessageProvider>);
-    await user.click(screen.getByRole('button', { name: 'Change copies' }));
+    render(<MessageProvider><Page replace={replace} /></MessageProvider>);
+    const trigger = screen.getByRole('button', { name: 'Change copies' });
+    await user.click(trigger);
+    expect(screen.getByText(/^Copies /).textContent).toBe('Copies 2');
+    return { user, trigger };
+}
+
+it('does not keep a keyboard Undo behind a replacement message in the same update', async () => {
+    const { user } = await changeCopies({ replace: true });
     expect(document.querySelector('[data-message]')?.textContent).toContain('Newer warning');
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
     await user.keyboard('{Control>}z{/Control}');
@@ -36,22 +43,18 @@ it('does not keep a keyboard Undo behind a replacement message in the same updat
 });
 
 it('accepts both a click and a shortcut while Undo is shown', async () => {
-    const user = userEvent.setup();
-    render(<MessageProvider><Page /></MessageProvider>);
-    await user.click(screen.getByRole('button', { name: 'Change copies' }));
+    const { user, trigger } = await changeCopies();
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByText(/^Copies /).textContent).toBe('Copies 1');
-    await user.click(screen.getByRole('button', { name: 'Change copies' }));
+    await user.click(trigger);
+    expect(screen.getByText(/^Copies /).textContent).toBe('Copies 2');
     await user.keyboard('{Control>}z{/Control}');
     expect(screen.getByText(/^Copies /).textContent).toBe('Copies 1');
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
 });
 
 it('returns focus when the shortcut removes a focused Undo button', async () => {
-    const user = userEvent.setup();
-    render(<MessageProvider><Page /></MessageProvider>);
-    const trigger = screen.getByRole('button', { name: 'Change copies' });
-    await user.click(trigger);
+    const { user, trigger } = await changeCopies();
     await user.tab({ shift: true });
     await user.tab({ shift: true });
     expect(document.activeElement === screen.getByRole('button', { name: 'Undo' })).toBe(true);
@@ -61,9 +64,7 @@ it('returns focus when the shortcut removes a focused Undo button', async () => 
 });
 
 it('leaves focus on another control when the shortcut is pressed there', async () => {
-    const user = userEvent.setup();
-    render(<MessageProvider><Page /></MessageProvider>);
-    await user.click(screen.getByRole('button', { name: 'Change copies' }));
+    const { user } = await changeCopies();
     const other = screen.getByRole('button', { name: 'Other control' });
     await user.click(other);
     await user.keyboard('{Control>}z{/Control}');

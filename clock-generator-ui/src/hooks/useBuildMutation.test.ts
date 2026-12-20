@@ -9,9 +9,12 @@ import { formDataToConfig } from '../utils/configForm/configMapping';
 import type { MessageInput } from '../utils/messages';
 import { backupKey, buildKey, LIBRARY_KEY } from '../utils/buildLibrary';
 
-const { ask, notify, quiet } = vi.hoisted(() => ({ ask: vi.fn(), notify: vi.fn(), quiet: vi.fn() }));
+const { ask, notify, dismiss, quiet } = vi.hoisted(() => ({
+    ask: vi.fn(), notify: vi.fn<(input: MessageInput) => number>(), dismiss: vi.fn(), quiet: vi.fn(),
+}));
+const lastMessage = () => notify.mock.lastCall![0];
 vi.mock('../worker/engineClient', () => ({ askEngine: ask }));
-vi.mock('./useMessages', () => ({ useNotify: () => notify, useDismissMessage: () => quiet, useAnnounce: () => quiet, useAnnounceMessage: () => quiet }));
+vi.mock('./useMessages', () => ({ useNotify: () => notify, useDismissMessage: () => dismiss, useAnnounce: () => quiet, useAnnounceMessage: () => quiet }));
 
 function useBuild() {
     const owner = usePersistedConfigForm();
@@ -32,7 +35,8 @@ beforeEach(() => {
     localStorage.clear(); sessionStorage.clear(); ask.mockReset();
     // the saved build's check gives back the build as it loads it, its machines' former types read
     ask.mockImplementation(async (query: { kind: string; config?: unknown }) => query.kind === 'saved-config' ? { problem: null, form: unmarked(query.config) } : null);
-    notify.mockReset(); notify.mockReturnValue(1);
+    notify.mockReset().mockImplementation(() => notify.mock.calls.length);
+    dismiss.mockClear();
 });
 
 function pendingCheck() {
@@ -199,7 +203,7 @@ describe('authoritative build mutation with whole-build Undo', () => {
         });
         const opened = latest().config;
         run(() => latest().setConfig(edited ? withCopies(opened, 8) : structuredClone(opened)));
-        const message = notify.mock.calls.at(-1)![0] as MessageInput;
+        const message = lastMessage();
         run(() => message.action!.onClick());
         if (!edited) {
             expect(revert).toHaveBeenCalledWith(hook.config);
@@ -212,22 +216,20 @@ describe('authoritative build mutation with whole-build Undo', () => {
 
     it('dismisses an offer withdrawn in the same React update', () => {
         const hook = mount();
-        quiet.mockClear();
         run(() => {
             hook.offerUndo('Configuration reset.');
             hook.withdrawUndo();
         });
-        expect(quiet).toHaveBeenCalledWith(1);
+        expect(dismiss).toHaveBeenCalledWith(1);
     });
 
     it('withdraws a notice without Undo on the next edit before loading finishes', () => {
         const view = renderHook((form: ConfigFormData) => useUndo(form, vi.fn(), false), { initialProps: saved });
-        quiet.mockClear();
         run(() => view.result.current.offerUndo('Configuration reset.'));
         view.rerender(withCopies(saved, 2));
-        expect(quiet).not.toHaveBeenCalled();
+        expect(dismiss).not.toHaveBeenCalled();
         view.rerender(withCopies(saved, 3));
-        expect(quiet).toHaveBeenCalledWith(1);
+        expect(dismiss).toHaveBeenCalledWith(1);
     });
 
     it('rejects changed-then-restored ownership and keeps beforeCommit once outside React updates with exact synchronous Undo snapshot', () => {
@@ -255,7 +257,7 @@ describe('authoritative build mutation with whole-build Undo', () => {
             expect(hook.captureBuildMutation().form).toBe(next);
         });
         expect(commit).toHaveBeenCalledOnce();
-        const message = notify.mock.calls.at(-1)![0] as MessageInput;
+        const message = lastMessage();
         act(() => message.action!.onClick());
         expect(hook.captureBuildMutation().form).toBe(expected.form);
         expect(hook.captureBuildMutation().form.machines[0]._uuid).toBe('new-ui-identity');
@@ -282,19 +284,20 @@ it('releases only expired Undo clocks, keeping accepted Undo through its delayed
     const hook = mount();
     const expired = vi.fn(), accepted = vi.fn(), dismissed = vi.fn();
     run(() => hook.offerUndo('First import.', { onExpire: expired }));
-    const first = notify.mock.calls.at(-1)![0] as MessageInput;
+    const first = lastMessage();
     run(() => hook.offerUndo('Second import.', { onExpire: accepted }));
-    const second = notify.mock.calls.at(-1)![0] as MessageInput;
+    const second = lastMessage();
     expect(expired).toHaveBeenCalledOnce();
     run(() => first.onClose!());
     expect(accepted).not.toHaveBeenCalled();
     run(() => second.action!.onClick());
+    expect(dismiss).toHaveBeenCalledWith(2);
     run(() => second.onClose!());
     expect(accepted).not.toHaveBeenCalled();
     expect(expired).toHaveBeenCalledOnce();
 
     run(() => hook.offerUndo('Third import.', { onExpire: dismissed }));
-    const third = notify.mock.calls.at(-1)![0] as MessageInput;
+    const third = lastMessage();
     run(() => third.onClose!());
     run(() => hook.withdrawUndo());
     expect(dismissed).toHaveBeenCalledOnce();
