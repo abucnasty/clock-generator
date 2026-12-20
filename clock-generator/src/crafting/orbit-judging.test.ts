@@ -2,9 +2,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { containerClockCases, containerClockConfig } from "../../tests/game/builds/container-clock-fixtures";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { seamOptionsOf } from "./plan/unclocked-run";
+import { seamOptionsOf } from "./plan/unclocked-run-build";
 import { withTickPurpose } from "./tick-ledger";
-import { runAsBuiltCheck } from "./trial";
+import { runAsBuiltCheck } from "./trial-as-built";
 
 afterEach(() => vi.unstubAllEnvs());
 

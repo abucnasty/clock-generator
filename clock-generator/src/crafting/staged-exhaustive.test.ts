@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Config } from "../config/schema";
-import type { ClockAlternative, ClockAlternativeRun } from "./alternatives";
+import type { ClockAlternative, ClockAlternativeRun } from "./alternatives-types";
 import { generateStagedLayerTwoPass } from "./alternatives";
 import type { OutputSwingLimit } from "./output-swing-pass";
 import { freshRunBackend } from "./plan/run-backend";

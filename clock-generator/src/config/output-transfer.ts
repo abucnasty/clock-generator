@@ -1,6 +1,7 @@
 import { sameItem } from "../data/item-ref";
 import { type ItemRef } from "../data/item-ref";
-import type { ChestConfig, Config, InserterConfig } from './schema';
+import type { ChestConfig, Config } from './schema';
+import type { InserterConfig } from "./schema-entities";
 import { FactorioDataService } from '../data/factorio-data-service';
 import { itemRef, type RecipeRef } from '../data/item-ref';
 import { expectedAmount, recipeWithItemQuality } from '../entities/machine/recipe/recipe-metadata';
@@ -26,8 +27,6 @@ export interface OutputTransferSummary {
     status: 'known' | 'unavailable';
     results: OutputTransferResult[];
 }
-
-export { filtersExclude };
 
 /** The recipe's item identities for source and sink coverage. */
 export function recipeForItemTransfers(recipe: RecipeRef) {

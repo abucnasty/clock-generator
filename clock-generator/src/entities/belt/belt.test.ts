@@ -1,5 +1,6 @@
 import { describe, test, expect } from "vitest"
-import { Belt, BeltSpeed } from "./belt"
+import { Belt } from "./belt";
+import { BeltSpeed } from "./belt-speed";
 import { BeltConfig } from "../../config"
 import { fraction } from "../../data-types/fraction"
 import { BeltStackSize } from "./belt-stack-size"

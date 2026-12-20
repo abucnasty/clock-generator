@@ -1,16 +1,15 @@
-import type { Config } from '../../config';
+import type { Config, EnableControlOverrideConfig } from '../../config';
 import type { LaneCheckObserver } from '../lane-check-observer';
 import type { ItemRef } from '../../data/item-ref';
-import type { WitnessSummary } from './takt-output-witness';
+import type { WitnessSummary } from './takt-output-witness-helpers';
 import type { InserterTimetableRecord } from '../timetable';
 import type { TaktStepAttempt } from '../maker-log';
 import type { Ratio } from '../../entities/traits/ratio';
 import type { BuildCopies } from '../sequence/build-copies';
 import type { SwingWindowCyclePruning } from './clock-window-cycle-limit';
 import type { NotMadeClock } from '../why-not-stable';
-import type { ClockAlternativeRun } from '../alternatives';
+import type { ClockAlternativeRun } from '../alternatives-types';
 import type { MakerLogSink } from '../maker-log';
-import type { EnableControlOverrideConfig } from '../../config/schema';
 import type { InserterClock } from '../sequence/unplanned-inserter-clock';
 import type { ConfirmationCutEvent } from '../confirmation-cut';
 import type { MovingPickupPhases } from '../moving-pickup-phase-starts';
@@ -34,7 +33,7 @@ import type { StockDetail, StockRecording } from '../machine-stock';
 import type { TimelineRecording, TimelineRecordingOptions } from '../timeline-recording';
 import type { DisturbanceTrialOptions, LossOutcome } from '../disturbance-trial';
 import type { SerializableTransferHistory } from '../sequence/transfer-history-serializer';
-import type { MachineFactsEntry } from '../insights';
+import type { MachineFactsEntry } from '../insights-core';
 import type { CompactStateTransitionHistory } from '../sequence/compact-history';
 import type { TimeStudyWindowsReport } from '../candidates/time-study-windows';
 import type { SearchReport } from '../candidates/search';
@@ -44,7 +43,8 @@ import type { FindPreviewObserver } from '../find-production-preview';
 import type { SourceControl } from '../strategy-catalog';
 import type { AlwaysOnReasons } from '../enable-control-router';
 import type { AsBuiltStabilityCheck } from '../assessment';
-import type { LateOutputHandsCheck, PickupStart, RawTransferRecord, RunOutputCycle, StateRepeat, TransferPlan } from './unclocked-run';
+import type { LateOutputHandsCheck, RawTransferRecord, StateRepeat } from './unclocked-run-build';
+import type { PickupStart, RunOutputCycle, TransferPlan } from './unclocked-run-helpers';
 
 export type EntityEnableControlOverrideMap = Map<string, EnableControlOverrideConfig>;
 

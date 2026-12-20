@@ -15,7 +15,7 @@ import {
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import type { SerializableTransferPlan } from 'clock-generator/browser';
-import { entityLabel } from '../utils/entityLabel';
+import { entityLabel } from 'clock-generator/light';
 import { ItemIcon } from './ItemIcon';
 import { GameName } from './GameName';
 import { ScrollX } from './ScrollX';

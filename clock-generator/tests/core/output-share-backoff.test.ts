@@ -4,7 +4,8 @@ import { feasibilityOf, graphOf } from "../../src/crafting/plan/feasibility/asse
 import { generateClockWithSwingBackoff } from "../../src/crafting/generate-clock";
 import { ClockWindowCycleLimitError } from "../../src/crafting/plan/clock-window-cycle-limit";
 import { corePrepare } from "../../src/crafting/plan/core-check";
-import { plannedOutputCycleOf, runBuild, transferPlanOf } from "../../src/crafting/plan/unclocked-run";
+import { plannedOutputCycleOf, transferPlanOf } from "../../src/crafting/plan/unclocked-run-helpers";
+import { runBuild } from "../../src/crafting/plan/unclocked-run-build";
 import { validateConfig } from "../../src/crafting/plan/validate-config";
 import { planBuild } from "../../src/crafting/plan/allocation";
 import { createEntityRegistryFromConfig } from "../../src/crafting/sequence/config-registry";

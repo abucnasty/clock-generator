@@ -5,7 +5,7 @@ import type { SerializableMachineFacts } from '../data-types/machine-facts';
 import { InserterStatus, MachineStatus } from '../state';
 import { recoveryBinsOf } from './disturbance-trial';
 import { subtickClockForWindowCycle } from '../common/subtick-window-cycle';
-import type { BlueprintGenerationResult } from './generate-blueprint';
+import type { BlueprintGenerationResult } from './plan/unclocked-run-types';
 import { CompactEntityStateTransitions, CompactStateTransitionHistory, transitionsOf } from './sequence/compact-history';
 import { kickStartTaken } from './kick-start';
 import type { SpareTime } from './why-not-stable';
@@ -87,7 +87,6 @@ export function entityNamer(machines: readonly MachineToName[], build: BuildToNa
 
 
 /** A sentence's first letter upper case */
-export const capital = capitalized;
 
 /** An item or a recipe as a sentence writes it (entity-name.ts, textWords); a table cell keeps the id */
 export const itemInText = (id: ItemRef) => textWords().item(id);
@@ -142,8 +141,8 @@ export function spareTimeInsight(result: BlueprintGenerationResult, run: Compact
     return {
         id: "spare-time",
         scope: "build",
-        title: `${capital(name)} has ${round(tightest.spare)} ticks to spare each window cycle`,
-        what: `${capital(name)} crafts for ${round(tightest.working)} of the ${round(window_cycle_ticks, 3)} ticks in a window cycle`
+        title: `${capitalized(name)} has ${round(tightest.spare)} ticks to spare each window cycle`,
+        what: `${capitalized(name)} crafts for ${round(tightest.working)} of the ${round(window_cycle_ticks, 3)} ticks in a window cycle`
             + (crafts !== null && tightest.facts ? ` (${crafts} crafts of ${round(tightest.facts.ticks_per_craft)} ticks)` : "")
             + ` and is stopped for the other ${round(tightest.spare)}.`
             + (machines.length > 1 ? " It is the machine with the least time to spare." : ""),
@@ -198,8 +197,8 @@ export function insertionLimitsInsight(result: BlueprintGenerationResult, entiti
         id: "insertion-limits",
         scope: "build",
         title: "Each machine only takes an ingredient while it is below its insertion limit",
-        what: `${capital(example.machine.in_sentence)} takes ${itemInText(example.item)} only while it holds fewer than ${example.limit}. `
-            + `${capital(example.inserter.in_sentence)} brings ${example.hand} at a time and the window cycle needs ${round(example.hands, 2)} `
+        what: `${capitalized(example.machine.in_sentence)} takes ${itemInText(example.item)} only while it holds fewer than ${example.limit}. `
+            + `${capitalized(example.inserter.in_sentence)} brings ${example.hand} at a time and the window cycle needs ${round(example.hands, 2)} `
             + `hand${example.hands === 1 ? "" : "s"} of it.`,
         why: "An inserter puts an item into a machine only while the machine holds less of it than the insertion limit: the amount "
             + "for one craft times a multiplier that grows with the machine's crafting speed. A hand that starts under the limit goes "
@@ -281,7 +280,7 @@ export function outputHandInsight(result: BlueprintGenerationResult, entities: C
         id: "output-hand",
         scope: "build",
         title: `A full hand of ${itemInText(example.item)} takes ${round(example.ticks)} ticks to make`,
-        what: `${capital(example.machine.in_sentence)} makes ${round(example.per_craft, 2)} ${itemInText(example.item)} per craft (productivity included), so the `
+        what: `${capitalized(example.machine.in_sentence)} makes ${round(example.per_craft, 2)} ${itemInText(example.item)} per craft (productivity included), so the `
             + `${example.hand} that ${example.inserter.in_sentence} carries take ${round(example.crafts)} crafts, about ${round(example.ticks)} ticks.`,
         why: "A stack inserter leaves with a full hand. If it finds less, it picks up what is there and waits, and when its enable "
             + "window closes it keeps holding those items until the next enable window.",
@@ -321,7 +320,7 @@ export function planVersusClockInsight(result: BlueprintGenerationResult, nameOf
         title: "Swings land a few ticks off the plan, as the blueprint runs them",
         what: `The plan has ${example.name} drop at ticks ${ticksList(example.planned)}. Run by the clock alone, as in the game, `
             + `it drops at ticks ${ticksList(example.clocked)}.`
-            + (differing.length > 1 ? ` ${capital(differing.slice(1).map(it => it.name).join(" and "))} differ${differing.length === 2 ? "s" : ""} too.` : "")
+            + (differing.length > 1 ? ` ${capitalized(differing.slice(1).map(it => it.name).join(" and "))} differ${differing.length === 2 ? "s" : ""} too.` : "")
             + " The clock still holds its rate.",
         why: "The plan lets each inserter wait for its machine. The blueprint has only the clock, which switches inserters on and "
             + "off. An enable window also stays on 2 ticks after the clock closes it, so an inserter that is back in time can start "
@@ -364,7 +363,7 @@ export function wakeUpsInsight(result: BlueprintGenerationResult, entities: Comp
         scope: "clock",
         title: `Machines wake the inserters ${round(wake_ups.wake_ups_per_minute)} times a minute`,
         what: `In a long run of this clock the machines of one copy of the build woke its inserters ${round(wake_ups.wake_ups_per_minute)} `
-            + `times a minute. ${capital(most.name)} is woken most, ${round(most.wake_ups_per_minute)} times a minute: it is on `
+            + `times a minute. ${capitalized(most.name)} is woken most, ${round(most.wake_ups_per_minute)} times a minute: it is on `
             + `${percent(most.enabled_share)} of the time and is on and waiting for ${percent(most.waiting_share)} of it.`
             + (mostly_enabled.length === 0 ? "" : ` On ${percent(MOSTLY_ENABLED_SHARE)} of the time or more: `
                 + `${mostly_enabled.map(it => `${it.name} (${percent(it.enabled_share)})`).join(", ")}.`),

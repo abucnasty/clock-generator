@@ -11,10 +11,11 @@ import { openOrdinaryModel, rankWithModel, canRecommendClock, listWithModel, typ
  * Every pass is new work: a fresh backend job (`freshRunBackend`), its own plan, primary and verification cache, and every slot the open
  * gates admit (`stagedGatesOpen`). Nothing is tightened.
  */
-import { generateStagedLayerTwoPass, type ClockAlternative, type ClockAlternativeRun } from "./alternatives";
+import { generateStagedLayerTwoPass } from "./alternatives";
+import { type ClockAlternative, type ClockAlternativeRun } from "./alternatives-types";
 import { qualifiesAtOutputWait, outputSwingRanking, type OutputSwingLimit } from "./output-swing-pass";
 import { freshRunBackend } from "./plan/run-backend";
-import type { GenerateClockOptions } from "./plan/unclocked-run";
+import type { GenerateClockOptions } from "./plan/unclocked-run-types";
 import { inStagedLayer, type StagedCapture, type StagedLayer, type StagedPass, type StagedRanked, type StagedSlotRow } from "./staged-capture";
 import { TIGHTEN_SELECTED_MAKER } from "./tighten-selected-task";
 import type { Config } from "../config/schema";

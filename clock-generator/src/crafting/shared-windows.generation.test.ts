@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { combineClockAlternativeRuns, generateClockAlternatives, COORDINATED_SOURCES_MAKER } from "./generate-blueprint";
+import { combineClockAlternativeRuns } from "./search";
+import { generateClockAlternatives } from "./alternatives";
+import { COORDINATED_SOURCES_MAKER } from "./alternatives-types";
 import { loadConfigFromFile } from "../config/loader";
 import { test_config_paths } from "../../tests/configs/paths";
 

@@ -3,7 +3,9 @@ import { argValue } from "./cli-arguments";
 import path from "path";
 import { loadConfigFromFile } from "./config/loader";
 import "./data/factorio-data-file";
-import { clockOfBlueprintString, recordInFactorio, Seed } from "./harness/factorio-harness";
+import { recordInFactorio } from "./harness/factorio-harness";
+import { clockOfBlueprintString } from "./harness/factorio-harness-blueprint";
+import { Seed } from "./harness/factorio-harness-checks";
 import { summarizeRecording } from "./harness/recording-summary";
 
 function argFlag(name: string): boolean {

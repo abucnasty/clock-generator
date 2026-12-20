@@ -7,7 +7,7 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { SharedLaneLayout, lineEndsOf, sharedLaneLayoutOf } from "./shared-lane-model";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
-import { runAlone } from "./shared-lane-verdict";
+import { runAlone } from "./shared-lane-verdict-runs";
 import { laneEndOf } from "../../tests/core/copies-trace";
 
 /** One copy: two takers of one belt lane, 12 tiles apart, and a machine for each */

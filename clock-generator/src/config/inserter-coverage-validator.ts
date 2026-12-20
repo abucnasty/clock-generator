@@ -1,6 +1,7 @@
 import { ItemSet, sameItem } from "../data/item-ref";
 import { type ItemRef } from "../data/item-ref";
-import { Config, BeltConfig, ChestConfig, InserterConfig, MachineConfiguration, MiningDrillConfig } from './schema';
+import { Config, BeltConfig, ChestConfig } from './schema';
+import { InserterConfig, MachineConfiguration, MiningDrillConfig } from "./schema-entities";
 import { FactorioDataService } from '../data/factorio-data-service';
 import { machinePlacesResults } from './machine-prototype';
 import { InserterCoverageError, InserterCoverageIssue, InserterFixOption } from './errors';
@@ -12,8 +13,6 @@ import { filterRowsOf, infinityBeltVerdict } from './belt-buffer';
 import { chestAsModelled } from './modelled-chest';
 import { refusalOfFluidSetpoint } from './setpoint-check';
 import { reasonString } from './setpoint-refusal';
-export { chestAcceptsItem } from './output-transfer';
-export { filtersExclude } from './inserter-filters';
 
 // ============================================================================
 // Item-source coverage helpers

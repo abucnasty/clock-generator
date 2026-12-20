@@ -1,9 +1,8 @@
-import { isPositiveRate, exactRateUnits, RATE_PRECISION_ERROR } from 'clock-generator/light';
-import { itemLabel as defaultItemLabel, type ItemRef, type SetpointRate } from 'clock-generator/light';
+import { isPositiveRate, exactRateUnits, RATE_PRECISION_ERROR, itemLabel as defaultItemLabel, type ItemRef, type SetpointRate, entityLabel } from 'clock-generator/light';
 import { COPIES_POSITIVE_PROBLEM, copiesProblem } from './copiesProblem';
 import type { InserterCoverageIssue } from 'clock-generator/browser';
 import type { CheckStatus } from './checkThenGenerate';
-import { entityLabel, nameInSentence } from './entityLabel';
+import { nameInSentence } from './entityLabel';
 import { outputChestIssueElementId } from './outputChestIssues';
 import { isTargetAboveMax, maxRateText, totalMachineCapacity, type MachinesMax } from './targetRateLimit';
 import { countsOf, type TargetCounts } from './targetCounts';

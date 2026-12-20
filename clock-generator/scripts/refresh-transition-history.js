@@ -236,9 +236,9 @@ async function main() {
     const { loadConfigFromFile } = dist('config/loader.js');
     const { withUnstatedLaneEnds } = dist('entities/traits/lane-ends.js');
     const { generateClockAlternatives } = dist('crafting/alternatives.js');
-    const { runBuild } = dist('crafting/plan/unclocked-run.js');
+    const { runBuild } = dist('crafting/plan/unclocked-run-build.js');
     const { expandStateTransitionHistory } = dist('crafting/sequence/compact-history.js');
-    const coreResult = dist('crafting/plan/core-result.js');
+    const coreResult = dist('crafting/plan/core-result-stock.js');
     const backendMod = dist('crafting/plan/run-backend.js');
     const { createEntityRegistryFromConfig } = dist('crafting/sequence/config-registry.js');
     const { decodeCorpus, encodeCorpus } = dist('crafting/plan/run-corpus.js');

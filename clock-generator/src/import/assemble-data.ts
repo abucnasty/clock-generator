@@ -3,8 +3,9 @@ import { recipeWithItemQuality } from '../entities/machine/recipe/recipe-metadat
 import type { FactorioData } from '../data/factorio-data-types';
 import type { BlueprintEntityRead, FilterRead } from './blueprint-entities';
 import { burnerFuelsOf } from './burner-fuels';
-import type { BuildFlows, FlowsData, FlowsInputs } from './flows';
-import { geometryOf, type Basis, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from './geometry';
+import type { BuildFlows, FlowsData, FlowsInputs } from './flows-helpers';
+import { geometryOf } from './geometry';
+import { type Basis, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from './geometry-paths';
 import type { BuildIds, IdsData } from './ids';
 import type { GeometryNoteField, ImportBuild, ImportSpeed, ImportInputs, ImportNote, ImportProduct, LayoutNotClocked, NoteCode, NotClockedCode, QuestionKind, ReadKind, RequesterBlocker } from './outcome';
 import { isPleaseCheck } from './outcome';

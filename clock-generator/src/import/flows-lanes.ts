@@ -1,7 +1,7 @@
 import type { BlueprintEntityRead } from './blueprint-entities';
 import { ItemMap, ItemSet, isItemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import { soleFuelOf } from './burner-fuels';
-import type { BuildGeometry, InserterEnds } from './geometry';
+import type { BuildGeometry, InserterEnds } from './geometry-paths';
 import type { LaneFeedConflict, MixedLaneCause } from './outcome';
 import type { BeltPiece, BuildWorld, PlacedEntity, Point } from './world';
 import { PHYSICAL_LANES, allowsSplitterFeed, compareText, filterLetsThrough, intersect, laneKey, listOf, own, sortedOf, walkBeltLane } from './flows-helpers';

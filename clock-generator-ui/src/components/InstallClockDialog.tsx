@@ -1,7 +1,7 @@
 import { Check, ContentCopy } from '@mui/icons-material';
 import { Alert, Box, Button, Tab, Tabs, Tooltip, Typography } from '@mui/material';
 import { useId, useLayoutEffect, useMemo, useState } from 'react';
-import type { ClockAlternativeView } from '@/worker/types';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { wakeUpsText } from '@/utils/clockSummary';
 import { fullClockName } from '@/utils/strategyNames';
 import { INSTALL_COPY, needsNoClock, wiringMoves } from '@/utils/installSteps';

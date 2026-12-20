@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { automation_output_windows as outputs, mergeable_automation_period as period, mergeable_automation_row as config,
     mergeableAutomationWindows, separatedAutomationWindows } from "../../../tests/configs/mergeable-automation-row";
-import { generateClockAlternatives, runAlternativeOf, runTightenSelectedTask, tightenSelectedInputOf, windowDeciderCount, windowMergeCostOf } from "../alternatives";
+import { generateClockAlternatives } from "../alternatives";
+import { runAlternativeOf } from "../alternatives-run-one";
+import { runTightenSelectedTask, tightenSelectedInputOf } from "../alternatives-tasks";
+import { windowDeciderCount, windowMergeCostOf } from "../alternatives-types";
 import { combineClockAlternativeRuns, SHORT_PERIOD_CLOCK_ID } from "../search";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { withMakerLog, type MakerLogEvent } from "../maker-log";
@@ -14,9 +17,10 @@ import { blueprintFileFor } from ".";
 import { encodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
 import * as unclocked from "../plan/unclocked-run";
 import * as generator from "../generate-clock";
+import * as trialLongRun from "../trial-long-run";
 
 function clockWithOffset(offset: number, edge: "opening" | "closing" = "closing") {
-    return trial.clockFromWindows(config, mergeableAutomationWindows(offset, edge), period, quiet);
+    return unclocked.clockFromWindows(config, mergeableAutomationWindows(offset, edge), period, quiet);
 }
 
 function listedRun(result: ReturnType<typeof clockWithOffset>, id = "merge-test", keep_merge_cost?: true) {
@@ -30,7 +34,7 @@ function list(result: ReturnType<typeof clockWithOffset>) {
 
 function countMergedWakeUps(baseline: ReturnType<typeof clockWithOffset>, delta = 0, raise_inserter_signals = false) {
     const wake_ups = baseline.stability_check.as_built!.wake_ups!;
-    vi.spyOn(trial, "wakeUpsFromStartsOf").mockReturnValue(null);
+    vi.spyOn(trialLongRun, "wakeUpsFromStartsOf").mockReturnValue(null);
     const verify = checks.verifiedCheck;
     vi.spyOn(checks, "verifiedCheck").mockImplementationOnce((kind, ...args) => {
         expect(kind).toBe("merge");
@@ -124,7 +128,7 @@ describe("merging close enable windows", () => {
         const run = listedRun(original);
         const merged = run.merged_windows?.[0];
         expect(merged?.deciders).toBe(2);
-        const result = trial.clockFromWindows(config, separatedAutomationWindows(), period, quiet);
+        const result = unclocked.clockFromWindows(config, separatedAutomationWindows(), period, quiet);
         expect(listedRun(result).merged_windows).toBeUndefined();
 
         const input = tightenSelectedInputOf(run.alternatives[0])!;
@@ -146,7 +150,7 @@ describe("merging close enable windows", () => {
 
     it("ships the verified merge when generation refuses a Slice 3 cut that separates its deciders", () => {
         const original = clockWithOffset(2);
-        const edited = trial.clockFromWindows(config, separatedAutomationWindows(), period, quiet);
+        const edited = unclocked.clockFromWindows(config, separatedAutomationWindows(), period, quiet);
         const baseline = original.stability_check.as_built!;
         const { wake_ups } = baseline;
         const tightened = { ...edited, stability_check: { ...edited.stability_check, as_built: {
@@ -196,7 +200,7 @@ describe("merging close enable windows", () => {
         const input = { ...tightenSelectedInputOf(original)!, wake_ups: original.assessment.wake_ups_per_minute! + 2,
             baseline_blueprint: encodeBlueprintFileBrowser(blueprintFileFor(result)) };
         const counters = result.stability_check.as_built!.counters!;
-        vi.spyOn(trial, "wakeUpsFromStartsOf").mockReturnValue(null);
+        vi.spyOn(trialLongRun, "wakeUpsFromStartsOf").mockReturnValue(null);
         vi.spyOn(signals, "signalsPerMinuteOf").mockImplementation((_, blueprint) =>
             metric === "total signals" && windowDeciderCount(blueprint) === 2 ? 101 : 100);
         if (metric === "plain count" || metric === "export count") {

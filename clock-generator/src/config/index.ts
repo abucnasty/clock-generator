@@ -1,8 +1,13 @@
-export * from "./config-paths";
 export * from "./errors";
+export { FeasibilityError, describeFeasibilityIssue, formatRate, sharedHandText, terminalLaneLimitsText } from "./feasibility-errors";
+export type { FeasibilityBeltCap, FeasibilityCarriers, FeasibilityIssue, FeasibilityLane, FeasibilityLimit, FeasibilityProducerKind, FeasibilityRule, FeasibilitySource, FeasibilityTaker, FeasibilityTerms, SharedHandTarget } from "./feasibility-errors";
 export * from "./copies-validator";
 export * from "./repeated-unit-conversion";
 export * from "./inserter-coverage-validator";
-export * from "./loader";
+export { filtersExclude } from "./inserter-filters";
+export { chestAcceptsItem } from "./output-transfer";
 export * from "./format";
 export * from "./schema";
+export { ComparisonOperator, EnableControlMode, EntityReference, RuleOperator, TargetType, ValueReferenceType } from "../common/enable-control-types";
+export { ConditionSchema, DrillsConfigSchema, EnableControlOverrideConfigSchema, EnableControlRangeSchema, InserterAnimationOverrideConfigSchema, InserterConfigSchema, ItemQualitySchema, ItemRefSchema, MachineConfigurationSchema, MiningDrillConfigSchema, RecipeRefSchema, RuleSetSchema, TARGET_COUNTS, TargetProductionRateConfigSchema, ValueReferenceSchema } from "./schema-entities";
+export type { Condition, EnableControlOverrideConfig, EnableControlRange, InserterAnimationOverrideConfig, InserterConfig, MachineConfiguration, MiningDrillConfig, RuleSet, SplitterFeed, TargetCounts, TargetProductionRateConfig, ValueReference } from "./schema-entities";

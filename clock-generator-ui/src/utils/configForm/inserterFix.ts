@@ -1,9 +1,6 @@
-import { sameRecipe } from 'clock-generator/light';
-import { sameItem, type ItemRef } from "clock-generator/light";
+import { sameRecipe, sameItem, type ItemRef, ChestType, entityLabel } from 'clock-generator/light';
 import type { InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
-import { ChestType } from 'clock-generator/light';
 import { DROP_BELT_READ_ONLY, effectiveInserterStackSize, hasImportedBeltDrops } from '../inserterMetadata';
-import { entityLabel } from '../entityLabel';
 import { nextId } from './edits';
 import {
     BELT_FORM_DEFAULT_STACK_SIZE,

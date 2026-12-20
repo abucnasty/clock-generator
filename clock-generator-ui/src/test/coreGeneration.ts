@@ -5,7 +5,8 @@ import { advanceOrdinary, combineClockAlternativeRuns, coordinatedSourcesInputOf
     ordinaryDispatchInput, outputSwingRanking, qualifiesAtOutputWait, taktWitnessTaskOf } from 'clock-generator/light';
 import { settleSlot, taskAssessmentOf, withStrategies } from '@/worker/ordinaryTasks';
 import { totalTicks, type CoreTaskCounts } from '../worker/coreTally';
-import type { ClockAlternativeRunView, CoreAssets, PlannedResponse, WorkerRequest, WorkerResponse } from '../worker/types';
+import type { CoreAssets, PlannedResponse, WorkerRequest, WorkerResponse } from '../worker/types';
+import type { ClockAlternativeRunView } from '../worker/resultTypes';
 
 /** One worker, one pass. The caller observes any witness or tightening ticket separately. */
 export async function runPlannedTasks(config: Config, plan: PlannedResponse, planning: WorkerResponse[],

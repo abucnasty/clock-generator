@@ -4,7 +4,8 @@ import type { Config } from '../config';
 import { config_paths } from '../config/config-paths';
 import { loadConfigFromFile } from '../config/loader';
 import { ClockWindowCycleLimitError } from './plan/clock-window-cycle-limit';
-import type { BlueprintGenerationResult, GenerateClockOptions, UnclockedRun } from './plan/unclocked-run';
+import type { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run-types';
+import type { UnclockedRun } from './plan/unclocked-run-build';
 import { generateClockWithSwingBackoff } from './generate-clock';
 import { primitiveRoundRobinPollingOptionsSupported } from './candidates/round-robin-polling-primitive-verified';
 import type { PrimitiveRoundRobinPollingAttemptReport } from './round-robin-polling-primitive-policy';
@@ -21,7 +22,12 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('./plan/unclocked-run', async importOriginal => {
     const actual = await importOriginal<typeof import('./plan/unclocked-run')>();
-    return { ...actual, unclockedRun: mocks.unclockedRun, clockOfPlan: mocks.clockOfPlan, checkedClock: mocks.checkedClock };
+    return { ...actual, clockOfPlan: mocks.clockOfPlan, checkedClock: mocks.checkedClock };
+});
+
+vi.mock('./plan/unclocked-run-build', async importOriginal => {
+    const actual = await importOriginal<typeof import('./plan/unclocked-run-build')>();
+    return { ...actual, unclockedRun: mocks.unclockedRun };
 });
 
 vi.mock('./candidates/round-robin-polling-primitive-verified', async importOriginal => {

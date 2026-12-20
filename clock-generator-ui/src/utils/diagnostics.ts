@@ -1,5 +1,5 @@
 import type { CheckedLanes, ClockInsight, SharedLaneCause } from 'clock-generator/browser';
-import type { ClockAlternativeView } from '../worker/types';
+import type { ClockAlternativeView } from '../worker/resultTypes';
 import { insightsShown } from './checkedLanes';
 import { shownInOverview } from './clockNotes';
 

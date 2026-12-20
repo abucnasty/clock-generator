@@ -4,7 +4,7 @@ import type { Config, TimelineRecording } from 'clock-generator/browser';
 import { describe, expect, it } from 'vitest';
 import { show } from '@/test/fixtures';
 import { DEFAULT_INSPECTION } from '@/utils/timelineInspection';
-import type { ClockAlternativeView, FuelViewData } from '@/worker/types';
+import type { ClockAlternativeView, FuelViewData } from '@/worker/resultTypes';
 import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
 import { TimingResults } from './TimingResults';
 import { DetailsPanel } from '../details/DetailsPanel';

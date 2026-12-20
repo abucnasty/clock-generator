@@ -52,8 +52,8 @@ function nodeBuiltinsReachedFrom(entry: string): string[] {
 }
 
 describe("the browser entry", () => {
-    it("reaches no Node built-in module", () => {
-        expect(nodeBuiltinsReachedFrom(path.join(__dirname, "browser.ts"))).toEqual([]);
+    it.each(["browser", "search-route"])("%s reaches no Node built-in module", entry => {
+        expect(nodeBuiltinsReachedFrom(path.join(__dirname, entry, "index.ts"))).toEqual([]);
     });
 
     it("finds the fs import that the Node entry reaches", () => {
@@ -67,7 +67,7 @@ describe("the browser entry", () => {
 
 describe("the light entry", () => {
     it("reaches only a few small modules and no package but fp-ts/Option", () => {
-        const files = new Set(importsReachedFrom(path.join(__dirname, "light.ts")).map(({ file, specifier }) =>
+        const files = new Set(importsReachedFrom(path.join(__dirname, "light", "index.ts")).map(({ file, specifier }) =>
             specifier.startsWith(".") ? path.relative(__dirname, resolveSource(path.join(__dirname, file), specifier)) : specifier));
         expect([...files].sort()).toEqual([
             "common/assert.ts",

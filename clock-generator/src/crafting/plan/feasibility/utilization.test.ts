@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { config_paths } from "../../../config/config-paths";
-import { FeasibilityError } from "../../../config/errors";
+import { FeasibilityError } from "../../../config";
 import { loadConfigFromFile } from "../../../config/loader";
 import { Config } from "../../../config/schema";
 import { test_config_paths } from "../../../../tests/configs/paths";

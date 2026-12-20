@@ -7,8 +7,8 @@ import type { ItemRef } from "../data/item-ref";
  * Pure and total, like the steps it reads. Nothing here is written into the configuration: the labels and the layout
  * read the same places, so a belt shows the number its question uses.
  */
-import { knownLaneItem, type BuildFlows } from "./flows";
-import type { BuildGeometry } from "./geometry";
+import { knownLaneItem, type BuildFlows } from "./flows-helpers";
+import type { BuildGeometry } from "./geometry-paths";
 import type { BuildIds, ChestId, DrillId, EndId, InserterId } from "./ids";
 import type { LayoutDrill, LayoutInserterLines, LayoutLine, LayoutPiece, LayoutRoutePiece } from "./outcome";
 import type { BuildWorld, Point } from "./world";

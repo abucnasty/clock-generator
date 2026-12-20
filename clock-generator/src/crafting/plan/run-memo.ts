@@ -1,13 +1,12 @@
-import type { BuildRun, RunOptions, SimulationStabilityCheck } from "./unclocked-run";
+import type { BuildRun, RunOptions, SimulationStabilityCheck } from "./unclocked-run-types";
 import type { Config } from "../../config";
 import type { DisturbanceTrialAssessment } from "../trial";
 import type { CopiesTrialVerdict } from "../shared-lane-trial";
-import type { SharedLaneJudgement } from "../shared-lane-verdict";
+import type { SharedLaneJudgement } from "../shared-lane-verdict-types";
 import { SampledStartMemo } from "./sampled-start-memo";
 import { ShortStartMemo } from "./short-start-memo";
 import { canonicalKey } from "./canonical-key";
 import { currentRunMemo, withBackendMemo } from "./run-backend";
-export { canonicalKey, currentRunMemo };
 
 /**
  * A run shorter than this is simulated again rather than kept. A run of 100,000 ticks takes seconds; a shorter one

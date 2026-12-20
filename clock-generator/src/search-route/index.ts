@@ -1,10 +1,10 @@
 // Private, simulator-free worker/coordinator contract.
-import { admitPlanner } from "./crafting/search/routing";
-import type { Owner } from "./crafting/search/lifetime";
-import { ORDINARY_MODEL_VERSION } from "./crafting/search";
-import { canonicalVerificationJson } from "./crafting/verification-signature";
-export { routeSearch } from "./crafting/search/routing";
-export { addWork, checkedWork, type Work } from "./crafting/search/lifetime";
+import { admitPlanner } from "../crafting/search/routing";
+import type { Owner } from "../crafting/search/lifetime";
+import { ORDINARY_MODEL_VERSION } from "../crafting/search";
+import { canonicalVerificationJson } from "../crafting/verification-signature";
+export { routeSearch } from "../crafting/search/routing";
+export { addWork, checkedWork, type Work } from "../crafting/search/lifetime";
 
 export interface BrowserInput {
     run: string;

@@ -1,4 +1,4 @@
-import type { ClockAlternativeView } from '../worker/types';
+import type { ClockAlternativeView } from '../worker/resultTypes';
 import { formatNumberText, TICK_DECIMALS } from './numberText';
 import { normalizeWindows, type WakeWindow } from './wakeWindows';
 

@@ -11,7 +11,7 @@
  */
 import type { BlueprintEntityRead } from './blueprint-entities';
 import { ITEM_QUALITIES, ItemSet, isItemRef, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
-import type { BuildGeometry, InserterEnds } from './geometry';
+import type { BuildGeometry, InserterEnds } from './geometry-paths';
 import type { LaneFeedConflict, MixedLaneCause, RequesterBlocker } from './outcome';
 import { BeltPiece, BuildWorld, PlacedEntity, Point, prototypeVectorOf, tileOf, turnedVector } from './world';
 import { DROP_TILE_REACH, SINK_TYPES, allowedBurnerFuels, compareText, decodedItemRef, filterLetsThrough, intersect, listOf, mergedOutlet, outsideFeedPaths, own, reaches, requestsOf, resolveInserterFilters, walkBeltLane } from './flows-helpers';
@@ -19,8 +19,6 @@ import type { BuildFlows, CircuitSet, DrillRule, FlowsData, FlowsEntry, FlowsInp
 
 import { solveFlows } from './flows-solve';
 import type { FlowInserter, FlowsSolveContext } from './flows-lanes';
-export { allowedBurnerFuels, allowsSplitterFeed, decodedItemRef, filterLetsThrough, knownLaneItem, laneSettledEmpty, nextLanes, resolveInserterFilters } from './flows-helpers';
-export type { BuildFlows, ChestFlow, CircuitSet, DrillFlow, DropHand, FlowQuestion, FlowsData, FlowsEntry, FlowsInputs, FlowsVector, LaneFlow, LaneSource, LeftOutDrill, LeftOutReason, MachineRecipe, OreStep, PieceLane, RecipeHow, RecyclerFlow, TargetRef, UnreadCode, UnreadFlow } from './flows-helpers';
 
 export function flowsOf(
     world: BuildWorld,

@@ -1,7 +1,7 @@
 import { InfoOutlined, WarningAmber } from '@mui/icons-material';
 import { Box, Button, ButtonBase, Tooltip, Typography, type DialogProps } from '@mui/material';
 import { useState, type ReactNode } from 'react';
-import { entityLabel, type LabelKind } from '../utils/entityLabel';
+import { entityLabel, type LabelKind } from 'clock-generator/light';
 import { AppDialog } from '@/controls/AppDialog';
 import { EntityBadge } from './EntityBadge';
 import { InserterIcon } from './InserterIcon';

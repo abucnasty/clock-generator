@@ -5,9 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Config } from "../config/schema";
 import { test_config_paths } from "../../tests/configs/paths";
 import { loadConfigFromFile } from "../config/loader";
-import { generateClockAlternatives, planClockAlternatives } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives";
+import { planClockAlternatives } from "./alternatives-plan";
 import { switchesNothing } from "./enable-control-router";
-import type { BlueprintGenerationResult, GenerateClockOptions } from "./plan/unclocked-run";
+import type { BlueprintGenerationResult, GenerateClockOptions } from "./plan/unclocked-run-types";
 
 const stub = vi.hoisted(() => ({
     /** The results of the clock maker's calls, in order, after the stub's change */

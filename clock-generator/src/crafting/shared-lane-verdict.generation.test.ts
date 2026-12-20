@@ -1,11 +1,12 @@
 import path from "path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { ClockAlternativesResult, generateClockAlternatives } from "./generate-blueprint";
+import { ClockAlternativesResult } from "./alternatives-types";
+import { generateClockAlternatives } from "./alternatives";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { Config } from "../config/schema";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { isNotChecked, SharedLaneLoss } from "./shared-lane-verdict";
+import { isNotChecked, SharedLaneLoss } from "./shared-lane-verdict-types";
 
 /** The config with the lanes it names (by "belt/lane") stated as dead ends, and their belts stating that their items move east */
 function deadEnded(config: Config, lanes: string[], flow_direction?: 4): Config {

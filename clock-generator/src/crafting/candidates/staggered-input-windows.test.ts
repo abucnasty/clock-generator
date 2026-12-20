@@ -4,7 +4,7 @@ import { loadConfigFromFile } from "../../config/loader";
 import type { Config } from "../../config/schema";
 import type { SerializableClockWindows } from "../clock";
 import { quiet } from "../generate-blueprint-test-helpers";
-import { unclockedRun, type UnclockedRun } from "../plan/unclocked-run";
+import { unclockedRun, type UnclockedRun } from "../plan/unclocked-run-build";
 import type { InputJointStage, InputWindowJudge } from "./metered-input-windows";
 import type { OutputWindowDecision } from "./metered-output-windows";
 import {

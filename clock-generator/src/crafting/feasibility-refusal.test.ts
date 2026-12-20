@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { generateClockAlternatives } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
-import { FeasibilityError } from "../config/errors";
+import { FeasibilityError } from "../config";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { capturePreflightRefusal } from "../../tests/crafting/plan/preflight-test-helpers";
-import { checkShortPeriodPreflight } from "./plan/unclocked-run";
-import { runShortPeriodClock } from "./alternatives";
+import { checkShortPeriodPreflight } from "./plan/unclocked-run-build";
+import { generateClockAlternatives } from "./alternatives";
+import { runShortPeriodClock } from "./alternatives-tasks";
 
 describe("why a build is refused", () => {
     // a hand of 2 every 8 ticks takes at most 15 packs a second out of a copy (the simulator's inserter, free-running, moves

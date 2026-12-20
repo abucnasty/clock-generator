@@ -3,12 +3,14 @@ import type { FactorioData } from "../data/factorio-data-types";
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
-import { flowsDataOf, geometryDataOf, worldDataOf } from "./assemble";
+import { flowsDataOf, geometryDataOf, worldDataOf } from "./assemble-data";
 import { BlueprintEntityRead } from "./blueprint-entities";
 import { decodeBlueprint } from "./decode";
-import { BuildFlows, FlowsData, FlowsInputs, LaneFlow, PieceLane, flowsOf } from "./flows";
+import { flowsOf } from "./flows";
+import { BuildFlows, FlowsData, FlowsInputs, LaneFlow, PieceLane } from "./flows-helpers";
 import { Frame, FrameRead, candidateFrames, entityUnderRead } from "../../tests/import/frames";
-import { GeometryData, GeometryRow, BeltLine, BuildGeometry, EndEntity, InserterEnds, geometryOf } from "./geometry";
+import { geometryOf } from "./geometry";
+import { GeometryData, GeometryRow, BeltLine, BuildGeometry, EndEntity, InserterEnds } from "./geometry-paths";
 import { BuildIds, IdsData, IdsMachineData, idsOf, numbersMachine } from "./ids";
 import { BuildWorld, PrototypeRow, WorldData, WorldEntity, worldOf } from "./world";
 

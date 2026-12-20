@@ -4,7 +4,8 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { withoutOutsideSupply } from "../config/outside-supply";
 import type { Config } from "../config";
-import { generateClockAlternatives, type ClockAlternative } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives";
+import { type ClockAlternative } from "./alternatives-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { materializeReturnWitnesses, type ProofLedgerRow, type ReturnWitness } from "./assessment";
 

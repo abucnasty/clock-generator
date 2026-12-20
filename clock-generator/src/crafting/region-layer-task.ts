@@ -6,7 +6,7 @@ import { openOrdinaryModel, listWithModel, type ClockRanking, type PreferenceMod
  */
 import type { SerializableClockWindows } from "./clock";
 import type { BuildRegions } from "./graph/build-regions";
-import type { ClockAlternativeRun } from "./alternatives";
+import type { ClockAlternativeRun } from "./alternatives-types";
 
 /** The maker slot of the region step: its seconds and ticks, the generation of the cut group's included */
 export const REGION_LAYER_MAKER = "region-layer";

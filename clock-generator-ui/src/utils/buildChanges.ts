@@ -1,9 +1,9 @@
 import { formatCopies, formatRateText, formatRateValue } from './numberText';
-import { itemLabel as defaultItemLabel, sameItem, type ItemRef } from 'clock-generator/light';
+import { itemLabel as defaultItemLabel, sameItem, type ItemRef, type LabelKind } from 'clock-generator/light';
 import { productKindOf } from './fluids';
 import type { Config } from 'clock-generator/browser';
 import type { ChestType } from 'clock-generator/light';
-import { entityLabelIn, nameInSentence, type LabelKind } from './entityLabel';
+import { entityLabelIn, nameInSentence } from './entityLabel';
 import { COUNTS_TEXT, countsLabel, countsOf } from './targetCounts';
 
 /** The same JSON for the same values, whatever order the keys were written in */

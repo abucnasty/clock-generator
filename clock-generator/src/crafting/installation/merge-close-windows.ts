@@ -1,10 +1,10 @@
 import type { Config } from "../../config";
-import { EnableControlMode } from "../../config/schema";
+import { EnableControlMode } from "../../common/enable-control-types";
 import type { Logger } from "../../common/logger";
 import type { OpenRange } from "../../data-types";
 import type { SerializableClockWindows } from "../clock";
-import type { BlueprintGenerationResult, ClockOnlyRun } from "../plan/unclocked-run";
-import type { AsBuiltRun } from "../trial";
+import type { BlueprintGenerationResult, ClockOnlyRun } from "../plan/unclocked-run-types";
+import type { AsBuiltRun } from "../trial-as-built";
 import { windowMap } from "./window-key";
 
 type WindowRange = SerializableClockWindows[string][number];

@@ -5,7 +5,7 @@ import { expect, it } from 'vitest';
 import { useEntityRows } from '@/hooks/useEntityRows';
 import { show } from '@/test/fixtures';
 import { rowActionsName } from '@/utils/a11yLabels';
-import { entityLabel } from '@/utils/entityLabel';
+import { entityLabel } from 'clock-generator/light';
 import { AddButton } from './AddRow';
 import { EntityRow, EntityRowActions, EntityRowTop } from './EntityRow';
 import { SortableList } from '@/components/SortableList';

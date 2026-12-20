@@ -7,7 +7,7 @@ import { useHeldOrder } from './useHeldOrder';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isItemRef, type ItemRef } from 'clock-generator/light';
 import type { Config, SharedLaneCause } from 'clock-generator/browser';
-import type { ClockAlternativeView } from '@/worker/types';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { useGameNames } from '@/hooks/useGameNames';
 import { useTimelineRecording } from './useTimelineRecording';
 import { timelineRequestFor } from '@/utils/timelineRequest';

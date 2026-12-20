@@ -1,6 +1,7 @@
 import { resumeStaged } from "./staged";
 import { describe, expect, it } from "vitest";
-import { generateClockAlternatives, type ClockAlternativesResult } from "./generate-blueprint";
+import { generateClockAlternatives } from "./alternatives";
+import { type ClockAlternativesResult } from "./alternatives-types";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
@@ -8,7 +9,7 @@ import { quiet, withSearches } from "./generate-blueprint-test-helpers";
 import { REGION_LAYER_LABEL } from "./region-layer-task";
 import { regionOrbitsOfConfig } from "./graph/regions";
 import { shiftedWindows } from "./candidates/staggered-input-windows";
-import { clockFromWindows } from "./trial";
+import { clockFromWindows } from "./plan/unclocked-run";
 import { byRank } from "./search";
 
 const generate = (config: Config) => generateClockAlternatives(config, { logger: quiet });

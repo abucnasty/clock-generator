@@ -1,6 +1,6 @@
 import { sameItem } from "../data/item-ref";
 import { subtickClockForWindowCycle, windowCycleTicks, type WindowCycle } from "../common/subtick-window-cycle";
-import { EnableControlRange } from "../config/schema";
+import { EnableControlRange } from "../config";
 import { OpenRange } from "../data-types";
 import { Entity, handSizeFor, ReadableEntityRegistry } from "../entities";
 import { configuredPickupLaneLength } from "../common/belt-pickup-layout";
@@ -31,8 +31,6 @@ export function rotateRanges(ranges: OpenRange[], offset: number, window_cycle_t
     return rotated;
 }
 
-
-export { subtickClockForWindowCycle as subtickClockForWindowCycle } from "../common/subtick-window-cycle";
 
 /**
  * Ticks added to the end of each window of an inserter that takes fuel for its machine off a belt as well as an

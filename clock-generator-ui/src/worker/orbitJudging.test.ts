@@ -21,7 +21,7 @@ it.skipIf(!process.getBuiltinModule('node:fs').existsSync(native.ADDON_FILE))(
         const { config_paths } = fromEngine('./config/config-paths.js') as typeof import('../../../clock-generator/dist/config/config-paths');
         const { loadConfigFromFile, parseConfig } = fromEngine('./config/loader.js') as typeof import('../../../clock-generator/dist/config/loader');
         const { OpenRange } = fromEngine('./data-types/index.js') as typeof import('../../../clock-generator/dist/data-types');
-        const { buildAsBuiltConfig } = fromEngine('./crafting/trial.js') as typeof import('../../../clock-generator/dist/crafting/trial');
+        const { buildAsBuiltConfig } = fromEngine('./crafting/trial-core.js') as typeof import('../../../clock-generator/dist/crafting/trial-core');
         const { requestOf } = fromEngine('./crafting/plan/run-backend.js') as typeof import('../../../clock-generator/dist/crafting/plan/run-backend');
         fromEngine('./index.js');
         const loaded = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);

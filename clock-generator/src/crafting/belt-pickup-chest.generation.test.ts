@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigSchema, type ChestConfig } from "../config/schema";
-import { generateClockAlternatives } from "./generate-blueprint";
+import { generateClockAlternatives } from "./alternatives";
 
 const quiet = { log() {}, info() {}, warn() {}, error() {}, debug() {} };
 /** The chest without its item_filter member, as a config that was not parsed may leave it */

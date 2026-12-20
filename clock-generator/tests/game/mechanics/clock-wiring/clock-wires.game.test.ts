@@ -6,7 +6,7 @@ import { afterAll, describe, expect, test } from "vitest";
 import { encodeBlueprintFile } from "../../../../src/blueprints/serde";
 import { config_paths } from "../../../../src/config/config-paths";
 import { loadConfigFromFile } from "../../../../src/config/loader";
-import { generateClockAlternatives } from "../../../../src/crafting/generate-blueprint";
+import { generateClockAlternatives } from "../../../../src/crafting/alternatives";
 import { recordInFactorio } from "../../../../src/harness/factorio-harness";
 import { COPIES, OWNER_CLOCK } from "../../builds/inserter-crafting-240-shared-signal-clock-fixtures";
 

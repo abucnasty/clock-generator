@@ -1,11 +1,10 @@
-import { itemRef as fixtureItem, type ItemRef } from 'clock-generator/light';
+import { itemRef as fixtureItem, type ItemRef, RESEARCH_TEMPLATES as TEMPLATES } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import { NOTE_CODES, type ImportNote, type ImportProblem, type NoteCode, type ImportQuestion, type ImportSpeed } from 'clock-generator/browser';
 import {
     BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, IMPORT_CAUSE_WORDS, entityName, isJsonText, leftOutRows, notClockedText, noteText, notReadText, numbersUsedText, OUTPUT_END_ANSWER_TEXT, productivityText,
     questionText, readText, SHARING_ANSWER_TEXT, speedText, type BlueprintNoteValues,
 } from './blueprintPaste';
-import { TEMPLATES } from './researchProfiles';
 import { idsText } from './pasteText';
 import { workerAnswerOfEntities } from '../test/madeBuild';
 

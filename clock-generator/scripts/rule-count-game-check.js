@@ -48,7 +48,7 @@ const TICKS = Number(process.env.TICKS ?? GAME_RUN.baseline);
     if (!Number.isInteger(TICKS) || TICKS <= 0) throw new Error(`TICKS is a whole number of ticks above 0, not ${process.env.TICKS}`);
     const { config_paths } = dist("config/config-paths.js");
     const { loadConfigFromFile } = dist("config/loader.js");
-    const { generateClockAlternatives } = dist("crafting/generate-blueprint.js");
+    const { generateClockAlternatives } = dist("crafting/alternatives.js");
     const config = await loadConfigFromFile(config_paths[SAMPLE]);
     const generated = generateClockAlternatives(config, { logger: quiet });
     const selected = generated.alternatives[generated.selected_index];
@@ -56,7 +56,8 @@ const TICKS = Number(process.env.TICKS ?? GAME_RUN.baseline);
     fs.mkdirSync(out, { recursive: true });
 
     if (mode === "record") {
-        const { recordInFactorio, recordedTicks } = dist("harness/factorio-harness.js");
+        const { recordInFactorio } = dist("harness/factorio-harness.js");
+        const { recordedTicks } = dist("harness/factorio-harness-checks.js");
         const { recipesMaking } = dist("harness/recording-output.js");
         const os = require("os");
         const { encodeBlueprintFile } = dist("blueprints/serde.js");

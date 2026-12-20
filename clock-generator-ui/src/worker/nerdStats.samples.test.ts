@@ -4,7 +4,7 @@ import { generate } from '../test/coreGeneration';
 import { core_assets } from '../test/coreWasm';
 import { generationStatsLine, nerdStatsRows, runStatsOf, withRequestStats } from '../utils/nerdStats';
 import { addCoreCounts, newCoreTally } from './coreTally';
-import type { ClockAlternativeRunView } from './types';
+import type { ClockAlternativeRunView } from './resultTypes';
 
 // the rows of every ledger the worker opens, as the engine gives them to its callback: the expected values below
 const ledgers = vi.hoisted(() => [] as TickLedgerRow[][]);

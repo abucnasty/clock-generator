@@ -1,6 +1,6 @@
 import { Box, Typography } from '@mui/material';
 import type { ClockInsight, SwingBackoffReport } from 'clock-generator/browser';
-import type { FuelViewData, ShiftOptionsView } from '@/worker/types';
+import type { FuelViewData, ShiftOptionsView } from '@/worker/resultTypes';
 import { FuelPanel } from './FuelPanel';
 import { DataTable } from '@/components/DataTable';
 import { Disclosure } from '@/components/Disclosure';

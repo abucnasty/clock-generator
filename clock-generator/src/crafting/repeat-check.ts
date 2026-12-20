@@ -7,7 +7,8 @@ import type { SerializableClockWindows } from "./clock";
 import type { ClockRunForLog } from "./one-copy-log";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { clockWindowsOf, type InserterTimetableRecord, rangesOfWindowPart, timetableOf, type TimetableLine, type WindowRange } from "./timetable";
-import { longRunWindowCyclesOf, runClockOnBuild } from "./trial";
+import { longRunWindowCyclesOf } from "./trial-long-run";
+import { runClockOnBuild } from "./trial-core";
 import { withTickPurpose } from "./tick-ledger";
 
 /**

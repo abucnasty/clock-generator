@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import "../../data/factorio-data-file";
 import { SlotContainer } from "./slot-container";
 import { askPartsOfConfig } from "../../../tests/core/core-part";
-import { ConfigSchema } from "../../config";
-import { chestAcceptsItem } from "../../config/inserter-coverage-validator";
+import { ConfigSchema, chestAcceptsItem } from "../../config";
 import { itemRef } from "../../data/item-ref";
 import { itemsPutInto } from "./items-put-into";
 

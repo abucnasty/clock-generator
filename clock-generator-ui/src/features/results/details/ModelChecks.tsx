@@ -1,7 +1,7 @@
 import { Typography } from '@mui/material';
 import type { ReactNode } from 'react';
 import type { SwingBackoffReport } from 'clock-generator/browser';
-import type { ClockAlternativeView, GenerationAssumptions } from '@/worker/types';
+import type { ClockAlternativeView, GenerationAssumptions } from '@/worker/resultTypes';
 import { Disclosure } from '@/components/Disclosure';
 import { START_LIMITS, modeledDetails, modeledStartText, phaseChecksText, startCheckSummary } from '@/utils/modelAssumptions';
 import { useGameNames } from '@/hooks/useGameNames';

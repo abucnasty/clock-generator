@@ -3,7 +3,7 @@
  * (a turbo belt of stack 4, whose sides carry 120 items a second each; inserters of the default kind, a hand of 16 and
  * rotations of 3 ticks).
  */
-import { describeFeasibilityIssue } from "../../../src/config/errors";
+import { describeFeasibilityIssue } from "../../../src/config";
 import { Config } from "../../../src/config/schema";
 import { itemRef } from "../../../src/data/item-ref";
 import type { PlannerFacts } from "../../../src/data-types/planner-facts";

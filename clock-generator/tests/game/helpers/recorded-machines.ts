@@ -1,5 +1,5 @@
 import {z} from "zod";
-import {RecipeRefSchema} from "../../../src/config/schema";
+import { RecipeRefSchema } from "../../../src/config";
 import {recipeRef} from "../../../src/data/item-ref";
 import type {Recording} from "../../../src/verification/recording";
 

@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { build, infinityChest, machine, pageWidth } from '@/test/fixtures';
 import { LEGACY_BUILD_KEY } from '@/utils/buildLibrary';
-import { serializeConfig } from '@/hooks/usePersistedConfigForm';
+import { serializeConfig } from '@/hooks/persistedConfigStorage';
 import { MessageProvider } from '@/components/Messages';
 import App from './App';
 

@@ -20,8 +20,6 @@ export type ResearchBuild = Pick<Config, "machines" | "drills" | "inserters" | "
 /** The research that is put on a build: the profile's name and template, and its numbers */
 export type ResearchChoice = Pick<ResearchBlock, "profile" | "template" | "bonuses">;
 
-export type { ResearchBase, ResearchBlock, ResearchBonuses };
-
 /** The most that a recipe gives, as a multiple of 1, where its data names none */
 const DEFAULT_MAXIMUM_PRODUCTIVITY = 3;
 const STACK_INSERTER = "stack-inserter";

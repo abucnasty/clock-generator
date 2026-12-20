@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { config_paths } from "../../../config/config-paths";
 import { loadConfigFromFile } from "../../../config/loader";
-import { FeasibilityError } from "../../../config/errors";
+import { FeasibilityError } from "../../../config";
 import { Config } from "../../../config/schema";
 import { feasibilityOfConfig, withTarget } from "../../../../tests/crafting/feasibility/feasibility-test-helpers";
 

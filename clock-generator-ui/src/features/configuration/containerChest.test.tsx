@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { itemRef as fixtureItem, sameItem } from "clock-generator/light";
+import { itemRef as fixtureItem, sameItem, ChestType } from "clock-generator/light";
 import { installBrowserSimulatorForTests } from '@/test/browserSimulator';
 import factorioData from '../../../../clock-generator/resources/data-filtered.json?raw';
 import { ChestFilterSlotSelector } from './fields/ChestFilterSlotSelector';
@@ -15,11 +15,10 @@ import {
     type InserterFixOption,
     type OutputTransferSummary,
 } from 'clock-generator/browser';
-import { ChestType } from 'clock-generator/light';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import { addChest, switchedChest, updateChest } from '@/utils/configForm/edits';
 import { type ChestFormData, type ConfigFormData, type SlotFilterFormData, chestConfigItems } from '@/utils/configForm/formData';
-import { readSavedConfig, serializeConfig } from '@/hooks/usePersistedConfigForm';
+import { readSavedConfig, serializeConfig } from '@/hooks/persistedConfigStorage';
 import { decodeShareLink, encodeShareLink, readShareHash } from '@/utils/shareLink';
 import { containerChest, show, infinityChest, inserter, machine, bufferChest } from '@/test/fixtures';
 import { ContainerChestSummary } from './fields/ContainerChestFields';

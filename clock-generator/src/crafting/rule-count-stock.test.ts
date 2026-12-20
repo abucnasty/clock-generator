@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
-import { simulateClockOnly } from "./generate-blueprint";
+import { simulateClockOnly } from "./trial-long-run";
 import { generateClockAlternatives } from "./alternatives";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { ruleCallsOfClock, ruleCallsOfSample } from "./rule-calls-of-sample";

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { ClockAlternativeView } from '../worker/types';
+import type { ClockAlternativeView } from '../worker/resultTypes';
 import { show } from '../test/fixtures';
 import { MILITARY_240, viewsOf } from '../test/checkedLanesFixtures';
 import { fullClockName } from '../utils/strategyNames';

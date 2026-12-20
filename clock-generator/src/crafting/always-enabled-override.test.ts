@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { generateClockForConfig, timeStudyWindowsClock, type BlueprintGenerationResult } from "./generate-blueprint";
+import { generateClockForConfig } from "./generate-clock";
+import { timeStudyWindowsClock } from "./candidates/time-study-windows";
+import { type BlueprintGenerationResult } from "./plan/unclocked-run-types";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { test_config_paths } from "../../tests/configs/paths";

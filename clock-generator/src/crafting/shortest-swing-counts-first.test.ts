@@ -5,11 +5,9 @@ import { withoutOutsideSupply } from "../config/outside-supply";
 import type { Config } from "../config/schema";
 import {
     generateClockAlternatives,
-    isWakeLessSwingsCandidate,
-    planClockAlternatives,
-    predictedSwingCountWindowCycleTicks,
-    splitLowerSwingDefinitions,
 } from "./alternatives";
+import { isWakeLessSwingsCandidate, predictedSwingCountWindowCycleTicks, splitLowerSwingDefinitions } from "./alternatives-definitions";
+import { planClockAlternatives } from "./alternatives-plan";
 import * as generation from "./generate-clock";
 import * as phaseShiftedBatch from "./candidates/phase-shifted-batch";
 import { quiet } from "./generate-blueprint-test-helpers";

@@ -9,11 +9,12 @@ import { inFindMaker, withFindPreview, withFindProductionTrial } from "./find-pr
 import { quiet } from "./generate-blueprint-test-helpers";
 import * as crossing from "./plan/phase-crossings";
 import { currentRunBackend, installRunBackend } from "./plan/run-backend";
-import * as planning from "./plan/unclocked-run";
 import * as planningBuild from "./plan/unclocked-run-build";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { takerOrderName, type TakerOrder } from "./taker-order";
-import { otherTakerOrdersOf, runAsBuiltCheck } from "./trial";
+import { otherTakerOrdersOf } from "./trial-core";
+import { runAsBuiltCheck } from "./trial-as-built";
+import * as unclockedRunTypes from "./plan/unclocked-run-types";
 
 const period = 24;
 
@@ -75,9 +76,9 @@ function check({ batch = false, mixed = true, shiftFails = false, lastFails = fa
                 ],
             } }),
             ...(proof && { entity_registry: createEntityRegistryFromConfig(as_built), inserter_clocks: new Map(), total_expected_output: 16 }),
-        } as planning.BuildRun;
+        } as unclockedRunTypes.BuildRun;
     });
-    vi.spyOn(planningBuild, "trialRunOf").mockImplementation(run => run as unknown as planning.TrialRun);
+    vi.spyOn(planningBuild, "trialRunOf").mockImplementation(run => run as unknown as planningBuild.TrialRun);
     try {
         const inputs = [config, windows, period, quiet, 3, undefined, preview ? 3 * period : 1, undefined, false, "hands", {}] as const;
         const runCheck = () => {

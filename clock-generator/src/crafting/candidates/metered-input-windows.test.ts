@@ -2,8 +2,8 @@ import path from "path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../../config/loader";
 import { quiet } from "../generate-blueprint-test-helpers";
-import { unclockedRun, type UnclockedRun } from "../plan/unclocked-run";
-import type { AsBuiltRun } from "../trial";
+import { unclockedRun, type UnclockedRun } from "../plan/unclocked-run-build";
+import type { AsBuiltRun } from "../trial-as-built";
 import { outputServiceWindow } from "./metered-output-windows";
 import {
     chooseInputWindows, inputServiceWindows, meteredInputWindows, pickClusters, type InputJointStage, type InputWindowJudge, type InputWindowProposal,

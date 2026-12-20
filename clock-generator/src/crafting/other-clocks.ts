@@ -1,4 +1,4 @@
-import type { CheckedLanes } from "./checked-lanes";
+import type { CheckedLanes } from "./checked-lanes-types";
 
 /**
  * The part of a result's checked lanes (checked-lanes.ts) that reads every clock of the result: the other clock that "what

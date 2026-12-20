@@ -1,5 +1,5 @@
 import type { Config, RecordTimelineRequest } from 'clock-generator/browser';
-import type { ClockAlternativeView } from '@/worker/types';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { withEveryLaneEnd } from 'clock-generator/light';
 
 /**

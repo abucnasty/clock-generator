@@ -1,6 +1,6 @@
 import { CollectingLogger } from "../../common/logger";
 import { EntityRouteError, entityRoutesOf, type EntityRoutes } from "../enable-control-router";
-import { clockedByConfig } from "../plan/unclocked-run";
+import { clockedByConfig } from "../plan/unclocked-run-helpers";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { clockFromWindows } from "../plan/unclocked-run";
 import { assessKepler } from "./isolated";
@@ -12,7 +12,7 @@ import type { Config } from "../../config";
 import { KEPLER_RULE } from "../clock-strategy";
 import { chestProtocol, requirements, type Chest, type VerificationRequest } from "../search/verification/requirements";
 import type { ComparisonWork } from "./ledger";
-import { startPhaseProofOn } from "../trial-as-built";
+import { startPhaseProofOn } from "../trial-core";
 import { canonicalVerificationJson as canonical } from "../verification-signature";
 
 // One copy with one output arm and no shared lane. The ordinary checker owns topology and wait qualification.

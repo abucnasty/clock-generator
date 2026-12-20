@@ -1,5 +1,4 @@
-import { openOrdinaryModel, smallerAfterParent, listedForFind, clockCost, costKey, hasListedIdCollision, eachRun,
-    type PreferenceModel, type ListedClockRun } from "./search";
+import { openOrdinaryModel, smallerAfterParent, listedForFind, clockCost, costKey, hasListedIdCollision, eachRun, type PreferenceModel, type ListedClockRun, SMALLER_TIME_STUDY_MAKER } from "./search";
 import { activeOutputSwingPass, skippedOutputSwingCounts, swingCountAllowed, withInternalTerminalSwingCount, withOutputSwingPass, type OutputSwingPass } from './output-swing-pass';
 import assert from '../common/assert';
 import { planningPeriodOf, withPlanningPeriod, type PlanningConfig } from '../config/planning-period';
@@ -20,7 +19,7 @@ import { swingCountsListed } from './plan/allocation';
 import { verificationPlanningConfigOf } from './round-robin-polling-primitive-policy';
 import { isFluidSetpoint } from '../config/setpoint-check';
 import { collectingParts, type CheckedGroupedPart, type CoordinatedSourcesPart } from './candidates/coordinated-sources-parts';
-import { BlueprintGenerationResult, GenerateClockOptions, fractionalStartOf, fractionalSwingsOf } from './plan/unclocked-run';
+import { BlueprintGenerationResult, GenerateClockOptions, fractionalStartOf, fractionalSwingsOf } from './plan/unclocked-run-types';
 import { plannedTerminalSwingCount, plannedWithFractionalSwings } from './sequence/cycle/output-cycle';
 import { EntityTransferCountMap } from './sequence/cycle/swing-counts';
 import { withRunMemo } from './plan/run-memo';
@@ -36,7 +35,7 @@ import { currentRegionScope } from './candidates/region-lift';
 import { confirmationCutApplies, madeUnderConfirmationCut, type TaskConfirmationCut } from './confirmation-cut';
 import { inFindMaker, publishFindRun } from './find-production-preview';
 import { inStagedSlot, noteStagedSlot, stagedCaptureOn } from './staged-capture';
-import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, PER_HAND_WINDOWS_NOTE, PRIMARY_PLANNING_MAKER, SHARED_WINDOWS_NOTE, SMALLER_TIME_STUDY_DESCRIPTION, SMALLER_TIME_STUDY_MAKER, TIME_STUDY_WINDOWS_MAKER, active_smaller_time_study_allowance, holds, observedWindowCycleExceedsLimit, onlyWhenNeeded, quietOptions, runnable, shouldRecordProof, smallerTimeStudyCauseOf, smallerTimeStudyRefusalError, withSmallerTimeStudyAllowance } from './alternatives-types';
+import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, PER_HAND_WINDOWS_NOTE, PRIMARY_PLANNING_MAKER, SHARED_WINDOWS_NOTE, SMALLER_TIME_STUDY_DESCRIPTION, TIME_STUDY_WINDOWS_MAKER, active_smaller_time_study_allowance, holds, observedWindowCycleExceedsLimit, onlyWhenNeeded, quietOptions, runnable, shouldRecordProof, smallerTimeStudyCauseOf, smallerTimeStudyRefusalError, withSmallerTimeStudyAllowance } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativeTask, ClockAlternativeTaskResult, ClockAlternativesPlan, SmallerTimeStudyAllowanceState, SmallerTimeStudyTaskOptions } from './alternatives-types';
 import { SkippedWindowVariant, alternativeDefinitions, primaryDefinition, primaryTaktDefinition, repeatWindowsOf, splitLowerSwingDefinitions, takesFuelOffABelt, uncheckedRepeatWindows, withChestDrillFallbacks } from './alternatives-definitions';
 import type { HandRoomComparison, VerificationAssessment } from './alternatives-definitions';

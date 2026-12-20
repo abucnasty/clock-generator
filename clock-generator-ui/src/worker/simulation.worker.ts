@@ -1,6 +1,6 @@
 import { completeProofs, ticketOf, withEvidence } from './workerEvidence';
 import { verifyComparison, type KeplerOpen } from './keplerSession';
-import type { KeplerRequest } from './types';
+import type { KeplerRequest, CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, TaskRequest, WorkerRequest, WorkerResponse, PricedProofRequest, ProofIdentity } from './types';
 import { canonicalRate, isItemRef, Option, outputLineFallbackFact } from 'clock-generator/light';
 import { FLUIDS } from '../utils/fluids';
 import { missingDataSections, type InternalError } from '../utils/internalError';
@@ -17,8 +17,7 @@ import { parseFormConfig, withFormItemQualities } from './formConfig';
 import { laneRolesAnswer } from './laneRoles';
 import { createReadyGate } from './requestGate';
 import { NO_NAMES, hiddenRecipeIds, nameIdsInText, type GameNames } from '../utils/gameNames';
-import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, ClockAlternativeRunView, ClockAlternativeView, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, TaskRequest, WorkerRequest, WorkerResponse } from './types';
-import type { PricedProofRequest, ProofIdentity } from './types';
+import type { ClockAlternativeRunView, ClockAlternativeView } from './resultTypes';
 import { proofIdentityKey, REFUSED_CONFIG_ERRORS } from './types';
 import { createWorkerCore } from './workerCore';
 import { preflightOf } from './coreSession';

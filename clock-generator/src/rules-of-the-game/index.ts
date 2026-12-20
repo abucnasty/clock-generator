@@ -12,7 +12,7 @@
  * reached where that is more than a stack. Recorded cases: `simulation/archetypes/crafting-machine.test.ts`
  * ("at the output block": six recipes, and the plastic plant that takes coal at 100 of 100 bars).
  */
-export { OutputBlock } from "./entities/machine/output/output-block";
+export { OutputBlock } from "../entities/machine/output/output-block";
 
 /**
  * 2. Automated insertion limit (GOALS.md "Crafting Constraints"): the amount a craft takes times the overload
@@ -20,21 +20,21 @@ export { OutputBlock } from "./entities/machine/output/output-block";
  * (`Ingress.blocked`) and for all of them (`Ingress.takesNothing`). Cases:
  * `rules-of-the-game.test.ts`.
  */
-export { AutomatedInsertionLimit } from "./entities/machine/input/automated-insertion-limit";
+export { AutomatedInsertionLimit } from "../entities/machine/input/automated-insertion-limit";
 
 /**
  * 3. Mining drill limit: a drill fills a machine to the larger of the item's stack and the automated insertion limit,
  * plus the configured stop margin. An omitted margin adds 64 items. See `rules-of-the-game.test.ts` for examples.
  * The drill's mechanics as a whole: docs/drills.md.
  */
-export { miningDrillMaxInsertion } from "./entities/drill/mining-drill-ext";
+export { miningDrillMaxInsertion } from "../entities/drill/mining-drill-ext";
 
 /**
  * 4. Fuel limit (GOALS.md "Constraint Exceptions"): a fuel slot is topped up to the fuel that holds 180 energy
  * buffers, at least 5 items. Cases: `entities/machine/fuel/fuel-slot.test.ts` (eleven biochambers from +495% to
  * +1427% energy consumption). The fuel slot is not locked out by the output block: `Ingress.blocked`.
  */
-export { FuelSlot } from "./entities/machine/fuel/fuel-slot";
+export { FuelSlot } from "../entities/machine/fuel/fuel-slot";
 
 /**
  * 5. When a waiting inserter acts (GOALS.md "When a waiting inserter acts"): a tick after the products are taken, in
@@ -52,7 +52,7 @@ export { FuelSlot } from "./entities/machine/fuel/fuel-slot";
  * one belt. Cases: `rules-of-the-game.test.ts`, and `crafting/belt-near-lane.test.ts` for the split it makes on the
  * utility science build (64 and 128 against 96 and 96).
  */
-export { nearestLaneFirst } from "./entities/inserter/inserter";
+export { nearestLaneFirst } from "../entities/inserter/inserter";
 
 /**
  * 7. The status of an inserter as the game shows it (GOALS.md "The status of an inserter"): decided by its sink
@@ -65,13 +65,13 @@ export { nearestLaneFirst } from "./entities/inserter/inserter";
  * 8. The inserters of a loop of machines stay always enabled (GOALS.md "Wake-up Lists"), and so do those that take from
  * a loop machine to another machine. Cases: `crafting/sequence/unplanned-inserter-clock.test.ts` (agricultural science).
  */
-export { loopInserters, alwaysEnabledInserters } from "./crafting/sequence/unplanned-inserter-clock";
+export { loopInserters, alwaysEnabledInserters } from "../crafting/sequence/unplanned-inserter-clock";
 
 /**
  * 9. Two inserters that bring the same item (GOALS.md "Two inserters that bring the same item"): a deadlock risk of the
  * build, read off the config. Cases: `crafting/deadlock-risk.test.ts` (utility science, 0 of 192 in 53 window cycles).
  */
-export { sharedItemDeadlockRisks } from "./crafting/deadlock-risk";
+export { sharedItemDeadlockRisks } from "../crafting/deadlock-risk";
 
 /**
  * 10. A pickup from a belt (docs/simulator.md): the stock the hand reaches on each lane, taken one belt stack a tick at
@@ -80,7 +80,7 @@ export { sharedItemDeadlockRisks } from "./crafting/deadlock-risk";
  * hand takes at one lane stack a tick (docs/wake-ups.md). Cases: `rules-of-the-game.test.ts`.
  */
 // Native implementation: clock-generator-core/crates/core/src/world/inserter.rs (pickup_pickup).
-export { laneHandRoomTicks } from "./crafting/clock";
+export { laneHandRoomTicks } from "../crafting/clock";
 
 /**
  * 11. Room for a hand of fuel (GOALS.md "Wake-up Lists"): the ticks one hand of the fuel takes at one belt stack a tick,
@@ -90,7 +90,7 @@ export { laneHandRoomTicks } from "./crafting/clock";
  * the room for the hand it delays is the hand cycle, less the tick after the planned last hand is full, less the room
  * for one more hand, 6 of 11. Cases: `rules-of-the-game.test.ts`, `crafting/fuel-on-near-lane.generation.test.ts`.
  */
-export { delayedHandRoomTicks, fuelHandRoomTicks, fuelRoomTicks } from "./crafting/clock";
+export { delayedHandRoomTicks, fuelHandRoomTicks, fuelRoomTicks } from "../crafting/clock";
 
 /**
  * 12. Wake-ups (GOALS.md "Wake-ups, the measure for goal 2"): a machine wakes the enabled inserters asleep on its
@@ -99,7 +99,7 @@ export { delayedHandRoomTicks, fuelHandRoomTicks, fuelRoomTicks } from "./crafti
  * `crafting/clock-from-windows.test.ts` (355 and 395.5 a minute by where the clock starts, 354.6 in the game) and
  * `crafting/belt-near-lane.test.ts` (10.7, 26.8 and 32.1).
  */
-export { wakeUps, wakeUpsOfStock } from "./crafting/wake-ups";
+export { wakeUps, wakeUpsOfStock } from "../crafting/wake-ups";
 
 /**
  * 13. Where an item goes in a container of mixed items (docs/simulator.md "Cars, wagons and rocket silos as chests"):

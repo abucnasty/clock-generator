@@ -58,7 +58,7 @@ describe("TRAIT_BASIS", () => {
 
     // the mechanics audit is kept outside the repository: its ids are checked for their form only
     it("cites rules of the game that exist, and audit items in the audit's form", () => {
-        const rules = fs.readFileSync(path.resolve(__dirname, "../../rules-of-the-game.ts"), "utf8");
+        const rules = fs.readFileSync(path.resolve(__dirname, "../../rules-of-the-game/index.ts"), "utf8");
         const numbered = new Set(Array.from(rules.matchAll(/^ \* (\d+)\. /gm), match => Number(match[1])));
         for (const [field, basis] of Object.entries(TRAIT_BASIS)) {
             for (const rule of basis.rule?.split(", ") ?? []) {

@@ -1,10 +1,7 @@
-import { sameItem, type ItemRef } from 'clock-generator/light';
-import { compareRateToCapacity, isPositiveRate, rateDecimal, rateText } from 'clock-generator/light';
+import { sameItem, type ItemRef, compareRateToCapacity, isPositiveRate, rateDecimal, rateText, fraction, entityLabel } from 'clock-generator/light';
 import type { Ratio, SetpointRate } from 'clock-generator/light';
-import { fraction } from 'clock-generator/light';
 import { copiesProblem } from './copiesProblem';
 import type { SerializableMachineFacts } from 'clock-generator/browser';
-import { entityLabel } from './entityLabel';
 import { formatNumberText } from './numberText';
 import type { TargetCounts } from './targetCounts';
 import type { InserterFormData, MachineFormData } from './configForm/formData';

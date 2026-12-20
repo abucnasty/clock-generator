@@ -2,7 +2,7 @@ import { knownSection } from './buildSections';
 import type { EntitySelection, SelectorEntityType } from './entitySelector';
 import type { ConfigFormData } from './configForm/formData';
 import type { ResultDetail } from '@/features/results/selection';
-import { serializeConfig } from '../hooks/usePersistedConfigForm';
+import { serializeConfig } from '../hooks/persistedConfigStorage';
 import { CATEGORY_COLORS, DRILL_STATUS_COLORS, INSERTER_STATUS_COLORS, MACHINE_STATUS_COLORS } from '../components/colors';
 import { validInspection, type TimelineInspection } from './timelineInspection';
 

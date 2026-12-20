@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { encodeBlueprintFile } from "../blueprints/serde";
-import { generateClockForConfig } from "../crafting/generate-blueprint";
+import { generateClockForConfig } from "../crafting/generate-clock";
 import { quiet } from "../crafting/generate-blueprint-test-helpers";
 import { ClockSchedule } from "../crafting/installation";
-import { BlueprintGenerationResult } from "../crafting/plan/unclocked-run";
-import { clockOfBlueprintString, clockWindowCycleTicks } from "./factorio-harness";
+import { clockOfBlueprintString, clockWindowCycleTicks } from "./factorio-harness-blueprint";
+import { BlueprintGenerationResult } from "../crafting/plan/unclocked-run-types";
 
 /**
  * The window cycle the harness cuts a recording into is read from the clock blueprint. The generated clock has two

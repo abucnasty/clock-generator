@@ -34,8 +34,6 @@ import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSA
 import type { BlueprintSession, ConfigImportExportProps, PendingImport, PreparedLink } from './configImportExportHelpers';
 import { ConfigImportExportMenu } from './ConfigImportExportMenu';
 
-export type { BuildEntryHandle, ToolsMenuItem } from './configImportExportHelpers';
-
 export function ConfigImportExport({
     ref,
     profile_storage,

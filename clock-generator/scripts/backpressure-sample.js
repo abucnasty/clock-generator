@@ -10,7 +10,8 @@ const path = require("path"), fs = require("fs");
 const out = path.resolve(process.argv[2]);
 const key = process.argv[3];
 const { dist, quiet, loadSample } = require("./lib");
-const { generateClockAlternatives, disturbanceTrialOf } = dist("crafting/generate-blueprint.js");
+const { generateClockAlternatives } = dist("crafting/alternatives.js");
+const { disturbanceTrialOf } = dist("crafting/trial-long-run.js");
 const { lossId } = dist("crafting/disturbance-trial.js");
 const places = process.env.PLACES ? process.env.PLACES.split(",").map(Number) : undefined;
 

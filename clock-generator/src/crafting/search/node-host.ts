@@ -3,7 +3,7 @@ import { FactorioDataService } from "../../data/factorio-data-service";
 import type { ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativeTask } from "../alternatives-types";
 import { active_smaller_time_study_allowance, searchesEverywhere, windowMergeCostOf } from "../alternatives-types";
 import { tightenSelectedInputOf } from "../alternatives-tasks";
-import type { GenerateClockOptions } from "../plan/unclocked-run";
+import type { GenerateClockOptions } from "../plan/unclocked-run-types";
 import { regionLayerTaskOf } from "../region-layer-task";
 import { taktWitnessTaskOf } from "../takt-witness-task";
 import { advance, continuePass, dispatchInput, eachRun, open, type Event, type PreferenceModel, type Row, type Run, type State, type Ticket } from "./index";

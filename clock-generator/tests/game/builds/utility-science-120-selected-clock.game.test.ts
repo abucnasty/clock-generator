@@ -7,7 +7,7 @@ import {encodeBlueprintFile} from "../../../src/blueprints/serde";
 import {config_paths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
 import {withUnstatedLaneEnds} from "../../../src/entities/traits/lane-ends";
-import {generateClockAlternatives} from "../../../src/crafting/generate-blueprint";
+import { generateClockAlternatives } from "../../../src/crafting/alternatives";
 import {recordInFactorio} from "../../../src/harness/factorio-harness";
 import {recipesMaking} from "../../../src/harness/recording-output";
 import {composeProbeSource} from "../helpers/probe-source";

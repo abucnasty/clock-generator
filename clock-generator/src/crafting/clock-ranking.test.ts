@@ -1,10 +1,12 @@
 import { describe, it, expect, vi } from "vitest";
-import { combineClockAlternativeRuns, rankingOf, nothingQualifies, type ClockAlternative, type ClockAlternativeRun, type ClockRanking } from "./generate-blueprint";
+import { type ClockAlternative, type ClockAlternativeRun } from "./alternatives-types";
 import { clockVerdictOf, type ClockAssessment } from "./assessment";
 import { windowsRoundedTo } from "./trial";
-import { findFailedClause, nearerWithoutWindows, searchesToRun, selectableAsStable, type RoundedClock } from "./search";
+import { findFailedClause, nearerWithoutWindows, searchesToRun, selectableAsStable, type RoundedClock, combineClockAlternativeRuns, rankingOf, nothingQualifies, type ClockRanking } from "./search";
 import { noSearchCanBeat } from "./search/rank";
-import { config_paths, loadConfigFromFile, type Config } from "../config";
+import { config_paths } from "../config/config-paths";
+import { loadConfigFromFile } from "../config/loader";
+import { type Config } from "../config";
 import * as laneCapacity from "../config/lane-capacity-validator";
 import { automationRow } from "../../tests/configs/automation-row";
 import { checkedLanesOf } from "./checked-lanes";

@@ -1,6 +1,6 @@
 import { ruleCopySources, useInserterRule } from './useInserterRule';
 import { useKeyedSnapshot } from '@/hooks/useConfigSnapshot';
-import { sameItem } from 'clock-generator/light';
+import { sameItem, entityLabel } from 'clock-generator/light';
 import { ArrowDownward, ArrowUpward } from '@mui/icons-material';
 import {
     Box,
@@ -28,13 +28,12 @@ import { useGameNames } from '@/hooks/useGameNames';
 import { SortableList } from '@/components/SortableList';
 import { AddButton } from '../../list/AddRow';
 import { EntityRow, EntityRowActions } from '../../list/EntityRow';
-import { entityLabel, settingsSlotId } from '@/utils/entityLabel';
-import { inferInserterItems, itemsAround } from '@/utils/inferInserterItems';
+import { settingsSlotId } from '@/utils/entityLabel';
+import { inferInserterItems, itemsAround, sourceItemsOf } from '@/utils/inferInserterItems';
 import { InserterEditor, type InserterEditorProps } from './InserterEditor';
 import { entityOptionsOf } from '@/utils/inserterOptions';
 import { BulkEditBar } from './BulkEditBar';
 import { itemsUnion, pruneSelection, rangeSelect } from '@/utils/bulkEdit';
-import { sourceItemsOf } from '@/utils/inferInserterItems';
 import { selectRowName } from '@/utils/a11yLabels';
 import { describeBulkEdit, type BulkEditKind } from '@/utils/undoSnapshot';
 import { usesAutomaticFilters } from '@/utils/inserterFilters';

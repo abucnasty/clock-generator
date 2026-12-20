@@ -1,8 +1,8 @@
 import { ORDINARY_MODEL_VERSION, SHORT_PERIOD_CLOCK_ID, deeperVerificationSignature, proofRequested, smallerStudyForReuse } from 'clock-generator/light';
 import type { ClockAlternativeRun, Config, GenerateClockOptions, OutputSwingPass } from 'clock-generator/browser';
 import { proofClocksOf } from './types';
-import type { ClockAlternativeRunView, ClockAlternativeView, PlanRequest, PrimaryCompletedResponse, ProofIdentity,
-    ShortPeriodCompletedResponse, ShortPeriodRequest, TaskCompletedResponse, TaskRequest } from './types';
+import type { PlanRequest, PrimaryCompletedResponse, ProofIdentity, ShortPeriodCompletedResponse, ShortPeriodRequest, TaskCompletedResponse, TaskRequest } from './types';
+import type { ClockAlternativeRunView, ClockAlternativeView } from './resultTypes';
 import type { WorkerClockGenerator } from './workerViews';
 
 type Request = PlanRequest | ShortPeriodRequest | TaskRequest;

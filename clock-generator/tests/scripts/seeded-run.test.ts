@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { config_paths } from '../../src/config/config-paths';
 import { loadConfigFromFile } from '../../src/config/loader';
 import type { Config } from '../../src/config/schema';
-import { generateClockForConfig } from '../../src/crafting/generate-blueprint';
+import { generateClockForConfig } from '../../src/crafting/generate-clock';
 import { quiet } from '../../src/crafting/generate-blueprint-test-helpers';
 import { matchRecordingToConfig } from '../../src/verification/entity-matching';
 import type { Recording } from '../../src/verification/recording';

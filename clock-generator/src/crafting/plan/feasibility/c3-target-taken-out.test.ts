@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FeasibilityError } from "../../../config/errors";
+import { FeasibilityError } from "../../../config";
 import { Config } from "../../../config/schema";
 import type { InserterEdge } from "../../../data-types/planner-facts";
 import { toPlannerFacts } from "../../facts/to-planner-facts";

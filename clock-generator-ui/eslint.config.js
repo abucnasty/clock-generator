@@ -391,14 +391,14 @@ export default defineConfig([
     ignores: ['src/worker/simulation.worker.ts', 'src/**/*.test.{ts,tsx}'],
     rules: {
       '@typescript-eslint/no-restricted-imports': ['error', {
-        paths: ['clock-generator', 'clock-generator/browser'].map((name) => ({
+        paths: ['clock-generator', 'clock-generator/browser', 'worker-engine'].map((name) => ({
           name,
           allowTypeImports: true,
           message: 'Import only types from the engine here; take values from clock-generator/light or ask the worker.',
         })),
       }],
       'no-restricted-syntax': ['error', {
-        selector: "ImportExpression[source.value='clock-generator'], ImportExpression[source.value='clock-generator/browser']",
+        selector: "ImportExpression[source.value='clock-generator'], ImportExpression[source.value='clock-generator/browser'], ImportExpression[source.value='worker-engine']",
         message: 'Only the simulation worker loads the engine.',
       }],
     },

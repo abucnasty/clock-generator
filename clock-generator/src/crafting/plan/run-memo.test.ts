@@ -8,8 +8,11 @@ import { withEveryLaneEnd } from "../../entities/traits/lane-ends";
 import { generateClockAlternatives } from "../alternatives";
 import { generateClockForConfig } from "../generate-clock";
 import { disturbanceTrialKey, disturbanceTrialVerdictOf } from "../trial";
-import { BlueprintGenerationResult, unclockedRun, runBuild, trialRunOf } from "./unclocked-run";
-import { RUN_MEMO_MIN_TICKS, RunMemo, canonicalKey, currentRunMemo, withRunMemo } from "./run-memo";
+import { BlueprintGenerationResult } from "./unclocked-run-types";
+import { unclockedRun, runBuild, trialRunOf } from "./unclocked-run-build";
+import { RUN_MEMO_MIN_TICKS, RunMemo, withRunMemo } from "./run-memo";
+import { canonicalKey } from "./canonical-key";
+import { currentRunMemo } from "./run-backend";
 import { plannedFractionally } from "../generate-blueprint-test-helpers";
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };

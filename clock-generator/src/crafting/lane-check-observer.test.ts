@@ -4,7 +4,8 @@ import type { SerializableClockWindows } from "./clock";
 import { noteMakerCopiesVerdict, verdictWithCopies, type ClockOnCopies, type CopiesChecks, type VerdictWithCopies } from "./copies-verdict";
 import { judgedConfigHashOf } from "./judged-config-hash";
 import { emitLaneCheck, laneCheckObserved, withLaneCheckObserver, withLaneCheckScope, type LaneCheckEvent } from "./lane-check-observer";
-import { judgeSharedLanes, type SharedLaneLoss } from "./shared-lane-verdict";
+import { judgeSharedLanes } from "./shared-lane-verdict";
+import { type SharedLaneLoss } from "./shared-lane-verdict-types";
 
 const quiet = { log: () => {}, warn: () => {}, error: () => {}, debug: () => {} };
 

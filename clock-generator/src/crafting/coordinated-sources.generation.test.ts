@@ -3,15 +3,18 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
-import { planClockAlternatives, runClockAlternativeTask, runCoordinatedSourcesTask, type ClockAlternativeRun } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
+import { runCoordinatedSourcesTask } from "./alternatives-tasks";
+import { type ClockAlternativeRun } from "./alternatives-types";
 import { combineClockAlternativeRuns } from "./search";
 import { coordinatedSourcesInputOf, type CoordinatedSourcesInput, type CoordinatedSourcesPart } from "./candidates/coordinated-sources-parts";
 import type { NotMadeClock } from "./why-not-stable";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { currentRunMemo, withRunMemo } from "./plan/run-memo";
+import { withRunMemo } from "./plan/run-memo";
+import { currentRunMemo } from "./plan/run-backend";
 import { disturbanceTrialKey } from "./trial";
 import type { MakerLogEvent, MakerReason } from "./maker-log";
-import { generateClockAlternatives } from "./generate-blueprint";
 
 const options = { logger: quiet };
 /** The strategy of a part that is not a listed clock, as the input gives a way of the grouped hands construction */

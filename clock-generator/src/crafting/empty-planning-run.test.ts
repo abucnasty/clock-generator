@@ -8,9 +8,11 @@ import { config_paths } from "../config/config-paths";
 import { test_config_paths } from "../../tests/configs/paths";
 import { loadConfigFromFile } from "../config/loader";
 import { checkProperties } from "../../tests/game/builds/record-properties";
-import { generateClockAlternatives, planClockAlternatives, type ClockAlternativeContext, type ClockAlternativeTask } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives";
+import { planClockAlternatives } from "./alternatives-plan";
+import { type ClockAlternativeContext, type ClockAlternativeTask } from "./alternatives-types";
 import type { MakerLogEvent } from "./maker-log";
-import type { BlueprintGenerationResult, GenerateClockOptions } from "./plan/unclocked-run";
+import type { BlueprintGenerationResult, GenerateClockOptions } from "./plan/unclocked-run-types";
 import type { NotMadeClock } from "./why-not-stable";
 
 /** One call of the clock maker: what it was asked for, and the result it gave (after the stub's change) */

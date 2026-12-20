@@ -1,6 +1,5 @@
-import { entityLabel } from './entityLabel';
+import { entityLabel, isItemRef, ItemSet, itemLabel, outputLinesAtSetpoint, refusedOutputLines, remapSplitterFeeds, type ItemRef } from 'clock-generator/light';
 import type { ResearchBlock } from 'clock-generator/browser';
-import { isItemRef, ItemSet, itemLabel, outputLinesAtSetpoint, refusedOutputLines, remapSplitterFeeds, type ItemRef } from 'clock-generator/light';
 import { sanitizePickupPathPositions, type ConfigFormData } from './configForm/formData';
 import type { TargetValues } from './pasteTarget';
 import type { PastedEntities } from '../worker/types';

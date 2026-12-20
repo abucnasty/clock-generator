@@ -7,7 +7,7 @@
 // Loaded by blast.blastrun.ts by path where this file exists (a worktree from before it has no variant jobs).
 import path from 'path';
 import type { Config } from '../../../src/config/schema';
-import type { GenerateClockOptions } from '../../../src/crafting/generate-blueprint';
+import type { GenerateClockOptions } from '../../../src/crafting/plan/unclocked-run-types';
 import { parseConfig } from '../../../src/config/loader';
 import { decompressed } from '../../committed-data.cjs';
 import { config_paths } from '../../../src/config/config-paths';

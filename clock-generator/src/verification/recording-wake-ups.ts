@@ -1,6 +1,7 @@
 import { itemRef, type ItemRef } from "../data/item-ref";
 import type { Config } from "../config";
-import { returnTicksOf, WakeListener, WakeUps, wakeUps, WatchedMachine, WatchingInserter } from "../crafting/wake-ups";
+import { WakeListener, wakeUps } from "../crafting/wake-ups";
+import { returnTicksOf, WakeUps, WatchedMachine, WatchingInserter } from "../crafting/wake-ups-types";
 import { TrueStartStanding, trueStartStandingOf } from "../crafting/true-start-standing";
 import { Entity, EntityId, handSizeFor } from "../entities";
 import { beltLinesOf } from "../crafting/belt-lines";

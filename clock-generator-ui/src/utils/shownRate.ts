@@ -1,4 +1,4 @@
-import type { ClockAlternativeView } from '@/worker/types';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 
 /** The fields of a clock its shown rate is read from */
 export type RatedClock = {

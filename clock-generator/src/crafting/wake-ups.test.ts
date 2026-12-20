@@ -2,7 +2,8 @@ import path from "path";
 import { itemRef } from "../data/item-ref";
 import { readCommittedJson } from "../../tests/committed-data.cjs";
 import { describe, expect, it } from "vitest";
-import { ghostWakeUps, returnTicksOf, wakeUps, WatchedMachine, WatchingInserter } from "./wake-ups";
+import { ghostWakeUps, wakeUps } from "./wake-ups";
+import { returnTicksOf, WatchedMachine, WatchingInserter } from "./wake-ups-types";
 
 const WORKING = "working";
 const SOURCE = "waiting_for_source_items";

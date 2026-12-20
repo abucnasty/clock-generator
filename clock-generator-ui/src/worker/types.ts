@@ -1,16 +1,11 @@
-import type { OrdinaryBinding, OrdinaryTicket } from 'clock-generator/light';
+import type { OrdinaryBinding, OrdinaryTicket, ConfigFormatProblem, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput, SideLoadedDrop, LaneRole } from 'clock-generator/light';
 import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import type { CoreTaskCounts } from './coreTally';
 import type { z } from 'zod';
-import type { ConfigFormatProblem, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput } from 'clock-generator/light';
 import type { CheckedGroupedPart, CoordinatedSourcesInput, RegionLayerInput, BeltConfigSchema, ChestConfigSchema, ConfigValidation, InserterCoverageIssue, MachineConfigurationSchema, MachinePrototypeIssue, MiningDrillConfigSchema, Option, ClockAlternativeContext, SmallerTimeStudyAllowanceState, ClockAlternativeTask, ConfirmationCutEvent, NotMadeClock, StableClockOnOffer, ComputeMachineFactsParams, Config, LogMessage, SerializableMachineFacts, MachineTargetRate, TargetRateMax, OutputTransferSummary, FoundOrbit, OutputTransferGenerationIssue, SuggestedTarget, RepeatedUnitConversionPlan, RepeatedUnitConversionReason, RepeatedUnitConversionReasonCode, RepeatedUnitSource, RepeatedUnitStructure, RecordTimelineRequest, TimelineRecording, UncalibratedBeltPickup, ImportBuild, ImportInputs, ImportProblem, ResearchBase, ResearchBlock, ResearchBuild, ResearchChoice, ResearchDifferences, PasteRefusal } from 'clock-generator/browser';
-import type { SideLoadedDropFact } from '../utils/advisory';
 import type { GameNames } from '../utils/gameNames';
-import type { LaneRole } from 'clock-generator/light';
 import type { ClockAlternativeRunView, ClockAlternativeView, GenerationAssumptions } from './resultTypes';
-
-export type { CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, ClockModelAssumptions, FuelRunView, FuelSwing, FuelViewData, GenerationAssumptions, ShiftOptionsView, ShiftRangeEdge } from './resultTypes';
 
 /**
  * Messages sent from the main thread to the worker. A generation is one plan request followed by its tasks,
@@ -527,7 +522,7 @@ export interface LiveCoverage {
     /** The inserters that drop onto those lanes; empty without the warning */
     laneSharedByCopiesInserters: number[];
     /** The engine's drops marked as side-loading onto another belt, a known limit, which the site words; they do not block */
-    sideLoadedDrops: SideLoadedDropFact[];
+    sideLoadedDrops: SideLoadedDrop[];
     outputLineFallbacks?: OutputLineFallbackFact[];
     /** The engine's note for drops that fill the lanes of a belt exactly, which does not block */
     lanesExactlyFull: string | null;

@@ -1,12 +1,11 @@
-import { decoded } from "../../src/crafting/plan/core-result-stock";
+import { decoded, lossOutcomeOf } from "../../src/crafting/plan/core-result-stock";
 import { decodeCorpus } from "../../src/crafting/plan/run-corpus";
-import { lossOutcomeOf } from "../../src/crafting/plan/core-result";
 import { expect } from "vitest";
 import type { Config } from "../../src/config";
 import { OpenRange } from "../../src/data-types/open-range";
 import type { ClockAlternative } from "../../src/crafting/alternatives-types";
 import { currentRunBackend, requestOf } from "../../src/crafting/plan/run-backend";
-import { buildAsBuiltConfig, withExportedWiring } from "../../src/crafting/trial";
+import { buildAsBuiltConfig, withExportedWiring } from "../../src/crafting/trial-core";
 import type { Roles } from "../../src/crafting/kepler/resolve";
 
 /** Separate cold observation, excluded from the comparison's ledger. Tick 1 is the first active update. */

@@ -33,12 +33,12 @@ import {
 } from "./assessment";
 import { type CopyNotJudgedReason, DisturbanceTrial, disturbanceTrialsOf, LossOutcome, lossId, lossLabel, type PartCopyJudged, lossLimitOf, type SkippedTrial, trialCountOf,
     type TrialCount, recoveryProofRows, rememberCopiesRecovery, withEveryTrialCounted } from "./disturbance-trial";
-import { canonicalKey } from "./plan/run-memo";
+import { canonicalKey } from "./plan/canonical-key";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { copyMembershipAssumed, LaneFeeders, lossOutcomeOnSharedLanes, type SharedLaneLayout } from "./shared-lane-model";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
 import { SHARED_LANES_JUDGED_BY_RATE } from "./shared-lane-judge-switch";
-import { deciderBuildOrderOf } from "./trial";
+import { deciderBuildOrderOf } from "./trial-core";
 import { plannedOutputLinesOf } from "../config/output-lines-plan";
 
 /** A copy that is not back at the expected output after a trial on the copies */

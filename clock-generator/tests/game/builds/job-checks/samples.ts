@@ -4,9 +4,11 @@
 // that is not in the exported clock (deciders, always-on reasons, the fuel view, the losses the simulator tries), or a relation between them.
 import { expect } from 'vitest';
 import type { JobCheck } from '../record-job-checks';
-import { disturbanceTrialOf, clockFromWindows, selectableAsStable, simulateClockOnly, validateConfig } from '../../../../src/crafting/generate-blueprint';
-import type { ClockAlternative, ClockAlternativesResult } from '../../../../src/crafting/generate-blueprint';
-import { windowDeciderCount } from '../../../../src/crafting/alternatives';
+import { disturbanceTrialOf, simulateClockOnly } from '../../../../src/crafting/trial-long-run';
+import { clockFromWindows } from '../../../../src/crafting/plan/unclocked-run';
+import { selectableAsStable } from '../../../../src/crafting/search';
+import { validateConfig } from '../../../../src/crafting/plan/validate-config';
+import { windowDeciderCount, type ClockAlternative, type ClockAlternativesResult } from '../../../../src/crafting/alternatives-types';
 import { REGION_LAYER_LABEL } from '../../../../src/crafting/region-layer-task';
 import { itemRef, sameItem } from '../../../../src/data/item-ref';
 import { stockSeriesOf } from '../../../../src/crafting/machine-stock';
@@ -17,8 +19,8 @@ import { recordSimulationTimeline } from '../../../../src/crafting/record-timeli
 import { EntityId } from '../../../../src/entities';
 import { GROUP_GAP_TILES } from '../../../../src/crafting/installation';
 import { reasonsOf, swingSumsOf } from '../../../../src/crafting/generate-blueprint-test-helpers';
-import { isNotChecked, judgeSharedLanes, sharedLaneRunsOf } from '../../../../src/crafting/shared-lane-verdict';
-import type { SharedLaneLoss } from '../../../../src/crafting/shared-lane-verdict';
+import { judgeSharedLanes, sharedLaneRunsOf } from '../../../../src/crafting/shared-lane-verdict';
+import { isNotChecked, type SharedLaneLoss } from '../../../../src/crafting/shared-lane-verdict-types';
 import { runOnSharedLanes } from '../../../../src/crafting/shared-lane-model';
 import { OpenRange } from '../../../../src/data-types';
 import { judgedStartOf, type Config } from '../../../../src/config/schema';

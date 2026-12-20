@@ -5,7 +5,7 @@ import type { Config } from 'clock-generator/browser';
 import { config_paths } from '../../../clock-generator/dist/config/config-paths.js';
 import type { EngineAnswers, EngineQuery, WorkerRequest, WorkerResponse } from './types';
 import { readConfigFile } from './formConfig';
-import { serializeConfig } from '@/hooks/usePersistedConfigForm';
+import { serializeConfig } from '@/hooks/persistedConfigStorage';
 import { readSavedBuild } from '@/test/savedBuild';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import type { ConfigFormData } from '@/utils/configForm/formData';

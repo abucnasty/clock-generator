@@ -1,7 +1,7 @@
 import { EditingDialog } from '@/controls/AppDialog';
 import type { SelectorEntityType } from '@/utils/entitySelector';
 import { ItemIcon } from '@/components/ItemIcon';
-import { sameItem, sameRecipe, type ItemRef } from "clock-generator/light";
+import { sameItem, sameRecipe, type ItemRef, entityLabel } from "clock-generator/light";
 import { Close, DeleteOutline } from '@mui/icons-material';
 import {
     Alert,
@@ -28,7 +28,7 @@ import {
     type MachineFormData,
 } from '@/utils/configForm/formData';
 import type { FormLaneFacts } from '@/utils/laneFacts';
-import { chestLabel, entityLabel } from '@/utils/entityLabel';
+import { chestLabel } from '@/utils/entityLabel';
 import { SELECT_NAMES } from '@/utils/a11yLabels';
 import { RecipeNotMadeNote } from '@/components/MachineFields';
 import { ChestFields, EntityTypeField } from '../EntityFields';

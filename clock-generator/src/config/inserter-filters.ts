@@ -1,4 +1,4 @@
-import type { InserterConfig } from './schema';
+import type { InserterConfig } from './schema-entities';
 import { sameItem, type ItemRef } from '../data/item-ref';
 
 /** Whether an inserter's filters leave the item out: a whitelist without it, or a blacklist with it; no filters take every item */

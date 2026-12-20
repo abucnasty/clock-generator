@@ -4,11 +4,13 @@
 import { createRequire } from "node:module";
 import { expect, vi } from "vitest";
 import type { Config } from "../../src/config/schema";
-import { generateClockAlternatives, runTightenSelectedTask, type ClockAlternative, type ClockAlternativesResult } from "../../src/crafting/alternatives";
+import { generateClockAlternatives } from "../../src/crafting/alternatives";
+import { runTightenSelectedTask } from "../../src/crafting/alternatives-tasks";
+import { type ClockAlternative, type ClockAlternativesResult } from "../../src/crafting/alternatives-types";
 import { quiet } from "../../src/crafting/generate-blueprint-test-helpers";
 import type { TightenSelectedInput } from "../../src/crafting/tighten-selected-task";
-import { MAX_TIGHTEN_CONFIRMS, MAX_TIGHTEN_PASSES } from "../../src/crafting/tighten-verified-clock";
-import type { AsBuiltRun } from "../../src/crafting/trial";
+import { MAX_TIGHTEN_CONFIRMS, MAX_TIGHTEN_PASSES } from "../../src/crafting/tighten-verified-clock-proposals";
+import type { AsBuiltRun } from "../../src/crafting/trial-as-built";
 
 // The built engine calls these modules through the CommonJS exports that Node caches.
 const requireBuilt = createRequire(__filename);
@@ -16,6 +18,7 @@ const routing = requireBuilt("../../dist/crafting/enable-control-router.js") as 
 const tasks = requireBuilt("../../dist/crafting/alternatives-tasks.js") as typeof import("../../src/crafting/alternatives-tasks");
 const selected_tasks = requireBuilt("../../dist/crafting/tighten-selected-task.js") as typeof import("../../src/crafting/tighten-selected-task");
 const trials = requireBuilt("../../dist/crafting/trial.js") as typeof import("../../src/crafting/trial");
+const trial_core = requireBuilt("../../dist/crafting/trial-core.js") as typeof import("../../src/crafting/trial-core");
 const verification = requireBuilt("../../dist/crafting/trial-as-built.js") as typeof import("../../src/crafting/trial-as-built");
 
 const options = { logger: quiet };
@@ -77,7 +80,7 @@ export function expectWorkerParityOn(
         replacement = runTightenSelectedTask(config, JSON.parse(JSON.stringify(task_input)), options);
     } finally {
         // read before the spy is restored, which clears its calls
-        confirmed = checks.mock.calls.filter(it => it[5] === trials.FULL_CHECK_START_PHASES);
+        confirmed = checks.mock.calls.filter(it => it[5] === trial_core.FULL_CHECK_START_PHASES);
         captures = checks.mock.calls.filter(it => it.at(-1) === "long-run");
         checks.mockRestore();
     }
@@ -102,12 +105,12 @@ export function expectWorkerParityOn(
         const check = verification.verifiedCheck;
         const reject = vi.spyOn(verification, "verifiedCheck").mockImplementation((...args) => {
             const checked = Reflect.apply(check, undefined, args) as AsBuiltRun;
-            return args[5] !== trials.FULL_CHECK_START_PHASES || checked === null ? checked
+            return args[5] !== trial_core.FULL_CHECK_START_PHASES || checked === null ? checked
                 : { ...checked, check: { ...checked.check, holds: false } };
         });
         try {
             expect(runTightenSelectedTask(config, task_input, options)).toBeNull();
-            const refused = reject.mock.calls.filter(args => args[5] === trials.FULL_CHECK_START_PHASES);
+            const refused = reject.mock.calls.filter(args => args[5] === trial_core.FULL_CHECK_START_PHASES);
             expect(refused.length).toBeGreaterThan(0);
             expect(refused.length).toBeLessThanOrEqual(2 * MAX_TIGHTEN_CONFIRMS);
         } finally {
@@ -116,12 +119,12 @@ export function expectWorkerParityOn(
 
         const proof = vi.spyOn(verification, "verifiedCheck").mockImplementation((...args) => {
             const checked = Reflect.apply(check, undefined, args) as AsBuiltRun;
-            if (checked === null || (args[5] !== 1 && args[5] !== trials.FULL_CHECK_START_PHASES)) return checked;
+            if (checked === null || (args[5] !== 1 && args[5] !== trial_core.FULL_CHECK_START_PHASES)) return checked;
             return { ...checked, check: { ...checked.check, long_run_proven: args[5] === 1 } };
         });
         try {
             expect(runTightenSelectedTask(config, task_input, options)).toBeNull();
-            expect(proof.mock.calls.some(args => args[5] === trials.FULL_CHECK_START_PHASES)).toBe(true);
+            expect(proof.mock.calls.some(args => args[5] === trial_core.FULL_CHECK_START_PHASES)).toBe(true);
         } finally {
             proof.mockRestore();
         }

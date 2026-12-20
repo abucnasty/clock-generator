@@ -4,9 +4,10 @@ import { loadConfigFromFile } from '../config/loader';
 import { config_paths } from '../config/config-paths';
 import { test_config_paths } from '../../tests/configs/paths';
 import type { Config } from '../config';
-import { SIMULATION_BUDGET_TICKS, runBuild, trialRunOf } from './plan/unclocked-run';
+import { SIMULATION_BUDGET_TICKS } from './plan/clock-window-cycle-limit';
+import { runBuild, trialRunOf } from './plan/unclocked-run-build';
 import { recordSimulationTimeline } from './record-timeline';
-import { runClockOnBuild } from './trial';
+import { runClockOnBuild } from './trial-core';
 import { quiet } from './generate-blueprint-test-helpers';
 import { expandStateTransitionHistory } from './sequence/compact-history';
 

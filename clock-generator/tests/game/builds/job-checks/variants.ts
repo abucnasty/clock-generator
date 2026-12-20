@@ -2,21 +2,22 @@
 // test of each build checked on the result that the record does not hold (see samples.ts for what the record does hold).
 import { expect } from 'vitest';
 import type { JobCheck } from '../record-job-checks';
-import { disturbanceTrialOf, COORDINATED_SOURCES_MAKER, selectableAsStable } from '../../../../src/crafting/generate-blueprint';
-import type { ClockAlternative, ClockAlternativesResult } from '../../../../src/crafting/generate-blueprint';
+import { disturbanceTrialOf } from '../../../../src/crafting/trial-long-run';
+import { COORDINATED_SOURCES_MAKER, type ClockAlternative, type ClockAlternativesResult } from '../../../../src/crafting/alternatives-types';
+import { selectableAsStable } from '../../../../src/crafting/search';
 import { lossId, verdictOf, type DisturbanceTrial, type DisturbanceTrialReport } from '../../../../src/crafting/disturbance-trial';
 import { startDependenceNotChecked } from '../../../../src/crafting/start-dependence';
 import { SEARCH_MAKERS } from '../../../../src/crafting/generate-blueprint-test-helpers';
 import { judgedStartOf, type Config } from '../../../../src/config/schema';
 import { withoutOutsideSupply } from '../../../../src/config/outside-supply';
 import { judgeSharedLanes } from '../../../../src/crafting/shared-lane-verdict';
-import { clockSeamInputs, withExportedWiring } from '../../../../src/crafting/trial';
+import { clockSeamInputs, withExportedWiring } from '../../../../src/crafting/trial-core';
 import { disturbanceTrialsOf } from '../../../../src/crafting/disturbance-trial';
 import { createEntityRegistryFromConfig } from '../../../../src/crafting/sequence/config-registry';
-import { fractionalSwingsOf } from '../../../../src/crafting/plan/unclocked-run';
+import { fractionalSwingsOf } from '../../../../src/crafting/plan/unclocked-run-types';
 import { verificationPlanningConfigOf } from '../../../../src/crafting/round-robin-polling-primitive-policy';
 import { currentRunBackend, requestOf } from '../../../../src/crafting/plan/run-backend';
-import { lossOutcomeOf, membersAsked } from '../../../../src/crafting/plan/core-result';
+import { lossOutcomeOf, membersAsked } from '../../../../src/crafting/plan/core-result-stock';
 import { OpenRange } from '../../../../src/data-types/open-range';
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };

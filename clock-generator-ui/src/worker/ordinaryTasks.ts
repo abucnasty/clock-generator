@@ -2,7 +2,8 @@
 import { advanceOrdinary, type OrdinaryState, type coordinatedSourcesInputOf, type ordinaryDispatchInput } from 'clock-generator/light';
 import type { SmallerTimeStudyAllowanceState } from 'clock-generator/browser';
 import { totalTicks, type CoreTaskCounts } from './coreTally';
-import type { ClockAlternativeRunView, ClockAlternativeView, TaskCompletedResponse, TaskRequest } from './types';
+import type { TaskCompletedResponse, TaskRequest } from './types';
+import type { ClockAlternativeRunView, ClockAlternativeView } from './resultTypes';
 
 export type TaskAssessment = Pick<TaskRequest, 'assessedSignatures' | 'confirmationCut' | 'smallerTimeStudyAllowance' | 'listedIds'>;
 

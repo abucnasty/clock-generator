@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
-import { checkedLanesOf, localFeedsOf } from "./checked-lanes";
+import { checkedLanesOf } from "./checked-lanes";
+import { localFeedsOf } from "./checked-lanes-types";
 
 /** The config with each lane's `sharing` by "belt/lane" (undefined: the lane states none) */
 function sharing(config: Config, by_lane: Record<string, "shared" | "per_copy" | undefined>): Config {

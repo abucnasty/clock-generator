@@ -4,17 +4,21 @@ import path from "path";
 import { OpenRange } from "../data-types";
 import { itemRef } from "../data/item-ref";
 import { stockSeriesOf } from "./machine-stock";
-import { buildAsBuiltConfig, runClockOnBuild } from "./trial";
+import { buildAsBuiltConfig, runClockOnBuild } from "./trial-core";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { generateClockAlternatives, planClockAlternatives, type ClockAlternativesResult, type ClockAlternativeRun } from "./generate-blueprint";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
+import { type ClockAlternativesResult, type ClockAlternativeRun } from "./alternatives-types";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { ConfigSchema, type Config } from "../config/schema";
-import { runClockAlternativeTask } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives";
 import { meteredTakersClock } from "./candidates/metered-takers";
 import type { MakerLogEvent } from "./maker-log";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, runCoordinatedSourcesTask, type BlueprintGenerationResult } from "./generate-blueprint";
+import { combineClockAlternativeRuns } from "./search";
+import { coordinatedSourcesInputOf } from "./candidates/coordinated-sources-parts";
+import { runCoordinatedSourcesTask } from "./alternatives-tasks";
+import { type BlueprintGenerationResult } from "./plan/unclocked-run-types";
 import { CircuitReplay } from "./circuit-replay";
 
 /** The six science outputs, which 's output windows clock */

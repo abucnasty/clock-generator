@@ -1,7 +1,4 @@
-import type { ClockAlternativeView } from '@/worker/types';
-
-// Generation, Copy and storage use this entry without loading the Results workspace.
-export { pickRuleOf, recommendedIndexOf, restoredRecommendation, type OrdinaryRow, type PickRule } from './recommendedClock';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 
 export type ResultDetail = 'overview' | 'diagnostics' | 'timeline';
 

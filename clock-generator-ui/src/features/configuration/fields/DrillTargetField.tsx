@@ -4,7 +4,7 @@ import { useGameNames } from '@/hooks/useGameNames';
 import type { RecipeLookup } from '@/worker/types';
 import type { DrillFormData } from '@/utils/configForm/formData';
 import { drillTargetOptions, type DrillTargetBuild } from '@/utils/drillTarget';
-import { entityLabel } from '@/utils/entityLabel';
+import { entityLabel } from 'clock-generator/light';
 import { EntitySelector } from '@/components/EntitySelector';
 
 /**

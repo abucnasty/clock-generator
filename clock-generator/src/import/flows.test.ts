@@ -3,11 +3,13 @@ import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
 import type { FactorioData } from "../data/factorio-data-types";
-import { flowsDataOf, geometryDataOf, worldDataOf } from "./assemble";
+import { flowsDataOf, geometryDataOf, worldDataOf } from './assemble-data';
 import { BlueprintEntityRead } from "./blueprint-entities";
 import { decodeBlueprint } from "./decode";
-import { BuildFlows, FlowsData, FlowsInputs, FlowsVector, flowsOf, knownLaneItem, resolveInserterFilters } from "./flows";
-import { GeometryData, GeometryRow, geometryOf } from "./geometry";
+import { flowsOf } from "./flows";
+import { BuildFlows, FlowsData, FlowsInputs, FlowsVector, knownLaneItem, resolveInserterFilters } from './flows-helpers';
+import { geometryOf } from "./geometry";
+import { GeometryData, GeometryRow } from './geometry-paths';
 import { cutLaneRoles, suppliedCutLanes } from "./parts";
 import { BuildWorld, PrototypeRow, WorldData, worldOf } from "./world";
 

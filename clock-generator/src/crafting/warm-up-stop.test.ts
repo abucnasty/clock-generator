@@ -2,19 +2,19 @@ import { isDeepStrictEqual } from "node:util";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import type { Config } from "../config";
-import { ConfigSchema, type EnableControlOverrideConfig } from "../config/schema";
+import { ConfigSchema } from "../config/schema";
+import { type EnableControlOverrideConfig, type Config } from "../config";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { compareItems } from "../data/item-ref";
 import type { StockRecording } from "./machine-stock";
-import { runBuild, unclockedRun } from "./plan/unclocked-run";
+import { runBuild, unclockedRun } from "./plan/unclocked-run-build";
 import { decompressed } from "../../tests/committed-data.cjs";
 import { decodeCorpus } from "./plan/run-corpus";
 import { askingMembers } from "../../tests/core/core-backend";
-import { buildAsBuiltConfig } from "./trial";
+import { buildAsBuiltConfig } from "./trial-core";
 
 // The original simulator with every warm-up key distinct, captured at 35a53566. Match each complete input by value.
 interface FullWarmup {

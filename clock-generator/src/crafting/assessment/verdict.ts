@@ -4,12 +4,13 @@ import type { CopyAfterLoss, DisturbanceTrialVerdict, LossOutcome, LossTrial } f
 import type { ExportShortfall } from "../export-delivery";
 import type { FullOutputChest } from "../full-output-chests";
 import type { InserterCounters } from "../inserter-counters";
-import type { RepeatCertificate, SimulationStabilityCheck } from "../plan/unclocked-run";
+import type { RepeatCertificate } from "../plan/unclocked-run-build";
+import type { SimulationStabilityCheck } from "../plan/unclocked-run-types";
 import type { ResultsTaken } from "../results-taken";
-import type { ClockSharedLaneLoss } from "../shared-lane-verdict";
+import type { ClockSharedLaneLoss } from "../shared-lane-verdict-types";
 import type { StartDependence } from "../start-dependence";
-import type { LongRunLimit } from "../trial";
-import type { WakeUps } from "../wake-ups";
+import type { LongRunLimit } from "../trial-long-run";
+import type { WakeUps } from "../wake-ups-types";
 import type { WakeUpsFromStarts } from "../wake-ups-from-starts";
 import type { OutputReason } from "./long-run";
 import type { ClockRunProof, PricedProofSummary, ProofLedgerRow } from "./proof-ledger";

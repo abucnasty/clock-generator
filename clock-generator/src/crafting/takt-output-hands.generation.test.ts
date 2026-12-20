@@ -5,19 +5,21 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile, parseConfig } from "../config/loader";
 import { OpenRange } from "../data-types";
-import { planClockAlternatives, runClockAlternativeTask } from "./alternatives";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
 import * as exportWindows from "./chest-drill-windows";
 import { generateClockForConfig } from "./generate-clock";
 import { withMakerLog, type MakerLogEvent } from "./maker-log";
 import type { NotMadeClock } from "./why-not-stable";
-import { currentRunMemo, withQuietSampledStarts } from "./plan/run-memo";
+import { withQuietSampledStarts } from "./plan/run-memo";
+import { currentRunMemo } from "./plan/run-backend";
 import { checkTaktPlanningHands, checkTaktRecordedAllowance, checkTaktReplayHands } from "./plan/takt-output-hands";
 import * as taktHands from "./plan/takt-output-hands";
-import { checkedClock, clockOfPlan, unclockedRun } from "./plan/unclocked-run";
+import { checkedClock, clockOfPlan } from "./plan/unclocked-run";
+import { unclockedRun } from "./plan/unclocked-run-build";
 import * as tickLedger from "./tick-ledger";
-import * as trial from "./trial";
 import * as trialWindows from "./trial-windows";
-import { firstClockSpan } from "./trial";
+import { firstClockSpan } from "./trial-core";
+import * as trialCore from "./trial-core";
 
 const item = fixtureItem('iron-gear-wheel');
 const first = "inserter:2", other = "inserter:3";
@@ -33,9 +35,9 @@ describe("Takt generation checks the final export ranges", () => {
 
     // Supply a known final range and starting stock. The native replay still moves the items and records the hands.
     function withFinalOutputRange<T>(id: string, range: (ticks: number) => OpenRange,
-        start: trial.ClockTrialOptions, generate: () => T): T {
+        start: trialCore.ClockTrialOptions, generate: () => T): T {
         const additions = exportWindows.chestDrillWindows;
-        const replay = trial.runClockOnBuild;
+        const replay = trialCore.runClockOnBuild;
         const injected = new WeakSet<OpenRange[]>();
         const exportSpy = vi.spyOn(exportWindows, "chestDrillWindows").mockImplementation((config, windows, ticks) => {
             const result = additions(config, windows, ticks);
@@ -44,7 +46,7 @@ describe("Takt generation checks the final export ranges", () => {
             injected.add(ranges);
             return { ...result, windows: new Map(result.windows).set(id, ranges) };
         });
-        const replaySpy = vi.spyOn(trial, "runClockOnBuild").mockImplementation((config, windows, ticks, logger, options, clocks) => {
+        const replaySpy = vi.spyOn(trialCore, "runClockOnBuild").mockImplementation((config, windows, ticks, logger, options, clocks) => {
             const ranges = windows.get(id);
             const options_of_replay = ranges !== undefined && injected.has(ranges) ? { ...options, ...start } : options;
             return replay(config, windows, ticks, logger, options_of_replay, clocks);
@@ -111,7 +113,7 @@ it.each(["kept", "refused"] as const)("screens the lower-swing Takt draft before
     const first_span_omissions: (boolean | undefined)[] = [];
     const not_made: NotMadeClock[] = [];
     let in_draft_confirmation = false;
-    const replay = trial.runClockOnBuild;
+    const replay = trialCore.runClockOnBuild;
     const roomTrial = trialWindows.laneHandRoomTrial;
     const withPurpose = tickLedger.withTickPurpose;
     const room = vi.spyOn(trialWindows, "laneHandRoomTrial").mockImplementation((...args) => {
@@ -135,7 +137,7 @@ it.each(["kept", "refused"] as const)("screens the lower-swing Takt draft before
         if (in_draft_confirmation && (purpose === "start_phase" || purpose === "long_run")) events.push(purpose);
         return withPurpose(purpose, work, options);
     });
-    const physical = vi.spyOn(trial, "runClockOnBuild").mockImplementation((...args) => {
+    const physical = vi.spyOn(trialCore, "runClockOnBuild").mockImplementation((...args) => {
         const [, , ticks, , options] = args;
         const recording = replay(...args);
         if (ticks !== 960 || options?.timeline_recording?.max_ticks !== 0 || options.main_clock_shift !== undefined) return recording;
@@ -222,8 +224,8 @@ describe("the Takt allowance of a stocked output arm", () => {
     function checkCarry(opening: number, first_bin: readonly number[], second_bin: readonly number[],
         continued_first_bin = first_bin) {
         const windows = emitted(single, [short]);
-        const run = trial.runClockOnBuild;
-        const spy = vi.spyOn(trial, "runClockOnBuild").mockImplementation((config, ranges, cycle, logger, options, clocks) => {
+        const run = trialCore.runClockOnBuild;
+        const spy = vi.spyOn(trialCore, "runClockOnBuild").mockImplementation((config, ranges, cycle, logger, options, clocks) => {
             const recording = run(config, ranges, cycle, logger, options, clocks);
             const ticks = single.run.duration.ticks;
             const arm = recording.machine_stock!.inserters.find(series => series.inserter_id === first)!;
@@ -332,7 +334,7 @@ describe("the Takt allowance of a stocked output arm", () => {
         const T = single.run.duration.ticks;
         const windows = emitted(single, [short, OpenRange.from(T - 5, T - 1)]);
         // Run the active windows once, leaving the second bin closed so it can only drain carry.
-        const recording = trial.runClockOnBuild(single.config, windows, 2 * T, quiet, { ...stock(3),
+        const recording = trialCore.runClockOnBuild(single.config, windows, 2 * T, quiet, { ...stock(3),
             machine_stock: true, stock_detail: "loop-windows", timeline_recording: { window_cycle_ticks: 2 * T, max_ticks: 0 },
         });
         const span = { stage: "replay", period: T, first_cycle: 0, recording, roster: [{ inserter: first, item }], target: [{ item, count: 2 }] } as const;

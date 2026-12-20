@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
-import { runShortPeriodClock } from "./alternatives";
+import { runShortPeriodClock } from "./alternatives-tasks";
 import { quiet } from "./generate-blueprint-test-helpers";
 import * as planning from "./plan/core-check";
 import { primaryDefinition } from "./alternatives-definitions";

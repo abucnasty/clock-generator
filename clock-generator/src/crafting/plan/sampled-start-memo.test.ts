@@ -5,9 +5,11 @@ import { isPlainJsonConfiguration } from "../../config/json-configuration";
 import { loadConfigFromFile } from "../../config/loader";
 import { FactorioDataService } from "../../data/factorio-data-service";
 import { OpenRange } from "../../data-types";
-import { canonicalKey, currentRunMemo, shortSampledStart, withQuietSampledStarts, withRunMemo } from "./run-memo";
+import { shortSampledStart, withQuietSampledStarts, withRunMemo } from "./run-memo";
+import { canonicalKey } from "./canonical-key";
+import { currentRunMemo } from "./run-backend";
 import { sampledStartInputs, type SampledStart } from "./sampled-start-memo";
-import type { RunOptions } from "./unclocked-run";
+import type { RunOptions } from "./unclocked-run-types";
 import { beginTickLoop, withSampledRunWork, withTickLedger, type TickLedgerCount } from "../tick-ledger";
 
 const measured = { holds: true, actual_output_items: 96, expected_output_items: 96, used_lcm: 2,

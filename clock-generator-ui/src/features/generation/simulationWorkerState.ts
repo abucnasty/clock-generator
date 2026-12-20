@@ -1,28 +1,25 @@
 import { settleSlot, type TaskAssessment } from '@/worker/ordinaryTasks';
 import { reusable, stageOf, pendingTicket } from './workerReplay';
-export { sameProofIdentity } from './workerReplay';
 import { admitBrowser, validateAdmission, type Admission, type BrowserInput } from 'search-route';
 import { BrowserAttempt } from './browserAttempt';
 import type { InternalError } from '@/utils/internalError';
 import type { ValidationDiagnostic } from '@/utils/buildValidation';
 import { useSyncExternalStore } from 'react';
-import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, GenerationProgress } from 'clock-generator/browser';
+import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, GenerationProgress, ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, SmallerTimeStudyAllowanceState, FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
 import { canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, type OrdinaryState, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, SHORT_PERIOD_CLOCK_ID, TAKT_WITNESS_MAKER } from 'clock-generator/light';
-import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, SmallerTimeStudyAllowanceState } from 'clock-generator/browser';
-import type { FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
 import type { FindPreviewTracker } from 'clock-generator/light';
-import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FuelViewData, PricedProofRequest, ProofIdentity, ProofReplays, RecipeLookup, ShiftOptionsView, WorkerRequest } from '@/worker/types';
+import type { CraftingMachineData, PricedProofRequest, ProofIdentity, ProofReplays, RecipeLookup, WorkerRequest, PlannedResponse, PrimaryCompletedResponse, RepeatedUnitsRecovery, ShortPeriodCompletedResponse, TaskCompletedResponse } from '@/worker/types';
+import type { ClockAlternativeRunView, ClockAlternativeView, FuelViewData, ShiftOptionsView, GenerationAssumptions } from '@/worker/resultTypes';
 import { proofClocksOf } from '@/worker/types';
 import { totalTicks, CORE_LOG_PREFIX, coreSummaryOf, type CoreTally, type CoreTaskCounts } from '@/worker/coreTally';
 import type { RunStats } from '@/utils/nerdStats';
 import type { GeneratedFor } from '@/utils/resultsStaleness';
 import type { CheckOutcome } from '@/utils/checkThenGenerate';
-import type { PickRule } from '@/features/results/selection';
+import type { PickRule } from '@/features/results';
 import type { GameNames } from '@/utils/gameNames';
 import { pendingClockName } from '@/utils/strategyNames';
 import type { RunStop, ShownResults } from '@/utils/resultsCache';
 import type { StartupProgress } from '@/utils/startupSteps';
-import type { GenerationAssumptions, PlannedResponse, PrimaryCompletedResponse, RepeatedUnitsRecovery, ShortPeriodCompletedResponse, TaskCompletedResponse } from '@/worker/types';
 
 /**
  * Where the check stands. `config` is the config the result or error is for, so the page can tell when

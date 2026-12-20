@@ -1,5 +1,6 @@
 import { compareItems } from "../data/item-ref";
-import { BeltConfig, ChestConfig, Config, InserterConfig, MiningDrillConfig } from './schema';
+import { BeltConfig, ChestConfig, Config } from './schema';
+import { InserterConfig, MiningDrillConfig } from "./schema-entities";
 import { CopiesUnit } from './errors';
 import { assertInsertersInScope } from './inserter-scope';
 import { machineRuleOf } from './machine-prototype';

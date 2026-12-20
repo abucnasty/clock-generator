@@ -17,7 +17,7 @@ const preview_commit = /^[0-9a-f]{7,40}$/.test(process.env.PREVIEW_COMMIT ?? '')
 // Bind comparison workers to the generator and planning code used by this build.
 function revision(path: string, enabled: boolean) {
   if (!enabled) return 'disabled'
-  const entry = createRequire(import.meta.url).resolve('clock-generator/browser')
+  const entry = createRequire(import.meta.url).resolve('clock-generator')
   const root = new URL('./' + path, pathToFileURL(entry))
   const hash = createHash('sha256')
   for (const file of readdirSync(root, { recursive: true, encoding: 'utf8' }).sort()) {
@@ -34,8 +34,8 @@ export default defineConfig(({ mode }) => {
   plugins: [react(), gameDataPlugin(), uiBoundaries()],
   resolve: { alias: {
     '@': fileURLToPath(new URL('./src', import.meta.url)),
-    'search-route': fileURLToPath(new URL('../clock-generator/dist/search-route.js', import.meta.url)),
-    'worker-engine': fileURLToPath(new URL('../clock-generator/dist/worker-engine.js', import.meta.url)) } },
+    'search-route': fileURLToPath(new URL('../clock-generator/dist/search-route/index.js', import.meta.url)),
+    'worker-engine': fileURLToPath(new URL('../clock-generator/dist/worker-engine/index.js', import.meta.url)) } },
   define: {
     ORDINARY_ENGINE_REVISION: JSON.stringify(revision('', true)),
     KEPLER_ENGINE: JSON.stringify(revision('', enabled)),

@@ -2,7 +2,8 @@
 import { itemRef as fixtureItem } from 'clock-generator/light';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { savedFormatProblem, serializeConfig, usePersistedConfigForm } from './usePersistedConfigForm';
+import { usePersistedConfigForm } from './usePersistedConfigForm';
+import { savedFormatProblem, serializeConfig } from './persistedConfigStorage';
 import { createDefaultConfig } from '../utils/configForm/formData';
 import { backupKey, buildKey, LIBRARY_KEY, REFUSED_BUILD_LABELS, refusedOpenNotice, refusedStartNotice } from '../utils/buildLibrary';
 

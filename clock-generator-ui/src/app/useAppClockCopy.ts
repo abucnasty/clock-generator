@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { SHORT_PERIOD_CLOCK_ID } from 'clock-generator/light';
-import type { ClockAlternativeView } from '@/worker/types';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { GeneratedFor } from '@/utils/resultsStaleness';
 import { copyBlueprintLabelOf, rateWarningOf } from '@/utils/rateWarning';
 import { fullClockName } from '@/utils/strategyNames';

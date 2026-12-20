@@ -11,7 +11,7 @@ import { sameItem, type ItemRef } from "../../../data/item-ref";
  *   `sharedHandRefusal` (exhaust.ts), for every target, where the placer must craft.
  * - S3, a loop that uses up all it makes: a certificate from the loop's linear system (demand.ts).
  */
-import { FeasibilityIssue } from "../../../config/errors";
+import { FeasibilityIssue } from "../../../config";
 import type { InserterEdge } from "../../../data-types/planner-facts";
 import type { GraphEdge } from "../../../data-types/planner-graph";
 import { BuildView, DemandResult, nodeKeyOf } from "./demand";

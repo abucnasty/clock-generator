@@ -5,7 +5,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import { computeMachineFacts, ConfigSchema, FactorioDataService, type Config } from 'clock-generator/browser';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { serializeConfig } from '@/hooks/usePersistedConfigForm';
+import { serializeConfig } from '@/hooks/persistedConfigStorage';
 import { names, show, machine as machineRow } from '@/test/fixtures';
 import { furnaceBuild } from '@/test/furnaceBuild';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';

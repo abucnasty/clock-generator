@@ -2,9 +2,9 @@ import { resolve } from "node:path";
 import { expect, it } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
-import { generateClockAlternatives } from "./generate-blueprint";
+import { generateClockAlternatives } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { disturbanceTrialOf } from "./trial";
+import { disturbanceTrialOf } from "./trial-long-run";
 
 it("finds a recovery repeat with the drill feeding a steady belt", async () => {
     const config = await loadConfigFromFile(config_paths.STONE_BRICK_HALF_DRILL_BELT);

@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { sample } from "../../../../tests/configs/kepler-chest";
 import { parseConfigFromObject } from "../../../config/config-browser";
 import { Entity } from "../../../entities";
-import { onWindowCycles } from "../../candidates/coordinated-sources";
+import { onWindowCycles } from "./coordinated-sources";
 import * as groups from "../../candidates/coordinated-sources-groups";
 import { windowCycleClocksOf, type CoordinatedSourcesPart } from "../../candidates/coordinated-sources-parts";
 import { alternativeIdOf, strategyOf } from "../../clock-strategy";

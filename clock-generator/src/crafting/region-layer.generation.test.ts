@@ -2,7 +2,9 @@ import { observeVerification, type VerificationEvent } from "./search/verificati
 import { createRequire } from "module";
 import path from "path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { generateClockAlternatives, planClockAlternatives, type ClockAlternativeContext, type ClockAlternativesResult } from "./generate-blueprint";
+import { generateClockAlternatives } from "./alternatives";
+import { planClockAlternatives } from "./alternatives-plan";
+import { type ClockAlternativeContext, type ClockAlternativesResult } from "./alternatives-types";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";

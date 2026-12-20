@@ -4,11 +4,13 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { Config, ConfigSchema } from "../config/schema";
 import { itemRef } from "../data/item-ref";
-import { checkedLanesOf, sharedLanesOf, type CheckedLanes, type CheckedLanesInput } from "./checked-lanes";
+import { checkedLanesOf } from "./checked-lanes";
+import { sharedLanesOf, type CheckedLanes, type CheckedLanesInput } from "./checked-lanes-types";
 import { assumedCopySpacingInsights, droppedOntoSharedLaneInsights, onePerCopyFeedInsights } from "./insights";
 import { automationRow } from "../../tests/configs/automation-row";
 import { quiet as silent } from "./generate-blueprint-test-helpers";
-import { assumedCopySpacings, droppedOntoSharedLanes, judgeSharedLanes, sharedLanesNotChecked, type SharedLaneJudgement } from "./shared-lane-verdict";
+import { judgeSharedLanes } from "./shared-lane-verdict";
+import { assumedCopySpacings, droppedOntoSharedLanes, sharedLanesNotChecked, type SharedLaneJudgement } from "./shared-lane-verdict-types";
 
 /**
  * The "copy spacing assumed" label of a lane row (`copy_spacing_assumed`), and a belt the build drops onto stated per copy

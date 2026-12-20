@@ -11,7 +11,7 @@ import {
     CAUSE_WORDS, chipRowsOf, inserterChipsOf, legendOf, MISSED_SWINGS_COPY, nameInText, ONE_COPY_WORDS, oneCopyCaptionOf, oneCopyTextPartsOf, pictureLabelsOf,
     stripRowsOf, swingsEachOf, takersOf, textPartsOf, type StripMark, type StripRow,
 } from '../utils/missedSwings';
-import type { ClockModelAssumptions } from '../worker/types';
+import type { ClockModelAssumptions } from '../worker/resultTypes';
 import { Disclosure } from './Disclosure';
 
 /** The width the pictures are drawn at before the page has measured their place (and in a test, which has no layout) */

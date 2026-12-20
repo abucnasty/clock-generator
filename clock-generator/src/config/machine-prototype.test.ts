@@ -5,7 +5,8 @@ import "../data/factorio-data-file";
 import { Machine } from "../entities/machine/machine";
 import { parseConfig } from "./loader";
 import { machinePrototypeIssues, machinePrototypesNote, machineRuleOf } from "./machine-prototype";
-import { ConfigSchema, MachineConfiguration } from "./schema";
+import { ConfigSchema } from "./schema";
+import { MachineConfiguration } from "./schema-entities";
 
 const machine = (fields: Partial<MachineConfiguration>): MachineConfiguration =>
     ({ id: 1, recipe: { name: "iron-plate", quality: 'normal' as const }, productivity: 0, crafting_speed: 1, ...fields });

@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
-import { itemRef as fixtureItem } from "clock-generator/light";
+import { itemRef as fixtureItem, configFormatProblem, Option, itemRef, sameItem, type ItemRef, researchTemplateOf as templateOf } from "clock-generator/light";
 import { useState } from 'react';
 import { page_local } from '@/hooks/browserStorage';
 import { core_assets } from '@/test/coreWasm';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { configFormatProblem, Option, itemRef, sameItem, type ItemRef } from 'clock-generator/light';
-import { ConfigImportExport, type BuildEntryHandle } from './ConfigImportExport';
+import { ConfigImportExport } from './ConfigImportExport';
+import type { BuildEntryHandle } from './configImportExportHelpers';
 import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
 import { REFUSED_CONFIG_ERRORS, type EngineAnswers, type EngineQuery, type PastedEntities, type WorkerRequest, type WorkerResponse } from '@/worker/types';
 import factorioData from '../../../../clock-generator/resources/data-filtered.json?raw';
@@ -22,7 +22,7 @@ import allResearchJson from '../../../../clock-generator/src/import/fixtures/par
 import logisticScaffold from '../../../../clock-generator/resources/config-samples/science/logistic/logistic-240.scaffold?raw';
 import { BLUEPRINT_FAILED_PROMPT, leftOutRows, notReadText } from '@/utils/blueprintPaste';
 import { NO_TARGET_NOTE, targetToFill } from '@/utils/pasteTarget';
-import { openProfileStore, PROFILES_KEY, templateOf } from '@/utils/researchProfiles';
+import { openProfileStore, PROFILES_KEY } from '@/utils/researchProfiles';
 import { researchChoiceOf } from '@/utils/researchLine';
 import { PASTE_PROMPTS } from '@/utils/wayIn';
 import molten from '../../../../clock-generator/src/import/fixtures/fluid-setpoint-mock.json';

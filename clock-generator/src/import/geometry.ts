@@ -20,9 +20,6 @@ import { BeltPiece, BuildWorld, PlacedEntity, Point, prototypeVectorOf, tileOf, 
 import { CARDINAL, READ_PICKUP_CASES, VEHICLE_TYPES, beltPathOf, beltPiece, bendLayout, byNumber, collisionBox, containsPoint, dropCase, dropRead, isNumber, laneEnds, lineAfter, nearLane, onGrid, overlapsTile, pickupLayout, pickupLength, pickupProblem, pickupWay, quarterTurned, sideLoadTiles, splitterDropRead, splitterLine, supplyProblem, targetOf } from './geometry-paths';
 import type { Arm, Based, Basis, BeltDrop, BeltLine, BeltPickup, BuildGeometry, Corners, EndEntity, GeometryData, GeometryProblem, GeometryProblemCode, GeometryRow, InserterEnds, LinePickupPiece, Sharing, VehicleBox } from './geometry-paths';
 
-export { beltPathOf, foldedLaneTiesOf, lineLengthOf, loaderVoids, pickupPathOf } from './geometry-paths';
-export type { Based, Basis, BeltDrop, BeltLine, BeltPickup, BuildGeometry, Corners, DataVector, EndEntity, GeometryData, GeometryProblem, GeometryProblemCode, GeometryRow, InserterEnds, LaneEnd, LinePickupPiece, PickupProblem, Sharing, TargetKind, VehicleBox } from './geometry-paths';
-
 // ---------------------------------------------------------------- copies
 
 const fixed = (value: number) => (value + 0).toFixed(4).replace(/^-(0\.0000)$/, "$1");

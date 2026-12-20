@@ -1,26 +1,12 @@
-import { BULK_CAPACITY_MAX } from 'clock-generator/light';
+import { BULK_CAPACITY_MAX, RESEARCH_TEMPLATES as TEMPLATES, laneStack, researchTemplateOf as templateOf, type ResearchTemplateId as TemplateId } from 'clock-generator/light';
 import { page_local } from '@/hooks/browserStorage';
 import { Close } from '@mui/icons-material';
 import { Alert, Box, Button, FormControl, FormControlLabel, FormHelperText, FormLabel, IconButton, Radio, RadioGroup, TextField, Typography } from '@mui/material';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useGameNames } from '@/hooks/useGameNames';
 import type { StorageLike } from '@/utils/buildLibrary';
-import {
-    PROFILES_KEY,
-    STARTING_TEMPLATE_ID,
-    TEMPLATES,
-    checkBonuses,
-    cloneBonuses,
-    inserterHand,
-    laneStack,
-    openProfileStore,
-    templateOf,
-    type BonusProblem,
-    type Bonuses,
-    type Outcome,
-    type Refusal,
-    type TemplateId,
-} from '@/utils/researchProfiles';
+import { PROFILES_KEY, STARTING_TEMPLATE_ID, checkBonuses, cloneBonuses, inserterHand, openProfileStore, type BonusProblem, type Outcome, type Refusal } from '@/utils/researchProfiles';
+import type { ResearchBonuses as Bonuses } from 'clock-generator/browser';
 import { AppDialog } from '@/controls/AppDialog';
 import { FactorioIcon } from './FactorioIcon';
 import { ItemPickerField } from './ItemPickerField';

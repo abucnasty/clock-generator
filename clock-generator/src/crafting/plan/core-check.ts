@@ -6,8 +6,6 @@ import { feedTheLoops } from "./core-result";
 import type { ConfigValidation } from "./validate-config";
 import { FluidModelError } from "../../config/fluid-topology";
 
-export { SimulatorExecutionError };
-
 /**
  * Whether a refusal of the simulator names a case that it does not run yet: its text says "not ported". That is a feature
  * the generator does not have, not a fault of the build.

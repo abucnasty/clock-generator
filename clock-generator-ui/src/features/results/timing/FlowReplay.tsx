@@ -1,4 +1,4 @@
-import { isItemRef, type ItemRef } from 'clock-generator/light';
+import { isItemRef, type ItemRef, entityLabel } from 'clock-generator/light';
 import { Box, Button, LinearProgress, Typography } from '@mui/material';
 import { SkipNext, SkipPrevious } from '@mui/icons-material';
 import { useTheme } from '@mui/material/styles';
@@ -30,7 +30,7 @@ import { useFlowFitBounds } from '@/hooks/useFlowFitBounds';
 import { useFlowPortUpdates } from '@/hooks/useFlowPortUpdates';
 import { FlowTileBackground } from '@/components/FlowTileBackground';
 import { FlowFitButton } from '@/components/FlowFitButton';
-import { entityLabel, nameInSentence } from '@/utils/entityLabel';
+import { nameInSentence } from '@/utils/entityLabel';
 import { SelectField } from '@/controls/SelectField';
 
 const NODE_HEIGHT = 168;

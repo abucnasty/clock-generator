@@ -4,10 +4,15 @@ import type { Config } from '../../config';
 import type { OutputCyclePlan } from '../sequence/cycle/output-cycle';
 import { OpenRange } from '../../data-types';
 import { Entity, ReadableEntityRegistry } from '../../entities';
-import { BlueprintGenerationResult, GenerateClockOptions, GuardedTaker, UnclockedRun, alwaysEnabledByConfig, checkedClock, clockBeltOf, clockOfPlan, fractionalSwingsOf, unclockedRun } from '../plan/unclocked-run';
+import { checkedClock, clockBeltOf, clockOfPlan } from '../plan/unclocked-run';
+import { BlueprintGenerationResult, GenerateClockOptions, GuardedTaker, fractionalSwingsOf } from '../plan/unclocked-run-types';
+import { UnclockedRun, unclockedRun } from '../plan/unclocked-run-build';
+import { alwaysEnabledByConfig } from '../plan/unclocked-run-helpers';
 import { checkTaktPlanningHands, checkedTaktClock, taktOutputHandsApply, TaktOutputHandsError } from '../plan/takt-output-hands';
 import { alwaysEnabledInserters, byProductOnlyInserters, fuelOnlyInserters } from '../sequence/unplanned-inserter-clock';
-import { disturbanceTrialVerdictOf, isWakeLessLongRunPeriod, runClockOnBuild } from '../trial';
+import { disturbanceTrialVerdictOf } from '../trial';
+import { isWakeLessLongRunPeriod } from '../trial-long-run';
+import { runClockOnBuild } from '../trial-core';
 import { dropTieBreak, type DropTieBreak } from '../../config/drop-spacing';
 import type { TurnGroup } from '../installation';
 import type { AlwaysOnReason } from '../enable-control-router';
@@ -21,8 +26,6 @@ import { DEFAULT_OPTIONS, FEEDER_OFFSETS_TICKS, MARGIN_SHIFT_TICKS, RoundRobinPo
 import type { EntityTransferCountMap } from '../sequence/cycle/swing-counts';
 import type { RoundRobinPollingOptions, RoundRobinPollingPlan } from './round-robin-polling-plan';
 
-export { MARGIN_SHIFT_TICKS, RoundRobinPollingHandLimitError, RoundRobinPollingNotApplicable, TurnWithoutRoom, drillWindowTicks, heldAtTurn, roomAtTurn, roundRobinPollingCycles, roundRobinPollingPlan } from './round-robin-polling-plan';
-export type { RoundRobinPollingComposition, RoundRobinPollingHandLimit, RoundRobinPollingOptions, RoundRobinPollingPlan } from './round-robin-polling-plan';
 
 /**
  * Round-robin polling: each machine is kept below its ingredient block while its takers take turns.

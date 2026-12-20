@@ -1,6 +1,6 @@
 import type { OscillationFacts, SharedLaneReasonCode } from 'clock-generator/browser';
 import { clockProofOf, SHORT_PERIOD_CLOCK_ID } from 'clock-generator/light';
-import type { ClockAlternativeView } from '@/worker/types';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { DEFAULT_JUDGED_START, startNameOf, type JudgedStart } from './judgedStart';
 import { formatNumberText } from './numberText';
 import { lossesOf, notTriedOf } from './rateWarning';

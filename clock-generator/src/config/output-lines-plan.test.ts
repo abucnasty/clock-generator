@@ -11,7 +11,7 @@ import type { Config } from "./schema";
 import type { OutputLines, OutputLinesGraph } from "./output-lines";
 import { plannedOutputLinesOf, registerOutputLinesPreflight, type DropEligibility } from "./output-lines-plan";
 import { laneCapacityIssues, lanesExactlyFull, laneLoadsWithSides, outputLinesLoads } from "./lane-capacity-validator";
-import { dropLines, uncheckedDrops } from "./drop-spacing";
+import { dropLines, uncheckedDrops } from "./drop-spacing-lines";
 import { suggestedTargetOf } from "./suggested-target";
 import { cutRegionConfig } from "../crafting/graph/region-config";
 import { buildRegionsOf, firstOrbitOf } from "../crafting/graph/build-regions";

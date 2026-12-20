@@ -7,7 +7,7 @@ import { ItemIcon } from './ItemIcon';
 import { FlowNodeHandles } from './FlowNodeHandles';
 import { GameName } from './GameName';
 import { DRILL_NODE_WIDTH, type DrillNodeData } from '../utils/buildFlowGraph';
-import { entityLabel } from '../utils/entityLabel';
+import { entityLabel } from 'clock-generator/light';
 import { FLOW_NODE_BOX_CLASS, FLOW_NODE_FONT_SIZE } from './flowNodeStyle';
 
 type DrillFlowNodeType = Node<DrillNodeData, 'drillNode'>;

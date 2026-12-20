@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { answerPlan, finishTask, generate, initialize, latest, selectionClock, workers } from '@/test/simulationWorkerHarness';
 import { expect, it } from 'vitest';
-import type { ClockAlternativeView } from '@/worker/types';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 
 it('picks the eight-swing clock at the Stone Brick plan’s original slot before sixteen', async () => {
     await initialize(true);

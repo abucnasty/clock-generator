@@ -27,7 +27,7 @@ import type { ClockBelt } from "./clock";
 import type { ExportShortfall } from "./export-delivery";
 import type { ResultsTaken } from "./results-taken";
 import type { FullOutputChest } from "./full-output-chests";
-import type { ClockInsight } from "./insights";
+import type { ClockInsight } from "./insights-core";
 import { distanceFromSetpointKey, nearerWithoutWindows, type ClockRanking } from "./search";
 import type { AsBuiltStabilityCheck, ClockAssessment, ClockVerdict } from "./assessment";
 

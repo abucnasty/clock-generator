@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultConfig } from './configForm/formData';
-import { readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
+import { readSavedConfig, serializeConfig } from '../hooks/persistedConfigStorage';
 import { contextKeyOf, defaultBuildViewContext, readBuildViewContext, removeBuildViewContext, restoreBuildViewContext, selectBuildEntity, writeBuildViewContext } from './buildViewContext';
 
 describe('per-build working context', () => {

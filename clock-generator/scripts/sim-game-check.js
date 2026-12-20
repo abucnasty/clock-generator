@@ -106,7 +106,7 @@ async function configOf(seeded = false) {
 
 /** finds the clock with the hash among the alternatives the generator makes */
 async function find() {
-    const { generateClockAlternatives } = dist("crafting/generate-blueprint.js");
+    const { generateClockAlternatives } = dist("crafting/alternatives.js");
     const { clockIdentity } = dist("crafting/clock-identity.js");
     const config = await configOf();
     const generated = generateClockAlternatives(config, { logger: quiet });

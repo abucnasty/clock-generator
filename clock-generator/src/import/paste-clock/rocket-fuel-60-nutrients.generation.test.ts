@@ -3,7 +3,7 @@ import path from "node:path";
 import pako from "pako";
 import { beforeAll, describe, expect, it } from "vitest";
 import { parseConfig } from "../../config/loader";
-import { generateClockAlternatives } from "../../crafting/generate-blueprint";
+import { generateClockAlternatives } from "../../crafting/alternatives";
 import type { FactorioData } from "../../data/factorio-data-types";
 import { itemRef } from "../../data/item-ref";
 import { importBlueprint, type ImportBuild, type ImportInputs } from "../index";

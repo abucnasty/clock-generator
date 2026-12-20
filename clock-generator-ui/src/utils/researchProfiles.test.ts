@@ -1,9 +1,10 @@
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { describe, expect, it, vi, expectTypeOf } from 'vitest';
-import { FactorioDataService, applyResearch, type ResearchBonuses } from 'clock-generator/browser';
+import { FactorioDataService, applyResearch, type ResearchBonuses, type ResearchBonuses as Bonuses } from 'clock-generator/browser';
 import { copyName, type StorageLike } from './buildLibrary';
 import { effectiveInserterStackSize } from './inserterMetadata';
-import { INSERTER_HANDS, PROFILES_KEY, STARTING_TEMPLATE_ID, TEMPLATES, checkBonuses, inserterHand, laneStack, openProfileStore, type Bonuses } from './researchProfiles';
+import { INSERTER_HANDS, PROFILES_KEY, STARTING_TEMPLATE_ID, checkBonuses, inserterHand, openProfileStore } from './researchProfiles';
+import { RESEARCH_TEMPLATES as TEMPLATES, laneStack } from 'clock-generator/light';
 
 const DATA = JSON.parse(factorioData);
 FactorioDataService.initialize(DATA);

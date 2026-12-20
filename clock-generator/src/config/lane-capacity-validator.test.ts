@@ -1,7 +1,8 @@
 import { itemRef as fixtureItem } from '../data/item-ref';
 import { describe, it, expect } from 'vitest';
 import { assertLaneCapacity, describeOnePerCopyFeed, laneCapacityIssues, onePerCopyFeeds, laneLoads, laneRateIssues, lanesExactlyFull, lanesExactlyFullWarning, lanesSharedByCopies, laneSharedByCopiesWarning, sharedLaneSupplyIssues, warnLanesSharedByCopies } from './lane-capacity-validator';
-import { FeasibilityError, LaneCapacityError, LaneRateError, SharedLaneSupplyError } from './errors';
+import { LaneCapacityError, LaneRateError, SharedLaneSupplyError } from './errors';
+import { FeasibilityError } from './feasibility-errors';
 import { Config, ConfigSchema } from './schema';
 import { validateConfig } from '../crafting/plan/validate-config';
 import { config_paths } from './config-paths';

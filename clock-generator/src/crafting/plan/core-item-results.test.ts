@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { aloneReadOf, copiesTakesOf, stockOf } from "./core-result";
+import { aloneReadOf, copiesTakesOf } from "./core-result";
+import { stockOf } from "./core-result-stock";
 
 const plate = { name: "iron-plate", quality: "uncommon" } as const;
 const arm = "inserter:1";

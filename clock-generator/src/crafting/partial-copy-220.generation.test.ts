@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { PART_COPY_220_ON_COPIES } from "../../tests/game/builds/job-checks/variants";
 import { variantJobs } from "../../tests/game/builds/variant-jobs";
-import { generateClockAlternatives, type ClockAlternativesResult } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives";
+import { type ClockAlternativesResult } from "./alternatives-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 /**

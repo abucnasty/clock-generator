@@ -1,20 +1,19 @@
 import { openOrdinaryModel, rankWithModel, ClockRanking, RoundedClock, type PreferenceModel, type FindQualification, type findContextOf } from './search';
 import { sameItem } from '../data/item-ref';
 import { qualifiesAtOutputWait, swingCountAllowed, userForcedTerminalSwingCount, type JudgedOutputWait, type OutputSwingPass } from './output-swing-pass';
-import type { TargetCounts } from '../config/schema';
-import type { Config } from '../config';
+import type { TargetCounts, Config } from '../config';
 import type { FactorioBlueprint } from '../blueprints/blueprint';
 import type { InserterCounters } from './inserter-counters';
 import { decimalOf } from '../entities/traits/ratio';
 import { machinesInOrder, traitsOf } from '../entities/traits/traits-of';
 import type { Logger } from '../common/logger';
 import type { SharedItemDeadlockRisk } from './deadlock-risk';
-import type { ClockInsight } from './insights';
+import type { ClockInsight } from './insights-core';
 import type { ClockBelt } from './clock';
 import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS } from './plan/clock-window-cycle-limit';
 import type { SecondaryPlanningCount } from './round-robin-polling-primitive-policy';
 import type { CheckedGroupedPart, CoordinatedSourcesPart, WiderCompositionRun } from './candidates/coordinated-sources-parts';
-import type { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run';
+import type { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run-types';
 import { CodedError, reasonOf } from './maker-log';
 import type { TightenSelectedInput, WindowMergeCost } from './tighten-selected-task';
 import { deciderGroupsOf, keepsDeciderGroups } from './installation';
@@ -25,11 +24,11 @@ import type { ClockStrategy, DefinitionSettings, DefinitionStrategyId, ListedStr
 import { catalogRowOf, fixedTuningMethodOf, routerRowOf, settingChipsOf, strategyRowOf } from './strategy-catalog';
 import { type ExploredClocks, isExplored } from './explore';
 import type { NotMadeClock, WhyNotStable } from './why-not-stable';
-import { ClockSharedLaneLoss, isNotChecked } from './shared-lane-verdict';
+import { ClockSharedLaneLoss, isNotChecked } from './shared-lane-verdict-types';
 import type { BuildRegions } from './graph/build-regions';
 import { currentRegionScope } from './candidates/region-lift';
-import { BuildLane, CheckedLanes, localFeedsOf, type LocalFeedEntry } from './checked-lanes';
-import type { RepeatWindows } from './alternatives';
+import { BuildLane, CheckedLanes, localFeedsOf, type LocalFeedEntry } from './checked-lanes-types';
+import type { RepeatWindows } from './alternatives-definitions';
 
 export interface ClockAlternative {
     qualification?: FindQualification;
@@ -435,8 +434,6 @@ export function nameOf(definition: DefinitionStrategyId): string {
 
 
 export const TIME_STUDY_WINDOWS_MAKER = { id: "derived", label: nameOf("time_study_windows"), strategy: "time_study_windows" } as const;
-
-export { SMALLER_TIME_STUDY_MAKER } from "./search";
 
 export const SMALLER_TIME_STUDY_DESCRIPTION = "Time Study with a smaller swing count and repeat.";
 

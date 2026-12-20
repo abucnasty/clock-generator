@@ -1,7 +1,7 @@
 import { pickOf, selectionAfterRun } from '@/features/results/selection';
 import { itemRef, type ItemRef } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
-import type { ClockAlternativeView } from '../worker/types';
+import type { ClockAlternativeView } from '../worker/resultTypes';
 import {
     afterCancel,
     ORDINARY_FORMAT,

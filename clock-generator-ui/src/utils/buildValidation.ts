@@ -1,12 +1,11 @@
-import { sameItem } from "clock-generator/light";
+import { sameItem, outputLineAdvisoryGroups, type OutputLineFallbackFact, type SideLoadedDrop, entityLabel } from "clock-generator/light";
 import type { InserterCoverageIssue, MachinePrototypeIssue, UncalibratedBeltPickup } from 'clock-generator/browser';
 import type { SetpointReason } from 'clock-generator/light';
 import { setpointRefusalWords } from './setpointRefusalText';
 import type { GameNames } from './gameNames';
-import { outputLineAdvisoryGroups, type OutputLineFallbackFact } from 'clock-generator/light';
-import { advisoryLine, type Advisory, type SideLoadedDropFact } from './advisory';
+import { advisoryLine, type Advisory } from './advisory';
 import type { ChestFormData, GroundInserterNote, InserterFormData } from './configForm/formData';
-import { entityLabel, entityLabelIn } from './entityLabel';
+import { entityLabelIn } from './entityLabel';
 import { coverageIssueElementId, focusIdOf, type FocusTarget, type Problem } from './firstProblem';
 import { coverageHandledByChestIssue, outputChestIssueTitle, type OutputChestIssue } from './outputChestIssues';
 
@@ -139,7 +138,7 @@ interface Input {
     /** The inserters that drop onto those lanes */
     lane_shared_by_copies_inserters?: readonly number[];
     /** The live drops marked as side-loading onto another belt: a known limit, never blocking */
-    side_loaded_drops?: readonly SideLoadedDropFact[];
+    side_loaded_drops?: readonly SideLoadedDrop[];
     output_line_fallbacks?: readonly OutputLineFallbackFact[];
     splitter_route_note?: string;
     ground_inserters?: readonly GroundInserterNote[];

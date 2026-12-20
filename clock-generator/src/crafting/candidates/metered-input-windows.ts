@@ -2,10 +2,10 @@ import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { OpenRange } from "../../data-types";
 import { Entity, EntityId, type Machine } from "../../entities";
 import type { SerializableClockWindows } from "../clock";
-import type { UnclockedRun } from "../plan/unclocked-run";
+import type { UnclockedRun } from "../plan/unclocked-run-build";
 import { costKey } from "../search";
 import { targetItemOf, targetMachinesOf } from "../sequence/cycle/target-ends";
-import type { AsBuiltRun } from "../trial";
+import type { AsBuiltRun } from "../trial-as-built";
 import { outputServiceWindow } from "./metered-output-windows";
 
 type Range = { start: number; end: number };

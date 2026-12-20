@@ -1,7 +1,5 @@
 import { entityLabel, machineNameOf, theName, ChestType, type LabelKind, type MachineToName } from 'clock-generator/light';
 
-export { entityLabel, type LabelKind };
-
 /** A chest by what it is and its id, as the engine names it: "Car 1", "Cargo wagon 2", "Rocket silo 3", "Chest 4" */
 export function chestLabel(chest: { id: number; type?: string }): string {
     const type = Object.values(ChestType).find(type => type === chest.type);

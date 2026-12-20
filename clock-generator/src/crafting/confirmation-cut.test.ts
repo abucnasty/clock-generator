@@ -3,7 +3,9 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { AS_BUILT_START_PHASES, FREE_RUNNING_CHECK_TICKS, FULL_CHECK_START_PHASES, runAsBuiltCheck } from "./trial";
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES } from "./trial-core";
+import { FREE_RUNNING_CHECK_TICKS } from "./trial-long-run";
+import { runAsBuiltCheck } from "./trial-as-built";
 import { confirmationCutApplies, confirmationCutOf, madeUnderConfirmationCut, withConfirmationCut, type ConfirmationCutContext,
     type ConfirmationCutEvent } from "./confirmation-cut";
 import { outputSwingRanking, type OutputSwingPass } from "./output-swing-pass";

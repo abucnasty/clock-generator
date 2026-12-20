@@ -1,6 +1,5 @@
 import { Box, Tooltip, Typography } from '@mui/material';
-import type { ShiftRangeEdge } from '@/worker/types';
-import type { ShiftOptionsView } from '@/worker/types';
+import type { ShiftRangeEdge, ShiftOptionsView } from '@/worker/resultTypes';
 import { useChartColors } from '@/hooks/useChartColors';
 import { SCROLL_REGION_NAMES } from '@/utils/a11yLabels';
 import { ClockNoteFrame } from './ClockNoteLine';

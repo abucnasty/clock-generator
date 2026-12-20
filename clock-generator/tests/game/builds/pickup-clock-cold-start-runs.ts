@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import zlib from "node:zlib";
-import type {GeneratedClock} from "../../../src/harness/factorio-harness";
+import type { GeneratedClock } from "../../../src/harness/factorio-harness-checks";
 import {expect} from "vitest";
 import {SerializableClockWindows} from "../../../src/crafting/clock";
 import {Config} from "../../../src/config";

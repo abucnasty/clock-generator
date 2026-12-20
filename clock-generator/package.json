@@ -11,14 +11,14 @@
       "require": "./dist/index.js"
     },
     "./browser": {
-      "types": "./dist/browser.d.ts",
-      "import": "./dist/browser.js",
-      "require": "./dist/browser.js"
+      "types": "./dist/browser/index.d.ts",
+      "import": "./dist/browser/index.js",
+      "require": "./dist/browser/index.js"
     },
     "./light": {
-      "types": "./dist/light.d.ts",
-      "import": "./dist/light.js",
-      "require": "./dist/light.js"
+      "types": "./dist/light/index.d.ts",
+      "import": "./dist/light/index.js",
+      "require": "./dist/light/index.js"
     }
   },
   "scripts": {

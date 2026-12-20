@@ -30,7 +30,8 @@ import type { WorkflowView } from '@/components/WorkflowBar';
 import { useMachinesMax } from '@/hooks/useMachineFacts';
 import { useTargetRateMax } from '@/hooks/useTargetRateMax';
 import { useNotify } from '@/hooks/useMessages';
-import type { BuildMutationSnapshot, useConfigForm } from '@/hooks/useConfigForm';
+import type { useConfigForm } from '@/hooks/useConfigForm';
+import type { BuildMutationSnapshot } from '@/hooks/persistedConfigStorage';
 import type { ValidationState } from '@/features/generation';
 import type { useUndo } from '@/hooks/useUndo';
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ItemRef } from 'clock-generator/light';
 import { useAnnounce, useDismissMessage, useNotify } from '@/hooks/useMessages';
 import { useSharedBuildLink } from '@/hooks/useSharedBuildLink';
-import type { BuildLibrary } from '@/hooks/usePersistedConfigForm';
+import type { BuildLibrary } from '@/hooks/persistedConfigStorage';
 import type { useUndo } from '@/hooks/useUndo';
 import { configToFormData } from '@/utils/configForm/configMapping';
 import { ANNOUNCEMENTS } from '@/utils/workflowAnnouncement';

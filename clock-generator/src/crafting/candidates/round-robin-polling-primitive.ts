@@ -16,9 +16,8 @@ import { EntityTransferCountMap, outputPathOf, type SerializableTransferPlan } f
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { alwaysEnabledInserters, unplannedInserterClocks } from "../sequence/unplanned-inserter-clock";
 import { canonicalVerificationJson } from "../verification-signature";
-import { SIMULATION_BUDGET_TICKS } from "../plan/unclocked-run";
-import { ClockWindowCycleLimitError } from "../plan/clock-window-cycle-limit";
-import { roundRobinPollingCycles, roundRobinPollingPlan, RoundRobinPollingHandLimitError, RoundRobinPollingNotApplicable, type RoundRobinPollingComposition, type RoundRobinPollingHandLimit, type RoundRobinPollingOptions } from "./round-robin-polling";
+import { ClockWindowCycleLimitError, SIMULATION_BUDGET_TICKS } from "../plan/clock-window-cycle-limit";
+import { roundRobinPollingCycles, roundRobinPollingPlan, RoundRobinPollingHandLimitError, RoundRobinPollingNotApplicable, type RoundRobinPollingComposition, type RoundRobinPollingHandLimit, type RoundRobinPollingOptions } from "./round-robin-polling-plan";
 
 type Windows = Record<string, { start: number; end: number }[]>;
 export interface PrimitiveRoundRobinPollingAttempt {

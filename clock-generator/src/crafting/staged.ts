@@ -19,16 +19,15 @@ import { toPortable, type CompactStateTransitionHistory } from "./sequence/compa
 import { freshRunBackend } from "./plan/run-backend";
 import { createHash } from "crypto";
 import type { Config } from "../config/schema";
-import { generateStageAlternatives, type ClockAlternative, type ClockAlternativesResult } from "./alternatives";
+import { generateStageAlternatives } from "./alternatives";
+import { type ClockAlternative, type ClockAlternativesResult } from "./alternatives-types";
 import { stageLogs, makerLogOn, stageTicksEventOf, withMakerLog, type MakerLogEvent, type MakerLogSink } from "./maker-log";
-import type { BlueprintGenerationResult, GenerateClockOptions } from "./plan/unclocked-run";
+import type { BlueprintGenerationResult, GenerateClockOptions } from "./plan/unclocked-run-types";
 import { clockProofOf, type ClockProof } from "./assessment";
 import type { JudgedOutputWait } from "./output-swing-pass";
 import { stagedCaptureOn, tickBucketOf, withStagedCapture, type StagedCapture, type StagedCaptureKind, type StagedLayer, type StagedPass, type StagedRanked, type StagedSlotRow } from "./staged-capture";
 import { compareLayers, runLayerTwo, type StagedExhaustive } from "./staged-exhaustive";
 import { tickLedgerMark, tickLedgerSince } from "./tick-ledger";
-
-export type { StagedSlotRow, StagedSlotStatus, StagedLayer, StagedPass, StagedCaptureKind } from "./staged-capture";
 
 /** How much a staged generation runs: today's fresh deeper run (the default and the comparison anchor), or that run and layer 2 after it */
 export type StagedCoverage = "deeper-as-today" | "exhaustive";
@@ -446,5 +445,3 @@ function runStages(config: Config, options: StagedOptions): StagedResult {
         legacy: { ...improved.legacy, find_note: found.find_note }, stage_ticks, ledger,
         stage_results: [...found.stage_results, ...improved.stage_results] };
 }
-
-export { tickBucketOf };

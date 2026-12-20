@@ -10,7 +10,7 @@ import type { SerializableClockWindows } from "./clock";
 import { EntityRouteError } from "./enable-control-router";
 import { makerLogOn, timedCheck } from "./maker-log";
 import { withTickPurpose } from "./tick-ledger";
-import { currentRunMemo } from "./plan/run-memo";
+import { currentRunMemo } from "./plan/run-backend";
 import { SecondaryPlanningInvariantError } from "./round-robin-polling-primitive-policy";
 import { copiesCheckKeys, copiesDisturbanceTrial, CopiesTrialVerdict, sharedLaneJudgedKeyOf } from "./shared-lane-trial";
 import { judgedConfigHashOf, judgedConfigHashOfKey, type JudgedConfigHash } from "./judged-config-hash";
@@ -18,7 +18,8 @@ import { emitLaneCheck, laneCheckObserved } from "./lane-check-observer";
 import { checkedLanesOf } from "./checked-lanes";
 import { windowKey } from "./installation";
 import { windowCycleTicks } from "../common/subtick-window-cycle";
-import { ClockSharedLaneLoss, isNotChecked, judgeSharedLanes, SharedLaneJudgement, sharedLanesNotChecked } from "./shared-lane-verdict";
+import { judgeSharedLanes } from "./shared-lane-verdict";
+import { ClockSharedLaneLoss, isNotChecked, SharedLaneJudgement, sharedLanesNotChecked } from "./shared-lane-verdict-types";
 import { LaneFeeders, laneFeedersOfConfig } from "./shared-lane-model";
 import { isMissingFeature } from "./plan/core-check";
 

@@ -14,8 +14,8 @@ import { compareItems, isItemRef, ItemSet, type ItemRef } from "../data/item-ref
  * the line's smallest piece number. The ids are final only when no question of the flows is open.
  */
 import type { BlueprintEntityRead } from "./blueprint-entities";
-import type { BuildFlows, LaneFlow } from "./flows";
-import type { BuildGeometry, BeltLine } from "./geometry";
+import type { BuildFlows, LaneFlow } from "./flows-helpers";
+import type { BuildGeometry, BeltLine } from "./geometry-paths";
 import type { BuildWorld, PlacedEntity } from "./world";
 
 /** What the ids read of one crafting machine of the game data: its type, its burner and the subgroup of the machine (or of the item that places it) */

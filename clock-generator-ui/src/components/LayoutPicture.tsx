@@ -1,5 +1,5 @@
 import type { EntitySelection, SelectorEntityType } from '../utils/entitySelector';
-import { isItemRef, type ItemRef } from "clock-generator/light";
+import { isItemRef, type ItemRef, entityLabel } from "clock-generator/light";
 import { memo, useId, useState, type KeyboardEvent, type ReactNode, type SVGProps } from 'react';
 import type { GroundInserter } from 'clock-generator/browser';
 import type { Layout, LayoutBeltTile, LayoutBox, LayoutInserter, LayoutNotClocked } from '../utils/layoutOf';
@@ -12,7 +12,6 @@ import { beltColour, LAYOUT_GROUND, regionColour } from '../utils/layoutColours'
 import type { RegionTints } from '../utils/layoutRegions';
 import { useGameNames } from '../hooks/useGameNames';
 import { groundInserterLine } from '../utils/blueprintPaste';
-import { entityLabel } from '../utils/entityLabel';
 import { factorioIconPath } from '../utils/factorioIcon';
 import { WithQuality } from './QualityBadge';
 

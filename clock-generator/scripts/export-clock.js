@@ -40,7 +40,8 @@ const out_dir = path.resolve(arg("out"));
 const { dist, quiet, loadSample } = require("./lib");
 const { scaffoldOf } = require("./scaffold-of");
 const { config_paths } = dist("config/config-paths.js");
-const { generateClockAlternatives, clockFromWindows } = dist("crafting/generate-blueprint.js");
+const { generateClockAlternatives } = dist("crafting/alternatives.js");
+const { clockFromWindows } = dist("crafting/plan/unclocked-run.js");
 const { encodeBlueprintFile } = dist("blueprints/serde.js");
 const { withoutOutsideSupply } = dist("config/outside-supply.js");
 

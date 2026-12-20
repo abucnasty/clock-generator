@@ -1,12 +1,11 @@
 import scaffold from '../test/supercapacitor-paste.scaffold?raw';
-import { ordinaryDispatchInput, taktWitnessTaskOf } from 'clock-generator/light';
+import { ordinaryDispatchInput, taktWitnessTaskOf, researchTemplateOf as templateOf } from 'clock-generator/light';
 import { afterEach, expect, it, vi } from 'vitest';
 import { core_assets } from '../test/coreWasm';
 import { formDataToConfig } from '../utils/configForm/configMapping';
 import { createDefaultConfig } from '../utils/configForm/formData';
 import { applyPaste } from '../utils/pastePreview';
 import { targetToFill } from '../utils/pasteTarget';
-import { templateOf } from '../utils/researchProfiles';
 import { timelineRequestFor } from '../utils/timelineRequest';
 import { settleSlot } from '@/worker/ordinaryTasks';
 import { runPlannedTasks, startWorker } from '../test/coreGeneration';
@@ -18,8 +17,8 @@ const { process } = globalThis as unknown as {
     } };
 };
 const { createRequire } = process.getBuiltinModule('node:module');
-const fromCore = createRequire(createRequire(import.meta.url).resolve('clock-generator/browser'));
-const trial = fromCore('./crafting/trial.js') as typeof import('../../../clock-generator/dist/crafting/trial');
+const fromCore = createRequire(createRequire(import.meta.url).resolve('clock-generator'));
+const trial = fromCore('./crafting/trial-long-run.js') as typeof import('../../../clock-generator/dist/crafting/trial-long-run');
 const { reportOf } = fromCore('./crafting/disturbance-trial.js') as typeof import('../../../clock-generator/dist/crafting/disturbance-trial');
 const copies = fromCore('./crafting/copies-verdict.js') as typeof import('../../../clock-generator/dist/crafting/copies-verdict');
 

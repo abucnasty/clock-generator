@@ -1,4 +1,4 @@
-import { ItemRefSchema } from "../config/schema";
+import { ItemRefSchema } from "../config";
 import { BELT_PICKUP_LAYOUTS } from "../common/belt-pickup-layout";
 import { BeltPickupCaptureSchema } from "../config/pickup-capture";
 import { z } from "zod";

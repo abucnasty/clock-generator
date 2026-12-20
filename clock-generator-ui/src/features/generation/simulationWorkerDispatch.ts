@@ -5,12 +5,14 @@ import type { ProofIdentity, RepeatedUnitsRecovery, WorkerRequest, WorkerRespons
 import { addCoreCounts, totalTicks } from '@/worker/coreTally';
 import { withRequestStats, withTriedTightening } from '@/utils/nerdStats';
 import type { PendingChecks } from '@/utils/checkThenGenerate';
-import { outputIdentity, ordinaryListing, pickOf, selectionAfterRun, type KeptPick, occurrenceOf, recommendedIndexOf } from '@/features/results/selection';
+import { outputIdentity, ordinaryListing, pickOf, selectionAfterRun, type KeptPick, occurrenceOf } from '@/features/results/selection';
+import { recommendedIndexOf } from '@/features/results';
 import { proofClocksOf } from "@/worker/types";
 import { pendingClockName } from '@/utils/strategyNames';
 import type { KeptResults, ShownResults } from '@/utils/resultsCache';
 import { settleSlot, taskAssessmentOf, withStrategies } from '@/worker/ordinaryTasks';
-import { reuseTask, recordCrash, acceptPlan, acceptPrimary, acceptTask, endCore, finishFindPreview, generationRequest, rankedGeneration, regionInputOf, reusePlan, sameProofIdentity, setProofOwners, skippedSearchesOf, takeCounts, takeFindConfirmation, visibleFindPreviews, withdrawFindPreviews } from './simulationWorkerState';
+import { reuseTask, recordCrash, acceptPlan, acceptPrimary, acceptTask, endCore, finishFindPreview, generationRequest, rankedGeneration, regionInputOf, reusePlan, setProofOwners, skippedSearchesOf, takeCounts, takeFindConfirmation, visibleFindPreviews, withdrawFindPreviews } from './simulationWorkerState';
+import { sameProofIdentity } from './workerReplay';
 import type { DeeperSearchSource, Generation, GenerationProgressStore, ResultsView, ValidationState } from './simulationWorkerState';
 
 interface DispatchDeps {

@@ -9,7 +9,7 @@ import { Entity, EntityId, handSizeFor, Inserter, isNeverBlockingSink, Machine, 
 import { DRILL_ITEMS_PER_SWING } from '../plan';
 import type { EntityTransferCountMap, EntityTransferCount, OutputPath } from '../sequence/cycle/swing-counts';
 import { SwingDistribution } from '../sequence/cycle/swing-distribution';
-import type { GuardedTaker } from '../plan/unclocked-run';
+import type { GuardedTaker } from '../plan/unclocked-run-types';
 import { isByProductOnlyInserter, unplannedInserterClocks, type InserterClock } from '../sequence/unplanned-inserter-clock';
 import { laneHandRoomTicks } from '../clock';
 import type { DropTieBreak } from '../../config/drop-spacing';

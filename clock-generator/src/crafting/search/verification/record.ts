@@ -2,7 +2,7 @@ import { workerObservation } from "./worker-observation";
 import { canonicalVerificationJson } from "../../verification-signature";
 import { startPhaseProofOn } from "../../trial-core";
 import type { Config } from "../../../config";
-import type { AsBuiltRun } from "../../trial";
+import type { AsBuiltRun } from "../../trial-as-built";
 import type { GenerateClockOptions } from "../../plan/unclocked-run-types";
 import type { DisturbanceTrialReport } from "../../disturbance-trial";
 import type { ProofLedgerRow } from "../../assessment";

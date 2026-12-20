@@ -18,8 +18,8 @@ import type {
     MachineFormData,
 } from '../utils/configForm/formData';
 import { applyInserterFix } from '../utils/configForm/inserterFix';
-import { usePersistedConfigForm, type BuildLibrary, type BuildMutationSnapshot } from './usePersistedConfigForm';
-export type { BuildMutationSnapshot } from './usePersistedConfigForm';
+import { usePersistedConfigForm } from './usePersistedConfigForm';
+import type { BuildLibrary, BuildMutationSnapshot } from './persistedConfigStorage';
 
 interface UseConfigFormResult {
     config: ConfigFormData;

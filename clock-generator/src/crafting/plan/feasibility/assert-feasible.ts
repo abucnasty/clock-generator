@@ -11,7 +11,7 @@ import type { SetpointRate } from "../../../config/setpoint-rate";
  * checked first: a config it refuses that is also over its target now gets this pass's refusal instead.
  */
 import type { Config } from "../../../config/schema";
-import { FeasibilityError, FeasibilityIssue, FeasibilityRule } from "../../../config/errors";
+import { FeasibilityError, FeasibilityIssue, FeasibilityRule } from "../../../config/feasibility-errors";
 import type { PlannerFacts } from "../../../data-types/planner-facts";
 import type { PlannerGraph } from "../../../data-types/planner-graph";
 import { toPlannerFacts } from "../../facts/to-planner-facts";

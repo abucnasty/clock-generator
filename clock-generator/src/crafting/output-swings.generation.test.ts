@@ -1,13 +1,17 @@
 import { resumeStaged } from "./staged";
 import { rateDecimal } from "../config/setpoint-rate";
 import { describe, it, expect, beforeAll } from "vitest";
-import { generateClockForConfig, generateClockAlternatives, type BlueprintGenerationResult, type ClockAlternative } from "./generate-blueprint";
+import { generateClockForConfig } from "./generate-clock";
+import { generateClockAlternatives } from "./alternatives";
+import { type BlueprintGenerationResult } from "./plan/unclocked-run-types";
+import { type ClockAlternative } from "./alternatives-types";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { EntityId } from "../entities";
 import { OpenRange } from "../data-types";
 import { entityRouteProblems, productionScienceSharedPickup, quiet, withSearches } from "./generate-blueprint-test-helpers";
-import { clockOfPlan, unclockedRun } from "./plan/unclocked-run";
+import { clockOfPlan } from "./plan/unclocked-run";
+import { unclockedRun } from "./plan/unclocked-run-build";
 import { transitionsOf } from "./sequence/compact-history";
 
 describe("generateClockForConfig", () => {

@@ -5,9 +5,10 @@ import type { Logger } from '../common/logger';
 import type { StockDetail, StockRecording } from './machine-stock';
 import { wakeUpsAndCountersOfStock } from './inserter-counters';
 import { carryFindPreview, observeFindProduction, withdrawFindCheck } from './find-production-preview';
-import { canonicalKey, currentReusableShortStarts, currentRunMemo } from './plan/run-memo';
+import { currentReusableShortStarts } from './plan/run-memo';
+import { canonicalKey } from './plan/canonical-key';
 import { confirmationCutOf } from './confirmation-cut';
-import { beginPrefetchedRuns, orbitJudgingOn, withMembersUnread } from './plan/run-backend';
+import { beginPrefetchedRuns, orbitJudgingOn, withMembersUnread, currentRunMemo } from './plan/run-backend';
 import { wholeCounterOf } from './plan/clock-window-cycle-limit';
 import type { FractionalSwings, RunOptions } from './plan/unclocked-run-types';
 import { measureSampledStart, measureShortStart, seamOptionsOf, trialRunOf, type TrialRun } from './plan/unclocked-run-build';
@@ -19,7 +20,7 @@ import { TakerOrder, takerOrderName } from './taker-order';
 import { makerLogOn } from './maker-log';
 import { runOfOneCopyForLog } from './one-copy-log';
 import { withTickPurpose } from './tick-ledger';
-import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clockBuildInputs, clockSeamInputs, competingTakersOf, firstClockSpan, otherTakerOrdersOf, startPhaseProofOn, withStartPhaseProof } from './trial-core';
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clockBuildInputs, clockSeamInputs, competingTakersOf, firstClockSpan, otherTakerOrdersOf, startPhaseProofOn } from './trial-core';
 import { clock_run_proof, firstSpanCycles, type AsBuiltStabilityCheck } from "./assessment";
 import type { ClockTrialOptions } from './trial-core';
 import { FREE_RUNNING_CHECK_TICKS, longRunInputsOf, longRunOfFreeRunningBuild, measuredAmountOf } from './trial-long-run';
@@ -31,8 +32,6 @@ import { ordinaryPlan, type OrdinaryPass } from "./search/verification/ordinary-
 import { activeOutputSwingPass } from "./output-swing-pass";
 import { confirmationCutActive } from "./confirmation-cut";
 import { witnessDeciderOrderOn } from "./installation";
-
-export { startPhaseProofOn, withStartPhaseProof };
 
 /**
  * The clock-only check of a clock: the build driven only by the decider windows, first with the clock as planned and

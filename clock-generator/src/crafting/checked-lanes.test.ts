@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { Config, ConfigSchema } from "../config/schema";
-import { buildLanesOf, CheckedLanes, checkedLanesOf, CheckedLanesInput, withOtherClocks } from "./checked-lanes";
+import { checkedLanesOf } from "./checked-lanes";
+import { buildLanesOf, CheckedLanes, CheckedLanesInput } from "./checked-lanes-types";
+import { withOtherClocks } from "./other-clocks";
 import type { CopiesTrialVerdict } from "./shared-lane-trial";
-import { sharedLanesNotChecked, type SharedLaneJudgement, type SharedLaneLoss, type SharedLaneLossFacts } from "./shared-lane-verdict";
+import { sharedLanesNotChecked, type SharedLaneJudgement, type SharedLaneLoss, type SharedLaneLossFacts } from "./shared-lane-verdict-types";
 
 type Parts = Partial<Pick<Config, "machines" | "inserters" | "belts" | "overrides">> & { copies?: number };
 

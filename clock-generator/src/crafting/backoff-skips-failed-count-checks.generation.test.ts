@@ -4,8 +4,10 @@ import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
 import type { Logger } from "../common/logger";
 import { generateClockForConfig, generateClockWithSwingBackoff } from "./generate-clock";
-import { clockOfPlan, unclockedRun, type GenerateClockOptions } from "./plan/unclocked-run";
-import { loopWindowsMargin } from "./trial";
+import { clockOfPlan } from "./plan/unclocked-run";
+import { unclockedRun } from "./plan/unclocked-run-build";
+import { type GenerateClockOptions } from "./plan/unclocked-run-types";
+import { loopWindowsMargin } from "./trial-windows";
 
 // The swing backoff stops checking a count it tries after the first where the planning run does not hold and no maker of
 // the planned clock can make a clock that holds from it (generate-clock.ts, noPlannedMakerCanHold): the count's verdict is

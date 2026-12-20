@@ -5,7 +5,7 @@
  * ranking. With no observer, no event is made and nothing more is worked out. An error the observer throws goes to the logger.
  */
 import { default_logger, type Logger } from "../common/logger";
-import type { CheckedLaneRow } from "./checked-lanes";
+import type { CheckedLaneRow } from "./checked-lanes-types";
 import type { OutputLinesStatus } from "./plan/core-result";
 
 /**

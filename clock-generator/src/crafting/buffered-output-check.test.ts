@@ -3,11 +3,11 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
-import { FeasibilityError } from "../config/errors";
+import { FeasibilityError } from "../config";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { judgeLongRun } from "./assessment";
-import { runAsBuiltCheck } from "./trial";
+import { runAsBuiltCheck } from "./trial-as-built";
 
 const window_cycle_ticks = 40;
 const windows = () => new Map([

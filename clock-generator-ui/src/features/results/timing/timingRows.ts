@@ -1,8 +1,7 @@
-import { compareItems, isItemRef, ItemMap, ItemSet, sameItem, recipeRef, type ItemRef, type RecipeRef } from 'clock-generator/light';
-import { entityLabel } from '@/utils/entityLabel';
+import { compareItems, isItemRef, ItemMap, ItemSet, sameItem, recipeRef, type ItemRef, type RecipeRef, entityLabel } from 'clock-generator/light';
 /** Timing rows from programmed enable windows and the selected simulation recording. */
 import type { Config, TimelineRecording } from 'clock-generator/browser';
-import type { ClockAlternativeView } from '@/worker/types';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { normalizeWindows } from '@/utils/wakeWindows';
 import { chestConfigItems } from '@/utils/configForm/formData';
 import { itemChartStyles, type ItemChartStyle } from '@/theme/beltCharts';

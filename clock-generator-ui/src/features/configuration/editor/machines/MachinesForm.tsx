@@ -1,4 +1,4 @@
-import { ItemSet, prototypeTraitsOf, type ItemRef } from 'clock-generator/light';
+import { ItemSet, prototypeTraitsOf, type ItemRef, entityLabel } from 'clock-generator/light';
 import {
     Box,
     Button,
@@ -37,7 +37,7 @@ import { EntityRow, EntityRowActions, EntityRowTop } from '../../list/EntityRow'
 import { GameName } from '@/components/GameName';
 import { useGameNames } from '@/hooks/useGameNames';
 import { nameWithId } from '@/utils/gameNames';
-import { entityLabel, settingsSlotId } from '@/utils/entityLabel';
+import { settingsSlotId } from '@/utils/entityLabel';
 import { ELEMENT_IDS, machineRecipeElementId } from '@/utils/firstProblem';
 import { BUTTON_NAMES, SELECT_NAMES, changeMachineName, recipeName } from '@/utils/a11yLabels';
 

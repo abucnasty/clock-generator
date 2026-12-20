@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { config_paths } from "../../../config/config-paths";
 import { test_config_paths } from "../../../../tests/configs/paths";
-import { describeFeasibilityIssue, FeasibilityError, InserterCoverageError } from "../../../config/errors";
+import { InserterCoverageError } from "../../../config/errors";
+import { describeFeasibilityIssue, FeasibilityError } from "../../../config";
 import { loadConfigFromFile } from "../../../config/loader";
 import { Config, ConfigSchema } from "../../../config/schema";
-import { generateClockForConfig, validateConfig } from "../../generate-blueprint";
+import { generateClockForConfig } from "../../generate-clock";
+import { validateConfig } from "../validate-config";
 import { computeMachineTargetRates } from "../../machine-target-rates";
 import { assertFeasible } from "./assert-feasible";
 import { withTarget } from "../../../../tests/crafting/feasibility/feasibility-test-helpers";

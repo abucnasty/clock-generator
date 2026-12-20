@@ -1,15 +1,16 @@
 import { timedMaker } from "./maker-log";
-import { feedTheLoops, lossOutcomeOf, verifiedStockOf } from "./plan/core-result";
+import { feedTheLoops } from "./plan/core-result";
+import { lossOutcomeOf, verifiedStockOf } from "./plan/core-result-stock";
 import { wire_priced_span } from "./plan/core-run-wire";
 import { currentRunBackend } from "./plan/run-backend";
-import type { RepeatCertificate } from "./plan/unclocked-run";
+import type { RepeatCertificate } from "./plan/unclocked-run-build";
 import {
     attachRecoveryWitness, clockProofOf, exactWitnessTrial, loss_proof_recipes, releaseReturnWitnessInterning,
     rememberWireWitness, row_layouts, span_proof_recipes,
     type PricedProofSummary, type ProofLedgerRow, type RecoveryProof,
 } from "./assessment";
 import type { LossTrial } from "./disturbance-trial";
-import { spanProofPasses } from "./trial";
+import { spanProofPasses } from "./trial-long-run";
 import { beginTickLoop, withTickPurpose } from "./tick-ledger";
 
 const PILOT_BINS = 640;

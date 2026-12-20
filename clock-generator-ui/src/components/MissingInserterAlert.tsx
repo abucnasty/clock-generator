@@ -1,11 +1,11 @@
-import { sameItem, type ItemRef } from 'clock-generator/light';
+import { sameItem, type ItemRef, entityLabel } from 'clock-generator/light';
 import { Alert, AlertTitle, Box, Button, Menu, MenuItem, Stack, Typography } from '@mui/material';
 import { memo, useId, useMemo, useState } from 'react';
 import type { InserterCoverageIssue, InserterFixOption, OutputTransferSummary } from 'clock-generator/browser';
 import type { BeltFormData, ChestFormData, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
 import { MachineIcon } from './MachineIcon';
 import { useGameNames } from '../hooks/useGameNames';
-import { chestLabel, entityLabel, nameInSentence } from '../utils/entityLabel';
+import { chestLabel, nameInSentence } from '../utils/entityLabel';
 import { coverageIssueElementId } from '../utils/firstProblem';
 import { entitySelectorDetail } from '../utils/entitySelector';
 import { EntityBadge } from './EntityBadge';

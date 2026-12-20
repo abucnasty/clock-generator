@@ -2,11 +2,10 @@ import { describe, expect, it } from "vitest";
 import path from "path";
 import zlib from "zlib";
 import { encodeBlueprintFile } from "../blueprints/serde";
-import {
-    assertBackpressureOpening, machineFedBy, FILL_CHECKS_FROM_TICKS, fillChecksFromTick, assertClockAttached, assertClockPriming, assertRecordableTicks, buildPartsMissingFromConfig, builtCopies, clockInserters, stagedBuildOrder, clockOfBlueprintString, clockWindowCycleTicks, matchBuiltCopies, matchBuiltDrills, matchBuiltInserters, stagedDrillPositions, MAX_RECORDED_TICKS,
-    factorioDataDir, missingFromConfigMessage, partCopiesOf, recordedTicks, recordInFactorio, scheduledDrillIds, scheduledInserterIds,
-    drillResourceOf, trialBuildJob, firstStageJob,
-} from "./factorio-harness";
+import { matchBuiltInserters, recordInFactorio } from "./factorio-harness";
+import { assertBackpressureOpening, machineFedBy, FILL_CHECKS_FROM_TICKS, fillChecksFromTick, assertClockAttached, assertClockPriming, assertRecordableTicks, stagedBuildOrder, MAX_RECORDED_TICKS, recordedTicks } from "./factorio-harness-checks";
+import { buildPartsMissingFromConfig, builtCopies, clockInserters, clockOfBlueprintString, clockWindowCycleTicks, matchBuiltCopies, matchBuiltDrills, stagedDrillPositions, missingFromConfigMessage, partCopiesOf, scheduledDrillIds, scheduledInserterIds, drillResourceOf, trialBuildJob, firstStageJob } from "./factorio-harness-blueprint";
+import { factorioDataDir } from "./factorio-harness-server";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { itemRef } from "../data/item-ref";

@@ -1,7 +1,7 @@
 import Fraction, { fraction } from "../../../data-types/fraction";
 import assert from "../../../common/assert"
 import { Ingredient, EnrichedIngredient, EnrichedRecipe, FactorioDataService, Recipe } from "../../../data";
-import type { MachineConfiguration } from "../../../config/schema";
+import type { MachineConfiguration } from "../../../config";
 import { isItemRef, isRecipeRef, ItemMap, itemRef, recipeRef, sameItem, type ItemRef, type ItemQuality, type RecipeRef } from "../../../data/item-ref";
 
 export interface IngredientRatio {

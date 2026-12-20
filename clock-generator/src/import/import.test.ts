@@ -21,10 +21,11 @@ import { pickupCaptureProblem } from "../config/pickup-capture";
 import { compareItems, itemLabel, itemRef, sameItem, type ItemRef } from "../data/item-ref";
 import type { FactorioData } from "../data/factorio-data-types";
 import { applyResearch } from "./apply-research";
-import * as assemble from "./assemble";
-import { geometryDataOf, worldDataOf } from "./assemble";
+import * as assembleData from "./assemble-data";
+import { geometryDataOf, worldDataOf } from "./assemble-data";
 import { decodeBlueprint } from "./decode";
-import { beltPathOf, geometryOf, pickupPathOf } from "./geometry";
+import { geometryOf } from "./geometry";
+import { beltPathOf, pickupPathOf } from "./geometry-paths";
 import { importBlueprint, isPleaseCheck, NOTE_CODES, type ImportBuild, type ImportInputs, type ImportOutcome, type NoteCode } from "./index";
 import { drillsOf, pasteConfigOf, pasteSetpointOf, readItem, samePoint, settleAnswers, type Asked, type End, type PasteAnswers, type Point, type Raw, type ReadFile, type ReadLane } from "../../tests/import/paste-clock/paste-clock-helpers";
 import { worldOf } from "./world";
@@ -1112,9 +1113,9 @@ describe("notes", () => {
 
     it("has a code for every note a step can give", () => {
         const mapped = [
-            assemble.WORLD_NOTES, assemble.GEOMETRY_NOTES, assemble.FLOWS_UNREAD_NOTES, assemble.CIRCUIT_NOTES, assemble.LEFT_OUT_DRILL_NOTES, assemble.RECYCLER_NOTES,
-            assemble.SPEED_UNREAD_NOTES, assemble.SPEED_PROBLEM_NOTES, assemble.ID_DIFFERENCE_NOTES, assemble.LEFT_OUT_INSERTER_NOTES, assemble.LEFT_OUT_DRILL_ID_NOTES,
-            assemble.ID_PROBLEM_NOTES, assemble.PICKUP_NOTES,
+            assembleData.WORLD_NOTES, assembleData.GEOMETRY_NOTES, assembleData.FLOWS_UNREAD_NOTES, assembleData.CIRCUIT_NOTES, assembleData.LEFT_OUT_DRILL_NOTES, assembleData.RECYCLER_NOTES,
+            assembleData.SPEED_UNREAD_NOTES, assembleData.SPEED_PROBLEM_NOTES, assembleData.ID_DIFFERENCE_NOTES, assembleData.LEFT_OUT_INSERTER_NOTES, assembleData.LEFT_OUT_DRILL_ID_NOTES,
+            assembleData.ID_PROBLEM_NOTES, assembleData.PICKUP_NOTES,
         ].flatMap((record) => Object.values(record));
         for (const code of mapped) expect(NOTE_CODES).toContain(code);
         expect(new Set(NOTE_CODES).size).toBe(NOTE_CODES.length);

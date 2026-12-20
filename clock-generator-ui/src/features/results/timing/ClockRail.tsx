@@ -7,7 +7,7 @@ import { memo, useId, useMemo, useRef, useState, type ReactNode, type KeyboardEv
 import type { ItemMap, ItemRef } from "clock-generator/light";
 import { findPreviewKey } from 'clock-generator/light';
 import type { Config } from 'clock-generator/browser';
-import type { ClockAlternativeView } from '@/worker/types';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { ItemChartStyle } from '@/theme/beltCharts';
 import { makesText, showsWakeUps, statusOf } from '@/utils/clockSummary';
 import { strategyNameOf } from '@/utils/strategyNames';

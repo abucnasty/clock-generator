@@ -8,7 +8,7 @@ import path from "path";
 import pako from "pako";
 import { describe, expect, it } from "vitest";
 import type { FactorioData } from "../data/factorio-data-types";
-import { geometryDataOf, worldDataOf } from "./assemble";
+import { geometryDataOf, worldDataOf } from "./assemble-data";
 import { decodeBlueprint } from "./decode";
 import { geometryOf } from "./geometry";
 import { throttlesOf } from "./throttles";

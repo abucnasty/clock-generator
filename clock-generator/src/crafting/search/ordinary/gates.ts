@@ -1,7 +1,7 @@
 import type { PreferenceModel } from "../models/ordinary";
 import type { ClockAlternativeTask, ClockAlternativeRun } from "../../alternatives-types";
-import { openOrdinaryModel, derivedQualifies, isListedOrdinaryClock, eachRun, stableClockOnOfferWithModel, searchesToRunWithModel, nothingQualifiesWithModel, confirmationIncumbentWithModel,
-    type ClockRanking, type FindQualification, type StableClockOnOffer } from "../rank";
+import { openOrdinaryModel, derivedQualifies, isListedOrdinaryClock, eachRun, stableClockOnOfferWithModel, searchesToRunWithModel, nothingQualifiesWithModel, confirmationIncumbentWithModel, type StableClockOnOffer } from "../rank";
+import { type ClockRanking, type FindQualification } from "../verification/eligibility";
 
 export type Group = "initial" | "lower" | "search" | "fallback" | "uncounted" | "composition" | "region";
 

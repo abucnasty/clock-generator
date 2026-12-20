@@ -1,4 +1,4 @@
-import { entityLabel } from './entityLabel';
+import { entityLabel } from 'clock-generator/light';
 import { laneOrder, referenceOf } from './importSessionModel';
 import { LAYOUT_TILE_PX } from './layoutBounds';
 import { footprintOf, stretchOf, type RoutePiece, type RouteScene, type TileRect } from './layoutRouteScene';

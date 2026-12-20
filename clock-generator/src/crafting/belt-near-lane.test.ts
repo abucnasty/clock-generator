@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { simulateClockOnly, type SerializableClockWindows } from "./generate-blueprint";
+import { simulateClockOnly } from "./trial-long-run";
+import { type SerializableClockWindows } from "./clock";
 import { loadConfigFromFile } from "../config/loader";
 import { ItemSet, itemRef } from "../data/item-ref";
 import { config_paths } from "../config/config-paths";

@@ -1,6 +1,5 @@
 import { bindOutputControls } from "./search/verification/worker-controls";
-import { openOrdinaryModel, findQualification, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock,
-    roundedRateAllowed, SHORT_PERIOD_CLOCK_ID, type PreferenceModel } from "./search";
+import { openOrdinaryModel, findQualification, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, SHORT_PERIOD_CLOCK_ID, type PreferenceModel, SMALLER_TIME_STUDY_MAKER } from "./search";
 import { recording, recordListing, recordLosses } from "./search/verification/record";
 import { ordinaryLossGroups } from "./search/verification/ordinary-plan";
 import { excessLossOf } from "./random-margins";
@@ -24,7 +23,9 @@ import { OpenRange } from '../data-types';
 import { primitive_recovery_rows, verificationPlanningConfigOf } from './round-robin-polling-primitive-policy';
 import { verifiedCheck } from './trial-as-built';
 import { withConfirmationCut } from './confirmation-cut';
-import { BlueprintGenerationResult, clockOnlyRunOf, clockedByConfig, SimulationStabilityCheck, fractionalSwingsOf, rebuildWindowBlueprints } from './plan/unclocked-run';
+import { clockOnlyRunOf, rebuildWindowBlueprints } from './plan/unclocked-run';
+import { BlueprintGenerationResult, SimulationStabilityCheck, fractionalSwingsOf } from './plan/unclocked-run-types';
+import { clockedByConfig } from './plan/unclocked-run-helpers';
 import { CodedError, emitMakerLog, makerLogOn, noteClockCompletion, noteClockLanes, noteClockRun, noteTaktStep, reasonOf, reasonOfError, taktStepOf, timedCheck } from './maker-log';
 import { notMadeEvent } from './maker-log-events';
 import { loopStockBoundOf } from './candidates/loop-stock-bound';
@@ -33,14 +34,17 @@ import {
     recoveredOnSampledCounter, withSampledCounterRecovery,
     type ClockAssessment, type ProofLedgerRow, type RecoveryProof,
 } from './assessment';
-import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, deciderBuildOrderOf, assessDisturbanceReport, DisturbanceTrialAssessment, disturbanceTrialOf, disturbanceTrialVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withSettledOutput } from './trial';
+import { assessDisturbanceReport, DisturbanceTrialAssessment, disturbanceTrialVerdictOf, clockVerificationSignature, roundedClockTrial, startDependenceVerdictOf, withSettledOutput } from './trial';
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, deciderBuildOrderOf, withExportedWiring } from './trial-core';
+import { disturbanceTrialOf, FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS, wakeUpsFromStartsOf } from './trial-long-run';
 import type { WakeUpsFromStarts } from './wake-ups-from-starts';
 import { alternativeIdOf, ChestDrillFallbackKind, ListingSettings, strategyListedAs, strategyOf } from './clock-strategy';
 import { signalsPerMinuteOf } from './clock-signals';
 import { StartDependence, startDependenceNote } from './start-dependence';
 import type { NotMadeClock } from './why-not-stable';
 import { DEFAULT_KICK_START_ITEMS } from './kick-start';
-import { ClockSharedLaneLoss, isNotChecked, judgeSharedLanes, sharedLaneRunsOf } from './shared-lane-verdict';
+import { judgeSharedLanes, sharedLaneRunsOf } from './shared-lane-verdict';
+import { ClockSharedLaneLoss, isNotChecked } from './shared-lane-verdict-types';
 import { buildFeeders, type ClockOnCopies, isInternalError, SharedLaneCheck, verdictWithCopies, VerdictWithCopies, type CopiesChecks } from './copies-verdict';
 import { judgedConfigHashOf, type JudgedConfigHash } from './judged-config-hash';
 import { emitLaneCheck, laneCheckObserved } from './lane-check-observer';
@@ -50,12 +54,13 @@ import { captureStaged, stagedCaptureOn, type StagedCapture } from './staged-cap
 import { currentBuildRegions } from './graph/build-regions';
 import { currentRegionScope } from './candidates/region-lift';
 import { mergedClockCheck } from './confirmation-cut';
-import { CheckedLanes, checkedLanesOf } from './checked-lanes';
+import { checkedLanesOf } from './checked-lanes';
+import { CheckedLanes } from './checked-lanes-types';
 import { buildToNameOf } from './build-names';
 import { copiesJudged, CopiesTrialVerdict } from './shared-lane-trial';
 import { carryFindPreview, inFindMaker, noteFindJudgement, withdrawFindCheck, withdrawFindMaker } from './find-production-preview';
 import { deciderOrderMatches, mergeCloseWindows, windowMap } from './installation';
-import { SMALLER_TIME_STUDY_MAKER, acceptsWindowMerge, fastPercent, holds, keepsWindowMergeCost, outputCapacityPerSecond, sharedLaneLossNote, windowDeciderCount, windowMergeCostOf, withOutputSwings, withResolvedName, withSmallerTimeStudyMaker } from './alternatives-types';
+import { acceptsWindowMerge, fastPercent, holds, keepsWindowMergeCost, outputCapacityPerSecond, sharedLaneLossNote, windowDeciderCount, windowMergeCostOf, withOutputSwings, withResolvedName, withSmallerTimeStudyMaker } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeRun } from './alternatives-types';
 import { SkippedWindowVariant, TILED_LCM_REPEAT, asBuiltNotes, beltNote, disturbanceTrialNote, itemsPerSecondOverCopies, movedNamed, plannedChestDrillWindows, wakeUpsFromStartsNote, withCopiesTrial } from './alternatives-definitions';
 import type { HandRoomComparison, VerificationAssessment } from './alternatives-definitions';

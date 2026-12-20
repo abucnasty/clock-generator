@@ -12,7 +12,7 @@ import { quiet } from "./generate-blueprint-test-helpers";
 import { intermediateStarvation } from "./plan/takt-output-witness";
 import { phaseOf, witnessWindows } from "./plan/witness-feed-gates";
 import { cyclicUnion } from "./plan/takt-window-room";
-import { runClockOnBuild, type ClockTrialOptions } from "./trial";
+import { runClockOnBuild, type ClockTrialOptions } from "./trial-core";
 import { withTickPurpose } from "./tick-ledger";
 
 // The generation of this build and the checks of its selected witness clock against the saved masks are in

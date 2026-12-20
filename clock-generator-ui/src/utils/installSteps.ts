@@ -1,11 +1,11 @@
-import { entityLabel, entityListLabel, type LabelKind } from './entityLabel';
+import { entityListLabel } from './entityLabel';
+import { entityLabel, type LabelKind, isItemRef, ItemSet, type ItemRef } from 'clock-generator/light';
 /**
  * The steps that put a generated clock into the game, as the page shows them. Every word is a named constant here, so
  * that a change of wording is one edit; each claim is from the code that builds the blueprint (2.5 spec, its checkpoint
  * on the install and wiring steps).
  */
 
-import { isItemRef, ItemSet, type ItemRef } from 'clock-generator/light';
 import type { CombinatorLetter, CompactEntityStateTransitions } from 'clock-generator/browser';
 import { richTextParts } from './richText';
 

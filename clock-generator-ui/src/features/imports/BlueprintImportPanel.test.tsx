@@ -1,12 +1,11 @@
 // @vitest-environment happy-dom
-import { itemRef as fixtureItem } from "clock-generator/light";
+import { itemRef as fixtureItem, Option } from "clock-generator/light";
 import { fireEvent, within, screen } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { encodeBlueprintFileBrowser, importBlueprint, installRunBackend, validateConfig, FactorioDataService, ConfigSchema, type Config, type FactorioData, type ImportQuestion } from 'clock-generator/browser';
-import { Option } from 'clock-generator/light';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import { updateBelt } from '@/utils/configForm/edits';
-import { readSavedConfig, serializeConfig } from '@/hooks/usePersistedConfigForm';
+import { readSavedConfig, serializeConfig } from '@/hooks/persistedConfigStorage';
 import factorioData from '../../../../clock-generator/resources/data-filtered.json?raw';
 import researchJson from '../../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
 import { show } from '@/test/fixtures';

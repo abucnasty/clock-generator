@@ -6,7 +6,8 @@ import { parseConfig } from "../config/loader";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { assessTargetProduction, judgeLongRun } from "./assessment";
-import { longRunWindowCyclesOf, runAsBuiltCheck } from "./trial";
+import { longRunWindowCyclesOf } from "./trial-long-run";
+import { runAsBuiltCheck } from "./trial-as-built";
 interface ImpFixture {
     config: unknown;
     period: number;

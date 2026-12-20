@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { advance, continuePass, listing, dispatchInput, open, type Request, type Task, type State, type Row, type Ticket } from "./planner";
+import { advance, continuePass, listing, dispatchInput, open, type Request, type State, type Row, type Ticket } from "./planner";
+import type { ClockAlternativeTask } from "../../alternatives-types";
 import { openOrdinaryModel } from "../rank";
 import type { PreferenceModel } from "../models/ordinary";
 import { canCaptureReplay, rebind, smallerStudyForReuse, type Binding } from "./resume";
 import { stagesFor, nextPass } from "./stages";
 
-const task = (id: string, flags: Partial<Task> = {}): Task => ({ id, label: id, only_when_needed: false, ...flags });
+const task = (id: string, flags: Partial<ClockAlternativeTask> = {}): ClockAlternativeTask => ({ id, label: id, only_when_needed: false, ...flags });
 const request: Request = {
     run: "r", attempt: 1, pass: 0, stage: "default", model: "ordinary-v1", data: "d",
     original: { entities: [2, 1], setpoint: { copies: 2 } }, effective: {}, options: {},
@@ -512,7 +513,7 @@ describe("resume identity", () => {
         expect(smallerStudyForReuse("find", "derived")).toBe("required");
         expect(smallerStudyForReuse("default", "derived")).toBe("optional");
         expect(smallerStudyForReuse("find", "other")).toBe("absent");
-        const cases: Partial<Task>[] = [{}, { fallback: true }, { coordinated_sources: true }, { region_layer: true }];
+        const cases: Partial<ClockAlternativeTask>[] = [{}, { fallback: true }, { coordinated_sources: true }, { region_layer: true }];
         expect(cases.map(flags => canCaptureReplay(task("a", flags)))).toEqual([true, false, false, false]);
     });
     const evidence = { origin: "source", lineage: ["primary"], ordinal: 0, plan: "same",

@@ -6,7 +6,7 @@ import { OpenRange } from "../data-types";
 import * as planning from "./plan/unclocked-run-build";
 import * as competing from "./taker-order";
 import * as moving from "./moving-pickup-phase-starts";
-import { runAsBuiltCheck } from "./trial";
+import { runAsBuiltCheck } from "./trial-as-built";
 import { judgeLongRun, wholeOutputRepeats } from "./assessment";
 import { quiet } from "./generate-blueprint-test-helpers";
 

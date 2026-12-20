@@ -1,7 +1,7 @@
 import { itemLabel } from "../../data/item-ref";
 import { ItemMap, ItemSet, sameItem } from "../../data/item-ref";
 import { BeltPickupLayout, pickupLengthForLayout, pickupLayoutProblem } from "../../common/belt-pickup-layout";
-import { dropSpotLaneOf, type BeltDropSpot } from "../../common/belt-drop-spot";
+import type { BeltDropSpot } from "../../common/belt-drop-spot";
 import { assertPickupCaptureSupported } from "../../config/pickup-capture";
 import { assertInserterInScope, cellOfFacts } from "../../config/inserter-scope";
 import { filteredBeltItems } from "../../config/belt-buffer";
@@ -51,8 +51,6 @@ export interface Inserter extends Entity {
     /** Physical input lane to try first, including when both lanes carry the same item. */
     near_lane?: 1 | 2;
 }
-
-export { dropSpotLaneOf, type BeltDropSpot };
 
 /**
  * Whether a belt is an either-lane belt: the inserters drop onto it at spots that name no lane, so a drop may land on

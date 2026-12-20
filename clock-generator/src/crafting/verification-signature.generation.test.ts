@@ -7,6 +7,7 @@ import * as trial from "./trial";
 import * as planning from "./plan/unclocked-run";
 import {combineClockAlternativeRuns} from "./search";
 import {windowCycleClocksOf} from "./candidates/coordinated-sources-parts";
+import * as trialCore from "./trial-core";
 
 const signature = trial.clockVerificationSignature;
 /** Windows by inserter, in one text whatever the order of the inserters */
@@ -55,7 +56,7 @@ describe("request-local duplicate verification", () => {
         const draft = listed.find(it => it.maker === "swings-3")!;
         const draft_windows = windowsKey(draft.result.clock_windows);
         const draft_keys = recovery.mock.calls.filter(([, result]) => result.simulation_duration.ticks === draft.result.simulation_duration.ticks
-            && windowsKey(result.clock_windows) === draft_windows && result.stability_check.as_built?.start_phases_checked === trial.AS_BUILT_START_PHASES)
+            && windowsKey(result.clock_windows) === draft_windows && result.stability_check.as_built?.start_phases_checked === trialCore.AS_BUILT_START_PHASES)
             .map(([config, result]) => signature(config, result));
         expect(repeated.some(key => draft_keys.includes(key))).toBe(true);
         expect(repeated).toHaveLength(6);

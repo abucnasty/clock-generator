@@ -1,7 +1,7 @@
 import { rateDecimal } from "../../config/setpoint-rate";
 import { beforeAll, describe, expect, it } from "vitest";
 import { config_paths } from "../../config/config-paths";
-import { FeasibilityError } from "../../config/errors";
+import { FeasibilityError } from "../../config";
 import { loadConfigFromFile } from "../../config/loader";
 import type { Config } from "../../config/schema";
 import { ConfigSchema } from "../../config/schema";

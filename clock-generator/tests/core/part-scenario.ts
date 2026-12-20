@@ -1,6 +1,6 @@
 import type { Config } from "../../src/config";
 import { configForSimulator } from "../../src/crafting/plan/core-config";
-import type { ItemQuantity } from "../../src/crafting/plan/unclocked-run";
+import type { ItemQuantity } from "../../src/crafting/plan/unclocked-run-types";
 import { ItemMap, type ItemRef } from "../../src/data/item-ref";
 import { askPartsOfConfig, type PartHand, type PartMachine, type PartStep } from "./core-part";
 

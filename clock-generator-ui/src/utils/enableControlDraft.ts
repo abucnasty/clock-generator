@@ -1,7 +1,8 @@
 import { sortedJson } from './sortedJson';
 import { EnableControlMode } from 'clock-generator/light';
 import { createDefaultRuleSet } from '../components/ruleSetUtils';
-import type { EnableControlOverride, EnableControlRange, RuleSet } from './configForm/formData';
+import type { EnableControlOverride, RuleSet } from './configForm/formData';
+import type { EnableControlRange } from 'clock-generator/browser';
 import { decimalInputToken } from './numberText';
 
 /** A wake window's two fields, as typed */

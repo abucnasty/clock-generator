@@ -11,7 +11,7 @@ import { CheckErrorAlert } from './CheckErrorAlert';
 import { MissingInserterAlert } from './MissingInserterAlert';
 import { OutputChestAlert } from './OutputChestAlert';
 import { ValidationPanel } from './ValidationPanel';
-import { entityLabel } from '../utils/entityLabel';
+import { entityLabel } from 'clock-generator/light';
 import { IMPORTED_AS_ONE_BUILD } from '../utils/pasteText';
 
 export function BuildValidationPanel({ issues, machines, belts, chests, inserters, output_transfers, onApplyFix, fixUnavailable,

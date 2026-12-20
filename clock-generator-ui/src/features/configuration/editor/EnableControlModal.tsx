@@ -17,7 +17,7 @@ import {
     Typography,
 } from '@mui/material';
 import { OptionWithNote, SelectField } from '@/controls/SelectField';
-import { EnableControlMode, TargetType } from 'clock-generator/light';
+import { EnableControlMode, TargetType, entityLabel as labelOf } from 'clock-generator/light';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { EnableControlOverride, RuleSet } from '@/utils/configForm/formData';
 import { useGameNames } from '@/hooks/useGameNames';
@@ -35,7 +35,6 @@ import {
 } from '@/utils/enableControlDraft';
 import { BUTTON_NAMES, removeRangeName, windowFieldName } from '@/utils/a11yLabels';
 import { describeEnableRule, ENABLE_MODE_LABELS } from '@/utils/enableRuleLabel';
-import { entityLabel as labelOf } from '@/utils/entityLabel';
 import {
     blockedSummaryOf,
     modeFieldId,

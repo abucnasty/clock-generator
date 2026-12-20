@@ -10,7 +10,7 @@ import App from './App';
 import { proof } from '@/test/proofFixture';
 import { MessageProvider } from '@/components/Messages';
 import { page_results } from './pageResults';
-import { serializeConfig } from '@/hooks/usePersistedConfigForm';
+import { serializeConfig } from '@/hooks/persistedConfigStorage';
 import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
 import { core_assets } from '@/test/coreWasm';
 import { belt, build, infinityChest, inserter, machine } from '@/test/fixtures';
@@ -21,7 +21,8 @@ import { contextKeyOf, readBuildViewContext, writeBuildViewContext } from '@/uti
 import type { ResultsStore } from '@/utils/resultsCache';
 import { encodeShareLink } from '@/utils/shareLink';
 import { parseFormConfig } from '@/worker/formConfig';
-import type { ClockAlternativeView, EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from '@/worker/types';
+import type { EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from '@/worker/types';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 
 /** The plan of the check the worker passes */
 const VALIDATION: ConfigValidation = { counts: 'made', output_swings_per_cycle: 2, cycle_ticks: 60, used_lcm: 1, window_cycle_ticks: 60, transfer_plan: { entities: [], computed_lcm: 1 } };

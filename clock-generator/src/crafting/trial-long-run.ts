@@ -1,10 +1,8 @@
 import { itemLabel } from '../data/item-ref';
 import type { InserterTimetableRecord } from './timetable';
-import type { SubtickWindowCycle } from '../common/subtick-window-cycle';
 import type { Ratio } from '../entities/traits/ratio';
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from './sequence/cycle/target-ends';
-import type { Config } from '../config';
-import type { EnableControlOverrideConfig } from '../config/schema';
+import type { Config, EnableControlOverrideConfig } from '../config';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { OpenRange } from '../data-types';
 import { Entity } from '../entities';
@@ -19,7 +17,8 @@ import {
     type ClockRunProof, type OutputReason, type StartUpShortfall, type TargetProduction,
 } from './assessment';
 import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, disturbanceTrialsOf, ExcessLoss, LossOutcome, lossLimitOf, reportOf, type SkippedTrial, withEveryTrialCounted } from './disturbance-trial';
-import { SerializableClockWindows, rotateRanges, subtickClockForWindowCycle } from './clock';
+import { SerializableClockWindows, rotateRanges } from './clock';
+import { subtickClockForWindowCycle, type SubtickWindowCycle } from '../common/subtick-window-cycle';
 import { orbitJudgingOn } from './plan/run-backend';
 import { TARGET_RATE_TOLERANCE } from './search';
 import { SIMULATION_BUDGET_TICKS } from './plan/clock-window-cycle-limit';

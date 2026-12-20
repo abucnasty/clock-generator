@@ -1,4 +1,5 @@
-import type { ClockAlternativeRunView, WorkerResponse } from '../worker/types';
+import type { WorkerResponse } from '../worker/types';
+import type { ClockAlternativeRunView } from '../worker/resultTypes';
 
 // The frozen archives predate output bindings. Validate those before comparing
 // every pre-existing member, including merged and nested clocks.

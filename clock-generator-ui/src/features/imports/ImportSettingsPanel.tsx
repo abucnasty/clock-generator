@@ -1,5 +1,5 @@
 import { Alert, Badge, Box, Button, Checkbox, Chip, FormControlLabel, Typography } from '@mui/material';
-import { rateText, sameItem, type ItemRef, type SetpointRate } from 'clock-generator/light';
+import { rateText, sameItem, type ItemRef, type SetpointRate, entityLabel } from 'clock-generator/light';
 import type { ImportInputs, ImportSpeed } from 'clock-generator/browser';
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useGameNames } from '@/hooks/useGameNames';
@@ -12,7 +12,6 @@ import type { ImportSelections } from '@/utils/pastePreview';
 import { InserterDetails } from '@/components/InserterDetails';
 import { Disclosure } from '@/components/Disclosure';
 import { chestTypesText } from '@/utils/pasteText';
-import { entityLabel } from '@/utils/entityLabel';
 import { GameName } from '@/components/GameName';
 import { PickupGeometrySummary } from '@/components/PickupGeometrySummary';
 import { FilterSlotSelector } from '@/components/FilterSlotSelector';

@@ -2,8 +2,6 @@ import { cleanName, type StorageLike } from './buildLibrary';
 import type { ResearchBonuses as Bonuses } from 'clock-generator/browser';
 import { BULK_CAPACITY_MAX, PROFILE_NAME_MAX, RESEARCH_TEMPLATES as TEMPLATES, researchedHand,
     researchTemplateOf as templateOf, type ResearchTemplateId as TemplateId } from 'clock-generator/light';
-export { laneStack } from 'clock-generator/light';
-export { TEMPLATES, templateOf, type Bonuses, type TemplateId };
 
 /**
  * Research profiles: the final research numbers of a game's force, kept in this browser under a name.

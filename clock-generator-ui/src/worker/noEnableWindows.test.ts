@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ClockAlternativesPlan, Config } from 'clock-generator/browser';
 import { generate } from '../test/coreGeneration';
 import { core_assets } from '../test/coreWasm';
-import type { ClockAlternativeRunView } from './types';
+import type { ClockAlternativeRunView } from './resultTypes';
 
 // The engine's plan, with its primary's first clock marked as one with no enable windows, as the engine marks a clock whose
 // controls switch nothing (the engine's own test makes such a clock and checks its mark)

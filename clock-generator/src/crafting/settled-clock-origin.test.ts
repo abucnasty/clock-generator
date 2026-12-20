@@ -4,11 +4,13 @@ import {expect, it, vi} from "vitest";
 import {config_paths} from "../config/config-paths";
 import {loadConfigFromFile} from "../config/loader";
 import {OpenRange} from "../data-types";
-import {clockFromWindows, type SerializableClockWindows} from "./generate-blueprint";
+import { clockFromWindows } from "./plan/unclocked-run";
+import { type SerializableClockWindows } from "./clock";
 import {quiet} from "./generate-blueprint-test-helpers";
 import {recordSimulationTimeline, type RecordTimelineRequest} from "./record-timeline";
 import type {StockRecording} from "./machine-stock";
-import {FREE_RUNNING_CHECK_TICKS, runAsBuiltCheck} from "./trial";
+import { FREE_RUNNING_CHECK_TICKS } from "./trial-long-run";
+import { runAsBuiltCheck } from "./trial-as-built";
 
 /** How many inserters' hands in the replay's first `ticks` ticks differ from what the long run held from its first judged tick */
 function handsDifferingFromStock(replay: ReturnType<typeof recordSimulationTimeline>, stock: StockRecording, first_judged_tick: number, ticks: number): number {

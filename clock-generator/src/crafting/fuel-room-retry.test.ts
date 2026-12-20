@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { withFuelHandRoomWhereNeeded } from "./alternatives";
-import type { BlueprintGenerationResult } from "./generate-blueprint";
+import { withFuelHandRoomWhereNeeded } from "./alternatives-definitions";
+import type { BlueprintGenerationResult } from "./plan/unclocked-run-types";
 import { TaktOutputHandsError } from "./plan/takt-output-hands";
 
 /** A clock as the retry reads it: whether it holds as built, its belt, its window cycle and the room it was given */

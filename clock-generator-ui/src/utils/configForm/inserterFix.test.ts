@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
-import { ChestType, itemRef } from 'clock-generator/light';
+import { ChestType, itemRef, entityLabel } from 'clock-generator/light';
 import { belt, build, inserter, machine } from '../../test/fixtures';
-import { entityLabel } from '../entityLabel';
 import { DROP_BELT_READ_ONLY } from '../inserterMetadata';
 import * as edits from './edits';
 import type { ConfigFormData, InserterFormData } from './formData';

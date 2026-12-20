@@ -6,14 +6,16 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Duration, OpenRange } from "../data-types";
 import { automationRow } from "../../tests/configs/automation-row";
-import { runAlternativeOf, runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives";
+import { runAlternativeOf } from "./alternatives-run-one";
+import { runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives-tasks";
 import * as copies from "./copies-verdict";
 import { confirmationCutOf, madeUnderConfirmationCut, type ConfirmationCutEvent } from "./confirmation-cut";
 import { recoveryProofRows, type LossOutcome } from "./disturbance-trial";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { withMakerLog } from "./maker-log";
 import * as backend from "./plan/run-backend";
-import { currentRunMemo, withQuietSampledStarts, withoutShortStartMemo } from "./plan/run-memo";
+import { withQuietSampledStarts, withoutShortStartMemo } from "./plan/run-memo";
+import { currentRunMemo } from "./plan/run-backend";
 import { ShortStartMemo } from "./plan/short-start-memo";
 import * as planning from "./plan/unclocked-run";
 import * as planningBuild from "./plan/unclocked-run-build";
@@ -24,6 +26,9 @@ import { primitive_recovery_rows } from "./round-robin-polling-primitive-policy"
 import { withTickLedger, type TickLedgerCount } from "./tick-ledger";
 import * as tightening from "./tighten-verified-clock";
 import * as trial from "./trial";
+import * as unclockedRunTypes from "./plan/unclocked-run-types";
+import * as trialAsBuilt from "./trial-as-built";
+import * as trialCore from "./trial-core";
 
 const base = automationRow({ machines: 3, pitch: 9, copies: 1, items_per_second: 80 });
 const config = { ...base, overrides: { ...base.overrides, terminal_swing_count: 6, disturbance_trials_on_copies: false } };
@@ -37,7 +42,7 @@ const as_built_windows = new Map(Object.entries(clock_windows).map(([id, windows
 
 it("reuses exact short shifted measurements in a second as-built check", () => {
     let ledger: TickLedgerCount | undefined;
-    const check = () => trial.runAsBuiltCheck(config, as_built_windows, 216, quiet, 4).check;
+    const check = () => trialAsBuilt.runAsBuiltCheck(config, as_built_windows, 216, quiet, 4).check;
     withTickLedger(count => { ledger = count; }, () => withQuietSampledStarts(() => {
         const uncached = withoutShortStartMemo(check);
         const first = check();
@@ -50,12 +55,12 @@ it("reuses exact short shifted measurements in a second as-built check", () => {
 });
 
 describe("completed short start checks", () => {
-    const seam = (build = config, windows = as_built_windows, logger = quiet) => trial.clockSeamInputs(
+    const seam = (build = config, windows = as_built_windows, logger = quiet) => trialCore.clockSeamInputs(
         build, windows, 216, logger, { factorio_states: false, without_output_lines: true, main_clock_shift: 18 });
-    const answer = (run: () => planning.BuildRun) => planning.trialRunOf(run()).stability_check;
-    const memo = () => new ShortStartMemo<planning.SimulationStabilityCheck>();
+    const answer = (run: () => unclockedRunTypes.BuildRun) => planningBuild.trialRunOf(run()).stability_check;
+    const memo = () => new ShortStartMemo<unclockedRunTypes.SimulationStabilityCheck>();
     const measure = (cache: ReturnType<typeof memo>, request = seam(), check = answer) => backend.withMembersUnread(() =>
-        planning.measureShortStart(cache, ...request, 18, check));
+        planningBuild.measureShortStart(cache, ...request, 18, check));
 
     it("misses when a clock window or the configuration changes", () => {
         const cache = memo();
@@ -73,7 +78,7 @@ describe("completed short start checks", () => {
     it.each(["failed", "compound"] as const)("reruns a %s stability check", kind => {
         const cache = memo();
         const request = seam();
-        const check = vi.fn((run: () => planning.BuildRun) => {
+        const check = vi.fn((run: () => unclockedRunTypes.BuildRun) => {
             const result = answer(run);
             return kind === "failed" ? { ...result, holds: false } : {
                 ...result, observation_span: { ticks: 216, window_cycles: 1, output_items: result.actual_output_items },
@@ -144,7 +149,7 @@ function buildClock() {
         return result;
     });
     try {
-        return trial.clockFromWindows(config, clock_windows, 216, quiet);
+        return planning.clockFromWindows(config, clock_windows, 216, quiet);
     } finally {
         observation.mockRestore();
     }
@@ -156,7 +161,7 @@ it("keeps short start cache hits outside the tighten-selected maker", () => {
     }, config, quiet)!.alternatives[0];
     const selected = tightenSelectedInputOf(alternative)!;
     expect(selected).toBeDefined();
-    const check = () => trial.runAsBuiltCheck(config, as_built_windows, 216, quiet, 4).check;
+    const check = () => trialAsBuilt.runAsBuiltCheck(config, as_built_windows, 216, quiet, 4).check;
     const passes = vi.spyOn(tightening, "tightenInPasses").mockImplementation(() => {
         expect(check().start_phases_checked).toBeGreaterThan(1);
         return null;
@@ -386,12 +391,12 @@ describe("proof rows for the retained checks", () => {
 
     it.each([["one window cycle", 36_000, false], ["orbit bin beyond the end", 216, true]] as const)(
         "uses the judged first span when there is no long run: %s", (_name, period, orbit) => {
-        const check_input = planning.runBuild(...trial.clockSeamInputs(config, as_built_windows, 216, quiet));
+        const check_input = planningBuild.runBuild(...trialCore.clockSeamInputs(config, as_built_windows, 216, quiet));
         expect(check_input.stability_check.holds).toBe(true);
         vi.stubEnv("CLOCK_ORBIT_JUDGING", orbit ? "1" : "0");
         const run = vi.spyOn(planningBuild, "runBuild").mockReturnValue(check_input);
         const orbitBin = vi.spyOn(planningHelpers, "provenRepeatBin").mockReturnValue({ ticks: 600_048, window_cycles: 2_778 });
-        const check = trial.runAsBuiltCheck(config, as_built_windows, period, quiet, 1, undefined, 36_000, undefined, false, "full", undefined, "long-run").check;
+        const check = trialAsBuilt.runAsBuiltCheck(config, as_built_windows, period, quiet, 1, undefined, 36_000, undefined, false, "full", undefined, "long-run").check;
 
         expect(check.holds).toBe(true);
         expect(run).toHaveBeenCalledOnce();

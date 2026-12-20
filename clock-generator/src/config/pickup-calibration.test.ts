@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildToNameOf } from "../crafting/build-names";
 import { ConfigSchema } from "./schema";
 import { Config } from "./index";
-import { generateClockAlternatives } from "../crafting/generate-blueprint";
+import { generateClockAlternatives } from "../crafting/alternatives";
 import { insertersScopeProblem } from "./inserter-scope";
 import { modelLanesOf } from "../crafting/shared-lane-lanes";
 import { beltPickupNotTestedNote, describeUncalibratedPickup, uncalibratedBeltPickups } from "./pickup-calibration";

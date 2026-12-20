@@ -3,13 +3,13 @@ import { countedCore, deliver, emptyDispatchCounts, requireSynchronous, synchron
 import { withoutOutsideSupply } from "../../config/outside-supply";
 import { configForSimulator } from "./core-config";
 import type { Config } from "../../config";
-import type { BuildRun, RunOptions } from "./unclocked-run";
+import type { BuildRun, RunOptions } from "./unclocked-run-types";
 import type { LossOutcome } from "../disturbance-trial";
 import { encodeCorpus } from "./run-corpus";
 import { activeOutputSwingPass, internalTerminalSwingCount, NoAllowedOutputSwingCount } from "../output-swing-pass";
 import { tickLedgerOn } from "../tick-ledger";
-import { aloneReadOf, answerRefusalOf, budgetInputsOf, builtRunOf, copiesTakesOf, feedTheFills, feedTheLoops, feedTheShadow, lossOutcomeOf,
-    madeAtEndsOf, membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, outputBeltOf, type BudgetInputs, type RunDerivations } from "./core-result";
+import { aloneReadOf, builtRunOf, copiesTakesOf, feedTheFills, feedTheLoops, feedTheShadow, madeAtEndsOf, outputBeltOf } from "./core-result";
+import { answerRefusalOf, budgetInputsOf, lossOutcomeOf, membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, type BudgetInputs, type RunDerivations } from "./core-result-stock";
 import { emitMakerLog } from "../maker-log";
 import type { OutputBeltRun } from "../output-belt-run";
 import { proof_requests } from "../assessment";

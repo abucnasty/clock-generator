@@ -8,7 +8,8 @@ import { AUTOMATION_240, checkedOf, ELECTROMAGNETIC_330, MILITARY_240, STATES, v
 import { rowSentenceShown } from '../utils/checkedLanes';
 import { DIAGNOSTICS_COPY } from '../utils/diagnostics';
 import { CauseHeadline, LaneDiagnostics, SharedLanesTable } from './CheckedLanesView';
-import { NINE_APART_MISSES, rowView, SIX_APART_MISSES } from '../test/oneCopyBuild';
+import { rowView } from '../test/oneCopyBuild';
+import { NINE_APART_MISSES, SIX_APART_MISSES } from '../test/oneCopyResults';
 import { ONE_COPY_WORDS } from '../utils/missedSwings';
 
 const game_names = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack',

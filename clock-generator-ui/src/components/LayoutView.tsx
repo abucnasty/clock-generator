@@ -1,12 +1,11 @@
 import type { EntitySelection, SelectorEntityType } from '../utils/entitySelector';
-import { ItemSet } from "clock-generator/light";
+import { ItemSet, wiringGroupSummary, entityLabel, type LabelKind } from "clock-generator/light";
 import { escapeIsAbove } from '../utils/escapeOrder';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Box, IconButton, Tooltip, Typography } from '@mui/material';
 import { Add, CenterFocusStrong, HighlightAlt, Remove } from '@mui/icons-material';
 import type { FoundOrbit } from 'clock-generator/browser';
-import { wiringGroupSummary } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
 import {
     machineIconName,
@@ -18,7 +17,7 @@ import {
     type MachineFormData,
     type GroundInserterNote,
 } from '@/utils/configForm/formData';
-import { chestLabel, entityLabel, nameInSentence, type LabelKind } from '../utils/entityLabel';
+import { chestLabel, nameInSentence } from '../utils/entityLabel';
 import { boundsOf, LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import { beltColour, LAYOUT_GROUND, regionColour } from '../utils/layoutColours';
 import { layoutOf, type EntityRef, type Layout, type NotClockedRow } from '../utils/layoutOf';
@@ -93,7 +92,6 @@ interface LayoutViewProps {
     route?: LayoutRouteMode | null;
 }
 
-export type { LayoutRouteMode };
 
 interface Transform { x: number; y: number; zoom: number }
 

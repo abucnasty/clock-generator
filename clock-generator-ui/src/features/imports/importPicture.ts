@@ -1,14 +1,13 @@
 import { useState } from 'react';
 import { isItemRef, type ItemRef } from 'clock-generator/light';
 import { OUTPUT_END_ANSWER_TEXT } from '@/utils/blueprintPaste';
-import type { SessionLayout, SessionRow, SessionSource } from '@/utils/importSessionModel';
+import type { SessionLayout, SessionRow, SessionSource, Stop } from '@/utils/importSessionModel';
 import type { RouteAnswer } from '@/utils/layoutRouteCanvas';
 import { laneItemAt, pictureOf, questionLayoutFeed } from '@/utils/questionLayoutFeed';
 import type { PastedBlueprint } from '@/worker/types';
 import { beltLaneLabel } from '@/utils/entityLabel';
-import type { Stop } from '@/utils/importSessionModel';
 import type { FixedBelt, ReviewSummary } from './ImportReviewPanel';
-import type { LayoutRouteMode } from '@/components/LayoutView';
+import type { LayoutRouteMode } from '@/components/LayoutRouteView';
 import { wordValue } from './importPanelWords';
 
 /** The id of the heading of the subject below the picture: the dialog focuses it on open, and Skip to question goes there */

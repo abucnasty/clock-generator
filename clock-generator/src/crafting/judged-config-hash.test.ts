@@ -13,12 +13,15 @@ import { checkedLanesOf } from "./checked-lanes";
 import { type CopiesChecks, verdictWithCopies } from "./copies-verdict";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { judgedConfigHashOf } from "./judged-config-hash";
-import { canonicalKey, withRunMemo } from "./plan/run-memo";
+import { withRunMemo } from "./plan/run-memo";
+import { canonicalKey } from "./plan/canonical-key";
 import { type LaneFeeders, laneFeedersOfConfig } from "./shared-lane-model";
 import { SHARED_LANES_JUDGED_BY_RATE } from "./shared-lane-judge-switch";
 import { copiesCheckKeys, sharedLaneJudgedKeyOf } from "./shared-lane-trial";
-import { isNotChecked, sharedLaneRunsOf, type SharedLaneJudgement } from "./shared-lane-verdict";
-import { deciderBuildOrderOf, withTrialWiring } from "./trial";
+import { sharedLaneRunsOf } from "./shared-lane-verdict";
+import { isNotChecked, type SharedLaneJudgement } from "./shared-lane-verdict-types";
+import { deciderBuildOrderOf } from "./trial-core";
+import { withTrialWiring } from "./plan/unclocked-run-types";
 
 /**
  * The keys of the two checks with the copies exactly as `checkKeysOf` (shared-lane-trial.ts) made them before the key of the

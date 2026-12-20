@@ -1,4 +1,4 @@
-import { loopMembership, compareItems, isItemRef, itemLabel as defaultItemLabel, ItemSet, sameItem, type ItemRef } from "clock-generator/light";
+import { loopMembership, compareItems, isItemRef, itemLabel as defaultItemLabel, ItemSet, sameItem, type ItemRef, entityLabel } from "clock-generator/light";
 import { effectiveInserterStackSize } from './inserterMetadata';
 import dagre from '@dagrejs/dagre';
 import { MarkerType, type Node, type Edge } from '@xyflow/react';
@@ -16,7 +16,7 @@ import {
 import type { RecipeLookup } from '../worker/types';
 import type { OutputTransferSummary } from 'clock-generator/browser';
 import { describeEnableRule } from './enableRuleLabel';
-import { chestLabel, entityLabel, entityLabelIn, nameInSentence } from './entityLabel';
+import { chestLabel, entityLabelIn, nameInSentence } from './entityLabel';
 import { drillItemsInto, inferInserterItems, machineItemsInto } from './inferInserterItems';
 import { usesBlacklist } from './inserterFilters';
 import { assignFlowPorts, type FlowMeasurements } from './flowRouting';

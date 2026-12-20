@@ -1,7 +1,6 @@
 import { planningPeriodOf } from "../../config/planning-period";
 import { assertOutputTransferGenerationSupported } from "../../config/output-transfer-generation";
-import { Config } from "../../config";
-import type { TargetCounts } from "../../config/schema";
+import { Config, type TargetCounts } from "../../config";
 import { assertInserterCoverage } from "../../config/inserter-coverage-validator";
 import { validateCopies } from "../../config/copies-validator";
 import { assertFlowAlongCopySpacing } from "../shared-lane-lanes";
@@ -13,7 +12,7 @@ import { OutputCyclePlan, plannedTerminalSwingCount, usesMachineOutputShares } f
 import { OutputShareAllocationError } from "../sequence/cycle/output-shares";
 import { Logger } from "../../common/logger";
 import { Inserter, type ReadableEntityRegistry } from "../../entities";
-import { plannedOutputCycleOf, transferPlanOf, type PreparedCrafts } from "../plan/unclocked-run";
+import { plannedOutputCycleOf, transferPlanOf, type PreparedCrafts } from "./unclocked-run-helpers";
 import { withTickPurpose } from "../tick-ledger";
 import { coreFluidCheck, corePrepare } from "./core-check";
 import { isFluidSetpoint } from "../../config/setpoint-check";

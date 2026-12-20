@@ -1,5 +1,5 @@
 import { noTicks, totalTicks, type CoreTally, type CoreTaskCounts, type StageTicks } from '../worker/coreTally';
-import type { ClockAlternativeRunView, ClockAlternativeView } from '../worker/types';
+import type { ClockAlternativeRunView, ClockAlternativeView } from '../worker/resultTypes';
 
 /**
  * What one worker request (the plan, or a task) simulated, kept on each clock it made: the ticks the request's runs

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
-import { generateClockAlternatives } from "./generate-blueprint";
-import { isNotChecked } from "./shared-lane-verdict";
+import { generateClockAlternatives } from "./alternatives";
+import { isNotChecked } from "./shared-lane-verdict-types";
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 

@@ -5,9 +5,8 @@ import { act } from '@testing-library/react';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { ClockAlternativeContext, ClockAlternativeTask, ConfigValidation } from 'clock-generator/browser';
 import { canonicalVerificationJson, observeFills, type FillReport } from 'clock-generator/light';
-import type {
-    ClockAlternativeRunView, ClockAlternativeView, RepeatedUnitsRecovery, TaskCompletedResponse,
-} from '@/worker/types';
+import type { RepeatedUnitsRecovery, TaskCompletedResponse } from '@/worker/types';
+import type { ClockAlternativeRunView, ClockAlternativeView } from '@/worker/resultTypes';
 import { afterCheck, CHECK_TEXT, decideGenerate, PendingChecks } from '@/utils/checkThenGenerate';
 import { pendingClockName } from '@/utils/strategyNames';
 import { acceptPlan, endCore, type Generation } from './simulationWorkerState';

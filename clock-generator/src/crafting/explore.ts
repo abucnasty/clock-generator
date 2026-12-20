@@ -1,5 +1,5 @@
 import { openOrdinaryModel, listWithModel, type PreferenceModel } from "./search";
-import type { ClockAlternative, ClockAlternativeRun } from "./alternatives";
+import type { ClockAlternative, ClockAlternativeRun } from "./alternatives-types";
 import type { DefinitionStrategyId, StrategyId } from "./clock-strategy";
 
 /**

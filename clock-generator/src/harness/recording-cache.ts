@@ -4,7 +4,7 @@ import os from "os";
 import path from "path";
 import zlib from "zlib";
 import { promisify } from "util";
-import type { HarnessOptions, HarnessResult } from "./factorio-harness";
+import type { HarnessOptions, HarnessResult } from "./factorio-harness-checks";
 import { parseRecording } from "../verification/recording";
 
 /**

@@ -1,5 +1,5 @@
 import { FactorioBlueprintFile, BlueprintBookBuilder } from "../../blueprints/blueprint";
-import type { BlueprintGenerationResult } from "../plan/unclocked-run";
+import type { BlueprintGenerationResult } from "../plan/unclocked-run-types";
 
 /** A book with the modulo-clock and the full-window blueprint when both exist, otherwise the single blueprint */
 export function blueprintFileFor(result: BlueprintGenerationResult): FactorioBlueprintFile {

@@ -2,19 +2,17 @@ import { comparisonConfig } from './generationConfig';
 import { keplerClient } from '@/worker/keplerClient';
 import { useKepler } from '@/hooks/useKepler';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Config, LogMessage } from 'clock-generator/browser';
-import { fillsAreObserved, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
-import type { ClockAlternativeTask } from 'clock-generator/browser';
-import type { FindPreviewEntry, FindWithdrawal } from 'clock-generator/browser';
-import { FindPreviewTracker } from 'clock-generator/light';
-import type { ClockAlternativeView, CraftingMachineData, FactorioLookups, ProofIdentity, RecipeLookup, WorkerRequest, WorkerResponse } from '@/worker/types';
-import { outputSwingLimitInsights, qualifiesAtOutputWait } from 'clock-generator/light';
+import type { Config, LogMessage, ClockAlternativeTask, FindPreviewEntry, FindWithdrawal } from 'clock-generator/browser';
+import { fillsAreObserved, TIGHTEN_SELECTED_MAKER, FindPreviewTracker, outputSwingLimitInsights, qualifiesAtOutputWait } from 'clock-generator/light';
+import type { CraftingMachineData, FactorioLookups, ProofIdentity, RecipeLookup, WorkerRequest, WorkerResponse, RepeatedUnitsRecovery } from '@/worker/types';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { askEngine, createSimulationWorker, loadFactorioData } from '@/worker/engineClient';
 import { generationCore } from '@/worker/coreClient';
 import { newCoreTally } from '@/worker/coreTally';
 import { runStatsOf } from '@/utils/nerdStats';
 import { CHECK_TEXT, PendingChecks, type CheckOutcome } from '@/utils/checkThenGenerate';
-import { pickRuleOf, recommendedIndexOf, ordinaryListing, pickOf, selectionAfterRun, type KeptPick, restoredRecommendation, type OrdinaryRow } from '@/features/results/selection';
+import { ordinaryListing, pickOf, selectionAfterRun, type KeptPick } from '@/features/results/selection';
+import { pickRuleOf, recommendedIndexOf, restoredRecommendation, type OrdinaryRow } from '@/features/results';
 import { planGenerationRun } from '@/utils/deeperSearch';
 import { NO_NAMES, pickerIds, type GameNames } from '@/utils/gameNames';
 import { NO_CRAFTING_MACHINES } from '@/utils/machinePrototype';
@@ -23,13 +21,9 @@ import { afterCancel, keyToShow, ordinaryResults, type ResultsStorage, type Resu
 import { pendingStartupStep, startupFailureText } from '@/utils/startupSteps';
 import { busyWorkersOf, crashOutcome, replaceWorkers } from '@/worker/pool';
 import { withOtherClocksOf } from '@/utils/checkedLanes';
-import type { RepeatedUnitsRecovery } from '@/worker/types';
 import { recordCrash, NOT_STARTED, PRIMARY_STEP, createProgressStore, emptyResults, endCore, generationRequest, rankedGeneration, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
 import type { DeeperSearchSource, Generation, ResultsView, SimulatorStartup, UseSimulationWorkerResult, ValidationState } from './simulationWorkerState';
 import { dispatchGenerationTasks, handleWorkerResponse } from './simulationWorkerDispatch';
-
-export { useGenerationProgress } from './simulationWorkerState';
-export type { GenerationProgressStore, ValidationState } from './simulationWorkerState';
 
 
 

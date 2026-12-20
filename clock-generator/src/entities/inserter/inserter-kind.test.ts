@@ -2,8 +2,9 @@ import { createEntityRegistryFromConfig } from "../../crafting/sequence/config-r
 import { describe, expect, it } from "vitest";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
-import { InserterConfigSchema, type Config } from "../../config/schema";
-import { generateClockForConfig } from "../../crafting/generate-blueprint";
+import { type Config } from "../../config/schema";
+import { InserterConfigSchema } from "../../config";
+import { generateClockForConfig } from "../../crafting/generate-clock";
 import { Entity } from "../entity";
 import { handSizeFor, Inserter } from "./inserter";
 

@@ -3,7 +3,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config";
 import { Duration } from "../data-types";
-import type { BlueprintGenerationResult } from "./plan/unclocked-run";
+import type { BlueprintGenerationResult } from "./plan/unclocked-run-types";
 import { constructPrimitiveRoundRobinPolling } from "./candidates/round-robin-polling-primitive";
 import { disturbanceTrialVerdictOf, clockVerificationSignature, startDependenceVerdictOf } from "./trial";
 import { withRunMemo } from "./plan/run-memo";

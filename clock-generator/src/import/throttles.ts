@@ -10,7 +10,7 @@
  * downstream cannot be followed to its end, the inserter is not a throttle.
  */
 import type { BlueprintEntityRead } from "./blueprint-entities";
-import type { BeltPickup, BuildGeometry } from "./geometry";
+import type { BeltPickup, BuildGeometry } from "./geometry-paths";
 import type { BeltPiece, BuildWorld } from "./world";
 
 /** An inserter that is a throttle, the chest it drops into, and the lane it empties */

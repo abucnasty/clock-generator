@@ -24,14 +24,15 @@ import { primitiveRoundRobinPollingConfigSupported } from './candidates/round-ro
 import { swingCountsListed } from './plan/allocation';
 import { secondaryPlanningCountOf, withSecondaryPlanningProvenance } from './round-robin-polling-primitive-policy';
 import { isFluidSetpoint } from '../config/setpoint-check';
-import type { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run';
+import type { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run-types';
 import { OutputCyclePlan, plannedTerminalSwingCount, usesMachineOutputShares } from './sequence/cycle/output-cycle';
 import { ignoredLcmItemsOf } from './plan/allocation';
 import { EntityTransferCountMap } from './sequence/cycle/swing-counts';
 import { CodedError, reasonOf } from './maker-log';
 import { TaktOutputHandsError } from './plan/takt-output-hands';
 import { TargetProductionRate } from './target-production-rate';
-import { DisturbanceTrialAssessment, isWakeLessLongRunPeriod } from './trial';
+import { DisturbanceTrialAssessment } from './trial';
+import { isWakeLessLongRunPeriod } from './trial-long-run';
 import type { WakeUpsFromStarts } from './wake-ups-from-starts';
 import { notTriedSentence } from './why-not-stable';
 import { isInternalError } from './copies-verdict';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CLOCK_STARTS, startVerdictOf } from "./start-dependence";
-import { generateClockAlternatives } from "./generate-blueprint";
+import { generateClockAlternatives } from "./alternatives";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { quiet } from "./generate-blueprint-test-helpers";

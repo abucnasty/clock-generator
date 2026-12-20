@@ -1,10 +1,10 @@
-import { isItemQuality, itemLabel as defaultItemLabel, type ItemRef } from "clock-generator/light";
+import { isItemQuality, itemLabel as defaultItemLabel, type ItemRef, entityLabel, laneStack } from "clock-generator/light";
 import type { ImportBuild, ImportEntity, ImportNote, ImportProblem, ImportQuestion, ImportSpeed, NoteCode, OutputEndAnswer, ResearchBonuses } from 'clock-generator/browser';
-import { beltLaneLabel, entityLabel, entityLabelIn, nameInSentence } from './entityLabel';
+import { beltLaneLabel, entityLabelIn, nameInSentence } from './entityLabel';
 import { asksCopyOffset, copyOffsetShown } from './copyOffset';
 import { FLOW_DIRECTIONS } from './laneFacts';
 import { formatNumberText } from './numberText';
-import { inserterHand, laneStack } from './researchProfiles';
+import { inserterHand } from './researchProfiles';
 import type { PastePrompt } from './wayIn';
 import type { PasteCategory } from './pastePreview';
 import type { GroundInserterNote } from './configForm/formData';

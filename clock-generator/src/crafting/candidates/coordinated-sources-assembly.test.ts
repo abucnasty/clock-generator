@@ -1,11 +1,11 @@
 import { expect, it } from "vitest";
 import { reasonOf, reasonOfError } from "../maker-log";
-import * as candidate from "./coordinated-sources";
-import type { LocalChoiceJudge, LocalChoiceStart } from "./coordinated-sources";
+import type { LocalChoiceJudge, LocalChoiceStart } from "../search/ordinary/coordinated-sources";
 import * as construction from "./coordinated-sources-groups";
 import { partGroups, quiet, sourceControlsOf } from "./coordinated-sources-groups";
 import * as parts_api from "./coordinated-sources-parts";
 import type { CoordinatedSourcesPart } from "./coordinated-sources-parts";
+import * as coordinatedSources from "../search/ordinary/coordinated-sources";
 
 const at = (start: number) => [{ start, end: start + 1 }];
 
@@ -82,7 +82,7 @@ it("charges each long run once, defers untried losses, skips failed and lower ch
             return null;
         },
     });
-    const result = candidate.localChoiceWithCopies(groups, [start], { one_copy: judge("one"), with_copies: judge("copies") },
+    const result = coordinatedSources.localChoiceWithCopies(groups, [start], { one_copy: judge("one"), with_copies: judge("copies") },
         choice => { trace.push("reject end " + choice.get("belt")); return false; }, quiet);
     expect(trace).toEqual([
         "one read 0", "charge 0", "one read 1", "charge 1", "one read 2", "charge 2",
@@ -132,11 +132,11 @@ it("uses the ordinary exports directly and feeds each accepted move into the nex
     // Resolve only inside this test so the existing entry can still be characterized before extraction.
     const path = "../search/ordinary/coordinated-sources.ts";
     const ordinary: typeof import("../search/ordinary/coordinated-sources") = await import(/* @vite-ignore */ path);
-    expect(ordinary.localChoiceStarts).toBe(candidate.localChoiceStarts);
-    expect(ordinary.localChoiceFromStarts).toBe(candidate.localChoiceFromStarts);
-    expect(ordinary.localChoiceWithCopies).toBe(candidate.localChoiceWithCopies);
-    expect(ordinary.onWindowCycles).toBe(candidate.onWindowCycles);
-    expect(ordinary.SEARCH_FROM_EVERY_START_VARIABLE).toBe(candidate.SEARCH_FROM_EVERY_START_VARIABLE);
+    expect(ordinary.localChoiceStarts).toBe(coordinatedSources.localChoiceStarts);
+    expect(ordinary.localChoiceFromStarts).toBe(coordinatedSources.localChoiceFromStarts);
+    expect(ordinary.localChoiceWithCopies).toBe(coordinatedSources.localChoiceWithCopies);
+    expect(ordinary.onWindowCycles).toBe(coordinatedSources.onWindowCycles);
+    expect(ordinary.SEARCH_FROM_EVERY_START_VARIABLE).toBe(coordinatedSources.SEARCH_FROM_EVERY_START_VARIABLE);
     const alias = { ...clocks[1], alternative_id: "alias" };
     const groups = partGroups(chain, [...clocks, alias], 20);
     expect(groups.map(group => group.source)).toEqual(["press", "belt"]);
@@ -183,10 +183,10 @@ it("uses the ordinary exports directly and feeds each accepted move into the nex
 
 it("abandons a nonmoving secondary start before refusal or final cost even if it looks cheaper", () => {
     const groups = partGroups(chain, clocks.slice(0, 2), 20);
-    const starts = candidate.localChoiceStarts(chain, groups, clocks[0], [clocks[1]], 20);
+    const starts = coordinatedSources.localChoiceStarts(chain, groups, clocks[0], [clocks[1]], 20);
     const trace: string[] = [];
     const key = (choice: ReadonlyMap<string, number>) => [...choice.values()].join("");
-    const result = candidate.localChoiceFromStarts(groups, starts, {
+    const result = coordinatedSources.localChoiceFromStarts(groups, starts, {
         wakeUpsOf(choice) {
             const id = key(choice);
             trace.push("read " + id);
@@ -214,7 +214,7 @@ const start: LocalChoiceStart = { part: clocks[0], choice: new Map([["belt", 0]]
 
 it("keeps the first ranked untried choice only after exhausting all candidates without a take", () => {
     const trace: string[] = [];
-    const result = candidate.localChoiceFromStarts(single, [start], {
+    const result = coordinatedSources.localChoiceFromStarts(single, [start], {
         wakeUpsOf: choice => [30, 20, 10][choice.get("belt")!],
         takes(choice, current) {
             const index = choice.get("belt")!;
@@ -230,7 +230,7 @@ it("keeps the first ranked untried choice only after exhausting all candidates w
 
 it("ends a changing search after eight passes without probing a ninth", () => {
     const trace: string[] = [];
-    const result = candidate.localChoiceFromStarts(single, [start], {
+    const result = coordinatedSources.localChoiceFromStarts(single, [start], {
         wakeUpsOf(choice) {
             trace.push("read " + choice.get("belt"));
             return 10;
@@ -255,13 +255,13 @@ it("ends a changing search after eight passes without probing a ninth", () => {
 
 it("keeps the primary refusal when a moving second start also fails", () => {
     const groups = partGroups(chain, clocks.slice(0, 2), 20);
-    const starts = candidate.localChoiceStarts(chain, groups, clocks[0], [clocks[1]], 20);
+    const starts = coordinatedSources.localChoiceStarts(chain, groups, clocks[0], [clocks[1]], 20);
     const key = (choice: ReadonlyMap<string, number>) => [...choice.values()].join("");
     const refusals: string[] = [];
     const primary = reasonOf("keeps_recommended_clock");
     let failure: unknown;
     try {
-        candidate.localChoiceFromStarts(groups, starts, {
+        coordinatedSources.localChoiceFromStarts(groups, starts, {
             wakeUpsOf(choice) {
                 const id = key(choice);
                 return id === "10" || id === "01" ? 10 : 30;

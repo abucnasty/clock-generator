@@ -1,13 +1,13 @@
 // This step makes windows only by moving a window the clock already has, never from observed picks.
 import { Entity, EntityId, type Inserter } from "../../entities";
 import type { SerializableClockWindows } from "../clock";
-import type { UnclockedRun } from "../plan/unclocked-run";
+import type { UnclockedRun } from "../plan/unclocked-run-build";
 import { costKey } from "../search";
 import { targetItemOf, targetMachinesOf } from "../sequence/cycle/target-ends";
 import { recoveryWorse, type InputJointStage, type InputWindowJudge } from "./metered-input-windows";
 import type { OutputWindowDecision } from "./metered-output-windows";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
-import { MARGIN_SHIFT_TICKS } from "./round-robin-polling";
+import { MARGIN_SHIFT_TICKS } from "./round-robin-polling-plan";
 
 type Range = { start: number; end: number };
 

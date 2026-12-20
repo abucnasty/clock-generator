@@ -6,7 +6,8 @@ import { Entity } from '../../entities';
 import type { AlwaysOnReason } from '../enable-control-router';
 import type { SerializableClockWindows } from '../clock';
 import { sharedItemDeadlockRisks } from '../deadlock-risk';
-import { BlueprintGenerationResult, completedClockCheck, GenerateClockOptions } from '../plan/unclocked-run';
+import { completedClockCheck } from '../plan/unclocked-run';
+import { BlueprintGenerationResult, GenerateClockOptions } from '../plan/unclocked-run-types';
 import { disturbanceTrialVerdictOf } from '../trial';
 import type { DisturbanceTrialVerdict } from '../disturbance-trial';
 import { finishedClock, marginFailureOf, marginReasonOf, marginText, type MarginFailure } from './round-robin-polling';
@@ -24,10 +25,6 @@ import { sourceAssembly, notAdmittedNote, notHeldFields, notHeldOf, partGroups, 
 import type { GroupedInserter, NotAdmittedPart, Trial } from './coordinated-sources-groups';
 import { windowMap } from "../installation";
 
-export { localChoiceFromStarts, localChoiceStarts, localChoiceWithCopies, onWindowCycles, SEARCH_FROM_EVERY_START_VARIABLE,
-    type LocalChoiceJudge, type LocalChoiceStart } from '../search/ordinary/coordinated-sources';
-export { COORDINATED_SOURCES_MAX_PASSES, CoordinatedSourcesNotApplicable, partGroups, sourceControlsOf, tiledWindows, upstreamOrder, withNotAdmitted } from './coordinated-sources-groups';
-export type { GroupChoice, GroupedInserter, NotAdmittedPart, PartGroup } from './coordinated-sources-groups';
 
 /** The per-branch clock of a build from its parts (see CoordinatedSourcesNotApplicable above) */
 export function coordinatedSourcesClock(

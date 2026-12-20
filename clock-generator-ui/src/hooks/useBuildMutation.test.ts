@@ -2,7 +2,8 @@
 import { itemRef as fixtureItem } from "clock-generator/light";
 import { act, renderHook, type RenderHookResult } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { usePersistedConfigForm, type BuildMutationSnapshot } from './usePersistedConfigForm';
+import { usePersistedConfigForm } from './usePersistedConfigForm';
+import type { BuildMutationSnapshot } from './persistedConfigStorage';
 import { useUndo } from './useUndo';
 import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
 import { formDataToConfig } from '../utils/configForm/configMapping';

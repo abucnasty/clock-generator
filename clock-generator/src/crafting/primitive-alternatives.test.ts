@@ -3,10 +3,10 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config";
-import { planClockAlternatives } from "./alternatives";
+import { planClockAlternatives } from "./alternatives-plan";
 import * as generation from "./generate-clock";
 import * as trial from "./trial";
-import type { BlueprintGenerationResult } from "./plan/unclocked-run";
+import type { BlueprintGenerationResult } from "./plan/unclocked-run-types";
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };
 const recovered = { survives: true, broken_by: [], recovered_after_window_cycles: 0 };

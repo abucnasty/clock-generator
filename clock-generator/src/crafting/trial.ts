@@ -9,7 +9,7 @@ import { Duration } from '../data-types';
 import type { Logger } from '../common/logger';
 import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, LATE_AFTER_WINDOW_CYCLES, MAX_RECOVERY_WINDOW_CYCLES, verdictOf, recoveryProofRows } from './disturbance-trial';
 import type { SerializableClockWindows } from './clock';
-import { currentRunMemo } from './plan/run-memo';
+import { currentRunMemo } from './plan/run-backend';
 import { fractionalSwingsOf, type BlueprintGenerationResult } from './plan/unclocked-run-types';
 import { alwaysEnabledByConfig } from './plan/unclocked-run-helpers';
 import { clock_run_proof, type RecoveryProof, type AsBuiltStabilityCheck, type ClockAssessment } from './assessment';
@@ -27,22 +27,6 @@ import { AS_BUILT_START_PHASES, buildAsBuiltConfig, quietLogger, withExportedWir
 import { FREE_RUNNING_CHECK_TICKS, disturbanceTrialOf, longRunOfFreeRunningBuild, startDependenceOf } from './trial-long-run';
 import { windowMap } from "./installation";
 
-export { completedAsBuiltCheck, runAsBuiltCheck, startPhaseProofOn, withStartPhaseProof, type AsBuiltRun } from './trial-as-built';
-
-export { laneHandRoomTrial, loopWindowsMargin, trialWithLoopWindows, type LaneHandRoomDecision } from './trial-windows';
-export { clockFromWindows } from './plan/unclocked-run';
-
-export { exhaustiveStartPhases, startShiftsOf } from './trial-start-phases';
-
-export type { ExhaustiveStartPhasesOutcome } from './trial-start-phases';
-
-export { FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS, disturbanceTrialOf, isWakeLessLongRunPeriod, longRunWindowCyclesOf, rateObservationOf, simulateClockOnly, spanProofPasses, startDependenceOf, wakeUpsFromStartsOf, withRepeatCertificate } from './trial-long-run';
-
-export type { LongRunLimit, SpanProofInputs } from './trial-long-run';
-
-export { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clockSeamInputs, competingTakersOf, deciderBuildOrderOf, firstClockSpan, otherTakerOrdersOf, runClockOnBuild, withExportedWiring, withTrialWiring } from './trial-core';
-
-export type { ClockTrialOptions } from './trial-core';
 
 /**
  * Internal proof key: fixed main controls remain dark for the initial circuit latency, which the physical state

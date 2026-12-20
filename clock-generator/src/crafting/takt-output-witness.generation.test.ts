@@ -8,21 +8,23 @@ import { encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
 import { CIRCUIT_LATENCY_TICKS } from "../common/rule-constants";
 import { parseConfig } from "../config/loader";
 import type { Config } from "../config/schema";
-import { windowDeciderCount } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives";
+import { windowDeciderCount } from "./alternatives-types";
 import * as losses from "./disturbance-trial";
 import { withNetwork } from "./inserter-counters";
-import * as trial from "./trial";
 import { withTickLedger, type TickLedgerCount } from "./tick-ledger";
 import { MAKER_REASON_CODES, withMakerLog, type MakerLogEvent } from "./maker-log";
 import * as witness from "./plan/takt-output-witness";
-import { generateClockAlternatives, runTaktWitnessTask } from "./generate-blueprint";
+import { runTaktWitnessTask } from "./alternatives-tasks";
 import { entityRouteProblems, quiet } from "./generate-blueprint-test-helpers";
 import { withoutOutsideSupply } from "../config/outside-supply";
 import { checkTaktRecordedAllowance, checkTaktWitnessLedger } from "./plan/takt-output-hands";
 import { withRunMemo } from "./plan/run-memo";
-import { fractionalSwingsOf, unclockedRun } from "./plan/unclocked-run";
+import { fractionalSwingsOf } from "./plan/unclocked-run-types";
+import { unclockedRun } from "./plan/unclocked-run-build";
 import { markMachineOutputShares, markPlannedWithFractionalSwings } from "./sequence/cycle/output-cycle";
 import { validWitnessWires, witnessCircuitParity } from "./witness-blueprint";
+import * as trialCore from "./trial-core";
 
 const item = itemRef("supercapacitor");
 const output_ids = ["inserter:7", "inserter:11", "inserter:21", "inserter:24"];
@@ -213,8 +215,8 @@ it("keeps both swing options when no exact window cycle is passed", () => {
 });
 
 it("refuses an unverified item picked up on an open supply route at a shifted start", () => {
-    const run = trial.runClockOnBuild;
-    const replay = vi.spyOn(trial, "runClockOnBuild").mockImplementation((...args) => {
+    const run = trialCore.runClockOnBuild;
+    const replay = vi.spyOn(trialCore, "runClockOnBuild").mockImplementation((...args) => {
         const result = run(...args);
         if (args[4]?.main_clock_shift === 887 && args[4].simulate_window_cycles === 3) {
             const feed = result.machine_stock!.inserters.find(arm => arm.inserter_id === "inserter:6")!;

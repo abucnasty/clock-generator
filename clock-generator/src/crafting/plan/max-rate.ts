@@ -3,7 +3,8 @@
  * it: the same cuts and the same lanes, asked for the largest target none of them is above. One source of truth for the
  * page's "At most N/s" and the engine's refusals.
  */
-import { describeFeasibilityIssue, SharedLaneSupplyError, terminalLaneLimitsText } from "../../config/errors";
+import { SharedLaneSupplyError } from "../../config/errors";
+import { describeFeasibilityIssue, terminalLaneLimitsText } from "../../config";
 import { sharedLaneSupplyIssues, sharedLaneSupplyOf, laneLoads, outputLinesLimitOf } from "../../config/lane-capacity-validator";
 import type { Config } from "../../config/schema";
 import Fraction, { fraction } from "../../data-types/fraction";

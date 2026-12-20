@@ -1,6 +1,6 @@
 import type { ItemRef } from "../data/item-ref";
 import { BeltSpeed, Entity, Inserter, ReadableEntityRegistry } from "../entities";
-import type { BeltLineTakers } from "./wake-ups";
+import type { BeltLineTakers } from "./wake-ups-types";
 
 /**
  * The belt lines each inserter that takes from the side of a straight belt takes from (every lane of its belt), with the

@@ -5,7 +5,7 @@ import { decompressed } from "../../tests/committed-data.cjs";
 import { parseConfig } from "../config/loader";
 import type { Config } from "../config/schema";
 import { clockIdentity } from "./clock-identity";
-import { generateClockAlternatives } from "./generate-blueprint";
+import { generateClockAlternatives } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
 import * as witness from "./plan/takt-output-witness";
 

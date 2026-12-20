@@ -141,8 +141,16 @@ how to rank them. Keep ranking and scheduling inside Search. The
 [engine build](clock-generator/scripts/engine-boundaries.js) checks source imports and follows emitted
 dependencies for cycles. UI lint checks resolved engine imports, including types.
 
+Only a context’s `index.ts` may forward an imported name. Other callers import the definition
+directly. The engine build and UI lint check both direct exports and imported aliases.
+Keep [file loading](clock-generator/src/config/loader.ts) out of the [configuration entry](clock-generator/src/config/index.ts)
+so browser consumers can use its values without pulling in Node.
+
 Search for `Source of truth` at the decision itself. Keep the rule there and point callers to it.
 
+- **Which error wins for a closed job?** [Request::read_for_job](clock-generator-core/crates/core/src/contracts/request.rs)
+  rejects malformed input before looking up the job. The [batch test](clock-generator-core/crates/batch/tests/batch_equals_singles.rs)
+  checks that the lookup never runs for those inputs.
 - **Can this preview show a worker answer?** [usePlanAnswer](clock-generator-ui/src/features/imports/planAsState.ts)
   checks the query and revision. Exercise a delayed answer in [Plan As](clock-generator-ui/src/features/imports/PlanAs.test.tsx).
 - **Which clock stays selected?** [selectionAfterRun](clock-generator-ui/src/features/results/selection.ts) matches a pick

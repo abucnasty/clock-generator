@@ -3,7 +3,8 @@ import { automationRow } from "../../../../tests/configs/automation-row";
 import { OpenRange } from "../../../data-types";
 import type { ClockAlternative } from "../../alternatives-types";
 import { quiet } from "../../generate-blueprint-test-helpers";
-import { recommendationOf, rankingOf, findQualification, selectableAsStable } from "../rank";
+import { recommendationOf } from "../rank";
+import { rankingOf, findQualification, selectableAsStable } from "./eligibility";
 import * as checks from "../../trial-as-built";
 import type { AsBuiltStabilityCheck, ClockAssessment } from "../../assessment";
 import { validateConfig } from "../../plan/validate-config";
@@ -26,6 +27,7 @@ import * as phases from "../../trial-start-phases";
 import * as losses from "../../trial-long-run";
 import * as pickups from "../../moving-pickup-phase-starts";
 import { withConfirmationCut } from "../../confirmation-cut";
+import * as unclockedRunHelpers from "../../plan/unclocked-run-helpers";
 
 const base = automationRow({ machines: 3, pitch: 9, copies: 1, items_per_second: 80 });
 const config = { ...base, overrides: { ...base.overrides, terminal_swing_count: 6, disturbance_trials_on_copies: false } };
@@ -62,12 +64,12 @@ it("passes unknown feasibility to Check only and retries only the refused output
             steps.push("prepare");
             return { crafts: [] } as unknown as ReturnType<typeof core.corePrepare>;
         });
-        vi.spyOn(planning, "plannedOutputCycleOf").mockImplementation((candidate) => {
+        vi.spyOn(unclockedRunHelpers, "plannedOutputCycleOf").mockImplementation((candidate) => {
             const count = candidate.overrides?.terminal_swing_count;
             steps.push("plan:" + count);
             if (count === undefined) throw new OutputShareAllocationError("local", reasonOf("output_share_limit"), 7);
             // Stop at the lane guard after the planner accepts the next pattern.
-            return {} as ReturnType<typeof planning.plannedOutputCycleOf>;
+            return {} as ReturnType<typeof unclockedRunHelpers.plannedOutputCycleOf>;
         });
         vi.spyOn(lane, "assertLaneCapacity").mockImplementation(() => { steps.push("lane"); throw Error("lane limit"); });
         const request = { ...base };
@@ -217,7 +219,7 @@ describe("verification facts", () => {
         expect(trials.observedDisturbanceTrial).toBeTypeOf("function");
         const inputs = [1, 73, 145].map(start => ({ start, end: start + 23 }));
         const outputs = [0, 36, 72, 108, 144, 180].map(start => ({ start, end: start + 3 }));
-        const clock = trials.clockFromWindows(config, { "inserter:1": inputs, "inserter:3": inputs,
+        const clock = planning.clockFromWindows(config, { "inserter:1": inputs, "inserter:3": inputs,
             "inserter:5": inputs, "inserter:2": outputs, "inserter:4": outputs, "inserter:6": outputs }, 216, quiet);
         withRunMemo(() => {
             const first = trials.observedDisturbanceTrial(config, clock, quiet, undefined, "throw");
@@ -336,7 +338,7 @@ describe("verification facts", () => {
             yield new Map([["inserter:1", [2, 0] as const]]);
         });
         try {
-            const exhaustive = checks.withStartPhaseProof(true, () =>
+            const exhaustive = spans.withStartPhaseProof(true, () =>
                 checks.observedAsBuiltCheck(config, windows, 216, quiet, 4, undefined, prior.long_run_ticks, prior));
             expect(exhaustive.trace.mode).toBe("exhaustive");
             expect(exhaustive.trace.judged_offsets).toEqual(Array.from({ length: 216 }, (_, i) => i));
@@ -397,7 +399,7 @@ it("keeps compact continuations stock-free and refuses to transfer a capture acr
 
 it("binds only effective as-built inputs when a confirmed check supplies the long run", async () => {
     const { observeVerification } = await import("./record");
-    const { withTrialWiring } = await import("../../trial-core");
+    const { withTrialWiring } = await import("../../plan/unclocked-run-types");
     const { withWitnessDeciderOrder } = await import("../../installation");
     const inputs = [1, 73, 145].map(n => OpenRange.from(n, n + 23));
     const outputs = [0, 36, 72, 108, 144, 180].map(n => OpenRange.from(n, n + 3));
@@ -425,6 +427,6 @@ it("binds only effective as-built inputs when a confirmed check supplies the lon
         expect(reuse(config, windows, 216, false, { fractional_swings: true })).toMatchObject(different);
         expect(withWitnessDeciderOrder(true, () => reuse())).toMatchObject(different);
         expect(reuse()).toMatchObject({ cross_proposal: false, coverage: "sampled" });
-        expect(checks.withStartPhaseProof(true, () => reuse()).coverage).toBe("different");
+        expect(spans.withStartPhaseProof(true, () => reuse()).coverage).toBe("different");
     });
 });

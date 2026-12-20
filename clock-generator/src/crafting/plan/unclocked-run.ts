@@ -3,7 +3,6 @@ import { completedAsBuiltCheck, verifiedCheck, type AsBuiltRun } from "../trial-
 import { itemLabel } from '../../data/item-ref';
 import type { ItemRef } from '../../data/item-ref';
 import { outputLinesOfRun, withOutputLinesOfRun } from './core-result';
-import { SIMULATION_BUDGET_TICKS } from './clock-window-cycle-limit';
 import assert from '../../common/assert';
 import { CodedError, reasonOf } from '../maker-log';
 import { createWitnessBlueprint } from '../witness-blueprint';
@@ -31,7 +30,8 @@ import { laneFactsOfConfig } from '../../entities/traits/build-traits';
 import { everyInputLaneIsDeadEnd } from '../../entities/traits/lane-ends';
 import type { TimeStudyWindowsReport } from '../candidates/time-study-windows';
 import type { SearchReport } from '../candidates/search';
-import { ClockBelt, backpressureHandTicks, fuelRoomTicks, laneHandRoomTicks, subtickClockForWindowCycle, withWindowsAtLeast, withWindowsLengthened } from '../clock';
+import { ClockBelt, backpressureHandTicks, fuelRoomTicks, laneHandRoomTicks, withWindowsAtLeast, withWindowsLengthened } from '../clock';
+import { subtickClockForWindowCycle } from '../../common/subtick-window-cycle';
 import { chestDrillClockLine, chestDrillWindows } from '../chest-drill-windows';
 import { withFindProductionTrial, withdrawFindCheck } from '../find-production-preview';
 import { AlwaysOnReason, alwaysOnReasonsOf, classifyEntities } from '../enable-control-router';
@@ -44,18 +44,6 @@ import { cargoWindows, clockedByConfig, maxSwingsPossibleOf, outputsOfBuild, ser
 import { machineFactsOfRegistry, unclockedRun, windowTransferHistory } from './unclocked-run-build';
 import type { TrialRun, UnclockedRun } from './unclocked-run-build';
 
-export { DEFAULT_WARMUP_WINDOW_CYCLES, checkShortPeriodPreflight, measureSampledStart, measureShortStart, runBuild, seamOptionsOf, trialRunOf, unclockedRun, withShortPeriodPlan } from './unclocked-run-build';
-export type { LateOutputHandsCheck, RawTransferRecord, RepeatCertificate, StateRepeat, TrialRun, UnclockedRun } from './unclocked-run-build';
-
-export { alwaysEnabledByConfig, clockedByConfig, plannedOutputCycleOf, provenRepeatBin, transferPlanOf, windowsFromHistory, withInserterClocks } from './unclocked-run-helpers';
-
-export type { PickupStart, PlannedCycleOfEntities, PreparedCrafts, RunOutputCycle, TransferPlan } from './unclocked-run-helpers';
-
-export { LCM_STABILITY_TOLERANCE, fractionalStartOf, fractionalSwingsOf, setFractionalStart } from './unclocked-run-types';
-
-export type { BlueprintGenerationResult, BuildRun, ClockOnlyRun, FractionalSwings, FuelConsumptionView, GenerateClockOptions, GenerationProgress, GuardedTaker, ItemQuantity, MachineStartStock, RunOptions, SerializableInserterClock, SimulationStabilityCheck, SwingAttemptResult, SwingBackoffReport } from './unclocked-run-types';
-
-export { SIMULATION_BUDGET_TICKS };
 
 /** The clock of a plan: the plan's windows with the room they get, and the belt that makes it for */
 export interface PlannedClock {

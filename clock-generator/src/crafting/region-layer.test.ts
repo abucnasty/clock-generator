@@ -8,7 +8,7 @@ import { withBuildFeeders } from "./copies-verdict";
 import { ConfigSchema, type Config } from "../config/schema";
 import type { SerializableClockWindows } from "./clock";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { unclockedRun, type UnclockedRun } from "./plan/unclocked-run";
+import { unclockedRun, type UnclockedRun } from "./plan/unclocked-run-build";
 import { buildRegionsOf, firstOrbitOf } from "./graph/build-regions";
 import { cutRegionConfig } from "./graph/region-config";
 import { assertFeasible } from "./plan/feasibility/assert-feasible";

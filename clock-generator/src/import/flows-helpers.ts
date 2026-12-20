@@ -1,6 +1,6 @@
 import type { BlueprintEntityRead } from './blueprint-entities';
 import { ITEM_QUALITIES, ItemSet, compareItems, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
-import type { BuildGeometry } from './geometry';
+import type { BuildGeometry } from './geometry-paths';
 import type { LaneFeedConflict, LaneItemQuestionReason, MixedLaneCause, PasteFilterCause, RequesterBlocker } from './outcome';
 import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, tileOf, turnedVector } from './world';
 

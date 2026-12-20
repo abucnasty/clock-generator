@@ -5,9 +5,9 @@ import { oracle, terminal, withNarrowMixed, withNarrowProducers, type PackedMask
 import { parseConfig } from "../config/loader";
 import type { Config } from "../config/schema";
 import { OpenRange } from "../data-types";
-import { runTaktWitnessTask } from "./generate-blueprint";
+import { runTaktWitnessTask } from "./alternatives-tasks";
 import { quiet } from "./generate-blueprint-test-helpers";
-import * as trial from "./trial";
+import * as trialCore from "./trial-core";
 
 // A file of its own (from witness-feed-gates.generation.test.ts) so that the sequencer can give its one witness task a shard of its own
 const period = oracle.period;
@@ -18,9 +18,9 @@ beforeAll(async () => {
 });
 
 it("widens peer groups after producer and mixed-belt shortages", () => {
-    const run = trial.runClockOnBuild;
+    const run = trialCore.runClockOnBuild;
     const candidates: Map<string, OpenRange[]>[] = [];
-    const replay = vi.spyOn(trial, "runClockOnBuild").mockImplementation((build, windows, cycle, logger, options, clocks) => {
+    const replay = vi.spyOn(trialCore, "runClockOnBuild").mockImplementation((build, windows, cycle, logger, options, clocks) => {
         // Keep the candidate windows without retaining the full recordings in the spy.
         replay.mockClear();
         if (windows.size > terminal.size && options?.stock_detail === "hand-inputs"

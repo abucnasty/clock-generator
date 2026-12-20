@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigSchema, MachineConfigurationSchema } from './schema';
+import { ConfigSchema } from './schema';
+import { MachineConfigurationSchema } from './schema-entities';
 import { itemRef } from '../data/item-ref';
 
 /**

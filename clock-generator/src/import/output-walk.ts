@@ -27,9 +27,9 @@ import {
     STRAIGHT_LINE_LENGTH, TILE_MIDDLE, TUNNEL_LINE_LENGTH_A_TILE, UNDERGROUND_END_LINE_LENGTH, dropSpotOn,
 } from "../entities/belt/join/join-rules";
 import type { BlueprintEntityRead } from "./blueprint-entities";
-import type { BuildFlows } from "./flows";
-import { loaderVoids, type BuildGeometry, type GeometryData } from "./geometry";
-import type { OutputLineSource, OutputLinesWalk } from "./assemble";
+import type { BuildFlows } from "./flows-helpers";
+import { loaderVoids, type BuildGeometry, type GeometryData } from "./geometry-paths";
+import type { OutputLineSource, OutputLinesWalk } from "./assemble-output-lines";
 import { OUTPUT_END_DEFAULT, type OutputEndAnswer } from "./outcome";
 import type { BeltPiece, BuildWorld, Tile } from "./world";
 
@@ -631,5 +631,3 @@ function graphOf(lines: ReadonlyMap<string, Line>, component: Component, inputs:
     const walk: OutputLinesWalk = { lines: walk_lines, side_loads, splitters, drops, copies: 1, fallbacks: [] };
     return { walk, terminal_sources, loaders, unpaired_entrances: [...unpaired_entrances].sort((a, b) => a - b) };
 }
-
-export type { OutputLinesFallback };

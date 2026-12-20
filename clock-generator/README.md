@@ -55,10 +55,10 @@ The package has three entries (`exports` in `package.json`):
 
 - `clock-generator` (`src/index.ts`): everything in the browser entry, for Node. Importing it makes the game data be
   read from `resources/data-filtered.json` on first use (`src/data/factorio-data-file.ts`). Simulation uses the native add-on built above.
-- `clock-generator/browser` (`src/browser.ts`): the config schema and parsers, the generator, the blueprint encoding and
+- `clock-generator/browser` (`src/browser/index.ts`): the config schema and parsers, the generator, the blueprint encoding and
   the types, without Node built-ins. It does not read the game data: call `FactorioDataService.initialize(data)` with
   the contents of `data-filtered.json` and install a WebAssembly simulator session before generating. The UI workers do both.
-- `clock-generator/light` (`src/light.ts`): the constants, status categories, clock ranking, the lane facts of a config
+- `clock-generator/light` (`src/light/index.ts`): the constants, status categories, clock ranking, the lane facts of a config
   (each lane's supply rate, capacity, end and sharing and its belt's flow direction, `beltLaneFactsOf`; whether every
   input lane is a dead end) and `Option`, without the simulation, the game data or zod. A lane's capacity comes from
   the engine's belt speeds (`src/entities/belt/belt-speed.ts`), which a test ties to the game data. The UI's main
@@ -110,7 +110,8 @@ dump, because no test can see them in the filtered data.
 import './data/factorio-data-file';
 import { loadConfigFromFile } from './config/loader';
 import { config_paths } from './config/config-paths';
-import { generateClockForConfig, blueprintFileFor } from './crafting/generate-blueprint';
+import { generateClockForConfig } from './crafting/generate-clock';
+import { blueprintFileFor } from './crafting/installation';
 import { encodeBlueprintFile } from './blueprints/serde';
 
 async function main() {
@@ -666,8 +667,8 @@ A search can still find a stable clock with fewer wakeups than the one selected.
 ```
 src/
 ├── index.ts          # Node entry: the browser entry plus the game data from resources/
-├── browser.ts        # Browser entry
-├── light.ts          # Light entry: constants, status categories, clock ranking, lane ends
+├── browser/index.ts  # Browser entry
+├── light/index.ts    # Light entry: constants, status categories, clock ranking, lane ends
 ├── record-in-factorio.ts # npm run record
 ├── verify-recording.ts   # npm run verify
 ├── common/           # Shared constants (entity types, enable control types), logger

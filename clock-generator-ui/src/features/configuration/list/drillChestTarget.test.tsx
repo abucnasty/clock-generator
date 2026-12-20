@@ -9,9 +9,9 @@ import { show } from '@/test/fixtures';
 import { openCoreJob } from '@/worker/coreSession';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import type { ConfigFormData } from '@/utils/configForm/formData';
-import { readSavedConfig, serializeConfig } from '@/hooks/usePersistedConfigForm';
+import { readSavedConfig, serializeConfig } from '@/hooks/persistedConfigStorage';
 import { removeChest, removeInserter, removeMachine, updateDrill } from '@/utils/configForm/edits';
-import { TEMPLATES } from '@/utils/researchProfiles';
+import { RESEARCH_TEMPLATES as TEMPLATES } from 'clock-generator/light';
 import { removalMessage } from '@/utils/undoSnapshot';
 import { DrillsForm } from './DrillsForm';
 

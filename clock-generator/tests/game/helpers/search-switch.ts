@@ -1,4 +1,4 @@
-import {SEARCH_FROM_EVERY_START_VARIABLE} from "../../../src/crafting/candidates/coordinated-sources";
+import { SEARCH_FROM_EVERY_START_VARIABLE } from "../../../src/crafting/search/ordinary/coordinated-sources";
 
 /**
  * Runs `generate` with the search from every stable clock (CLOCK_SEARCH_FROM_EVERY_START, off by default) on or off, and puts the

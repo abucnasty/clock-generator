@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { generateClockForConfig, generateClockAlternatives, planClockAlternatives, validateConfig, type ClockAlternative, type ConfigValidation, type SerializableClockWindows } from "./generate-blueprint";
+import { generateClockForConfig } from "./generate-clock";
+import { generateClockAlternatives } from "./alternatives";
+import { planClockAlternatives } from "./alternatives-plan";
+import { validateConfig, type ConfigValidation } from "./plan/validate-config";
+import { type ClockAlternative } from "./alternatives-types";
+import { type SerializableClockWindows } from "./clock";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { entityRouteProblems, entityRouteProblemsOf, quiet, withSearches } from "./generate-blueprint-test-helpers";

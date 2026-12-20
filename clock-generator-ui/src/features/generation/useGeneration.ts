@@ -4,7 +4,7 @@ import type { Problem } from '@/utils/firstProblem';
 import type { GeneratedFor } from '@/utils/resultsStaleness';
 import type { NextStep } from '@/utils/nextStep';
 import type { WorkflowSnapshot } from '@/utils/workflowAnnouncement';
-import type { GenerationProgressStore } from './useSimulationWorker';
+import type { GenerationProgressStore } from './simulationWorkerState';
 
 /** Where checking, generating and copying stand, for the workflow bar; the fields it announces are the snapshot's */
 export interface GenerationState extends Pick<WorkflowSnapshot,

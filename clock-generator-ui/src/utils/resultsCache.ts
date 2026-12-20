@@ -5,9 +5,10 @@
  */
 
 import type { NotMadeClock } from 'clock-generator/browser';
-import type { ClockAlternativeView, GenerationAssumptions } from '../worker/types';
+import type { ClockAlternativeView, GenerationAssumptions } from '../worker/resultTypes';
 import type { RunStats } from './nerdStats';
-import { ordinaryListing, ordinaryPlanner, type KeptPick, type PickRule } from '@/features/results/selection';
+import { ordinaryListing, ordinaryPlanner, type KeptPick } from '@/features/results/selection';
+import type { PickRule } from '@/features/results';
 import type { GeneratedFor } from './resultsStaleness';
 
 /**

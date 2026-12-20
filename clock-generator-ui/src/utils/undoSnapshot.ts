@@ -1,9 +1,9 @@
-import { canonicalRate, ChestType, type ItemRef } from 'clock-generator/light';
+import { canonicalRate, ChestType, type ItemRef, entityLabel, type LabelKind } from 'clock-generator/light';
 import { selectionLabel } from './bulkEdit';
 import { itemTitle } from './buildLibrary';
 import { removeEntity, reorderEntity } from './configForm/rowEdits';
 import { CHEST_TYPE_LABELS, type ConfigFormData, type EntityKind } from './configForm/formData';
-import { chestLabel, entityLabel, entityListLabel, idList, nameInSentence, PLURAL_LABELS, type LabelKind } from './entityLabel';
+import { chestLabel, entityListLabel, idList, nameInSentence, PLURAL_LABELS } from './entityLabel';
 import type { MessageInput } from './messages';
 import type { ExampleBuild } from './exampleBuilds';
 

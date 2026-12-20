@@ -12,14 +12,10 @@ import { machineNameInText } from './machine-name';
 import { figure } from './other-clocks';
 import { modelLanesOf, takerSpacingUnknown } from './shared-lane-lanes';
 import type { CopiesTrialVerdict } from './shared-lane-trial';
-import { assumedCopySpacings, droppedOntoSharedLanes, isNotChecked, sharedLanesNotChecked, type MissedInWindowCycle, type MissedSwingCause, type MissedSwingStops, type SharedLaneJudgement, type SharedLaneLoss, type SharedLaneLossFacts, type TakerSwings } from './shared-lane-verdict';
+import { assumedCopySpacings, droppedOntoSharedLanes, isNotChecked, sharedLanesNotChecked, type MissedSwingStops, type SharedLaneJudgement, type SharedLaneLoss, type SharedLaneLossFacts, type TakerSwings } from './shared-lane-verdict-types';
 import { buildLanesOf, copiesAtFullJoin, copiesNamed, copiesShortOn, lanesNamed, missedSentence, onLane, outputEndsOf, outputInserterOf, ratio, rounded, rowStatusOf, sharedLanesOf, togetherOf } from './checked-lanes-types';
 import type { BuildLane, CheckedLaneProvenance, CheckedLaneRow, CheckedLaneState, CheckedLanes, CheckedLanesInput, CheckedLine, LaneNotCheckedReason, LaneTogether, MissedSwings, SharedLaneCause } from './checked-lanes-types';
 
-export { buildLanesOf, localFeedsOf, rowStatusOf, sharedLanesOf } from './checked-lanes-types';
-export type { BuildLane, CausePart, CheckedLaneProvenance, CheckedLaneRow, CheckedLaneRowStatus, CheckedLaneState, CheckedLanes, CheckedLanesInput, CheckedLine, CopyMissed, LaneEndGivenBy, LaneNotCheckedReason, LaneRunProvenance, LaneTogether, LocalFeedEntry, MissedSwings, SharedLaneCause, SharedLaneReason, SharedLaneReasonCode } from './checked-lanes-types';
-
-export type { MissedInWindowCycle, MissedSwingCause };
 
 
 /** A label and a sentence for each state */
@@ -617,4 +613,3 @@ function causeOf(input: { config: Config; build: BuildToName; losses: readonly S
 
 
 /** Each clock's "what changes it" with another clock of the same result (other-clocks.ts) */
-export { withOtherClocks } from "./other-clocks";

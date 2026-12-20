@@ -1,5 +1,5 @@
 import type { ItemRef } from "clock-generator/light";
-import { sameItem } from "clock-generator/light";
+import { sameItem, entityLabel } from "clock-generator/light";
 import { effectiveInserterStackSize } from '@/utils/inserterMetadata';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import {
@@ -24,7 +24,6 @@ import type {
 } from '@/utils/configForm/formData';
 import type { RecipeLookup } from '@/worker/types';
 import { describeEnableRule } from '@/utils/enableRuleLabel';
-import { entityLabel } from '@/utils/entityLabel';
 import { inferInserterItems, itemsAround } from '@/utils/inferInserterItems';
 import { InserterEditor } from './InserterEditor';
 import { DraftFooter } from '../DraftFooter';

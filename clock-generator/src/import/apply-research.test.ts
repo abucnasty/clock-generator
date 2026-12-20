@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { applyResearch, researchDifferences } from "./apply-research";
-import type { ResearchBase, ResearchBonuses, ResearchBuild, ResearchChoice } from "./apply-research";
+import type { ResearchBuild, ResearchChoice } from "./apply-research";
+import type { ResearchBase, ResearchBonuses } from "../config/research-block";
 import type { FactorioData } from "../data/factorio-data-types";
 import { fullResearchHandSize } from "../entities/inserter/metadata/inserter-spec";
 

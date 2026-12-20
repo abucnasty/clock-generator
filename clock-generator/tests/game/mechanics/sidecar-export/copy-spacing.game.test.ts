@@ -1,7 +1,7 @@
 import { REPOSITORY_ROOT } from "../../helpers/fixture-paths";
 import { composeProbeSource } from "../../helpers/probe-source";
 import { config_paths } from "../../../../src/config/config-paths";
-import { TargetProductionRateConfigSchema } from "../../../../src/config/schema";
+import { TargetProductionRateConfigSchema } from "../../../../src/config";
 import fs from "fs";
 import os from "os";
 import path from "path";

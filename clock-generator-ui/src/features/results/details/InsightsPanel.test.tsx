@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ConfigSchema, type ClockInsight } from 'clock-generator/browser';
 import { outputLinesInsights, sideLoadedDropInsights } from '../../../../../clock-generator/dist/crafting/insights.js';
-import type { ShiftOptionsView } from '@/worker/types';
+import type { ShiftOptionsView } from '@/worker/resultTypes';
 import { names, show } from '@/test/fixtures';
 import { DetailsPanel } from './DetailsPanel';
 import { InsightCard, InsightsPanel } from './InsightsPanel';

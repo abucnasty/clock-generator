@@ -1,8 +1,7 @@
-import { isItemRef, ItemSet } from "clock-generator/light";
-import { TargetType } from 'clock-generator/light';
+import { isItemRef, ItemSet, TargetType, entityLabel } from "clock-generator/light";
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from './configForm/formData';
 import { beltBufferItemOf, containerItems, isBufferChest, isContainerChest, isInfinityChest, machineIconName } from './configForm/formData';
-import { chestLabel, entityLabel } from './entityLabel';
+import { chestLabel } from './entityLabel';
 import type { EntitySelectorOption } from './entitySelector';
 import type { RecipeLookup } from '../worker/types';
 import { drillItemsInto, sourceItemsOf } from './inferInserterItems';

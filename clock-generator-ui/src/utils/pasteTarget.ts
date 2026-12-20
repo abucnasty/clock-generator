@@ -2,7 +2,8 @@ import type { ItemRef, SetpointRate } from 'clock-generator/light';
 import type { SuggestedTarget } from 'clock-generator/browser';
 import { copiesText, formatNumberText, formatRateText } from './numberText';
 import { productKindOf } from './fluids';
-import { entityLabel, nameInSentence } from './entityLabel';
+import { nameInSentence } from './entityLabel';
+import { entityLabel } from 'clock-generator/light';
 
 export const FLUID_SETPOINT_CAPTION = 'The clock assumes fluid can always leave the machine.';
 export const MODELED_FLUID_SETPOINT_CAPTION = 'The clock uses fluid made and used over each period.';

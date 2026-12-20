@@ -7,7 +7,7 @@ import { FactorioDataService } from "../data/factorio-data-service";
 import type { FactorioData } from "../data/factorio-data-types";
 import { itemRef } from "../data/item-ref";
 import { ConfigSchema } from "../config/schema";
-import { validateConfig } from "../crafting/generate-blueprint";
+import { validateConfig } from "../crafting/plan/validate-config";
 import { quiet } from "../crafting/generate-blueprint-test-helpers";
 
 const data: FactorioData = JSON.parse(readFileSync(resolve(__dirname, "../../resources/data-filtered.json"), "utf8"));

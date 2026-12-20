@@ -2,13 +2,14 @@
 import { cleanup, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { ClockInsight } from 'clock-generator/browser';
-import type { ClockAlternativeView } from '@/worker/types';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { names, show } from '@/test/fixtures';
 import { AUTOMATION_240, checkedOf, ELECTROMAGNETIC_330, MILITARY_240, viewOf } from '@/test/checkedLanesFixtures';
 import { MISSED_SWINGS_COPY } from '@/utils/missedSwings';
 import { ClockDiagnostics } from './ClockDiagnostics';
 import { oscillatingOf } from '@/test/oscillationFixture';
-import { NINE_APART_HOLDS, NINE_APART_MISSES, rowView, SIX_APART_MISSES } from '@/test/oneCopyBuild';
+import { rowView } from '@/test/oneCopyBuild';
+import { NINE_APART_HOLDS, NINE_APART_MISSES, SIX_APART_MISSES } from '@/test/oneCopyResults';
 
 const game_names = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack',
     'military-science-pack': 'Military science pack', 'stone-wall': 'Stone wall', 'piercing-rounds-magazine': 'Piercing rounds magazine', 'iron-plate': 'Iron plate' });

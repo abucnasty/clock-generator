@@ -10,9 +10,6 @@ import { fraction } from "../../data-types/fraction";
 import { Percentage } from "../../data-types";
 import { ProductionRate } from "../machine";
 
-// Re-export for backwards compatibility
-export { MiningDrillType } from "../../common/entity-types";
-
 export interface MiningDrillMetadata {
     type: MiningDrillType;
 }

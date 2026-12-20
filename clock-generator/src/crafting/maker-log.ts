@@ -10,7 +10,7 @@
  * own and is not changed by the log.
  */
 
-import type { ClockAlternative } from "./alternatives";
+import type { ClockAlternative } from "./alternatives-types";
 import type { ClockRunForLog, OneCopyForLog } from "./one-copy-log";
 import type { SharedLanesForLog } from "./shared-lane-log";
 import { withTickLedger, withTickMaker, type TickLedgerCount } from "./tick-ledger";

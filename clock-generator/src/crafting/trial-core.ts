@@ -2,8 +2,7 @@ import { ItemMap, type ItemRef } from '../data/item-ref';
 import { windowCycleTicks, type WindowCycle } from '../common/subtick-window-cycle';
 import assert from '../common/assert';
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from './sequence/cycle/target-ends';
-import type { Config } from '../config';
-import type { EnableControlOverrideConfig, EnableControlRange } from '../config/schema';
+import type { Config, EnableControlOverrideConfig, EnableControlRange } from '../config';
 import { InserterClock, unplannedInserterClocks } from './sequence/unplanned-inserter-clock';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import type { OpenRange } from '../data-types';
@@ -41,8 +40,6 @@ export interface ClockTrialOptions extends RunOptions {
     /** Translate all predicates on the shared main counter; independent own clocks keep their phase. */
     main_clock_shift?: number;
 }
-
-export { trial_wiring, withTrialWiring, type TrialConfig } from './plan/unclocked-run-types';
 
 let start_phase_proof = false;
 

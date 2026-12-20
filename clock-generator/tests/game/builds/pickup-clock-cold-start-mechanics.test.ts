@@ -1,6 +1,7 @@
 import {createHash} from "crypto";
 import {describe, expect, test} from "vitest";
-import {clockFromWindows, runClockOnBuild} from "../../../src/crafting/trial";
+import { clockFromWindows } from "../../../src/crafting/plan/unclocked-run";
+import { runClockOnBuild } from "../../../src/crafting/trial-core";
 import {OpenRange} from "../../../src/data-types";
 import {clockHash, readControls} from "./clock-controls";
 import {reversedDeciders} from "./reversed-deciders";

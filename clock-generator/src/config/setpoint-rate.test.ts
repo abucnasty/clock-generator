@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TargetProductionRateConfigSchema } from "./schema";
+import { TargetProductionRateConfigSchema } from "./schema-entities";
 import { AssertionError } from "../common/assert";
 import { exactCycleLcm } from "./setpoint-rate";
 

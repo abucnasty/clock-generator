@@ -16,7 +16,8 @@ import { configToFormData, formDataToConfig } from '../utils/configForm/configMa
 import { withDeeperSearch } from '../utils/deeperSearch';
 import { openCoreJob } from './coreSession';
 import type { CoreTaskCounts } from './coreTally';
-import type { ClockAlternativeRunView, ClockAlternativeView, CoreAssets, PlannedResponse, PrimaryCompletedResponse, TaskCompletedResponse, WorkerRequest, WorkerResponse } from './types';
+import type { CoreAssets, PlannedResponse, PrimaryCompletedResponse, TaskCompletedResponse, WorkerRequest, WorkerResponse } from './types';
+import type { ClockAlternativeRunView, ClockAlternativeView } from './resultTypes';
 
 const module = core_module;
 const core: CoreAssets = { module };
@@ -28,7 +29,7 @@ const { process } = globalThis as unknown as {
     } };
 };
 const { createRequire } = process.getBuiltinModule('node:module');
-const fromCore = createRequire(createRequire(import.meta.url).resolve('clock-generator/browser'));
+const fromCore = createRequire(createRequire(import.meta.url).resolve('clock-generator'));
 const { regionCutOf } = fromCore('./crafting/region-layer.js') as typeof import('../../../clock-generator/dist/crafting/region-layer');
 
 afterEach(() => { vi.unstubAllGlobals(); });

@@ -4,7 +4,7 @@ import { checkDispatches } from "../../../tests/configs/kepler-trace";
 import { parseConfigFromObject } from "../../config/config-browser";
 import { encodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
 import { CircuitReplay } from "../circuit-replay";
-import { withStartPhaseProof } from "../trial-as-built";
+import { withStartPhaseProof } from "../trial-core";
 import { compareKepler } from "./compare";
 import { inputKeyOf } from "./occurrence";
 import { openNativeSession } from "../../core-node";

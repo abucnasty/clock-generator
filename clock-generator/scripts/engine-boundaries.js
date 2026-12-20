@@ -57,3 +57,43 @@ if (path.dirname(project) === root) {
     }
     for (const file of outputs) visit(file);
 }
+
+// Public entry points collect names. Everywhere else a caller should be able to go straight to the definition.
+function checkExports(file) {
+    const source = ts.createSourceFile(file, ts.sys.readFile(file), ts.ScriptTarget.Latest);
+    const imports = new Set();
+    for (const node of source.statements) {
+        if (ts.isImportEqualsDeclaration(node)) {
+            if (node.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword)) report(node);
+            imports.add(node.name.text);
+        }
+        if (!ts.isImportDeclaration(node) || !node.importClause) continue;
+        const { name, namedBindings } = node.importClause;
+        if (name) imports.add(name.text);
+        if (namedBindings && ts.isNamespaceImport(namedBindings)) imports.add(namedBindings.name.text);
+        else for (const item of namedBindings?.elements ?? []) imports.add(item.name.text);
+    }
+    for (const node of source.statements) {
+        if (ts.isExportDeclaration(node)) {
+            if (node.moduleSpecifier) report(node);
+            else if (node.exportClause.elements.some(item => imports.has((item.propertyName ?? item.name).text))) report(node);
+        } else if (ts.isExportAssignment(node) && ts.isIdentifier(ts.skipOuterExpressions(node.expression)) && imports.has(ts.skipOuterExpressions(node.expression).text)) {
+            report(node);
+        }
+    }
+    function report(node) {
+        const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+        console.error(relative(file) + ":" + line + " Re-export only at a context index.ts. Import the definition at the caller.");
+        process.exitCode = 1;
+    }
+}
+
+for (const area of ["src", "tests"]) {
+    const directory = path.resolve(path.dirname(project), area);
+    for (const file of ts.sys.readDirectory(directory, [".ts", ".tsx"], ["**/.scratch/**"])) {
+        if (file.endsWith(".d.ts")) continue;
+        const entry = area === "src" && path.basename(file) === "index.ts"
+            && (path.dirname(project) === root || /^features[/\\][^/\\]+[/\\]index\.ts$/.test(path.relative(directory, file)));
+        if (!entry) checkExports(file);
+    }
+}

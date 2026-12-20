@@ -36,7 +36,7 @@ import {
     recoveredOnSampledCounter, row_layouts, withSampledCounterRecovery,
     type RecoveryProof, type RepeatProof,
 } from "./assessment";
-import type { RepeatCertificate } from "./plan/unclocked-run";
+import type { RepeatCertificate } from "./plan/unclocked-run-build";
 
 export type DisturbanceTrial =
     /** Nothing is cut: the run as it is, counted as the runs with a loss are */

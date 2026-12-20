@@ -3,7 +3,7 @@ import { loadConfigFromFile } from "../../config/loader";
 import { config_paths } from "../../config/config-paths";
 import type { Config } from "../../config/schema";
 import { quiet } from "../generate-blueprint-test-helpers";
-import { unclockedRun } from "../plan/unclocked-run";
+import { unclockedRun } from "../plan/unclocked-run-build";
 import { timeDivisionWindowsClock, timeDivisionWindows } from "./time-division-windows";
 
 // The accumulator build: two accumulator plants (machines 1 and 2), each fed iron by one caster (3, by

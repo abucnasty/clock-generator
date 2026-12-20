@@ -6,7 +6,7 @@ import type { FactorioBlueprint } from "../blueprints/blueprint";
 import { itemRef, sameItem, type ItemQuality } from "../data/item-ref";
 import { ConfigSchema } from "../config/schema";
 import { validateConfig } from "../crafting/plan/validate-config";
-import { runBuild } from "../crafting/plan/unclocked-run";
+import { runBuild } from "../crafting/plan/unclocked-run-build";
 import { generateClockAlternatives } from "../index";
 import type { FactorioData } from "../data/factorio-data-types";
 import { importBlueprint, type ImportInputs } from "./index";

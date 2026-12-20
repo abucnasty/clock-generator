@@ -1,11 +1,9 @@
 import { invokeNode } from "./search/node-entry";
 import { preparedInvocation, nodeAttempt, nodePass, richListing, type NodeAttempt } from "./search/node-host";
 import { recordPricing, shortVerification, verificationRequest } from "./search/verification/record";
-import { openOrdinaryModel, smallerAfterParent, signaturesOf, stagesFor, startsShort, listedForFind, recommendationOf,
-    canRecommendClock, listWithModel, SHORT_PERIOD_CLOCK_ID, type PreferenceModel, type StableClockOnOffer } from "./search";
-import { activeOutputSwingPass, withOutputSwingPass, withOutputWaitEvidence, outputSwingListingOf, type OutputSwingLimit, type OutputSwingListing, type OutputSwingPass, type OutputSwingReport } from './output-swing-pass';
+import { openOrdinaryModel, smallerAfterParent, signaturesOf, stagesFor, startsShort, listedForFind, recommendationOf, canRecommendClock, listWithModel, SHORT_PERIOD_CLOCK_ID, type PreferenceModel, type StableClockOnOffer, SMALLER_TIME_STUDY_MAKER } from "./search";
+import { activeOutputSwingPass, withOutputSwingPass, withOutputWaitEvidence, outputSwingListingOf, type OutputSwingLimit, type OutputSwingListing, type OutputSwingPass, type OutputSwingReport, outputSwingLimitInsights } from './output-swing-pass';
 import { outputSwingLimitOf } from './plan/output-swing-limit';
-import { outputSwingLimitInsights } from './insights';
 import type { Config } from '../config';
 import { isPlainJsonConfiguration } from '../config/json-configuration';
 import { withoutOutsideSupply } from '../config/outside-supply';
@@ -14,14 +12,14 @@ import { Logger, default_logger } from '../common/logger';
 import { generateClockForQuietFractionalAlternative } from './generate-clock';
 import { isFluidSetpoint } from '../config/setpoint-check';
 import { coordinatedSourcesInputOfWithModel, type CheckedGroupedPart } from './candidates/coordinated-sources-parts';
-import { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run';
-import { freshRunBackend } from './plan/run-backend';
-import { currentRunMemo, withQuietSampledStarts, withRunMemo } from './plan/run-memo';
+import { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run-types';
+import { freshRunBackend, currentRunMemo } from './plan/run-backend';
+import { withQuietSampledStarts, withRunMemo } from './plan/run-memo';
 import { stageLogs, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, timedMaker, withMakerLog } from './maker-log';
 import { TIGHTEN_SELECTED_MAKER, replaceAlternativeInRuns } from './tighten-selected-task';
 import { TAKT_WITNESS_MAKER } from './takt-witness-task';
 import { resultEvents } from './maker-log-events';
-import { withStartPhaseProof } from './trial';
+import { withStartPhaseProof } from './trial-core';
 import { materializeReturnWitnesses, proofRequested, releaseReturnWitnessInterning, type RecoveryProof } from './assessment';
 import { priceClockLedger } from './priced-proof';
 import type { ClockStrategy, DefinitionSettings } from './clock-strategy';
@@ -35,11 +33,12 @@ import { clocksToLift, liftedClockOf, regionCutOf, regionStaggerEvents, type Cut
 import { confirmationCutApplies, madeUnderConfirmationCut } from './confirmation-cut';
 import { REGION_LAYER_LABEL, REGION_LAYER_MAKER, regionLayerInputOfWithModel, type RegionLayerInput } from './region-layer-task';
 import { EntityRouteError } from './enable-control-router';
-import { buildLanesOf, withOtherClocks } from './checked-lanes';
+import { buildLanesOf } from './checked-lanes-types';
+import { withOtherClocks } from './other-clocks';
 import { inFindMaker, nextFindPreviewPass, withFindPreview, withoutFindPreview, type FindPreviewObserver } from './find-production-preview';
 import { fillsAreObserved } from './fill-report';
 import { captureStaged, inStagedOutside, inStagedPass, inStagedSlot, noteStagedActiveWait, noteStagedRanked, noteStagedRuns, noteStagedSlot, stagedCaptureOn, stagedGatesOpen, type StagedCapture } from './staged-capture';
-import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, SMALLER_TIME_STUDY_MAKER, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, localFeedsField, onlyWhenNeeded, ownedProgressIsUnobserved, quietOptions, quiet_fractional_generator, runnable, shouldRecordProof, withSmallerTimeStudyAllowance } from './alternatives-types';
+import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, localFeedsField, onlyWhenNeeded, ownedProgressIsUnobserved, quietOptions, quiet_fractional_generator, runnable, shouldRecordProof, withSmallerTimeStudyAllowance } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativesResult, QuietAlternativeOptions } from './alternatives-types';
 import { alternativeDefinitions } from './alternatives-definitions';
 import type { VerificationAssessment } from './alternatives-definitions';
@@ -48,20 +47,6 @@ import { planClockAlternativesWithModel, reportClockArrival, runAlternative, run
 import type { ClockArrival } from './alternatives-plan';
 import { runCoordinatedSourcesTaskWithModel, runShortPeriodClockWithModel, runTaktWitnessOnBuild, startDependenceSummary, tightenSelectedOnBuild, whyNotStableOf } from './alternatives-tasks';
 
-export { acceptsTightenedClock, runCoordinatedSourcesTask, runShortPeriodClock, runTaktWitnessTask, runTightenSelectedTask, startDependenceSummary, tightenSelectedInputOf, whyNotStableOf } from './alternatives-tasks';
-
-export { planClockAlternatives, runClockAlternativeTask, runClockAlternativeTaskWithParts } from './alternatives-plan';
-
-export { runAlternativeOf } from './alternatives-run-one';
-
-export { isWakeLessSwingsCandidate, predictedSwingCountWindowCycleTicks, splitLowerSwingDefinitions, withFuelHandRoomWhereNeeded } from './alternatives-definitions';
-
-export { wakeLessFallbacksToRun } from "./search";
-export type { RepeatWindows } from './alternatives-definitions';
-
-export { COORDINATED_SOURCES_MAKER, PRIMARY_PLANNING_MAKER, outputCapacityPerSecond, windowDeciderCount, windowMergeCostOf } from './alternatives-types';
-
-export type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativeTask, ClockAlternativesPlan, ClockAlternativesResult, SmallerTimeStudyAllowanceState } from './alternatives-types';
 
 const REGION_LAYER_DESCRIPTION = "The build has repeated groups of machines. This clock was made for one group alone and is used on every group, "
     + "each group's inserters with the enable windows of the matching inserters of that group.";

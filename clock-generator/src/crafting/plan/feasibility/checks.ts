@@ -19,7 +19,7 @@ import { itemLabel, ItemSet, sameItem, type ItemRef } from "../../../data/item-r
  * - C6, an export belt: what its consumers take against what its fillers can put onto it.
  * - C7, the target destroyed: the machines' crafts times what a craft destroys, and the edges that bring it in.
  */
-import { FeasibilityCarriers, FeasibilityIssue, FeasibilityLane, FeasibilityLimit, FeasibilityRule, FeasibilitySource, FeasibilityTaker } from "../../../config/errors";
+import { FeasibilityCarriers, FeasibilityIssue, FeasibilityLane, FeasibilityLimit, FeasibilityRule, FeasibilitySource, FeasibilityTaker } from "../../../config";
 import Fraction, { fraction } from "../../../data-types/fraction";
 import type { LaneNode, OutputLane } from "../../../data-types/planner-facts";
 import type { GraphEdge } from "../../../data-types/planner-graph";

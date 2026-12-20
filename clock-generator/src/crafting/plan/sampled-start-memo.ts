@@ -1,8 +1,7 @@
 import { OpenRange } from "../../data-types";
 import { isPlainData, isProxy } from "../../common/plain-data";
-import type { Config } from "../../config";
-import type { EnableControlOverrideConfig } from "../../config/schema";
-import type { RunOptions, SimulationStabilityCheck } from "./unclocked-run";
+import type { Config, EnableControlOverrideConfig } from "../../config";
+import type { RunOptions, SimulationStabilityCheck } from "./unclocked-run-types";
 
 export const MAX_SAMPLED_START_KEY_CHARACTERS = 16_384;
 const MAX_KEPT_KEY_CHARACTERS = 262_144;

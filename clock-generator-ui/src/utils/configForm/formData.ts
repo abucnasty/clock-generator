@@ -4,7 +4,6 @@ import type {
     Config,
     Condition as EngineCondition,
     EnableControlOverrideConfig,
-    EnableControlRange,
     GroundInserter,
     RuleSet as EngineRuleSet,
     ValueReference as EngineValueReference,
@@ -57,7 +56,6 @@ export interface RuleSet { operator: EngineRuleSet["operator"]; rules: (Conditio
 export interface LatchConfig { release: RuleSet }
 export type EnableControlOverride = Exclude<EnableControlOverrideConfig, { mode: "CONDITIONAL" }>
     | { mode: "CONDITIONAL"; rule_set: RuleSet; latch?: LatchConfig };
-export type { EnableControlRange };
 
 export interface InserterOverrides {
     animation?: {

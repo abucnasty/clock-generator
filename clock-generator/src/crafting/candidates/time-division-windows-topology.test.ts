@@ -3,9 +3,9 @@ import type { Config } from "../../config";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { ChestType } from "../../common/entity-types";
-import * as planning from "../plan/unclocked-run";
 import * as contexts from "../sequence/config-registry";
 import { timeDivisionWindowsClock } from "./time-division-windows";
+import * as unclockedRunBuild from "../plan/unclocked-run-build";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -16,7 +16,7 @@ describe("even-hands hard topology preflight", () => {
         drill = await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY);
     });
     it("refuses belt sources using the existing source rule before any planning", () => {
-        const plan = vi.spyOn(planning, "unclockedRun").mockImplementation(() => { throw new Error("planning must not run"); });
+        const plan = vi.spyOn(unclockedRunBuild, "unclockedRun").mockImplementation(() => { throw new Error("planning must not run"); });
         const before = JSON.stringify(belt);
         expect(belt.inserters.some(inserter => inserter.source.type === "belt")).toBe(true);
         expect(() => timeDivisionWindowsClock(belt)).toThrow("only made where every inserter takes from a machine or a chest");
@@ -24,7 +24,7 @@ describe("even-hands hard topology preflight", () => {
         expect(JSON.stringify(belt)).toBe(before);
     });
     it("refuses drills using the existing rule before prepare/count arithmetic", () => {
-        const plan = vi.spyOn(planning, "unclockedRun").mockImplementation(() => { throw new Error("planning must not run"); });
+        const plan = vi.spyOn(unclockedRunBuild, "unclockedRun").mockImplementation(() => { throw new Error("planning must not run"); });
         expect(drill.drills?.configs.length).toBeGreaterThan(0);
         expect(() => timeDivisionWindowsClock(drill)).toThrow("Time-Division Windows are not made for a build with mining drills");
         expect(plan).not.toHaveBeenCalled();
@@ -43,7 +43,7 @@ describe("even-hands hard topology preflight", () => {
     };
     it("lets supported machine/chest topology reach unchanged planning and propagate its errors", () => {
         const sentinel = new Error("actual later planning error");
-        const plan = vi.spyOn(planning, "unclockedRun").mockImplementation(() => { throw sentinel; });
+        const plan = vi.spyOn(unclockedRunBuild, "unclockedRun").mockImplementation(() => { throw sentinel; });
         expect(() => timeDivisionWindowsClock(supported)).toThrow(sentinel);
         expect(plan).toHaveBeenCalledOnce();
         expect(plan.mock.calls[0][0]).toBe(supported);
@@ -51,7 +51,7 @@ describe("even-hands hard topology preflight", () => {
     it("propagates registry construction errors before planning", () => {
         const sentinel = new Error("actual registry construction error");
         const registry = vi.spyOn(contexts, "createEntityRegistryFromConfig").mockImplementation(() => { throw sentinel; });
-        const plan = vi.spyOn(planning, "unclockedRun").mockImplementation(() => { throw new Error("planning must not run"); });
+        const plan = vi.spyOn(unclockedRunBuild, "unclockedRun").mockImplementation(() => { throw new Error("planning must not run"); });
         expect(() => timeDivisionWindowsClock(supported)).toThrow(sentinel);
         expect(registry).toHaveBeenCalledOnce();
         expect(registry.mock.calls[0][0]).toBe(supported);

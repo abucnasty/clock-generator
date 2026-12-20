@@ -22,12 +22,6 @@ import type { BehindTarget, JoinFull, RateJudgeOpenCase, SharedLaneJudgement, Sh
 import { RATE_GRAIN, behindKey, behindTargetIn, copiesMadeIn, copiesRunOf, cycleStart, deliveredRunOf, forLog, growing, handJoinCausedBehind, howFarBehind, joinIsTheCause, judgedCopiesMade, ladderRunOf, lanesForLog, linesInstalled, madeOnce, outputEndsOf, outputItemsOf, rateBehind, rateOpenCaseOf, readingForLog, routingOf, runAlone, shortfallsOf, targetRatesOf, targetSwingsInCycleOf, targetSwingsOf, withoutOutputBelt } from './shared-lane-verdict-runs';
 import type { AloneRun, RunOfCopies, Shortfall, TargetRates } from './shared-lane-verdict-runs';
 
-export { behindTargetIn, copiesSpanOf, deliveredRunOf, growing, judgedCopiesMade, ladderRunOf, rateBehind, runAlone, shortfallsSpanOf, targetRatesOf } from './shared-lane-verdict-runs';
-export type { AloneRun, CopiesSpan, RunOfCopies, TargetRates } from './shared-lane-verdict-runs';
-
-export { assumedCopySpacings, copyLaneTakes, describeSharedLaneLoss, droppedOntoSharedLanes, isNotChecked, sharedLanesNotChecked } from './shared-lane-verdict-types';
-
-export type { BehindTarget, ClockSharedLaneLoss, CopiesMade, CopyLaneTake, CopyLaneTakes, CopyMade, JoinFull, JudgedRunRecord, MissedInWindowCycle, MissedSwingCause, MissedSwingStops, RateJudgeOpenCase, SharedLaneJudgement, SharedLaneLoss, SharedLaneLossFacts, SharedLaneProvenance, SharedLanesNotChecked, StoppedTick, TakerStops, TakerSwings } from './shared-lane-verdict-types';
 
 
 

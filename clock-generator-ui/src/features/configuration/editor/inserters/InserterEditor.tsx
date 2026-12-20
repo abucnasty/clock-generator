@@ -24,7 +24,7 @@ import { NearLaneSelect } from '@/components/NearLaneSelect';
 import { PickupTypeSelect } from '@/components/PickupTypeSelect';
 import { InserterStackSizeControl } from './InserterStackSizeControl';
 import { EntitySelector } from '@/components/EntitySelector';
-import { entityLabel } from '@/utils/entityLabel';
+import { entityLabel } from 'clock-generator/light';
 
 const PICKER_GROUP_SX = { display: 'flex', gap: 1, alignItems: 'center', minWidth: 0, alignSelf: 'start' };
 

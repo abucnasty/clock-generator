@@ -1,5 +1,5 @@
 import { SHORT_PERIOD_CLOCK_ID } from 'clock-generator/light';
-import type { ClockAlternativeView } from '@/worker/types';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { STALE_COPY_LABEL } from './resultsStaleness';
 import { rateNotChecked, shownRateOf } from './shownRate';
 import { formatRateText, formatRateValue, sentencePercent } from './numberText';

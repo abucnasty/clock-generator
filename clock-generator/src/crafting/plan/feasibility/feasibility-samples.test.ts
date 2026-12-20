@@ -7,7 +7,8 @@ import { pickupClockConfig, pickupClockSpeedCases } from "../../../../tests/game
 import { config_paths } from "../../../config/config-paths";
 import { test_config_paths } from "../../../../tests/configs/paths";
 import { withJellyHandsOf15 } from "../../../../tests/configs/rocket-fuel-hands";
-import { describeFeasibilityIssue, InserterCoverageError } from "../../../config/errors";
+import { InserterCoverageError } from "../../../config/errors";
+import { describeFeasibilityIssue } from "../../../config";
 import { assertInserterCoverage } from "../../../config/inserter-coverage-validator";
 import { loadConfigFromFile } from "../../../config/loader";
 import { Config } from "../../../config/schema";

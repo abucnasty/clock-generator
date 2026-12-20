@@ -1,7 +1,8 @@
 import type { FuelLevelSeries } from 'clock-generator/browser';
-import type { FuelViewData } from '../worker/types';
+import type { FuelViewData } from '../worker/resultTypes';
 import { formatNumberText } from './numberText';
-import { entityLabel, sentenceStart } from './entityLabel';
+import { sentenceStart } from './entityLabel';
+import { entityLabel } from 'clock-generator/light';
 
 export interface FuelEventRow {
     inserter_number: number;

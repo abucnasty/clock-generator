@@ -8,7 +8,10 @@ import { Entity } from "../../entities";
 import type { AlwaysOnReason } from "../enable-control-router";
 import { reasonOfError } from "../maker-log";
 import { ClockWindowCycleLimitError } from "../plan/clock-window-cycle-limit";
-import { unclockedRun, withInserterClocks, withRoomForRandomAmounts, type BlueprintGenerationResult, type GenerateClockOptions } from "../plan/unclocked-run";
+import { withRoomForRandomAmounts } from "../plan/unclocked-run";
+import { unclockedRun } from "../plan/unclocked-run-build";
+import { withInserterClocks } from "../plan/unclocked-run-helpers";
+import { type BlueprintGenerationResult, type GenerateClockOptions } from "../plan/unclocked-run-types";
 import { primitive_recovery_rows, type PrimitiveRoundRobinPollingAttemptReport, type PrimitiveRoundRobinPollingPolicy } from "../round-robin-polling-primitive-policy";
 import { plannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
 import { EntityTransferCountMap, outputPathOf } from "../sequence/cycle/swing-counts";
@@ -17,7 +20,8 @@ import { CLOCK_STARTS } from "../start-dependence";
 import { TargetProductionRate } from "../target-production-rate";
 import { disturbanceTrialVerdictOf, clockVerificationSignature, startDependenceVerdictOf } from "../trial";
 import { canonicalVerificationJson } from "../verification-signature";
-import { finishedClock, roundRobinPollingClockRank, roundRobinPollingPlan, RoundRobinPollingNotApplicable, holdsWithMargin, offerWay, type RoundRobinPollingHandLimit } from "./round-robin-polling";
+import { finishedClock, roundRobinPollingClockRank, holdsWithMargin, offerWay } from "./round-robin-polling";
+import { roundRobinPollingPlan, RoundRobinPollingNotApplicable, type RoundRobinPollingHandLimit } from "./round-robin-polling-plan";
 import { constructPrimitiveRoundRobinPolling } from "./round-robin-polling-primitive";
 
 export interface VerifiedPrimitiveRoundRobinPollingResult {

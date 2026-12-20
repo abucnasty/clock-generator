@@ -1,7 +1,8 @@
 import { itemRef } from "../../data/item-ref";
 import { expect, it } from "vitest";
 import { ConfigSchema } from "../../config/schema";
-import { generateClockForConfig, validateConfig } from "../../crafting/generate-blueprint";
+import { generateClockForConfig } from "../../crafting/generate-clock";
+import { validateConfig } from "../../crafting/plan/validate-config";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
 import { askCorePart, type PartHand, type PartStep } from "../../../tests/core/core-part";
 

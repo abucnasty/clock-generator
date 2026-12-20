@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { ClockAlternativeView } from '@/worker/types';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { heldOrderOf } from '../recommendedClock';
 
 /**

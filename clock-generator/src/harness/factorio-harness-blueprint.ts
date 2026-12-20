@@ -13,7 +13,7 @@ import { parseRecording, Recording } from '../verification/recording';
 import { recipesMaking } from './recording-output';
 import { DRILLS_TAG, INSERTERS_TAG, decodeBlueprintString } from './factorio-harness-checks';
 import type { GeneratedClock } from './factorio-harness-checks';
-import type { BuildOptions } from './factorio-harness';
+import type { BuildOptions } from './factorio-harness-server';
 
 /**
  * A generated clock given only as a blueprint string, as `npm run record -- --clock=` takes it, with its schedule read

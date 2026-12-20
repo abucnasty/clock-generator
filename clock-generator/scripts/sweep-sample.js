@@ -6,7 +6,8 @@ const path = require("path"), fs = require("fs");
 const out = path.resolve(process.argv[2]);
 const key = process.argv[3];
 const { dist, quiet, loadSample } = require("./lib");
-const { generateClockAlternatives, clockBeltLabel } = dist("crafting/generate-blueprint.js");
+const { generateClockAlternatives } = dist("crafting/alternatives.js");
+const { clockBeltLabel } = dist("crafting/clock.js");
 const { describeSharedItem } = dist("crafting/deadlock-risk.js");
 
 (async () => {

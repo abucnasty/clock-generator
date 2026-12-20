@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { ConfigSchema, InserterConfigSchema } from "./schema";
+import { ConfigSchema } from "./schema";
+import { InserterConfigSchema } from "./schema-entities";
 import { Config } from "./index";
 import { ItemMap, ItemSet, itemRef, type ItemQuality, type ItemRef } from "../data/item-ref";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { toPlannerFacts } from "../crafting/facts/to-planner-facts";
 import { validateConfig } from "../crafting/plan/validate-config";
-import { generateClockAlternatives, generateClockForConfig, generateQuietClockAlternatives } from "../crafting/generate-blueprint";
+import { generateClockAlternatives, generateQuietClockAlternatives } from "../crafting/alternatives";
+import { generateClockForConfig } from "../crafting/generate-clock";
 import { computeMachineTargetRates } from "../crafting/machine-target-rates";
 import { Entity } from "../entities/entity";
 import { EntityId } from "../entities/entity-id";

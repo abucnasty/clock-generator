@@ -1,5 +1,5 @@
 import { itemLabel as defaultItemLabel, type ItemRef } from "clock-generator/light";
-import type { ClockAlternativeView, GenerationAssumptions } from '../worker/types';
+import type { ClockAlternativeView, GenerationAssumptions } from '../worker/resultTypes';
 import { entityInSentence, machineInSentence, nameInSentence, sentenceStart } from './entityLabel';
 import type { JudgedStart } from './judgedStart';
 

@@ -1,5 +1,4 @@
-import { ORDINARY_MODEL_VERSION } from 'clock-generator/light';
-import { ItemSet, itemRef as fixtureItem } from "clock-generator/light";
+import { ORDINARY_MODEL_VERSION, ItemSet, itemRef as fixtureItem, researchTemplateOf as templateOf, Option, tightenSelectedTaskOf, type TightenSelectedInput } from 'clock-generator/light';
 import { core_assets } from '@/test/coreWasm';
 import { openCoreJob } from './coreSession';
 import { applyRepeatedUnitConversion } from '@/utils/configForm/repeatedUnitConversion';
@@ -25,7 +24,7 @@ import { applyResearch, BeltConfigSchema, decodeBlueprintFileBrowser, encodeBlue
     type Config, type FactorioData, type ImportInputs, type SerializableClockWindows } from 'clock-generator/browser';
 import { proofClocksOf, REFUSED_CONFIG_ERRORS, refusedConfigOf, type EngineAnswers, type EngineQuery, type LiveCoverage, type PrimaryCompletedResponse, type ValidationFailedResponse, type WorkerRequest, type WorkerResponse } from './types';
 import { readConfigFile } from './formConfig';
-import { readSavedConfig, serializeConfig } from '@/hooks/usePersistedConfigForm';
+import { readSavedConfig, serializeConfig } from '@/hooks/persistedConfigStorage';
 import { readSavedBuild } from '@/test/savedBuild';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import { createDefaultConfig, laneFieldUpdate, type ConfigFormData } from '@/utils/configForm/formData';
@@ -37,15 +36,14 @@ import { withPickupType } from '@/utils/pickupGeometry';
 import { decodeShareLink, encodeShareLink, readShareHash } from '@/utils/shareLink';
 import { buildValidationIssues, refusedInserterIdsOf, type ValidationDiagnostic } from '@/utils/buildValidation';
 import { timelineRequestFor } from '@/utils/timelineRequest';
-import { templateOf } from '@/utils/researchProfiles';
 import { furnaceBuild } from '@/test/furnaceBuild';
 import { withDeeperSearch } from '@/utils/deeperSearch';
 import { generate } from '@/test/coreGeneration';
 import { mergeTestEngine } from '@/test/mergeTestEngine.cjs';
 import regionLayerTightenInput from '@/test/region-layer-tighten-input.json?raw';
 import { straightTurboPickup } from '@/test/straightTurboPickup';
-import { Option, tightenSelectedTaskOf, type TightenSelectedInput } from 'clock-generator/light';
-import type { ClockAlternativeRunView, ClockAlternativeView, PlannedResponse, TaskCompletedResponse } from './types';
+import type { PlannedResponse, TaskCompletedResponse } from './types';
+import type { ClockAlternativeRunView, ClockAlternativeView } from './resultTypes';
 
 /** Every response the worker posted in this test, in order */
 let posted: WorkerResponse[];
@@ -630,7 +628,7 @@ it.each([
     { searchDeeper: true, keepProofReplay: false },
 ])('posts verified merge cost and refuses a Slice 3 cut (deeper: $searchDeeper, capture: $keepProofReplay)', async ({ searchDeeper, keepProofReplay }) => {
     // The worker loads the built engine. Supply the maker's clock and the verified cut at that boundary.
-    const { trial, generator, tightener, proof, checks } = mergeTestEngine();
+    const { trial, plan, generator, tightener, proof, checks } = mergeTestEngine();
     // Vite loads the shared fixture using Vitest's source transform, without pulling engine source into the UI typecheck.
     const [fixture] = Object.values(import.meta.glob<{
         mergeable_automation_row: Config;
@@ -647,7 +645,7 @@ it.each([
     const [original, edited] = (() => {
         try {
             return [mergeableAutomationWindows(2), separatedAutomationWindows()].map(windows =>
-                trial.clockFromWindows(config, windows, mergeable_automation_period, quiet));
+                plan.clockFromWindows(config, windows, mergeable_automation_period, quiet));
         } finally {
             engine.installRunBackend(undefined);
             job.close();

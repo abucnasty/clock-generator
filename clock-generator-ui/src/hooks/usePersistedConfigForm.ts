@@ -8,9 +8,6 @@ import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/for
 import { backUpSavedConfig, indexNow, isPreparedForm, newBuildMeta, prepareSavedConfig, readConfigFromStorage, readItem, readSavedConfig, savedFormatProblem, serializeConfig, storedIndex, withSavedFormat } from './persistedConfigStorage';
 import type { BuildLibrary, BuildMutationSnapshot, OpenBuild, RefusedBuild } from './persistedConfigStorage';
 
-export { backUpSavedConfig, readSavedConfig, savedFormatProblem, serializeConfig, withSavedFormat } from './persistedConfigStorage';
-export type { BuildLibrary, BuildMutationSnapshot, RefusedBuild } from './persistedConfigStorage';
-
 /**
  * The form of the build open in this tab, one of Your builds, loaded from localStorage and saved back to its own key on
  * every change (one key per build, so editing one never touches another).

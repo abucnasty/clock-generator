@@ -1,10 +1,10 @@
 import { itemRef } from "../../../data/item-ref";
 import { describe, expect, it } from "vitest";
 import { config_paths } from "../../../config/config-paths";
-import { describeFeasibilityIssue } from "../../../config/errors";
+import { describeFeasibilityIssue } from "../../../config";
 import { loadConfigFromFile } from "../../../config/loader";
 import { Config } from "../../../config/schema";
-import { generateQuietClockAlternatives } from "../../generate-blueprint";
+import { generateQuietClockAlternatives } from "../../alternatives";
 import { assertFeasible } from "./assert-feasible";
 import { belt, feasibilityOfConfig, infinityChest, inserter, lane, withTarget } from "../../../../tests/crafting/feasibility/feasibility-test-helpers";
 

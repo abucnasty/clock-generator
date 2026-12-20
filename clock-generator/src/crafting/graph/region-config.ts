@@ -16,8 +16,7 @@ import { ItemSet, itemLabel, sameItem } from "../../data/item-ref";
  * exports it together with an arm outside them or with unequal numbers of arms (`shared_export`): their share is not known.
  * A cut that shares out an export is also refused where the feasibility pass cannot carry its share (`infeasible`).
  */
-import type { Config } from "../../config";
-import { FeasibilityError } from "../../config/errors";
+import { FeasibilityError, type Config } from "../../config";
 import { gcdNumberSigned } from "../../data-types/fraction";
 import { assertFeasible, graphOf } from "../plan";
 import type { RegionOrbit } from "./regions";

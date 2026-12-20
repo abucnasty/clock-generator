@@ -15,10 +15,11 @@ import type { FocusTarget, Problem } from '@/utils/firstProblem';
 import type { CheckStatus } from '@/utils/checkThenGenerate';
 import type { inputLaneEnds } from '@/utils/laneFacts';
 import type { useLaneFacts } from '@/hooks/useLaneFacts';
-import type { ClockAlternativeView, LiveCoverage, RecipeLookup, RepeatedUnitsRecovery } from '@/worker/types';
+import type { LiveCoverage, RecipeLookup, RepeatedUnitsRecovery } from '@/worker/types';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { useOutputTransfers } from '@/hooks/useOutputTransfers';
 import type { useRegionOrbits } from '@/hooks/useRegionOrbits';
-import type { BuildLibrary } from '@/hooks/usePersistedConfigForm';
+import type { BuildLibrary } from '@/hooks/persistedConfigStorage';
 import type { TargetCounts } from '@/utils/targetCounts';
 import type { rateMaxOf } from '@/utils/targetRateLimit';
 

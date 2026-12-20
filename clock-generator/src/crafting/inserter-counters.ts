@@ -8,7 +8,8 @@ import { FactorioInserterState } from "../state/factorio-state-names";
 import { StockRecording } from "./machine-stock";
 import { beltLinesOf } from "./belt-lines";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
-import { armAwayOf, InserterEnds, returnTicksOf, WakeUps, WATCHED_END, wakeUpsOfStock } from "./wake-ups";
+import { InserterEnds, wakeUpsOfStock } from "./wake-ups";
+import { armAwayOf, returnTicksOf, WakeUps, WATCHED_END } from "./wake-ups-types";
 
 /**
  * Per-inserter counters of a clock, reported beside its wake-ups (`as_built.counters`, next to `as_built.wake_ups`).

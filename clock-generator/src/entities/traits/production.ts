@@ -1,6 +1,5 @@
 import { type ItemRef } from "../../data/item-ref";
-import { MiningDrillConfig } from "../../config";
-import { MachineConfiguration } from "../../config/schema";
+import { MiningDrillConfig, MachineConfiguration } from "../../config";
 import { MiningDrillSpec, Resource } from "../../data";
 import { Percentage } from "../../data-types";
 import { drillMiningSpeed } from "../drill/mining-drill";

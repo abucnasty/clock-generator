@@ -1,7 +1,7 @@
 import type { ItemRef } from 'clock-generator/light';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConfigSchema, configFormatMessage, configFormatProblem, type Config } from 'clock-generator/browser';
-import { readSavedConfig, serializeConfig } from '@/hooks/usePersistedConfigForm';
+import { readSavedConfig, serializeConfig } from '@/hooks/persistedConfigStorage';
 import { parseFormConfig, readConfigFile } from '@/worker/formConfig';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
 import { beltStrategyUpdate } from './configForm/formData';

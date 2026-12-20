@@ -1,7 +1,7 @@
 import { createRequire } from "module";
 import path from "path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { generateClockAlternatives } from "./generate-blueprint";
+import { generateClockAlternatives } from "./alternatives";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
@@ -11,7 +11,7 @@ import type { Logger } from "../common/logger";
 import { quiet, withSearches } from "./generate-blueprint-test-helpers";
 import type { LaneCheckEvent } from "./lane-check-observer";
 import type { ClockOnCopies, CopiesChecks } from "./copies-verdict";
-import type { SharedLaneJudgement, SharedLaneLoss } from "./shared-lane-verdict";
+import type { SharedLaneJudgement, SharedLaneLoss } from "./shared-lane-verdict-types";
 
 // the generation tests run the engine from dist/ (vitest.config.ts): the checks are changed on the modules the engine calls
 const crafting = (...file: string[]) => createRequire(__filename)(path.join(__dirname, "..", "..", "dist", "crafting", ...file));

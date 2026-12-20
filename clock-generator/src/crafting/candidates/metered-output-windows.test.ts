@@ -3,7 +3,7 @@ import path from "path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../../config/loader";
 import { quiet } from "../generate-blueprint-test-helpers";
-import { unclockedRun, type UnclockedRun } from "../plan/unclocked-run";
+import { unclockedRun, type UnclockedRun } from "../plan/unclocked-run-build";
 import { meteredOutputWindows, outputServiceWindow } from "./metered-output-windows";
 
 it("keeps acquisition, outbound entry and margin across the wrap, and keeps the full clock when no idle gap fits", () => {

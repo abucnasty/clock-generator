@@ -8,9 +8,10 @@ import { gearSetpoint } from "../../tests/configs/fractional-setpoint";
 import { OpenRange } from "../data-types";
 import { ratioOf } from "../entities/traits/ratio";
 import { generateClockAlternatives } from "./alternatives";
-import { generateClockForConfig } from "./generate-blueprint";
+import { generateClockForConfig } from "./generate-clock";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { copyLaneTakes, sharedLaneRunsOf } from "./shared-lane-verdict";
+import { sharedLaneRunsOf } from "./shared-lane-verdict";
+import { copyLaneTakes } from "./shared-lane-verdict-types";
 
 it("generates one output hand per 105/4 ticks at the entered gear setpoint", () => {
     const result = generateClockAlternatives(gearSetpoint(), { logger: quiet });

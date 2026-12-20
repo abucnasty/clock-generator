@@ -1,6 +1,6 @@
 import { itemRef } from 'clock-generator/light';
 import { describe, expect, it, vi } from 'vitest';
-import type { ClockAlternativeView } from '../worker/types';
+import type { ClockAlternativeView } from '../worker/resultTypes';
 import { MAX_KEPT, usableEntry, RESULTS_SCHEMA_VERSION, type KeptResults } from './resultsCache';
 import { generatedForOf } from './resultsStaleness';
 import { pickOf, selectionAfterRun, type KeptPick } from '@/features/results/selection';

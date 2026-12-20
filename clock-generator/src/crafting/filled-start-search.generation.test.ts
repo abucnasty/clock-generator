@@ -6,7 +6,7 @@ import {clockHash, readControls} from "../../tests/game/builds/clock-controls";
 import {searchPicks} from "../../tests/game/builds/filled-start-search-clock-fixtures";
 import {SEARCH_CONTROLS_FILE} from "../../tests/game/builds/missing-recordings-clock-fixtures";
 import {withSearchFromEveryStart} from "../../tests/game/helpers/search-switch";
-import {generateClockAlternatives} from "./generate-blueprint";
+import { generateClockAlternatives } from "./alternatives";
 import {withSearches} from "./generate-blueprint-test-helpers";
 
 // docs/clock-candidates.md, "Coordinated Sources": CLOCK_SEARCH_FROM_EVERY_START=1 starts the local choice of Coordinated Sources from every

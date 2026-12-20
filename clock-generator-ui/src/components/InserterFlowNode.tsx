@@ -6,7 +6,7 @@ import { ItemIcon } from './ItemIcon';
 import { InserterChipIcon } from './NoteLine';
 import { FlowNodeHandles } from './FlowNodeHandles';
 import { INSERTER_NODE_CHIP_WIDTH, INSERTER_NODE_WIDTH, type InserterNodeData } from '../utils/buildFlowGraph';
-import { entityLabel } from '../utils/entityLabel';
+import { entityLabel } from 'clock-generator/light';
 import { keyedItems } from '../utils/keyedItems';
 import { FLOW_NODE_BOX_CLASS, FLOW_NODE_FONT_SIZE } from './flowNodeStyle';
 

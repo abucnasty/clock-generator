@@ -2,8 +2,8 @@
 // issued here. Change admission in ./gates and pass progression in ./stages.
 import type { PreferenceModel } from "../models/ordinary";
 import type { ClockAlternative, ClockAlternativeRun, ClockAlternativeTask, SmallerTimeStudyAllowanceState } from "../../alternatives-types";
-import { canRecommendClock, combineWithModel, findContextOf, openOrdinaryModel, regionSearchIsNeededWithModel, SHORT_PERIOD_CLOCK_ID,
-    SMALLER_TIME_STUDY_MAKER, eachRun, type StableClockOnOffer } from "../rank";
+import { combineWithModel, findContextOf, openOrdinaryModel, regionSearchIsNeededWithModel, SMALLER_TIME_STUDY_MAKER, eachRun, type StableClockOnOffer } from "../rank";
+import { canRecommendClock, SHORT_PERIOD_CLOCK_ID } from "../verification/eligibility";
 import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "../../output-swing-pass";
 import { mergedWindowReplacementOf, replaceAlternativeInRuns, tightenSelectedTaskOf, TIGHTEN_SELECTED_MAKER,
     type TightenSelectedInput, type WindowMergeCost } from "../../tighten-selected-task";
@@ -11,7 +11,6 @@ import { TAKT_WITNESS_MAKER } from "../../takt-witness-task";
 import { gate, groupOf, scheduledTask, startsShort, type Group } from "./gates";
 import { nextPass, type Stage } from "./stages";
 
-export type Task = ClockAlternativeTask;
 export type Row = Pick<ClockAlternative, "id" | "label" | "ranking" | "qualification" | "verdict" | "judged_output_wait"> & NonNullable<Parameters<typeof tightenSelectedTaskOf>[0]> & Partial<Record<"outputSwingQualified", boolean>> & {
     assessment: { holds: boolean };
     origin: string;
@@ -34,7 +33,7 @@ export interface Request extends Scope {
     data: string;
     model: string;
     stop?: "check" | "refusal";
-    tasks: Task[];
+    tasks: ClockAlternativeTask[];
     cycle: number;
     initial?: string[];
     primary_signature?: string;
@@ -44,7 +43,7 @@ export interface Request extends Scope {
     nested?: boolean;
     resume?: boolean;
     reused_plan?: boolean;
-    witness?: Task;
+    witness?: ClockAlternativeTask;
     output?: OutputSwingPass;
     seen?: number[];
     skipped?: number[];
@@ -101,7 +100,7 @@ export type Event = HostFailure | Reply | { kind: "preview"; ticket: Ticket } | 
 
 const phases = ["initial", "lower", "search", "fallback", "uncounted", "composition", "region",
     "witness", "tighten", "finish"] as const;
-export type Slot = Task & { slot: number; group: Group };
+export type Slot = ClockAlternativeTask & { slot: number; group: Group };
 export const ORDINARY_MODEL_VERSION = openOrdinaryModel().version;
 
 // Object spread retains this local binding during speculative browser replay.

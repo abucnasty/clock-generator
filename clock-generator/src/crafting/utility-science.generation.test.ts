@@ -2,7 +2,8 @@ import {beforeAll, describe, expect, it} from "vitest";
 import {loadConfigFromFile} from "../config/loader";
 import {config_paths} from "../config/config-paths";
 import type {Config} from "../config/schema";
-import {generateClockAlternatives, planClockAlternatives} from "./generate-blueprint";
+import { generateClockAlternatives } from "./alternatives";
+import { planClockAlternatives } from "./alternatives-plan";
 import {quiet, withSearches, SEARCH_MAKERS} from "./generate-blueprint-test-helpers";
 
 // Compare the ordinary clocks even when recovery opens the searches on both paths.

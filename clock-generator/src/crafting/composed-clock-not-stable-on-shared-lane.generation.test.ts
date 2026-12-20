@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateClockAlternatives } from "./generate-blueprint";
+import { generateClockAlternatives } from "./alternatives";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { quiet, withoutSharedLaneFacts } from "./generate-blueprint-test-helpers";

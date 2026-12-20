@@ -1,5 +1,5 @@
 import { Box } from '@mui/material';
-import type { ClockAlternativeView } from '@/worker/types';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { outputTermOf, SUMMARY_COPY } from '@/utils/clockSummary';
 import { diagnosticsNoteOf, notesOf } from '@/utils/diagnostics';
 import { LaneDiagnostics } from '@/components/CheckedLanesView';

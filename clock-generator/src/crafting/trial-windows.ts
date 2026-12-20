@@ -6,15 +6,15 @@ import { OpenRange } from '../data-types';
 import type { Logger } from '../common/logger';
 import type { StockRecording } from './machine-stock';
 import { withFindProductionTrial } from './find-production-preview';
-import { canonicalKey, currentRunMemo } from './plan/run-memo';
-import type { BlueprintGenerationResult, FractionalSwings } from './plan/unclocked-run-types';
+import { canonicalKey } from './plan/canonical-key';
+import { currentRunMemo } from './plan/run-backend';
 import { type TrialRun } from './plan/unclocked-run-build';
 import { positionStep, rotateRanges, withWindowsLengthened } from './clock';
 import { inLoopInserterWindows, loopInserterWindows, type OutOfLoopWindows } from './candidates/loop-windows';
 import { loopStockShortOf } from './candidates/loop-stock-bound';
-import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, trial_wiring } from './trial-core';
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES } from './trial-core';
+import { trial_wiring, type BlueprintGenerationResult, type FractionalSwings, type TrialConfig } from './plan/unclocked-run-types';
 import { type AsBuiltStabilityCheck } from "./assessment";
-import type { TrialConfig } from './trial-core';
 import { FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS } from './trial-long-run';
 
 /** Ticks between two places tried for windows out of a loop placed one a hand (see `placedOutOfLoopWindows`) */

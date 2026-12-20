@@ -1,15 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { canonicalRate, isItemRef, modeledFluidProducts, outputLinesAtSetpoint, sameItem } from 'clock-generator/light';
+import { canonicalRate, isItemRef, modeledFluidProducts, outputLinesAtSetpoint, sameItem, Option, entityLabel } from 'clock-generator/light';
 import type { ItemRef } from 'clock-generator/light';
 import type { Config, ImportNote, PasteRefusal, RepeatedUnitConversionPlan, RepeatedUnitSource } from 'clock-generator/browser';
-import { Option } from 'clock-generator/light';
 import { FLUIDS } from '@/utils/fluids';
 import { ratePrecisionProblem } from '@/utils/ratePrecision';
 import { useConfigSnapshot } from '@/hooks/useConfigSnapshot';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import { applyPaste, pastePreview } from '@/utils/pastePreview';
 import type { ImportSelections, PasteCategory } from '@/utils/pastePreview';
-import { entityLabel } from '@/utils/entityLabel';
 import { askEngine } from '@/worker/engineClient';
 import { planUnitOutline, usePlanAs, usePlanStructure } from './planAsState';
 import { unresolvedCount } from '@/utils/importSessionModel';

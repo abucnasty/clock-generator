@@ -1,10 +1,10 @@
-import { itemRef, type ItemRef } from "clock-generator/light";
+import { itemRef, type ItemRef, BLOCKED_SLOT_MARKERS } from "clock-generator/light";
 import { Block, ContentCopy, DeleteOutline } from '@mui/icons-material';
 import { Box, Button, Typography, alpha } from '@mui/material';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useGameNames } from '@/hooks/useGameNames';
 import { useAnnounce } from '@/hooks/useMessages';
-import { BLOCK_MARKERS, containerSlotCount, isBlockMarker, paintSlotFilters, shownSlotFilter, slotCounts, slotCountsText, slotRange } from '@/utils/containerSlotFilters';
+import { containerSlotCount, isBlockMarker, paintSlotFilters, shownSlotFilter, slotCounts, slotCountsText, slotRange } from '@/utils/containerSlotFilters';
 import type { SlotContainerFormData, SlotFilterFormData } from '@/utils/configForm/formData';
 import { chestLabel, nameInSentence } from '@/utils/entityLabel';
 import { FilterItemPicker } from '@/components/FilterItemPicker';
@@ -28,8 +28,8 @@ const NO_FILTERS: SlotFilterFormData[] = [];
 export function ContainerFilterGrid({ chest, item_names, onChange }: Props) {
     const filters = chest.slot_filters ?? NO_FILTERS;
     const count = containerSlotCount(chest);
-    const filter_options = [...new Set([...BLOCK_MARKERS, ...item_names])];
-    const block_priority = { label: 'Block slots', items: BLOCK_MARKERS.map(marker => ({ name: marker, quality: 'normal' as const })) };
+    const filter_options = [...new Set([...BLOCKED_SLOT_MARKERS, ...item_names])];
+    const block_priority = { label: 'Block slots', items: BLOCKED_SLOT_MARKERS.map(marker => ({ name: marker, quality: 'normal' as const })) };
     const name = chestLabel(chest);
     const { itemLabel } = useGameNames();
     const announce = useAnnounce();
@@ -108,7 +108,7 @@ export function ContainerFilterGrid({ chest, item_names, onChange }: Props) {
             No item and Deconstruction planner block a slot so inserters cannot fill it.
         </Typography>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
-            <ItemPickerField value={brush ?? null} options={filter_options} priority={block_priority} locked_names={BLOCK_MARKERS} label="Filter item"
+            <ItemPickerField value={brush ?? null} options={filter_options} priority={block_priority} locked_names={BLOCKED_SLOT_MARKERS} label="Filter item"
                 input_aria_label={`Filter item, ${name}`} onChange={value => setBrush(value === null ? null : value)}
                 sx={{ flex: '1 1 180px', maxWidth: 300, minWidth: 0 }} />
             <Button size="small" color="inherit" disabled={!brush} onClick={() => paint(slotRange(row_start, Math.min(row_start + columns - 1, count)))}>
@@ -117,7 +117,7 @@ export function ContainerFilterGrid({ chest, item_names, onChange }: Props) {
             <Button size="small" color="inherit" disabled={!brush || filled.length === count}
                 onClick={() => paint(slotRange(1, count).filter(slot => !by_slot.get(slot)))}>Fill unfiltered slots</Button>
             <Button size="small" color="inherit" startIcon={<Block />} disabled={filled.length === count}
-                onClick={() => paint(slotRange(1, count).filter(slot => !by_slot.get(slot)), isBlockMarker(brush?.name) ? brush : itemRef(BLOCK_MARKERS[0]))}>
+                onClick={() => paint(slotRange(1, count).filter(slot => !by_slot.get(slot)), isBlockMarker(brush?.name) ? brush : itemRef(BLOCKED_SLOT_MARKERS[0]))}>
                 Block unfiltered slots
             </Button>
             <Button size="small" color="inherit" startIcon={<DeleteOutline />} disabled={filters.length === 0}
@@ -185,7 +185,7 @@ export function ContainerFilterGrid({ chest, item_names, onChange }: Props) {
             </Box>)}
         </Box>}
         {picker && <FilterItemPicker anchor={picker.anchor} label={`Choose a slot filter, ${name}`} initial_item={by_slot.get(picker.slot) ?? null}
-            item_names={filter_options} priority={block_priority} locked_names={BLOCK_MARKERS} onClose={close}
+            item_names={filter_options} priority={block_priority} locked_names={BLOCKED_SLOT_MARKERS} onClose={close}
             onClear={by_slot.get(picker.slot) ? () => clear(() => paint([picker.slot], null)) : undefined}
             onApply={item => { setBrush(item); paint([picker.slot], item); close(); }} />}
     </Box>;

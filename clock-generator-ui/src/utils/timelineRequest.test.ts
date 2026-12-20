@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Config } from 'clock-generator/browser';
-import type { ClockAlternativeView } from '@/worker/types';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { timelineRequestFor } from './timelineRequest';
 const belts = [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, lane_end: { kind: 'infinite' } }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 1 }] }];
 const config = { belts, overrides: { kick_start_items: 0 } } as unknown as Config;

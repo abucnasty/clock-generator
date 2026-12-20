@@ -1,7 +1,8 @@
 import { isItemRef, sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { exactRateUnits } from "../../config/setpoint-rate";
-import { Config, InserterConfig } from "../../config/schema";
+import { Config } from "../../config/schema";
+import { InserterConfig } from "../../config";
 import { fraction } from "../../data-types/fraction";
 import {
     CapacityGroup,
@@ -30,7 +31,7 @@ import { ratioOf } from "../../entities/traits/ratio";
 import { stacksOf } from "../../entities/traits/timing";
 import { TRAIT_BASIS } from "../../entities/traits/trait-basis";
 import { beltOutputOf, fastestSingleItemHand } from "./belt-output";
-import { dropSpotLaneOf } from "../../entities/inserter/inserter";
+import { dropSpotLaneOf } from "../../common/belt-drop-spot";
 
 /** The standings, best first: a floor stands only from "measured" up (P3 2.2 item 4) */
 const STANDINGS: readonly FactsStanding[] = ["measured", "game-rule", "game-data", "config", "derived", "assumed", "label"];

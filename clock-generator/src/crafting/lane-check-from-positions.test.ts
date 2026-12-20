@@ -5,8 +5,10 @@ import { gearRow, gearRowEuclideanWindows } from "../../tests/configs/gear-row";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { flowsAcrossCopySpacing, modelLanesOf, takenTogether, takerSpacingUnknown } from "./shared-lane-lanes";
 import { sharedLaneLayoutOf } from "./shared-lane-model";
-import { checkedLanesOf, sharedLanesOf } from "./checked-lanes";
-import { assumedCopySpacings, judgeSharedLanes as judgeSharedLanesOnDefault } from "./shared-lane-verdict";
+import { checkedLanesOf } from "./checked-lanes";
+import { sharedLanesOf } from "./checked-lanes-types";
+import { judgeSharedLanes as judgeSharedLanesOnDefault } from "./shared-lane-verdict";
+import { assumedCopySpacings } from "./shared-lane-verdict-types";
 import { clockVerdictOf, type ClockAssessment } from "./assessment";
 // These tests pin the comparison with a run of one copy alone, which the rate judge (shared-lane-judge-switch.ts) leaves for its open cases.
 const judgeSharedLanes = (...[config, windows, cycle, logger, options]: Parameters<typeof judgeSharedLanesOnDefault>) => judgeSharedLanesOnDefault(config, windows, cycle, logger, { by_rate: false, ...options });

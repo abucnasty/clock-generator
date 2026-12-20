@@ -4,7 +4,7 @@ import { config_paths } from '../config/config-paths';
 import { loadConfigFromFile } from '../config/loader';
 import { fraction } from '../data-types/fraction';
 import { generateClockWithSwingBackoff } from './generate-clock';
-import type { BlueprintGenerationResult } from './plan/unclocked-run';
+import type { BlueprintGenerationResult } from './plan/unclocked-run-types';
 import { planOfConfig, planOfSample } from '../../tests/crafting/planner/plan-test-helpers';
 import { FractionalSwingsRefusedError } from './sequence/cycle/swing-distribution';
 

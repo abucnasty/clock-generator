@@ -1,6 +1,7 @@
 import { FactorioInserterState } from "../state/factorio-state-names";
 import type { StockRecording } from "./machine-stock";
-import { armAwayOf, type InserterEnds, type WakeCause, wakeUpsOfStock } from "./wake-ups";
+import { type InserterEnds, type WakeCause, wakeUpsOfStock } from "./wake-ups";
+import { armAwayOf } from "./wake-ups-types";
 
 /**
  * The ledger of a clock's wakeups for the maker log (scripts/blast/MAKER-LOG.md): the wakeups of a run of one copy, counted as

@@ -12,7 +12,7 @@ import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import type { OutputCyclePlan } from "./sequence/cycle/output-cycle";
 import { EntityTransferCountMap } from "./sequence/cycle/swing-counts";
 import { TargetProductionRate } from "./target-production-rate";
-import { deciderBuildOrderOf } from "./trial";
+import { deciderBuildOrderOf } from "./trial-core";
 import { witnessDeciderBuildOrder, witnessDeciderOrderOn, withWitnessDeciderOrder } from "./installation";
 import { createWitnessBlueprint, validWitnessWires, witnessCircuitParity } from "./witness-blueprint";
 import type { WitnessProgram } from "./plan/witness-feed-gates";

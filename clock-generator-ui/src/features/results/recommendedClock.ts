@@ -1,6 +1,6 @@
 import { combineClockAlternativeRuns, canRecommendClock } from 'clock-generator/light';
 import type { Config } from 'clock-generator/browser';
-import type { ClockAlternativeView } from '@/worker/types';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { TargetCounts } from '@/utils/targetCounts';
 
 /** What the selection rule is given by the config a generation ran with */

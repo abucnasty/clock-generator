@@ -7,9 +7,11 @@ import { Entity, EntityId, handSizeFor, Inserter, Machine } from "../../entities
 import { traitsOf, traitsOfMachine } from "../../entities/traits/traits-of";
 import { fullHandOf } from "../../entities/traits/hand";
 import type { Config } from "../../config";
-import { BlueprintGenerationResult, unclockedRun, type UnclockedRun } from "../plan/unclocked-run";
-import { clockFromWindows } from "../trial";
-import { MARGIN_SHIFT_TICKS, marginFailureOf, marginReasonOf, marginText } from "./round-robin-polling";
+import { clockFromWindows } from "../plan/unclocked-run";
+import { BlueprintGenerationResult } from "../plan/unclocked-run-types";
+import { unclockedRun, type UnclockedRun } from "../plan/unclocked-run-build";
+import { marginFailureOf, marginReasonOf, marginText } from "./round-robin-polling";
+import { MARGIN_SHIFT_TICKS } from "./round-robin-polling-plan";
 import { withSecondaryPlanningProvenance } from "../round-robin-polling-primitive-policy";
 import { targetItemOf, targetMachinesOf } from "../sequence/cycle/target-ends";
 import { CodedError, reasonOf } from "../maker-log";

@@ -9,14 +9,14 @@ import { Duration, OpenRange } from "../../data-types";
 import { InserterStatus } from "../../state";
 import { withWindowsLengthened } from "../clock";
 import { generateClockWithSwingBackoff } from "../generate-clock";
-import type { TrialRun } from "../plan/unclocked-run";
+import type { TrialRun } from "../plan/unclocked-run-build";
 import { portableFromSerializable, type SerializableEntityStateTransitions } from "../sequence/compact-history";
 import { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
-import * as trial from "../trial";
 import { pickupClockCase, pickupClockConfig } from "../../../tests/game/builds/pickup-clock-speed-coverage";
 import * as windowSearch from "./search";
 import { timeStudyWindowsClock } from "./time-study-windows";
 import { paddedWindows } from "./transforms";
+import * as trialCore from "../trial-core";
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 const ranges = (...bounds: [start: number, end: number][]) => bounds.map(([start, end]) => OpenRange.from(start, end));
@@ -68,7 +68,7 @@ describe("hand room in derived busy windows", () => {
     async function setup(entities: SerializableEntityStateTransitions[], room: number, period: number, holds = true) {
         const config = await loadConfigFromFile(config_paths.FLYING_ROBOT_FRAME_80);
         const result = resultOf(period, [], holds, holds ? 32 : 16);
-        vi.spyOn(trial, "runClockOnBuild").mockReturnValue(resultOf(period, entities, true, 32));
+        vi.spyOn(trialCore, "runClockOnBuild").mockReturnValue(resultOf(period, entities, true, 32));
         const quick = vi.spyOn(windowSearch, "quickTrial").mockReturnValue({
             holds, result, run: { result, check: { holds, actual_output_items: result.stability_check.actual_output_items, start_phases_checked: 1 } },
         });

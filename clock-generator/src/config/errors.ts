@@ -7,9 +7,6 @@ import { textWords } from '../crafting/entity-name';
 import { setpointReasonOf, type SetpointReason } from './setpoint-refusal';
 import { formatRate, listed } from './feasibility-errors';
 
-export { FeasibilityError, describeFeasibilityIssue, formatRate, sharedHandText, terminalLaneLimitsText } from './feasibility-errors';
-export type { FeasibilityBeltCap, FeasibilityCarriers, FeasibilityIssue, FeasibilityLane, FeasibilityLimit, FeasibilityProducerKind, FeasibilityRule, FeasibilitySource, FeasibilityTaker, FeasibilityTerms, SharedHandTarget } from './feasibility-errors';
-
 /**
  * Represents a single validation error with user-friendly details.
  */

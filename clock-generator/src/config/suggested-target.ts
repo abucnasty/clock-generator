@@ -13,7 +13,8 @@ import { terminalFluidProducts } from "./setpoint-check";
 import { setpointOutputOf } from "../data/setpoint-output";
 import { fluidSetpointProductOf } from "./setpoint-refusal";
 import { compareItems, compareRecipes, RecipeMap, sameRecipe, type ItemRef, type RecipeRef } from "../data/item-ref";
-import { BeltConfig, ChestConfig, Config, ConfigSchema, InserterConfig, MachineConfiguration, MiningDrillConfig, TargetProductionRateConfig, TargetProductionRateConfigSchema } from "./schema";
+import { BeltConfig, ChestConfig, Config, ConfigSchema } from "./schema";
+import { InserterConfig, MachineConfiguration, MiningDrillConfig, TargetProductionRateConfig, TargetProductionRateConfigSchema } from "./schema-entities";
 
 /**
  * The setpoint a paste from the sidecar mod suggests: the product that leaves the selection and what the selected

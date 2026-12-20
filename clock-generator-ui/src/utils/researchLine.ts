@@ -1,7 +1,8 @@
 import type { ResearchChoice, ResearchEdit, ResearchOutside } from 'clock-generator/browser';
-import { entityLabel } from './entityLabel';
+import { entityLabel } from 'clock-generator/light';
 import { formatNumberText } from './numberText';
-import type { openProfileStore, TemplateId } from './researchProfiles';
+import type { openProfileStore } from './researchProfiles';
+import type { ResearchTemplateId as TemplateId } from 'clock-generator/light';
 
 type ProfileEntry = NonNullable<ReturnType<ReturnType<typeof openProfileStore>['find']>>;
 
