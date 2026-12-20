@@ -96,7 +96,7 @@ function App() {
         generated_for,
         run_stats,
         generation_assumptions,
-        clearResults,
+        clearResults, discardDroppedResults,
         cancel,
         last_stop,
         stopped_early,
@@ -320,16 +320,16 @@ function App() {
     useEffect(() => {
         if (is_config_loaded && results_store_ready && !results_restored) {
             const requested = context_identity.current;
-            void restoreResultsFor(config_key_ref.current, 'load').finally(() => {
+            void restoreResultsFor(config_key_ref.current, 'load').then(outcome => {
                 const current = context_identity.current;
-                if (current.build_id === requested.build_id && current.form_key === requested.form_key && current.replacement_revision === requested.replacement_revision) setContextReady(requested);
+                if (outcome !== 'superseded' && current.build_id === requested.build_id && current.form_key === requested.form_key && current.replacement_revision === requested.replacement_revision) setContextReady(requested);
                 setResultsRestored(true);
             });
         }
     }, [is_config_loaded, results_store_ready, results_restored, restoreResultsFor]);
     // an empty Results shows the clocks kept for the build it now has: after an Undo of Import, Paste or Reset, a
     // build switched back to, or an edit back to a build that has them
-    const results_empty = alternatives.length === 0 && !is_running && error === null;
+    const results_empty = alternatives.length === 0;
     // set by a switch to another build (Open, New, Duplicate) to what it says ("Opened build: …"): said once the restore
     // is known, with "Its clocks are back." when they are, so one message says both. Good for the render right after the
     // switch only
@@ -343,6 +343,8 @@ function App() {
     // bumped by every replace of the build, which drops a restore still on its way: the one for the build that is now
     // in the form starts again, even when the form already had it (a switch that set the form before it was handled)
     useEffect(() => {
+        // Generate owns the view until success or cancellation. A failure leaves saved details intact.
+        if (!is_initialized || is_running || error !== null) return;
         const requested = context_identity.current;
         const switched = switch_message_ref.current;
         const revision = replacement_revision_ref.current;
@@ -355,13 +357,14 @@ function App() {
             if (typeof switched === 'function') switched(back);
             else if (switched !== null) announce(back ? `${switched} ${ANNOUNCEMENTS.itsClocksBack}` : switched);
         };
-        const navigation_needs_cache = context_ready?.build_id !== requested.build_id || context_ready.replacement_revision !== requested.replacement_revision;
-        if (is_initialized && (results_empty || navigation_needs_cache)) {
-            void restoreResultsFor(config_key, 'replace', { announce: switched === null }).then(complete, () => complete(false));
-        } else if (switched !== null) {
+        if (results_empty) {
+            void restoreResultsFor(config_key, 'replace', { announce: switched === null }).then(outcome => {
+                if (outcome !== 'superseded') complete(outcome);
+            });
+        } else {
             complete(false);
         }
-    }, [config_key, context_form_key, library.current_id, context_ready, is_initialized, results_empty, replaced_count, restoreResultsFor, announce]);
+    }, [config_key, context_form_key, library.current_id, is_initialized, is_running, error, results_empty, replaced_count, restoreResultsFor, announce]);
     useEffect(() => {
         switch_message_ref.current = null;
     });
@@ -414,8 +417,8 @@ function App() {
     const replaced_key_ref = useRef<string | null>(null);
     const offerUndoOfBuild = useCallback((message: string, options?: Parameters<typeof offerUndo>[1], source_key?: string) => {
         replaced_key_ref.current = source_key ?? config_key_ref.current;
-        return offerUndo(message, options);
-    }, [offerUndo]);
+        return offerUndo(message, { ...options, onExpire: discardDroppedResults });
+    }, [offerUndo, discardDroppedResults]);
     const offerUndoOfReplace = useCallback((message: string) => offerUndoOfBuild(message), [offerUndoOfBuild]);
     const {
         target_counts, machines_max, destroyedItemNames, eligibleOutputs, fluid_setpoint,

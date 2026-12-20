@@ -610,6 +610,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         }
     }, [invalidateKepler, pending_checks, replace, stopGeneration]);
 
+    const discardDroppedResults = useCallback(() => { dropped_ref.current = null; }, []);
     const clearResults = useCallback<UseSimulationWorkerResult['clearResults']>((options) => {
         invalidateKepler();
         setErrorRecovery(null);
@@ -673,7 +674,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         updateResults({ selected_alternative_index: selectionAfterRun(offered, null, recommendedIndexOf(offered)).index });
     }, [keepPick, updateResults]);
 
-    const restoreResultsFor = useCallback(async (key: string, mode: 'load' | 'replace', options?: { announce?: boolean }): Promise<boolean> => {
+    const restoreResultsFor = useCallback<UseSimulationWorkerResult['restoreResultsFor']>(async (key, mode, options) => {
         invalidateKepler();
         const token = ++restore_token_ref.current;
         const store = store_ref.current;
@@ -692,11 +693,12 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
             }
         }
         const from_store = shown !== null;
-        // set aside by Import, Paste or Reset: also when the kept copy could not be read (or is not written yet)
-        if (!shown && dropped !== null && dropped.form_key === key) {
+        if (token !== restore_token_ref.current || generation_ref.current) return 'superseded';
+        // A dismissed Undo cannot supply its fallback to a pending read.
+        if (!shown && dropped !== null && dropped === dropped_ref.current && dropped.form_key === key) {
             shown = dropped.shown;
         }
-        if (!shown || !ordinaryResults(shown.results) || token !== restore_token_ref.current || generation_ref.current) {
+        if (!shown || !ordinaryResults(shown.results)) {
             return false;
         }
         showResults(shown);
@@ -764,7 +766,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         startup,
         runSimulation,
         generated_for,
-        clearResults,
+        clearResults, discardDroppedResults,
         cancel,
         last_stop,
         stopped_early,

@@ -115,6 +115,7 @@ export interface UseSimulationWorkerResult {
      * with `form_key`. Clearing the outgoing build during Undo preserves that fallback.
      */
     clearResults: (options?: { form_key?: string } | 'undo') => void;
+    discardDroppedResults: () => void;
     /**
      * Stops the generation or the check that is running, at once: the workers doing it are replaced. What shows after
      * it is `afterCancel`'s; nothing happens when nothing runs.
@@ -130,10 +131,10 @@ export interface UseSimulationWorkerResult {
     restored_id: number;
     /**
      * Shows the results kept for the build with `key` (`keyToShow`): on load, or, `replace`, when Results is empty.
-     * Resolves whether something was shown; a restore overtaken by a run, a clear or another restore shows nothing.
+     * Resolves whether something was shown; an overtaken read cannot signal that the view is ready.
      * `announce: false` keeps a `replace` from bumping `restoredId`, for a switch of build that announces itself.
      */
-    restoreResultsFor: (key: string, mode: 'load' | 'replace', options?: { announce?: boolean }) => Promise<boolean>;
+    restoreResultsFor: (key: string, mode: 'load' | 'replace', options?: { announce?: boolean }) => Promise<boolean | 'superseded'>;
     /** The kept results can be looked up (IndexedDB is open, or memory is used instead) */
     results_store_ready: boolean;
     clearLogs: () => void;

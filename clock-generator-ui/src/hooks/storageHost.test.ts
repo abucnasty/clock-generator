@@ -101,7 +101,7 @@ it('keeps a newer manual selection when an earlier restore finishes late', async
     const pending = latest().restoreResultsFor(entry.key, 'load');
     call(hook => hook.selectAlternative(1));
     release();
-    expect(await act(() => pending)).toBe(false);
+    expect(await act(() => pending)).toBe('superseded');
     expect(latest().selected_alternative_index).toBe(1);
 });
 
@@ -127,7 +127,7 @@ it('does not mark an unreadable generation shown when Undo restores an earlier c
     const pending = latest().restoreResultsFor(current, 'replace');
     expect(await act(() => latest().restoreResultsFor(current, 'replace'))).toBe(true);
     release();
-    expect(await act(() => pending)).toBe(false);
+    expect(await act(() => pending)).toBe('superseded');
     expect(latest().generated_for?.key).toBe(earlier);
     expect(latest().selected_alternative_index).toBe(1);
     expect(touch).not.toHaveBeenCalledWith(current, expect.any(Number));
@@ -154,4 +154,25 @@ it('rejects a foreign worker clock before publishing or saving it', async () => 
     expect(latest().is_running).toBe(false);
     expect(latest().error).toMatch(/ordinary/);
     expect(store.entries()).toEqual([]);
+});
+
+it('cannot revive the expired Undo clock after a held read fails or the form is edited back', async () => {
+    const store = await setup();
+    generate();
+    answerPlan([], { signature: 'primary', alternatives: [row('current')] });
+    const key = latest().generated_for!.key;
+    generate({ ...config, setpoint: { ...config.setpoint, copies: 2 } });
+    answerPlan([], { signature: 'primary', alternatives: [row('earlier')] });
+    await store.touch(key, 1);
+    call(hook => hook.clearResults({ form_key: key }));
+    let fail!: () => void;
+    vi.spyOn(store, 'get').mockImplementationOnce(() => new Promise((_, reject) => {
+        fail = () => reject(new Error('read failed'));
+    })).mockResolvedValueOnce(null);
+    const pending = latest().restoreResultsFor(key, 'replace');
+    call(hook => hook.discardDroppedResults());
+    fail();
+    expect(await act(() => pending)).toBe(false);
+    expect(await act(() => latest().restoreResultsFor(key, 'replace'))).toBe(false);
+    expect(latest().alternatives).toEqual([]);
 });

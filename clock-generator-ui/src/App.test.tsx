@@ -18,6 +18,7 @@ import { belt, build, infinityChest, inserter, machine, names, show } from './te
 import { straightTurboPickup } from './test/straightTurboPickup';
 import { TARGET_ITEM_NAME } from './utils/a11yLabels';
 import { buildKey, LEGACY_BUILD_KEY, TAB_BUILD_KEY } from './utils/buildLibrary';
+import { contextKeyOf, readBuildViewContext, writeBuildViewContext } from './utils/buildViewContext';
 import { encodeShareLink } from './utils/shareLink';
 import { parseFormConfig } from './worker/formConfig';
 import type { ClockAlternativeView, EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from './worker/types';
@@ -34,6 +35,7 @@ let planned_view: ClockAlternativeView | undefined;
 let planned_short_view: ClockAlternativeView | undefined;
 let publishOrdinary: (() => void) | undefined;
 const saveClock = vi.hoisted(() => vi.fn());
+let failPlan: (() => void) | undefined;
 let finishProof: (() => void) | undefined;
 const planBuild = vi.fn<(request: Extract<WorkerRequest, { type: 'plan' }>) => void>();
 const validateBuild = vi.fn((request: Validate) => worker(request));
@@ -78,6 +80,7 @@ vi.mock('./worker/engineClient', () => ({
                 }
                 if (message.type === 'plan') {
                     planBuild(message);
+                    failPlan = () => send({ type: 'error', runId: message.runId, message: 'Held plan failed' });
                     if (planned_short_view) {
                         publishOrdinary = () => {
                             const ordinary = { ...clock(false), id: 'ordinary', blueprintString: 'ordinary-blueprint' };
@@ -149,6 +152,7 @@ beforeEach(() => {
     validateBuild.mockClear();
     planBuild.mockClear();
     saveClock.mockClear();
+    failPlan = undefined;
     finishProof = undefined;
 });
 
@@ -246,10 +250,61 @@ it.each(['Delete', 'Open shared'])('brings back the clock set aside for %s when 
     expect(write).toHaveBeenCalledExactlyOnceWith('uncached-clock');
 });
 
-it('leaves a new build without clocks when Undo returns from a build with stored results', async () => {
+async function memoryStore() {
     const { createMemoryResultsStore } = await vi.importActual<typeof import('./utils/resultsStore')>('./utils/resultsStore');
     const kept = createMemoryResultsStore();
     vi.spyOn(simulationWorkerState, 'resultsStore').mockResolvedValue(kept);
+    return kept;
+}
+
+async function generateDuringRestore() {
+    const kept = await memoryStore();
+    await generated(clock(false));
+    const saved = await kept.get(kept.entries()[0].key);
+    expect(saved).toBeTruthy();
+    let release!: () => void;
+    const reads = vi.spyOn(kept, 'get').mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(saved); }));
+    await switchBuild('Duplicate build');
+    const id = sessionStorage.getItem(TAB_BUILD_KEY)!;
+    writeBuildViewContext(localStorage, id, { ...readBuildViewContext(localStorage, id), view: 'results', detailsTab: 'fuel' });
+    const before = localStorage.getItem(contextKeyOf(id));
+    planned_view = undefined;
+    failPlan = undefined;
+    await click(header().getByText('Generate', { selector: 'button' }));
+    expect(failPlan).toBeDefined();
+    return { reads, release, id, before };
+}
+
+it('retries a superseded read exactly once on empty cancellation', async () => {
+    const { reads, release } = await generateDuringRestore();
+    expect(reads).toHaveBeenCalledOnce();
+    await click(header().getByRole('button', { name: 'Cancel' }));
+    await act(async () => release());
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('[data-clock-header] [data-clock-name]')).not.toBeNull();
+});
+
+it.each(['before', 'after'])('keeps a generation failure when a held read returns %s the failure', async order => {
+    const { reads, release, id, before } = await generateDuringRestore();
+    if (order === 'before') await act(async () => release());
+    await act(async () => failPlan!());
+    if (order === 'after') await act(async () => release());
+    expect(reads).toHaveBeenCalledOnce();
+    expect(document.body.textContent).toContain('Held plan failed');
+    expect(document.querySelector('[data-clock-header]')).toBeNull();
+    expect(localStorage.getItem(contextKeyOf(id))).toBe(before);
+    await click(screen.getByRole('button', { name: 'Configure' }));
+    window.dispatchEvent(new Event('pagehide'));
+    expect(readBuildViewContext(localStorage, id)).toMatchObject({ view: 'configure', detailsTab: 'fuel' });
+    planned_view = clock(false);
+    await click(header().getByText('Generate', { selector: 'button' }));
+    expect(reads).toHaveBeenCalledOnce();
+    expect(document.querySelector('[data-clock-header] [data-clock-name]')).not.toBeNull();
+    expect(document.body.textContent).not.toContain('Held plan failed');
+});
+
+it('leaves a new build without clocks when Undo returns from a build with stored results', async () => {
+    const kept = await memoryStore();
     await generated(clock(false));
     expect(kept.entries()).toHaveLength(1);
     await switchBuild('New build');

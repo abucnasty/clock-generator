@@ -18,6 +18,14 @@ const UNDO_HINT = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAge
 /** Where focus goes when nothing it was on is left: the selected Configure/Results toggle, always in the header */
 const FOCUS_FALLBACK = '[data-focus-fallback] [aria-pressed="true"]';
 
+interface UndoCallbacks {
+    revert?: (snapshot: ConfigFormData) => void;
+    /** Release what was set aside when this offer expires without being accepted. */
+    onExpire?: () => void;
+}
+
+type ActiveEntry = UndoEntry & UndoCallbacks;
+
 /** Where focus goes when the player leaves an Undo message from inside it */
 interface ReturnFocus {
     /** What had focus when the action was taken (a delete button is gone after its delete) */
@@ -60,7 +68,7 @@ export function useUndo(
     // read by the handlers, which may run after an await, so they see the form as it is then
     const config_ref = useRef(config);
     const is_loaded_ref = useRef(is_loaded);
-    const entry_ref = useRef<UndoEntry | null>(null);
+    const entry_ref = useRef<ActiveEntry | null>(null);
     const counter_ref = useRef(0);
     const observed_ref = useRef({ config, isLoaded: is_loaded, buildId: build_id });
     const undone_form_ref = useRef<ConfigFormData | null>(null);
@@ -68,8 +76,6 @@ export function useUndo(
     // the message showing the entry, and where focus goes from it
     const message_id_ref = useRef<number | null>(null);
     const return_ref = useRef<ReturnFocus | null>(null);
-    // what an Undo of the entry with this id does instead of putting the form back, when its action opened another build
-    const revert_ref = useRef<{ id: number; revert: (snapshot: ConfigFormData) => void } | null>(null);
     useEffect(() => {
         config_ref.current = config;
         is_loaded_ref.current = is_loaded;
@@ -77,17 +83,18 @@ export function useUndo(
 
     const { offerUndo, withdrawUndo, undo } = useMemo(() => {
         // Entry and message must retire together even if React batches an offer and its withdrawal.
-        const withdrawUndo = () => {
+        const retire = (accepted: boolean) => {
+            const previous = entry_ref.current;
             entry_ref.current = null;
-            revert_ref.current = null;
             typing_ref.current = null;
             if (message_id_ref.current !== null) dismiss(message_id_ref.current);
             message_id_ref.current = null;
+            if (!accepted) previous?.onExpire?.();
         };
-        const show = (next: UndoEntry | null, record: ReturnFocus | null, defer_announcement = false) => {
-            if (next === null) { withdrawUndo(); return; }
+        const withdrawUndo = () => retire(false);
+        const show = (next: ActiveEntry, record: ReturnFocus, defer_announcement = false) => {
+            entry_ref.current?.onExpire?.();
             entry_ref.current = next;
-            const for_this = record ?? return_ref.current;
             const message_id = notify({
                 ...undoMessageInput(next, {
                     hint: UNDO_HINT,
@@ -98,7 +105,7 @@ export function useUndo(
                         message_id_ref.current = null;
                         withdrawUndo();
                     },
-                    returnFocus: () => (for_this ? returnTarget(for_this) : null),
+                    returnFocus: () => returnTarget(record),
                 }),
                 ...(defer_announcement ? { defer_announcement: true } : {}),
             });
@@ -113,15 +120,10 @@ export function useUndo(
             const outcome = undoOutcome(current);
             if (!outcome) return;
             if (return_ref.current) return_ref.current.undone = true;
-            const revert = revert_ref.current?.id === id ? revert_ref.current.revert : null;
             undone_form_ref.current = outcome.form;
-            typing_ref.current = null;
-            if (revert) {
-                revert(outcome.form);
-            } else {
-                setConfig(outcome.form);
-            }
-            show(outcome.next, null);
+            retire(true);
+            if (current.revert) current.revert(outcome.form);
+            else setConfig(outcome.form);
         };
 
         /**
@@ -133,9 +135,8 @@ export function useUndo(
          */
         const offerUndo = (
             message: string | ((form: ConfigFormData) => string | null),
-            options?: {
+            options?: UndoCallbacks & {
                 restoredLabel?: (form: ConfigFormData) => string | null;
-                revert?: (snapshot: ConfigFormData) => void;
                 /** Keep Undo immediate, but announce it together with the replacement's asynchronous outcome */
                 defer_announcement?: boolean;
                 /** An already guarded whole-build snapshot supplied by its authoritative owner. */
@@ -154,8 +155,7 @@ export function useUndo(
             return_ref.current = record;
             // before the saved build is loaded, the form is the default one, which is not the player's to go back to
             const entry = createUndoEntry(++counter_ref.current, text, form, is_loaded_ref.current);
-            revert_ref.current = options?.revert ? { id: entry.id, revert: options.revert } : null;
-            return show(entry, record, options?.defer_announcement);
+            return show({ ...entry, revert: options?.revert, onExpire: options?.onExpire }, record, options?.defer_announcement);
         };
 
         return { offerUndo, withdrawUndo, undo };
@@ -176,7 +176,7 @@ export function useUndo(
             return;
         }
         undone_form_ref.current = null;
-        const settle = (entry: UndoEntry) => {
+        const settle = (entry: ActiveEntry) => {
             entry_ref.current = { ...entry, settled: true };
         };
         if (explicitly_offered) {

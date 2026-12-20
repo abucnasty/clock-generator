@@ -277,3 +277,25 @@ describe('authoritative build mutation with whole-build Undo', () => {
         expect(hook.commitBuildReplacement(initial, saved, vi.fn())).toBe(false);
     });
 });
+
+it('releases only expired Undo clocks, keeping accepted Undo through its delayed close', () => {
+    const hook = mount();
+    const expired = vi.fn(), accepted = vi.fn(), dismissed = vi.fn();
+    run(() => hook.offerUndo('First import.', { onExpire: expired }));
+    const first = notify.mock.calls.at(-1)![0] as MessageInput;
+    run(() => hook.offerUndo('Second import.', { onExpire: accepted }));
+    const second = notify.mock.calls.at(-1)![0] as MessageInput;
+    expect(expired).toHaveBeenCalledOnce();
+    run(() => first.onClose!());
+    expect(accepted).not.toHaveBeenCalled();
+    run(() => second.action!.onClick());
+    run(() => second.onClose!());
+    expect(accepted).not.toHaveBeenCalled();
+    expect(expired).toHaveBeenCalledOnce();
+
+    run(() => hook.offerUndo('Third import.', { onExpire: dismissed }));
+    const third = notify.mock.calls.at(-1)![0] as MessageInput;
+    run(() => third.onClose!());
+    run(() => hook.withdrawUndo());
+    expect(dismissed).toHaveBeenCalledOnce();
+});
