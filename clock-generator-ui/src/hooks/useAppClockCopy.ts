@@ -3,9 +3,9 @@ import { SHORT_PERIOD_CLOCK_ID } from 'clock-generator/light';
 import type { ClockAlternativeView } from '../worker/types';
 import type { GeneratedFor } from '../utils/resultsStaleness';
 import { copyBlueprintLabelOf, rateWarningOf } from '../utils/rateWarning';
-import { occurrenceOf } from '../utils/recommendedClock';
 import { fullClockName } from '../utils/strategyNames';
 import { ANNOUNCEMENTS } from '../utils/workflowAnnouncement';
+import { copyBytes, outputIdentity, type BlueprintVariant } from '../utils/resultsView';
 import { ruleTimingOf } from '../utils/ruleTiming';
 import type { CheckStatus } from '../utils/checkThenGenerate';
 import type { ValidationState } from './useSimulationWorker';
@@ -14,6 +14,9 @@ import { useCopyBlueprint, type BlueprintCopyFailure } from './useCopyBlueprint'
 
 interface UseAppClockCopyArgs {
     build_id: string;
+    input_key?: string;
+    variant?: BlueprintVariant;
+    best_variant?: BlueprintVariant;
     alternatives: ClockAlternativeView[];
     selected_alternative_index: number;
     recommended_index: number | null;
@@ -28,8 +31,8 @@ interface UseAppClockCopyArgs {
 }
 
 export function useAppClockCopy({
-    build_id, alternatives, selected_alternative_index, recommended_index, is_running,
-    blueprint_string, generated_for, results_are_stale, stale_for, validation, check_status,
+    build_id, input_key, variant, best_variant, alternatives, selected_alternative_index, recommended_index, is_running,
+    blueprint_string: requested_bytes, generated_for, results_are_stale, stale_for, validation, check_status,
     selectAlternative,
 }: UseAppClockCopyArgs) {
     const announce = useAnnounce();
@@ -38,6 +41,8 @@ export function useAppClockCopy({
 
     // the selected clock as the bar, the card and the announcements name it
     const selected_clock = alternatives[selected_alternative_index];
+    const blueprint_string = copyBytes(selected_clock, requested_bytes, variant);
+    const selected_output = useMemo(() => selected_clock && outputIdentity(selected_clock), [selected_clock]);
     const selected_name = selected_clock ? fullClockName(selected_clock) : null;
     const rate_warning = rateWarningOf(selected_clock);
     const best_index = recommended_index ?? -1;
@@ -45,7 +50,8 @@ export function useAppClockCopy({
     const copy_best_separately = is_running && best_index !== selected_alternative_index;
     const copy_selected_while_running = is_running && !copy_best_separately;
     const copy_label = copyBlueprintLabelOf(selected_clock, results_are_stale, copy_selected_while_running);
-    const best_blueprint = best_clock?.ranking.no_enable_windows === true ? null : best_clock?.blueprintString ?? null;
+    const best_blueprint = copyBytes(best_clock, best_clock?.blueprintString ?? null, best_variant);
+    const best_output = useMemo(() => best_clock && outputIdentity(best_clock), [best_clock]);
     const best_rate_warning = rateWarningOf(best_clock);
     const workflow_blueprint = copy_best_separately ? best_blueprint : blueprint_string;
     const show_disabled_best = is_running && workflow_blueprint === null && alternatives.some(clock => clock.id === SHORT_PERIOD_CLOCK_ID);
@@ -79,14 +85,12 @@ export function useAppClockCopy({
             action: { label: 'Select blueprint string', onClick: () => setManualCopy(failure) },
         });
     }, [notify, setManualCopy]);
-    const selected_occurrence = selected_clock && occurrenceOf(selected_clock);
-    const copy_identity = useMemo(() => ({ build: build_id, generatedFor: generated_for, clock: selected_clock?.id,
-        occurrence: selected_occurrence, binding: selected_clock?.output_binding, blueprintString: blueprint_string, staleFor: stale_for }),
-        [build_id, generated_for, selected_clock?.id, selected_occurrence, selected_clock?.output_binding, blueprint_string, stale_for]);
-    const best_occurrence = best_clock && occurrenceOf(best_clock);
-    const best_copy_identity = useMemo(() => ({ build: build_id, generatedFor: generated_for, clock: best_clock?.id,
-        occurrence: best_occurrence, binding: best_clock?.output_binding, blueprintString: best_blueprint, staleFor: stale_for }),
-        [build_id, generated_for, best_clock?.id, best_occurrence, best_clock?.output_binding, best_blueprint, stale_for]);
+    const copy_identity = useMemo(() => ({
+        build_id, input_key, generated_for, selected_output, blueprint_string, variant, stale_for,
+    }), [build_id, input_key, generated_for, selected_output, blueprint_string, variant, stale_for]);
+    const best_copy_identity = useMemo(() => ({
+        build_id, input_key, generated_for, best_output, best_blueprint, best_variant, stale_for,
+    }), [build_id, input_key, generated_for, best_output, best_blueprint, best_variant, stale_for]);
     const handleCopied = useCallback((warning: string | null, while_running: boolean, name: string | null) => {
         // the best clock so far stays selected: said, with its name
         const copied = while_running && name ? ANNOUNCEMENTS.copiedCurrentBest(name) : null;

@@ -1,7 +1,7 @@
 /**
  * Where generations are kept between visits: IndexedDB when the browser has it, else memory for this visit only. The
- * entries (small) are read whole when the page opens and mirrored here, so "is something kept for this build" is
- * answered at once; a generation itself is read when it is shown.
+ * entries include the exact manual pick. Startup checks records one at a time and retains only the bounded entry list.
+ * The generation itself is fetched again when shown.
  */
 
 import { isItemRef, isRatePair } from 'clock-generator/light';
@@ -10,6 +10,7 @@ import {
     evictionOrder,
     leanResults,
     MAX_KEPT,
+    ORDINARY_FORMAT,
     RECORD_BYTES_CAP,
     RESULTS_SCHEMA_VERSION,
     shouldReplace,
@@ -19,6 +20,33 @@ import {
     type KeptPick,
     type KeptResults,
 } from './resultsCache';
+
+import { configKeyOf } from './resultsStaleness';
+import { ordinaryListing, type Listing } from './resultsView';
+
+function ordinaryResults(results: KeptResults): boolean {
+    const { config, key } = results.generatedFor;
+    return (results.planner === undefined || results.planner === 'ordinary')
+        && (config === undefined || configKeyOf(config) === key)
+        && results.alternatives.every(clock => ordinaryListing(clock) && typeof clock.blueprintString === 'string');
+}
+
+// Match the store's two-byte string estimate. The pick owns a second copy of the output.
+function pickBytes(pick: KeptPick): number {
+    if (pick === null) return 0;
+    if (!ordinaryListing(pick) || typeof pick.label !== 'string'
+        || (pick.output !== undefined && typeof pick.output !== 'string')) return Infinity;
+    return 2 * (pick.id.length + pick.label.length + (pick.occurrence?.length ?? 0) + (pick.output?.length ?? 0));
+}
+
+function recordBytes(results: KeptResults): number {
+    return estimateKeptBytes(results) + results.alternatives.reduce((sum, clock: Listing) =>
+        sum + 2 * ((clock.occurrence?.length ?? 0) + (clock.output_binding?.length ?? 0)), 0);
+}
+
+function evictions(entries: KeptEntry[], keep: string[]) {
+    return evictionOrder(entries, { keep, max_kept: MAX_KEPT, total_bytes: TOTAL_BYTES_CAP });
+}
 
 export interface ResultsStore {
     /** Whether what is kept outlives the page */
@@ -44,10 +72,8 @@ export interface ResultsStore {
 interface StoreBackend {
     persistent: boolean;
     getRecord(key: string): Promise<KeptResults | undefined>;
-    /** Writes both together; rejects with a `QuotaExceededError` when the browser has no room */
-    write(entry: KeptEntry, record: KeptResults): Promise<void>;
-    writeEntry(entry: KeptEntry): Promise<void>;
-    remove(keys: string[]): Promise<void>;
+    /** Commit the entry, optional generation and all evictions together. */
+    write(entry: KeptEntry, record: KeptResults | undefined, evicted: string[]): Promise<void>;
 }
 
 const isQuotaError = (error: unknown) => error instanceof DOMException && error.name === 'QuotaExceededError';
@@ -69,17 +95,32 @@ function createStore(backend: StoreBackend, initial: KeptEntry[], app_version: s
         queue = run;
         return run;
     };
-    const removeKeys = async (keys: string[]) => {
-        if (keys.length === 0) return;
-        keys.forEach((key) => mirror.delete(key));
-        await backend.remove(keys);
+    const commit = async (entry: KeptEntry, record?: KeptResults) => {
+        if (!Number.isFinite(entry.bytes) || entry.bytes > RECORD_BYTES_CAP) return;
+        const others = [...mirror.values()].filter(row => row.key !== entry.key);
+        const evicted = evictions([...others, entry], [entry.key]);
+        for (;;) {
+            try {
+                await backend.write(entry, record, evicted);
+                break;
+            } catch (error) {
+                // Preserve generation quota retries. A pick alone never displaces extra rows on refusal.
+                if (!record || !isQuotaError(error)) throw error;
+                const remaining = others.filter(row => !evicted.includes(row.key));
+                const [oldest] = evictionOrder(remaining, { keep: [], max_kept: remaining.length - 1, total_bytes: Infinity });
+                if (oldest === undefined) throw error;
+                evicted.push(oldest);
+            }
+        }
+        evicted.forEach(key => mirror.delete(key));
+        mirror.set(entry.key, entry);
     };
     const updateEntry = (key: string, change: Partial<KeptEntry>) => serial(async () => {
         const entry = mirror.get(key);
         if (!entry) return;
         const next = { ...entry, ...change };
-        mirror.set(key, next);
-        await backend.writeEntry(next);
+        next.bytes = entry.bytes - pickBytes(entry.pick) + pickBytes(next.pick);
+        await commit(next);
     });
 
     return {
@@ -89,44 +130,26 @@ function createStore(backend: StoreBackend, initial: KeptEntry[], app_version: s
         get: async (key) => {
             if (!mirror.has(key)) return null;
             try {
-                return (await backend.getRecord(key)) ?? null;
+                const results = await backend.getRecord(key);
+                return results && ordinaryResults(results) ? results : null;
             } catch {
                 return null;
             }
         },
         put: (results, pick, shown_at) => serial(async () => {
+            if (!ordinaryResults(results)) return;
             const key = results.generatedFor.key;
             if (!shouldReplace(mirror.get(key), results)) return;
+            const extra = pickBytes(pick);
+            if (extra > RECORD_BYTES_CAP) return;
             let record = results;
-            let bytes = estimateKeptBytes(record);
+            let bytes = recordBytes(record) + extra;
             if (bytes > RECORD_BYTES_CAP) {
                 record = leanResults(record);
-                bytes = estimateKeptBytes(record);
+                bytes = recordBytes(record) + extra;
             }
-            if (bytes > RECORD_BYTES_CAP) {
-                // too big even without the timelines: it stays on screen for this visit only
-                return;
-            }
-            const entry: KeptEntry = { key, schema: RESULTS_SCHEMA_VERSION, appVersion: app_version, savedAt: Date.now(), shownAt: shown_at, bytes, stopped: record.stopped, pick };
-            mirror.set(key, entry);
-            // the generation being kept is the one on screen: room is never made by removing it
-            const keep = [key];
-            await removeKeys(evictionOrder([...mirror.values()], { keep, max_kept: MAX_KEPT, total_bytes: TOTAL_BYTES_CAP }));
-            for (;;) {
-                try {
-                    await backend.write(entry, record);
-                    return;
-                } catch (error) {
-                    // no room: the least recently shown other one goes, until only this one would be left
-                    const [oldest] = isQuotaError(error) ? evictionOrder([...mirror.values()], { keep, max_kept: mirror.size - 1, total_bytes: Infinity }) : [];
-                    if (oldest === undefined) {
-                        mirror.delete(key);
-                        warnOnce('Could not keep the clocks', error);
-                        return;
-                    }
-                    await removeKeys([oldest]);
-                }
-            }
+            await commit({ key, format: ORDINARY_FORMAT, schema: RESULTS_SCHEMA_VERSION, appVersion: app_version,
+                savedAt: Date.now(), shownAt: shown_at, bytes, stopped: record.stopped, pick }, record);
         }),
         setPick: (key, pick) => updateEntry(key, { pick }),
         touch: (key, shown_at) => updateEntry(key, { shownAt: shown_at }),
@@ -139,12 +162,9 @@ export function createMemoryResultsStore(app_version: string = APP_VERSION): Res
     return createStore({
         persistent: false,
         getRecord: async (key) => records.get(key),
-        write: async (entry, record) => {
-            records.set(entry.key, record);
-        },
-        writeEntry: async () => {},
-        remove: async (keys) => {
-            keys.forEach((key) => records.delete(key));
+        write: async (entry, record, evicted) => {
+            evicted.forEach(key => records.delete(key));
+            if (record) records.set(entry.key, record);
         },
     }, [], app_version);
 }
@@ -194,7 +214,7 @@ function transactionDone(transaction: IDBTransaction): Promise<void> {
     });
 }
 
-function openDatabase(factory: IDBFactory): Promise<IDBDatabase> {
+function openDatabase(factory: IDBFactory, onClose: () => void): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
         let settled = false;
         const timer = setTimeout(() => {
@@ -215,7 +235,13 @@ function openDatabase(factory: IDBFactory): Promise<IDBDatabase> {
                 return;
             }
             settled = true;
-            resolve(request.result);
+            const db = request.result;
+            db.onversionchange = () => {
+                onClose();
+                db.close();
+            };
+            db.onclose = onClose;
+            resolve(db);
         };
         request.onerror = () => {
             clearTimeout(timer);
@@ -229,6 +255,7 @@ function openDatabase(factory: IDBFactory): Promise<IDBDatabase> {
 
 function isResultsRecord(row: unknown, key: string): row is { results: KeptResults } {
     if (!row || typeof row !== 'object' || !('schema' in row) || row.schema !== RESULTS_SCHEMA_VERSION
+        || ('format' in row && row.format !== undefined && row.format !== ORDINARY_FORMAT)
         || !('key' in row) || row.key !== key || !('results' in row)) return false;
     const result = row.results;
     if (!result || typeof result !== 'object' || !('generatedFor' in result) || !('alternatives' in result)
@@ -241,35 +268,92 @@ function isResultsRecord(row: unknown, key: string): row is { results: KeptResul
 }
 
 function indexedDbBackend(db: IDBDatabase): StoreBackend {
-    // another tab upgrading the database asks this one to let go of it: closed, later writes fail quietly, and the
-    // entries read when the page opened stay in memory for this visit
-    db.onversionchange = () => db.close();
     return {
         persistent: true,
         getRecord: async (key) => {
             const row: unknown = await requestResult(db.transaction(RECORDS).objectStore(RECORDS).get(key));
             return isResultsRecord(row, key) ? row.results : undefined;
         },
-        write: (entry, record) => {
-            const transaction = db.transaction([ENTRIES, RECORDS], 'readwrite');
-            transaction.objectStore(RECORDS).put({ key: entry.key, schema: entry.schema, results: record });
-            transaction.objectStore(ENTRIES).put(entry);
-            return transactionDone(transaction);
-        },
-        writeEntry: (entry) => {
-            const transaction = db.transaction(ENTRIES, 'readwrite');
-            transaction.objectStore(ENTRIES).put(entry);
-            return transactionDone(transaction);
-        },
-        remove: (keys) => {
-            const transaction = db.transaction([ENTRIES, RECORDS], 'readwrite');
-            for (const key of keys) {
-                transaction.objectStore(ENTRIES).delete(key);
-                transaction.objectStore(RECORDS).delete(key);
+        write: (entry, record, evicted) => {
+            const tx = db.transaction([ENTRIES, RECORDS], 'readwrite');
+            const rows = tx.objectStore(ENTRIES);
+            const records = tx.objectStore(RECORDS);
+            try {
+                for (const key of evicted) {
+                    rows.delete(key);
+                    records.delete(key);
+                }
+                if (record) records.put({ key: entry.key, schema: entry.schema, format: ORDINARY_FORMAT, results: record });
+                rows.put(entry);
+            } catch (error) {
+                // A synchronous clone or quota error must also roll back already queued requests.
+                try {
+                    tx.abort();
+                } catch {
+                    // The transaction may already be inactive. Keep the original error for quota handling.
+                }
+                throw error;
             }
-            return transactionDone(transaction);
+            return transactionDone(tx);
         },
     };
+}
+
+function checkedEntry(entry: KeptEntry, row: unknown, app_version: string): KeptEntry | null {
+    try {
+        if (!usableEntry(entry, app_version) || !isResultsRecord(row, entry.key) || !ordinaryResults(row.results)) return null;
+        // A legacy writer can replace a pick without updating bytes. Rebuild the estimate from the record.
+        const bytes = recordBytes(row.results);
+        if (!Number.isFinite(bytes) || bytes > RECORD_BYTES_CAP) return null;
+        const pick = entry.pick;
+        const extra = pickBytes(pick);
+        if (bytes + extra > RECORD_BYTES_CAP) {
+            return { ...entry, bytes, pick: null };
+        }
+        return { ...entry, bytes: bytes + extra };
+    } catch {
+        return null;
+    }
+}
+
+// Validate one record at a time. Repair reads the live pair under a write lock, never a stale snapshot.
+async function readEntries(db: IDBDatabase, app_version: string, repair: boolean) {
+    const tx = db.transaction([ENTRIES, RECORDS], repair ? 'readwrite' : 'readonly');
+    const rows = tx.objectStore(ENTRIES);
+    const records = tx.objectStore(RECORDS);
+    const kept = new Map<string, KeptEntry>();
+    let dirty = false;
+    const discard = (key: string) => {
+        dirty = true;
+        kept.delete(key);
+        if (repair) {
+            rows.delete(key);
+            records.delete(key);
+        }
+    };
+    const scan = rows.openCursor();
+    scan.onsuccess = () => {
+        const cursor = scan.result;
+        if (!cursor) return;
+        const entry = cursor.value as KeptEntry;
+        const read = records.get(entry.key);
+        read.onsuccess = () => {
+            const valid = checkedEntry(entry, read.result, app_version);
+            if (!valid) {
+                discard(entry.key);
+            } else {
+                if (valid.pick !== entry.pick) {
+                    dirty = true;
+                    if (repair) rows.put(valid);
+                }
+                kept.set(valid.key, valid);
+                evictions([...kept.values()], []).forEach(discard);
+            }
+            cursor.continue();
+        };
+    };
+    await transactionDone(tx);
+    return { entries: [...kept.values()], dirty };
 }
 
 /**
@@ -284,16 +368,27 @@ export async function openResultsStore(
     if (!factory) {
         return createMemoryResultsStore(app_version);
     }
+    let db: IDBDatabase | undefined;
     try {
-        const db = await openDatabase(factory);
-        const all = await requestResult(db.transaction(ENTRIES).objectStore(ENTRIES).getAll()) as KeptEntry[];
-        const backend = indexedDbBackend(db);
-        const unusable = all.filter((entry) => !usableEntry(entry, app_version)).map((entry) => entry.key);
-        if (unusable.length > 0) {
-            await backend.remove(unusable).catch(() => {});
+        let closed = false;
+        db = await openDatabase(factory, () => { closed = true; });
+        let snapshot = await readEntries(db, app_version, false);
+        if (!closed && snapshot.dirty) {
+            try {
+                snapshot = await readEntries(db, app_version, true);
+            } catch (error) {
+                // An aborted cleanup can leave a readable database, but a closed connection cannot serve this visit.
+                if (closed) throw error;
+                const probe = db.transaction(ENTRIES);
+                await transactionDone(probe);
+                warnOnce('Could not clean up saved clocks', error);
+            }
         }
-        return createStore(backend, all.filter((entry) => usableEntry(entry, app_version)), app_version);
+        // close() allows an already running scan or repair to commit.
+        if (closed) return createMemoryResultsStore(app_version);
+        return createStore(indexedDbBackend(db), snapshot.entries, app_version);
     } catch (error) {
+        db?.close();
         warnOnce('Clocks are kept for this visit only', error);
         return createMemoryResultsStore(app_version);
     }

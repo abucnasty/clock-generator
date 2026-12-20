@@ -6,6 +6,7 @@
 
 import type { NotMadeClock } from 'clock-generator/browser';
 import type { ClockAlternativeView, GenerationAssumptions } from '../worker/types';
+import { ordinaryListing, outputIdentity, type Listing } from './resultsView';
 import type { RunStats } from './nerdStats';
 import type { PickRule } from './recommendedClock';
 import type { GeneratedFor } from './resultsStaleness';
@@ -15,6 +16,8 @@ import type { GeneratedFor } from './resultsStaleness';
  * Kept results of another version are thrown away when the page opens.
  */
 export const RESULTS_SCHEMA_VERSION = 8;
+// Additive to schema 8 so an ordinary rollback can still read this database.
+export const ORDINARY_FORMAT = 'ordinary/1';
 
 /** The most generations kept, one per build */
 export const MAX_KEPT = 10;
@@ -33,10 +36,15 @@ export const pickGoneNote = (label: string) =>
     `${label}, the clock you picked, wasn't made this time, so the recommended clock is selected.`;
 
 /** The clock the player chose, by id, with the name it had then; null when the selection follows the recommendation */
-export type KeptPick = { id: string; label: string } | null;
+export type KeptPick = { id: string; label: string; occurrence?: string; output?: string; planner?: 'ordinary' | 'experimental' } | null;
+
+export function pickOf(clock: ClockAlternativeView & Listing, label: string): KeptPick {
+    return ordinaryListing(clock) ? { id: clock.id, label, occurrence: clock.occurrence, output: outputIdentity(clock) } : null;
+}
 
 /** One generation as it was shown: everything a run sets on the page except the log and the check */
 export interface KeptResults {
+    planner?: 'ordinary' | 'experimental';
     generatedFor: GeneratedFor;
     generationAssumptions: GenerationAssumptions | null;
     /** The old cache stored the generation total on each ordinary clock. */
@@ -55,6 +63,7 @@ export interface KeptResults {
 
 /** The small row kept for each generation, read whole when the page opens */
 export interface KeptEntry {
+    format?: typeof ORDINARY_FORMAT;
     /** The config key the clocks were made for, `generatedFor.key` */
     key: string;
     schema: number;
@@ -148,8 +157,10 @@ export function evictionOrder(
 }
 
 /** Whether an entry can be shown: kept by this version of the page, in this shape */
-export function usableEntry(entry: Pick<KeptEntry, 'schema' | 'appVersion'>, app_version: string): boolean {
-    return entry.schema === RESULTS_SCHEMA_VERSION && entry.appVersion === app_version;
+export function usableEntry(entry: Pick<KeptEntry, 'schema' | 'appVersion'> & { format?: unknown; planner?: unknown }, app_version: string): boolean {
+    return (entry.planner === undefined || entry.planner === 'ordinary')
+        && (entry.format === undefined || entry.format === ORDINARY_FORMAT)
+        && entry.schema === RESULTS_SCHEMA_VERSION && entry.appVersion === app_version;
 }
 
 /** The results set aside when the build was replaced as a whole (Import, Paste, Reset), for an Undo to bring back */
@@ -216,7 +227,21 @@ export function selectionAfterRun(
     pick: KeptPick,
     recommended_index: number | null,
 ): { index: number; pick_gone: boolean } {
-    const picked = pick === null ? -1 : alternatives.findIndex((clock) => clock.id === pick.id);
+    let picked = -1;
+    if (pick && ordinaryListing(pick)) {
+        for (const [index, clock] of alternatives.entries()) {
+            if (clock.id !== pick.id || !ordinaryListing(clock)) continue;
+            if (pick.occurrence !== undefined && (!('occurrence' in clock) || clock.occurrence !== pick.occurrence)) continue;
+            if (pick.output !== undefined && (!('blueprintString' in clock)
+                || outputIdentity(clock as ClockAlternativeView) !== pick.output)) continue;
+            // An older pick with just an id must identify exactly one listing.
+            if (picked !== -1) {
+                picked = -1;
+                break;
+            }
+            picked = index;
+        }
+    }
     if (picked >= 0) {
         return { index: picked, pick_gone: false };
     }
