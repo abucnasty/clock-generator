@@ -8,28 +8,18 @@ import { quiet } from "./generate-blueprint-test-helpers";
 // The clock alternatives of the rocket fuel samples, which take a minute to generate, are in rocket-fuel.generation.test.ts
 describe("generateClockForConfig", () => {
 
-    // Factorio keeps at most 500 bytes of the description of a combinator.
-    function checkDescriptions(result: BlueprintGenerationResult) {
-        const descriptions = [result.blueprint, result.modulo_blueprint, result.subtick?.blueprint]
-            .flatMap(blueprint => blueprint?.entities ?? [])
-            .map(entity => entity.player_description)
-            .filter((description): description is string => description !== undefined);
-
-        expect(descriptions.length).toBeGreaterThan(0);
-        descriptions.forEach(description => expect(new TextEncoder().encode(description).length).toBeLessThanOrEqual(500));
+    // Different suites read the same verified clock. Generate each sample only on its first use.
+    function verified(path: string) {
+        let result: Promise<BlueprintGenerationResult> | undefined;
+        return () => result ??= loadConfigFromFile(path).then(config =>
+            generateClockForConfig(config, { verify_as_built: true, logger: quiet }));
     }
+    const rocketFuel = verified(config_paths.ROCKET_FUEL_60);
+    const fuelInserter = verified(test_config_paths.BIOCHAMBER_FUEL);
 
     describe("a machine with a by-product", () => {
-        let rocket_fuel: BlueprintGenerationResult;
-        beforeAll(async () => {
-            rocket_fuel = generateClockForConfig(await loadConfigFromFile(config_paths.ROCKET_FUEL_60), { verify_as_built: true, logger: quiet });
-        });
-
-        it("combinator descriptions are at most 500 bytes in the blueprint of rocket fuel biochambers", () => {
-            checkDescriptions(rocket_fuel);
-        });
-
-        it("holds as built when an inserter takes the by-product off for good, with the jelly takers served in every order", () => {
+        it("holds as built when an inserter takes the by-product off for good, with the jelly takers served in every order", async () => {
+            const rocket_fuel = await rocketFuel();
             // jellynut-processing makes jelly for two machines and the seed at 2%; the seeds fill their stack of 10 and
             // block the machine unless the inserter taking them off picks them up although they are not its main product.
             // The planned clock holds with the four jelly inserters served in the default order and in each of the other
@@ -40,7 +30,8 @@ describe("generateClockForConfig", () => {
             expect(rocket_fuel.stability_check.as_built?.holds).toBe(true);
         });
 
-        it("clocks the inserter taking the by-product off, so it only looks at the machine now and then", () => {
+        it("clocks the inserter taking the by-product off, so it only looks at the machine now and then", async () => {
+            const rocket_fuel = await rocketFuel();
             // it is not in the plan, so its clock repeats within the window cycle instead of coming from swing counts
             const windows = rocket_fuel.clock_windows["inserter:11"];
             expect(windows.length).toBeGreaterThanOrEqual(1);
@@ -54,7 +45,34 @@ describe("generateClockForConfig", () => {
             expect(described).toContain("of every 32 ticks; outside the main plan");
         });
 
-        it("keeps the rocket fuel chain stable as built with the fuel of three biochambers", () => {
+    });
+
+    describe("a biochamber with a fuel inserter", () => {
+        it("is stable as built, with the fuel inserter on a clock of its own", async () => {
+            const fuel_inserter = await fuelInserter();
+            // 926% energy consumption: the biochamber burns about 5 nutrients a craft, most of the 6 it makes
+            expect(fuel_inserter.stability_check.holds).toBe(true);
+            expect(fuel_inserter.stability_check.as_built?.holds).toBe(true);
+
+            // the fuel clock counts its own ticks, so the fuel inserter has no windows on the clock of the window cycle
+            expect(fuel_inserter.clock_windows["inserter:3"]).toBeUndefined();
+            const fuel_clock = fuel_inserter.unplanned_inserter_clocks!["inserter:3"];
+            expect(fuel_clock).toMatchObject({ kind: "fuel", own_clock: true });
+        });
+
+        it("does not change the LCM", async () => {
+            const fuel_inserter = await fuelInserter();
+            const config = await loadConfigFromFile(test_config_paths.BIOCHAMBER_FUEL);
+            const plain = generateClockForConfig({
+                ...config,
+                machines: config.machines.map(machine => ({ ...machine, prototype: undefined })),
+                inserters: config.inserters.filter(inserter => inserter.id !== 3),
+            }, { logger: quiet });
+            expect(fuel_inserter.used_lcm).toBe(plain.used_lcm);
+        });
+
+        it("keeps the rocket fuel chain stable as built with the fuel of three biochambers", async () => {
+            const rocket_fuel = await rocketFuel();
             expect(rocket_fuel.stability_check.holds).toBe(true);
             expect(rocket_fuel.stability_check.as_built?.holds).toBe(true);
             for (const id of ["inserter:10", "inserter:12", "inserter:13"]) {
@@ -63,15 +81,44 @@ describe("generateClockForConfig", () => {
             }
         });
 
-        it("shows the fuel being consumed in a chain that also moves a by-product", () => {
-            const view = rocket_fuel.fuel_consumption_view!;
-            expect(view.fuel_swings_recorded).toBe(true);
-            const swung = view.transfer_history.entities
-                .filter(entity => view.fuel_inserter_ids.includes(entity.entity_id) && entity.transfers.length > 0);
-            expect(swung.length).toBeGreaterThan(0);
+        describe("the fuel consumption view", () => {
+            it("runs the exported clock for several periods so the fuel inserter shows inserting", async () => {
+                const fuel_inserter = await fuelInserter();
+                const view = fuel_inserter.fuel_consumption_view!;
+
+                // a hand of fuel lasts the machine longer than the 960 tick clock, so one window cycle seldom has a swing
+                expect(view.window_cycles).toBeGreaterThanOrEqual(2);
+                expect(view.duration_ticks).toBe(view.window_cycles * fuel_inserter.simulation_duration.ticks);
+                expect(view.state_transition_history.total_duration_ticks).toBe(view.duration_ticks);
+                expect(view.fuel_inserter_ids).toEqual(["inserter:3"]);
+                expect(view.fuel_swings_recorded).toBe(true);
+
+                const fuel_transfers = view.transfer_history.entities.find(entity => entity.entity_id === "inserter:3")!.transfers;
+                expect(fuel_transfers.length).toBeGreaterThan(0);
+                fuel_transfers.forEach(transfer => {
+                    expect(transfer.item_name).toEqual({ name: "nutrients", quality: "normal" });
+                    expect(transfer.amount).toBe(16);
+                });
+            });
+
+            it("leaves the clock and its stability as they are", async () => {
+                const fuel_inserter = await fuelInserter();
+                expect(fuel_inserter.simulation_duration.ticks).toBe(fuel_inserter.serializable_state_transition_history.total_duration_ticks);
+                expect(fuel_inserter.stability_check.holds).toBe(true);
+            });
+
+            it("shows the fuel being consumed in a chain that also moves a by-product", async () => {
+                const rocket_fuel = await rocketFuel();
+                const view = rocket_fuel.fuel_consumption_view!;
+                expect(view.fuel_swings_recorded).toBe(true);
+                const swung = view.transfer_history.entities
+                    .filter(entity => view.fuel_inserter_ids.includes(entity.entity_id) && entity.transfers.length > 0);
+                expect(swung.length).toBeGreaterThan(0);
+            });
         });
 
         describe("the blueprint of rocket fuel biochambers", () => {
+            let rocket_fuel: BlueprintGenerationResult;
             let window_cycle_ticks: number;
             let fuel_moduli: number[];
             let entities: BlueprintGenerationResult["blueprint"]["entities"];
@@ -79,7 +126,8 @@ describe("generateClockForConfig", () => {
             let modulos: typeof entities;
             const behavior = (entity: typeof entities[number]) => JSON.stringify(entity.control_behavior ?? {});
 
-            beforeAll(() => {
+            beforeAll(async () => {
+                rocket_fuel = await rocketFuel();
                 window_cycle_ticks = rocket_fuel.simulation_duration.ticks;
                 fuel_moduli = Array.from(new Set(Object.values(rocket_fuel.unplanned_inserter_clocks!)
                     .filter(clock => clock.own_clock).map(clock => clock.modulus))).sort((a, b) => a - b);
@@ -149,64 +197,21 @@ describe("generateClockForConfig", () => {
         });
     });
 
-    describe("a biochamber with a fuel inserter", () => {
-        let fuel_inserter: BlueprintGenerationResult;
-        beforeAll(async () => {
-            fuel_inserter = generateClockForConfig(await loadConfigFromFile(test_config_paths.BIOCHAMBER_FUEL), { verify_as_built: true, logger: quiet });
+    describe("combinator descriptions", () => {
+        // Factorio keeps at most 500 bytes of the description of a combinator
+        it.each([
+            ["rocket fuel biochambers", rocketFuel],
+            ["a biochamber with a fuel inserter", fuelInserter],
+            ["flying robot frames", async () => generateClockForConfig(await loadConfigFromFile(config_paths.FLYING_ROBOT_FRAME_80), { logger: quiet })],
+        ])("are at most 500 bytes in the blueprint of %s", async (_name, load) => {
+            const result = await load();
+            const descriptions = [result.blueprint, result.modulo_blueprint, result.subtick?.blueprint]
+                .flatMap(blueprint => blueprint?.entities ?? [])
+                .map(entity => entity.player_description)
+                .filter((description): description is string => description !== undefined);
+
+            expect(descriptions.length).toBeGreaterThan(0);
+            descriptions.forEach(description => expect(new TextEncoder().encode(description).length).toBeLessThanOrEqual(500));
         });
-
-        it("combinator descriptions are at most 500 bytes in the blueprint of a biochamber with a fuel inserter", () => {
-            checkDescriptions(fuel_inserter);
-        });
-
-        it("is stable as built, with the fuel inserter on a clock of its own", () => {
-            // 926% energy consumption: the biochamber burns about 5 nutrients a craft, most of the 6 it makes
-            expect(fuel_inserter.stability_check.holds).toBe(true);
-            expect(fuel_inserter.stability_check.as_built?.holds).toBe(true);
-
-            // the fuel clock counts its own ticks, so the fuel inserter has no windows on the clock of the window cycle
-            expect(fuel_inserter.clock_windows["inserter:3"]).toBeUndefined();
-            const fuel_clock = fuel_inserter.unplanned_inserter_clocks!["inserter:3"];
-            expect(fuel_clock).toMatchObject({ kind: "fuel", own_clock: true });
-        });
-
-        it("does not change the LCM", async () => {
-            const config = await loadConfigFromFile(test_config_paths.BIOCHAMBER_FUEL);
-            const plain = generateClockForConfig({
-                ...config,
-                machines: config.machines.map(machine => ({ ...machine, prototype: undefined })),
-                inserters: config.inserters.filter(inserter => inserter.id !== 3),
-            }, { logger: quiet });
-            expect(fuel_inserter.used_lcm).toBe(plain.used_lcm);
-        });
-
-        describe("the fuel consumption view", () => {
-            it("runs the exported clock for several periods so the fuel inserter shows inserting", () => {
-                const view = fuel_inserter.fuel_consumption_view!;
-
-                // a hand of fuel lasts the machine longer than the 960 tick clock, so one window cycle seldom has a swing
-                expect(view.window_cycles).toBeGreaterThanOrEqual(2);
-                expect(view.duration_ticks).toBe(view.window_cycles * fuel_inserter.simulation_duration.ticks);
-                expect(view.state_transition_history.total_duration_ticks).toBe(view.duration_ticks);
-                expect(view.fuel_inserter_ids).toEqual(["inserter:3"]);
-                expect(view.fuel_swings_recorded).toBe(true);
-
-                const fuel_transfers = view.transfer_history.entities.find(entity => entity.entity_id === "inserter:3")!.transfers;
-                expect(fuel_transfers.length).toBeGreaterThan(0);
-                fuel_transfers.forEach(transfer => {
-                    expect(transfer.item_name).toEqual({ name: "nutrients", quality: "normal" });
-                    expect(transfer.amount).toBe(16);
-                });
-            });
-
-            it("leaves the clock and its stability as they are", () => {
-                expect(fuel_inserter.simulation_duration.ticks).toBe(fuel_inserter.serializable_state_transition_history.total_duration_ticks);
-                expect(fuel_inserter.stability_check.holds).toBe(true);
-            });
-        });
-    });
-
-    it("combinator descriptions are at most 500 bytes in the blueprint of flying robot frames", async () => {
-        checkDescriptions(generateClockForConfig(await loadConfigFromFile(config_paths.FLYING_ROBOT_FRAME_80), { logger: quiet }));
     });
 });
