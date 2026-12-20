@@ -463,7 +463,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     const skipped_searches: string[] = [];
     total = 1;
     // Replies extend the planner's ordered batches.
-    for (const { group, admitted, skipped, reason } of state.batches) {
+    for (const { group, admitted, skipped } of state.batches) {
         total += admitted.length;
         const labels = skipped.map(t => t.label);
         if (group === "lower") {
@@ -522,10 +522,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
             }
             reply(ticket, run, child);
         }
-        for (const t of skipped) {
-            if (reason === null) noteSlot(t.id, "attempted", null, false);
-            else noteSlot(t.id, "deferred", reason);
-        }
+        for (const t of skipped) noteSlot(t.id, t.status, t.reason, t.made);
         if (group === "search" && skipped.length) {
             skipped_searches.push(...labels);
             logger.log(`Not searched (${labels.join(", ")}): a clock made without a search qualifies for Find. `

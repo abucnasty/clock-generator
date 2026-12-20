@@ -90,7 +90,7 @@ describe("ordinary decisions across hosts", () => {
         reply(s, ticket(s, "primary"), row("winner"));
         expect(ids(s)).toEqual([]);
         expect(s.omissions).toContainEqual({ id: "belt", status: "deferred", reason: "fallback" });
-        expect(s.batches.at(-1)).toMatchObject({ skipped: [{ id: "belt" }], reason: "a clock made so far qualifies for Find" });
+        expect(s.batches.at(-1)).toMatchObject({ skipped: [{ id: "belt", status: "deferred", reason: "a clock made so far qualifies for Find" }] });
     });
 
     it("issues one swing first to the browser without changing the slot used for display", () => {
@@ -233,6 +233,9 @@ describe("ordinary decisions across hosts", () => {
         ], witness: task("takt-witness") });
         reply(s, ticket(s, "primary"), row("original"));
         reply(s, ticket(s, "short_period"));
+        expect(s.batches.find(b => b.group === "lower")?.skipped).toMatchObject([
+            { id: "lower", status: "attempted", made: false, reason: null },
+        ]);
         expect(s.omissions.map(t => t.id)).toEqual(["lower", "extra", "belt", "last", "takt-witness", "tighten-selected"]);
         expect(s.found?.winner.proof).toBe("original");
         expect(s.result?.recommendation).toBe(0);

@@ -112,7 +112,11 @@ export interface State {
     status: "running" | "check" | "refusal" | "cancelled" | "failed" | "complete" | "next-pass" | "advanced";
     slots: Slot[];
     // Ordered admissions and the explanation for skipped slots in staged history.
-    batches: { group: Group; admitted: Slot[]; skipped: Slot[]; reason: string | null }[];
+    batches: {
+        group: Group;
+        admitted: Slot[];
+        skipped: { id: string; label: string; status: "attempted" | "deferred"; reason: string | null; made?: false }[];
+    }[];
     smaller: number;
     runs: (Run | null)[];
     names: string[];
@@ -265,8 +269,11 @@ function enqueue(s: State, group: Exclude<Group, "composition" | "region">) {
     } else if ((stage === "find" && !s.request.nested) || (group === "initial" && !s.request.resume && initial.length)) {
         decision.tasks.sort((a, b) => place(a) - place(b));
     }
-    const reason = !skipped.length || (group === "lower" && !findingStage(s.request)) ? null : decision.reason;
-    s.batches.push({ group, admitted: decision.tasks, skipped, reason });
+    // Outside Find, staged history records lower swings as attempted with no clock made.
+    const history = group === "lower" && !findingStage(s.request)
+        ? { status: "attempted", reason: null, made: false } as const
+        : { status: "deferred", reason: decision.reason } as const;
+    s.batches.push({ group, admitted: decision.tasks, skipped: skipped.map(({ id, label }) => ({ id, label, ...history })) });
     for (const t of decision.tasks) {
         if (findingStage(s.request) && s.found) {
             omit(s, t.id, "found");
