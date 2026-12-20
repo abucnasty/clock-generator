@@ -196,8 +196,8 @@ export function addInserter(prev: ConfigFormData): ConfigFormData {
     };
 }
 
-/** Keep no-op endpoint metadata and refuse moving a physical drop position onto another route. */
-function withPreservedEndpoints(ins: InserterFormData, updates: Partial<InserterFormData>): InserterFormData {
+/** Each edit changes only the supplied settings, even within overrides. Keep captured routes and identity. */
+function applyInserterEdit(ins: InserterFormData, { overrides: rules, ...updates }: Partial<InserterFormData>): InserterFormData {
     const endpoint = <E extends { type: InserterFormData['source']['type']; id: number }>(before: E, after: E | undefined, side: 'source' | 'sink'): E => {
         if (after === undefined) return before;
         // Source updates are complete endpoints: withNearLane deliberately removes the optional key for Not set.
@@ -205,29 +205,24 @@ function withPreservedEndpoints(ins: InserterFormData, updates: Partial<Inserter
         if (before.type === after.type && before.id === after.id) return after;
         return endpointEditProblem(ins, side, after) === null ? after : before;
     };
-    return { ...ins, ...updates, source: endpoint(ins.source, updates.source, 'source'),
+    const next = { ...ins, ...updates, id: ins.id, _uuid: ins._uuid, source: endpoint(ins.source, updates.source, 'source'),
         // Imported drop geometry is read-only, including attempts to clear it on the same route.
         sink: ins.sink.drop !== undefined ? ins.sink : endpoint(ins.sink, updates.sink, 'sink') };
-}
-
-/**
- * Filters set back to Automatic take a captured blacklist's mode with them: a blacklist that names nothing moves what no
- * filters move, and filters picked by hand later are the items to move, not a blacklist the engine refuses.
- */
-function dropStaleFilterMode(next: InserterFormData, updates: Partial<InserterFormData>): void {
+    // Only explicit clears should remove keys. Leave other imported metadata untouched.
+    for (const key of Object.keys(updates) as (keyof InserterFormData)[]) if (next[key] === undefined) delete next[key];
+    if (rules) {
+        const overrides = { ...ins.overrides, ...rules };
+        for (const key of Object.keys(rules) as (keyof typeof overrides)[]) if (overrides[key] === undefined) delete overrides[key];
+        if (Object.values(overrides).some(value => value !== undefined)) next.overrides = overrides;
+        else delete next.overrides;
+    }
+    // After Automatic, the next hand-picked filters must not inherit a captured blacklist.
     if ('filters' in updates && !updates.filters?.length) delete next.filter_mode;
+    return next;
 }
 
 export function updateInserter(prev: ConfigFormData, index: number, updates: Partial<InserterFormData>): ConfigFormData {
-    return {
-        ...prev,
-        inserters: prev.inserters.map((ins, i) => {
-            if (i !== index) return ins;
-            const next = withPreservedEndpoints(ins, updates);
-            dropStaleFilterMode(next, updates);
-            return next;
-        }),
-    };
+    return { ...prev, inserters: prev.inserters.map((ins, i) => i === index ? applyInserterEdit(ins, updates) : ins) };
 }
 
 /** One bulk edit; each row keeps its own fields and non-rule overrides. */
@@ -236,15 +231,7 @@ export function updateInserters(prev: ConfigFormData, uuids: readonly string[], 
     const selected = new Set(uuids);
     return {
         ...prev,
-        inserters: prev.inserters.map(ins => {
-            if (!selected.has(ins._uuid)) return ins;
-            const next = withPreservedEndpoints(ins, updates);
-            if ('overrides' in updates) next.overrides = { ...ins.overrides, ...updates.overrides };
-            if ('filters' in updates && updates.filters === undefined) delete next.filters;
-            dropStaleFilterMode(next, updates);
-            if ('stack_size' in updates && updates.stack_size === undefined) delete next.stack_size;
-            return next;
-        }),
+        inserters: prev.inserters.map(ins => selected.has(ins._uuid) ? applyInserterEdit(ins, updates) : ins),
     };
 }
 

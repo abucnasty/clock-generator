@@ -2,7 +2,7 @@ import { itemRef as fixtureItem } from "clock-generator/light";
 import { describe, expect, it } from 'vitest';
 import { ChestType } from 'clock-generator/light';
 import { belt, bufferChest, build, inserter, machine } from '../../test/fixtures';
-import { formDataToConfig } from './configMapping';
+import { configToFormData, formDataToConfig } from './configMapping';
 import * as edits from './edits';
 import { effectiveInserterStackSize } from '../inserterMetadata';
 import {
@@ -382,6 +382,14 @@ describe('duplicateEntity', () => {
     });
 });
 
+it('keeps explicit 16 distinct from Automatic when switching to a bulk inserter', () => {
+    const fixed = form();
+    const automatic = edits.updateInserter(fixed, 0, { stack_size: undefined });
+    expect(automatic.inserters[0]).not.toHaveProperty('stack_size');
+    const capacity = (c: ConfigFormData) => effectiveInserterStackSize(edits.updateInserter(c, 0, { prototype: 'bulk-inserter' }).inserters[0]);
+    expect([capacity(fixed), capacity(automatic)]).toEqual([16, 12]);
+});
+
 describe('updateInserters', () => {
     it('changes only selected rows and preserves untouched metadata and rules', () => {
         const before = form({ 0: { overrides: { enable_control: { mode: 'ALWAYS' } }, prototype: 'fast-inserter', quality: 'legendary' } });
@@ -392,6 +400,23 @@ describe('updateInserters', () => {
         expect(after.inserters[0]).toMatchObject({ prototype: 'fast-inserter', quality: 'legendary' });
         expect(after.inserters[0].overrides).toBe(before.inserters[0].overrides);
         expect(edits.updateInserters(before, [], { stack_size: 3 })).toBe(before);
+    });
+    it('keeps animation when a single row receives just a new rule', () => {
+        const animation = { pickup_duration_ticks: 4 };
+        const before = form({ 0: { overrides: { animation } } });
+        expect(edits.updateInserter(before, 0, { overrides: undefined })).toStrictEqual(before);
+        const changed = edits.updateInserter(before, 0, { overrides: { enable_control: { mode: 'ALWAYS' } } });
+        expect(changed.inserters[0].overrides).toEqual({ animation, enable_control: { mode: 'ALWAYS' } });
+        expect(edits.updateInserter(changed, 0, { overrides: { enable_control: undefined } })).toStrictEqual(before);
+    });
+    it('restores the original row when clearing its only override, alone or in bulk', () => {
+        const before = form();
+        const active = edits.updateInserter(before, 0, { overrides: { enable_control: { mode: 'ALWAYS' } } });
+        const clear = { overrides: { enable_control: undefined } };
+        expect(edits.updateInserter(active, 0, clear)).toStrictEqual(before);
+        expect(edits.updateInserters(active, [before.inserters[0]._uuid], clear)).toStrictEqual(before);
+        const imported = configToFormData(formDataToConfig(active));
+        expect(formDataToConfig(edits.updateInserter(imported, 0, clear)).inserters[0].overrides).toBeUndefined();
     });
     it('merges rules with each row’s own other overrides', () => {
         const before = form({ 0: { overrides: { animation: { pickup_duration_ticks: 4 }, enable_control: { mode: 'ALWAYS' } } },
