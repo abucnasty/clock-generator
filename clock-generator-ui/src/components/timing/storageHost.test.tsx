@@ -10,7 +10,7 @@ afterEach(cleanup);
 it('moves focus to the requested occurrence even when maker IDs match', async () => {
     const clock = viewsOf(AUTOMATION_240)[AUTOMATION_240.selected_index];
     const stable = [0, 1].map(index => ({
-        alternative: { ...clock, occurrence: JSON.stringify(['run', index]) }, rank: index + 1, index,
+        alternative: { ...clock, clockWindows: {}, inserterClocks: {}, alwaysOnReasons: {}, simulationDurationTicks: 120, stateTransitionHistory: { total_duration_ticks: 120, entities: [], reasons: [] }, occurrence: JSON.stringify(['run', index]) }, rank: index + 1, index,
     }));
     const select = vi.fn();
     const page = render(<ClockRail ranked={{ stable, unstable: [] }} search={null} pending={[]}

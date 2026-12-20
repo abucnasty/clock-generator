@@ -1,4 +1,3 @@
-import { proofClocksOf } from "../worker/types";
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, Config, FindPreviewEntry, LogMessage } from 'clock-generator/browser';
 import { ordinaryDispatchInput, advanceOrdinary, type OrdinaryTicket, canRecommendClock, coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, outputSwingListingOf, proofRequested, replaceAlternativeInRuns, reportFill, SHORT_PERIOD_CLOCK_ID, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
@@ -7,6 +6,7 @@ import { addCoreCounts, totalTicks } from '../worker/coreTally';
 import { withRequestStats, withTriedTightening } from '../utils/nerdStats';
 import type { PendingChecks } from '../utils/checkThenGenerate';
 import { outputIdentity, pickOf, occurrenceOf, recommendedIndexOf } from '../utils/recommendedClock';
+import { proofClocksOf } from "../worker/types";
 import { pendingClockName } from '../utils/strategyNames';
 import { selectionAfterRun, type KeptPick, type KeptResults, type ShownResults } from '../utils/resultsCache';
 import { reuseTask, pendingTicket, recordCrash, settleSlot, acceptPlan, acceptPrimary, acceptTask, endCore, finishFindPreview, generationRequest, queueOf, rankedGeneration, regionInputOf, reusePlan, sameProofIdentity, setProofOwners, skippedSearchesOf, takeCounts, takeFindConfirmation, visibleFindPreviews, withStrategies, withdrawFindPreviews } from './simulationWorkerState';

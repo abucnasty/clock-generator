@@ -119,7 +119,7 @@ function finishTask(run_id: number, task_id: string, run: ClockAlternativeRunVie
     worker.send({ type: 'task-completed', runId: run_id, taskId: task_id, run, ...extra });
 }
 function selectionClock(id: string, wake_ups: number): ClockAlternativeView {
-    return { id, label: id, qualification: { qualifies: true, labels: [] }, verdict: 'stable', ranking: { meets_target_rate: true, rate_off_target: 0,
+    return { id, blueprintString: 'blueprint-' + id, label: id, qualification: { qualifies: true, labels: [] }, verdict: 'stable', ranking: { meets_target_rate: true, rate_off_target: 0,
         holds_expected_output: true, wake_ups_per_minute: wake_ups, window_count: 1 },
         assessment: { holds: true, items_per_second: 1, wake_ups_per_minute: wake_ups,
             disturbance_trial: { survives: true, broken_by: [], recovered_after_window_cycles: 1 }, start_dependence: null },
