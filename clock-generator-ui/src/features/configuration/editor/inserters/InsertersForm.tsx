@@ -1,4 +1,4 @@
-import { useInserterRule } from './useInserterRule';
+import { ruleCopySources, useInserterRule } from './useInserterRule';
 import { useKeyedSnapshot } from '@/hooks/useConfigSnapshot';
 import { sameItem } from 'clock-generator/light';
 import { ArrowDownward, ArrowUpward } from '@mui/icons-material';
@@ -21,7 +21,7 @@ import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, Mach
 import { useEntityRows } from '@/hooks/useEntityRows';
 import { themeTokens } from '@/theme/runtimeTokens';
 import { PanelSection } from '@/components/Panel';
-import { EnableControlFormContent, type CopyFromOption } from '@/components/EnableControlModal';
+import { EnableControlFormContent } from '@/components/EnableControlModal';
 import { enableControlOverrideChanged } from '@/utils/enableControlDraft';
 import type { RecipeLookup } from '@/worker/types';
 import { useGameNames } from '@/hooks/useGameNames';
@@ -59,8 +59,6 @@ interface InsertersFormProps {
     onBulkUpdate: (uuids: string[], updates: Partial<InserterFormData>, message: string) => void;
 }
 
-type RuleCopySource = CopyFromOption & { uuid: string };
-
 const InserterRow = memo(function InserterRow({ refused, value, index, onUpdate, onRemove, rule_copy_sources, count, onDuplicate, onReorder, selecting, checked, onSelect, ...editor }: Omit<InserterEditorProps, 'layout' | 'label' | 'onChange' | 'rowActions'> & {
     refused: boolean;
     index: number;
@@ -72,7 +70,7 @@ const InserterRow = memo(function InserterRow({ refused, value, index, onUpdate,
     onSelect: (uuid: string, event: MouseEvent<HTMLButtonElement>) => void;
     onUpdate: InsertersFormProps['onUpdate'];
     onRemove: (index: number) => void;
-    rule_copy_sources: RuleCopySource[];
+    rule_copy_sources: ReturnType<typeof ruleCopySources>;
 }) {
     const onChange = useCallback((updates: Partial<InserterFormData>) => onUpdate(index, updates), [index, onUpdate]);
     const rule = useInserterRule(value.overrides?.enable_control);
@@ -203,10 +201,7 @@ function InsertersFormComponent({
     };
     const add = () => addRow(onAdd);
     // Appending a route must not replace every row's action props or copy-from options.
-    const copyable: RuleCopySource[] = inserters.flatMap(row => {
-        const override = row.overrides?.enable_control;
-        return override && override.mode !== 'AUTO' ? [{ uuid: row._uuid, label: entityLabel('inserter', row.id), override }] : [];
-    });
+    const copyable = ruleCopySources(inserters);
     const rule_copy_sources = useKeyedSnapshot(JSON.stringify(copyable), copyable);
 
     return (

@@ -175,64 +175,27 @@ export function EntityEditDialog({
 }: EntityEditDialogProps) {
     const { itemLabel } = useGameNames();
     const geometry_help_id = useId();
-    const { entity, entityIndex, title, iconName } = useMemo(() => {
-        if (!entity_type || entity_id === null) {
-            return { entity: null, entityIndex: -1, title: '', iconName: '' };
-        }
+    const { entity, entityIndex, title, iconName, onDelete } = useMemo(() => {
+        const missing = { entity: null, entityIndex: -1, title: '', iconName: '', onDelete: undefined };
+        if (!entity_type || entity_id === null) return missing;
+
+        const findRow = <T extends { id: number }>(rows: readonly T[], remove: ((index: number) => void) | undefined,
+            icon: (row: T) => string, label?: (row: T) => string) => {
+            const index = rows.findIndex(row => row.id === entity_id);
+            if (index === -1) return missing;
+            const row = rows[index];
+            return { entity: row, entityIndex: index, title: label ? label(row) : entityLabel(entity_type, row.id), iconName: icon(row), onDelete: remove };
+        };
         switch (entity_type) {
-            case 'machine': {
-                const idx = machines.findIndex(m => m.id === entity_id);
-                if (idx === -1) return { entity: null, entityIndex: -1, title: '', iconName: '' };
-                const m = machines[idx];
-                return { entity: m, entityIndex: idx, title: entityLabel('machine', m.id), iconName: m.recipe?.name ?? 'assembling-machine-3' };
-            }
-            case 'belt': {
-                const idx = belts.findIndex(b => b.id === entity_id);
-                if (idx === -1) return { entity: null, entityIndex: -1, title: '', iconName: '' };
-                const b = belts[idx];
-                return { entity: b, entityIndex: idx, title: entityLabel('belt', b.id), iconName: b.type };
-            }
-            case 'chest': {
-                const idx = chests.findIndex(c => c.id === entity_id);
-                if (idx === -1) return { entity: null, entityIndex: -1, title: '', iconName: '' };
-                const c = chests[idx];
-                return { entity: c, entityIndex: idx, title: chestLabel(c), iconName: chestTypeIcon(c.type) };
-            }
-            case 'inserter': {
-                const idx = inserters.findIndex(i => i.id === entity_id);
-                if (idx === -1) return { entity: null, entityIndex: -1, title: '', iconName: '' };
-                const ins = inserters[idx];
-                return { entity: ins, entityIndex: idx, title: entityLabel('inserter', ins.id), iconName: 'stack-inserter' };
-            }
-            case 'drill': {
-                const idx = (drills ?? []).findIndex(d => d.id === entity_id);
-                if (idx === -1) return { entity: null, entityIndex: -1, title: '', iconName: '' };
-                const d = (drills ?? [])[idx];
-                return { entity: d, entityIndex: idx, title: entityLabel('drill', d.id), iconName: d.type };
-            }
+            case 'machine': return findRow(machines, onDeleteMachine, row => row.recipe?.name ?? 'assembling-machine-3');
+            case 'belt': return findRow(belts, onDeleteBelt, row => row.type);
+            case 'chest': return findRow(chests, onDeleteChest, row => chestTypeIcon(row.type), chestLabel);
+            case 'inserter': return findRow(inserters, onDeleteInserter, () => 'stack-inserter');
+            case 'drill': return findRow(drills ?? [], onDeleteDrill, row => row.type);
         }
-    }, [entity_type, entity_id, machines, inserters, belts, chests, drills]);
+    }, [entity_type, entity_id, machines, inserters, belts, chests, drills,
+        onDeleteMachine, onDeleteInserter, onDeleteBelt, onDeleteChest, onDeleteDrill]);
     const drill_target_build = useMemo(() => ({ machines, belts, chests, inserters, drills: drills ?? [] }), [machines, belts, chests, inserters, drills]);
-
-    const handleDelete = () => {
-        if (entityIndex === -1) return;
-        switch (entity_type) {
-            case 'machine': onDeleteMachine?.(entityIndex); break;
-            case 'inserter': onDeleteInserter?.(entityIndex); break;
-            case 'belt': onDeleteBelt?.(entityIndex); break;
-            case 'chest': onDeleteChest?.(entityIndex); break;
-            case 'drill': onDeleteDrill?.(entityIndex); break;
-        }
-        onClose();
-    };
-
-    const can_delete = entity_type && entityIndex !== -1 && (
-        (entity_type === 'machine' && !!onDeleteMachine) ||
-        (entity_type === 'inserter' && !!onDeleteInserter) ||
-        (entity_type === 'belt' && !!onDeleteBelt) ||
-        (entity_type === 'chest' && !!onDeleteChest) ||
-        (entity_type === 'drill' && !!onDeleteDrill)
-    );
 
     // Each opening starts from the current saved entity.
     const [inserter_dirty, setInserterDirty] = useState(false);
@@ -378,8 +341,8 @@ export function EntityEditDialog({
                     <Typography id="entity-edit-title" variant="h6" component="span" sx={{ flex: 1 }}>
                         {title}
                     </Typography>
-                    {can_delete && (
-                        <IconButton onClick={handleDelete} size="small" aria-label="Delete entity" color="error">
+                    {onDelete && (
+                        <IconButton onClick={() => { onDelete(entityIndex); onClose(); }} size="small" aria-label="Delete entity" color="error">
                             <DeleteOutline />
                         </IconButton>
                     )}

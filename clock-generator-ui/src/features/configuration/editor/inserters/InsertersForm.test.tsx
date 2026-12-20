@@ -24,6 +24,22 @@ const slotNames = () => slots().getAllByRole('button').map(slot => slot.getAttri
 const slotPictures = () => slots().queryAllByRole('presentation').map(picture => picture.getAttribute('src'));
 const useAutomatic = () => screen.queryByRole('button', { name: 'Use automatic filters' });
 
+it.each(['List', 'dialog'])('%s offers only another inserter’s non-Auto rule to copy', async view => {
+    const fixed = { overrides: { enable_control: { mode: 'ALWAYS' as const } } };
+    const rows = [inserter(1, fixed), inserter(2), inserter(3, { overrides: { enable_control: { mode: 'AUTO' } } }), inserter(4, fixed)];
+    const common = { machines: [machine()], inserters: rows, belts: [], chests: [bufferChest()], item_names: [], getRecipeInfo: () => null };
+    const { user } = show(view === 'List'
+        ? <InsertersForm {...common} onAdd={vi.fn()} onUpdate={vi.fn()} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} onBulkUpdate={vi.fn()} />
+        : <EntityEditDialog {...common} open entity_type="inserter" entity_id={1} recipe_names={[]} mined_item_names={[]}
+            onClose={vi.fn()} onPatchMachine={vi.fn()} onUpdateInserter={vi.fn()} onUpdateBelt={vi.fn()} onUpdateChest={vi.fn()} onSwitchChestType={vi.fn()} />);
+    if (view === 'List') await user.click(screen.getByRole('button', { name: 'Entity details for Inserter 1' }));
+    await user.click(screen.getByRole('tab', { name: /^Enable control override/ }));
+    await user.click(screen.getByRole('combobox', { name: 'Copy from another inserter' }));
+    const choices = screen.getAllByRole('option');
+    expect(choices).toHaveLength(1);
+    expect(choices[0].textContent).toContain('Inserter 4');
+});
+
 it('shows the editable source → five filter slots → destination workbench without a Routes/Filters toggle', () => {
     showForm();
     expect([route('Source').readOnly, route('Destination').readOnly]).toEqual([false, false]);

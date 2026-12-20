@@ -74,6 +74,24 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
+it('offers Delete only for a current row and calls the latest handler with its refreshed index', async () => {
+    const initial = vi.fn();
+    const current = vi.fn();
+    const { user, rerender } = Render({ onDeleteChest: vi.fn() });
+    const remove = () => screen.queryByRole('button', { name: 'Delete entity' });
+    expect(remove()).toBeNull();
+    const row = props.machines[0];
+    rerender({ onDeleteMachine: initial });
+    expect(remove()).not.toBeNull();
+    rerender({ machines: [] });
+    expect(remove()).toBeNull();
+    rerender({ machines: [{ ...row, id: 2, _uuid: 'other' }, row], onDeleteMachine: current });
+    await user.click(remove()!);
+    expect(initial).not.toHaveBeenCalled();
+    expect(current).toHaveBeenCalledExactlyOnceWith(1);
+    expect(props.onClose).toHaveBeenCalledOnce();
+});
+
 function editInserter() {
     const { user, rerender } = Render({ entity_type: 'inserter', inserters: [inserter()], chests: [bufferChest()] });
     const refresh = (fields: Partial<ReturnType<typeof inserter>>) => rerender({ inserters: [inserter(1, fields)] });

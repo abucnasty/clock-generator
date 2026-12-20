@@ -1,7 +1,15 @@
 import { useState } from 'react';
 import type { EnableControlFormState } from '@/components/EnableControlModal';
-import type { EnableControlOverride } from '@/utils/configForm/formData';
+import { entityLabel } from '@/utils/entityLabel';
+import type { EnableControlOverride, InserterFormData } from '@/utils/configForm/formData';
 import { enableControlDraftChanged, enableControlDraftOf, enableControlOverrideChanged } from '@/utils/enableControlDraft';
+
+export function ruleCopySources(inserters: readonly InserterFormData[]) {
+    return inserters.flatMap(row => {
+        const override = row.overrides?.enable_control;
+        return override && override.mode !== 'AUTO' ? [{ uuid: row._uuid, label: entityLabel('inserter', row.id), override }] : [];
+    });
+}
 
 /** Both editors mount once per UUID. Refresh clean controls, but keep a pending rule and its focus. */
 export function useInserterRule(saved?: EnableControlOverride) {

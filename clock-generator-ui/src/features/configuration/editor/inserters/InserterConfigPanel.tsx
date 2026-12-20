@@ -9,11 +9,10 @@ import {
     Tabs,
     Typography,
 } from '@mui/material';
-import { EnableControlMode } from 'clock-generator/light';
 import { useId, useLayoutEffect, useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useAnnounce } from '@/hooks/useMessages';
-import { useInserterRule } from './useInserterRule';
+import { ruleCopySources, useInserterRule } from './useInserterRule';
 import { enableControlOverrideChanged } from '@/utils/enableControlDraft';
 import { blockedSummaryOf } from '@/utils/ruleProblems';
 import type {
@@ -31,7 +30,7 @@ import { InserterEditor } from './InserterEditor';
 import { DraftFooter } from '../DraftFooter';
 import { useDraftFields } from '../useDraftFields';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
-import { EnableControlFormContent, type CopyFromOption } from '@/components/EnableControlModal';
+import { EnableControlFormContent } from '@/components/EnableControlModal';
 
 // ---- Panel props ----
 
@@ -121,18 +120,8 @@ export function InserterConfigPanel({
         return inferInserterItems(draft, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills).filter(item => !filters.some(entry => sameItem(entry, item)));
     }, [draft, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills]);
 
-    const copy_from_options = useMemo<CopyFromOption[]>(() => {
-        return inserters
-            .filter(ins =>
-                ins.id !== inserter.id &&
-                ins.overrides?.enable_control?.mode &&
-                ins.overrides.enable_control.mode !== EnableControlMode.AUTO,
-            )
-            .map(ins => ({
-                label: entityLabel('inserter', ins.id),
-                override: ins.overrides!.enable_control!,
-            }));
-    }, [inserter.id, inserters]);
+    const copy_from_options = useMemo(() => ruleCopySources(inserters.filter(row =>
+        row.id !== inserter.id && row.overrides?.enable_control?.mode)), [inserter.id, inserters]);
 
     const config_dirty = Object.keys(changed_fields).length > 0;
     const dirty = rule_dirty || config_dirty;
