@@ -632,6 +632,9 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         setErrorRecovery(null);
         deeper_source_ref.current = undefined;
         restore_token_ref.current++;
+        // Revoke before replacing any worker. A restored clock may have exactly the old output.
+        dropCheck();
+        prepareWorkers([]);
         // a run still going stops now, and what it leaves is what is set aside
         const generation = generation_ref.current;
         if (generation) {
@@ -647,14 +650,11 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         user_selection_ref.current = null;
         setLogs([]);
         setValidation({ status: 'none' });
-        // a check answer still on its way matches no request, and a Generate waiting on a check does not start after the
-        // build was replaced
-        dropCheck();
         // until the workers are ready, the error is one that stopped them starting, and stays
         if (is_initialized) {
             setError(null);
         }
-    }, [invalidateKepler, dropCheck, progress_store, is_initialized, showNothing, stopGeneration]);
+    }, [invalidateKepler, dropCheck, prepareWorkers, progress_store, is_initialized, showNothing, stopGeneration]);
 
     /** The pick changed: kept with the results on screen, unless a run is going (it keeps it when it ends) */
     const keepPick = useCallback((pick: KeptPick) => {

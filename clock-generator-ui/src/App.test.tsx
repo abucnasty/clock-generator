@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import factorioData from '../../clock-generator/resources/data-filtered.json?raw';
 import cultivation from '../../clock-generator/resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.json?raw';
 import App from './App';
+import { proof } from './test/proofFixture';
 import { EntityEditDialog } from './components/EntityEditDialog';
 import { MessageProvider } from './components/Messages';
 import { serializeConfig } from './hooks/usePersistedConfigForm';
@@ -30,6 +31,8 @@ let validate: (request: Validate) => WorkerResponse | Promise<WorkerResponse>;
 let planned_view: ClockAlternativeView | undefined;
 let planned_short_view: ClockAlternativeView | undefined;
 let publishOrdinary: (() => void) | undefined;
+const saveClock = vi.hoisted(() => vi.fn());
+let finishProof: (() => void) | undefined;
 const planBuild = vi.fn<(request: Extract<WorkerRequest, { type: 'plan' }>) => void>();
 const validateBuild = vi.fn((request: Validate) => worker(request));
 
@@ -64,6 +67,9 @@ vi.mock('./worker/engineClient', () => ({
                 };
                 if (message.type === 'initialize') send({ type: 'initialized' });
                 if (message.type === 'validate') void Promise.resolve(validate(message)).then(send);
+                if (message.type === 'priced-proof') {
+                    finishProof = () => send({ type: 'priced-proof-completed', runId: message.runId, identity: message.identity, proof });
+                }
                 if (message.type === 'short-period') {
                     send({ type: 'short-period-completed', runId: message.runId,
                         run: planned_short_view ? { signature: 'short', alternatives: [planned_short_view] } : null });
@@ -94,7 +100,7 @@ vi.mock('./worker/engineClient', () => ({
     loadFactorioData: async () => '{}',
 }));
 vi.mock('./utils/resultsStore', () => ({
-    openResultsStore: async () => ({ entries: () => [], put: async () => {}, setPick: async () => {} }),
+    openResultsStore: async () => ({ entries: () => [], put: saveClock, setPick: async () => {} }),
     readShownMarker: () => null, writeShownMarker: () => {},
 }));
 
@@ -140,6 +146,8 @@ beforeEach(() => {
     validate = request => ({ type: 'validated', requestId: request.requestId, validation: VALIDATION });
     validateBuild.mockClear();
     planBuild.mockClear();
+    saveClock.mockClear();
+    finishProof = undefined;
 });
 
 afterEach(() => {
@@ -157,9 +165,10 @@ function clock(none: boolean): ClockAlternativeView {
         clockWindows: none ? {} : { 'inserter:1': [{ start: 0, end: 5 }] },
         ranking: { ...view.ranking, ...(none && { no_enable_windows: true }) } } as unknown as ClockAlternativeView;
 }
-function saveGearBuild() {
+function saveGearBuild(deeper = false) {
     // a gear wheel from a belt of iron plates into a chest
     localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(build({
+        overrides: deeper ? { search_for_fewer_wake_ups: true } : undefined,
         machines: [machine(1)], belts: [belt(1)], chests: [infinityChest(1)],
         inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 } }), inserter(2)],
     })));
@@ -167,7 +176,7 @@ function saveGearBuild() {
 
 /** Opens the page on its saved build and generates; gives once the clock is on screen */
 async function generated(view: ClockAlternativeView) {
-    saveGearBuild();
+    saveGearBuild(view.proofIdentity !== undefined);
     planned_view = view;
     const page = render(<MessageProvider><App /></MessageProvider>);
     await act(async () => {});
@@ -209,6 +218,36 @@ it('copies the best ordinary clock from the bar while the short clock is open', 
     expect(best().disabled).toBe(false);
     await act(async () => { fireEvent.click(best()); });
     expect(write).toHaveBeenCalledExactlyOnceWith('ordinary-blueprint');
+});
+
+it('restores a sampled clock on Reset and Undo without accepting a late proof or saving it', async () => {
+    const view = clock(false);
+    const sample = { ...view, proofIdentity: { id: view.id, clock_sha256: 'original' },
+        assessment: { ...view.assessment, proof_ledger: [
+            { part: 'long_run', status: 'sampled', window_cycles: 4 },
+            { part: 'recovery', loss: 'none', plan_index: 0, status: 'sampled', window_cycles: 40 },
+        ] as const } };
+    await generated(sample);
+    const original = finishProof;
+    expect(original).toBeDefined();
+    const name = () => document.querySelector('[data-clock-header] [data-clock-name]')?.textContent;
+    const initial = name();
+    expect(initial).toBeTruthy();
+    expect(saveClock).toHaveBeenCalledOnce();
+    await click(header().getByLabelText('More options'));
+    await click(within(openMenu()).getByText('Reset configuration'));
+    expect(name()).toBeUndefined();
+    await click(await screen.findByRole('button', { name: 'Undo' }));
+    await click(screen.getByRole('button', { name: 'Results' }));
+    expect(name()).toBe(initial);
+    await act(async () => original!());
+    expect(name()).toBe(initial);
+    expect(saveClock).toHaveBeenCalledOnce();
+    await click(header().getByText('Generate', { selector: 'button' }));
+    expect(finishProof).not.toBe(original);
+    await act(async () => finishProof!());
+    expect(saveClock).toHaveBeenCalledTimes(3);
+    expect(saveClock.mock.calls.at(-1)![0].alternatives[0].assessment.proof_ledger).toEqual(proof.proof_ledger);
 });
 
 it('shows the qualified setpoint as a pip in the Results header', async () => {
