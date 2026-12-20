@@ -13,25 +13,34 @@ import type { Theme } from '@mui/material/styles';
 export function MessageProvider({ children }: { children: ReactNode }) {
     const [state, dispatch] = useReducer(messagesReducer, NO_MESSAGE);
     const next_id = useRef(0);
+    // Two messages can arrive in one update. The first still needs to release its action
+    // even if React only renders the second.
+    const active = useRef<{ id: number; onClose?: () => void } | null>(null);
+    const closed = useRef<(() => void)[]>([]);
     const notify = useCallback((input: MessageInput) => {
         const id = ++next_id.current;
+        const previous = active.current;
+        active.current = { id, onClose: input.onClose };
         dispatch({ type: 'notify', id, message: input });
+        if (previous?.onClose) closed.current.push(previous.onClose);
         return id;
     }, []);
-    const dismiss = useCallback((id: number) => dispatch({ type: 'dismiss', id }), []);
+    const dismiss = useCallback((id: number) => {
+        const previous = active.current;
+        if (previous?.id !== id) return;
+        active.current = null;
+        dispatch({ type: 'dismiss', id });
+        if (previous.onClose) closed.current.push(previous.onClose);
+    }, []);
     const announce = useCallback((text: string) => dispatch({ type: 'announce', id: ++next_id.current, text }), []);
     const announceMessage = useCallback((message_id: number, suffix?: string) =>
         dispatch({ type: 'announce-message', id: ++next_id.current, message_id, suffix }), []);
     const actions = useMemo(() => ({ notify, dismiss, announce, announceMessage }), [notify, dismiss, announce, announceMessage]);
 
-    // a message that goes, however it goes (closed, timed out, replaced), is told so once
-    const shown = useRef<Message | null>(null);
+    // Retire after the edit has committed. Earlier would let the form offer an automatic
+    // Undo for the very edit whose explicit message was just replaced.
     useEffect(() => {
-        const previous = shown.current;
-        shown.current = state.current;
-        if (previous && previous !== state.current) {
-            previous.onClose?.();
-        }
+        for (const close of closed.current.splice(0)) close();
     }, [state]);
 
     return (
