@@ -115,6 +115,13 @@ The [game verification guide](clock-generator/tests/game/README.md) explains set
   applies a single or bulk change to each current row. Omit an untouched field. Send an explicit `undefined` to clear
   an optional setting. [useInserterRule](clock-generator-ui/src/hooks/useInserterRule.ts) keeps a pending rule through
   a refresh in both List and the diagram.
+- **Which Check reply counts?** [PendingChecks](clock-generator-ui/src/utils/checkThenGenerate.ts) owns the request,
+  worker and promise. A replacement worker inherits the request number. Test the old worker answering with that
+  same number and a new Check starting before the answer arrives.
+- **What will Undo restore?** Use [rowEdits](clock-generator-ui/src/utils/configForm/rowEdits.ts) for both a row
+  operation and its preview. For a build switch, test [the app](clock-generator-ui/src/App.test.tsx) with two
+  different clocks. Try a missing saved record and verify the actual copied clock after Undo. Identical inputs
+  can also belong to different builds.
 - **Does a belt lane line up?** Exercise the geometry in a [configuration test](clock-generator/src/config/military-lanes.rule.test.ts).
   Keep the [loaded build and generated clocks](clock-generator/src/crafting/military-science.test.ts) together.
   Put generation setup inside the group that needs it so a lane check can run alone.
