@@ -109,11 +109,15 @@ it('assesses the short clock on a separate request after the primary', async () 
     expect((await send({ type: 'plan', config, runId: run_id, streamLogs: false })).type).toBe('primary-completed');
     expect(posted.some(response => response.type === 'short-period-completed')).toBe(false);
     const ticket = ticketFor(run_id, 'short_period', -1);
+    const priced = vi.spyOn(mergeTestEngine().proof, 'hasPricedProof').mockReturnValue(true);
     await send({ type: 'short-period', config, runId: run_id, ticket, keepProofReplay: true, streamLogs: false });
+    priced.mockRestore();
     const arrivals = posted.filter(response => response.type === 'short-period-completed');
     const primary = posted.findIndex(response => response.type === 'primary-completed');
     expect(arrivals).toHaveLength(1);
     expect(arrivals[0]).toMatchObject({ ticket, resumeEvidence: { saved: { wait: null } } });
+    expect(arrivals[0].proofReplays).toBeUndefined();
+    expect(arrivals[0].run?.alternatives[0].proofIdentity).toBeUndefined();
     expect(arrivals[0].resumeEvidence?.saved.rows).toHaveLength(proofClocksOf(arrivals[0].run).length);
     expect(arrivals[0].run?.alternatives[0].output_binding).toEqual(expect.any(String));
     expect(arrivals[0].run?.alternatives[0]).toMatchObject({

@@ -124,6 +124,18 @@ describe('priced proof replies', () => {
         priced_proof: { pilot: 'proved', rerun_ticks: 400, fork_ticks: 600 } as const,
     };
 
+    it('strips a stray pricing identity from a ticketed short clock', async () => {
+        await initialize();
+        setAutoFinish(false);
+        generate(config, true);
+        const id = answerPlan([remaining], { signature: 'primary', alternatives: [selectionClock('ordinary', 10)] });
+        finishShortPeriod(id, { ...target(), id: 'short_period', proofIdentity: { id: 'short_period', clock_sha256: 'stray' } });
+        const short = latest().alternatives.find(clock => clock.id === 'short_period');
+        expect(short).toBeDefined();
+        expect(short?.proofIdentity).toBeUndefined();
+        expect(workers.flatMap(worker => worker.requests('priced-proof'))).toEqual([]);
+    });
+
     it('keeps the sample and ends every worker without a proof request on default Generate', async () => {
         await initialize();
         generate();
