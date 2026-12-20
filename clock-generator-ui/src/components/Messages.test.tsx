@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { expect, it } from 'vitest';
@@ -21,6 +21,7 @@ function Page({ replace = false }: { replace?: boolean }) {
             if (replace) notify({ text: 'Newer warning', severity: 'warning' });
         }}>Change copies</button>
         <span>Copies {config.setpoint.copies}</span>
+        <button>Other control</button>
     </>;
 }
 
@@ -44,4 +45,28 @@ it('accepts both a click and a shortcut while Undo is shown', async () => {
     await user.keyboard('{Control>}z{/Control}');
     expect(screen.getByText(/^Copies /).textContent).toBe('Copies 1');
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+});
+
+it('returns focus when the shortcut removes a focused Undo button', async () => {
+    const user = userEvent.setup();
+    render(<MessageProvider><Page /></MessageProvider>);
+    const trigger = screen.getByRole('button', { name: 'Change copies' });
+    await user.click(trigger);
+    await user.tab({ shift: true });
+    await user.tab({ shift: true });
+    expect(document.activeElement === screen.getByRole('button', { name: 'Undo' })).toBe(true);
+    await user.keyboard('{Control>}z{/Control}');
+    expect(screen.getByText(/^Copies /).textContent).toBe('Copies 1');
+    await waitFor(() => expect(document.activeElement === trigger).toBe(true));
+});
+
+it('leaves focus on another control when the shortcut is pressed there', async () => {
+    const user = userEvent.setup();
+    render(<MessageProvider><Page /></MessageProvider>);
+    await user.click(screen.getByRole('button', { name: 'Change copies' }));
+    const other = screen.getByRole('button', { name: 'Other control' });
+    await user.click(other);
+    await user.keyboard('{Control>}z{/Control}');
+    expect(screen.getByText(/^Copies /).textContent).toBe('Copies 1');
+    expect(document.activeElement === other).toBe(true);
 });

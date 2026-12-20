@@ -126,16 +126,22 @@ function MessageSnackbar({ message, onDismiss }: { message: Message; onDismiss: 
     const root_ref = useRef<HTMLDivElement>(null);
     const urgent = isUrgent(message.severity);
 
-    /** Closes it, after `run`; from inside it, focus moves where the message says instead of falling to the page's top */
+    // A keyboard shortcut can remove the message without clicking its buttons. Check
+    // focus while the node is still attached, then find the restored row after commit.
+    useLayoutEffect(() => {
+        const root = root_ref.current;
+        const { returnFocus } = message;
+        return () => {
+            if (!returnFocus || !root?.contains(document.activeElement)) return;
+            setTimeout(() => {
+                if (document.activeElement === document.body) returnFocus()?.focus();
+            }, 0);
+        };
+    }, [message]);
+
     const leave = (run?: () => void) => {
-        const focus_was_inside = root_ref.current?.contains(document.activeElement) ?? false;
         run?.();
         onDismiss(message.id);
-        const { returnFocus } = message;
-        if (focus_was_inside && returnFocus) {
-            // once what `run` changed is drawn
-            setTimeout(() => returnFocus()?.focus(), 0);
-        }
     };
 
     return (
