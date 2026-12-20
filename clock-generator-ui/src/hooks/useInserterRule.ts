@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { EnableControlFormState } from '../components/EnableControlModal';
 import type { EnableControlOverride } from '../utils/configForm/formData';
-import { enableControlOverrideChanged } from '../utils/enableControlDraft';
+import { enableControlDraftChanged, enableControlDraftOf } from '../utils/enableControlDraft';
 import { sortedJson } from '../utils/inserterDraft';
 
 const keyOf = (value?: EnableControlOverride) => value?.mode === 'AUTO' ? undefined : sortedJson(value);
@@ -17,8 +17,8 @@ export function useInserterRule(saved?: EnableControlOverride) {
 
     // The form compares raw input with its opening value. After a conflicting refresh
     // that comparison is stale, so compare with the latest row until the next reset.
-    const dirty = base.kept
-        ? rule.problems.length > 0 || enableControlOverrideChanged(rule.override, base.saved)
+    const dirty = base.kept && rule.draft
+        ? rule.problems.length > 0 || enableControlDraftChanged(rule.draft, enableControlDraftOf(base.saved))
         : rule.changed;
     if (base.saved !== saved && keyOf(base.saved) !== keyOf(saved)) {
         if (dirty) setBase({ ...base, saved, kept: true });

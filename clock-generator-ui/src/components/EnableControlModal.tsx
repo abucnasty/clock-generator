@@ -31,6 +31,7 @@ import {
     enableControlOverrideChanged,
     wholeTicksOf,
     type DraftWindow,
+    type EnableControlDraft,
 } from '../utils/enableControlDraft';
 import { BUTTON_NAMES, removeRangeName, windowFieldName } from '../utils/a11yLabels';
 import { describeEnableRule, ENABLE_MODE_LABELS } from '../utils/enableRuleLabel';
@@ -121,6 +122,8 @@ function joinRanges(ranges: { start: number; end: number }[]): string {
 
 /** What the rule form would save, whether that differs from what it was opened with, and what stops it saving */
 export interface EnableControlFormState {
+    /** Available once the form mounts. A saved override alone loses the text of Clocked fields. */
+    draft?: EnableControlDraft;
     override: EnableControlOverride | undefined;
     changed: boolean;
     /** In reading order; a host's Save refuses while there is one and focuses the first one's field */
@@ -246,8 +249,8 @@ export function EnableControlFormContent({
 
     // a layout effect, so that the host knows of a change before it handles the next key (an Esc right after a click)
     useLayoutEffect(() => {
-        onDraftChange?.({ override, changed, problems });
-    }, [override, changed, problems, onDraftChange]);
+        onDraftChange?.({ draft, override, changed, problems });
+    }, [draft, override, changed, problems, onDraftChange]);
 
     useEffect(() => {
         const target = focus_after_render.current;
