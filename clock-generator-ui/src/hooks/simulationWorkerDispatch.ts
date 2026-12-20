@@ -43,6 +43,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     if (!generation.primary_pending && generation.running.size === 0) generation.detail = undefined;
     const search = generation.search;
     if (!search || !generation.context) return;
+    const stillCurrent = () => generation_ref.current === generation && generation.search === search;
     const pass = generation.context.output_swing_pass;
     const issued = (id: string) => search.pending.some(ticket => ticket.id === id);
 
@@ -113,6 +114,8 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             }
             generation.planner = worker;
             reportProgress(generation);
+            // A synchronous progress listener may have cancelled or replaced this run.
+            if (!stillCurrent()) return;
             worker.postMessage({ type: 'plan', ...generationRequest(generation, worker, true),
                 outputSwingWait: next, outputSwingListing: listing,
                 findPreviewPass: generation.find_pass } satisfies WorkerRequest);
@@ -121,7 +124,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     }
     // An in-process worker can reply and dispatch more tickets before postMessage returns.
     for (;;) {
-        if (generation_ref.current !== generation || generation.search !== search) return;
+        if (!stillCurrent()) return;
         if (!generation.idle.length) break;
         const assigned = new Set([...generation.tickets.values()].map(({ ticket }) => ticket.id));
         const ticket = search.pending.find(t => t.kind === 'execute' && !assigned.has(t.id));

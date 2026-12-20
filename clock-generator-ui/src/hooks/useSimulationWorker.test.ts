@@ -521,6 +521,31 @@ describe('selection after generation', () => {
             .toEqual([{ id: 'ordinary', verdict: 'no recovery' }, { id: 'found', verdict: 'stable' }]);
     });
 
+    function requestNextOutputPass() {
+        const pass = { limit: { through_count: 4, wait: 900, swing_ticks: 1200, placement: 'after' }, wait: 0 };
+        const clock = { ...selectionClock('ordinary', 10), judged_output_wait: 300 };
+        return answerPlan([], { signature: 'primary', alternatives: [clock] }, {
+            context: { output_swing_pass: pass, swings: 1, window_cycle_ticks: 60 } as unknown as ClockAlternativeContext,
+        });
+    }
+
+    it.each(['cancel', 'restart'])('does not issue a retired plan when progress triggers %s', async action => {
+        await initialize();
+        generate();
+        const store = latest().progress_store;
+        const unsubscribe = store.subscribe(() => {
+            if (store.get()?.total !== null) return;
+            unsubscribe();
+            if (action === 'cancel') latest().cancel();
+            else latest().runSimulation(config, false);
+        });
+        const run = requestNextOutputPass();
+        expect(workers.flatMap(w => w.requests('plan')).map(plan => plan.runId))
+            .toEqual(action === 'cancel' ? [run] : [run, run + 1]);
+        expect(latest().is_running).toBe(action === 'restart');
+        expect(store.get()).toBeNull();
+    });
+
     it('keeps progress cleared when the next output pass fails synchronously', async () => {
         await initialize();
         generate();
@@ -532,11 +557,7 @@ describe('selection after generation', () => {
                     worker.send({ type: 'error', runId: message.runId, message: 'retry failed' });
             };
         }
-        const pass = { limit: { through_count: 4, wait: 900, swing_ticks: 1200, placement: 'after' }, wait: 0 };
-        const clock = { ...selectionClock('ordinary', 10), judged_output_wait: 300 };
-        answerPlan([], { signature: 'primary', alternatives: [clock] }, {
-            context: { output_swing_pass: pass, swings: 1, window_cycle_ticks: 60 } as unknown as ClockAlternativeContext,
-        });
+        requestNextOutputPass();
         expect(latest().error).toBe('retry failed');
         expect(latest().progress_store.get()).toBeNull();
     });
@@ -545,11 +566,7 @@ describe('selection after generation', () => {
         await initialize();
         setAutoFinish(!present);
         generate();
-        const pass = { limit: { through_count: 4, wait: 900, swing_ticks: 1200, placement: 'after' }, wait: 0 };
-        const legacy = { ...selectionClock('ordinary', 10), judged_output_wait: 300 };
-        const run_id = answerPlan([], { signature: 'primary', alternatives: [legacy] }, {
-            context: { output_swing_pass: pass, swings: 1, window_cycle_ticks: 60 } as unknown as ClockAlternativeContext,
-        });
+        const run_id = requestNextOutputPass();
         if (present) finishShortPeriod(run_id, { ...selectionClock('short_period', 0), judged_output_wait: 0 });
         const retry = workers.flatMap(worker => worker.requests('plan')).find(request => request.outputSwingWait === 300);
         expect(retry).toMatchObject({ runId: run_id, outputSwingWait: 300 });
