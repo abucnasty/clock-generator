@@ -1,3 +1,6 @@
+import { invokeNode } from "./search/node-entry";
+import { preparedInvocation } from "./search/node-host";
+import { ORDINARY_MODEL_VERSION } from "./search/ordinary/planner";
 import { openOrdinaryModel } from "./rank";
 import type { PreferenceModel } from "./search/models/ordinary";
 /**
@@ -420,6 +423,11 @@ function stageCosts(found: StagedResult, improved: StagedResult) {
 
 export function generateStaged(config: Config, options: StagedOptions): StagedResult {
     checkedCoverage(options);
+    return invokeNode(() => preparedInvocation(config, options, ORDINARY_MODEL_VERSION, options.stages),
+        () => runStages(config, options));
+}
+
+function runStages(config: Config, options: StagedOptions): StagedResult {
     freshRunBackend();
     const logs = stageLogs(options.makerLog);
     const [first, next] = stagesFor(options.stages);

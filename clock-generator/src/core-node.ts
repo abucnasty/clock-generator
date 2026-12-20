@@ -1,3 +1,5 @@
+import { installNodeHost } from "./crafting/search/node-entry";
+import { nativeRoute } from "./crafting/search/native-route";
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -116,6 +118,7 @@ export function openNativeSession(options: NativeSessionOptions = {}): () => voi
     const { owner, close, binding } = nativeJob(options, false);
     try {
         installRunBackend(owner);
+        installNodeHost(nativeRoute);
         registerOutputLinesPreflight(config => binding.outputLinesPreflight(config));
         return close;
     } catch (error) {
@@ -182,6 +185,7 @@ function nativeJob(options: NativeSessionOptions, detached: boolean) {
 /** Pure package imports need no binary. A process that simulates shares its job until exit. */
 export function useNativeSimulator(options?: NativeSessionOptions): (data: FactorioData) => void {
     assertBackendUnbound();
+    installNodeHost(nativeRoute);
     // planning reads the output lines by the core's preflight, from the config alone: the add-on is loaded at the first ask
     let binding: CoreBinding | undefined;
     registerOutputLinesPreflight(config => (binding ??= loadCore(process.env.CLOCK_CORE_ADDON ?? ADDON_FILE)).outputLinesPreflight(config));

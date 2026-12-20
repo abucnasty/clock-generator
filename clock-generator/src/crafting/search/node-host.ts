@@ -41,6 +41,11 @@ function settings(options: GenerateClockOptions) {
     return snapshot(Object.defineProperties({}, data));
 }
 
+export function preparedInvocation(config: Config, options: GenerateClockOptions, model: string, stage?: string) {
+    const captured = settings(options) as GenerateClockOptions;
+    return { config: snapshot(config), options: captured, model, stage: stage ?? captured.search_stage ?? "default" };
+}
+
 export function nodeAttempt(original: Config, attempted?: NodeAttempt["attempted"]): NodeAttempt {
     return { original: snapshot(original) as Config, attempted };
 }

@@ -1,6 +1,7 @@
+import { invokeNode } from "./search/node-entry";
 import { openOrdinaryModel } from "./rank";
 import type { PreferenceModel } from "./search/models/ordinary";
-import { nodeAttempt, nodePass, richListing, type NodeAttempt } from "./search/node-host";
+import { preparedInvocation, nodeAttempt, nodePass, richListing, type NodeAttempt } from "./search/node-host";
 import { gate, smallerAfterParent, type Group } from "./search/ordinary/gates";
 import { stagesFor } from "./search/ordinary/stages";
 import { recordPricing, shortVerification, verificationRequest } from "./search/verification/record";
@@ -235,15 +236,17 @@ function generateAlternativesWithOptions(model: PreferenceModel, config: Config,
         if (options.search_stage !== undefined || config.overrides?.search_for_fewer_wake_ups !== true || currentRunMemo() !== undefined) {
             return generate(config, options);
         }
-        freshRunBackend();
-        const [first, second] = stagesFor("find+improve");
-        if (first !== "find" || second !== "improve") throw Error("Unexpected ordinary stage sequence");
-        const logs = stageLogs(options.makerLog);
-        const find = generate(config,
-            { ...options, search_stage: first, makerLog: logs.find });
-        freshRunBackend();
-        const improved = generate(config, { ...options, search_stage: second, prove_selected_clock: true, makerLog: options.makerLog && logs.improve });
-        return { ...improved, find_note: find.find_note };
+        return invokeNode(() => preparedInvocation(config, options, model.version, "find+improve"), () => {
+            freshRunBackend();
+            const [first, second] = stagesFor("find+improve");
+            if (first !== "find" || second !== "improve") throw Error("Unexpected ordinary stage sequence");
+            const logs = stageLogs(options.makerLog);
+            const find = generate(config,
+                { ...options, search_stage: first, makerLog: logs.find });
+            freshRunBackend();
+            const improved = generate(config, { ...options, search_stage: second, prove_selected_clock: true, makerLog: options.makerLog && logs.improve });
+            return { ...improved, find_note: find.find_note };
+        });
     } finally {
         releaseReturnWitnessInterning();
     }
@@ -263,7 +266,8 @@ function generateWithStartPhaseProof(model: PreferenceModel, config: Config, opt
         const build = withoutOutsideSupply(config);
         // the detection, once, before any clock is planned: the generation and every planner read it
         // Retire any pending Find previews before pricing can contradict the selected clock's sample.
-        return withBuildRegions(buildRegionsOf(build), () => withSharedRunPreflight(() => withSelectedProof(withFindPreview(preview, () => {
+        return withBuildRegions(buildRegionsOf(build), () => withSharedRunPreflight(() =>
+            invokeNode(() => preparedInvocation(build, options, model.version), () => withSelectedProof(withFindPreview(preview, () => {
             let attempted: ClockAlternativeRun | null | undefined;
             const tryShortClock = () => {
                 if (attempted === undefined) {
@@ -295,7 +299,7 @@ function generateWithStartPhaseProof(model: PreferenceModel, config: Config, opt
                 for (const event of resultEvents(build, ranking, options.logger ?? default_logger, index)) emitMakerLog(() => event);
             }
             return { ...legacy, ...ranking };
-        }), config, options)));
+        }), config, options))));
     }), undefined, undefined, shouldRecordProof(config, options))),
         { repeat_check: options.maker_log_repeat_check === true }, result => result.alternatives)));
 }
