@@ -1406,7 +1406,7 @@ describe('a pasted blueprint', () => {
                 if (query.kind === 'pasted-blueprint') return noSuggestion(query);
                 if (query.kind !== 'repeated-unit-conversion') return worker(query);
                 const proved = planRepeatedUnitConversion(query.config, { split: 2 });
-                if (proved.kind !== 'available') throw new Error(proved.reason.message);
+                if (proved.kind !== 'available') return worker(query);
                 const checked = { kind: 'available', plan: proved, validation: {} };
                 return { ...checked, splits: [{ ...checked, split: 2 }] };
             });
@@ -1421,7 +1421,10 @@ describe('a pasted blueprint', () => {
             await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toMatchObject({ copies: 0.5 }));
             // past the exact precision at 0.5 copies, within it at 1
             await typeInto(user, rate(), '6000000000000000/6000000000000001');
-            await act(async () => { await new Promise(resolve => setTimeout(resolve, 200)); });
+            await within(dialog).findByText('The selection contains invalid or unsupported configuration fields.');
+            expect(asked('repeated-unit-conversion').at(-1)).toMatchObject({ config: { setpoint: {
+                copies: 0.5, items_per_second: { numerator: 6000000000000000, denominator: 6000000000000001 },
+            } } });
             // the rate is the whole build's, at 0.5 copies: Import stays off and says why, and Check proves no split from it
             expect(apply().disabled).toBe(true);
             expect(importLine()).toBe('This rate exceeds the supported precision. Change the rate or Copies.');
