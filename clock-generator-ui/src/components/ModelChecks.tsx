@@ -7,7 +7,7 @@ import { START_LIMITS, modeledDetails, modeledStartText, phaseChecksText, startC
 import { useGameNames } from '../hooks/useGameNames';
 import { useJudgedStart } from '../hooks/useJudgedStart';
 import { formatNumberText } from '../utils/numberText';
-import { useBuildSection } from '../hooks/useBuildViewContext';
+import { useBuildSection } from '@/hooks/useBuildSection';
 import { SwingBackoffReportDisplay } from './SwingBackoffReportDisplay';
 
 export function ModelChecks({ selected, generation, assumptions, swing_backoff_report = null }: {

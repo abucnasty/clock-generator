@@ -14,7 +14,7 @@ import type { MachineTargetRate, SerializableMachineFacts } from 'clock-generato
 import type { ReactNode } from 'react';
 import { ItemIcon } from './ItemIcon';
 import { GameName } from './GameName';
-import { useBuildSection } from '../hooks/useBuildViewContext';
+import { useBuildSection } from '@/hooks/useBuildSection';
 import { productKindOf } from '../utils/fluids';
 import { TICK_DECIMALS, formatNumberText, formatRateText, maxRateLabel } from '../utils/numberText';
 

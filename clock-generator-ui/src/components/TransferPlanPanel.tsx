@@ -20,7 +20,7 @@ import { ItemIcon } from './ItemIcon';
 import { GameName } from './GameName';
 import { ScrollX } from './ScrollX';
 import { SCROLL_REGION_NAMES } from '../utils/a11yLabels';
-import { useBuildSection } from '../hooks/useBuildViewContext';
+import { useBuildSection } from '@/hooks/useBuildSection';
 import { keyedItems } from '../utils/keyedItems';
 
 interface TransferPlanPanelProps {

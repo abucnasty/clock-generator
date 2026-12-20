@@ -2,7 +2,7 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultConfig } from '../utils/configForm/formData';
-import { useAppUndoableActions } from './useAppUndoableActions';
+import { useAppUndoableActions } from '@/app/useAppUndoableActions';
 import { useConfigForm } from './useConfigForm';
 
 const persistence = vi.hoisted(() => vi.fn());

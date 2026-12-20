@@ -2,9 +2,9 @@
 import { Activity, createElement, type ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDefaultConfig } from '../utils/configForm/formData';
-import { contextKeyOf, defaultBuildViewContext, readBuildViewContext, writeBuildViewContext } from '../utils/buildViewContext';
-import { serializeConfig } from './usePersistedConfigForm';
+import { createDefaultConfig } from '@/utils/configForm/formData';
+import { contextKeyOf, defaultBuildViewContext, readBuildViewContext, writeBuildViewContext } from '@/utils/buildViewContext';
+import { serializeConfig } from '@/hooks/usePersistedConfigForm';
 import { useBuildViewContext } from './useBuildViewContext';
 
 let options: Omit<Parameters<typeof useBuildViewContext>[0], 'form_key'>;

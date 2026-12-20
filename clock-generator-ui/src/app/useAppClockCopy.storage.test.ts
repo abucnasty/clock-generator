@@ -3,7 +3,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useAppClockCopy } from './useAppClockCopy';
 
-vi.mock('./useMessages', () => ({ useAnnounce: () => vi.fn(), useNotify: () => vi.fn(), useDismissMessage: () => vi.fn() }));
+vi.mock('@/hooks/useMessages', () => ({ useAnnounce: () => vi.fn(), useNotify: () => vi.fn(), useDismissMessage: () => vi.fn() }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function setup() {

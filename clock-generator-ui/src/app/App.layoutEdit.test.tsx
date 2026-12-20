@@ -1,27 +1,27 @@
 // @vitest-environment happy-dom
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { build, infinityChest, machine, pageWidth } from './test/fixtures';
-import { LEGACY_BUILD_KEY } from './utils/buildLibrary';
-import { serializeConfig } from './hooks/usePersistedConfigForm';
-import { MessageProvider } from './components/Messages';
+import { build, infinityChest, machine, pageWidth } from '@/test/fixtures';
+import { LEGACY_BUILD_KEY } from '@/utils/buildLibrary';
+import { serializeConfig } from '@/hooks/usePersistedConfigForm';
+import { MessageProvider } from '@/components/Messages';
 import App from './App';
 
-vi.mock('./components/SetpointForm', () => ({ SetpointForm: () => null }));
-vi.mock('./components/OverridesForm', () => ({
+vi.mock('@/components/SetpointForm', () => ({ SetpointForm: () => null }));
+vi.mock('@/components/OverridesForm', () => ({
     OverridesForm: ({ expanded, onExpandedChange }: { expanded: boolean; onExpandedChange: (open: boolean) => void }) => (
         <button type="button" aria-expanded={expanded} onClick={() => onExpandedChange(!expanded)}>Advanced</button>
     ),
 }));
-vi.mock('./components/BuildResearchLine', () => ({ BuildResearchLine: () => null }));
-vi.mock('./components/BuildSwitcher', () => ({ BuildSwitcher: () => null }));
-vi.mock('./components/ConfigImportExport', () => ({ ConfigImportExport: () => null }));
+vi.mock('@/components/BuildResearchLine', () => ({ BuildResearchLine: () => null }));
+vi.mock('@/components/BuildSwitcher', () => ({ BuildSwitcher: () => null }));
+vi.mock('@/components/ConfigImportExport', () => ({ ConfigImportExport: () => null }));
 vi.mock('@/features/results', () => ({ ResultsWorkspace: () => null }));
 
 // The page with no engine: a saved build is read as it is, the lookups know one recipe, the workers start at once, and
 // every other question is never answered
-vi.mock('./worker/coreClient', () => ({ generationCore: () => Promise.resolve({ module: 'test' }) }));
-vi.mock('./worker/engineClient', () => ({
+vi.mock('@/worker/coreClient', () => ({ generationCore: () => Promise.resolve({ module: 'test' }) }));
+vi.mock('@/worker/engineClient', () => ({
     askEngine: async (query: { kind: string; config?: Record<string, unknown> }) => {
         if (query.kind === 'saved-config') {
             const { format: _format, ...form } = query.config!;

@@ -1,16 +1,16 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { SHORT_PERIOD_CLOCK_ID } from 'clock-generator/light';
-import type { ClockAlternativeView } from '../worker/types';
-import type { GeneratedFor } from '../utils/resultsStaleness';
-import { copyBlueprintLabelOf, rateWarningOf } from '../utils/rateWarning';
-import { fullClockName } from '../utils/strategyNames';
-import { ANNOUNCEMENTS } from '../utils/workflowAnnouncement';
-import { copyBytes, outputIdentity, type BlueprintVariant } from '../utils/resultsView';
-import { ruleTimingOf } from '../utils/ruleTiming';
-import type { CheckStatus } from '../utils/checkThenGenerate';
+import type { ClockAlternativeView } from '@/worker/types';
+import type { GeneratedFor } from '@/utils/resultsStaleness';
+import { copyBlueprintLabelOf, rateWarningOf } from '@/utils/rateWarning';
+import { fullClockName } from '@/utils/strategyNames';
+import { ANNOUNCEMENTS } from '@/utils/workflowAnnouncement';
+import { copyBytes, outputIdentity, type BlueprintVariant } from '@/utils/resultsView';
+import { ruleTimingOf } from '@/utils/ruleTiming';
+import type { CheckStatus } from '@/utils/checkThenGenerate';
 import type { ValidationState } from '@/features/generation';
-import { useAnnounce, useDismissMessage, useNotify } from './useMessages';
-import { useCopyBlueprint, type BlueprintCopyFailure } from './useCopyBlueprint';
+import { useAnnounce, useDismissMessage, useNotify } from '@/hooks/useMessages';
+import { useCopyBlueprint, type BlueprintCopyFailure } from '@/hooks/useCopyBlueprint';
 
 interface UseAppClockCopyArgs {
     build_id: string;

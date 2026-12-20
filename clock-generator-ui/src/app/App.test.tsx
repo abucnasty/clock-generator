@@ -1,28 +1,28 @@
 // @vitest-environment happy-dom
-import { planAdmission } from './test/planAdmission';
+import { planAdmission } from '@/test/planAdmission';
 import { act, cleanup, fireEvent, isInaccessible, render, screen, within } from '@testing-library/react';
 import { ConfigSchema, type Config, type ConfigValidation, type OutputTransferSummary, type SerializableMachineFacts } from 'clock-generator/browser';
 import { itemRef as fixtureItem, reasonString, recipeRef, sameItem, type ItemRef } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import factorioData from '../../clock-generator/resources/data-filtered.json?raw';
-import cultivation from '../../clock-generator/resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.json?raw';
+import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
+import cultivation from '../../../clock-generator/resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.json?raw';
 import App from './App';
-import { proof } from './test/proofFixture';
+import { proof } from '@/test/proofFixture';
 import { EntityEditDialog } from '@/features/configuration';
-import { MessageProvider } from './components/Messages';
+import { MessageProvider } from '@/components/Messages';
 import { page_results } from '@/utils/resultsStore';
-import { serializeConfig } from './hooks/usePersistedConfigForm';
-import { AUTOMATION_240, viewsOf } from './test/checkedLanesFixtures';
-import { core_assets } from './test/coreWasm';
-import { belt, build, infinityChest, inserter, machine, names, show } from './test/fixtures';
-import { straightTurboPickup } from './test/straightTurboPickup';
-import { TARGET_ITEM_NAME } from './utils/a11yLabels';
-import { buildKey, LEGACY_BUILD_KEY, TAB_BUILD_KEY } from './utils/buildLibrary';
-import { contextKeyOf, readBuildViewContext, writeBuildViewContext } from './utils/buildViewContext';
+import { serializeConfig } from '@/hooks/usePersistedConfigForm';
+import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
+import { core_assets } from '@/test/coreWasm';
+import { belt, build, infinityChest, inserter, machine, names, show } from '@/test/fixtures';
+import { straightTurboPickup } from '@/test/straightTurboPickup';
+import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
+import { buildKey, LEGACY_BUILD_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { contextKeyOf, readBuildViewContext, writeBuildViewContext } from '@/utils/buildViewContext';
 import type { ResultsStore } from '@/utils/resultsCache';
-import { encodeShareLink } from './utils/shareLink';
-import { parseFormConfig } from './worker/formConfig';
-import type { ClockAlternativeView, EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from './worker/types';
+import { encodeShareLink } from '@/utils/shareLink';
+import { parseFormConfig } from '@/worker/formConfig';
+import type { ClockAlternativeView, EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from '@/worker/types';
 
 /** The plan of the check the worker passes */
 const VALIDATION: ConfigValidation = { counts: 'made', output_swings_per_cycle: 2, cycle_ticks: 60, used_lcm: 1, window_cycle_ticks: 60, transfer_plan: { entities: [], computed_lcm: 1 } };
@@ -41,8 +41,8 @@ let finishProof: (() => void) | undefined;
 const planBuild = vi.fn<(request: Extract<WorkerRequest, { type: 'plan' }>) => void>();
 const validateBuild = vi.fn((request: Validate) => worker(request));
 
-vi.mock('./worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
-vi.mock('./worker/engineClient', () => ({
+vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
+vi.mock('@/worker/engineClient', () => ({
     askEngine: async (query: EngineQuery) => {
         if (answerQuery && ['config-file', 'lookups', 'machine-facts'].includes(query.kind)) return answerQuery(query);
         if (query.kind === 'config-file') {
@@ -119,7 +119,7 @@ beforeAll(async () => {
     };
     vi.stubGlobal('self', port);
     try {
-        await import('./worker/simulation.worker');
+        await import('@/worker/simulation.worker');
     } finally {
         vi.unstubAllGlobals();
     }
@@ -259,7 +259,7 @@ it.each(['Delete', 'Open shared'])('brings back the clock set aside for %s when 
 });
 
 async function generateAndStoreClock() {
-    const { createMemoryResultsStore } = await vi.importActual<typeof import('./utils/resultsStore')>('./utils/resultsStore');
+    const { createMemoryResultsStore } = await vi.importActual<typeof import('@/utils/resultsStore')>('@/utils/resultsStore');
     const kept = createMemoryResultsStore();
     vi.spyOn(page_results, 'open').mockResolvedValue(kept);
     await generated(clock(false));

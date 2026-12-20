@@ -106,12 +106,22 @@ The [game verification guide](clock-generator/tests/game/README.md) explains set
 
 ### Where to change a decision
 
-Keep a UI feature’s components, hooks and tests together under `clock-generator-ui/src/features`.
-Use `@/` for paths from the UI source root as you move code. Outside a feature, import named exports
-from its `index.ts` with a path such as `@/features/configuration`. Inside it, use relative imports for
-local files. For example, Diagram and Layout open the same [Configuration editor](clock-generator-ui/src/features/configuration/index.ts).
-Keep shared fields in `src/components` when multiple features use them. UI lint checks resolved imports
-and re-exports. Update test mocks when moving an entry point.
+The [app shell](clock-generator-ui/src/app/App.tsx) connects four UI features. Keep navigation and
+build replacement in [the opening’s view context](clock-generator-ui/src/app/useBuildViewContext.ts).
+Pass host dependencies such as results storage from the shell. Production code outside the shell
+and its bootstrap cannot import the shell.
+
+| UI entry | What changes here | What comes from elsewhere |
+| --- | --- | --- |
+| [Import](clock-generator-ui/src/features/imports/index.ts) | Preview answers and simplification | The engine computes conversion options |
+| [Configuration](clock-generator-ui/src/features/configuration/index.ts) | Entity drafts and inserter List, bulk and dialog edits | The form applies each patch to current rows |
+| [Generation](clock-generator-ui/src/features/generation/index.ts) | Worker ownership, cancellation, replay and progress | Search issues tickets and the [worker adapter](clock-generator-ui/src/worker/ordinaryTasks.ts) translates replies |
+| [Results](clock-generator-ui/src/features/results/index.ts) | Clock display, comparison, timing and playback | Search publishes rank and the saved pick identifies an occurrence |
+
+Keep each feature’s components, hooks and tests together. Use `@/` for paths from the UI source root
+as you move code. Import named exports from a feature’s `index.ts` with a path such as
+`@/features/configuration`. Use relative imports for files inside the same feature. UI lint checks
+resolved imports and re-exports. Update test mocks when moving an entry point.
 
 Search for `Source of truth` at the decision itself. Keep the rule there and point callers to it.
 
@@ -133,7 +143,7 @@ Search for `Source of truth` at the decision itself. Keep the rule there and poi
   worker and promise. A replacement worker inherits the request number. Test the old worker answering with that
   same number and a new Check starting before the answer arrives.
 - **What will Undo restore?** Use [rowEdits](clock-generator-ui/src/utils/configForm/rowEdits.ts) for both a row
-  operation and its preview. For a build switch, test [the app](clock-generator-ui/src/App.test.tsx) with two
+  operation and its preview. For a build switch, test [the app](clock-generator-ui/src/app/App.test.tsx) with two
   different clocks. Try a missing saved record and verify the actual copied clock after Undo. Identical inputs
   can also belong to different builds.
 - **Does a belt lane line up?** Exercise the geometry in a [configuration test](clock-generator/src/config/military-lanes.rule.test.ts).

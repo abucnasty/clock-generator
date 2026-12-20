@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { answerPlan, call, config, generate, initialize, latest, selectionClock, storage, workers } from '../test/simulationWorkerHarness';
-import { outputIdentity } from '../utils/resultsView';
+import { answerPlan, call, config, generate, initialize, latest, selectionClock, storage, workers } from '@/test/simulationWorkerHarness';
+import { outputIdentity } from '@/utils/resultsView';
 import { createMemoryResultsStore } from '@/utils/resultsStore';
 import { useAppClockCopy } from './useAppClockCopy';
 
-vi.mock('./useMessages', () => ({ useAnnounce: () => vi.fn(), useNotify: () => vi.fn(), useDismissMessage: () => vi.fn() }));
+vi.mock('@/hooks/useMessages', () => ({ useAnnounce: () => vi.fn(), useNotify: () => vi.fn(), useDismissMessage: () => vi.fn() }));
 
 async function setup() {
     const store = createMemoryResultsStore('host');

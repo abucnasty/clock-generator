@@ -9,7 +9,7 @@ import {
     Typography,
 } from '@mui/material';
 import { useId, type ReactNode } from 'react';
-import { useBuildSection } from '../hooks/useBuildViewContext';
+import { useBuildSection } from '@/hooks/useBuildSection';
 import type { ClockInsight } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
 import { CLOCK_NOTE_COPY, groupClockInsights } from '../utils/clockNotes';

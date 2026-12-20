@@ -29,14 +29,21 @@ const noHistoryRule = {
 }
 
 // Check the TypeScript destination so relative paths, re-exports and type imports follow the same rule.
-const features = resolve(import.meta.dirname, 'src/features')
+const source = resolve(import.meta.dirname, 'src')
+const features = join(source, 'features')
 const featureEntryRule = {
   create(context) {
+    const caller = relative(source, context.filename)
     const owner = relative(features, context.filename).split(sep)[0]
+    const canImportApp = caller.startsWith('app' + sep) || caller === 'main.tsx' || /\.test\.tsx?$/.test(caller)
     const { getSymbolAtLocation } = context.sourceCode.parserServices
     function check(node) {
       const file = getSymbolAtLocation(node)?.valueDeclaration?.fileName
       if (!file) return
+      if (!canImportApp && relative(source, file).startsWith('app' + sep)) {
+        context.report({ node, message: 'Pass the app dependency through the feature entry instead of importing the shell.' })
+        return
+      }
       const path = relative(features, file)
       const feature = path.split(sep)[0]
       if (feature === '..' || feature === owner || path === join(feature, 'index.ts')) return

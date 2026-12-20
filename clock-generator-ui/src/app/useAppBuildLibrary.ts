@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ItemRef } from 'clock-generator/light';
-import { useAnnounce, useDismissMessage, useNotify } from './useMessages';
-import { useSharedBuildLink } from './useSharedBuildLink';
-import type { BuildLibrary } from './usePersistedConfigForm';
-import type { useUndo } from './useUndo';
-import { configToFormData } from '../utils/configForm/configMapping';
-import { ANNOUNCEMENTS } from '../utils/workflowAnnouncement';
+import { useAnnounce, useDismissMessage, useNotify } from '@/hooks/useMessages';
+import { useSharedBuildLink } from '@/hooks/useSharedBuildLink';
+import type { BuildLibrary } from '@/hooks/usePersistedConfigForm';
+import type { useUndo } from '@/hooks/useUndo';
+import { configToFormData } from '@/utils/configForm/configMapping';
+import { ANNOUNCEMENTS } from '@/utils/workflowAnnouncement';
 import {
     buildFileName,
     buildTitles,
@@ -22,8 +22,8 @@ import {
     renamedAnnouncement,
     UNTITLED_BUILD,
     type BuildMeta,
-} from '../utils/buildLibrary';
-import { sharedOpenedMessage, type SharedBuild } from '../utils/shareLink';
+} from '@/utils/buildLibrary';
+import { sharedOpenedMessage, type SharedBuild } from '@/utils/shareLink';
 
 interface UseAppBuildLibraryArgs {
     library: BuildLibrary;

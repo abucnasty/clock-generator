@@ -1,17 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ConfigFormData } from '../utils/configForm/formData';
-import { defaultBuildViewContext, knownSection, readBuildViewContext, removeBuildViewContext, restoreBuildViewContext, writeBuildViewContext, selectBuildEntity, type BuildAnchor, type BuildViewContext } from '../utils/buildViewContext';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ConfigFormData } from '@/utils/configForm/formData';
+import { defaultBuildViewContext, readBuildViewContext, removeBuildViewContext, restoreBuildViewContext, writeBuildViewContext, selectBuildEntity, type BuildAnchor, type BuildViewContext } from '@/utils/buildViewContext';
 
 export interface BuildContextReady { build_id: string; form_key: string; replacement_revision: number }
 type Patch = Partial<BuildViewContext>;
-interface SectionContext { sections: Record<string, boolean>; onSectionChange(key: string, open: boolean): void }
-export const BuildSectionsContext = createContext<SectionContext | null>(null);
-/** A small controlled seam for existing disclosures far below App. */
-export function useBuildSection(key: string, initially_open = false): [boolean, (open: boolean) => void] {
-    const owner = useContext(BuildSectionsContext);
-    const [local_open, setLocalOpen] = useState(initially_open);
-    return owner && knownSection(key) ? [owner.sections[key] ?? initially_open, open => owner.onSectionChange(key, open)] : [local_open, setLocalOpen];
-}
 function storage(): Storage | null { try { return window.localStorage; } catch { return null; } }
 function stickyHeight(): number { return Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-header-height')) || 0; }
 function visibleAnchors(view: BuildViewContext['view']): HTMLElement[] {
@@ -23,7 +15,7 @@ function pagePosition(view: BuildViewContext['view']): BuildViewContext['positio
     const anchor = [...anchors].reverse().find(element => element.getBoundingClientRect().top <= line) ?? anchors[0];
     return anchor ? { anchor: anchor.dataset.buildAnchor as BuildAnchor, offset: Math.max(-4000, Math.min(4000, line - anchor.getBoundingClientRect().top)) } : undefined;
 }
-/** Navigation only: the form and kept clocks remain with their existing owners. */
+/** Source of truth for navigation on each build opening. Undo can restore the same form under a new revision. */
 export function useBuildViewContext({ build_id, ready, form, form_key, has_results, has_fuel, replacement_revision, insight_ids }: {
     build_id: string; ready: BuildContextReady | null; form: ConfigFormData; form_key: string; has_results: boolean; has_fuel: boolean; replacement_revision: number; insight_ids: readonly string[];
 }) {
