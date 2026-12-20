@@ -187,6 +187,7 @@ function App() {
         insight_ids: alternatives.flatMap(clock => clock.insights.map(insight => insight.id)),
     });
     const { configView, view } = build_context;
+    const results_active = view === 'results';
     const advanced_open = build_context.sections.advanced ?? false;
     const configure_wide = useMediaQuery('(min-width: 1280px)', { noSsr: true });
     const has_layout_positions = useMemo(() => (
@@ -642,7 +643,7 @@ function App() {
                     <MessageSlot active={!diagram_fullscreen} />
                 </AppBar>
 
-                <Container component="main" maxWidth={view === 'results' || show_configure_side_layout ? false : 'xl'} sx={view === 'results' ? { py: 0.75, px: { xs: 1, sm: 1.25 }, flexGrow: 1 } : { py: 1, px: { xs: 1, sm: 1.25 }, flexGrow: 1 }}>
+                <Container component="main" maxWidth={results_active || show_configure_side_layout ? false : 'xl'} sx={results_active ? { py: 0.75, px: { xs: 1, sm: 1.25 }, flexGrow: 1 } : { py: 1, px: { xs: 1, sm: 1.25 }, flexGrow: 1 }}>
                     {startup_error ? (
                         <Alert severity="error" sx={{ mb: 2 }}>
                             The page could not start: {startup_error}. Reload the page to try again.
@@ -694,9 +695,9 @@ function App() {
                             layout_zoom_slot={layout_zoom_slot} setLayoutZoomSlot={setLayoutZoomSlot}
                         />
 
-                        <Box data-build-view="results" data-build-anchor="results" sx={{ display: view === 'results' ? 'block' : 'none' }}>
+                        <Box data-build-view="results" data-build-anchor="results" sx={{ display: results_active ? 'block' : 'none' }}>
                             {kepler && !results_are_stale && <KeplerComparison card={kepler} />}
-                            <ResultsWorkspace key={library.current_id}
+                            <ResultsWorkspace key={library.current_id} active={results_active}
                                 install_open={install_open}
                                 install_build={install_build}
                                 install_orbits={region_orbits}

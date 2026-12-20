@@ -197,6 +197,7 @@ function useWide() {
 }
 
 interface TimingResultsProps {
+    active: boolean;
     alternatives: ClockAlternativeView[];
     selected_index: number;
     onSelect(index: number): void;
@@ -216,7 +217,7 @@ const swatch = (background: string, extra: object = {}) => <Box sx={{ width: 18,
 
 /** The selected clock’s shared timeline and build layout, with an optional comparison clock. */
 export function TimingResults(props: TimingResultsProps) {
-    const { alternatives, selected_index, config } = props;
+    const { active, alternatives, selected_index, config } = props;
     const { itemLabel, names } = useGameNames();
     const wide = useWide();
     // below md (phones and tablets in portrait): one column that scrolls with the page, the build under the timeline
@@ -305,6 +306,7 @@ export function TimingResults(props: TimingResultsProps) {
     if (tick >= end && tick !== 0) setTickState(0);
 
     useEffect(() => {
+        if (!active) return;
         const keys = (event: KeyboardEvent) => {
             const target = event.target as HTMLElement;
             if (event.defaultPrevented || document.querySelector('[role="dialog"]')) return;
@@ -320,7 +322,7 @@ export function TimingResults(props: TimingResultsProps) {
         };
         window.addEventListener('keydown', keys);
         return () => window.removeEventListener('keydown', keys);
-    }, [compare_id, end]);
+    }, [active, compare_id, end]);
 
     const changes = useMemo(() => A ? enableChanges(rows_a.filter(row => row.kind === 'inserter').map(row => row.number),
         A.clockWindows, A.simulationDurationTicks, domain) : [], [A, domain, rows_a]);
@@ -504,7 +506,7 @@ export function TimingResults(props: TimingResultsProps) {
                 sx={{ borderColor: OTHER, color: OTHER, bgcolor: 'color-mix(in srgb, var(--studio-other) 12%, transparent)', fontWeight: 600, height: 26, maxWidth: wide ? 178 : 100, '& .MuiChip-label': { px: 0.85, fontSize: 11.5 } }} variant="outlined"
                 label={wide ? `${tags.b}: ${strategyNameOf(B)}` : `vs ${tags.b}`}
                 onDelete={() => setCompareId(null)} deleteIcon={<Close aria-label="Stop comparing (Esc)" />} />
-                : <CompareMenu ranked={[...ranked.stable, ...ranked.unstable]} selected_index={selected_index} onPick={compareClock} />}
+                : active && <CompareMenu ranked={[...ranked.stable, ...ranked.unstable]} selected_index={selected_index} onPick={compareClock} />}
             {!wide && <Button size="small" variant={build_shown ? 'contained' : 'outlined'} color={build_shown ? 'primary' : 'inherit'} onClick={() => setBuildShown(!build_shown)} aria-pressed={build_shown} data-build-toggle=""
                 sx={{ py: 0.25, px: 0.9, fontSize: 11.5, fontWeight: 600, borderColor: 'var(--studio-control)' }}>
                 {build_shown ? 'Hide build' : 'Show build'}

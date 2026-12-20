@@ -31,6 +31,7 @@ import { generationStatsLine, type RunStats } from '../utils/nerdStats';
 import type { Problem } from '../utils/firstProblem';
 
 interface ResultsWorkspaceProps {
+    active: boolean;
     install_open: boolean;
     /** The build the clocks are for, and what the engine found of its regions: the install dialog draws a small picture of it beside each row of the wiring reference */
     install_build?: LayoutLists | null;
@@ -147,7 +148,7 @@ export function ResultsWorkspace(props: ResultsWorkspaceProps) {
             )}
 
             {has_results && selected && <Box data-results-columns sx={{ flex: 1, minHeight: 0, [narrow]: { flex: 'none' } }}>
-                <TimingResults alternatives={props.alternatives} selected_index={props.selected_index} onSelect={selectClock} recommended_index={props.recommended_index}
+                <TimingResults active={props.active} alternatives={props.alternatives} selected_index={props.selected_index} onSelect={selectClock} recommended_index={props.recommended_index}
                     search={search} pending={props.pending} generation_stats={generation_stats} find_previews={props.find_previews} diagnostics_attention={diagnostics_attention}
                     details={notes && <>
                         <ModelChecks selected={selected} generation={props.generation_assumptions} swing_backoff_report={props.swing_backoff_report}

@@ -22,7 +22,8 @@ type Props = ComponentProps<typeof ResultsWorkspace>;
 type FixtureProps = Partial<Pick<Props, 'run_stats' | 'generated_for' | 'fuel_view' | 'shift_options' | 'pending' | 'skipped_searches' | 'is_running' | 'searched_deeper' | 'onSearchDeeper'>>;
 
 /** The results of a kept result as the page shows them, with the selection and the workspace's tab kept as the page keeps them */
-function Results({ alternatives, recommended_index, initial_index, swing_backoff_report = null, is_running = false, judged_start, fixture }: {
+function Results({ alternatives, recommended_index, initial_index, swing_backoff_report = null, is_running = false, judged_start, fixture, active = true }: {
+    active?: boolean;
     alternatives: ClockAlternativeView[]; recommended_index: number | null; initial_index: number;
     swing_backoff_report?: Props['swing_backoff_report'];
     is_running?: boolean;
@@ -34,6 +35,7 @@ function Results({ alternatives, recommended_index, initial_index, swing_backoff
     const config: Config = { setpoint: { item: fixtureItem('automation-science-pack'), items_per_second: 4, copies: 1 },
         machines: [], inserters: [], belts: [], chests: [], ...(judged_start && { overrides: { judged_start } }) };
     const props: Props = {
+        active,
         install_open: false, onInstallClose: () => {}, onInstall: () => {}, copy_label: 'Copy blueprint',
         generated_for: judged_start === undefined ? null
             : { key: JSON.stringify(config), config, item: config.setpoint.item, itemsPerSecond: 4, generatedAt: 0 },
@@ -609,6 +611,65 @@ describe('timing and diagnostics with saved build data', () => {
         const dialog = await diagnostics(user);
         expect(within(dialog).getByText('Output Swing Backoff Failed')).toBeTruthy();
         expect(dialog.querySelector('[data-oscillation]')).toBeTruthy();
+    });
+
+    function switchableResults() {
+        const alternatives = views.map(withInstall);
+        const page = (active: boolean) => <>
+            <main tabIndex={-1}>Configure</main>
+            <div style={{ display: active ? 'block' : 'none' }}>
+                <Results active={active} alternatives={alternatives} recommended_index={index} initial_index={index} />
+            </div>
+        </>;
+        const { rerender } = show(page(true), { names: game_names });
+        return {
+            configure() {
+                rerender(page(false));
+                const editor = screen.getByText('Configure');
+                editor.focus();
+                return editor;
+            },
+            resume: () => rerender(page(true)),
+        };
+    }
+
+    it('leaves Configure Escape alone after leaving the Compare menu without a pointer click', () => {
+        const { configure, resume } = switchableResults();
+        fireEvent.click(document.querySelector('[data-compare-button]')!);
+        expect(screen.getByRole('menu')).toBeTruthy();
+        const editor = configure();
+        const handle = vi.fn();
+        editor.addEventListener('keydown', handle);
+        fireEvent.keyDown(editor, { key: 'Escape' });
+        expect(handle).toHaveBeenCalledOnce();
+        expect(document.activeElement).toBe(editor);
+        resume();
+        expect(screen.queryByRole('menu')).toBeNull();
+    });
+
+    it('leaves Configure keys alone while a paused comparison is hidden and restores shortcuts on return', () => {
+        const { configure, resume } = switchableResults();
+        fireEvent.click(rowOf('euclidean_swings').querySelector('[data-rail-compare]')!);
+        const tick = () => document.querySelector<HTMLInputElement>('[data-tick-input]')!.value;
+        const comparison = () => document.querySelector('[data-clock-heading=B]');
+        expect(comparison()).toBeTruthy();
+        fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+        expect(tick()).toBe('1');
+
+        const editor = configure();
+        for (const key of ['ArrowLeft', 'ArrowRight', ' ', 'Escape']) {
+            expect(fireEvent.keyDown(editor, { key })).toBe(true);
+            expect(tick()).toBe('1');
+            expect(document.activeElement).toBe(editor);
+        }
+
+        resume();
+        expect(comparison()).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
+        fireEvent.keyDown(document.body, { key: ' ' });
+        expect(screen.getByRole('button', { name: 'Pause' })).toBeTruthy();
+        fireEvent.keyDown(document.body, { key: 'Escape' });
+        expect(comparison()).toBeNull();
     });
 
     it('protects Compare from Escape while Diagnostics is open and the event starts at the body', async () => {

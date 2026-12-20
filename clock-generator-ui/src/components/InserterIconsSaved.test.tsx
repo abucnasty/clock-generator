@@ -54,7 +54,7 @@ function showTimeline(build: Config = config, changes: Partial<ClockAlternativeV
         stateTransitionHistory: { entities: [], reasons: [], total_duration_ticks: 120 },
         transferHistory: { entities: [], total_duration_ticks: 120 }, ...changes,
     };
-    return show(<TimingResults config={build} alternatives={[selected]} selected_index={0} onSelect={() => {}}
+    return show(<TimingResults active config={build} alternatives={[selected]} selected_index={0} onSelect={() => {}}
         recommended_index={0} running={false} details={null} search={null} pending={[]} />);
 }
 
