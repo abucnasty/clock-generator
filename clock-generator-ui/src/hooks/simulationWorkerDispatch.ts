@@ -112,10 +112,10 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
                 return;
             }
             generation.planner = worker;
+            reportProgress(generation);
             worker.postMessage({ type: 'plan', ...generationRequest(generation, worker, true),
                 outputSwingWait: next, outputSwingListing: listing,
                 findPreviewPass: generation.find_pass } satisfies WorkerRequest);
-            reportProgress(generation);
             return;
         }
     }

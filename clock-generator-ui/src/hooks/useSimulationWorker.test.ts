@@ -526,6 +526,26 @@ describe('selection after generation', () => {
             .toEqual([{ id: 'ordinary', verdict: 'no recovery' }, { id: 'found', verdict: 'stable' }]);
     });
 
+    it('keeps progress cleared when the next output pass fails synchronously', async () => {
+        await initialize();
+        generate();
+        for (const worker of workers) {
+            const post = worker.postMessage.bind(worker);
+            worker.postMessage = message => {
+                post(message);
+                if (message.type === 'plan' && message.outputSwingWait === 300)
+                    worker.send({ type: 'error', runId: message.runId, message: 'retry failed' });
+            };
+        }
+        const pass = { limit: { through_count: 4, wait: 900, swing_ticks: 1200, placement: 'after' }, wait: 0 };
+        const clock = { ...selectionClock('ordinary', 10), judged_output_wait: 300 };
+        answerPlan([], { signature: 'primary', alternatives: [clock] }, {
+            context: { output_swing_pass: pass, swings: 1, window_cycle_ticks: 60 } as unknown as ClockAlternativeContext,
+        });
+        expect(latest().error).toBe('retry failed');
+        expect(latest().progress_store.get()).toBeNull();
+    });
+
     it.each([false, true])('retries the same output wait with a qualifying short row present=%s', async present => {
         await initialize();
         setAutoFinish(!present);
