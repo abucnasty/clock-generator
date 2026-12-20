@@ -19,7 +19,7 @@ function incomplete(counts: TaskCounts | undefined) {
 }
 
 // Ledger ticks include logical work. Only a physical receipt can establish steps.
-function account(counts?: TaskCounts, ledger?: Logical, physical?: Physical) {
+export function taskWork(counts?: TaskCounts, ledger?: Logical, physical?: Physical) {
     let invalid = incomplete(counts);
     function sum(values: number[]) {
         let total = 0;
@@ -43,10 +43,6 @@ function account(counts?: TaskCounts, ledger?: Logical, physical?: Physical) {
         unknown: invalid || counts?.panics !== 0 || !ledger || !physical || physical.unknown,
     });
     return { work: checked.work, invalid: invalid || checked.invalid };
-}
-
-export function taskWork(counts?: TaskCounts, ledger?: Logical, physical?: Physical): Work {
-    return account(counts, ledger, physical).work;
 }
 
 export interface TaskReport<E> {
@@ -100,7 +96,7 @@ export function openTaskSession(owner: Pick<Owner, "request" | "attempt">, sessi
             } catch (error) {
                 accounting_errors.push(error);
             }
-            const measured = account(counts, ledger, physical);
+            const measured = taskWork(counts, ledger, physical);
             let outcome = captured.outcome;
             const fault = outcome?.kind === "crash" || outcome?.kind === "inconsistent";
             if (!fault && (!outcome || measured.invalid || accounting_errors.length)) {

@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { currentRunBackend, withRunBackend, type CoreCall, type TaskCounts } from "../plan/run-backend";
 import { routeSearch } from "./routing";
-import { openTaskSession, taskWork } from "./task-session";
+import { openTaskSession, taskWork as measure } from "./task-session";
 
 const zero = { steps: 0, unknown: false, calls: 0, members: 0, credits: 0, hits: 0 };
 const ready = { kind: "ready" as const, stage: "find", request: "r", facts: {}, capabilities: {},
@@ -139,3 +139,5 @@ it("keeps the measured prefix when a simulator panic was caught by the caller", 
         session.close();
     }
 });
+
+function taskWork(...args: Parameters<typeof measure>) { return measure(...args).work; }

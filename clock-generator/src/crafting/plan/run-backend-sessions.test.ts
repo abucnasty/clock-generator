@@ -12,9 +12,9 @@ import { proposeChest } from "../kepler/propose";
 import { completeProof } from "../kepler/verify";
 import { withTickLedger } from "../tick-ledger";
 import { clockFromWindows } from "../trial-long-run";
-import { currentRunMemo, withRunMemo } from "./run-memo";
+import { canonicalKey, currentRunMemo, withRunMemo } from "./run-memo";
 import { backendRun, freshRunBackend, beginPrefetchedRuns, currentRunBackend, installRunBackend, runBackendCounts,
-    runObservation, verificationMemoKey, withRunBackend, type RunBackend } from "./run-backend";
+    runObservation, withRunBackend, type RunBackend } from "./run-backend";
 
 // Exercises only existing exports so the predecessor can demonstrate the leak.
 test("a fresh native job does not report the previous job's proof epoch", () => {
@@ -433,3 +433,16 @@ test("ordinary and synthetic work match isolated sessions in both orders and aft
     expect(capture(false)).toEqual(ordinary);
     expect(capture(true)).toEqual(synthetic);
 }, 120_000);
+
+/** A digest is a lookup hint only. Null means bypass reuse, never a shared key. */
+function verificationMemoKey(digest: string, input: {
+    config: unknown; controls: unknown; entity_order: unknown; routes: unknown;
+    timing: unknown; plan: unknown; engine: string; data: string;
+}): string | null {
+    const { config, controls, entity_order, routes, timing, plan, engine, data } = input;
+    if (![digest, engine, data].every(value => typeof value === "string" && value.trim().length > 0)) return null;
+    const fields = [config, controls, entity_order, routes, timing, plan];
+    if (fields.some(value => value === undefined || value === null || (typeof value === "string" && !value.trim()))) return null;
+    const full = canonicalKey([...fields, engine, data]);
+    return full === null ? null : JSON.stringify(["verification", digest, full]);
+}

@@ -100,11 +100,19 @@ function proofCacheOf(binding: CoreBinding, budget: number, current: () => Retur
     } };
 }
 
-/** A detached job. Routing owns retirement, including cancellation and failure. */
-export function openNativeAttempt(options: NativeSessionOptions = {}) {
-    assertBackendUnbound();
-    const { owner, close, assertOpen } = nativeJob(options, true);
+/** A job is detached unless the native session installs it on the current thread. */
+export function openNativeAttempt(options: NativeSessionOptions = {}, detached = true) {
+    if (detached) assertBackendUnbound();
+    else assertBackendCanOpen();
+    const { owner, close, assertOpen, binding } = nativeJob(options, detached);
     return {
+        install() {
+            if (detached) throw new Error("Cannot install a detached attempt");
+            assertOpen();
+            installRunBackend(owner);
+            installNodeHost(nativeRoute);
+            registerOutputLinesPreflight(config => binding.outputLinesPreflight(config));
+        },
         run<T>(work: () => T, report?: (counts: TaskCounts) => void): T {
             assertOpen();
             return withRunBackend(owner, work, report);
@@ -114,12 +122,9 @@ export function openNativeAttempt(options: NativeSessionOptions = {}) {
 }
 
 export function openNativeSession(options: NativeSessionOptions = {}): () => void {
-    assertBackendCanOpen();
-    const { owner, close, binding } = nativeJob(options, false);
+    const { install, close } = openNativeAttempt(options, false);
     try {
-        installRunBackend(owner);
-        installNodeHost(nativeRoute);
-        registerOutputLinesPreflight(config => binding.outputLinesPreflight(config));
+        install();
         return close;
     } catch (error) {
         try {
