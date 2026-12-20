@@ -113,13 +113,7 @@ pub fn close_job(handle: u32) -> bool {
 
 #[napi]
 pub fn job_sizes(handle: u32) -> String {
-    JOBS.with(|jobs| match jobs.borrow().1.get(&handle) {
-        Some(s) => {
-            let (configs, prepared) = s.sizes();
-            json!({"configs": configs, "prepared": prepared}).to_string()
-        }
-        None => refused(format!("no job {handle}"), false),
-    })
+    JOBS.with(|jobs| engine::request::job_sizes(jobs.borrow().1.get(&handle).map(Session::sizes), handle))
 }
 
 /// The output lines' preflight of a config (JSON text): each drop's eligible status, from the config alone

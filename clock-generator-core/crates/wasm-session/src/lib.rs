@@ -178,13 +178,7 @@ pub extern "C" fn close_job(handle: u32) -> u32 {
 /// Configs parsed and worlds prepared (the answer's length)
 #[no_mangle]
 pub extern "C" fn job_sizes(handle: u32) -> usize {
-    let text = JOBS.with(|jobs| match jobs.borrow().open.get(&handle) {
-        Some(s) => {
-            let (configs, prepared) = s.sizes();
-            json!({"configs": configs, "prepared": prepared}).to_string()
-        }
-        None => refused(format!("no job {handle}"), false),
-    });
+    let text = JOBS.with(|jobs| engine::request::job_sizes(jobs.borrow().open.get(&handle).map(Session::sizes), handle));
     answer(text)
 }
 

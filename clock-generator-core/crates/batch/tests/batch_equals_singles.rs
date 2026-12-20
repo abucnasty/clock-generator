@@ -47,6 +47,9 @@ fn bad_requests_take_precedence_over_a_closed_job() {
     }
     let valid = r#"{"config":"{}","options":"{}"}"#;
     assert_eq!(run_at(7, valid, || None), r#"{"ok":false,"refused":"no job 7","panic":false}"#);
+    // `jobSizes` refuses a closed job as a request does; an open job gives its counts
+    assert_eq!(engine::request::job_sizes(None, 7), run_at(7, valid, || None));
+    assert_eq!(engine::request::job_sizes(Some((0, 2)), 7), r#"{"configs":0,"prepared":2}"#);
 }
 
 #[test]
