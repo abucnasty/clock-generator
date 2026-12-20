@@ -6,7 +6,6 @@ import { Abc, Code } from '@mui/icons-material';
 import type { InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
 import { type ItemRef, rateText, entityLabel } from 'clock-generator/light';
 import { GenerationProvider, useCheckAndRun, useSimulationWorker } from '@/features/generation';
-import { usePersistedConfigForm } from '@/hooks/usePersistedConfigForm';
 import type { BeltFormData, ConfigFormData } from '@/utils/configForm/formData';
 import { useOutputTransfers } from '@/hooks/useOutputTransfers';
 import { useRegionOrbits } from '@/hooks/useRegionOrbits';
@@ -45,6 +44,7 @@ import { AppConfigureView } from './AppConfigureView';
 import { AppDialogs, AppFooter, LiveBuildCoverage, PageProviders } from './AppDialogs';
 import { selectBuildEntity } from './buildViewContext';
 import { developerToolsInitial, readDeveloperTools, writeDeveloperTools } from './developerTools';
+import { page_builds } from './pageBuilds';
 import { page_results } from './pageResults';
 import { sameBuildOpening, useBuildViewContext, type BuildContextReady } from './useBuildViewContext';
 import { useIntroCard } from './useIntroCard';
@@ -127,7 +127,7 @@ function App() {
         engine_config,
         exportable_config,
         resetConfig,
-    } = useConfigForm(usePersistedConfigForm());
+    } = useConfigForm(page_builds);
 
     const { offerUndo, withdrawUndo, registerEditor, isEditing } = useUndo(config, setConfig, is_config_loaded, library.current_id);
     const fixUnavailable = useCallback((fix: InserterFixOption, issue?: InserterCoverageIssue) => inserterFixProblem({ belts: config.belts, inserters: config.inserters }, fix, issue), [config.belts, config.inserters]);
@@ -170,7 +170,7 @@ function App() {
     const context_form_key = useMemo(() => serializeConfig(config), [config]);
     const context_identity = useRef<BuildContextReady>({ build_id: library.current_id, form_key: context_form_key, replacement_revision: replaced_count });
     useLayoutEffect(() => { context_identity.current = { build_id: library.current_id, form_key: context_form_key, replacement_revision: replaced_count }; }, [library.current_id, context_form_key, replaced_count]);
-    const { context: build_context, patch: patchContext, cancelRestore, saveDeparture, resetForReplacement, forgetBuild } = useBuildViewContext({
+    const { context: build_context, patch: patchContext, sections: section_context, cancelRestore, saveDeparture, resetForReplacement, forgetBuild } = useBuildViewContext({
         build_id: library.current_id, ready: is_initialized ? context_ready : null, form: config, form_key: context_form_key, has_results: alternatives.length > 0, has_fuel: fuel_view !== null, replacement_revision: replaced_count,
         insight_ids: alternatives.flatMap(clock => clock.insights.map(insight => insight.id)),
     });
@@ -199,20 +199,19 @@ function App() {
     }, [library.current_id, replaced_count]);
     const chooseSection = useCallback((next: BuildSection) => {
         selectSection(next);
-        patchContext({ configView: 'list', ...(next === 'advanced' && { sections: { ...build_context.sections, advanced: true } }) });
-    }, [selectSection, patchContext, build_context.sections]);
+        patchContext({ configView: 'list', ...(next === 'advanced' && { sections: { advanced: true } }) });
+    }, [selectSection, patchContext]);
     const setConfigView = useCallback((config_view: BuildView) => patchContext({ configView: config_view }), [patchContext]);
     const setView = useCallback((view: WorkflowView) => patchContext({ view }), [patchContext]);
     const showResults = useCallback(() => patchContext({ view: 'results' }), [patchContext]);
     const setAdvancedOpen = useCallback((open: boolean) => {
         if (!open && section === 'advanced') {
             selectSection('machines');
-            patchContext({ configView: 'list', sections: { ...build_context.sections, advanced: false } });
+            patchContext({ configView: 'list', sections: { advanced: false } });
             return;
         }
-        patchContext({ sections: { ...build_context.sections, advanced: open } });
-    }, [section, selectSection, patchContext, build_context.sections]);
-    const section_context = useMemo(() => ({ sections: build_context.sections, onSectionChange: (key: string, open: boolean) => patchContext({ sections: { ...build_context.sections, [key]: open } }) }), [build_context.sections, patchContext]);
+        patchContext({ sections: { advanced: open } });
+    }, [section, selectSection, patchContext]);
     const [diagram_fullscreen, setDiagramFullscreen] = useState(false);
     const openDiagramFullscreen = useCallback(() => setDiagramFullscreen(true), []);
     const closeDiagramFullscreen = useCallback(() => setDiagramFullscreen(false), []);

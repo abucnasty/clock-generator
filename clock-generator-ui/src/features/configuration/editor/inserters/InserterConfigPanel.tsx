@@ -28,6 +28,8 @@ import { inferInserterItems, itemsAround } from '@/utils/inferInserterItems';
 import { InserterEditor } from './InserterEditor';
 import { DraftFooter } from '../DraftFooter';
 import { useDraftFields } from '../useDraftFields';
+import { TabBody } from '@/components/TabBody';
+import { tabProps } from '@/utils/tabIds';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { EnableControlFormContent } from '../EnableControlModal';
 
@@ -165,13 +167,11 @@ export function InserterConfigPanel({
                 {/* a tab with unsaved edits is marked "•" (its chip still shows the saved rule) */}
                 <Tab
                     label={<TabLabel text="Settings" unsaved={config_dirty} />}
-                    id={`${id}-tab-0`}
-                    aria-controls={`${id}-tabpanel-0`}
+                    {...tabProps(id, '0')}
                 />
                 <Tab
                     label={<TabLabel text="Enable control override" unsaved={rule_dirty} />}
-                    id={`${id}-tab-1`}
-                    aria-controls={`${id}-tabpanel-1`}
+                    {...tabProps(id, '1')}
                     iconPosition="end"
                     icon={
                         saved_rule.quiet
@@ -182,7 +182,7 @@ export function InserterConfigPanel({
             </Tabs>
 
             {/* both tabs stay mounted, so a draft on one survives a visit to the other */}
-            <Box role="tabpanel" id={`${id}-tabpanel-0`} aria-labelledby={`${id}-tab-0`} hidden={active_tab !== 0} sx={{ p: 2 }}>
+            <TabBody prefix={id} tab="0" shown={active_tab === 0} sx={{ p: 2 }}>
                 <InserterEditor
                     value={draft}
                     label={entityLabel('inserter', inserter.id)}
@@ -196,8 +196,8 @@ export function InserterConfigPanel({
                     getRecipeInfo={getRecipeInfo}
                     onChange={handleDraftUpdate}
                 />
-            </Box>
-            <Box role="tabpanel" id={`${id}-tabpanel-1`} aria-labelledby={`${id}-tab-1`} hidden={active_tab !== 1} sx={{ p: 2 }}>
+            </TabBody>
+            <TabBody prefix={id} tab="1" shown={active_tab === 1} sx={{ p: 2 }}>
                 <EnableControlFormContent
                     key={revision}
                     entity_type="inserter"
@@ -213,7 +213,7 @@ export function InserterConfigPanel({
                     copy_from_options={copy_from_options}
                     reveal_problems={reveal_problems}
                 />
-            </Box>
+            </TabBody>
 
             <DraftFooter dirty={dirty} onCancel={onCancel ?? onClose} onSave={handleSave}>
                 {save_refused && rule.problems.length > 0 && (

@@ -204,8 +204,6 @@ export default defineConfig([
     files: [
       'src/utils/buildLibrary.ts',
       'src/utils/buildLibrary.test.ts',
-      'src/hooks/usePersistedConfigForm.ts',
-      'src/hooks/usePersistedConfigForm.format.test.ts',
     ],
     rules: {
       '@typescript-eslint/naming-convention': [

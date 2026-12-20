@@ -1,5 +1,6 @@
 import { Alert, AlertTitle, Box, Button, Typography } from '@mui/material';
 import { useId, useState } from 'react';
+import { Disclosure } from '@/controls/Disclosure';
 import { bugReportText, type InternalError } from '@/utils/internalError';
 import { checkErrorText } from '@/utils/checkErrorText';
 import { CHECK_TEXT } from '@/utils/checkThenGenerate';
@@ -24,14 +25,13 @@ function recoveryText(recovery: RepeatedUnitsRecovery): string {
 
 function InternalDetails({ error, copied, onCopied }: { error: InternalError; copied: boolean; onCopied: () => void }) {
     const text = bugReportText(error, APP_VERSION);
-    return <Box component="details" sx={{ mt: 1 }}>
-        <Box component="summary" sx={{ cursor: 'pointer' }}>{CHECK_TEXT.internalDetails}</Box>
+    return <Disclosure summary={CHECK_TEXT.internalDetails} sx={{ mt: 1 }}>
         <Box component="pre" data-testid="internal-error-details" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 12, my: 1 }}>{text}</Box>
         <Button size="small" variant="outlined" color="inherit"
             onClick={() => { void navigator.clipboard?.writeText(text).then(onCopied, () => undefined); }}>
             {copied ? CHECK_TEXT.internalCopied : CHECK_TEXT.internalCopy}
         </Button>
-    </Box>;
+    </Disclosure>;
 }
 
 /**

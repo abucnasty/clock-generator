@@ -1,20 +1,17 @@
-import { useCallback, useMemo } from 'react';
 import type { Config } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import { removeEntity, reorderEntity } from '@/utils/configForm/rowEdits';
 import * as formEdits from '@/utils/configForm/edits';
-import type { ConfigFormData, MachineFormData } from '@/utils/configForm/formData';
 import { applyInserterFix } from '@/utils/configForm/inserterFix';
-import type { usePersistedConfigForm } from '@/hooks/usePersistedConfigForm';
 import { patchMachine, updateBelt, updateInserter, updateInserters, updateMachine, updateSetpoint } from '../editor';
+import { useCallback, useMemo } from 'react';
+import type { ConfigFormData, MachineFormData } from '@/utils/configForm/formData';
+import type { BuildStorage } from './savedBuild';
+import { useOpenBuild } from './useOpenBuild';
 
-/**
- * The open build as the page edits it. The shell passes in the saved form it holds in browser storage; this adds the
- * edits, each a plain function of the form state, and the engine config read from it.
- */
-export function useConfigForm(saved: ReturnType<typeof usePersistedConfigForm>) {
-    const { config, setConfig, unchecked } = saved;
-
+export function useConfigForm(storage: BuildStorage) {
+    const build = useOpenBuild(storage);
+    const { config, setConfig, unchecked } = build;
     const edits = useMemo(() => {
         const edit = <A extends unknown[]>(fn: (prev: ConfigFormData, ...args: A) => ConfigFormData) =>
             (...args: A) => setConfig((prev) => fn(prev, ...args));
@@ -59,5 +56,5 @@ export function useConfigForm(saved: ReturnType<typeof usePersistedConfigForm>) 
         }
     }, [unchecked, engine_config]);
 
-    return { ...saved, ...edits, importConfig, engine_config, exportable_config };
+    return { ...build, ...edits, importConfig, engine_config, exportable_config };
 }

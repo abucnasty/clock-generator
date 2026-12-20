@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ConfigFormData } from '@/utils/configForm/formData';
-import { defaultBuildViewContext, readBuildViewContext, removeBuildViewContext, restoreBuildViewContext, writeBuildViewContext, selectBuildEntity, type BuildAnchor, type BuildViewContext } from './buildViewContext';
+import { defaultBuildViewContext, knownSection, readBuildViewContext, removeBuildViewContext, restoreBuildViewContext, writeBuildViewContext, selectBuildEntity, type BuildAnchor, type BuildViewContext } from './buildViewContext';
 
 export interface BuildContextReady { build_id: string; form_key: string; replacement_revision: number }
 export function sameBuildOpening(a: BuildContextReady | null | undefined, b: BuildContextReady | null | undefined): boolean {
@@ -47,14 +47,18 @@ export function useBuildViewContext({ build_id, ready, form, form_key, has_resul
     const patch = useCallback((change: Patch) => {
         cancelRestore();
         const current = latest.current;
-        if (hydrated.current !== current.ownerKey) pending_patch.current = { owner: current.ownerKey, patch: { ...(pending_patch.current?.owner === current.ownerKey ? pending_patch.current.patch : {}), ...change } };
+        if (hydrated.current !== current.ownerKey) {
+            const pending = pending_patch.current?.owner === current.ownerKey ? pending_patch.current.patch : {};
+            const sections = change.sections ? { ...pending.sections, ...change.sections } : pending.sections;
+            pending_patch.current = { owner: current.ownerKey, patch: { ...pending, ...change, ...(sections ? { sections } : {}) } };
+        }
         let position = positions.current.owner === current.ownerKey ? positions.current.value : current.context.position;
         if (hydrated.current === current.ownerKey && !restore.current.pending && change.view && change.view !== current.context.view) {
             const departing = pagePosition(current.context.view);
             if (departing) position = { ...position, [current.context.view]: departing };
         }
         positions.current = { owner: current.ownerKey, structure: current.structure, value: position };
-        const next = { ...current.context, position, ...change };
+        const next = { ...current.context, position, ...change, ...(change.sections ? { sections: { ...current.context.sections, ...change.sections } } : {}) };
         latest.current = { ...current, context: next };
         setState({ owner: current.ownerKey, hydrated: hydrated.current === current.ownerKey, structure: current.structure, context: next });
     }, [cancelRestore]);
@@ -151,6 +155,10 @@ export function useBuildViewContext({ build_id, ready, form, form_key, has_resul
         hydrated.current = null;
         setState({ owner: next_owner, hydrated: false, structure: current.structure, context: next });
     }, [cancelRestore]);
+    const setSection = useCallback((key: string, open: boolean) => {
+        if (knownSection(key)) patch({ sections: { [key]: open } });
+    }, [patch]);
+    const sections = useMemo(() => ({ sections: context.sections, canStore: knownSection, onSectionChange: setSection }), [context.sections, setSection]);
     const forgetBuild = useCallback((id: string) => { removeBuildViewContext(storage(), id); }, []);
-    return { context, patch, cancelRestore, saveDeparture, resetForReplacement, forgetBuild };
+    return { context, patch, sections, cancelRestore, saveDeparture, resetForReplacement, forgetBuild };
 }

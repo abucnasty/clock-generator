@@ -1,10 +1,18 @@
-import { knownSection } from '@/utils/buildSections';
 import type { EntitySelection, SelectorEntityType } from '@/utils/entitySelector';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import type { ResultDetail } from '@/features/results/selection';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { CATEGORY_COLORS, DRILL_STATUS_COLORS, INSERTER_STATUS_COLORS, MACHINE_STATUS_COLORS } from '@/components/colors';
 import { validInspection, type TimelineInspection } from '@/utils/timelineInspection';
+
+// a view saved before the clocks were a list keeps `comparison` (the table's columns and fold) and the section
+// 'comparison-open': both are dropped as unknown, so the page opens with the list and the compare table closed
+const SECTIONS = ['advanced', 'transfer-plan', 'insights-build', 'model-assumptions'];
+
+/** Only these real disclosures may be stored. Entity/insight keys are further checked against the loaded build. */
+export function knownSection(key: string): boolean {
+    return SECTIONS.includes(key) || /^machine-facts:[1-9]\d{0,5}$/.test(key) || /^insight:[a-zA-Z0-9_-]{1,100}$/.test(key);
+}
 
 export type DetailsTab = 'insights' | 'fuel' | 'blueprint';
 export type BuildAnchor = 'configure' | 'target' | 'build' | 'advanced' | 'results' | 'selected-clock' | 'comparison' | 'clock-context' | 'details' | 'developer';

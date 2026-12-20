@@ -1,6 +1,8 @@
 import { Tune } from '@mui/icons-material';
 import { Box, IconButton, Portal, Tab, Tabs, Tooltip } from '@mui/material';
 import { useEffect, useId, useState, type ReactNode } from 'react';
+import { TabBody } from '@/components/TabBody';
+import { tabIds, tabProps } from '@/utils/tabIds';
 
 export function EntitySettings({ label, summary, children, action_container_id, first = false, tabs = [], request }: {
     label: string;
@@ -32,7 +34,7 @@ export function EntitySettings({ label, summary, children, action_container_id, 
     };
     useEffect(() => {
         if (!focus_revision) return;
-        const tab = document.getElementById(`${id}-tab-${active}`);
+        const tab = document.getElementById(tabIds(id, String(active)).tab);
         tab?.focus({ preventScroll: true });
         tab?.scrollIntoView({ block: 'center' });
     }, [focus_revision, id, active]);
@@ -62,11 +64,11 @@ export function EntitySettings({ label, summary, children, action_container_id, 
             {opened && panels.length > 1 && <>
                 <Tabs value={active} onChange={(_, next: number) => { setActive(next); setVisited(previous => new Set([...previous, next])); }}
                     aria-label={`${label} entity details`} variant="scrollable" scrollButtons="auto" sx={{ borderBottom: 1, borderColor: 'divider', minHeight: 40 }}>
-                    {panels.map((panel, index) => <Tab key={panel.label} label={panel.label} id={`${id}-tab-${index}`} aria-controls={`${id}-panel-${index}`} sx={{ minHeight: 40, '&.Mui-selected': { color: 'text.primary' } }} />)}
+                    {panels.map((panel, index) => <Tab key={panel.label} label={panel.label} {...tabProps(id, String(index))} sx={{ minHeight: 40, '&.Mui-selected': { color: 'text.primary' } }} />)}
                 </Tabs>
-                {panels.map((panel, index) => <Box key={panel.label} role="tabpanel" id={`${id}-panel-${index}`} aria-labelledby={`${id}-tab-${index}`} hidden={active !== index} sx={{ p: 2, minWidth: 0 }}>
+                {panels.map((panel, index) => <TabBody key={panel.label} prefix={id} tab={String(index)} shown={active === index} sx={{ p: 2, minWidth: 0 }}>
                     {visited.has(index) && panel.content}
-                </Box>)}
+                </TabBody>)}
             </>}
         </Box>
     </Box>;

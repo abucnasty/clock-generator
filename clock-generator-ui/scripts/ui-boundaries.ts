@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { normalizePath, type Plugin } from 'vite'
 
 const root = normalizePath(fileURLToPath(new URL('../src/', import.meta.url)))
-const storage = new Set(['hooks/browserStorage.ts', 'utils/resultsStore.ts', 'hooks/persistedConfigStorage.ts', 'hooks/usePersistedConfigForm.ts'])
+const storage = new Set(['hooks/browserStorage.ts', 'utils/resultsStore.ts'])
 // A package such as @mui/material or @xyflow/react loads React through node_modules, so the walk follows packages too.
 const react = /\/node_modules\/react\//
 

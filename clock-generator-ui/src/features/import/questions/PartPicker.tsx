@@ -10,6 +10,7 @@ import { IMPORT_CAUSE_WORDS, PLEASE_CHECK, PRODUCT_UNAVAILABLE } from '@/utils/b
 import type { DraftAccess } from '@/utils/importSessionModel';
 import { pictureOf } from '@/utils/questionLayoutFeed';
 import type { PastedBlueprint } from '@/worker/types';
+import { Disclosure } from '@/controls/Disclosure';
 import { GameName } from '@/controls/GameName';
 import { ItemIcon } from '@/controls/FactorioIcon';
 import { LaneRateField } from '@/components/LaneFactFields';
@@ -222,15 +223,14 @@ export function PartPicker({ pasted, answers, onAnswer, onClearAnswer, onOpenLan
         </>}
         {regions.includes('groups') && <>
         <Typography variant="caption" color="text.secondary">Inserters join machines in a group. A belt does not join groups.</Typography>
-        {parts.map((part, index) => <Box key={part.key} component="details">
-            <Typography component="summary" variant="body2" sx={{ cursor: 'pointer' }}>{part.copies === undefined ? 'Groups' : 'Copies'} in section {index + 1}</Typography>
+        {parts.map((part, index) => <Disclosure key={part.key} summary={`${part.copies === undefined ? 'Groups' : 'Copies'} in section ${index + 1}`}>
             {unitsOf(part).map((unit, ordinal) => <Box key={unit.key} data-unit-key={unit.key}>
                 <FormControlLabel control={<Checkbox size="small" checked={taken.includes(unit.key)} onChange={() => toggle(unit.key)}
                     slotProps={{ input: { 'aria-describedby': last_unit === unit.key ? note_id : undefined } }} />}
                     label={part.copies === undefined ? `Group ${ordinal + 1}: ${machineNames(machineIds(unit))}` : `Copy ${ordinal + 1} of ${part.copies}`} />
                 {last_unit === unit.key && <Typography id={note_id} variant="caption" color="text.secondary">{LAST_UNIT_NOTE}</Typography>}
             </Box>)}
-        </Box>)}
+        </Disclosure>)}
         </>}
         {regions.includes('cut') && product_scope === undefined && selection !== null && <CutLanes lanes={selection.lanes} questions={pasted.questions} answers={answers} onAnswer={onAnswer} onClearAnswer={onClearAnswer} onOpenLane={onOpenLane} drafts={drafts} />}
     </Box>;

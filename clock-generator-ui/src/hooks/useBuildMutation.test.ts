@@ -2,8 +2,8 @@
 import { itemRef as fixtureItem } from "clock-generator/light";
 import { act, renderHook, type RenderHookResult } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { usePersistedConfigForm } from './usePersistedConfigForm';
-import type { BuildMutationSnapshot } from '@/features/configuration/build/savedBuild';
+import { page_builds } from '@/app/pageBuilds';
+import { useConfigForm, type BuildMutationSnapshot } from '@/features/configuration';
 import { useUndo } from './useUndo';
 import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
 import { formDataToConfig } from '../utils/configForm/configMapping';
@@ -14,11 +14,11 @@ const { ask, notify, dismiss, quiet } = vi.hoisted(() => ({
     ask: vi.fn(), notify: vi.fn<(input: MessageInput) => number>(), dismiss: vi.fn(), quiet: vi.fn(),
 }));
 const lastMessage = () => notify.mock.lastCall![0];
-vi.mock('../worker/engineClient', () => ({ askEngine: ask }));
-vi.mock('./useMessages', () => ({ useNotify: () => notify, useDismissMessage: () => dismiss, useAnnounce: () => quiet, useAnnounceMessage: () => quiet }));
+vi.mock('@/worker/engineClient', () => ({ askEngine: ask }));
+vi.mock('@/hooks/useMessages', () => ({ useNotify: () => notify, useDismissMessage: () => dismiss, useAnnounce: () => quiet, useAnnounceMessage: () => quiet }));
 
 function useBuild() {
-    const owner = usePersistedConfigForm();
+    const owner = useConfigForm(page_builds);
     return { ...owner, ...useUndo(owner.config, owner.setConfig, owner.is_loaded, owner.library.current_id) };
 }
 type Build = ReturnType<typeof useBuild>;

@@ -1,6 +1,6 @@
 import { canonicalRate, ChestType, configFormatProblem, isItemRef, isRatePair, retiredPeriodSettingsOf, withConfigFormat } from 'clock-generator/light';
 import { hasFormItemRefs, withFormItemQualities } from '@/utils/configForm/formConfig';
-import type { BuildMeta, SavedBuildProblem } from '@/utils/buildLibrary';
+import type { BuildMeta, classifyStorageEvent, LibraryIndex, SavedBuildProblem } from '@/utils/buildLibrary';
 import { sanitizePickupPathPositions, type ConfigFormData, type GroundInserterNote } from '@/utils/configForm/formData';
 
 // A saved build's text and the form it opens as: the format check, the migration of older saved fields, and the text
@@ -145,6 +145,36 @@ export function serializeConfig(config: ConfigFormData): string {
     );
 }
 
+
+interface StoredBuild {
+    /** As saved */
+    text: string;
+    /** Null when it cannot be read as the form state, or is refused */
+    config: Record<string, unknown> | null;
+    /** Not read for its format: kept as it is, listed, and never loaded or saved over */
+    refused: SavedBuildProblem | null;
+}
+
+/** Interprets a saved build's text before the worker validates it; null when nothing is saved */
+export function readStoredBuild(text: string | null): StoredBuild | null {
+    if (!text) return null;
+    const refused = savedFormatProblem(text);
+    return { text, config: refused === null ? prepareSavedConfig(text) : null, refused };
+}
+
+/** Browser storage port for Your builds; the shell supplies the localStorage/sessionStorage adapter. */
+export interface BuildStorage {
+    openLibrary(now: number): { index: LibraryIndex; active_id: string; writable: boolean };
+    readBuild(id: string): string | null;
+    saveBuild(id: string, text: string): 'written' | 'unchanged' | 'failed';
+    removeBuild(id: string): void;
+    backUpBuild(id: string, text: string): string;
+    readIndex(): LibraryIndex | null;
+    indexNow(memory: LibraryIndex): LibraryIndex;
+    writeIndex(index: LibraryIndex): void;
+    rememberTabBuild(id: string): void;
+    subscribeOtherTabs(listener: (event: Parameters<typeof classifyStorageEvent>[0]) => void): () => void;
+}
 
 export interface BuildMutationSnapshot {
     build_id: string;

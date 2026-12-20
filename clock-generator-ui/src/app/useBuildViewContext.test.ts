@@ -59,11 +59,19 @@ describe('working-context hydration and pending restoration', () => {
             sections: { advanced: true, 'transfer-plan': true }, position: { configure: { anchor: 'build' as const, offset: 30 } } };
         writeBuildViewContext(localStorage, 'one', saved);
         const hook = mount();
-        act(() => hook.result.current.patch({ sections: { 'model-assumptions': true } }));
+        act(() => {
+            hook.result.current.sections.onSectionChange('model-assumptions', true);
+            hook.result.current.sections.onSectionChange('insights-build', true);
+            hook.result.current.sections.onSectionChange('unknown-section', true);
+        });
+        expect(hook.result.current.sections.canStore('machine-facts:1')).toBe(true);
+        expect(hook.result.current.sections.canStore('unknown-section')).toBe(false);
         window.dispatchEvent(new Event('scroll'));
         expect(readBuildViewContext(localStorage, 'one')).toEqual(saved);
         window.dispatchEvent(new Event('pagehide'));
-        expect(readBuildViewContext(localStorage, 'one')).toEqual({ ...saved, sections: { ...saved.sections, 'model-assumptions': true } });
+        expect(readBuildViewContext(localStorage, 'one')).toEqual({
+            ...saved, sections: { ...saved.sections, 'model-assumptions': true, 'insights-build': true },
+        });
 
         complete(hook);
         act(() => hook.result.current.resetForReplacement());

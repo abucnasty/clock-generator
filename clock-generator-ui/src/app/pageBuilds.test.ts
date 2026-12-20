@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { backupKey } from '@/utils/buildLibrary';
-import { backUpSavedConfig } from './persistedConfigStorage';
+import { backUpSavedConfig } from './pageBuilds';
 
 afterEach(() => {
     vi.restoreAllMocks();

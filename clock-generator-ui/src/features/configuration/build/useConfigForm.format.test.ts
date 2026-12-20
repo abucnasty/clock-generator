@@ -2,14 +2,15 @@
 import { itemRef as fixtureItem } from 'clock-generator/light';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { usePersistedConfigForm } from './usePersistedConfigForm';
-import { savedFormatProblem, serializeConfig } from '@/features/configuration/build/savedBuild';
-import { createDefaultConfig } from '../utils/configForm/formData';
-import { backupKey, buildKey, LIBRARY_KEY, REFUSED_BUILD_LABELS, refusedOpenNotice, refusedStartNotice } from '../utils/buildLibrary';
+import { page_builds } from '@/app/pageBuilds';
+import { createDefaultConfig } from '@/utils/configForm/formData';
+import { backupKey, buildKey, LIBRARY_KEY, REFUSED_BUILD_LABELS, refusedOpenNotice, refusedStartNotice } from '@/utils/buildLibrary';
+import { savedFormatProblem, serializeConfig } from './savedBuild';
+import { useConfigForm } from './useConfigForm';
 
 const { ask, notify, quiet } = vi.hoisted(() => ({ ask: vi.fn(), notify: vi.fn(), quiet: vi.fn() }));
-vi.mock('../worker/engineClient', () => ({ askEngine: ask }));
-vi.mock('./useMessages', () => ({ useNotify: () => notify, useDismissMessage: () => quiet, useAnnounce: () => quiet, useAnnounceMessage: () => quiet }));
+vi.mock('@/worker/engineClient', () => ({ askEngine: ask }));
+vi.mock('@/hooks/useMessages', () => ({ useNotify: () => notify, useDismissMessage: () => quiet, useAnnounce: () => quiet, useAnnounceMessage: () => quiet }));
 
 const gears = { ...createDefaultConfig(), setpoint: { item: fixtureItem('iron-gear-wheel'), items_per_second: 1, copies: 1 } };
 /** A build saved before the format had a number: the same form, without the key */
@@ -43,7 +44,7 @@ describe('a saved build made before this format', () => {
         'opening first, opens a new untitled build, keeps %s listed, and says so once', async (_name, text) => {
             localStorage.setItem(LIBRARY_KEY, index(['old']));
             localStorage.setItem(buildKey('old'), text);
-            const { result } = renderHook(usePersistedConfigForm);
+            const { result } = renderHook(() => useConfigForm(page_builds));
             await tick();
             const hook = result.current;
             expect(hook.library.current_id).not.toBe('old');
@@ -61,7 +62,7 @@ describe('a saved build made before this format', () => {
         localStorage.setItem(LIBRARY_KEY, index(['old', 'new']));
         localStorage.setItem(buildKey('old'), old_text);
         localStorage.setItem(buildKey('new'), serializeConfig(gears));
-        const { result } = renderHook(usePersistedConfigForm);
+        const { result } = renderHook(() => useConfigForm(page_builds));
         await tick();
         expect(result.current.library.current_id).toBe('new');
         expect(result.current.config.setpoint.item).toEqual({ name: "iron-gear-wheel", quality: "normal" });
@@ -83,7 +84,7 @@ describe('a saved build made before this format', () => {
         const newer = JSON.stringify({ format: 3, ...gears });
         localStorage.setItem(LIBRARY_KEY, index(['later']));
         localStorage.setItem(buildKey('later'), newer);
-        const { result } = renderHook(usePersistedConfigForm);
+        const { result } = renderHook(() => useConfigForm(page_builds));
         await tick();
         expect(result.current.load_notice).toBe(refusedStartNotice('newer'));
         expect(result.current.library.refused.get('later')?.problem).toBe('newer');
@@ -96,7 +97,7 @@ describe('a saved build of this format', () => {
     it('saves and loads again: the round trip of a saved build', async () => {
         localStorage.setItem(LIBRARY_KEY, index(['one']));
         localStorage.setItem(buildKey('one'), serializeConfig(gears));
-        const { result } = renderHook(usePersistedConfigForm);
+        const { result } = renderHook(() => useConfigForm(page_builds));
         await tick();
         expect(result.current.library.current_id).toBe('one');
         expect(result.current.config.setpoint.item).toEqual({ name: "iron-gear-wheel", quality: "normal" });
@@ -118,7 +119,7 @@ describe('a saved build of this format that states a retired period setting', ()
         const text = retiredText({ lcm: 3 });
         localStorage.setItem(LIBRARY_KEY, index(['pinned']));
         localStorage.setItem(buildKey('pinned'), text);
-        const { result } = renderHook(usePersistedConfigForm);
+        const { result } = renderHook(() => useConfigForm(page_builds));
         await tick();
         const hook = result.current;
         expect(hook.library.current_id).not.toBe('pinned');
@@ -137,7 +138,7 @@ describe('a saved build of this format that states a retired period setting', ()
         localStorage.setItem(LIBRARY_KEY, index(['excluded', 'new']));
         localStorage.setItem(buildKey('excluded'), text);
         localStorage.setItem(buildKey('new'), serializeConfig(gears));
-        const { result } = renderHook(usePersistedConfigForm);
+        const { result } = renderHook(() => useConfigForm(page_builds));
         await tick();
         expect(result.current.library.current_id).toBe('new');
         let opened: boolean | undefined;
