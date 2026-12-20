@@ -1,7 +1,7 @@
 import type { Config, RepeatedUnitConversionPlan, RepeatedUnitSource, RepeatedUnitStructure } from 'clock-generator/browser';
 import { multipliedCopies } from 'clock-generator/light';
 import { Alert, AlertTitle, Box, FormControl, FormControlLabel, FormLabel, Radio, RadioGroup, Typography } from '@mui/material';
-import type { CheckedRepeatedUnitConversion } from '../../worker/types';
+import type { CheckedRepeatedUnitConversion } from '@/worker/types';
 
 type Preview = RepeatedUnitSource & { setpoint: Pick<Config['setpoint'], 'copies'> };
 

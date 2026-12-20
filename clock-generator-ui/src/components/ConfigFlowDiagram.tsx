@@ -29,7 +29,7 @@ import { EntityFlowNode } from './EntityFlowNode';
 import { InserterFlowNode } from './InserterFlowNode';
 import { DrillFlowNode } from './DrillFlowNode';
 import type { FlowNodeEntity } from '../utils/buildFlowGraph';
-import { ENTER_TO_EDIT, OPEN_TO_EDIT, useEntityEditDialog, type EntityDialogProps } from '../features/configuration';
+import { ENTER_TO_EDIT, OPEN_TO_EDIT, useEntityEditDialog, type EntityDialogProps } from '@/features/configuration';
 import { FLOW_NODE_BOX_CLASS } from './flowNodeStyle';
 import { endpointEditProblem, endpointUpdate } from '../utils/inserterMetadata';
 import { entityLabel, entityLabelIn } from '../utils/entityLabel';

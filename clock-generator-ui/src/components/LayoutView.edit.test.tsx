@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { SerializableMachineFacts } from 'clock-generator/browser';
 import { belt, bufferChest, build, drill, inserter, machine, show } from '../test/fixtures';
 import { installOf } from '../test/utilityWiring';
-import type { EntityDialogProps } from '../features/configuration';
+import type { EntityDialogProps } from '@/features/configuration';
 import { LayoutView } from './LayoutView';
 
 // the machine's facts come from the worker; the dialog's fields only need them to be there

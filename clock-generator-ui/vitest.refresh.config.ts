@@ -3,7 +3,10 @@
 import { configDefaults, defineConfig } from 'vitest/config'
 import page from './vite.config'
 
-export default defineConfig({
-  ...page,
-  test: { ...page.test, include: ['src/test/workerReference.refresh.ts'], exclude: configDefaults.exclude },
+export default defineConfig(env => {
+  const config = page(env)
+  return {
+    ...config,
+    test: { ...config.test, include: ['src/test/workerReference.refresh.ts'], exclude: configDefaults.exclude },
+  }
 })

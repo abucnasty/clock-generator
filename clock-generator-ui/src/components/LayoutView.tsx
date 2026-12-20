@@ -27,7 +27,7 @@ import { ItemIcon } from './ItemIcon';
 import { CombinatorTag } from './CombinatorTag';
 import type { ClockInstallFacts } from '../worker/installFacts';
 import { combinatorOfEntity, layoutCombinatorsOf, switchesText, type LayoutCombinator } from '../utils/layoutCombinators';
-import { ENTER_TO_EDIT, OPEN_TO_EDIT, useEntityEditDialog, type EntityDialogProps } from '../features/configuration';
+import { ENTER_TO_EDIT, OPEN_TO_EDIT, useEntityEditDialog, type EntityDialogProps } from '@/features/configuration';
 
 /** What a build with no position at all says, in place of a picture */
 const NO_POSITIONS = 'This build has no positions; paste a blueprint of it';

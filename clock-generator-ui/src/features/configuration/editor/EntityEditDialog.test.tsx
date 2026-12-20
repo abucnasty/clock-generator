@@ -4,11 +4,11 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import type { SerializableMachineFacts } from 'clock-generator/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDefaultConfig } from '../../../utils/configForm/formData';
-import { bufferChest, drill, inserter } from '../../../test/fixtures';
+import { createDefaultConfig } from '@/utils/configForm/formData';
+import { bufferChest, drill, inserter } from '@/test/fixtures';
 import { EntityEditDialog } from './EntityEditDialog';
-import { draftLaneFactsOf } from '../../../utils/laneFacts';
-import type { BeltFormData } from '../../../utils/configForm/formData';
+import { draftLaneFactsOf } from '@/utils/laneFacts';
+import type { BeltFormData } from '@/utils/configForm/formData';
 
 // the facts of the machine as it was saved, while those of the draft are on their way
 const facts = vi.hoisted(() => ({ error: null, updating: true, facts: {
@@ -17,7 +17,7 @@ const facts = vi.hoisted(() => ({ error: null, updating: true, facts: {
     ticks_per_craft: 60, ticks_per_bonus_craft: 60, insertion_duration_ticks: 1, inputs: [],
     outputs: [{ item_name: { name: "stale-fact", quality: "normal" }, amount_per_craft: 1, rate_per_second: 1, rate_ratio: { numerator: 1, denominator: 1 }, output_block_size: 1, stochastic: false }],
 } as SerializableMachineFacts }));
-vi.mock('../../../hooks/useMachineFacts', () => ({ useMachineFacts: () => facts }));
+vi.mock('@/hooks/useMachineFacts', () => ({ useMachineFacts: () => facts }));
 
 type Props = Parameters<typeof EntityEditDialog>[0];
 let props: Props;

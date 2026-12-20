@@ -31,7 +31,9 @@ export default defineConfig(({ mode }) => {
   const enabled = loadEnv(mode, process.cwd()).VITE_KEPLER_COMPARE === '1'
   return {
   plugins: [react(), gameDataPlugin()],
-  resolve: { alias: { 'search-route': fileURLToPath(new URL('../clock-generator/dist/search-route.js', import.meta.url)),
+  resolve: { alias: {
+    '@': fileURLToPath(new URL('./src', import.meta.url)),
+    'search-route': fileURLToPath(new URL('../clock-generator/dist/search-route.js', import.meta.url)),
     'worker-engine': fileURLToPath(new URL('../clock-generator/dist/worker-engine.js', import.meta.url)) } },
   define: {
     ORDINARY_ENGINE_REVISION: JSON.stringify(revision('', true)),

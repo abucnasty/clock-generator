@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { sortedJson } from '../../../utils/sortedJson';
+import { sortedJson } from '@/utils/sortedJson';
 
 /** Keep just the settings edited in this opening. Once the row catches up, future refreshes own that setting again. */
 export function useDraftFields<T extends object>(saved: T | null, opening: string | null) {

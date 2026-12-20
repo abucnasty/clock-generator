@@ -1,4 +1,4 @@
-import type { EntitySelection, SelectorEntityType } from '../../../utils/entitySelector';
+import type { EntitySelection, SelectorEntityType } from '@/utils/entitySelector';
 import { useCallback, useState, type ReactElement } from 'react';
 import { EntityEditDialog, type EntityEditDialogProps } from './EntityEditDialog';
 

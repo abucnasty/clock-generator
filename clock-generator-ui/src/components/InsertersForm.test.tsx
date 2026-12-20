@@ -9,7 +9,7 @@ import { DROP_ROUTE_READ_ONLY, INSERTER_TIMING_ASSUMPTION } from '../utils/inser
 import { InserterEditor } from './InserterEditor';
 import { InsertersForm } from './InsertersForm';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
-import { EntityEditDialog } from '../features/configuration';
+import { EntityEditDialog } from '@/features/configuration';
 import { InserterStackSizeControl } from './InserterStackSizeControl';
 
 const base = inserter(2, { filters: [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }] });
