@@ -40,7 +40,7 @@ import { cargoWindows, clockedByConfig, fuelConsumptionView, maxSwingsPossibleOf
 import { machineFactsOfRegistry, windowTransferHistory } from './unclocked-run-build';
 import type { TrialRun, UnclockedRun } from './unclocked-run-build';
 
-export { DEFAULT_WARMUP_WINDOW_CYCLES, checkShortPeriodPreflight, measureSampledStart, measureShortStart, runBuild, seamOptionsOf, trialRunOf, unclockedRun, withSharedRunPreflight, withShortPeriodPlan } from './unclocked-run-build';
+export { DEFAULT_WARMUP_WINDOW_CYCLES, checkShortPeriodPreflight, measureSampledStart, measureShortStart, runBuild, seamOptionsOf, trialRunOf, unclockedRun, withShortPeriodPlan } from './unclocked-run-build';
 export type { LateOutputHandsCheck, RawTransferRecord, RepeatCertificate, StateRepeat, TrialRun, UnclockedRun } from './unclocked-run-build';
 
 export { alwaysEnabledByConfig, clockedByConfig, plannedOutputCycleOf, provenRepeatBin, transferPlanOf, windowsFromHistory, withInserterClocks } from './unclocked-run-helpers';

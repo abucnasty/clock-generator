@@ -16,7 +16,7 @@ import { Logger, default_logger } from '../common/logger';
 import { generateClockForQuietFractionalAlternative } from './generate-clock';
 import { isFluidSetpoint } from '../config/setpoint-check';
 import { coordinatedSourcesInputOfWithModel, type CheckedGroupedPart } from './candidates/coordinated-sources-parts';
-import { BlueprintGenerationResult, GenerateClockOptions, withSharedRunPreflight } from './plan/unclocked-run';
+import { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run';
 import { freshRunBackend } from './plan/run-backend';
 import { currentRunMemo, withQuietSampledStarts, withRunMemo } from './plan/run-memo';
 import { stageLogs, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, timedMaker, withMakerLog } from './maker-log';
@@ -266,7 +266,7 @@ function generateWithStartPhaseProof(model: PreferenceModel, config: Config, opt
         const build = withoutOutsideSupply(config);
         // the detection, once, before any clock is planned: the generation and every planner read it
         // Retire any pending Find previews before pricing can contradict the selected clock's sample.
-        return withBuildRegions(buildRegionsOf(build), () => withSharedRunPreflight(() =>
+        return withBuildRegions(buildRegionsOf(build), () =>
             invokeNode(() => preparedInvocation(build, options, model.version), () => withSelectedProof(withFindPreview(preview, () => {
             let attempted: ClockAlternativeRun | null | undefined;
             const tryShortClock = () => {
@@ -299,7 +299,7 @@ function generateWithStartPhaseProof(model: PreferenceModel, config: Config, opt
                 for (const event of resultEvents(build, ranking, options.logger ?? default_logger, index)) emitMakerLog(() => event);
             }
             return { ...legacy, ...ranking };
-        }), config, options))));
+        }), config, options)));
     }), undefined, undefined, shouldRecordProof(config, options))),
         { repeat_check: options.maker_log_repeat_check === true }, result => result.alternatives)));
 }
@@ -362,13 +362,13 @@ export function generateStagedLayerTwoPass(config: Config, options: GenerateCloc
     const run = () => inStagedPass(wait === null ? "unrestricted" : `wait:${wait}`, () => withStartPhaseProof(options.prove_start_phases === true,
         () => withRunMemo(() => withBuildFeeders(config, () => {
             const build = withoutOutsideSupply(config);
-            return withBuildRegions(buildRegionsOf(build), () => withSharedRunPreflight(() => withoutFindPreview(() => {
+            return withBuildRegions(buildRegionsOf(build), () => withoutFindPreview(() => {
                 const limit = outputSwingLimitOf(build);
                 const generate = () => generateAllAlternatives(model, build, options, false, nodeAttempt(original), options.onClockArrival);
                 if (wait === null) return { limit, result: withOutputWaitEvidence(build, generate) };
                 if (limit === undefined) throw new Error(`A pass at the output wait ${wait} needs the build's output swing limit, and it has none.`);
                 return { limit, result: withOutputSwingPass(build, { limit, wait }, generate) };
-            })));
+            }));
         }), undefined, undefined, shouldRecordProof(config, options))));
     return withSmallerTimeStudyAllowance(config, () => verificationRequest(config, options, () => withLaneCheckObserver(options.onLaneCheck, options.logger, run)));
 }
