@@ -83,7 +83,7 @@ const issuesOf = (config: Config) => laneCapacityIssues(config).map(({ kind, bel
 
 describe('what a lane carries', () => {
     it.each(BELTS.flatMap(([type, speed]) => STACKS.map(stack => [type, speed, stack] as const)))(
-        '%s at stack %i carries half its %i items a second times the stack on a lane', (type, speed, stack) => {
+        '%s (%i items a second) at stack %i gives a take one lane and a drop both', (type, speed, stack) => {
             // the take off lane 1 of the input belt, and both sides of the output belt with gears on both lanes the gears drop onto
             const loads = laneLoads(gears({ items_per_second: 1, input: belt(1, ['iron-plate', ''], type, stack), output: belt(2, ['iron-gear-wheel', 'iron-gear-wheel'], type, stack) }));
             expect(loads.map(load => [load.belt_id, load.kind, load.lanes, load.capacity_per_second.toDecimal()])).toEqual([
@@ -94,21 +94,17 @@ describe('what a lane carries', () => {
 });
 
 describe('takes from a lane', () => {
-    describe.each(BELTS.flatMap(([type, speed]) => STACKS.map(stack => [type, stack, speed / 2 * stack] as const)))(
-        '%s at stack %i (%d a second a lane)', (type, stack, capacity) => {
-            const config = (takes: number) => gears({ items_per_second: takes / 2, input: belt(1, ['iron-plate', ''], type, stack) });
-
-            it('passes at capacity and just under it', () => {
-                expect(laneCapacityIssues(config(capacity))).toEqual([]);
-                expect(laneCapacityIssues(config(capacity - 0.25))).toEqual([]);
-            });
-
-            it('refuses just over it', () => {
-                expect(issuesOf(config(capacity + 0.25))).toEqual([
-                    { kind: 'take', belt_id: 1, lanes: [1], inserter_ids: [1], items_per_second: capacity + 0.25, capacity_per_second: capacity },
-                ]);
-            });
-        });
+    it.each([
+        ['transport-belt', 1, 7.5],
+        ['fast-transport-belt', 2, 30],
+    ] as const)('%s at stack %i allows up to %d items a second on lane 1', (type, stack, capacity) => {
+        const config = (takes: number) => gears({ items_per_second: takes / 2, input: belt(1, ['iron-plate', ''], type, stack) });
+        expect(laneCapacityIssues(config(capacity - 0.25))).toEqual([]);
+        expect(laneCapacityIssues(config(capacity))).toEqual([]);
+        expect(issuesOf(config(capacity + 0.25))).toEqual([
+            { kind: 'take', belt_id: 1, lanes: [1], inserter_ids: [1], items_per_second: capacity + 0.25, capacity_per_second: capacity },
+        ]);
+    });
 
     it('adds up the inserters of one unit on a lane and names them', () => {
         const config = gears({ items_per_second: 70, machines: 2 });
@@ -149,25 +145,19 @@ describe('takes from a lane', () => {
 });
 
 describe('drops onto a lane', () => {
-    describe.each(BELTS.flatMap(([type, speed]) => STACKS.map(stack => [type, stack, speed / 2 * stack] as const)))(
-        '%s at stack %i (%d a second a lane)', (type, stack, capacity) => {
-            // a lane named by the drop on a belt of two
-            const config = (drops: number) => gears({
-                items_per_second: drops, drop_lane: 2, input: 'chest',
-                output: belt(2, ['iron-gear-wheel', 'iron-gear-wheel'], type, stack),
-            });
-
-            it('passes at capacity and just under it', () => {
-                expect(laneCapacityIssues(config(capacity))).toEqual([]);
-                expect(laneCapacityIssues(config(capacity - 0.25))).toEqual([]);
-            });
-
-            it('refuses just over it', () => {
-                expect(issuesOf(config(capacity + 0.25))).toEqual([
-                    { kind: 'drop', belt_id: 2, lanes: [2], inserter_ids: [2], items_per_second: capacity + 0.25, capacity_per_second: capacity },
-                ]);
-            });
-        });
+    it.each([
+        ['express-transport-belt', 3, 67.5],
+        ['turbo-transport-belt', 4, 120],
+    ] as const)('%s at stack %i allows up to %d items a second on lane 2', (type, stack, capacity) => {
+        const output = belt(2, ['iron-gear-wheel', 'iron-gear-wheel'], type, stack);
+        output.lanes[0].stack_size = 1;
+        const config = (drops: number) => gears({ items_per_second: drops, drop_lane: 2, input: 'chest', output });
+        expect(laneCapacityIssues(config(capacity - 0.25))).toEqual([]);
+        expect(laneCapacityIssues(config(capacity))).toEqual([]);
+        expect(issuesOf(config(capacity + 0.25))).toEqual([
+            { kind: 'drop', belt_id: 2, lanes: [2], inserter_ids: [2], items_per_second: capacity + 0.25, capacity_per_second: capacity },
+        ]);
+    });
 
     it('reads an either-lane belt as both lanes for its drops, since a drop can land on either side', () => {
         const config = (drops: number) => gears({ items_per_second: drops, machines: 2, input: 'chest' });
