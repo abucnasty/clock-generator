@@ -1,4 +1,5 @@
-import { withInstalledTask } from "../plan/run-backend";
+import { FactorioDataService } from "../../data/factorio-data-service";
+import { backendBinding, withInstalledTask } from "../plan/run-backend";
 import type { Invocation, Listing } from "./node-entry";
 import { routeSearch } from "./routing";
 import { openTaskSession } from "./task-session";
@@ -19,8 +20,9 @@ export function nativeRoute<R extends Listing>(request: Invocation, work: () => 
     // the ordered build checks, and outputSwingLimitOf still runs exactly once.
     const input = {
         kind: "ready" as const, request: `native-${++sequence}`, stage: request.stage,
-        facts: request.config, controls: request.config, verification: request.options,
-        binding: "installed-native", capabilities: { synchronous: true, ordinary: true },
+        facts: request.config, controls: request.options, verification: { stage: request.stage, model: request.model, options: request.options },
+        binding: { ...backendBinding(), data: FactorioDataService.data_revision, effective: request.config },
+        capabilities: { synchronous: true, ordinary: true },
         preparation: { steps: 0, calls: 0, members: 0, hits: 0, credits: 0, unknown: true },
     };
     let diagnostic: "exhausted" | "no-clock" = "exhausted";

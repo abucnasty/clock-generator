@@ -86,6 +86,10 @@ let backend: RunBackend | undefined;
 let openDefault: (() => void) | undefined;
 /** Every install counts, the same owner installed again too (a Node job closed and opened again on other game data) */
 let installs = Symbol();
+/** Identify the current installation or its lazy opener without acquiring a job. */
+export function backendBinding() {
+    return { installation: installs, lazy: !backend, opener: backend ? undefined : openDefault };
+}
 function noPrefetch(): void { /* no pending batch */ }
 let finishPrefetch: () => void = noPrefetch;
 
