@@ -9,6 +9,8 @@
  * browser.test.ts keeps it small.
  */
 
+export { RESEARCH_TEMPLATES, researchTemplateOf, type ResearchTemplateId } from "./import/research-templates";
+export { BULK_CAPACITY_MAX, PROFILE_NAME_MAX, laneStack, researchedHand } from "./config/research-values";
 export { ChestType, chestName } from "./common/entity-types";
 export { entityLabel, type LabelKind } from "./common/entity-label";
 export { ITEM_QUALITIES, ItemMap, ItemSet, compareItems, isItemQuality, isItemRef, itemLabel, itemLabelInError, itemRef, itemRefOf, itemRefOrNullOf, sameItem, compareRecipes, isRecipeRef, recipeLabel, recipeLabelInError, recipeRef, recipeRefOf, RecipeMap, RecipeSet, sameRecipe } from "./data/item-ref";

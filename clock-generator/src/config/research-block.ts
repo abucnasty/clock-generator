@@ -1,9 +1,5 @@
 import { z } from "zod";
-
-/** The most the game keeps of a bulk inserter's capacity bonus */
-const BULK_CAPACITY_MAX = 254;
-/** The longest name of a research profile */
-const PROFILE_NAME_MAX = 60;
+import { BULK_CAPACITY_MAX, PROFILE_NAME_MAX } from "./research-values";
 
 const percent = z.number().finite().min(0);
 const whole = z.number().int().min(0);
@@ -16,7 +12,7 @@ const entity_id = z.number().int().positive();
 const ResearchBonusesSchema = z.object({
     mining_drill_productivity_bonus: percent.describe("The mining productivity that research gives every mining drill, in percent."),
     inserter_stack_size_bonus: whole.describe("The items that research adds to the hand of an inserter that is not a bulk inserter."),
-    bulk_inserter_capacity_bonus: whole.max(BULK_CAPACITY_MAX).describe("The items that research adds to the hand of a bulk inserter and of a stack inserter, 0 to 254."),
+    bulk_inserter_capacity_bonus: whole.max(BULK_CAPACITY_MAX).describe(`The items that research adds to the hand of a bulk inserter and of a stack inserter, 0 to ${BULK_CAPACITY_MAX}.`),
     belt_stack_size_bonus: whole.describe("The items that research adds to a stack on a belt lane. A stack holds at most 4 whatever it is."),
     recipes: z.record(z.string(), z.object({
         productivity_bonus: percent.describe("The productivity that research gives the recipe, in percent."),

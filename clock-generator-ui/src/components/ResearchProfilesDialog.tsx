@@ -1,3 +1,4 @@
+import { BULK_CAPACITY_MAX } from 'clock-generator/light';
 import { page_local } from '@/hooks/browserStorage';
 import { Close } from '@mui/icons-material';
 import { Alert, Box, Button, FormControl, FormControlLabel, FormHelperText, FormLabel, IconButton, Radio, RadioGroup, TextField, Typography } from '@mui/material';
@@ -50,7 +51,7 @@ const WHOLE = 'must be a whole number, 0 or more';
 const RULES: Record<BonusProblem['field'], string> = {
     mining_drill_productivity_bonus: 'must be a number, 0 or more',
     inserter_stack_size_bonus: WHOLE,
-    bulk_inserter_capacity_bonus: 'must be a whole number from 0 to 254',
+    bulk_inserter_capacity_bonus: `must be a whole number from 0 to ${BULK_CAPACITY_MAX}`,
     belt_stack_size_bonus: WHOLE,
     recipes: 'must be a number, 0 or more',
 };
@@ -228,7 +229,7 @@ function ProfilesPanel({ recipe_options, storage, newId }: { recipe_options: str
             </ForceRow>
             <ForceRow icon="bulk-inserter" label={LABELS.bulk}
                 note={<Gives>{`gives a bulk inserter ${inserterHand('bulk-inserter', bonuses)}, a stack inserter ${inserterHand('stack-inserter', bonuses)}`}</Gives>}>
-                <NumberField input_aria_label={LABELS.bulk} value={bonuses.bulk_inserter_capacity_bonus} readOnly={read_only} min={0} max={254} step={1} size="small"
+                <NumberField input_aria_label={LABELS.bulk} value={bonuses.bulk_inserter_capacity_bonus} readOnly={read_only} min={0} max={BULK_CAPACITY_MAX} step={1} size="small"
                     onValueCommitted={setNumber('bulk_inserter_capacity_bonus', LABELS.bulk)} problem={problems.bulk_inserter_capacity_bonus} sx={{ width: 140 }} />
             </ForceRow>
             <ForceRow icon="transport-belt" label={LABELS.belt} note={<Gives>{`gives stacks of ${laneStack(bonuses)}`}</Gives>}>
