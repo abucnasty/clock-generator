@@ -161,13 +161,6 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         writeShownMarker(shown?.results.generatedFor.key ?? null);
     }, []);
 
-    /** The workers the generation keeps busy: every one running a task, and the first one while it plans */
-    const busyWorkersFor = useCallback((generation: Generation) => busyWorkersOf(workers_ref.current, {
-        running: [...generation.running.keys(), ...(generation.planner === undefined ? [] : [generation.planner])],
-        planning: false,
-        checking: false,
-    }), []);
-
     const reportProgress = useCallback((generation: Generation, reused?: ClockAlternativeTask) => {
         const running = Array.from(generation.running.values(), pendingClockName);
         if (reused !== undefined) running.push(pendingClockName(reused));
@@ -291,7 +284,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         withdrawFindPreviews(generation, 'stopped');
         setFindPreviews([]);
         generation.attempt?.stop('cancel');
-        replace(busyWorkersFor(generation));
+        replace(busyWorkersOf(workers_ref.current, generation));
         generation_ref.current = null;
         endCore(generation, workers_ref.current, 'stopped');
         progress_store.set(null);
@@ -311,7 +304,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
                 break;
         }
         return outcome.kind;
-    }, [busyWorkersFor, keepShown, keptResultsOf, progress_store, replace, showNothing, showResults, updateResults]);
+    }, [keepShown, keptResultsOf, progress_store, replace, showNothing, showResults, updateResults]);
 
     /** A generation that failed or lost a worker ends with its error; its other busy workers are replaced */
     const endRunWithError = useCallback((message: string, except?: Worker, recovery?: RepeatedUnitsRecovery, reason: FindWithdrawal = 'exception') => {
@@ -321,7 +314,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         }
         withdrawFindPreviews(generation, reason);
         setFindPreviews([]);
-        replace(busyWorkersFor(generation).filter(worker => worker !== except));
+        replace(busyWorkersOf(workers_ref.current, generation).filter(worker => worker !== except));
         generation_ref.current = null;
         endCore(generation, workers_ref.current, 'failed', message);
         // the clocks on screen are part of a failed run: a pick among them is not kept for the build shown before it
@@ -333,7 +326,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         progress_store.set(null);
         updateResults({ pending_alternatives: [] });
         setIsRunning(false);
-    }, [busyWorkersFor, progress_store, replace, setShown, updateResults]);
+    }, [progress_store, replace, setShown, updateResults]);
 
     const dispatchTasks = useCallback((generation: Generation) => {
         dispatchGenerationTasks({
@@ -375,7 +368,6 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         const outcome = crashOutcome({
             started,
             is_check_worker: worker === check?.worker,
-            check_running: check !== null,
             run_on_screen: generation_ref.current !== null,
         });
         if (outcome.settle_check && check) {
@@ -501,7 +493,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
             deeper_source_ref.current = undefined;
             withdrawFindPreviews(retiring, 'replaced');
             retiring.attempt?.stop('edit');
-            replace(busyWorkersFor(retiring));
+            replace(busyWorkersOf(workers_ref.current, retiring));
             endCore(retiring, workers_ref.current, 'stopped');
             user_selection_ref.current = null;
             setFindPreviews([]);
@@ -573,7 +565,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
             generation.planner = worker;
             worker.postMessage({ type: 'plan', ...generationRequest(generation, worker, true), findPreviewPass: generation.find_pass } satisfies WorkerRequest);
         }
-    }, [complete, enabled, find, replace, busyWorkersFor, invalidateKepler, dispatchTasks, prepareWorkers, progress_store, publishAlternatives, reportProgress, updateResults]);
+    }, [complete, enabled, find, replace, invalidateKepler, dispatchTasks, prepareWorkers, progress_store, publishAlternatives, reportProgress, updateResults]);
 
     const validate = useCallback((config: Config): Promise<CheckOutcome> => {
         setErrorRecovery(null);
@@ -601,11 +593,12 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
             setLastStop({ id: ++stop_id_ref.current, kept });
             return;
         }
-        if (pending_checks.current) {
+        const check = pending_checks.current;
+        if (check) {
             pending_checks.dropAll();
             // a passed check for this build stays passed, its swing plan in Advanced
             setValidation(validation_before_ref.current);
-            replace(workers_ref.current.slice(0, 1));
+            replace([check.worker]);
             setLastStop({ id: ++stop_id_ref.current, kept: 'check' });
         }
     }, [invalidateKepler, pending_checks, replace, stopGeneration]);
