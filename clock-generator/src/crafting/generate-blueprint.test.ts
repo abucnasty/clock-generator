@@ -3,6 +3,7 @@ import { rateDecimal } from "../config/setpoint-rate";
 import { ItemSet, itemRef, sameItem } from "../data/item-ref";
 import { describe, it, expect, beforeAll } from "vitest";
 import { generateClockForConfig, generateClockAlternatives, validateConfig, type BlueprintGenerationResult, type ClockAlternative } from "./generate-blueprint";
+import type { ParsedConfig } from "../config/schema";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { test_config_paths } from "../../tests/configs/paths";
@@ -26,16 +27,16 @@ const moved = (result: BlueprintGenerationResult, inserter_id: number): number =
 // of production science) are in generate-blueprint.generation.test.ts.
 describe("generateClockForConfig", () => {
 
-    // The builds are generated in beforeAll hooks, not in the describe bodies: those all run when the file is collected,
-    // so a run of one test by name would generate every build in the file first.
+    // Load samples in hooks or tests so an unrelated configuration cannot break test collection.
 
-    describe("STONE_BRICK_120_DRILL_DIRECT_INSERT config", async () => {
-        const config = await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
+    describe("STONE_BRICK_120_DRILL_DIRECT_INSERT config", () => {
+        let config: ParsedConfig;
         let result: BlueprintGenerationResult;
         let inserter_id: EntityId;
         let drill_id: EntityId;
 
-        beforeAll(() => {
+        beforeAll(async () => {
+            config = await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
             result = generateClockForConfig(config);
 
             // Get the actual EntityId instances from the map keys
@@ -84,15 +85,14 @@ describe("generateClockForConfig", () => {
         });
     });
 
-    describe("LOGISTIC_SCIENCE_240 config", async () => {
-        const config = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
-        let result: BlueprintGenerationResult;
-
-        beforeAll(() => {
-            result = generateClockForConfig(config);
+    describe("LOGISTIC_SCIENCE_240 config", () => {
+        let config: ParsedConfig;
+        beforeAll(async () => {
+            config = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
         });
 
         it("records one transfer of the output inserter (2) from tick 1 to 49, and four of the input inserter (1)", () => {
+            const result = generateClockForConfig(config);
             expect(result.transfer_history.size).toBeGreaterThan(0);
             expect(transferRanges(result, 2)).toEqual([[1, 49]]);
             // the third hand starts in the tick after the craft start that made room for it, as the game's does
@@ -141,11 +141,12 @@ describe("generateClockForConfig", () => {
         });
     });
 
-    describe("LOGISTIC_SCIENCE_240_DIRECT_INSERT config (two machines making the output)", async () => {
-        const config = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240_DIRECT_INSERT);
+    describe("LOGISTIC_SCIENCE_240_DIRECT_INSERT config (two machines making the output)", () => {
+        let config: ParsedConfig;
         let result: BlueprintGenerationResult;
 
-        beforeAll(() => {
+        beforeAll(async () => {
+            config = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240_DIRECT_INSERT);
             result = generateClockForConfig(config);
         });
 
@@ -174,10 +175,9 @@ describe("generateClockForConfig", () => {
         });
     });
 
-    describe("PROCESSING_UNIT_15_CHEST_FED config (multi-ingredient chest input)", async () => {
-        const config = await loadConfigFromFile(config_paths.PROCESSING_UNIT_15_CHEST_FED);
-
-        it("records the input inserter transferring both required ingredient types", () => {
+    describe("PROCESSING_UNIT_15_CHEST_FED config (multi-ingredient chest input)", () => {
+        it("records the input inserter transferring both required ingredient types", async () => {
+            const config = await loadConfigFromFile(config_paths.PROCESSING_UNIT_15_CHEST_FED);
             const result = generateClockForConfig(config);
             expect(entityRouteProblems(config, result, "planned")).toEqual([]);
             const keys = Array.from(result.output_cycle_plan.entity_transfer_map.keys());
@@ -189,10 +189,9 @@ describe("generateClockForConfig", () => {
         });
     });
 
-    describe("belt used as a buffer between machines", async () => {
-        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
-
-        it("is stable, and clocks the inserters filling the belt for what is taken off it", () => {
+    describe("belt used as a buffer between machines", () => {
+        it("is stable, and clocks the inserters filling the belt for what is taken off it", async () => {
+            const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
             const result = generateClockForConfig(config);
             expect(entityRouteProblems(config, result, "planned")).toEqual([]);
             expect(result.stability_check.holds).toBe(true);
@@ -203,13 +202,14 @@ describe("generateClockForConfig", () => {
     // Three furnaces fed by mining drills that drop straight into them, 40 bricks a second each. A furnace makes 43 a
     // second, so the window of its output inserter is all that holds it to 40. Recorded in Factorio: the clocks
     // with 1, 3 and 6 output swings each moved exactly their hands every window cycle for 10 window cycles, from every furnace.
-    describe("stone bricks from mining drills that drop into the furnaces", async () => {
-        const config = await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
+    describe("stone bricks from mining drills that drop into the furnaces", () => {
+        let config: ParsedConfig;
         let alternatives: ClockAlternative[];
         const alternative = (id: string) => alternatives.find(a => a.maker === id)!;
         const outputWindows = (id: string) => alternative(id).result.clock_windows["inserter:1"].map(w => [w.start, w.end]);
 
-        beforeAll(() => {
+        beforeAll(async () => {
+            config = await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
             ({ alternatives } = generateClockAlternatives(config));
         });
 
@@ -331,12 +331,11 @@ describe("generateClockForConfig", () => {
     // one item is always picked first and never blocked, starving the other item indefinitely.
     // That the sample's selected clock is stable at the target rate is checked with its alternatives in
     // disturbance-trial.test.ts.
-    describe("AUTOMATION_SCIENCE_240: issue #47 regression (multi-filter fractional per-item transfers)", async () => {
-        // The sample is fully automatic; the regression needs the forced single swing, so it is set on this copy
-        const config = structuredClone(await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240));
-        config.overrides = { ...config.overrides, terminal_swing_count: 1 };
-
-        it("generates a blueprint whose input inserter (1) transfers both copper-plate and iron-gear-wheel (not just one), and whose output inserter (2) transfers", () => {
+    describe("AUTOMATION_SCIENCE_240: issue #47 regression (multi-filter fractional per-item transfers)", () => {
+        it("generates a blueprint whose input inserter (1) transfers both copper-plate and iron-gear-wheel (not just one), and whose output inserter (2) transfers", async () => {
+            // The sample is fully automatic; the regression needs the forced single swing, so it is set on this copy
+            const config = structuredClone(await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240));
+            config.overrides = { ...config.overrides, terminal_swing_count: 1 };
             const result = generateClockForConfig(config);
             expect(result.blueprint).toBeDefined();
             const keys = Array.from(result.output_cycle_plan.entity_transfer_map.keys());
