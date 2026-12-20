@@ -168,7 +168,10 @@ test.each(["crash", "inconsistent"] as const)("preserve %s without fallback", ki
 
 test("No clock is terminal and distinct from exhaustion", () => {
     const { start, synthetic, events } = fixture();
-    const run = start(ready, { ...synthetic, open: () => () => ({ kind: "no-clock", diagnostics: ["none"] }) });
+    const run = start(ready, { ...synthetic, open(input, owner) {
+        synthetic.open(input, owner);
+        return () => ({ kind: "no-clock", diagnostics: ["none"] });
+    } });
     expect(run.result).toEqual({ kind: "no-clock", diagnostics: ["none"] });
     expect(events).toEqual(["open synthetic", "close synthetic"]);
 });
