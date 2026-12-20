@@ -13,7 +13,7 @@ import { aloneReadOf, answerRefusalOf, budgetInputsOf, builtRunOf, copiesTakesOf
 import { emitMakerLog } from "../maker-log";
 import type { OutputBeltRun } from "../output-belt-run";
 import { proof_requests } from "../proof-ledger";
-import { currentRunMemo } from "./run-memo";
+import { canonicalKey, currentRunMemo } from "./run-memo";
 
 /** The core, as its installer binds it: a request text in, a result text out (never a throw for a refusal) */
 export interface CoreCall {
@@ -85,10 +85,218 @@ export interface CopiesSeamInput {
 let backend: RunBackend | undefined;
 let openDefault: (() => void) | undefined;
 /** Every install counts, the same owner installed again too (a Node job closed and opened again on other game data) */
-let installs = 0;
+let installs = Symbol();
+function noPrefetch(): void { /* no pending batch */ }
+let finishPrefetch: () => void = noPrefetch;
+
+interface DispatchCounts {
+    dispatches: number;
+    members: number;
+    batch_members: number;
+    refused: number;
+    malformed: number;
+    missing_replies: number;
+    malformed_batches: number;
+    extra_replies: number;
+    unused: number;
+}
+
+export type TaskCounts = RunCounts & DispatchCounts;
+let scoped: { owner: RunBackend; totals: DispatchCounts; proof_started: boolean; cleanup: unknown[] } | undefined;
+
+/** Inspect only the wire envelope. The normal reader still decides when to raise an error. */
+function observeReply(totals: DispatchCounts, text: unknown): void {
+    if (text === undefined || text === null) return;
+    totals.missing_replies--;
+    if (typeof text === "string") {
+        try {
+            const answer = JSON.parse(text);
+            if (answer?.ok === true) return;
+            if (answer?.ok === false && typeof answer.refused === "string") {
+                totals.refused++;
+                return;
+            }
+        } catch {
+            // A malformed unused answer must not interrupt an earlier candidate.
+        }
+    }
+    totals.malformed++;
+}
+
+function countedCore(core: CoreCall, totals: DispatchCounts): CoreCall {
+    function dispatch(size: number) {
+        if (scoped?.totals !== totals) throw new Error("The simulator task is closed.");
+        totals.dispatches++;
+        totals.members += size;
+        totals.missing_replies += size;
+    }
+    const batch = core.batch;
+    return {
+        run(request) {
+            dispatch(1);
+            const text = core.run(request);
+            observeReply(totals, text);
+            return text;
+        },
+        ...(batch && { batch(requests: string[]) {
+            const size = requests.length;
+            dispatch(size);
+            totals.batch_members += size;
+            const result = batch.call(core, requests);
+            const answers = result?.answers;
+            if (!Array.isArray(answers)) {
+                totals.malformed_batches++;
+                return result;
+            }
+            let valid = answers.length === size;
+            let delivered = 0;
+            for (let i = 0; i < size; i++) {
+                const text = answers[i];
+                observeReply(totals, text);
+                if (text !== undefined && text !== null) delivered++;
+                if (typeof text !== "string") valid = false;
+            }
+            if (!valid) {
+                totals.malformed_batches++;
+                totals.extra_replies += Math.max(0, answers.length - size);
+                // Array.every in the legacy reader skips holes. Such a table
+                // can still be consumed, so defer unused accounting to end().
+                if (answers.length !== size || !answers.every(text => typeof text === "string")) {
+                    totals.unused += delivered;
+                }
+            }
+            return result;
+        } }),
+    };
+}
+
+export function assertBackendUnbound(owner?: RunBackend): void {
+    if (scoped && (!owner || scoped.owner === owner)) throw new Error("A simulator owner is already active.");
+}
+
+/**
+ * One synchronous host task. Keep the generator's own memo boundaries (including
+ * quiet sampled starts and proof options). A nested generation would inherit
+ * the caller's memo, so admit only top-level tasks. A task may span many runs.
+ */
+export function withRunBackend<T>(owner: RunBackend, work: () => T, report?: (counts: TaskCounts) => void): T {
+    assertBackendUnbound();
+    if (currentRunMemo()) throw new Error("Cannot enter a simulator task inside a run memo.");
+    if (owner === backend || owner.core === backend?.core) throw new Error("A simulator owner cannot borrow the installed job.");
+    const saved = { backend, counts, prefetched, unread_scope, installs, finishPrefetch };
+    if (typeof work !== "function" || ["[object AsyncFunction]", "[object AsyncGeneratorFunction]"].includes(Object.prototype.toString.call(work))) {
+        throw new Error("Simulator tasks must be synchronous.");
+    }
+    const totals: DispatchCounts = { dispatches: 0, members: 0, batch_members: 0, refused: 0,
+        malformed: 0, missing_replies: 0, malformed_batches: 0, extra_replies: 0, unused: 0 };
+    const task = { owner, totals, proof_started: false, cleanup: [] as unknown[] };
+    const bound = taskBackend(owner, totals);
+    const errors: unknown[] = [];
+    let result!: T;
+    let snapshot: TaskCounts | undefined;
+    finishPrefetch = noPrefetch;
+    scoped = task;
+    backend = bound;
+    counts = emptyCounts();
+    prefetched = undefined;
+    unread_scope = false;
+    installs = Symbol();
+    try {
+        try {
+            result = work();
+            if (typeof (result as { then?: unknown } | null)?.then === "function") {
+                throw new Error("Simulator tasks must be synchronous.");
+            }
+        } catch (error) {
+            errors.push(error);
+        }
+        errors.push(...task.cleanup);
+        try {
+            drainPrefetch();
+        } catch (error) {
+            errors.push(error);
+        }
+        if (report) {
+            try {
+                snapshot = { ...runBackendCounts()!, ...totals };
+            } catch (error) {
+                // A failed proof read must not discard already observed dispatches.
+                errors.push(error);
+                snapshot = { ...counts, answered: { ...counts.answered }, ...totals };
+            }
+        }
+    } finally {
+        backend = saved.backend;
+        counts = saved.counts;
+        prefetched = saved.prefetched;
+        unread_scope = saved.unread_scope;
+        installs = saved.installs;
+        finishPrefetch = saved.finishPrefetch;
+        scoped = undefined;
+    }
+    if (report && snapshot) {
+        try {
+            report(snapshot);
+        } catch (error) {
+            errors.push(error);
+        }
+    }
+    if (errors.length === 1) throw errors[0];
+    if (errors.length > 1) {
+        throw Object.assign(new Error("Multiple simulator task failures"), { cause: errors[0], errors });
+    }
+    return result;
+}
+
+/** Even a captured backend may operate only during the task that obtained it. */
+function taskBackend(owner: RunBackend, totals: DispatchCounts): RunBackend {
+    function check() {
+        if (scoped?.totals !== totals) throw new Error("The simulator task is closed.");
+    }
+    const proof = owner.proof_cache;
+    return {
+        core: countedCore(owner.core, totals),
+        periodic_stock: owner.periodic_stock,
+        ...(owner.fresh && { fresh() { check(); owner.fresh!(); } }),
+        ...(proof && { proof_cache: {
+            begin(enabled: boolean) { check(); proof.begin(enabled); },
+            end() { check(); return proof.end(); },
+            counts() { check(); return proof.counts(); },
+        } }),
+    };
+}
+
+function countUnused(table: Map<string, string>): void {
+    if (!scoped) return;
+    for (const text of table.values()) {
+        if (typeof text === "string") scoped.totals.unused++;
+    }
+}
+
+function drainPrefetch(): void {
+    finishPrefetch();
+}
+
+function emptyCounts(): RunCounts {
+    return { answered: { seam: 0, copies: 0, alone: 0, span: 0, takes: 0, ladder: 0, observation: 0 }, panics: 0, core_ms: 0 };
+}
+
+/** A digest is a lookup hint only. Null means bypass reuse, never a shared key. */
+export function verificationMemoKey(digest: string, input: {
+    config: unknown; controls: unknown; entity_order: unknown; routes: unknown;
+    timing: unknown; plan: unknown; engine: string; data: string;
+}): string | null {
+    const { config, controls, entity_order, routes, timing, plan, engine, data } = input;
+    if (![digest, engine, data].every(value => typeof value === "string" && value.trim().length > 0)) return null;
+    const fields = [config, controls, entity_order, routes, timing, plan];
+    if (fields.some(value => value === undefined || value === null || (typeof value === "string" && !value.trim()))) return null;
+    const full = canonicalKey([...fields, engine, data]);
+    return full === null ? null : JSON.stringify(["verification", digest, full]);
+}
 
 /** A platform entry point can defer loading the simulator until the first request. */
 export function registerRunBackend(open: () => void): void {
+    assertBackendUnbound();
     openDefault = open;
 }
 
@@ -122,28 +330,47 @@ export function withMembersUnread<T>(work: () => T): T {
 export function freshRunBackend(): boolean {
     if (currentRunMemo() !== undefined) throw new Error("A fresh backend job is started only between generations, never inside one.");
     if (backend?.fresh === undefined) return false;
-    backend.fresh();
-    prefetched = undefined;
+    drainPrefetch();
+    try {
+        backend.fresh();
+    } finally {
+        if (scoped) scoped.proof_started = false;
+        prefetched = undefined;
+        finishPrefetch = noPrefetch;
+        installs = Symbol();
+    }
     return true;
 }
 
 export function installRunBackend(next: RunBackend | undefined): void {
+    assertBackendUnbound();
     endBackendProofCache();
     backend = next;
-    installs++;
+    installs = Symbol();
     prefetched = undefined;
-    counts = next && { answered: { seam: 0, copies: 0, alone: 0, span: 0, takes: 0, ladder: 0, observation: 0 }, panics: 0, core_ms: 0 };
+    finishPrefetch = noPrefetch;
+    counts = next && emptyCounts();
     beginBackendProofCache();
 }
 
 export function beginBackendProofCache(): void {
     const memo = currentRunMemo();
-    if (memo !== undefined) backend?.proof_cache?.begin(memo.record_proof);
+    if (memo !== undefined && backend?.proof_cache) {
+        if (scoped) scoped.proof_started = false;
+        backend.proof_cache.begin(memo.record_proof);
+        if (scoped) scoped.proof_started = memo.record_proof;
+    }
 }
 
 export function endBackendProofCache(): void {
-    const finished = backend?.proof_cache?.end();
-    if (finished !== undefined) emitMakerLog(() => ({ event: "proof_cache", ...finished }));
+    try {
+        const finished = backend?.proof_cache?.end();
+        if (finished !== undefined) emitMakerLog(() => ({ event: "proof_cache", ...finished }));
+    } catch (error) {
+        // Called from the memo's finally. Keep a primary work error intact.
+        if (!scoped) throw error;
+        scoped.cleanup.push(error);
+    }
 }
 
 /** Discard this owner's prefetched answers without replacing a job another caller installed. */
@@ -152,8 +379,8 @@ export function replaceOwnedRunBackend(owner: RunBackend, next: RunBackend | und
 }
 
 export function runBackendCounts(): RunCounts | undefined {
-    const proof = backend?.proof_cache?.counts();
-    return counts && { ...counts, answered: { ...counts.answered }, ...(proof !== undefined && { proof_cache: proof }) };
+    const proof = scoped && !scoped.proof_started ? undefined : backend?.proof_cache?.counts();
+    return counts && { ...counts, answered: { ...counts.answered }, ...(proof !== undefined && { proof_cache: { ...proof } }) };
 }
 
 export function orbitJudgingOn(): boolean {
@@ -237,15 +464,25 @@ export function beginPrefetchedRuns(inputs: () => readonly (readonly [Config, Ru
     }
     const table = new Map(requests.map((request, index) => [request, answers[index]]));
     prefetched = table;
-    return { end() {
+    function end() {
         if (prefetched !== table) return;
         prefetched = undefined;
+        finishPrefetch = noPrefetch;
+        countUnused(table);
         if (!tickLedgerOn()) return;
         for (const text of table.values()) {
-            const answer = JSON.parse(text);
-            if (answer.ok) recordWork(answer);
+            let answer;
+            try {
+                answer = JSON.parse(text);
+            } catch (error) {
+                if (error instanceof SyntaxError) continue;
+                throw error;
+            }
+            if (answer?.ok === true) recordWork(answer);
         }
-    } };
+    }
+    finishPrefetch = end;
+    return { end };
 }
 
 function session() {
