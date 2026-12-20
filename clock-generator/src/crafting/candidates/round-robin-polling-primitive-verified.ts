@@ -6,7 +6,7 @@ import type { Config } from "../../config";
 import { Entity } from "../../entities";
 import type { AlwaysOnReason } from "../enable-control-router";
 import { windowRecords } from "../installation";
-import { oneCopyRecoveryCoverage } from "../assessment";
+import { aggregateRecoveryCoverage } from "../assessment";
 import { reasonOfError } from "../maker-log";
 import { ClockWindowCycleLimitError } from "../plan/clock-window-cycle-limit";
 import { withRoomForRandomAmounts } from "../plan/unclocked-run";
@@ -146,7 +146,7 @@ export function verifiedPrimitiveRoundRobinPollingClock(
         event.stage = "recovery";
         detail?.(`Checking primitive grouped recovery ${report.attempts.length}`);
         const loss = disturbanceTrialVerdictOf(derived, result, logger, detail, "throw");
-        if (loss.disturbance_trial === null || oneCopyRecoveryCoverage(loss) !== "complete") {
+        if (loss.disturbance_trial === null || aggregateRecoveryCoverage(loss) !== "complete") {
             event.reason = loss.disturbance_trial_not_tried ?? "recovery was unsuccessful or incomplete"; continue;
         }
         event.stage = "starts";

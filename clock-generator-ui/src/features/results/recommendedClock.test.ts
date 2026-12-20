@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ClockRanking, ClockVerdict, Config } from 'clock-generator/browser';
 import { combineClockAlternativeRuns } from 'clock-generator/light';
-import { heldOrderOf, partitionClockRows } from './clockTable';
+import { heldOrderOf, partitionClockRows } from './table/clockTable';
 import {
     pickRuleOf,
     rankOrderOf,

@@ -3,7 +3,7 @@ import { Box, Button, ButtonBase, Chip, IconButton, ToggleButton, ToggleButtonGr
 import { NumberField } from '@/controls/NumberField';
 import { Cancel, CheckCircle, Close, ExpandLess, ExpandMore, Pause, PlayArrow, RemoveCircleOutline, SkipNext, SkipPrevious } from '@mui/icons-material';
 import { HANDS_TEXT } from '@/utils/targetCounts';
-import { useHeldOrder } from './useHeldOrder';
+import { useClockTable } from '../table/useClockTable';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useEventCallback } from '@mui/material/utils';
 import { isItemRef, type ItemRef } from 'clock-generator/light';
@@ -16,7 +16,7 @@ import { makesText, recoversOf, showsWakeUps, signalsText, statusOf, SUMMARY_COP
 import { UNCLOCKED_RECOVERY_UNAVAILABLE } from '@/utils/rateWarning';
 import { nameIdsInText } from '@/utils/gameNames';
 import { strategyNameOf } from '@/utils/strategyNames';
-import { clockRowKey, clockTableOf } from '../clockTable';
+import type { ClockTableRow } from '../table/clockTable';
 import { testPipelineOf } from '@/utils/testPipeline';
 import { MISSED_SWINGS_COPY, textPartsOf } from '@/utils/missedSwings';
 import { formatNumberText, secondsText } from '@/utils/numberText';
@@ -28,10 +28,10 @@ import { ChangeButtons, EnableProfile, NextChanges } from './EnableOverview';
 import { TickScrubberRuler } from './TickScrubberRuler';
 import { AppDialog } from '@/controls/AppDialog';
 import { ClockDiagnostics } from '../details/ClockDiagnostics';
-import { ClockStatusMark } from './ClockStatusMark';
+import { ClockStatusMark } from '../table/ClockStatusMark';
 import { GameName } from '@/controls/GameName';
 import { ItemIcon } from '@/controls/FactorioIcon';
-import { ClockRail } from './ClockRail';
+import { ClockRail } from '../table/ClockRail';
 import { LayoutDock } from './LayoutDock';
 import { FlowReplay } from './FlowReplay';
 import { SelectField } from '@/controls/SelectField';
@@ -239,9 +239,10 @@ export function TimingResults(props: TimingResultsProps) {
     const short = useMediaQuery('(max-height: 820px)', { noSsr: true });
     const tall = useMediaQuery('(min-height: 1300px)', { noSsr: true });
     const A = alternatives[selected_index];
+    const table = useClockTable(alternatives, props.running);
     const [compare_id, setCompareId] = useState<string | null>(null);
-    const compare_index = compare_id === null ? null : alternatives.findIndex((clock, index) => clockRowKey(clock, index) === compare_id);
-    const B = compare_index !== null && compare_index >= 0 && compare_index !== selected_index ? alternatives[compare_index] : undefined;
+    const compare_index = compare_id === null ? null : table.rows.find(row => row.key === compare_id)?.index ?? null;
+    const B = compare_index !== null && compare_index !== selected_index ? alternatives[compare_index] : undefined;
     const [view, setView] = useState<TimingView>('windows');
     const [recording_mode, setRecordingMode] = useState<'clock' | 'plan'>('clock');
     const [group_by, setGroupBy] = useState<GroupBy>('route');
@@ -258,9 +259,7 @@ export function TimingResults(props: TimingResultsProps) {
     const patchFlow = useCallback((change: Partial<TimelineInspection>) => setFlowInspection(previous => ({ ...previous, ...change })), []);
     const styles = useMemo(() => itemStylesOf(alternatives, config), [alternatives, config]);
     const known = useMemo(() => knownItemsOf(alternatives), [alternatives]);
-    const held = useHeldOrder(alternatives, props.running);
-    const ranked = useMemo(() => clockTableOf(alternatives, held), [alternatives, held]);
-    const rankOf = (index: number | null) => [...ranked.stable, ...ranked.unstable].find(clock => clock.index === index)?.rank;
+    const rankOf = (index: number | null) => index === null ? undefined : table.rows.find(clock => clock.index === index)?.rank;
 
     const is_flow = view === 'flow';
     const recording_choice = view === 'activity' || is_flow;
@@ -342,9 +341,11 @@ export function TimingResults(props: TimingResultsProps) {
     // stable across renders, so the memoized rail keeps its cards while the playhead moves
     const selectClock = useEventCallback((index: number) => {
         props.onSelect(index);
-        if (alternatives[index] && clockRowKey(alternatives[index], index) === compare_id) setCompareId(null);
+        if (table.rows.find(row => row.index === index)?.key === compare_id) setCompareId(null);
     });
-    const compareClock = useCallback((index: number | null) => setCompareId(index === null || !alternatives[index] ? null : clockRowKey(alternatives[index], index)), [alternatives]);
+    const compareClock = useCallback((index: number | null) => setCompareId(
+        index === null ? null : table.rows.find(row => row.index === index)?.key ?? null,
+    ), [table]);
     const toggle = useCallback((key: string) => setOpen(previous => {
         const next = new Set(previous);
         if (next.has(key)) next.delete(key);
@@ -520,7 +521,7 @@ export function TimingResults(props: TimingResultsProps) {
                 sx={{ borderColor: OTHER, color: OTHER, bgcolor: 'color-mix(in srgb, var(--studio-other) 12%, transparent)', fontWeight: 600, height: 26, maxWidth: wide ? 178 : 100, '& .MuiChip-label': { px: 0.85, fontSize: 11.5 } }} variant="outlined"
                 label={wide ? `${tags.b}: ${strategyNameOf(B)}` : `vs ${tags.b}`}
                 onDelete={() => setCompareId(null)} deleteIcon={<Close aria-label="Stop comparing (Esc)" />} />
-                : active && <CompareMenu ranked={[...ranked.stable, ...ranked.unstable]} selected_index={selected_index} onPick={compareClock} />}
+                : active && <CompareMenu rows={table.rows} selected_index={selected_index} onPick={compareClock} />}
             {!wide && <Button size="small" variant={build_shown ? 'contained' : 'outlined'} color={build_shown ? 'primary' : 'inherit'} onClick={() => setBuildShown(!build_shown)} aria-pressed={build_shown} data-build-toggle=""
                 sx={{ py: 0.25, px: 0.9, fontSize: 11.5, fontWeight: 600, borderColor: 'var(--studio-control)' }}>
                 {build_shown ? 'Hide build' : 'Show build'}
@@ -569,7 +570,7 @@ export function TimingResults(props: TimingResultsProps) {
         // a finger needs 24 px: every control of Results on a phone
         [down]: { '& :is(button, [role=button], [role=combobox], input:not([type=radio]):not([type=checkbox]):not([aria-hidden=true]))': { minHeight: 24, minWidth: 24 } },
     }}>
-        <ClockRail search={props.search} pending={props.pending} generation_stats={props.generation_stats} find_previews={props.find_previews} compact={short} ranked={ranked} selected_index={selected_index} compare_index={B ? compare_index : null} recommended_index={props.recommended_index}
+        <ClockRail search={props.search} pending={props.pending} generation_stats={props.generation_stats} find_previews={props.find_previews} compact={short} table={table} selected_index={selected_index} compare_index={B ? compare_index : null} recommended_index={props.recommended_index}
             onSelect={selectClock}
             onCompare={compareClock} config={config} styles={styles} itemLabel={itemLabel} known={known} />
 
@@ -642,7 +643,7 @@ export function TimingResults(props: TimingResultsProps) {
     </Box>;
 }
 
-function CompareMenu({ ranked, selected_index, onPick }: { ranked: { alternative: ClockAlternativeView; index: number; rank: number }[]; selected_index: number; onPick(index: number): void }) {
+function CompareMenu({ rows, selected_index, onPick }: { rows: ClockTableRow[]; selected_index: number; onPick(index: number): void }) {
     const [open_menu, setOpenMenu] = useState(false);
     const button = useRef<HTMLButtonElement>(null);
     useEffect(() => {
@@ -659,7 +660,7 @@ function CompareMenu({ ranked, selected_index, onPick }: { ranked: { alternative
             Compare…
         </Button>
         {open_menu && <Box role="menu" sx={{ position: 'absolute', zIndex: 20, top: '100%', right: 0, mt: 0.5, width: 290, maxHeight: 360, overflowY: 'auto', bgcolor: 'var(--studio-panel)', border: '1px solid var(--studio-strong-edge)', borderRadius: '6px', boxShadow: '0 12px 32px color-mix(in srgb, var(--studio-shadow) 72%, transparent)' }}>
-            {ranked.filter(clock => clock.index !== selected_index).map(clock => <ButtonBase key={clockRowKey(clock.alternative, clock.index)} role="menuitem" onClick={() => { onPick(clock.index); setOpenMenu(false); }}
+            {rows.filter(clock => clock.index !== selected_index).map(clock => <ButtonBase key={clock.key} role="menuitem" onClick={() => { onPick(clock.index); setOpenMenu(false); }}
                 sx={{ display: 'flex', width: '100%', justifyContent: 'flex-start', alignItems: 'center', gap: 1, px: 1.15, py: 0.65, borderBottom: '1px solid var(--studio-rule)', '&:focus-visible': { outlineOffset: '-3px' }, '&:hover, &:focus-visible': { bgcolor: 'color-mix(in srgb, var(--studio-other) 12%, transparent)' } }}>
                 <Typography variant="body2" sx={{ fontFamily: MONO, fontWeight: 700, minWidth: 20, color: 'var(--studio-quiet)' }}>#{clock.rank}</Typography>
                 <Typography variant="body2" sx={{ fontSize: 12.5, color: 'var(--studio-title)' }}>{strategyNameOf(clock.alternative)}{outputSwingText(clock.alternative) && <span style={{ color: 'var(--studio-quiet)' }}> · {outputSwingText(clock.alternative)}</span>}</Typography>

@@ -1,10 +1,10 @@
 import type { ClockAlternativeView } from '@/worker/resultTypes';
-import { statusOf } from '@/utils/clockSummary';
-import { publishedOccurrence, rankOrderOf, type Published } from './recommendedClock';
+import { statusOf, type ClockStatus } from '@/utils/clockSummary';
+import { publishedOccurrence, rankOrderOf, type Published } from '../recommendedClock';
 
 /*
- * The displayed clock table: its row keys, the rows it holds while a run adds clocks, and the stable and other groups.
- * The ranks are the listing's (./recommendedClock). A row's position never identifies its clock: key rows by occurrence.
+ * The displayed clock table: its row keys, the rows it holds while a run adds clocks, and its displayed groups.
+ * The ranks are the listing's (../recommendedClock). A row's position never identifies its clock: key rows by occurrence.
  */
 
 /** A row of the clock table: the clock, its index in the list, which selecting it goes by, and its rank (1 first) */
@@ -14,8 +14,25 @@ interface ClockRow<T> {
     rank: number;
 }
 
+/** A prepared row of the displayed clock table, with its stable row key and computed status */
+export interface ClockTableRow extends ClockRow<ClockAlternativeView> {
+    key: string;
+    status: ClockStatus;
+}
+
+interface ClockTableGroup {
+    label: string;
+    clocks: ClockTableRow[];
+}
+
+/** The visible groups and comparison rows, stable first then all other rows in held or ranked order */
+export interface ClockTable {
+    groups: ClockTableGroup[];
+    rows: ClockTableRow[];
+}
+
 // Standalone rows without an occurrence use indices local to the listing.
-export function clockRowKey(clock: Published<{ id: string }>, index: number): string {
+function clockRowKey(clock: Published<{ id: string }>, index: number): string {
     return publishedOccurrence(clock) ?? JSON.stringify(['legacy', clock.id, index]);
 }
 
@@ -65,6 +82,41 @@ export function partitionClockRows<T extends Pick<ClockAlternativeView, 'id' | '
     };
 }
 
-/** The clock table of a listing: the clocks whose Status says Stable, then the others, held while a run adds clocks */
-export const clockTableOf = (alternatives: ClockAlternativeView[], held?: readonly string[]) =>
-    partitionClockRows(alternatives, { held, isStable: clock => statusOf(clock).kind === 'stable' });
+/**
+ * The displayed clock table of a listing: Stable clocks, clocks that hold the rate with caveats, and clocks that do not
+ * hold the rate, omitting empty groups. Held while a run adds clocks.
+ */
+export function clockTableOf(alternatives: ClockAlternativeView[], held?: readonly string[]): ClockTable {
+    const statuses = new Map(alternatives.map(clock => [clock, statusOf(clock)]));
+    const toRow = (row: ClockRow<ClockAlternativeView>): ClockTableRow => ({
+        ...row,
+        key: clockRowKey(row.alternative, row.index),
+        status: statuses.get(row.alternative)!,
+    });
+    const { stable, unstable } = partitionClockRows(alternatives, {
+        held,
+        isStable: clock => statuses.get(clock)!.kind === 'stable',
+    });
+    const holds: ClockTableRow[] = [];
+    const off: ClockTableRow[] = [];
+    let recovery_only = true;
+    const stable_rows = stable.map(toRow);
+    const rows = stable_rows.slice();
+    for (const row of unstable) {
+        const entry = toRow(row);
+        rows.push(entry);
+        const { kind } = entry.status;
+        if (kind === 'no-recovery' || kind === 'start-dependent' || kind === 'no-lane-check') {
+            holds.push(entry);
+            if (kind !== 'no-recovery') recovery_only = false;
+        } else {
+            off.push(entry);
+        }
+    }
+    const groups: ClockTableGroup[] = [
+        { label: 'Stable', clocks: stable_rows },
+        { label: recovery_only ? 'Holds rate · no recovery' : 'Holds rate · caveats', clocks: holds },
+        { label: 'Does not hold rate', clocks: off },
+    ].filter(group => group.clocks.length > 0);
+    return { groups, rows };
+}

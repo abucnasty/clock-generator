@@ -1,24 +1,22 @@
 import { Box, IconButton, Popper, Tooltip, Typography, useTheme } from '@mui/material';
 import { CompareArrows } from '@mui/icons-material';
-import { clockRowKey } from '../clockTable';
 import { formatNumberText } from '@/utils/numberText';
 import { timingColor } from '@/theme/timingPaint';
 import { memo, useId, useMemo, useRef, useState, type ReactNode, type KeyboardEvent } from 'react';
-import type { ItemMap, ItemRef } from "clock-generator/light";
+import type { ItemMap, ItemRef } from 'clock-generator/light';
 import { findPreviewKey } from 'clock-generator/light';
-import type { Config } from 'clock-generator/browser';
-import type { ClockAlternativeView } from '@/worker/resultTypes';
+import type { Config, FindPreviewEntry } from 'clock-generator/browser';
 import type { ItemChartStyle } from '@/theme/beltCharts';
-import { makesText, showsWakeUps, statusOf } from '@/utils/clockSummary';
+import { makesText, showsWakeUps } from '@/utils/clockSummary';
 import { strategyNameOf } from '@/utils/strategyNames';
 import { outputSwingDetail, outputSwingSpanText, outputSwingText, windowCycleTicksOf } from '@/utils/swingCounts';
 import { ClockStatusMark } from './ClockStatusMark';
-import { rowsOf, type TimingRow } from './timingRows';
-import { OTHER, HOVER } from './TimingChart';
-
-interface RankedClock { alternative: ClockAlternativeView; index: number; rank: number }
+import type { ClockTable, ClockTableRow } from './clockTable';
+import { rowsOf, type TimingRow } from '../timing/timingRows';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+const OTHER = 'var(--studio-other)';
+const HOVER = 'var(--studio-accent)';
 
 /** A clock's own enable windows, one thin strip per inserter, over its window cycle */
 function Preview({ rows, period, height, labels = false, fixed_width }: { rows: TimingRow[]; period: number; height: number; labels?: boolean; fixed_width?: number }) {
@@ -58,12 +56,12 @@ function anchorFor(card: HTMLElement) {
     };
 }
 
-export const ClockRail = memo(function ClockRail({ search, pending, generation_stats, find_previews, compact = false, ranked, selected_index, compare_index, recommended_index, onSelect, onCompare, config, styles, itemLabel, known }: {
-    ranked: { stable: RankedClock[]; unstable: RankedClock[] };
+export const ClockRail = memo(function ClockRail({ search, pending, generation_stats, find_previews, compact = false, table, selected_index, compare_index, recommended_index, onSelect, onCompare, config, styles, itemLabel, known }: {
+    table: ClockTable;
     search: ReactNode;
     pending: string[];
     generation_stats?: string | null;
-    find_previews?: import('clock-generator/browser').FindPreviewEntry[];
+    find_previews?: FindPreviewEntry[];
     compact?: boolean;
     selected_index: number;
     compare_index: number | null;
@@ -76,25 +74,9 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
     known?: Map<string, ItemRef[]>;
 }) {
     const down = useTheme().breakpoints.down('md');
-    const groups = useMemo(() => {
-        const holds: RankedClock[] = [], off: RankedClock[] = [];
-        let recovery_only = true;
-        for (const clock of ranked.unstable) {
-            const { kind } = statusOf(clock.alternative);
-            if (kind === 'no-recovery' || kind === 'start-dependent' || kind === 'no-lane-check') {
-                holds.push(clock);
-                if (kind !== 'no-recovery') recovery_only = false;
-            } else off.push(clock);
-        }
-        return [
-            { label: 'Stable', clocks: ranked.stable },
-            { label: recovery_only ? 'Holds rate · no recovery' : 'Holds rate · caveats', clocks: holds },
-            { label: 'Does not hold rate', clocks: off },
-        ].filter(group => group.clocks.length);
-    }, [ranked]);
-    const all = useMemo(() => groups.flatMap(group => group.clocks), [groups]);
-    const previews = useMemo(() => new Map(all.map(({ alternative, index }) => [clockRowKey(alternative, index), rowsOf('windows', config, alternative, styles, null, itemLabel, known)])), [all, config, styles, itemLabel, known]);
-    const [big, setBig] = useState<{ anchor: ReturnType<typeof anchorFor>; clock: RankedClock } | null>(null);
+    const { groups, rows: all } = table;
+    const previews = useMemo(() => new Map(all.map(({ alternative, key }) => [key, rowsOf('windows', config, alternative, styles, null, itemLabel, known)])), [all, config, styles, itemLabel, known]);
+    const [big, setBig] = useState<{ anchor: ReturnType<typeof anchorFor>; clock: ClockTableRow } | null>(null);
     const [swing_tooltip, setSwingTooltip] = useState<string | null>(null);
     const list_ref = useRef<HTMLDivElement>(null);
     const onKeys = (event: KeyboardEvent) => {
@@ -105,16 +87,15 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
         const next = all[Math.max(0, Math.min(all.length - 1, at + (event.key === 'ArrowDown' ? 1 : -1)))];
         if (!next) return;
         onSelect(next.index);
-        const key = clockRowKey(next.alternative, next.index);
+        const { key } = next;
         requestAnimationFrame(() => {
             const cards = list_ref.current?.querySelectorAll<HTMLElement>('[data-rail-key]');
             if (cards) Array.from(cards).find(card => card.dataset.railKey === key)?.focus();
         });
     };
 
-    const card = (clock: RankedClock) => {
-        const { alternative, index, rank } = clock;
-        const status = statusOf(alternative);
+    const card = (clock: ClockTableRow) => {
+        const { alternative, index, rank, key, status } = clock;
         const selected = index === selected_index;
         const other = index === compare_index;
         const rate = makesText(alternative, alternative.copies).value.replace(/^Makes /, '');
@@ -123,7 +104,6 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
         const show_wakeups = showsWakeUps(alternative);
         const wakeups = perMinute(alternative.assessment.wake_ups_per_minute);
         const signals = perMinute(alternative.assessment.signals_per_minute);
-        const key = clockRowKey(alternative, index);
         const rows = previews.get(key) ?? [];
         const closeSwingTooltip = () => setSwingTooltip(open => open === key ? null : open);
         return <Box key={key} data-rail-key={key} role="option" aria-selected={selected} tabIndex={selected ? 0 : -1} data-rail-clock={alternative.id}
@@ -203,7 +183,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
         </Box>;
     };
 
-    const big_rows = big ? previews.get(clockRowKey(big.clock.alternative, big.clock.index)) ?? [] : [];
+    const big_rows = big ? previews.get(big.clock.key) ?? [] : [];
     const total = all.length;
 
     // below md the list stands above the selected clock, at most 45% of the screen tall, and scrolls inside

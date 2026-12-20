@@ -1,5 +1,5 @@
 import { openOrdinaryModel, clockCost, listWithModel, costKey, SHORT_PERIOD_CLOCK_ID, type PreferenceModel } from './search';
-import { copiesRecoveryCoverage, oneCopyRecoveryCoverage } from './assessment';
+import { copiesRecoveryCoverage, aggregateRecoveryCoverage } from './assessment';
 import { NoAllowedOutputSwingCount, qualifiesAtOutputWait, withOutputWaitEvidence } from './output-swing-pass';
 import { rateDecimal, rateText } from '../config/setpoint-rate';
 import { judgedStartOf } from '../config/schema';
@@ -289,7 +289,7 @@ export function runTaktWitnessOnBuild(config: Config, options: GenerateClockOpti
             }
             const alternatives = run.alternatives.filter(clock =>
                 clock.assessment.holds && clock.verdict === "stable"
-                && oneCopyRecoveryCoverage(clock.assessment) === "complete"
+                && aggregateRecoveryCoverage(clock.assessment) === "complete"
                 && (!shared_recovery_needed || copiesRecoveryCoverage(clock.assessment.disturbance_trial?.on_copies) === "complete"));
             if (alternatives.length > 0) {
                 return { ...run, alternatives: alternatives.map(clock => ({ ...clock, id: `${clock.id}_witness`, maker: TAKT_WITNESS_MAKER })) };
@@ -542,7 +542,7 @@ function shortPeriodClockOf(model: PreferenceModel, given: Config, options: Gene
             return runAlternativeOfWithModel(model, definition, candidate, logger);
         }));
         const clock = short?.alternatives[0];
-        if (clock?.assessment.holds && clock.verdict === "stable" && oneCopyRecoveryCoverage(clock.assessment) === "complete"
+        if (clock?.assessment.holds && clock.verdict === "stable" && aggregateRecoveryCoverage(clock.assessment) === "complete"
             && clock.result.stability_check.as_built?.repeat_certification !== undefined) return short;
     }
     return null;

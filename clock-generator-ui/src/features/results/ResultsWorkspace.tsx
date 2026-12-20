@@ -14,8 +14,8 @@ import { DetailsPanel } from './details/DetailsPanel';
 import { InserterAssumptions } from '@/components/InserterAssumptions';
 import { notesOf, DIAGNOSTICS_COPY } from '@/utils/diagnostics';
 import { TimingResults } from './timing/TimingResults';
-import { ClockRail } from './timing/ClockRail';
-import { clockTableOf } from './clockTable';
+import { ClockRail } from './table/ClockRail';
+import { clockTableOf } from './table/clockTable';
 import { useGameNames } from '@/hooks/useGameNames';
 import { deeperSearchNoticeOf } from '@/utils/deeperSearch';
 import { generationStatsLine } from '@/utils/nerdStats';
@@ -88,7 +88,7 @@ export const ResultsWorkspace = memo(function ResultsWorkspace() {
             </Box>}
             {list_shown && !selected && <Box sx={{ flex: 1, minHeight: 0, maxWidth: 312 }}>
                 <ClockRail search={search} pending={props.pending_alternatives} generation_stats={generation_stats} find_previews={props.find_previews}
-                    ranked={clockTableOf(props.alternatives)}
+                    table={clockTableOf(props.alternatives)}
                     selected_index={-1} compare_index={null} recommended_index={null} onSelect={selectClock}
                     config={saved} styles={new ItemMap()} itemLabel={itemLabel} />
             </Box>}

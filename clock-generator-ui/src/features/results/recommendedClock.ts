@@ -5,7 +5,7 @@ import type { ClockAlternativeView } from '@/worker/resultTypes';
 /*
  * Reads what a published listing decided: each clock's rank, the recommendation and its occurrence.
  * Search decides these. Results only reads them, and adapts a standalone listing that predates the publication.
- * The viewed clock is in ./selection, and the order of the displayed table is in ./clockTable.
+ * The viewed clock is in ./selection, and the displayed table is in ./table/clockTable.
  */
 
 /** What the selection rule is given by the config a generation ran with */

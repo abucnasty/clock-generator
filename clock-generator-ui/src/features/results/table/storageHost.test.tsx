@@ -4,16 +4,19 @@ import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
 import { ClockRail } from './ClockRail';
+import { clockTableOf } from './clockTable';
 
 afterEach(cleanup);
 
 it('moves focus to the requested occurrence even when maker IDs match', async () => {
     const clock = viewsOf(AUTOMATION_240)[AUTOMATION_240.selected_index];
-    const stable = [0, 1].map(index => ({
-        alternative: { ...clock, clockWindows: {}, inserterClocks: {}, alwaysOnReasons: {}, simulationDurationTicks: 120, stateTransitionHistory: { total_duration_ticks: 120, entities: [], reasons: [] }, occurrence: JSON.stringify(['run', index]) }, rank: index + 1, index,
+    const alternatives = [0, 1].map(index => ({
+        ...clock, clockWindows: {}, inserterClocks: {}, alwaysOnReasons: {}, simulationDurationTicks: 120,
+        stateTransitionHistory: { total_duration_ticks: 120, entities: [], reasons: [] },
+        occurrence: JSON.stringify(['run', index]),
     }));
     const select = vi.fn();
-    const page = render(<ClockRail ranked={{ stable, unstable: [] }} search={null} pending={[]}
+    const page = render(<ClockRail table={clockTableOf(alternatives)} search={null} pending={[]}
         selected_index={0} compare_index={null} recommended_index={0} onSelect={select}
         config={null} styles={new ItemMap()} itemLabel={item => item.name} />);
     const [first, second] = page.getAllByRole('option');

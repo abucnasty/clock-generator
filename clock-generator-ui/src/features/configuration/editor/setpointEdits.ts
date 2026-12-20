@@ -1,5 +1,6 @@
 import { FLUIDS } from '@/utils/fluids';
 import { sanitizePickupPathPositions, type ConfigFormData } from '@/utils/configForm/formData';
+import { applyFields } from './applyFields';
 
 type Setpoint = ConfigFormData['setpoint'];
 
@@ -12,20 +13,15 @@ export function updateSetpoint<Field extends keyof Setpoint>(
     field: Field,
     value: Setpoint[Field],
 ): ConfigFormData {
-    const target: Record<string, unknown> = { ...prev.setpoint };
-    if (field === 'counts') {
-        const counts = value as Setpoint['counts'];
-        if (counts === undefined || counts === 'made') {
-            delete target.counts;
-        } else {
-            target.counts = counts;
-            // an item destroyed is never a fluid: the field asks for an item again
-            if (prev.setpoint.item !== null && FLUIDS.has(prev.setpoint.item.name)) target.item = null;
-        }
-    } else if (value === undefined) {
-        delete target[field];
-    } else {
-        target[field] = value;
-    }
-    return sanitizePickupPathPositions({ ...prev, setpoint: target as Setpoint });
+    const counts = value as Setpoint['counts'];
+    const patch: Partial<Setpoint> = field === 'counts'
+        ? counts === undefined || counts === 'made'
+            ? { counts: undefined }
+            : {
+                counts,
+                // an item destroyed is never a fluid: the field asks for an item again
+                ...(prev.setpoint.item !== null && FLUIDS.has(prev.setpoint.item.name) ? { item: null } : {}),
+            }
+        : { [field]: value } as Partial<Setpoint>;
+    return sanitizePickupPathPositions({ ...prev, setpoint: applyFields(prev.setpoint, patch) });
 }

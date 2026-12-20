@@ -19,7 +19,7 @@ import type { TightenSelectedInput, WindowMergeCost } from './tighten-selected-t
 import { deciderGroupsOf, keepsDeciderGroups, primaryExportBlueprint, windowDecidersOf } from './installation';
 import { inserterSignalsOf } from './tighten-verified-clock';
 import { TargetProductionRate } from './target-production-rate';
-import { isNotChecked, oneCopyRecoveryCoverage, proofRequested, type ClockAssessment, type ClockSharedLaneLoss, type ClockVerdict, type ReturnWitness } from './assessment';
+import { isNotChecked, aggregateRecoveryCoverage, proofRequested, type ClockAssessment, type ClockSharedLaneLoss, type ClockVerdict, type ReturnWitness } from './assessment';
 import type { ClockStrategy, DefinitionSettings, DefinitionStrategyId, ListedStrategyId, StrategyRef } from './clock-strategy';
 import { catalogRowOf, fixedTuningMethodOf, routerRowOf, settingChipsOf, strategyRowOf } from './strategy-catalog';
 import { type ExploredClocks, isExplored } from './explore';
@@ -586,7 +586,7 @@ export function acceptsWindowMerge(before: ClockAlternative, after: ClockAlterna
     const prior_wait = before.judged_output_wait;
     const prior_wakes = before.result.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
     const wakes = after.result.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
-    return after.verdict === "stable" && oneCopyRecoveryCoverage(next) === "complete"
+    return after.verdict === "stable" && aggregateRecoveryCoverage(next) === "complete"
         && next.items_per_second === previous.items_per_second
         && next.wake_ups_per_minute !== null && Number.isFinite(next.wake_ups_per_minute)
         && previous.wake_ups_per_minute !== null && next.wake_ups_per_minute <= previous.wake_ups_per_minute

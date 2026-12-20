@@ -275,7 +275,7 @@ export function exactWitnessTrial(trial: TrialCountAtRate & { proven: boolean },
  */
 export type RecoveryCoverage = "complete" | "partial" | "failed" | "not_tried";
 
-export function oneCopyRecoveryCoverage(
+export function aggregateRecoveryCoverage(
     assessment: Pick<ClockAssessment, "disturbance_trial" | "disturbance_trial_not_tried">,
 ): RecoveryCoverage {
     const verdict = assessment.disturbance_trial;

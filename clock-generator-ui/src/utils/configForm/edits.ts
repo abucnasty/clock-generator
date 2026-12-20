@@ -1,5 +1,4 @@
-import { sameItem } from "clock-generator/light";
-import { ChestType, drillStopMarginForResearch, remapSplitterFeeds } from 'clock-generator/light';
+import { ChestType, drillStopMarginForResearch, remapSplitterFeeds, sameItem } from 'clock-generator/light';
 import { INSERTER_HANDS } from '../researchProfiles';
 import {
     BELT_FORM_DEFAULT_STACK_SIZE,
@@ -17,24 +16,32 @@ import {
 
 // Plain edits of the form state: each takes the state and returns the edited state, for `setConfig`
 
+type EntityRow = ConfigFormData['machines'][number] | InserterFormData | ConfigFormData['belts'][number] | ChestFormData | DrillFormData;
+
+function rowsOf(prev: ConfigFormData, kind: EntityKind): EntityRow[] {
+    return kind === 'drills' ? prev.drills?.configs ?? [] : prev[kind];
+}
+
+function withRows(prev: ConfigFormData, kind: EntityKind, items: EntityRow[]): ConfigFormData {
+    return kind === 'drills'
+        ? { ...prev, drills: { ...prev.drills!, configs: items as DrillFormData[] } }
+        : { ...prev, [kind]: items };
+}
+
 /** The id for a new entity of a kind: one past the highest of the kind's entities */
 export function nextId(prev: ConfigFormData, kind: EntityKind): number {
-    const items: { id: number }[] = kind === 'drills' ? prev.drills?.configs ?? [] : prev[kind];
-    return Math.max(1, ...items.map((item) => item.id + 1));
+    return Math.max(1, ...rowsOf(prev, kind).map((item) => item.id + 1));
 }
 
 /** Append a deep copy without changing references to the original entity. */
 export function duplicateEntity(prev: ConfigFormData, kind: EntityKind, index: number): ConfigFormData {
-    const list = kind === 'drills' ? prev.drills?.configs ?? [] : prev[kind];
+    const list = rowsOf(prev, kind);
     const item = list[index];
     if (!item) return prev;
     // A second inserter needs its own physical drop position; copying that position would invent geometry.
     if (kind === 'inserters' && (item as InserterFormData).sink.drop !== undefined) return prev;
     const copy = { ...structuredClone(item), id: nextId(prev, kind), _uuid: crypto.randomUUID() };
-    if (kind === 'drills') {
-        return { ...prev, drills: { ...prev.drills!, configs: [...prev.drills!.configs, copy as DrillFormData] } };
-    }
-    return { ...prev, [kind]: [...prev[kind], copy] };
+    return withRows(prev, kind, [...list, copy]);
 }
 
 /**
@@ -69,8 +76,13 @@ const UNSET_ID = 0;
  * the map (the removed entity's, or one no entity had) is unset.
  */
 function followRenumber(prev: ConfigFormData, kind: EntityKind, id_map: Map<number, number>): ConfigFormData {
+    if (kind === 'inserters') {
+        return { ...prev, inserters: prev.inserters.map(arm => ({
+            ...arm, source: remapSplitterFeeds(arm.source, (list, id) => list === 'inserters' ? id_map.get(id) : id),
+        })) };
+    }
     const type = kind === 'machines' ? 'machine' : kind === 'belts' ? 'belt' : kind === 'chests' ? 'chest' : undefined;
-    // nothing refers to an inserter or a drill
+    // nothing refers to a drill
     if (type === undefined) return prev;
     const followedId = (end: { type: string; id: number }): number =>
         end.type !== type || end.id === UNSET_ID ? end.id : id_map.get(end.id) ?? UNSET_ID;
@@ -111,6 +123,18 @@ function removeAndRenumber<T extends { id: number }>(items: T[], index: number):
     return renumberKind(items.filter((_, i) => i !== index));
 }
 
+function removeKind(prev: ConfigFormData, kind: EntityKind, index: number): ConfigFormData {
+    const removed = removeAndRenumber(rowsOf(prev, kind), index);
+    if (!removed) return prev;
+    return followRenumber(withRows(prev, kind, removed.items), kind, removed.id_map);
+}
+
+function reorderKind(prev: ConfigFormData, kind: EntityKind, from_index: number, to_index: number): ConfigFormData {
+    if (kind === 'drills' && !prev.drills) return prev;
+    const { items, id_map } = reorderWithIdReassignment(rowsOf(prev, kind), from_index, to_index);
+    return followRenumber(withRows(prev, kind, items), kind, id_map);
+}
+
 // Machines
 export function addMachine(prev: ConfigFormData): ConfigFormData {
     return {
@@ -131,9 +155,7 @@ export function addMachine(prev: ConfigFormData): ConfigFormData {
 }
 
 export function removeMachine(prev: ConfigFormData, index: number): ConfigFormData {
-    const removed = removeAndRenumber(prev.machines, index);
-    if (!removed) return prev;
-    return followRenumber({ ...prev, machines: removed.items }, 'machines', removed.id_map);
+    return removeKind(prev, 'machines', index);
 }
 
 // Inserters
@@ -153,15 +175,7 @@ export function addInserter(prev: ConfigFormData): ConfigFormData {
 }
 
 export function removeInserter(prev: ConfigFormData, index: number): ConfigFormData {
-    const removed = removeAndRenumber(prev.inserters, index);
-    if (!removed) return prev;
-    return followInserterRenumber(prev, removed);
-}
-
-function followInserterRenumber(prev: ConfigFormData, { items, id_map }: { items: InserterFormData[]; id_map: Map<number, number> }): ConfigFormData {
-    return { ...prev, inserters: items.map(arm => ({
-        ...arm, source: remapSplitterFeeds(arm.source, (list, id) => list === 'inserters' ? id_map.get(id) : id),
-    })) };
+    return removeKind(prev, 'inserters', index);
 }
 
 // Belts
@@ -181,9 +195,7 @@ export function addBelt(prev: ConfigFormData): ConfigFormData {
 }
 
 export function removeBelt(prev: ConfigFormData, index: number): ConfigFormData {
-    const removed = removeAndRenumber(prev.belts, index);
-    if (!removed) return prev;
-    return followRenumber({ ...prev, belts: removed.items }, 'belts', removed.id_map);
+    return removeKind(prev, 'belts', index);
 }
 
 // Chests
@@ -288,9 +300,7 @@ export function switchChestType(prev: ConfigFormData, index: number, new_type: C
 }
 
 export function removeChest(prev: ConfigFormData, index: number): ConfigFormData {
-    const removed = removeAndRenumber(prev.chests, index);
-    if (!removed) return prev;
-    return followRenumber({ ...prev, chests: removed.items }, 'chests', removed.id_map);
+    return removeKind(prev, 'chests', index);
 }
 
 // Drills
@@ -339,10 +349,7 @@ export function updateDrill(prev: ConfigFormData, index: number, updates: Partia
 }
 
 export function removeDrill(prev: ConfigFormData, index: number): ConfigFormData {
-    if (!prev.drills) return prev;
-    const removed = removeAndRenumber(prev.drills.configs, index);
-    if (!removed) return prev;
-    return { ...prev, drills: { ...prev.drills, configs: removed.items } };
+    return removeKind(prev, 'drills', index);
 }
 
 // Overrides
@@ -379,26 +386,21 @@ export function updateOverrides(
 // renumbering in the references to the kind, as a remove does.
 
 export function reorderMachines(prev: ConfigFormData, from_index: number, to_index: number): ConfigFormData {
-    const { items, id_map } = reorderWithIdReassignment(prev.machines, from_index, to_index);
-    return followRenumber({ ...prev, machines: items }, 'machines', id_map);
+    return reorderKind(prev, 'machines', from_index, to_index);
 }
 
 export function reorderInserters(prev: ConfigFormData, from_index: number, to_index: number): ConfigFormData {
-    return followInserterRenumber(prev, reorderWithIdReassignment(prev.inserters, from_index, to_index));
+    return reorderKind(prev, 'inserters', from_index, to_index);
 }
 
 export function reorderBelts(prev: ConfigFormData, from_index: number, to_index: number): ConfigFormData {
-    const { items, id_map } = reorderWithIdReassignment(prev.belts, from_index, to_index);
-    return followRenumber({ ...prev, belts: items }, 'belts', id_map);
+    return reorderKind(prev, 'belts', from_index, to_index);
 }
 
 export function reorderChests(prev: ConfigFormData, from_index: number, to_index: number): ConfigFormData {
-    const { items, id_map } = reorderWithIdReassignment(prev.chests, from_index, to_index);
-    return followRenumber({ ...prev, chests: items }, 'chests', id_map);
+    return reorderKind(prev, 'chests', from_index, to_index);
 }
 
 export function reorderDrills(prev: ConfigFormData, from_index: number, to_index: number): ConfigFormData {
-    if (!prev.drills) return prev;
-    const { items } = reorderWithIdReassignment(prev.drills.configs, from_index, to_index);
-    return { ...prev, drills: { ...prev.drills, configs: items } };
+    return reorderKind(prev, 'drills', from_index, to_index);
 }

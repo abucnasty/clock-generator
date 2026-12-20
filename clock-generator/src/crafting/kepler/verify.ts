@@ -7,7 +7,7 @@ import { assessKepler } from "./isolated";
 import { decodeBlueprintFileBrowser, encodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import type { ClockAlternative } from "../alternatives-types";
-import { oneCopyRecoveryCoverage } from "../assessment";
+import { aggregateRecoveryCoverage } from "../assessment";
 import { CircuitReplay } from "../circuit-replay";
 import type { Config } from "../../config";
 import { KEPLER_RULE } from "../clock-strategy";
@@ -37,7 +37,7 @@ function satisfiesProtocol(clock: ClockAlternative, proposal: Chest, protocol: N
         clock.judged_output_wait !== undefined || ranking.runs_fast !== undefined ||
         clock.id !== KEPLER_RULE || !qualification?.qualifies || qualification.failed_clause !== undefined ||
         clock.verdict !== "stable" || !assessment.holds || assessment.items_per_second !== 2 ||
-        assessment.shared_lane_losses?.length || recovery === null || oneCopyRecoveryCoverage(assessment) !== "complete" ||
+        assessment.shared_lane_losses?.length || recovery === null || aggregateRecoveryCoverage(assessment) !== "complete" ||
         recovery.broken_by.length ||
         recovery.recovered_after_ticks == null || recovery.recovered_after_window_cycles == null ||
         !Number.isSafeInteger(recovery.recovered_after_ticks) || recovery.recovered_after_ticks < 0 ||

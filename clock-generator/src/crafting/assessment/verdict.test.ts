@@ -1,19 +1,19 @@
 import { describe, expect, it } from "vitest";
 import type { DisturbanceTrialVerdict } from "../disturbance-trial";
 import type { CopiesTrialVerdict } from "../shared-lane-trial";
-import { copiesRecoveryCoverage, oneCopyRecoveryCoverage, recoveryTrialPasses } from "./verdict";
+import { copiesRecoveryCoverage, aggregateRecoveryCoverage, recoveryTrialPasses } from "./verdict";
 
 const survived: DisturbanceTrialVerdict = { survives: true, broken_by: [], recovered_after_window_cycles: 0 };
 const copies_survived: CopiesTrialVerdict = { survives: true, lanes: ["1/1"], expected_output_items: 10, recovered_after_window_cycles: 0 };
 
-describe("one-copy recovery coverage", () => {
+describe("aggregate recovery coverage", () => {
     it("keeps untried and incomplete evidence distinct from failure", () => {
-        expect(oneCopyRecoveryCoverage({ disturbance_trial: null })).toBe("not_tried");
-        expect(oneCopyRecoveryCoverage({ disturbance_trial: null, disturbance_trial_not_tried: "unsupported" })).toBe("not_tried");
-        expect(oneCopyRecoveryCoverage({ disturbance_trial: { ...survived, not_tried: ["iron stops arriving"] } })).toBe("partial");
-        expect(oneCopyRecoveryCoverage({ disturbance_trial: survived, disturbance_trial_not_tried: "partial" })).toBe("partial");
-        expect(oneCopyRecoveryCoverage({ disturbance_trial: { ...survived, survives: false, not_tried: ["iron stops arriving"] } })).toBe("failed");
-        expect(oneCopyRecoveryCoverage({ disturbance_trial: survived })).toBe("complete");
+        expect(aggregateRecoveryCoverage({ disturbance_trial: null })).toBe("not_tried");
+        expect(aggregateRecoveryCoverage({ disturbance_trial: null, disturbance_trial_not_tried: "unsupported" })).toBe("not_tried");
+        expect(aggregateRecoveryCoverage({ disturbance_trial: { ...survived, not_tried: ["iron stops arriving"] } })).toBe("partial");
+        expect(aggregateRecoveryCoverage({ disturbance_trial: survived, disturbance_trial_not_tried: "partial" })).toBe("partial");
+        expect(aggregateRecoveryCoverage({ disturbance_trial: { ...survived, survives: false, not_tried: ["iron stops arriving"] } })).toBe("failed");
+        expect(aggregateRecoveryCoverage({ disturbance_trial: survived })).toBe("complete");
     });
 });
 
