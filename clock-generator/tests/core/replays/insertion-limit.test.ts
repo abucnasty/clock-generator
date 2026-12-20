@@ -46,41 +46,36 @@ const plain = (trials: Trial[]) => trials.filter(trial => trial.bump === undefin
 for (const run of RUNS) describe(`${run}: ${(() => { const f = recordings[run].info.force; return `basic hand ${1 + f.inserter_stack_size_bonus}, stack hand ${5 + f.bulk_inserter_capacity_bonus}`; })()}`, () => {
     const recording = recordings[run];
 
-    describe.each(recording.info.scenarios.map(scenario => scenario.name))("%s", name => {
-        const scenario = recording.info.scenarios.find(it => it.name === name)!;
-        const trials = recording.trials[name];
+    test.each(recording.info.scenarios)("$name: recorded limit, pickup gate and whole-hand drop", scenario => {
+        const { name } = scenario;
         const capacity = capacityOf(recording, scenario);
+        const config = configOf(scenario, capacity);
+        const item = itemRef(scenario.ingredient);
+        const limit = SIMULATOR_LIMITS[name.replace(/-(stack-)?inserter$/, "")];
+        expect(limit).toBeDefined();
 
-        test("the limit the game works to is the core's", () => {
-            const limit = inputLimitOf(askCorePart(configOf(scenario, capacity), []).build, MACHINE, itemRef(scenario.ingredient));
-            const full = plain(trials).filter(trial => trial.n === 0);
-            // the first stock the inserter does not pick up at is the limit, and every stock above it is the same
-            const first_refused = Math.min(...full.filter(trial => !trial.dropped).map(trial => trial.s0));
-            expect(first_refused).toBe(limit);
-            expect(SIMULATOR_LIMITS[name.replace(/-(stack-)?inserter$/, "")]).toBe(limit);
-            for (const trial of full) expect(trial.dropped, `stock ${trial.s0}`).toBe(trial.s0 < limit);
-        });
-
-        test("the core takes a hand while the stock is under the limit and drops all of it", () => {
-            const config = configOf(scenario, capacity);
-            const item = itemRef(scenario.ingredient);
-            const limit = inputLimitOf(askCorePart(config, []).build, MACHINE, item);
-            // the stocks 0, limit - 1, limit and limit + 1, each reached by inserting onto the one before
-            const stocks = [0, limit - 1, limit, limit + 1].filter(it => it >= 0);
-            const gates = askCorePart(config, stocks.flatMap((stock, k) => [
-                { insert: { machine: MACHINE, item, quantity: stock - (k === 0 ? 0 : stocks[k - 1]) } },
-                { blocked: { machine: MACHINE, item } },
-            ])).answers.filter((_, k) => k % 2 === 1);
-            stocks.forEach((stock, k) => expect(gates[k], `stock ${stock}`).toBe(stock >= limit));
-            // a whole hand dropped onto a stock one under the limit
-            const dropped = askCorePart(config, [
-                { insert: { machine: MACHINE, item, quantity: limit - 1 } },
-                { hold: { inserter: INSERTER, item, quantity: capacity } },
-                { drop: { inserter: INSERTER, tick: 0 } },
-                { input: { machine: MACHINE, item } },
-            ]).answers;
-            expect(dropped[2], "left in the hand").toBe(0);
-            expect(dropped[3]).toBe(limit - 1 + capacity);
-        });
+        // the stocks 0, limit - 1, limit and limit + 1, each reached by inserting onto the one before
+        const stocks = [0, limit - 1, limit, limit + 1].filter(it => it >= 0);
+        const { build, answers } = askCorePart(config, stocks.flatMap((stock, k) => [
+            { insert: { machine: MACHINE, item, quantity: stock - (k === 0 ? 0 : stocks[k - 1]) } },
+            { blocked: { machine: MACHINE, item } },
+        ]));
+        expect(inputLimitOf(build, MACHINE, item)).toBe(limit);
+        const gates = answers.filter((_, k) => k % 2 === 1);
+        const full = plain(recording.trials[name]).filter(trial => trial.n === 0);
+        // the first stock the inserter does not pick up at is the limit, and every stock above it is the same
+        const first_refused = Math.min(...full.filter(trial => !trial.dropped).map(trial => trial.s0));
+        expect(first_refused).toBe(limit);
+        for (const trial of full) expect(trial.dropped, `stock ${trial.s0}`).toBe(trial.s0 < limit);
+        stocks.forEach((stock, k) => expect(gates[k], `stock ${stock}`).toBe(stock >= limit));
+        // a whole hand dropped onto a stock one under the limit
+        const dropped = askCorePart(config, [
+            { insert: { machine: MACHINE, item, quantity: limit - 1 } },
+            { hold: { inserter: INSERTER, item, quantity: capacity } },
+            { drop: { inserter: INSERTER, tick: 0 } },
+            { input: { machine: MACHINE, item } },
+        ]).answers;
+        expect(dropped[2], "left in the hand").toBe(0);
+        expect(dropped[3]).toBe(limit - 1 + capacity);
     });
 });

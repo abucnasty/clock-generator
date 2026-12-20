@@ -74,7 +74,8 @@ describe("the clocks recorded on the chemical science build whose copies share d
 
     it("runs a lane that states no flow direction both ways along the copies: the second copy's first taker either way", () => {
         const unstated = withFacts(config, { "1/1": dead_end, "1/2": dead_end, "2/1": dead_end, "2/2": dead_end });
-        const worst = (flow: number) => judged("takt_batches_observed", unstated).losses.find(loss => loss.flow.x === flow && loss.belt_id === 2 && loss.lane === 1)!;
+        const { losses } = judged("takt_batches_observed", unstated);
+        const worst = (flow: number) => losses.find(loss => loss.flow.x === flow && loss.belt_id === 2 && loss.lane === 1)!;
         expect([worst(1).copy, worst(1).inserter_id, worst(-1).copy, worst(-1).inserter_id]).toEqual([2, 3, 2, 6]);
     });
 
@@ -106,16 +107,15 @@ describe("the clocks recorded on the inserter build whose copies share flowing o
     const judged = (id: string) => judgeSharedLanes(config, clocks[id].windows, clocks[id].window_cycle_ticks, quiet);
 
     it("fails takt_batches_swings_6 on copy 3 alone, its ore inserters short", () => {
-        const { losses } = judged("takt_batches_swings_6");
+        const { losses, longer_run } = judged("takt_batches_swings_6");
         expect(new Set(losses.map(loss => loss.copy))).toEqual(new Set([3]));
         expect(losses.some(loss => loss.belt_id === 1 && sameItem(loss.item, itemRef("iron-ore")))).toBe(true);
-    });
+        expect(longer_run).toBe(false);
+        expect(losses.some(loss => loss.alone_items - loss.items > 16)).toBe(true);
 
-    // Inserter 1 takes iron ore from both lanes of belt 1: a hand of it cannot be told by the lane it came from, so the loss
-    // is one for the inserter and the item, naming both lanes, with the inserter's swings with the ore. Belt 2 states no way
-    // its items move, so the copies are run twice, once each way, and each run gives its loss.
-    it("gives one loss for an inserter that takes one item from both lanes of its belt, in the inserter's swings", () => {
-        const { losses } = judged("takt_batches_swings_6");
+        // Inserter 1 takes iron ore from both lanes of belt 1: a hand of it cannot be told by the lane it came from, so the loss
+        // is one for the inserter and the item, naming both lanes, with the inserter's swings with the ore. Belt 2 states no way
+        // its items move, so the copies are run twice, once each way, and each run gives its loss.
         const ore = losses.filter(loss => loss.inserter_id === 1 && sameItem(loss.item, itemRef("iron-ore")));
         expect(ore).toHaveLength(2);
         for (const loss of ore) {
@@ -125,10 +125,8 @@ describe("the clocks recorded on the inserter build whose copies share flowing o
             expect(loss.text).toMatch(/^Both lanes of the iron ore belt \(belt 1\) end in an infinite end\. The 3 copies take iron ore from them\. /);
             expect(loss.text).toContain("Its inserter (inserter 1) that takes iron ore misses 64 of its 390 swings with iron ore in 65 window cycles.");
         }
-    });
 
-    it("keeps the machine of copy 3 that falls more than a thousand crafts behind its target rate under takt_batches_swings_6, and says the loss in swings", () => {
-        const { losses } = judged("takt_batches_swings_6");
+        // Keep the target deficit for diagnosis but report the loss in swings.
         const behind = losses[0].behind!;
         expect([behind.copy, behind.kind]).toEqual([3, "machine"]);
         expect(behind.behind).toBeGreaterThan(1000);
@@ -138,18 +136,8 @@ describe("the clocks recorded on the inserter build whose copies share flowing o
         }
     });
 
-    it.each(["coordinated_sources", "takt_batches_swings_2", "takt_batches_observed_swings_2", "takt_batches_observed_swings_6"])("holds %s on every copy", id => {
-        expect(judged(id)).toMatchObject({ losses: [], simulated: true });
-    });
-
-    it("runs takt_batches_swings_6 no longer: its copy 3 is short by more than one hand", () => {
-        const { losses, longer_run } = judged("takt_batches_swings_6");
-        expect(longer_run).toBe(false);
-        expect(losses.some(loss => loss.alone_items - loss.items > 16)).toBe(true);
-    });
-
-    it.each(["coordinated_sources", "takt_batches_swings_2", "takt_batches_observed_swings_2", "takt_batches_observed_swings_6"])("runs %s no longer: no copy is short", id => {
-        expect(judged(id).longer_run).toBe(false);
+    it.each(["coordinated_sources", "takt_batches_swings_2", "takt_batches_observed_swings_2", "takt_batches_observed_swings_6"])("holds %s on every copy without extending the run", id => {
+        expect(judged(id)).toMatchObject({ losses: [], simulated: true, longer_run: false });
     });
 
     // A clock the generator composed for this build (Coordinated Sources on 48 ticks). In the judged window cycles copy 3 is
