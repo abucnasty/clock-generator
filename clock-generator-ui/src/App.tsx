@@ -494,13 +494,13 @@ function App() {
 
     // Import, a Paste that replaced something, and Reset land on Configure, where the build's problems are shown. The
     // clocks are set aside for the Undo offered just before, if any
-    const clearForBuildChange = useCallback(() => {
+    const clearForBuildChange = useCallback((reason?: 'undo') => {
         cancelRestore();
         retireConversion();
         replacement_revision_ref.current++;
         const form_key = replaced_key_ref.current ?? undefined;
         replaced_key_ref.current = null;
-        clearResults({ form_key });
+        clearResults(reason ?? { form_key });
         setReplacedCount((count) => count + 1);
     }, [cancelRestore, clearResults, retireConversion]);
     const handleBuildReplaced = useCallback(() => {

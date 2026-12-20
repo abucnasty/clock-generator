@@ -105,6 +105,46 @@ it('keeps a newer manual selection when an earlier restore finishes late', async
     expect(latest().selected_alternative_index).toBe(1);
 });
 
+it('does not mark an unreadable generation shown when Undo restores an earlier clock instead', async () => {
+    const store = await setup();
+    generate();
+    answerPlan([], { signature: 'primary', alternatives: [row('current')] });
+    const current = latest().generated_for!.key;
+    generate({ ...config, setpoint: { ...config.setpoint, copies: 2 } });
+    answerPlan([], { signature: 'primary', alternatives: [row('left'), row('right')] });
+    call(hook => hook.selectAlternative(1));
+    const earlier = latest().generated_for!.key;
+    expect(earlier).not.toBe(current);
+    await store.touch(current, 1);
+
+    // The form was edited back to one copy while the two-copy clock was still on screen.
+    call(hook => hook.clearResults({ form_key: current }));
+    const saved = await store.get(current);
+    let release!: () => void;
+    vi.spyOn(store, 'get').mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(saved); }))
+        .mockResolvedValueOnce(null);
+    const touch = vi.spyOn(store, 'touch');
+    const pending = latest().restoreResultsFor(current, 'replace');
+    expect(await act(() => latest().restoreResultsFor(current, 'replace'))).toBe(true);
+    release();
+    expect(await act(() => pending)).toBe(false);
+    expect(latest().generated_for?.key).toBe(earlier);
+    expect(latest().selected_alternative_index).toBe(1);
+    expect(touch).not.toHaveBeenCalledWith(current, expect.any(Number));
+
+    call(hook => hook.clearResults('undo'));
+    vi.mocked(store.get).mockRejectedValueOnce(new Error('read failed'));
+    expect(await act(() => latest().restoreResultsFor(current, 'replace'))).toBe(true);
+    expect(latest().generated_for?.key).toBe(earlier);
+    expect(latest().selected_alternative_index).toBe(1);
+    expect(latest().alternatives[1]).toMatchObject({ output_binding: row('right').output_binding });
+    expect(touch).not.toHaveBeenCalledWith(current, expect.any(Number));
+
+    expect(await act(() => latest().restoreResultsFor(current, 'replace'))).toBe(true);
+    expect(latest().generated_for?.key).toBe(current);
+    expect(touch).toHaveBeenCalledWith(current, expect.any(Number));
+});
+
 it('rejects a foreign worker clock before publishing or saving it', async () => {
     const store = await setup();
     generate();

@@ -37,7 +37,7 @@ interface UseAppBuildLibraryArgs {
     withdrawUndo: () => void;
     afterReset: () => void;
     offerUndoOfBuild: (message: string, options?: Parameters<ReturnType<typeof useUndo>['offerUndo']>[1], source_key?: string) => ((suffix?: string) => void) | undefined;
-    clearForBuildChange: () => void;
+    clearForBuildChange: (reason?: 'undo') => void;
     handleBuildReplaced: () => void;
     handleBuildSwitched: (message: string | ((restored: boolean) => void)) => void;
 }
@@ -125,6 +125,11 @@ export function useAppBuildLibrary({
         const renamed = renameBuild({ version: 1, builds: [library.current_meta] }, id, name).builds[0];
         announce(renamedAnnouncement(titleOf(id, renamed)));
     }, [library, automatic_name, closeRename, announce, titleOf]);
+    const restoreBuild = useCallback((snapshot: Parameters<BuildLibrary['restore']>[0]) => {
+        clearForBuildChange('undo');
+        library.restore(snapshot);
+    }, [clearForBuildChange, library]);
+
     // Delete offers Undo, which brings the build back and opens it
     const handleDeleteBuild = useCallback(async () => {
         retireConversion();
@@ -137,7 +142,7 @@ export function useAppBuildLibrary({
             offerUndoOfBuild(deletedBuildMessage(current_title), {
                 revert: (form) => {
                     void deleting?.then(result => {
-                        if (result) library.restore({ meta: deleted, form, remove_id: result.made_id ?? undefined });
+                        if (result) restoreBuild({ meta: deleted, form, remove_id: result.made_id ?? undefined });
                     });
                 },
             });
@@ -145,7 +150,7 @@ export function useAppBuildLibrary({
             clearForBuildChange();
         });
         await deleting;
-    }, [retireConversion, saveDeparture, cancelRestore, forgetBuild, library, current_title, offerUndoOfBuild, clearForBuildChange]);
+    }, [retireConversion, saveDeparture, cancelRestore, forgetBuild, library, current_title, offerUndoOfBuild, clearForBuildChange, restoreBuild]);
 
     // another tab saved this build: one warning per episode, whose action loads that tab's version (with Undo)
     const conflict_status = library.conflict.status;
@@ -200,12 +205,12 @@ export function useAppBuildLibrary({
         const added: { id?: string } = {};
         const complete = offerUndoOfBuild(sharedOpenedMessage(title), {
             defer_announcement: true,
-            revert: (form) => library.restore({ meta: previous, form, remove_id: replace_id === undefined ? added.id : undefined }),
+            revert: (form) => restoreBuild({ meta: previous, form, remove_id: replace_id === undefined ? added.id : undefined }),
         });
         added.id = library.addBuild(configToFormData(build.config), build.name, { replace_id }).id;
         forgetBuild(added.id);
         handleBuildSwitched((back) => complete?.(back ? ANNOUNCEMENTS.itsClocksBack : undefined));
-    }, [saveDeparture, forgetBuild, shared, library, shared_replaces_blank, itemLabel, offerUndoOfBuild, handleBuildSwitched]);
+    }, [saveDeparture, forgetBuild, shared, library, shared_replaces_blank, itemLabel, offerUndoOfBuild, handleBuildSwitched, restoreBuild]);
 
     return {
         current_title, switcher_builds, handleDownloadRefused, switcher_ref, focusSwitcher,

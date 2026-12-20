@@ -10,6 +10,7 @@ import App from './App';
 import { proof } from './test/proofFixture';
 import { EntityEditDialog } from './components/EntityEditDialog';
 import { MessageProvider } from './components/Messages';
+import * as simulationWorkerState from './hooks/simulationWorkerState';
 import { serializeConfig } from './hooks/usePersistedConfigForm';
 import { AUTOMATION_240, viewsOf } from './test/checkedLanesFixtures';
 import { core_assets } from './test/coreWasm';
@@ -17,6 +18,7 @@ import { belt, build, infinityChest, inserter, machine, names, show } from './te
 import { straightTurboPickup } from './test/straightTurboPickup';
 import { TARGET_ITEM_NAME } from './utils/a11yLabels';
 import { buildKey, LEGACY_BUILD_KEY, TAB_BUILD_KEY } from './utils/buildLibrary';
+import { encodeShareLink } from './utils/shareLink';
 import { parseFormConfig } from './worker/formConfig';
 import type { ClockAlternativeView, EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from './worker/types';
 
@@ -218,6 +220,49 @@ it('copies the best ordinary clock from the bar while the short clock is open', 
     expect(best().disabled).toBe(false);
     await act(async () => { fireEvent.click(best()); });
     expect(write).toHaveBeenCalledExactlyOnceWith('ordinary-blueprint');
+});
+
+async function switchBuild(label: string) {
+    await click(header().getByLabelText(/^Build: /));
+    await click(within(openMenu()).getByText(label));
+}
+
+it.each(['Delete', 'Open shared'])('brings back the clock set aside for %s when the store has no record', async action => {
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    await generated({ ...clock(false), blueprintString: 'uncached-clock' });
+    if (action === 'Delete') {
+        await switchBuild('Delete build');
+    } else {
+        const link = await encodeShareLink({ name: 'Shared', config: ConfigSchema.parse(FILE) }, '');
+        window.history.replaceState(null, '', link);
+        await act(async () => { window.dispatchEvent(new Event('hashchange')); });
+        await click(await screen.findByRole('button', { name: 'Open build' }));
+    }
+    expect(sessionStorage.getItem(TAB_BUILD_KEY)).not.toBe('default');
+    await click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(sessionStorage.getItem(TAB_BUILD_KEY)).toBe('default');
+    await click(screen.getByRole('button', { name: 'Results' }));
+    await click(header().getByRole('button', { name: /^Copy/ }));
+    expect(write).toHaveBeenCalledExactlyOnceWith('uncached-clock');
+});
+
+it('leaves a new build without clocks when Undo returns from a build with stored results', async () => {
+    const { createMemoryResultsStore } = await vi.importActual<typeof import('./utils/resultsStore')>('./utils/resultsStore');
+    const kept = createMemoryResultsStore();
+    vi.spyOn(simulationWorkerState, 'resultsStore').mockResolvedValue(kept);
+    await generated(clock(false));
+    expect(kept.entries()).toHaveLength(1);
+    await switchBuild('New build');
+    const blank = sessionStorage.getItem(TAB_BUILD_KEY);
+    expect(blank).toBeTruthy();
+    await switchBuild('Delete build');
+    expect(sessionStorage.getItem(TAB_BUILD_KEY)).toBe('default');
+    await click(screen.getByRole('button', { name: 'Results' }));
+    expect(document.querySelector('[data-clock-header] [data-clock-name]')).not.toBeNull();
+    await click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(sessionStorage.getItem(TAB_BUILD_KEY)).toBe(blank);
+    await click(screen.getByRole('button', { name: 'Results' }));
+    expect(document.querySelector('[data-clock-header] [data-clock-name]')).toBeNull();
 });
 
 it('restores a sampled clock on Reset and Undo without accepting a late proof or saving it', async () => {

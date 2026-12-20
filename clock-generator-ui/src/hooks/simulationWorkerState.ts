@@ -112,9 +112,9 @@ export interface UseSimulationWorkerResult {
     /**
      * Drops the clocks, the log, the check's result and any generation still running (its workers are stopped), for
      * when the build is replaced as a whole (Import, Paste, Reset). The clocks on screen are set aside for the build
-     * with `formKey`, so that an Undo, which puts that build back, brings them back too.
+     * with `form_key`. Clearing the outgoing build during Undo preserves that fallback.
      */
-    clearResults: (options?: { form_key?: string }) => void;
+    clearResults: (options?: { form_key?: string } | 'undo') => void;
     /**
      * Stops the generation or the check that is running, at once: the workers doing it are replaced. What shows after
      * it is `afterCancel`'s; nothing happens when nothing runs.

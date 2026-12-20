@@ -610,7 +610,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         }
     }, [invalidateKepler, pending_checks, replace, stopGeneration]);
 
-    const clearResults = useCallback((options?: { form_key?: string }) => {
+    const clearResults = useCallback<UseSimulationWorkerResult['clearResults']>((options) => {
         invalidateKepler();
         setErrorRecovery(null);
         deeper_source_ref.current = undefined;
@@ -624,8 +624,10 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
             generation.attempt?.stop('edit');
             stopGeneration(generation);
         }
-        const shown = shown_ref.current;
-        dropped_ref.current = options?.form_key !== undefined && shown ? { form_key: options.form_key, shown } : null;
+        if (options !== 'undo') {
+            const shown = shown_ref.current;
+            dropped_ref.current = options?.form_key !== undefined && shown ? { form_key: options.form_key, shown } : null;
+        }
         progress_store.set(null);
         setIsRunning(false);
         showNothing();
@@ -683,12 +685,13 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         }
         let shown: ShownResults | null = null;
         if (choice.from === 'kept' && store) {
-            const results = await store.get(choice.key);
+            const results = await store.get(choice.key).catch(() => null);
             const pick = entries.find(entry => entry.key === choice.key)?.pick ?? null;
             if (results && results.generatedFor.key === choice.key && ordinaryResults(results)) {
                 shown = { results, pick };
             }
         }
+        const from_store = shown !== null;
         // set aside by Import, Paste or Reset: also when the kept copy could not be read (or is not written yet)
         if (!shown && dropped !== null && dropped.form_key === key) {
             shown = dropped.shown;
@@ -697,7 +700,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
             return false;
         }
         showResults(shown);
-        if (choice.from === 'kept' && store?.has(choice.key)) {
+        if (from_store && choice.from === 'kept' && store?.has(choice.key)) {
             void store.touch(choice.key, Date.now());
         }
         if (mode === 'replace' && options?.announce !== false) {
