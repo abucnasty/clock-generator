@@ -62,6 +62,31 @@ const facts = (fields: Partial<BeltPickupFacts> = {}): BeltPickupFacts => ({
     lanes: [{ item: { name: "iron-plate", quality: "normal" }, stack: 4, end: "infinite" }, { item: { name: "iron-plate", quality: "normal" }, stack: 4, end: "infinite" }], items: [{ name: "iron-plate", quality: "normal" }], ...fields,
 });
 const refusedAs = (cell: BeltPickupCell | null) => cell?.outcome === "refused" ? [cell.reason, cell.problem] : [cell?.outcome];
+const throwsOf = (run: () => unknown): unknown => {
+    try { run(); } catch (error) { return error; }
+    return undefined;
+};
+const expectNoScopeRefusal = (config: Config, context?: string) => {
+    expect(beltPickupSinkRefusal(config)?.message ?? null, context).toBeNull();
+    expect(insertersScopeProblem(config), context).toBeNull();
+};
+const expectAdmittedBuild = (config: Config) => {
+    expect(insertersScopeProblem(config)).toBeNull();
+    expect(() => validateConfig(config)).not.toThrow();
+    expect(() => computeMachineTargetRates(config)).not.toThrow();
+    expect(() => createEntityRegistryFromConfig(config)).not.toThrow();
+};
+const expectRefusedAcrossPipeline = (config: Config, expected: { inserter_ids: number[]; inserters?: object[]; message: string }) => {
+    for (const run of [
+        () => validateConfig(config),
+        () => generateClockAlternatives(config, { logger: quiet }),
+        () => computeMachineTargetRates(config),
+    ]) {
+        const thrown = throwsOf(run);
+        expect(thrown).toBeInstanceOf(BeltPickupSinkError);
+        expect(thrown).toMatchObject(expected);
+    }
+};
 
 describe("belt pickups with item quality", () => {
     const intoInfinity = (filters?: ItemRef[]) => fed({ prototype: "long-handed-inserter", quality: "normal", filters,
@@ -115,18 +140,12 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
     ])("runs where the game recordings hold it and the simulator matches them ($quality $prototype)", feeder => {
         const config = fed(feeder);
         expect(cellOf(config, config.inserters[0])?.outcome).toBe("admitted");
-        expect(insertersScopeProblem(config)).toBeNull();
-        expect(() => validateConfig(config)).not.toThrow();
-        expect(() => computeMachineTargetRates(config)).not.toThrow();
-        expect(() => createEntityRegistryFromConfig(config)).not.toThrow();
+        expectAdmittedBuild(config);
     });
 
     it("admits a rare long-handed inserter on a moving turbo belt with stacks of 2", () => {
         const config = fed({ prototype: "long-handed-inserter", quality: "rare" }, [lane("iron-plate", 2), lane("iron-plate", 2)]);
-        expect(insertersScopeProblem(config)).toBeNull();
-        expect(() => validateConfig(config)).not.toThrow();
-        expect(() => computeMachineTargetRates(config)).not.toThrow();
-        expect(() => createEntityRegistryFromConfig(config)).not.toThrow();
+        expectAdmittedBuild(config);
         expect(() => validateConfig(fed({ prototype: "long-handed-inserter", quality: "rare" }, [lane("iron-plate", 2, "dead_end"), lane("iron-plate", 2, "dead_end")]))).not.toThrow();
     });
 
@@ -390,25 +409,15 @@ describe("a belt pickup that drops where a belt pickup cannot", () => {
         + "Make each of them drop into a machine or into a plain chest.";
 
     it("is refused before any simulation, naming every such inserter by its id", () => {
-        const config = beltIntoChests();
-        for (const run of [
-            () => validateConfig(config),
-            () => generateClockAlternatives(config, { logger: quiet }),
-            () => computeMachineTargetRates(config),
-        ]) {
-            let thrown: unknown;
-            try { run(); } catch (error) { thrown = error; }
-            expect(thrown).toBeInstanceOf(BeltPickupSinkError);
-            expect(thrown).toMatchObject({
-                name: "BeltPickupSinkError",
-                inserter_ids: [3, 5],
-                inserters: [
-                    { inserter_id: 3, belt_id: 2, sink: { type: "chest", id: 2 } },
-                    { inserter_id: 5, belt_id: 3, sink: { type: "chest", id: 3 } },
-                ],
-                message: both,
-            });
-        }
+        expectRefusedAcrossPipeline(beltIntoChests(), {
+            name: "BeltPickupSinkError",
+            inserter_ids: [3, 5],
+            inserters: [
+                { inserter_id: 3, belt_id: 2, sink: { type: "chest", id: 2 } },
+                { inserter_id: 5, belt_id: 3, sink: { type: "chest", id: 3 } },
+            ],
+            message: both,
+        } as { inserter_ids: number[]; inserters: object[]; message: string });
     });
 
     it("is the live refusal of the editor, the same text", () => {
@@ -584,6 +593,12 @@ describe("a belt pickup into a chest", () => {
         });
     });
 
+    const refusedMessageEverywhere = (config: Config, message: string) => {
+        expect(beltPickupSinkRefusal(config)?.message).toBe(message);
+        expect(insertersScopeProblem(config)).toBe(message);
+        expect(() => validateConfig(config)).toThrow(message);
+    };
+
     describe("into an infinity chest that keeps what it is given", () => {
         it.each([
             { name: "removal absent", chest: empty },
@@ -591,8 +606,7 @@ describe("a belt pickup into a chest", () => {
             { name: "no item_filter member", chest: { type: "infinity-chest" } },
             { name: "removal off, an item filter left out", chest: { type: "infinity-chest", remove_unfiltered_items: false } },
         ])("the scope checks leave it alone on the rows as written: $name", ({ chest }) => {
-            expect(beltPickupSinkRefusal(raw(chest))).toBeNull();
-            expect(insertersScopeProblem(raw(chest))).toBeNull();
+            expectNoScopeRefusal(raw(chest));
         });
 
         it.each([
@@ -603,22 +617,18 @@ describe("a belt pickup into a chest", () => {
             { name: "a carrying arm and an idle arm on its own empty belt", chest: empty, extra: { inserters: [armInto(5, 2, 1)], belts: [idle_belt] } },
         ])("is clocked as a chest of 48 slots: $name", ({ chest, extra }) => {
             const config = beltFed(chest, extra);
-            expect(beltPickupSinkRefusal(config)).toBeNull();
-            expect(insertersScopeProblem(config)).toBeNull();
+            expectNoScopeRefusal(config);
             expect(() => validateConfig(config)).not.toThrow();
         });
 
         it("is clocked into a chest of 48 slots whose prototype is an infinity chest", () => {
             const config = throughChest({ ...steel48, prototype: "infinity-chest" });
-            expect(beltPickupSinkRefusal(config)).toBeNull();
-            expect(insertersScopeProblem(config)).toBeNull();
+            expectNoScopeRefusal(config);
             expect(() => validateConfig(config)).not.toThrow();
         });
 
         it("refuses one that removes unfiltered items, saying to turn removal off", () => {
-            expect(beltPickupSinkRefusal(throughChest(removes))?.message).toBe(textA());
-            expect(insertersScopeProblem(throughChest(removes))).toBe(textA());
-            expect(() => validateConfig(throughChest(removes))).toThrow(textA());
+            refusedMessageEverywhere(throughChest(removes), textA());
         });
 
         it("refuses one that removes unfiltered items and makes another item, saying to turn removal off and clear its filters", () => {
@@ -627,9 +637,7 @@ describe("a belt pickup into a chest", () => {
                 + "A belt pickup can drop into an infinity chest only when the chest keeps the items. A belt pickup can drop into an infinity "
                 + "chest only when the chest has no filters. This build cannot be clocked. Turn off \"Remove unfiltered items\" on Chest 1. "
                 + "Clear the filters of Chest 1.";
-            expect(beltPickupSinkRefusal(config)?.message).toBe(says);
-            expect(insertersScopeProblem(config)).toBe(says);
-            expect(() => validateConfig(config)).toThrow(says);
+            refusedMessageEverywhere(config, says);
             // both fixes followed: Check passes
             const repaired = ConfigSchema.parse({ ...config, chests: config.chests!.map(it => it.id === 1
                 ? { ...it, remove_unfiltered_items: false, item_filter: [] } as typeof it : it) });
@@ -649,10 +657,7 @@ describe("a belt pickup into a chest", () => {
             { name: "keeps 0 of another item", filter: { item_name: { name: "copper-plate", quality: "normal" }, request_count: 0 } },
             { name: "makes another item", filter: { item_name: { name: "copper-plate", quality: "normal" }, request_count: 10 } },
         ])("refuses an infinity chest whose filter $name, saying to clear its filters", ({ filter }) => {
-            const config = beltFed({ type: "infinity-chest", item_filter: [filter] });
-            expect(beltPickupSinkRefusal(config)?.message).toBe(text_b);
-            expect(insertersScopeProblem(config)).toBe(text_b);
-            expect(() => validateConfig(config)).toThrow(text_b);
+            refusedMessageEverywhere(beltFed({ type: "infinity-chest", item_filter: [filter] }), text_b);
         });
 
         it("asks to remove the idle arm into a chest that removes unfiltered items", () => {
@@ -684,10 +689,8 @@ describe("a belt pickup into a chest", () => {
                 inserters: parsed.inserters.map(it => it.id === 4 ? { ...it, sink: { type: "chest", id: 1 } } as typeof it : it),
                 chests: parsed.chests!.map(it => it.id === 1 ? { id: 1, ...empty } as typeof it : it),
             };
-            expect(beltPickupSinkRefusal(config)).toBeNull();
-            expect(insertersScopeProblem(config)).toBeNull();
-            let thrown: unknown;
-            try { validateConfig(config); } catch (error) { thrown = error; }
+            expectNoScopeRefusal(config);
+            const thrown = throwsOf(() => validateConfig(config));
             expect(String(thrown)).toMatch(/missing output inserter for 'electronic-circuit'/);
             expect(String(thrown)).not.toMatch(/'iron-plate'/);
         });
@@ -710,8 +713,7 @@ describe("a belt pickup into a chest", () => {
         { name: "a steel chest of 49 slots", chest: { ...steel48, storage_size: 49 } },
     ])("is not refused into $name", ({ chest }) => {
         const config = throughChest(chest);
-        expect(beltPickupSinkRefusal(config)).toBeNull();
-        expect(insertersScopeProblem(config)).toBeNull();
+        expectNoScopeRefusal(config);
         expect(() => validateConfig(config)).not.toThrow();
     });
 
@@ -748,10 +750,6 @@ describe("a belt pickup into a chest", () => {
         /** Arm 1 with its filters read as the given mode */
         const offFilterMode = (config: Config, filter_mode: "whitelist" | "blacklist"): Config => ({ ...config,
             inserters: config.inserters.map(it => it.id === 1 ? { ...it, filter_mode } as typeof it : it) });
-        const throwsOf = (run: () => unknown): unknown => {
-            try { run(); } catch (error) { return error; }
-            return undefined;
-        };
 
         describe.each([
             { fixture: "a plain chest of iron plate", into: (extra: Extra) => throughChest(steel48, extra) },
@@ -800,8 +798,7 @@ describe("a belt pickup into a chest", () => {
         it("admits a blacklist that leaves the chest's item and refuses the reversed exclusion", () => {
             const config = throughChest(steel48, { lanes: [lane, copper], filters: [itemRef("copper-plate")], inserters: [] });
             const blacklist = offFilterMode(config, "blacklist");
-            expect(beltPickupSinkRefusal(blacklist)).toBeNull();
-            expect(insertersScopeProblem(blacklist)).toBeNull();
+            expectNoScopeRefusal(blacklist);
             const reversed = offFilterMode(throughChest(steel48, { lanes: [lane, copper], filters: [itemRef("iron-plate")] }), "blacklist");
             refusedWith(reversed, `${holds(1, 1, 1)} ${moves_one} Set the filters of Inserter 1 to a whitelist of iron plate only.`, [1]);
         });
@@ -1300,8 +1297,7 @@ describe("a belt pickup into a chest", () => {
                 expect(beltPickupSinkRefusal(config)?.message).toBe(says);
                 for (const [repair, apply] of Object.entries(repairs)) {
                     const repaired = apply(config);
-                    expect(beltPickupSinkRefusal(repaired)?.message ?? null, repair).toBeNull();
-                    expect(insertersScopeProblem(repaired), repair).toBeNull();
+                    expectNoScopeRefusal(repaired, repair);
                     const parsed = ConfigSchema.safeParse(repaired);
                     const chest_problems = parsed.success ? [] : parsed.error.issues.filter(issue => issue.path[0] === "chests");
                     // Removing an idle arm can leave the editable chest's item unset. The strict config still requires it.
@@ -1322,8 +1318,7 @@ describe("a belt pickup into a chest", () => {
                 expect(beltPickupSinkRefusal(step)).toMatchObject({ inserter_ids: [6], message: "Inserter 6 takes from Belt 2 and drops into Chest 5, "
                     + `which holds copper plate. ${moves_one} Set the filters of Inserter 6 to copper plate only.` });
                 const repaired = filtersOf(step, [6], ["copper-plate"]);
-                expect(beltPickupSinkRefusal(repaired)).toBeNull();
-                expect(insertersScopeProblem(repaired)).toBeNull();
+                expectNoScopeRefusal(repaired);
             });
 
             it("names an arm that moved nothing into a chest that removes in a second step, with a text of its own that clears it", () => {
@@ -1334,8 +1329,7 @@ describe("a belt pickup into a chest", () => {
                 expect(beltPickupSinkRefusal(step)).toMatchObject({ inserter_ids: [8], message: "Inserter 8 takes from Belt 1 and drops into "
                     + `Chest 4, which holds iron plate. ${moves_one} Set the filters of Inserter 8 to iron plate only.` });
                 const repaired = filtersOf(step, [8], ["iron-plate"]);
-                expect(beltPickupSinkRefusal(repaired)).toBeNull();
-                expect(insertersScopeProblem(repaired)).toBeNull();
+                expectNoScopeRefusal(repaired);
             });
 
             it("leaves the coverage refusal of a machine's output into the chest once copper plate is put on the belt", () => {
@@ -1349,8 +1343,7 @@ describe("a belt pickup into a chest", () => {
             const clears = (config: Config, repairs: Record<string, (config: Config) => Config>) => {
                 for (const [repair, apply] of Object.entries(repairs)) {
                     const repaired = ConfigSchema.parse(apply(config));
-                    expect(beltPickupSinkRefusal(repaired)?.message ?? null, repair).toBeNull();
-                    expect(insertersScopeProblem(repaired), repair).toBeNull();
+                    expectNoScopeRefusal(repaired, repair);
                     expect(validateInserterCoverage(repaired), repair).toEqual([]);
                     expect(() => validateConfig(repaired), repair).not.toThrow();
                 }
@@ -1481,15 +1474,11 @@ describe("a belt pickup into a chest", () => {
         });
 
         it("leaves an empty blacklist off a belt of the chest's item alone", () => {
-            const config = offFilterMode(throughChest(steel48, { filters: [] }), "blacklist");
-            expect(beltPickupSinkRefusal(config)).toBeNull();
-            expect(insertersScopeProblem(config)).toBeNull();
+            expectNoScopeRefusal(offFilterMode(throughChest(steel48, { filters: [] }), "blacklist"));
         });
 
         it("leaves a whitelist of the chest's item on a belt of two items alone", () => {
-            const config = throughChest(steel48, { lanes: [lane, copper], filters: [itemRef("iron-plate")] });
-            expect(beltPickupSinkRefusal(config)).toBeNull();
-            expect(insertersScopeProblem(config)).toBeNull();
+            expectNoScopeRefusal(throughChest(steel48, { lanes: [lane, copper], filters: [itemRef("iron-plate")] }));
         });
 
         it("leaves the belt-fed chest sample alone", async () => {
@@ -1501,16 +1490,7 @@ describe("a belt pickup into a chest", () => {
             { name: "no filters on a belt of iron and copper plate", extra: { lanes: [lane, copper], filters: null } as Extra, ids: [1] },
             { name: "a second arm with no filters off a belt of copper plate", extra: { inserters: [armInto(5, 2, 1)], belts: [copper_belt] } as Extra, ids: [5] },
         ])("stops before any simulation a build that was clocked: $name", ({ extra, ids }) => {
-            const config = throughChest(steel48, extra);
-            for (const run of [
-                () => validateConfig(config),
-                () => generateClockAlternatives(config, { logger: quiet }),
-                () => computeMachineTargetRates(config),
-            ]) {
-                const thrown = throwsOf(run);
-                expect(thrown).toBeInstanceOf(BeltPickupSinkError);
-                expect(thrown).toMatchObject({ inserter_ids: ids, message: ids[0] === 1 ? filter_fix : supply_fix });
-            }
+            expectRefusedAcrossPipeline(throughChest(steel48, extra), { inserter_ids: ids, message: ids[0] === 1 ? filter_fix : supply_fix });
         });
     });
 

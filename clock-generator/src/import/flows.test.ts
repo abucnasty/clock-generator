@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
 import type { FactorioData } from "../data/factorio-data-types";
-import { flowsDataOf } from "./assemble";
+import { flowsDataOf, geometryDataOf, worldDataOf } from "./assemble";
 import { BlueprintEntityRead } from "./blueprint-entities";
 import { decodeBlueprint } from "./decode";
 import { BuildFlows, FlowsData, FlowsInputs, FlowsVector, flowsOf, knownLaneItem, resolveInserterFilters } from "./flows";
@@ -18,62 +18,20 @@ const read = (file: string) => fs.readFileSync(file, "utf8");
 
 // ---------------------------------------------------------------- the data slice, taken from the game data of the repository
 
-type Raw = Record<string, Record<string, any>>;
-const RAW = JSON.parse(read(path.join(ENGINE, "resources", "data-filtered.json"))) as Raw;
+const RAW = JSON.parse(read(path.join(ENGINE, "resources", "data-filtered.json"))) as FactorioData;
 const GEOMETRY_SLICE = JSON.parse(read(path.join(__dirname, "fixtures", "geometry", "data-slice.json"))) as { rows: Record<string, GeometryRow & PrototypeRow> };
-
-type Row = GeometryRow & PrototypeRow;
-
-/**
- * One row for each entity name of the data's `entity_footprint` (its type, tile size and collision box), with the
- * `inserter` vectors, the belt `speed` and the underground belt's `max_distance` of the data's own sections. A name the
- * footprints leave out (a pole, a pipe, a combinator) takes the row of the geometry test's slice of the same game
- * version; two names no sample holds take a row written for the case that uses them.
- */
-function rowsOf(): Record<string, Row> {
-    const rows: Record<string, Row> = {};
-    for (const [name, footprint] of Object.entries(RAW.entity_footprint)) {
-        const row: Row = { type: footprint.type, tile_width: footprint.tile_width, tile_height: footprint.tile_height };
-        if (footprint.collision_box) row.collision_box = footprint.collision_box;
-        const inserter = RAW.inserter[name];
-        if (inserter) {
-            row.pickup_position = inserter.pickup_position;
-            row.insert_position = inserter.insert_position;
-        }
-        for (const section of ["transport_belt", "underground_belt", "splitter", "loader"]) {
-            const belt = RAW[section][name];
-            if (belt?.speed !== undefined) row.speed = belt.speed;
-            if (belt?.max_distance !== undefined) row.max_distance = belt.max_distance;
-        }
-        rows[name] = row;
-    }
-    for (const [name, row] of Object.entries(GEOMETRY_SLICE.rows)) {
-        if (!(name in rows)) rows[name] = { type: row.type, tile_width: row.tile_width, tile_height: row.tile_height };
-    }
+const EXTRA_ROWS: Record<string, GeometryRow & PrototypeRow> = {
+    ...GEOMETRY_SLICE.rows,
     // written for the cases of a drill into a boiler and a locomotive: the game's type names and tile sizes
-    rows["boiler"] = { type: "boiler", tile_width: 3, tile_height: 2 };
-    rows["locomotive"] = { type: "locomotive" };
-    return rows;
-}
-
-const ROWS = rowsOf();
-const WORLD_DATA: WorldData = ROWS;
-const GEOMETRY_DATA: GeometryData = ROWS;
-
+    boiler: { type: "boiler", tile_width: 3, tile_height: 2 },
+    locomotive: { type: "locomotive" },
+};
+const WORLD_DATA: WorldData = { ...EXTRA_ROWS, ...worldDataOf(RAW) };
+const GEOMETRY_DATA: GeometryData = { ...EXTRA_ROWS, ...geometryDataOf(RAW) };
+const BASE_FLOWS_DATA = flowsDataOf(RAW);
 const DATA: FlowsData = {
-    entity_types: Object.fromEntries(Object.entries(ROWS).map(([name, row]) => [name, row.type])),
-    mining_drills: Object.fromEntries(
-        Object.entries(RAW["mining-drill"]).map(([name, row]) => [name, { resource_categories: row.resource_categories, vector_to_place_result: row.vector_to_place_result }]),
-    ),
-    resources: Object.fromEntries(Object.entries(RAW.resource).map(([name, row]) => [name, { ...(row.category ? { category: row.category } : {}), minable: row.minable }])),
-    recipes: Object.fromEntries(Object.entries(RAW.recipe).map(([name, row]) => [name, { categories: row.categories, ingredients: row.ingredients, results: row.results }])),
-    crafting_machines: Object.fromEntries(
-        Object.entries(RAW.crafting_machine).map(([name, row]) => [
-            name,
-            { type: row.type, crafting_categories: row.crafting_categories, ...(row.vector_to_place_result ? { vector_to_place_result: row.vector_to_place_result } : {}) },
-        ]),
-    ),
-    items: Object.keys(RAW.item),
+    ...BASE_FLOWS_DATA,
+    entity_types: { ...Object.fromEntries(Object.entries(EXTRA_ROWS).map(([name, row]) => [name, row.type])), ...BASE_FLOWS_DATA.entity_types },
 };
 
 // ---------------------------------------------------------------- building a world, a geometry and the flows
@@ -944,8 +902,6 @@ describe("the other lane of a line that no drop or loader feeds, once one lane i
 });
 
 describe("the empty lane beside a dropped lane, where the inserters that take nothing from it bring biochambers their fuel", () => {
-    /** The data with each crafting machine's burner fuels, as the import reads them from the game data */
-    const FUEL_DATA: FlowsData = { ...DATA, crafting_machines: flowsDataOf(RAW as unknown as FactorioData).crafting_machines };
     const column = (first: number, x: number) => Array.from({ length: 11 }, (_, i) => ent(first + i, "turbo-transport-belt", x, 5.5 + i, { direction: 8 }));
     const only = (...items: string[]) => ({ use_filters: true, filters: items.map((item, i) => filter(item, i + 1)) });
     /**
@@ -972,7 +928,7 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
     ];
     const changed = (entities: BlueprintEntityRead[], n: number, change: Partial<BlueprintEntityRead>) => entities.map((e) => (e.entity_number === n ? { ...e, ...change } : e));
     const without = (entities: BlueprintEntityRead[], ...numbers: number[]) => entities.filter((e) => !numbers.includes(e.entity_number));
-    const flowsWith = (entities: BlueprintEntityRead[], answers: FlowsInputs['answers'] = {}, data: FlowsData = FUEL_DATA, worldOfBuild: (world: BuildWorld) => BuildWorld = (w) => w) => {
+    const flowsWith = (entities: BlueprintEntityRead[], answers: FlowsInputs['answers'] = {}, data: FlowsData = DATA, worldOfBuild: (world: BuildWorld) => BuildWorld = (w) => w) => {
         const world = worldOf(entities, WORLD_DATA);
         return flowsOf(worldOfBuild(world), geometryOf(world, entities, GEOMETRY_DATA), entities, { answers }, data);
     };
@@ -980,7 +936,7 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
     const INPUTS = ["bioflux", "jelly", "jellynut", "nutrients"].map(name => fixtureItem(name));
     /** What the import gives the fed line without the rule: lane 1 empty and not asked */
     const TODAY = [[1, [], "other-lane"], [2, [fixtureItem("jellynut-seed")], "drops"]];
-    const withBurnerFuels = (fuels: string[]): FlowsData => ({ ...FUEL_DATA, crafting_machines: { ...FUEL_DATA.crafting_machines, biochamber: { ...FUEL_DATA.crafting_machines.biochamber, burner_fuels: fuels.map(name => fixtureItem(name)) } } });
+    const withBurnerFuels = (fuels: string[]): FlowsData => ({ ...DATA, crafting_machines: { ...DATA.crafting_machines, biochamber: { ...DATA.crafting_machines.biochamber, burner_fuels: fuels.map(name => fixtureItem(name)) } } });
 
     const jellynutLine = (filters: Partial<BlueprintEntityRead> = {}) => [
         ...column(10, 20.5),
@@ -1035,13 +991,13 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
         const geometry = geometryOf(world, entities, GEOMETRY_DATA);
         const solve = (edited?: string[], answers: FlowsInputs['answers'] = {}) => {
             const filters = resolveInserterFilters(entities, edited === undefined ? undefined : { 41: edited.map(name => fixtureItem(name)) });
-            return { filters, flows: flowsOf(world, geometry, entities, { answers }, FUEL_DATA, filters) };
+            return { filters, flows: flowsOf(world, geometry, entities, { answers }, DATA, filters) };
         };
         expect(laneQuestions(solve().flows).map(q => q.candidates)).toEqual([[{ name: "nutrients", quality: "normal" }], [{ name: "nutrients", quality: "normal" }]]);
         expect(laneQuestions(solve(["jellynut"]).flows)).toEqual([]);
         expect(laneQuestions(solve([]).flows).map(q => q.candidates)).toEqual([[{ name: "jellynut", quality: "normal" }, { name: "nutrients", quality: "normal" }], [{ name: "jellynut", quality: "normal" }, { name: "nutrients", quality: "normal" }]]);
         const { flows, filters } = solve(["nutrients"], { "lane-item:10:2": { name: "nutrients", quality: "normal" } });
-        expect(cutLaneRoles(geometry, flows, entities, RAW as unknown as FactorioData, new Set([41]), filters))
+        expect(cutLaneRoles(geometry, flows, entities, RAW, new Set([41]), filters))
             .toEqual([{ line: 10, lane: 2, item: { name: "nutrients", quality: "normal" }, role: "takes" }]);
     });
 
@@ -1054,11 +1010,10 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
         const geometry = geometryOf(world, entities, GEOMETRY_DATA);
         const cut = (edited: string[]) => {
             const filters = resolveInserterFilters(entities, { 41: edited.map(name => fixtureItem(name)) });
-            const flows = flowsOf(world, geometry, entities, { answers: {} }, FUEL_DATA, filters);
+            const flows = flowsOf(world, geometry, entities, { answers: {} }, DATA, filters);
             expect(knownLaneItem(flows, 10, 1)).toEqual({ name: "nutrients", quality: "normal" });
             const arms = new Set([41]);
-            const data = RAW as unknown as FactorioData;
-            return { roles: cutLaneRoles(geometry, flows, entities, data, arms, filters), supply: suppliedCutLanes(geometry, flows, entities, data, arms, filters) };
+            return { roles: cutLaneRoles(geometry, flows, entities, RAW, arms, filters), supply: suppliedCutLanes(geometry, flows, entities, RAW, arms, filters) };
         };
         const fuel_role = { line: 10, lane: 1, role: "takes", item: fixtureItem('nutrients') };
         expect(cut(["jellynut"]).roles).not.toContainEqual(fuel_role);
@@ -1140,7 +1095,7 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
             const flows = flowsWith(entities, { "lane-item:10:1": { name: "jellynut-seed", quality: "normal" }, "lane-item:10:2": { name: "nutrients", quality: "normal" } });
             expect(lanesOf(flows)).toEqual([[1, [fixtureItem("jellynut-seed")], "answered"], [2, [fixtureItem("nutrients")], "answered"]]);
             const world = worldOf(entities, WORLD_DATA);
-            const roles = cutLaneRoles(geometryOf(world, entities, GEOMETRY_DATA), flows, entities, RAW as unknown as FactorioData, new Set([41, 42, 43, 61]));
+            const roles = cutLaneRoles(geometryOf(world, entities, GEOMETRY_DATA), flows, entities, RAW, new Set([41, 42, 43, 61]));
             expect(roles).toEqual([{ line: 10, lane: 1, role: "drops", item: { name: "jellynut-seed", quality: "normal" } }, { line: 10, lane: 2, role: "takes", item: { name: "nutrients", quality: "normal" } }]);
         });
     });
@@ -1180,7 +1135,7 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
             const entities = [...build(), ent(54, "steel-chest", 40.5, 3.5), ent(55, "turbo-loader", 40.5, 5, { direction: 0, type: "output" })];
             const feeding = (world: BuildWorld): BuildWorld => ({ ...world, lineAfter: (piece) => (piece.entity_number === 55 ? [world.piece(10)!] : world.lineAfter(piece)) });
             expect(worldOf(entities, WORLD_DATA).piece(55)?.kind).toBe("loader");
-            expectOrdinaryFuel(flowsWith(entities, {}, FUEL_DATA, feeding));
+            expectOrdinaryFuel(flowsWith(entities, {}, DATA, feeding));
         });
 
         it("waits on an electric drill feeding the line before asking about fuel", () => {
@@ -1250,8 +1205,7 @@ describe("a furnace's recipe read from where its output inserters drop", () => {
             ? { ...entity, name: "stone-furnace", position: { x: 23, y: 6 } } : entity.entity_number === 3
                 ? { ...entity, position: { x: 24.5, y: 5.5 } } : entity.entity_number === 4
                     ? { ...entity, position: { x: 26.5, y: 5.5 } } : entity);
-        const prototypes = RAW as unknown as FactorioData;
-        const custom = { ...prototypes, item_prototype: { coal: prototypes.item_prototype.coal, wood: prototypes.item_prototype.wood } } as FactorioData;
+        const custom = { ...RAW, item_prototype: { coal: RAW.item_prototype.coal, wood: RAW.item_prototype.wood } } as FactorioData;
         const run = (rows: BlueprintEntityRead[], answers: FlowsInputs['answers'] = {}) => {
             const world = worldOf(rows, WORLD_DATA);
             const geometry = geometryOf(world, rows, GEOMETRY_DATA);
@@ -1516,7 +1470,7 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
             const flows = flowsOf(world, geometry, entities, { answers: { "lane-item:1:1": fixtureItem("iron-ore"), "lane-item:1:2": fixtureItem("copper-ore") }, setpoint: { item: fixtureItem("copper-ore") } }, DATA);
             expect(flows.drills.map((d) => [d.target, d.ore?.item])).toEqual([[{ kind: "chest", entity_number: 4 }, fixtureItem('copper-ore')]]);
             expect(chest4(flows)).toBeUndefined();
-            expect(cutLaneRoles(geometry, flows, entities, RAW as unknown as FactorioData, new Set([3]))).toEqual([{ line: 1, lane: 1, role: "takes", item: fixtureItem("iron-ore") }]);
+            expect(cutLaneRoles(geometry, flows, entities, RAW, new Set([3]))).toEqual([{ line: 1, lane: 1, role: "takes", item: fixtureItem("iron-ore") }]);
         });
 
         it("gives nothing where the drill's ore is another item than the belt's", () => {
@@ -1624,7 +1578,7 @@ describe("the lane a pickup into a chest takes in a cut", () => {
         const world = worldOf(entities, WORLD_DATA);
         const geometry = geometryOf(world, entities, GEOMETRY_DATA);
         const flows = flowsOf(world, geometry, entities, { answers }, DATA);
-        return { flows, roles: cutLaneRoles(geometry, flows, entities, RAW as unknown as FactorioData, new Set(selected)) };
+        return { flows, roles: cutLaneRoles(geometry, flows, entities, RAW, new Set(selected)) };
     };
     const rolesOf = (entities: BlueprintEntityRead[], answers: FlowsInputs['answers'], selected: number[] = [3]) => cutOf(entities, answers, selected).roles;
     const FAR_IRON = { "lane-item:1:1": fixtureItem("copper-plate"), "lane-item:1:2": fixtureItem("iron-plate") };
