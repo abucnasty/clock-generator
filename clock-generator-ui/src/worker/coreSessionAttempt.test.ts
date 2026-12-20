@@ -7,6 +7,7 @@ it("rejects a stale call before it can reach a retired WASM handle", () => {
     const job = openCoreJob(core_module, data);
     job.close();
     expect(() => job.run("{}")).toThrow(/closed/);
+    expect(() => job.run("{}")).toThrow(/no job \d+/);
 });
 
 it("keeps a worker job for its own tasks and rejects calls after retirement", () => {
