@@ -14,7 +14,7 @@ import { withListedCounters } from './search/verification/provenance';
 import { withNetwork } from './inserter-counters';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import type { Logger } from '../common/logger';
-import { disturbanceTrialsOf, lossLabel, lossLimitOf, recoveredOnSampledCounter, reportOf, withEveryTrialCounted, withSampledCounterRecovery, type LossOutcome, type SkippedTrial, copiesRecoveryProofRows, exactWitnessTrial, recoveryProofRows, rememberCopiesRecovery } from './disturbance-trial';
+import { disturbanceTrialsOf, lossLabel, lossLimitOf, reportOf, withEveryTrialCounted, type LossOutcome, type SkippedTrial, copiesRecoveryProofRows, recoveryProofRows, rememberCopiesRecovery } from './disturbance-trial';
 import { sharedItemDeadlockRisks } from './deadlock-risk';
 import { disturbanceTrialInsight, regionsJoinedInsights, beltPickupNotTestedInsights, chestDrillInsights, clockInsights, deadlockRiskInsight, dropSpacingInsights, lanesExactlyFullInsights, onePerCopyFeedInsights, assumedCopySpacingInsights, droppedOntoSharedLaneInsights, outputLineNotJudgedInsights, outputLinesInsights, sideLoadedDropInsights, startDependenceInsight, withWakeUpsFromStarts } from './insights';
 import type { ChestDrillClock } from './chest-drill-windows';
@@ -28,8 +28,12 @@ import { BlueprintGenerationResult, clockOnlyRunOf, clockedByConfig, SimulationS
 import { CodedError, emitMakerLog, makerLogOn, noteClockCompletion, noteClockLanes, noteClockRun, noteTaktStep, reasonOf, reasonOfError, taktStepOf, timedCheck } from './maker-log';
 import { notMadeEvent } from './maker-log-events';
 import { loopStockBoundOf } from './candidates/loop-stock-bound';
-import { AS_BUILT_START_PHASES, assessDisturbanceReport, clockRunProofOf, deciderBuildOrderOf, DisturbanceTrialAssessment, disturbanceTrialOf, disturbanceTrialVerdictOf, ClockAssessment, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, FULL_CHECK_START_PHASES, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withSettledOutput } from './trial';
-import type { ProofLedgerRow, RecoveryProof } from './proof-ledger';
+import {
+    clockRunProofOf, clockVerdictOf, exactWitnessTrial, materializeReturnWitnesses,
+    recoveredOnSampledCounter, withSampledCounterRecovery,
+    type ClockAssessment, type ProofLedgerRow, type RecoveryProof,
+} from './assessment';
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, deciderBuildOrderOf, assessDisturbanceReport, DisturbanceTrialAssessment, disturbanceTrialOf, disturbanceTrialVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withSettledOutput } from './trial';
 import type { WakeUpsFromStarts } from './wake-ups-from-starts';
 import { alternativeIdOf, ChestDrillFallbackKind, ListingSettings, strategyListedAs, strategyOf } from './clock-strategy';
 import { signalsPerMinuteOf } from './clock-signals';
@@ -41,7 +45,6 @@ import { buildFeeders, type ClockOnCopies, isInternalError, SharedLaneCheck, ver
 import { judgedConfigHashOf, type JudgedConfigHash } from './judged-config-hash';
 import { emitLaneCheck, laneCheckObserved } from './lane-check-observer';
 import { copyMembershipAssumed, lossOutcomeOnSharedLanes } from './shared-lane-model';
-import { materializeReturnWitnesses } from './return-witness';
 import { withTickPurpose } from './tick-ledger';
 import { captureStaged, stagedCaptureOn, type StagedCapture } from './staged-capture';
 import { currentBuildRegions } from './graph/build-regions';
@@ -64,9 +67,6 @@ function planningRunMovedNothingError(result: BlueprintGenerationResult): CodedE
         reasonOf("planning_run_moved_nothing", { window_cycle_ticks: ticks, expected_items: result.stability_check.expected_output_items }));
 }
 
-
-
-
 /**
  * A witness promises whole hands in every counter bin. A normal recovery can also pass by averaging a repeating
  * branch. Read the outcomes before they are reduced to the listing's verdict, so each loss runs only once.
@@ -78,9 +78,6 @@ function exactWitnessRecovery(outcome: LossOutcome, period: number): boolean {
     return outcome.trials.every((trial, i) => indexes.has(i) && !trial.copies_not_judged?.length
         && exactWitnessTrial(trial, trial.copies, outcome.expected_per_bin));
 }
-
-
-
 
 function witnessDisturbanceVerdict(config: Config, result: BlueprintGenerationResult, logger: Logger,
     progress?: (detail: string) => void): DisturbanceTrialAssessment {
@@ -103,9 +100,6 @@ function witnessDisturbanceVerdict(config: Config, result: BlueprintGenerationRe
         return { disturbance_trial: null, disturbance_trial_not_tried: reason };
     }
 }
-
-
-
 
 const WITNESS_COPY_CHECKS: CopiesChecks = {
     sharedLanes: (config, windows, window_cycle, logger, options) => judgeSharedLanes(config, windows, window_cycle, logger,
@@ -154,9 +148,6 @@ const WITNESS_COPY_CHECKS: CopiesChecks = {
             ...judged.fields() }, sampled), rows);
     },
 };
-
-
-
 
 /** Captures a clock for a staged generation's pool (`staged-capture.ts`): never a cut group's own clock inside the region step */
 function captureForStaged(capture: Omit<StagedCapture, "slot" | "layer" | "pass">): void {

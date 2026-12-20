@@ -28,7 +28,7 @@ import { freeSpanOf, type OutputBeltRun, type OutputHand } from '../output-belt-
 import { timelineOf } from './core-timeline';
 import { handOfItem, traitsOf } from '../../entities/traits/traits-of';
 import { decoded, finalHistoryOf, freshIdOf, rawTransfersOf, recordOf, registryOf, rememberLossWireWitnesses, transitionsOf, verifiedStockOf } from './core-result-stock';
-import { rememberWireWitness } from '../return-witness';
+import { rememberWireWitness } from '../assessment';
 import type { RunDerivations } from './core-result-stock';
 
 export { answerRefusalOf, budgetInputsOf, lossOutcomeOf, membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, stockOf, transitionsOf, verifiedStockOf } from './core-result-stock';

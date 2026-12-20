@@ -1,6 +1,5 @@
 import { expect, test } from "vitest";
-import { judgeProvenCycle } from "./long-run";
-import { assessTargetProduction } from "./target-production";
+import { assessTargetProduction, judgeProvenCycle } from "./assessment";
 
 test("a proven recurrence can produce below its requested target", () => {
     // An exactly repeating ten-tick hand trajectory drops two, against a target of three.

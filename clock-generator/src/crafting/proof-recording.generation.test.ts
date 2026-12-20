@@ -5,7 +5,7 @@ import { generateClockAlternatives, generateQuietClockAlternatives, type ClockAl
 import { quiet } from "./generate-blueprint-test-helpers";
 import { backendOwner, currentRunBackend } from "./plan/run-backend";
 import { hasPricedProof } from "./priced-proof";
-import { loss_proof_recipes, proof_requests, span_proof_recipes, type RecoveryProof } from "./proof-ledger";
+import { loss_proof_recipes, proof_requests, span_proof_recipes, type RecoveryProof } from "./assessment";
 
 /** The deeper search priced its selected clock and recorded the recipe of its pilot recovery row */
 function expectPilotRecorded(deeper: ClockAlternativesResult): void {

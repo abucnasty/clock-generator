@@ -6,7 +6,7 @@ import {OpenRange} from "../data-types";
 import * as phases from "./plan/phase-crossings";
 import * as planningBuild from "./plan/unclocked-run-build";
 import * as planningHelpers from "./plan/unclocked-run-helpers";
-import * as target from "./target-production";
+import * as target from "./assessment";
 import {exhaustiveCrossingKey, exhaustiveStartPhases, runAsBuiltCheck} from "./trial";
 import {quiet} from "./generate-blueprint-test-helpers";
 

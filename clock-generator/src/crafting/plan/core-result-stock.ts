@@ -4,7 +4,7 @@ import type { Config } from '../../config';
 import { FactorioDataService } from '../../data/factorio-data-service';
 import type { RawTransferRecord, RunOptions } from './unclocked-run';
 import { decodeCorpus } from './run-corpus';
-import { rememberWireWitness } from '../return-witness';
+import { rememberWireWitness } from '../assessment';
 import { wire_item, wire_loss_outcome, wire_transitions } from './core-run-wire';
 import { OpenRange } from '../../data-types';
 import { EntityId, EntityType, type EntityRegistry } from '../../entities';

@@ -1,11 +1,15 @@
-import { row_layouts } from "./return-witness";
+import {
+    clockProofOf, clockProofReplayOf, clockRunProofOf, exactWitnessTrial,
+    loss_proof_recipes, needsSampledCounterRecovery, restoreClockProofReplay, row_layouts,
+    withSampledCounterRecovery,
+} from "./assessment";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Duration, OpenRange } from "../data-types";
 import { automationRow } from "../../tests/configs/automation-row";
 import { runAlternativeOf, runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives";
 import * as copies from "./copies-verdict";
 import { confirmationCutOf, madeUnderConfirmationCut, type ConfirmationCutEvent } from "./confirmation-cut";
-import { exactWitnessTrial, needsSampledCounterRecovery, recoveryProofRows, withSampledCounterRecovery, type LossOutcome } from "./disturbance-trial";
+import { recoveryProofRows, type LossOutcome } from "./disturbance-trial";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { withMakerLog } from "./maker-log";
 import * as backend from "./plan/run-backend";
@@ -15,7 +19,6 @@ import * as planning from "./plan/unclocked-run";
 import * as planningBuild from "./plan/unclocked-run-build";
 import * as planningHelpers from "./plan/unclocked-run-helpers";
 import { priceClockLedger } from "./priced-proof";
-import { clockProofReplayOf, loss_proof_recipes, restoreClockProofReplay } from "./proof-ledger";
 import { rankingOf } from "./search";
 import { primitive_recovery_rows } from "./round-robin-polling-primitive-policy";
 import { withTickLedger, type TickLedgerCount } from "./tick-ledger";
@@ -296,10 +299,10 @@ describe("reused_verification_keeps_recovery_rows", () => {
         expect(fresh.assessment.proof_ledger).toContainEqual({ part: "long_run", ...proved });
         expect(fresh.assessment.proof_ledger).toContainEqual(recovery);
         expect(reused.assessment.proof_ledger).toEqual(fresh.assessment.proof_ledger);
-        expect(trial.clockProofOf(reused.assessment).status).toBe("sampled");
+        expect(clockProofOf(reused.assessment).status).toBe("sampled");
         expect(reused.ranking).toEqual(fresh.ranking);
         const proved_assessment = { ...reused.assessment, proof_ledger: [{ part: "long_run", ...proved }, { ...recovery, ...proved }] } as const;
-        expect(trial.clockProofOf(proved_assessment)).toEqual({ status: "proved" });
+        expect(clockProofOf(proved_assessment)).toEqual({ status: "proved" });
         expect(rankingOf({ ...reused, assessment: proved_assessment }, config, reused.ranking.no_enable_windows === true)).toEqual(reused.ranking);
     });
 
@@ -350,13 +353,13 @@ describe("proof rows for the retained checks", () => {
         }, config, quiet)!.alternatives[0];
 
         const checked = list(made);
-        expect(trial.clockProofOf(checked.assessment)).toEqual({ status: "proved" });
+        expect(clockProofOf(checked.assessment)).toEqual({ status: "proved" });
 
         const rounded = list({ ...made, simulation_duration: Duration.ofTicks(215.5, { numerator: 431, denominator: 2 }) });
         expect(rounded.rounded).toMatchObject({ window_cycle_ticks: 215, tried_on_its_window_cycle: false });
         expect(trialRounded).not.toHaveBeenCalled();
         expect(rounded.assessment.disturbance_trial).toBe(verdict);
-        expect(trial.clockProofOf(rounded.assessment)).toEqual({ status: "none" });
+        expect(clockProofOf(rounded.assessment)).toEqual({ status: "none" });
         expect(rounded.assessment.proof_ledger).toContainEqual({ part: "recovery", status: "not_tried" });
     });
 
@@ -377,7 +380,7 @@ describe("proof rows for the retained checks", () => {
         }, config, quiet)!.alternatives[0];
 
         expect(clock.assessment.disturbance_trial?.on_copies?.survives).toBe(true);
-        expect(trial.clockProofOf(clock.assessment)).toEqual({ status: "none" });
+        expect(clockProofOf(clock.assessment)).toEqual({ status: "none" });
         expect(clock.assessment.proof_ledger).toContainEqual({ part: "recovery", status: "not_tried" });
     });
 
@@ -393,7 +396,7 @@ describe("proof rows for the retained checks", () => {
         expect(check.holds).toBe(true);
         expect(run).toHaveBeenCalledOnce();
         expect(orbitBin).toHaveBeenCalledTimes(orbit ? 1 : 0);
-        expect(trial.clockRunProofOf({ ...check_input.stability_check, as_built: check })).toEqual({
+        expect(clockRunProofOf({ ...check_input.stability_check, as_built: check })).toEqual({
             part: "first_span", status: "sampled", window_cycles: check_input.stability_check.repeat_output_items === undefined
                 ? 1 : check_input.stability_check.repeat_window_cycles,
         });
@@ -410,11 +413,11 @@ describe("proof rows for the retained checks", () => {
         const rows = recoveryProofRows(outcome);
         expect(rows).toMatchObject([{ status: "sampled", window_cycles: 8 }, proved, { status: "sampled", window_cycles: 4 }]);
         const first_span = { part: "first_span", status: "sampled", window_cycles: 10 } as const;
-        expect(trial.clockProofOf({ proof_ledger: [first_span, ...rows] })).toEqual({ status: "sampled", window_cycles: 4 });
-        expect(trial.clockProofOf({ proof_ledger: [first_span, { ...recovery, window_cycles: 4.5 }] }))
+        expect(clockProofOf({ proof_ledger: [first_span, ...rows] })).toEqual({ status: "sampled", window_cycles: 4 });
+        expect(clockProofOf({ proof_ledger: [first_span, { ...recovery, window_cycles: 4.5 }] }))
             .toEqual({ status: "sampled", window_cycles: 4 });
-        expect(trial.clockProofOf({ proof_ledger: [first_span, { part: "recovery", status: "not_tried" }] })).toEqual({ status: "none" });
-        expect(trial.clockProofOf({})).toEqual({ status: "none" });
+        expect(clockProofOf({ proof_ledger: [first_span, { part: "recovery", status: "not_tried" }] })).toEqual({ status: "none" });
+        expect(clockProofOf({})).toEqual({ status: "none" });
     });
 });
 

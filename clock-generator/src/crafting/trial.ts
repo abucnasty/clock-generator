@@ -10,11 +10,9 @@ import type { Logger } from '../common/logger';
 import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, LATE_AFTER_WINDOW_CYCLES, MAX_RECOVERY_WINDOW_CYCLES, verdictOf, recoveryProofRows } from './disturbance-trial';
 import type { SerializableClockWindows } from './clock';
 import { currentRunMemo } from './plan/run-memo';
-import { fractionalSwingsOf, type BlueprintGenerationResult, type FractionalSwings } from './plan/unclocked-run-types';
-import type { TrialRun } from './plan/unclocked-run-build';
+import { fractionalSwingsOf, type BlueprintGenerationResult } from './plan/unclocked-run-types';
 import { alwaysEnabledByConfig } from './plan/unclocked-run-helpers';
-import type { RecoveryProof } from './proof-ledger';
-import { clockProofOf, type ClockProof } from './proof-ledger';
+import { clock_run_proof, type RecoveryProof, type AsBuiltStabilityCheck, type ClockAssessment } from './assessment';
 import { CLOCK_STARTS, StartDependence } from './start-dependence';
 import { plannedWithFractionalSwings, usesEqualOutputShares } from './sequence/cycle/output-cycle';
 import { canonicalVerificationJson } from './verification-signature';
@@ -25,41 +23,25 @@ import { verificationPlanningConfigOf, verificationTerminalCountOf } from './rou
 import { CIRCUIT_LATENCY_TICKS } from '../common/rule-constants';
 import { timedCheck } from './maker-log';
 import { withTickPurpose } from './tick-ledger';
-import { AS_BUILT_START_PHASES, buildAsBuiltConfig, clock_run_proof, quietLogger, withExportedWiring } from './trial-core';
-import type { AsBuiltStabilityCheck, ClockAssessment } from './trial-core';
+import { AS_BUILT_START_PHASES, buildAsBuiltConfig, quietLogger, withExportedWiring } from './trial-core';
 import { FREE_RUNNING_CHECK_TICKS, disturbanceTrialOf, longRunOfFreeRunningBuild, startDependenceOf } from './trial-long-run';
 
+export { completedAsBuiltCheck, runAsBuiltCheck, startPhaseProofOn, withStartPhaseProof, type AsBuiltRun } from './trial-as-built';
 
-export { completedAsBuiltCheck, laneHandRoomTrial, loopWindowsMargin, runAsBuiltCheck, startPhaseProofOn, trialWithLoopWindows, withStartPhaseProof, type AsBuiltRun, type LaneHandRoomDecision } from './trial-as-built';
-
+export { laneHandRoomTrial, loopWindowsMargin, trialWithLoopWindows, type LaneHandRoomDecision } from './trial-windows';
 export { clockFromWindows } from './plan/unclocked-run';
 
 export { exhaustiveStartPhases, startShiftsOf } from './trial-start-phases';
 
 export type { ExhaustiveStartPhasesOutcome } from './trial-start-phases';
 
-
 export { FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS, disturbanceTrialOf, isWakeLessLongRunPeriod, longRunWindowCyclesOf, rateObservationOf, simulateClockOnly, spanProofPasses, startDependenceOf, wakeUpsFromStartsOf, withRepeatCertificate } from './trial-long-run';
-
 
 export type { LongRunLimit, SpanProofInputs } from './trial-long-run';
 
+export { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clockSeamInputs, competingTakersOf, deciderBuildOrderOf, firstClockSpan, otherTakerOrdersOf, runClockOnBuild, withExportedWiring, withTrialWiring } from './trial-core';
 
-
-export { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clockRunProofOf, clockSeamInputs, clockVerdictOf, competingTakersOf, deciderBuildOrderOf, firstClockSpan, otherTakerOrdersOf, runClockOnBuild, withExportedWiring, withTrialWiring } from './trial-core';
-
-
-
-export type { AsBuiltStabilityCheck, ClockAssessment, ClockTrialOptions, ClockVerdict, StartUpShortfall } from './trial-core';
-
-
-
-
-export { clockProofOf, type ClockProof };
-
-
-
-
+export type { ClockTrialOptions } from './trial-core';
 
 /**
  * Internal proof key: fixed main controls remain dark for the initial circuit latency, which the physical state
@@ -68,10 +50,6 @@ export { clockProofOf, type ClockProof };
 export function exhaustiveCrossingKey(physical_key: string, tick: number): string {
     return `${Math.max(0, CIRCUIT_LATENCY_TICKS - tick)}:${physical_key}`;
 }
-
-
-
-
 
 /**
  * Tries a clock from every start of CLOCK_STARTS (see `startDependenceOf`). Null when the runs cannot be made on it,
@@ -98,18 +76,10 @@ export function startDependenceVerdictOf(
     }
 }
 
-
-
-
-
 /** What the backpressure loss trials of a clock found, or why they could not be run on it */
 export type DisturbanceTrialAssessment = Pick<ClockAssessment, "disturbance_trial" | "disturbance_trial_not_tried"> & {
     recovery_proof_rows?: readonly RecoveryProof[];
 };
-
-
-
-
 
 export function assessDisturbanceReport(report: DisturbanceTrialReport, observed = report, witness = false): DisturbanceTrialAssessment {
     return {
@@ -117,10 +87,6 @@ export function assessDisturbanceReport(report: DisturbanceTrialReport, observed
         recovery_proof_rows: [observed.undisturbed, ...observed.losses].flatMap(outcome => recoveryProofRows(outcome, undefined, witness)),
     };
 }
-
-
-
-
 
 /**
  * Tries a clock that holds its expected output for backpressure loss. When the trials cannot be run on it, which is
@@ -176,10 +142,6 @@ function assessLosses(
     return errors === "throw" && assessed.disturbance_trial === null ? assess() : assessed;
 }
 
-
-
-
-
 function triedDisturbanceTrial(
     planned_on: Config,
     result: BlueprintGenerationResult,
@@ -208,10 +170,6 @@ function triedDisturbanceTrial(
     }
 }
 
-
-
-
-
 /**
  * How the losses of a clock of windows for results that come by small chances are tried: a result's output is not taken
  * away for a few window cycles, not until the build stops, and the trial runs on for twice the window cycles the window's margin
@@ -229,10 +187,6 @@ function resultLossOptionsOf(plans: readonly ExhaustPlan[]): (loss: DisturbanceT
     };
 }
 
-
-
-
-
 /**
  * The windows of a clock whose window cycle is not a whole number of ticks, as its blueprint runs them when it counts the
  * window cycle rounded down to `window_cycle_ticks`: a window that opens after the last tick is gone, one that ends after it ends
@@ -245,10 +199,6 @@ export function windowsRoundedTo(clock_windows: SerializableClockWindows, window
         .map(range => ({ start: Math.floor(range.start), end: Math.min(Math.floor(range.end), last) }))]));
 }
 
-
-
-
-
 /** What a clock rounded down to whole ticks was found to do on its own window cycle (see `roundedClockTrial`) */
 export interface RoundedClockTrial {
     /** The clock as it runs: its windows rounded, its clock-only check (`stability_check.as_built`) of its own window cycle */
@@ -257,10 +207,6 @@ export interface RoundedClockTrial {
     loss: DisturbanceTrialAssessment;
     start_dependence: StartDependence | null;
 }
-
-
-
-
 
 /**
  * Tries the clock of a window cycle that is not whole as its blueprint runs it, rounded down to `window_cycle_ticks`: on its own
@@ -299,10 +245,6 @@ export function roundedClockTrial(
     return { result: { ...rounded, simulation_duration: result.simulation_duration }, holds, loss, start_dependence };
 }
 
-
-
-
-
 /**
  * What a clock that failed its first check moves a window cycle, for listing it. The first check measures one window cycle after
  * a warm-up, and a build that does not repeat with its clock moves different amounts in the window cycles that follow (the
@@ -340,10 +282,6 @@ export function withSettledOutput(
     }
 }
 
-
-
-
-
 /**
  * The config a clock is verified on: the one it was planned on with its output swings each output cycle and without the derivation
  * of windows, built as the clock is (`buildAsBuiltConfig`). All physical config, including supply, geometry, seeds, entity
@@ -359,10 +297,6 @@ function verificationConfigOf(config: Config, result: BlueprintGenerationResult)
     return { config: verification_config, fractional_swings };
 }
 
-
-
-
-
 /**
  * Whether planning a clock's runs with fractional swings can change them: at a forced whole swing count, fractional mode
  * changes only the AUTO swing distribution, which clocked and always controls do not use, so it can where the
@@ -374,18 +308,10 @@ function fractionalSwingsChangeChecksOn(verification_config: Config, result: Blu
     return !(fully_controlled && Number.isInteger(verificationTerminalCountOf(result)));
 }
 
-
-
-
-
 /** Whether planning the checks of a clock with fractional swings can change them (`fractionalSwingsChangeChecksOn`) */
 export function fractionalSwingsChangeChecksOf(planned_on: Config, result: BlueprintGenerationResult): boolean {
     return fractionalSwingsChangeChecksOn(verificationConfigOf(planned_on, result).config, result);
 }
-
-
-
-
 
 /**
  * Identity of a candidate's verification, not its planning strategy or export object order.
@@ -404,10 +330,6 @@ export function clockVerificationSignature(config: Config, result: BlueprintGene
         check: withoutOutputReason(result.stability_check.as_built) ?? result.stability_check });
 }
 
-
-
-
-
 /** A check without its output reason: the reason is read off the same long run as the rest of the check, and adds nothing to tell two clocks apart */
 function withoutOutputReason(check: AsBuiltStabilityCheck | undefined): AsBuiltStabilityCheck | undefined {
     if (check?.output_reason === undefined) return check;
@@ -415,10 +337,6 @@ function withoutOutputReason(check: AsBuiltStabilityCheck | undefined): AsBuiltS
     delete rest.output_reason;
     return rest;
 }
-
-
-
-
 
 /**
  * What the trials of a loss on one copy are a function of: which trials they are (those of one copy, apart from those on the copies:

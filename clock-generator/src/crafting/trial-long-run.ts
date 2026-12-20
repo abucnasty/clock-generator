@@ -2,7 +2,6 @@ import { itemLabel } from '../data/item-ref';
 import type { InserterTimetableRecord } from './timetable';
 import type { SubtickWindowCycle } from '../common/subtick-window-cycle';
 import type { Ratio } from '../entities/traits/ratio';
-import assert from '../common/assert';
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from './sequence/cycle/target-ends';
 import type { Config } from '../config';
 import type { EnableControlOverrideConfig } from '../config/schema';
@@ -13,19 +12,20 @@ import { Logger, default_logger } from '../common/logger';
 import type { StockDetail, StockRecording } from './machine-stock';
 import { wakeUpsOfStock } from './wake-ups';
 import { inserterEnds } from './inserter-counters';
-import { judgeLongRun, judgeProvenCycle, LONG_RUN_MAX_TICKS, LONG_RUN_SETTLE_SHARE, longRunWindowCycles, OutputReason, outputReasonOf, wholeOutputRepeats } from './long-run';
+import {
+    LONG_RUN_MAX_TICKS, LONG_RUN_SETTLE_SHARE, SINGLE_COPY_SCOPE, assessTargetProduction,
+    attachRowWitness, judgeLongRun, judgeProvenCycle, longRunWindowCycles, outputReasonOf,
+    proof_requests, span_proof_recipes, wholeOutputRepeats,
+    type ClockRunProof, type OutputReason, type StartUpShortfall, type TargetProduction,
+} from './assessment';
 import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, disturbanceTrialsOf, ExcessLoss, LossOutcome, lossLimitOf, reportOf, type SkippedTrial, withEveryTrialCounted } from './disturbance-trial';
 import { SerializableClockWindows, rotateRanges, subtickClockForWindowCycle } from './clock';
 import { orbitJudgingOn } from './plan/run-backend';
-import { assessTargetProduction, TargetProduction } from './target-production';
 import { TARGET_RATE_TOLERANCE } from './search';
 import { SIMULATION_BUDGET_TICKS } from './plan/clock-window-cycle-limit';
-import type { BlueprintGenerationResult, FractionalSwings, RunOptions, SimulationStabilityCheck } from './plan/unclocked-run-types';
+import type { FractionalSwings, RunOptions, SimulationStabilityCheck } from './plan/unclocked-run-types';
 import { provenRepeatBin } from './plan/unclocked-run-helpers';
 import { runBuild, trialRunOf, type RepeatCertificate, type TrialRun } from './plan/unclocked-run-build';
-import type { ClockRunProof } from './proof-ledger';
-import { proof_requests, span_proof_recipes } from './proof-ledger';
-import { attachRowWitness, SINGLE_COPY_SCOPE } from './return-witness';
 import { CLOCK_STARTS, ClockStart, StartDependence, StartOutcome, cycleOf, startVerdictOf, startsReachingTarget } from './start-dependence';
 import { withChestDrillWindows } from './chest-drill-windows';
 import type { FullOutputChest } from './full-output-chests';
@@ -34,12 +34,10 @@ import { ResultsTaken, resultTakersOf, resultsTakenOf } from './results-taken';
 import { WakeUpsFromStarts, hasStockTheClockDoesNotSet, wakeUpsFromStarts } from './wake-ups-from-starts';
 import { withTickPurpose } from './tick-ledger';
 import { clockBuildInputs, clockBuildRun, fillersHeldOf, quietLogger, runClockOnBuild } from './trial-core';
-import type { ClockTrialOptions, StartUpShortfall } from './trial-core';
+import type { ClockTrialOptions } from './trial-core';
 
 /** Ticks a clock is run on its own to see that the build keeps up: ten minutes of game time */
 export const FREE_RUNNING_CHECK_TICKS = 36000;
-
-
 
 /**
  * Ticks the long run lasts when it verifies a clock WITH the windows of the inserters of a loop (see
@@ -51,16 +49,12 @@ export const FREE_RUNNING_CHECK_TICKS = 36000;
  */
 export const LOOP_WINDOW_CHECK_TICKS = 2 * FREE_RUNNING_CHECK_TICKS;
 
-
-
 /**
  * The long run stops at this many window cycles: a drift shows within a hundred, and short window cycles would run thousands.
  * A fractional window cycle is run for more of them where it takes more for the judged part to hold one whole repeat of
  * the window cycle, up to LONG_RUN_MAX_TICKS (see longRunWindowCycles).
  */
 const LONG_RUN_MAX_WINDOW_CYCLES = 120;
-
-
 
 /** Window cycles the long run of a clock of this window cycle lasts when it is asked to cover `check_ticks` ticks (see longRunWindowCycles) */
 export function longRunWindowCyclesOf(window_cycle_ticks: number, check_ticks: number = FREE_RUNNING_CHECK_TICKS, exact?: Ratio): number {
@@ -69,8 +63,6 @@ export function longRunWindowCyclesOf(window_cycle_ticks: number, check_ticks: n
     const wanted_window_cycles = Math.ceil(check_ticks / window_cycle_ticks);
     return longRunWindowCycles(window_cycle_ticks, subtickClockForWindowCycle(window_cycle_ticks, exact), Math.min(check_ticks > FREE_RUNNING_CHECK_TICKS ? wanted_window_cycles : Math.min(LONG_RUN_MAX_WINDOW_CYCLES, wanted_window_cycles), max_window_cycles), max_window_cycles);
 }
-
-
 
 /**
  * Whether the long run of a clock of this window cycle counts no wake-ups whatever its windows (`longRunInputsOf` gives
@@ -87,11 +79,7 @@ export function isWakeLessLongRunPeriod(window_cycle_ticks: number, exact?: Rati
     return base_bin_ticks > Math.min(SIMULATION_BUDGET_TICKS - 1, LONG_RUN_MAX_TICKS);
 }
 
-
-
 export type LongRunLimit = "no_repeat" | "budget_cap" | "unsupported_control" | "excessive_lcm" | "failed_fill";
-
-
 
 function orbitHorizon(config: Config, window_cycle_ticks: number, repeat: SubtickWindowCycle | null, exact?: Ratio) {
     const proof = provenRepeatBin(config, window_cycle_ticks, exact);
@@ -112,15 +100,9 @@ function orbitHorizon(config: Config, window_cycle_ticks: number, repeat: Subtic
     return { bin, end, seek_repeat: proof !== null && Math.min(seek, seek_cap) >= bin.ticks, limit };
 }
 
-
-
 type LongRunStart = FractionalSwings & Pick<ClockTrialOptions, "competing_takers_order" | "decider_order" | "main_clock_shift">;
 
-
-
 let certify_repeat = false;
-
-
 
 export function withRepeatCertificate<T>(run: () => T): T {
     const prior = certify_repeat;
@@ -131,8 +113,6 @@ export function withRepeatCertificate<T>(run: () => T): T {
         certify_repeat = prior;
     }
 }
-
-
 
 /** Build the same request whether the clock runs directly or through the Node batch. */
 export function longRunInputsOf(config: Config, windows: Map<string, OpenRange[]>, window_cycle_ticks: number, logger: Logger,
@@ -155,8 +135,6 @@ export function longRunInputsOf(config: Config, windows: Map<string, OpenRange[]
         first: optionsOf(orbit === undefined ? window_cycles : orbit.end / window_cycle_ticks, orbit?.end, orbit?.seek_repeat) };
 }
 
-
-
 function recordedOutputOf(recorded: StockRecording, output_ids: ReadonlySet<string>, fluid_machines: ReadonlySet<string>) {
     return {
         held: recorded.inserters.filter(it => output_ids.has(it.inserter_id)).map(it => it.held),
@@ -165,16 +143,12 @@ function recordedOutputOf(recorded: StockRecording, output_ids: ReadonlySet<stri
     };
 }
 
-
-
 interface LongRunExtraChecks {
     exported: readonly ExportedItem[];
     result_takers?: ReturnType<typeof resultTakersOf>;
     window_cycle_ticks: number;
     orbit: boolean;
 }
-
-
 
 function longRunExtraChecks(recorded: StockRecording, bins: ReturnType<typeof judgeProvenCycle>, proved: boolean,
     { exported, result_takers, window_cycle_ticks, orbit }: LongRunExtraChecks) {
@@ -188,8 +162,6 @@ function longRunExtraChecks(recorded: StockRecording, bins: ReturnType<typeof ju
     return { export_shortfalls, results_taken, results_kept_up };
 }
 
-
-
 /** Keep only the judgment inputs alive while the proof row can still be selected. */
 export interface SpanProofInputs {
     output_ids: ReadonlySet<string>;
@@ -201,8 +173,6 @@ export interface SpanProofInputs {
     extras: LongRunExtraChecks;
 }
 
-
-
 export function spanProofPasses(inputs: SpanProofInputs, recorded: StockRecording, repeat: NonNullable<TrialRun["state_repeat"]>): boolean {
     const { held, produced } = recordedOutputOf(recorded, inputs.output_ids, inputs.fluid_machines);
     const verdict = judgeProvenCycle(held, recorded.ticks, repeat, inputs.expected_output_items, inputs.hand, inputs.first_tick_drops, produced);
@@ -210,8 +180,6 @@ export function spanProofPasses(inputs: SpanProofInputs, recorded: StockRecordin
     const { export_shortfalls, results_kept_up } = longRunExtraChecks(recorded, verdict, true, inputs.extras);
     return inputs.fluid_ok && verdict.keeps_up && (amount?.valid ?? true) && export_shortfalls.length === 0 && results_kept_up;
 }
-
-
 
 /**
  * A build does not always repeat with its clock, so one window cycle says little about it: in game builds with inserters
@@ -415,15 +383,11 @@ export function longRunOfFreeRunningBuild(
     };
 }
 
-
-
 interface RateObservation {
     stock: StockRecording;
     from_tick: number;
     to_tick: number;
 }
-
-
 
 /** Observe a complete proven repeat, or the recorded portion of a settled sample. */
 export function rateObservationOf(
@@ -450,8 +414,6 @@ export function rateObservationOf(
     return { stock, from_tick, to_tick };
 }
 
-
-
 /**
  * What a proven run moved short of its target before its repeat starts at `orbit_tick`: the items its output inserters
  * dropped against what the window cycles before it expect. Undefined where nothing was short.
@@ -470,16 +432,12 @@ function startUpShortfallOf(held: readonly (readonly number[])[], orbit_tick: nu
     return items > 0 ? { orbit_start_window_cycle, items } : undefined;
 }
 
-
-
 /** The amount of a sampled long run, over the whole repeats of its output in its judged bins (`wholeOutputRepeats`) */
 function sampledAmountOf(verdict: ReturnType<typeof judgeLongRun>): TargetProduction {
     const { bins, total } = wholeOutputRepeats(verdict.judged);
     return assessTargetProduction({ total, expected_total: verdict.expected_per_bin * bins,
         output_items_per_window_cycle: total / (verdict.window_cycles_per_bin * bins) }, false);
 }
-
-
 
 /**
  * Runs a build driven only by clock windows, as its blueprint does in game, for a number of window cycles, and returns what
@@ -509,8 +467,6 @@ export function simulateClockOnly(
     );
     return run.machine_stock!;
 }
-
-
 
 /**
  * Whether a clock survives backpressure loss (GOALS.md): the build is run on the windows alone, as its blueprint runs
@@ -578,8 +534,6 @@ export function disturbanceTrialOf(
     return reportOf(window_cycle_ticks, expected_output_items, undisturbed, outcomes, loss_limit, losses.slice(outcomes.length));
 }
 
-
-
 /**
  * Where a clock gets to from the starts of CLOCK_STARTS: each is run as the long run of the clock is, from that start,
  * and judged on what follows its first third. Every start is judged on the same checks (`startsReachingTarget`): the
@@ -632,8 +586,6 @@ export function startDependenceOf(
     return { verdict: startVerdictOf(outcomes), starts: outcomes, expected_output_items };
 }
 
-
-
 /**
  * The wake-ups of a clock from the starts of wake-ups-from-starts.ts, or null where its build holds no stock the clock
  * does not set (no loop of machines, no machine that makes its own ingredient: nothing is run) or a start has no long
@@ -676,8 +628,6 @@ export function wakeUpsFromStartsOf(
     };
     return wakeUpsFromStarts(window_cycle_ticks, figureAt);
 }
-
-
 
 /**
  * The measured amount of a run of one span under the strict target amount: the whole counter it observed where it observed

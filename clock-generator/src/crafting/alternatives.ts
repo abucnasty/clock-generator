@@ -22,7 +22,7 @@ import { TIGHTEN_SELECTED_MAKER, replaceAlternativeInRuns } from './tighten-sele
 import { TAKT_WITNESS_MAKER } from './takt-witness-task';
 import { resultEvents } from './maker-log-events';
 import { withStartPhaseProof } from './trial';
-import { proofRequested, type RecoveryProof } from './proof-ledger';
+import { materializeReturnWitnesses, proofRequested, releaseReturnWitnessInterning, type RecoveryProof } from './assessment';
 import { priceClockLedger } from './priced-proof';
 import type { ClockStrategy, DefinitionSettings } from './clock-strategy';
 import { exploredClocksOf, isExplored } from './explore';
@@ -37,7 +37,6 @@ import { REGION_LAYER_LABEL, REGION_LAYER_MAKER, regionLayerInputOfWithModel, ty
 import { EntityRouteError } from './enable-control-router';
 import { buildLanesOf, withOtherClocks } from './checked-lanes';
 import { inFindMaker, nextFindPreviewPass, withFindPreview, withoutFindPreview, type FindPreviewObserver } from './find-production-preview';
-import { materializeReturnWitnesses, releaseReturnWitnessInterning } from './return-witness';
 import { fillsAreObserved } from './fill-report';
 import { captureStaged, inStagedOutside, inStagedPass, inStagedSlot, noteStagedActiveWait, noteStagedRanked, noteStagedRuns, noteStagedSlot, stagedCaptureOn, stagedGatesOpen, type StagedCapture } from './staged-capture';
 import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, SMALLER_TIME_STUDY_MAKER, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, localFeedsField, onlyWhenNeeded, ownedProgressIsUnobserved, quietOptions, quiet_fractional_generator, runnable, shouldRecordProof, withSmallerTimeStudyAllowance } from './alternatives-types';

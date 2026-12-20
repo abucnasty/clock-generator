@@ -1,8 +1,7 @@
 import { beforeAll, expect, it } from "vitest";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { clockProofOf, type RecoveryProof } from "../../proof-ledger";
-import { row_layouts } from "../../return-witness";
+import { clockProofOf, row_layouts, type RecoveryProof } from "../../assessment";
 import type { StartTrace } from "./coverage";
 import { bindJudgment } from "./provenance";
 import type { OrdinaryPlan, OrdinaryObservation } from "./ordinary-plan";

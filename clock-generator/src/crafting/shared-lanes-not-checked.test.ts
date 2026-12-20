@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { sharedLaneLossesOf } from "./copies-verdict";
 import { SecondaryPlanningInvariantError } from "./round-robin-polling-primitive-policy";
 import type { SharedLaneJudgement } from "./shared-lane-verdict";
-import { ClockAssessment, clockVerdictOf } from "./trial";
+import { ClockAssessment, clockVerdictOf } from "./assessment";
 
 describe("the shared-lane losses of a clock whose check cannot run", () => {
     const logger = { log() { }, warn() { }, error() { }, debug() { } };

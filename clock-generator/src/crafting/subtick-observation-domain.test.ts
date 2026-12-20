@@ -6,7 +6,7 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
 import { clockIdentity } from "./clock-identity";
-import { judgeCounterSpan } from "./long-run";
+import { judgeCounterSpan } from "./assessment";
 import * as trial from "./trial";
 
 const logger = { log() {}, warn() {}, error() {}, debug() {} };

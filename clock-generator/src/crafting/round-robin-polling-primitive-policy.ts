@@ -1,4 +1,4 @@
-import type { RecoveryProof } from "./proof-ledger";
+import type { RecoveryProof } from "./assessment";
 import { planningPeriodOf, type PlanningConfig } from "../config/planning-period";
 import type { DisturbanceTrialVerdict } from "./disturbance-trial";
 import type { StartDependence } from "./start-dependence";

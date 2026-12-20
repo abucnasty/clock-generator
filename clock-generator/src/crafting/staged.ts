@@ -22,7 +22,7 @@ import type { Config } from "../config/schema";
 import { generateStageAlternatives, type ClockAlternative, type ClockAlternativesResult } from "./alternatives";
 import { stageLogs, makerLogOn, stageTicksEventOf, withMakerLog, type MakerLogEvent, type MakerLogSink } from "./maker-log";
 import type { BlueprintGenerationResult, GenerateClockOptions } from "./plan/unclocked-run";
-import { clockProofOf, type ClockProof } from "./proof-ledger";
+import { clockProofOf, type ClockProof } from "./assessment";
 import type { JudgedOutputWait } from "./output-swing-pass";
 import { stagedCaptureOn, tickBucketOf, withStagedCapture, type StagedCapture, type StagedCaptureKind, type StagedLayer, type StagedPass, type StagedRanked, type StagedSlotRow } from "./staged-capture";
 import { compareLayers, runLayerTwo, type StagedExhaustive } from "./staged-exhaustive";

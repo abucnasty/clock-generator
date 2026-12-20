@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { combineClockAlternativeRuns, rankingOf, nothingQualifies, type ClockAlternative, type ClockAlternativeRun, type ClockRanking } from "./generate-blueprint";
-import { clockVerdictOf, windowsRoundedTo, type ClockAssessment } from "./trial";
+import { clockVerdictOf, type ClockAssessment } from "./assessment";
+import { windowsRoundedTo } from "./trial";
 import { findFailedClause, nearerWithoutWindows, noSearchCanBeat, searchesToRun, selectableAsStable, type RoundedClock } from "./search";
 import { config_paths, loadConfigFromFile, type Config } from "../config";
 import * as laneCapacity from "../config/lane-capacity-validator";

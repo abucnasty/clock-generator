@@ -12,7 +12,7 @@ import { aloneReadOf, answerRefusalOf, budgetInputsOf, builtRunOf, copiesTakesOf
     madeAtEndsOf, membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, outputBeltOf, type BudgetInputs, type RunDerivations } from "./core-result";
 import { emitMakerLog } from "../maker-log";
 import type { OutputBeltRun } from "../output-belt-run";
-import { proof_requests } from "../proof-ledger";
+import { proof_requests } from "../assessment";
 import type { RunMemo } from "./run-memo";
 
 export class SimulatorExecutionError extends Error {

@@ -399,7 +399,7 @@ export type { MachineTargetRate } from './crafting/machine-target-rates';
 export { targetRateMaxOf, type TargetRateMax } from './crafting/plan/max-rate';
 export type { ClockInsight, MachineFactsEntry, SwingComparison } from './crafting/insights';
 export type { DisturbanceTrialVerdict, TrialCount } from './crafting/disturbance-trial';
-export type { OscillationFacts, OutputReason } from './crafting/long-run';
+export type { OscillationFacts, OutputReason } from './crafting/assessment';
 export { whyNotStable, whyNotStableClockOf } from './crafting/why-not-stable';
 export type { NotMadeClock, SpareTime, WhyNotStable, WhyNotStableBuild, WhyNotStableCause, WhyNotStableClock } from './crafting/why-not-stable';
 export { buildLanesOf, localFeedsOf, rowStatusOf, withOtherClocks } from './crafting/checked-lanes';
@@ -449,7 +449,7 @@ export type { TickLedgerRow, TickStage } from "./crafting/tick-ledger";
 export { outputSwingLimitOf } from "./crafting/plan/output-swing-limit";
 export { outputArmsOf } from "./crafting/sequence/cycle/target-ends";
 export type { JudgedOutputWait, OutputSwingListing, OutputSwingPass, OutputSwingReport } from "./crafting/output-swing-pass";
-export { clockProofReplayOf, restoreClockProofReplay, type ClockProofReplay } from "./crafting/proof-ledger";
+export { clockProofReplayOf, restoreClockProofReplay, type ClockProofReplay } from "./crafting/assessment";
 export type {
     ReturnWitness,
     ReturnWitnessHand,
@@ -461,7 +461,7 @@ export type {
     ReturnWitnessPartialCopy,
     ReturnWitnessPartialCopyPart,
     ReturnWitnessScope,
-} from "./crafting/return-witness";
+} from "./crafting/assessment";
 export { hasPricedProof, priceClockLedger } from "./crafting/priced-proof";
 export { clockIdentityInput } from "./crafting/clock-identity-input";
 

@@ -5,7 +5,7 @@ import type { ClockAlternative } from "../../alternatives-types";
 import { quiet } from "../../generate-blueprint-test-helpers";
 import { recommendationOf, rankingOf, findQualification, selectableAsStable } from "../rank";
 import * as checks from "../../trial-as-built";
-import type { AsBuiltStabilityCheck, ClockAssessment } from "../../trial";
+import type { AsBuiltStabilityCheck, ClockAssessment } from "../../assessment";
 import { validateConfig } from "../../plan/validate-config";
 import * as transfer from "../../../config/output-transfer-generation";
 import * as coverage from "../../../config/inserter-coverage-validator";

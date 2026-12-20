@@ -12,7 +12,7 @@ import { BlueprintGenerationResult, GenerateClockOptions, UnclockedRun, PlannedC
 import { type GhostWindow, windowsWithoutGhostWakeUps } from "./plan/ghost-windows";
 import { ghostWakeUpsOfStock } from "./wake-ups";
 import { inserterEnds } from "./inserter-counters";
-import { LONG_RUN_SETTLE_SHARE } from "./long-run";
+import { LONG_RUN_SETTLE_SHARE } from "./assessment";
 import type { AsBuiltRun } from "./trial";
 import { ArithmeticWindowsNotApplicable, batchedSwingsWindowsByArithmetic } from "./plan/batched-arithmetic";
 import { estimatedOutputSwings } from "./plan/output-swing-estimate";

@@ -1,4 +1,4 @@
-import { releaseReturnWitnessInterning } from "../return-witness";
+import { releaseReturnWitnessInterning } from "../assessment";
 import type { Logger } from "../../common/logger";
 import type { Config } from "../../config";
 import { runAlternativeOf } from "../alternatives-run-one";

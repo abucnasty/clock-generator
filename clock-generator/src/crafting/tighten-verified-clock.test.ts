@@ -1,3 +1,4 @@
+import type { AsBuiltStabilityCheck } from "./assessment";
 import { describe, expect, it, vi } from "vitest";
 import { acceptsTightenedClock, runTightenSelectedTask, tightenSelectedInputOf, type ClockAlternative } from "./alternatives";
 import { config_paths } from "../config/config-paths";
@@ -1337,7 +1338,7 @@ describe("late openings in the passes", () => {
         const counters = { ticks: period, wired_inserters: 2, unwired_inserters: 0, copies: 1, deciders: null,
             inserters: Object.keys(initial).map(inserter_id => ({ inserter_id, switch_ons_per_minute: 100 })),
         } as InserterCounters;
-        const checkOf = (wake_ups_per_minute: number, holds = true, phases = 1): trials.AsBuiltStabilityCheck => ({
+        const checkOf = (wake_ups_per_minute: number, holds = true, phases = 1): AsBuiltStabilityCheck => ({
             holds, actual_output_items: original_export.stability_check.expected_output_items, start_phases_checked: phases,
             first_judged_tick: period, counters, wake_ups: { ticks: period, wake_ups_per_minute, uncounted_per_minute: { "arm away": 0 },
                 inserters: [], true_starts_unknown: [] },

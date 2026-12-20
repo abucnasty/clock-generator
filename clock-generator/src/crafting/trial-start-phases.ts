@@ -7,7 +7,7 @@ import type { Logger } from '../common/logger';
 import { withMembersUnread } from './plan/run-backend';
 import { wholeCounterOf } from './plan/clock-window-cycle-limit';
 import { SimulatorExecutionError } from './plan/core-check';
-import { assessTargetProduction, TargetProduction } from './target-production';
+import { assessTargetProduction, TargetProduction } from './assessment';
 import { LCM_STABILITY_TOLERANCE, type FractionalSwings } from './plan/unclocked-run-types';
 import { provenRepeatBin } from './plan/unclocked-run-helpers';
 import { runBuild, type TrialRun } from './plan/unclocked-run-build';

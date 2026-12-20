@@ -1,4 +1,4 @@
-import { isItemRef, ItemMap, type ItemRef } from "../data/item-ref";
+import { isItemRef, ItemMap, type ItemRef } from "../../data/item-ref";
 import type { ProofLedgerRow, RecoveryProof } from "./proof-ledger";
 
 export type ReturnWitnessKind = "machines" | "hands" | "lanes";
@@ -105,7 +105,7 @@ interface StoredRowWitness {
     scope: ReturnWitnessScope;
 }
 
-export const wire_witnesses = new WeakMap<object, StoredWireWitness>();
+const wire_witnesses = new WeakMap<object, StoredWireWitness>();
 const row_witnesses = new WeakMap<ProofLedgerRow, StoredRowWitness>();
 export const row_layouts = new WeakMap<RecoveryProof, { reading: number; layout_index: number }>();
 
@@ -124,7 +124,7 @@ const interned_covered = new Map<string, ReturnWitnessKind[]>();
 /**
  * Ends the sharing of the witnesses made so far: each cache above is emptied, so that no state, string or object is held
  * after a generation (or a pricing) ends. What a published witness holds stays with it, and a stored state stays with
- * its proof object while that lives (`wireWitnesses` is weak).
+ * its proof object while that lives (`wire_witnesses` is weak).
  */
 export function releaseReturnWitnessInterning(): void {
     interned_items = new ItemMap<ItemRef>();
@@ -342,7 +342,7 @@ interface CopyShareInput {
     };
 }
 
-export function copiesScopeOf(
+function copiesScopeOf(
     witness: StoredWireWitness,
     copies_run: number,
     at: { reading: number; layout_index: number },
@@ -374,6 +374,26 @@ export function attachRowWitness(row: ProofLedgerRow, source: object | undefined
     row_witnesses.set(row, { box, scope });
 }
 
+export function attachRecoveryWitness(
+    row: ProofLedgerRow,
+    source: object | undefined,
+    copies_run: number | undefined,
+    at: { reading: number; layout_index: number } | undefined,
+    copies: readonly CopyShareInput[] | null | undefined,
+    copies_not_judged: readonly number[] | undefined,
+): void {
+    if (row.status !== "proved" || source === undefined) return;
+    if (copies_run === undefined) {
+        attachRowWitness(row, source, SINGLE_COPY_SCOPE);
+        return;
+    }
+    if (at === undefined) return;
+    const raw_witness = wire_witnesses.get(source);
+    if (raw_witness !== undefined) {
+        attachRowWitness(row, source, copiesScopeOf(raw_witness, copies_run, at, copies ?? [], copies_not_judged));
+    }
+}
+
 export function materializeReturnWitnesses(
     clock: string,
     ledger: readonly ProofLedgerRow[],
@@ -385,30 +405,11 @@ export function materializeReturnWitnesses(
         const row = ledger[ledger_index];
         if (row.status !== "proved" || row.part === "first_span") continue;
         const stored = row_witnesses.get(row);
-        if (stored !== undefined) {
-            const state = parseAndIntern(stored.box.state);
-            if (state === undefined) continue;
-            witnesses.push({
-                clock,
-                ledger_index,
-                part: row.part,
-                ...(row.part === "recovery" && {
-                    loss: row.loss,
-                    plan_index: row.plan_index,
-                    ...(row.copies_run !== undefined && { copies_run: row.copies_run }),
-                }),
-                exact: row.evidence.drift_per_repeat === 0,
-                scope: stored.scope,
-                bins: stored.box.bins,
-                machines: state.machines,
-                hands: state.hands,
-                lanes: state.lanes,
-                covered: state.covered,
-            });
-            continue;
-        }
-        const fallback = prior_by_index?.get(ledger_index);
-        if (fallback === undefined) continue;
+        const state = stored === undefined ? undefined : parseAndIntern(stored.box.state);
+        const source = state !== undefined && stored !== undefined
+            ? { scope: stored.scope, bins: stored.box.bins, ...state }
+            : prior_by_index?.get(ledger_index);
+        if (source === undefined) continue;
         witnesses.push({
             clock,
             ledger_index,
@@ -419,12 +420,12 @@ export function materializeReturnWitnesses(
                 ...(row.copies_run !== undefined && { copies_run: row.copies_run }),
             }),
             exact: row.evidence.drift_per_repeat === 0,
-            scope: fallback.scope,
-            bins: fallback.bins,
-            machines: fallback.machines,
-            hands: fallback.hands,
-            lanes: fallback.lanes,
-            covered: fallback.covered,
+            scope: source.scope,
+            bins: source.bins,
+            machines: source.machines,
+            hands: source.hands,
+            lanes: source.lanes,
+            covered: source.covered,
         });
     }
     return witnesses.length > 0 ? witnesses : undefined;

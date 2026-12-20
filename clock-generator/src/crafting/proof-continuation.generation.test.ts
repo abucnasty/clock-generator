@@ -11,7 +11,7 @@ import { quiet } from "./generate-blueprint-test-helpers";
 import type { MakerLogEvent, MakerLogSink } from "./maker-log";
 import { runBackendCounts } from "./plan/run-backend";
 import { withRunMemo } from "./plan/run-memo";
-import { clockProofReplayOf, type PricedProofSummary, type ProofLedgerRow } from "./proof-ledger";
+import { clockProofReplayOf, type PricedProofSummary, type ProofLedgerRow } from "./assessment";
 import type { TickLedgerRow } from "./tick-ledger";
 
 const budget = 64 * 1024 * 1024;

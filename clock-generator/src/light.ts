@@ -53,8 +53,7 @@ export type {
 
 export { StatusCategory, statusToCategory } from "./state/status-category";
 
-export { clockProofOf, proofRequested } from "./crafting/proof-ledger";
-export type { ClockProof } from "./crafting/proof-ledger";
+export { clockProofOf, proofRequested, type ClockProof } from "./crafting/assessment/proof-ledger";
 export {
     canRecommendClock, combineClockAlternativeRuns, legacyRecoveryKey, nearerWithoutWindows, isListedOrdinaryClock,
     periodKey, recoveryKey, regionSearchIsNeeded, nothingQualifies, findContextOf, confirmationIncumbent, recommendationOf,

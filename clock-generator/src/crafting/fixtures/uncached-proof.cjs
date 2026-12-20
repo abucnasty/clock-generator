@@ -6,7 +6,7 @@ const { withMakerLog } = require("../../../dist/crafting/maker-log");
 const { runBackendCounts } = require("../../../dist/crafting/plan/run-backend");
 const { withRunMemo } = require("../../../dist/crafting/plan/run-memo");
 const { priceClockLedger } = require("../../../dist/crafting/priced-proof");
-const { restoreClockProofReplay } = require("../../../dist/crafting/proof-ledger");
+const { restoreClockProofReplay } = require("../../../dist/crafting/assessment");
 
 const { ledger, recipes } = workerData;
 const events = [];

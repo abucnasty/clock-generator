@@ -29,7 +29,7 @@ import type { ResultsTaken } from "./results-taken";
 import type { FullOutputChest } from "./full-output-chests";
 import type { ClockInsight } from "./insights";
 import { distanceFromSetpointKey, nearerWithoutWindows, type ClockRanking } from "./search";
-import type { AsBuiltStabilityCheck, ClockAssessment, ClockVerdict } from "./trial";
+import type { AsBuiltStabilityCheck, ClockAssessment, ClockVerdict } from "./assessment";
 
 export type WhyNotStableCause = "taker order" | "moving lane phases" | "output chest full" | "export belt short" | "results not taken out" | "shared lane short" | "join full" | "no recovery" | "nothing holds";
 

@@ -145,7 +145,8 @@ describe.each([false, true])("dispatch with batch=%s", batch => {
 });
 
 it("tags only the loop screens and keeps full candidate confirmation on the ordinary path", () => {
-    const source = ts.createSourceFile("trial-as-built.ts", readFileSync(join(__dirname, "trial-as-built.ts"), "utf8"), ts.ScriptTarget.Latest);
+    const code = ["trial-as-built.ts", "trial-windows.ts"].map(file => readFileSync(join(__dirname, file), "utf8"));
+    const source = ts.createSourceFile("trial.ts", code.join("\n"), ts.ScriptTarget.Latest);
     const screens: [string | undefined, string][] = [];
     const visit = (node: ts.Node, caller?: string): void => {
         if (ts.isFunctionDeclaration(node)) caller = node.name?.text;

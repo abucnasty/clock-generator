@@ -1,0 +1,24 @@
+export {
+    clockProofOf, clockProofReplayOf, loss_proof_recipes, proofRequested, proof_requests,
+    restoreClockProofReplay, span_proof_recipes,
+    type ClockProof, type ClockProofReplay, type ClockRunProof, type PricedProofSummary,
+    type ProofLedgerRow, type RecoveryProof, type RepeatProof, type SampleReason,
+} from "./proof-ledger";
+export {
+    SINGLE_COPY_SCOPE, attachRecoveryWitness, attachRowWitness, materializeReturnWitnesses,
+    releaseReturnWitnessInterning, rememberWireWitness, row_layouts,
+    type ReturnWitness, type ReturnWitnessHand, type ReturnWitnessItemCount, type ReturnWitnessKind,
+    type ReturnWitnessLane, type ReturnWitnessMachine, type ReturnWitnessPart,
+    type ReturnWitnessPartialCopy, type ReturnWitnessPartialCopyPart, type ReturnWitnessScope,
+} from "./return-witness";
+export {
+    LONG_RUN_MAX_TICKS, LONG_RUN_SETTLE_SHARE, judgeCounterSpan, judgeLongRun, judgeProvenCycle,
+    longRunWindowCycles, outputReasonOf, wholeOutputRepeats,
+    type BinOutput, type LongRunVerdict, type OscillationFacts, type OutputReason, type WindowCycleRepeat,
+} from "./long-run";
+export { assessTargetProduction, type TargetProduction } from "./target-production";
+export {
+    clockRunProofOf, clockVerdictOf, clock_run_proof, exactWitnessTrial, firstSpanCycles,
+    needsSampledCounterRecovery, recoveredOnSampledCounter, withSampledCounterRecovery,
+    type AsBuiltStabilityCheck, type ClockAssessment, type ClockVerdict, type StartUpShortfall,
+} from "./verdict";

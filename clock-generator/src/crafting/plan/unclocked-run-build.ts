@@ -347,7 +347,7 @@ export interface TrialRun {
     disturbance_trial?: LossOutcome;
     /** With the detect_repeat option: the repeat that ended the recorded run early, when one was found */
     state_repeat?: StateRepeat;
-    repeat_proof?: import("../proof-ledger").RepeatProof;
+    repeat_proof?: import("../assessment").RepeatProof;
 }
 
 

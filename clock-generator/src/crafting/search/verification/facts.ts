@@ -1,9 +1,8 @@
 import type { ClockAlternative } from "../../alternatives-types";
 import type { DisturbanceTrialReport, LossOutcome } from "../../disturbance-trial";
-import { clockProofOf } from "../../proof-ledger";
+import { clockProofOf, type ClockAssessment } from "../../assessment";
 import type { observedAsBuiltCheck } from "../../trial-as-built";
 import { belongsToJudgment } from "./provenance";
-import type { ClockAssessment } from "../../trial-core";
 
 /** Report order includes the undisturbed control. Counts describe logical trials, never simulator calls. */
 export function lossFactsOf(report: DisturbanceTrialReport) {

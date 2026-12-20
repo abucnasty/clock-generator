@@ -16,7 +16,7 @@ import * as taktHands from "./plan/takt-output-hands";
 import { checkedClock, clockOfPlan, unclockedRun } from "./plan/unclocked-run";
 import * as tickLedger from "./tick-ledger";
 import * as trial from "./trial";
-import * as trialAsBuilt from "./trial-as-built";
+import * as trialWindows from "./trial-windows";
 import { firstClockSpan } from "./trial";
 
 const item = fixtureItem('iron-gear-wheel');
@@ -112,9 +112,9 @@ it.each(["kept", "refused"] as const)("screens the lower-swing Takt draft before
     const not_made: NotMadeClock[] = [];
     let in_draft_confirmation = false;
     const replay = trial.runClockOnBuild;
-    const roomTrial = trialAsBuilt.laneHandRoomTrial;
+    const roomTrial = trialWindows.laneHandRoomTrial;
     const withPurpose = tickLedger.withTickPurpose;
-    const room = vi.spyOn(trialAsBuilt, "laneHandRoomTrial").mockImplementation((...args) => {
+    const room = vi.spyOn(trialWindows, "laneHandRoomTrial").mockImplementation((...args) => {
         in_draft_confirmation = true;
         try {
             return roomTrial(...args);

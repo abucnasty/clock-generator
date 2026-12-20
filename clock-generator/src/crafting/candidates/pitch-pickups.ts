@@ -8,7 +8,8 @@ import { Logger } from "../../common/logger";
 import { BlueprintGenerationResult, GenerateClockOptions, LCM_STABILITY_TOLERANCE, TrialRun, checkedClock, clockOfPlan, unclockedRun } from "../plan/unclocked-run";
 import { checkTaktPlanningHands, checkTaktReplayHands, checkedTaktClock, taktOutputHandsApply } from "../plan/takt-output-hands";
 import { cyclicUnion } from "../plan/takt-window-room";
-import { AsBuiltRun, AsBuiltStabilityCheck, runClockOnBuild as runClockOnWindows } from "../trial";
+import type { AsBuiltStabilityCheck } from "../assessment";
+import { AsBuiltRun, runClockOnBuild as runClockOnWindows } from "../trial";
 import { withTickPurpose } from "../tick-ledger";
 
 /** A run of the build on windows the full-hand search tries: its ticks are the search's */

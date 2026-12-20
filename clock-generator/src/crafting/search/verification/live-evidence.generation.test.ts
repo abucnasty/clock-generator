@@ -6,7 +6,7 @@ import { generateClockWithSwingBackoff } from "../../generate-clock";
 import { quiet } from "../../generate-blueprint-test-helpers";
 import { pitchPickupsClock } from "../../candidates/pitch-pickups";
 import { phaseShiftedBatchClock } from "../../candidates/phase-shifted-batch";
-import { row_layouts } from "../../return-witness";
+import { row_layouts } from "../../assessment";
 import { observeVerification, type VerificationEvent } from "./record";
 
 test.each(["loop", "skip", "stop", "copy"])("pricing retains the selected %s evidence", async mode => {

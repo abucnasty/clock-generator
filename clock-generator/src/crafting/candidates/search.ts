@@ -8,7 +8,8 @@ import { EntityId } from "../../entities";
 import { Logger } from "../../common/logger";
 import { StockRecording } from "../machine-stock";
 import { TrialRun } from "../plan/unclocked-run";
-import { AS_BUILT_START_PHASES, AsBuiltRun, AsBuiltStabilityCheck, FULL_CHECK_START_PHASES } from "../trial";
+import type { AsBuiltStabilityCheck } from "../assessment";
+import { AS_BUILT_START_PHASES, AsBuiltRun, FULL_CHECK_START_PHASES } from "../trial";
 import { withTickPurpose } from "../tick-ledger";
 
 /**

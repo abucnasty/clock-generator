@@ -51,7 +51,7 @@ export const LONG_RUN_SETTLE_SHARE = 3;
  */
 export const LONG_RUN_MAX_TICKS = 108_000;
 
-interface LongRunVerdict {
+export interface LongRunVerdict {
     keeps_up: boolean;
     /** Ticks in a bin; null when the judged span is compared as a whole (no repeat in whole ticks fits the run) */
     bin_ticks: number | null;
@@ -104,6 +104,53 @@ export function longRunWindowCycles(window_cycle_ticks: number, repeat: WindowCy
     return needed <= max_window_cycles && needed * window_cycle_ticks <= LONG_RUN_MAX_TICKS ? needed : base_window_cycles;
 }
 
+function judgeSpanBins(
+    held: readonly (readonly number[])[],
+    ticks: number,
+    first_judged_tick: number,
+    bin_ticks: number,
+    reported_bin_ticks: number | null,
+    window_cycles_per_bin: number,
+    bin_count: number,
+    expected_per_window_cycle: number,
+    tolerance: number,
+    span_tolerance: number,
+    first_tick_drops: number,
+    produced: readonly (readonly number[])[],
+): LongRunVerdict {
+    const judged = new Array<number>(bin_count).fill(0);
+    if (first_judged_tick === 0 && judged.length > 0) judged[0] = first_tick_drops;
+    for (const series of held) {
+        for (let t = Math.max(1, first_judged_tick); t < ticks; t++) {
+            if (series[t] < series[t - 1]) {
+                const index = Math.floor((t - first_judged_tick) / bin_ticks);
+                if (index < judged.length) judged[index] += series[t - 1] - series[t];
+            }
+        }
+    }
+    addProduction(judged, produced, first_judged_tick, bin_ticks);
+    const expected_per_bin = expected_per_window_cycle * window_cycles_per_bin;
+    const off_bins = judged.map((items, index) => ({ index, items })).filter(it => Math.abs(it.items - expected_per_bin) > tolerance);
+    const total = judged.reduce((sum, items) => sum + items, 0);
+    const expected_total = expected_per_bin * judged.length;
+    const span_off = Math.abs(total - expected_total) > span_tolerance;
+    const judged_window_cycles = window_cycles_per_bin * judged.length;
+    return {
+        keeps_up: off_bins.length === 0 && !span_off,
+        bin_ticks: reported_bin_ticks,
+        window_cycles_per_bin,
+        first_judged_tick,
+        judged,
+        expected_per_bin,
+        tolerance,
+        off_bins,
+        total,
+        expected_total,
+        span_off,
+        output_items_per_window_cycle: judged_window_cycles > 0 ? total / judged_window_cycles : expected_per_window_cycle,
+    };
+}
+
 /**
  * Judges a long run that repeats: the state at the boundary of bin `from_bin + cycle_bins` equals the state at
  * `from_bin`, so the bins between them are what the build does forever, and the verdict is a proof, not a sample.
@@ -123,41 +170,11 @@ export function judgeProvenCycle(
     first_tick_drops: number = 0,
     produced: readonly (readonly number[])[] = [],
 ): LongRunVerdict {
-    const first_judged_tick = repeat.from_bin * repeat.bin_ticks;
-    const judged = new Array<number>(repeat.cycle_bins).fill(0);
-    if (first_judged_tick === 0 && judged.length > 0) judged[0] = first_tick_drops;
-    for (const series of held) {
-        for (let t = Math.max(1, first_judged_tick); t < ticks; t++) {
-            if (series[t] < series[t - 1]) {
-                const index = Math.floor((t - first_judged_tick) / repeat.bin_ticks);
-                if (index < judged.length) {
-                    judged[index] += series[t - 1] - series[t];
-                }
-            }
-        }
-    }
-    addProduction(judged, produced, first_judged_tick, repeat.bin_ticks);
-    const expected_per_bin = expected_per_window_cycle * repeat.window_cycles_per_bin;
-    const off_bins = judged.map((items, index) => ({ index, items })).filter(it => Math.abs(it.items - expected_per_bin) > hand);
-    const total = judged.reduce((sum, items) => sum + items, 0);
-    const expected_total = expected_per_bin * judged.length;
     // the cycle repeats forever: any shortfall or surplus in it is a drift that never ends
-    const span_off = total !== expected_total;
-    const judged_window_cycles = repeat.window_cycles_per_bin * judged.length;
-    return {
-        keeps_up: off_bins.length === 0 && !span_off,
-        bin_ticks: repeat.bin_ticks,
-        window_cycles_per_bin: repeat.window_cycles_per_bin,
-        first_judged_tick,
-        judged,
-        expected_per_bin,
-        tolerance: hand,
-        off_bins,
-        total,
-        expected_total,
-        span_off,
-        output_items_per_window_cycle: judged_window_cycles > 0 ? total / judged_window_cycles : expected_per_window_cycle,
-    };
+    return judgeSpanBins(
+        held, ticks, repeat.from_bin * repeat.bin_ticks, repeat.bin_ticks, repeat.bin_ticks,
+        repeat.window_cycles_per_bin, repeat.cycle_bins, expected_per_window_cycle, hand, 0, first_tick_drops, produced,
+    );
 }
 
 /**
@@ -195,44 +212,14 @@ export function judgeLongRun(
     const bin = whole !== null && bin_count > 0 ? whole : null;
     const bin_ticks = bin?.ticks ?? ticks - first_judged_tick;
     const window_cycles_per_bin = bin?.window_cycles ?? run_window_cycles - settle_window_cycles;
-    const judged = new Array<number>(bin === null ? 1 : bin_count).fill(0);
-    if (first_judged_tick === 0) judged[0] = first_tick_drops;
-    for (const series of held) {
-        for (let t = Math.max(1, first_judged_tick); t < ticks; t++) {
-            if (series[t] < series[t - 1]) {
-                const index = Math.floor((t - first_judged_tick) / bin_ticks);
-                if (index < judged.length) {
-                    judged[index] += series[t - 1] - series[t];
-                }
-            }
-        }
-    }
-    addProduction(judged, produced, first_judged_tick, bin_ticks);
-
-    const expected_per_bin = expected_per_window_cycle * window_cycles_per_bin;
     // A span that is no whole repeat is cut at both ends where it falls, through the drops of every output inserter,
     // so it may be a hand of each of them off. Known limit: a cut that falls well hides as much again, so a clock
     // that is short by just under two hands of every output inserter over the span can pass. No sample gets here.
     const tolerance = bin === null ? hand * Math.max(1, held.length) : hand;
-    const off_bins = judged.map((items, index) => ({ index, items })).filter(it => Math.abs(it.items - expected_per_bin) > tolerance);
-    const total = judged.reduce((sum, items) => sum + items, 0);
-    const expected_total = expected_per_bin * judged.length;
-    const span_off = Math.abs(total - expected_total) > tolerance;
-    const judged_window_cycles = window_cycles_per_bin * judged.length;
-    return {
-        keeps_up: off_bins.length === 0 && !span_off,
-        bin_ticks: bin === null ? null : bin_ticks,
-        window_cycles_per_bin,
-        first_judged_tick,
-        judged,
-        expected_per_bin,
-        tolerance,
-        off_bins,
-        total,
-        expected_total,
-        span_off,
-        output_items_per_window_cycle: judged_window_cycles > 0 ? total / judged_window_cycles : expected_per_window_cycle,
-    };
+    return judgeSpanBins(
+        held, ticks, first_judged_tick, bin_ticks, bin === null ? null : bin_ticks,
+        window_cycles_per_bin, bin === null ? 1 : bin_count, expected_per_window_cycle, tolerance, tolerance, first_tick_drops, produced,
+    );
 }
 
 function addProduction(bins: number[], produced: readonly (readonly number[])[], first_tick: number, bin_ticks: number): void {

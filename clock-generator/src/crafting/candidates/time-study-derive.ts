@@ -13,7 +13,8 @@ import { InventoryTransferHistory } from "../sequence/inventory-transfer-history
 import { lastPosition, positionStep, windowTicks, withWindowsKeepingLength, withWindowsLengthened } from "../clock";
 import { withConfirmationCut } from "../confirmation-cut";
 import { TrialRun, alwaysEnabledByConfig, windowsFromHistory } from "../plan/unclocked-run";
-import { AsBuiltRun, AsBuiltStabilityCheck, runClockOnBuild } from "../trial";
+import type { AsBuiltStabilityCheck } from "../assessment";
+import { AsBuiltRun, runClockOnBuild } from "../trial";
 import { withTickPurpose } from "../tick-ledger";
 import { Confirmed, QuickTrial, SearchReport, confirm, quickTrial, search } from "./search";
 import { busyDeciderRanges, evenlySpacedOutputWindows, outputSwingCountsOf, paddedWindows, wholeTickWindowsOf, withOutputWindowMoved } from "./transforms";

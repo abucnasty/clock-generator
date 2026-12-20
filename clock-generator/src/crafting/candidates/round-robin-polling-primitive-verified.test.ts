@@ -4,6 +4,7 @@ import { config_paths } from "../../config/config-paths";
 import type { Config } from "../../config";
 import { Duration } from "../../data-types";
 import { fraction } from "../../data-types/fraction";
+import type { ClockAssessment } from "../assessment";
 import * as planning from "../plan/unclocked-run";
 import * as trial from "../trial";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
@@ -48,7 +49,7 @@ describe("verified primitive adapter orchestration (verification outcomes are ex
         });
         const recovery = vi.spyOn(trial, "disturbanceTrialVerdictOf").mockReturnValue({ disturbance_trial: recovered });
         const starts = vi.spyOn(trial, "startDependenceVerdictOf").mockReturnValue({ verdict: "stable", expected_output_items: 32,
-            starts: CLOCK_STARTS.map(start => ({ id: start.id, reaches_target: true })) } as trial.ClockAssessment["start_dependence"]);
+            starts: CLOCK_STARTS.map(start => ({ id: start.id, reaches_target: true })) } as ClockAssessment["start_dependence"]);
         const signature = vi.spyOn(trial, "clockVerificationSignature").mockImplementation((on, result) => canonicalVerificationJson({
             on: verificationPlanningConfigOf(on, result), windows: result.clock_windows }));
         return { plan, margins, finish, recovery, starts, signature };
@@ -110,7 +111,7 @@ describe("verified primitive adapter orchestration (verification outcomes are ex
         const input = { ...config, overrides: { check_start_dependence: true } };
         const spies = arrange(input);
         spies.starts.mockReturnValue(outcome === null ? null : { verdict: outcome === "failed" ? "start-dependent" : "stable", expected_output_items: 32,
-            starts: CLOCK_STARTS.slice(outcome === "missing" ? 1 : 0).map(start => ({ id: start.id, reaches_target: outcome !== "failed" })) } as trial.ClockAssessment["start_dependence"]);
+            starts: CLOCK_STARTS.slice(outcome === "missing" ? 1 : 0).map(start => ({ id: start.id, reaches_target: outcome !== "failed" })) } as ClockAssessment["start_dependence"]);
         expect(verifiedPrimitiveRoundRobinPollingClock(input, { verify_as_built: true, logger: quiet }, 602).clock).toBeNull();
         expect(spies.starts.mock.calls.every(call => call[5] === "throw")).toBe(true);
     });

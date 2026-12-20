@@ -43,7 +43,7 @@ import type { ChestDrillClock } from '../chest-drill-windows';
 import type { FindPreviewObserver } from '../find-production-preview';
 import type { SourceControl } from '../strategy-catalog';
 import type { AlwaysOnReasons } from '../enable-control-router';
-import type { AsBuiltStabilityCheck } from '../trial';
+import type { AsBuiltStabilityCheck } from '../assessment';
 import type { LateOutputHandsCheck, PickupStart, RawTransferRecord, RunOutputCycle, StateRepeat, TransferPlan } from './unclocked-run';
 
 export type EntityEnableControlOverrideMap = Map<string, EnableControlOverrideConfig>;
@@ -766,7 +766,7 @@ export interface BuildRun extends RunOutputCycle, TransferPlan {
     ticks_simulated: number;
     /** The repeat that ended the recorded run early, when `detect_repeat` found one */
     state_repeat?: StateRepeat;
-    repeat_proof?: import("../proof-ledger").RepeatProof;
+    repeat_proof?: import("../assessment").RepeatProof;
     /** The transfers of the recorded run, as the windows of the plan are read off them */
     final_history: InventoryTransferHistory;
     /** The state transitions of the recorded run, sealed when it ended */

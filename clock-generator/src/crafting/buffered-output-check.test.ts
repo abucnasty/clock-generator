@@ -6,7 +6,7 @@ import type { Config } from "../config/schema";
 import { FeasibilityError } from "../config/errors";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { judgeLongRun } from "./long-run";
+import { judgeLongRun } from "./assessment";
 import { runAsBuiltCheck } from "./trial";
 
 const window_cycle_ticks = 40;

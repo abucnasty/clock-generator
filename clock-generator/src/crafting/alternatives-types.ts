@@ -20,8 +20,7 @@ import type { TightenSelectedInput, WindowMergeCost } from './tighten-selected-t
 import { deciderGroupsOf, keepsDeciderGroups } from './installation';
 import { inserterSignalsOf } from './tighten-verified-clock';
 import { TargetProductionRate } from './target-production-rate';
-import type { ClockAssessment, ClockVerdict } from './trial';
-import { proofRequested } from './proof-ledger';
+import { proofRequested, type ClockAssessment, type ClockVerdict, type ReturnWitness } from './assessment';
 import type { ClockStrategy, DefinitionSettings, DefinitionStrategyId, ListedStrategyId, StrategyRef } from './clock-strategy';
 import { catalogRowOf, fixedTuningMethodOf, routerRowOf, settingChipsOf, strategyRowOf } from './strategy-catalog';
 import { type ExploredClocks, isExplored } from './explore';
@@ -31,7 +30,6 @@ import type { BuildRegions } from './graph/build-regions';
 import { currentRegionScope } from './candidates/region-lift';
 import { BuildLane, CheckedLanes, localFeedsOf, type LocalFeedEntry } from './checked-lanes';
 import type { RepeatWindows } from './alternatives';
-import type { ReturnWitness } from './return-witness';
 
 export interface ClockAlternative {
     qualification?: FindQualification;

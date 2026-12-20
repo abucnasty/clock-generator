@@ -31,9 +31,11 @@ import { ExportShortfall } from "./export-delivery";
 import { SPOIL_LIMIT_SHARE } from "../common/rule-constants";
 import type { CopiesTrialVerdict } from "./shared-lane-trial";
 import { textWords } from "./entity-name";
-import type { RecoveryProof, RepeatProof } from "./proof-ledger";
-import { loss_proof_recipes, proof_requests } from "./proof-ledger";
-import { attachRowWitness, copiesScopeOf, row_layouts, SINGLE_COPY_SCOPE, wire_witnesses } from "./return-witness";
+import {
+    attachRecoveryWitness, exactWitnessTrial, loss_proof_recipes, proof_requests,
+    recoveredOnSampledCounter, row_layouts, withSampledCounterRecovery,
+    type RecoveryProof, type RepeatProof,
+} from "./assessment";
 import type { RepeatCertificate } from "./plan/unclocked-run";
 
 export type DisturbanceTrial =
@@ -409,26 +411,12 @@ export interface LossTrial {
     export_shortfalls?: ExportShortfall[];
 }
 
-type TrialCountAtRate = Pick<LossTrial, "recovers" | "ends_in" | "ends_in_on_the_clock">;
+export type TrialCountAtRate = Pick<LossTrial, "recovers" | "ends_in" | "ends_in_on_the_clock">;
 
 export type PricedRecovery = { bins: number; ticks_added: number } & (
     | { status: "sampled"; reason: "cap" | "fork_failed" }
     | { status: "proved"; evidence: RepeatCertificate; judgment: TrialCountAtRate & { proven: boolean }; copies: CopyAfterLoss[] | null }
 );
-
-/** A witness promises whole hands in every judged counter bin: a full copy's `expected`, a partial copy its own target. */
-export function exactWitnessTrial(trial: TrialCountAtRate & { proven: boolean }, copies: readonly (TrialCountAtRate & Pick<CopyAfterLoss, "part">)[] | undefined,
-    expected: number): boolean {
-    const judged = copies ?? [trial];
-    return trial.recovers && judged.length > 0 && judged.every(copy => {
-        const counter = copy.ends_in_on_the_clock ?? (judged.length === 1 ? trial.ends_in_on_the_clock : undefined);
-        if (judged.length > 1 && counter === undefined) return false;
-        const tail = counter ?? copy.ends_in;
-        const bins = trial.proven ? tail : tail.slice(-8);
-        const target = ("part" in copy ? copy.part?.expected_per_bin : undefined) ?? expected;
-        return copy.recovers && bins.length >= (trial.proven ? 1 : 8) && bins.every(items => items === target);
-    });
-}
 
 export interface LossOutcome {
     loss: DisturbanceTrial;
@@ -582,16 +570,7 @@ export function recoveryProofRows(
             ...(trial.repeat_proof ?? { status: "sampled", window_cycles: trial.output_per_bin.length * outcome.window_cycles_per_bin }),
         };
         if (at !== undefined) row_layouts.set(row, at);
-        if (row.status === "proved") {
-            if (copies_run === undefined) {
-                attachRowWitness(row, trial, SINGLE_COPY_SCOPE);
-            } else if (at !== undefined) {
-                const raw_witness = wire_witnesses.get(trial);
-                if (raw_witness !== undefined) {
-                    attachRowWitness(row, trial, copiesScopeOf(raw_witness, copies_run, at, trial.copies ?? [], trial.copies_not_judged));
-                }
-            }
-        }
+        attachRecoveryWitness(row, trial, copies_run, at, trial.copies, trial.copies_not_judged);
         const request = proof_requests.get(trial);
         if (request !== undefined) {
             const exact = witness && outcome.loss.kind !== "none";
@@ -613,28 +592,6 @@ export function rememberCopiesRecovery<T extends CopiesTrialVerdict>(verdict: T,
 
 export function copiesRecoveryProofRows(verdict: CopiesTrialVerdict | null): readonly RecoveryProof[] {
     return verdict === null ? [] : copies_recovery_rows.get(verdict) ?? [];
-}
-
-/**
- * The recovery judge only tries sampled counter bins after the restore-aligned count fails.
- * Read the final trial verdict, which includes checks such as export delivery.
- */
-export function recoveredOnSampledCounter(outcome: LossOutcome): boolean {
-    return outcome.loss.kind !== "none" && outcome.recovers && outcome.trials.some(trial =>
-        trial.recovers && !trial.proven && (trial.ends_in_on_the_clock !== undefined
-            || trial.copies?.some(copy => copy.recovers && copy.ends_in_on_the_clock !== undefined)));
-}
-
-// Keep this with the verdict object so memoized assessments can use it without exporting it with the clock.
-const verdicts_needing_sampled_recovery = new WeakSet<object>();
-
-export function withSampledCounterRecovery<T extends { survives: boolean }>(verdict: T, needed: boolean): T {
-    if (verdict.survives && needed) verdicts_needing_sampled_recovery.add(verdict);
-    return verdict;
-}
-
-export function needsSampledCounterRecovery(verdict: object | null | undefined): boolean {
-    return verdict != null && verdicts_needing_sampled_recovery.has(verdict);
 }
 
 export function verdictOf(report: DisturbanceTrialReport): DisturbanceTrialVerdict {
