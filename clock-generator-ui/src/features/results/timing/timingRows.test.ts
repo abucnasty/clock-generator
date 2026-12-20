@@ -36,6 +36,30 @@ describe('timing rows for a saved build', () => {
         expect(groupRows(rows, 'route', itemLabel)[0].title).toMatch(/Drill 1.*Chest 2/);
     });
 
+    it('counts delivered loads and draws partial loads separately for interleaved routes', () => {
+        const recording: TimelineRecording = {
+            version: 1, mode: 'clock', start_tick: 0, end_tick: 120, window_cycle_ticks: 120, requested_ticks: 120,
+            ticks_before_recording: 0, ticks_per_second: 60, copies: 1, truncated: false, entities: [],
+            events: [
+                { tick: 1, entity_id: 'inserter:1', kind: 'pickup', amount: 2 },
+                { tick: 2, entity_id: 'inserter:2', kind: 'drop', amount: 3 },
+                { tick: 3, entity_id: 'inserter:1', kind: 'pickup', amount: 1 },
+                { tick: 4, entity_id: 'inserter:2', kind: 'pickup', amount: 4 },
+                { tick: 5, entity_id: 'inserter:1', kind: 'drop', amount: 3 },
+            ],
+        };
+        const window = [{ start: 1, end: 5 }];
+        const saved = { ...clock, simulationDurationTicks: 120, clockWindows: { 'inserter:1': window, 'inserter:2': window } };
+        const swings = rowsOf('transfers', config, saved, new ItemMap(), recording, itemLabel);
+        expect(swings).toMatchObject([
+            { swing_count: 1, bars: [{ start: 1, end: 6, text: '3 items swung' }] },
+            { swing_count: 1, bars: [{ start: 2, end: 3, text: '3 items dropped (picked up before the recording)' },
+                { start: 4, end: 5, text: '4 items picked up, still held at the end' }] },
+        ]);
+        const windows = rowsOf('windows', config, saved, new ItemMap(), recording, itemLabel);
+        expect(windows[1].bars.filter(bar => !bar.idle).map(bar => [bar.start, bar.end])).toEqual([[2, 3], [4, 5]]);
+    });
+
     it('uses transferred items instead of excluded filters for a blacklisted belt pickup', () => {
         const build: Config = { ...config, inserters: [{
             id: 1, source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 1 }, filter_mode: 'blacklist', filters: [{ name: "copper-plate", quality: "normal" }],

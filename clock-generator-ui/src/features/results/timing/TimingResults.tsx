@@ -39,7 +39,7 @@ import { HOVER, MISS, OTHER, TimingChart, type Hover, type LaneChip } from './Ti
 import { tiled, type CompareTags, type Missed } from './chartLogic';
 import { stateLabelOf, stateTone } from '@/utils/checkedLanes';
 import { outputSwingDetail, outputSwingText, shortSwingCount, windowCycleTicksOf } from '@/utils/swingCounts';
-import { groupRows, itemStylesOf, knownItemsOf, onAt, rangesText, rowsOf, spansText, VIEW_NAMES, type GroupBy, type TimingRow, type TimingView } from './timingRows';
+import { groupRows, itemStylesOf, knownItemsOf, rangesText, rowsOf, spansText, VIEW_NAMES, type GroupBy, type TimingRow, type TimingView } from './timingRows';
 
 const n = (value: number) => formatNumberText(value, { max_decimals: 2 });
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
@@ -215,6 +215,15 @@ interface TimingResultsProps {
 
 const swatch = (background: string, extra: object = {}) => <Box sx={{ width: 18, height: 10, borderRadius: '2px', background, flexShrink: 0, ...extra }} />;
 
+function changesFor(rows: TimingRow[], clock: ClockAlternativeView, range: { start: number; end: number }) {
+    const ids = rows.filter(row => row.kind === 'inserter').map(row => row.number);
+    return enableChanges(ids, clock.clockWindows, clock.simulationDurationTicks, range);
+}
+
+function currentAt(changes: EnableChange[], tick: number) {
+    return changes.reduce<EnableChange | undefined>((prev, change) => change.tick <= tick ? change : prev, undefined);
+}
+
 /** The selected clock’s shared timeline and build layout, with an optional comparison clock. */
 export function TimingResults(props: TimingResultsProps) {
     const { active, alternatives, selected_index, config } = props;
@@ -324,8 +333,8 @@ export function TimingResults(props: TimingResultsProps) {
         return () => window.removeEventListener('keydown', keys);
     }, [active, compare_id, end]);
 
-    const changes = useMemo(() => A ? enableChanges(rows_a.filter(row => row.kind === 'inserter').map(row => row.number),
-        A.clockWindows, A.simulationDurationTicks, domain) : [], [A, domain, rows_a]);
+    const changes = useMemo(() => A ? changesFor(rows_a, A, domain) : [], [A, domain, rows_a]);
+    const changes_b = useMemo(() => B && rows_b ? changesFor([...rows_b.values()], B, { start: 0, end: WB }) : [], [B, WB, rows_b]);
     const pin = useCallback((entity: typeof pinned) => { setPinned(entity); setHover(null); }, [setPinned, setHover]);
     const selectClock = useCallback((index: number) => {
         props.onSelect(index);
@@ -352,12 +361,12 @@ export function TimingResults(props: TimingResultsProps) {
                 show_text={show_text} onShowText={() => setShowText(!show_text)} onInstall={props.onInstall} />,
         [A, B, compare_index, selected_index, props.recommended_index, props.onInstall, props.diagnostics_attention, props.running, tags, show_text, setPlaying, setDiagnostics, setShowText]);
     if (!A) return null;
-    const current = changes.reduce<EnableChange | undefined>((prev, change) => change.tick <= tick ? change : prev, undefined);
+    const current = currentAt(changes, tick);
     const overview = { changes, current, tag: tags?.a };
     const on_now = current?.on ?? [];
     const pinned_hover: Hover | null = pinned ? { rows: pinned.kind === 'inserter' ? [`inserter:${pinned.id}`] : (config?.inserters ?? []).flatMap((inserter, index) => [inserter.source, inserter.sink].some(end => end.type === pinned.kind && end.id === pinned.id) ? [`inserter:${inserter.id ?? index + 1}`] : []), ends: [`${pinned.kind}:${pinned.id}`], from: 'build' } : null;
     const always_on = on_now.filter(number => A.clockWindows[`inserter:${number}`] === undefined);
-    const on_now_b = B ? onAt(config, B, tick) : [];
+    const on_now_b = currentAt(changes_b, tick % WB)?.on ?? [];
     const failing = tests.filter(box => box.state === 'failed' || box.state === 'error');
     const failing_b = B ? testPipelineOf(B, itemLabel).filter(box => box.state === 'failed' || box.state === 'error') : [];
     const unstableNote = (clock: ClockAlternativeView) => clock.insights.find(insight => insight.id === 'unstable')?.what;

@@ -146,7 +146,7 @@ it('shares one playhead across clocks and holds the shorter replay at its last r
         return {
             ...clock, cycleTicks: 20, simulationDurationTicks: duration,
             stateTransitionHistory: { total_duration_ticks: duration, entities: [], reasons: [] },
-            clockWindows: { 'inserter:1': [{ start: 2, end: 4 }] },
+            clockWindows: { 'inserter:1': [{ start: 0, end: 4 }] },
         };
     });
     show(<TimingResults active config={config} alternatives={clocks} selected_index={0} onSelect={() => {}}
@@ -160,6 +160,8 @@ it('shares one playhead across clocks and holds the shorter replay at its last r
     fireEvent.click(within(long).getByRole('button', { name: 'Next output cycle' }));
     expect(ruler.getAttribute('aria-valuenow')).toBe('20');
     expect(screen.getByText('Not recorded at tick 20.').parentElement?.textContent).toContain('ends at tick 19');
+    // Programmed windows repeat even when the shorter recording has ended.
+    expect(document.querySelector('[data-on-now]')?.textContent).toMatch(/^On at tick 20: Inserters 2 .*: Inserters 1, 2$/);
     fireEvent.keyDown(ruler, { key: 'ArrowLeft' });
     expect(ruler.getAttribute('aria-valuenow')).toBe('19');
     expect(screen.queryByText(/Not recorded at tick/)).toBeNull();

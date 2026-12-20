@@ -83,9 +83,10 @@ const idOf = (id: string | undefined) => id ? { type: id.split(':')[0], id: Numb
 /** The ends a drill is grouped by: drills are like entities, so the key is the kind */
 const drillEnd = (id: number): End => ({ type: 'drill', id, key: 'drill' });
 
-/** Inserters and drills of the build in number order (inserters first), with their items, ends and windows */
-function baseRows(config: Config | null | undefined, clock: ClockAlternativeView, recording: TimelineRecording | null = null, known?: Map<string, ItemRef[]>): TimingRow[] {
-    const W = Math.ceil(clock.simulationDurationTicks);
+type RouteRow = Pick<TimingRow, 'id' | 'kind' | 'number' | 'label' | 'items' | 'source' | 'sink'>;
+
+/** Inserters and drills of the build in number order (inserters first), with their items and ends */
+function baseRows(config: Config | null | undefined, clock: ClockAlternativeView, recording: TimelineRecording | null, known?: Map<string, ItemRef[]>): RouteRow[] {
     const entities = new Map(clock.stateTransitionHistory.entities.map(entity => [entity.entity_id, entity]));
     const ids = new Set<string>([
         ...clock.stateTransitionHistory.entities.filter(entity => entity.entity_type === 'inserter' || entity.entity_type === 'drill').map(entity => entity.entity_id),
@@ -101,22 +102,15 @@ function baseRows(config: Config | null | undefined, clock: ClockAlternativeView
         const items = recorded.get(id)?.items ?? entities.get(id)?.items ?? known?.get(id);
         return items?.length ? [...items] : fallback;
     };
-    const rows: TimingRow[] = [];
+    const rows: RouteRow[] = [];
     for (const id of ids) {
         const kind = id.split(':')[0] as RowKind;
         const number = Number(id.split(':')[1]);
         const entity = entities.get(id);
-        const raw = clock.clockWindows[id];
-        const windows = raw === undefined ? null : normalizeWindows(raw, W);
-        const shared = {
-            id, kind, number, bars: [], repeats: true,
-            windows_key: windows === null ? 'always' : JSON.stringify(windows.map(window => window.segments.map(segment => [segment.start, segment.end]))),
-            window_count: windows?.length ?? 0, swing_count: recording ? loadsOf(recording, id).filter(load => load.dropped > 0).length : 0,
-        };
         if (kind === 'drill') {
             const drill = config?.drills?.configs?.find(it => it.id === number);
             rows.push({
-                ...shared, label: entityLabel('drill', number),
+                id, kind, number, label: entityLabel('drill', number),
                 items: itemsOf(id, drill ? [drill.mined_item_name] : []),
                 source: drillEnd(number),
                 sink: endOf(config, drill?.target ?? idOf(entity?.sink?.entity_id)),
@@ -128,7 +122,7 @@ function baseRows(config: Config | null | undefined, clock: ClockAlternativeView
         const fallback = inserter?.filter_mode === 'blacklist' ? transferred.get(id) ?? []
             : inserter?.filters?.length ? inserter.filters : chest && config ? chestConfigItems(chest, config) : [];
         rows.push({
-            ...shared, label: entityLabel('inserter', number),
+            id, kind, number, label: entityLabel('inserter', number),
             items: itemsOf(id, fallback),
             source: endOf(config, inserter?.source ?? idOf(entity?.source?.entity_id)),
             sink: endOf(config, inserter?.sink ?? idOf(entity?.sink?.entity_id)),
@@ -158,34 +152,35 @@ export function knownItemsOf(clocks: ClockAlternativeView[]): Map<string, ItemRe
 const GREY: ItemChartStyle = { color: 'var(--studio-neutral)', pattern: 'diagonal' };
 
 /** One hand load of an inserter in the recording: its pickups, then its drops */
-interface Load { start: number; end: number; item?: ItemRef; picked: number; dropped: number }
+interface Load { start: number; end: number; item?: ItemRef; picked: number; dropped: number; dropping: boolean }
 
 /**
  * The hand loads of an inserter or drill, from the recording's pickup and drop events: a load starts at a pickup that
  * follows a drop and ends at its last drop. A load whose pickups fell before the recording (drops only) starts at its
  * first drop; one still held at the end (pickups only) ends at its last pickup.
  */
-function loadsOf(recording: TimelineRecording, id: string): Load[] {
-    const loads: Load[] = [];
-    let current: Load | null = null;
-    let last: 'pickup' | 'drop' | null = null;
-    for (const event of recording.events) {
-        if (event.entity_id !== id || (event.kind !== 'pickup' && event.kind !== 'drop')) continue;
-        if (!current || (event.kind === 'pickup' && last === 'drop')) {
-            current = { start: event.tick, end: event.tick + 1, item: event.item, picked: 0, dropped: 0 };
+function loadsByEntity(recording: TimelineRecording | null) {
+    const by_entity = new Map<string, Load[]>();
+    for (const event of recording?.events ?? []) {
+        if (event.kind !== 'pickup' && event.kind !== 'drop') continue;
+        const loads = by_entity.get(event.entity_id) ?? [];
+        if (!loads.length) by_entity.set(event.entity_id, loads);
+        let current = loads.at(-1);
+        if (!current || (event.kind === 'pickup' && current.dropping)) {
+            current = { start: event.tick, end: event.tick + 1, picked: 0, dropped: 0, dropping: false };
             loads.push(current);
         }
         if (event.kind === 'pickup') current.picked += event.amount; else current.dropped += event.amount;
         current.item ??= event.item;
         current.end = event.tick + 1;
-        last = event.kind;
+        current.dropping = event.kind === 'drop';
     }
-    return loads;
+    return by_entity;
 }
 
 /** The recorded swings of an inserter or drill, each in its item's colour */
-function swingBars(recording: TimelineRecording, id: string, styles: ItemMap<ItemChartStyle>, itemLabel: (item: ItemRef) => string): Bar[] {
-    return loadsOf(recording, id).map(load => {
+function swingBars(loads: Load[], styles: ItemMap<ItemChartStyle>, itemLabel: (item: ItemRef) => string): Bar[] {
+    return loads.map(load => {
         const what = load.item ? itemLabel(load.item) : 'items';
         const text = load.dropped && load.picked ? `${load.dropped} ${what} swung`
             : load.dropped ? `${load.dropped} ${what} dropped (picked up before the recording)` : `${load.picked} ${what} picked up, still held at the end`;
@@ -201,19 +196,26 @@ function swingBars(recording: TimelineRecording, id: string, styles: ItemMap<Ite
 export function rowsOf(view: TimingView, config: Config | null | undefined, clock: ClockAlternativeView, styles: ItemMap<ItemChartStyle>,
     recording: TimelineRecording | null, itemLabel: (item: ItemRef) => string, known?: Map<string, ItemRef[]>): TimingRow[] {
     const W = Math.ceil(clock.simulationDurationTicks);
-    const rows = baseRows(config, clock, recording, known).map((row): TimingRow => {
-        const own = (row.items[0] && styles.get(row.items[0])) || GREY;
+    const by_entity = loadsByEntity(recording);
+    const rows = baseRows(config, clock, recording, known).map((route): TimingRow => {
+        const loads = by_entity.get(route.id) ?? [];
+        const raw = clock.clockWindows[route.id];
+        const windows = raw === undefined ? null : normalizeWindows(raw, W);
+        const row: TimingRow = {
+            ...route, bars: [], repeats: true,
+            windows_key: windows === null ? 'always' : JSON.stringify(windows.map(window => window.segments.map(segment => [segment.start, segment.end]))),
+            window_count: windows?.length ?? 0, swing_count: loads.filter(load => load.dropped > 0).length,
+        };
         if (view === 'transfers') {
             if (!recording) return { ...row, repeats: false, note: 'Recording…' };
-            const bars = swingBars(recording, row.id, styles, itemLabel);
+            const bars = swingBars(loads, styles, itemLabel);
             return { ...row, bars, repeats: false, recorded_end: recording.end_tick, note: bars.length ? undefined : 'No swings' };
         }
         if (view === 'activity') return activityRow(row, recording, W);
-        const raw = clock.clockWindows[row.id];
-        if (raw === undefined) return { ...row, bars: [{ start: 0, end: W, styles: [{ ...own, pattern: 'diagonal' }], text: 'Always on' }], note: 'Always on' };
-        const windows = normalizeWindows(raw, W);
+        const own = (row.items[0] && styles.get(row.items[0])) || GREY;
+        if (windows === null) return { ...row, bars: [{ start: 0, end: W, styles: [{ ...own, pattern: 'diagonal' }], text: 'Always on' }], note: 'Always on' };
         if (windows.length === 0) return { ...row, note: 'Never on' };
-        const swings = recording ? swingBars(recording, row.id, styles, itemLabel) : [];
+        const swings = swingBars(loads, styles, itemLabel);
         const bars = windows.flatMap((window, index) => window.segments.flatMap(segment => {
             const start = segment.start, end = segment.end + 1, text = `On (window ${window.start}–${window.end})`;
             if (!recording) return [{ start, end, styles: [own], text, window: index }];
@@ -370,14 +372,3 @@ export function spansText(bars: Bar[], limit = 3): string {
 export const timingKey = (row: TimingRow | undefined) => row
     ? JSON.stringify([row.note ?? '', row.bars.map(bar => [bar.start, bar.end, bar.idle ? 1 : 0, bar.styles.map(style => style.color).join()])])
     : '-';
-
-/** Which inserters are on at a tick, by their enable windows ("always on" rows included) */
-export function onAt(config: Config | null | undefined, clock: ClockAlternativeView, tick: number): number[] {
-    const W = Math.ceil(clock.simulationDurationTicks);
-    const t = ((tick % W) + W) % W;
-    return baseRows(config, clock).filter(row => row.kind === 'inserter').filter(row => {
-        const raw = clock.clockWindows[row.id];
-        if (raw === undefined) return true;
-        return normalizeWindows(raw, W).some(window => window.segments.some(segment => t >= segment.start && t <= segment.end));
-    }).map(row => row.number);
-}
