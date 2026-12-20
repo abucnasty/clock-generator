@@ -23,7 +23,7 @@ import { TimingResults } from './timing/TimingResults';
 import type { GeneratedFor } from '@/utils/resultsStaleness';
 import { ClockRail } from './timing/ClockRail';
 import { statusOf } from '@/utils/clockSummary';
-import { partitionClockRows } from '@/utils/recommendedClock';
+import { partitionClockRows } from './recommendedClock';
 import { useGameNames } from '@/hooks/useGameNames';
 import { deeperSearchNoticeOf } from '@/utils/deeperSearch';
 import { generationStatsLine, type RunStats } from '@/utils/nerdStats';

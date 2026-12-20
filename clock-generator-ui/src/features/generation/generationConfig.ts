@@ -1,6 +1,6 @@
 import type { Config } from 'clock-generator/browser';
 import type { KeptResults } from '@/utils/resultsCache';
-import { ordinaryListing } from '@/utils/resultsView';
+import { ordinaryListing } from '@/features/results/selection';
 
 export function ordinaryResults(results: KeptResults): boolean {
     return (results.planner === undefined || results.planner === 'ordinary')

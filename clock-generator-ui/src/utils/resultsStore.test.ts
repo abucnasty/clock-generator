@@ -1,8 +1,9 @@
 import { itemRef } from 'clock-generator/light';
 import { describe, expect, it, vi } from 'vitest';
 import type { ClockAlternativeView } from '../worker/types';
-import { MAX_KEPT, selectionAfterRun, usableEntry, RESULTS_SCHEMA_VERSION, type KeptResults } from './resultsCache';
+import { MAX_KEPT, usableEntry, RESULTS_SCHEMA_VERSION, type KeptResults } from './resultsCache';
 import { generatedForOf } from './resultsStaleness';
+import { pickOf, selectionAfterRun, type KeptPick } from '@/features/results/selection';
 import * as cache from './resultsCache';
 import { createDefaultConfig } from './configForm/formData';
 import { formDataToConfig } from './configForm/configMapping';
@@ -43,7 +44,7 @@ describe('the memory store', () => {
     it('rejects malformed optional identity fields and non-null falsy picks', async () => {
         const store = createMemoryResultsStore();
         const original = results('kept');
-        const pick = cache.pickOf(clock('a'), 'A');
+        const pick = pickOf(clock('a'), 'A');
         await store.put(original, pick, 1);
         for (const field of ['occurrence', 'output_binding']) {
             const row = { ...clock('a'), [field]: 123 };
@@ -59,7 +60,7 @@ describe('the memory store', () => {
     it('gives back what was put', async () => {
         const store = createMemoryResultsStore('1.0.0');
         const kept = results('k');
-        await store.put(kept, cache.pickOf(clock('a'), 'A'), 5);
+        await store.put(kept, pickOf(clock('a'), 'A'), 5);
         expect(await store.get('k')).toEqual(kept);
         expect(store.entries()).toMatchObject([{ key: 'k', shownAt: 5, pick: { id: 'a', label: 'A' }, stopped: false, appVersion: '1.0.0' }]);
         expect(await store.get('other')).toBeNull();
@@ -76,7 +77,7 @@ describe('the memory store', () => {
         const store = createMemoryResultsStore();
         const kept = results('k');
         await store.put(kept, null, 1);
-        await store.setPick('k', cache.pickOf(clock('b'), 'B'));
+        await store.setPick('k', pickOf(clock('b'), 'B'));
         await store.touch('k', 9);
         expect(store.entries()[0]).toMatchObject({ pick: { id: 'b', label: 'B' }, shownAt: 9 });
         expect(await store.get('k')).toEqual(kept);
@@ -156,13 +157,13 @@ describe('openResultsStore', () => {
 describe('saved clock identity', () => {
     const first = { ...clock('same'), occurrence: 'run/first', output_binding: 'schedule+routes' };
     const second = { ...first, occurrence: 'run/second' };
-    const chosen = cache.pickOf(second, 'Same')!;
+    const chosen = pickOf(second, 'Same')!;
 
     it('serializes overlapping writes without losing the latest valid selection', async () => {
         const store = createMemoryResultsStore();
         const value = results('k', { clocks: [first, second] });
         await Promise.all([
-            store.put(value, cache.pickOf(first, 'First'), 1),
+            store.put(value, pickOf(first, 'First'), 1),
             store.setPick('k', chosen),
             store.setPick('k', { ...chosen, planner: 'experimental' }),
             store.touch('k', 2),
@@ -172,7 +173,7 @@ describe('saved clock identity', () => {
     });
 
     it('rejects missing output evidence and ambiguous exact matches', () => {
-        const incomplete = { id: 'same', label: 'Same' } as cache.KeptPick;
+        const incomplete = { id: 'same', label: 'Same' } as KeptPick;
         expect(selectionAfterRun([first], incomplete, null).pick_gone).toBe(true);
         expect(selectionAfterRun([second, second], chosen, null)).toEqual({ index: -1, pick_gone: true });
     });
@@ -234,7 +235,7 @@ describe('saved clock identity', () => {
 
     function large(size: number) {
         const row = { ...second, blueprintString: '0' + 'a'.repeat(size) };
-        const pick = cache.pickOf(row, 'Same');
+        const pick = pickOf(row, 'Same');
         return { row, pick };
     }
 
@@ -299,7 +300,7 @@ describe('saved clock identity', () => {
     it('refuses experimental records and picks even for a matching build', async () => {
         const store = createMemoryResultsStore();
         const ordinary = results('k');
-        await store.put(ordinary, cache.pickOf(clock('a'), 'A'), 1);
+        await store.put(ordinary, pickOf(clock('a'), 'A'), 1);
         const stale = { ...results('k'), planner: 'experimental' as const };
         const stale_pick = { ...chosen, planner: stale.planner };
         expect(selectionAfterRun([first], stale_pick, null).pick_gone).toBe(true);

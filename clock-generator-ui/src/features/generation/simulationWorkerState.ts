@@ -17,7 +17,7 @@ import { totalTicks, CORE_LOG_PREFIX, coreSummaryOf, type CoreTally, type CoreTa
 import type { RunStats } from '@/utils/nerdStats';
 import type { GeneratedFor } from '@/utils/resultsStaleness';
 import type { CheckOutcome } from '@/utils/checkThenGenerate';
-import type { PickRule } from '@/utils/recommendedClock';
+import type { PickRule } from '@/features/results/selection';
 import type { GameNames } from '@/utils/gameNames';
 import { pendingClockName } from '@/utils/strategyNames';
 import type { RunStop, ShownResults } from '@/utils/resultsCache';

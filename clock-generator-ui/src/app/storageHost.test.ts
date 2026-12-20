@@ -2,7 +2,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { answerPlan, call, config, generate, initialize, latest, selectionClock, storage, workers } from '@/test/simulationWorkerHarness';
-import { outputIdentity } from '@/utils/resultsView';
+import { outputIdentity } from '@/features/results/selection';
 import { createMemoryResultsStore } from '@/utils/resultsStore';
 import { useAppClockCopy } from './useAppClockCopy';
 

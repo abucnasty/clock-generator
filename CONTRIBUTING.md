@@ -113,15 +113,17 @@ and its bootstrap cannot import the shell.
 
 | UI entry | What changes here | What comes from elsewhere |
 | --- | --- | --- |
-| [Import](clock-generator-ui/src/features/imports/index.ts) | Preview answers and simplification | The engine computes conversion options |
-| [Configuration](clock-generator-ui/src/features/configuration/index.ts) | Entity drafts and inserter List, bulk and dialog edits | The form applies each patch to current rows |
+| [Import](clock-generator-ui/src/features/imports/index.ts) | Paste questions, preview, simplification and confirmation | The engine computes conversion options |
+| [Configuration](clock-generator-ui/src/features/configuration/index.ts) | List forms, entity drafts and bulk inserter edits | The form applies each patch to current rows |
 | [Generation](clock-generator-ui/src/features/generation/index.ts) | Worker ownership, cancellation, replay and progress | Search issues tickets and the [worker adapter](clock-generator-ui/src/worker/ordinaryTasks.ts) translates replies |
-| [Results](clock-generator-ui/src/features/results/index.ts) | Clock display, comparison, timing and playback | Search publishes rank and the saved pick identifies an occurrence |
+| [Results](clock-generator-ui/src/features/results/index.ts) | Clock selection, comparison, timing and playback | Search publishes rank and the shell supplies storage |
 
 Keep each feature’s components, hooks and tests together. Use `@/` for paths from the UI source root
 as you move code. Import named exports from a feature’s `index.ts` with a path such as
 `@/features/configuration`. Use relative imports for files inside the same feature. UI lint checks
 resolved imports and re-exports. Update test mocks when moving an entry point.
+Generation, Copy and storage use [the selection rules](clock-generator-ui/src/features/results/selection.ts)
+through `@/features/results/selection` so they can match a clock without loading the screen.
 
 Put reusable UI primitives such as [SelectField](clock-generator-ui/src/controls/SelectField.tsx)
 and [AppDialog](clock-generator-ui/src/controls/AppDialog.tsx) in `src/controls`. The
@@ -133,7 +135,7 @@ Search for `Source of truth` at the decision itself. Keep the rule there and poi
 
 - **Can this preview show a worker answer?** [usePlanAnswer](clock-generator-ui/src/features/imports/planAsState.ts)
   checks the query and revision. Exercise a delayed answer in [Plan As](clock-generator-ui/src/features/imports/PlanAs.test.tsx).
-- **Which clock stays selected?** [selectionAfterRun](clock-generator-ui/src/utils/resultsCache.ts) matches a pick
+- **Which clock stays selected?** [selectionAfterRun](clock-generator-ui/src/features/results/selection.ts) matches a pick
   across list updates and restores. [Results](clock-generator-ui/src/features/results/index.ts) displays that selection.
   Test two occurrences with the same clock ID and a list whose order changes.
 - **Which ordinary search runs next?** Change admission in [gates.ts](clock-generator/src/crafting/search/ordinary/gates.ts)

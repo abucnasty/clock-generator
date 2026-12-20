@@ -1,9 +1,9 @@
+import { pickOf, selectionAfterRun } from '@/features/results/selection';
 import { itemRef, type ItemRef } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import type { ClockAlternativeView } from '../worker/types';
 import {
     afterCancel,
-    pickOf,
     ORDINARY_FORMAT,
     estimateKeptBytes,
     evictionOrder,
@@ -11,7 +11,6 @@ import {
     leanResults,
     RECORD_BYTES_CAP,
     RESULTS_SCHEMA_VERSION,
-    selectionAfterRun,
     shouldReplace,
     usableEntry,
     type KeptResults,
@@ -177,7 +176,10 @@ describe('selectionAfterRun', () => {
     const clocks = [fakeClock('a'), fakeClock('b'), fakeClock('c')];
 
     it('selects the picked or recommended clock after a run and reports when the pick is gone', () => {
+        const legacy = { ...pickOf(clocks[2], 'C')! };
+        delete legacy.planner;
         const cases = [
+            ['keeps a saved pick without a planner tag after reordering', [clocks[1], clocks[2]], legacy, 0, { index: 1, pick_gone: false }],
             ['selects the pick when it was made', clocks, pickOf(clocks[2], 'C'), 0, { index: 2, pick_gone: false }],
             ['selects the recommended clock and says the pick is gone when it was not made', clocks, pickOf(fakeClock('z'), 'Z'), 1, { index: 1, pick_gone: true }],
             ['selects the recommended clock without a pick', clocks, null, 1, { index: 1, pick_gone: false }],

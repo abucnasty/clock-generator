@@ -18,12 +18,11 @@ import {
     usableEntry,
     type ResultsStore,
     type KeptEntry,
-    type KeptPick,
     type KeptResults,
 } from './resultsCache';
 
 import { configKeyOf } from './resultsStaleness';
-import { ordinaryListing, type Listing } from './resultsView';
+import { ordinaryListing, type Listing, type KeptPick } from '@/features/results/selection';
 
 function ordinaryResults(results: KeptResults): boolean {
     const { config, key } = results.generatedFor;

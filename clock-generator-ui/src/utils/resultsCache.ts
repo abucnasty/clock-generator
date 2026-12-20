@@ -6,9 +6,8 @@
 
 import type { NotMadeClock } from 'clock-generator/browser';
 import type { ClockAlternativeView, GenerationAssumptions } from '../worker/types';
-import { ordinaryListing, outputIdentity, type Listing } from './resultsView';
 import type { RunStats } from './nerdStats';
-import type { PickRule } from './recommendedClock';
+import type { KeptPick, PickRule } from '@/features/results/selection';
 import type { GeneratedFor } from './resultsStaleness';
 
 /**
@@ -33,13 +32,6 @@ export const STOPPED_NOTE = 'You stopped this run early, so not every clock was 
 /** Under Results after a run that did not make the clock the player had picked */
 export const pickGoneNote = (label: string) =>
     `${label}, the clock you picked, wasn't made this time, so the recommended clock is selected.`;
-
-/** The clock the player chose, by id, with the name it had then; null when the selection follows the recommendation */
-export type KeptPick = { id: string; label: string; occurrence?: string; output: string; planner?: 'ordinary' | 'experimental' } | null;
-
-export function pickOf(clock: ClockAlternativeView & Listing, label: string): KeptPick {
-    return ordinaryListing(clock) ? { id: clock.id, label, occurrence: clock.occurrence, output: outputIdentity(clock) } : null;
-}
 
 /** One generation as it was shown: everything a run sets on the page except the log and the check */
 export interface KeptResults {
@@ -240,22 +232,4 @@ export function afterCancel({ run_key, clocks_made, previous }: {
         return { kind: 'previous', shown: previous };
     }
     return { kind: 'none' };
-}
-
-/**
- * Source of truth for keeping a pick across a list update or restore. A pick needs one matching
- * occurrence and output. Otherwise use the supplied default and report the lost pick to the caller.
- */
-export function selectionAfterRun(
-    alternatives: (ClockAlternativeView & Listing)[],
-    pick: KeptPick,
-    recommended_index: number | null,
-): { index: number; pick_gone: boolean } {
-    if (pick && ordinaryListing(pick)) {
-        const matches = alternatives.flatMap((clock, index) =>
-            clock.id === pick.id && clock.occurrence === pick.occurrence && ordinaryListing(clock)
-                && outputIdentity(clock) === pick.output ? [index] : []);
-        if (matches.length === 1) return { index: matches[0], pick_gone: false };
-    }
-    return { index: recommended_index ?? (alternatives.length === 0 ? 0 : -1), pick_gone: pick !== null };
 }

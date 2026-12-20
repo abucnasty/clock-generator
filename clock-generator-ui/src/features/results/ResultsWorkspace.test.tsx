@@ -8,7 +8,7 @@ import { oscillatingOf } from '@/test/oscillationFixture';
 import type { ClockAlternativeView } from '@/worker/types';
 import { names, pageWidth, show } from '@/test/fixtures';
 import { AUTOMATION_240, ELECTROMAGNETIC_330_TWO_SWINGS, MILITARY_240, viewsOf } from '@/test/checkedLanesFixtures';
-import { rankOrderOf, recommendedIndexOf } from '@/utils/recommendedClock';
+import { rankOrderOf, recommendedIndexOf } from './recommendedClock';
 import { statusOf } from '@/utils/clockSummary';
 import { strategyNameOf } from '@/utils/strategyNames';
 import { ResultsWorkspace } from './ResultsWorkspace';

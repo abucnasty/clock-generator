@@ -45,6 +45,8 @@ const featureEntryRule = {
         return
       }
       const path = relative(features, file)
+      // Hosts need the pure selection rules without importing the Results workspace.
+      if (path === join('results', 'selection.ts')) return
       const feature = path.split(sep)[0]
       if (feature === '..' || feature === owner || path === join(feature, 'index.ts')) return
       context.report({ node, message: 'Import through the ' + feature + ' feature entry.' })
@@ -261,7 +263,7 @@ export default defineConfig([
   },
   // Persisted IndexedDB: KeptResults.pickRule (PickRule)
   {
-    files: ['src/utils/recommendedClock.ts'],
+    files: ['src/features/results/recommendedClock.ts'],
     rules: {
       '@typescript-eslint/naming-convention': [
         'error',

@@ -10,7 +10,7 @@ import {
     restoredRecommendation,
     type PickRule,
 } from './recommendedClock';
-import { ELECTROMAGNETIC_330_TWO_SWINGS, viewsOf } from '../test/checkedLanesFixtures';
+import { ELECTROMAGNETIC_330_TWO_SWINGS, viewsOf } from '@/test/checkedLanesFixtures';
 
 interface Clock {
     id: string;

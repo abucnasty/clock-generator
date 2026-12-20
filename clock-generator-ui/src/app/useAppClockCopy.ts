@@ -5,7 +5,7 @@ import type { GeneratedFor } from '@/utils/resultsStaleness';
 import { copyBlueprintLabelOf, rateWarningOf } from '@/utils/rateWarning';
 import { fullClockName } from '@/utils/strategyNames';
 import { ANNOUNCEMENTS } from '@/utils/workflowAnnouncement';
-import { copyBytes, outputIdentity, type BlueprintVariant } from '@/utils/resultsView';
+import { copyBytes, outputIdentity, type BlueprintVariant } from '@/features/results/selection';
 import { ruleTimingOf } from '@/utils/ruleTiming';
 import type { CheckStatus } from '@/utils/checkThenGenerate';
 import type { ValidationState } from '@/features/generation';

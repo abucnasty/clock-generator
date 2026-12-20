@@ -12,12 +12,15 @@ export function uiBoundaries(): Plugin {
     buildEnd(error) {
       if (error) return
       const graph = new Map<string, string[]>()
+      const uses_react = new Set<string>()
       const local = (id: string) => id.startsWith(root)
       const name = (id: string) => id.slice(root.length)
       for (const id of this.getModuleIds()) {
         if (!local(id)) continue
         const info = this.getModuleInfo(id)!
-        graph.set(name(id), [...info.importedIds, ...info.dynamicallyImportedIds].filter(local).map(name))
+        const imports = [...info.importedIds, ...info.dynamicallyImportedIds]
+        if (imports.some(dep => dep.includes('/node_modules/react/'))) uses_react.add(name(id))
+        graph.set(name(id), imports.filter(local).map(name))
       }
       if (!graph.has('main.tsx')) this.error('Cannot check UI dependencies without src/main.tsx')
 
@@ -33,12 +36,14 @@ export function uiBoundaries(): Plugin {
       }
       for (const file of graph.keys()) visit(file)
 
-      for (const area of ['controls/', 'features/']) {
+      const selection = 'features/results/selection.ts'
+      for (const area of ['controls/', 'features/', selection]) {
         const seen = new Set<string>()
         const check = (file: string, path: string[]) => {
           if (seen.has(file)) return
           seen.add(file)
-          if (file.startsWith('app/') || storage.has(file) || (area === 'controls/' && file.startsWith('features/'))) {
+          const loads_view = area === selection && (file.endsWith('.tsx') || uses_react.has(file))
+          if (loads_view || file.startsWith('app/') || storage.has(file) || (area === 'controls/' && file.startsWith('features/'))) {
             this.error('UI dependency crosses a boundary: ' + [...path, file].join(' → '))
           }
           for (const dependency of graph.get(file) ?? []) check(dependency, [...path, file])

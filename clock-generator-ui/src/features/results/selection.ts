@@ -1,4 +1,7 @@
-import type { ClockAlternativeView } from '../worker/types';
+import type { ClockAlternativeView } from '@/worker/types';
+
+// Generation, Copy and storage use this entry without loading the Results workspace.
+export { pickRuleOf, recommendedIndexOf, restoredRecommendation, type OrdinaryRow, type PickRule } from './recommendedClock';
 
 export type ResultDetail = 'overview' | 'diagnostics' | 'timeline';
 
@@ -39,4 +42,33 @@ export function outputIdentity(clock: ClockAlternativeView & Listing): string {
         clock.install, clock.alwaysOnReasons, clock.proofIdentity, clock.outputWitness, clock.assessment,
         clock.qualification, clock.verdict, offeredVariant(clock), clock.blueprintString,
     ]);
+}
+
+export function occurrenceOf(clock: { id: string; occurrence?: string }): string | undefined {
+    return clock.occurrence;
+}
+
+/** The clock the player chose, by id, with the name it had then; null when the selection follows the recommendation */
+export type KeptPick = { id: string; label: string; occurrence?: string; output: string; planner?: 'ordinary' | 'experimental' } | null;
+
+export function pickOf(clock: ClockAlternativeView & Listing, label: string): KeptPick {
+    return ordinaryListing(clock) ? { id: clock.id, label, occurrence: clock.occurrence, output: outputIdentity(clock), planner: 'ordinary' } : null;
+}
+
+/**
+ * Source of truth for keeping a pick across a list update or restore. A pick needs one matching
+ * occurrence and output. Otherwise use the supplied default and report the lost pick to the caller.
+ */
+export function selectionAfterRun(
+    alternatives: (ClockAlternativeView & Listing)[],
+    pick: KeptPick,
+    recommended_index: number | null,
+): { index: number; pick_gone: boolean } {
+    if (pick && ordinaryListing(pick)) {
+        const matches = alternatives.flatMap((clock, index) =>
+            clock.id === pick.id && clock.occurrence === pick.occurrence && ordinaryListing(clock)
+                && outputIdentity(clock) === pick.output ? [index] : []);
+        if (matches.length === 1) return { index: matches[0], pick_gone: false };
+    }
+    return { index: recommended_index ?? (alternatives.length === 0 ? 0 : -1), pick_gone: pick !== null };
 }

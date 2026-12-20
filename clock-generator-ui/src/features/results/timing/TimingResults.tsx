@@ -15,7 +15,7 @@ import { makesText, recoversOf, showsWakeUps, signalsText, statusOf, SUMMARY_COP
 import { UNCLOCKED_RECOVERY_UNAVAILABLE } from '@/utils/rateWarning';
 import { nameIdsInText } from '@/utils/gameNames';
 import { strategyNameOf } from '@/utils/strategyNames';
-import { clockRowKey, partitionClockRows } from '@/utils/recommendedClock';
+import { clockRowKey, partitionClockRows } from '../recommendedClock';
 import { testPipelineOf } from '@/utils/testPipeline';
 import { MISSED_SWINGS_COPY, textPartsOf } from '@/utils/missedSwings';
 import { formatNumberText, secondsText } from '@/utils/numberText';

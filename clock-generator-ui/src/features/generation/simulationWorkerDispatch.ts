@@ -5,11 +5,10 @@ import type { ProofIdentity, RepeatedUnitsRecovery, WorkerRequest, WorkerRespons
 import { addCoreCounts, totalTicks } from '@/worker/coreTally';
 import { withRequestStats, withTriedTightening } from '@/utils/nerdStats';
 import type { PendingChecks } from '@/utils/checkThenGenerate';
-import { outputIdentity, pickOf, occurrenceOf, recommendedIndexOf } from '@/utils/recommendedClock';
-import { ordinaryListing } from '@/utils/resultsView';
+import { outputIdentity, ordinaryListing, pickOf, selectionAfterRun, type KeptPick, occurrenceOf, recommendedIndexOf } from '@/features/results/selection';
 import { proofClocksOf } from "@/worker/types";
 import { pendingClockName } from '@/utils/strategyNames';
-import { selectionAfterRun, type KeptPick, type KeptResults, type ShownResults } from '@/utils/resultsCache';
+import type { KeptResults, ShownResults } from '@/utils/resultsCache';
 import { settleSlot, taskAssessmentOf, withStrategies } from '@/worker/ordinaryTasks';
 import { reuseTask, recordCrash, acceptPlan, acceptPrimary, acceptTask, endCore, finishFindPreview, generationRequest, rankedGeneration, regionInputOf, reusePlan, sameProofIdentity, setProofOwners, skippedSearchesOf, takeCounts, takeFindConfirmation, visibleFindPreviews, withdrawFindPreviews } from './simulationWorkerState';
 import type { DeeperSearchSource, Generation, GenerationProgressStore, ResultsView, ValidationState } from './simulationWorkerState';
@@ -337,7 +336,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         updateResults({ alternatives });
         const shown = shown_ref.current;
         if (shown?.results.alternatives === view.alternatives) {
-            const prior = shown.pick as ReturnType<typeof pickOf> | null;
+            const prior = shown.pick;
             const pick = prior && prior.occurrence === finished.occurrence && prior.output === finished.output
                 ? pickOf(alternatives[index], prior.label) : null;
             deps.user_selection_ref.current = pick;

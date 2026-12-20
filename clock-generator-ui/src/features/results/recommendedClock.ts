@@ -1,8 +1,7 @@
 import { combineClockAlternativeRuns, canRecommendClock } from 'clock-generator/light';
 import type { Config } from 'clock-generator/browser';
-import type { ClockAlternativeView } from '../worker/types';
-import { pickOf as storedPickOf } from './resultsCache';
-import type { TargetCounts } from './targetCounts';
+import type { ClockAlternativeView } from '@/worker/types';
+import type { TargetCounts } from '@/utils/targetCounts';
 
 /** What the selection rule is given by the config a generation ran with */
 export interface PickRule {
@@ -40,18 +39,6 @@ export interface OrdinaryRow {
 
 type Published<T> = T & { ordinary?: OrdinaryRow; occurrence?: string };
 type PickInput = Published<Pick<PickableClock, 'ranking' | 'outputSwingQualified'> & { id?: string }>;
-
-export function occurrenceOf(clock: { id: string; occurrence?: string }): string | undefined {
-    return clock.occurrence;
-}
-
-// The dispatch adapter uses these same bindings when a proof arrives after publication.
-export { outputIdentity } from './resultsView';
-
-export function pickOf(clock: ClockAlternativeView, label: string) {
-    const pick = storedPickOf(clock, label);
-    return pick && { ...pick, planner: 'ordinary' as const };
-}
 
 // Standalone rows without an occurrence use indices local to the listing.
 export function clockRowKey(clock: Published<{ id: string }>, index: number): string {

@@ -5,7 +5,7 @@ import type { ClockAlternativeContext } from 'clock-generator/browser';
 import { answerPlan, call, config, cores, finishTask, generate, initialize, latest, selectionClock, workers } from '@/test/simulationWorkerHarness';
 import type { KeplerTransport } from '@/worker/kepler';
 import * as client from '@/worker/keplerClient';
-import * as recommendations from '@/utils/recommendedClock';
+import * as recommendations from '@/features/results/selection';
 import type { KeplerBinding, KeplerReply } from '@/worker/types';
 
 function verified(binding: KeplerBinding): KeplerReply {
