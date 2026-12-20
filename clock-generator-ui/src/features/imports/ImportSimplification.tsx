@@ -1,14 +1,14 @@
 import { Alert, AlertTitle, Box, Button, Typography } from '@mui/material';
-import { copiesText, formatRateText } from '../utils/numberText';
-import { productKindOf } from '../utils/fluids';
+import { copiesText, formatRateText } from '../../utils/numberText';
+import { productKindOf } from '../../utils/fluids';
 import { useEffect, useRef, useState } from 'react';
 import type { Config, RepeatedUnitConversionPlan } from 'clock-generator/browser';
-import type { CheckedRepeatedUnitConversion } from '../worker/types';
-import { askEngine } from '../worker/engineClient';
-import { useConfigSnapshot } from "../hooks/useConfigSnapshot";
-import { GameName } from './GameName';
-import { importReduction, type ImportReduction } from '../utils/importReduction';
-import { IMPORTED_AS_ONE_BUILD, importedAsOneUnitText } from '../utils/pasteText';
+import type { CheckedRepeatedUnitConversion } from '../../worker/types';
+import { askEngine } from '../../worker/engineClient';
+import { useConfigSnapshot } from "../../hooks/useConfigSnapshot";
+import { GameName } from '../../components/GameName';
+import { importReduction, type ImportReduction } from '../../utils/importReduction';
+import { IMPORTED_AS_ONE_BUILD, importedAsOneUnitText } from '../../utils/pasteText';
 
 function Changes({ reduction }: { reduction: ImportReduction }) {
     return <Box component="ul" sx={{ my: 1, pl: 2 }}>

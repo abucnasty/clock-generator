@@ -6,7 +6,7 @@ import { AppDialog } from './AppDialog';
 import { BlueprintImportPanel, BlueprintNotes, SUBJECT_HEADING_ID } from './BlueprintImportPanel';
 import { ImportActions, PasteAlerts, type ConfigImportConfirmDialogProps } from './ImportDialogParts';
 import { ImportChoices } from './ImportSettingsPanel';
-import { PlanAs } from './PlanAs';
+import { PlanAs } from '../features/imports';
 import { machineNumbersOf, overridesInEveryCopy, withoutAnswer } from './configImportExportHelpers';
 
 /** A window this narrow takes the whole screen for the dialog */

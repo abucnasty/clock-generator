@@ -1,9 +1,9 @@
 import { canonicalRate } from 'clock-generator/light';
 import type { Config, RepeatedUnitConversionPlan, RepeatedUnitSource, RepeatedUnitStructure } from 'clock-generator/browser';
 import { useEffect, useState } from 'react';
-import { askEngine } from '../worker/engineClient';
-import type { CheckedRepeatedUnitConversion, EngineAnswers, EngineQuery } from '../worker/types';
-import type { UnitOutline } from '../utils/layoutRegions';
+import { askEngine } from '../../worker/engineClient';
+import type { CheckedRepeatedUnitConversion, EngineAnswers, EngineQuery } from '../../worker/types';
+import type { UnitOutline } from '../../utils/layoutRegions';
 
 type PlanQuery = Extract<EngineQuery, { kind: 'repeated-unit-conversion' | 'repeated-unit-structure' }>;
 

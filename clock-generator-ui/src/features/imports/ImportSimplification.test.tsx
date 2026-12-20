@@ -2,7 +2,7 @@
 import { screen } from '@testing-library/react';
 import { itemRef } from 'clock-generator/light';
 import { expect, it } from 'vitest';
-import { names, show } from '../test/fixtures';
+import { names, show } from '../../test/fixtures';
 import { ImportSimplification } from './ImportSimplification';
 
 it('names a single copy and keeps the fluid setpoint fraction in the import summary', () => {

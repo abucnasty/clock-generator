@@ -1,24 +1,24 @@
 // @vitest-environment happy-dom
 import { itemRef as fixtureItem } from "clock-generator/light";
-import { installBrowserSimulatorForTests } from '../test/browserSimulator';
+import { installBrowserSimulatorForTests } from '../../test/browserSimulator';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installRunBackend, applyResearch, FactorioDataService, planRepeatedUnitConversion, validateConfig, type Config, type RepeatedUnitConversionPlan, type ResearchBlock } from 'clock-generator/browser';
 import { useState } from 'react';
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
-import type { CheckedRepeatedUnitConversion } from '../worker/types';
+import factorioData from '../../../../clock-generator/resources/data-filtered.json?raw';
+import type { CheckedRepeatedUnitConversion } from '../../worker/types';
 import { PlanAs } from './PlanAs';
 import { planUnitOutline, usePlanAs } from './planAsState';
-import { researchForPlan } from '../utils/importReduction';
-import { configToFormData } from '../utils/configForm/configMapping';
-import { LayoutView } from './LayoutView';
+import { researchForPlan } from '../../utils/importReduction';
+import { configToFormData } from '../../utils/configForm/configMapping';
+import { LayoutView } from '../../components/LayoutView';
 import { ImportSimplification } from './ImportSimplification';
 
 installBrowserSimulatorForTests(installRunBackend);
 
 const ask = vi.hoisted(() => vi.fn());
-vi.mock('../worker/engineClient', () => ({ askEngine: (query: unknown) => ask(query) }));
+vi.mock('../../worker/engineClient', () => ({ askEngine: (query: unknown) => ask(query) }));
 beforeAll(() => FactorioDataService.initialize(JSON.parse(factorioData)));
 beforeEach(() => ask.mockReset());
 

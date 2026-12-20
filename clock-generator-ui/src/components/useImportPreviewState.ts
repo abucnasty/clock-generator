@@ -11,7 +11,7 @@ import { applyPaste, pastePreview } from '../utils/pastePreview';
 import type { ImportSelections, PasteCategory } from '../utils/pastePreview';
 import { entityLabel } from '../utils/entityLabel';
 import { askEngine } from '../worker/engineClient';
-import { planUnitOutline, usePlanAs, usePlanStructure } from './planAsState';
+import { planUnitOutline, usePlanAs, usePlanStructure } from '../features/imports';
 import { researchForPlan } from '../utils/importReduction';
 import { formDataToConfig } from '../utils/configForm/configMapping';
 import { remapGroundInserters } from '../utils/configForm/repeatedUnitConversion';

@@ -5,7 +5,7 @@ import { AppDialog } from './AppDialog';
 import { BlueprintConfirmDialog } from './BlueprintConfirmDialog';
 import { ImportActions, PasteAlerts, type ConfigImportConfirmDialogProps } from './ImportDialogParts';
 import { ImportChoices } from './ImportSettingsPanel';
-import { ImportSimplification } from './ImportSimplification';
+import { ImportSimplification } from '../features/imports';
 import { importReduction } from '../utils/importReduction';
 
 /**
