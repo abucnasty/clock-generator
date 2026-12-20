@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { RecordTimelineRequest, TimelineRecording } from 'clock-generator/browser';
 import { requestTimelineRecording, timelineRecordingKey } from '../worker/timelineClient';
 
@@ -6,7 +6,8 @@ interface TimelineRecordingState { status: 'idle' | 'loading' | 'ready' | 'error
 
 /** A changed clock cancels the old replay; a late answer can never be shown as the new clock's data. */
 export function useTimelineRecording(request: RecordTimelineRequest | null, retry = 0): TimelineRecordingState {
-    const key = request ? timelineRecordingKey(request) : null;
+    // TimingResults keeps each request snapshot stable as the playhead moves.
+    const key = useMemo(() => request ? timelineRecordingKey(request) : null, [request]);
     const [result, setResult] = useState<{ key: string; retry: number; data: TimelineRecording | null; error: string | null } | null>(null);
     useEffect(() => {
         if (!key) return;
