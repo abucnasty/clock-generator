@@ -3,7 +3,7 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { generateClockAlternatives, generateQuietClockAlternatives, type ClockAlternativesResult } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { currentRunBackend } from "./plan/run-backend";
+import { backendOwner, currentRunBackend } from "./plan/run-backend";
 import { hasPricedProof } from "./priced-proof";
 import { loss_proof_recipes, proof_requests, span_proof_recipes, type RecoveryProof } from "./proof-ledger";
 
@@ -71,11 +71,16 @@ it("records the pilot for deeper search and drops recording for the next quiet g
         loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT), loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT),
     ]);
     search.overrides = { ...search.overrides, search_for_fewer_wake_ups: true };
-    const core = currentRunBackend()!.core;
+    const owner = currentRunBackend()!;
+    const core = owner.core;
+    let pilotOwner: typeof owner | undefined;
     const run = core.run;
     let forks = 0;
     core.run = function (this: unknown, text: string): string {
-        if (isPilotCertificate(text) && ++forks === 1) return JSON.stringify({ ok: false });
+        if (isPilotCertificate(text) && ++forks === 1) {
+            pilotOwner = backendOwner(currentRunBackend()!);
+            return JSON.stringify({ ok: false, refused: "pilot certificate refused" });
+        }
         return run.call(this, text);
     };
     let deeper: ClockAlternativesResult;
@@ -85,6 +90,7 @@ it("records the pilot for deeper search and drops recording for the next quiet g
         core.run = run;
     }
     // exactly one pilot request was refused, and none was asked again
+    expect(pilotOwner).toBe(owner);
     expect(forks).toBe(1);
     expect(deeper.alternatives[deeper.selected_index].assessment.priced_proof?.pilot).toBe("fork_failed");
     expectPilotRecorded(deeper);

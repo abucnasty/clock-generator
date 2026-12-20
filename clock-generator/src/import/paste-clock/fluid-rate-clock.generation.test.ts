@@ -9,7 +9,7 @@ import type { Config } from "../../config/schema";
 import { generateClockAlternatives, generateClockForConfig, validateConfig } from "../../crafting/generate-blueprint";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
 import { coreFluidCheck } from "../../crafting/plan/core-check";
-import { currentRunBackend, installRunBackend } from "../../crafting/plan/run-backend";
+import { backendOwner, currentRunBackend, installRunBackend } from "../../crafting/plan/run-backend";
 import { withRunMemo } from "../../crafting/plan/run-memo";
 import { clockOfPlan, exportClock, unclockedRun, type RunOptions } from "../../crafting/plan/unclocked-run";
 import { exhaustiveStartPhases, loopWindowsMargin, runClockOnBuild, simulateClockOnly, withTrialWiring } from "../../crafting/trial";
@@ -382,33 +382,39 @@ describe("a molten setpoint through a passive caster pool", () => {
 
         const real = currentRunBackend()!;
         let tested = false;
-        installRunBackend({
+        let observedOwner: typeof real | undefined;
+        let held: boolean | undefined;
+        const wrapper: typeof real = {
             ...real,
             core: { run(request) {
                 const { options }: { options: string } = JSON.parse(request);
                 const { disturbance_trial }: Pick<RunOptions, "disturbance_trial"> = JSON.parse(options);
-                if (disturbance_trial?.loss.kind !== "none") return real.core.run(request);
+                if (tested || disturbance_trial?.loss.kind !== "none") return real.core.run(request);
                 tested = true;
                 // Give the loss-free follow-up the refusal from a real run after the primary has held.
-                installRunBackend(real);
+                observedOwner = backendOwner(currentRunBackend()!);
                 const curtailed = lateIronFeeds();
                 curtailed.set("inserter:1", [OpenRange.from(1, 1)]);
                 const refusal = runClockOnBuild(config, curtailed, 7200, quiet);
-                expect(refusal.stability_check.holds).toBe(false);
+                held = refusal.stability_check.holds;
                 const answer = JSON.parse(real.core.run(request));
                 answer.fields.stability_check.holds = refusal.stability_check.holds;
                 return JSON.stringify(answer);
             } },
-        });
+        };
+        installRunBackend(wrapper);
         try {
             const after = generateClockAlternatives(config, { logger: quiet });
             expect(tested).toBe(true);
+            expect(observedOwner).toBe(wrapper);
+            expect(held).toBe(false);
             const selected = after.alternatives[after.selected_index];
             expect(selected.verdict).toBe("stable");
             expect(selected.result.clock_windows).toEqual(planned.clock_windows);
         } finally {
             installRunBackend(real);
         }
+        expect(currentRunBackend()).toBe(real);
     });
 
     it.each(["iron", "copper"] as const)("pastes the %s inserters one tile outside the foundries", metal => {
