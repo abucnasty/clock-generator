@@ -1,20 +1,20 @@
-import { itemRef } from "../data/item-ref";
+import { itemRef } from "../../data/item-ref";
 import { beforeAll, describe, it, expect } from "vitest";
-import { OpenRange } from "../data-types";
+import { OpenRange } from "../../data-types";
 import { lockWires, mergedClockTicks, splitRepeatingRanges, WIRE_REACH_TILES } from "./blueprint";
 import { PART_OF_THE_CLOCK } from "./descriptions";
-import { GENERATOR } from "../generator";
+import { GENERATOR } from "../../generator";
 import fs from "fs";
 import path from "path";
-import { Entity, EntityType, Position } from "../blueprints/components";
-import { ConstantCombinatorEntity } from "../blueprints/entity/constant-combinator";
+import { Entity, EntityType, Position } from "../../blueprints/components";
+import { ConstantCombinatorEntity } from "../../blueprints/entity/constant-combinator";
 
-import { loadConfigFromFile } from "../config/loader";
-import { config_paths } from "../config/config-paths";
-import { ConfigSchema } from "../config/schema";
-import { generateClockForConfig, generateQuietClockAlternatives } from "./generate-blueprint";
-import { CircuitReplay } from "./circuit-replay";
-import { quiet } from "./generate-blueprint-test-helpers";
+import { loadConfigFromFile } from "../../config/loader";
+import { config_paths } from "../../config/config-paths";
+import { ConfigSchema } from "../../config/schema";
+import { generateClockForConfig, generateQuietClockAlternatives } from "../generate-blueprint";
+import { CircuitReplay } from "../circuit-replay";
+import { quiet } from "../generate-blueprint-test-helpers";
 
 /**
  * Replays the circuit in positions, without the 1 every signal counts from: the clock reads the tick's position in
@@ -308,7 +308,7 @@ describe("the target rate in a blueprint", () => {
             name: "Clock Generator", version: GENERATOR.version,
             site: "https://clock.abucnasty.dev", source: "https://github.com/abucnasty/clock-generator",
         } } });
-        expect(GENERATOR.version).toBe(JSON.parse(fs.readFileSync(path.join(__dirname, "../../package.json"), "utf8")).version);
+        expect(GENERATOR.version).toBe(JSON.parse(fs.readFileSync(path.join(__dirname, "../../../package.json"), "utf8")).version);
     });
 
     it("is on the clock combinator, with the period and how the one clock counts", async () => {

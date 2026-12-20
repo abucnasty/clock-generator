@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { config_paths } from "../config/config-paths";
-import { loadConfigFromFile } from "../config/loader";
-import type { FactorioBlueprint } from "../blueprints/blueprint";
+import { config_paths } from "../../config/config-paths";
+import { loadConfigFromFile } from "../../config/loader";
+import type { FactorioBlueprint } from "../../blueprints/blueprint";
 import { combinatorKey, combinatorLetters } from "./combinator-letters";
-import { generateClockForConfig, type BlueprintGenerationResult } from "./generate-blueprint";
-import { quiet } from "./generate-blueprint-test-helpers";
+import { generateClockForConfig, type BlueprintGenerationResult } from "../generate-blueprint";
+import { quiet } from "../generate-blueprint-test-helpers";
 
 type Entity = FactorioBlueprint["entities"][number];
 

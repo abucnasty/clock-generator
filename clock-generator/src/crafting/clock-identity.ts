@@ -1,6 +1,6 @@
 import { FactorioBlueprint } from "../blueprints/blueprint";
 import { encodeBlueprintFile } from "../blueprints/serde";
-import { ClockSchedule } from "./blueprint";
+import { ClockSchedule } from "./installation";
 import { clockIdentityInput } from "./clock-identity-input";
 
 /**

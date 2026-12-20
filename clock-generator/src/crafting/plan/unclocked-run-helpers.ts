@@ -19,7 +19,7 @@ import { Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistr
 import { Chest } from '../../entities/chest/chest';
 import { TargetProductionRate } from '../target-production-rate';
 import Fraction, { fraction } from '../../data-types/fraction';
-import { mergedClockTicks } from '../blueprint';
+import { mergedClockTicks } from '../installation';
 import { EntityTransferCountMap, SerializableTransferPlan } from '../sequence/cycle/swing-counts';
 import { returnedTargetRefusal, TargetItem, targetInsertersOf, targetMachinesOf } from '../sequence/cycle/target-ends';
 import { mainProductRateOf, traitsOf } from '../../entities/traits/traits-of';

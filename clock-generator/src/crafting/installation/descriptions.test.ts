@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import Fraction, { fraction } from "../data-types/fraction";
-import { OpenRange } from "../data-types";
-import { ItemSet, itemRef, recipeRef, type ItemQuality } from "../data/item-ref";
-import { fitPlayerDescription, MAX_PLAYER_DESCRIPTION_BYTES, SignalId, wasCut } from "../blueprints/components";
-import { EntityId, ReadableEntityRegistry } from "../entities";
+import Fraction, { fraction } from "../../data-types/fraction";
+import { OpenRange } from "../../data-types";
+import { ItemSet, itemRef, recipeRef, type ItemQuality } from "../../data/item-ref";
+import { fitPlayerDescription, MAX_PLAYER_DESCRIPTION_BYTES, SignalId, wasCut } from "../../blueprints/components";
+import { EntityId, ReadableEntityRegistry } from "../../entities";
 import { chestDrillDescriptionLines, clockDescriptionLines, deciderWindows, plannedDescriptionLines, shownWindowCycleTicks, turnLine, unplannedDescriptionLines } from "./descriptions";
-import { InserterClock } from "./sequence/unplanned-inserter-clock";
-import { GENERATOR } from "../generator";
+import { InserterClock } from "../sequence/unplanned-inserter-clock";
+import { GENERATOR } from "../../generator";
 
 describe("the description of an enabling combinator", () => {
     const machine = (id: number, recipe: string, quality?: ItemQuality) =>

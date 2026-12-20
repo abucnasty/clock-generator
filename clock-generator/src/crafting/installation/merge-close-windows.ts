@@ -1,16 +1,52 @@
-import { verifiedCheck } from "./trial-as-built";
-import type { Config } from "../config";
-import { EnableControlMode } from "../config/schema";
-import type { Logger } from "../common/logger";
-import { OpenRange } from "../data-types";
-import type { SerializableClockWindows } from "./clock";
-import { withConfirmationCut } from "./confirmation-cut";
-import { clockOnlyRunOf, fractionalSwingsOf, rebuildWindowBlueprints, type BlueprintGenerationResult } from "./plan/unclocked-run";
-import { verificationPlanningConfigOf } from "./round-robin-polling-primitive-policy";
-import { AS_BUILT_START_PHASES, FREE_RUNNING_CHECK_TICKS, FULL_CHECK_START_PHASES, LOOP_WINDOW_CHECK_TICKS, deciderBuildOrderOf, withExportedWiring } from "./trial";
+import type { Config } from "../../config";
+import { EnableControlMode } from "../../config/schema";
+import type { Logger } from "../../common/logger";
+import type { OpenRange } from "../../data-types";
+import type { SerializableClockWindows } from "../clock";
+import type { BlueprintGenerationResult, ClockOnlyRun } from "../plan/unclocked-run";
+import type { AsBuiltRun } from "../trial";
+import { windowMap } from "./window-key";
 
 type WindowRange = SerializableClockWindows[string][number];
 const MAX_EDGE_GAP = 2;
+type MergeVerify = (clock_windows: SerializableClockWindows, windows: Map<string, OpenRange[]>,
+    canUseBlueprint: (candidate: BlueprintGenerationResult) => boolean, before_wakes: number) =>
+    { candidate: BlueprintGenerationResult; check: AsBuiltRun["check"] | undefined; clock_only_run: ClockOnlyRun | undefined } | null;
+
+/**
+ * The window deciders of a clock's planned inserters: inserters with the same windows share one (`deduplicateEntityTransfers`).
+ * Inserters with a fuel clock have deciders of their own and are left out, as are inserters with no windows.
+ */
+export function deciderGroupsOf(windows: SerializableClockWindows, wired: readonly number[],
+    unplanned?: Readonly<Record<string, unknown>>): string[][] {
+    const groups = new Map<string, string[]>();
+    for (const number of wired) {
+        const id = `inserter:${number}`;
+        const ranges = windows[id];
+        if (ranges === undefined || unplanned?.[id] !== undefined) continue;
+        const key = JSON.stringify([...ranges].sort((x, y) => x.start - y.start));
+        groups.set(key, [...(groups.get(key) ?? []), id]);
+    }
+    return [...groups.values()];
+}
+
+/** Inserters that shared a decider still share one, and there are no more deciders; inserters may join a decider */
+export function keepsDeciderGroups(before: readonly (readonly string[])[], after: readonly (readonly string[])[]): boolean {
+    const decider = new Map<string, number>();
+    after.forEach((ids, index) => ids.forEach(id => decider.set(id, index)));
+    return after.length <= before.length && before.every(ids => new Set(ids.map(id => decider.get(id) ?? -1)).size === 1);
+}
+
+/** Unwired arms can have planning windows. Check that they do not change the relative order the model gives the wired arms. */
+export function deciderOrderMatches(candidate: BlueprintGenerationResult, order: Readonly<Record<string, number>>): boolean {
+    let previous = -1;
+    for (const { inserter_ids } of candidate.schedule.inserter_combinators) {
+        const place = order[`inserter:${inserter_ids[0]}`];
+        if (place === undefined || place <= previous || inserter_ids.some(id => order[`inserter:${id}`] !== place)) return false;
+        previous = place;
+    }
+    return true;
+}
 
 function sameRanges(a: readonly WindowRange[], b: readonly WindowRange[]): boolean {
     return a.length === b.length && a.every(({ start, end }, i) => start === b[i].start && end === b[i].end);
@@ -49,55 +85,33 @@ function groupsOf(config: Config, result: BlueprintGenerationResult) {
 }
 
 function wiringMatches(before: BlueprintGenerationResult, after: BlueprintGenerationResult, joined: readonly string[]): boolean {
-    const groups = after.schedule.inserter_combinators.map(decider => decider.inserter_ids.map(id => `inserter:${id}`));
-    const group_of = new Map(groups.flatMap(group => group.map(id => [id, group] as const)));
-    const before_groups = before.schedule.inserter_combinators;
-    return group_of.size === before_groups.reduce((sum, group) => sum + group.inserter_ids.length, 0)
-        && before_groups.every(({ inserter_ids }) => {
-            const group = group_of.get(`inserter:${inserter_ids[0]}`);
-            return group !== undefined && inserter_ids.every(id => group_of.get(`inserter:${id}`) === group);
-        })
+    const groupIds = (result: BlueprintGenerationResult) =>
+        result.schedule.inserter_combinators.map(decider => decider.inserter_ids.map(id => `inserter:${id}`));
+    const before_groups = groupIds(before);
+    const after_groups = groupIds(after);
+    const group_of = new Map(after_groups.flatMap((group, index) => group.map(id => [id, index] as const)));
+    return group_of.size === before_groups.reduce((sum, group) => sum + group.length, 0)
+        && keepsDeciderGroups(before_groups, after_groups)
         && joined.every(id => group_of.get(id) === group_of.get(joined[0]));
 }
 
-function checkedMerge(config: Config, result: BlueprintGenerationResult, clock_windows: SerializableClockWindows, joined: readonly string[],
-    logger: Logger): BlueprintGenerationResult | null {
+function checkedMerge(result: BlueprintGenerationResult, clock_windows: SerializableClockWindows, joined: readonly string[],
+    verify: MergeVerify): BlueprintGenerationResult | null {
     const baseline = result.stability_check.as_built!;
     const before = baseline.wake_ups!.wake_ups_per_minute;
-    const windows = new Map(Object.entries(clock_windows)
-        .map(([id, ranges]) => [id, ranges.map(({ start, end }) => OpenRange.from(start, end))]));
-    const rebuilt = rebuildWindowBlueprints(result, windows);
-    if (rebuilt === undefined) return null;
-    const candidate = { ...result, ...rebuilt, clock_windows };
-    if (!wiringMatches(result, candidate, joined)) return null;
-    const { ticks, exact_ticks } = result.simulation_duration;
-    const planned = verificationPlanningConfigOf(config, result);
-    const as_built = withExportedWiring({ ...planned, overrides: { ...planned.overrides, derive_clock_windows: false } }, candidate);
-    // Unwired arms can have planning windows. Check that they do not change the relative order the model gives the wired arms.
-    const order = deciderBuildOrderOf(as_built, windows, ticks);
-    let previous = -1;
-    for (const { inserter_ids } of candidate.schedule.inserter_combinators) {
-        const place = order[`inserter:${inserter_ids[0]}`];
-        if (place === undefined || place <= previous || inserter_ids.some(id => order[`inserter:${id}`] !== place)) return null;
-        previous = place;
-    }
-    const starts = baseline.confirmation_cut === undefined
-        ? Math.max(AS_BUILT_START_PHASES, baseline.start_phases_checked) : FULL_CHECK_START_PHASES;
-    const long_run_ticks = result.loop_windows === undefined ? FREE_RUNNING_CHECK_TICKS : LOOP_WINDOW_CHECK_TICKS;
-    const trial = withConfirmationCut(undefined, () => verifiedCheck("merge", as_built, windows, exact_ticks ?? ticks, logger, starts, undefined,
-        long_run_ticks, undefined, false, "loop-windows", fractionalSwingsOf(result.output_cycle_plan, exact_ticks), wakes => wakes > before));
-    const check = trial?.check;
+    const attempt = verify(clock_windows, windowMap(clock_windows), candidate => wiringMatches(result, candidate, joined), before);
+    const check = attempt?.check;
     const after = check?.wake_ups?.wake_ups_per_minute;
-    if (trial === null || !check?.holds || check.actual_output_items !== baseline.actual_output_items
+    if (attempt === null || !check?.holds || check.actual_output_items !== baseline.actual_output_items
         || (baseline.long_run_proven === true && check.long_run_proven !== true)
         || (check.pickup_phase_starts_checked ?? 0) < (baseline.pickup_phase_starts_checked ?? 0)
         || check.start_phases_checked < baseline.start_phases_checked
         || after === undefined || !Number.isFinite(after) || after > before) return null;
-    return { ...candidate, stability_check: { ...result.stability_check, as_built: check }, clock_only_run: clockOnlyRunOf(trial.result) };
+    return { ...attempt.candidate, stability_check: { ...result.stability_check, as_built: check }, clock_only_run: attempt.clock_only_run };
 }
 
 /** Try independent pairs in the original decider order, keeping each only after the normal listing checks accept it. */
-export function mergeCloseWindows<T>(config: Config, result: BlueprintGenerationResult, logger: Logger,
+export function mergeCloseWindows<T>(config: Config, result: BlueprintGenerationResult, logger: Logger, verify: MergeVerify,
     confirm: (candidate: BlueprintGenerationResult) => T | null): T | null {
     const baseline = result.stability_check.as_built;
     if (!baseline?.holds || !Number.isFinite(baseline.wake_ups?.wake_ups_per_minute)
@@ -116,7 +130,7 @@ export function mergeCloseWindows<T>(config: Config, result: BlueprintGeneration
             const ids = [...first.ids, ...second.ids];
             const edited = { ...windows, ...Object.fromEntries(ids.map(id => [id, common])) };
             try {
-                const candidate = checkedMerge(config, result, edited, ids, logger);
+                const candidate = checkedMerge(result, edited, ids, verify);
                 if (candidate === null) continue;
                 const listed = confirm(candidate);
                 if (listed === null) continue;

@@ -16,7 +16,7 @@ import { copiesCheckKeys, copiesDisturbanceTrial, CopiesTrialVerdict, sharedLane
 import { judgedConfigHashOf, judgedConfigHashOfKey, type JudgedConfigHash } from "./judged-config-hash";
 import { emitLaneCheck, laneCheckObserved } from "./lane-check-observer";
 import { checkedLanesOf } from "./checked-lanes";
-import { windowKey } from "./window-key";
+import { windowKey } from "./installation";
 import { windowCycleTicks } from "../common/subtick-window-cycle";
 import { ClockSharedLaneLoss, isNotChecked, judgeSharedLanes, SharedLaneJudgement, sharedLanesNotChecked } from "./shared-lane-verdict";
 import { LaneFeeders, laneFeedersOfConfig } from "./shared-lane-model";

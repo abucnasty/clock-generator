@@ -1,5 +1,5 @@
 import { DEFAULT_TAKER_ORDER, TakerOrder } from "./taker-order";
-import { DeciderOrder } from "./decider-order";
+import { DeciderOrder } from "./installation";
 import type { JudgedStart } from "../config/schema";
 
 /**

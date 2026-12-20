@@ -1,22 +1,22 @@
-import { type ItemRef } from "../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 /**
  * The text a player reads on a clock's combinators. An enabling combinator names what it switches on, then how
  * much and when over the clock's window cycle. Large groups lead with their routes and wiring instructions and
  * put numbered details last. The combinators that make up the clock say so in one line. Lines come
  * in order of how much they matter: Factorio keeps 500 bytes of a description (fitPlayerDescription drops the rest).
  */
-import { exactRateUnits, rateText, type SetpointRate } from "../config/setpoint-rate";
-import Fraction from "../data-types/fraction";
-import { OpenRange } from "../data-types";
-import { MAX_PLAYER_DESCRIPTION_BYTES, SignalId } from "../blueprints/components";
-import { fitPlayerDescription, WIRING_REFERENCE_NOTICE } from "../blueprints/components/player-description";
-import { GENERATOR, GENERATOR_SITE_TEXT } from "../generator";
-import { ChestType } from "../common/entity-types";
-import { entityLabel } from "../common/entity-label";
-import { Chest, Entity, EntityId, EntityType, ReadableEntityRegistry } from "../entities";
-import { DRILL_ITEMS_PER_SWING } from "./plan";
-import { InserterClock } from "./sequence/unplanned-inserter-clock";
-import { WIRING_DETAILS_OPEN_LIMIT, wiringGroupCount, wiringGroupSummary } from "./wiring-summary";
+import { exactRateUnits, rateText, type SetpointRate } from "../../config/setpoint-rate";
+import Fraction from "../../data-types/fraction";
+import { OpenRange } from "../../data-types";
+import { MAX_PLAYER_DESCRIPTION_BYTES, SignalId } from "../../blueprints/components";
+import { fitPlayerDescription, WIRING_REFERENCE_NOTICE } from "../../blueprints/components/player-description";
+import { GENERATOR, GENERATOR_SITE_TEXT } from "../../generator";
+import { ChestType } from "../../common/entity-types";
+import { entityLabel } from "../../common/entity-label";
+import { Chest, Entity, EntityId, EntityType, ReadableEntityRegistry } from "../../entities";
+import { DRILL_ITEMS_PER_SWING } from "../plan";
+import { InserterClock } from "../sequence/unplanned-inserter-clock";
+import { endpointKindOf, WIRING_DETAILS_OPEN_LIMIT, wiringGroupCount, wiringGroupSummary } from "./wiring-summary";
 
 /** The first words of every combinator that is part of the clock itself */
 export const PART_OF_THE_CLOCK = "Part of the clock: do not wire or change.";
@@ -40,7 +40,7 @@ export function shownWindowCycleTicks(window_cycle_ticks: number, subtick: boole
 }
 
 const plural = (count: number, word: string) => `${word}${count === 1 ? "" : "s"}`;
-const descriptionBytes = (lines: string[]) => new TextEncoder().encode(lines.join("\n")).length;
+const fitsDescriptionBytes = (lines: string[]) => new TextEncoder().encode(lines.join("\n")).length <= MAX_PLAYER_DESCRIPTION_BYTES;
 
 /**
  * One end of a route: an entity the config names (a car, a belt, a machine whose prototype it has) by its icon, else by
@@ -199,7 +199,7 @@ function fitted(linesOf: (compaction: Compaction) => string[]): { lines: string[
     const last = COMPACTIONS[COMPACTIONS.length - 1];
     for (const compaction of COMPACTIONS.slice(0, -1)) {
         const lines = linesOf(compaction);
-        if (descriptionBytes(lines) <= MAX_PLAYER_DESCRIPTION_BYTES) {
+        if (fitsDescriptionBytes(lines)) {
             return { lines, compaction };
         }
     }
@@ -248,7 +248,6 @@ function enablingDescription(
         return OpenRange.reduceRanges(numbers.map(id => OpenRange.from(id, id))).map(rangeText).join(", ");
     };
     const idsLine = (missing: string) => missing === "" ? [] : [`IDs: ${missing}`];
-    const fits = (lines: string[]) => descriptionBytes(lines) <= MAX_PLAYER_DESCRIPTION_BYTES;
     const missing_ids = idsLine(unlisted(routes));
     const needed_icons = original.header_without_items ? "" : items.split(" ")
         .filter(icon => !routes.some(route => route.text.includes(icon))).join(" ");
@@ -261,10 +260,10 @@ function enablingDescription(
             ...(counts === undefined ? [] : [counts]),
             ...missing_ids,
         ];
-        if (fits(compact)) return compact;
+        if (fitsDescriptionBytes(compact)) return compact;
     }
     // Keep a complete description when its old form fits closer to the byte limit.
-    if (fits(complete)) return complete;
+    if (fitsDescriptionBytes(complete)) return complete;
 
     const reference = WIRING_REFERENCE_NOTICE[kind];
     // When the original description was cut, it used bare routes and an item-free header.
@@ -275,9 +274,8 @@ function enablingDescription(
     const required_timing = required_details.includes(detailed_timing) ? detailed_timing : timing;
     const required_extras = other_details.filter((_, index) => required_details.includes(original_details[index]));
     let best: { lines: string[]; details: number } | undefined;
-    const withoutEndpointIds = (label: string) => label.replace(/ \d+$/, "");
     const short_summary = prefix + wiringGroupSummary(kind, ids.length, moves.map(({ from, to }) =>
-        ({ from: from === undefined ? undefined : withoutEndpointIds(from), to: withoutEndpointIds(to) })));
+        ({ from: from === undefined ? undefined : endpointKindOf(from), to: endpointKindOf(to) })));
     const last = COMPACTIONS[COMPACTIONS.length - 1];
     const formats = [
         ...COMPACTIONS.slice(1).map(compaction => ({ ...compaction, summary })),
@@ -302,24 +300,24 @@ function enablingDescription(
         for (const detail of other_details) {
             if (extras.includes(detail)) continue;
             extras.push(detail);
-            if (!fits(lines())) extras.pop();
+            if (!fitsDescriptionBytes(lines())) extras.pop();
         }
         if (shown_timing === timing && counts !== undefined) {
             shown_counts = counts;
-            if (!fits(lines())) {
+            if (!fitsDescriptionBytes(lines())) {
                 shown_counts = undefined;
                 shown_timing = detailed_timing;
-                if (!fits(lines())) shown_timing = timing;
+                if (!fitsDescriptionBytes(lines())) shown_timing = timing;
             }
         }
         for (const route of routes) {
             if (chosen.has(route)) continue;
             chosen.add(route);
-            if (!fits(lines())) chosen.delete(route);
+            if (!fitsDescriptionBytes(lines())) chosen.delete(route);
         }
         const candidate = lines();
         const kept_details = extras.length + chosen.size + Number(shown_counts !== undefined || shown_timing !== timing);
-        if (fits(candidate) && (best === undefined || kept_details > best.details)) best = { lines: candidate, details: kept_details };
+        if (fitsDescriptionBytes(candidate) && (best === undefined || kept_details > best.details)) best = { lines: candidate, details: kept_details };
     }
     if (best !== undefined) return best.lines;
 
@@ -328,7 +326,7 @@ function enablingDescription(
     const count = prefix + wiringGroupCount(kind, ids.length);
     const short_header = `${count}${missing === "" ? "" : ` (also ${missing})`}${suffix}`;
     const with_reference = [short_header, short_wire, ...visible, reference];
-    return fits(with_reference) ? with_reference : complete;
+    return fitsDescriptionBytes(with_reference) ? with_reference : complete;
 }
 
 /** The item icons of a combinator's line, one after the other: "[item=iron-gear-wheel] [item=copper-plate]" */
@@ -556,8 +554,7 @@ export function clockDescriptionLines(args: {
     ];
     const not_clocked = idsText(args.not_clocked.inserters, args.not_clocked.drills);
     const with_not_clocked = not_clocked === "" ? lines : [...lines, `Not on the clock, so not wired: ${not_clocked}`];
-    const fits = (candidate: string[]) => new TextEncoder().encode(candidate.join("\n")).length <= MAX_PLAYER_DESCRIPTION_BYTES;
-    return fits([...with_not_clocked, generatorLine()]) ? [...with_not_clocked, generatorLine()] : [...lines, generatorLine()];
+    return fitsDescriptionBytes([...with_not_clocked, generatorLine()]) ? [...with_not_clocked, generatorLine()] : [...lines, generatorLine()];
 }
 
 /** The lines the generator adds to a clock blueprint's own description, so whoever finds it can find the generator */

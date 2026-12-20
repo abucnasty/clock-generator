@@ -11,10 +11,11 @@ import { DeciderCombinatorEntity } from "../blueprints/entity/decider-combinator
 import { decodeBlueprintFileBrowser, encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
 import { Entity, type ReadableEntityRegistry } from "../entities";
 import { GENERATOR } from "../generator";
-import { witnessBlueprintMetadata, type SignalPerInserterBlueprint } from "./blueprint";
+import {
+    combinatorKey, combinatorLetters, itemIcons, lockFilterDescription, PART_OF_THE_CLOCK, witnessBlueprintMetadata,
+    type SignalPerInserterBlueprint,
+} from "./installation";
 import { CircuitReplay } from "./circuit-replay";
-import { combinatorKey, combinatorLetters } from "./combinator-letters";
-import { itemIcons, lockFilterDescription, PART_OF_THE_CLOCK } from "./descriptions";
 import {
     encodeWitnessGate, phaseOf, validWitnessBus, witnessBit, witnessConditionCount, type WitnessProgram,
 } from "./plan/witness-feed-gates";

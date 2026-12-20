@@ -1,7 +1,7 @@
 import type { Logger } from "../common/logger";
 import type { Config } from "../config";
-import { OpenRange } from "../data-types";
 import { Entity, EntityId } from "../entities";
+import { windowMap } from "./installation";
 import { withChestDrillWindows } from "./chest-drill-windows";
 import type { SerializableClockWindows } from "./clock";
 import type { ClockRunForLog } from "./one-copy-log";
@@ -133,8 +133,6 @@ export function narrowedWindows(windows: SerializableClockWindows, line: Timetab
     }));
 }
 
-const mapOf = (windows: SerializableClockWindows) => new Map(Object.entries(windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
-
 /**
  * The repeat check of a clock on one copy (see the module's description). `timetable` is the timetable of the run whose wakeups
  * the record holds, where the log has one: the needed ticks of the first run are compared with it.
@@ -147,7 +145,7 @@ export function repeatCheckOf(run: ClockRunForLog, timetable: TimetableLine | nu
     if (cycles <= 1) throw new Error(`no long run of a window cycle of ${T} ticks`);
     // every run for all the window cycles of the long run: the long run stops where its state repeats, a narrowed run need not
     const runWith = (windows: SerializableClockWindows) =>
-        withTickPurpose("repeat_check", () => runClockOnBuild(config, withChestDrillWindows(config, mapOf(windows), T), T, logger, { simulate_window_cycles: cycles, machine_stock: true, factorio_states: false,
+        withTickPurpose("repeat_check", () => runClockOnBuild(config, withChestDrillWindows(config, windowMap(windows), T), T, logger, { simulate_window_cycles: cycles, machine_stock: true, factorio_states: false,
             // the log's timetable, as the one-copy log's (`log_timetable`): the core counts the run as the same run without it
             ...run.swings, stock_detail: "hands", record_histories: false, record_timetable: true, log_timetable: true }), { claim: true }).timetable!;
     // the first run, as the long run of the clock is made

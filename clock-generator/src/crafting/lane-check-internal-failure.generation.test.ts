@@ -18,7 +18,7 @@ const crafting = (...file: string[]) => createRequire(__filename)(path.join(__di
 const copies = crafting("copies-verdict.js");
 const lanes = crafting("shared-lane-verdict.js");
 const trials = crafting("shared-lane-trial.js");
-const { windowKey } = crafting("window-key.js");
+const { windowKey } = crafting("installation", "index.js");
 
 /** The check of the shared lanes as the generator makes it */
 const judged = (config: Config, windows: SerializableClockWindows, cycle: WindowCycle, logger: Logger, options?: { for_log?: boolean }): SharedLaneJudgement =>

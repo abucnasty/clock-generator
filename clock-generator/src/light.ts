@@ -15,9 +15,9 @@ export { ITEM_QUALITIES, ItemMap, ItemSet, compareItems, isItemQuality, isItemRe
 export type { ItemRef, ItemQuality, RecipeRef } from "./data/item-ref";
 export { DEFAULT_DIRECT_MACHINE_STOP_MARGIN, drillStopMarginForResearch } from "./common/rule-constants";
 
-export { combinatorLetters } from "./crafting/combinator-letters";
-export type { CombinatorGroups, CombinatorLetter } from "./crafting/combinator-letters";
-export { WIRING_DETAILS_OPEN_LIMIT, wiringGroupCount, wiringGroupSummary } from "./crafting/wiring-summary";
+export { combinatorLetters } from "./crafting/installation/combinator-letters";
+export type { CombinatorGroups, CombinatorLetter } from "./crafting/installation/combinator-letters";
+export { WIRING_DETAILS_OPEN_LIMIT, wiringGroupCount, wiringGroupSummary } from "./crafting/installation/wiring-summary";
 export { loopMembership } from "./crafting/graph/components";
 export { FindPreviewTracker, findPreviewKey } from "./crafting/find-preview-events";
 

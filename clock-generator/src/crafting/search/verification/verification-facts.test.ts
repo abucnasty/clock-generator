@@ -398,7 +398,7 @@ it("keeps compact continuations stock-free and refuses to transfer a capture acr
 it("binds only effective as-built inputs when a confirmed check supplies the long run", async () => {
     const { observeVerification } = await import("./record");
     const { withTrialWiring } = await import("../../trial-core");
-    const { withWitnessDeciderOrder } = await import("../../decider-order");
+    const { withWitnessDeciderOrder } = await import("../../installation");
     const inputs = [1, 73, 145].map(n => OpenRange.from(n, n + 23));
     const outputs = [0, 36, 72, 108, 144, 180].map(n => OpenRange.from(n, n + 3));
     const windows = new Map(Array.from({ length: 6 }, (_, i) => ["inserter:" + (i + 1), i % 2 ? outputs : inputs] as const));

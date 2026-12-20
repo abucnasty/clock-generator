@@ -5,7 +5,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { encodeBlueprintFile } from "../blueprints/serde";
 import { generateClockForConfig } from "../crafting/generate-blueprint";
 import { quiet } from "../crafting/generate-blueprint-test-helpers";
-import { ClockSchedule } from "../crafting/blueprint";
+import { ClockSchedule } from "../crafting/installation";
 import { BlueprintGenerationResult } from "../crafting/plan/unclocked-run";
 import { clockOfBlueprintString, clockWindowCycleTicks } from "./factorio-harness";
 

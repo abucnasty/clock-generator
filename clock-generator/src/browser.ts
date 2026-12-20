@@ -124,7 +124,6 @@ export {
     validateConfig,
     generateClockWithSwingBackoff,
     generateClockAlternatives,
-    blueprintFileFor,
     planClockAlternatives,
     runClockAlternativeTask,
     runCoordinatedSourcesTask,
@@ -186,7 +185,7 @@ export { observeFills } from './crafting/fill-report';
 export { regionCutOf } from './crafting/region-layer';
 export type { StableClockOnOffer } from './crafting/rank';
 
-export { combinatorLetters, CombinatorLetter, CombinatorGroups } from './crafting/combinator-letters';
+export { blueprintFileFor, combinatorLetters, type CombinatorLetter, type CombinatorGroups } from './crafting/installation';
 
 export {
     FuelPlan,

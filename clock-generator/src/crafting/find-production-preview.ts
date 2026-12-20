@@ -10,7 +10,7 @@ import { findTopologyOf } from "./find-topology";
 import type { OutputSwingPass } from "./output-swing-pass";
 import { canRecommendClock, findFailedClause, TARGET_RATE_TOLERANCE, type FindFailedClause, type FindTopology } from "./rank";
 import { ticksSoFar } from "./tick-ledger";
-import { windowKey } from "./window-key";
+import { windowKey } from "./installation";
 import type { AsBuiltStabilityCheck } from "./trial";
 
 import { type FindConfirmation, type FindPreviewEvent, type FindPreviewIssued, type FindWithdrawal } from "./find-preview-events";

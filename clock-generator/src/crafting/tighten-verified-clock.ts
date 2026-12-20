@@ -15,7 +15,8 @@ import type { TightenSelectedInput } from './tighten-selected-task';
 import { withTickPurpose } from './tick-ledger';
 import { AS_BUILT_START_PHASES, FREE_RUNNING_CHECK_TICKS, FULL_CHECK_START_PHASES, runClockOnBuild, withTrialWiring, type AsBuiltRun } from './trial';
 import { EntityRouteError } from './enable-control-router';
-import { MAX_TIGHTEN_PASSES, beltInputs, canCloseWindow, closingOccurrences, endsAt, hasLateOpenings, mod, proposeTightenedWindows, rangesOf, toMap, withLateOpenings } from './tighten-verified-clock-proposals';
+import { deciderGroupsOf, keepsDeciderGroups, windowMap } from './installation';
+import { MAX_TIGHTEN_PASSES, beltInputs, canCloseWindow, closingOccurrences, endsAt, hasLateOpenings, mod, proposeTightenedWindows, rangesOf, withLateOpenings } from './tighten-verified-clock-proposals';
 import { ordinaryTightening, screenTightening, tighteningScreen, type KeepTightening } from './search/ordinary/tightening';
 
 export { MAX_TIGHTEN_CONFIRMS, MAX_TIGHTEN_PASSES, canCloseWindow, hasLateOpenings, proposeTightenedWindows, repeatClassesOf, withLateOpenings } from './tighten-verified-clock-proposals';
@@ -43,32 +44,6 @@ interface TightenVerifiedClockInput {
     onLateOpenings?: () => void;
     /** Told of the run of the clock as built that this pass captured, when it captured one */
     onCapture?: (captured: RecordedCapture) => void;
-}
-
-
-/**
- * The window deciders of a clock's planned inserters: inserters with the same windows share one (`deduplicateEntityTransfers`).
- * Inserters with a fuel clock have deciders of their own and are left out, as are inserters with no windows.
- */
-export function deciderGroupsOf(windows: SerializableClockWindows, wired: readonly number[],
-    unplanned?: Readonly<Record<string, unknown>>): string[][] {
-    const groups = new Map<string, string[]>();
-    for (const number of wired) {
-        const id = `inserter:${number}`;
-        const ranges = windows[id];
-        if (ranges === undefined || unplanned?.[id] !== undefined) continue;
-        const key = JSON.stringify([...ranges].sort((x, y) => x.start - y.start));
-        groups.set(key, [...(groups.get(key) ?? []), id]);
-    }
-    return [...groups.values()];
-}
-
-
-/** Inserters that shared a decider still share one, and there are no more deciders; inserters may join a decider */
-export function keepsDeciderGroups(before: readonly (readonly string[])[], after: readonly (readonly string[])[]): boolean {
-    const decider = new Map<string, number>();
-    after.forEach((ids, index) => ids.forEach(id => decider.set(id, index)));
-    return after.length <= before.length && before.every(ids => new Set(ids.map(id => decider.get(id) ?? -1)).size === 1);
 }
 
 
@@ -130,7 +105,7 @@ export function marginOf(baseline: SerializableClockWindows, windows: Serializab
 
 export function editedGroupsHoldMargin(config: Config, windows: SerializableClockWindows, groups: readonly string[][],
     period: number, logger: Logger, swings: FractionalSwings): boolean {
-    const baseline = toMap(windows);
+    const baseline = windowMap(windows);
     return groups.every(ids => [-1, 1].every(shift => {
         const moved = new Map(baseline);
         for (const id of ids) {
@@ -162,7 +137,7 @@ export function tightenWithRetention({ config, selected, options, logger, record
     const build = withTrialWiring(planned, () => wired);
     const observed = selected.strategy.id === "moved_output_swing" || selected.strategy.id === "time_study_windows";
     const input = (windows: SerializableClockWindows, phases: number) =>
-        [build, toMap(windows), period, logger, phases, undefined, FREE_RUNNING_CHECK_TICKS, undefined, observed, "wake-ups", swings] as const;
+        [build, windowMap(windows), period, logger, phases, undefined, FREE_RUNNING_CHECK_TICKS, undefined, observed, "wake-ups", swings] as const;
     const capture = recorded ?? verifiedCheck("capture", ...input(clock_windows, 1), "long-run");
     if (capture.stock === undefined || !capture.check.holds) return null;
     if (recorded === undefined) onCapture?.({ stock: capture.stock, check: capture.check });
@@ -229,14 +204,14 @@ export function tightenWithRetention({ config, selected, options, logger, record
             const uses_slice_three = accept !== undefined
                 && Object.values(windows).some(ranges => ranges.some(range => slice_three.has(range)));
             let countBaseline: (() => number) | undefined;
-            const made = exportClock(verified, clock, toMap(windows), options, {
+            const made = exportClock(verified, clock, windowMap(windows), options, {
                 histories: confirmation.result,
                 left_open: new Map(Object.entries(selected.always_on_reasons ?? {})),
                 fuel_hand_room_ticks: selected.fuel_hand_room_ticks,
                 search: selected.search,
                 derived_clock_windows: selected.derived_clock_windows,
                 ...(uses_slice_three && legacy_export !== undefined && legacy_export.combinators === undefined && {
-                    count_baseline: { windows: () => toMap(proven), receive: count => { countBaseline = count; } },
+                    count_baseline: { windows: () => windowMap(proven), receive: count => { countBaseline = count; } },
                 }),
             });
             const exported_wiring = new Set(made.schedule.inserter_combinators.flatMap(it => it.inserter_ids));

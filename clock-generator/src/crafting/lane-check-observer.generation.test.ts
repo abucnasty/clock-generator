@@ -20,7 +20,7 @@ const load = createRequire(__filename);
 const copies = load(path.join(dist, "copies-verdict.js"));
 const hashing = load(path.join(dist, "judged-config-hash.js"));
 const lanes = load(path.join(dist, "shared-lane-verdict.js"));
-const { windowKey } = load(path.join(dist, "window-key.js"));
+const { windowKey } = load(path.join(dist, "installation", "index.js"));
 const { RunMemo } = load(path.join(dist, "plan", "run-memo.js"));
 
 const quiet = { log() {}, info() {}, warn() {}, error() {}, debug() {} };

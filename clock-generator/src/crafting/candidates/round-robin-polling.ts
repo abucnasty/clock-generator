@@ -9,7 +9,7 @@ import { checkTaktPlanningHands, checkedTaktClock, taktOutputHandsApply, TaktOut
 import { alwaysEnabledInserters, byProductOnlyInserters, fuelOnlyInserters } from '../sequence/unplanned-inserter-clock';
 import { disturbanceTrialVerdictOf, isWakeLessLongRunPeriod, runClockOnBuild } from '../trial';
 import { dropTieBreak, type DropTieBreak } from '../../config/drop-spacing';
-import type { TurnGroup } from '../turn-groups';
+import type { TurnGroup } from '../installation';
 import type { AlwaysOnReason } from '../enable-control-router';
 import { sharedItemDeadlockRisks } from '../deadlock-risk';
 import { rankingWindowCount } from '../rank';

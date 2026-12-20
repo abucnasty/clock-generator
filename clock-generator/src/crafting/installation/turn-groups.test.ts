@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OpenRange } from "../data-types";
+import { OpenRange } from "../../data-types";
 import { placeByTurns, turnTicks } from "./turn-groups";
 
 describe("placeByTurns", () => {

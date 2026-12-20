@@ -3,7 +3,7 @@ import { ItemSet, compareItems } from '../data/item-ref';
 import type { ClockGeneratorTags } from '../blueprints/components';
 import { encodeBlueprintFile } from '../blueprints/serde';
 import type { Config } from '../config';
-import type { ClockSchedule } from '../crafting/blueprint';
+import type { ClockSchedule } from '../crafting/installation';
 import { sharedLaneRunsOf } from '../crafting/shared-lane-verdict';
 import { EntityId } from '../entities/entity-id';
 import { matchCopies } from '../verification/entity-copies';

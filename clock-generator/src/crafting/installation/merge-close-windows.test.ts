@@ -1,19 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { automation_output_windows as outputs, mergeable_automation_period as period, mergeable_automation_row as config,
-    mergeableAutomationWindows, separatedAutomationWindows } from "../../tests/configs/mergeable-automation-row";
-import { generateClockAlternatives, runAlternativeOf, runTightenSelectedTask, tightenSelectedInputOf, windowDeciderCount, windowMergeCostOf } from "./alternatives";
-import { combineClockAlternativeRuns, SHORT_PERIOD_CLOCK_ID } from "./rank";
-import { quiet } from "./generate-blueprint-test-helpers";
-import { withMakerLog, type MakerLogEvent } from "./maker-log";
-import * as signals from "./clock-signals";
-import * as copies from "./copies-verdict";
-import * as trial from "./trial";
-import * as checks from "./trial-as-built";
-import * as tightener from "./tighten-verified-clock";
-import { blueprintFileFor } from "./blueprint-export";
-import { encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
-import * as unclocked from "./plan/unclocked-run";
-import * as generator from "./generate-clock";
+    mergeableAutomationWindows, separatedAutomationWindows } from "../../../tests/configs/mergeable-automation-row";
+import { generateClockAlternatives, runAlternativeOf, runTightenSelectedTask, tightenSelectedInputOf, windowDeciderCount, windowMergeCostOf } from "../alternatives";
+import { combineClockAlternativeRuns, SHORT_PERIOD_CLOCK_ID } from "../rank";
+import { quiet } from "../generate-blueprint-test-helpers";
+import { withMakerLog, type MakerLogEvent } from "../maker-log";
+import * as signals from "../clock-signals";
+import * as copies from "../copies-verdict";
+import * as trial from "../trial";
+import * as checks from "../trial-as-built";
+import * as tightener from "../tighten-verified-clock";
+import { blueprintFileFor } from ".";
+import { encodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
+import * as unclocked from "../plan/unclocked-run";
+import * as generator from "../generate-clock";
 
 function clockWithOffset(offset: number, edge: "opening" | "closing" = "closing") {
     return trial.clockFromWindows(config, mergeableAutomationWindows(offset, edge), period, quiet);

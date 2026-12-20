@@ -7,8 +7,7 @@ import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { fuelRoomTicks, laneHandRoomTicks, type SerializableClockWindows } from "./clock";
 import { test_config_paths } from "../../tests/configs/paths";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { splitRepeatingRanges } from "./blueprint";
-import { blueprintFileFor } from "./blueprint-export";
+import { blueprintFileFor, splitClockWindows } from "./installation";
 import { encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
 import { Duration, OpenRange } from "../data-types";
 import { itemRef, recipeRef } from "../data/item-ref";
@@ -496,7 +495,7 @@ describe("stock-guided proposals", () => {
         const first = group.fallback?.find(it => it.replace?.[0].start === 8);
         const cut = first?.cands.slice(0, 4).find(([window]) => window.start === 10 && window.end === 13);
         expect(cut).toBeDefined();
-        const modulusOf = (windows: typeof ranges) => splitRepeatingRanges(windows.map(it => OpenRange.from(it.start, it.end)), 32)?.modulus;
+        const modulusOf = (windows: typeof ranges) => splitClockWindows(windows.map(it => OpenRange.from(it.start, it.end)), 32)?.modulus;
         expect(modulusOf(ranges)).toBeUndefined();
         expect(modulusOf([...cut!, ranges[1]])).toBe(16);
         expect(cut!.every(range => slice_three.has(range))).toBe(true);
@@ -518,7 +517,7 @@ describe("stock-guided proposals", () => {
         if (kind === "P4 delay") {
             expect(index).toBeGreaterThanOrEqual(4);
             const modulusOf = (windows: typeof ranges) =>
-                splitRepeatingRanges(windows.map(it => OpenRange.from(it.start, it.end)), period)?.modulus;
+                splitClockWindows(windows.map(it => OpenRange.from(it.start, it.end)), period)?.modulus;
             expect(modulusOf(ranges)).toBeUndefined();
             expect(modulusOf([retained, ranges[1], ranges[2]])).toBe(16);
             const still_wrapped = wrapped!.cands.find(part =>
@@ -1515,7 +1514,7 @@ describe("decider grouping", () => {
         const counters = countsOf({ [id(a)]: 100, [id(c)]: 100 });
         const clockOf = (clock_windows: SerializableClockWindows) => {
             const moduli = new Set(Object.values(clock_windows).map(ranges =>
-                splitRepeatingRanges(ranges.map(({ start, end }) => OpenRange.from(start, end)), period)?.modulus)
+                splitClockWindows(ranges.map(({ start, end }) => OpenRange.from(start, end)), period)?.modulus)
                 .filter(modulus => modulus !== undefined));
             const plain_count = 3 + schedule.inserter_combinators.length;
             return {

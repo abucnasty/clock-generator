@@ -1,8 +1,9 @@
-import { compareItems } from "../data/item-ref";
-import assert from "../common/assert";
-import { OpenRange } from "../data-types";
-import { Entity, ReadableEntityRegistry } from "../entities";
-import { InserterClock } from "./sequence/unplanned-inserter-clock";
+import { compareItems } from "../../data/item-ref";
+import assert from "../../common/assert";
+import { OpenRange } from "../../data-types";
+import { Entity, ReadableEntityRegistry } from "../../entities";
+import { InserterClock } from "../sequence/unplanned-inserter-clock";
+import { ownClockGroups } from "./blueprint";
 
 /**
  * In what order a check builds the window deciders of a clock: "built", as the clock's blueprint has them, which a
@@ -46,18 +47,11 @@ export function deciderBuildOrder(
     const representatives = Array.from(new Set(representative_of.values())).sort((a, b) => a.localeCompare(b));
     const place_of = new Map(representatives.map((key, place) => [key, place] as const));
     const order = new Map(Array.from(representative_of, ([key, representative]) => [key, place_of.get(representative)!] as const));
-    const own_clocks = Array.from(inserter_clocks.values())
-        .filter(clock => clock.own_clock)
-        .sort((a, b) => a.inserter_id.number - b.inserter_id.number);
     let place = representatives.length;
-    for (const modulus of Array.from(new Set(own_clocks.map(clock => clock.modulus))).sort((a, b) => a - b)) {
-        const place_of_window = new Map<string, number>();
-        for (const clock of own_clocks.filter(it => it.modulus === modulus)) {
-            const window = `${clock.window.start_inclusive}-${clock.window.end_inclusive}`;
-            if (!place_of_window.has(window)) {
-                place_of_window.set(window, place++);
-            }
-            order.set(clock.inserter_id.id, place_of_window.get(window)!);
+    for (const { groups } of ownClockGroups(inserter_clocks)) {
+        for (const { clocks } of groups) {
+            const current = place++;
+            for (const clock of clocks) order.set(clock.inserter_id.id, current);
         }
     }
     return order;
@@ -96,7 +90,6 @@ export function withWitnessDeciderOrder<T>(on: boolean, run: () => T): T {
         witness_order = before;
     }
 }
-
 
 /** The order of `deciderBuildOrder` with the deciders built the other way round: the last built first */
 export function reversedDeciderOrder(order: ReadonlyMap<string, number>): Map<string, number> {

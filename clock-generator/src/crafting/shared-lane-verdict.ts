@@ -4,12 +4,12 @@ import { outputLinesEvidenceOf, type OutputLinesEvidence } from './plan/core-res
 import { windowCycleTicks, type WindowCycle } from '../common/subtick-window-cycle';
 import type { Config } from '../config';
 import type { Logger } from '../common/logger';
-import { OpenRange } from '../data-types';
 import Fraction, { fraction } from '../data-types/fraction';
 import { EntityId } from '../entities';
 import { laneFactsOfConfig } from '../entities/traits/build-traits';
 import { fractionOf } from '../entities/traits/ratio';
 import type { SerializableClockWindows } from './clock';
+import { windowMap } from './installation';
 import { buildToNameOf } from './build-names';
 import { modelLanesOf } from './shared-lane-lanes';
 import { LaneFeeders, LaneRow, type LaneRowLayout, rowMembersOf, SharedLaneLayout, sharedLaneLayoutOf } from './shared-lane-model';
@@ -45,7 +45,7 @@ function judgedOnOutputBelt(config: Config, clock_windows: SerializableClockWind
     const copies = config.setpoint.copies;
     if (!Number.isInteger(copies)) throw new Error(`the copies share no lane, and the output belt is not run with a part copy (${copies} copies)`);
     const build = buildToNameOf(config);
-    const windows = new Map(Object.entries(clock_windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
+    const windows = windowMap(clock_windows);
     const window_cycles = longRunWindowCyclesOf(window_cycle_ticks, undefined, typeof window_cycle === "number" ? undefined : window_cycle);
     const ends = outputEndsOf(config);
     const rates = ends === null ? null : targetRatesOf(config, ends);
@@ -202,7 +202,7 @@ export function judgeSharedLanes(config: Config, clock_windows: SerializableCloc
  * runs, the clock's windows, the long run's window cycles, the output ends and the ids of the output inserters
  */
 export function ladderInputsOf(config: Config, clock_windows: SerializableClockWindows, window_cycle: WindowCycle) {
-    const windows = new Map(Object.entries(clock_windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
+    const windows = windowMap(clock_windows);
     const window_cycles = longRunWindowCyclesOf(windowCycleTicks(window_cycle), undefined, typeof window_cycle === "number" ? undefined : window_cycle);
     const ends = outputEndsOf(config);
     const output_ids = ends === null ? [] : [...ends.inserter_ids].map(id => EntityId.forInserter(id).id);

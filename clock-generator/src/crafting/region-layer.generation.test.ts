@@ -27,7 +27,7 @@ const regions = createRequire(__filename)(path.join(__dirname, "..", "..", "dist
 const crafting = (...file: string[]) => createRequire(__filename)(path.join(__dirname, "..", "..", "dist", "crafting", ...file));
 const copies = crafting("copies-verdict.js");
 const hashing = crafting("judged-config-hash.js");
-const { windowKey } = crafting("window-key.js");
+const { windowKey } = crafting("installation", "index.js");
 const { RunMemo } = crafting("plan", "run-memo.js");
 
 /** One check of the copies a site made: its clock, and the hash `judgedConfigHashOf` gives of the inputs it passed */

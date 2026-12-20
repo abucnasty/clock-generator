@@ -5,7 +5,7 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { generateClockAlternatives, tightenSelectedInputOf, type ClockAlternative } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { deciderGroupsOf } from "./tighten-verified-clock";
+import { deciderGroupsOf } from "./installation";
 
 // The built engine calls these modules through the CommonJS exports that Node caches.
 const requireBuilt = createRequire(__filename);

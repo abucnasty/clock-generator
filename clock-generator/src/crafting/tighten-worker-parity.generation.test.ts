@@ -6,7 +6,7 @@ import { expectWorkerParity, type WorkerParity } from "../../tests/crafting/tigh
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { tightenSelectedInputOf, type ClockAlternative } from "./alternatives";
-import { deciderGroupsOf } from "./tighten-verified-clock";
+import { deciderGroupsOf } from "./installation";
 
 // The worker-parity cases of the tightening of the selected clock that tighten-verified-clock.generation.test.ts does not run: a file of
 // its own so that the two files take about the same time. The Region Layer case (Utility science 320 metered takers, with searches)

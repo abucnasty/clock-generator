@@ -15,7 +15,7 @@ export { ClockAlternative, ClockAlternativesResult, ClockAlternativeRun, ClockAl
 export { generateQuietClockAlternatives, recommendedForRegions, runRegionLayerTask } from "./alternatives";
 export { REGION_LAYER_MAKER, regionLayerInputOf, regionLayerTaskOf, type RegionLayerInput } from "./region-layer-task";
 export { coordinatedSourcesInputOf, CoordinatedSourcesInput, CoordinatedSourcesPart } from "./candidates/coordinated-sources-parts";
-export { blueprintFileFor } from "./blueprint-export";
+export { blueprintFileFor } from "./installation";
 export type { AlwaysOnReason, AlwaysOnReasons } from "./enable-control-router";
 export { runTaktWitnessTask } from "./alternatives";
 export { TAKT_WITNESS_MAKER, taktWitnessTaskOf } from "./takt-witness-task";

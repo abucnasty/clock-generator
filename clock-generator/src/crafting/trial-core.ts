@@ -28,7 +28,7 @@ import { runBuild, seamOptionsOf, trialRunOf, type RepeatCertificate, type Trial
 import type { ClockRunProof, PricedProofSummary, ProofLedgerRow } from './proof-ledger';
 import type { LoopStockBound } from './candidates/loop-stock-bound';
 import type { StartDependence } from './start-dependence';
-import { DeciderOrder, deciderBuildOrder, reversedDeciderOrder, witnessDeciderBuildOrder, witnessDeciderOrderOn } from './decider-order';
+import { DeciderOrder, deciderBuildOrder, reversedDeciderOrder, witnessDeciderBuildOrder, witnessDeciderOrderOn } from './installation';
 import type { FullOutputChest } from './full-output-chests';
 import { ExportedItem, ExportShortfall, exportShortfallsOfRun, exportedItemsOf } from './export-delivery';
 import type { ResultsTaken } from './results-taken';

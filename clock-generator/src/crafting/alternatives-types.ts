@@ -18,7 +18,8 @@ import type { CheckedGroupedPart, CoordinatedSourcesPart, WiderCompositionRun } 
 import type { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run';
 import { CodedError, reasonOf } from './maker-log';
 import type { TightenSelectedInput, WindowMergeCost } from './tighten-selected-task';
-import { deciderGroupsOf, inserterSignalsOf, keepsDeciderGroups } from './tighten-verified-clock';
+import { deciderGroupsOf, keepsDeciderGroups } from './installation';
+import { inserterSignalsOf } from './tighten-verified-clock';
 import { rankWithModel, ClockRanking, RoundedClock } from './rank';
 import { TargetProductionRate } from './target-production-rate';
 import type { ClockAssessment, ClockVerdict } from './trial';

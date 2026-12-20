@@ -1,7 +1,7 @@
 import path from 'path';
 import zlib from 'zlib';
 import type { Config } from '../config';
-import type { ClockSchedule } from '../crafting/blueprint';
+import type { ClockSchedule } from '../crafting/installation';
 import type { BuiltClock } from './built-clock';
 import type { Recording } from '../verification/recording';
 

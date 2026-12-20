@@ -13,7 +13,7 @@ import type { GuardedTaker } from '../plan/unclocked-run';
 import { isByProductOnlyInserter, unplannedInserterClocks, type InserterClock } from '../sequence/unplanned-inserter-clock';
 import { laneHandRoomTicks } from '../clock';
 import type { DropTieBreak } from '../../config/drop-spacing';
-import type { TurnGroup } from '../turn-groups';
+import type { TurnGroup } from '../installation';
 import { turnOffsets } from './taker-turns';
 
 /** Ticks added to the shortest window that starts the last hand: one for the tick a combinator takes, one of margin */

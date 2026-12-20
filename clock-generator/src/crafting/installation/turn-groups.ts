@@ -1,4 +1,4 @@
-import { OpenRange } from "../data-types";
+import { OpenRange } from "../../data-types";
 
 /**
  * The machines of a build that cannot all draw from their sources together take turns: the grouped hands rule

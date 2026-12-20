@@ -22,12 +22,14 @@ import { chestDrillReasons, entityRoutesOf, planningRunMovedNothing, switchesNot
 import { clockBeltLabel } from './clock';
 import { OpenRange } from '../data-types';
 import { primitive_recovery_rows, verificationPlanningConfigOf } from './round-robin-polling-primitive-policy';
-import { BlueprintGenerationResult, clockedByConfig, SimulationStabilityCheck, fractionalSwingsOf } from './plan/unclocked-run';
+import { verifiedCheck } from './trial-as-built';
+import { withConfirmationCut } from './confirmation-cut';
+import { BlueprintGenerationResult, clockOnlyRunOf, clockedByConfig, SimulationStabilityCheck, fractionalSwingsOf, rebuildWindowBlueprints } from './plan/unclocked-run';
 import { CodedError, emitMakerLog, makerLogOn, noteClockCompletion, noteClockLanes, noteClockRun, noteTaktStep, reasonOf, reasonOfError, taktStepOf, timedCheck } from './maker-log';
 import { notMadeEvent } from './maker-log-events';
 import { findQualification, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, SHORT_PERIOD_CLOCK_ID } from './rank';
 import { loopStockBoundOf } from './candidates/loop-stock-bound';
-import { assessDisturbanceReport, clockRunProofOf, DisturbanceTrialAssessment, disturbanceTrialOf, disturbanceTrialVerdictOf, ClockAssessment, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withSettledOutput } from './trial';
+import { AS_BUILT_START_PHASES, assessDisturbanceReport, clockRunProofOf, deciderBuildOrderOf, DisturbanceTrialAssessment, disturbanceTrialOf, disturbanceTrialVerdictOf, ClockAssessment, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, FULL_CHECK_START_PHASES, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withSettledOutput } from './trial';
 import type { ProofLedgerRow, RecoveryProof } from './proof-ledger';
 import type { WakeUpsFromStarts } from './wake-ups-from-starts';
 import { alternativeIdOf, ChestDrillFallbackKind, ListingSettings, strategyListedAs, strategyOf } from './clock-strategy';
@@ -50,7 +52,7 @@ import { CheckedLanes, checkedLanesOf } from './checked-lanes';
 import { buildToNameOf } from './build-names';
 import { copiesJudged, CopiesTrialVerdict } from './shared-lane-trial';
 import { carryFindPreview, inFindMaker, noteFindJudgement, withdrawFindCheck, withdrawFindMaker } from './find-production-preview';
-import { mergeCloseWindows } from './merge-close-windows';
+import { deciderOrderMatches, mergeCloseWindows } from './installation';
 import { SMALLER_TIME_STUDY_MAKER, acceptsWindowMerge, fastPercent, holds, keepsWindowMergeCost, outputCapacityPerSecond, sharedLaneLossNote, windowDeciderCount, windowMergeCostOf, withOutputSwings, withResolvedName, withSmallerTimeStudyMaker } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeRun } from './alternatives-types';
 import { SkippedWindowVariant, TILED_LCM_REPEAT, asBuiltNotes, beltNote, disturbanceTrialNote, itemsPerSecondOverCopies, movedNamed, plannedChestDrillWindows, wakeUpsFromStartsNote, withCopiesTrial } from './alternatives-definitions';
@@ -627,7 +629,25 @@ export function runAlternativeOfWithModel(
             || exact.assessment.disturbance_trial?.survives !== true) return list(exact);
         const on = used.planned_on ?? config;
         let kept = exact;
-        const optimized = mergeCloseWindows(on, result, logger, candidate => {
+        const baseline_as_built = result.stability_check.as_built!;
+        const { ticks, exact_ticks } = result.simulation_duration;
+        const planned = verificationPlanningConfigOf(on, result);
+        const starts = baseline_as_built.confirmation_cut === undefined
+            ? Math.max(AS_BUILT_START_PHASES, baseline_as_built.start_phases_checked) : FULL_CHECK_START_PHASES;
+        const long_run_ticks = result.loop_windows === undefined ? FREE_RUNNING_CHECK_TICKS : LOOP_WINDOW_CHECK_TICKS;
+        const verifyMerge = (clock_windows: typeof result.clock_windows, windows: Map<string, OpenRange[]>,
+            canUseBlueprint: (candidate: BlueprintGenerationResult) => boolean, before_wakes: number) => {
+            const rebuilt = rebuildWindowBlueprints(result, windows);
+            if (rebuilt === undefined) return null;
+            const candidate = { ...result, ...rebuilt, clock_windows };
+            if (!canUseBlueprint(candidate)) return null;
+            const as_built = withExportedWiring({ ...planned, overrides: { ...planned.overrides, derive_clock_windows: false } }, candidate);
+            if (!deciderOrderMatches(candidate, deciderBuildOrderOf(as_built, windows, ticks))) return null;
+            const trial = withConfirmationCut(undefined, () => verifiedCheck("merge", as_built, windows, exact_ticks ?? ticks, logger, starts, undefined,
+                long_run_ticks, undefined, false, "loop-windows", fractionalSwingsOf(result.output_cycle_plan, exact_ticks), wakes => wakes > before_wakes));
+            return { candidate, check: trial?.check, clock_only_run: trial ? clockOnlyRunOf(trial.result) : undefined };
+        };
+        const optimized = mergeCloseWindows(on, result, logger, verifyMerge, candidate => {
             if (windowDeciderCount(candidate.blueprint) >= kept.deciders) return null;
             const loss = disturbanceTrialVerdictOf(on, candidate, logger, report);
             if (loss.disturbance_trial?.survives !== true) return null;

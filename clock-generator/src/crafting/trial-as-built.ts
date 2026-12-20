@@ -700,7 +700,7 @@ import { recordStarts, recording, sourceOf } from "./search/verification/record"
 import { ordinaryPlan, type OrdinaryPass } from "./search/verification/ordinary-plan";
 import { activeOutputSwingPass } from "./output-swing-pass";
 import { confirmationCutActive } from "./confirmation-cut";
-import { witnessDeciderOrderOn } from "./decider-order";
+import { witnessDeciderOrderOn } from "./installation";
 
 function controlSnapshot(windows: AsBuiltCheckInputs[1], cycle: WindowCycle, swings: FractionalSwings = {}, pickup = false) {
     // executeAsBuiltCheck installs the supplied exact cycle over any swing override.

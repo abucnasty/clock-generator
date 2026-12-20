@@ -15,7 +15,7 @@ import { excessLossOf } from '../../../../src/crafting/random-margins';
 import { clockIdentity } from '../../../../src/crafting/clock-identity';
 import { recordSimulationTimeline } from '../../../../src/crafting/record-timeline';
 import { EntityId } from '../../../../src/entities';
-import { GROUP_GAP_TILES } from '../../../../src/crafting/turn-groups';
+import { GROUP_GAP_TILES } from '../../../../src/crafting/installation';
 import { reasonsOf, swingSumsOf } from '../../../../src/crafting/generate-blueprint-test-helpers';
 import { isNotChecked, judgeSharedLanes, sharedLaneRunsOf } from '../../../../src/crafting/shared-lane-verdict';
 import type { SharedLaneLoss } from '../../../../src/crafting/shared-lane-verdict';

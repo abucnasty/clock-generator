@@ -15,12 +15,14 @@ import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { OpenRange } from '../../data-types';
 import { Entity, EntityId, ReadableEntityRegistry, handSizeFor } from '../../entities';
 import Fraction from '../../data-types/fraction';
-import { createSignalPerInserterBlueprint, mergedClockTicks, namesWindowInserters, SignalPerInserterBlueprint, splitClockWindows, SubtickClock } from '../blueprint';
+import {
+    createSignalPerInserterBlueprint, mergedClockTicks, namesWindowInserters, SignalPerInserterBlueprint, splitClockWindows,
+    SubtickClock, withWitnessDeciderOrder, type TurnGroup,
+} from '../installation';
 import type { FactorioBlueprint } from '../../blueprints/blueprint';
 import { CraftingMargin, RandomAmountMargin, randomAmountMargins } from '../random-margins';
 import { EXHAUST_CHECK_WINDOW_CYCLES } from '../exhaust';
 import type { WindowTransferHistory } from '../sequence/inventory-transfer-history';
-import { withWitnessDeciderOrder } from '../decider-order';
 import { default_logger, type Logger } from '../../common/logger';
 import { FuelPlan, fuelPlan } from '../fuel-view';
 import { serializeTransferHistory } from '../sequence/transfer-history-serializer';
@@ -31,7 +33,6 @@ import type { SearchReport } from '../candidates/search';
 import { ClockBelt, backpressureHandTicks, fuelRoomTicks, laneHandRoomTicks, subtickClockForWindowCycle, withWindowsAtLeast, withWindowsLengthened } from '../clock';
 import { chestDrillClockLine, chestDrillWindows } from '../chest-drill-windows';
 import { withFindProductionTrial, withdrawFindCheck } from '../find-production-preview';
-import type { TurnGroup } from '../turn-groups';
 import { AlwaysOnReason, alwaysOnReasonsOf, classifyEntities } from '../enable-control-router';
 import { withTickPurpose } from '../tick-ledger';
 import { AS_BUILT_START_PHASES, runClockOnBuild } from '../trial-core';
