@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { isolatedPair } from "../../tests/configs/isolated-output-swing-pair";
-import { openNativeSession } from "../core-node";
+import { openNativeSession } from "../node";
 import { generateClockAlternatives, generateQuietClockAlternatives } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { generateStaged } from "./staged";

@@ -13,7 +13,7 @@ const { process } = globalThis as unknown as {
 };
 const require = process.getBuiltinModule('node:module').createRequire(import.meta.url);
 const fromEngine = process.getBuiltinModule('node:module').createRequire(require.resolve('clock-generator'));
-const native = fromEngine('./core-node.js') as typeof import('../../../clock-generator/dist/core-node');
+const native = fromEngine('./node/index.js') as typeof import('../../../clock-generator/dist/node');
 
 // UI-only CI builds WASM. With both bindings installed, every case must run.
 it.skipIf(!process.getBuiltinModule('node:fs').existsSync(native.ADDON_FILE))(

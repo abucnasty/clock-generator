@@ -1,4 +1,4 @@
-// The editor keeps pending fields. For how a single or bulk edit changes each saved inserter, see applyInserterEdit in @/utils/configForm/edits.
+// The editor keeps pending fields. Each editor folder owns how Save changes its saved rows; utils/configForm keeps add, remove and reorder.
 export { ENTER_TO_EDIT, OPEN_TO_EDIT, useEntityEditDialog, type EntityDialogProps } from './editor/useEntityEditDialog';
 export { InsertersForm } from './editor/inserters/InsertersForm';
 export { MachinesForm } from './editor/machines/MachinesForm';

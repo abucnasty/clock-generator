@@ -4,7 +4,7 @@ import { fireEvent, within, screen } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { encodeBlueprintFileBrowser, importBlueprint, installRunBackend, validateConfig, FactorioDataService, ConfigSchema, type Config, type FactorioData, type ImportQuestion } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
-import { updateBelt } from '@/utils/configForm/edits';
+import { updateBelt } from '@/features/configuration/editor';
 import { readSavedConfig, serializeConfig } from '@/hooks/persistedConfigStorage';
 import factorioData from '../../../../clock-generator/resources/data-filtered.json?raw';
 import researchJson from '../../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';

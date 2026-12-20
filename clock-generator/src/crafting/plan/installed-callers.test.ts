@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { sample } from "../../../tests/configs/kepler-chest";
 import { parseConfigFromObject } from "../../config/config-browser";
-import { openNativeAttempt, openNativeSession, useNativeSimulator } from "../../core-node";
+import { openNativeAttempt, openNativeSession, useNativeSimulator } from "../../node";
 import { invokeNode } from "../search/node-entry";
 import { corePrepare, prepareOnlyCounts } from "./core-check";
 import { currentRunBackend, installRunBackend, registerRunBackend, withInstalledTask, type TaskCounts } from "./run-backend";

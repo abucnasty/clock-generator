@@ -4,6 +4,7 @@ import { ChestType, itemRef, entityLabel } from 'clock-generator/light';
 import { belt, build, inserter, machine } from '../../test/fixtures';
 import { DROP_BELT_READ_ONLY } from '../inserterMetadata';
 import * as edits from './edits';
+import { updateBelt, updateInserter, updateMachine } from '@/features/configuration/editor';
 import type { ConfigFormData, InserterFormData } from './formData';
 import { applyInserterFix, inserterFixProblem } from './inserterFix';
 
@@ -74,16 +75,16 @@ describe('applyInserterFix', () => {
 
     it('still repairs an item excluded by an existing connection’s filters', () => {
         const once = applyInserterFix(form(), missing_input, new_belt);
-        const filtered = edits.updateInserter(once, once.inserters.length - 1, { filters: [{ name: "iron-plate", quality: "normal" }] });
+        const filtered = updateInserter(once, once.inserters.length - 1, { filters: [{ name: "iron-plate", quality: "normal" }] });
         expect(applyInserterFix(filtered, missing_input, new_belt).inserters).toHaveLength(filtered.inserters.length + 1);
     });
 
     it('reads the polarity of a belt pickup before adding a replacement route', () => {
         const once = applyInserterFix(form(), missing_input, new_belt);
         const index = once.inserters.length - 1;
-        const permitted = edits.updateInserter(once, index, { filters: [{ name: "iron-plate", quality: "normal" }], filter_mode: 'blacklist' });
+        const permitted = updateInserter(once, index, { filters: [{ name: "iron-plate", quality: "normal" }], filter_mode: 'blacklist' });
         expect(applyInserterFix(permitted, missing_input, new_belt)).toBe(permitted);
-        const excluded = edits.updateInserter(once, index, { filters: [{ name: "copper-cable", quality: "normal" }], filter_mode: 'blacklist' });
+        const excluded = updateInserter(once, index, { filters: [{ name: "copper-cable", quality: "normal" }], filter_mode: 'blacklist' });
         expect(applyInserterFix(excluded, missing_input, new_belt).inserters).toHaveLength(excluded.inserters.length + 1);
     });
 
@@ -92,7 +93,7 @@ describe('applyInserterFix', () => {
         expect(applyInserterFix(before, missing_input, { type: 'machine_to_machine', source_machine_id: 99, item_name: { name: "copper-cable", quality: "normal" } })).toBe(before);
         for (const fix of [new_belt, new_chest]) expect(applyInserterFix(before, issue('missing_input_inserter', 99), fix)).toBe(before);
 
-        const changed_recipe = edits.updateMachine(form(), 1, 'recipe', { name: 'advanced-circuit', quality: 'normal' });
+        const changed_recipe = updateMachine(form(), 1, 'recipe', { name: 'advanced-circuit', quality: 'normal' });
         expect(applyInserterFix(changed_recipe, missing_input, new_belt)).toBe(changed_recipe);
     });
 
@@ -127,7 +128,7 @@ describe('applyInserterFix', () => {
     it('leaves the form as it is when the belt is gone or has no empty lane', () => {
         const before = form();
         expect(applyInserterFix(before, missing_input, addLane(9))).toBe(before);
-        const full = edits.updateBelt(before, 0, { lanes: [{ ingredient: { name: "a", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "b", quality: "normal" }, stack_size: 4 }] });
+        const full = updateBelt(before, 0, { lanes: [{ ingredient: { name: "a", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "b", quality: "normal" }, stack_size: 4 }] });
         expect(applyInserterFix(full, missing_input, addLane(1))).toBe(full);
         const protected_form = form();
         protected_form.inserters[0].sink = { type: 'belt', id: 2, drop: { lane: 1, position: 0.5 } };

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { gearSetpoint } from "../../tests/configs/fractional-setpoint";
-import { openNativeSession } from "../core-node";
+import { openNativeSession } from "../node";
 import { unclockedRun } from "../crafting/plan/unclocked-run-build";
 import { validateConfig } from "../crafting/plan/validate-config";
 import { planningPeriodOf, withPlanningPeriod, type PlanningConfig } from "./planning-period";

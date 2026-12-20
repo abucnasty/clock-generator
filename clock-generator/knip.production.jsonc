@@ -17,6 +17,8 @@
     "tests/game/builds/record-job-checks.ts!",
     // loaded by path in scripts/seeded-run.js
     "src/verification/recorded-bar.ts!",
+    // Node host entry: tests, scripts/refresh-transition-history.js and blast.blastrun.ts load it by path
+    "src/node/index.ts!",
     "resources/filter-raw.js!",
     "resources/dump-item-weights.js!"
   ],

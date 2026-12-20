@@ -313,7 +313,7 @@ async function fillLog(): Promise<{ job: string | undefined } | undefined> {
 
 /** Open each collected job in the engine module this Vitest project runs (source or compiled). */
 async function runCore(): Promise<() => () => void> {
-    const engine = await import(path.resolve(__dirname, '../../../..', 'src', 'core-node.ts'));
+    const engine = await import(path.resolve(__dirname, '../../../..', 'src', 'node', 'index.ts'));
     return engine.openNativeSession;
 }
 

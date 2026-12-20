@@ -28,7 +28,8 @@ import { readSavedConfig, serializeConfig } from '@/hooks/persistedConfigStorage
 import { readSavedBuild } from '@/test/savedBuild';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import { createDefaultConfig, laneFieldUpdate, type ConfigFormData } from '@/utils/configForm/formData';
-import { removeInserter, updateInserter, updateSetpoint } from '@/utils/configForm/edits';
+import { removeInserter, updateSetpoint } from '@/utils/configForm/edits';
+import { updateInserter } from '@/features/configuration/editor';
 import { applyPaste } from '@/utils/pastePreview';
 import { targetToFill } from '@/utils/pasteTarget';
 import { effectiveInserterStackSize } from '@/utils/inserterMetadata';

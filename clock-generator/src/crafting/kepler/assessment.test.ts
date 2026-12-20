@@ -7,7 +7,7 @@ import { CircuitReplay } from "../circuit-replay";
 import { withStartPhaseProof } from "../trial-core";
 import { compareKepler } from "./compare";
 import { inputKeyOf } from "./occurrence";
-import { openNativeSession } from "../../core-node";
+import { openNativeSession } from "../../node";
 import { currentRunBackend } from "../plan/run-backend";
 import { withComparisonLedger, type ComparisonCost } from "./ledger";
 import { proposeChest } from "./propose";

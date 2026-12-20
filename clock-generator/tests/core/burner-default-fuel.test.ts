@@ -2,7 +2,7 @@ import path from "path";
 import { readFileSync } from "node:fs";
 import { itemRef } from "../../src/data/item-ref";
 import { expect, test } from "vitest";
-import { loadCore, openCoreJob } from "../../src/core-node";
+import { loadCore, openCoreJob } from "../../src/node";
 import { CollectingLogger } from "../../src/common/logger";
 import { InserterCoverageError } from "../../src/config/errors";
 import { type Config, ConfigSchema } from "../../src/config/schema";

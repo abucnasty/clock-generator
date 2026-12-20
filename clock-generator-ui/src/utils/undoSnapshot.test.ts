@@ -6,6 +6,7 @@ import { build, inserter } from '../test/fixtures';
 import { selectionLabel } from './bulkEdit';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
 import * as edits from './configForm/edits';
+import { updateBelt, updateInserter, updateInserters, updateMachine } from '@/features/configuration/editor';
 import { createDefaultConfig, type ConfigFormData, type EntityKind } from './configForm/formData';
 import { applyInserterFix } from './configForm/inserterFix';
 import { applyPaste } from './pastePreview';
@@ -20,7 +21,7 @@ function form(): ConfigFormData {
     let config = createDefaultConfig();
     config = edits.updateSetpoint(config, 'item', fixtureItem('electronic-circuit'));
     config = edits.addMachine(edits.addMachine(config));
-    config = edits.updateMachine(config, 0, 'recipe', { name: 'copper-cable', quality: 'normal' });
+    config = updateMachine(config, 0, 'recipe', { name: 'copper-cable', quality: 'normal' });
     config = edits.addBelt(config);
     config = edits.addChest(edits.addChest(config), ChestType.INFINITY_CHEST);
     config = edits.updateChest(config, 0, { storage_size: 4, item_filter: { name: "copper-plate", quality: "normal" } });
@@ -130,7 +131,7 @@ describe('Undo', () => {
         before.inserters[0].prototype = 'fast-inserter';
         before.inserters[0].quality = 'epic';
         const serialized = JSON.stringify(before);
-        const { entry } = act(before, config => edits.updateInserters(config, before.inserters.map(row => row._uuid), { stack_size: 12, filters: [{ name: "iron-plate", quality: "normal" }], overrides: { enable_control: { mode: 'ALWAYS' } } }));
+        const { entry } = act(before, config => updateInserters(config, before.inserters.map(row => row._uuid), { stack_size: 12, filters: [{ name: "iron-plate", quality: "normal" }], overrides: { enable_control: { mode: 'ALWAYS' } } }));
         expect(JSON.stringify(undoOutcome(entry)!.form)).toBe(serialized);
     });
 
@@ -147,11 +148,11 @@ describe('Undo', () => {
         const issue: InserterCoverageIssue = { kind: 'missing_input_inserter', machine_id: 2, recipe: { name: 'electronic-circuit', quality: 'normal' as const }, item_name: { name: "copper-cable", quality: "normal" }, fix_options: [] };
         const all: ((config: ConfigFormData) => unknown)[] = [
             (c) => edits.updateSetpoint(c, 'items_per_second', 3),
-            (c) => edits.addMachine(c), (c) => edits.updateMachine(c, 0, 'productivity', 10), (c) => edits.removeMachine(c, 0),
+            (c) => edits.addMachine(c), (c) => updateMachine(c, 0, 'productivity', 10), (c) => edits.removeMachine(c, 0),
             (c) => edits.reorderMachines(c, 0, 2),
-            (c) => edits.addInserter(c), (c) => edits.updateInserter(c, 0, { stack_size: 4 }), (c) => edits.removeInserter(c, 0),
+            (c) => edits.addInserter(c), (c) => updateInserter(c, 0, { stack_size: 4 }), (c) => edits.removeInserter(c, 0),
             (c) => edits.reorderInserters(c, 0, 2),
-            (c) => edits.addBelt(c), (c) => edits.updateBelt(c, 0, { type: 'fast-transport-belt' }), (c) => edits.removeBelt(c, 0),
+            (c) => edits.addBelt(c), (c) => updateBelt(c, 0, { type: 'fast-transport-belt' }), (c) => edits.removeBelt(c, 0),
             (c) => edits.reorderBelts(c, 0, 0),
             (c) => edits.addChest(c), (c) => edits.updateChest(c, 0, { storage_size: 2 }), (c) => edits.removeChest(c, 0),
             (c) => edits.reorderChests(c, 0, 1),
@@ -176,7 +177,7 @@ describe('Undo', () => {
 
 describe('the messages', () => {
     /** The form with Inserter 1 taking from Machine 3 too, so that two inserters lose the same end */
-    const two_from_machine3 = edits.updateInserter(form(), 0, { source: { type: 'machine', id: 3 }, sink: { type: 'belt', id: 1 } });
+    const two_from_machine3 = updateInserter(form(), 0, { source: { type: 'machine', id: 3 }, sink: { type: 'belt', id: 1 } });
 
     it('describes affected references by their stored row IDs', () => {
         const cases: { deleting: string; config: ConfigFormData; kind: EntityKind; index: number; message: string | null }[] = [

@@ -9,7 +9,7 @@ import { MAKER_LOG_EVENTS, MAKER_LOG_FORMAT, MAKER_REASON_CODES, type MakerLogEv
 import { generatedWithMakerLog, makerLogFolder, makerLogLines, makerLogSwitchedOn, repeatCheckSwitchedOn } from './blast-log';
 import { digestAlternative, digestJob } from '../../../scripts/blast/blast.digest';
 import { windowsHashOf } from '../../../src/crafting/maker-log-events';
-import { openNativeSession } from '../../../src/core-node';
+import { openNativeSession } from '../../../src/node';
 import { watchNativeTicks } from '../../core/core-backend';
 import { timedMaker, withMakerLog } from '../../../src/crafting/maker-log';
 import { beginTickLoop, countCutReasons, emptyCutReasons, tickLedgerOn, withTickPurpose } from '../../../src/crafting/tick-ledger';

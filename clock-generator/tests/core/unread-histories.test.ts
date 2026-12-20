@@ -211,7 +211,7 @@ describe("a history read after the job that made the run is gone", () => {
         expect(asked).toHaveLength(1);
     });
 
-    test("the same owner closed and opened again (core-node.ts `invalidate`): refused, and nothing reaches it", async () => {
+    test("the same owner closed and opened again (node/native.ts `invalidate`): refused, and nothing reaches it", async () => {
         const config = await metallurgic();
         const { asked, backend } = recording();
         const span = withMembersUnread(() => firstClockSpan(config, openWindows(config, 212), SUBTICK, logger(), { factorio_states: false }));

@@ -5,7 +5,7 @@ import type { SerializableClockWindows } from "./clock";
 import { narrowedWindows, repeatCheckOf, sharedSourcesOf } from "./repeat-check";
 import type { TimetableLine } from "./timetable";
 import { observeFills, type FillReport } from "./fill-report";
-import { openNativeSession } from "../core-node";
+import { openNativeSession } from "../node";
 import { currentRunBackend } from "./plan/run-backend";
 
 const quiet = { log: () => {}, warn: () => {}, error: () => {}, debug: () => {} } as unknown as Logger;

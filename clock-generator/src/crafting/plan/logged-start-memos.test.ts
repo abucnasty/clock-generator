@@ -3,7 +3,7 @@ import { didParseJsonConfiguration } from "../../config/json-configuration";
 import { ConfigSchema, type Config } from "../../config/schema";
 import { CollectingLogger } from "../../common/logger";
 import { OpenRange } from "../../data-types";
-import { openNativeSession } from "../../core-node";
+import { openNativeSession } from "../../node";
 import { generateQuietClockAlternatives } from "../alternatives";
 import { withMakerLog, type MakerLogEvent } from "../maker-log";
 import { withTickLedger } from "../tick-ledger";

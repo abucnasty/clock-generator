@@ -20,7 +20,7 @@ import { swingCountsListed } from "./plan/allocation";
 import { withStagedCapture, type StagedCapture, type StagedSlotRow } from "./staged-capture";
 import { generateStaged, resumeStaged, valueKeyOf, type StagedResult } from "./staged";
 import type { GenerateClockOptions } from "./plan/unclocked-run-types";
-import { openNativeSession } from "../core-node";
+import { openNativeSession } from "../node";
 import { automationRow } from "../../tests/configs/automation-row";
 import { isolatedPair } from "../../tests/configs/isolated-output-swing-pair";
 import { blockedOutputClockCases, blockedOutputClockConfig } from "../../tests/game/builds/blocked-output-clock-fixtures";

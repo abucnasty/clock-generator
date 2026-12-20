@@ -38,6 +38,11 @@ export interface Planner<I extends Ready, T, R> {
     open(input: I, owner: Owner): Advance<T, R>;
 }
 
+/** The ordinary planner's identity in every host: one admission unit and no preferences. */
+export function ordinaryPlanner(model: string): { id: string } & Pick<Owner, "version" | "model" | "preferences" | "budget"> {
+    return { id: "ordinary", version: "1", model, preferences: {}, budget: 1 };
+}
+
 // The worker can decide before construction while the coordinator owns the
 // asynchronous lifetime. Admission itself owns no session or outstanding work.
 export function admitPlanner<I extends Ready>(input: I, planner: Pick<Planner<I, never, never>,

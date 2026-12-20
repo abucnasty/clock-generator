@@ -6,7 +6,7 @@ import type { CraftingMachineData } from '../worker/types';
 import { machine } from '../test/fixtures';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
 import { createDefaultConfig, type MachineFormData } from './configForm/formData';
-import { patchMachine } from './configForm/edits';
+import { patchMachine } from '@/features/configuration/editor';
 import { applyPaste } from './pastePreview';
 import machinePickerGroups from '../data/machinePickerGroups.json';
 import itemPickerGroups from '../data/itemPickerGroups.json';

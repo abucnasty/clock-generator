@@ -4,6 +4,7 @@ import { ChestType } from 'clock-generator/light';
 import { belt, bufferChest, build, inserter, machine } from '../../test/fixtures';
 import { configToFormData, formDataToConfig } from './configMapping';
 import * as edits from './edits';
+import { updateBelt, updateInserter, updateInserters, updateMachine } from '@/features/configuration/editor';
 import { effectiveInserterStackSize } from '../inserterMetadata';
 import {
     createDefaultConfig, type ConfigFormData, type DrillFormData, type EntityKind, type EnableControlOverride, type InfinityChestFormData, type InserterFormData,
@@ -47,10 +48,10 @@ function form(changed: Record<number, Partial<InserterFormData>> = {}): ConfigFo
 }
 
 it('round-trips North as zero and removes a cleared belt direction from the saved config', () => {
-    const north = edits.updateBelt(form(), 0, { flow_direction: 0 });
+    const north = updateBelt(form(), 0, { flow_direction: 0 });
     const imported = configToFormData(formDataToConfig(north));
     expect(imported.belts[0].flow_direction).toBe(0);
-    const cleared = edits.updateBelt(imported, 0, { flow_direction: undefined });
+    const cleared = updateBelt(imported, 0, { flow_direction: undefined });
     expect(cleared.belts[0]).not.toHaveProperty('flow_direction');
     expect(formDataToConfig(cleared).belts[0]).not.toHaveProperty('flow_direction');
 });
@@ -117,7 +118,7 @@ describe('rows of each kind', () => {
         const added = edits.addInserter(form()).inserters.at(-1)!;
         expect(Object.keys(added)).not.toContain('stack_size');
         expect(effectiveInserterStackSize(added)).toBe(16);
-        const fast = edits.updateInserter(edits.addInserter(form()), 3, { prototype: 'fast-inserter' }).inserters.at(-1)!;
+        const fast = updateInserter(edits.addInserter(form()), 3, { prototype: 'fast-inserter' }).inserters.at(-1)!;
         expect([fast.stack_size, effectiveInserterStackSize(fast)]).toEqual([undefined, 4]);
 
         expect(createDefaultConfig().machines.map((m) => m.quality)).toEqual(['normal']);
@@ -130,11 +131,11 @@ describe('rows of each kind', () => {
 
     it('merges row updates without changing other fields or rows', () => {
         const cases: { kind: string; edit: Edit; rows: Rows; expected: object[] }[] = [
-            { kind: 'machine', edit: (c) => edits.updateMachine(c, 1, 'recipe', { name: 'copper-cable', quality: 'normal' }), rows: (c) => c.machines,
+            { kind: 'machine', edit: (c) => updateMachine(c, 1, 'recipe', { name: 'copper-cable', quality: 'normal' }), rows: (c) => c.machines,
                 expected: [{ recipe: null }, { recipe: { name: 'copper-cable', quality: 'normal' } }, { recipe: null }] },
-            { kind: 'inserter', edit: (c) => edits.updateInserter(c, 2, { stack_size: 4, filters: [fixtureItem("iron-plate")] }), rows: (c) => c.inserters,
+            { kind: 'inserter', edit: (c) => updateInserter(c, 2, { stack_size: 4, filters: [fixtureItem("iron-plate")] }), rows: (c) => c.inserters,
                 expected: [{ stack_size: 16 }, { stack_size: 16 }, { id: 3, stack_size: 4, filters: [fixtureItem("iron-plate")], source: { type: 'machine', id: 1 } }] },
-            { kind: 'belt', edit: (c) => edits.updateBelt(c, 0, { type: 'transport-belt' }), rows: (c) => c.belts,
+            { kind: 'belt', edit: (c) => updateBelt(c, 0, { type: 'transport-belt' }), rows: (c) => c.belts,
                 expected: [{ type: 'transport-belt' }, { type: 'turbo-transport-belt' }] },
             { kind: 'chest', edit: (c) => edits.updateChest(c, 0, { type: ChestType.BUFFER_CHEST, item_filter: fixtureItem("iron-plate") }), rows: (c) => c.chests,
                 expected: [{ item_filter: fixtureItem("iron-plate"), storage_size: 1 }, { item_filter: [{ item_name: null, request_count: 1 }] }] },
@@ -161,7 +162,7 @@ describe('rows of each kind', () => {
 describe('inserters', () => {
     describe('marked as side-loading onto another belt', () => {
         const marked = (): InserterFormData['sink'] => ({ type: 'belt', id: 1, drop_capture: { status: 'side-loaded', tiles: 3 } });
-        const updated = (update: Partial<InserterFormData>) => edits.updateInserter(form({ 2: { sink: marked() } }), 2, update).inserters[2].sink;
+        const updated = (update: Partial<InserterFormData>) => updateInserter(form({ 2: { sink: marked() } }), 2, update).inserters[2].sink;
 
         it('keeps the side-loading mark only while the receiver permits it', () => {
             const relevant_edits = [{ stack_size: 4 }, { sink: marked() }];
@@ -393,44 +394,44 @@ describe('duplicateEntity', () => {
 
 it('keeps explicit 16 distinct from Automatic when switching to a bulk inserter', () => {
     const fixed = form();
-    const automatic = edits.updateInserter(fixed, 0, { stack_size: undefined });
+    const automatic = updateInserter(fixed, 0, { stack_size: undefined });
     expect(automatic.inserters[0]).not.toHaveProperty('stack_size');
-    const capacity = (c: ConfigFormData) => effectiveInserterStackSize(edits.updateInserter(c, 0, { prototype: 'bulk-inserter' }).inserters[0]);
+    const capacity = (c: ConfigFormData) => effectiveInserterStackSize(updateInserter(c, 0, { prototype: 'bulk-inserter' }).inserters[0]);
     expect([capacity(fixed), capacity(automatic)]).toEqual([16, 12]);
 });
 
 describe('updateInserters', () => {
     it('changes only selected rows and preserves untouched metadata and rules', () => {
         const before = form({ 0: { overrides: { enable_control: { mode: 'ALWAYS' } }, prototype: 'fast-inserter', quality: 'legendary' } });
-        const after = edits.updateInserters(before, [before.inserters[0]._uuid, before.inserters[2]._uuid], { stack_size: 12 });
+        const after = updateInserters(before, [before.inserters[0]._uuid, before.inserters[2]._uuid], { stack_size: 12 });
         expect(after.inserters.map(row => row.stack_size)).toEqual([12, 16, 12]);
         expect(after.inserters[1]).toBe(before.inserters[1]);
         expect(after.inserters[0].source).toBe(before.inserters[0].source);
         expect(after.inserters[0]).toMatchObject({ prototype: 'fast-inserter', quality: 'legendary' });
         expect(after.inserters[0].overrides).toBe(before.inserters[0].overrides);
-        expect(edits.updateInserters(before, [], { stack_size: 3 })).toBe(before);
+        expect(updateInserters(before, [], { stack_size: 3 })).toBe(before);
     });
     it('keeps animation when a single row receives just a new rule', () => {
         const animation = { pickup_duration_ticks: 4 };
         const before = form({ 0: { overrides: { animation } } });
-        expect(edits.updateInserter(before, 0, { overrides: undefined })).toStrictEqual(before);
-        const changed = edits.updateInserter(before, 0, { overrides: { enable_control: { mode: 'ALWAYS' } } });
+        expect(updateInserter(before, 0, { overrides: undefined })).toStrictEqual(before);
+        const changed = updateInserter(before, 0, { overrides: { enable_control: { mode: 'ALWAYS' } } });
         expect(changed.inserters[0].overrides).toEqual({ animation, enable_control: { mode: 'ALWAYS' } });
-        expect(edits.updateInserter(changed, 0, { overrides: { enable_control: undefined } })).toStrictEqual(before);
+        expect(updateInserter(changed, 0, { overrides: { enable_control: undefined } })).toStrictEqual(before);
     });
     it('restores the original row when clearing its only override, alone or in bulk', () => {
         const before = form();
-        const active = edits.updateInserter(before, 0, { overrides: { enable_control: { mode: 'ALWAYS' } } });
+        const active = updateInserter(before, 0, { overrides: { enable_control: { mode: 'ALWAYS' } } });
         const clear = { overrides: { enable_control: undefined } };
-        expect(edits.updateInserter(active, 0, clear)).toStrictEqual(before);
-        expect(edits.updateInserters(active, [before.inserters[0]._uuid], clear)).toStrictEqual(before);
+        expect(updateInserter(active, 0, clear)).toStrictEqual(before);
+        expect(updateInserters(active, [before.inserters[0]._uuid], clear)).toStrictEqual(before);
         const imported = configToFormData(formDataToConfig(active));
-        expect(formDataToConfig(edits.updateInserter(imported, 0, clear)).inserters[0].overrides).toBeUndefined();
+        expect(formDataToConfig(updateInserter(imported, 0, clear)).inserters[0].overrides).toBeUndefined();
     });
     it('merges rules with each row’s own other overrides', () => {
         const before = form({ 0: { overrides: { animation: { pickup_duration_ticks: 4 }, enable_control: { mode: 'ALWAYS' } } },
             2: { overrides: { animation: { pickup_duration_ticks: 8 } } } });
-        const after = edits.updateInserters(before, before.inserters.map(row => row._uuid), { overrides: { enable_control: { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }] } } });
+        const after = updateInserters(before, before.inserters.map(row => row._uuid), { overrides: { enable_control: { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }] } } });
         expect(after.inserters[0].overrides).toEqual({ animation: { pickup_duration_ticks: 4 }, enable_control: { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }] } });
         expect(after.inserters[2].overrides).toEqual({ animation: { pickup_duration_ticks: 8 }, enable_control: { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }] } });
         expect(before.inserters[0].overrides?.enable_control).toEqual({ mode: 'ALWAYS' });
@@ -438,14 +439,14 @@ describe('updateInserters', () => {
     it('applies Auto to mixed rules of the selected rows only', () => {
         const before = form({ 0: { overrides: { animation: { pickup_duration_ticks: 4 }, enable_control: { mode: 'ALWAYS' } } },
             1: { overrides: { enable_control: { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }] } } }, 2: { overrides: { enable_control: { mode: 'ALWAYS' } } } });
-        const after = edits.updateInserters(before, before.inserters.slice(0, 2).map(row => row._uuid), { overrides: { enable_control: undefined } });
+        const after = updateInserters(before, before.inserters.slice(0, 2).map(row => row._uuid), { overrides: { enable_control: undefined } });
         expect(after.inserters.slice(0, 2).every(row => row.overrides?.enable_control === undefined)).toBe(true);
         expect(after.inserters[0].overrides?.animation).toEqual({ pickup_duration_ticks: 4 });
         expect(after.inserters[2]).toBe(before.inserters[2]);
     });
     it('removes filter and stack keys for Automatic only on selected UUIDs', () => {
         const before = form({ 0: { filters: [fixtureItem("iron-plate")] }, 1: { filters: [fixtureItem("copper-plate")] } });
-        const after = edits.updateInserters(before, [before.inserters[0]._uuid], { filters: undefined, stack_size: undefined });
+        const after = updateInserters(before, [before.inserters[0]._uuid], { filters: undefined, stack_size: undefined });
         expect(after.inserters[0]).not.toHaveProperty('filters');
         expect(after.inserters[0]).not.toHaveProperty('stack_size');
         expect(after.inserters[1]).toBe(before.inserters[1]);
@@ -458,9 +459,9 @@ describe('a captured blacklist', () => {
 
     it('preserves captured mode until the last named filter is cleared', () => {
         const clearing_edits: { how: string; edit: Edit; gone: (keyof InserterFormData)[] }[] = [
-            { how: 'cleared', edit: (c) => edits.updateInserter(c, 0, { filters: undefined }), gone: ['filter_mode'] },
-            { how: 'emptied', edit: (c) => edits.updateInserter(c, 0, { filters: [] }), gone: ['filter_mode'] },
-            { how: 'cleared in a bulk edit', edit: (c) => edits.updateInserters(c, [c.inserters[0]._uuid, c.inserters[1]._uuid], { filters: undefined }),
+            { how: 'cleared', edit: (c) => updateInserter(c, 0, { filters: undefined }), gone: ['filter_mode'] },
+            { how: 'emptied', edit: (c) => updateInserter(c, 0, { filters: [] }), gone: ['filter_mode'] },
+            { how: 'cleared in a bulk edit', edit: (c) => updateInserters(c, [c.inserters[0]._uuid, c.inserters[1]._uuid], { filters: undefined }),
                 gone: ['filter_mode', 'filters'] },
         ];
         for (const { how, edit, gone } of clearing_edits) {
@@ -468,14 +469,14 @@ describe('a captured blacklist', () => {
             const after = edit(before);
             for (const key of gone) expect(after.inserters[0], how).not.toHaveProperty(key);
             // filters picked by hand afterwards are the items to move, not a blacklist the engine refuses
-            expect(edits.updateInserter(after, 0, { filters: [fixtureItem("iron-gear-wheel")] }).inserters[0]).not.toHaveProperty('filter_mode');
+            expect(updateInserter(after, 0, { filters: [fixtureItem("iron-gear-wheel")] }).inserters[0]).not.toHaveProperty('filter_mode');
             expect(before.inserters[0].filter_mode).toBe('blacklist');
         }
 
         const preserving_edits: { how: string; edit: Edit }[] = [
-            { how: 'more items', edit: (c) => edits.updateInserter(c, 0, { filters: [fixtureItem("iron-plate"), fixtureItem("copper-plate")] }) },
-            { how: 'other items, in a bulk edit', edit: (c) => edits.updateInserters(c, [c.inserters[0]._uuid], { filters: [fixtureItem("copper-plate")] }) },
-            { how: 'its items, as another field changes', edit: (c) => edits.updateInserter(c, 0, { stack_size: 4 }) },
+            { how: 'more items', edit: (c) => updateInserter(c, 0, { filters: [fixtureItem("iron-plate"), fixtureItem("copper-plate")] }) },
+            { how: 'other items, in a bulk edit', edit: (c) => updateInserters(c, [c.inserters[0]._uuid], { filters: [fixtureItem("copper-plate")] }) },
+            { how: 'its items, as another field changes', edit: (c) => updateInserter(c, 0, { stack_size: 4 }) },
         ];
         for (const { how, edit } of preserving_edits) {
             expect(edit(blacklisted()).inserters[0].filter_mode, how).toBe('blacklist');

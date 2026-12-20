@@ -5,7 +5,7 @@ import { encodeBlueprintFile } from "../../blueprints/serde";
 import { CollectingLogger } from "../../common/logger";
 import { readFileSync } from "node:fs";
 import { parseBundledData } from "../../data/bundled-data";
-import { DATA_FILE, openNativeSession, useNativeSimulator, openNativeAttempt } from "../../core-node";
+import { DATA_FILE, openNativeSession, useNativeSimulator, openNativeAttempt } from "../../node";
 import { generateClockAlternatives } from "../alternatives";
 import { assessKepler } from "../kepler/isolated";
 import { proposeChest } from "../kepler/propose";

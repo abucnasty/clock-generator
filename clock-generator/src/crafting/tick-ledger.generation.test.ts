@@ -5,7 +5,7 @@ import type { Config } from "../config/schema";
 import { generateClockAlternatives } from "./alternatives";
 import { type GenerateClockOptions } from "./plan/unclocked-run-types";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { openNativeSession } from "../core-node";
+import { openNativeSession } from "../node";
 import { watchNativeTicks } from "../../tests/core/core-backend";
 import { TICK_LOOPS, withTickLedger, type TickLedgerCount } from "./tick-ledger";
 

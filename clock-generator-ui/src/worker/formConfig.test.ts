@@ -8,18 +8,19 @@ import { ConfigSchema, FactorioDataService } from 'clock-generator/browser';
 import { inserter } from '@/test/fixtures';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import * as edits from '@/utils/configForm/edits';
+import { updateBelt, updateInserter, updateMachine } from '@/features/configuration/editor';
 import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
 import { hasFormItemRefs, parseFormConfig, readConfigFile, withFormItemQualities } from './formConfig';
 
 /** A form whose inserter took from a machine that was then removed, set to make 0 items per second */
 function formWithUnsetEnd() {
     let form = createDefaultConfig();
-    form = edits.updateMachine(form, 0, 'recipe', { name: 'iron-gear-wheel', quality: 'normal' });
+    form = updateMachine(form, 0, 'recipe', { name: 'iron-gear-wheel', quality: 'normal' });
     form = edits.addMachine(form);
-    form = edits.updateMachine(form, 1, 'recipe', { name: 'iron-gear-wheel', quality: 'normal' });
+    form = updateMachine(form, 1, 'recipe', { name: 'iron-gear-wheel', quality: 'normal' });
     form = edits.addBelt(form);
     form = edits.addInserter(form);
-    form = edits.updateInserter(form, 0, { source: { type: 'machine', id: 2 } });
+    form = updateInserter(form, 0, { source: { type: 'machine', id: 2 } });
     form = edits.removeMachine(form, 1);
     return edits.updateSetpoint(form, 'items_per_second', 0);
 }
@@ -27,7 +28,7 @@ function formWithUnsetEnd() {
 /** The file Export writes, read back the way Import reads it */
 const exportAndImport = (form: ConfigFormData) => parseFormConfig(ConfigSchema, readConfigFile(JSON.stringify(formDataToConfig(form), null, 2)));
 
-const gearForm = () => edits.updateMachine(createDefaultConfig(), 0, 'recipe', fixtureItem('iron-gear-wheel'));
+const gearForm = () => updateMachine(createDefaultConfig(), 0, 'recipe', fixtureItem('iron-gear-wheel'));
 
 describe('parseFormConfig', () => {
     it('preserves imported geometry, fuel and explicit overrides, refuses unsupported geometry edits, and keeps mixed-drop drafts recoverable', () => {
@@ -44,11 +45,11 @@ describe('parseFormConfig', () => {
         const imported = exportAndImport(form);
         expect(imported.success).toBe(true);
         form = configToFormData(imported.data!);
-        expect(formDataToConfig(edits.updateInserter(form, 0, { sink: { type: 'belt', id: 1 } }))).toEqual(original);
-        expect(formDataToConfig(edits.updateInserter(form, 0, { sink: { type: 'belt', id: 2 } }))).toEqual(original);
+        expect(formDataToConfig(updateInserter(form, 0, { sink: { type: 'belt', id: 1 } }))).toEqual(original);
+        expect(formDataToConfig(updateInserter(form, 0, { sink: { type: 'belt', id: 2 } }))).toEqual(original);
         expect(edits.duplicateEntity(form, 'inserters', 0)).toBe(form);
-        expect(edits.updateBelt(form, 0, { type: 'fast-transport-belt' })).toBe(form);
-        const edited = edits.updateSetpoint(edits.updateInserter(form, 0, { stack_size: 12 }), 'items_per_second', 2);
+        expect(updateBelt(form, 0, { type: 'fast-transport-belt' })).toBe(form);
+        const edited = edits.updateSetpoint(updateInserter(form, 0, { stack_size: 12 }), 'items_per_second', 2);
         const reopened = configToFormData(exportAndImport(edited).data!);
         expect(reopened.inserters.map(ins => ins.sink)).toEqual(form.inserters.map(ins => ins.sink));
         expect(reopened.machines[0].fuel).toEqual({ name: "nutrients", quality: "normal" });
@@ -63,7 +64,7 @@ describe('parseFormConfig', () => {
         const draft = exportAndImport(mixed);
         expect(draft.success).toBe(true);
         expect(readSavedConfig(serializeConfig(configToFormData(draft.data!)))).not.toBeNull();
-        const corrected = edits.updateInserter(mixed, 2, { sink: { type: 'belt', id: 2 } });
+        const corrected = updateInserter(mixed, 2, { sink: { type: 'belt', id: 2 } });
         expect(ConfigSchema.safeParse(formDataToConfig(corrected)).success).toBe(true);
         expect(corrected.inserters.slice(0, 2).map(ins => ins.sink)).toEqual(form.inserters.map(ins => ins.sink));
     });

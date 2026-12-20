@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { isolatedPair } from "../../tests/configs/isolated-output-swing-pair";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
-import { openNativeSession } from "../core-node";
+import { openNativeSession } from "../node";
 import { generateClockAlternatives } from "./alternatives";
 import { quiet, withSearches } from "./generate-blueprint-test-helpers";
 import { generateStaged } from "./staged";

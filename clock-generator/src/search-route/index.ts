@@ -1,5 +1,5 @@
 // Private, simulator-free worker/coordinator contract.
-import { admitPlanner } from "../crafting/search/routing";
+import { admitPlanner, ordinaryPlanner } from "../crafting/search/routing";
 import type { Owner } from "../crafting/search/lifetime";
 import { ORDINARY_MODEL_VERSION } from "../crafting/search";
 import { canonicalVerificationJson } from "../crafting/verification-signature";
@@ -39,7 +39,7 @@ function key(input: BrowserInput) {
 
 export function browserPlanner(input: BrowserInput) {
     return {
-        id: "ordinary", version: "1", model: ORDINARY_MODEL_VERSION, preferences: {}, budget: 1,
+        ...ordinaryPlanner(ORDINARY_MODEL_VERSION),
         unsupported: () => {
             if (input.model !== ORDINARY_MODEL_VERSION) return "Wrong ordinary model";
             if (!input.available || !input.verification) return "Ordinary verification unavailable";

@@ -7,7 +7,7 @@ import { decodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
 import { CollectingLogger } from "../../common/logger";
 import { sha256 } from "../../common/sha256";
 import { parseConfigFromObject } from "../../config/config-browser";
-import { openNativeSession } from "../../core-node";
+import { openNativeSession } from "../../node";
 import { generateClockAlternatives } from "../alternatives";
 import { clockIdentityInput } from "../clock-identity-input";
 import { currentRunBackend, freshRunBackend } from "../plan/run-backend";

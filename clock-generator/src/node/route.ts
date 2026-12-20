@@ -1,19 +1,11 @@
-import { FactorioDataService } from "../../data/factorio-data-service";
-import { backendBinding, withInstalledTask } from "../plan/run-backend";
-import type { Invocation, Listing } from "./node-entry";
-import { routeSearch } from "./routing";
-import { openTaskSession } from "./task-session";
-import type { Outcome } from "./lifetime";
+import { FactorioDataService } from "../data/factorio-data-service";
+import { backendBinding, withInstalledTask } from "../crafting/plan/run-backend";
+import { listingOutcome, type Invocation, type Listing } from "../crafting/search/node-entry";
+import { ordinaryPlanner, routeSearch } from "../crafting/search/routing";
+import { openTaskSession } from "../crafting/search/task-session";
+import type { Outcome } from "../crafting/search/lifetime";
 
 let sequence = 0;
-
-function terminal(result: Listing) {
-    const listing = "legacy" in result ? result.legacy : result;
-    const index = result.recommendation ?? listing.selected_index;
-    const row = listing.alternatives[index];
-    if (row?.ranking.no_enable_windows) return "no-clock";
-    return result.recommendation != null && row ? "success" : "exhausted";
-}
 
 export function nativeRoute<R extends Listing>(request: Invocation, work: () => R): R {
     // Preparation captures the request only. The first uncached run still owns
@@ -29,7 +21,7 @@ export function nativeRoute<R extends Listing>(request: Invocation, work: () => 
     let session: ReturnType<typeof openTaskSession> | undefined;
     const route = routeSearch<typeof input, null, R>(input, {
         ordinary: {
-            id: "ordinary", version: "1", model: request.model, preferences: {}, budget: 1,
+            ...ordinaryPlanner(request.model),
             unsupported: () => null,
             open(_input, owner) {
                 // A single transport ticket spans all search decisions. Only the
@@ -51,7 +43,7 @@ export function nativeRoute<R extends Listing>(request: Invocation, work: () => 
     });
     function generate(): Outcome<R> {
         const result = work();
-        const kind = terminal(result);
+        const kind = listingOutcome(result);
         if (kind === "success") return { kind: "verified", evidence: result };
         diagnostic = kind;
         return { kind: "observed", observation: result };

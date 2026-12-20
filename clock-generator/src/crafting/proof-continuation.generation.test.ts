@@ -5,7 +5,7 @@ import { decompressed } from "../../tests/committed-data.cjs";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile, parseConfig } from "../config/loader";
 import type { Config } from "../config";
-import { openNativeSession } from "../core-node";
+import { openNativeSession } from "../node";
 import { generateClockAlternatives } from "./alternatives";
 import { type ClockAlternative } from "./alternatives-types";
 import { quiet } from "./generate-blueprint-test-helpers";

@@ -1,6 +1,6 @@
 import { withPlanningPeriod, type PlanningConfig, type PlanningOverrides } from "../config/planning-period";
 import { itemRef } from "../data/item-ref";
-import { openNativeSession } from "../core-node";
+import { openNativeSession } from "../node";
 import { expect, test, vi } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";

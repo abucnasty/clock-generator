@@ -18,6 +18,7 @@ import {
 } from './resultsCache';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
 import * as edits from './configForm/edits';
+import { updateInserter, updateMachine } from '@/features/configuration/editor';
 import { createDefaultConfig, type ConfigFormData } from './configForm/formData';
 import {
     configKeyOf,
@@ -196,9 +197,9 @@ function form(): ConfigFormData {
     let config = createDefaultConfig();
     config = edits.updateSetpoint(config, 'item', itemRef('logistic-science-pack'));
     config = edits.updateSetpoint(config, 'items_per_second', 240);
-    config = edits.updateMachine(config, 0, 'recipe', { name: 'logistic-science-pack', quality: 'normal' });
+    config = updateMachine(config, 0, 'recipe', { name: 'logistic-science-pack', quality: 'normal' });
     config = edits.addInserter(edits.addInserter(config));
-    return edits.updateInserter(config, 1, { stack_size: 12 });
+    return updateInserter(config, 1, { stack_size: 12 });
 }
 
 const keyOf = (config: ConfigFormData) => configKeyOf(formDataToConfig(config));
@@ -355,13 +356,13 @@ describe('configKeyOf', () => {
 describe('fractional and metadata identity', () => {
     it('keeps omitted and explicit stack, type, quality and Copies distinct', () => {
         let original = edits.updateSetpoint(form(), 'copies', 0.0625);
-        original = edits.updateInserter(original, 0, { prototype: 'stack-inserter', quality: 'normal', stack_size: undefined });
+        original = updateInserter(original, 0, { prototype: 'stack-inserter', quality: 'normal', stack_size: undefined });
         const generated = generatedOf(original);
         const variants = [
             edits.updateSetpoint(original, 'copies', 0.5),
-            edits.updateInserter(original, 0, { prototype: 'fast-inserter' }),
-            edits.updateInserter(original, 0, { quality: 'legendary' }),
-            edits.updateInserter(original, 0, { stack_size: 16 }),
+            updateInserter(original, 0, { prototype: 'fast-inserter' }),
+            updateInserter(original, 0, { quality: 'legendary' }),
+            updateInserter(original, 0, { stack_size: 16 }),
         ];
         expect(new Set([keyOf(original), ...variants.map(keyOf)]).size).toBe(5);
         for (const variant of variants) expect(isStale(generated, keyOf(variant))).toBe(true);

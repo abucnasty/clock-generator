@@ -7,6 +7,7 @@ import { beltRoleLine, formLaneFactsOf, inputLaneEnds, inputLanesText, isTakenLa
 import { rowConfig } from '../test/oneCopyBuild';
 import { laneTakersOf, takersAlongOf } from './laneTakers';
 import * as edits from './configForm/edits';
+import { updateInserter } from '@/features/configuration/editor';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
 import { createDefaultConfig, type BeltFormData, type InserterFormData } from './configForm/formData';
 import { nearLaneItems, withNearLane } from './nearLane';
@@ -223,16 +224,16 @@ describe('withNearLane', () => {
         config = { ...config, belts: [{ ...config.belts[0], lanes: [lane('bioflux'), lane('nutrients')] }] };
         config = edits.addInserter(config);
         const update = { source: withNearLane({ type: 'belt', id: config.belts[0].id }, 1) };
-        config = edits.updateInserter(config, 0, update);
+        config = updateInserter(config, 0, update);
         const exported = formDataToConfig(config);
         expect(exported.inserters[0].source).toEqual({ type: 'belt', id: config.belts[0].id, near_lane: 1, pickup_length: 1 });
         const imported = configToFormData(JSON.parse(JSON.stringify(exported)) as Config);
         expect(imported.inserters[0].source.near_lane).toBe(1);
 
-        const reselected = edits.updateInserter(config, 0, endpointUpdate(config.inserters[0], 'source', { type: 'belt', id: config.belts[0].id }));
+        const reselected = updateInserter(config, 0, endpointUpdate(config.inserters[0], 'source', { type: 'belt', id: config.belts[0].id }));
         expect(reselected.inserters[0].source.near_lane).toBe(1);
 
-        const cleared = formDataToConfig(edits.updateInserter(config, 0, { source: withNearLane(config.inserters[0].source, 0) }));
+        const cleared = formDataToConfig(updateInserter(config, 0, { source: withNearLane(config.inserters[0].source, 0) }));
         expect(JSON.stringify(cleared.inserters[0])).not.toContain('near_lane');
     });
 });

@@ -1,11 +1,11 @@
-import { installNodeHost } from "./crafting/search/node-entry";
-import { nativeRoute } from "./crafting/search/native-route";
+import { installNodeHost } from "../crafting/search/node-entry";
+import { nativeRoute } from "./route";
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import type { FactorioData } from "./data/factorio-data-types";
-import { assertBackendCanOpen, assertBackendUnbound, withRunBackend, type TaskCounts, installRunBackend, registerRunBackend, replaceOwnedRunBackend, type CoreCall, type ProofCacheCounts, type ProofCacheOwner, type RunBackend } from './crafting/plan/run-backend';
-import { registerOutputLinesPreflight } from './config/output-lines-plan';
+import type { FactorioData } from "../data/factorio-data-types";
+import { assertBackendCanOpen, assertBackendUnbound, withRunBackend, type TaskCounts, installRunBackend, registerRunBackend, replaceOwnedRunBackend, type CoreCall, type ProofCacheCounts, type ProofCacheOwner, type RunBackend } from '../crafting/plan/run-backend';
+import { registerOutputLinesPreflight, type OutputLinesPreflight } from '../config/output-lines-plan';
 
 /** What the add-on exports (napi-derive's camelCase names), written by hand */
 export interface CoreBinding {
@@ -32,8 +32,8 @@ export function loadCore(file: string): CoreBinding {
     return createRequire(__filename)(resolved) as CoreBinding;
 }
 
-export const DATA_FILE = path.resolve(__dirname, '../resources/data-filtered.json');
-const CORE_WORKSPACE = path.resolve(__dirname, '../../clock-generator-core');
+export const DATA_FILE = path.resolve(__dirname, '../../resources/data-filtered.json');
+const CORE_WORKSPACE = path.resolve(__dirname, '../../../clock-generator-core');
 export const ADDON_FILE = path.join(CORE_WORKSPACE, 'target/engine-node.node');
 const loadAddon = () => loadCore(process.env.CLOCK_CORE_ADDON ?? ADDON_FILE);
 
@@ -101,6 +101,12 @@ function proofCacheOf(binding: CoreBinding, budget: number, current: () => Retur
     } };
 }
 
+/** Search runs through the native route, and planning reads output lines through the add-on's preflight. */
+function installHost(preflight: OutputLinesPreflight): void {
+    installNodeHost(nativeRoute);
+    registerOutputLinesPreflight(preflight);
+}
+
 /** A job is detached unless the native session installs it on the current thread. */
 export function openNativeAttempt(options: NativeSessionOptions = {}, detached = true) {
     if (detached) assertBackendUnbound();
@@ -111,8 +117,7 @@ export function openNativeAttempt(options: NativeSessionOptions = {}, detached =
             if (detached) throw new Error("Cannot install a detached attempt");
             assertOpen();
             installRunBackend(owner);
-            installNodeHost(nativeRoute);
-            registerOutputLinesPreflight(config => binding.outputLinesPreflight(config));
+            installHost(config => binding.outputLinesPreflight(config));
         },
         run<T>(work: () => T, report?: (counts: TaskCounts) => void): T {
             assertOpen();
@@ -192,10 +197,9 @@ function nativeJob(options: NativeSessionOptions, detached: boolean) {
 /** Pure package imports need no binary. A process that simulates shares its job until exit. */
 export function useNativeSimulator(options?: NativeSessionOptions): (data: FactorioData) => void {
     assertBackendUnbound();
-    installNodeHost(nativeRoute);
     // planning reads the output lines by the core's preflight, from the config alone: the add-on is loaded at the first ask
     let binding: CoreBinding | undefined;
-    registerOutputLinesPreflight(config => (binding ??= loadAddon()).outputLinesPreflight(config));
+    installHost(config => (binding ??= loadAddon()).outputLinesPreflight(config));
     registerRunBackend(() => {
         const close = openNativeSession(options);
         process.once('exit', close);

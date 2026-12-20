@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { openNativeSession } from "../core-node";
+import { openNativeSession } from "../node";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { generateQuietClockAlternatives } from "./alternatives";

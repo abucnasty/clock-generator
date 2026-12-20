@@ -1,7 +1,7 @@
 "use strict";
 
 const { parentPort, workerData } = require("node:worker_threads");
-const { openNativeSession } = require("../../../dist/core-node");
+const { openNativeSession } = require("../../../dist/node");
 const { withMakerLog } = require("../../../dist/crafting/maker-log");
 const { runBackendCounts } = require("../../../dist/crafting/plan/run-backend");
 const { withRunMemo } = require("../../../dist/crafting/plan/run-memo");

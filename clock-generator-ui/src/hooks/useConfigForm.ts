@@ -1,91 +1,14 @@
 import { useCallback, useMemo } from 'react';
-import type {
-    ChestType,
-    Config,
-    InserterCoverageIssue,
-    InserterFixOption,
-} from 'clock-generator/browser';
-import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
-import { removeEntity, reorderEntity } from '../utils/configForm/rowEdits';
-import * as formEdits from '../utils/configForm/edits';
-import type {
-    BeltFormData,
-    ChestFormData,
-    ConfigFormData,
-    DrillFormData,
-    EntityKind,
-    InserterFormData,
-    MachineFormData,
-} from '../utils/configForm/formData';
-import { applyInserterFix } from '../utils/configForm/inserterFix';
+import type { Config } from 'clock-generator/browser';
+import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
+import { removeEntity, reorderEntity } from '@/utils/configForm/rowEdits';
+import * as formEdits from '@/utils/configForm/edits';
+import { patchMachine, updateBelt, updateInserter, updateInserters, updateMachine } from '@/features/configuration/editor';
+import type { ConfigFormData, MachineFormData } from '@/utils/configForm/formData';
+import { applyInserterFix } from '@/utils/configForm/inserterFix';
 import { usePersistedConfigForm } from './usePersistedConfigForm';
-import type { BuildLibrary, BuildMutationSnapshot } from './persistedConfigStorage';
 
-interface UseConfigFormResult {
-    config: ConfigFormData;
-    /** False until the config saved in localStorage is checked and loaded */
-    is_loaded: boolean;
-    /** Why the saved config could not be checked, so it is never loaded; null otherwise */
-    load_error: string | null;
-    /** Tells the user the saved config could not be loaded and where it was backed up; null when there is no news */
-    load_notice: string | null;
-    dismissLoadNotice: () => void;
-    /** Your builds: the builds kept in this browser, and the one open in this tab */
-    library: BuildLibrary;
-    setConfig: React.Dispatch<React.SetStateAction<ConfigFormData>>;
-    captureBuildMutation: () => BuildMutationSnapshot;
-    commitBuildReplacement: (expected: BuildMutationSnapshot, next: ConfigFormData, beforeCommit: () => void) => boolean;
-    
-    removeEntity: (kind: EntityKind, index: number) => void;
-    reorderEntity: (kind: EntityKind, from: number, to: number) => void;
-    duplicateEntity: (kind: EntityKind, index: number) => void;
-    updateInserters: (uuids: readonly string[], updates: Partial<InserterFormData>) => void;
-
-    // Target output
-    updateSetpoint: (field: keyof ConfigFormData['setpoint'], value: ConfigFormData['setpoint'][keyof ConfigFormData['setpoint']]) => void;
-    
-    // Machines
-    addMachine: () => void;
-    updateMachine: <Field extends keyof MachineFormData>(index: number, field: Field, value: MachineFormData[Field]) => void;
-    /** Sets several fields of a machine as one edit; a field set to undefined is removed */
-    patchMachine: (index: number, patch: Partial<MachineFormData>) => void;
-    
-    // Inserters
-    addInserter: () => void;
-    updateInserter: (index: number, updates: Partial<InserterFormData>) => void;
-    
-    // Belts
-    addBelt: () => void;
-    updateBelt: (index: number, updates: Partial<BeltFormData>) => void;
-    
-    // Chests
-    addChest: (chestType?: ChestType) => void;
-    updateChest: (index: number, updates: Partial<ChestFormData>) => void;
-    switchChestType: (index: number, newType: ChestType, disposal?: boolean) => void;
-    
-    // Drills
-    addDrill: () => void;
-    updateDrill: (index: number, updates: Partial<DrillFormData>) => void;
-    
-    // Overrides
-    updateOverrides: (field: Parameters<typeof formEdits.updateOverrides>[1], value: Parameters<typeof formEdits.updateOverrides>[2]) => void;
-    
-    // Import/Export
-    importConfig: (config: Config, prototypeSource?: MachineFormData['_prototype_source']) => void;
-    /** Engine config derived once for this form revision, shared by validation and generation. */
-    engine_config: Config;
-    /**
-     * The config Export gives: until the saved config is loaded, that one rather than the defaults, so it can be saved
-     * even when the engine's worker fails to start; null when it cannot be turned into a config
-     */
-    exportable_config: Config | null;
-    resetConfig: () => void;
-
-    // Inserter fix auto-fill
-    applyInserterFix: (issue: InserterCoverageIssue, fix: InserterFixOption) => void;
-}
-
-export function useConfigForm(): UseConfigFormResult {
+export function useConfigForm() {
     const { config, setConfig, resetConfig, captureBuildMutation, commitBuildReplacement,
         isLoaded, loadError, unchecked, loadNotice, dismissLoadNotice, library } = usePersistedConfigForm();
 
@@ -97,15 +20,15 @@ export function useConfigForm(): UseConfigFormResult {
             removeEntity: edit(removeEntity),
             reorderEntity: edit(reorderEntity),
             duplicateEntity: edit(formEdits.duplicateEntity),
-            updateInserters: edit(formEdits.updateInserters),
+            updateInserters: edit(updateInserters),
             updateSetpoint: edit(formEdits.updateSetpoint),
             addMachine: edit(formEdits.addMachine),
-            updateMachine: edit(formEdits.updateMachine),
-            patchMachine: edit(formEdits.patchMachine),
+            updateMachine: edit(updateMachine),
+            patchMachine: edit(patchMachine),
             addInserter: edit(formEdits.addInserter),
-            updateInserter: edit(formEdits.updateInserter),
+            updateInserter: edit(updateInserter),
             addBelt: edit(formEdits.addBelt),
-            updateBelt: edit(formEdits.updateBelt),
+            updateBelt: edit(updateBelt),
             addChest: edit(formEdits.addChest),
             updateChest: edit(formEdits.updateChest),
             switchChestType: edit(formEdits.switchChestType),
@@ -123,6 +46,7 @@ export function useConfigForm(): UseConfigFormResult {
 
     const engine_config = useMemo(() => formDataToConfig(config), [config]);
 
+    // Before validation, let the player export the saved build even if worker startup fails.
     const exportable_config = useMemo((): Config | null => {
         if (unchecked === null) {
             return engine_config;

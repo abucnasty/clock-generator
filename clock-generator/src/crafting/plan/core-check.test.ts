@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadConfigFromFile } from '../../config/loader';
 import { config_paths } from '../../config/config-paths';
-import { ADDON_FILE, loadCore, openCoreJob } from '../../core-node';
+import { ADDON_FILE, loadCore, openCoreJob } from '../../node';
 import { installRunBackend, SimulatorExecutionError } from './run-backend';
 import { prepareOnlyCounts } from './core-check';
 import { validateConfig } from './validate-config';

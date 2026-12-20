@@ -45,8 +45,8 @@ const featureEntryRule = {
         return
       }
       const path = relative(features, file)
-      // Hosts need the pure selection rules without importing the Results workspace.
-      if (path === join('results', 'selection.ts')) return
+      // Hosts can apply edits and restore selections without loading a screen.
+      if (path === join('results', 'selection.ts') || path === join('configuration', 'editor', 'index.ts')) return
       const feature = path.split(sep)[0]
       if (feature === '..' || feature === owner || path === join(feature, 'index.ts')) return
       context.report({ node, message: 'Import through the ' + feature + ' feature entry.' })

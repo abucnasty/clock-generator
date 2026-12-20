@@ -1,11 +1,9 @@
 import { sameItem } from "clock-generator/light";
 import { ChestType, drillStopMarginForResearch, remapSplitterFeeds } from 'clock-generator/light';
-import { beltGeometryEditProblem, endpointEditProblem } from '../inserterMetadata';
 import { INSERTER_HANDS } from '../researchProfiles';
 import {
     BELT_FORM_DEFAULT_STACK_SIZE,
     BELT_FORM_DEFAULT_TYPE,
-    type BeltFormData,
     type ChestFormData,
     type ConfigFormData,
     type DrillFormData,
@@ -13,7 +11,6 @@ import {
     type InserterFormData,
     type ContainerChestFormData,
     type ContainerSettingsMemory,
-    type MachineFormData,
     isContainerChest,
     isRocketSilo,
     sanitizePickupPathPositions,
@@ -147,31 +144,6 @@ export function addMachine(prev: ConfigFormData): ConfigFormData {
     };
 }
 
-export function updateMachine<Field extends keyof MachineFormData>(
-    prev: ConfigFormData,
-    index: number,
-    field: Field,
-    value: MachineFormData[Field],
-): ConfigFormData {
-    return {
-        ...prev,
-        machines: prev.machines.map((m, i) =>
-            i === index ? { ...m, [field]: value } : m
-        ),
-    };
-}
-
-/** Omitted fields stay untouched. An explicit undefined removes a setting. */
-function applyFields<T extends object>(row: T, patch: Partial<T>): T {
-    const next = { ...row, ...patch };
-    for (const key of Object.keys(patch) as (keyof T)[]) if (patch[key] === undefined) delete next[key];
-    return next;
-}
-
-export function patchMachine(prev: ConfigFormData, index: number, patch: Partial<MachineFormData>): ConfigFormData {
-    return { ...prev, machines: prev.machines.map((m, i) => i === index ? applyFields(m, patch) : m) };
-}
-
 export function removeMachine(prev: ConfigFormData, index: number): ConfigFormData {
     const removed = removeAndRenumber(prev.machines, index);
     if (!removed) return prev;
@@ -191,45 +163,6 @@ export function addInserter(prev: ConfigFormData): ConfigFormData {
                 sink: { type: 'belt', id: 1 },
             }
         ],
-    };
-}
-
-/**
- * Source of truth for single and bulk inserter edits. Apply only supplied settings to the current row,
- * including nested overrides. Omitted fields keep their values and explicit clears remove a setting.
- */
-function applyInserterEdit(ins: InserterFormData, { overrides: rules, ...updates }: Partial<InserterFormData>): InserterFormData {
-    const endpoint = <E extends { type: InserterFormData['source']['type']; id: number }>(before: E, after: E | undefined, side: 'source' | 'sink'): E => {
-        if (after === undefined) return before;
-        // Source updates are complete endpoints: withNearLane deliberately removes the optional key for Not set.
-        // No-op pickers/connections use endpointUpdate and send no replacement at all.
-        if (before.type === after.type && before.id === after.id) return after;
-        return endpointEditProblem(ins, side, after) === null ? after : before;
-    };
-    const next = applyFields(ins, { ...updates, id: ins.id, _uuid: ins._uuid, source: endpoint(ins.source, updates.source, 'source'),
-        // Imported drop geometry is read-only, including attempts to clear it on the same route.
-        sink: ins.sink.drop !== undefined ? ins.sink : endpoint(ins.sink, updates.sink, 'sink') });
-    if (rules) {
-        const overrides = applyFields(ins.overrides ?? {}, rules);
-        if (Object.values(overrides).some(value => value !== undefined)) next.overrides = overrides;
-        else delete next.overrides;
-    }
-    // After Automatic, the next hand-picked filters must not inherit a captured blacklist.
-    if ('filters' in updates && !updates.filters?.length) delete next.filter_mode;
-    return next;
-}
-
-export function updateInserter(prev: ConfigFormData, index: number, updates: Partial<InserterFormData>): ConfigFormData {
-    return { ...prev, inserters: prev.inserters.map((ins, i) => i === index ? applyInserterEdit(ins, updates) : ins) };
-}
-
-/** One bulk edit; each row keeps its own fields and non-rule overrides. */
-export function updateInserters(prev: ConfigFormData, uuids: readonly string[], updates: Partial<InserterFormData>): ConfigFormData {
-    if (uuids.length === 0) return prev;
-    const selected = new Set(uuids);
-    return {
-        ...prev,
-        inserters: prev.inserters.map(ins => selected.has(ins._uuid) ? applyInserterEdit(ins, updates) : ins),
     };
 }
 
@@ -259,17 +192,6 @@ export function addBelt(prev: ConfigFormData): ConfigFormData {
             },
         ],
     };
-}
-
-export function updateBelt(prev: ConfigFormData, index: number, updates: Partial<BeltFormData>): ConfigFormData {
-    const belt = prev.belts[index];
-    if (belt && beltGeometryEditProblem(prev.inserters, belt, updates)) return prev;
-    return sanitizePickupPathPositions({
-        ...prev,
-        belts: prev.belts.map((b, i) =>
-            i === index ? applyFields(b, updates) : b
-        ),
-    });
 }
 
 export function removeBelt(prev: ConfigFormData, index: number): ConfigFormData {

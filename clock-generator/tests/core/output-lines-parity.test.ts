@@ -9,7 +9,7 @@ import path from 'path';
 import { isDeepStrictEqual } from 'util';
 import zlib from 'zlib';
 import { describe, expect, test } from 'vitest';
-import { loadCore, openCoreJob } from '../../src/core-node';
+import { loadCore, openCoreJob } from '../../src/node';
 import type { Config } from '../../src/config/schema';
 import { parseConfig } from '../../src/config/loader';
 import type { SerializableClockWindows } from '../../src/crafting/clock';

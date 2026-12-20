@@ -242,7 +242,7 @@ async function main() {
     const backendMod = dist('crafting/plan/run-backend.js');
     const { createEntityRegistryFromConfig } = dist('crafting/sequence/config-registry.js');
     const { decodeCorpus, encodeCorpus } = dist('crafting/plan/run-corpus.js');
-    const { loadCore, openCoreJob } = dist('core-node.js');
+    const { loadCore, openCoreJob } = dist('node/index.js');
     const { registerOutputLinesPreflight } = dist('config/output-lines-plan.js');
 
     const addon = path.resolve(process.env.CLOCK_CORE_ADDON ?? path.join(ROOT, '../clock-generator-core/target/engine-node.node'));

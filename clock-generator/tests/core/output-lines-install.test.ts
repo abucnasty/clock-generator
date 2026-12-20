@@ -6,7 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';
 import { describe, expect, test } from 'vitest';
-import { loadCore, openCoreJob } from '../../src/core-node';
+import { loadCore, openCoreJob } from '../../src/node';
 import { decodeCorpus } from '../../src/crafting/plan/run-corpus';
 import { coreAddonFile, coreMissing } from './core-backend';
 import { firstDifference } from './first-difference';

@@ -64,7 +64,7 @@ The first Rust import retained the TypeScript model’s binary64 results. A test
 | Host integration | Start at [`CoreCall`][backend]. Follow [Node][node-host] to the [add-on][node] and [batch implementation][batch], or the [worker session][worker-host] to the [WebAssembly exports][wasm]. |
 
 [backend]: ../clock-generator/src/crafting/plan/run-backend.ts
-[node-host]: ../clock-generator/src/core-node.ts
+[node-host]: ../clock-generator/src/node/native.ts
 [node]: crates/node/src/lib.rs
 [batch]: crates/batch/src/lib.rs
 [worker-host]: ../clock-generator-ui/src/worker/coreSession.ts

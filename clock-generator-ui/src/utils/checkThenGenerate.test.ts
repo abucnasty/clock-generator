@@ -17,6 +17,7 @@ import {
 } from './checkThenGenerate';
 import { formDataToConfig } from './configForm/configMapping';
 import * as edits from './configForm/edits';
+import { updateInserter, updateMachine } from '@/features/configuration/editor';
 import { createDefaultConfig, type ConfigFormData } from './configForm/formData';
 import { PROBLEM_TEXT, type Problem } from './firstProblem';
 import factorioData from '../../../clock-generator/resources/data-filtered.json';
@@ -28,7 +29,7 @@ function form(): ConfigFormData {
     let config = createDefaultConfig();
     config = edits.updateSetpoint(config, 'item', fixtureItem('logistic-science-pack'));
     config = edits.updateSetpoint(config, 'items_per_second', 240);
-    config = edits.updateMachine(config, 0, 'recipe', { name: 'logistic-science-pack', quality: 'normal' });
+    config = updateMachine(config, 0, 'recipe', { name: 'logistic-science-pack', quality: 'normal' });
     return edits.addInserter(edits.addInserter(config));
 }
 
@@ -134,9 +135,9 @@ describe('checkKeyOf', () => {
     it('changes the Check key after a relevant edit', () => {
         const cases: [string, Edit][] = [
             ['the forced output swings', withOverrides({ terminal_swing_count: 3 })],
-            ['a machine recipe', (c) => edits.updateMachine(c, 0, 'recipe', { name: 'automation-science-pack', quality: 'normal' })],
+            ['a machine recipe', (c) => updateMachine(c, 0, 'recipe', { name: 'automation-science-pack', quality: 'normal' })],
             ['the target rate', (c) => edits.updateSetpoint(c, 'items_per_second', 200)],
-            ['an inserter enable rule', (c) => edits.updateInserter(c, 0, { overrides: { enable_control: { mode: 'ALWAYS' } } })],
+            ['an inserter enable rule', (c) => updateInserter(c, 0, { overrides: { enable_control: { mode: 'ALWAYS' } } })],
         ];
         for (const [, edit] of cases) {
             expect(keyOf(edit)).not.toBe(base);

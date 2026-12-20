@@ -124,6 +124,8 @@ as you move code. Import named exports from a feature’s `index.ts` with a path
 resolved imports and re-exports. Update test mocks when moving an entry point.
 Generation, Copy and storage use [the selection rules](clock-generator-ui/src/features/results/selection.ts)
 through `@/features/results/selection` so they can match a clock without loading the screen.
+[Saved editor operations](clock-generator-ui/src/features/configuration/editor/index.ts) have
+their own entry for the same reason. They apply a patch without importing dialog components.
 
 Put reusable UI primitives such as [SelectField](clock-generator-ui/src/controls/SelectField.tsx)
 and [AppDialog](clock-generator-ui/src/controls/AppDialog.tsx) in `src/controls`. The
@@ -137,7 +139,9 @@ checks feasibility and balance. [Allocation](clock-generator/src/crafting/plan/a
 chooses cycle counts. [Installation](clock-generator/src/crafting/installation/index.ts) groups windows
 and builds blueprints. [Assessment](clock-generator/src/crafting/assessment/index.ts) owns evidence
 and verdicts. [Search](clock-generator/src/crafting/search/index.ts) decides which attempts to run and
-how to rank them. Keep ranking and scheduling inside Search. The
+how to rank them. Keep ranking and scheduling inside Search.
+The [Node adapter](clock-generator/src/node/index.ts) opens native jobs and installs the host.
+Keep it out of browser, light, worker and coordinator graphs. The
 [engine build](clock-generator/scripts/engine-boundaries.js) checks source imports and follows emitted
 dependencies for cycles. UI lint checks resolved engine imports, including types.
 
@@ -161,7 +165,7 @@ Search for `Source of truth` at the decision itself. Keep the rule there and poi
   the plan. Keep the [planner examples](clock-generator/src/crafting/search/ordinary/planner.test.ts) and the
   [worker requests](clock-generator-ui/src/features/generation/useSimulationWorker.test.ts) independent. A search can do extra work and
   still pick the same clock.
-- **What does an inserter edit replace?** [applyInserterEdit](clock-generator-ui/src/utils/configForm/edits.ts)
+- **What does an inserter edit replace?** [applyInserterEdit](clock-generator-ui/src/features/configuration/editor/inserters/inserterEdits.ts)
   applies a single or bulk change to each current row. Omit an untouched field. Send an explicit `undefined` to clear
   an optional setting. [useInserterRule](clock-generator-ui/src/features/configuration/editor/inserters/useInserterRule.ts) keeps a pending rule through
   a refresh in both List and the diagram.

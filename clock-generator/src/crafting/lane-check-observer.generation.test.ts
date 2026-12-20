@@ -11,7 +11,7 @@ import type { MakerLogEvent } from "./maker-log";
 import type { LaneCheckEvent } from "./lane-check-observer";
 import type { JudgedConfigHash, JudgedConfigInput } from "./judged-config-hash";
 import type { ClockOnCopies } from "./copies-verdict";
-import { openNativeSession } from "../core-node";
+import { openNativeSession } from "../node";
 import { localFeedsOf } from "./checked-lanes-types";
 import { watchNativeTicks } from "../../tests/core/core-backend";
 
