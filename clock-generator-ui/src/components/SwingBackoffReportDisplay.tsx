@@ -3,7 +3,7 @@ import { Alert, AlertTitle, Box, Button, Chip, Typography } from '@mui/material'
 import type { SwingAttemptResult, SwingBackoffReport } from 'clock-generator/browser';
 import { attemptResultOf } from '../utils/clockSummary';
 import { swingCountText } from '../utils/swingCounts';
-import { AppDialog } from './AppDialog';
+import { AppDialog } from '@/controls/AppDialog';
 import { DataTable } from './DataTable';
 
 interface SwingBackoffReportDisplayProps {

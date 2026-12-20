@@ -1,6 +1,6 @@
 import { Button } from '@mui/material';
 import { configFormatMessage, type ConfigFormatProblem } from 'clock-generator/light';
-import { AppDialog } from './AppDialog';
+import { AppDialog } from '@/controls/AppDialog';
 
 /** Why an opened file, a paste or a share link is not read: its format, or it is an export of the Sidecar mod */
 export type RefusedKind = ConfigFormatProblem | 'sidecar';

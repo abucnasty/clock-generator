@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { gameDataPlugin } from './scripts/game-data-plugin.ts'
+import { uiBoundaries } from './scripts/ui-boundaries.ts'
 
 const package_json = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 const changelog = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8')
@@ -30,7 +31,7 @@ function revision(path: string, enabled: boolean) {
 export default defineConfig(({ mode }) => {
   const enabled = loadEnv(mode, process.cwd()).VITE_KEPLER_COMPARE === '1'
   return {
-  plugins: [react(), gameDataPlugin()],
+  plugins: [react(), gameDataPlugin(), uiBoundaries()],
   resolve: { alias: {
     '@': fileURLToPath(new URL('./src', import.meta.url)),
     'search-route': fileURLToPath(new URL('../clock-generator/dist/search-route.js', import.meta.url)),

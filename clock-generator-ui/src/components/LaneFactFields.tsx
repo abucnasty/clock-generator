@@ -4,8 +4,8 @@ import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { rateDecimal, type LaneEnd, type LaneSharing } from 'clock-generator/light';
 import { FLOW_DIRECTIONS, LANE_FACT_COPY, type FlowDirectionValue } from '../utils/laneFacts';
 import { formatNumberText, readRate } from '../utils/numberText';
-import { NumberField } from './NumberField';
-import { SelectField } from './SelectField';
+import { NumberField } from '@/controls/NumberField';
+import { SelectField } from '@/controls/SelectField';
 
 /** The value of the list that stands for a fact the config does not state */
 const NOT_STATED = 'not-stated';

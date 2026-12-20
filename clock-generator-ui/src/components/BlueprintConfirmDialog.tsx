@@ -2,7 +2,7 @@ import { Alert, Box, Typography, useMediaQuery } from '@mui/material';
 import { Option } from 'clock-generator/light';
 import { useEffect, useRef, useState } from 'react';
 import { focusSubject } from '../utils/subjectFocus';
-import { AppDialog } from './AppDialog';
+import { AppDialog } from '@/controls/AppDialog';
 import { BlueprintImportPanel, BlueprintNotes, SUBJECT_HEADING_ID } from './BlueprintImportPanel';
 import { ImportActions, PasteAlerts, type ConfigImportConfirmDialogProps } from './ImportDialogParts';
 import { ImportChoices } from './ImportSettingsPanel';

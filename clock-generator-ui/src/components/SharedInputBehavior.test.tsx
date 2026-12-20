@@ -8,7 +8,7 @@ import { NearLaneSelect } from './NearLaneSelect';
 import { ConfirmationChoiceField, LaneRateField } from './LaneFactFields';
 import { EntitySelector } from './EntitySelector';
 import { ResearchProfileSelect } from './ResearchProfileSelect';
-import { AppDialog } from './AppDialog';
+import { AppDialog } from '@/controls/AppDialog';
 import type { EntitySelectorOption } from '../utils/entitySelector';
 
 it('shows the quality pip on the selected Near lane and in its menu', async () => {

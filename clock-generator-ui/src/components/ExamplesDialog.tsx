@@ -2,7 +2,7 @@ import { Box, CircularProgress, List, ListItemButton, ListItemIcon, ListItemText
 import { useEffect, useState } from 'react';
 import { itemTitle } from '../utils/buildLibrary';
 import { EXAMPLE_MANIFEST_URL, exampleSummary, readExampleManifest, type ExampleBuild } from '../utils/exampleBuilds';
-import { AppDialog } from './AppDialog';
+import { AppDialog } from '@/controls/AppDialog';
 import { FactorioIcon } from './FactorioIcon';
 import { useGameNames } from '../hooks/useGameNames';
 

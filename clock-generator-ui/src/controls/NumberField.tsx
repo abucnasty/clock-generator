@@ -9,7 +9,7 @@ import InputLabel from '@mui/material/InputLabel';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import type { SxProps, Theme } from '@mui/material/styles';
-import { FIELD_DECIMALS, NUMBER_FIELD_INPUT_FORMAT, decimalInputToken, formatNumberInput, isUneditedPrecisionLoss, shownNumberText } from '../utils/numberText';
+import { FIELD_DECIMALS, NUMBER_FIELD_INPUT_FORMAT, decimalInputToken, formatNumberInput, isUneditedPrecisionLoss, shownNumberText } from '@/utils/numberText';
 
 /**
  * This component is a placeholder for FormControl to correctly set the shrink label state on SSR.

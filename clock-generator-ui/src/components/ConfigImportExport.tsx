@@ -20,7 +20,7 @@ import { configKeyOf } from '../utils/resultsStaleness';
 import { canShare, encodeShareLink, SHARE_COPIED_MESSAGE, SHARE_FALLBACK_TEXT, SHARE_TOO_BIG_MESSAGE, SHARE_UNSUPPORTED_MESSAGE, shareLinkNotice, shareLongMessage } from '../utils/shareLink';
 import { askEngine } from '../worker/engineClient';
 import { refusedConfigOf } from '../worker/types';
-import { AppDialog } from './AppDialog';
+import { AppDialog } from '@/controls/AppDialog';
 import { RefusedConfigDialog, type RefusedKind } from './RefusedConfigDialog';
 import { PasteFromFactorioDialog } from './PasteFromFactorioDialog';
 import { ExamplesDialog } from './ExamplesDialog';

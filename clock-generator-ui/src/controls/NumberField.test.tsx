@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
-import { show } from '../test/fixtures';
+import { show } from '@/test/fixtures';
 import { NumberField } from './NumberField';
 
 it('exposes a named spinbutton with its help text, range and current value', async () => {

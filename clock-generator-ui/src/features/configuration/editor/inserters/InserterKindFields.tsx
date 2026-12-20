@@ -4,7 +4,7 @@ import type { InserterFormData } from '@/utils/configForm/formData';
 import { INSERTER_KINDS, INSERTER_TIMING_ASSUMPTION, reachChangeBlocked, REACH_FIXED_NOTE } from '@/utils/inserterMetadata';
 import { FactorioIcon } from '@/components/FactorioIcon';
 import { QualityField } from '@/components/QualityBadge';
-import { OptionWithNote, SelectField } from '@/components/SelectField';
+import { OptionWithNote, SelectField } from '@/controls/SelectField';
 
 /** The choice that leaves the type out of the config, for the engine's Stack inserter */
 const AUTOMATIC = 'automatic';

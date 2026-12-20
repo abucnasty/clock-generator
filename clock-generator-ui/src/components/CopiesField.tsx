@@ -1,6 +1,6 @@
 import type { SxProps, Theme } from '@mui/material';
 import { copiesProblem } from '../utils/copiesProblem';
-import { NumberField } from './NumberField';
+import { NumberField } from '@/controls/NumberField';
 
 /**
  * Copies: how many identical builds, whole or a short decimal (0.5, 2.25). A bad count stays in the field with what is

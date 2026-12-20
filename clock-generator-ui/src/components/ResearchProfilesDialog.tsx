@@ -19,10 +19,10 @@ import {
     type Refusal,
     type TemplateId,
 } from '../utils/researchProfiles';
-import { AppDialog } from './AppDialog';
+import { AppDialog } from '@/controls/AppDialog';
 import { FactorioIcon } from './FactorioIcon';
 import { ItemPickerField } from './ItemPickerField';
-import { NumberField } from './NumberField';
+import { NumberField } from '@/controls/NumberField';
 import { ResearchProfileSelect } from './ResearchProfileSelect';
 
 /** The page's localStorage, reached only inside the calls: in some browsers merely reading `localStorage` throws */

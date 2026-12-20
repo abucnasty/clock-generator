@@ -7,7 +7,7 @@ import type { Condition, ValueReference } from '@/utils/configForm/formData';
 import { BUTTON_NAMES, SELECT_NAMES } from '../utils/a11yLabels';
 import { itemFieldId, itemFieldName, type RuleProblem } from '../utils/ruleProblems';
 import { StatusConditionRow } from './StatusConditionRow';
-import { SelectField } from './SelectField';
+import { SelectField } from '@/controls/SelectField';
 import { ValueReferenceSelector } from './ValueReferenceSelector';
 
 const ALL_OPERATORS: { value: ComparisonOperator; label: string }[] = [

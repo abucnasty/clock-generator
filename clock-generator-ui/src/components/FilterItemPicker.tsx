@@ -1,5 +1,5 @@
 import { decimalInputToken } from '../utils/numberText';
-import { NumberField } from './NumberField';
+import { NumberField } from '@/controls/NumberField';
 import { Check, Close, DeleteOutline, Search } from '@mui/icons-material';
 import { Box, Typography, Popover, TextField, Button, ButtonBase, IconButton, InputAdornment, Tab, Tabs, Tooltip } from '@mui/material';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';

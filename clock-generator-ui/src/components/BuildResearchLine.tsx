@@ -8,7 +8,7 @@ import type { StorageLike } from '../utils/buildLibrary';
 import { editText, outsideText, page_storage, RESEARCH_LINE, researchChoiceOf, yoursText } from '../utils/researchLine';
 import { openProfileStore } from '../utils/researchProfiles';
 import { askEngine } from '../worker/engineClient';
-import { AppDialog } from './AppDialog';
+import { AppDialog } from '@/controls/AppDialog';
 import { ResearchProfileSelect } from './ResearchProfileSelect';
 
 /** The parts of the form research gives a value to, as the engine reads them */

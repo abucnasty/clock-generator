@@ -1,5 +1,5 @@
 import { Button } from '@mui/material';
-import { AppDialog } from './AppDialog';
+import { AppDialog } from '@/controls/AppDialog';
 
 interface DiscardChangesDialogProps {
     open: boolean;

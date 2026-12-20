@@ -16,7 +16,7 @@ import type { Condition } from '@/utils/configForm/formData';
 import { BUTTON_NAMES, GROUP_NAMES, SELECT_NAMES } from '../utils/a11yLabels';
 import { STATUS_LABELS } from '../utils/ruleSentence';
 import { useFullscreen } from './FullscreenContext';
-import { SelectField } from './SelectField';
+import { SelectField } from '@/controls/SelectField';
 
 const MACHINE_STATUSES = Object.keys(STATUS_LABELS) as MachineStatus[];
 

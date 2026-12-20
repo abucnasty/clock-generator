@@ -6,7 +6,7 @@ import type { BeltFormData, InserterFormData } from '@/utils/configForm/formData
 import { nearLaneItems, withNearLane } from '../utils/nearLane';
 import { GameName } from './GameName';
 import { ItemIcon } from './ItemIcon';
-import { SelectField } from './SelectField';
+import { SelectField } from '@/controls/SelectField';
 
 const LABEL = 'Nearest lane of the belt';
 const HELP = 'An inserter takes from the lane nearest to it first when its machine takes both items. Not set, the order of the filters is used.';

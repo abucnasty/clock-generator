@@ -1,7 +1,7 @@
 import { BELT_PICKUP_LAYOUTS, BELT_PICKUP_LAYOUT_LABELS } from 'clock-generator/light';
 import type { InserterFormData } from '../utils/configForm/formData';
 import { OUT_OF_SCOPE_PICKUP_SCOPE, OUT_OF_SCOPE_PICKUPS, pickupTypeOf, unsupportedPickupOf, withPickupType } from '../utils/pickupGeometry';
-import { SelectField } from './SelectField';
+import { SelectField } from '@/controls/SelectField';
 
 const FRONT_END_SUPPLY = { kept_fed: 'Full and kept fed', moving: 'Under-fed and moving', drained: 'Draining' };
 const SUPPLY_OPTIONS = ['kept_fed', 'moving', 'drained'] as const;

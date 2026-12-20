@@ -1,5 +1,5 @@
 import { Button, Typography } from '@mui/material';
-import { AppDialog } from './AppDialog';
+import { AppDialog } from '@/controls/AppDialog';
 
 const SUMMARY_ID = 'shared-build-summary';
 const PLACE_ID = 'shared-build-place';

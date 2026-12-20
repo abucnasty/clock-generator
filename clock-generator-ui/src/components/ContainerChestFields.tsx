@@ -12,7 +12,7 @@ import {
 import { containerSlotCount, slotCounts, slotCountsText } from '../utils/containerSlotFilters';
 import { chestLabel } from '../utils/entityLabel';
 import { ItemPickerField } from './ItemPickerField';
-import { NumberField } from './NumberField';
+import { NumberField } from '@/controls/NumberField';
 import { ContainerFilterGrid } from './ContainerFilterGrid';
 import { QualityField } from './QualityBadge';
 import { qualityLabel } from '../utils/machinePrototype';

@@ -123,6 +123,12 @@ as you move code. Import named exports from a feature’s `index.ts` with a path
 `@/features/configuration`. Use relative imports for files inside the same feature. UI lint checks
 resolved imports and re-exports. Update test mocks when moving an entry point.
 
+Put reusable UI primitives such as [SelectField](clock-generator-ui/src/controls/SelectField.tsx)
+and [AppDialog](clock-generator-ui/src/controls/AppDialog.tsx) in `src/controls`. The
+[production build](clock-generator-ui/scripts/ui-boundaries.ts) checks the UI module graph for
+cycles and follows intermediate imports. Controls cannot reach features. Neither controls nor
+features may load the app shell or the saved-build and results adapters.
+
 Search for `Source of truth` at the decision itself. Keep the rule there and point callers to it.
 
 - **Can this preview show a worker answer?** [usePlanAnswer](clock-generator-ui/src/features/imports/planAsState.ts)
@@ -168,7 +174,7 @@ shared component. In review, treat a one-off duplicate as a defect.
 
 - Item, fluid and recipe: [ItemPickerField.tsx](clock-generator-ui/src/components/ItemPickerField.tsx) uses the picker in [FilterItemPicker.tsx](clock-generator-ui/src/components/FilterItemPicker.tsx).
 - Setpoint rate: [SetpointRateField.tsx](clock-generator-ui/src/components/SetpointRateField.tsx).
-- Copies and numbers with units: [NumberField.tsx](clock-generator-ui/src/components/NumberField.tsx), with [copiesProblem.ts](clock-generator-ui/src/utils/copiesProblem.ts) for copies validation.
+- Copies and numbers with units: [NumberField.tsx](clock-generator-ui/src/controls/NumberField.tsx), with [copiesProblem.ts](clock-generator-ui/src/utils/copiesProblem.ts) for copies validation.
 - Quality: `QualityField` and the quality icons in [QualityBadge.tsx](clock-generator-ui/src/components/QualityBadge.tsx).
 - Entity labels: [entityLabel.ts](clock-generator-ui/src/utils/entityLabel.ts) for text, [EntityBadge.tsx](clock-generator-ui/src/components/EntityBadge.tsx) for badges and [EntitySelector.tsx](clock-generator-ui/src/components/EntitySelector.tsx) for selection.
 

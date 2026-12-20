@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { NumberField } from './NumberField';
+import { NumberField } from '@/controls/NumberField';
 
 export function StackSizeField({ defer_validation = false, ...props }: Omit<ComponentProps<typeof NumberField>, 'label' | 'step' | 'size' | 'whole'> & {
     defer_validation?: boolean;

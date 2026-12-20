@@ -9,7 +9,7 @@ import { cardWarningOf } from '../utils/rateWarning';
 import type { GeneratedFor } from '../utils/resultsStaleness';
 import { tabProps } from '../utils/tabIds';
 import { buildWakeWindowRows } from '../utils/wakeWindows';
-import { AppDialog } from './AppDialog';
+import { AppDialog } from '@/controls/AppDialog';
 import { Disclosure } from './Disclosure';
 import { BlueprintOutput } from './BlueprintOutput';
 import { InstallSteps, WiringList, type WiringPictures } from './InstallSteps';

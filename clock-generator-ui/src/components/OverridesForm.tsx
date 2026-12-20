@@ -1,4 +1,4 @@
-import { NumberField } from './NumberField';
+import { NumberField } from '@/controls/NumberField';
 import { ExpandMore } from '@mui/icons-material';
 import {
     Accordion,

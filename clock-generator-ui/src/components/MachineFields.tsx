@@ -1,4 +1,4 @@
-import { NumberField } from './NumberField';
+import { NumberField } from '@/controls/NumberField';
 import { WarningAmber } from '@mui/icons-material';
 import { Box, ButtonBase, Tooltip, Typography } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';

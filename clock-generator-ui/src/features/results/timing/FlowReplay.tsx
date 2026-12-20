@@ -13,7 +13,7 @@ import { outputCycleAt, outputCycleIndex } from '@/utils/outputCycles';
 import type { TimelineInspection } from '@/utils/timelineInspection';
 import { timelineStateLabel, timelineStateStyle } from './timelinePresentation';
 import { timingPaint } from '@/theme/timingPaint';
-import { AppDialog } from '@/components/AppDialog';
+import { AppDialog } from '@/controls/AppDialog';
 import { flowRouteStyle, flowNodeTitleColor } from '@/theme/flowDiagram';
 import { themeTokens } from '@/theme/runtimeTokens';
 import { useMeasuredFlowNodes } from '@/hooks/useMeasuredFlowNodes';
@@ -32,7 +32,7 @@ import { FlowTileBackground } from '@/components/FlowTileBackground';
 import { FlowFitButton } from '@/components/FlowFitButton';
 import { entityLabel, nameInSentence } from '@/utils/entityLabel';
 import { TickScrubberRuler } from './TickScrubberRuler';
-import { SelectField } from '@/components/SelectField';
+import { SelectField } from '@/controls/SelectField';
 
 const NODE_HEIGHT = 168;
 const MIN_ZOOM = 0.025;

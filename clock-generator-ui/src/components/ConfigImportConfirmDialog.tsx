@@ -1,7 +1,7 @@
 import { Alert, Typography } from '@mui/material';
 import { useState } from 'react';
 import { canonicalRate, Option } from 'clock-generator/light';
-import { AppDialog } from './AppDialog';
+import { AppDialog } from '@/controls/AppDialog';
 import { BlueprintConfirmDialog } from './BlueprintConfirmDialog';
 import { ImportActions, PasteAlerts, type ConfigImportConfirmDialogProps } from './ImportDialogParts';
 import { ImportChoices } from './ImportSettingsPanel';

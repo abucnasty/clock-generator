@@ -1,6 +1,6 @@
-import { NumberField } from './NumberField';
+import { NumberField } from '@/controls/NumberField';
 import { Box, Button, Typography } from '@mui/material';
-import { OptionWithNote, SelectField } from './SelectField';
+import { OptionWithNote, SelectField } from '@/controls/SelectField';
 import type { TargetType } from 'clock-generator/light';
 import { sameItem, type ItemRef } from "clock-generator/light";
 import { useEffect, useRef, useState } from 'react';

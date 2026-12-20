@@ -1,5 +1,5 @@
 import type { ItemRef } from 'clock-generator/light';
-import { NumberField } from './NumberField';
+import { NumberField } from '@/controls/NumberField';
 import {
     Box,
     ToggleButton,
@@ -7,7 +7,7 @@ import {
 } from '@mui/material';
 import { ValueReferenceType, EntityReference, TargetType } from 'clock-generator/light';
 import type { ValueReference } from '@/utils/configForm/formData';
-import { SelectField } from './SelectField';
+import { SelectField } from '@/controls/SelectField';
 import { GROUP_NAMES, SELECT_NAMES } from '../utils/a11yLabels';
 import { useFullscreen } from './FullscreenContext';
 import { ItemPickerField } from './ItemPickerField';

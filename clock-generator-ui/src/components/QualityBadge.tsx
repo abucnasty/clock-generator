@@ -1,6 +1,6 @@
 import { Box, type SxProps, type Theme } from '@mui/material';
 import { MACHINE_QUALITIES, qualityLabel } from '../utils/machinePrototype';
-import { SelectField } from './SelectField';
+import { SelectField } from '@/controls/SelectField';
 
 type Quality = typeof MACHINE_QUALITIES[number];
 const QUALITIES = new Set<string>(MACHINE_QUALITIES);

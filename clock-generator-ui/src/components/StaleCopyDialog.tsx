@@ -1,6 +1,6 @@
 import { Warning } from '@mui/icons-material';
 import { Button } from '@mui/material';
-import { AppDialog } from './AppDialog';
+import { AppDialog } from '@/controls/AppDialog';
 import { useGameNames } from '../hooks/useGameNames';
 import { staleCopyMessage, type GeneratedFor } from '../utils/resultsStaleness';
 

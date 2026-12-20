@@ -1,4 +1,4 @@
-import { NumberField } from './NumberField';
+import { NumberField } from '@/controls/NumberField';
 import type { ItemRef } from 'clock-generator/light';
 import { Add, Close, ContentCopy, Delete, Fullscreen, FullscreenExit, WarningAmber } from '@mui/icons-material';
 import {
@@ -16,7 +16,7 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
-import { OptionWithNote, SelectField } from './SelectField';
+import { OptionWithNote, SelectField } from '@/controls/SelectField';
 import { EnableControlMode, TargetType } from 'clock-generator/light';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { EnableControlOverride, RuleSet } from '@/utils/configForm/formData';
