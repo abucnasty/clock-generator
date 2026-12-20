@@ -1,3 +1,4 @@
+import { sortedJson } from './inserterDraft';
 import { EnableControlMode } from 'clock-generator/light';
 import { createDefaultRuleSet } from '../components/ruleSetUtils';
 import type { EnableControlOverride, EnableControlRange, RuleSet } from './configForm/formData';
@@ -109,11 +110,11 @@ export function buildEnableControlOverride(draft: EnableControlDraft): EnableCon
  * still a change that Esc asks about.
  */
 export function enableControlDraftChanged(draft: EnableControlDraft, initial: EnableControlDraft): boolean {
-    if (JSON.stringify(buildEnableControlOverride(draft)) !== JSON.stringify(buildEnableControlOverride(initial))) return true;
-    return (
-        draft.mode === EnableControlMode.CLOCKED &&
-        (JSON.stringify(draft.ranges) !== JSON.stringify(initial.ranges) || draft.window_cycle_duration !== initial.window_cycle_duration)
-    );
+    if (draft.mode !== initial.mode) return true;
+    if (draft.mode === EnableControlMode.CLOCKED) {
+        return draft.window_cycle_duration !== initial.window_cycle_duration || sortedJson(draft.ranges) !== sortedJson(initial.ranges);
+    }
+    return sortedJson(buildEnableControlOverride(draft)) !== sortedJson(buildEnableControlOverride(initial));
 }
 
 /**
@@ -125,5 +126,5 @@ export function enableControlOverrideChanged(
     override: EnableControlOverride | undefined,
     current: EnableControlOverride | undefined,
 ): boolean {
-    return JSON.stringify(override) !== JSON.stringify(buildEnableControlOverride(enableControlDraftOf(current)));
+    return sortedJson(override) !== sortedJson(buildEnableControlOverride(enableControlDraftOf(current)));
 }
