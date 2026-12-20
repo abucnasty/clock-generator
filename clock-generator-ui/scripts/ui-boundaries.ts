@@ -42,8 +42,8 @@ export function uiBoundaries(): Plugin {
         const check = (file: string, path: string[]) => {
           if (seen.has(file)) return
           seen.add(file)
-          const loads_view = area === selection && (file.endsWith('.tsx') || uses_react.has(file))
-          if (loads_view || file.startsWith('app/') || storage.has(file) || (area === 'controls/' && file.startsWith('features/'))) {
+          const loads_host = area === selection && (file.startsWith('worker/') || file.endsWith('.tsx') || uses_react.has(file))
+          if (loads_host || file.startsWith('app/') || storage.has(file) || (area === 'controls/' && file.startsWith('features/'))) {
             this.error('UI dependency crosses a boundary: ' + [...path, file].join(' → '))
           }
           for (const dependency of graph.get(file) ?? []) check(dependency, [...path, file])
