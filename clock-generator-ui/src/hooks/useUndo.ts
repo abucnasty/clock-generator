@@ -5,7 +5,6 @@ import {
     createUndoEntry,
     describeConfigEdit,
     sameForm,
-    settleUndoEntry,
     undoMessageInput,
     undoOutcome,
     UNDO_KEY_HINT,
@@ -189,20 +188,23 @@ export function useUndo(
         const current = entry_ref.current;
         // A guarded replacement may capture edits newer than the last React commit. Its explicit
         // snapshot is authoritative even when it differs from the previously observed form.
-        const explicitly_offered = current !== null && current.after === undefined;
+        const explicitly_offered = current !== null && !current.settled;
         if (undone_form_ref.current === config) {
             undone_form_ref.current = null;
             return;
         }
         undone_form_ref.current = null;
+        const settle = (entry: UndoEntry) => {
+            const settled = { ...entry, settled: true };
+            entry_ref.current = settled;
+            setEntry(settled);
+        };
         if (explicitly_offered) {
             if (build_id === previous.buildId && sameForm(config, current.before)) {
                 withdrawUndo();
                 return;
             }
-            const settled = settleUndoEntry(current, config);
-            entry_ref.current = settled;
-            setEntry(settled);
+            settle(current);
             typing_ref.current = null;
             return;
         }
@@ -217,18 +219,13 @@ export function useUndo(
         const at = Date.now();
         const typing = typing_ref.current;
         if (current && typing?.id === current.id && typing.field === field && typing.key === description.key && at - typing.at < 900 && isTextField(field)) {
-            const grouped = { ...current, after: config };
-            entry_ref.current = grouped;
-            setEntry(grouped);
             typing.at = at;
             return;
         }
         offerUndo(description.message, { snapshot: previous.config });
         const offered = entry_ref.current;
         if (offered) {
-            const settled = { ...offered, after: config };
-            entry_ref.current = settled;
-            setEntry(settled);
+            settle(offered);
             typing_ref.current = field && isTextField(field) ? { id: offered.id, field, key: description.key, at } : null;
         }
     }, [config, is_loaded, build_id, offerUndo, withdrawUndo]);
@@ -251,9 +248,7 @@ export function useUndo(
                 if (entry_ref.current?.snapshot) {
                     announce(UNDO_WITHDRAWN_MESSAGE);
                 }
-                setEntry(null);
-                entry_ref.current = null;
-                typing_ref.current = null;
+                withdrawUndo();
                 return;
             }
             const record = return_ref.current;
@@ -267,7 +262,7 @@ export function useUndo(
             document.removeEventListener('keydown', onKeyDown);
             document.removeEventListener('focusin', onFocusIn);
         };
-    }, [undo, announce]);
+    }, [undo, announce, withdrawUndo]);
 
     return { offerUndo, withdrawUndo };
 }

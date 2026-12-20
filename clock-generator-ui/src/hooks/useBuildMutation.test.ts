@@ -15,7 +15,7 @@ vi.mock('./useMessages', () => ({ useNotify: () => notify, useDismissMessage: ()
 
 function useBuild() {
     const owner = usePersistedConfigForm();
-    return { ...owner, ...useUndo(owner.config, owner.setConfig, owner.isLoaded) };
+    return { ...owner, ...useUndo(owner.config, owner.setConfig, owner.isLoaded, owner.library.current_id) };
 }
 type Build = ReturnType<typeof useBuild>;
 let rendered: RenderHookResult<Build, unknown>;
@@ -191,6 +191,35 @@ describe('async build loading ownership', () => {
 });
 
 describe('authoritative build mutation with whole-build Undo', () => {
+    it.each([false, true])('Undo on an identical shared build belongs to the latest action (edited: %s)', edited => {
+        const hook = mount(), revert = vi.fn();
+        const shared = run(() => {
+            hook.offerUndo('Opened shared build.', { revert });
+            return hook.library.addBuild(structuredClone(hook.config), 'Shared');
+        });
+        const opened = latest().config;
+        run(() => latest().setConfig(edited ? withCopies(opened, 8) : structuredClone(opened)));
+        const message = notify.mock.calls.at(-1)![0] as MessageInput;
+        run(() => message.action!.onClick());
+        if (!edited) {
+            expect(revert).toHaveBeenCalledWith(hook.config);
+            return;
+        }
+        expect(revert).not.toHaveBeenCalled();
+        expect(latest().library.current_id).toBe(shared.id);
+        expect(latest().config).toBe(opened);
+    });
+
+    it('withdraws a notice without Undo on the next edit before loading finishes', () => {
+        const view = renderHook((form: ConfigFormData) => useUndo(form, vi.fn(), false), { initialProps: saved });
+        quiet.mockClear();
+        run(() => view.result.current.offerUndo('Configuration reset.'));
+        view.rerender(withCopies(saved, 2));
+        expect(quiet).not.toHaveBeenCalled();
+        view.rerender(withCopies(saved, 3));
+        expect(quiet).toHaveBeenCalledWith(1);
+    });
+
     it('rejects changed-then-restored ownership and keeps beforeCommit once outside React updates with exact synchronous Undo snapshot', () => {
         const hook = mount(), captured = hook.captureBuildMutation();
         const metadata_edit = { ...captured.form, machines: captured.form.machines.map(row => ({ ...row, _uuid: 'new-ui-identity' })) };

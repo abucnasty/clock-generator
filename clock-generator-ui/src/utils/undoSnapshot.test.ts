@@ -12,8 +12,8 @@ import { applyInserterFix } from './configForm/inserterFix';
 import { applyPaste } from './pastePreview';
 import {
     countOf, createUndoEntry, describeBulkEdit, describeChestSwitch, describePaste, describeRemoval, describeReorder, exampleUndoMessage,
-    removalMessage, removedDeleteLabel, reorderMessage, settleUndoEntry, undoMessageInput, undoOutcome, UNDO_IMPORT_MESSAGE, UNDO_KEY_HINT,
-    UNDO_RESET_MESSAGE, type UndoEntry,
+    removalMessage, removedDeleteLabel, reorderMessage, undoMessageInput, undoOutcome, UNDO_IMPORT_MESSAGE, UNDO_KEY_HINT,
+    UNDO_RESET_MESSAGE,
 } from './undoSnapshot';
 
 /** Three machines, a belt, two chests, two drills, inserters between them, one with a rule and one forced on */
@@ -41,11 +41,10 @@ function form(): ConfigFormData {
 
 type Edit = (config: ConfigFormData) => ConfigFormData;
 
-/** What the page does: an entry made just before the action, then settled with the form the action made */
+/** What the page does: an entry made just before the action, then the edit applied */
 function act(before: ConfigFormData, action: Edit) {
-    const after = action(before);
-    const entry = settleUndoEntry(createUndoEntry(1, 'x', before, true), after);
-    return { after, entry: entry! };
+    const entry = createUndoEntry(1, 'x', before, true);
+    return { after: action(before), entry };
 }
 
 const withoutUuids = (config: ConfigFormData) => JSON.parse(serializeConfig(config));
@@ -173,36 +172,6 @@ describe('Undo', () => {
         const entry = createUndoEntry(1, 'x', form(), false);
         expect(entry.snapshot).toBeNull();
         expect(undoOutcome(entry)).toBeNull();
-    });
-});
-
-describe('settleUndoEntry', () => {
-    // entries made before an action, with and without Undo, and each settled with the form its action made
-    const unsettled = createUndoEntry(1, 'x', form(), true);
-    const settled = settleUndoEntry(unsettled, edits.removeInserter(unsettled.before, 0))!;
-    const unsettled_without_undo = createUndoEntry(1, 'x', form(), false);
-    const settled_without_undo = settleUndoEntry(unsettled_without_undo, createDefaultConfig())!;
-
-    it('settles an entry only while the corresponding edit is current', () => {
-        const cases: { why: string; entry: UndoEntry | null; now: ConfigFormData; kept: UndoEntry | null }[] = [
-            { why: 'keeps an entry whose action has not shown yet as it is', entry: unsettled, now: unsettled.before, kept: unsettled },
-            { why: 'keeps it as it is for an equal copy of the form', entry: unsettled, now: structuredClone(unsettled.before), kept: unsettled },
-            { why: 'keeps a settled entry while the form stays equal to what the action made', entry: settled, now: structuredClone(settled.after!), kept: settled },
-            { why: 'withdraws it once the form is edited after the action', entry: settled, now: edits.updateSetpoint(settled.after!, 'items_per_second', 9), kept: null },
-            { why: 'keeps no entry as none', entry: null, now: form(), kept: null },
-            { why: 'keeps an entry without Undo whose action has not shown yet as it is', entry: unsettled_without_undo, now: unsettled_without_undo.before, kept: unsettled_without_undo },
-            { why: 'withdraws an entry without Undo once the form is edited after its action', entry: settled_without_undo, now: edits.addMachine(settled_without_undo.after!), kept: null },
-        ];
-        for (const { entry, now, kept } of cases) {
-            expect(settleUndoEntry(entry, now)).toBe(kept);
-        }
-    });
-
-    it('learns the form the action produced whether Undo is available or not', () => {
-        for (const { entry } of [{ why: 'with Undo', entry: unsettled }, { why: 'without Undo', entry: unsettled_without_undo }]) {
-            const after = edits.removeInserter(entry.before, 0);
-            expect(settleUndoEntry(entry, after)).toEqual({ ...entry, after });
-        }
     });
 });
 

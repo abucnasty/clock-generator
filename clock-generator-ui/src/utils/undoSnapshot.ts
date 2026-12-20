@@ -35,38 +35,24 @@ function rowLabel(kind: EntityKind, row: { id: number; type?: unknown }): string
 
 /**
  * What one Undo message is about. `before` is the form when it was made; `snapshot` is that form when the message
- * offers Undo, and null when it does not (before the saved build is loaded, or the notice after an Undo). `after` is
- * the form the action made, missing until it has been seen.
+ * offers Undo, and null when it does not (before the saved build is loaded, or the notice after an Undo). `settled`
+ * records that the action has been observed, even if another build has identical values.
  */
 export interface UndoEntry {
     id: number;
     message: string;
     before: ConfigFormData;
     snapshot: ConfigFormData | null;
-    after?: ConfigFormData;
+    settled: boolean;
 }
 
 export function createUndoEntry(id: number, message: string, before: ConfigFormData, can_undo: boolean): UndoEntry {
-    return { id, message, before, snapshot: can_undo ? before : null };
+    return { id, message, before, settled: false, snapshot: can_undo ? before : null };
 }
 
 /** Equal by value: a field that commits on blur may give a new object with the same values */
 export function sameForm(a: ConfigFormData, b: ConfigFormData): boolean {
     return a === b || JSON.stringify(canonicalRate(a)) === JSON.stringify(canonicalRate(b));
-}
-
-/**
- * The entry as the form now is: it learns the form its action made, and is withdrawn (null) once the form differs
- * from that, since an Undo would then throw away the later edit too. The same object while nothing changes.
- */
-export function settleUndoEntry(entry: UndoEntry | null, form: ConfigFormData): UndoEntry | null {
-    if (entry === null) {
-        return null;
-    }
-    if (entry.after === undefined) {
-        return sameForm(form, entry.before) ? entry : { ...entry, after: form };
-    }
-    return sameForm(form, entry.after) ? entry : null;
 }
 
 /**
