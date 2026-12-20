@@ -37,7 +37,6 @@ export type {
     BeltFormData,
     BeltLaneFormData,
     BeltStrategyFormValue,
-    BufferChestFormData,
     ChestFormData,
     Condition,
     DrillFormData,
