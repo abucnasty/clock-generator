@@ -1,3 +1,4 @@
+import { ordinaryResults, comparisonConfig } from './generationConfig';
 import { keplerClient } from '../worker/keplerClient';
 import { useKepler } from './useKepler';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -34,21 +35,6 @@ export type { GenerationProgressStore, ValidationState } from './simulationWorke
 
 export type { ClockAlternativeView } from '../worker/types';
 
-
-function ordinaryResults(results: KeptResults): boolean {
-    return (results.planner === undefined || results.planner === 'ordinary')
-        && results.alternatives.every(ordinaryListing);
-}
-
-// A resumed plan may already carry the original parsed input. A fresh one includes the one-run flag.
-function comparisonConfig(parsed: Config, search_deeper: boolean, original: boolean | undefined): Config {
-    if (!search_deeper || original === true || parsed.overrides?.search_for_fewer_wake_ups !== true) return parsed;
-    const { overrides, ...rest } = parsed;
-    const kept = { ...overrides };
-    if (original === undefined) delete kept.search_for_fewer_wake_ups;
-    else kept.search_for_fewer_wake_ups = original;
-    return Object.keys(kept).length ? { ...rest, overrides: kept } : rest;
-}
 
 export function useSimulationWorker(find = false): UseSimulationWorkerResult {
     const [is_initialized, setIsInitialized] = useState(false);

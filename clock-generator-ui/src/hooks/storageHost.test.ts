@@ -56,7 +56,7 @@ it('rebinds a manual pick after pricing but retires a clipboard write for the sa
     const store = await setup();
     const identity = { id: 'same', clock_sha256: 'proof' };
     generate(config, true);
-    const runId = answerPlan([], { signature: 'primary', alternatives: [{ ...row('left'), proofIdentity: identity }] });
+    const run_id = answerPlan([], { signature: 'primary', alternatives: [{ ...row('left'), proofIdentity: identity }] });
     call(hook => hook.selectAlternative(0));
     await store.touch(latest().generated_for!.key, 1);
     const before = store.entries()[0].pick!;
@@ -73,7 +73,7 @@ it('rebinds a manual pick after pricing but retires a clipboard write for the sa
     });
     act(() => copy.result.current.copy.request());
     expect(write).toHaveBeenCalledExactlyOnceWith('file');
-    workers[0].send({ type: 'priced-proof-completed', runId, identity: { ...identity },
+    workers[0].send({ type: 'priced-proof-completed', runId: run_id, identity: { ...identity },
         proof: { proof_ledger: [], priced_proof: { pilot: 'proved', rerun_ticks: 1, fork_ticks: 2 } } });
     copy.rerender();
     await act(async () => { finish(); await Promise.resolve(); });

@@ -1,4 +1,4 @@
-import { type OrdinaryState } from 'clock-generator/light';
+import type { OrdinaryState } from 'clock-generator/light';
 import { addWork, checkedWork, routeSearch, browserPlanner, browserReady, validateAdmission, type Admission, type BrowserInput, type Work } from 'search-route';
 
 type Listing = NonNullable<OrdinaryState['result']>;

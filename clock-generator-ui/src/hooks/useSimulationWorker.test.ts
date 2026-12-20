@@ -2325,10 +2325,10 @@ describe('ordinary transport boundaries', () => {
         cores(2);
         await initialize();
         generate();
-        const runId = answerPlan(two_tasks);
+        const run_id = answerPlan(two_tasks);
         const worker = workers[0];
         const { ticket } = worker.requests('task')[0] as { ticket: import('clock-generator/light').OrdinaryTicket & { dispatch?: number } };
-        worker.send(Object.assign({ type: 'error' as const, runId, message: 'old dispatch' },
+        worker.send(Object.assign({ type: 'error' as const, runId: run_id, message: 'old dispatch' },
             { ticket: { ...ticket, dispatch: 0 } }));
         expect(latest().is_running).toBe(true);
         expect(ticket?.dispatch).toBeGreaterThan(1);

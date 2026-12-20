@@ -148,8 +148,8 @@ describe('saved clock identity', () => {
 
     it('keeps the exact occurrence across reorder and drops a changed attachment', async () => {
         const store = createMemoryResultsStore();
-        const make_pick = Reflect.get(cache, 'pickOf') as ((row: ClockAlternativeView, label: string) => cache.KeptPick) | undefined;
-        const chosen = make_pick ? make_pick(second, 'Same') : legacy;
+        const makePick = Reflect.get(cache, 'pickOf') as ((row: ClockAlternativeView, label: string) => cache.KeptPick) | undefined;
+        const chosen = makePick ? makePick(second, 'Same') : legacy;
         await store.put(results('k', { clocks: [first, second] }), chosen, 1);
         const pick = store.entries()[0].pick;
         const list = (await store.get('k'))!.alternatives;
@@ -204,8 +204,8 @@ describe('saved clock identity', () => {
 
     function large(size: number) {
         const row = { ...second, blueprintString: '0' + 'a'.repeat(size) };
-        const make_pick = Reflect.get(cache, 'pickOf') as ((view: ClockAlternativeView, label: string) => cache.KeptPick) | undefined;
-        const pick = make_pick ? make_pick(row, 'Same') : legacy;
+        const makePick = Reflect.get(cache, 'pickOf') as ((view: ClockAlternativeView, label: string) => cache.KeptPick) | undefined;
+        const pick = makePick ? makePick(row, 'Same') : legacy;
         return { row, pick };
     }
 

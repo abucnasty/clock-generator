@@ -20,9 +20,9 @@ import { NO_NAMES, hiddenRecipeIds, nameIdsInText, type GameNames } from '../uti
 import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, ClockAlternativeRunView, ClockAlternativeView, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, TaskRequest, WorkerRequest, WorkerResponse } from './types';
 import type { PricedProofRequest, ProofIdentity } from './types';
 import { proofIdentityKey, REFUSED_CONFIG_ERRORS } from './types';
-import type { TaskCounts } from 'worker-engine';
-import { openWorkerAttempt, openCoreJob, preflightOf, type CoreJob } from './coreSession';
-import { stageTicksOf, taskCountsOf, type StageTicks } from './coreTally';
+import { createWorkerCore } from './workerCore';
+import { preflightOf } from './coreSession';
+
 import { buildLookups, buildRunView, FLUID_MODEL_MESSAGE, reasonOf, validateEntries, type WorkerClockGenerator } from './workerViews';
 
 type ClockGenerator = WorkerClockGenerator;
@@ -41,7 +41,6 @@ let game_data: FactorioData;
 let core_assets: CoreAssets | undefined;
 let game_data_text: string;
 /** The core's job of the generation this worker is in: opened at its first plan or task, dropped when the generation ends */
-let core_job: { run_id: number; job: CoreJob } | undefined;
 let proof_run_id: number | undefined;
 const proof_ledgers = new Map<string, NonNullable<ClockAlternativeView['assessment']['proof_ledger']>>();
 const proof_identities = new WeakMap<ClockAlternativeView, Promise<ProofIdentity | undefined>>();
@@ -76,9 +75,7 @@ async function handleInitialize(factorio_data: string, assets: CoreAssets | unde
     try {
         // Dynamically import the clock-generator browser module
         clock_generator = await import('worker-engine');
-        releaseAttempt();
-        retiredThrough = 0;
-        dropCoreJob();
+        resetCore();
         proof_run_id = undefined;
         proof_ledgers.clear();
         core_assets = assets;
@@ -514,126 +511,13 @@ function handleQuery(request_id: number, query: EngineQuery): void {
 
 const now = () => performance.now();
 
-/** Drops the core's job: nothing holds its instance after this, so the module's memory goes back to the browser */
+let epoch = 0;
+const { resetCore, dropCoreJob, releaseAttempt, withCore, withCoreCheck, stale } = createWorkerCore(
+    () => ({ core_assets, clock_generator, game_data_text }), postResponse);
+
 /** Planning reads the output lines by the core's preflight (clock-generator config/output-lines-plan.ts), on a session of its own */
 function registerPreflight(): void {
     clock_generator.registerOutputLinesPreflight(core_assets === undefined ? undefined : preflightOf(core_assets.module));
-}
-
-function dropCoreJob(): void {
-    const open = core_job;
-    core_job = undefined;
-    try {
-        open?.job.close();
-    } catch {
-        // the instance is dropped all the same
-    }
-}
-
-/** The run id a job opened for checks is kept under: no generation has it, so the next generation drops the job */
-const CHECK_JOB = -1;
-
-/** Lookups share a generation's session when it is open. A standalone Check or recording releases its job. */
-function withCoreCheck<T>(work: () => T): T {
-    const run_id = core_job?.run_id ?? CHECK_JOB;
-    try {
-        return withCore(run_id, work, false);
-    } finally {
-        if (run_id === CHECK_JOB) dropCoreJob();
-    }
-}
-
-// A4 tickets identify slots. The coordinator's monotone dispatch distinguishes
-// retries of the same slot and is private to this worker pool.
-let retiredThrough = 0;
-let epoch = 0;
-let scoped: {
-    run: number;
-    last: number;
-    job: ReturnType<typeof openWorkerAttempt<TaskCounts>>;
-    session: ReturnType<ClockGenerator['openTaskSession']>;
-} | undefined;
-
-function releaseAttempt() {
-    const current = scoped;
-    scoped = undefined;
-    if (!current) return;
-    retiredThrough = Math.max(retiredThrough, current.run);
-    current.session.close();
-}
-
-function generationCore<T>(run: number, ticket: NonNullable<TaskRequest['ticket']>, dispatch: number, work: () => T): T {
-    if (!core_assets) throw new clock_generator.SimulatorExecutionError('The simulator module was not supplied to this worker.');
-    const started = now();
-    let open_ms = 0;
-    if (scoped?.run !== run) {
-        releaseAttempt();
-        try {
-            const job = openWorkerAttempt<TaskCounts>(core_assets.module, game_data_text, clock_generator.withRunBackend);
-            const session = clock_generator.openTaskSession({ request: ticket.run, attempt: ticket.attempt }, job);
-            scoped = { run, job, session, last: 0 };
-        } catch (error) {
-            throw new clock_generator.SimulatorExecutionError(`The simulator job did not open: ${error instanceof Error ? error.message : String(error)}`);
-        }
-        open_ms = now() - started;
-    }
-    scoped.last = dispatch;
-    const { job, session } = scoped;
-    const report = session.execute<null, T>({
-        request: ticket.run, attempt: ticket.attempt, id: dispatch, payload: null,
-        slot: JSON.stringify([ticket.pass, ticket.slot, ticket.id, ticket.try]),
-    }, () => ({ kind: 'observed', observation: work() }));
-    let memory_bytes = 0;
-    try {
-        memory_bytes = job.stats().memory_bytes;
-    } catch {
-        // Optional telemetry. The receipt still covers the entire synchronous call.
-    }
-    const ticks = report.ledger && stageTicksOf(report.ledger.rows);
-    const counts = taskCountsOf(report.counts, { task_ms: now() - started, open_ms, memory_bytes }, ticks);
-    const outcome = report.outcome;
-    const response = { type: 'core-counts' as const, runId: run, ticket, counts, work: report.work,
-        inconsistent: outcome.kind === 'inconsistent' };
-    postResponse(response);
-    if (outcome.kind === 'crash' || outcome.kind === 'inconsistent') throw outcome.error;
-    if (outcome.kind !== 'observed') throw new Error('Missing worker observation');
-    return outcome.observation as T;
-}
-
-function withCore<T>(run_id: number, work: () => T, report = true, owner?: Pick<TaskRequest, 'ticket'>): T {
-    if (!core_assets) throw new clock_generator.SimulatorExecutionError('The simulator module was not supplied to this worker.');
-    const started = now();
-    let open_ms = 0;
-    const ticket = owner?.ticket;
-    if (ticket && 'dispatch' in ticket && typeof ticket.dispatch === 'number') {
-        return generationCore(run_id, ticket, ticket.dispatch, work);
-    }
-    if (core_job?.run_id !== run_id) {
-        dropCoreJob();
-        try {
-            core_job = { run_id, job: openCoreJob(core_assets.module, game_data_text) };
-        } catch (error) {
-            throw new clock_generator.SimulatorExecutionError(`The simulator job did not open: ${error instanceof Error ? error.message : String(error)}`);
-        }
-        open_ms = now() - started;
-    }
-    const { job } = core_job;
-    clock_generator.installRunBackend({ core: job, periodic_stock: true });
-    // the ticks of a plan or task, for "Stats for nerds"; the ledger reads no shadow, so no run asks the core for more
-    let ticks: StageTicks | undefined;
-    try {
-        return report ? clock_generator.withTickLedger(count => { ticks = stageTicksOf(count.rows); }, work, { read_shadows: false }) : work();
-    } finally {
-        const counts = clock_generator.runBackendCounts();
-        clock_generator.installRunBackend(undefined);
-        let memory_bytes = 0;
-        try {
-            memory_bytes = job.stats().memory_bytes;
-        } catch {
-            // the counts go without it
-        }
-        if (report) postResponse({ type: 'core-counts', runId: run_id, ...(owner && ticketOf(owner)), counts: taskCountsOf(counts, { task_ms: now() - started, open_ms, memory_bytes }, ticks) });
-    }
 }
 
 function withWorkerFind<T>(request: Pick<TaskRequest, 'ticket' | 'runId' | 'findPreviewPass' | 'findConfirmationOnly'>, task: string, work: () => T): T {
@@ -857,8 +741,7 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest | KeplerOpen | KeplerRe
         const dispatch = ticket.dispatch;
         if (admitted !== epoch || dispatch === undefined || !Number.isSafeInteger(dispatch) || dispatch < 1
             || ticket.run !== String(runId) || ticket.attempt !== 1 || ticket.kind !== 'execute'
-            || runId <= retiredThrough || (scoped && (runId < scoped.run
-                || (runId === scoped.run && dispatch <= scoped.last)))) return;
+            || stale(runId, dispatch)) return;
     }
     switch (request.type) {
         case 'validate':
