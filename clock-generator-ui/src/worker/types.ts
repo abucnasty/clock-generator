@@ -99,7 +99,8 @@ interface FindObservationRequest {
 
 
 type Protocol = Pick<OrdinaryBinding, 'engine' | 'model' | 'rows' | 'plan' | 'wait'>;
-interface GenerationTicket { ticket?: OrdinaryTicket }
+export type DispatchTicket = OrdinaryTicket & { dispatch?: number };
+interface GenerationTicket { ticket?: DispatchTicket }
 interface Completion extends GenerationTicket {
     resumeEvidence?: { saved: Protocol; deeper?: Protocol };
 }
@@ -117,6 +118,7 @@ interface GenerationRequest extends GenerationTicket {
 
 export interface PlanRequest extends GenerationRequest, FindObservationRequest {
     type: 'plan';
+    binding?: { original: Config; model: string; continuing?: import('search-route').Admission['owner'] };
     /** Null requests the ordinary unpruned fallback. */
     outputSwingWait?: number | null;
     outputSwingListing?: import("clock-generator/browser").OutputSwingListing;
@@ -187,8 +189,8 @@ export type WorkerResponse =
     | AnswerResponse
     | QueryFailedResponse
     | ErrorResponse
-    | { type: 'find-preview'; runId: number; ticket?: OrdinaryTicket; preview: import('clock-generator/browser').FindPreviewEvent }
-    | { type: 'find-confirmed'; runId: number; ticket?: OrdinaryTicket; confirmation: import('clock-generator/browser').FindConfirmation }
+    | { type: 'find-preview'; runId: number; ticket?: DispatchTicket; preview: import('clock-generator/browser').FindPreviewEvent }
+    | { type: 'find-confirmed'; runId: number; ticket?: DispatchTicket; confirmation: import('clock-generator/browser').FindConfirmation }
     | CoreCountsResponse;
 
 
@@ -213,6 +215,8 @@ export interface CoreCountsResponse extends GenerationTicket {
     type: 'core-counts';
     runId: number;
     counts: CoreTaskCounts;
+    work?: import('search-route').Work;
+    inconsistent?: boolean;
 }
 
 
@@ -263,6 +267,7 @@ export interface ProgressResponse extends GenerationTicket {
 export interface PlannedResponse extends GenerationTicket {
     comparisonConfig?: Config;
     type: 'planned';
+    admission?: import('search-route').Admission;
     runId: number;
     context: ClockAlternativeContext;
     tasks: ClockAlternativeTask[];

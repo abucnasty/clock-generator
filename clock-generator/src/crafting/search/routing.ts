@@ -38,10 +38,25 @@ export interface Planner<I extends Ready, T, R> {
     open(input: I, owner: Owner): Advance<T, R>;
 }
 
+// The worker can decide before construction while the coordinator owns the
+// asynchronous lifetime. Admission itself owns no session or outstanding work.
+export function admitPlanner<I extends Ready>(input: I, planner: Pick<Planner<I, never, never>,
+    "id" | "version" | "model" | "preferences" | "budget" | "unsupported">, attempt: number) {
+    const reason = planner.unsupported(input);
+    if (reason !== null) return { kind: "unsupported" as const, reason };
+    const owner: Owner = Object.freeze({
+        request: input.request, attempt, stage: input.stage, planner: planner.id, version: planner.version,
+        model: planner.model, preferences: Object.freeze({ ...planner.preferences }), budget: planner.budget,
+    });
+    return { kind: "admitted" as const, owner };
+}
+
 interface Routes<I extends Ready, T, R> {
     ordinary: Planner<I, T, R>;
     preferred?: Planner<I, T, R>;
     bypass?: boolean;
+    /** Validated first ordinary decision transferred from the planning worker. */
+    admitted?: Owner;
     /** Release the owner and return only work not already credited to accepted replies. */
     retire(owner: Owner, pending: readonly Ticket<T>[]): Work | void;
 }
@@ -143,17 +158,22 @@ export function routeSearch<I extends Ready, T, R>(input: Prepared<I>, routes: R
     function start(planner: Planner<I, T, R>) {
         if (input.kind !== "ready") return;
         try {
-            const reason = planner.unsupported(input);
-            if (reason !== null) {
-                unsupported.push({ planner: planner.id, reason });
+            const decision = routes.admitted
+                ? { kind: "admitted" as const, owner: routes.admitted }
+                : admitPlanner(input, planner, attempts.length + 1);
+            if (decision.kind === "unsupported") {
+                unsupported.push({ planner: planner.id, reason: decision.reason });
                 unavailable();
                 return;
             }
-            const owner = Object.freeze({
-                request: input.request, attempt: attempts.length + 1, stage: input.stage,
-                planner: planner.id, version: planner.version, model: planner.model,
-                preferences: Object.freeze({ ...planner.preferences }), budget: planner.budget,
-            });
+            const { owner } = decision;
+            if (routes.admitted && (routes.preferred || owner.request !== input.request || owner.stage !== input.stage
+                || owner.attempt !== 1 || owner.planner !== planner.id || owner.model !== planner.model
+                || owner.version !== planner.version || owner.budget !== planner.budget
+                || JSON.stringify(owner.preferences) !== JSON.stringify(planner.preferences))) {
+                result = { kind: "inconsistent", error: new Error("Invalid worker admission") };
+                return;
+            }
             if (!Number.isSafeInteger(owner.budget) || owner.budget < 0) {
                 result = { kind: "inconsistent", error: new Error("Invalid task budget") };
                 return;

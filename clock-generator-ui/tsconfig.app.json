@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "paths": { "worker-engine": ["../clock-generator/dist/worker-engine"] },
+    "paths": { "search-route": ["../clock-generator/dist/search-route"], "worker-engine": ["../clock-generator/dist/worker-engine"] },
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
     "target": "ES2022",
     "useDefineForClassFields": true,

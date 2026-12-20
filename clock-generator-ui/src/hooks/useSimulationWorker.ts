@@ -141,6 +141,9 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
 
     const terminateWorkers = useCallback(() => {
         finished_proof_ref.current = null;
+        const active = generation_ref.current;
+        generation_ref.current = null;
+        if (active) endCore(active, [], 'stopped');
         workers_ref.current.forEach(worker => worker.terminate());
         workers_ref.current = [];
         unusable_workers_ref.current.clear();
@@ -305,6 +308,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
     const stopGeneration = useCallback((generation: Generation): RunStop['kept'] => {
         withdrawFindPreviews(generation, 'stopped');
         setFindPreviews([]);
+        generation.attempt?.stop('cancel');
         replace(busyWorkersFor(generation));
         generation_ref.current = null;
         endCore(generation, workers_ref.current, 'stopped');
@@ -515,6 +519,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
             generation_ref.current = null;
             deeper_source_ref.current = undefined;
             withdrawFindPreviews(retiring, 'replaced');
+            retiring.attempt?.stop('edit');
             replace(busyWorkersFor(retiring));
             endCore(retiring, workers_ref.current, 'stopped');
             user_selection_ref.current = null;
@@ -644,6 +649,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         // a run still going stops now, and what it leaves is what is set aside
         const generation = generation_ref.current;
         if (generation) {
+            generation.attempt?.stop('edit');
             stopGeneration(generation);
         }
         const shown = shown_ref.current;

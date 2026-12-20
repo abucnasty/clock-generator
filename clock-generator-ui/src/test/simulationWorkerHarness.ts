@@ -1,3 +1,4 @@
+import { admitBrowser, continueBrowser } from 'search-route';
 import { canonicalVerificationJson } from 'clock-generator/light';
 import { proofClocksOf } from '../worker/types';
 import { act, renderHook, type RenderHookResult } from '@testing-library/react';
@@ -30,6 +31,18 @@ class WorkerTransport {
     // each message and crash reaches the page as its own event
     send(data: WorkerResponse) {
         if (data.type === 'planned') prepared_wait = data.context.output_swing_pass?.wait ?? null;
+        if (data.type === 'planned' && !('admission' in data)) {
+            const plan = this.requests('plan').at(-1);
+            const ticket = plan?.ticket;
+            if (plan?.binding && ticket) {
+                const input = { run: ticket.run, stage: ticket.stage, pass: ticket.pass, original: plan.binding.original,
+                    effective: plan.config, normalized: plan.config, data: '{}', model: plan.binding.model,
+                    engine: ORDINARY_ENGINE_REVISION, available: true, verification: true,
+                    options: { streamLogs: plan.streamLogs }, wait: plan.outputSwingWait, listing: plan.outputSwingListing };
+                const owner = plan.binding.continuing;
+                data = { ...data, admission: owner ? continueBrowser(input, owner) : admitBrowser(input) };
+            }
+        }
         // Echo the dispatch identity by default. Tests can replay an explicit older ticket.
         if ('runId' in data && !('ticket' in data)) {
             const run_id = data.runId;

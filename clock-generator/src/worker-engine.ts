@@ -4,3 +4,6 @@ export { observeVerification, verificationRequest, shortVerification } from "./c
 export { canonicalVerificationJson } from "./crafting/verification-signature";
 export { ordinaryOutputControls } from "./crafting/search/verification/worker-controls";
 export { workerProtocolFor } from "./crafting/search/verification/worker-protocol";
+export { openTaskSession } from "./crafting/search/task-session";
+export { withRunBackend, type TaskCounts } from "./crafting/plan/run-backend";
+export { admitBrowser, continueBrowser } from "./search-route";

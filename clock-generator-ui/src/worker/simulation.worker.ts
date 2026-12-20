@@ -20,7 +20,8 @@ import { NO_NAMES, hiddenRecipeIds, nameIdsInText, type GameNames } from '../uti
 import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, ClockAlternativeRunView, ClockAlternativeView, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, TaskRequest, WorkerRequest, WorkerResponse } from './types';
 import type { PricedProofRequest, ProofIdentity } from './types';
 import { proofIdentityKey, REFUSED_CONFIG_ERRORS } from './types';
-import { openCoreJob, preflightOf, type CoreJob } from './coreSession';
+import type { TaskCounts } from 'worker-engine';
+import { openWorkerAttempt, openCoreJob, preflightOf, type CoreJob } from './coreSession';
 import { stageTicksOf, taskCountsOf, type StageTicks } from './coreTally';
 import { buildLookups, buildRunView, FLUID_MODEL_MESSAGE, reasonOf, validateEntries, type WorkerClockGenerator } from './workerViews';
 
@@ -75,6 +76,8 @@ async function handleInitialize(factorio_data: string, assets: CoreAssets | unde
     try {
         // Dynamically import the clock-generator browser module
         clock_generator = await import('worker-engine');
+        releaseAttempt();
+        retiredThrough = 0;
         dropCoreJob();
         proof_run_id = undefined;
         proof_ledgers.clear();
@@ -540,10 +543,71 @@ function withCoreCheck<T>(work: () => T): T {
     }
 }
 
+// A4 tickets identify slots. The coordinator's monotone dispatch distinguishes
+// retries of the same slot and is private to this worker pool.
+let retiredThrough = 0;
+let epoch = 0;
+let scoped: {
+    run: number;
+    last: number;
+    job: ReturnType<typeof openWorkerAttempt<TaskCounts>>;
+    session: ReturnType<ClockGenerator['openTaskSession']>;
+} | undefined;
+
+function releaseAttempt() {
+    const current = scoped;
+    scoped = undefined;
+    if (!current) return;
+    retiredThrough = Math.max(retiredThrough, current.run);
+    current.session.close();
+}
+
+function generationCore<T>(run: number, ticket: NonNullable<TaskRequest['ticket']>, dispatch: number, work: () => T): T {
+    if (!core_assets) throw new clock_generator.SimulatorExecutionError('The simulator module was not supplied to this worker.');
+    const started = now();
+    let open_ms = 0;
+    if (scoped?.run !== run) {
+        releaseAttempt();
+        try {
+            const job = openWorkerAttempt<TaskCounts>(core_assets.module, game_data_text, clock_generator.withRunBackend);
+            const session = clock_generator.openTaskSession({ request: ticket.run, attempt: ticket.attempt }, job);
+            scoped = { run, job, session, last: 0 };
+        } catch (error) {
+            throw new clock_generator.SimulatorExecutionError(`The simulator job did not open: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        open_ms = now() - started;
+    }
+    scoped.last = dispatch;
+    const { job, session } = scoped;
+    const report = session.execute<null, T>({
+        request: ticket.run, attempt: ticket.attempt, id: dispatch, payload: null,
+        slot: JSON.stringify([ticket.pass, ticket.slot, ticket.id, ticket.try]),
+    }, () => ({ kind: 'observed', observation: work() }));
+    let memory_bytes = 0;
+    try {
+        memory_bytes = job.stats().memory_bytes;
+    } catch {
+        // Optional telemetry. The receipt still covers the entire synchronous call.
+    }
+    const ticks = report.ledger && stageTicksOf(report.ledger.rows);
+    const counts = taskCountsOf(report.counts, { task_ms: now() - started, open_ms, memory_bytes }, ticks);
+    const outcome = report.outcome;
+    const response = { type: 'core-counts' as const, runId: run, ticket, counts, work: report.work,
+        inconsistent: outcome.kind === 'inconsistent' };
+    postResponse(response);
+    if (outcome.kind === 'crash' || outcome.kind === 'inconsistent') throw outcome.error;
+    if (outcome.kind !== 'observed') throw new Error('Missing worker observation');
+    return outcome.observation as T;
+}
+
 function withCore<T>(run_id: number, work: () => T, report = true, owner?: Pick<TaskRequest, 'ticket'>): T {
     if (!core_assets) throw new clock_generator.SimulatorExecutionError('The simulator module was not supplied to this worker.');
     const started = now();
     let open_ms = 0;
+    const ticket = owner?.ticket;
+    if (ticket && 'dispatch' in ticket && typeof ticket.dispatch === 'number') {
+        return generationCore(run_id, ticket, ticket.dispatch, work);
+    }
     if (core_job?.run_id !== run_id) {
         dropCoreJob();
         try {
@@ -592,13 +656,28 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
             const limit = outputSwingWait === null ? undefined : clock_generator.outputSwingLimitOf(config);
             const pass = limit === undefined ? undefined : { limit, wait: outputSwingWait ?? 0, listing: outputSwingListing };
             if (capture) capture.pass = pass;
+            let admission: import('search-route').Admission | undefined;
+            if (request.ticket?.dispatch !== undefined) {
+                const { ticket, binding } = request;
+                if (!binding) throw new Error('Missing ordinary binding');
+                const input = {
+                    run: ticket.run, stage: ticket.stage, pass: ticket.pass, original: binding.original,
+                    effective: asked, normalized: config, data: game_data_text, model: binding.model,
+                    engine: ORDINARY_ENGINE_REVISION, available: Boolean(core_assets),
+                    verification: typeof clock_generator.observeVerification === 'function',
+                    options: { streamLogs: request.streamLogs }, limit, wait: outputSwingWait, listing: outputSwingListing,
+                };
+                admission = binding.continuing
+                    ? clock_generator.continueBrowser(input, binding.continuing)
+                    : clock_generator.admitBrowser(input);
+            }
             // the tasks go out as soon as the primary clock is made: the pool runs them while this worker assesses it
             // where the build has repeated groups of machines, the region step is the last task
             const plan = clock_generator.planClockAlternatives(config, { ...options, onNotMade: clock => not_made.push(clock) }, (context, tasks, primary_signature) => {
                 if (capture) capture.context = structuredClone(context);
                 const region = clock_generator.regionLayerTaskOf(context);
                 const can_cut = region !== null && !clock_generator.isFluidSetpoint(config) && clock_generator.regionCutOf(config, context.regions!) !== null;
-                postResponse({ type: 'planned', runId, ...ticketOf(request), context,
+                postResponse({ type: 'planned', runId, ...ticketOf(request), ...(admission && { admission }), context,
                     ...(import.meta.env.VITE_KEPLER_COMPARE === '1' && { comparisonConfig: given }), tasks: can_cut ? [...tasks, region] : tasks, primarySignature: primary_signature,
                     assumptions: { startDependenceRequested: config.overrides?.check_start_dependence === true } });
             }, pass);
@@ -752,6 +831,12 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest | KeplerOpen | KeplerRe
         return;
     }
     if (request.type === 'core-end') {
+        epoch++;
+        try {
+            releaseAttempt();
+        } catch (error) {
+            console.error('Worker session cleanup failed', error);
+        }
         dropCoreJob();
         if (!request.keepProof) {
             proof_run_id = undefined;
@@ -759,6 +844,7 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest | KeplerOpen | KeplerRe
         }
         return;
     }
+    const admitted = epoch;
     try {
         await gate.whenOpen();
     } catch (error) {
@@ -766,6 +852,14 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest | KeplerOpen | KeplerRe
         return;
     }
 
+    if ('ticket' in request && request.ticket && 'dispatch' in request.ticket) {
+        const { ticket, runId } = request;
+        const dispatch = ticket.dispatch;
+        if (admitted !== epoch || dispatch === undefined || !Number.isSafeInteger(dispatch) || dispatch < 1
+            || ticket.run !== String(runId) || ticket.attempt !== 1 || ticket.kind !== 'execute'
+            || runId <= retiredThrough || (scoped && (runId < scoped.run
+                || (runId === scoped.run && dispatch <= scoped.last)))) return;
+    }
     switch (request.type) {
         case 'validate':
             handleValidate(request.requestId, request.config);

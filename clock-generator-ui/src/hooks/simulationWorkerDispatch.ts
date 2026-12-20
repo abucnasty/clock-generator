@@ -1,6 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, Config, FindPreviewEntry, LogMessage } from 'clock-generator/browser';
-import { ordinaryDispatchInput, advanceOrdinary, type OrdinaryTicket, canRecommendClock, coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, outputSwingListingOf, proofRequested, replaceAlternativeInRuns, reportFill, SHORT_PERIOD_CLOCK_ID, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
+import { ordinaryDispatchInput, advanceOrdinary, canRecommendClock, coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, outputSwingListingOf, proofRequested, replaceAlternativeInRuns, reportFill, SHORT_PERIOD_CLOCK_ID, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
 import type { ProofIdentity, RepeatedUnitsRecovery, WorkerRequest, WorkerResponse } from '../worker/types';
 import { addCoreCounts, totalTicks } from '../worker/coreTally';
 import { withRequestStats, withTriedTightening } from '../utils/nerdStats';
@@ -211,6 +211,10 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
         reportProgress(generation);
         return;
     }
+    if (!search.result || !generation.attempt?.finish(search.result)) {
+        deps.endRunWithError('Inconsistent generation result');
+        return;
+    }
     generation_ref.current = null;
     const deferred = generation.finding ? search.omissions
         .filter(item => item.status === 'deferred' && item.id !== TIGHTEN_SELECTED_MAKER).map(item => item.id) : [];
@@ -268,11 +272,13 @@ interface ResponseDeps extends DispatchDeps {
 
 // Even an error or a progress message must belong to the current dispatch.
 // Plan and primary are two ordered replies to the same request.
-function ownsReply(generation: Generation, worker: Worker, response: WorkerResponse & { ticket?: OrdinaryTicket }): boolean {
+function ownsReply(generation: Generation, worker: Worker, response: WorkerResponse & { ticket?: import('../worker/types').DispatchTicket }): boolean {
     const active = generation.tickets.get(worker);
     const got = response.ticket;
     if (!active || !got) return false;
     const expected = active.ticket;
+    const dispatch = expected.dispatch;
+    if (dispatch === undefined || got.dispatch !== dispatch) return false;
     if (got.run !== expected.run || got.stage !== expected.stage || got.attempt !== expected.attempt
         || got.pass !== expected.pass || got.slot !== expected.slot || got.try !== expected.try || got.id !== expected.id || got.kind !== expected.kind) return false;
     if ((expected.id !== 'primary' || active.planned) && (!generation.search
@@ -292,10 +298,16 @@ function ownsReply(generation: Generation, worker: Worker, response: WorkerRespo
             if (response.taskId !== expected.id || expected.id === SHORT_PERIOD_CLOCK_ID || worker === generation.planner) return false;
             break;
         case 'core-counts': {
+            if (generation.counted.has(worker)) return false;
+            if (!generation.attempt?.count(dispatch, response.work)) return false;
             const ticks = response.counts.ticks;
             if (ticks && (![ticks.prepare, ticks.warm_up, ticks.judged].every(n => Number.isSafeInteger(n) && n >= 0)
-                || !Number.isSafeInteger(totalTicks(ticks) + totalTicks(generation.core.ticks)))) return false;
-            return !generation.counted.has(worker);
+                || !Number.isSafeInteger(totalTicks(ticks) + totalTicks(generation.core.ticks)))) {
+                generation.attempt.inconsistent = true;
+                return false;
+            }
+            if (response.inconsistent) generation.attempt.inconsistent = true;
+            return true;
         }
         case 'error':
             recordCrash(generation, worker, response.message);
@@ -415,8 +427,13 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
             break;
         }
         case 'planned': {
-            acceptPlan(generation, response);
-            generation.capture?.passes.set(generation.plan_wait, { listing: generation.plan_listing, planned: structuredClone(response),
+            try {
+                acceptPlan(generation, response);
+            } catch (error) {
+                endRunWithError(error instanceof Error ? error.message : String(error));
+                return;
+            }
+            generation.capture?.passes.set(generation.plan_wait, { stream_logs: generation.stream_logs, listing: generation.plan_listing, planned: structuredClone(response),
                 tasks: new Map(), confirmed_signatures: new Set() });
             // the planning worker goes on with the primary alternative
             generation.idle = workers_ref.current.filter(it => it !== worker);

@@ -1,3 +1,5 @@
+import { admitBrowser, validateAdmission, type Admission, type BrowserInput } from 'search-route';
+import { BrowserAttempt } from './browserAttempt';
 import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import { useSyncExternalStore } from 'react';
@@ -201,8 +203,11 @@ export function generationRequest(generation: Generation, worker: Worker, can_re
         id: 'primary', slot: 0, try: 1, kind: 'execute',
     };
     if (generation.tickets.has(worker)) throw new Error('Worker still owns a search request');
-    generation.tickets.set(worker, { ticket, planned: false });
-    return { ticket, runId: run_id, config, streamLogs: stream_logs, ...(fillsAreObserved() && { streamFills: true as const }),
+    const owned = { ...ticket, dispatch: (generation.attempt ??= new BrowserAttempt()).issue() };
+    generation.tickets.set(worker, { ticket: owned, planned: false });
+    const binding = task ? undefined : { original: generation.original, model: ORDINARY_MODEL_VERSION,
+        continuing: generation.attempt.route?.owner };
+    return { ...(binding && { binding }), ticket: owned, runId: run_id, config, streamLogs: stream_logs, ...(fillsAreObserved() && { streamFills: true as const }),
         ...(can_reuse && capture !== undefined && { keepProofReplay: true as const }) };
 }
 
@@ -296,6 +301,7 @@ interface KeptSlot<Response> {
 
 
 interface KeptPass {
+    stream_logs: boolean;
     listing: PlanListing;
     planned: PlannedResponse & { ticket?: OrdinaryTicket };
     primary?: KeptSlot<PrimaryCompletedResponse>;
@@ -320,9 +326,10 @@ export interface DeeperSearchSource {
  * wait for the other tasks, and are then queued or left out.
  */
 export interface Generation {
+    attempt?: BrowserAttempt;
     original: Config;
     data_revision: string;
-    tickets: Map<Worker, { ticket: OrdinaryTicket; planned: boolean }>;
+    tickets: Map<Worker, { ticket: import('../worker/types').DispatchTicket; planned: boolean }>;
     search?: OrdinaryState;
     comparison_config?: Config;
     onQualifiedCompletion?: (selected: ClockAlternativeView) => void;
@@ -415,6 +422,8 @@ export function endCore(generation: Generation, workers: Worker[],
         if (outcome === 'failed') advanceOrdinary(search,
             { kind: 'failure', scope: search.request, reason: detail, work: null });
     }
+    if (outcome === 'stopped') generation.attempt?.stop('cancel');
+    if (outcome === 'failed') generation.attempt?.stop('crash', detail);
     generation.tickets.clear();
     workers.forEach(worker => worker.postMessage({ type: 'core-end', ...(worker === proof_worker && { keepProof: true }) } satisfies WorkerRequest));
     console.info(`${CORE_LOG_PREFIX} ${JSON.stringify(coreSummaryOf(generation.core, performance.now(), outcome))}`);
@@ -447,6 +456,7 @@ export function pendingTicket(generation: Generation, id: string): OrdinaryTicke
 }
 
 export function recordCrash(generation: Generation, worker: Worker, reason: string): void {
+    generation.attempt?.stop('crash', reason);
     const ticket = generation.tickets.get(worker)?.ticket;
     const ticks = generation.counted.get(worker)?.ticks;
     const search = generation.search;
@@ -607,6 +617,15 @@ function runSlotOf(generation: Generation, task_id: string): number {
 }
 
 
+function browserInput(g: Generation, record: Admission): BrowserInput {
+    return {
+        run: String(g.run_id), stage: stageOf(g), pass: g.find_pass, original: g.original,
+        effective: g.config, normalized: record.normalized, data: g.data_revision, model: ORDINARY_MODEL_VERSION,
+        engine: ORDINARY_ENGINE_REVISION, available: true, verification: true,
+        options: { streamLogs: g.stream_logs }, limit: record.limit, wait: g.plan_wait, listing: g.plan_listing,
+    };
+}
+
 function prepareSearch(generation: Generation, response: PlannedResponse, reused: boolean): OrdinaryState {
     const pass = {
         tasks: response.tasks, cycle: response.context.window_cycle_ticks, initial: response.context.initial_task_ids,
@@ -615,12 +634,26 @@ function prepareSearch(generation: Generation, response: PlannedResponse, reused
         output: response.context.output_swing_pass, skipped: response.context.output_swing_skipped,
     };
     // continuePass marks only the predecessor status. Keep that write local until commit.
-    return generation.search ? continueOrdinaryPass({ ...generation.search }, pass) : openOrdinary({
+    if (generation.search) {
+        if (!reused) {
+            if (!response.admission) throw new Error('Missing continuation');
+            const owner = validateAdmission(browserInput(generation, response.admission), response.admission);
+            if (canonicalVerificationJson(owner) !== canonicalVerificationJson(generation.attempt?.route?.owner))
+                throw new Error('Changed search owner');
+        }
+        return continueOrdinaryPass({ ...generation.search }, pass);
+    }
+    const request: OrdinaryState['request'] = {
         ...pass, run: String(generation.run_id), stage: stageOf(generation), attempt: 1, pass: generation.find_pass,
         original: generation.original, effective: generation.config, data: generation.data_revision,
         options: { streamLogs: generation.stream_logs }, model: ORDINARY_MODEL_VERSION, resume: Boolean(generation.resume),
         deeper: generation.searched_deeper, exhaustive: false, host: 'browser', wait_before_tightening: true,
-    });
+    };
+    // A tentative replay cannot claim the attempt until rebind and settlement succeed.
+    if (reused) return openOrdinary(request);
+    const record = response.admission;
+    if (!record) throw new Error('Missing ordinary admission');
+    return (generation.attempt ??= new BrowserAttempt()).start(browserInput(generation, record), record, () => openOrdinary(request));
 }
 
 export function acceptPlan(generation: Generation, response: PlannedResponse,
@@ -756,7 +789,16 @@ export function reusePlan(generation: Generation, reportProgress: (generation: G
     if (!prepared) return false;
     let plan: PlannedResponse;
     let candidate: OrdinaryState;
+    const record = kept.planned.admission;
+    const ticket = kept.planned.ticket;
+    const source = generation.resume;
+    if (!source || !ticket || !record || ticket.dispatch !== primary.ticket?.dispatch || !ticket.dispatch) return false;
     try {
+        // prepareReplay has already checked full verification rows and rebound
+        // proofs. Check the preparation from that exact source pass as well.
+        validateAdmission({ ...browserInput(generation, record), run: ticket.run, stage: ticket.stage,
+            pass: ticket.pass, original: source.original, effective: source.effective, data: source.data_revision,
+            options: { streamLogs: kept.stream_logs }, listing: kept.listing }, record);
         const signature = kept.planned.primarySignature;
         plan = { ...kept.planned, primarySignature: signature === null ? null : deeperVerificationSignature(signature) };
         candidate = prepareSearch(generation, plan, true);
@@ -764,6 +806,22 @@ export function reusePlan(generation: Generation, reportProgress: (generation: G
         return false;
     }
     if (!settleSlot(candidate, 'primary', prepared.run, undefined, undefined, true)) return false;
+    if (!generation.search) {
+        // The staged A4 replay has no worker dispatch. Admit only after it
+        // settles, so rejection cannot leave a live owner before a fresh plan.
+        const input = browserInput(generation, record);
+        input.normalized = { ...record.normalized, overrides: {
+            ...(record.normalized as Config).overrides, search_for_fewer_wake_ups: true,
+        } };
+        const attempt = new BrowserAttempt();
+        try {
+            attempt.start(input, admitBrowser(input), () => candidate);
+        } catch (error) {
+            attempt.stop('crash', error);
+            return false;
+        }
+        generation.attempt = attempt;
+    }
     generation.reused_pass = kept;
     acceptPlan(generation, plan, candidate);
     restoreFindConfirmation(generation, primary.primary, kept.primary.find_confirmation);
