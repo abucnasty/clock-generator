@@ -30,7 +30,7 @@ import { InserterEditor } from './InserterEditor';
 import { DraftFooter } from '../DraftFooter';
 import { useDraftFields } from '../useDraftFields';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
-import { EnableControlFormContent } from '@/components/EnableControlModal';
+import { EnableControlFormContent } from '../EnableControlModal';
 
 // ---- Panel props ----
 

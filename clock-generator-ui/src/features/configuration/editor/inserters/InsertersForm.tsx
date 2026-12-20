@@ -21,7 +21,7 @@ import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, Mach
 import { useEntityRows } from '@/hooks/useEntityRows';
 import { themeTokens } from '@/theme/runtimeTokens';
 import { PanelSection } from '@/components/Panel';
-import { EnableControlFormContent } from '@/components/EnableControlModal';
+import { EnableControlFormContent } from '../EnableControlModal';
 import { enableControlOverrideChanged } from '@/utils/enableControlDraft';
 import type { RecipeLookup } from '@/worker/types';
 import { useGameNames } from '@/hooks/useGameNames';

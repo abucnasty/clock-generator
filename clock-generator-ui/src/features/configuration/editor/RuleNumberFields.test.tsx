@@ -3,14 +3,14 @@ import { screen, within } from '@testing-library/react';
 import { EnableControlMode, itemRef, TargetType, ValueReferenceType } from 'clock-generator/light';
 import { useState, type ComponentProps } from 'react';
 import { expect, it, vi } from 'vitest';
-import { show } from '../test/fixtures';
-import { SELECT_NAMES, windowFieldName } from '../utils/a11yLabels';
-import { wholeTicksOf } from '../utils/enableControlDraft';
-import { REPEAT_LABEL } from '../utils/ruleProblems';
+import { show } from '@/test/fixtures';
+import { SELECT_NAMES, windowFieldName } from '@/utils/a11yLabels';
+import { wholeTicksOf } from '@/utils/enableControlDraft';
+import { REPEAT_LABEL } from '@/utils/ruleProblems';
 import { EnableControlFormContent } from './EnableControlModal';
-import { QuickTemplateSelect } from './QuickTemplateSelect';
-import { ValueReferenceSelector } from './ValueReferenceSelector';
-import { createDefaultRuleSet } from './ruleSetUtils';
+import { QuickTemplateSelect } from '@/components/QuickTemplateSelect';
+import { ValueReferenceSelector } from '@/components/ValueReferenceSelector';
+import { createDefaultRuleSet } from '@/components/ruleSetUtils';
 
 it('steps each rule tick and keeps whole-tick validation on a fractional draft (17)', async () => {
     const { user } = show(<EnableControlFormContent entity_type="inserter" entity_id={1}

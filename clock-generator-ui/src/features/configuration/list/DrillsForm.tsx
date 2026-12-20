@@ -10,7 +10,7 @@ import type { DrillTargetBuild } from '@/utils/drillTarget';
 import { DrillTargetField } from '@/components/DrillTargetField';
 import { useEntityRows } from '@/hooks/useEntityRows';
 import { AddButton, AddRow } from '@/components/AddRow';
-import { EnableControlFormContent } from '@/components/EnableControlModal';
+import { EnableControlFormContent } from '../editor/EnableControlModal';
 import { EntityRow, EntityRowActions, EntityRowTop } from '@/components/EntityRow';
 import { EntitySettings } from '@/components/EntitySettings';
 import { describeEnableRule } from '@/utils/enableRuleLabel';

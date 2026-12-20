@@ -20,8 +20,8 @@ import { OptionWithNote, SelectField } from '@/controls/SelectField';
 import { EnableControlMode, TargetType } from 'clock-generator/light';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { EnableControlOverride, RuleSet } from '@/utils/configForm/formData';
-import { useGameNames } from '../hooks/useGameNames';
-import { useAnnounce } from '../hooks/useMessages';
+import { useGameNames } from '@/hooks/useGameNames';
+import { useAnnounce } from '@/hooks/useMessages';
 import {
     buildEnableControlOverride,
     draftWindowsOf,
@@ -32,10 +32,10 @@ import {
     wholeTicksOf,
     type DraftWindow,
     type EnableControlDraft,
-} from '../utils/enableControlDraft';
-import { BUTTON_NAMES, removeRangeName, windowFieldName } from '../utils/a11yLabels';
-import { describeEnableRule, ENABLE_MODE_LABELS } from '../utils/enableRuleLabel';
-import { entityLabel as labelOf } from '../utils/entityLabel';
+} from '@/utils/enableControlDraft';
+import { BUTTON_NAMES, removeRangeName, windowFieldName } from '@/utils/a11yLabels';
+import { describeEnableRule, ENABLE_MODE_LABELS } from '@/utils/enableRuleLabel';
+import { entityLabel as labelOf } from '@/utils/entityLabel';
 import {
     blockedSummaryOf,
     modeFieldId,
@@ -45,17 +45,17 @@ import {
     ruleProblemsOf,
     ruleWarningsOf,
     type RuleProblem,
-} from '../utils/ruleProblems';
-import { blueprintNoteOf, windowCycleLineOf, RULE_COPY, ruleSentenceOf } from '../utils/ruleSentence';
-import { entityKey, plannedWindowsOf, ticksText } from '../utils/ruleTiming';
-import { DiscardChangesDialog } from './DiscardChangesDialog';
-import { RuleSetEditor } from './RuleSetEditor';
-import { createDefaultRuleSet } from './ruleSetUtils';
-import { FullscreenProvider } from './FullscreenContext';
-import { LatchConfigEditor } from './LatchConfigEditor';
-import { QuickTemplateSelect } from './QuickTemplateSelect';
-import { RuleWindowCycleStrip } from './RuleWindowCycleStrip';
-import { useRuleTiming } from './RuleTimingContext';
+} from '@/utils/ruleProblems';
+import { blueprintNoteOf, windowCycleLineOf, RULE_COPY, ruleSentenceOf } from '@/utils/ruleSentence';
+import { entityKey, plannedWindowsOf, ticksText } from '@/utils/ruleTiming';
+import { DiscardChangesDialog } from '@/components/DiscardChangesDialog';
+import { RuleSetEditor } from '@/components/RuleSetEditor';
+import { createDefaultRuleSet } from '@/components/ruleSetUtils';
+import { FullscreenProvider } from '@/components/FullscreenContext';
+import { LatchConfigEditor } from '@/components/LatchConfigEditor';
+import { QuickTemplateSelect } from '@/components/QuickTemplateSelect';
+import { RuleWindowCycleStrip } from '@/components/RuleWindowCycleStrip';
+import { useRuleTiming } from '@/components/RuleTimingContext';
 
 export interface CopyFromOption {
     label: string;

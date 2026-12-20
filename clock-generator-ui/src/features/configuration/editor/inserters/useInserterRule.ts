@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { EnableControlFormState } from '@/components/EnableControlModal';
+import type { EnableControlFormState } from '../EnableControlModal';
 import { entityLabel } from '@/utils/entityLabel';
 import type { EnableControlOverride, InserterFormData } from '@/utils/configForm/formData';
 import { enableControlDraftChanged, enableControlDraftOf, enableControlOverrideChanged } from '@/utils/enableControlDraft';
