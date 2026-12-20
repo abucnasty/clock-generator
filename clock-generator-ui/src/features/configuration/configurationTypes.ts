@@ -2,18 +2,17 @@ import type { useUndoableActions } from './useUndoableActions';
 import type { ComponentProps, RefObject } from 'react';
 import type { Config, InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
 import type { ItemRef, SetpointReason } from 'clock-generator/light';
-import type { ConfigFormData } from '@/utils/configForm/formData';
+import type { BeltFormData, ConfigFormData } from '@/utils/configForm/formData';
 import type { useConfigForm } from '@/hooks/useConfigForm';
 import type { ValidationState } from '@/features/generation';
 import type { BuildEntryHandle } from '@/features/imports';
 import type { buildValidationIssues } from '@/utils/buildValidation';
 import type { ConfigFlowDiagram } from '@/components/ConfigFlowDiagram';
 import type { BuildSection, BuildView } from '@/components/BuildPanel';
-import type { LayoutView } from '@/components/LayoutView';
 import type { WorkflowView } from '@/components/WorkflowBar';
 import type { FocusTarget, Problem } from '@/utils/firstProblem';
 import type { CheckStatus } from '@/utils/checkThenGenerate';
-import type { inputLaneEnds } from '@/utils/laneFacts';
+import type { FormLaneFacts, inputLaneEnds } from '@/utils/laneFacts';
 import type { useLaneFacts } from '@/hooks/useLaneFacts';
 import type { LiveCoverage, RecipeLookup, RepeatedUnitsRecovery } from '@/worker/types';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
@@ -70,12 +69,13 @@ export interface ConfigurationState {
     refused_inserter_ids: ReadonlySet<number>;
     region_orbits: ReturnType<typeof useRegionOrbits>;
     flow_diagram_props: Omit<ComponentProps<typeof ConfigFlowDiagram>, 'height' | 'onRequestFullscreen'>;
-    entity_dialog_props: NonNullable<ComponentProps<typeof LayoutView>['edit']>;
     stale_for: { config?: Config } | null;
     selected_clock: ClockAlternativeView | undefined;
     replaced_count: number;
     getRecipeInfo: RecipeLookup;
     fixUnavailable: (fix: InserterFixOption, issue?: InserterCoverageIssue) => string | null;
+    /** The lanes of a belt being edited as the engine reads them; none, only what the belt states shows */
+    laneFactsOf: (belt: BeltFormData) => FormLaneFacts | null;
 }
 
 type FormActions = Pick<ReturnType<typeof useConfigForm>,

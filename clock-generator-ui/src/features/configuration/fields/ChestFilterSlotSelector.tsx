@@ -4,7 +4,7 @@ import { useGameNames } from '@/hooks/useGameNames';
 import { FilterItemPicker } from '@/components/FilterItemPicker';
 import { FilterSlotTrigger } from '@/components/FilterSlotTrigger';
 import { useFilterSlotPicker } from '@/hooks/useFilterSlotPicker';
-import { ItemIcon } from '@/components/ItemIcon';
+import { ItemIcon } from '@/controls/FactorioIcon';
 
 interface ChestFilterSlot {
     item_name: ItemRef | null;

@@ -11,7 +11,7 @@ import { FilterItemPicker } from '@/components/FilterItemPicker';
 import { FilterSlotTrigger } from '@/components/FilterSlotTrigger';
 import { useFilterSlotPicker } from '@/hooks/useFilterSlotPicker';
 import { GameName } from '@/components/GameName';
-import { ItemIcon } from '@/components/ItemIcon';
+import { ItemIcon } from '@/controls/FactorioIcon';
 import { ItemPickerField } from '@/components/ItemPickerField';
 import { themeTokens } from '@/theme/runtimeTokens';
 

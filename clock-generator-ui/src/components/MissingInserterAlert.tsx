@@ -9,7 +9,7 @@ import { chestLabel, nameInSentence } from '../utils/entityLabel';
 import { coverageIssueElementId } from '../utils/firstProblem';
 import { entitySelectorDetail } from '../utils/entitySelector';
 import { EntityBadge } from './EntityBadge';
-import { ItemIcon } from './ItemIcon';
+import { ItemIcon } from '@/controls/FactorioIcon';
 import { GameName } from './GameName';
 import { entityOptionsOf, findOption, type EntityOption } from '../utils/inserterOptions';
 import { RouteBadge, ContentIcons } from './RouteIdentity';

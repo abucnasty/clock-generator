@@ -4,9 +4,8 @@ import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { useContext, useId, useState, type ReactNode } from 'react';
 import { NoQualityRecipesContext, SearchOnlyRecipesContext, useGameNames } from '../hooks/useGameNames';
 import { sameItem, type ItemRef, type RecipeRef } from 'clock-generator/light';
-import { FactorioIcon } from './FactorioIcon';
+import { FactorioIcon, ItemIcon } from '@/controls/FactorioIcon';
 import { FilterItemPicker } from './FilterItemPicker';
-import { ItemIcon } from './ItemIcon';
 import { SUGGESTION_LIMIT } from '../utils/itemSuggestions';
 
 const itemKey = (item: ItemRef) => `${item.name}:${item.quality}`;

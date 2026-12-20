@@ -12,7 +12,7 @@ import type { DraftAccess } from '@/utils/importSessionModel';
 import { pictureOf } from '@/utils/questionLayoutFeed';
 import type { PastedBlueprint } from '@/worker/types';
 import { GameName } from '@/components/GameName';
-import { ItemIcon } from '@/components/ItemIcon';
+import { ItemIcon } from '@/controls/FactorioIcon';
 import { LaneRateField } from '@/components/LaneFactFields';
 
 /** The parts of the part picker that a caller can show on their own: the section choices, the groups or copies, the cut lanes */

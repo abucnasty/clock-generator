@@ -6,7 +6,8 @@ import { FactorioDataService, regionOrbitsOfConfig, type Config, type FoundOrbit
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { config_paths } from '../../../clock-generator/dist/config/config-paths.js';
 import { loadConfigFromFile } from '../../../clock-generator/dist/config/loader.js';
-import { belt, bufferChest, build, containerChest, drill, inserter, machine, show } from '../test/fixtures';
+import { belt, bufferChest, build, containerChest, drill, inserter, machine, show } from '@/test/fixtures';
+import { configured } from '@/test/configured';
 import { configToFormData } from '../utils/configForm/configMapping';
 import { duplicateEntity } from '../utils/configForm/edits';
 import type { ConfigFormData } from '../utils/configForm/formData';
@@ -14,7 +15,7 @@ import { selectBuildEntity } from '../utils/buildViewContext';
 import { beltColour, regionColour } from '../utils/layoutColours';
 import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import { overlap } from '../utils/layoutMarks';
-import { LayoutView } from './LayoutView';
+import { EditableLayout, LayoutView } from './LayoutView';
 import { installOf, UTILITY_320_WIRING } from '../test/utilityWiring';
 import { COMBINATOR_COLOURS } from '../utils/combinatorColours';
 
@@ -291,13 +292,8 @@ describe('playback and docked layout', () => {
         expect(view.container.querySelector('[data-layout-legend]')?.textContent).not.toContain('Click or press Enter to edit.');
         view.unmount();
 
-        const edit: NonNullable<Parameters<typeof LayoutView>[0]['edit']> = {
-            machines: form.machines, inserters: form.inserters, belts: form.belts, chests: form.chests, drills: [],
-            recipe_names: [], item_names: [], mined_item_names: [], getRecipeInfo: () => ({ ingredients: [], results: [] }),
-            onPatchMachine: vi.fn(), onUpdateInserter: vi.fn(), onUpdateBelt: vi.fn(), onUpdateChest: vi.fn(), onSwitchChestType: vi.fn(), onUpdateDrill: vi.fn(),
-            onDeleteMachine: vi.fn(), onDeleteInserter: vi.fn(), onDeleteBelt: vi.fn(), onDeleteChest: vi.fn(), onDeleteDrill: vi.fn(),
-        };
-        const editable = draw(form, { zoom_slot, edit });
+        // the dialog it opens edits the page's build
+        const editable = show(configured(<EditableLayout orbits={null} selection={null} onSelectionChange={() => {}} zoom_slot={zoom_slot} />, { config: form }));
         expect(editable.container.querySelector('[data-layout-legend]')?.textContent).toContain(`${compact_help} Click or press Enter to edit.`);
         expect(controls.queryByRole('button', { name: 'Draw a box' })).toBeNull();
         editable.unmount();

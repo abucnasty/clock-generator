@@ -29,7 +29,7 @@ import { AppDialog } from '@/controls/AppDialog';
 import { ClockDiagnostics } from '../details/ClockDiagnostics';
 import { ClockStatusMark } from './ClockStatusMark';
 import { GameName } from '@/components/GameName';
-import { ItemIcon } from '@/components/ItemIcon';
+import { ItemIcon } from '@/controls/FactorioIcon';
 import { ClockRail } from './ClockRail';
 import { LayoutDock } from './LayoutDock';
 import { FlowReplay } from './FlowReplay';

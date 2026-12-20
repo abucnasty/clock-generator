@@ -4,7 +4,7 @@ import { Box, Tooltip, Typography } from '@mui/material';
 import type { MachineTargetRate, SerializableMachineFacts } from 'clock-generator/browser';
 import { useGameNames } from '@/hooks/useGameNames';
 import { formatNumberText, formatRateText } from '@/utils/numberText';
-import { ItemIcon } from '@/components/ItemIcon';
+import { ItemIcon } from '@/controls/FactorioIcon';
 import { productKindOf } from '@/utils/fluids';
 import { nameInSentence } from '@/utils/entityLabel';
 

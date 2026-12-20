@@ -8,7 +8,7 @@ import type { StorageLike } from '@/utils/buildLibrary';
 import { PROFILES_KEY, STARTING_TEMPLATE_ID, checkBonuses, cloneBonuses, inserterHand, openProfileStore, type BonusProblem, type Outcome, type Refusal } from '@/utils/researchProfiles';
 import type { ResearchBonuses as Bonuses } from 'clock-generator/browser';
 import { AppDialog } from '@/controls/AppDialog';
-import { FactorioIcon } from './FactorioIcon';
+import { FactorioIcon } from '@/controls/FactorioIcon';
 import { ItemPickerField } from './ItemPickerField';
 import { NumberField } from '@/controls/NumberField';
 import { ResearchProfileSelect } from './ResearchProfileSelect';

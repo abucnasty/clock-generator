@@ -9,7 +9,7 @@ import { CHART_NAMES, SCROLL_REGION_NAMES } from '@/utils/a11yLabels';
 import { entityInSentence, machineInSentence, sentenceStart } from '@/utils/entityLabel';
 import { entityLabel, InserterStatus, MachineStatus } from 'clock-generator/light';
 import { useGameNames } from '@/hooks/useGameNames';
-import { ItemIcon } from '@/components/ItemIcon';
+import { ItemIcon } from '@/controls/FactorioIcon';
 import { ChartSwatch } from '@/components/BeltChart';
 import { GameName } from '@/components/GameName';
 import { useChartColors } from '@/hooks/useChartColors';

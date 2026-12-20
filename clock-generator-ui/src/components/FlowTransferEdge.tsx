@@ -4,7 +4,7 @@ import { useTheme } from '@mui/material/styles';
 import type { FlowTransferAmount } from '../utils/flowReplay';
 import { formatNumberText } from '../utils/numberText';
 import { themeTokens } from '../theme/runtimeTokens';
-import { ItemIcon } from './ItemIcon';
+import { ItemIcon } from '@/controls/FactorioIcon';
 import { attachFlowRoute, flowRoutePath, type FlowRoute } from '../utils/flowRouting';
 import { outputLabelLayout, type FlowOutputItem } from '../utils/flowLabelLayout';
 

@@ -9,7 +9,7 @@ import { outputIdentity, ordinaryListing, pickOf, selectionAfterRun, type KeptPi
 import { recommendedIndexOf } from '@/features/results';
 import { proofClocksOf } from "@/worker/types";
 import { pendingClockName } from '@/utils/strategyNames';
-import type { KeptResults, ShownResults } from '@/utils/resultsCache';
+import type { KeptResults, ShownResults } from '@/features/results/storage/keptResults';
 import { settleSlot, taskAssessmentOf, withStrategies } from '@/worker/ordinaryTasks';
 import { reuseTask, recordCrash, acceptPlan, acceptPrimary, acceptTask, endCore, finishFindPreview, generationRequest, rankedGeneration, regionInputOf, reusePlan, setProofOwners, skippedSearchesOf, takeCounts, takeFindConfirmation, visibleFindPreviews, withdrawFindPreviews } from './simulationWorkerState';
 import { sameProofIdentity } from './workerReplay';

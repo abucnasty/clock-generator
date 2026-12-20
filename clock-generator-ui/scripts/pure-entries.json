@@ -1,0 +1,5 @@
+[
+  "features/configuration/editor/index.ts",
+  "features/results/selection.ts",
+  "features/results/storage/keptResults.ts"
+]

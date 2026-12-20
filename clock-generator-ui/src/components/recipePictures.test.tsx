@@ -1,8 +1,6 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { FactorioIcon } from './FactorioIcon';
-import { ItemIcon } from './ItemIcon';
 import { FilterItemPicker } from './FilterItemPicker';
 import { RichText } from './RichText';
 import { ContentIcons } from './RouteIdentity';
@@ -14,14 +12,7 @@ function openPicker(kind: 'item' | 'recipe', item_names: string[]) {
     render(<FilterItemPicker anchor={document.body} label="picker" kind={kind} item_names={item_names} onClose={() => {}} onApply={() => {}} />);
 }
 
-describe('FactorioIcon', () => {
-    it('keeps the quality pip when an item sprite fails to load', () => {
-        const { container } = render(<ItemIcon item={{ name: 'iron-plate', quality: 'uncommon' }} size={28} fallback="IP" />);
-        fireEvent.error(screen.getByAltText('Uncommon iron-plate'));
-        expect(screen.getByText('IP')).toBeDefined();
-        expect(container.querySelector('img[src$="/badge-uncommon.png"]')).not.toBeNull();
-    });
-
+describe('recipe and item pictures', () => {
     it('shows the filling of a barrel for the recipe and the filled barrel for the item of that name', () => {
         openPicker('recipe', ['water-barrel', 'empty-water-barrel']);
         expect(pictureOf('water-barrel')).toBe('/icons/water-barrel-recipe.png');
@@ -30,11 +21,6 @@ describe('FactorioIcon', () => {
         openPicker('item', ['water-barrel', 'barrel']);
         expect(pictureOf('water-barrel')).toBe('/icons/water-barrel.png');
         expect(pictureOf('barrel')).toBe('/icons/barrel.png');
-    });
-
-    it('shows the picture of its name for any other recipe', () => {
-        render(<FactorioIcon name="iron-ore-melting" recipe alt="melting" />);
-        expect(screen.getByAltText('melting').getAttribute('src')).toBe('/icons/iron-ore-melting.png');
     });
 
     it('shows a machine by the recipe and a belt by the item of one name', () => {

@@ -17,7 +17,7 @@ import { planGenerationRun } from '@/utils/deeperSearch';
 import { NO_NAMES, pickerIds, type GameNames } from '@/utils/gameNames';
 import { NO_CRAFTING_MACHINES } from '@/utils/machinePrototype';
 import { fullClockName, pendingClockName } from '@/utils/strategyNames';
-import { afterCancel, keyToShow, ordinaryResults, type ResultsStorage, type ResultsStore, type DroppedResults, type KeptResults, type RunStop, type ShownResults } from '@/utils/resultsCache';
+import { afterCancel, keyToShow, ordinaryResults, type ResultsStorage, type ResultsStore, type DroppedResults, type KeptResults, type RunStop, type ShownResults } from '@/features/results/storage/keptResults';
 import { pendingStartupStep, startupFailureText } from '@/utils/startupSteps';
 import { busyWorkersOf, crashOutcome, replaceWorkers } from '@/worker/pool';
 import { withOtherClocksOf } from '@/utils/checkedLanes';

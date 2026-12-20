@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { itemTitle } from '@/utils/buildLibrary';
 import { EXAMPLE_MANIFEST_URL, exampleSummary, readExampleManifest, type ExampleBuild } from '@/utils/exampleBuilds';
 import { AppDialog } from '@/controls/AppDialog';
-import { FactorioIcon } from '@/components/FactorioIcon';
+import { FactorioIcon } from '@/controls/FactorioIcon';
 import { useGameNames } from '@/hooks/useGameNames';
 
 const INTRO = 'Pick a sample build to see how the tool works. It replaces your current build; Undo brings it back.';

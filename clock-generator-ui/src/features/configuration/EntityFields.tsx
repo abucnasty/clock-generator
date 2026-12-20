@@ -12,7 +12,7 @@ import {
     type ChestFormData,
 } from '@/utils/configForm/formData';
 import { SELECT_NAMES } from '@/utils/a11yLabels';
-import { FactorioIcon } from '@/components/FactorioIcon';
+import { FactorioIcon } from '@/controls/FactorioIcon';
 import { ChestFilterSlotSelector } from './fields/ChestFilterSlotSelector';
 import { ContainerChestFields } from './fields/ContainerChestFields';
 import { HelpButton } from '@/components/HelpButton';

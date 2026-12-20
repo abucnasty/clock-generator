@@ -13,7 +13,7 @@ import type { RegionTints } from '../utils/layoutRegions';
 import { useGameNames } from '../hooks/useGameNames';
 import { groundInserterLine } from '../utils/blueprintPaste';
 import { factorioIconPath } from '../utils/factorioIcon';
-import { WithQuality } from './QualityBadge';
+import { WithQuality } from '@/controls/QualityBadge';
 
 /** The colours of the picture: it is drawn on its own dark ground, so they hold in either theme */
 const INK = '#1a1a1a';

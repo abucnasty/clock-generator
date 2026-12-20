@@ -1,6 +1,6 @@
 import { Box, type SxProps, type Theme } from '@mui/material';
-import { MACHINE_QUALITIES, qualityLabel } from '../utils/machinePrototype';
-import { SelectField } from '@/controls/SelectField';
+import { MACHINE_QUALITIES, qualityLabel } from '@/utils/machinePrototype';
+import { SelectField } from './SelectField';
 
 type Quality = typeof MACHINE_QUALITIES[number];
 const QUALITIES = new Set<string>(MACHINE_QUALITIES);
@@ -19,7 +19,7 @@ export function QualityPip({ quality, size }: { quality: string; size: number })
  * The game's quality pip at the bottom-left of an icon of `size`, as the game draws an entity's quality; nothing for an
  * unknown quality. Its parent must be positioned (relative).
  */
-export function QualityBadge({ quality, size, svg }: { quality: string | undefined; size: number; svg?: boolean }) {
+function QualityBadge({ quality, size, svg }: { quality: string | undefined; size: number; svg?: boolean }) {
     if (quality === undefined || !QUALITIES.has(quality)) return null;
     const pip_size = Math.round(size * 0.42);
     if (svg) return <image href={pipSrc(quality)} x={-1} y={size - pip_size + 1} width={pip_size} height={pip_size}

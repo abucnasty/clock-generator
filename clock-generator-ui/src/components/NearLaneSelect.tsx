@@ -5,7 +5,7 @@ import { useGameNames } from '../hooks/useGameNames';
 import type { BeltFormData, InserterFormData } from '@/utils/configForm/formData';
 import { nearLaneItems, withNearLane } from '../utils/nearLane';
 import { GameName } from './GameName';
-import { ItemIcon } from './ItemIcon';
+import { ItemIcon } from '@/controls/FactorioIcon';
 import { SelectField } from '@/controls/SelectField';
 
 const LABEL = 'Nearest lane of the belt';

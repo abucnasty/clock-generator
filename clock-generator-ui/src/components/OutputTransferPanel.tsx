@@ -8,7 +8,7 @@ import { isInfinityChest, type ChestFormData, type BeltBufferBuild } from '@/uti
 import { entityLabelIn } from '../utils/entityLabel';
 import { formatNumberText, formatRateText } from '../utils/numberText';
 import { GameName } from './GameName';
-import { ItemIcon } from './ItemIcon';
+import { ItemIcon } from '@/controls/FactorioIcon';
 import { PanelSection } from './Panel';
 
 /** List rows disclose route detail on demand while the physical target and problems remain visible. */

@@ -11,7 +11,7 @@ import { FilterItemPicker } from './FilterItemPicker';
 import { HelpButton } from './HelpButton';
 import { ItemPickerField } from './ItemPickerField';
 import { MachineIcon } from './MachineIcon';
-import { QualityField } from './QualityBadge';
+import { QualityField } from '@/controls/QualityBadge';
 
 type Patch = (patch: Partial<MachineFormData>) => void;
 

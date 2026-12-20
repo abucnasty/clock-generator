@@ -29,7 +29,7 @@ import { EntityFlowNode } from './EntityFlowNode';
 import { InserterFlowNode } from './InserterFlowNode';
 import { DrillFlowNode } from './DrillFlowNode';
 import type { FlowNodeEntity } from '../utils/buildFlowGraph';
-import { ENTER_TO_EDIT, OPEN_TO_EDIT, useEntityEditDialog, type EntityDialogProps } from '@/features/configuration';
+import { ENTER_TO_EDIT, OPEN_TO_EDIT, useEntityEditDialog } from '@/features/configuration';
 import { FLOW_NODE_BOX_CLASS } from './flowNodeStyle';
 import { endpointEditProblem, endpointUpdate } from '../utils/inserterMetadata';
 import { entityLabelIn } from '../utils/entityLabel';
@@ -102,8 +102,9 @@ function isValidFlowConnection(src: FlowNodeEntity | null, tgt: FlowNodeEntity |
     return ENTITY_TYPES.has(src.type) && ENTITY_TYPES.has(tgt.type) && !(src.type === tgt.type && src.id === tgt.id);
 }
 
-// Editing props derived from the dialog — diagram manages open/close/entityType/entityId internally
-type ConfigFlowDiagramProps = EntityDialogProps & {
+// The build it draws; its edit dialog reads the page's build and changes itself, and the diagram says which entity
+type ConfigFlowDiagramProps = Pick<FlowContentProps,
+    'machines' | 'inserters' | 'belts' | 'chests' | 'drills' | 'output_transfers' | 'getRecipeInfo' | 'onUpdateInserter'> & {
     onAddMachine?: () => void;
     onAddInserter?: () => void;
     onAddBelt?: () => void;
@@ -479,14 +480,14 @@ function ConfigFlowDiagramComponent({
     onAddDrill,
     onRequestFullscreen,
     height = 520,
-    ...dialog_props
+    ...build
 }: ConfigFlowDiagramProps) {
     const tokens = themeTokens(useTheme());
     const editing = useEntityEditDialog(onSelectionChange);
 
     return (
         <>
-            {selection && <Typography variant="body2" sx={{ mb: 0.5 }}>Selected: {entityLabelIn(dialog_props.chests, selection.kind, selection.id)}. {OPEN_TO_EDIT}</Typography>}
+            {selection && <Typography variant="body2" sx={{ mb: 0.5 }}>Selected: {entityLabelIn(build.chests, selection.kind, selection.id)}. {OPEN_TO_EDIT}</Typography>}
             <Box
                 sx={{
                     height,
@@ -539,15 +540,8 @@ function ConfigFlowDiagramComponent({
                         selection={selection}
                         detailed_mode={detailed_mode}
                         onDetailedModeChange={onDetailedModeChange}
-                        machines={dialog_props.machines}
-                        inserters={dialog_props.inserters}
-                        belts={dialog_props.belts}
-                        chests={dialog_props.chests}
-                        drills={dialog_props.drills ?? []}
-                        output_transfers={dialog_props.output_transfers}
-                        getRecipeInfo={dialog_props.getRecipeInfo}
+                        {...build}
                         onNodeSelect={editing.open}
-                        onUpdateInserter={dialog_props.onUpdateInserter}
                         onAddMachine={onAddMachine}
                         onAddInserter={onAddInserter}
                         onAddBelt={onAddBelt}
@@ -558,7 +552,7 @@ function ConfigFlowDiagramComponent({
                 </ReactFlowProvider>
             </Box>
 
-            {editing.dialog(dialog_props)}
+            {editing.dialog}
         </>
     );
 }

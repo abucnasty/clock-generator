@@ -1,15 +1,15 @@
 /**
  * What is kept of a generation, so that a reload, an Undo of a build replaced as a whole, or a Cancel can show it
  * again, and the rules of keeping it: which one replaces which, how big they may be, and which go first. Pure: the
- * storage itself is `resultsStore.ts`.
+ * app injects the storage itself (`@/utils/resultsStore`).
  */
 
 import type { NotMadeClock } from 'clock-generator/browser';
-import type { ClockAlternativeView, GenerationAssumptions } from '../worker/resultTypes';
-import type { RunStats } from './nerdStats';
-import { ordinaryListing, ordinaryPlanner, type KeptPick } from '@/features/results/selection';
-import type { PickRule } from '@/features/results';
-import type { GeneratedFor } from './resultsStaleness';
+import type { ClockAlternativeView, GenerationAssumptions } from '@/worker/resultTypes';
+import type { RunStats } from '@/utils/nerdStats';
+import { configKeyOf, type GeneratedFor } from '@/utils/resultsStaleness';
+import type { PickRule } from '../recommendedClock';
+import { ordinaryListing, ordinaryPlanner, type Listing, type KeptPick } from '../selection';
 
 /**
  * The shape of what is kept. Bump it for incompatible changes to `KeptResults` or `ClockAlternativeView`.
@@ -26,13 +26,6 @@ export const RECORD_BYTES_CAP = 16 * 1024 * 1024;
 
 /** The most kept in all (estimated); the least recently shown go first */
 export const TOTAL_BYTES_CAP = 64 * 1024 * 1024;
-
-/** Under Results after a run the player stopped */
-export const STOPPED_NOTE = 'You stopped this run early, so not every clock was tried. Generate again to try them all.';
-
-/** Under Results after a run that did not make the clock the player had picked */
-export const pickGoneNote = (label: string) =>
-    `${label}, the clock you picked, wasn't made this time, so the recommended clock is selected.`;
 
 /** One generation as it was shown: everything a run sets on the page except the log and the check */
 export interface KeptResults {
@@ -115,6 +108,21 @@ const BYTES_PER_CHARACTER = 2;
 const BYTES_PER_HISTORY_ENTRY = 100;
 const BYTES_PER_CLOCK = 2048;
 
+export function storableResults(results: KeptResults): boolean {
+    const { config, key } = results.generatedFor;
+    return ordinaryResults(results)
+        && (config === undefined || configKeyOf(config) === key)
+        && results.alternatives.every(clock => typeof clock.blueprintString === 'string');
+}
+
+// Match the store's two-byte string estimate. The pick owns a second copy of the output.
+export function pickBytes(pick: KeptPick): number {
+    if (pick === null) return 0;
+    if (!ordinaryListing(pick) || typeof pick.label !== 'string'
+        || typeof pick.output !== 'string') return Infinity;
+    return BYTES_PER_CHARACTER * (pick.id.length + pick.label.length + (pick.occurrence?.length ?? 0) + pick.output.length);
+}
+
 type History = { entities: { transfers?: unknown[]; columns?: { tick: ArrayLike<number>; state_tick: ArrayLike<number> } }[] } | null;
 
 /** The transfers of a history, or its transitions and Factorio states (counted as before they went into columns) */
@@ -128,9 +136,9 @@ function historyEntries(history: History): number {
  * enough to run at every save.
  */
 export function estimateKeptBytes(results: Pick<KeptResults, 'alternatives'>): number {
-    return results.alternatives.reduce((sum, clock) => sum
+    return results.alternatives.reduce((sum, clock: ClockAlternativeView & Listing) => sum
         + BYTES_PER_CLOCK
-        + clock.blueprintString.length * BYTES_PER_CHARACTER
+        + (clock.blueprintString.length + (clock.occurrence?.length ?? 0) + (clock.output_binding?.length ?? 0)) * BYTES_PER_CHARACTER
         + BYTES_PER_HISTORY_ENTRY * (
             historyEntries(clock.transferHistory)
             + historyEntries(clock.stateTransitionHistory)

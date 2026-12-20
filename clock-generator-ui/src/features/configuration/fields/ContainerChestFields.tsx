@@ -14,7 +14,7 @@ import { chestLabel } from '@/utils/entityLabel';
 import { ItemPickerField } from '@/components/ItemPickerField';
 import { NumberField } from '@/controls/NumberField';
 import { ContainerFilterGrid } from './ContainerFilterGrid';
-import { QualityField } from '@/components/QualityBadge';
+import { QualityField } from '@/controls/QualityBadge';
 import { qualityLabel } from '@/utils/machinePrototype';
 
 interface Props {

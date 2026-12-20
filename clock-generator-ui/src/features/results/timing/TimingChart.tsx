@@ -9,9 +9,8 @@ import { PLAYHEAD_KEYLINE_SX, tickGridStep, useTickScrub, type TickDomain } from
 import { inserterNumbered } from '@/utils/inserterMetadata';
 import { InserterChipIcon } from '@/components/NoteLine';
 import { TickScrubberRuler } from './TickScrubberRuler';
-import { FactorioIcon } from '@/components/FactorioIcon';
+import { FactorioIcon, ItemIcon } from '@/controls/FactorioIcon';
 import { GameName } from '@/components/GameName';
-import { ItemIcon } from '@/components/ItemIcon';
 import { barLabel, rangesText, spansText, timingKey, type End, type RowGroup, type TimingRow, type TimingView } from './timingRows';
 import { compareNote, missedText, recordedSwingText, type CompareTags, type Missed } from './chartLogic';
 

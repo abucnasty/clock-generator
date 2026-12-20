@@ -1,5 +1,5 @@
 import { openResultsStore } from '@/utils/resultsStore';
-import type { ResultsStorage, ResultsStore } from '@/utils/resultsCache';
+import type { ResultsStorage, ResultsStore } from '@/features/results/storage/keptResults';
 
 /** Per tab, kept over a reload: the key of the results on screen, so a reload shows them and nothing else */
 const SHOWN_MARKER = 'clock-generator-results-shown';

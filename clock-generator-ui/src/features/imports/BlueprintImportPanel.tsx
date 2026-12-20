@@ -14,8 +14,8 @@ import {
 import { sentenceStart } from '@/utils/entityLabel';
 import { beltPair, type ReviewFilter, type SessionLayout, type SessionRow, type Stop } from '@/utils/importSessionModel';
 import { pictureOf } from '@/utils/questionLayoutFeed';
-import { FactorioIcon } from '@/components/FactorioIcon';
-import { WithQuality } from '@/components/QualityBadge';
+import { FactorioIcon } from '@/controls/FactorioIcon';
+import { WithQuality } from '@/controls/QualityBadge';
 import { PartPicker, ProductPicker, type CutLaneAsk } from './PartPicker';
 import { partTintsOf } from '@/utils/partTints';
 import { entityAtPicture, outlineToWhole, pictureKeyOf } from '@/utils/selectionIds';

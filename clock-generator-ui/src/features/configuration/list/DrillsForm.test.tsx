@@ -4,6 +4,7 @@ import { screen, within } from '@testing-library/react';
 import { FactorioDataService, type FactorioData } from 'clock-generator/browser';
 import { describe, expect, it, vi } from 'vitest';
 import { build, drill, machine, show } from '@/test/fixtures';
+import { configurationActions, configured } from '@/test/configured';
 import { minedItemNamesOf } from '@/utils/minedItems';
 import { DrillsForm } from './DrillsForm';
 import { EntityEditDialog } from '../editor/EntityEditDialog';
@@ -41,10 +42,8 @@ describe('the drills offer the solid resources only', () => {
     });
 
     it('in the drill edit dialog', async () => {
-        const { user } = show(<EntityEditDialog open onClose={vi.fn()} entity_type="drill" entity_id={1} machines={[machine()]} inserters={[]} belts={[]}
-            chests={[]} drills={[drill(1)]} recipe_names={[]} item_names={[]} mined_item_names={mined_item_names} getRecipeInfo={() => null}
-            onPatchMachine={vi.fn()} onUpdateInserter={vi.fn()} onUpdateBelt={vi.fn()} onUpdateChest={vi.fn()} onSwitchChestType={vi.fn()}
-            onUpdateDrill={vi.fn()} />, { names: game.names });
+        const { user } = show(configured(<EntityEditDialog open onClose={vi.fn()} entity_type="drill" entity_id={1} />,
+            { config: build({ drills: { configs: [drill(1)] } }), state: { mined_item_names } }), { names: game.names });
         await user.click(screen.getByRole('button', { name: 'Mined Resource, Drill 1' }));
         const picker = screen.getAllByRole('dialog').at(-1)!;
         const tiles = [];
@@ -83,12 +82,12 @@ describe('the drills offer the solid resources only', () => {
     });
 
     it('in the drill edit dialog, where a saved fluid resource stays in sight and cannot be picked again', async () => {
-        const onUpdate = vi.fn();
-        const { user } = show(<EntityEditDialog open onClose={vi.fn()} entity_type="drill" entity_id={1} machines={[machine()]} inserters={[]} belts={[]}
-            chests={[]} drills={[drill(1, { mined_item_name: { name: "fluorine-vent", quality: "normal" } })]} recipe_names={[]} item_names={[]} mined_item_names={mined_item_names} getRecipeInfo={() => null}
-            onPatchMachine={vi.fn()} onUpdateInserter={vi.fn()} onUpdateBelt={vi.fn()} onUpdateChest={vi.fn()} onSwitchChestType={vi.fn()}
-            onUpdateDrill={onUpdate} />, { names: game.names });
-        await savedVent(user, onUpdate);
+        const actions = configurationActions();
+        const { user } = show(configured(<EntityEditDialog open onClose={vi.fn()} entity_type="drill" entity_id={1} />, {
+            config: build({ drills: { configs: [drill(1, { mined_item_name: { name: "fluorine-vent", quality: "normal" } })] } }),
+            state: { mined_item_names }, actions,
+        }), { names: game.names });
+        await savedVent(user, actions.updateDrill);
     });
 });
 

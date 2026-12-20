@@ -8,7 +8,7 @@ import { sourceItemsOf } from '../utils/inferInserterItems';
 import type { ResultTargetBuild } from '../utils/resultTarget';
 import { entityLabelIn } from '../utils/entityLabel';
 import { GameName } from './GameName';
-import { ItemIcon } from './ItemIcon';
+import { ItemIcon } from '@/controls/FactorioIcon';
 
 interface InputRoutesPanelProps {
     machine_id: number;

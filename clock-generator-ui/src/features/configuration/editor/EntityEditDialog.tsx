@@ -1,7 +1,7 @@
 import { EditingDialog } from '@/controls/AppDialog';
 import type { SelectorEntityType } from '@/utils/entitySelector';
-import { ItemIcon } from '@/components/ItemIcon';
-import { sameItem, sameRecipe, type ItemRef, entityLabel } from "clock-generator/light";
+import { FactorioIcon, ItemIcon } from '@/controls/FactorioIcon';
+import { sameItem, sameRecipe, entityLabel } from "clock-generator/light";
 import { Close, DeleteOutline } from '@mui/icons-material';
 import {
     Alert,
@@ -13,6 +13,7 @@ import {
 } from '@mui/material';
 import { useLayoutEffect, useMemo, useState } from 'react';
 import { afterFocusRelease } from '../useConfigurationFocus';
+import { useConfigurationActions, useConfigurationState } from '../useConfiguration';
 import { flushSync } from 'react-dom';
 import { useGameNames } from '@/hooks/useGameNames';
 import { useMachineFacts } from '@/hooks/useMachineFacts';
@@ -27,7 +28,6 @@ import {
     type InserterFormData,
     type MachineFormData,
 } from '@/utils/configForm/formData';
-import type { FormLaneFacts } from '@/utils/laneFacts';
 import { chestLabel } from '@/utils/entityLabel';
 import { SELECT_NAMES } from '@/utils/a11yLabels';
 import { RecipeNotMadeNote } from '@/components/MachineFields';
@@ -38,7 +38,6 @@ import { DiscardChangesDialog } from '@/components/DiscardChangesDialog';
 import { DraftFooter } from './DraftFooter';
 import { switchedChest } from '@/utils/configForm/edits';
 import { changedFields, useDraftFields } from './useDraftFields';
-import { FactorioIcon } from '@/components/FactorioIcon';
 import { DrillTargetField } from '../fields/DrillTargetField';
 import type { DrillTargetBuild } from '@/utils/drillTarget';
 import { OutputChestAlert } from '@/components/OutputChestAlert';
@@ -54,48 +53,20 @@ import { DRILL_TYPES, entityTypeLabel } from '@/components/entityTypes';
 import { beltGeometryEditProblem } from '@/utils/inserterMetadata';
 import { MachineFactsAccordion } from './machines/MachineFactsAccordion';
 import { machineOutputRoutes } from './machines/machineDetails';
-import type { OutputTransferGenerationIssue, OutputTransferSummary } from 'clock-generator/browser';
+import type { OutputTransferSummary } from 'clock-generator/browser';
 import type { RecipeLookup } from '@/worker/types';
 import { OutputTransferPanel } from '@/components/OutputTransferPanel';
 
 // ---- Props ----
 
-export interface EntityEditDialogProps {
+/** The dialog edits the build of the nearest Configuration provider; its opener says which entity, and when */
+interface EntityEditDialogProps {
     open: boolean;
     onClose: () => void;
     entity_type: SelectorEntityType | null;
     entity_id: number | null;
-    machines: MachineFormData[];
-    inserters: InserterFormData[];
-    belts: BeltFormData[];
-    chests: ChestFormData[];
-    drills?: DrillFormData[];
-    output_transfers?: readonly OutputTransferSummary[] | null;
-    output_generation_issues?: OutputTransferGenerationIssue[];
-    output_transfers_loading?: boolean;
-    onFixOutput?: (machineId: number, item: ItemRef) => void;
-    onEditInserter?: (id: number) => void;
-    recipe_names: string[];
-    item_names: string[];
-    /** The resources a drill can mine: those that are items */
-    mined_item_names: string[];
-    getRecipeInfo: RecipeLookup;
-    /** Saves a machine's edited fields as one edit; a field set to undefined is removed */
-    onPatchMachine: (index: number, patch: Partial<MachineFormData>) => void;
-    onUpdateInserter: (index: number, updates: Partial<InserterFormData>) => void;
-    onUpdateBelt: (index: number, updates: Partial<BeltFormData>) => void;
-    onUpdateChest: (index: number, updates: Partial<ChestFormData>) => void;
-    onSwitchChestType: (index: number, newType: typeof ChestType[keyof typeof ChestType]) => void;
-    onUpdateDrill?: (index: number, updates: Partial<DrillFormData>) => void;
-    onDeleteMachine?: (index: number) => void;
-    onDeleteInserter?: (index: number) => void;
-    onDeleteBelt?: (index: number) => void;
-    onDeleteChest?: (index: number) => void;
-    onDeleteDrill?: (index: number) => void;
-    /** The lanes of a belt being edited as the engine reads them; none, only what the belt states shows */
-    laneFactsOf?: (belt: BeltFormData) => FormLaneFacts | null;
-    /** The copies of the build: a lane's sharing is asked where there is more than one */
-    copies?: number;
+    /** Told just before the entity is deleted, which renumbers the rest of its kind */
+    onDelete?: () => void;
 }
 
 // ---- Drill section ----
@@ -118,7 +89,7 @@ function DrillEditSection({
     mined_item_names: string[];
     output_transfer: OutputTransferSummary | null;
     output_transfer_loading: boolean;
-    onEditInserter?: (id: number) => void;
+    onEditInserter: (id: number) => void;
     onUpdate: (index: number, updates: Partial<DrillFormData>) => void;
 }) {
     const { itemLabel } = useGameNames();
@@ -143,60 +114,42 @@ function DrillEditSection({
 
 // ---- Main dialog ----
 
-export function EntityEditDialog({
-    open,
-    onClose,
-    entity_type,
-    entity_id,
-    machines,
-    inserters,
-    belts,
-    chests,
-    drills,
-    recipe_names,
-    item_names,
-    mined_item_names,
-    getRecipeInfo,
-    onPatchMachine,
-    onUpdateInserter,
-    onUpdateBelt,
-    onUpdateChest,
-    onSwitchChestType,
-    onUpdateDrill,
-    onDeleteMachine,
-    onDeleteInserter,
-    onDeleteBelt,
-    onDeleteChest,
-    onDeleteDrill,
-    output_transfers,
-    output_generation_issues = [],
-    output_transfers_loading = false,
-    onFixOutput,
-    onEditInserter,
-    laneFactsOf,
-    copies = 1,
-}: EntityEditDialogProps) {
-    const { entity, entityIndex, title, iconName, onDelete } = useMemo(() => {
-        const missing = { entity: null, entityIndex: -1, title: '', iconName: '', onDelete: undefined };
+export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDelete }: EntityEditDialogProps) {
+    const {
+        config: { machines, inserters, belts, chests, setpoint: { copies } }, drill_configs: drills, recipe_names,
+        item_names_composite: item_names, mined_item_names, getRecipeInfo, laneFactsOf,
+        output_transfers, output_generation_issues, output_transfers_loading,
+    } = useConfigurationState();
+    const { patchMachine, updateInserter, updateBelt, updateChest, updateDrill, undoable, fixOutputRoute, editOutputInserter } = useConfigurationActions();
+    const { entity, entityIndex, title, iconName } = useMemo(() => {
+        const missing = { entity: null, entityIndex: -1, title: '', iconName: '' };
         if (!entity_type || entity_id === null) return missing;
 
-        const findRow = <T extends { id: number }>(rows: readonly T[], remove: ((index: number) => void) | undefined,
-            icon: (row: T) => string, label?: (row: T) => string) => {
+        const findRow = <T extends { id: number }>(rows: readonly T[], icon: (row: T) => string, label?: (row: T) => string) => {
             const index = rows.findIndex(row => row.id === entity_id);
             if (index === -1) return missing;
             const row = rows[index];
-            return { entity: row, entityIndex: index, title: label ? label(row) : entityLabel(entity_type, row.id), iconName: icon(row), onDelete: remove };
+            return { entity: row, entityIndex: index, title: label ? label(row) : entityLabel(entity_type, row.id), iconName: icon(row) };
         };
         switch (entity_type) {
-            case 'machine': return findRow(machines, onDeleteMachine, row => row.recipe?.name ?? 'assembling-machine-3');
-            case 'belt': return findRow(belts, onDeleteBelt, row => row.type);
-            case 'chest': return findRow(chests, onDeleteChest, row => chestTypeIcon(row.type), chestLabel);
-            case 'inserter': return findRow(inserters, onDeleteInserter, () => 'stack-inserter');
-            case 'drill': return findRow(drills ?? [], onDeleteDrill, row => row.type);
+            case 'machine': return findRow(machines, row => row.recipe?.name ?? 'assembling-machine-3');
+            case 'belt': return findRow(belts, row => row.type);
+            case 'chest': return findRow(chests, row => chestTypeIcon(row.type), chestLabel);
+            case 'inserter': return findRow(inserters, () => 'stack-inserter');
+            case 'drill': return findRow(drills, row => row.type);
         }
-    }, [entity_type, entity_id, machines, inserters, belts, chests, drills,
-        onDeleteMachine, onDeleteInserter, onDeleteBelt, onDeleteChest, onDeleteDrill]);
-    const drill_target_build = useMemo(() => ({ machines, belts, chests, inserters, drills: drills ?? [] }), [machines, belts, chests, inserters, drills]);
+    }, [entity_type, entity_id, machines, inserters, belts, chests, drills]);
+    const drill_target_build = useMemo(() => ({ machines, belts, chests, inserters, drills }), [machines, belts, chests, inserters, drills]);
+    const deleteEntity = () => {
+        if (!entity_type) return;
+        const remove = {
+            machine: undoable.removeMachine, belt: undoable.removeBelt, chest: undoable.removeChest,
+            inserter: undoable.removeInserter, drill: undoable.removeDrill,
+        }[entity_type];
+        onDelete?.();
+        remove(entityIndex);
+        onClose();
+    };
 
     // Each opening starts from the current saved entity.
     const [inserter_dirty, setInserterDirty] = useState(false);
@@ -294,15 +247,15 @@ export function EntityEditDialog({
             }
         }
         switch (entity_type) {
-            case 'machine': onPatchMachine(entityIndex, edits as Partial<MachineFormData>); break;
-            case 'belt': onUpdateBelt(entityIndex, edits as Partial<BeltFormData>); break;
-            case 'drill': onUpdateDrill?.(entityIndex, edits as Partial<DrillFormData>); break;
+            case 'machine': patchMachine(entityIndex, edits as Partial<MachineFormData>); break;
+            case 'belt': updateBelt(entityIndex, edits as Partial<BeltFormData>); break;
+            case 'drill': updateDrill(entityIndex, edits as Partial<DrillFormData>); break;
             case 'chest': {
                 const chest = draft as ChestFormData;
-                if (type_changed) onSwitchChestType(entityIndex, chest.type);
+                if (type_changed) undoable.switchChestType(entityIndex, chest.type);
                 // Container settings live across type switches but never dirty the visible fields on their own.
                 const remember = (type_changed || isContainerChest(chest)) && Object.keys(memory.fields).length > 0;
-                if (remember || Object.keys(edits).length) onUpdateChest(entityIndex, {
+                if (remember || Object.keys(edits).length) updateChest(entityIndex, {
                     ...edits as Partial<ChestFormData>, ...(remember && { _chest_settings: chest._chest_settings }),
                 });
                 break;
@@ -343,8 +296,8 @@ export function EntityEditDialog({
                     <Typography id="entity-edit-title" variant="h6" component="span" sx={{ flex: 1 }}>
                         {title}
                     </Typography>
-                    {onDelete && (
-                        <IconButton onClick={() => { onDelete(entityIndex); onClose(); }} size="small" aria-label="Delete entity" color="error">
+                    {entity && (
+                        <IconButton onClick={deleteEntity} size="small" aria-label="Delete entity" color="error">
                             <DeleteOutline />
                         </IconButton>
                     )}
@@ -368,8 +321,8 @@ export function EntityEditDialog({
                                     chests={chests} inserters={inserters} belts={belts} facts={machine_facts_updating ? null : machine_facts}
                                     fallback_items={machine_entity.recipe ? getRecipeInfo(machine_entity.recipe)?.results ?? [] : []} loading={Boolean(routes_match_draft && output_transfers_loading)}
                                     generation_issues={machine_routes.issues}
-                                    onFix={onFixOutput ? item => requestRouteAction(() => onFixOutput(entity_id ?? 0, item)) : undefined}
-                                    onEditInserter={onEditInserter ? id => requestRouteAction(() => onEditInserter(id)) : undefined}
+                                    onFix={item => requestRouteAction(() => fixOutputRoute(entity_id ?? 0, item))}
+                                    onEditInserter={id => requestRouteAction(() => editOutputInserter(id))}
                                     control={placesResults(machine_entity, crafting_machines) ? <ResultTargetField machine={machine_entity} machine_label={title}
                                         build={drill_target_build} getRecipeInfo={getRecipeInfo} sx={{ width: '100%', mb: 1 }}
                                         onChange={result_target => updateDraft(entityIndex, { result_target })} /> : undefined} />
@@ -383,7 +336,7 @@ export function EntityEditDialog({
                         </Box>
                     )}
                     {draft && entity_type === 'belt' && <BeltEditSection belt={draft as BeltFormData} inserters={inserters} item_names={item_names}
-                        facts={laneFactsOf?.(draft as BeltFormData) ?? null} copies={copies} onChange={update => updateDraft(entityIndex, update)} />}
+                        facts={laneFactsOf(draft as BeltFormData)} copies={copies} onChange={update => updateDraft(entityIndex, update)} />}
                     {draft && entity_type === 'chest' && (
                         <Box sx={{ p: 2 }}>
                             <OutputChestAlert chests={[draft as ChestFormData]} inserters={inserters} belts={belts} focus_targets={false}
@@ -406,14 +359,14 @@ export function EntityEditDialog({
                             drills={drills}
                             item_names={item_names}
                             getRecipeInfo={getRecipeInfo}
-                            onUpdate={onUpdateInserter}
+                            onUpdate={updateInserter}
                             onClose={onClose}
                             onDirtyChange={setInserterDirty}
                             onDraftChange={setInserterDraft}
                             onCancel={requestClose}
                         />
                     )}
-                    {draft && entity_type === 'drill' && onUpdateDrill && (
+                    {draft && entity_type === 'drill' && (
                         <Box sx={{ p: 2 }}><DrillEditSection
                             drill={draft as DrillFormData}
                             entity_index={entityIndex}
@@ -424,7 +377,7 @@ export function EntityEditDialog({
                                 && sameItem((draft as DrillFormData).mined_item_name, (entity as DrillFormData).mined_item_name)
                                 ? output_transfers?.find(transfer => transfer.source.type === 'drill' && transfer.source.id === entity_id) ?? null : null}
                             output_transfer_loading={output_transfers_loading}
-                            onEditInserter={onEditInserter ? id => requestRouteAction(() => onEditInserter(id)) : undefined}
+                            onEditInserter={id => requestRouteAction(() => editOutputInserter(id))}
                             onUpdate={updateDrillDraft}
                         /></Box>
                     )}

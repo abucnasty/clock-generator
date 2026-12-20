@@ -3,7 +3,8 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import type { OutputTransferSummary, SerializableMachineFacts } from 'clock-generator/browser';
 import { itemRef as fixtureItem, type ItemRef } from 'clock-generator/light';
 import { describe, expect, it, vi } from 'vitest';
-import { machine, names, show } from '@/test/fixtures';
+import { build, machine, names, show } from '@/test/fixtures';
+import { configured } from '@/test/configured';
 import type { EngineQuery } from '@/worker/types';
 import { EntityEditDialog } from './EntityEditDialog';
 
@@ -31,15 +32,13 @@ describe('qualified items', { timeout: 20_000 }, () => {
             let resolveFacts!: (facts: SerializableMachineFacts) => void;
             const pending = new Promise<SerializableMachineFacts>(resolve => { resolveFacts = resolve; });
             answer.mockImplementation(async (query: EngineQuery) => query.kind === 'machine-facts' && query.params.prototype === edited_prototype ? pending : facts);
-            const props = {
-                open: true, entity_type: 'machine' as const, entity_id: 1, onClose: vi.fn(),
-                machines: [row], belts: [], chests: [], inserters: [], recipe_names: [recipe], item_names: [], mined_item_names: [],
+            const dialog_ui = <EntityEditDialog open entity_type="machine" entity_id={1} onClose={vi.fn()} />;
+            const state = {
+                recipe_names: [recipe],
                 getRecipeInfo: ({ quality }: import('clock-generator/light').RecipeRef) => quality === 'uncommon'
                     ? variant_available ? { ingredients: [], results: [uncommon] } : null : { ingredients: [], results: [normal] },
-                onPatchMachine: vi.fn(), onUpdateInserter: vi.fn(), onUpdateBelt: vi.fn(), onUpdateChest: vi.fn(), onSwitchChestType: vi.fn(),
-                output_transfers: [transfer(normal, 7)], onEditInserter: vi.fn(),
             };
-            const { rerender, unmount } = show(<EntityEditDialog {...props} />, {
+            const { rerender, unmount } = show(configured(dialog_ui, { config: build({ machines: [row] }), state: { ...state, output_transfers: [transfer(normal, 7)] } }), {
                 names: names({ 'iron-plate': 'Iron plate', 'electric-furnace': 'Electric furnace', 'steel-furnace': 'Steel furnace' }),
                 crafting_machines: {
                     machines: ['electric-furnace', 'steel-furnace'].map(name => ({
@@ -63,8 +62,9 @@ describe('qualified items', { timeout: 20_000 }, () => {
             expect(dialog.getByRole('group', { name: 'Uncommon iron plate' })).toBeDefined();
             fireEvent.click(dialog.getByRole('button', { name: /Machine Facts/i }));
             expect(dialog.getAllByText('Uncommon iron plate')).toHaveLength(3);
-            rerender(<EntityEditDialog {...props} machines={[{ ...row, prototype: edited_prototype }]}
-                output_transfers={[transfer(uncommon, 8)]} />);
+            rerender(configured(dialog_ui, {
+                config: build({ machines: [{ ...row, prototype: edited_prototype }] }), state: { ...state, output_transfers: [transfer(uncommon, 8)] },
+            }));
             expect(dialog.getByRole('button', { name: 'Edit Inserter 8' })).toBeDefined();
             expect(dialog.queryByRole('button', { name: 'Edit Inserter 7' })).toBeNull();
             unmount();

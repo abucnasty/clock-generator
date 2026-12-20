@@ -2,9 +2,9 @@ import { Box } from '@mui/material';
 import { useGameNames } from '../hooks/useGameNames';
 import { richTextParts, type RichTextPart } from '../utils/richText';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
-import { FactorioIcon } from './FactorioIcon';
+import { FactorioIcon } from '@/controls/FactorioIcon';
 import { GameName } from './GameName';
-import { QualityPip, WithQuality } from './QualityBadge';
+import { QualityPip, WithQuality } from '@/controls/QualityBadge';
 
 /** The size of an icon in a line of text: the game draws one the height of its words */
 const ICON_PX = 20;

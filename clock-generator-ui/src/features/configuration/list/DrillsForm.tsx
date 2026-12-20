@@ -15,7 +15,7 @@ import { EntityRow, EntityRowActions, EntityRowTop } from './EntityRow';
 import { EntitySettings } from './EntitySettings';
 import { describeEnableRule } from '@/utils/enableRuleLabel';
 import { enableControlOverrideChanged } from '@/utils/enableControlDraft';
-import { FactorioIcon } from '@/components/FactorioIcon';
+import { FactorioIcon } from '@/controls/FactorioIcon';
 import { HelpCommand } from '@/components/HelpButton';
 import { PanelSection } from '@/components/Panel';
 import { ItemPickerField } from '@/components/ItemPickerField';

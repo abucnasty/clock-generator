@@ -1,3 +1,4 @@
+import pureEntries from './pure-entries.json'
 import { fileURLToPath } from 'node:url'
 import { normalizePath, type Plugin } from 'vite'
 
@@ -36,13 +37,12 @@ export function uiBoundaries(): Plugin {
       }
       for (const file of graph.keys()) visit(file)
 
-      const pure = new Set(['features/results/selection.ts', 'features/configuration/editor/index.ts'])
-      for (const area of ['controls/', 'features/', ...pure]) {
+      for (const area of ['controls/', 'features/', ...pureEntries]) {
         const seen = new Set<string>()
         const check = (file: string, path: string[]) => {
           if (seen.has(file)) return
           seen.add(file)
-          const loads_host = pure.has(area) && (file.startsWith('worker/') || file.endsWith('.tsx') || uses_react.has(file))
+          const loads_host = pureEntries.includes(area) && (file.startsWith('worker/') || file.endsWith('.tsx') || uses_react.has(file))
           if (loads_host || file.startsWith('app/') || storage.has(file) || (area === 'controls/' && file.startsWith('features/'))) {
             this.error('UI dependency crosses a boundary: ' + [...path, file].join(' → '))
           }

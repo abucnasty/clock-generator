@@ -1,5 +1,5 @@
 // The editor keeps pending fields. Each editor folder owns how Save changes its saved rows; utils/configForm keeps add, remove and reorder.
-export { ENTER_TO_EDIT, OPEN_TO_EDIT, useEntityEditDialog, type EntityDialogProps } from './editor/useEntityEditDialog';
+export { ENTER_TO_EDIT, OPEN_TO_EDIT, useEntityEditDialog } from './editor/useEntityEditDialog';
 export { InsertersForm } from './editor/inserters/InsertersForm';
 export { MachinesForm } from './editor/machines/MachinesForm';
 export { BeltsForm } from './editor/belts/BeltsForm';

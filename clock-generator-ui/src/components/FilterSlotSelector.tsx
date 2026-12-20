@@ -6,7 +6,7 @@ import { usesAutomaticFilters } from '../utils/inserterFilters';
 import { FilterItemPicker } from './FilterItemPicker';
 import { FilterSlotTrigger } from './FilterSlotTrigger';
 import { useFilterSlotPicker } from '../hooks/useFilterSlotPicker';
-import { ItemIcon } from './ItemIcon';
+import { ItemIcon } from '@/controls/FactorioIcon';
 import { AUTO_BADGE_SX } from './insetSlot';
 
 interface FilterSlotSelectorProps {

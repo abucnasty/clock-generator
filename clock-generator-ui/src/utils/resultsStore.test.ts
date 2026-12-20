@@ -1,10 +1,9 @@
 import { itemRef } from 'clock-generator/light';
 import { describe, expect, it, vi } from 'vitest';
 import type { ClockAlternativeView } from '../worker/resultTypes';
-import { MAX_KEPT, usableEntry, RESULTS_SCHEMA_VERSION, type KeptResults } from './resultsCache';
+import { MAX_KEPT, RECORD_BYTES_CAP, TOTAL_BYTES_CAP, type KeptResults } from '@/features/results/storage/keptResults';
 import { generatedForOf } from './resultsStaleness';
 import { pickOf, selectionAfterRun, type KeptPick } from '@/features/results/selection';
-import * as cache from './resultsCache';
 import { createDefaultConfig } from './configForm/formData';
 import { formDataToConfig } from './configForm/configMapping';
 import { createMemoryResultsStore, openResultsStore } from './resultsStore';
@@ -197,17 +196,6 @@ describe('saved clock identity', () => {
         }
     });
 
-    it('requires the ordinary format and rejects foreign planners', () => {
-        const base = { schema: RESULTS_SCHEMA_VERSION, appVersion: '1' };
-        const valid = { ...base, format: cache.ORDINARY_FORMAT };
-        expect(usableEntry(base, '1')).toBe(false);
-        const future = { ...base, format: 'other/1' };
-        const synthetic = { ...valid, planner: 'synthetic' };
-        expect(usableEntry(valid, '1')).toBe(true);
-        expect(usableEntry(future, '1')).toBe(false);
-        expect(usableEntry(synthetic, '1')).toBe(false);
-    });
-
     it('accepts the actual config key and rejects an experimental pick on an ordinary write', async () => {
         const store = createMemoryResultsStore();
         const target = generatedForOf(formDataToConfig(createDefaultConfig()), 123);
@@ -265,7 +253,7 @@ describe('saved clock identity', () => {
         const value = results('k', { clocks: [row] });
         await store.put(value, null, 1);
         const previous = store.entries()[0];
-        expect(previous.bytes).toBeLessThan(cache.RECORD_BYTES_CAP);
+        expect(previous.bytes).toBeLessThan(RECORD_BYTES_CAP);
         await store.put(value, pick, 2);
         expect(store.entries()).toEqual([previous]);
         await store.setPick('k', pick);
@@ -284,7 +272,7 @@ describe('saved clock identity', () => {
         expect(store.has('0')).toBe(false);
         expect(store.entries()).toHaveLength(5);
         expect(store.entries().find(entry => entry.key === 'last')?.pick).toEqual(pick);
-        expect(store.entries().reduce((sum, entry) => sum + entry.bytes, 0)).toBeLessThanOrEqual(cache.TOTAL_BYTES_CAP);
+        expect(store.entries().reduce((sum, entry) => sum + entry.bytes, 0)).toBeLessThanOrEqual(TOTAL_BYTES_CAP);
     });
 
     it('keeps the prior record when a different config claims its key', async () => {

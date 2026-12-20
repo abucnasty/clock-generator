@@ -18,7 +18,7 @@ import type { CheckOutcome } from '@/utils/checkThenGenerate';
 import type { PickRule } from '@/features/results';
 import type { GameNames } from '@/utils/gameNames';
 import { pendingClockName } from '@/utils/strategyNames';
-import type { RunStop, ShownResults } from '@/utils/resultsCache';
+import type { RunStop, ShownResults } from '@/features/results/storage/keptResults';
 import type { StartupProgress } from '@/utils/startupSteps';
 
 /**

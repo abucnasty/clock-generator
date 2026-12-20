@@ -14,7 +14,7 @@ import {
 import { outputChestIssues, outputChestIssueTitle, type OutputChestIssue } from '../utils/outputChestIssues';
 import { chestLabel } from '../utils/entityLabel';
 import { EntityBadge } from './EntityBadge';
-import { FactorioIcon } from './FactorioIcon';
+import { FactorioIcon } from '@/controls/FactorioIcon';
 import { useGameNames } from '../hooks/useGameNames';
 import { chestValidationIssue } from '../utils/buildValidation';
 import { ValidationPanel } from './ValidationPanel';

@@ -1,4 +1,4 @@
-import { FactorioIcon } from '@/components/FactorioIcon';
+import { FactorioIcon } from '@/controls/FactorioIcon';
 import { Box, Typography } from '@mui/material';
 import { memo } from 'react';
 import { ChestType } from 'clock-generator/light';

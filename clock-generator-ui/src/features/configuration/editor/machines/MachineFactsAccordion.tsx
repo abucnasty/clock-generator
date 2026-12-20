@@ -12,7 +12,7 @@ import {
 } from '@mui/material';
 import type { MachineTargetRate, SerializableMachineFacts } from 'clock-generator/browser';
 import type { ReactNode } from 'react';
-import { ItemIcon } from '@/components/ItemIcon';
+import { ItemIcon } from '@/controls/FactorioIcon';
 import { GameName } from '@/components/GameName';
 import { useBuildSection } from '@/hooks/useBuildSection';
 import { productKindOf } from '@/utils/fluids';

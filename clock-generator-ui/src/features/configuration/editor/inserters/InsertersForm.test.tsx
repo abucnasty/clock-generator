@@ -2,7 +2,8 @@
 import { itemRef as fixtureItem } from 'clock-generator/light';
 import { screen, within, render } from '@testing-library/react';
 import { expect, it, vi, describe } from 'vitest';
-import { belt, bufferChest, infinityChest, inserter, machine, show, names } from '@/test/fixtures';
+import { belt, bufferChest, build, infinityChest, inserter, machine, show, names } from '@/test/fixtures';
+import { configurationActions, configured } from '@/test/configured';
 import type { InserterFormData } from '@/utils/configForm/formData';
 import { describeEnableRule } from '@/utils/enableRuleLabel';
 import { DROP_ROUTE_READ_ONLY, INSERTER_TIMING_ASSUMPTION } from '@/utils/inserterMetadata';
@@ -30,8 +31,8 @@ it.each(['List', 'dialog'])('%s offers only another inserter’s non-Auto rule t
     const common = { machines: [machine()], inserters: rows, belts: [], chests: [bufferChest()], item_names: [], getRecipeInfo: () => null };
     const { user } = show(view === 'List'
         ? <InsertersForm {...common} onAdd={vi.fn()} onUpdate={vi.fn()} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} onBulkUpdate={vi.fn()} />
-        : <EntityEditDialog {...common} open entity_type="inserter" entity_id={1} recipe_names={[]} mined_item_names={[]}
-            onClose={vi.fn()} onPatchMachine={vi.fn()} onUpdateInserter={vi.fn()} onUpdateBelt={vi.fn()} onUpdateChest={vi.fn()} onSwitchChestType={vi.fn()} />);
+        : configured(<EntityEditDialog open entity_type="inserter" entity_id={1} onClose={vi.fn()} />,
+            { config: build({ machines: common.machines, inserters: rows, chests: common.chests }) }));
     if (view === 'List') await user.click(screen.getByRole('button', { name: 'Entity details for Inserter 1' }));
     await user.click(screen.getByRole('tab', { name: /^Enable control override/ }));
     await user.click(screen.getByRole('combobox', { name: 'Copy from another inserter' }));
@@ -283,12 +284,13 @@ describe("Inserter type and quality", () => {
 
     describe('the edit dialog', () => {
         const showDialog = (row: Partial<InserterFormData> = {}) => {
-            const onUpdateInserter = vi.fn();
+            const actions = configurationActions();
+            const onUpdateInserter = actions.updateInserter;
             const onClose = vi.fn();
-            const view = show(<EntityEditDialog open onClose={onClose} entity_type="inserter" entity_id={2} machines={[machine()]}
-                inserters={[inserter(1), inserter(2, row)]} belts={[]} chests={[infinityChest()]} recipe_names={['iron-gear-wheel']} item_names={['iron-plate']} mined_item_names={[]}
-                getRecipeInfo={() => null} onPatchMachine={vi.fn()} onUpdateInserter={onUpdateInserter} onUpdateBelt={vi.fn()} onUpdateChest={vi.fn()}
-                onSwitchChestType={vi.fn()} />, { names: GAME_NAMES });
+            const view = show(configured(<EntityEditDialog open onClose={onClose} entity_type="inserter" entity_id={2} />, {
+                config: build({ machines: [machine()], inserters: [inserter(1), inserter(2, row)], chests: [infinityChest()] }),
+                state: { recipe_names: ['iron-gear-wheel'], item_names_composite: ['iron-plate'] }, actions,
+            }), { names: GAME_NAMES });
             const titleIcon = () => pictures(document.getElementById('entity-edit-bar')!);
             const save = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Save' });
             return { ...view, onUpdateInserter, onClose, titleIcon, save };

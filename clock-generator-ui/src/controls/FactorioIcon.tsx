@@ -2,10 +2,10 @@ import { isItemRef, type ItemRef } from 'clock-generator/light';
 import { Box } from '@mui/material';
 import { Block } from '@mui/icons-material';
 import { useState } from 'react';
-import { useGameNames } from '../hooks/useGameNames';
-import { factorioIconPath } from '../utils/factorioIcon';
+import { useGameNames } from '@/hooks/useGameNames';
+import { factorioIconPath } from '@/utils/factorioIcon';
+import { nameWithId } from '@/utils/gameNames';
 import { WithQuality } from './QualityBadge';
-import { nameWithId } from '../utils/gameNames';
 
 interface FactorioIconProps {
     name: string | ItemRef;
@@ -69,4 +69,9 @@ export function FactorioIcon({ name, size = 24, alt, titled = false, recipe = fa
     return with_quality && isItemRef(name)
         ? <WithQuality size={size} quality={quality}>{sprite}</WithQuality>
         : sprite;
+}
+
+/** The item's icon with a pip for its quality, and the full item name as its alt text. */
+export function ItemIcon({ item, ...icon }: Omit<FactorioIconProps, 'name' | 'with_quality'> & { item: ItemRef; size: number }) {
+    return <FactorioIcon {...icon} name={item} with_quality />;
 }

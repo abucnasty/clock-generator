@@ -28,7 +28,7 @@ import { outputChestIssues } from '@/utils/outputChestIssues';
 import { importedAsOneUnitText } from '@/utils/pasteText';
 import type { BuildSection, BuildView } from '@/components/BuildPanel';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
-import { ItemIcon } from '@/components/ItemIcon';
+import { ItemIcon } from '@/controls/FactorioIcon';
 import { formatNumberText } from '@/utils/numberText';
 import { PreviewBanner } from '@/components/PreviewBanner';
 import { MessageSlot } from '@/components/Messages';
@@ -423,44 +423,20 @@ function App() {
         [config.machines, drill_configs, config.inserters, config.belts, config.chests]);
     const openDiagramFullscreen = useCallback(() => setDiagramFullscreen(true), [setDiagramFullscreen]);
 
-    // The edit dialog of an entity, which the diagrams and the Layout view open
-    const entity_dialog_props = {
-        machines: config.machines,
-        inserters: config.inserters,
-        belts: config.belts,
-        chests: config.chests,
-        drills: drill_configs,
-        output_transfers,
-        output_generation_issues,
-        output_transfers_loading,
-        onFixOutput: fixOutputRoute,
-        onEditInserter: editOutputInserter,
-        recipe_names,
-        item_names: item_names_composite,
-        mined_item_names,
-        getRecipeInfo,
-        onPatchMachine: patchMachine,
-        onUpdateInserter: updateInserter,
-        onUpdateBelt: updateBelt,
-        onUpdateChest: updateChest,
-        onSwitchChestType: undoable.switchChestType,
-        onUpdateDrill: updateDrill,
-        onDeleteMachine: undoable.removeMachine,
-        onDeleteInserter: undoable.removeInserter,
-        onDeleteBelt: undoable.removeBelt,
-        onDeleteChest: undoable.removeChest,
-        onDeleteDrill: undoable.removeDrill,
-        // the dialog's belt shows the Lanes fields of the Belts section, with the engine's facts of the belt it edits
-        laneFactsOf: (draft: BeltFormData) => draftLaneFactsOf(draft, config.belts, lane_roles, config.overrides),
-        copies: config.setpoint.copies,
-    };
     // Shared by the inline and fullscreen diagrams
     const flow_diagram_props = {
         selection: build_context.entity,
         onSelectionChange: (selection: Parameters<typeof selectBuildEntity>[1]) => patchContext({ entity: selectBuildEntity(config, selection), entityConfigKey: context_form_key }),
         detailed_mode: build_context.diagramDetailed,
         onDetailedModeChange: (diagram_detailed: boolean) => patchContext({ diagramDetailed: diagram_detailed }),
-        ...entity_dialog_props,
+        machines: config.machines,
+        inserters: config.inserters,
+        belts: config.belts,
+        chests: config.chests,
+        drills: drill_configs,
+        output_transfers,
+        getRecipeInfo,
+        onUpdateInserter: updateInserter,
         onAddMachine: addMachine,
         onAddInserter: addInserter,
         onAddBelt: addBelt,
@@ -521,8 +497,9 @@ function App() {
         destroyed_item_names: destroyedItemNames, mined_item_names, recipe_names, fluid_setpoint, setpoint_reason,
         checked_coverage, busy, note, input_ends, lane_facts, drill_configs, validation_issues, output_transfers,
         output_generation_issues, output_transfers_loading, conversion_recovery, conversion_pending, refused_inserter_ids,
-        region_orbits, flow_diagram_props, entity_dialog_props, stale_for, selected_clock, replaced_count, getRecipeInfo,
-        fixUnavailable,
+        region_orbits, flow_diagram_props, stale_for, selected_clock, replaced_count, getRecipeInfo, fixUnavailable,
+        // the edit dialog's belt shows the Lanes fields of the Belts section, with the engine's facts of the belt it edits
+        laneFactsOf: (draft: BeltFormData) => draftLaneFactsOf(draft, config.belts, lane_roles, config.overrides),
     };
     const configuration_actions: ConfigurationActions = {
         updateSetpoint, updateOverrides, addMachine, updateMachine, patchMachine, addInserter, updateInserter, addBelt,

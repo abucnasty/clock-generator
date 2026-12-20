@@ -10,7 +10,7 @@ import { IntroCard } from '@/components/IntroCard';
 import { BuildValidationPanel } from '@/components/BuildValidationPanel';
 import { ConfigFlowDiagram } from '@/components/ConfigFlowDiagram';
 import { BuildPanel } from '@/components/BuildPanel';
-import { LayoutView } from '@/components/LayoutView';
+import { EditableLayout } from '@/components/LayoutView';
 import { advancedSetCount } from '@/utils/advancedSummary';
 import { CheckErrorAlert } from '@/components/CheckErrorAlert';
 import { CheckPlanSection } from '@/components/CheckPlanSection';
@@ -26,7 +26,7 @@ export function AppConfigureView() {
         config_view, section, drill_configs, blank_build, validation_issues, output_transfers, fixUnavailable,
         conversion_recovery, conversion_pending, getRecipeInfo, output_generation_issues, output_transfers_loading,
         recipe_names, lane_facts, refused_inserter_ids, region_orbits, flow_diagram_props, stale_for, selected_clock,
-        entity_dialog_props, replaced_count, mined_item_names, show_advanced, advanced_open, note,
+        replaced_count, mined_item_names, show_advanced, advanced_open, note,
     } = useConfigurationState();
     const {
         dismissLoadNotice, handleBuildByHand, dismissIntro, updateSetpoint, reviewPickup, applyResearchProfile,
@@ -184,18 +184,11 @@ export function AppConfigureView() {
                     </Box>
                 </>
             ) : config_view === 'layout' ? (
-                <LayoutView
-                    machines={config.machines}
-                    inserters={config.inserters}
-                    belts={config.belts}
-                    chests={config.chests}
-                    drills={drill_configs}
-                    ground_inserters={config._ground_inserters}
+                <EditableLayout
                     orbits={region_orbits}
                     selection={flow_diagram_props.selection}
                     onSelectionChange={flow_diagram_props.onSelectionChange}
                     install={stale_for === null ? selected_clock?.install ?? null : null}
-                    edit={entity_dialog_props}
                 />
             ) : (
                 <Box sx={{ mb: 3 }}>
@@ -278,18 +271,11 @@ export function AppConfigureView() {
                     <Typography variant="caption" color="text.secondary">Click an entity to edit</Typography>
                     <div ref={setLayoutZoomSlot} />
                 </Box>
-                <LayoutView
-                    machines={config.machines}
-                    inserters={config.inserters}
-                    belts={config.belts}
-                    chests={config.chests}
-                    drills={drill_configs}
-                    ground_inserters={config._ground_inserters}
+                <EditableLayout
                     orbits={region_orbits}
                     selection={flow_diagram_props.selection}
                     onSelectionChange={flow_diagram_props.onSelectionChange}
                     install={stale_for === null ? selected_clock?.install ?? null : null}
-                    edit={entity_dialog_props}
                     zoom_slot={layout_zoom_slot}
                     height={500}
                 />

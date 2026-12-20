@@ -11,7 +11,8 @@ import {
     leanResults,
     MAX_KEPT,
     ORDINARY_FORMAT,
-    ordinaryResults,
+    pickBytes,
+    storableResults,
     RECORD_BYTES_CAP,
     RESULTS_SCHEMA_VERSION,
     shouldReplace,
@@ -20,30 +21,7 @@ import {
     type ResultsStore,
     type KeptEntry,
     type KeptResults,
-} from './resultsCache';
-
-import { configKeyOf } from './resultsStaleness';
-import { ordinaryListing, type Listing, type KeptPick } from '@/features/results/selection';
-
-function storableResults(results: KeptResults): boolean {
-    const { config, key } = results.generatedFor;
-    return ordinaryResults(results)
-        && (config === undefined || configKeyOf(config) === key)
-        && results.alternatives.every(clock => typeof clock.blueprintString === 'string');
-}
-
-// Match the store's two-byte string estimate. The pick owns a second copy of the output.
-function pickBytes(pick: KeptPick): number {
-    if (pick === null) return 0;
-    if (!ordinaryListing(pick) || typeof pick.label !== 'string'
-        || typeof pick.output !== 'string') return Infinity;
-    return 2 * (pick.id.length + pick.label.length + (pick.occurrence?.length ?? 0) + pick.output.length);
-}
-
-function recordBytes(results: KeptResults): number {
-    return estimateKeptBytes(results) + results.alternatives.reduce((sum, clock: Listing) =>
-        sum + 2 * ((clock.occurrence?.length ?? 0) + (clock.output_binding?.length ?? 0)), 0);
-}
+} from '@/features/results/storage/keptResults';
 
 function evictions(entries: KeptEntry[], keep: string[]) {
     return evictionOrder(entries, { keep, max_kept: MAX_KEPT, total_bytes: TOTAL_BYTES_CAP });
@@ -124,10 +102,10 @@ function createStore(backend: StoreBackend, initial: KeptEntry[], app_version: s
             const extra = pickBytes(pick);
             if (extra > RECORD_BYTES_CAP) return;
             let record = results;
-            let bytes = recordBytes(record) + extra;
+            let bytes = estimateKeptBytes(record) + extra;
             if (bytes > RECORD_BYTES_CAP) {
                 record = leanResults(record);
-                bytes = recordBytes(record) + extra;
+                bytes = estimateKeptBytes(record) + extra;
             }
             await commit({ key, format: ORDINARY_FORMAT, schema: RESULTS_SCHEMA_VERSION, appVersion: app_version,
                 savedAt: Date.now(), shownAt: shown_at, bytes, stopped: record.stopped, pick }, record);
@@ -260,7 +238,7 @@ function indexedDbBackend(db: IDBDatabase): StoreBackend {
 function checkedEntry(entry: KeptEntry, row: unknown, app_version: string): KeptEntry | null {
     try {
         if (!usableEntry(entry, app_version) || !isResultsRecord(row, entry.key) || !storableResults(row.results)) return null;
-        const bytes = recordBytes(row.results) + pickBytes(entry.pick);
+        const bytes = estimateKeptBytes(row.results) + pickBytes(entry.pick);
         return bytes <= RECORD_BYTES_CAP ? { ...entry, bytes } : null;
     } catch {
         return null;

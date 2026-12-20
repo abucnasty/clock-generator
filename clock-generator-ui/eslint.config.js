@@ -1,3 +1,4 @@
+import pureEntries from './scripts/pure-entries.json' with { type: 'json' }
 import { join, relative, resolve, sep } from 'node:path'
 import js from '@eslint/js'
 import globals from 'globals'
@@ -45,8 +46,8 @@ const featureEntryRule = {
         return
       }
       const path = relative(features, file)
-      // Hosts can apply edits and restore selections without loading a screen.
-      if (path === join('results', 'selection.ts') || path === join('configuration', 'editor', 'index.ts')) return
+      // The build checks that these entries never load a screen or a host.
+      if (pureEntries.includes(relative(source, file).split(sep).join('/'))) return
       const feature = path.split(sep)[0]
       if (feature === '..' || feature === owner || path === join(feature, 'index.ts')) return
       context.report({ node, message: 'Import through the ' + feature + ' feature entry.' })
@@ -245,7 +246,7 @@ export default defineConfig([
   },
   // Persisted IndexedDB: results cache + DOM Window.indexedDB
   {
-    files: ['src/utils/resultsCache.ts', 'src/utils/resultsStaleness.ts', 'src/utils/resultsStore.ts'],
+    files: ['src/features/results/storage/keptResults.ts', 'src/utils/resultsStaleness.ts', 'src/utils/resultsStore.ts'],
     rules: {
       '@typescript-eslint/naming-convention': [
         'error',

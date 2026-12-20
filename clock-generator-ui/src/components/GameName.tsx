@@ -4,7 +4,7 @@ import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { useGameNames } from '../hooks/useGameNames';
 import { nameInSentence } from '../utils/entityLabel';
 import { nameWithId } from '../utils/gameNames';
-import { ItemIcon } from './ItemIcon';
+import { ItemIcon } from '@/controls/FactorioIcon';
 
 interface GameNameProps {
     id: string | ItemRef | RecipeRef;
