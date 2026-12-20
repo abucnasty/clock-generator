@@ -30,10 +30,8 @@ import { laneFactsOfConfig } from '../../entities/traits/build-traits';
 import { everyInputLaneIsDeadEnd, withEveryLaneEnd } from '../../entities/traits/lane-ends';
 import { beltPickupCalibrationOf } from '../../entities/inserter/metadata/inserter-spec';
 import { SerializableClockWindows, fuelHandRoomTicks, subtickClockForWindowCycle } from '../clock';
-import { withTickPurpose } from '../tick-ledger';
-import { runClockOnBuild } from '../trial';
 import { fractional_starts } from './unclocked-run-types';
-import type { EntityEnableControlOverrideMap, FractionalSwings, FuelConsumptionView } from './unclocked-run-types';
+import type { EntityEnableControlOverrideMap, FractionalSwings } from './unclocked-run-types';
 
 /**
  * The crafting cycle as a run hands it out (`BuildRun`): the output machines and inserters as the config's entities, which
@@ -252,80 +250,6 @@ export function provenRepeatBin(config: Config, window_cycle_ticks: number, exac
         return null;
     }
     return { ticks: merged, window_cycles: (merged / base.ticks) * base.window_cycles };
-}
-
-
-
-/** Longest the fuel consumption view runs, in simulated ticks */
-const MAX_FUEL_VIEW_TICKS = 100_000;
-
-
-
-/** Full hands of fuel the slowest burning machine gets through over the fuel consumption view */
-const FUEL_VIEW_HANDS = 4;
-
-
-
-/**
- * Runs the exported clock for several window cycles so a fuel inserter shows inserting. One window cycle seldom does: a hand of
- * fuel lasts a machine longer than that, and the fuel slot's limit skips the window until it has burned down. The run
- * starts at four times the longest a full hand lasts, enough for each machine to be refilled a few times, and doubles
- * while no fuel inserter swung.
- */
-export function fuelConsumptionView(
-    config: Config,
-    windows: Map<string, OpenRange[]>,
-    inserter_clocks: ReadonlyMap<string, InserterClock>,
-    window_cycle_ticks: number,
-    logger: Logger,
-    /** Run the fuel inserters on `inserter_clocks`, and not on the fuel clocks the run would make from its own plan */
-    on_these_fuel_clocks: boolean,
-    /** Run at least this long, as far as the longest run allows */
-    min_ticks: number = 0,
-    /** How the clock's runs plan, as the clock was planned (`fractionalSwingsOf`) */
-    swings: FractionalSwings = {},
-): FuelConsumptionView | undefined {
-    const registry = createEntityRegistryFromConfig(config);
-    const fuel_inserters = fuelOnlyInserters(registry);
-    const hand_lasts = Math.max(...fuel_inserters.map(inserter => {
-        const machine = registry.getEntityByIdOrThrow(inserter.sink.entity_id);
-        if (!Entity.isMachine(machine) || !machine.fuel_slot || !machine.fuel_consumption) {
-            return 0;
-        }
-        return handSizeFor(inserter, machine.fuel_slot.fuel.item_name) / machine.fuel_consumption.rate_per_tick;
-    }), 0);
-    const max_window_cycles = Math.floor(MAX_FUEL_VIEW_TICKS / window_cycle_ticks);
-    if (max_window_cycles < 1) {
-        return undefined;
-    }
-
-    const fuel_inserter_ids = fuel_inserters.map(inserter => inserter.entity_id.id);
-    let window_cycles = Math.min(Math.max(2, Math.ceil(FUEL_VIEW_HANDS * hand_lasts / window_cycle_ticks), Math.ceil(min_ticks / window_cycle_ticks)), max_window_cycles);
-    while (true) {
-        // the windows are run as they are: observing them again would return that run instead, without the fuel levels
-        const run = withTickPurpose("fuel_view", () => runClockOnBuild(
-            { ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, windows, window_cycle_ticks, logger,
-            { ...swings, simulate_window_cycles: window_cycles, fuel_levels: true },
-            on_these_fuel_clocks ? inserter_clocks : undefined,
-        ), { claim: true });
-        const swung = run.serializable_transfer_history.entities
-            .some(entity => fuel_inserter_ids.includes(entity.entity_id) && entity.transfers.length > 0);
-        if (swung || window_cycles >= max_window_cycles) {
-            logger.log(`Fuel consumption view: ${window_cycles} window cycles, fuel inserters ${swung ? "swing" : "did not swing"}`);
-            return {
-                window_cycles,
-                duration_ticks: window_cycles * window_cycle_ticks,
-                ...(run.clock_tick_at_start !== undefined && { clock_tick_at_start: run.clock_tick_at_start }),
-                fuel_inserter_ids,
-                fuel_swings_recorded: swung,
-                fuel_levels: run.fuel_levels ?? [],
-                ran_out_of_fuel: (run.fuel_levels ?? []).some(levels => levels.empty_ticks > 0),
-                transfer_history: run.serializable_transfer_history,
-                state_transition_history: run.serializable_state_transition_history,
-            };
-        }
-        window_cycles = Math.min(window_cycles * 2, max_window_cycles);
-    }
 }
 
 

@@ -1,3 +1,4 @@
+import type { Config } from '../../config';
 import type { LaneCheckObserver } from '../lane-check-observer';
 import type { ItemRef } from '../../data/item-ref';
 import type { WitnessSummary } from './takt-output-witness';
@@ -13,7 +14,7 @@ import type { EnableControlOverrideConfig } from '../../config/schema';
 import type { InserterClock } from '../sequence/unplanned-inserter-clock';
 import type { ConfirmationCutEvent } from '../confirmation-cut';
 import type { MovingPickupPhases } from '../moving-pickup-phase-starts';
-import type { Duration } from '../../data-types';
+import type { Duration, OpenRange } from '../../data-types';
 import type { EntityRegistry } from '../../entities';
 import type { InserterHandContents } from '../../state';
 import Fraction from '../../data-types/fraction';
@@ -47,6 +48,19 @@ import type { AsBuiltStabilityCheck } from '../trial';
 import type { LateOutputHandsCheck, PickupStart, RawTransferRecord, RunOutputCycle, StateRepeat, TransferPlan } from './unclocked-run';
 
 export type EntityEnableControlOverrideMap = Map<string, EnableControlOverrideConfig>;
+
+export const trial_wiring = Symbol("trialWiring");
+
+type TrialWiring = (windows: ReadonlyMap<string, OpenRange[]>, clocks: ReadonlyMap<string, InserterClock>) => ReadonlySet<string> | undefined;
+
+export type TrialConfig = Config & { [trial_wiring]?: { resolve: TrialWiring; memo_key: number } };
+
+let next_trial_wiring_key = 0;
+
+/** Where the candidate comes from an export or its plan, the build runs only the inserter windows it wires. */
+export function withTrialWiring(config: Config, wiring: TrialWiring): TrialConfig {
+    return { ...config, [trial_wiring]: { resolve: wiring, memo_key: next_trial_wiring_key++ } };
+}
 
 
 /**

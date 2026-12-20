@@ -10,6 +10,7 @@ import { quiet } from "./generate-blueprint-test-helpers";
 import * as crossing from "./plan/phase-crossings";
 import { currentRunBackend, installRunBackend } from "./plan/run-backend";
 import * as planning from "./plan/unclocked-run";
+import * as planningBuild from "./plan/unclocked-run-build";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { takerOrderName, type TakerOrder } from "./taker-order";
 import { otherTakerOrdersOf, runAsBuiltCheck } from "./trial";
@@ -57,7 +58,7 @@ function check({ batch = false, mixed = true, shiftFails = false, lastFails = fa
             ];
         });
     }
-    vi.spyOn(planning, "runBuild").mockImplementation((as_built, options) => {
+    vi.spyOn(planningBuild, "runBuild").mockImplementation((as_built, options) => {
         const order = record(options.competing_takers_order);
         const shifted = order === undefined && options.factorio_states === false && options.without_output_lines === true;
         if (shifted) observed.push("shift");
@@ -76,7 +77,7 @@ function check({ batch = false, mixed = true, shiftFails = false, lastFails = fa
             ...(proof && { entity_registry: createEntityRegistryFromConfig(as_built), inserter_clocks: new Map(), total_expected_output: 16 }),
         } as planning.BuildRun;
     });
-    vi.spyOn(planning, "trialRunOf").mockImplementation(run => run as unknown as planning.TrialRun);
+    vi.spyOn(planningBuild, "trialRunOf").mockImplementation(run => run as unknown as planning.TrialRun);
     try {
         const inputs = [config, windows, period, quiet, 3, undefined, preview ? 3 * period : 1, undefined, false, "hands", {}] as const;
         const runCheck = () => {
@@ -144,7 +145,7 @@ describe.each([false, true])("dispatch with batch=%s", batch => {
 });
 
 it("tags only the loop screens and keeps full candidate confirmation on the ordinary path", () => {
-    const source = ts.createSourceFile("trial.ts", readFileSync(join(__dirname, "trial.ts"), "utf8"), ts.ScriptTarget.Latest);
+    const source = ts.createSourceFile("trial-as-built.ts", readFileSync(join(__dirname, "trial-as-built.ts"), "utf8"), ts.ScriptTarget.Latest);
     const screens: [string | undefined, string][] = [];
     const visit = (node: ts.Node, caller?: string): void => {
         if (ts.isFunctionDeclaration(node)) caller = node.name?.text;

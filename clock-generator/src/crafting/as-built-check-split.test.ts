@@ -3,7 +3,7 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
-import * as planning from "./plan/unclocked-run";
+import * as planning from "./plan/unclocked-run-build";
 import { AS_BUILT_START_PHASES, completedAsBuiltCheck, FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS, runAsBuiltCheck, withRepeatCertificate } from "./trial";
 
 // Clocks the per-branch clock composed on the processing unit sample (24 ticks; inserter: windows "start-end"), whose takers of one

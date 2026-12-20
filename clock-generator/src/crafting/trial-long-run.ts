@@ -19,8 +19,10 @@ import { SerializableClockWindows, rotateRanges, subtickClockForWindowCycle } fr
 import { orbitJudgingOn } from './plan/run-backend';
 import { assessTargetProduction, TargetProduction } from './target-production';
 import { TARGET_RATE_TOLERANCE } from './rank';
-import { BlueprintGenerationResult, FractionalSwings, SIMULATION_BUDGET_TICKS, RunOptions, SimulationStabilityCheck, TrialRun, checkedClock, clockOfPlan, unclockedRun, provenRepeatBin, runBuild, trialRunOf } from './plan/unclocked-run';
-import type { RepeatCertificate } from './plan/unclocked-run';
+import { SIMULATION_BUDGET_TICKS } from './plan/clock-window-cycle-limit';
+import type { BlueprintGenerationResult, FractionalSwings, RunOptions, SimulationStabilityCheck } from './plan/unclocked-run-types';
+import { provenRepeatBin } from './plan/unclocked-run-helpers';
+import { runBuild, trialRunOf, type RepeatCertificate, type TrialRun } from './plan/unclocked-run-build';
 import type { ClockRunProof } from './proof-ledger';
 import { proof_requests, span_proof_recipes } from './proof-ledger';
 import { attachRowWitness, SINGLE_COPY_SCOPE } from './return-witness';
@@ -506,32 +508,6 @@ export function simulateClockOnly(
         { ...start, simulate_window_cycles: window_cycles, machine_stock: true, factorio_states: false },
     );
     return run.machine_stock!;
-}
-
-
-
-/**
- * The clock with the windows given, built as they are, and checked as the generator checks its own: for a clock that
- * it did not make, such as one tightened by hand, or one of its own with windows changed. The windows have to be of
- * the window cycle the config is planned on (`overrides.terminal_swing_count` sets the output swings each output cycle it has).
- */
-export function clockFromWindows(
-    config: Config,
-    clock_windows: SerializableClockWindows,
-    window_cycle_ticks: number,
-    logger: Logger = default_logger,
-    /** Plan it with fractional swings, as the "Euclidean Swings" alternative plans its clocks */
-    swings: FractionalSwings = {},
-): BlueprintGenerationResult {
-    const plan = unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, { logger, ...swings });
-    // the windows are built as they are: nothing is added to them, and the inserters of a loop without windows stay always enabled
-    const clock = clockOfPlan(plan, { lane_hand_room: "never" });
-    const windows = new Map(Object.entries(clock_windows).map(([entity_id, ranges]) =>
-        [entity_id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
-    const result = checkedClock(plan, clock, windows, { logger, verify_as_built: true, loop_windows: false });
-    assert(result.simulation_duration.ticks === window_cycle_ticks,
-        `The enable windows are of a clock of ${window_cycle_ticks} ticks, and the configuration is planned on one of ${result.simulation_duration.ticks}`);
-    return result;
 }
 
 

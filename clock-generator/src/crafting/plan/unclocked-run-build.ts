@@ -35,7 +35,7 @@ import { canonicalKey, RUN_MEMO_MIN_TICKS, RunMemo, currentRunMemo, shortSampled
 import { MAX_SAMPLED_START_KEY_CHARACTERS, sampledStartInputs, type SampledStart } from './sampled-start-memo';
 import { shortStartKey, type ShortStartMemo } from './short-start-memo';
 import { countRunMemoHit, runsThatMakeWindows, withSampledRunWork, withTickPurpose } from '../tick-ledger';
-import { withTrialWiring } from '../trial';
+import { withTrialWiring } from './unclocked-run-types';
 import { setFractionalStart } from './unclocked-run-types';
 import type { BuildRun, GenerateClockOptions, RunOptions, SimulationStabilityCheck } from './unclocked-run-types';
 import { alwaysEnabledByConfig, outputsOfBuild, windowsFromHistory } from './unclocked-run-helpers';

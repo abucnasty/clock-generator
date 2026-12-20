@@ -12,6 +12,8 @@ import * as backend from "./plan/run-backend";
 import { currentRunMemo, withQuietSampledStarts, withoutShortStartMemo } from "./plan/run-memo";
 import { ShortStartMemo } from "./plan/short-start-memo";
 import * as planning from "./plan/unclocked-run";
+import * as planningBuild from "./plan/unclocked-run-build";
+import * as planningHelpers from "./plan/unclocked-run-helpers";
 import { priceClockLedger } from "./priced-proof";
 import { clockProofReplayOf, loss_proof_recipes, restoreClockProofReplay } from "./proof-ledger";
 import { rankingOf } from "./rank";
@@ -131,8 +133,8 @@ it("accepts a proved witness copy through its counter bins", () => {
 });
 
 function buildClock() {
-    const runBuild = planning.runBuild;
-    const observation = vi.spyOn(planning, "runBuild").mockImplementation((on, options) => {
+    const runBuild = planningBuild.runBuild;
+    const observation = vi.spyOn(planningBuild, "runBuild").mockImplementation((on, options) => {
         const { observe_repeat_proof, ...rest } = options ?? {};
         const result = runBuild(on, rest);
         if (observe_repeat_proof) result.repeat_proof = proved;
@@ -384,8 +386,8 @@ describe("proof rows for the retained checks", () => {
         const check_input = planning.runBuild(...trial.clockSeamInputs(config, as_built_windows, 216, quiet));
         expect(check_input.stability_check.holds).toBe(true);
         vi.stubEnv("CLOCK_ORBIT_JUDGING", orbit ? "1" : "0");
-        const run = vi.spyOn(planning, "runBuild").mockReturnValue(check_input);
-        const orbitBin = vi.spyOn(planning, "provenRepeatBin").mockReturnValue({ ticks: 600_048, window_cycles: 2_778 });
+        const run = vi.spyOn(planningBuild, "runBuild").mockReturnValue(check_input);
+        const orbitBin = vi.spyOn(planningHelpers, "provenRepeatBin").mockReturnValue({ ticks: 600_048, window_cycles: 2_778 });
         const check = trial.runAsBuiltCheck(config, as_built_windows, period, quiet, 1, undefined, 36_000, undefined, false, "full", undefined, "long-run").check;
 
         expect(check.holds).toBe(true);

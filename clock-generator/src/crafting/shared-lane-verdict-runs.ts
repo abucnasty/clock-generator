@@ -20,7 +20,7 @@ import { copiesSpanSeamInput, HandDropped, ladderSeamInput, LaneRow, SharedLaneL
 import type { OutputBeltRun } from './output-belt-run';
 import { claimedStacksOf, clockLaneLoadOf, CopySpacing, LoggedRun, pickupPhasesOf, SharedLanesForLog } from './shared-lane-log';
 import { TargetProductionRate } from './target-production-rate';
-import { clockSeamInputs } from './trial';
+import { clockSeamInputs } from './trial-core';
 import { aloneLaneRun, copiesSpanRun, ladderLaneRun } from './plan/run-backend';
 import { lossLimitOf } from './disturbance-trial';
 import { copyLaneTakes, laneFillForLog } from './shared-lane-verdict-types';

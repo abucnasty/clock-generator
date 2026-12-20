@@ -15,7 +15,7 @@ import type { TileSize } from "../data/factorio-data-types";
 import { BuildCopies } from "./sequence/build-copies";
 import { Logger } from "../common/logger";
 import { OpenRange } from "../data-types";
-import { clockSeamInputs, type ClockTrialOptions } from "./trial";
+import { clockSeamInputs, type ClockTrialOptions } from "./trial-core";
 import { copiesLossRun, copiesTakesRun } from "./plan/run-backend";
 import type { RunOptions } from "./plan/unclocked-run";
 import { alongFlow, laneHasPathPositions, pathPositionOf } from "./shared-lane-lanes";

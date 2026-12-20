@@ -2,7 +2,7 @@ import { CollectingLogger } from "../../common/logger";
 import { EntityRouteError, entityRoutesOf, type EntityRoutes } from "../enable-control-router";
 import { clockedByConfig } from "../plan/unclocked-run";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
-import { clockFromWindows } from "../trial-long-run";
+import { clockFromWindows } from "../plan/unclocked-run";
 import { assessKepler } from "./isolated";
 import { decodeBlueprintFileBrowser, encodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";

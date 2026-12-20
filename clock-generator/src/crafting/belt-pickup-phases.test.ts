@@ -1,7 +1,7 @@
 import {afterEach, expect, test, vi} from "vitest";
 import {OpenRange} from "../data-types";
 import {FREE_RUNNING_CHECK_TICKS, runAsBuiltCheck, runClockOnBuild} from "./trial";
-import * as planning from "./plan/unclocked-run";
+import * as planning from "./plan/unclocked-run-build";
 import {SerializableClockWindows} from "./clock";
 import {configOfLanePhaseControl, readControls, type LanePhaseConfig} from "../../tests/game/builds/clock-controls";
 

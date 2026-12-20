@@ -21,8 +21,10 @@ import type { ConfirmationCut } from './confirmation-cut';
 import { historiesAskedAtOnce } from './plan/run-backend';
 import { wholeCounterOf } from './plan/clock-window-cycle-limit';
 import type { TargetProduction } from './target-production';
-import { BlueprintGenerationResult, BuildRun, LCM_STABILITY_TOLERANCE, RunOptions, SimulationStabilityCheck, TrialRun, alwaysEnabledByConfig, runBuild, seamOptionsOf, trialRunOf, withInserterClocks } from './plan/unclocked-run';
-import type { RepeatCertificate } from './plan/unclocked-run';
+import { LCM_STABILITY_TOLERANCE, trial_wiring, withTrialWiring } from './plan/unclocked-run-types';
+import type { BlueprintGenerationResult, BuildRun, RunOptions, SimulationStabilityCheck, TrialConfig } from './plan/unclocked-run-types';
+import { alwaysEnabledByConfig, withInserterClocks } from './plan/unclocked-run-helpers';
+import { runBuild, seamOptionsOf, trialRunOf, type RepeatCertificate, type TrialRun } from './plan/unclocked-run-build';
 import type { ClockRunProof, PricedProofSummary, ProofLedgerRow } from './proof-ledger';
 import type { LoopStockBound } from './candidates/loop-stock-bound';
 import type { StartDependence } from './start-dependence';
@@ -34,7 +36,7 @@ import { TakerOrder, independentTakerOrdersToCheck } from './taker-order';
 import { CIRCUIT_LATENCY_TICKS } from '../common/rule-constants';
 import type { WakeUpsFromStarts } from './wake-ups-from-starts';
 import type { ClockSharedLaneLoss } from './shared-lane-verdict';
-import type { LongRunLimit } from './trial';
+import type { LongRunLimit } from './trial-long-run';
 
 /**
  * Number of clock start offsets the as-built check tries. Depending on how the clock lines up with the
@@ -303,18 +305,28 @@ export interface ClockTrialOptions extends RunOptions {
 }
 
 
-export const trial_wiring = Symbol("trialWiring");
+export { trial_wiring, withTrialWiring, type TrialConfig } from './plan/unclocked-run-types';
 
-type TrialWiring = (windows: ReadonlyMap<string, OpenRange[]>, clocks: ReadonlyMap<string, InserterClock>) => ReadonlySet<string> | undefined;
+let start_phase_proof = false;
 
-export type TrialConfig = Config & { [trial_wiring]?: { resolve: TrialWiring; memo_key: number } };
+/**
+ * Runs a generation with the proof of every start phase on where `enabled` (GenerateClockOptions.prove_start_phases), as
+ * CLOCK_PROOF_PHASES=1 turns it on: every check inside it, whatever options its caller made again, proves its start phases.
+ * A generation inside one that has it on keeps it on. The generation has to be synchronous: the switch goes off when `run` returns.
+ */
+export function withStartPhaseProof<T>(enabled: boolean, run: () => T): T {
+    if (!enabled || start_phase_proof) return run();
+    start_phase_proof = true;
+    try {
+        return run();
+    } finally {
+        start_phase_proof = false;
+    }
+}
 
-let next_trial_wiring_key = 0;
-
-
-/** Where the candidate comes from an export or its plan, the build runs only the inserter windows it wires. */
-export function withTrialWiring(config: Config, wiring: TrialWiring): TrialConfig {
-    return { ...config, [trial_wiring]: { resolve: wiring, memo_key: next_trial_wiring_key++ } };
+/** Whether the generation that is running asked for the proof of every start phase (withStartPhaseProof) */
+export function startPhaseProofOn(): boolean {
+    return start_phase_proof;
 }
 
 

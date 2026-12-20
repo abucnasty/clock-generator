@@ -1,6 +1,6 @@
 import { workerObservation } from "./worker-observation";
 import { canonicalVerificationJson } from "../../verification-signature";
-import { startPhaseProofOn } from "../../trial-as-built";
+import { startPhaseProofOn } from "../../trial-core";
 import type { Config } from "../../../config";
 import type { AsBuiltRun } from "../../trial";
 import type { GenerateClockOptions } from "../../plan/unclocked-run-types";

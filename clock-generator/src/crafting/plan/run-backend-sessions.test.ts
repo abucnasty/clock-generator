@@ -11,7 +11,7 @@ import { assessKepler } from "../kepler/isolated";
 import { proposeChest } from "../kepler/propose";
 import { completeProof } from "../kepler/verify";
 import { withTickLedger } from "../tick-ledger";
-import { clockFromWindows } from "../trial-long-run";
+import { clockFromWindows } from "./unclocked-run";
 import { canonicalKey, currentRunMemo, withRunMemo } from "./run-memo";
 import { backendRun, freshRunBackend, beginPrefetchedRuns, currentRunBackend, installRunBackend, runBackendCounts,
     runObservation, withRunBackend, type RunBackend } from "./run-backend";
