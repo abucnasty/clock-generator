@@ -13,7 +13,7 @@ it.each(['occurrence', 'output_binding'])('does not pin a replacement with the s
     const pending = new Promise<void>(resolve => { finish = resolve; });
     const write = vi.fn(() => pending);
     vi.stubGlobal('navigator', { clipboard: { writeText: write } });
-    const row = { ...selectionClock('same', 1), occurrence: 'first', output_binding: 'wiring' };
+    const row = { ...selectionClock('same', 1), blueprintString: 'plain', occurrence: 'first', output_binding: 'wiring' };
     const hook = renderHook(clock => useAppClockCopy({
         build_id: 'build', alternatives: [clock], selected_alternative_index: 0, recommended_index: 0,
         is_running: true, blueprint_string: 'plain', generated_for: null, results_are_stale: false,
