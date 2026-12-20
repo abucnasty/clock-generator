@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { parseConfig } from "../config/loader";
 import type { Config } from "../config/schema";
+import { config_paths } from "../config/config-paths";
 import { test_config_paths } from "../../tests/configs/paths";
 import { loadConfigFromFile } from "../config/loader";
 import { checkProperties } from "../../tests/game/builds/record-properties";
@@ -235,16 +236,19 @@ describe("a loop remake whose planning run moved nothing", () => {
     it("is refused, and the clock made before it stays", async () => {
         const failing = (result: BlueprintGenerationResult): BlueprintGenerationResult => ({ ...result, stability_check: { ...result.stability_check, holds: false,
             ...(result.stability_check.as_built !== undefined && { as_built: { ...result.stability_check.as_built, holds: false } }) } });
-        stub.change = (result, call) => call.loop_windows === false ? emptied(movedNothing(result)) : failing(result);
+        stub.change = (result, call) => call.loop_windows !== undefined ? emptied(movedNothing(result)) : failing(result);
         const logged: string[] = [];
-        const { plan, not_made } = planned(await loadConfigFromFile(test_config_paths.AGRICULTURAL_SCIENCE_250_BIOFLUX_ON_NEAR_LANE), logged);
-        // the setup: the first clock has loop windows, the remake with every inserter always enabled ran last, and its clock is the case
+        const { plan, not_made } = planned(await loadConfigFromFile(config_paths.IRON_BACTERIA_380_CULTIVATION), logged);
+        // the setup: the first clock has loop windows, both remakes (loop's own inserters, then all loop inserters always enabled) ran, and their clocks are the case
         expect(stub.calls[0].result.loop_windows).toBeDefined();
-        expect(stub.calls.at(-1)?.loop_windows).toBe(false);
-        expect(meetsThePredicate(stub.calls.at(-1)!.result)).toBe(true);
+        expect(stub.calls.map(it => it.loop_windows)).toEqual([undefined, "out-of-loop", false]);
+        expect(meetsThePredicate(stub.calls[1].result)).toBe(true);
+        expect(meetsThePredicate(stub.calls[2].result)).toBe(true);
         expect(plan.primary).not.toBeNull();
         expect(Object.keys(plan.primary!.alternatives[0].result.clock_windows).length).toBeGreaterThan(0);
+        expect(plan.primary!.alternatives[0].result.clock_windows).toEqual(stub.calls[0].result.clock_windows);
         expect(not_made).toEqual([]);
-        expect(logged).toContain(`Clock "Takt Batches" with the inserters out of its loop always enabled could not be generated: ${reason(stub.calls.at(-1)!.result.simulation_duration.ticks)}`);
-    }, 300_000);
+        expect(logged).toContain(`Clock "Takt Batches" with the loop's own inserters always enabled could not be generated: ${reason(stub.calls[1].result.simulation_duration.ticks)}`);
+        expect(logged).toContain(`Clock "Takt Batches" with the inserters out of its loop always enabled could not be generated: ${reason(stub.calls[2].result.simulation_duration.ticks)}`);
+    });
 });
