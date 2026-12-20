@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { ConfigFormData } from '../utils/configForm/formData';
 import { entersEditingDialog, isInOtherDialog, isTextField, isUndoShortcut } from '../utils/undoKeys';
 import {
@@ -56,12 +56,11 @@ export function useUndo(
     const dismiss = useDismissMessage();
     const announce = useAnnounce();
     const announceMessage = useAnnounceMessage();
-    const [entry, setEntry] = useState<UndoEntry | null>(null);
 
     // read by the handlers, which may run after an await, so they see the form as it is then
     const config_ref = useRef(config);
     const is_loaded_ref = useRef(is_loaded);
-    const entry_ref = useRef(entry);
+    const entry_ref = useRef<UndoEntry | null>(null);
     const counter_ref = useRef(0);
     const observed_ref = useRef({ config, isLoaded: is_loaded, buildId: build_id });
     const undone_form_ref = useRef<ConfigFormData | null>(null);
@@ -76,25 +75,18 @@ export function useUndo(
         is_loaded_ref.current = is_loaded;
     }, [config, is_loaded]);
 
-    useEffect(() => {
-        entry_ref.current = entry;
-        if (entry === null) revert_ref.current = null;
-        // withdrawn: its message goes too
-        if (entry === null && message_id_ref.current !== null) {
-            dismiss(message_id_ref.current);
-            message_id_ref.current = null;
-        }
-    }, [entry, dismiss]);
-
     const { offerUndo, withdrawUndo, undo } = useMemo(() => {
+        // Entry and message must retire together even if React batches an offer and its withdrawal.
+        const withdrawUndo = () => {
+            entry_ref.current = null;
+            revert_ref.current = null;
+            typing_ref.current = null;
+            if (message_id_ref.current !== null) dismiss(message_id_ref.current);
+            message_id_ref.current = null;
+        };
         const show = (next: UndoEntry | null, record: ReturnFocus | null, defer_announcement = false) => {
+            if (next === null) { withdrawUndo(); return; }
             entry_ref.current = next;
-            setEntry(next);
-            if (next === null) {
-                if (message_id_ref.current !== null) dismiss(message_id_ref.current);
-                message_id_ref.current = null;
-                return;
-            }
             const for_this = record ?? return_ref.current;
             const message_id = notify({
                 ...undoMessageInput(next, {
@@ -102,8 +94,9 @@ export function useUndo(
                     onUndo: () => undo(next.id),
                     // closed, or replaced by another message: the offer goes with it
                     onClose: () => {
-                        if (entry_ref.current?.id === next.id) entry_ref.current = null;
-                        setEntry((current) => (current?.id === next.id ? null : current));
+                        if (entry_ref.current?.id !== next.id) return;
+                        message_id_ref.current = null;
+                        withdrawUndo();
                     },
                     returnFocus: () => (for_this ? returnTarget(for_this) : null),
                 }),
@@ -165,17 +158,6 @@ export function useUndo(
             return show(entry, record, options?.defer_announcement);
         };
 
-        /**
-         * Ends the offer without a word: for the user's own press of Generate or Check, which accepts the build,
-         * and for opening another build, which replaces the form. The message goes with it, and
-         * Ctrl/Cmd+Z is the browser's again.
-         */
-        const withdrawUndo = () => {
-            entry_ref.current = null;
-            typing_ref.current = null;
-            setEntry(null);
-        };
-
         return { offerUndo, withdrawUndo, undo };
     }, [notify, dismiss, announceMessage, setConfig]);
 
@@ -195,9 +177,7 @@ export function useUndo(
         }
         undone_form_ref.current = null;
         const settle = (entry: UndoEntry) => {
-            const settled = { ...entry, settled: true };
-            entry_ref.current = settled;
-            setEntry(settled);
+            entry_ref.current = { ...entry, settled: true };
         };
         if (explicitly_offered) {
             if (build_id === previous.buildId && sameForm(config, current.before)) {

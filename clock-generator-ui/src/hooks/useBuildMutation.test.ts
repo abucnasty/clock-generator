@@ -46,7 +46,7 @@ function pendingCheck() {
 }
 
 /** A saved build making a gear wheel a second */
-const saved = { ...createDefaultConfig(), setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 } };
+const saved: ConfigFormData = { ...createDefaultConfig(), setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 } };
 const withCopies = (form: ConfigFormData, copies: number) => ({ ...form, setpoint: { ...form.setpoint, copies } });
 
 function savedBuilds() {
@@ -208,6 +208,16 @@ describe('authoritative build mutation with whole-build Undo', () => {
         expect(revert).not.toHaveBeenCalled();
         expect(latest().library.current_id).toBe(shared.id);
         expect(latest().config).toBe(opened);
+    });
+
+    it('dismisses an offer withdrawn in the same React update', () => {
+        const hook = mount();
+        quiet.mockClear();
+        run(() => {
+            hook.offerUndo('Configuration reset.');
+            hook.withdrawUndo();
+        });
+        expect(quiet).toHaveBeenCalledWith(1);
     });
 
     it('withdraws a notice without Undo on the next edit before loading finishes', () => {
