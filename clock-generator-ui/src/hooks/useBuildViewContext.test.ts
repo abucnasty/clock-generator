@@ -54,6 +54,28 @@ describe('working-context hydration and pending restoration', () => {
         expect(complete(hook).context).toMatchObject({ configView: 'list', resultDetail: 'timeline' });
     });
 
+    it('saves only explicit changes on unhydrated departure, using the replacement view when available', () => {
+        const saved = { ...defaultBuildViewContext(), view: 'results' as const, detailsTab: 'fuel' as const,
+            sections: { advanced: true, 'transfer-plan': true }, position: { configure: { anchor: 'build' as const, offset: 30 } } };
+        writeBuildViewContext(localStorage, 'one', saved);
+        const hook = mount();
+        act(() => hook.result.current.patch({ sections: { 'model-assumptions': true } }));
+        window.dispatchEvent(new Event('scroll'));
+        expect(readBuildViewContext(localStorage, 'one')).toEqual(saved);
+        window.dispatchEvent(new Event('pagehide'));
+        expect(readBuildViewContext(localStorage, 'one')).toEqual({ ...saved, sections: { ...saved.sections, 'model-assumptions': true } });
+
+        complete(hook);
+        act(() => hook.result.current.resetForReplacement());
+        options = { ...options, ready: null, replacement_revision: 1 };
+        hook.rerender();
+        act(() => hook.result.current.patch({ configView: 'diagram' }));
+        hook.result.current.saveDeparture();
+        expect(readBuildViewContext(localStorage, 'one')).toMatchObject({
+            view: 'configure', configView: 'diagram', sections: { advanced: false, 'transfer-plan': true }, position: {},
+        });
+    });
+
     it('restores once without focus changes and cancels delayed position for explicit navigation or native input', () => {
         const saved = { ...defaultBuildViewContext(), entityConfigKey: serializeConfig(options.form), position: { configure: { anchor: 'build' as const, offset: 20 } } };
         writeBuildViewContext(localStorage, 'one', saved);
