@@ -142,7 +142,7 @@ describe("a run's sealed state transition history, read back", () => {
         const archive = trackUnarchivedRequests();
         // Grenade's archive includes the region stage with the ordinary search schedule.
         const archivedRegion = path === config_paths.GRENADE_240_FILLS_BELT_EXACTLY
-            ? vi.spyOn(rank, "regionSearchIsNeeded").mockReturnValue(true) : undefined;
+            ? vi.spyOn(rank, "regionSearchIsNeededWithModel").mockReturnValue(true) : undefined;
         // Replay the archive's search schedule. The archive predates lane and recovery qualification.
         const archivedGate = vi.spyOn(rank, "findQualification").mockImplementation(clock => ({
             qualifies: rank.selectableAsStable(clock.ranking), labels: [],
@@ -178,6 +178,7 @@ describe("a run's sealed state transition history, read back", () => {
             // Replay the archived schedule with full hand room outside observed windows and every start confirmed.
             }, () => {
                 const generated = generateClockAlternatives(built, {logger: quiet, confirmation_cut: false, time_study_hand_room_outside: true});
+                if (archivedRegion) expect(archivedRegion).toHaveBeenCalled();
                 if (path === config_paths.UTILITY_SCIENCE_120) expect(generated.skipped_searches).toEqual(SEARCH_LABELS);
                 return generated;
             }, request => {

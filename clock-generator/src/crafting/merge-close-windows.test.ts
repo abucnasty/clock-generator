@@ -8,6 +8,7 @@ import { withMakerLog, type MakerLogEvent } from "./maker-log";
 import * as signals from "./clock-signals";
 import * as copies from "./copies-verdict";
 import * as trial from "./trial";
+import * as checks from "./trial-as-built";
 import * as tightener from "./tighten-verified-clock";
 import { blueprintFileFor } from "./blueprint-export";
 import { encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
@@ -30,9 +31,10 @@ function list(result: ReturnType<typeof clockWithOffset>) {
 function countMergedWakeUps(baseline: ReturnType<typeof clockWithOffset>, delta = 0, raise_inserter_signals = false) {
     const wake_ups = baseline.stability_check.as_built!.wake_ups!;
     vi.spyOn(trial, "wakeUpsFromStartsOf").mockReturnValue(null);
-    const runAsBuiltCheck = trial.runAsBuiltCheck;
-    vi.spyOn(trial, "runAsBuiltCheck").mockImplementationOnce((...args) => {
-        const run = runAsBuiltCheck(...args);
+    const verify = checks.verifiedCheck;
+    vi.spyOn(checks, "verifiedCheck").mockImplementationOnce((kind, ...args) => {
+        expect(kind).toBe("merge");
+        const run = verify(kind, ...args);
         if (run === null) throw new Error("Expected the merged clock to finish its as-built check");
         const counters = run.check.counters;
         return { ...run, check: { ...run.check, wake_ups: { ...wake_ups, wake_ups_per_minute: wake_ups.wake_ups_per_minute + delta },
@@ -258,11 +260,12 @@ describe("merging close enable windows", () => {
     it("keeps the original when the merged clock wakes inserters more often", () => {
         const baseline = clockWithOffset(2);
         const before = baseline.stability_check.as_built!.wake_ups!.wake_ups_per_minute;
-        const runAsBuiltCheck = trial.runAsBuiltCheck;
+        const verify = checks.verifiedCheck;
         let candidate_holds: boolean | undefined;
-        const check = vi.spyOn(trial, "runAsBuiltCheck").mockImplementationOnce(
-            (config, windows, cycle, logger, phases, report, ticks, passed, pickup_phases, detail, swings) => {
-                const run = runAsBuiltCheck(config, windows, cycle, logger, phases, report, ticks, passed, pickup_phases, detail, swings);
+        const check = vi.spyOn(checks, "verifiedCheck").mockImplementationOnce(
+            (kind, config, windows, cycle, logger, phases, report, ticks, passed, pickup_phases, detail, swings) => {
+                expect(kind).toBe("merge");
+                const run = verify(kind, config, windows, cycle, logger, phases, report, ticks, passed, pickup_phases, detail, swings);
                 candidate_holds = run.check.holds;
                 return { ...run, check: { ...run.check, wake_ups: { ...run.check.wake_ups!, wake_ups_per_minute: before + 1 } } };
             });
