@@ -76,6 +76,32 @@ export interface KeptEntry {
 }
 
 /** The results on the page, with the player's pick */
+export interface ResultsStore {
+    /** Whether what is kept outlives the page */
+    readonly persistent: boolean;
+    /** Every kept generation's entry */
+    entries(): KeptEntry[];
+    has(key: string): boolean;
+    /** The generation kept for a build; null when none is, or it cannot be read */
+    get(key: string): Promise<KeptResults | null>;
+    /**
+     * Keeps a generation for the build it was made for, unless a complete one is kept there and this one was stopped.
+     * Over the size cap it is kept without its developer timelines, or not at all; the least recently shown others go
+     * to make room. Never rejects.
+     */
+    put(results: KeptResults, pick: KeptPick, shownAt: number): Promise<void>;
+    /** The player's pick for a kept generation */
+    setPick(key: string, pick: KeptPick): Promise<void>;
+    /** A kept generation is on screen again */
+    touch(key: string, shownAt: number): Promise<void>;
+}
+
+export interface ResultsStorage {
+    open(): Promise<ResultsStore>;
+    readShownMarker(): string | null;
+    writeShownMarker(key: string | null): void;
+}
+
 export interface ShownResults {
     results: KeptResults;
     pick: KeptPick;

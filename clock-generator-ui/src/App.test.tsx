@@ -10,7 +10,7 @@ import App from './App';
 import { proof } from './test/proofFixture';
 import { EntityEditDialog } from '@/features/configuration';
 import { MessageProvider } from './components/Messages';
-import * as simulationWorkerState from './hooks/simulationWorkerState';
+import { page_results } from '@/utils/resultsStore';
 import { serializeConfig } from './hooks/usePersistedConfigForm';
 import { AUTOMATION_240, viewsOf } from './test/checkedLanesFixtures';
 import { core_assets } from './test/coreWasm';
@@ -19,7 +19,7 @@ import { straightTurboPickup } from './test/straightTurboPickup';
 import { TARGET_ITEM_NAME } from './utils/a11yLabels';
 import { buildKey, LEGACY_BUILD_KEY, TAB_BUILD_KEY } from './utils/buildLibrary';
 import { contextKeyOf, readBuildViewContext, writeBuildViewContext } from './utils/buildViewContext';
-import type { ResultsStore } from './utils/resultsStore';
+import type { ResultsStore } from '@/utils/resultsCache';
 import { encodeShareLink } from './utils/shareLink';
 import { parseFormConfig } from './worker/formConfig';
 import type { ClockAlternativeView, EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from './worker/types';
@@ -105,10 +105,10 @@ vi.mock('./worker/engineClient', () => ({
     },
     loadFactorioData: async () => '{}',
 }));
-vi.mock('./utils/resultsStore', () => ({
-    openResultsStore: async () => ({ entries: () => [], put: saveClock, setPick: async () => {} }),
+vi.mock('@/utils/resultsStore', () => ({ page_results: {
+    open: async () => ({ entries: () => [], put: saveClock, setPick: async () => {} }),
     readShownMarker: () => null, writeShownMarker: () => {},
-}));
+} }));
 
 // Share the real worker for engine answers. The app's worker double controls when a Check or plan replies.
 beforeAll(async () => {
@@ -261,7 +261,7 @@ it.each(['Delete', 'Open shared'])('brings back the clock set aside for %s when 
 async function generateAndStoreClock() {
     const { createMemoryResultsStore } = await vi.importActual<typeof import('./utils/resultsStore')>('./utils/resultsStore');
     const kept = createMemoryResultsStore();
-    vi.spyOn(simulationWorkerState, 'resultsStore').mockResolvedValue(kept);
+    vi.spyOn(page_results, 'open').mockResolvedValue(kept);
     await generated(clock(false));
     expect(kept.entries()).toHaveLength(1);
     return kept;
@@ -276,6 +276,25 @@ async function holdClockRead(kept: ResultsStore, at: 'first read' | 'retry') {
     reads.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(saved); }));
     return { reads, release: () => release() };
 }
+
+it('cannot mark a clock shown after a new mount moved to a blank build', async () => {
+    const { page_results: markers } = await vi.importActual<typeof import('@/utils/resultsStore')>('@/utils/resultsStore');
+    vi.spyOn(page_results, 'writeShownMarker').mockImplementation(markers.writeShownMarker);
+    const kept = await generateAndStoreClock();
+    cleanup();
+    const { reads, release } = await holdClockRead(kept, 'first read');
+    const prior = await mountApp();
+    expect(reads).toHaveBeenCalledOnce();
+    prior.unmount();
+    await mountApp();
+    expect(markers.readShownMarker()).toBe(kept.entries()[0].key);
+    await switchBuild('New build');
+    expect(markers.readShownMarker()).toBeNull();
+    const touch = vi.spyOn(kept, 'touch');
+    await act(async () => release());
+    expect.soft(markers.readShownMarker()).toBeNull();
+    expect(touch).not.toHaveBeenCalled();
+});
 
 it('keeps the saved Results view until the startup retry resolves', async () => {
     const kept = await generateAndStoreClock();

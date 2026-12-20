@@ -44,10 +44,10 @@ vi.mock('./worker/engineClient', () => ({
     },
     loadFactorioData: () => Promise.resolve('{}'),
 }));
-vi.mock('./utils/resultsStore', () => ({
-    openResultsStore: async () => ({ entries: () => [], put: async () => {}, setPick: async () => {} }),
+vi.mock('@/utils/resultsStore', () => ({ page_results: {
+    open: async () => ({ entries: () => [], put: async () => {}, setPick: async () => {} }),
     readShownMarker: () => null, writeShownMarker: () => {},
-}));
+} }));
 
 beforeEach(() => {
     vi.stubGlobal('fetch', () => new Promise(() => {}));

@@ -16,6 +16,8 @@ import {
     shouldReplace,
     TOTAL_BYTES_CAP,
     usableEntry,
+    type ResultsStore,
+    type ResultsStorage,
     type KeptEntry,
     type KeptPick,
     type KeptResults,
@@ -46,26 +48,6 @@ function recordBytes(results: KeptResults): number {
 
 function evictions(entries: KeptEntry[], keep: string[]) {
     return evictionOrder(entries, { keep, max_kept: MAX_KEPT, total_bytes: TOTAL_BYTES_CAP });
-}
-
-export interface ResultsStore {
-    /** Whether what is kept outlives the page */
-    readonly persistent: boolean;
-    /** Every kept generation's entry */
-    entries(): KeptEntry[];
-    has(key: string): boolean;
-    /** The generation kept for a build; null when none is, or it cannot be read */
-    get(key: string): Promise<KeptResults | null>;
-    /**
-     * Keeps a generation for the build it was made for, unless a complete one is kept there and this one was stopped.
-     * Over the size cap it is kept without its developer timelines, or not at all; the least recently shown others go
-     * to make room. Never rejects.
-     */
-    put(results: KeptResults, pick: KeptPick, shownAt: number): Promise<void>;
-    /** The player's pick for a kept generation */
-    setPick(key: string, pick: KeptPick): Promise<void>;
-    /** A kept generation is on screen again */
-    touch(key: string, shownAt: number): Promise<void>;
 }
 
 /** What a store keeps its data in */
@@ -172,7 +154,7 @@ export function createMemoryResultsStore(app_version: string = APP_VERSION): Res
 /** Per tab, kept over a reload: the key of the results on screen, so a reload shows them and nothing else */
 const SHOWN_MARKER = 'clock-generator-results-shown';
 
-export function readShownMarker(): string | null {
+function readShownMarker(): string | null {
     try {
         return sessionStorage.getItem(SHOWN_MARKER);
     } catch {
@@ -180,7 +162,7 @@ export function readShownMarker(): string | null {
     }
 }
 
-export function writeShownMarker(key: string | null): void {
+function writeShownMarker(key: string | null): void {
     try {
         if (key === null) {
             sessionStorage.removeItem(SHOWN_MARKER);
@@ -382,3 +364,11 @@ export async function openResultsStore(
         return createMemoryResultsStore(app_version);
     }
 }
+
+// Open once per page, including when StrictMode mounts the worker hook twice.
+let shared: Promise<ResultsStore> | undefined;
+export const page_results: ResultsStorage = {
+    open: () => shared ??= openResultsStore(),
+    readShownMarker,
+    writeShownMarker,
+};

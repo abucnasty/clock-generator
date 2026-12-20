@@ -19,14 +19,13 @@ import { planGenerationRun } from '../utils/deeperSearch';
 import { NO_NAMES, pickerIds, type GameNames } from '../utils/gameNames';
 import { NO_CRAFTING_MACHINES } from '../utils/machinePrototype';
 import { fullClockName, pendingClockName } from '../utils/strategyNames';
-import { afterCancel, keyToShow, selectionAfterRun, type DroppedResults, type KeptPick, type KeptResults, type RunStop, type ShownResults } from '../utils/resultsCache';
+import { afterCancel, keyToShow, selectionAfterRun, type ResultsStorage, type ResultsStore, type DroppedResults, type KeptPick, type KeptResults, type RunStop, type ShownResults } from '../utils/resultsCache';
 import { ordinaryListing } from '../utils/resultsView';
-import { readShownMarker, writeShownMarker, type ResultsStore } from '../utils/resultsStore';
 import { pendingStartupStep, startupFailureText } from '../utils/startupSteps';
 import { busyWorkersOf, crashOutcome, replaceWorkers } from '../worker/pool';
 import { withOtherClocksOf } from '../utils/checkedLanes';
 import type { RepeatedUnitsRecovery } from '../worker/types';
-import { recordCrash, NOT_STARTED, PRIMARY_STEP, createProgressStore, emptyResults, endCore, generationRequest, rankedGeneration, resultsStore, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
+import { recordCrash, NOT_STARTED, PRIMARY_STEP, createProgressStore, emptyResults, endCore, generationRequest, rankedGeneration, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
 import type { DeeperSearchSource, Generation, ResultsView, SimulatorStartup, UseSimulationWorkerResult, ValidationState } from './simulationWorkerState';
 import { dispatchGenerationTasks, handleWorkerResponse } from './simulationWorkerDispatch';
 
@@ -35,7 +34,7 @@ export type { GenerationProgressStore, ValidationState } from './simulationWorke
 
 
 
-export function useSimulationWorker(find = false): UseSimulationWorkerResult {
+export function useSimulationWorker(storage: ResultsStorage, find = false): UseSimulationWorkerResult {
     const [is_initialized, setIsInitialized] = useState(false);
     const [startup, setStartup] = useState<SimulatorStartup>(NOT_STARTED);
     const [is_running, setIsRunning] = useState(false);
@@ -96,8 +95,8 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
     // the results set aside by the last Import, Paste or Reset, for its Undo
     const dropped_ref = useRef<DroppedResults | null>(null);
     const store_ref = useRef<ResultsStore | null>(null);
-    // bumped by every restore, run and clear: a restore that resolves after a newer one of these shows nothing
-    const restore_token_ref = useRef(0);
+    // Only the current read may restore a clock. A new read, run, pick, clear or unmount retires it.
+    const restore_token_ref = useRef<symbol | null>(null);
     const stop_id_ref = useRef(0);
     // starts a worker in place of one that is replaced; set once the handlers it needs exist
     const start_worker_ref = useRef<() => Worker>(() => {
@@ -110,14 +109,16 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
 
     useEffect(() => {
         let mounted = true;
-        void resultsStore().then((store) => {
+        void storage.open().then(store => {
+            if (!mounted) return;
             store_ref.current = store;
-            if (mounted) setResultsStoreReady(true);
+            setResultsStoreReady(true);
         });
         return () => {
             mounted = false;
+            restore_token_ref.current = null;
         };
-    }, []);
+    }, [storage]);
 
     const terminateWorkers = useCallback(() => {
         pending_checks.dropAll();
@@ -157,8 +158,8 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
     /** What is on screen, kept for a Cancel and, by its key, for a reload of this tab */
     const setShown = useCallback((shown: ShownResults | null) => {
         shown_ref.current = shown;
-        writeShownMarker(shown?.results.generatedFor.key ?? null);
-    }, []);
+        storage.writeShownMarker(shown?.results.generatedFor.key ?? null);
+    }, [storage]);
 
     const reportProgress = useCallback((generation: Generation, reused?: ClockAlternativeTask) => {
         const running = Array.from(generation.running.values(), pendingClockName);
@@ -518,7 +519,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
             && source.data_revision === data_ref.current && JSON.stringify(source.original) === JSON.stringify(original)
             && source.generated_for === results_view_ref.current.generated_for ? source : undefined;
         if (resume === undefined) deeper_source_ref.current = undefined;
-        restore_token_ref.current++;
+        restore_token_ref.current = null;
         // the build is accepted: an Undo of a replace is not offered any more, so what it set aside goes
         dropped_ref.current = null;
         updateResults({ ...emptyResults(), generated_for: run.generated_for, searched_deeper: run.searched_deeper, pick_rule: rule });
@@ -607,7 +608,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         invalidateKepler();
         setErrorRecovery(null);
         deeper_source_ref.current = undefined;
-        restore_token_ref.current++;
+        restore_token_ref.current = null;
         // Revoke before replacing any worker. A restored clock may have exactly the old output.
         pending_checks.dropAll();
         prepareWorkers([]);
@@ -637,7 +638,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
     /** The pick changed: kept with the results on screen, unless a run is going (it keeps it when it ends) */
     const keepPick = useCallback((pick: KeptPick) => {
         invalidate();
-        restore_token_ref.current++;
+        restore_token_ref.current = null;
         user_selection_ref.current = pick;
         const shown = shown_ref.current;
         if (!generation_ref.current && shown) {
@@ -668,11 +669,12 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
 
     const restoreResultsFor = useCallback<UseSimulationWorkerResult['restoreResultsFor']>(async (key, mode, options) => {
         invalidateKepler();
-        const token = ++restore_token_ref.current;
+        const token = Symbol();
+        restore_token_ref.current = token;
         const store = store_ref.current;
         const entries = store?.entries() ?? [];
         const dropped = dropped_ref.current;
-        const choice = keyToShow({ current_key: key, mode, entries, dropped, shown_key: mode === 'load' ? readShownMarker() : null });
+        const choice = keyToShow({ current_key: key, mode, entries, dropped, shown_key: mode === 'load' ? storage.readShownMarker() : null });
         if (choice === null) {
             return false;
         }
@@ -701,7 +703,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
             setRestoredId(id => id + 1);
         }
         return true;
-    }, [invalidateKepler, showResults]);
+    }, [invalidateKepler, showResults, storage]);
 
     const clearLogs = useCallback(() => {
         setLogs([]);

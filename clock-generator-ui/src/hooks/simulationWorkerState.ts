@@ -20,7 +20,6 @@ import type { PickRule } from '../utils/recommendedClock';
 import type { GameNames } from '../utils/gameNames';
 import { pendingClockName } from '../utils/strategyNames';
 import type { RunStop, ShownResults } from '../utils/resultsCache';
-import { openResultsStore, type ResultsStore } from '../utils/resultsStore';
 import type { StartupProgress } from '../utils/startupSteps';
 import type { GenerationAssumptions, PlannedResponse, PrimaryCompletedResponse, RepeatedUnitsRecovery, ShortPeriodCompletedResponse, TaskCompletedResponse } from '../worker/types';
 
@@ -738,9 +737,3 @@ export function withStrategies(run: ClockAlternativeRunView | null): Parameters<
         also: run.also?.map(withStrategies).filter(also => also !== null),
     };
 }
-
-
-/** The kept results, opened once for the page (StrictMode mounts the hook twice) */
-let shared_results_store: Promise<ResultsStore> | null = null;
-
-export const resultsStore = () => (shared_results_store ??= openResultsStore());

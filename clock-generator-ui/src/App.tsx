@@ -5,6 +5,7 @@ import { AppBar, Box, CircularProgress, Container, CssBaseline, Typography, Aler
 import { Abc, Code } from '@mui/icons-material';
 import type { Config, InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
 import { type ItemRef, rateText } from 'clock-generator/light';
+import { page_results } from '@/utils/resultsStore';
 import { useSimulationWorker } from './hooks/useSimulationWorker';
 import { useStartupTimeout } from './hooks/useStartupTimeout';
 import { useConfigForm } from './hooks/useConfigForm';
@@ -106,7 +107,7 @@ function App() {
         results_store_ready,
         clearLogs, getRecipeInfo,
         kepler, invalidateKepler,
-    } = useSimulationWorker();
+    } = useSimulationWorker(page_results);
 
     const {
         config,

@@ -1,3 +1,4 @@
+import { createMemoryResultsStore } from '@/utils/resultsStore';
 import { planAdmission } from './planAdmission';
 import { canonicalVerificationJson } from 'clock-generator/light';
 import { proofClocksOf } from '../worker/types';
@@ -15,10 +16,10 @@ vi.mock('../worker/engineClient', () => ({
     createSimulationWorker: createWorker, loadFactorioData: loadData,
     askEngine: async () => ({ recipeNames: [], hiddenRecipes: [], itemNames: [], resourceNames: [], names: {}, recipes: new Map() }),
 }));
-vi.mock('../utils/resultsStore', () => ({
-    openResultsStore: async () => ({ entries: () => [], put: async () => {}, setPick: async () => {} }),
+export const storage = {
+    open: async () => createMemoryResultsStore(),
     readShownMarker: () => null, writeShownMarker: () => {},
-}));
+};
 
 let prepared_wait: number | null = null;
 class WorkerTransport {
@@ -102,7 +103,7 @@ const call = <T>(action: (hook: Hook) => T): T => { let value!: T; act(() => { v
 const generate = (next = config, search_deeper?: boolean) => call(hook => hook.runSimulation(next, false, search_deeper));
 const flush = () => act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
 function mount(find = false) {
-    rendered = renderHook(() => useSimulationWorker(find));
+    rendered = renderHook(() => useSimulationWorker(storage, find));
 }
 function setAutoFinish(enabled: boolean) {
     auto_finish_short_period = enabled;
