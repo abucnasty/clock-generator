@@ -29,7 +29,7 @@ import { entityLabel } from '../utils/entityLabel';
 import { inferInserterItems, itemsAround } from '../utils/inferInserterItems';
 import { InserterEditor } from './InserterEditor';
 import { DraftFooter } from './DraftFooter';
-import { changedFields } from '../utils/inserterDraft';
+import { useDraftFields } from '../hooks/useDraftFields';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { EnableControlFormContent, type CopyFromOption } from './EnableControlModal';
 
@@ -99,9 +99,8 @@ export function InserterConfigPanel({
 }: InserterConfigPanelProps) {
     const id = useId();
     const [active_tab, setActiveTab] = useState(0);
-    // Buffer only intentional edits. Other settings follow the current row until Save.
-    const [pending, setPending] = useState<Partial<InserterFormData>>({});
-    const draft = useMemo(() => ({ ...inserter, ...pending }), [inserter, pending]);
+    const { fields: changed_fields, update: handleDraftUpdate } = useDraftFields(inserter, inserter._uuid);
+    const draft = useMemo(() => ({ ...inserter, ...changed_fields }), [inserter, changed_fields]);
     const announce = useAnnounce();
     // whether Save was pressed while the rule had problems: the bar says why until they are fixed
     const [save_refused, setSaveRefused] = useState(false);
@@ -135,10 +134,7 @@ export function InserterConfigPanel({
             }));
     }, [inserter.id, inserters]);
 
-    const changed_fields = changedFields(pending, inserter);
-    const changed_count = Object.keys(changed_fields).length;
-    if (changed_count !== Object.keys(pending).length) setPending(changed_fields);
-    const config_dirty = changed_count > 0;
+    const config_dirty = Object.keys(changed_fields).length > 0;
     const dirty = rule_dirty || config_dirty;
 
     useLayoutEffect(() => { onDraftChange?.(draft); }, [draft, onDraftChange]);
@@ -148,10 +144,6 @@ export function InserterConfigPanel({
         onDirtyChange?.(dirty);
         return () => onDirtyChange?.(false);
     }, [dirty, onDirtyChange]);
-
-    const handleDraftUpdate = (updates: Partial<InserterFormData>) => {
-        setPending(previous => ({ ...previous, ...updates }));
-    };
 
     // one update with what changed; the overrides only when the rule did, so an untouched rule (a forced ALWAYS
     // included) stays as it is

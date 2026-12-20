@@ -161,17 +161,15 @@ export function updateMachine<Field extends keyof MachineFormData>(
     };
 }
 
-/** Sets several fields of a machine at once (the Machine picker sets the prototype, its source and its rule); undefined removes a field */
+/** Omitted fields stay untouched. An explicit undefined removes a setting. */
+function applyFields<T extends object>(row: T, patch: Partial<T>): T {
+    const next = { ...row, ...patch };
+    for (const key of Object.keys(patch) as (keyof T)[]) if (patch[key] === undefined) delete next[key];
+    return next;
+}
+
 export function patchMachine(prev: ConfigFormData, index: number, patch: Partial<MachineFormData>): ConfigFormData {
-    return {
-        ...prev,
-        machines: prev.machines.map((m, i) => {
-            if (i !== index) return m;
-            const next = { ...m, ...patch };
-            for (const key of Object.keys(patch) as (keyof MachineFormData)[]) if (patch[key] === undefined) delete next[key];
-            return next;
-        }),
-    };
+    return { ...prev, machines: prev.machines.map((m, i) => i === index ? applyFields(m, patch) : m) };
 }
 
 export function removeMachine(prev: ConfigFormData, index: number): ConfigFormData {
@@ -205,14 +203,11 @@ function applyInserterEdit(ins: InserterFormData, { overrides: rules, ...updates
         if (before.type === after.type && before.id === after.id) return after;
         return endpointEditProblem(ins, side, after) === null ? after : before;
     };
-    const next = { ...ins, ...updates, id: ins.id, _uuid: ins._uuid, source: endpoint(ins.source, updates.source, 'source'),
+    const next = applyFields(ins, { ...updates, id: ins.id, _uuid: ins._uuid, source: endpoint(ins.source, updates.source, 'source'),
         // Imported drop geometry is read-only, including attempts to clear it on the same route.
-        sink: ins.sink.drop !== undefined ? ins.sink : endpoint(ins.sink, updates.sink, 'sink') };
-    // Only explicit clears should remove keys. Leave other imported metadata untouched.
-    for (const key of Object.keys(updates) as (keyof InserterFormData)[]) if (next[key] === undefined) delete next[key];
+        sink: ins.sink.drop !== undefined ? ins.sink : endpoint(ins.sink, updates.sink, 'sink') });
     if (rules) {
-        const overrides = { ...ins.overrides, ...rules };
-        for (const key of Object.keys(rules) as (keyof typeof overrides)[]) if (overrides[key] === undefined) delete overrides[key];
+        const overrides = applyFields(ins.overrides ?? {}, rules);
         if (Object.values(overrides).some(value => value !== undefined)) next.overrides = overrides;
         else delete next.overrides;
     }
@@ -269,7 +264,7 @@ export function updateBelt(prev: ConfigFormData, index: number, updates: Partial
     return sanitizePickupPathPositions({
         ...prev,
         belts: prev.belts.map((b, i) =>
-            i === index ? { ...b, ...updates } : b
+            i === index ? applyFields(b, updates) : b
         ),
     });
 }

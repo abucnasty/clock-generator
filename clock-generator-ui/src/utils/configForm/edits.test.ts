@@ -46,6 +46,15 @@ function form(changed: Record<number, Partial<InserterFormData>> = {}): ConfigFo
     };
 }
 
+it('round-trips North as zero and removes a cleared belt direction from the saved config', () => {
+    const north = edits.updateBelt(form(), 0, { flow_direction: 0 });
+    const imported = configToFormData(formDataToConfig(north));
+    expect(imported.belts[0].flow_direction).toBe(0);
+    const cleared = edits.updateBelt(imported, 0, { flow_direction: undefined });
+    expect(cleared.belts[0]).not.toHaveProperty('flow_direction');
+    expect(formDataToConfig(cleared).belts[0]).not.toHaveProperty('flow_direction');
+});
+
 describe('nextId', () => {
     it('allocates the next ID after the highest existing one', () => {
         const cases: { why: string; config: ConfigFormData; kind: EntityKind; id: number }[] = [
