@@ -26,8 +26,13 @@ export interface BrowserInput {
 
 export type Admission = { owner: Owner; key: string; normalized: object; limit?: unknown };
 
-// The initialized pool owns the immutable data text. Resume separately checks
-// exact data equality. Keep that text out of every cross-thread response.
+// A later wait can change the pass, listing and limit. Retain every other
+// input from the first choice, independently of each dispatch's echo.
+function invariant(input: BrowserInput) {
+    const { run, stage, original, effective, normalized, model, engine, available, verification, options } = input;
+    return canonicalVerificationJson({ run, stage, original, effective, normalized, model, engine, available, verification, options });
+}
+
 function key(input: BrowserInput) {
     return canonicalVerificationJson({ ...input, data: undefined });
 }
@@ -59,7 +64,8 @@ export function browserReady(input: BrowserInput) {
 export function admitBrowser(input: BrowserInput): Admission {
     const decision = admitPlanner(browserReady(input), browserPlanner(input), 1);
     if (decision.kind === "unsupported") throw new Error(String(decision.reason));
-    return { owner: decision.owner, key: key(input), normalized: input.normalized, limit: input.limit };
+    const owner = Object.freeze({ ...decision.owner, invariant: invariant(input), data: input.data });
+    return { owner, key: key(input), normalized: input.normalized, limit: input.limit };
 }
 
 export function continueBrowser(input: BrowserInput, owner: Owner): Admission {
@@ -71,7 +77,9 @@ export function continueBrowser(input: BrowserInput, owner: Owner): Admission {
 export function validateAdmission(input: BrowserInput, admission: Admission) {
     const { owner } = admission;
     const planner = browserPlanner(input);
-    if (key(input) !== admission.key || owner.request !== input.run || owner.stage !== input.stage
+    if (!("invariant" in owner) || owner.invariant !== invariant(input)
+        || !("data" in owner) || owner.data !== input.data || planner.unsupported() !== null
+        || key(input) !== admission.key || owner.request !== input.run || owner.stage !== input.stage
         || owner.model !== input.model || owner.model !== planner.model || owner.planner !== planner.id
         || owner.version !== planner.version || owner.budget !== planner.budget || owner.attempt !== 1
         || Object.keys(owner.preferences).length) throw new Error("Mismatched ordinary admission");
