@@ -197,8 +197,7 @@ describe("Inserter type and quality", () => {
         ] as const)('sends only the field chosen: $choice from $from', async ({ from, field, choice, sent }) => {
             const { user, onChange } = showEditor(from as Partial<InserterFormData>);
             await pick(user, field(), choice);
-            expect(onChange).toHaveBeenCalledOnce();
-            expect(onChange.mock.calls[0][0]).toStrictEqual(sent);
+            expect(onChange.mock.calls).toStrictEqual([[sent]]);
         });
 
         it('clears a loaded prototype named automatic when Automatic is chosen', async () => {
@@ -222,22 +221,26 @@ describe("Inserter type and quality", () => {
     });
 
     describe('the List row', () => {
-        const list = (rows: InserterFormData[], update: Parameters<typeof InsertersForm>[0]['onUpdate']) => <InsertersForm inserters={rows} machines={[machine()]}
-            belts={[]} chests={[infinityChest()]} item_names={['iron-plate']} getRecipeInfo={() => null}
-            onAdd={vi.fn()} onUpdate={update} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} onBulkUpdate={vi.fn()} />;
-        const showRows = (rows: InserterFormData[], onUpdate = vi.fn()) => ({ onUpdate, ...show(list(rows, onUpdate), { names: GAME_NAMES }) });
+        function showRows(rows: InserterFormData[]) {
+            const onUpdate = vi.fn();
+            const list = (inserters: InserterFormData[]) => <InsertersForm inserters={inserters} machines={[machine()]}
+                belts={[]} chests={[infinityChest()]} item_names={['iron-plate']} getRecipeInfo={() => null}
+                onAdd={vi.fn()} onUpdate={onUpdate} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} onBulkUpdate={vi.fn()} />;
+            const { user, rerender } = show(list(rows), { names: GAME_NAMES });
+            return { user, onUpdate, refresh: (next: InserterFormData[]) => rerender(list(next)) };
+        }
 
         it('retires matched List rules and commits only a pending choice despite a conflicting refresh', async () => {
-            const { user, onUpdate, rerender } = showRows([inserter(2)]);
+            const { user, onUpdate, refresh } = showRows([inserter(2)]);
             await user.click(screen.getByRole('button', { name: 'Entity details for Inserter 2' }));
             await user.click(screen.getByRole('tab', { name: 'Enable control override' }));
             await user.click(screen.getByRole('radio', { name: /^Always on/ }));
-            rerender(list([inserter(2, { overrides: { enable_control: { mode: 'ALWAYS' } } })], onUpdate));
-            rerender(list([inserter(2)], onUpdate));
+            refresh([inserter(2, { overrides: { enable_control: { mode: 'ALWAYS' } } })]);
+            refresh([inserter(2)]);
             expect(screen.getByRole<HTMLInputElement>('radio', { name: /^Auto/ }).checked).toBe(true);
             const always = screen.getByRole('radio', { name: /^Always on/ });
             await user.click(always);
-            rerender(list([inserter(2, { overrides: { animation: { pickup_duration_ticks: 4 }, enable_control: { mode: 'CLOCKED', ranges: [] } } })], onUpdate));
+            refresh([inserter(2, { overrides: { animation: { pickup_duration_ticks: 4 }, enable_control: { mode: 'CLOCKED', ranges: [] } } })]);
             expect(document.activeElement).toBe(always);
             await user.click(screen.getByRole('button', { name: 'Save' }));
             expect(onUpdate.mock.calls).toStrictEqual([[0, { overrides: { enable_control: { mode: 'ALWAYS' } } }]]);
@@ -289,7 +292,7 @@ describe("Inserter type and quality", () => {
             await pick(user, type(), 'Automatic');
             await pick(user, quality(), 'Automatic');
             await user.click(save());
-            expect(onUpdateInserter.mock.calls).toEqual([[1, { prototype: undefined, quality: undefined }]]);
+            expect(onUpdateInserter.mock.calls).toStrictEqual([[1, { prototype: undefined, quality: undefined }]]);
         });
 
         it('discards a pick and its icon on Cancel', async () => {
