@@ -116,402 +116,179 @@ describe("the scaffolds of the repository", () => {
 });
 
 /** One entity of the repository's scaffolds for each thing the read type holds: the first entity that has it */
-const SPOTS: { predicate: string; scaffold: string; number: number; expected: BlueprintEntityRead }[] = [
-    // resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-belt-chest.scaffold, entity 16
+const baseEntity = (
+    entity_number: number,
+    name: string,
+    position: { x: number; y: number },
+    extra: Partial<BlueprintEntityRead> = {},
+): BlueprintEntityRead => ({
+    direction: 0,
+    entity_number,
+    filters: [],
+    mirror: false,
+    name,
+    position,
+    quality: "normal",
+    requests: [],
+    use_filters: false,
+    ...extra,
+});
+
+const slotRange = (start: number, count: number, item: string) =>
+    Array.from({ length: count }, (_, i) => ({ comparator: "=", index: start + i, item, quality: "normal" }));
+
+const moduleRequests = (inventory: number, item: string, count: number) =>
+    Array.from({ length: count }, (_, stack) => ({ inventory, item, quality: "legendary", stack }));
+
+const CIRCUIT_ANYTHING_GT_0 = {
+    circuit_condition: { comparator: ">", constant: 0, first_signal: { name: "signal-anything", type: "virtual" } },
+    circuit_enabled: true,
+};
+
+type SpotGroup = { predicates: string[]; scaffold: string; number: number; expected: BlueprintEntityRead };
+const SPOT_GROUPS: SpotGroup[] = [
     {
-        predicate: "bar",
+        predicates: ["bar"],
         scaffold: "resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-belt-chest.scaffold",
         number: 16,
-        expected: {
-            bar: 4,
-            direction: 0,
-            entity_number: 16,
-            filters: [],
-            mirror: false,
-            name: "steel-chest",
-            position: { x: 6.5, y: -1.5 },
-            quality: "normal",
-            requests: [],
-            use_filters: false,
-        },
+        expected: baseEntity(16, "steel-chest", { x: 6.5, y: -1.5 }, { bar: 4 }),
     },
-    // resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.scaffold, entity 22
     {
-        predicate: "control_behavior",
+        predicates: ["control_behavior"],
         scaffold: "resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.scaffold",
         number: 22,
-        expected: {
-            control_behavior: {
-                circuit_condition: { comparator: ">", constant: 0, first_signal: { name: "signal-anything", type: "virtual" } },
-                circuit_enabled: true,
-            },
+        expected: baseEntity(22, "stack-inserter", { x: -323.5, y: -185.5 }, {
+            control_behavior: CIRCUIT_ANYTHING_GT_0,
             direction: 8,
-            entity_number: 22,
-            filters: [],
             mirror: true,
-            name: "stack-inserter",
-            position: { x: -323.5, y: -185.5 },
             quality: "legendary",
-            requests: [],
-            use_filters: false,
-        },
+        }),
     },
-    // resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.scaffold, entity 1
     {
-        predicate: "direction",
+        predicates: ["direction"],
         scaffold: "resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.scaffold",
         number: 1,
-        expected: {
-            direction: 4,
-            entity_number: 1,
-            filters: [],
-            mirror: false,
-            name: "turbo-transport-belt",
-            position: { x: -332.5, y: -184.5 },
-            quality: "normal",
-            requests: [],
-            use_filters: false,
-        },
+        expected: baseEntity(1, "turbo-transport-belt", { x: -332.5, y: -184.5 }, { direction: 4 }),
     },
-    // resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.scaffold, entity 50
     {
-        predicate: "filter",
+        predicates: ["filter", "output_priority"],
         scaffold: "resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.scaffold",
         number: 50,
-        expected: {
+        expected: baseEntity(50, "turbo-splitter", { x: -311.5, y: -184 }, {
             direction: 4,
-            entity_number: 50,
             filter: { comparator: "=", item: "nutrients", quality: "normal" },
-            filters: [],
-            mirror: false,
-            name: "turbo-splitter",
             output_priority: "right",
-            position: { x: -311.5, y: -184 },
-            quality: "normal",
-            requests: [],
-            use_filters: false,
-        },
+        }),
     },
-    // resources/config-samples/gleba/rocket-fuel/rocket-fuel-60.scaffold, entity 47
     {
-        predicate: "filters",
+        predicates: ["filters", "use_filters"],
         scaffold: "resources/config-samples/gleba/rocket-fuel/rocket-fuel-60.scaffold",
         number: 47,
-        expected: {
-            control_behavior: {
-                circuit_condition: { comparator: ">", constant: 0, first_signal: { name: "signal-anything", type: "virtual" } },
-                circuit_enabled: true,
-            },
-            direction: 0,
-            entity_number: 47,
+        expected: baseEntity(47, "stack-inserter", { x: -142.5, y: -196.5 }, {
+            control_behavior: CIRCUIT_ANYTHING_GT_0,
             filters: [{ comparator: "=", index: 1, item: "jellynut-seed", quality: "normal" }],
             mirror: true,
-            name: "stack-inserter",
-            position: { x: -142.5, y: -196.5 },
             quality: "legendary",
-            requests: [],
             use_filters: true,
-        },
+        }),
     },
-    // resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.scaffold, entity 3
     {
-        predicate: "infinity",
+        predicates: ["infinity"],
         scaffold: "resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.scaffold",
         number: 3,
-        expected: {
-            direction: 0,
-            entity_number: 3,
-            filters: [],
+        expected: baseEntity(3, "infinity-chest", { x: -332.5, y: -182.5 }, {
             infinity: {
                 filters: [{ count: 100, index: 1, item: "bioflux", mode: "at-least", quality: "normal" }],
                 remove_unfiltered_items: false,
             },
-            mirror: false,
-            name: "infinity-chest",
-            position: { x: -332.5, y: -182.5 },
-            quality: "normal",
-            requests: [],
-            use_filters: false,
-        },
+        }),
     },
-    // resources/config-samples/science/automation/automation-240.scaffold, entity 193
     {
-        predicate: "input_priority",
+        predicates: ["input_priority"],
         scaffold: "resources/config-samples/science/automation/automation-240.scaffold",
         number: 193,
-        expected: {
+        expected: baseEntity(193, "turbo-splitter", { x: -105.5, y: -439 }, {
             direction: 4,
-            entity_number: 193,
-            filters: [],
             input_priority: "right",
-            mirror: false,
-            name: "turbo-splitter",
             output_priority: "right",
-            position: { x: -105.5, y: -439 },
-            quality: "normal",
-            requests: [],
-            use_filters: false,
-        },
+        }),
     },
-    // resources/config-samples/smelting/steel-plate/steel-plate-26-wagon-chest.scaffold, entity 5
     {
-        predicate: "inventory",
+        predicates: ["inventory"],
         scaffold: "resources/config-samples/smelting/steel-plate/steel-plate-26-wagon-chest.scaffold",
         number: 5,
-        expected: {
-            direction: 0,
-            entity_number: 5,
-            filters: [],
+        expected: baseEntity(5, "cargo-wagon", { x: -353, y: -622 }, {
             inventory: {
                 filters: [
-                    { comparator: "=", index: 1, item: "iron-ore", quality: "normal" },
-                    { comparator: "=", index: 2, item: "iron-ore", quality: "normal" },
-                    { comparator: "=", index: 3, item: "iron-ore", quality: "normal" },
-                    { comparator: "=", index: 4, item: "iron-ore", quality: "normal" },
-                    { comparator: "=", index: 5, item: "iron-ore", quality: "normal" },
-                    { comparator: "=", index: 6, item: "iron-ore", quality: "normal" },
-                    { comparator: "=", index: 7, item: "iron-ore", quality: "normal" },
-                    { comparator: "=", index: 8, item: "iron-ore", quality: "normal" },
-                    { comparator: "=", index: 9, item: "iron-ore", quality: "normal" },
-                    { comparator: "=", index: 10, item: "iron-ore", quality: "normal" },
-                    { comparator: "=", index: 11, item: "iron-ore", quality: "normal" },
-                    { comparator: "=", index: 12, item: "iron-ore", quality: "normal" },
-                    { comparator: "=", index: 13, item: "iron-ore", quality: "normal" },
-                    { comparator: "=", index: 14, item: "iron-ore", quality: "normal" },
-                    { comparator: "=", index: 15, item: "iron-ore", quality: "normal" },
-                    { comparator: "=", index: 16, item: "iron-ore", quality: "normal" },
-                    { comparator: "=", index: 17, item: "iron-ore", quality: "normal" },
-                    { comparator: "=", index: 18, item: "iron-ore", quality: "normal" },
-                    { comparator: "=", index: 19, item: "iron-ore", quality: "normal" },
-                    { comparator: "=", index: 20, item: "iron-ore", quality: "normal" },
-                    { comparator: "=", index: 21, item: "iron-plate", quality: "normal" },
-                    { comparator: "=", index: 22, item: "iron-plate", quality: "normal" },
-                    { comparator: "=", index: 23, item: "iron-plate", quality: "normal" },
-                    { comparator: "=", index: 24, item: "iron-plate", quality: "normal" },
-                    { comparator: "=", index: 25, item: "iron-plate", quality: "normal" },
-                    { comparator: "=", index: 26, item: "steel-plate", quality: "normal" },
-                    { comparator: "=", index: 27, item: "steel-plate", quality: "normal" },
-                    { comparator: "=", index: 28, item: "steel-plate", quality: "normal" },
-                    { comparator: "=", index: 29, item: "steel-plate", quality: "normal" },
-                    { comparator: "=", index: 30, item: "steel-plate", quality: "normal" },
-                    { comparator: "=", index: 31, item: "deconstruction-planner", quality: "normal" },
-                    { comparator: "=", index: 32, item: "deconstruction-planner", quality: "normal" },
-                    { comparator: "=", index: 33, item: "deconstruction-planner", quality: "normal" },
-                    { comparator: "=", index: 34, item: "deconstruction-planner", quality: "normal" },
-                    { comparator: "=", index: 35, item: "deconstruction-planner", quality: "normal" },
-                    { comparator: "=", index: 36, item: "deconstruction-planner", quality: "normal" },
-                    { comparator: "=", index: 37, item: "deconstruction-planner", quality: "normal" },
-                    { comparator: "=", index: 38, item: "deconstruction-planner", quality: "normal" },
-                    { comparator: "=", index: 39, item: "deconstruction-planner", quality: "normal" },
-                    { comparator: "=", index: 40, item: "deconstruction-planner", quality: "normal" },
+                    ...slotRange(1, 20, "iron-ore"),
+                    ...slotRange(21, 5, "iron-plate"),
+                    ...slotRange(26, 5, "steel-plate"),
+                    ...slotRange(31, 10, "deconstruction-planner"),
                 ],
             },
-            mirror: false,
-            name: "cargo-wagon",
             orientation: 0.5,
-            position: { x: -353, y: -622 },
-            quality: "normal",
-            requests: [],
-            use_filters: false,
-        },
+        }),
     },
-    // resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.scaffold, entity 2
     {
-        predicate: "mirror",
+        predicates: ["mirror", "quality"],
         scaffold: "resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.scaffold",
         number: 2,
-        expected: {
+        expected: baseEntity(2, "stack-inserter", { x: -332.5, y: -183.5 }, {
             direction: 8,
-            entity_number: 2,
-            filters: [],
             mirror: true,
-            name: "stack-inserter",
-            position: { x: -332.5, y: -183.5 },
             quality: "epic",
-            requests: [],
-            use_filters: false,
-        },
+        }),
     },
-    // resources/config-samples/recycling/iron-ore/iron-ore-voider-400-exact-speed.scaffold, entity 4
     {
-        predicate: "orientation",
+        predicates: ["orientation"],
         scaffold: "resources/config-samples/recycling/iron-ore/iron-ore-voider-400-exact-speed.scaffold",
         number: 4,
-        expected: {
-            direction: 0,
-            entity_number: 4,
-            filters: [],
-            mirror: false,
-            name: "car",
-            orientation: 0.25,
-            position: { x: -528.50390625, y: -82.39453125 },
-            quality: "normal",
-            requests: [],
-            use_filters: false,
-        },
+        expected: baseEntity(4, "car", { x: -528.50390625, y: -82.39453125 }, { orientation: 0.25 }),
     },
-    // resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.scaffold, entity 50
     {
-        predicate: "output_priority",
-        scaffold: "resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.scaffold",
-        number: 50,
-        expected: {
-            direction: 4,
-            entity_number: 50,
-            filter: { comparator: "=", item: "nutrients", quality: "normal" },
-            filters: [],
-            mirror: false,
-            name: "turbo-splitter",
-            output_priority: "right",
-            position: { x: -311.5, y: -184 },
-            quality: "normal",
-            requests: [],
-            use_filters: false,
-        },
-    },
-    // resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-belt-chest.scaffold, entity 19
-    {
-        predicate: "override_stack_size",
+        predicates: ["override_stack_size"],
         scaffold: "resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-belt-chest.scaffold",
         number: 19,
-        expected: {
+        expected: baseEntity(19, "stack-inserter", { x: 4.5, y: -4.5 }, {
             direction: 12,
-            entity_number: 19,
             filters: [{ comparator: "=", index: 1, item: "copper-cable", quality: "normal" }],
-            mirror: false,
-            name: "stack-inserter",
             override_stack_size: 6,
-            position: { x: 4.5, y: -4.5 },
             quality: "legendary",
-            requests: [],
             use_filters: true,
-        },
+        }),
     },
-    // resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.scaffold, entity 2
     {
-        predicate: "quality",
-        scaffold: "resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.scaffold",
-        number: 2,
-        expected: {
-            direction: 8,
-            entity_number: 2,
-            filters: [],
-            mirror: true,
-            name: "stack-inserter",
-            position: { x: -332.5, y: -183.5 },
-            quality: "epic",
-            requests: [],
-            use_filters: false,
-        },
-    },
-    // resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.scaffold, entity 21
-    {
-        predicate: "recipe",
+        predicates: ["recipe", "recipe_quality"],
         scaffold: "resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.scaffold",
         number: 21,
-        expected: {
-            direction: 0,
-            entity_number: 21,
-            filters: [],
-            mirror: false,
-            name: "biochamber",
-            position: { x: -323.5, y: -187.5 },
+        expected: baseEntity(21, "biochamber", { x: -323.5, y: -187.5 }, {
             quality: "legendary",
             recipe: "iron-bacteria-cultivation",
             recipe_quality: "normal",
-            requests: [
-                { inventory: 4, item: "productivity-module-3", quality: "legendary", stack: 0 },
-                { inventory: 4, item: "productivity-module-3", quality: "legendary", stack: 1 },
-                { inventory: 4, item: "productivity-module-3", quality: "legendary", stack: 2 },
-                { inventory: 4, item: "productivity-module-3", quality: "legendary", stack: 3 },
-            ],
-            use_filters: false,
-        },
+            requests: moduleRequests(4, "productivity-module-3", 4),
+        }),
     },
-    // resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.scaffold, entity 21
     {
-        predicate: "recipe_quality",
-        scaffold: "resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.scaffold",
-        number: 21,
-        expected: {
-            direction: 0,
-            entity_number: 21,
-            filters: [],
-            mirror: false,
-            name: "biochamber",
-            position: { x: -323.5, y: -187.5 },
-            quality: "legendary",
-            recipe: "iron-bacteria-cultivation",
-            recipe_quality: "normal",
-            requests: [
-                { inventory: 4, item: "productivity-module-3", quality: "legendary", stack: 0 },
-                { inventory: 4, item: "productivity-module-3", quality: "legendary", stack: 1 },
-                { inventory: 4, item: "productivity-module-3", quality: "legendary", stack: 2 },
-                { inventory: 4, item: "productivity-module-3", quality: "legendary", stack: 3 },
-            ],
-            use_filters: false,
-        },
-    },
-    // resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.scaffold, entity 10
-    {
-        predicate: "requests",
+        predicates: ["requests"],
         scaffold: "resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.scaffold",
         number: 10,
-        expected: {
-            direction: 0,
-            entity_number: 10,
-            filters: [],
-            mirror: false,
-            name: "beacon",
-            position: { x: -328.5, y: -192.5 },
+        expected: baseEntity(10, "beacon", { x: -328.5, y: -192.5 }, {
             quality: "legendary",
-            requests: [
-                { inventory: 1, item: "speed-module-3", quality: "legendary", stack: 0 },
-                { inventory: 1, item: "speed-module-3", quality: "legendary", stack: 1 },
-            ],
-            use_filters: false,
-        },
+            requests: moduleRequests(1, "speed-module-3", 2),
+        }),
     },
-    // resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.scaffold, entity 9
     {
-        predicate: "type",
+        predicates: ["type"],
         scaffold: "resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.scaffold",
         number: 9,
-        expected: {
+        expected: baseEntity(9, "turbo-underground-belt", { x: -330.5, y: -184.5 }, {
             direction: 4,
-            entity_number: 9,
-            filters: [],
-            mirror: false,
-            name: "turbo-underground-belt",
-            position: { x: -330.5, y: -184.5 },
-            quality: "normal",
-            requests: [],
             type: "input",
-            use_filters: false,
-        },
-    },
-    // resources/config-samples/gleba/rocket-fuel/rocket-fuel-60.scaffold, entity 47
-    {
-        predicate: "use_filters",
-        scaffold: "resources/config-samples/gleba/rocket-fuel/rocket-fuel-60.scaffold",
-        number: 47,
-        expected: {
-            control_behavior: {
-                circuit_condition: { comparator: ">", constant: 0, first_signal: { name: "signal-anything", type: "virtual" } },
-                circuit_enabled: true,
-            },
-            direction: 0,
-            entity_number: 47,
-            filters: [{ comparator: "=", index: 1, item: "jellynut-seed", quality: "normal" }],
-            mirror: true,
-            name: "stack-inserter",
-            position: { x: -142.5, y: -196.5 },
-            quality: "legendary",
-            requests: [],
-            use_filters: true,
-        },
+        }),
     },
 ];
+
+const SPOTS = SPOT_GROUPS.flatMap(({ predicates, ...rest }) => predicates.map(predicate => ({ predicate, ...rest })));
 
 describe("an entity of a scaffold", () => {
     it.each(SPOTS)("with $predicate is read whole", ({ scaffold, number, expected }) => {
@@ -543,6 +320,7 @@ const pack = (json: string): string => "0" + btoa(String.fromCharCode(...pako.de
 const VERSION_2_1_25_10 = 2 * 2 ** 48 + 1 * 2 ** 32 + 25 * 2 ** 16 + 10;
 const VERSION_1_1 = 1 * 2 ** 48 + 1 * 2 ** 32;
 const ENTITY = { entity_number: 1, name: "stack-inserter", position: { x: 0.5, y: -1.5 } };
+const entityAt = (entity_number: number) => ({ ...ENTITY, entity_number });
 const blueprintText = (blueprint: Record<string, unknown>) => pack(JSON.stringify({ blueprint }));
 const withEntity = (extra: Record<string, unknown>) => blueprintText({ item: "blueprint", version: VERSION_2_1_25_10, entities: [{ ...ENTITY, ...extra }] });
 const emptyBlueprint = (version: number): FactorioBlueprint => ({ item: "blueprint", label: "empty", entities: [], icons: [], wires: [], version });
@@ -782,25 +560,22 @@ describe("an entity of a blueprint", () => {
     });
 
     it("is wired where a wire of the blueprint has it at either end, and has no such key where none does", () => {
-        const at = (n: number) => ({ ...ENTITY, entity_number: n });
-        const text = blueprintText({ version: VERSION_2_1_25_10, entities: [at(1), at(2), at(3), at(4)], wires: [[1, 1, 2, 2], [2, 5, 2, 5]] });
+        const text = blueprintText({ version: VERSION_2_1_25_10, entities: [entityAt(1), entityAt(2), entityAt(3), entityAt(4)], wires: [[1, 1, 2, 2], [2, 5, 2, 5]] });
         expect(read(text).entities.map(e => [e.entity_number, e.wired])).toStrictEqual([[1, true], [2, true], [3, undefined], [4, undefined]]);
         expect(Object.keys(read(text).entities[2])).not.toContain("wired");
     });
 
     it("passes over a wire row it cannot read, and reads the blueprint", () => {
-        const at = (n: number) => ({ ...ENTITY, entity_number: n });
         for (const wires of [5, null, "x", [null], [[1]], [["1", 1, 2, 1]], [{ a: 1 }]]) {
-            const text = blueprintText({ version: VERSION_2_1_25_10, entities: [at(1), at(2)], wires });
+            const text = blueprintText({ version: VERSION_2_1_25_10, entities: [entityAt(1), entityAt(2)], wires });
             expect(read(text).entities.map(e => e.wired)).toStrictEqual([undefined, undefined]);
         }
-        const text = blueprintText({ version: VERSION_2_1_25_10, entities: [at(1), at(2)], wires: [[null], [1, 1, 2, 1]] });
+        const text = blueprintText({ version: VERSION_2_1_25_10, entities: [entityAt(1), entityAt(2)], wires: [[null], [1, 1, 2, 1]] });
         expect(read(text).entities.map(e => e.wired)).toStrictEqual([true, true]);
     });
 
     it("comes in the order of its entity number", () => {
-        const at = (n: number) => ({ ...ENTITY, entity_number: n });
-        const text = blueprintText({ version: VERSION_2_1_25_10, entities: [at(3), at(1), at(10), at(2)] });
+        const text = blueprintText({ version: VERSION_2_1_25_10, entities: [entityAt(3), entityAt(1), entityAt(10), entityAt(2)] });
         expect(read(text).entities.map(e => e.entity_number)).toStrictEqual([1, 2, 3, 10]);
     });
 
