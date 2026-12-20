@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import type { FactorioData } from "./data/factorio-data-types";
-import { assertBackendUnbound, withRunBackend, type TaskCounts, installRunBackend, registerRunBackend, replaceOwnedRunBackend, type CoreCall, type ProofCacheCounts, type ProofCacheOwner, type RunBackend } from './crafting/plan/run-backend';
+import { assertBackendCanOpen, assertBackendUnbound, withRunBackend, type TaskCounts, installRunBackend, registerRunBackend, replaceOwnedRunBackend, type CoreCall, type ProofCacheCounts, type ProofCacheOwner, type RunBackend } from './crafting/plan/run-backend';
 import { registerOutputLinesPreflight } from './config/output-lines-plan';
 
 /** What the add-on exports (napi-derive's camelCase names), written by hand */
@@ -114,7 +114,7 @@ export function openNativeAttempt(options: NativeSessionOptions = {}) {
 }
 
 export function openNativeSession(options: NativeSessionOptions = {}): () => void {
-    assertBackendUnbound();
+    assertBackendCanOpen();
     const { owner, close, binding } = nativeJob(options, false);
     try {
         installRunBackend(owner);
@@ -122,7 +122,11 @@ export function openNativeSession(options: NativeSessionOptions = {}): () => voi
         registerOutputLinesPreflight(config => binding.outputLinesPreflight(config));
         return close;
     } catch (error) {
-        close();
+        try {
+            close();
+        } catch (cleanup) {
+            throw Object.assign(new Error("Failed to open and release native session"), { cause: error, errors: [error, cleanup] });
+        }
         throw error;
     }
 }
@@ -170,7 +174,7 @@ function nativeJob(options: NativeSessionOptions, detached: boolean) {
     invalidate_jobs.add(invalidate);
     function close() {
         if (closed) return;
-        assertBackendUnbound(detached ? owner : undefined);
+        assertBackendUnbound(owner);
         closed = true;
         invalidate_jobs.delete(invalidate);
         try {

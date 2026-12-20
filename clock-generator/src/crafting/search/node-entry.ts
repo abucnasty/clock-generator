@@ -1,3 +1,4 @@
+import { backendTaskActive } from "../plan/run-backend";
 import type { ClockAlternativesResult } from "../alternatives-types";
 
 export interface Invocation {
@@ -24,7 +25,7 @@ export function directNode<R extends Listing>(_request: () => Invocation, work: 
 }
 
 export function invokeNode<R extends Listing>(request: () => Invocation, work: () => R): R {
-    if (!native || running) return directNode(request, work);
+    if (!native || running || backendTaskActive()) return directNode(request, work);
     running = true;
     try {
         return native(request(), work);
