@@ -366,6 +366,27 @@ it('leaves a new build without clocks when Undo returns from a build with stored
     expect(clockName()).toBeNull();
 });
 
+it('ignores an outstanding file after Reset and Undo return to identical build data', async () => {
+    await generated(clock(false));
+    const initial = clockName()!.textContent;
+    let release: (() => void) | undefined;
+    answerQuery = async query => {
+        if (query.kind === 'config-file') await new Promise<void>(resolve => { release = resolve; });
+        return queryWorker(query);
+    };
+    const file = new File([JSON.stringify(FILE)], 'other.json');
+    await act(async () => { fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [file] } }); });
+    expect(release).toBeDefined();
+    await click(header().getByLabelText('More options'));
+    await click(within(openMenu()).getByText('Reset configuration'));
+    await click(await screen.findByRole('button', { name: 'Undo' }));
+    await click(screen.getByRole('button', { name: 'Results' }));
+    expect(clockName()?.textContent).toBe(initial);
+    await act(async () => release!());
+    expect(clockName()?.textContent).toBe(initial);
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+});
+
 it('restores a sampled clock on Reset and Undo without accepting a late proof or saving it', async () => {
     const view = clock(false);
     const sample = { ...view, proofIdentity: { id: view.id, clock_sha256: 'original' },

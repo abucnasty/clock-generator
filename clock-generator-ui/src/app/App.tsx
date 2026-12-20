@@ -494,6 +494,7 @@ function App() {
     const clearForBuildChange = useCallback((reason?: 'undo') => {
         cancelRestore();
         retireConversion();
+        build_entry_ref.current?.retireEntry();
         replacement_revision_ref.current++;
         const form_key = replaced_key_ref.current ?? undefined;
         replaced_key_ref.current = null;
@@ -549,6 +550,7 @@ function App() {
                     {is_initialized && (
                         <ConfigImportExport
                             profile_storage={page_local}
+                            onEntryStart={conversion_pending ? retireConversion : undefined}
                             current_form={config}
                             ref={build_entry_ref}
                             config={exportable_config}

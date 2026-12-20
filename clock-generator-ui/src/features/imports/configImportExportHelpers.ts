@@ -187,16 +187,18 @@ export interface PendingImport extends PastedEntities {
 }
 
 
-/** What the intro card starts in here */
+/** The shell starts an import from the intro card and retires it when the build changes. */
 export interface BuildEntryHandle {
     /** Reads the clipboard, so it must be called from the click itself */
     pasteFromFactorio: () => void;
     openExamples: () => void;
+    retireEntry: () => void;
 }
 
 
 export interface ConfigImportExportProps {
     profile_storage: StorageLike;
+    onEntryStart?: () => void;
     ref?: Ref<BuildEntryHandle>;
     /** Null disables Save build file */
     config: Config | null;

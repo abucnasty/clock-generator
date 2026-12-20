@@ -3928,6 +3928,23 @@ describe('a pasted blueprint', () => {
     });
 });
 
+it('only opens the most recently chosen file, even if the first read finishes last', async () => {
+    props.onEntryStart = vi.fn();
+    const { container } = Render();
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    let finish!: (text: string) => void;
+    const first = new File([], 'first.json');
+    vi.spyOn(first, 'text').mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    fireEvent.change(input, { target: { files: [first] } });
+    expect(props.onEntryStart).toHaveBeenCalledOnce();
+    const second = new File(['{"format":2,"setpoint":{}}'], 'second.json');
+    await act(async () => { fireEvent.change(input, { target: { files: [second] } }); });
+    expect(props.onImport).toHaveBeenCalledOnce();
+    await act(async () => finish('{"format":2,"setpoint":{}}'));
+    expect(props.onImport).toHaveBeenCalledOnce();
+    expect(props.onUndoable).toHaveBeenCalledOnce();
+});
+
 describe('a configuration of another format', () => {
     const old = { setpoint: { item: fixtureItem("iron-plate"), items_per_second: 1, copies: 1 }, machines: [] };
     // the worker refuses it at its door, before any check, with the message its answer carries

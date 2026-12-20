@@ -1,7 +1,7 @@
 import { ContentPaste, MoreVert } from '@mui/icons-material';
 import { Box, Button, Tooltip, Typography, IconButton, TextField, useMediaQuery, useTheme } from '@mui/material';
 import { configFormatProblem, isItemRef, retiredPeriodSettingsProblem, sameItem, type ItemRef } from 'clock-generator/light';
-import { useRef, useState, useCallback, useImperativeHandle } from 'react';
+import { useRef, useState, useCallback, useImperativeHandle, useLayoutEffect } from 'react';
 import type { Config } from 'clock-generator/browser';
 import { Option } from 'clock-generator/light';
 import { readConfigFile } from '@/worker/formConfig';
@@ -39,6 +39,7 @@ export type { BuildEntryHandle, ToolsMenuItem } from './configImportExportHelper
 export function ConfigImportExport({
     ref,
     profile_storage,
+    onEntryStart,
     config,
     current_form,
     target: current_target,
@@ -84,17 +85,18 @@ export function ConfigImportExport({
 
     // the Paste from Factorio dialog, open when the clipboard could not be used, with why
     const [paste_dialog, setPasteDialog] = useState<{ prompt: PastePrompt | null; id: number; session: number } | null>(null);
-    const paste_request_ref = useRef(0);
+    // Source of truth for which entry can still replace this opening, even after Undo restores identical bytes.
+    const entry_request_ref = useRef(0);
+    useLayoutEffect(() => () => { entry_request_ref.current++; }, []);
     const paste_busy_ref = useRef(false);
     const prompt_count_ref = useRef(0);
     const showPastePrompt = useCallback((prompt: PastePrompt) => {
         const id = ++prompt_count_ref.current;
-        const session = paste_request_ref.current;
+        const session = entry_request_ref.current;
         setPasteDialog(current => ({ prompt, id, session: current?.session ?? session }));
     }, []);
-    const resetPasteFlow = useCallback(() => {
-        // A closed or replaced paste must not be reopened by an older clipboard read or engine response.
-        paste_request_ref.current++;
+    const retireEntry = useCallback(() => {
+        entry_request_ref.current++;
         paste_busy_ref.current = false;
         setPendingImport(null);
         setPlanned(null);
@@ -196,18 +198,20 @@ export function ConfigImportExport({
     const [refused, setRefused] = useState<RefusedKind | null>(null);
     const closeRefused = useCallback(() => setRefused(null), []);
 
-    /** Replaces the build with the one a build file holds; throws when the text is not one; refuses one of another format */
-    const importConfigText = useCallback(async (text: string, undo_message: string, prototype_source?: 'sample') => {
+    /** Check both success and refusal against the opening that asked for the file. */
+    const importConfigText = useCallback(async (request: number, text: string, undo_message: string, prototype_source?: 'sample') => {
         // values out of bounds are kept, for the form to show; only a broken file is rejected
         let parsed_config: Config;
         try {
             parsed_config = await askEngine({ kind: 'config-file', config: readConfigFile(text) });
         } catch (error) {
+            if (request !== entry_request_ref.current) return;
             const refusal = refusedConfigOf(error);
             if (refusal === null) throw error;
             setRefused(refusal);
             return;
         }
+        if (request !== entry_request_ref.current) return;
         // its Undo message says what replaced the build
         onUndoable(undo_message);
         onImport(parsed_config, prototype_source);
@@ -335,11 +339,11 @@ export function ConfigImportExport({
         try {
             settled = await settle(asked, ticked);
         } catch (error) {
-            if (request !== paste_request_ref.current) return null;
+            if (request !== entry_request_ref.current) return null;
             console.error('Blueprint paste error:', error);
             return BLUEPRINT_FAILED_PROMPT;
         }
-        if (request !== paste_request_ref.current || ask !== blueprint_ask_ref.current) return null;
+        if (request !== entry_request_ref.current || ask !== blueprint_ask_ref.current) return null;
         const { answer } = settled;
         if (answer.kind === 'problem') return BLUEPRINT_PROMPTS[answer.problem];
         confirm_opener_ref.current = document.activeElement;
@@ -354,8 +358,8 @@ export function ConfigImportExport({
     /** Asks the import again for a changed session (`ticked`: the setpoint row is ticked), and shows its answer once it is in */
     const askAgain = useCallback((first: BlueprintSession, first_ticked: boolean) => {
         const ask = ++blueprint_ask_ref.current;
-        const request = paste_request_ref.current;
-        const isCurrent = () => ask === blueprint_ask_ref.current && request === paste_request_ref.current;
+        const request = entry_request_ref.current;
+        const isCurrent = () => ask === blueprint_ask_ref.current && request === entry_request_ref.current;
         // A pick can keep the item already asked for. Use that answer without asking for its suggestion's item.
         const followSuggestion = () => {
             const live = live_blueprint_ref.current.session;
@@ -449,8 +453,8 @@ export function ConfigImportExport({
      * with Open, or an export of the Sidecar mod, which gets its message. Returns why it could not, for the Paste from
      * Factorio dialog to say, or null once the confirm dialog or a message is open.
      */
-    const startPaste = useCallback(async (text: string, request = ++paste_request_ref.current): Promise<PastePrompt | null> => {
-        if (request !== paste_request_ref.current) return null;
+    const startPaste = useCallback(async (text: string, request: number): Promise<PastePrompt | null> => {
+        if (request !== entry_request_ref.current) return null;
         if (text.trim() === '') return PASTE_PROMPTS.empty;
         if (!isJsonText(text)) return startBlueprintPaste(text.trim(), request);
         // a build file of another format is refused here as when it is opened; one of this format is opened with Open
@@ -476,42 +480,46 @@ export function ConfigImportExport({
         return null;
     }, [startBlueprintPaste]);
 
-    const handleFileChange = useCallback(
-        async (event: React.ChangeEvent<HTMLInputElement>) => {
-            const input = event.target;
-            const file = input.files?.[0];
-            if (!file) return;
-            closeLastError();
+    const beginEntry = useCallback(() => {
+        onEntryStart?.();
+        closeLastError();
+        retireEntry();
+        return entry_request_ref.current;
+    }, [onEntryStart, closeLastError, retireEntry]);
 
-            try {
-                const content = await file.text();
-                if (!isJsonText(content)) {
-                    // a blueprint saved to a file goes to the paste
-                    const prompt = await startPaste(content);
-                    if (prompt) {
-                        showPastePrompt(prompt);
-                    }
-                } else if (isSidecarExportText(content)) {
-                    setRefused('sidecar');
-                } else {
-                    await importConfigText(content, UNDO_IMPORT_MESSAGE);
-                }
-            } catch (error) {
-                console.error('Open configuration file error:', error);
-                error_id_ref.current = notify({ severity: 'error', text: openFileProblem(error) });
+    const openBuild = useCallback(async (read: () => Promise<string>, example?: ExampleBuild) => {
+        const request = beginEntry();
+        try {
+            const content = await read();
+            if (request !== entry_request_ref.current) return;
+            if (example) {
+                await importConfigText(request, content, exampleUndoMessage(example, itemLabel), 'sample');
+            } else if (!isJsonText(content)) {
+                const prompt = await startPaste(content, request);
+                if (request === entry_request_ref.current && prompt) showPastePrompt(prompt);
+            } else if (isSidecarExportText(content)) {
+                setRefused('sidecar');
+            } else {
+                await importConfigText(request, content, UNDO_IMPORT_MESSAGE);
             }
+        } catch (error) {
+            if (request !== entry_request_ref.current) return;
+            console.error(example ? 'Example error:' : 'Open configuration file error:', error);
+            error_id_ref.current = notify({ severity: 'error', text: example ? EXAMPLE_FAILED_MESSAGE : openFileProblem(error) });
+        }
+    }, [beginEntry, itemLabel, startPaste, importConfigText, notify, showPastePrompt]);
 
-            // Reset the input so the same file can be opened again
-            input.value = '';
-        },
-        [closeLastError, startPaste, importConfigText, notify, showPastePrompt]
-    );
+    const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        // Allow another choice of the same file while this read is pending.
+        event.target.value = '';
+        void openBuild(() => file.text());
+    };
 
     // the clipboard is read in the click itself: a browser refuses a read after an await or a timer
     const handlePasteFromFactorio = useCallback(() => {
-        closeLastError();
-        resetPasteFlow();
-        const request = paste_request_ref.current;
+        const request = beginEntry();
         let reading: Promise<string>;
         try {
             reading = navigator.clipboard.readText();
@@ -521,21 +529,21 @@ export function ConfigImportExport({
         }
         reading.then(
             async (text) => {
-                if (request !== paste_request_ref.current) return;
+                if (request !== entry_request_ref.current) return;
                 const prompt = await startPaste(text, request);
-                if (request === paste_request_ref.current && prompt) showPastePrompt(prompt);
+                if (request === entry_request_ref.current && prompt) showPastePrompt(prompt);
             },
-            () => { if (request === paste_request_ref.current) showPastePrompt(PASTE_PROMPTS.unreadable); },
+            () => { if (request === entry_request_ref.current) showPastePrompt(PASTE_PROMPTS.unreadable); },
         );
-    }, [closeLastError, startPaste, showPastePrompt, resetPasteFlow]);
+    }, [beginEntry, startPaste, showPastePrompt]);
 
     // a paste into the dialog's box, or Continue; one at a time
     const handlePasteSubmit = useCallback(async (text: string) => {
         if (paste_busy_ref.current) return;
         paste_busy_ref.current = true;
-        const request = ++paste_request_ref.current;
+        const request = ++entry_request_ref.current;
         const prompt = await startPaste(text, request);
-        if (request !== paste_request_ref.current) return;
+        if (request !== entry_request_ref.current) return;
         paste_busy_ref.current = false;
         if (prompt) {
             showPastePrompt(prompt);
@@ -544,27 +552,21 @@ export function ConfigImportExport({
         }
     }, [startPaste, showPastePrompt]);
 
-    const handleClosePasteDialog = resetPasteFlow;
+    const handleClosePasteDialog = retireEntry;
 
-    const handlePickExample = useCallback(async (example: ExampleBuild) => {
+    const handlePickExample = (example: ExampleBuild) => {
         setExamplesOpen(false);
-        closeLastError();
-        try {
+        void openBuild(async () => {
             const response = await fetch(`/examples/${example.file}`);
-            if (!response.ok) {
-                throw new Error(`HTTP ${response.status}`);
-            }
-            await importConfigText(await response.text(), exampleUndoMessage(example, itemLabel), 'sample');
-        } catch (error) {
-            console.error('Example error:', error);
-            error_id_ref.current = notify({ severity: 'error', text: EXAMPLE_FAILED_MESSAGE });
-        }
-    }, [closeLastError, importConfigText, notify, itemLabel]);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            return response.text();
+        }, example);
+    };
 
     const openExamples = useCallback(() => setExamplesOpen(true), []);
     const handleCloseExamples = useCallback(() => setExamplesOpen(false), []);
 
-    useImperativeHandle(ref, () => ({ pasteFromFactorio: handlePasteFromFactorio, openExamples }), [handlePasteFromFactorio, openExamples]);
+    useImperativeHandle(ref, () => ({ pasteFromFactorio: handlePasteFromFactorio, openExamples, retireEntry }), [handlePasteFromFactorio, openExamples, retireEntry]);
 
     // a plain function: what it applies is made anew at each render
     const handleConfirmImport = () => {
@@ -576,7 +578,7 @@ export function ConfigImportExport({
             .map(row => countOf(row.incoming, row.category.slice(0, -1), row.category));
         if (selected_selections.target && selected_incoming.fill !== null) parts.unshift('Setpoint');
 
-        resetPasteFlow();
+        retireEntry();
 
         // one Undo for the whole paste, taken before any of it is applied; its message says what was imported
         onUndoable(describePaste(parts));
@@ -584,7 +586,7 @@ export function ConfigImportExport({
         onBuildReplaced();
     };
 
-    const handleCancelImport = resetPasteFlow;
+    const handleCancelImport = retireEntry;
 
     // the dialog puts the focus back itself: on its opener, unless an import took that off the page (the intro card's
     // Paste button, or the paste box), then on the Target Output heading rather than the page's body
