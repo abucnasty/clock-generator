@@ -5,6 +5,7 @@ import { useAnnounce } from './useMessages';
 interface EntityRowsOptions<Row extends { id: number }> {
     /** A row's name, "Belt 2"; given the id the next row will get when it is about to be added */
     labelOf: (row: Row) => string;
+    focusAdded?: () => void;
     onRemove: (index: number) => void;
     onDuplicate: (index: number) => void;
     /** Why a row cannot be duplicated, said instead of duplicating it; null when it can */
@@ -20,7 +21,7 @@ const nextRow = <Row extends { id: number }>(rows: readonly Row[], row: Row): Ro
  * do not render again when another row is added.
  */
 export function useEntityRows<Row extends { id: number }>(rows: readonly Row[], options: EntityRowsOptions<Row>) {
-    const { cardRef, remove, afterAdd } = useFocusAfterRemove(rows.length, options.onRemove);
+    const { cardRef, remove, afterAdd } = useFocusAfterRemove(rows.length, options.onRemove, options.focusAdded);
     const announce = useAnnounce();
     const latest = useRef({ rows, options, remove, afterAdd, announce });
     useLayoutEffect(() => { latest.current = { rows, options, remove, afterAdd, announce }; });

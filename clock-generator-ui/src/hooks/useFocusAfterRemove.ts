@@ -10,7 +10,7 @@ import { focusTargetIndex } from '../utils/rowFocus';
  * to the last `[data-row-first]` control and brings it below the sticky header. `remove` deletes the row at an index
  * with `onRemove`, and moves focus after it.
  */
-export function useFocusAfterRemove(count: number, onRemove: (index: number) => void) {
+export function useFocusAfterRemove(count: number, onRemove: (index: number) => void, focusAdded?: () => void) {
     const card_ref = useRef<HTMLElement>(null);
     const pending = useRef<{ index: number; count: number } | null>(null);
     const count_before_add = useRef<number | null>(null);
@@ -25,6 +25,8 @@ export function useFocusAfterRemove(count: number, onRemove: (index: number) => 
         count_before_add.current = null;
         if (before !== null && count > before) {
             if (add_frame.current !== null) cancelAnimationFrame(add_frame.current);
+            // A card with its own focus targets can now address the committed row.
+            if (focusAdded) return focusAdded();
             // Details buttons mount through a Portal. Resolve after that commit and menu focus restoration.
             add_frame.current = requestAnimationFrame(() => {
                 add_frame.current = null;

@@ -116,8 +116,6 @@ interface AppConfigureViewProps {
     lane_facts: ReturnType<typeof useLaneFacts>['facts'];
     addChest: FormHook['addChest'];
     updateChest: FormHook['updateChest'];
-    inserter_focus_request: { id: number; filters: boolean; pickup?: boolean } | null;
-    finishInserterFocus: () => void;
     refused_inserter_ids: ReadonlySet<number>;
     addInserter: FormHook['addInserter'];
     updateInserter: FormHook['updateInserter'];
@@ -154,7 +152,7 @@ export function AppConfigureView(props: AppConfigureViewProps) {
         editOutputInserter, conversion_recovery, conversion_pending, handleConvertRepeatedUnit,
         getRecipeInfo, output_generation_issues, output_transfers_loading, fixOutputRoute,
         recipe_names, addMachine, updateMachine, patchMachine, duplicate, addBelt, updateBelt,
-        lane_facts, addChest, updateChest, inserter_focus_request, finishInserterFocus,
+        lane_facts, addChest, updateChest,
         refused_inserter_ids, addInserter, updateInserter, updateInsertersUndoable, region_orbits,
         flow_diagram_props, stale_for, selected_clock, entity_dialog_props, replaced_count,
         openDiagramFullscreen, mined_item_names, addDrill, updateDrill, show_advanced,
@@ -290,8 +288,6 @@ export function AppConfigureView(props: AppConfigureViewProps) {
                     <Box data-section="inserters" hidden={section !== 'all' && section !== 'inserters'}>
                     <InsertersForm
                         key={library.current_id}
-                        focus_request={inserter_focus_request}
-                        onFocusHandled={finishInserterFocus}
                         refused_ids={refused_inserter_ids}
                         inserters={config.inserters}
                         machines={config.machines}

@@ -1,6 +1,7 @@
 import { BeltLanePreview } from '@/components/BeltLanePreview';
 import { EntitySettings } from '@/components/EntitySettings';
-import { memo } from 'react';
+import { memo, useContext } from 'react';
+import { ConfigurationFocusContext } from '../useConfigurationFocus';
 import { InfoOutlined } from '@mui/icons-material';
 import { Box, Typography } from '@mui/material';
 import { BELT_STRATEGIES, type BeltFormData, type BeltLaneFormData } from '@/utils/configForm/formData';
@@ -50,6 +51,8 @@ function BeltsFormComponent({
     copies = 1,
     output_belt,
 }: BeltsFormProps) {
+    const context = useContext(ConfigurationFocusContext);
+    const focus = context?.target;
     const input_ends = inputLaneEnds(lane_facts);
     const roleLine = (belt: BeltFormData) => beltRoleLine(belt.lanes.map((_, index) => lane_facts?.of(belt.id, index + 1 as 1 | 2)), copies);
     const { itemLabel } = useGameNames();
@@ -72,7 +75,10 @@ function BeltsFormComponent({
     };
 
     // the row's delete button goes with it: the keyboard moves on to a neighbour's
-    const { cardRef, add: addRow, duplicate, remove } = useEntityRows(belts, { labelOf: belt => entityLabel('belt', belt.id), onRemove, onDuplicate });
+    const { cardRef, add: addRow, duplicate, remove } = useEntityRows(belts, {
+        labelOf: belt => entityLabel('belt', belt.id), onRemove, onDuplicate,
+        focusAdded: context ? () => context.requestFocus(belts.at(-1)?._uuid, 'belt') : undefined,
+    });
 
     return (
         <PanelSection
@@ -128,6 +134,7 @@ function BeltsFormComponent({
                                 '& .MuiOutlinedInput-root': { px: 1, fontSize: 14 },
                                 '& .MuiInputAdornment-positionEnd': { ml: 0.25 } }}>
                                 <EntityTypeField label="Belt Type" value={belt.type} options={BELT_TYPES} first
+                                    input_ref={focus?.action === 'belt' && focus.uuid === belt._uuid ? focus.field : undefined}
                                     read_only={read_only} nameOf={value => entityTypeLabel(value, itemLabel)}
                                     input_aria_label={`${SELECT_NAMES.beltType}, ${label}`}
                                     onChange={type => onUpdate(belt_index, { type: type as BeltFormData['type'] })} sx={{ minWidth: 0, width: '100%' }} />

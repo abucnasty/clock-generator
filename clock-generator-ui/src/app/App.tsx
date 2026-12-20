@@ -54,6 +54,7 @@ import { useAppBuildLibrary } from './useAppBuildLibrary';
 import { useAppClockCopy } from './useAppClockCopy';
 import { useAppUndoableActions } from './useAppUndoableActions';
 import { useAppValidationAndRun } from './useAppValidationAndRun';
+import { ConfigurationFocusContext, useConfigurationFocus } from '@/features/configuration';
 import { AppConfigureView } from './AppConfigureView';
 import { AppDialogs, AppFooter, LiveBuildCoverage, PageProviders } from './AppDialogs';
 
@@ -226,43 +227,32 @@ function App() {
     useEffect(() => () => {
         if (diagram_target_frame.current !== null) cancelAnimationFrame(diagram_target_frame.current);
     }, []);
-    const [inserter_focus_request, setInserterFocusRequest] = useState<{ id: number; filters: boolean; pickup?: boolean } | null>(null);
-    const [belt_focus_request, setBeltFocusRequest] = useState<{ id: number } | null>(null);
-    useEffect(() => {
-        if (!belt_focus_request) return;
-        const frame = requestAnimationFrame(() => {
-            const row = document.getElementById(`entity-belt-${belt_focus_request.id}`);
-            row?.querySelector<HTMLElement>('[role="combobox"]')?.focus();
-            row?.scrollIntoView({ block: 'center' });
-            setBeltFocusRequest(null);
-        });
-        return () => cancelAnimationFrame(frame);
-    }, [belt_focus_request]);
-    const finishInserterFocus = useCallback(() => setInserterFocusRequest(null), []);
-    const reviewPickup = useCallback((id: number) => {
+    const { context: configuration_focus, onDiagramEnter, onDiagramExited } = useConfigurationFocus(
+        library.current_id, replaced_count, view === 'configure' && configView === 'list' ? section : null,
+    );
+    const { requestFocus } = configuration_focus;
+    const focusInserter = useCallback((id: number, action: 'source' | 'pickup' | 'filters') => {
         cancelRestore();
         setDiagramFullscreen(false);
         chooseSection('all');
         setView('configure');
-        setInserterFocusRequest({ id, filters: false, pickup: true });
-    }, [cancelRestore, chooseSection, setView]);
+        requestFocus(config.inserters.find(row => row.id === id)?._uuid, action);
+    }, [cancelRestore, chooseSection, setView, requestFocus, config.inserters]);
+    const reviewPickup = useCallback((id: number) => focusInserter(id, 'pickup'), [focusInserter]);
+    const editOutputInserter = useCallback((id: number) => focusInserter(id, 'source'), [focusInserter]);
     const handleInserterFix = useCallback((issue: InserterCoverageIssue, fix: InserterFixOption) => {
         if (fixUnavailable(fix, issue)) return;
+        if (fix.type === 'review_filters') return focusInserter(fix.inserter_id, 'filters');
         setDiagramFullscreen(false);
         chooseSection('all');
-        if (fix.type === 'review_filters') {
-            setInserterFocusRequest({ id: fix.inserter_id, filters: true });
-            return;
-        }
         const before = captureBuildMutation().form;
         const next = applyInserterFix(before, issue, fix);
         if (next === before) return;
-        const id = next.inserters.at(-1)?.id;
         offerUndo(fix.type === 'fill_empty_lane' ? `Put the item on the empty lane of ${entityLabel('belt', fix.belt_id)}.` : `Added a connection for ${entityLabel('machine', issue.machine_id)}.`, { snapshot: before });
         setConfig(next);
-        if (fix.type === 'fill_empty_lane') setBeltFocusRequest({ id: fix.belt_id });
-        else if (id !== undefined) setInserterFocusRequest({ id, filters: false });
-    }, [fixUnavailable, chooseSection, captureBuildMutation, offerUndo, setConfig]);
+        if (fix.type === 'fill_empty_lane') requestFocus(next.belts.find(row => row.id === fix.belt_id)?._uuid, 'belt');
+        else requestFocus(next.inserters.at(-1)?._uuid, 'source');
+    }, [fixUnavailable, chooseSection, captureBuildMutation, offerUndo, setConfig, requestFocus, focusInserter]);
 
     // another research profile on the build, as one step that Undo takes back
     const applyResearchProfile = useCallback((next: ConfigFormData, message: string) => {
@@ -428,7 +418,7 @@ function App() {
         setpoint_reason, mined_item_names, validation_issues, problems, invalid_rate,
         refused_inserter_ids, refused, checking_for, conversion_pending, retireConversion,
         busy, checking, note, primary_action, checked_for_generate,
-        focusTargetOnPage, goToTarget, fixOutputRoute, editOutputInserter, handleGoToProblem,
+        focusTargetOnPage, goToTarget, fixOutputRoute, handleGoToProblem,
         handleCancel, handleCheckOnly, handleGenerate, handleSearchDeeper,
         generation_recovery, conversion_recovery, conversion_is_next_step, handleConvertRepeatedUnit,
     } = useAppValidationAndRun({
@@ -437,7 +427,7 @@ function App() {
         chest_issues, output_generation_issues, repeated_copies, repeated_copies_text, game_names,
         resource_names, item_names, getRecipeInfo, blank_build, built_by_hand: builtByHand, blueprint_string,
         results_are_stale, view, diagram_fullscreen, pending_diagram_target, setDiagramFullscreen,
-        setInserterFocusRequest, chooseSection, selectSection, setView, cancelRestore, withdrawUndo, isEditing,
+        editOutputInserter, chooseSection, selectSection, setView, cancelRestore, withdrawUndo, isEditing,
         validate, cancel, runSimulation, updateOverrides, captureBuildMutation, commitBuildReplacement,
         offerUndoOfBuild, handle_build_replaced_ref,
     });
@@ -663,6 +653,7 @@ function App() {
                     ) : (
                         <>
                         {/* both views stay mounted so switching keeps what was expanded, filtered or scrolled */}
+                        <ConfigurationFocusContext value={configuration_focus}>
                         <AppConfigureView
                             view={view} load_notice={load_notice} dismissLoadNotice={dismissLoadNotice}
                             config={config} engine_config={engine_config} error={error}
@@ -688,8 +679,7 @@ function App() {
                             recipe_names={recipe_names} addMachine={addMachine} updateMachine={updateMachine}
                             patchMachine={patchMachine} duplicate={duplicate} addBelt={addBelt}
                             updateBelt={updateBelt} lane_facts={lane_facts} addChest={addChest}
-                            updateChest={updateChest} inserter_focus_request={inserter_focus_request}
-                            finishInserterFocus={finishInserterFocus} refused_inserter_ids={refused_inserter_ids}
+                            updateChest={updateChest} refused_inserter_ids={refused_inserter_ids}
                             addInserter={addInserter} updateInserter={updateInserter}
                             updateInsertersUndoable={updateInsertersUndoable} region_orbits={region_orbits}
                             flow_diagram_props={flow_diagram_props} stale_for={stale_for}
@@ -701,6 +691,7 @@ function App() {
                             handleCheckOnly={handleCheckOnly} note={note}
                             layout_zoom_slot={layout_zoom_slot} setLayoutZoomSlot={setLayoutZoomSlot}
                         />
+                        </ConfigurationFocusContext>
 
                         <Box data-build-view="results" data-build-anchor="results" sx={{ display: results_active ? 'block' : 'none' }}>
                             {kepler && !results_are_stale && <KeplerComparison card={kepler} />}
@@ -765,11 +756,13 @@ function App() {
                 build_entry_ref={build_entry_ref} terms_anchor={terms_anchor} setTermsAnchor={setTermsAnchor}
                 diagram_fullscreen={diagram_fullscreen} setDiagramFullscreen={setDiagramFullscreen}
                 onDiagramEnter={() => {
+                    onDiagramEnter();
                     pending_diagram_target.current = null;
                     if (diagram_target_frame.current !== null) cancelAnimationFrame(diagram_target_frame.current);
                     diagram_target_frame.current = null;
                 }}
                 onDiagramExited={() => {
+                    onDiagramExited();
                     const target = pending_diagram_target.current;
                     pending_diagram_target.current = null;
                     // Transition callbacks run inside React's commit; navigation

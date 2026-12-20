@@ -1,6 +1,7 @@
 import { Box, Button, Typography } from '@mui/material';
 import { ArrowForward } from '@mui/icons-material';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';
+import type { ConfigurationTarget } from '../../useConfigurationFocus';
 import { memo, useMemo, useRef, type ReactNode } from 'react';
 import {
     isContainerChest,
@@ -28,6 +29,7 @@ import { entityLabel } from '@/utils/entityLabel';
 const PICKER_GROUP_SX = { display: 'flex', gap: 1, alignItems: 'center', minWidth: 0, alignSelf: 'start' };
 
 export interface InserterEditorProps {
+    focus?: ConfigurationTarget;
     value: InserterFormData;
     label: string;
     layout: 'row' | 'stacked' | 'workbench';
@@ -56,12 +58,13 @@ export interface InserterEditorProps {
 const NO_DRILLS: readonly DrillFormData[] = [];
 
 /** Stateless shared fields: the row commits changes live; the dialog passes a draft setter. */
-export const InserterEditor = memo(function InserterEditor({ value, label, layout, machines, inserters, belts, chests, drills = NO_DRILLS, item_names, getRecipeInfo, onChange, row_actions, route_actions, route_summary, rowSettings, options, identity }: InserterEditorProps) {
+export const InserterEditor = memo(function InserterEditor({ focus, value, label, layout, machines, inserters, belts, chests, drills = NO_DRILLS, item_names, getRecipeInfo, onChange, row_actions, route_actions, route_summary, rowSettings, options, identity }: InserterEditorProps) {
     const row = layout !== 'stacked';
     const workbench = layout === 'workbench';
     const { recipeLabel } = useGameNames();
     const announce = useAnnounce();
-    const filters_ref = useRef<HTMLDivElement>(null);
+    const first_filter = useRef<HTMLButtonElement>(null);
+    const filters_ref = focus?.action === 'filters' ? focus.field : first_filter;
     const own_options = useMemo(() => options ?? entityOptionsOf(machines, belts, chests, recipeLabel, { inserters, getRecipeInfo, drills }), [options, machines, belts, chests, recipeLabel, inserters, getRecipeInfo, drills]);
     const crafting_machines = useCraftingMachines();
     const inferred = useMemo(() => inferInserterItems(value, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills), [value, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills]);
@@ -82,6 +85,7 @@ export const InserterEditor = memo(function InserterEditor({ value, label, layou
     const drop_note = value.sink.drop && `Drop: ${value.sink.drop.lane === undefined ? 'either lane' : `lane ${value.sink.drop.lane}`}, position ${value.sink.drop.position}. ${DROP_ROUTE_READ_ONLY}`;
     const picker = (side: 'source' | 'sink', name: string) => (
         <EntitySelector label={name} aria_label={`${name}, ${label}`} options={own_options}
+            input_ref={side === 'source' && focus?.action === 'source' ? focus.field : undefined}
             compact_value={workbench}
             show_content_icons={!workbench}
             sx={row ? { flex: '1 1 160px', minWidth: 0 } : { width: '100%' }}
@@ -93,9 +97,9 @@ export const InserterEditor = memo(function InserterEditor({ value, label, layou
             row_first={side === 'source'} />
     );
     const filter_fields = (
-            <Box ref={filters_ref} sx={row ? { alignSelf: 'start', minWidth: 0, flex: '1 1 180px' } : { mt: 2 }}>
+            <Box sx={row ? { alignSelf: 'start', minWidth: 0, flex: '1 1 180px' } : { mt: 2 }}>
                 {usesBlacklist(value) && <Typography variant="caption" component="div">{filtersLabel(value, 'Automatic', 'Explicit')}</Typography>}
-                <FilterSlotSelector compact={row} filters={value.filters} inferred_filters={inferred} item_names={item_names} priority={priority}
+                <FilterSlotSelector first_ref={filters_ref} compact={row} filters={value.filters} inferred_filters={inferred} item_names={item_names} priority={priority}
                     onFilterChange={(slot, item) => filterChange(setFilterSlot(value.filters, inferred.slice(0, 5), slot, item))}
                     onRemoveFilter={slot => filterChange(removeFilterSlot(value.filters, inferred.slice(0, 5), slot))} />
                 {!row && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>{usesAutomaticFilters(value.filters) ? inferred.length ? 'Automatic filters · From source and destination' : 'Automatic · No items inferred' : usesBlacklist(value) ? BLACKLIST_NOTE : 'Explicit · Set by hand'}</Typography>}
@@ -103,7 +107,7 @@ export const InserterEditor = memo(function InserterEditor({ value, label, layou
                 {!usesAutomaticFilters(value.filters) && <Box sx={{ mt: row ? 0 : 1, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5 }}>
                     <Button size="small" color="inherit" onClick={() => {
                         // The return action disappears; slot zero survives the switch back to Automatic.
-                        filters_ref.current?.querySelector<HTMLElement>('button[aria-haspopup="dialog"]')?.focus();
+                        filters_ref.current?.focus();
                         onChange({ filters: undefined });
                         announce(`${label}'s filters follow its source and destination again.`);
                     }}>Use automatic filters</Button>
@@ -112,7 +116,7 @@ export const InserterEditor = memo(function InserterEditor({ value, label, layou
     );
     const advanced_fields = (
         <Box sx={row ? { display: 'flex', gridColumn: '1 / -1', flexWrap: 'wrap', alignItems: 'start', gap: 1.5, minWidth: 0 } : { display: 'contents' }}>
-            {workbench && <PickupTypeSelect source={value.source} entity_label={label} onChange={source => onChange({ source })} />}
+            {workbench && <PickupTypeSelect input_ref={focus?.action === 'pickup' ? focus.field : undefined} source={value.source} entity_label={label} onChange={source => onChange({ source })} />}
             {row && <NearLaneSelect compact source={value.source} belts={belts} entity_label={label} onChange={source => onChange({ source })} />}
             {row && <InserterKindFields value={value} label={label} compact onChange={onChange} />}
             <InserterStackSizeControl id={`${row ? '' : 'diagram-'}inserter-stack-size-${value.id}`}

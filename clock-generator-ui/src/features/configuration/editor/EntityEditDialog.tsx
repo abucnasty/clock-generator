@@ -11,7 +11,8 @@ import {
     IconButton,
     Typography,
 } from '@mui/material';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useId, useMemo, useState } from 'react';
+import { afterFocusRelease } from '../useConfigurationFocus';
 import { flushSync } from 'react-dom';
 import { useGameNames } from '@/hooks/useGameNames';
 import { useMachineFacts } from '@/hooks/useMachineFacts';
@@ -269,11 +270,11 @@ export function EntityEditDialog({
     const machine_recipes = useMachineRecipeOptions(entity_type === 'machine' ? (draft as MachineFormData | null)?.prototype : undefined, recipe_names);
     const [confirm_open, setConfirmOpen] = useState(false);
     const [save_problem, setSaveProblem] = useState<string | null>(null);
-    const pending_route_action = useRef<(() => void) | null>(null);
-    const route_action_frame = useRef<number | null>(null);
-    useEffect(() => () => {
-        if (route_action_frame.current !== null) cancelAnimationFrame(route_action_frame.current);
-    }, []);
+    const [route, setRoute] = useState<(() => void) | null>(null);
+    const [exited, setExited] = useState(false);
+    useLayoutEffect(() => {
+        if (!open && route) return afterFocusRelease(exited, route, () => setRoute(null));
+    }, [open, route, exited]);
     // each opening gets a fresh panel: one reopened while the last closing fades out must not keep that draft
     const [open_count, setOpenCount] = useState(0);
     const [previous_opening, setPreviousOpening] = useState(opening);
@@ -290,7 +291,7 @@ export function EntityEditDialog({
     const requestClose = () => {
         // a closing dialog (its fade-out) has nothing left to ask about
         if (!open) return;
-        pending_route_action.current = null;
+        setRoute(null);
         if (dirty) {
             setConfirmOpen(true);
         } else {
@@ -302,7 +303,7 @@ export function EntityEditDialog({
     const dirty = entity_type === 'inserter' ? inserter_dirty : !!type_changed || Object.keys(edits).length > 0;
     const requestRouteAction = (action: () => void) => {
         if (!open) return;
-        pending_route_action.current = action;
+        setRoute(() => action);
         if (dirty) setConfirmOpen(true);
         else onClose();
     };
@@ -360,18 +361,10 @@ export function EntityEditDialog({
                 onClose={requestClose}
                 // Let the modal release focus and finish its React commit before
                 // navigating to another editor or an item repair.
-                slotProps={{ transition: { onEnter: () => {
-                    pending_route_action.current = null;
-                    if (route_action_frame.current !== null) cancelAnimationFrame(route_action_frame.current);
-                    route_action_frame.current = null;
-                }, onExited: () => {
-                    const action = pending_route_action.current;
-                    pending_route_action.current = null;
-                    if (action) route_action_frame.current = requestAnimationFrame(() => {
-                        route_action_frame.current = null;
-                        action();
-                    });
-                } } }}
+                slotProps={{ transition: {
+                    onEnter: () => { setRoute(null); setExited(false); },
+                    onExited: () => setExited(true),
+                } }}
                 maxWidth={entity_type === 'inserter' ? 'md' : 'sm'}
                 fullWidth
                 PaperProps={{ sx: { bgcolor: 'background.paper' } }}
@@ -493,7 +486,7 @@ export function EntityEditDialog({
             <DiscardChangesDialog
                 open={confirm_open}
                 title={`Discard changes to ${title}?`}
-                onKeepEditing={() => { pending_route_action.current = null; setConfirmOpen(false); }}
+                onKeepEditing={() => { setRoute(null); setConfirmOpen(false); }}
                 onDiscard={() => {
                     // Restore the nested prompt into the still-open editor before its own trap returns to the node.
                     flushSync(() => setConfirmOpen(false));

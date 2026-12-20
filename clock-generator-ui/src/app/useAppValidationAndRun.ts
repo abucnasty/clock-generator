@@ -65,7 +65,7 @@ interface UseAppValidationAndRunArgs {
     diagram_fullscreen: boolean;
     pending_diagram_target: MutableRefObject<FocusTarget | null>;
     setDiagramFullscreen: Dispatch<SetStateAction<boolean>>;
-    setInserterFocusRequest: Dispatch<SetStateAction<{ id: number; filters: boolean; pickup?: boolean } | null>>;
+    editOutputInserter: (id: number) => void;
     chooseSection: (next: BuildSection) => void;
     selectSection: (next: BuildSection) => void;
     setView: (view: WorkflowView) => void;
@@ -88,7 +88,7 @@ export function useAppValidationAndRun({
     chest_issues, output_generation_issues, repeated_copies, repeated_copies_text, game_names,
     resource_names, item_names, getRecipeInfo, blank_build, built_by_hand, blueprint_string,
     results_are_stale, view, diagram_fullscreen, pending_diagram_target, setDiagramFullscreen,
-    setInserterFocusRequest, chooseSection, selectSection, setView, cancelRestore, withdrawUndo, isEditing,
+    editOutputInserter, chooseSection, selectSection, setView, cancelRestore, withdrawUndo, isEditing,
     validate, cancel, runSimulation, updateOverrides, captureBuildMutation, commitBuildReplacement,
     offerUndoOfBuild, handle_build_replaced_ref,
 }: UseAppValidationAndRunArgs) {
@@ -234,23 +234,9 @@ export function useAppValidationAndRun({
                 validation_issues, chest_issues, config.inserters, setDiagramFullscreen, goToTarget)) return;
         }
         const connected = config.inserters.find(inserter => inserter.source.type === 'machine' && inserter.source.id === machine_id);
-        if (connected) {
-            cancelRestore();
-            setDiagramFullscreen(false);
-            chooseSection('all');
-            setView('configure');
-            setInserterFocusRequest({ id: connected.id, filters: false });
-            return;
-        }
+        if (connected) return editOutputInserter(connected.id);
         goToTarget({ kind: 'add-inserter' });
-    }, [checked_coverage, validation_issues, chest_issues, config.inserters, cancelRestore, chooseSection, setDiagramFullscreen, setInserterFocusRequest, setView, goToTarget]);
-    const editOutputInserter = useCallback((id: number) => {
-        cancelRestore();
-        setDiagramFullscreen(false);
-        chooseSection('all');
-        setView('configure');
-        setInserterFocusRequest({ id, filters: false });
-    }, [cancelRestore, chooseSection, setDiagramFullscreen, setInserterFocusRequest, setView]);
+    }, [checked_coverage, validation_issues, chest_issues, config.inserters, setDiagramFullscreen, editOutputInserter, goToTarget]);
     const handleGoToProblem = useCallback((problem: Problem) => {
         if (problem.target) {
             goToTarget(problem.target);
@@ -445,7 +431,7 @@ export function useAppValidationAndRun({
         setpoint_reason, mined_item_names, validation_issues, problems, invalid_rate,
         refused_inserter_ids, refused, checking_for, conversion_pending, retireConversion,
         busy, checking, note, primary_action, checked_for_generate,
-        focusTargetOnPage, goToTarget, fixOutputRoute, editOutputInserter, handleGoToProblem,
+        focusTargetOnPage, goToTarget, fixOutputRoute, handleGoToProblem,
         handleCancel, handleCheckOnly, handleGenerate, handleSearchDeeper,
         generation_recovery, conversion_recovery, conversion_is_next_step, handleConvertRepeatedUnit,
     };

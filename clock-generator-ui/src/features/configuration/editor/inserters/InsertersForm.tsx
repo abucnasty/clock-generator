@@ -15,7 +15,8 @@ import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import { InserterIcon } from '@/components/InserterIcon';
 import { EntitySettings } from '@/components/EntitySettings';
 import { effectiveInserterStackSize, inserterTimingLabels } from '@/utils/inserterMetadata';
-import { useMemo, useState, useCallback, useEffect, useRef, memo, type MouseEvent } from 'react';
+import { ConfigurationFocusContext } from '../../useConfigurationFocus';
+import { useMemo, useContext, useState, useCallback, useEffect, useRef, memo, type MouseEvent } from 'react';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
 import { useEntityRows } from '@/hooks/useEntityRows';
 import { themeTokens } from '@/theme/runtimeTokens';
@@ -40,8 +41,6 @@ import { usesAutomaticFilters } from '@/utils/inserterFilters';
 import { describeEnableRule } from '@/utils/enableRuleLabel';
 
 interface InsertersFormProps {
-    focus_request?: { id: number; filters: boolean; pickup?: boolean } | null;
-    onFocusHandled?: () => void;
     /** The ids of the inserters the engine's refusal names: their rows carry an outline for as long as it stands */
     refused_ids?: ReadonlySet<number>;
     inserters: InserterFormData[];
@@ -62,8 +61,7 @@ interface InsertersFormProps {
 
 type RuleCopySource = CopyFromOption & { uuid: string };
 
-const InserterRow = memo(function InserterRow({ focus_request, refused, value, index, onUpdate, onRemove, rule_copy_sources, count, onDuplicate, onReorder, selecting, checked, onSelect, ...editor }: Omit<InserterEditorProps, 'layout' | 'label' | 'onChange' | 'rowActions'> & {
-    focus_request?: InsertersFormProps['focus_request'];
+const InserterRow = memo(function InserterRow({ refused, value, index, onUpdate, onRemove, rule_copy_sources, count, onDuplicate, onReorder, selecting, checked, onSelect, ...editor }: Omit<InserterEditorProps, 'layout' | 'label' | 'onChange' | 'rowActions'> & {
     refused: boolean;
     index: number;
     count: number;
@@ -81,7 +79,7 @@ const InserterRow = memo(function InserterRow({ focus_request, refused, value, i
     const rule_copy_options = useMemo(() => rule_copy_sources.filter(source => source.uuid !== value._uuid), [rule_copy_sources, value._uuid]);
     const label = entityLabel('inserter', value.id);
     const crafting_machines = useCraftingMachines();
-    const details_request = useMemo(() => focus_request?.pickup ? { tab: 'General' } : undefined, [focus_request]);
+    const details_request = useMemo(() => editor.focus?.action === 'pickup' ? { tab: 'General' } : undefined, [editor.focus]);
     const selected_row = selecting && checked;
     const named_filters = value.filters?.filter(Boolean) ?? [];
     const filter_items = usesAutomaticFilters(value.filters) || value.filter_mode === 'blacklist'
@@ -135,8 +133,6 @@ const InserterRow = memo(function InserterRow({ focus_request, refused, value, i
 });
 
 function InsertersFormComponent({
-    focus_request,
-    onFocusHandled,
     refused_ids,
     inserters,
     machines,
@@ -166,7 +162,10 @@ function InsertersFormComponent({
 
     const options = useMemo(() => entityOptionsOf(machines, belts, chests, recipeLabel, { inserters, getRecipeInfo, drills }), [machines, belts, chests, recipeLabel, inserters, getRecipeInfo, drills]);
 
+    const context = useContext(ConfigurationFocusContext);
+    const focus = context?.target;
     const { cardRef, add: addRow, duplicate, remove } = useEntityRows(inserters, {
+        focusAdded: context ? () => context.requestFocus(inserters.at(-1)?._uuid, 'source') : undefined,
         labelOf: row => entityLabel('inserter', row.id), onRemove, onDuplicate,
         duplicateRefusal: (row, label) => row.sink.drop === undefined ? null
             : `${label} cannot be duplicated: its imported drop position belongs to one inserter. Edit and reopen the configuration file to supply another position.`,
@@ -177,18 +176,6 @@ function InsertersFormComponent({
     if (selected !== selection) setSelection(selected);
     const anchor = useRef<string | null>(null);
     const select_ref = useRef<HTMLButtonElement>(null);
-    useEffect(() => {
-        if (!focus_request) return;
-        const frame = requestAnimationFrame(() => {
-            const row = document.getElementById(`entity-inserter-${focus_request.id}`);
-            const control = row?.querySelector<HTMLElement>(focus_request.pickup ? '[data-pickup-type] [role="combobox"]'
-                : focus_request.filters ? 'button[aria-haspopup="dialog"]' : '[role="combobox"]');
-            control?.focus();
-            row?.scrollIntoView({ block: 'center' });
-            onFocusHandled?.();
-        });
-        return () => cancelAnimationFrame(frame);
-    }, [focus_request, onFocusHandled]);
     const selected_rows = useMemo(() => inserters.filter(row => selected.has(row._uuid)), [inserters, selected]);
     const crafting_machines = useCraftingMachines();
     const priority_ids = useMemo(() => itemsUnion(selected_rows.map(row => sourceItemsOf(row.source, machines, belts, chests, getRecipeInfo, inserters, drills))), [selected_rows, machines, belts, chests, getRecipeInfo, inserters, drills]);
@@ -256,7 +243,7 @@ function InsertersFormComponent({
                 onSelectAll={() => setSelection(new Set(inserters.map(row => row._uuid)))} onClear={clearSelection} onDone={finishBulkEdit} onReturnFocus={returnSelectionFocus} onApply={apply} />}
             <SortableList item_keys={item_keys} onReorder={onReorder}>
             {inserters.map((inserter, index) => (
-                <InserterRow key={inserter._uuid} refused={refused_ids?.has(inserter.id) ?? false} focus_request={focus_request?.id === inserter.id ? focus_request : null} value={inserter} index={index} inserters={inserters} machines={machines} belts={belts} chests={chests} drills={drills} item_names={item_names} getRecipeInfo={getRecipeInfo} options={options} onUpdate={onUpdate} onRemove={remove} rule_copy_sources={rule_copy_sources}
+                <InserterRow key={inserter._uuid} refused={refused_ids?.has(inserter.id) ?? false} focus={focus?.uuid === inserter._uuid ? focus : undefined} value={inserter} index={index} inserters={inserters} machines={machines} belts={belts} chests={chests} drills={drills} item_names={item_names} getRecipeInfo={getRecipeInfo} options={options} onUpdate={onUpdate} onRemove={remove} rule_copy_sources={rule_copy_sources}
                     count={inserters.length} onDuplicate={duplicate} onReorder={onReorder}
                     selecting={selecting} checked={selected.has(inserter._uuid)} onSelect={selectRow} />
             ))}

@@ -5,3 +5,4 @@ export { MachinesForm } from './list/MachinesForm';
 export { BeltsForm } from './list/BeltsForm';
 export { ChestsForm } from './list/ChestsForm';
 export { DrillsForm } from './list/DrillsForm';
+export { ConfigurationFocusContext, useConfigurationFocus } from './useConfigurationFocus';

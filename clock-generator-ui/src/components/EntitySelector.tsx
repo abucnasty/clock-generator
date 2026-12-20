@@ -1,6 +1,6 @@
 import { Autocomplete, Box, Button, ButtonGroup, TextField, Typography, type SxProps, type Theme } from '@mui/material';
 import { Check } from '@mui/icons-material';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
 import { ENTITY_TYPE_LABELS, entitySelectorKey, entitySelectorDetail, searchEntityOptions, type EntitySelectorOption } from '../utils/entitySelector';
 import { ContentIcons, RouteBadge } from './RouteIdentity';
@@ -102,9 +102,9 @@ export function EntitySelector<T extends EntitySelectorOption, S extends string 
     return <SelectorField {...field} />;
 }
 
-function SelectorField<T extends EntitySelectorOption>({ options, value, onChange, id, label, aria_label = label, helper_text, error = false, read_only = false, row_first = false, show_content_icons = true, compact_value = false, disabledReason, named_choice, sx }: {
+function SelectorField<T extends EntitySelectorOption>({ options, value, onChange, id, label, aria_label = label, helper_text, error = false, read_only = false, row_first = false, input_ref, show_content_icons = true, compact_value = false, disabledReason, named_choice, sx }: {
     options: readonly T[]; value: T | null | undefined; onChange(option: T): void;
-    id?: string; label: string; aria_label?: string; helper_text?: ReactNode; error?: boolean; read_only?: boolean; row_first?: boolean;
+    id?: string; label: string; aria_label?: string; helper_text?: ReactNode; error?: boolean; read_only?: boolean; row_first?: boolean; input_ref?: Ref<HTMLInputElement>;
     /** Dense route rows already show their item filters alongside the endpoints. */
     show_content_icons?: boolean;
     /** Show the entity name with recipe/item icons instead of a long selected description. */
@@ -146,7 +146,7 @@ function SelectorField<T extends EntitySelectorOption>({ options, value, onChang
         autoHighlight disableClearable data-row-first={row_first ? '' : undefined}
         noOptionsText="No matching entities"
         slotProps={{ popper: { role: 'region', 'aria-label': `${label} options` } }}
-        renderInput={params => <TextField {...params} label={label} title={title} error={error} helperText={helper_text}
+        renderInput={params => <TextField {...params} inputRef={input_ref} label={label} title={title} error={error} helperText={helper_text}
             slotProps={{ htmlInput: { ...params.inputProps, 'aria-label': aria_label, 'aria-description': title }, input: { ...params.InputProps,
                 startAdornment: value ? <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, ml: 1 }}><RouteBadge option={value} />{show_content_icons && <ContentIcons option={value} max_icons={compact_value ? 5 : 2} />}</Box> : undefined,
             } }} />}

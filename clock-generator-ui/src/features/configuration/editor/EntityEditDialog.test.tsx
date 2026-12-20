@@ -44,7 +44,7 @@ let next_frame = 0;
 const flushFrames = () => {
     const pending = [...frames.values()];
     frames.clear();
-    pending.forEach(callback => callback(0));
+    act(() => pending.forEach(callback => callback(0)));
 };
 const actions = [
     ['Edit Inserter 7', 'onEditInserter', [7]],
@@ -266,6 +266,17 @@ describe('EntityEditDialog route actions', () => {
         flushFrames();
         expect(props.onEditInserter).not.toHaveBeenCalled();
         expect(props.onFixOutput).not.toHaveBeenCalled();
+    });
+
+    it.each(['during exit', 'after release'])('a new action %s cancels the pending route', async when => {
+        const { user, rerender, close } = Render();
+        await user.click(screen.getByRole('button', { name: 'Edit Inserter 7' }));
+        rerender({ open: false });
+        if (when === 'after release') await close();
+        fireEvent.pointerDown(document.body);
+        if (when === 'during exit') await close();
+        flushFrames();
+        expect(props.onEditInserter).not.toHaveBeenCalled();
     });
 
     it.each(['reopen', 'unmount'])('cancels a route already scheduled by the exit callback on %s', async reason => {
