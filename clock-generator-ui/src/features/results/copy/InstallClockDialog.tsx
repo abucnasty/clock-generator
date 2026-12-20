@@ -9,10 +9,10 @@ import { cardWarningOf } from '@/utils/rateWarning';
 import type { GeneratedFor } from '@/utils/resultsStaleness';
 import { tabProps } from '@/utils/tabIds';
 import { AppDialog } from '@/controls/AppDialog';
-import { Disclosure } from './Disclosure';
+import { Disclosure } from '@/components/Disclosure';
 import { BlueprintOutput } from './BlueprintOutput';
 import { InstallSteps, WiringList, type WiringPictures } from './InstallSteps';
-import { TabBody } from './TabBody';
+import { TabBody } from '@/components/TabBody';
 import { outputSwingDetail, outputSwingText } from '@/utils/swingCounts';
 import type { FoundOrbit } from 'clock-generator/browser';
 import { layoutOf, type LayoutLists } from '@/utils/layoutOf';
@@ -68,7 +68,7 @@ export function InstallClockDialog({ open, onClose, selected, blueprint_string, 
             <Tab label="Wiring reference" value="wiring" {...tabProps(id, 'wiring')} />
         </Tabs>
         <TabBody prefix={id} tab="guide" shown={tab === 'guide'}>
-            <InstallSteps install={selected.install} movesOf={movesOf} stale={stale_for !== null} always_open onShowWiring={() => setTab('wiring')} />
+            <InstallSteps install={selected.install} stale={stale_for !== null} onShowWiring={() => setTab('wiring')} />
         </TabBody>
         <TabBody prefix={id} tab="wiring" shown={tab === 'wiring'}>
             {stale_for ? <Typography variant="body2">{INSTALL_COPY.stale}</Typography>

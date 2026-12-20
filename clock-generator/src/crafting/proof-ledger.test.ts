@@ -1,6 +1,6 @@
 import {
     clockProofOf, clockProofReplayOf, clockRunProofOf, exactWitnessTrial,
-    loss_proof_recipes, needsSampledCounterRecovery, restoreClockProofReplay, row_layouts,
+    needsSampledCounterRecovery, recordRecoveryProof, recoveryLayoutOf, rememberProofRequest, restoreClockProofReplay,
     withSampledCounterRecovery,
 } from "./assessment";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -204,15 +204,16 @@ it.each([false, true])("explains a certified repeat that leaves a copy unjudged 
     const pilot = { ...recovery };
     const copies = { ...recovery, copies_run: 1 };
     const request = (case_name: string) => JSON.stringify({ caseName: case_name, options: JSON.stringify({ disturbance_trial: {} }) });
-    loss_proof_recipes.set(pilot, { request: request("pilot"), baseline: true, witness: false });
-    loss_proof_recipes.set(copies, { request: request("copies"), baseline, witness: false });
+    const ledger = [{ part: "long_run", ...proved }, pilot, copies] as const;
+    restoreClockProofReplay(ledger, [null, { request: request("pilot"), baseline: true, witness: false },
+        { request: request("copies"), baseline, witness: false }]);
     const run = vi.fn((text: string) => pricedRecoveryAnswer(JSON.parse(text).caseName === "copies" ? [2] : undefined));
     const installed = vi.spyOn(backend, "currentRunBackend").mockReturnValue({ core: { run } });
     try {
         const layout = { reading: 1, layout_index: 3 };
-        row_layouts.set(copies, layout);
-        const result = priceClockLedger([{ part: "long_run", ...proved }, pilot, copies]);
-        expect(row_layouts.get(result!.proof_ledger[2] as typeof copies)).toBe(layout);
+        recordRecoveryProof(copies, layout);
+        const result = priceClockLedger(ledger);
+        expect(recoveryLayoutOf(result!.proof_ledger[2] as typeof copies)).toBe(layout);
         expect(run).toHaveBeenCalledTimes(2);
         expect(result?.proof_ledger[2]).toEqual(baseline
             ? { ...copies, status: "contradicted", evidence: repeat_evidence }
@@ -224,8 +225,9 @@ it.each([false, true])("explains a certified repeat that leaves a copy unjudged 
 
 it("replays the selected proof after transferring its ledger and recipes to another worker", () => {
     const pilot = { ...recovery };
-    loss_proof_recipes.set(pilot, { request: JSON.stringify({ options: JSON.stringify({ disturbance_trial: {} }) }),
-        baseline: true, witness: false });
+    const trial = {};
+    rememberProofRequest(trial, JSON.stringify({ options: JSON.stringify({ disturbance_trial: {} }) }));
+    recordRecoveryProof(pilot, undefined, { trial, recipe: () => ({ witness: false, baseline: true }) });
     const ledger = [{ part: "long_run", ...proved }, pilot] as const;
     const wire = structuredClone({ ledger, recipes: clockProofReplayOf(ledger) });
     const run = vi.fn(() => pricedRecoveryAnswer());
@@ -246,15 +248,16 @@ it.each([true, false])("explains and skips recovery replays without a stride (pi
     const pilot = { ...recovery };
     const copies = { ...recovery, copies_run: 2 };
     const request = JSON.stringify({ options: JSON.stringify({ disturbance_trial: {} }) });
-    loss_proof_recipes.set(pilot, { request, baseline: true, witness: false, no_stride: no_pilot_stride ? true : undefined });
-    loss_proof_recipes.set(copies, { request, baseline: true, witness: false, no_stride: true });
+    const ledger = [{ part: "long_run", ...proved }, pilot, copies] as const;
+    restoreClockProofReplay(ledger, [null, { request, baseline: true, witness: false, no_stride: no_pilot_stride ? true : undefined },
+        { request, baseline: true, witness: false, no_stride: true }]);
     const run = vi.fn(() => pricedRecoveryAnswer());
     const installed = vi.spyOn(backend, "currentRunBackend").mockReturnValue({ core: { run } });
     try {
         const layout = { reading: 1, layout_index: 3 };
-        row_layouts.set(copies, layout);
-        const result = priceClockLedger([{ part: "long_run", ...proved }, pilot, copies]);
-        expect(row_layouts.get(result!.proof_ledger[2] as typeof copies)).toBe(layout);
+        recordRecoveryProof(copies, layout);
+        const result = priceClockLedger(ledger);
+        expect(recoveryLayoutOf(result!.proof_ledger[2] as typeof copies)).toBe(layout);
         expect(run).toHaveBeenCalledTimes(no_pilot_stride ? 0 : 1);
         expect(result?.priced_proof.pilot).toBe(no_pilot_stride ? "no_stride" : "proved");
         expect(result?.proof_ledger).toContainEqual({ ...copies, reason: "no_stride" });
@@ -432,20 +435,19 @@ it.each(["fork_failed", "proved"])("keeps layout identity only on its own %s rep
     const missing = { ...recovery, copies_run: 2 };
     const unchanged = { ...recovery, copies_run: 3 };
     const layout = { reading: 0, layout_index: 1 };
-    row_layouts.set(copies, layout);
-    row_layouts.set(unchanged, layout);
-    for (const [i, row] of [pilot, copies, missing].entries()) {
-        const request = JSON.stringify({ i, options: JSON.stringify({ disturbance_trial: {} }) });
-        loss_proof_recipes.set(row, { request, baseline: true, witness: false });
-    }
+    recordRecoveryProof(copies, layout);
+    recordRecoveryProof(unchanged, layout);
+    const priced = [pilot, copies, missing, unchanged, { part: "long_run", ...proved }] as const;
+    restoreClockProofReplay(priced, [0, 1, 2].map(i => ({
+        request: JSON.stringify({ i, options: JSON.stringify({ disturbance_trial: {} }) }), baseline: true, witness: false })));
     const run = vi.fn((text: string) => JSON.parse(text).i && status === "fork_failed" ? '{"ok":false}' : pricedRecoveryAnswer());
     const installed = vi.spyOn(backend, "currentRunBackend").mockReturnValue({ core: { run } });
     try {
-        const ledger = priceClockLedger([pilot, copies, missing, unchanged, { part: "long_run", ...proved }])!.proof_ledger;
+        const ledger = priceClockLedger(priced)!.proof_ledger;
         expect(ledger[1]).toMatchObject(status === "proved" ? { status } : { reason: status });
         expect(ledger[1]).not.toBe(copies);
-        expect(row_layouts.get(ledger[1] as typeof copies)).toBe(layout);
-        expect(row_layouts.has(ledger[2] as typeof missing)).toBe(false);
+        expect(recoveryLayoutOf(ledger[1] as typeof copies)).toBe(layout);
+        expect(recoveryLayoutOf(ledger[2] as typeof missing)).toBeUndefined();
         expect(ledger[3]).toBe(unchanged);
     } finally {
         installed.mockRestore();

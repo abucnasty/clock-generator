@@ -1,11 +1,11 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
-import { config_paths } from "../../config/config-paths";
-import type { PlanComposition } from "../../data-types/build-plan";
-import { SIMULATION_BUDGET_TICKS } from "../plan/clock-window-cycle-limit";
-import { wholeSwingWindowCyclesBelow } from "../whole-swing-window-cycles";
-import { planOfSample } from "../../../tests/crafting/planner/plan-test-helpers";
+import { config_paths } from "../../../config/config-paths";
+import type { PlanComposition } from "../../../data-types/build-plan";
+import { SIMULATION_BUDGET_TICKS } from "../clock-window-cycle-limit";
+import { wholeSwingWindowCyclesBelow } from "../../whole-swing-window-cycles";
+import { planOfSample } from "../../../../tests/crafting/plan/plan-test-helpers";
 import { planSnapshotOf } from "./snapshot";
 
 const SNAPSHOTS = path.join(__dirname, "__snapshots__");

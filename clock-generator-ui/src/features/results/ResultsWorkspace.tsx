@@ -5,7 +5,7 @@ import { JudgedStartContext } from '@/hooks/useJudgedStart';
 import { judgedStartOf } from '@/utils/judgedStart';
 import { startCheckSummary } from '@/utils/modelAssumptions';
 import { DeeperSearchNotice } from './DeeperSearchNotice';
-import { InstallClockDialog } from '@/components/InstallClockDialog';
+import { InstallClockDialog } from './copy/InstallClockDialog';
 import { DeveloperToolsPanel } from './DeveloperToolsPanel';
 import { StaleResultsBanner } from './StaleResultsBanner';
 import { RunNotes } from './details/RunNotes';

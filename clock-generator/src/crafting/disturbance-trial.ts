@@ -32,8 +32,8 @@ import { SPOIL_LIMIT_SHARE } from "../common/rule-constants";
 import type { CopiesTrialVerdict } from "./shared-lane-trial";
 import { textWords } from "./entity-name";
 import {
-    attachRecoveryWitness, exactWitnessTrial, loss_proof_recipes, proof_requests,
-    recoveredOnSampledCounter, row_layouts, withSampledCounterRecovery,
+    attachRecoveryWitness, exactWitnessTrial, recordRecoveryProof,
+    recoveredOnSampledCounter, withSampledCounterRecovery,
     type RecoveryProof, type RepeatProof,
 } from "./assessment";
 import type { RepeatCertificate } from "./plan/unclocked-run-build";
@@ -569,15 +569,13 @@ export function recoveryProofRows(
             ...(copies_run !== undefined && { copies_run }),
             ...(trial.repeat_proof ?? { status: "sampled", window_cycles: trial.output_per_bin.length * outcome.window_cycles_per_bin }),
         };
-        if (at !== undefined) row_layouts.set(row, at);
         attachRecoveryWitness(row, trial, copies_run, at, trial.copies, trial.copies_not_judged);
-        const request = proof_requests.get(trial);
-        if (request !== undefined) {
+        recordRecoveryProof(row, at, { trial, recipe: () => {
             const exact = witness && outcome.loss.kind !== "none";
             const baseline = (!exact || exactWitnessTrial(trial, trial.copies, outcome.expected_per_bin))
                 && trial.recovers && !trial.copies_not_judged?.length;
-            loss_proof_recipes.set(row, { request, witness: exact, baseline, no_stride: outcome.no_proof_stride });
-        }
+            return { witness: exact, baseline, no_stride: outcome.no_proof_stride };
+        } });
         return row;
     });
 }

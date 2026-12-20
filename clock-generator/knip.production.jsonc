@@ -31,8 +31,8 @@
     "src/crafting/graph/invariants.ts": ["files"],
     // Tier 2/3 kept: graph snapshot, only tests import it
     "src/crafting/graph/snapshot.ts": ["files"],
-    // Tier 2/3 kept: planner snapshot, only tests import it
-    "src/crafting/planner/snapshot.ts": ["files"],
+    // Tier 2/3 kept: build plan snapshot, only tests import it
+    "src/crafting/plan/allocation/snapshot.ts": ["files"],
     // Tier 2/3 kept: maxSwingsOfPreparedBuild, only tests read it
     "src/crafting/plan/unclocked-run.ts": ["exports"],
     // stays in src/ because hashed record-properties.ts and job-checks/ import it; 12 exports only tests read

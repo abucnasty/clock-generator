@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { counterOverLimitOf, wholeCounterOf } from "../plan/clock-window-cycle-limit";
+import { counterOverLimitOf, wholeCounterOf } from "./clock-window-cycle-limit";
 
 describe("periods whose whole counter one run cannot hold, ", () => {
     it("a fractional period's counter of 500,000 ticks or more is over the limit; a whole-tick period has no counter", () => {

@@ -23,7 +23,7 @@ import { withRunMemo } from "./plan/run-memo";
 import { fractionalSwingsOf } from "./plan/unclocked-run-types";
 import { unclockedRun } from "./plan/unclocked-run-build";
 import { markMachineOutputShares, markPlannedWithFractionalSwings } from "./sequence/cycle/output-cycle";
-import { validWitnessWires, witnessCircuitParity } from "./witness-blueprint";
+import { validWitnessWires, witnessCircuitParity } from "./installation";
 import * as trialCore from "./trial-core";
 
 const item = itemRef("supercapacitor");

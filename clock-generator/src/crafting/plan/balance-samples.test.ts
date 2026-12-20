@@ -9,13 +9,13 @@ import { Duration } from "../../data-types/duration";
 import Fraction, { fraction } from "../../data-types/fraction";
 import type { MachineNode } from "../../data-types/planner-facts";
 import { Entity, handSizeFor } from "../../entities";
-import { demandOf } from "../plan/feasibility/demand";
+import { demandOf } from "./feasibility/demand";
 import { destroyedTargetBalance, madeTargetBalance, transfersOfBalance } from "../sequence/cycle/cycle-transfers";
 import { buildOutputInsertersOf, destroyedTargetCrafts, type EntityTransferCountMap } from "../sequence/cycle/swing-counts";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { TargetProductionRate } from "../target-production-rate";
-import { Balance, balanceBuildOf, DRILL_ITEMS_PER_SWING, windowCycleCyclesOf } from "../plan/balance";
-import { destroyedTargetBasisOf } from "../plan/allocation/exhaust";
+import { Balance, balanceBuildOf, DRILL_ITEMS_PER_SWING, windowCycleCyclesOf } from "./balance";
+import { destroyedTargetBasisOf } from "./allocation/exhaust";
 
 /**
  * The oracle of the balance equations: every sample's transfers at several counts, recorded from the demand walk they

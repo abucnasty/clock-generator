@@ -477,7 +477,7 @@ function alternativeDefinitionsFor(
         withInternalTerminalSwingCount(base_config, count), extra);
     // a forced count applies to every alternative
     const swings_forced = userForcedTerminalSwingCount(config);
-    // the counts the build plan lists its main-period choices for (planner/periods.ts)
+    // the counts the build plan lists its main-period choices for (plan/allocation/window-cycles.ts)
     const { lower: lower_counts, higher: higher_counts } = swingCountsListed(swings, context.planned_swings ?? swings, swings_forced, context.window_cycle_ticks, context.output_swing_pass);
     // a target that counts an item destroyed is planned by arithmetic: its window cycle and every inserter's hands are worked
     // out, not tried, so no other count or search is offered; even hands moves the same hands

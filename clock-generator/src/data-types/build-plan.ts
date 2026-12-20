@@ -129,7 +129,7 @@ export interface PlanComposition {
     readonly swings: number;
     readonly fractional: boolean;
     /**
-     * What today's lists of other counts start from (planner/periods.ts, swingCountsListed): the output swings the main
+     * What today's lists of other counts start from (plan/allocation/window-cycles.ts, swingCountsListed): the output swings the main
      * run reports and the planned count, and the main window cycle up to which higher counts are listed; absent where no other
      * count is listed (a target that counts an item destroyed)
      */

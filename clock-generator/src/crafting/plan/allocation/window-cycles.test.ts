@@ -1,13 +1,13 @@
-import { type PlanningOverrides, withPlanningPeriod } from "../../config/planning-period";
+import { type PlanningOverrides, withPlanningPeriod } from "../../../config/planning-period";
 import { describe, expect, it } from "vitest";
-import { config_paths } from "../../config/config-paths";
-import type { WindowCycleChoice } from "../../data-types/build-plan";
-import { loadConfigFromFile } from "../../config/loader";
-import { productionScienceSharedPickup } from "../generate-blueprint-test-helpers";
-import { planOfConfig, planOfSample } from "../../../tests/crafting/planner/plan-test-helpers";
-import { swingCountsListed } from "../plan/allocation";
-import { gearSetpoint } from "../../../tests/configs/fractional-setpoint";
-import { validateConfig } from "../plan/validate-config";
+import { config_paths } from "../../../config/config-paths";
+import type { WindowCycleChoice } from "../../../data-types/build-plan";
+import { loadConfigFromFile } from "../../../config/loader";
+import { productionScienceSharedPickup } from "../../generate-blueprint-test-helpers";
+import { planOfConfig, planOfSample } from "../../../../tests/crafting/plan/plan-test-helpers";
+import { swingCountsListed } from "./window-cycles";
+import { gearSetpoint } from "../../../../tests/configs/fractional-setpoint";
+import { validateConfig } from "../validate-config";
 
 /** A choice as [swings, listed as, window cycle ticks, kept or the rule that prunes it] */
 const brief = (choice: WindowCycleChoice) => [choice.swings, choice.listed_as, "window_cycle_ticks" in choice ? choice.window_cycle_ticks : null,

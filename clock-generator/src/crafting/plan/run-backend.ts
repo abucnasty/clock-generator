@@ -12,7 +12,7 @@ import { aloneReadOf, builtRunOf, copiesTakesOf, feedTheFills, feedTheLoops, fee
 import { answerRefusalOf, budgetInputsOf, lossOutcomeOf, membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, type BudgetInputs, type RunDerivations } from "./core-result-stock";
 import { emitMakerLog } from "../maker-log";
 import type { OutputBeltRun } from "../output-belt-run";
-import { proof_requests } from "../assessment";
+import { rememberProofRequest } from "../assessment";
 import type { RunMemo } from "./run-memo";
 
 export class SimulatorExecutionError extends Error {
@@ -603,7 +603,7 @@ export function backendRun(config: Config, options: RunOptions, derive: RunDeriv
         return complete;
     };
     const result = readAnswer(() => builtRunOf(config, options, answer, derive, historyAnswer));
-    if (result.repeat_proof !== undefined && currentRunMemo()?.record_proof !== false) proof_requests.set(result.repeat_proof, answered_request);
+    if (result.repeat_proof !== undefined && currentRunMemo()?.record_proof !== false) rememberProofRequest(result.repeat_proof, answered_request);
     if (result.disturbance_trial !== undefined) rememberLossProofRequests(result.disturbance_trial, answered_request);
     if (options.orbit_judging === true && answer.fills?.some((report: { fill?: { end?: string } }) => report.fill?.end === "cap")) {
         result.orbit_fill_failed = true;
@@ -656,7 +656,7 @@ export function copiesLossRun(input: CopiesSeamInput): LossOutcome {
 function rememberLossProofRequests(outcome: LossOutcome, request: string): void {
     if (currentRunMemo()?.record_proof === false) return;
     for (const trial of outcome.trials) {
-        if (trial.repeat_proof !== undefined) proof_requests.set(trial, request);
+        if (trial.repeat_proof !== undefined) rememberProofRequest(trial, request);
     }
 }
 

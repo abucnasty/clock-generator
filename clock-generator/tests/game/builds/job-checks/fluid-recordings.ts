@@ -2,7 +2,7 @@ import { inflateSync } from 'node:zlib';
 import { expect } from 'vitest';
 import { encodeBlueprintFile } from '../../../../src/blueprints/serde';
 import { CircuitReplay } from '../../../../src/crafting/circuit-replay';
-import { PART_OF_THE_CLOCK } from '../../../../src/crafting/installation';
+import { PART_OF_THE_CLOCK } from '../../../../src/crafting/installation/descriptions';
 import { buildAsBuiltConfig } from '../../../../src/crafting/trial-core';
 import { OpenRange } from '../../../../src/data-types';
 import { clockOfBlueprintString, withInserterTags } from '../../../../src/harness/factorio-harness-blueprint';

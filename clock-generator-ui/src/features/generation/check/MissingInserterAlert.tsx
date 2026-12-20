@@ -3,17 +3,17 @@ import { Alert, AlertTitle, Box, Button, Menu, MenuItem, Stack, Typography } fro
 import { memo, useId, useMemo, useState } from 'react';
 import type { InserterCoverageIssue, InserterFixOption, OutputTransferSummary } from 'clock-generator/browser';
 import type { BeltFormData, ChestFormData, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
-import { MachineIcon } from './MachineIcon';
-import { useGameNames } from '../hooks/useGameNames';
-import { chestLabel, nameInSentence } from '../utils/entityLabel';
-import { coverageIssueElementId } from '../utils/firstProblem';
-import { entitySelectorDetail } from '../utils/entitySelector';
-import { EntityBadge } from './EntityBadge';
+import { MachineIcon } from '@/components/MachineIcon';
+import { useGameNames } from '@/hooks/useGameNames';
+import { chestLabel, nameInSentence } from '@/utils/entityLabel';
+import { coverageIssueElementId } from '@/utils/firstProblem';
+import { entitySelectorDetail } from '@/utils/entitySelector';
+import { EntityBadge } from '@/components/EntityBadge';
 import { ItemIcon } from '@/controls/FactorioIcon';
-import { GameName } from './GameName';
-import { entityOptionsOf, findOption, type EntityOption } from '../utils/inserterOptions';
-import { RouteBadge, ContentIcons } from './RouteIdentity';
-import { directReceiverRemovalOptions } from '../utils/directReceiverRemoval';
+import { GameName } from '@/components/GameName';
+import { entityOptionsOf, findOption, type EntityOption } from '@/utils/inserterOptions';
+import { RouteBadge, ContentIcons } from '@/components/RouteIdentity';
+import { directReceiverRemovalOptions } from '@/utils/directReceiverRemoval';
 
 interface Props {
     issues: InserterCoverageIssue[];

@@ -1,25 +1,22 @@
-import { type ItemRef } from "../data/item-ref";
-import { BlueprintBuilder, type FactorioBlueprint } from "../blueprints/blueprint";
+import { type ItemRef } from "../../data/item-ref";
+import { BlueprintBuilder, type FactorioBlueprint } from "../../blueprints/blueprint";
 import {
     ComparatorString, CompareType, ControlBehaviorBuilder, DeciderCombinatorConditionBuilder,
     DeciderCombinatorOutput, DeciderCombinatorOutputBuilder, Direction, EntityType, fitPlayerDescription,
     Position, SignalId, wire,
-} from "../blueprints/components";
-import { ArithmeticCombinatorEntity } from "../blueprints/entity/arithmetic-combinator";
-import { ConstantCombinatorEntity } from "../blueprints/entity/constant-combinator";
-import { DeciderCombinatorEntity } from "../blueprints/entity/decider-combinator";
-import { decodeBlueprintFileBrowser, encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
-import { Entity, type ReadableEntityRegistry } from "../entities";
-import { GENERATOR } from "../generator";
-import {
-    combinatorKey, combinatorLetters, itemIcons, lockFilterDescription, PART_OF_THE_CLOCK, witnessBlueprintMetadata,
-    type SignalPerInserterBlueprint,
-} from "./installation";
-import { CircuitReplay } from "./circuit-replay";
+} from "../../blueprints/components";
+import { ArithmeticCombinatorEntity } from "../../blueprints/entity/arithmetic-combinator";
+import { ConstantCombinatorEntity } from "../../blueprints/entity/constant-combinator";
+import { decodeBlueprintFileBrowser, encodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
+import { Entity, type ReadableEntityRegistry } from "../../entities";
+import { clockCounter, witnessBlueprintMetadata, type SignalPerInserterBlueprint } from "./blueprint";
+import { combinatorKey, combinatorLetters } from "./combinator-letters";
+import { itemIcons, lockFilterDescription, PART_OF_THE_CLOCK } from "./descriptions";
+import { CircuitReplay } from "../circuit-replay";
 import {
     encodeWitnessGate, phaseOf, validWitnessBus, witnessBit, witnessConditionCount, type WitnessProgram,
-} from "./plan/witness-feed-gates";
-import type { OutputCyclePlan } from "./sequence/cycle/output-cycle";
+} from "../plan/witness-feed-gates";
+import type { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 
 // A pair of distinct letter signals from the virtual signal inventory for each branch.
 const products = [..."ABCDEFGH"].map(letter => SignalId.virtual(`signal-${letter}`));
@@ -103,12 +100,7 @@ export function createWitnessBlueprint(program: WitnessProgram, item: ItemRef, c
     }
     const ids = arms.map(arm => arm.entity_id);
     const metadata = witnessBlueprintMetadata(item, cycle, registry, period, ids);
-    const counter = DeciderCombinatorEntity.clock(period)
-        .setPosition(Position.fromXY(0.5, 0))
-        .setDirection(Direction.SOUTH)
-        .setMultiLinePlayerDescription(metadata.counter)
-        .setTags({ generator: { ...GENERATOR } })
-        .build();
+    const counter = clockCounter(period, metadata.counter);
     const lock = ConstantCombinatorEntity.lock({ position: Position.fromXY(0.5, 2.5),
         description: ["Clock lock: switch on to stop the clock and disable its inserters"] });
     const branches = buses.map(({ q, p }, i) => {

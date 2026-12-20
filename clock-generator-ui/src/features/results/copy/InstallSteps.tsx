@@ -1,25 +1,22 @@
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import { Accordion, AccordionDetails, AccordionSummary, Box, Button, Typography } from '@mui/material';
+import { Box, Button, Typography } from '@mui/material';
 import { WIRING_DETAILS_OPEN_LIMIT, wiringGroupCount, wiringGroupSummary } from 'clock-generator/light';
-import { Fragment, useId, useState } from 'react';
+import { Fragment, useId } from 'react';
 import type { ClockInstallFacts } from '@/worker/installFacts';
 import { WIRING_LIST_NAME } from '@/utils/a11yLabels';
 import { INSTALL_COPY, installSteps, wiringList, type WiringEnd, type WiringMoves, type WiringRow } from '@/utils/installSteps';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { FactorioIcon, ItemIcon } from '@/controls/FactorioIcon';
-import { GameName } from './GameName';
-import { RichText } from './RichText';
-import { CombinatorTag } from './CombinatorTag';
-import { Disclosure } from './Disclosure';
-import { LayoutRowPicture } from './LayoutRowPicture';
+import { GameName } from '@/components/GameName';
+import { RichText } from '@/components/RichText';
+import { CombinatorTag } from '@/components/CombinatorTag';
+import { Disclosure } from '@/components/Disclosure';
+import { LayoutRowPicture } from '@/components/LayoutRowPicture';
 import { combinatorColour } from '@/utils/combinatorColours';
 import { boundsOf } from '@/utils/layoutBounds';
 import { regionColour } from '@/utils/layoutColours';
 import type { Layout } from '@/utils/layoutOf';
 import type { RegionTints } from '@/utils/layoutRegions';
 
-/** Where the steps being folded away is remembered, so a player who knows them is not shown them again */
-const COLLAPSED_KEY = 'clock-generator-install-steps-collapsed';
 /** Past this many lines (a combinator for one inserter is one line; one for several, a line more) the wiring list scrolls in its own box */
 const WIRING_ROWS_SHOWN = 8;
 /** The box's height then: about 8 one-line rows */
@@ -35,36 +32,12 @@ export interface WiringPictures {
     regions: RegionTints | null;
 }
 
-function readCollapsed(): boolean {
-    try {
-        return window.localStorage.getItem(COLLAPSED_KEY) === 'true';
-    } catch {
-        return false;
-    }
-}
-
-function writeCollapsed(collapsed: boolean) {
-    try {
-        if (collapsed) {
-            window.localStorage.setItem(COLLAPSED_KEY, 'true');
-        } else {
-            window.localStorage.removeItem(COLLAPSED_KEY);
-        }
-    } catch {
-        // the page works without it: the steps open again next time
-    }
-}
-
 interface InstallStepsProps {
     install: ClockInstallFacts;
-    /** What an inserter or drill moves and between which ends, by entity id ("inserter:3"); empty when unknown */
-    movesOf: (id: string) => WiringMoves;
     /** The clocks are for an earlier build: the wiring list would name inserters of a build that has changed */
     stale: boolean;
-    /** The Install context already supplies the disclosure, so all steps stay visible. */
-    always_open?: boolean;
-    /** Open the shared wiring reference instead of repeating it in the guide. */
-    onShowWiring?: () => void;
+    /** Open the shared wiring reference instead of repeating it in the guide */
+    onShowWiring: () => void;
 }
 
 /** An arrow between two parts of a route; a screen reader hears a comma */
@@ -230,7 +203,12 @@ function WiringItem({ row, pictures, draw_layout }: { row: WiringRow; pictures?:
 }
 
 /** What to wire to each combinator: what each inserter carries and between which ends */
-export function WiringList({ install, movesOf, pictures }: Pick<InstallStepsProps, 'install' | 'movesOf'> & { pictures?: WiringPictures }) {
+export function WiringList({ install, movesOf, pictures }: {
+    install: ClockInstallFacts;
+    /** What an inserter or drill moves and between which ends, by entity id ("inserter:3"); empty when unknown */
+    movesOf: (id: string) => WiringMoves;
+    pictures?: WiringPictures;
+}) {
     const caption_id = useId();
     const rows = wiringList(install, movesOf);
     // a row that carries a picture is tall: the list is no box of its own then, and the dialog's body scrolls
@@ -268,53 +246,23 @@ export function WiringList({ install, movesOf, pictures }: Pick<InstallStepsProp
     );
 }
 
-/**
- * The numbered steps that put the clock into the game, with the list of what to wire to each combinator. Open unless
- * the player folded it away; while the clocks are for an earlier build, only one line.
- */
-export function InstallSteps({ install, movesOf, stale, always_open = false, onShowWiring }: InstallStepsProps) {
-    const [expanded, setExpanded] = useState(() => !readCollapsed());
-    const summary_id = useId();
-    const details_id = useId();
-    const steps = installSteps(install);
-
-    const content = stale ? (
-        <Typography variant="body2" data-install-stale>{INSTALL_COPY.stale}</Typography>
-    ) : (
-        <Box component="ol" sx={{ m: 0, pl: 3, maxWidth: '80ch' }}>
-            {steps.map(step => (
-                <Box component="li" key={step.id} sx={{ mb: 1.5 }} data-install-step={step.id}>
-                    <Typography variant="body2" component="p" sx={{ fontWeight: 600 }}>{step.title}</Typography>
-                    <Typography variant="body2" component="p" color="text.secondary">{step.detail}</Typography>
-                    {(step.id === 'wire' || step.id === 'drills') && (onShowWiring
-                        ? <Button size="small" color="inherit" onClick={onShowWiring} sx={{ mt: 0.5 }}>View wiring reference</Button>
-                        : <WiringList install={install} movesOf={movesOf} />)}
-                </Box>
-            ))}
-        </Box>
-    );
-    if (always_open) {
-        return <Box data-install-steps sx={{ mt: 1 }}>{content}</Box>;
-    }
+/** The numbered steps that put the clock into the game; while the clocks are for an earlier build, only one line */
+export function InstallSteps({ install, stale, onShowWiring }: InstallStepsProps) {
     return (
-        <Accordion
-            expanded={expanded}
-            onChange={(_, open) => {
-                setExpanded(open);
-                writeCollapsed(!open);
-            }}
-            disableGutters
-            variant="outlined"
-            sx={{ mt: 2, bgcolor: 'background.paper' }}
-            data-install-steps
-            slotProps={{ region: { 'aria-labelledby': summary_id } }}
-        >
-            <AccordionSummary expandIcon={<ExpandMoreIcon />} id={summary_id} aria-controls={details_id}>
-                <Typography component="span" variant="subtitle1" sx={{ fontWeight: 600 }}>{INSTALL_COPY.heading}</Typography>
-            </AccordionSummary>
-            <AccordionDetails id={details_id} sx={{ pt: 0 }}>
-                {content}
-            </AccordionDetails>
-        </Accordion>
+        <Box data-install-steps sx={{ mt: 1 }}>
+            {stale ? (
+                <Typography variant="body2" data-install-stale>{INSTALL_COPY.stale}</Typography>
+            ) : (
+                <Box component="ol" sx={{ m: 0, pl: 3, maxWidth: '80ch' }}>
+                    {installSteps(install).map(step => (
+                        <Box component="li" key={step.id} sx={{ mb: 1.5 }} data-install-step={step.id}>
+                            <Typography variant="body2" component="p" sx={{ fontWeight: 600 }}>{step.title}</Typography>
+                            <Typography variant="body2" component="p" color="text.secondary">{step.detail}</Typography>
+                            {(step.id === 'wire' || step.id === 'drills') && <Button size="small" color="inherit" onClick={onShowWiring} sx={{ mt: 0.5 }}>View wiring reference</Button>}
+                        </Box>
+                    ))}
+                </Box>
+            )}
+        </Box>
     );
 }

@@ -3,8 +3,7 @@ import fs from "fs";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile, parseConfig } from "../../config/loader";
 import type { Config } from "../../config/schema";
-import { corePrepare } from "../plan/core-check";
-import { Duration } from "../../data-types/duration";
+import { corePrepare } from "./core-check";
 import Fraction, { fraction } from "../../data-types/fraction";
 import { itemRef, sameItem } from "../../data/item-ref";
 import type { MachineNode, PlannerFacts } from "../../data-types/planner-facts";
@@ -13,25 +12,24 @@ import { plannerGraphOf } from "../graph/build-graph";
 import { madeTargetBalance } from "../sequence/cycle/cycle-transfers";
 import { outputPathOf } from "../sequence/cycle/swing-counts";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
-import { validateConfig } from "../plan/validate-config";
+import { validateConfig } from "./validate-config";
 import { TargetProductionRate } from "../target-production-rate";
-import { balanceBuildOf, balanceOf, loopUsesAll, windowCycleCyclesOf } from "../plan/balance";
+import { balanceBuildOf, balanceOf, loopUsesAll, windowCycleCyclesOf } from "./balance";
 
-/** The balance of a sample at so many output swings a cycle, with the cycle's exact ticks */
-async function balanceAt(file: string, swings: number) {
-    const config = await loadConfigFromFile(file) as Config;
+/** The balance of a config at so many output swings a cycle in hands of 16, with the cycle's exact ticks */
+function madeBalanceAt(config: Config, swings: Fraction) {
     const registry = createEntityRegistryFromConfig(config);
     const target = TargetProductionRate.fromConfig(config.setpoint);
     const machines = registry.getAll().filter(Entity.isMachine).filter(it => sameItem(it.output.item_name, target.machine_production_rate.item));
     const ticks = fraction(16).divide(target.machine_production_rate.amount_per_tick.divide(machines.length)).multiply(swings);
-    return { config, machines, ticks, balance: madeTargetBalance(machines, registry, config, fraction(swings), 16, ticks.toDecimal()) };
+    return { ticks, balance: madeTargetBalance(machines, registry, config, swings, 16, ticks.toDecimal()) };
 }
 
 describe("the balance equations of accumulator 640", () => {
     // per copy 320/9 accumulators a second from two electromagnetic plants; iron from one foundry into both plants and both
     // battery plants, copper from another into the battery plants, batteries from each battery plant into one plant
     it("give the smallest period of whole hands: 486 ticks, 288 accumulators, hands of 9, 12, 30, 10 and 10", async () => {
-        const { ticks, balance } = await balanceAt(config_paths.ACCUMULATOR_320, 1);
+        const { ticks, balance } = madeBalanceAt(await loadConfigFromFile(config_paths.ACCUMULATOR_320) as Config, fraction(1));
         // Both battery plants consume iron, so they precede the iron foundry despite its earlier registry entry.
         expect([...balance.made.keys()]).toEqual(["machine:1", "machine:2", "machine:4", "machine:5", "machine:3", "machine:6"]);
         expect(ticks.toString()).toBe("54");
@@ -160,12 +158,7 @@ describe("the balance's machine rows, solved loop by loop", () => {
     const transfersAt = async (file: string, swings: Fraction, reversed: boolean): Promise<Map<string, Fraction>> => {
         const raw = rawOf(file);
         if (reversed) raw.machines.reverse();
-        const config = await parseConfig(JSON.stringify(raw)) as Config;
-        const registry = createEntityRegistryFromConfig(config);
-        const target = TargetProductionRate.fromConfig(config.setpoint);
-        const machines = registry.getAll().filter(Entity.isMachine).filter(it => sameItem(it.output.item_name, target.machine_production_rate.item));
-        const ticks = fraction(16).divide(target.machine_production_rate.amount_per_tick.divide(machines.length)).multiply(swings);
-        const balance = madeTargetBalance(machines, registry, config, swings, 16, Duration.ofTicks(ticks.toDecimal()).ticks);
+        const { balance } = madeBalanceAt(await parseConfig(JSON.stringify(raw)) as Config, swings);
         return new Map(balance.transfers.map(it => [it.entity, it.total]));
     };
 

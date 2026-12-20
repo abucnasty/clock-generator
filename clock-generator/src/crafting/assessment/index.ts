@@ -1,12 +1,12 @@
 export {
-    clockProofOf, clockProofReplayOf, loss_proof_recipes, proofRequested, proof_requests,
-    restoreClockProofReplay, span_proof_recipes,
+    clockProofOf, clockProofReplayOf, proofRecipeOf, proofRequested, recordRecoveryProof, recordSpanProof,
+    recoveryLayoutOf, rememberProofRequest, replaceLedgerRows, restoreClockProofReplay,
     type ClockProof, type ClockProofReplay, type ClockRunProof, type PricedProofSummary,
     type ProofLedgerRow, type RecoveryProof, type RepeatProof, type SampleReason,
 } from "./proof-ledger";
 export {
     SINGLE_COPY_SCOPE, attachRecoveryWitness, attachRowWitness, materializeReturnWitnesses,
-    releaseReturnWitnessInterning, rememberWireWitness, row_layouts,
+    releaseReturnWitnessInterning, rememberWireWitness,
     type ReturnWitness, type ReturnWitnessHand, type ReturnWitnessItemCount, type ReturnWitnessKind,
     type ReturnWitnessLane, type ReturnWitnessMachine, type ReturnWitnessPart,
     type ReturnWitnessPartialCopy, type ReturnWitnessPartialCopyPart, type ReturnWitnessScope,

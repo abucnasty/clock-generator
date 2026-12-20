@@ -2,12 +2,12 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Config, ConfigValidation } from 'clock-generator/browser';
-import type { ValidationState } from '@/features/generation';
-import { CHECK_TEXT } from '../utils/checkThenGenerate';
+import type { ValidationState } from '../simulationWorkerState';
+import { CHECK_TEXT } from '@/utils/checkThenGenerate';
 import { CheckPlanSection } from './CheckPlanSection';
 
 // The plan itself is under test in TransferPlanPanel.test.tsx; here, when the section shows it
-vi.mock('./TransferPlanPanel', () => ({
+vi.mock('@/components/TransferPlanPanel', () => ({
     TransferPlanPanel: () => <div role="table" aria-label="Swing Plan" />,
 }));
 

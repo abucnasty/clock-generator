@@ -11,3 +11,5 @@ export { useConfigurationActions, useConfigurationState } from './useConfigurati
 export type { ConfigurationActions, ConfigurationState } from './configurationTypes';
 export { useUndoableActions } from './useUndoableActions';
 export { useBuildLibrary, type BuildLibraryControls } from './library/useBuildLibrary';
+export { BuildSwitcher } from './library/BuildSwitcher';
+export { BuildLibraryDialogs } from './library/BuildLibraryDialogs';

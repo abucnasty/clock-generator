@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import type { ItemRef } from 'clock-generator/light';
-import type { BuildSwitcher } from '@/components/BuildSwitcher';
+import type { BuildSwitcher } from './BuildSwitcher';
+import type { BuildLibraryDialogs } from './BuildLibraryDialogs';
+import { useSharedBuildLink } from './useSharedBuildLink';
 import { useAnnounce, useDismissMessage, useNotify } from '@/hooks/useMessages';
-import { useSharedBuildLink } from '@/hooks/useSharedBuildLink';
 import type { BuildLibrary } from '@/hooks/persistedConfigStorage';
 import type { useUndo } from '@/hooks/useUndo';
 import { configToFormData } from '@/utils/configForm/configMapping';
@@ -24,7 +25,7 @@ import {
     UNTITLED_BUILD,
     type BuildMeta,
 } from '@/utils/buildLibrary';
-import { sharedOpenedMessage, type SharedBuild } from '@/utils/shareLink';
+import { sharedBuildSummary, sharedOpenedMessage, sharedPlaceNote, type SharedBuild } from '@/utils/shareLink';
 
 type OfferUndoOptions = Parameters<ReturnType<typeof useUndo>['offerUndo']>[1];
 
@@ -231,9 +232,27 @@ export function useBuildLibrary({
         read_only: !library.writable,
     };
 
-    return {
-        itemLabel, current_title, switcher, focusSwitcher,
-        renaming, closeRename, automatic_name, handleRenameSave,
-        shared, shared_shown, shared_replaces_blank, sharedTitle, handleOpenShared,
+    // the app adds Paste from Factorio, offered in place of a refused shared build
+    const dialogs: Omit<ComponentProps<typeof BuildLibraryDialogs>, 'onPasteRefused'> = {
+        rename: {
+            key_value: renaming.key,
+            open: renaming.open,
+            initial_name: library.current_meta.name ?? automatic_name,
+            onSave: handleRenameSave,
+            onClose: closeRename,
+        },
+        shared: {
+            open: shared.pending !== null,
+            title: shared_shown ? sharedTitle(shared_shown) : '',
+            summary: shared_shown ? sharedBuildSummary(shared_shown.config, itemLabel, { withItem: shared_shown.name !== null }) : '',
+            place_note: sharedPlaceNote(shared_replaces_blank, current_title),
+            onOpen: handleOpenShared,
+            onCancel: shared.cancel,
+        },
+        refused: shared.refused,
+        onCloseRefused: shared.closeRefused,
+        onExited: focusSwitcher,
     };
+
+    return { current_title, switcher, dialogs };
 }

@@ -13,7 +13,7 @@ import { inserterEnds } from './inserter-counters';
 import {
     LONG_RUN_MAX_TICKS, LONG_RUN_SETTLE_SHARE, SINGLE_COPY_SCOPE, assessTargetProduction,
     attachRowWitness, judgeLongRun, judgeProvenCycle, longRunWindowCycles, outputReasonOf,
-    proof_requests, span_proof_recipes, wholeOutputRepeats,
+    recordSpanProof, wholeOutputRepeats,
     type ClockRunProof, type OutputReason, type StartUpShortfall, type TargetProduction,
 } from './assessment';
 import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, disturbanceTrialsOf, ExcessLoss, LossOutcome, lossLimitOf, reportOf, type SkippedTrial, withEveryTrialCounted } from './disturbance-trial';
@@ -348,11 +348,8 @@ export function longRunOfFreeRunningBuild(
     }
     const fluid_ok = run.stability_check.fluid_balance === undefined || run.stability_check.holds;
     const keeps_up = fluid_ok && verdict.keeps_up && (target_production?.valid ?? true) && export_shortfalls.length === 0 && results_kept_up;
-    const request = run.repeat_proof === undefined ? undefined : proof_requests.get(run.repeat_proof);
-    if (row.status === "sampled" && request !== undefined) {
-        span_proof_recipes.set(row, { request, baseline: keeps_up, inputs: { output_ids, fluid_machines, expected_output_items, hand,
-            first_tick_drops: build_run.output_dropped_at_first_tick, fluid_ok, extras } });
-    }
+    recordSpanProof(row, run.repeat_proof, keeps_up, { output_ids, fluid_machines, expected_output_items, hand,
+        first_tick_drops: build_run.output_dropped_at_first_tick, fluid_ok, extras });
     return {
         keeps_up,
         built,

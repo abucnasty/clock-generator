@@ -1,18 +1,23 @@
 // @vitest-environment happy-dom
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { ClockAlternativeView } from '../worker/resultTypes';
-import { show } from '../test/fixtures';
-import { MILITARY_240, viewsOf } from '../test/checkedLanesFixtures';
-import { fullClockName } from '../utils/strategyNames';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
+import { show } from '@/test/fixtures';
+import { MILITARY_240, viewsOf } from '@/test/checkedLanesFixtures';
+import { fullClockName } from '@/utils/strategyNames';
+import { INSTALL_COPY } from '@/utils/installSteps';
+import type { GeneratedFor } from '@/utils/resultsStaleness';
 import { InstallClockDialog } from './InstallClockDialog';
 
+const clock = viewsOf(MILITARY_240)[MILITARY_240.selected_index];
+/** The dialog open on `selected`, with no install facts or schedule unless `scheduled` gives them */
+const open = (selected: ClockAlternativeView, scheduled: Partial<ClockAlternativeView> = {}, stale_for: GeneratedFor | null = null) => show(<InstallClockDialog open onClose={() => {}} selected={{ ...selected, install: { book: false, wiring: [], drills: [], lines: {} }, stateTransitionHistory: { entities: [], reasons: [], total_duration_ticks: 0 }, clockWindows: {}, ...scheduled } as unknown as ClockAlternativeView}
+    blueprint_string={null} stale_for={stale_for} copy_label="Copy blueprint" copied={false} onCopy={() => {}} />);
+
 describe('the install dialog\'s line', () => {
-    const clock = viewsOf(MILITARY_240)[MILITARY_240.selected_index];
-    /** The dialog open on `selected`: the line under its title */
+    /** The line under the dialog's title */
     const lineOf = (selected: ClockAlternativeView, scheduled: Partial<ClockAlternativeView> = {}) => {
-        show(<InstallClockDialog open onClose={() => {}} selected={{ ...selected, install: { book: false, wiring: [], drills: [], lines: {} }, stateTransitionHistory: { entities: [], reasons: [], total_duration_ticks: 0 }, clockWindows: {}, ...scheduled } as unknown as ClockAlternativeView}
-            blueprint_string={null} stale_for={null} copy_label="Copy blueprint" copied={false} onCopy={() => {}} />);
+        open(selected, scheduled);
         return screen.getByText(/ wakeups\/min/).textContent;
     };
 
@@ -44,9 +49,6 @@ describe('the install dialog\'s line', () => {
 });
 
 describe('the install dialog\'s caption and warning', () => {
-    const clock = viewsOf(MILITARY_240)[MILITARY_240.selected_index];
-    const open = (selected: ClockAlternativeView) => show(<InstallClockDialog open onClose={() => {}} selected={{ ...selected, install: { book: false, wiring: [], drills: [], lines: {} }, stateTransitionHistory: { entities: [], reasons: [], total_duration_ticks: 0 }, clockWindows: {} } as unknown as ClockAlternativeView}
-        blueprint_string={null} stale_for={null} copy_label="Copy blueprint" copied={false} onCopy={() => {}} />);
 
     it('names the clock in full with its chips, and leaves the Factorio version to the import step', () => {
         open(clock);
@@ -61,5 +63,26 @@ describe('the install dialog\'s caption and warning', () => {
         const alert = screen.getByRole('alert');
         expect(alert.textContent).toContain(`Deadlock risk: ${what}`);
         expect(alert.textContent).not.toContain('An inserter that starts picking up');
+    });
+});
+
+describe('the install dialog\'s steps and wiring reference', () => {
+    const wired = { install: { book: false, wiring: [[1]], drills: [], lines: {} } } as unknown as Partial<ClockAlternativeView>;
+
+    it('opens the wiring reference from the wire step of a clock for the current build', async () => {
+        const { user } = open(clock, wired);
+        expect(document.querySelector('[data-install-step="wire"]')).not.toBeNull();
+        expect(document.querySelector('[data-install-stale]')).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'View wiring reference' }));
+        expect(screen.getByRole('tab', { name: 'Wiring reference' }).getAttribute('aria-selected')).toBe('true');
+        expect(screen.getByRole('list', { name: INSTALL_COPY.wiringCaption })).toBeTruthy();
+    });
+
+    it('shows no step and no wiring of clocks made for an earlier build, only the line to generate again', () => {
+        open(clock, wired, { key: 'earlier', generatedAt: 0 } as unknown as GeneratedFor);
+        expect(document.querySelector('[data-install-step]')).toBeNull();
+        expect(document.querySelector('[data-wiring-list]')).toBeNull();
+        expect(document.querySelector('[data-install-stale]')?.textContent).toBe(INSTALL_COPY.stale);
+        expect(screen.getByRole('dialog').textContent?.split(INSTALL_COPY.stale)).toHaveLength(3);
     });
 });

@@ -1,11 +1,11 @@
 import { Alert, AlertTitle, Box, Button, Typography } from '@mui/material';
 import { useId, useState } from 'react';
-import { bugReportText, type InternalError } from '../utils/internalError';
-import { checkErrorText } from '../utils/checkErrorText';
-import { CHECK_TEXT } from '../utils/checkThenGenerate';
-import { ELEMENT_IDS } from '../utils/firstProblem';
-import type { TargetCounts } from '../utils/targetCounts';
-import type { RepeatedUnitsRecovery } from '../worker/types';
+import { bugReportText, type InternalError } from '@/utils/internalError';
+import { checkErrorText } from '@/utils/checkErrorText';
+import { CHECK_TEXT } from '@/utils/checkThenGenerate';
+import { ELEMENT_IDS } from '@/utils/firstProblem';
+import type { TargetCounts } from '@/utils/targetCounts';
+import type { RepeatedUnitsRecovery } from '@/worker/types';
 
 function recoveryText(recovery: RepeatedUnitsRecovery): string {
     const conversion = recovery.conversion;

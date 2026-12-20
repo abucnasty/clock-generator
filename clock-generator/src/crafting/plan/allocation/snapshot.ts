@@ -1,4 +1,4 @@
-import type { BuildPlan } from "../../data-types/build-plan";
+import type { BuildPlan } from "../../../data-types/build-plan";
 
 /**
  * The snapshot of a sample's build plan, one file a sample: the plan as it is, with the sample's key after the schema.

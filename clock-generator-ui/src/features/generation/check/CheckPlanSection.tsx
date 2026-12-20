@@ -1,13 +1,13 @@
 import { Alert, Box, Button, CircularProgress, Tooltip, Typography } from '@mui/material';
-import { ticksText } from '../utils/ruleTiming';
+import { ticksText } from '@/utils/ruleTiming';
 import type { ConfigValidation } from 'clock-generator/browser';
 import { useState } from 'react';
-import type { ValidationState } from '@/features/generation';
-import { CHECK_TEXT, type CheckStatus } from '../utils/checkThenGenerate';
-import { ELEMENT_IDS, type Problem } from '../utils/firstProblem';
-import { HANDS_TEXT } from '../utils/targetCounts';
-import { swingCountText } from '../utils/swingCounts';
-import { TransferPlanPanel } from './TransferPlanPanel';
+import type { ValidationState } from '../simulationWorkerState';
+import { CHECK_TEXT, type CheckStatus } from '@/utils/checkThenGenerate';
+import { ELEMENT_IDS, type Problem } from '@/utils/firstProblem';
+import { HANDS_TEXT } from '@/utils/targetCounts';
+import { swingCountText } from '@/utils/swingCounts';
+import { TransferPlanPanel } from '@/components/TransferPlanPanel';
 
 interface CheckPlanSectionProps {
     validation: ValidationState;

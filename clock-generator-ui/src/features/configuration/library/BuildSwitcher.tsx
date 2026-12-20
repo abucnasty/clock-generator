@@ -14,8 +14,8 @@ import {
     useTheme,
 } from '@mui/material';
 import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
-import { BUILDS_HEADING, REFUSED_BUILD_DOWNLOAD, REFUSED_BUILD_LABELS, REFUSED_BUILD_REMOVE } from '../utils/buildLibrary';
-import type { RefusedBuild } from '../hooks/persistedConfigStorage';
+import { BUILDS_HEADING, REFUSED_BUILD_DOWNLOAD, REFUSED_BUILD_LABELS, REFUSED_BUILD_REMOVE } from '@/utils/buildLibrary';
+import type { RefusedBuild } from '@/hooks/persistedConfigStorage';
 
 interface BuildRow {
     id: string;

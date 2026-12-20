@@ -1,5 +1,5 @@
-import type { useClockCopy } from '@/features/results';
-import { useConfigurationState, useConfigurationActions, type BuildLibraryControls } from '@/features/configuration';
+import { StaleCopyDialog, type useClockCopy } from '@/features/results';
+import { BuildLibraryDialogs, useConfigurationState, useConfigurationActions, type BuildLibraryControls } from '@/features/configuration';
 import { useEffect, type ReactNode, type Dispatch, type SetStateAction } from 'react';
 import { Box, Button, Dialog, IconButton, Link, ThemeProvider, Typography } from '@mui/material';
 import { FullscreenExit, LocalCafe } from '@mui/icons-material';
@@ -15,17 +15,12 @@ import type { GameNames } from '@/utils/gameNames';
 import type { CraftingMachineData, LiveCoverage } from '@/worker/types';
 import type { RuleTiming } from '@/utils/ruleTiming';
 import { ChangelogDialog } from '@/components/ChangelogDialog';
-import { RenameBuildDialog } from '@/components/RenameBuildDialog';
-import { OpenSharedBuildDialog } from '@/components/OpenSharedBuildDialog';
-import { RefusedConfigDialog } from '@/components/RefusedConfigDialog';
 import { TermsPopover } from '@/components/TermsPopover';
 import { MessageHost, MessageSlot } from '@/components/Messages';
-import { BuildValidationPanel } from '@/components/BuildValidationPanel';
+import { BuildValidationPanel } from '@/features/generation';
 import { ConfigFlowDiagram } from '@/components/ConfigFlowDiagram';
-import { StaleCopyDialog } from '@/components/StaleCopyDialog';
 import { ManualBlueprintDialog } from '@/components/ManualBlueprintDialog';
 import { ResearchProfilesDialog } from '@/components/ResearchProfilesDialog';
-import { sharedBuildSummary, sharedPlaceNote } from '@/utils/shareLink';
 
 function DisplayThemeProvider({ children }: { children: ReactNode }) {
     const mode = useResolvedColorScheme();
@@ -116,33 +111,14 @@ interface AppDialogsProps {
 export function AppDialogs({ builds, clock_copy, stale_changes, onDiagramEnter, onDiagramExited,
     terms: [terms_anchor, setTermsAnchor], changelog: [changelog_open, setChangelogOpen],
     research: [research_profiles_open, setResearchProfilesOpen], diagram: [diagram_fullscreen, setDiagramFullscreen] }: AppDialogsProps) {
-    const { renaming, automatic_name, handleRenameSave, closeRename, focusSwitcher, shared, shared_shown,
-        sharedTitle, itemLabel, shared_replaces_blank, current_title, handleOpenShared } = builds;
-    const { stale_for, stale_copy, manual_copy, setManualCopy } = clock_copy;
-    const { library, build_entry_ref, fixUnavailable, validation_issues, config, output_transfers, conversion_recovery,
+    const { manual_copy, setManualCopy } = clock_copy;
+    const { build_entry_ref, fixUnavailable, validation_issues, config, output_transfers, conversion_recovery,
         conversion_pending, target_counts, flow_diagram_props, recipe_names } = useConfigurationState();
     const { handleInserterFix, undoable, goToTarget, editOutputInserter, handleConvertRepeatedUnit } = useConfigurationActions();
     return (
         <>
     <ChangelogDialog open={changelog_open} onClose={() => setChangelogOpen(false)} />
-    <RenameBuildDialog
-        key={renaming.key}
-        open={renaming.open}
-        initial_name={library.current_meta.name ?? automatic_name}
-        onSave={handleRenameSave}
-        onClose={closeRename}
-        onExited={focusSwitcher}
-    />
-    <OpenSharedBuildDialog
-        open={shared.pending !== null}
-        title={shared_shown ? sharedTitle(shared_shown) : ''}
-        summary={shared_shown ? sharedBuildSummary(shared_shown.config, itemLabel, { withItem: shared_shown.name !== null }) : ''}
-        place_note={sharedPlaceNote(shared_replaces_blank, current_title)}
-        onOpen={handleOpenShared}
-        onCancel={shared.cancel}
-        onExited={focusSwitcher}
-    />
-    <RefusedConfigDialog kind={shared.refused} onPaste={() => build_entry_ref.current?.pasteFromFactorio()} onClose={shared.closeRefused} />
+    <BuildLibraryDialogs {...builds.dialogs} onPasteRefused={() => build_entry_ref.current?.pasteFromFactorio()} />
     <TermsPopover anchor_el={terms_anchor} onClose={() => setTermsAnchor(null)} />
 
     {/* Fullscreen diagram dialog */}
@@ -195,15 +171,7 @@ export function AppDialogs({ builds, clock_copy, stale_changes, onDiagramEnter, 
         </Box>
     </Dialog>
 
-    {stale_for && (
-        <StaleCopyDialog
-            open={stale_copy.confirming_stale}
-            generated_for={stale_for}
-            changes={stale_changes}
-            onCancel={stale_copy.cancel}
-            onConfirm={stale_copy.confirm}
-        />
-    )}
+    <StaleCopyDialog clock_copy={clock_copy} changes={stale_changes} />
 
     {manual_copy && <ManualBlueprintDialog failure={manual_copy} onClose={() => setManualCopy(null)} />}
 

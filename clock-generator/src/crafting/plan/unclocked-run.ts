@@ -5,7 +5,6 @@ import type { ItemRef } from '../../data/item-ref';
 import { outputLinesOfRun, withOutputLinesOfRun } from './core-result';
 import assert from '../../common/assert';
 import { CodedError, reasonOf } from '../maker-log';
-import { createWitnessBlueprint } from '../witness-blueprint';
 import type { WitnessProgram } from './witness-feed-gates';
 import { corePrepare } from './core-check';
 import type { Config } from '../../config';
@@ -16,7 +15,7 @@ import { OpenRange } from '../../data-types';
 import { Entity, EntityId, ReadableEntityRegistry, handSizeFor } from '../../entities';
 import Fraction from '../../data-types/fraction';
 import {
-    createSignalPerInserterBlueprint, mergedClockTicks, namesWindowInserters, SignalPerInserterBlueprint, splitClockWindows,
+    createSignalPerInserterBlueprint, createWitnessBlueprint, mergedClockTicks, namesWindowInserters, SignalPerInserterBlueprint, splitClockWindows,
     SubtickClock, windowMap, withWitnessDeciderOrder, type TurnGroup,
 } from '../installation';
 import type { FactorioBlueprint } from '../../blueprints/blueprint';

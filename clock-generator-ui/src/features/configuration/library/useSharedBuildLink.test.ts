@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { REFUSED_CONFIG_ERRORS } from '../worker/types';
-import { encodeShareLink } from '../utils/shareLink';
+import { REFUSED_CONFIG_ERRORS } from '@/worker/types';
+import { encodeShareLink } from '@/utils/shareLink';
 import { useSharedBuildLink } from './useSharedBuildLink';
 
 const { ask, notify } = vi.hoisted(() => ({ ask: vi.fn(), notify: vi.fn() }));
-vi.mock('../worker/engineClient', () => ({ askEngine: ask }));
-vi.mock('./useMessages', () => ({ useNotify: () => notify }));
+vi.mock('@/worker/engineClient', () => ({ askEngine: ask }));
+vi.mock('@/hooks/useMessages', () => ({ useNotify: () => notify }));
 
 const build = { setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [] };
 

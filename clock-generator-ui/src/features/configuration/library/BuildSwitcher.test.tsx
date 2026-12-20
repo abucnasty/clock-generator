@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { show } from '../test/fixtures';
-import { REFUSED_BUILD_LABELS } from '../utils/buildLibrary';
+import { show } from '@/test/fixtures';
+import { REFUSED_BUILD_LABELS } from '@/utils/buildLibrary';
 import { BuildSwitcher } from './BuildSwitcher';
 
 const builds = [

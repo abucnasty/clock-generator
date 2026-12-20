@@ -4,3 +4,7 @@ export { useGenerationProgress, type GenerationProgressStore, type ValidationSta
 export { GenerationProvider } from './GenerationProvider';
 export { useGenerationState, useGenerationActions, type GenerationState } from './useGeneration';
 export { useCheckAndRun } from './check/useCheckAndRun';
+// Check owns how its findings, refusals and swing plan are shown; the shared issue frame stays in components.
+export { BuildValidationPanel } from './check/BuildValidationPanel';
+export { CheckErrorAlert } from './check/CheckErrorAlert';
+export { CheckPlanSection } from './check/CheckPlanSection';

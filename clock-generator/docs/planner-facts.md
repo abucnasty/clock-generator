@@ -89,6 +89,6 @@ pass after the feasibility pass and before any simulation, over the facts, the g
 
 Nothing reads the plan yet but the result windows' decision: a planning run of a destroyed target makes its cycle plan
 with the decision of the config's plan (`buildPlanOfConfig`, once per config object), the same decision it made itself
-before. Each sample's plan is kept in `src/crafting/planner/__snapshots__/<KEY>.plan.json`; `vitest run -u` writes them
+before. Each sample's plan is kept in `src/crafting/plan/allocation/__snapshots__/<KEY>.plan.json`; `vitest run -u` writes them
 again after a deliberate change, and the test holds every sample's main window cycle time to the planning run's
 (`validateConfig`) and its utilization to the feasibility pass's.

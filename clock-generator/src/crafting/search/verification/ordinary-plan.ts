@@ -4,7 +4,7 @@ import { lossId, type DisturbanceTrial } from "../../disturbance-trial";
 import type { MovingPickupPhases } from "../../moving-pickup-phase-starts";
 import { qualifiesAtOutputWait, type JudgedOutputWait } from "../../output-swing-pass";
 import { wholeCounterOf } from "../../plan/clock-window-cycle-limit";
-import { clockProofOf, row_layouts, type AsBuiltStabilityCheck, type ProofLedgerRow, type RecoveryProof } from "../../assessment";
+import { clockProofOf, recoveryLayoutOf, type AsBuiltStabilityCheck, type ProofLedgerRow, type RecoveryProof } from "../../assessment";
 import { belongsToJudgment } from "./provenance";
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES } from "../../trial-core";
 import { FREE_RUNNING_CHECK_TICKS } from "../../trial-long-run";
@@ -260,7 +260,7 @@ function lossCoverage(plan: OrdinaryPlan, assessment: Assessment) {
         while (index < actual.length) {
             const row = actual[index];
             if (row.loss !== group.loss || row.copies_run !== group.copies_run) break;
-            const layout = row_layouts.get(row);
+            const layout = recoveryLayoutOf(row);
             if (layout && group.copies_run === undefined) return "different";
             if (group.copies_run !== undefined) {
                 if (!layout) missing_layout = true;

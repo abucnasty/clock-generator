@@ -5,7 +5,7 @@ import { refusedConfigOf } from '@/worker/types';
 import { retiredPeriodSettingsOf, retiredPeriodSettingsSentence, type ConfigFormatProblem } from 'clock-generator/light';
 import { decodeShareLink, readShareHash, shareInvalidMessage, shareRetiredMessage, SHARE_PROBLEM_MESSAGES, type SharedBuild } from '@/utils/shareLink';
 import { readConfigFile } from '@/worker/formConfig';
-import { useNotify } from './useMessages';
+import { useNotify } from '@/hooks/useMessages';
 
 interface QueuedLink {
     version: string;

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { config_paths } from "../../config/config-paths";
-import { loadConfigFromFile } from "../../config/loader";
-import { Config } from "../../config/schema";
-import { toPlannerFacts } from "../facts/to-planner-facts";
-import { belt, infinityChest, inserter, lane } from "../../../tests/crafting/feasibility/feasibility-test-helpers";
-import { plannerGraphOf } from "../graph/build-graph";
-import { groupsOf } from "../plan/allocation";
+import { config_paths } from "../../../config/config-paths";
+import { loadConfigFromFile } from "../../../config/loader";
+import { Config } from "../../../config/schema";
+import { toPlannerFacts } from "../../facts/to-planner-facts";
+import { belt, infinityChest, inserter, lane } from "../../../../tests/crafting/feasibility/feasibility-test-helpers";
+import { plannerGraphOf } from "../../graph/build-graph";
+import { groupsOf } from "./groups";
 
 const groupsOfConfig = (config: Config) => {
     const facts = toPlannerFacts(config);

@@ -393,6 +393,20 @@ export function namesWindowInserters(
         && (cycle.entity_transfer_map.has(id) || inserter_clocks.has(id.id));
 }
 
+/**
+ * The decider that counts a clock, first in its row at x 0.5, described by the clock's lines and tagged as the
+ * generator's, for a clock blueprint and a witness's residue circuit alike
+ */
+export function clockCounter(ticks: number, description: string[], signal: SignalId = SignalId.clock, derived: SignalId[] = []): DeciderCombinatorEntity {
+    return DeciderCombinatorEntity
+        .clock(ticks, signal, derived)
+        .setPosition(Position.fromXY(0.5, 0))
+        .setDirection(Direction.SOUTH)
+        .setMultiLinePlayerDescription(description)
+        .setTags({ generator: { ...GENERATOR } })
+        .build();
+}
+
 /** A clock blueprint, whether some of its windows are checked against a modulo of the clock, and its schedule */
 export interface SignalPerInserterBlueprint {
     blueprint: FactorioBlueprint;
@@ -441,7 +455,6 @@ export function createSignalPerInserterBlueprint(
     const whole_ticks = period ? Number(BigInt(period.numerator) / BigInt(period.denominator)) : total_duration.ticks;
     const counted_ticks = merged_clock_ticks ?? (subtick_clock ? subtick_clock.window_cycle_ticks : whole_ticks);
 
-    const clock_x = x;
     const window_cycle: WindowCycleText = {
         ticks: shownWindowCycleTicks(subtick_clock ? total_duration.ticks : whole_ticks, subtick_clock !== undefined),
         ...(subtick_clock ? { subtick_scale: subtick_clock.scale } : {}),
@@ -533,13 +546,7 @@ export function createSignalPerInserterBlueprint(
 
     // The clock's network carries the count and every modulo of it, which count from 1 as well; the subtick clock is
     // on a network of its own
-    const clock = DeciderCombinatorEntity
-        .clock(counted_ticks, counted_signal, Array.from(modulo_signals.values()))
-        .setPosition(Position.fromXY(clock_x, 0))
-        .setDirection(Direction.SOUTH)
-        .setMultiLinePlayerDescription(metadata.counter)
-        .setTags({ generator: { ...GENERATOR } })
-        .build();
+    const clock = clockCounter(counted_ticks, metadata.counter, counted_signal, Array.from(modulo_signals.values()));
 
     // One lock for every clock, under the clock: switched on, it stops them and the filters pass nothing
     const lock = ConstantCombinatorEntity.lock({

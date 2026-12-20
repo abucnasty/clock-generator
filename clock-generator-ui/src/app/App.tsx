@@ -23,7 +23,6 @@ import { serializeConfig } from '@/hooks/persistedConfigStorage';
 import { selectBuildEntity } from '@/utils/buildViewContext';
 import { page_local } from '@/hooks/browserStorage';
 import { ConfigImportExport, type BuildEntryHandle, type ToolsMenuItem } from '@/features/imports';
-import { BuildSwitcher } from '@/components/BuildSwitcher';
 import { outputChestIssues } from '@/utils/outputChestIssues';
 import { importedAsOneUnitText } from '@/utils/pasteText';
 import type { BuildSection, BuildView } from '@/components/BuildPanel';
@@ -49,7 +48,7 @@ import type { LiveCoverage } from '@/worker/types';
 import { isBlankBuild } from '@/utils/introCard';
 import { applyInserterFix, inserterFixProblem } from '@/utils/configForm/inserterFix';
 
-import { ConfigurationFocusContext, ConfigurationProvider, useBuildLibrary, useUndoableActions, useConfigurationFocus, type ConfigurationActions, type ConfigurationState } from '@/features/configuration';
+import { BuildSwitcher, ConfigurationFocusContext, ConfigurationProvider, useBuildLibrary, useUndoableActions, useConfigurationFocus, type ConfigurationActions, type ConfigurationState } from '@/features/configuration';
 import { AppConfigureView } from './AppConfigureView';
 import { AppDialogs, AppFooter, LiveBuildCoverage, PageProviders } from './AppDialogs';
 

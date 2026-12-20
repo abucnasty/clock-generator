@@ -6,7 +6,8 @@ import { type ClockAlternativesResult } from "./alternatives-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { backendOwner, currentRunBackend } from "./plan/run-backend";
 import { hasPricedProof } from "./priced-proof";
-import { loss_proof_recipes, proof_requests, span_proof_recipes, type RecoveryProof } from "./assessment";
+import * as ledger from "./assessment/proof-ledger";
+import { clockProofReplayOf, proofRecipeOf, type RecoveryProof } from "./assessment";
 
 /** The deeper search priced its selected clock and recorded the recipe of its pilot recovery row */
 function expectPilotRecorded(deeper: ClockAlternativesResult): void {
@@ -16,31 +17,21 @@ function expectPilotRecorded(deeper: ClockAlternativesResult): void {
     const pilot = ledger?.find((row): row is RecoveryProof => row.part === "recovery" && row.status !== "not_tried"
         && row.loss === "none" && row.copies_run === undefined);
     expect(pilot).toBeDefined();
-    expect(loss_proof_recipes.has(pilot!)).toBe(true);
+    expect(proofRecipeOf(pilot!)).toBeDefined();
 }
 
 /** The next generation, without deeper search, keeps a proof ledger and records no request or recipe for any row */
 function expectRecordingDropped(generate: () => ClockAlternativesResult): void {
-    const requests = vi.spyOn(proof_requests, "set");
-    const spans = vi.spyOn(span_proof_recipes, "set");
-    const losses = vi.spyOn(loss_proof_recipes, "set");
+    const requests = vi.spyOn(ledger, "rememberProofRequest");
     try {
         const { alternatives, selected_index } = generate();
         expect(alternatives[selected_index].assessment.proof_ledger?.length).toBeGreaterThan(0);
         expect(requests.mock.calls.length).toBe(0);
-        expect(spans.mock.calls.length).toBe(0);
-        expect(losses.mock.calls.length).toBe(0);
-        for (const { assessment } of alternatives) {
-            for (const row of assessment.proof_ledger ?? []) {
-                expect(proof_requests.has(row)).toBe(false);
-                expect(row.part === "recovery" ? row.status !== "not_tried" && loss_proof_recipes.has(row)
-                    : span_proof_recipes.has(row)).toBe(false);
-            }
+        for (const alternative of alternatives) {
+            expect(clockProofReplayOf(alternative.assessment.proof_ledger ?? []).every(recipe => recipe === null)).toBe(true);
         }
     } finally {
         requests.mockRestore();
-        spans.mockRestore();
-        losses.mockRestore();
     }
 }
 
@@ -85,10 +76,13 @@ it("records the pilot for deeper search and drops recording for the next quiet g
         return run.call(this, text);
     };
     let deeper: ClockAlternativesResult;
+    const requests = vi.spyOn(ledger, "rememberProofRequest");
     try {
         deeper = generateQuietClockAlternatives(search);
+        expect(requests).toHaveBeenCalled();
     } finally {
         core.run = run;
+        requests.mockRestore();
     }
     // exactly one pilot request was refused, and none was asked again
     expect(pilot_owner).toBe(owner);

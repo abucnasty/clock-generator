@@ -1,21 +1,21 @@
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { decompressed } from "../../tests/committed-data.cjs";
-import { parseConfig } from "../config/loader";
-import { itemRef } from "../data/item-ref";
-import { Duration, OpenRange } from "../data-types";
-import type { Config } from "../config";
-import { fraction } from "../data-types/fraction";
-import { Entity } from "../entities";
-import type { ReadableEntityRegistry } from "../entities";
-import { createEntityRegistryFromConfig } from "./sequence/config-registry";
-import type { OutputCyclePlan } from "./sequence/cycle/output-cycle";
-import { EntityTransferCountMap } from "./sequence/cycle/swing-counts";
-import { TargetProductionRate } from "./target-production-rate";
-import { deciderBuildOrderOf } from "./trial-core";
-import { witnessDeciderBuildOrder, witnessDeciderOrderOn, withWitnessDeciderOrder } from "./installation";
+import { decompressed } from "../../../tests/committed-data.cjs";
+import { parseConfig } from "../../config/loader";
+import { itemRef } from "../../data/item-ref";
+import { Duration, OpenRange } from "../../data-types";
+import type { Config } from "../../config";
+import { fraction } from "../../data-types/fraction";
+import { Entity } from "../../entities";
+import type { ReadableEntityRegistry } from "../../entities";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
+import type { OutputCyclePlan } from "../sequence/cycle/output-cycle";
+import { EntityTransferCountMap } from "../sequence/cycle/swing-counts";
+import { TargetProductionRate } from "../target-production-rate";
+import { deciderBuildOrderOf } from "../trial-core";
+import { witnessDeciderBuildOrder, witnessDeciderOrderOn, withWitnessDeciderOrder } from "./decider-order";
 import { createWitnessBlueprint, validWitnessWires, witnessCircuitParity } from "./witness-blueprint";
-import type { WitnessProgram } from "./plan/witness-feed-gates";
+import type { WitnessProgram } from "../plan/witness-feed-gates";
 
 let config: Config;
 let registry: ReadableEntityRegistry;
@@ -24,7 +24,7 @@ const item = itemRef("supercapacitor");
 let ids: string[];
 
 beforeAll(async () => {
-    config = await parseConfig(decompressed(path.join(__dirname, "fixtures", "takt-output-only.json.zst")));
+    config = await parseConfig(decompressed(path.join(__dirname, "..", "fixtures", "takt-output-only.json.zst")));
     registry = createEntityRegistryFromConfig(config);
     const arms = registry.getAll().filter(Entity.isInserter);
     ids = arms.map(arm => arm.entity_id.id);

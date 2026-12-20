@@ -35,7 +35,6 @@ const LETTER_SENTENCE = ' The first line of the combinator\'s description has it
 
 /** Every player-facing string of the install steps */
 export const INSTALL_COPY = {
-    heading: 'Put it in your game',
     stale: 'Generate again for a new clock and its steps.',
     wiringCaption: 'Combinator → what to wire to its output',
     oneCombinator: 'one combinator for all of these',

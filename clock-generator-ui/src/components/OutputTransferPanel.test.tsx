@@ -3,8 +3,10 @@ import { itemRef as fixtureItem } from 'clock-generator/light';
 import { cleanup, screen, within } from '@testing-library/react';
 import type { OutputTransferSummary, SerializableMachineFacts } from 'clock-generator/browser';
 import type { ComponentProps } from 'react';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { infinityChest, names, show } from '../test/fixtures';
+import { beltBufferForm } from '../test/beltBufferBuild';
+import type { ConfigFormData } from '../utils/configForm/formData';
 import { RESULT_TARGET_TEXT, resultTargetName } from '../utils/resultTarget';
 import { OutputTransferPanel } from './OutputTransferPanel';
 import { ResultTargetField } from './ResultTargetField';
@@ -135,4 +137,27 @@ it('shows the fluid unit for each fluid product, even while route data is pendin
     showPanel({ facts: { ...facts, outputs } });
     expect(product('Electronic circuit').getByText('3 per craft · Capacity: 0.5 fluid/s')).toBeDefined();
     expect(product('Advanced circuit').getByText(ADVANCED_RATE)).toBeDefined();
+});
+
+
+/** Machine 2, a recycler of copper cable, places its results into chest 1, which takes none of them */
+const cable_transfer: OutputTransferSummary = { source: { type: 'machine', id: 2 }, mechanism: 'result-placement', status: 'known', physical_target: { type: 'chest', id: 1 },
+    results: [{ item_name: { name: "copper-cable", quality: "normal" }, direct: 'rejected', coverage: 'missing', inserters: [] }] };
+describe('an empty infinity chest that a belt arm fills, at a recycler\'s output', () => {
+    const cable_facts = { recipe: 'copper-cable-recycling', crafting_speed: 1, productivity: 0, type: 'recycler', output_item: { name: "copper-cable", quality: "normal" }, output_per_craft: 1,
+        output_rate_per_second: 1, output_block_size: 10, overload_multiplier: 1, ticks_per_craft: 60, ticks_per_bonus_craft: 60, insertion_duration_ticks: 1, inputs: [],
+        outputs: [{ item_name: { name: "copper-cable", quality: "normal" }, amount_per_craft: 1, rate_per_second: 1, rate_ratio: { numerator: 1, denominator: 1 }, output_block_size: 10, stochastic: false }] } as SerializableMachineFacts;
+    const showPanel = (form: ConfigFormData) => show(<OutputTransferPanel {...{ summary: cable_transfer, chests: form.chests, facts: cable_facts, inserters: form.inserters, belts: form.belts } as ComponentProps<typeof OutputTransferPanel>} />);
+
+    it('is not advised to remove unfiltered items', () => {
+        showPanel(beltBufferForm());
+        expect(screen.getByText(/takes none of these results/)).toBeDefined();
+        expect(screen.queryByText(/Also remove unfiltered items/)).toBeNull();
+    });
+
+    it('is advised so where no belt arm fills it', () => {
+        const form = beltBufferForm();
+        showPanel({ ...form, inserters: form.inserters.filter(it => it.id !== 1) });
+        expect(screen.getByText(/On Chest 1, enable “Also remove unfiltered items”/)).toBeDefined();
+    });
 });

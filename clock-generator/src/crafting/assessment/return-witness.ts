@@ -1,5 +1,5 @@
 import { isItemRef, ItemMap, type ItemRef } from "../../data/item-ref";
-import type { ProofLedgerRow, RecoveryProof } from "./proof-ledger";
+import type { ProofLedgerRow } from "./proof-ledger";
 
 export type ReturnWitnessKind = "machines" | "hands" | "lanes";
 export type ReturnWitnessPart = "long_run" | "recovery";
@@ -107,7 +107,6 @@ interface StoredRowWitness {
 
 const wire_witnesses = new WeakMap<object, StoredWireWitness>();
 const row_witnesses = new WeakMap<ProofLedgerRow, StoredRowWitness>();
-export const row_layouts = new WeakMap<RecoveryProof, { reading: number; layout_index: number }>();
 
 export const SINGLE_COPY_SCOPE: ReturnWitnessScope = { kind: "single_copy", copy: 1 };
 

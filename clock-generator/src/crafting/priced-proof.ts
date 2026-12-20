@@ -5,8 +5,8 @@ import { wire_priced_span } from "./plan/core-run-wire";
 import { currentRunBackend } from "./plan/run-backend";
 import type { RepeatCertificate } from "./plan/unclocked-run-build";
 import {
-    attachRecoveryWitness, clockProofOf, exactWitnessTrial, loss_proof_recipes, releaseReturnWitnessInterning,
-    rememberWireWitness, row_layouts, span_proof_recipes,
+    attachRecoveryWitness, clockProofOf, exactWitnessTrial, proofRecipeOf, recoveryLayoutOf, releaseReturnWitnessInterning,
+    rememberWireWitness, replaceLedgerRows,
     type PricedProofSummary, type ProofLedgerRow, type RecoveryProof,
 } from "./assessment";
 import type { LossTrial } from "./disturbance-trial";
@@ -29,7 +29,7 @@ type CoreAnswer = {
 
 function pilotOf(ledger: readonly ProofLedgerRow[]): RecoveryProof | undefined {
     return ledger.find((row): row is RecoveryProof => row.part === "recovery" && row.status !== "not_tried"
-        && row.loss === "none" && row.copies_run === undefined && loss_proof_recipes.has(row));
+        && row.loss === "none" && row.copies_run === undefined && proofRecipeOf(row) !== undefined);
 }
 
 export function hasPricedProof(ledger: readonly ProofLedgerRow[] | undefined): boolean {
@@ -52,21 +52,12 @@ function checked<Row extends Sample>(row: Row, evidence: RepeatCertificate, befo
 function priceProof(ledger: readonly ProofLedgerRow[], pilot: RecoveryProof): ProofUpdate {
     const rows = new Map<ProofLedgerRow, ProofLedgerRow>();
     const summary: PricedProofSummary = { pilot: "unavailable", rerun_ticks: 0, fork_ticks: 0 };
-    const result = () => ({ proof_ledger: ledger.map(row => {
-        const next = rows.get(row);
-        if (!next) return row;
-        if (next !== row && row.part === "recovery" && row.status !== "not_tried"
-            && next.part === "recovery" && next.status !== "not_tried") {
-            const layout = row_layouts.get(row);
-            if (layout) row_layouts.set(next, layout);
-        }
-        return next;
-    }), priced_proof: summary });
+    const result = () => ({ proof_ledger: replaceLedgerRows(ledger, rows), priced_proof: summary });
     const samples = ledger.filter((row): row is RecoverySample => row.part === "recovery" && row.status === "sampled");
     for (const row of samples) {
-        if (loss_proof_recipes.get(row)?.no_stride) rows.set(row, { ...row, reason: "no_stride" });
+        if (proofRecipeOf(row)?.no_stride) rows.set(row, { ...row, reason: "no_stride" });
     }
-    const pilot_source = loss_proof_recipes.get(pilot)!;
+    const pilot_source = proofRecipeOf(pilot)!;
     if (pilot_source.no_stride) {
         summary.pilot = "no_stride";
         return result();
@@ -97,13 +88,13 @@ function priceProof(ledger: readonly ProofLedgerRow[], pilot: RecoveryProof): Pr
     };
 
     const judgeRecovery = (row: RecoverySample, trial: LossTrial | undefined, expected: number): boolean => {
-        const source = loss_proof_recipes.get(row)!;
+        const source = proofRecipeOf(row)!;
         const priced = trial?.priced_repeat;
         if (priced === undefined) return false;
         const next = priced.status === "sampled" ? { ...row, reason: priced.reason }
             : checked(row, priced.evidence, source.baseline, recoveryPasses(trial!, expected, source.witness));
         if (next.status === "proved" && priced.status === "proved") {
-            attachRecoveryWitness(next, priced, row.copies_run, row_layouts.get(row), priced.copies, trial!.copies_not_judged);
+            attachRecoveryWitness(next, priced, row.copies_run, recoveryLayoutOf(row), priced.copies, trial!.copies_not_judged);
         }
         rows.set(row, next);
         return next.status === "contradicted";
@@ -128,14 +119,14 @@ function priceProof(ledger: readonly ProofLedgerRow[], pilot: RecoveryProof): Pr
     summary.pilot = "proved";
     summary.pilot_bins = pilot_price.bins;
     summary.pilot_bin_ticks = first.bin_ticks;
-    const to_price = samples.filter(row => !loss_proof_recipes.get(row)?.no_stride);
+    const to_price = samples.filter(row => !proofRecipeOf(row)?.no_stride);
     summary.projected_ticks = to_price.length * pilot_price.bins * first.bin_ticks;
     if (contradiction) return result();
 
     const requests = new Map<string, RecoverySample[]>();
     for (const row of to_price) {
         if (row === pilot) continue;
-        const source = loss_proof_recipes.get(row);
+        const source = proofRecipeOf(row);
         if (source === undefined) continue;
         const group = requests.get(source.request);
         if (group === undefined) requests.set(source.request, [row]);
@@ -156,7 +147,7 @@ function priceProof(ledger: readonly ProofLedgerRow[], pilot: RecoveryProof): Pr
 
     for (const row of ledger) {
         if (row.part !== "long_run" || row.status !== "sampled") continue;
-        const span = span_proof_recipes.get(row);
+        const span = proofRecipeOf(row);
         if (span === undefined) continue;
         const answer = ask(span.request, { prove_repeat_cycles: cap * first.window_cycles_per_bin }, false);
         if (answer === undefined) rows.set(row, { ...row, reason: "fork_failed" });

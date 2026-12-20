@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { generateClockAlternatives, generateClockForConfig, type BlueprintGenerationResult, type Config } from 'clock-generator';
-import { config_paths } from '../../../clock-generator/dist/config/config-paths.js';
-import { loadConfigFromFile } from '../../../clock-generator/dist/config/loader.js';
-import { GameNamesContext } from '../hooks/useGameNames';
-import { installFactsOf, type ClockInstallFacts } from '../worker/installFacts';
-import { firstLineOf, wiringRowKey } from '../utils/installSteps';
-import { withDeeperSearch } from '../utils/deeperSearch';
+import { config_paths } from '../../../../../clock-generator/dist/config/config-paths.js';
+import { loadConfigFromFile } from '../../../../../clock-generator/dist/config/loader.js';
+import { GameNamesContext } from '@/hooks/useGameNames';
+import { installFactsOf, type ClockInstallFacts } from '@/worker/installFacts';
+import { firstLineOf, wiringRowKey } from '@/utils/installSteps';
+import { withDeeperSearch } from '@/utils/deeperSearch';
 import { WiringList } from './InstallSteps';
 
 // Generates the clock of every sample, which takes minutes (the original pink science sample alone about a minute): CI runs

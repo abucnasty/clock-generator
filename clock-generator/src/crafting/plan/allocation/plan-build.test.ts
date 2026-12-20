@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { config_paths } from "../../config/config-paths";
-import { loadConfigFromFile } from "../../config/loader";
-import { Config } from "../../config/schema";
-import { fraction } from "../../data-types/fraction";
-import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
-import { createEntityRegistryFromConfig } from "../sequence/config-registry";
-import { TargetProductionRate } from "../target-production-rate";
-import { buildPlanOfConfig } from "../plan/allocation";
-import { planOfSample } from "../../../tests/crafting/planner/plan-test-helpers";
-import { exhaustDecisionOf } from "../plan/allocation/exhaust";
+import { config_paths } from "../../../config/config-paths";
+import { loadConfigFromFile } from "../../../config/loader";
+import { Config } from "../../../config/schema";
+import { fraction } from "../../../data-types/fraction";
+import { OutputCyclePlan } from "../../sequence/cycle/output-cycle";
+import { createEntityRegistryFromConfig } from "../../sequence/config-registry";
+import { TargetProductionRate } from "../../target-production-rate";
+import { buildPlanOfConfig } from "./plan-build";
+import { planOfSample } from "../../../../tests/crafting/plan/plan-test-helpers";
+import { exhaustDecisionOf } from "./exhaust";
 
 const sampleOf = async (key: keyof typeof config_paths) => await loadConfigFromFile(config_paths[key]) as Config;
 

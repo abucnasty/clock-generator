@@ -38,11 +38,68 @@ type LossRecipe = {
     no_stride?: true;
 };
 
+type RecoveryLayout = { reading: number; layout_index: number };
+
 // Requests are attached to the observations they produced. Verification reuse keeps the same
-// objects, and discarded candidates give up their requests along with their rows.
-export const proof_requests = new WeakMap<object, string>();
-export const span_proof_recipes = new WeakMap<ClockRunProof, SpanRecipe>();
-export const loss_proof_recipes = new WeakMap<RecoveryProof, LossRecipe>();
+// objects, and discarded candidates give up their requests along with their rows. Only this module writes them.
+const proof_requests = new WeakMap<object, string>();
+const span_proof_recipes = new WeakMap<ClockRunProof, SpanRecipe>();
+const loss_proof_recipes = new WeakMap<RecoveryProof, LossRecipe>();
+const recovery_layouts = new WeakMap<RecoveryProof, RecoveryLayout>();
+
+/** Remember the core request that produced an observation, so that rows made from it can be priced later. */
+export function rememberProofRequest(observation: object, request: string): void {
+    proof_requests.set(observation, request);
+}
+
+/** A sampled clock-run row made from `observation` keeps the recipe for pricing it, when the request is known. */
+export function recordSpanProof(row: ClockRunProof, observation: object | undefined, baseline: boolean, inputs: SpanProofInputs): void {
+    const request = observation === undefined ? undefined : proof_requests.get(observation);
+    if (row.status === "sampled" && request !== undefined) span_proof_recipes.set(row, { request, baseline, inputs });
+}
+
+/** A recovery row records the copies layout it ran in and, when its trial's request is known, the recipe for pricing it. */
+export function recordRecoveryProof(
+    row: RecoveryProof,
+    at: RecoveryLayout | undefined,
+    priced?: { trial: object; recipe: () => Omit<LossRecipe, "request"> },
+): void {
+    if (at !== undefined) recovery_layouts.set(row, at);
+    if (priced === undefined) return;
+    const request = proof_requests.get(priced.trial);
+    if (request !== undefined) loss_proof_recipes.set(row, { request, ...priced.recipe() });
+}
+
+export function recoveryLayoutOf(row: RecoveryProof): Readonly<RecoveryLayout> | undefined {
+    return recovery_layouts.get(row);
+}
+
+/** The recipe recorded for pricing this row, if any. */
+export function proofRecipeOf(row: RecoveryProof): Readonly<LossRecipe> | undefined;
+export function proofRecipeOf(row: ClockRunProof): Readonly<SpanRecipe> | undefined;
+export function proofRecipeOf(row: ClockRunProof | RecoveryProof): Readonly<SpanRecipe | LossRecipe> | undefined {
+    return row.part === "recovery" ? loss_proof_recipes.get(row) : span_proof_recipes.get(row);
+}
+
+/**
+ * The ledger with each row in `replacements` swapped for its replacement. A replaced recovery row keeps the layout it ran
+ * in, so row identity survives pricing. Its recipe stays with the original row and is not copied.
+ */
+export function replaceLedgerRows(
+    ledger: readonly ProofLedgerRow[],
+    replacements: ReadonlyMap<ProofLedgerRow, ProofLedgerRow>,
+): ProofLedgerRow[] {
+    return ledger.map(row => {
+        const next = replacements.get(row);
+        if (!next) return row;
+        if (next !== row && row.part === "recovery" && row.status !== "not_tried"
+            && next.part === "recovery" && next.status !== "not_tried") {
+            const layout = recovery_layouts.get(row);
+            if (layout) recovery_layouts.set(next, layout);
+        }
+        return next;
+    });
+}
 
 /** The only trigger for the selected clock's priced proof: Node, the browser worker and the hook all ask here. */
 export function proofRequested(config: Config, options: Pick<GenerateClockOptions, "prove_selected_clock">): boolean {
