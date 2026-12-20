@@ -62,6 +62,11 @@ function startAndPass(worker: WorkerTransport) {
     worker.send({ type: 'initialized' });
     worker.send({ type: 'validated', requestId: worker.requests('validate').at(-1)!.requestId, validation });
 }
+/** Start a fresh worker pool and begin its ordinary generation. */
+async function startGeneration() {
+    await initialize();
+    generate();
+}
 /** Check only, sent to a new worker (the one at this index), which starts and passes it: what the check gives back */
 function checkOnNewWorker(index: number) {
     const check = call(hook => hook.validate(config));
@@ -159,8 +164,7 @@ describe('priced proof replies', () => {
     });
 
     it('keeps the sample and ends every worker without a proof request on default Generate', async () => {
-        await initialize();
-        generate();
+        await startGeneration();
         const count = workers.length;
         planSelection([target()]);
         expect(latest().is_running).toBe(false);
@@ -530,8 +534,7 @@ describe('selection after generation', () => {
     }
 
     it.each(['cancel', 'restart'])('does not issue a retired plan when progress triggers %s', async action => {
-        await initialize();
-        generate();
+        await startGeneration();
         const store = latest().progress_store;
         const unsubscribe = store.subscribe(() => {
             if (store.get()?.total !== null) return;
@@ -547,8 +550,7 @@ describe('selection after generation', () => {
     });
 
     it('keeps progress cleared when the next output pass fails synchronously', async () => {
-        await initialize();
-        generate();
+        await startGeneration();
         for (const worker of workers) {
             const post = worker.postMessage.bind(worker);
             worker.postMessage = message => {
@@ -574,8 +576,7 @@ describe('selection after generation', () => {
     });
 
     it('keeps the clocks that could not be made in the order of their tasks, whichever finishes first', async () => {
-        await initialize();
-        generate();
+        await startGeneration();
         const run_id = answerPlan(two_tasks);
         const notMade = (id: string, label: string) => finishTask(run_id, id, null, { notMade: [{ id, label, reason: `no ${id} passes the clock-only check` }] });
         notMade('two', 'Two');
@@ -588,8 +589,7 @@ describe('selection after generation', () => {
         expect(latest().not_made).toEqual([]);
     });
     it('keeps the first display alias even when a duplicate worker finishes first', async () => {
-        await initialize();
-        generate();
+        await startGeneration();
         const run_id = answerPlan([task('first', 'First'), task('second', 'Second')]);
         const finish = (task_id: string) => finishTask(run_id, task_id, { signature: 'same-clock', alternatives: [selectionClock(task_id, 1)] });
         finish('second');
@@ -637,8 +637,7 @@ describe('selection after generation', () => {
     });
 
     it('selects the final recommendation after inspecting another clock and clicking a stale Select recommended', async () => {
-        await initialize();
-        generate();
+        await startGeneration();
         const run_id = planSelection([selectionClock('early-best', 5), selectionClock('inspected', 10)], true);
         expect(latest().is_running).toBe(true);
         call(hook => hook.selectAlternative(1));
@@ -656,8 +655,7 @@ describe('selection after generation', () => {
     });
 
     it('keeps the manual choice through consecutive intermediate publications before another render', async () => {
-        await initialize();
-        generate();
+        await startGeneration();
         const run_id = answerPlan([...two_tasks, task('three', 'Three')],
             { signature: 'primary', alternatives: [selectionClock('initial-best', 5), selectionClock('inspected', 10)] });
         call(hook => hook.selectAlternative(1));
@@ -708,8 +706,7 @@ describe('selection after generation', () => {
     });
 
     it('shows the current preview or the last withdrawal until a confirmed clock is listed', async () => {
-        await initialize();
-        generate();
+        await startGeneration();
         const worker = workers[0];
         const { runId } = worker.requests('plan').at(-1)!;
         const first = { run: String(runId), task: 'primary', pass: 0, attempt: 1, windows: 'first' };
@@ -759,8 +756,7 @@ describe('tasks alongside the primary alternative', () => {
     });
 
     it('tells the tasks of no clock the primary assesses where the primary clock was refused', async () => {
-        await initialize();
-        generate();
+        await startGeneration();
         const planner = workers[0];
         const { runId } = planner.requests('plan').at(-1)!;
         // a primary clock whose planning run moved nothing is not listed: the planner sends no signature for it
@@ -1723,8 +1719,7 @@ describe('the final timed-output task', () => {
         assessment: { ...selectionClock('short', 1).assessment, holds: false } };
 
     it('waits for ordinary and composed tasks, then lists the separate output clock', async () => {
-        await initialize();
-        generate();
+        await startGeneration();
         const run_id = answerPlan([ordinary, per_branch, region], { signature: 'short', alternatives: [short] }, { context });
         expect(witnessWorker(run_id)).toBeUndefined();
         finishTask(run_id, ordinary.id, null);
@@ -1741,8 +1736,7 @@ describe('the final timed-output task', () => {
     });
 
     it('skips when any shipped listing holds, even with a failed recovery verdict', async () => {
-        await initialize();
-        generate();
+        await startGeneration();
         const run_id = answerPlan([ordinary], { signature: 'short', alternatives: [short] });
         const held = selectionClock('holds', 5);
         finishTask(run_id, ordinary.id, { signature: 'empty', alternatives: [], also: [{ signature: 'holds',
@@ -1752,8 +1746,7 @@ describe('the final timed-output task', () => {
     });
 
     it('discards a late witness response to a cancelled generation', async () => {
-        await initialize();
-        generate();
+        await startGeneration();
         const run_id = answerPlan([], { signature: 'short', alternatives: [short] });
         const owner = witnessWorker(run_id)!;
         expect(owner).toBeDefined();
@@ -1772,8 +1765,7 @@ describe('the selected clock tightening task', () => {
     const ownerOf = (run_id: number) => workers.find(worker => worker.requests('tighten-selected').some(request => request.runId === run_id));
 
     it('replaces the winner in an also run and completes after one tightening task', async () => {
-        await initialize();
-        generate();
+        await startGeneration();
         const run_id = answerPlan([remaining], { signature: 'primary', alternatives: [selectionClock('primary', 20)] });
         expect(ownerOf(run_id)).toBeUndefined();
         finishTask(run_id, remaining.id, { signature: 'other', alternatives: [selectionClock('other', 40)],
@@ -1792,8 +1784,7 @@ describe('the selected clock tightening task', () => {
         const window_merge_cost = { deciders: 1, plain_count: 8, export_count: 9, groups: [['inserter:1', 'inserter:2']],
             wake_ups_per_minute: 6, signals_per_minute: 50, inserter_signals_per_minute: 50 };
         const merged = { ...selectionClock(winner.id, 6), windowMergeCost: window_merge_cost };
-        await initialize();
-        generate();
+        await startGeneration();
         const run_id = answerPlan([remaining], { signature: 'primary', alternatives: [selectionClock('primary', 20)] });
         finishTask(run_id, remaining.id, { signature: 'other', alternatives: [selectionClock('other', 40)],
             also: [{ signature: 'winner-before', alternatives: [winner], merged_windows: { 0: merged } }] });
@@ -1809,8 +1800,7 @@ describe('the selected clock tightening task', () => {
         task_ms, open_ms: 0, memory_bytes: 0, ticks: { prepare: 1, warm_up: 0, judged } });
     /** A generation whose plan and one task post their counts; the task makes `other` and, listed after it, the winner */
     async function countedUntilTightening() {
-        await initialize();
-        generate();
+        await startGeneration();
         const planner = workers[0];
         const { runId } = planner.requests('plan').at(-1)!;
         planner.send({ type: 'planned', runId, primarySignature: 'primary', context: {} as ClockAlternativeContext,
@@ -1857,8 +1847,7 @@ describe('the selected clock tightening task', () => {
     });
 
     it('discards a tightening result received after cancellation', async () => {
-        await initialize();
-        generate();
+        await startGeneration();
         const run_id = answerPlan([], { signature: 'primary', alternatives: [winner] });
         const owner = ownerOf(run_id)!;
         expect(owner).toBeDefined();
@@ -1878,8 +1867,7 @@ describe('the blueprint of the selected clock', () => {
     };
 
     it('is none for a clock with no enable windows, and its own for a clock with enable windows', async () => {
-        await initialize();
-        generate();
+        await startGeneration();
         planSelection([withBlueprint('none', true)]);
         expect(latest().alternatives.map(it => it.id)).toEqual(['none']);
         expect(latest().blueprint_string).toBeNull();
@@ -2013,8 +2001,7 @@ describe('worker startup failure recovery through the hook', () => {
         }
     });
     it('ends a generation on nonzero startup failure, resends its pending check once, and repairs that slot for Generate', async () => {
-        await initialize();
-        generate(); answerPlan(two_tasks);
+        await startGeneration(); answerPlan(two_tasks);
         call(hook => hook.cancel()); // replaces both busy slots
         const [check_worker, other_worker] = workers.slice(2);
         check_worker.send({ type: 'initialized' });
@@ -2214,8 +2201,7 @@ describe('Kepler publication', () => {
 
     it('offers only the final qualified result after tightening and withdraws on deeper search', async () => {
         vi.stubEnv('VITE_KEPLER_COMPARE', '1');
-        await initialize();
-        generate();
+        await startGeneration();
         const clock = selectionClock('winner', 10);
         const run_id = planSelection([{ ...clock, tightenInput: { id: clock.id, period: 72, wake_ups: 10,
             as_built_holds: true } as NonNullable<ClockAlternativeView['tightenInput']> }]);
@@ -2233,8 +2219,7 @@ describe('Kepler publication', () => {
 
     it('withdraws a completed result on initialize', async () => {
         vi.stubEnv('VITE_KEPLER_COMPARE', '1');
-        await initialize();
-        generate();
+        await startGeneration();
         planSelection([selectionClock('winner', 4)]);
         expect(latest().kepler).not.toBeNull();
         call(hook => { void hook.initialize(); });
@@ -2243,8 +2228,7 @@ describe('Kepler publication', () => {
 
     it('requires opt-in and qualification', async () => {
         vi.stubEnv('VITE_KEPLER_COMPARE', '0');
-        await initialize();
-        generate();
+        await startGeneration();
         planSelection([selectionClock('winner', 1)]);
         expect(latest().kepler).toBeNull();
         vi.stubEnv('VITE_KEPLER_COMPARE', '1');
@@ -2277,8 +2261,7 @@ describe('ordinary worker ownership', () => {
     });
 
     it.each(['plan', 'controls', 'proof', 'model', 'engine', 'wait', 'task plan'])('refuses changed primary %s on deeper resume', async field => {
-        await initialize();
-        generate();
+        await startGeneration();
         const worker = workers[0];
         const { runId } = worker.requests('plan')[0];
         const row = { controls: '{}', plan: 'full', proof: null, origin: 'p', lineage: ['p'], ordinal: 0, required: false, priceable: false };
@@ -2298,8 +2281,7 @@ describe('ordinary worker ownership', () => {
     });
 
     it('keeps missing work pending across duplicate primary, wrong owner and repeated task replies', async () => {
-        await initialize();
-        generate();
+        await startGeneration();
         const run_id = answerPlan(two_tasks);
         const owner = (id: string) => workers.find(w => w.requests('task').some(r => r.taskId === id))!;
         const one = owner('one'), two = owner('two');
@@ -2318,8 +2300,7 @@ describe('ordinary worker ownership', () => {
     });
 
     it('rejects a mismatched pass, attempt, slot or try before accepting work or errors', async () => {
-        await initialize();
-        generate();
+        await startGeneration();
         const run_id = answerPlan([remaining]);
         const owner = workers.find(w => w.requests('task').length)!;
         const request = owner.requests('task')[0];
@@ -2343,8 +2324,7 @@ describe('ordinary worker ownership', () => {
     });
 
     it('keeps the second occurrence selected during a partial update', async () => {
-        await initialize();
-        generate();
+        await startGeneration();
         const run_id = answerPlan(two_tasks, { signature: 'p', alternatives: [selectionClock('same', 1), selectionClock('same', 2)] });
         call(hook => hook.selectAlternative(1));
         finishTask(run_id, 'two', null);
@@ -2357,8 +2337,7 @@ describe('ordinary worker ownership', () => {
 describe('ordinary transport boundaries', () => {
     it('rejects an old dispatch even when all ordinary slot fields match', async () => {
         cores(2);
-        await initialize();
-        generate();
+        await startGeneration();
         const run_id = answerPlan(two_tasks);
         const worker = workers[0];
         const { ticket } = worker.requests('task')[0] as { ticket: import('clock-generator/light').OrdinaryTicket & { dispatch?: number } };
@@ -2371,8 +2350,7 @@ describe('ordinary transport boundaries', () => {
 
     it('accepts one counted reply per original ticket even after the worker starts another slot', async () => {
         cores(2);
-        await initialize();
-        generate();
+        await startGeneration();
         const run_id = answerPlan(two_tasks);
         const worker = workers[0];
         const first = worker.requests('task')[0];
@@ -2410,8 +2388,7 @@ describe('ordinary transport boundaries', () => {
     });
 
     it('retires a running generation without caching its partial results for cancel', async () => {
-        await initialize();
-        generate();
+        await startGeneration();
         planSelection([selectionClock('partial', 1)], true);
         generate(config, true);
         expect(workers.flatMap(w => w.requests('plan'))).toHaveLength(2);
@@ -2447,8 +2424,7 @@ describe('ordinary transport boundaries', () => {
 
 describe('retirement between output passes', () => {
     it.each(['cancel', 'error', 'idle-crash'])('retires a requested wait before preparation finishes on %s', async reason => {
-        await initialize();
-        generate();
+        await startGeneration();
         const pass = { wait: 0, limit: { wait: 3, swing_ticks: 8, through_count: 1,
             placement: { belt: 1, tiles: 1, sender: 'a', receiver: 'b', copy: 1, upstream_copy: 1 } } };
         const context = { output_swing_pass: pass, swings: 1, window_cycle_ticks: 60 } as ClockAlternativeContext;
@@ -2582,8 +2558,7 @@ describe('rejected reuse falls back once', () => {
     });
 
     it('ignores an unscoped error from a retired worker and fails on a live pool error', async () => {
-        await initialize();
-        generate();
+        await startGeneration();
         const old = workers[0];
         generate();
         old.send({ type: 'error', message: 'retired' });
