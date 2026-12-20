@@ -238,14 +238,15 @@ export function EntityEditDialog({
     const [inserter_dirty, setInserterDirty] = useState(false);
     // the inserter as its draft stands: the title icon shows a picked kind and quality before Save
     const [inserter_draft, setInserterDraft] = useState<InserterFormData | null>(null);
-    const opening = open && entity ? `${entity_type}:${entity._uuid}` : null;
+    const saved_chest = entity_type === 'chest' ? entity as ChestFormData | null : null;
+    const opening = open && entity ? `${saved_chest?.type ?? entity_type}:${entity._uuid}` : null;
     const { fields, update } = useDraftFields(entity, opening);
-    // A chest type switch replaces the whole variant and remembers settings for switching back.
-    const [chest_draft, setChestDraft] = useState<ChestFormData | null>(entity_type === 'chest' ? entity as ChestFormData : null);
+    // Only a type switch replaces the whole chest and remembers settings for switching back.
+    const [switched, setSwitched] = useState<ChestFormData | null>(null);
     const draft = useMemo(() => {
-        if (entity_type === 'chest') return chest_draft?._uuid === entity?._uuid ? chest_draft : entity;
+        if (saved_chest && switched?._uuid === saved_chest._uuid) return switched;
         return entity && { ...entity, ...fields } as typeof entity;
-    }, [entity_type, chest_draft, entity, fields]);
+    }, [saved_chest, switched, entity, fields]);
     const crafting_machines = useCraftingMachines();
     const machine_recipes = useMachineRecipeOptions(entity_type === 'machine' ? (draft as MachineFormData | null)?.prototype : undefined, recipe_names);
     const [confirm_open, setConfirmOpen] = useState(false);
@@ -262,7 +263,7 @@ export function EntityEditDialog({
         setPreviousOpening(opening);
         if (open) {
             setOpenCount((count) => count + 1);
-            setChestDraft(entity_type === 'chest' ? entity as ChestFormData : null);
+            setSwitched(null);
             setInserterDirty(false);
             setConfirmOpen(false);
             setSaveProblem(null);
@@ -281,7 +282,7 @@ export function EntityEditDialog({
 
     const edits = useMemo(() => {
         if (!entity || !draft) return {};
-        if (entity_type !== 'chest') return fields;
+        if (!switched || entity_type !== 'chest') return fields;
         const chest = (value: ChestFormData) => ({ ...value, remove_unfiltered_items: isInfinityChest(value) ? value.remove_unfiltered_items : undefined, storage_size: isBufferChest(value) ? value.storage_size : undefined });
         // a car, a tank, a wagon or a silo: every field it has, or the chest it was switched from had
         if (isContainerChest(draft as ChestFormData) || isContainerChest(entity as ChestFormData)) {
@@ -291,7 +292,7 @@ export function EntityEditDialog({
         }
         type Fields = Record<(typeof CHEST_FIELDS)[number], unknown>;
         return changedFields(chest(draft as ChestFormData) as unknown as Fields, chest(entity as ChestFormData) as unknown as Fields, CHEST_FIELDS) as Partial<BufferChestFormData>;
-    }, [draft, entity, entity_type, fields]);
+    }, [draft, entity, entity_type, fields, switched]);
     const dirty = entity_type === 'inserter' ? inserter_dirty : Object.keys(edits).length > 0;
     const requestRouteAction = (action: () => void) => {
         if (!open) return;
@@ -301,7 +302,7 @@ export function EntityEditDialog({
     };
     const updateDraft = (_index: number, updates: object) => {
         setSaveProblem(null);
-        if (entity_type === 'chest') setChestDraft(d => d ? { ...d, ...updates } : d);
+        if (switched) setSwitched(d => d ? { ...d, ...updates } : d);
         else update(updates);
     };
     const updateDrillDraft = (index: number, updates: Partial<DrillFormData>) => {
@@ -331,7 +332,7 @@ export function EntityEditDialog({
                 if (chest.type !== (entity as ChestFormData).type) onSwitchChestType(entityIndex, chest.type);
                 // a car, a tank, a wagon or a silo, or a chest switched to or from one, is saved as the draft has it
                 const container = isContainerChest(chest) || isContainerChest(entity as ChestFormData);
-                const rest = (container ? { ...chest } : { ...edits }) as Partial<ChestFormData>;
+                const rest = (switched && container ? { ...chest } : { ...edits }) as Partial<ChestFormData>;
                 delete rest.type;
                 delete rest._uuid;
                 onUpdateChest(entityIndex, rest);
@@ -440,11 +441,11 @@ export function EntityEditDialog({
                         <Box sx={{ p: 2 }}>
                             <OutputChestAlert chests={[draft as ChestFormData]} inserters={inserters} belts={belts} focus_targets={false}
                                 onEnableRemoval={() => updateDraft(entityIndex, { remove_unfiltered_items: true })}
-                                onSwitchType={(_index, type) => setChestDraft(d => d && switchedChest(d, type, true))} />
+                                onSwitchType={(_index, type) => setSwitched(switchedChest(draft as ChestFormData, type, true))} />
                             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                                 <ChestFields chest={draft as ChestFormData} item_names={item_names} dialog
                                     onChange={update => updateDraft(entityIndex, update)}
-                                    onSwitchType={type => setChestDraft(d => d && switchedChest(d, type))} />
+                                    onSwitchType={type => setSwitched(switchedChest(draft as ChestFormData, type))} />
                             </Box></Box>
                     )}
                     {entity && entity_type === 'inserter' && (
