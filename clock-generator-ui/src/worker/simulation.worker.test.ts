@@ -1,3 +1,4 @@
+import { ORDINARY_MODEL_VERSION } from 'clock-generator/light';
 import { ItemSet, itemRef as fixtureItem } from "clock-generator/light";
 import { core_assets } from '../test/coreWasm';
 import { openCoreJob } from './coreSession';
@@ -55,17 +56,81 @@ function ticketFor(run: number, id = 'primary', slot = 0, pass = 0) {
     return { run: String(run), attempt: 1, pass, stage: 'default', slot, id, try: 1, kind: 'execute' } as const;
 }
 
+it('retains a validation refusal before admission and accounts for the failed dispatch', async () => {
+    const engine = await import('worker-engine');
+    const choose = vi.spyOn(engine, 'admitBrowser');
+    const construct = vi.spyOn(engine, 'planClockAlternatives');
+    const config = {} as Config;
+    const ticket = { ...ticketFor(70), dispatch: 1 };
+    try {
+        const error = await send({ type: 'plan', config, runId: 70, ticket, streamLogs: false,
+            binding: { original: config, model: ORDINARY_MODEL_VERSION } });
+        expect(error).toMatchObject({ type: 'error', ticket, message: expect.any(String) });
+        expect(choose).not.toHaveBeenCalled();
+        expect(construct).not.toHaveBeenCalled();
+        expect(posted.filter(row => row.type === 'core-counts')).toMatchObject([{ ticket, work: { unknown: true } }]);
+    } finally {
+        vi.restoreAllMocks();
+        await send({ type: 'core-end' });
+    }
+});
+
+it.each([true, false])('admits the prepared plan before construction (supported %s)', async supported => {
+    const engine = await import('worker-engine');
+    const strip = vi.spyOn(engine, 'withoutOutsideSupply');
+    const limit = vi.spyOn(engine, 'outputSwingLimitOf');
+    const choose = vi.spyOn(engine, 'admitBrowser');
+    const construct = vi.spyOn(engine, 'planClockAlternatives');
+    const config = ConfigSchema.parse(JSON.parse(automationSample));
+    const ticket = { ...ticketFor(71), dispatch: 1 };
+    try {
+        const result = await send({ type: 'plan', config, runId: 71, ticket, streamLogs: false,
+            binding: { original: config, model: supported ? ORDINARY_MODEL_VERSION : 'obsolete' } });
+        expect(strip).toHaveBeenCalledOnce();
+        expect(limit).toHaveBeenCalledOnce();
+        expect(choose).toHaveBeenCalledOnce();
+        expect(strip.mock.invocationCallOrder[0]).toBeLessThan(limit.mock.invocationCallOrder[0]);
+        expect(limit.mock.invocationCallOrder[0]).toBeLessThan(choose.mock.invocationCallOrder[0]);
+        expect(choose.mock.calls[0][0].normalized).toBe(strip.mock.results[0].value);
+        const receipts = posted.filter(row => row.type === 'core-counts');
+        expect(receipts).toHaveLength(1);
+        expect(receipts[0].work?.unknown).toBe(true);
+        if (supported) {
+            expect(construct).toHaveBeenCalledOnce();
+            expect(choose.mock.invocationCallOrder[0]).toBeLessThan(construct.mock.invocationCallOrder[0]);
+            expect(posted.find(row => row.type === 'planned')?.admission).toEqual(choose.mock.results[0].value);
+            expect(result.type).toBe('primary-completed');
+        } else {
+            expect(construct).not.toHaveBeenCalled();
+            expect(posted.some(row => row.type === 'planned')).toBe(false);
+            expect(result).toMatchObject({ type: 'error', message: expect.stringContaining('Wrong ordinary model') });
+        }
+    } finally {
+        vi.restoreAllMocks();
+        await send({ type: 'core-end' });
+    }
+}, 60_000);
+
 it('scopes plan, streams, counts and completion to an unrestricted pass', async () => {
     const config = ConfigSchema.parse(JSON.parse(automationSample));
-    const ticket = ticketFor(67, 'primary', 0, 2);
+    const ticket = { ...ticketFor(67, 'primary', 0, 2), dispatch: 1 };
     const offset = posted.length;
     try {
-        const response = await send({ type: 'plan', config, runId: 67, ticket, streamLogs: true,
+        const response = await send({ type: 'plan', config, runId: 67, ticket, binding: { original: config, model: ORDINARY_MODEL_VERSION }, streamLogs: true,
             streamFills: true, keepProofReplay: true, outputSwingWait: null });
         const messages = posted.slice(offset);
         expect(messages.map(message => message.type)).toEqual(expect.arrayContaining(['planned', 'core-counts', 'fill-report']));
         for (const message of messages) expect(message).toMatchObject({ runId: 67, ticket });
+        const receipts = messages.filter(message => message.type === 'core-counts');
+        expect(receipts).toHaveLength(1);
+        expect(receipts[0]).toMatchObject({ work: { unknown: true, calls: expect.any(Number), members: expect.any(Number) } });
+        expect((receipts[0] as unknown as { work: { calls: number } }).work.calls).toBeGreaterThan(0);
         expect(response).toMatchObject({ type: 'primary-completed', resumeEvidence: { saved: { wait: null } } });
+        const duplicate = { type: 'plan' as const, config, runId: 67, ticket, streamLogs: false };
+        await expect(send(duplicate)).rejects.toThrow('No worker response for plan');
+        await send({ type: 'core-end' });
+        await expect(send({ ...duplicate, ticket: Object.assign({}, ticket, { dispatch: 2 }) }))
+            .rejects.toThrow('No worker response for plan');
     } finally {
         await send({ type: 'core-end' });
     }

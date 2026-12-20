@@ -2221,13 +2221,17 @@ describe('Kepler publication', () => {
 });
 
 describe('ordinary worker ownership', () => {
-    it('keeps the specific failure when no worker can take the next task', () => {
+    it('keeps the specific failure when no worker can take the next task', async () => {
+        const { admitBrowser } = await import('search-route');
         const generation = {
             original: config, config, run_id: 99, find_pass: 0, data_revision: 'data', searched_deeper: false,
             tickets: new Map(), core: newCoreTally(performance.now()),
         } as unknown as Generation;
         acceptPlan(generation, {
             type: 'planned', runId: 99, tasks: [], primarySignature: 'p',
+            admission: admitBrowser({ run: '99', stage: 'default', pass: 0, original: config, effective: config,
+                normalized: config, data: 'data', model: (await import('clock-generator/light')).ORDINARY_MODEL_VERSION,
+                engine: ORDINARY_ENGINE_REVISION, available: true, verification: true, options: {} }),
             context: { window_cycle_ticks: 60 } as ClockAlternativeContext,
             assumptions: { startDependenceRequested: false },
         });
@@ -2317,6 +2321,20 @@ describe('ordinary worker ownership', () => {
 });
 
 describe('ordinary transport boundaries', () => {
+    it('rejects an old dispatch even when all ordinary slot fields match', async () => {
+        cores(2);
+        await initialize();
+        generate();
+        const runId = answerPlan(two_tasks);
+        const worker = workers[0];
+        const { ticket } = worker.requests('task')[0] as { ticket: import('clock-generator/light').OrdinaryTicket & { dispatch?: number } };
+        worker.send(Object.assign({ type: 'error' as const, runId, message: 'old dispatch' },
+            { ticket: { ...ticket, dispatch: 0 } }));
+        expect(latest().is_running).toBe(true);
+        expect(ticket?.dispatch).toBeGreaterThan(1);
+        call(hook => hook.cancel());
+    });
+
     it('accepts one counted reply per original ticket even after the worker starts another slot', async () => {
         cores(2);
         await initialize();
@@ -2456,6 +2474,10 @@ describe('rejected reuse falls back once', () => {
         finishTask(initial, 'one', run('old-task'));
         expect(latest().is_running).toBe(false);
         expect(latest().skipped_searches.length).toBeGreaterThan(0);
+        const routing = await import('search-route');
+        const admission = vi.spyOn(routing, 'admitBrowser');
+        const { BrowserAttempt } = await import('./browserAttempt');
+        const opening = vi.spyOn(BrowserAttempt.prototype, 'start');
         probe.reject = '0/' + id;
         probe.atRejection = () => {
             const progress = latest().progress_store.get();
@@ -2464,10 +2486,14 @@ describe('rejected reuse falls back once', () => {
         };
         generate(config, true);
         expect(probe.refused).toEqual([probe.reject]);
+        expect(admission).toHaveBeenCalledTimes(id === 'primary' ? 0 : 1);
+        expect(opening).toHaveBeenCalledTimes(id === 'primary' ? 0 : 1);
         if (id === 'primary') {
             expect(latest().alternatives).toEqual([]);
             expect(worker.requests('plan')).toHaveLength(2);
             const fresh = answerPlan(tasks, run('new'), { context });
+            expect(admission).toHaveBeenCalledOnce();
+            expect(opening).toHaveBeenCalledOnce();
             finishTask(fresh, 'one', null);
         } else if (id === 'short_period') {
             expect(latest().alternatives.map(row => row.id)).toEqual(['old']);
@@ -2499,6 +2525,9 @@ describe('rejected reuse falls back once', () => {
         finishTask(first, region.id, null);
         answerPlan([region], primary, { context: at(300) });
         expect(latest().is_running).toBe(false);
+        const routing = await import('search-route');
+        const choose = vi.spyOn(routing, 'admitBrowser');
+        const resume = vi.spyOn(routing, 'continueBrowser');
         probe.reject = '1/primary';
         generate(config, true);
         const worker = workers[0];
@@ -2509,6 +2538,9 @@ describe('rejected reuse falls back once', () => {
         expect(probe.refused).toEqual(['1/primary']);
         expect(worker.requests('plan').filter(r => r.runId === fresh)).toMatchObject([{ outputSwingWait: 300 }]);
         answerPlan([region], primary, { context: at(300) });
+        expect(choose).toHaveBeenCalledOnce();
+        expect(resume).toHaveBeenCalledOnce();
+        expect(resume.mock.calls[0][1]).toEqual(choose.mock.results[0].value.owner);
         expect(worker.requests('task').filter(r => r.runId === fresh)).toHaveLength(2);
         worker.send({ type: 'task-completed', runId: fresh, taskId: region.id, run: null });
         expect(latest().is_running).toBe(false);
