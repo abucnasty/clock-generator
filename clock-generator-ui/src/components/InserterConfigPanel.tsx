@@ -13,6 +13,7 @@ import { EnableControlMode } from 'clock-generator/light';
 import { useId, useLayoutEffect, useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useAnnounce } from '../hooks/useMessages';
+import { useInserterRule } from '../hooks/useInserterRule';
 import { blockedSummaryOf } from '../utils/ruleProblems';
 import type {
     BeltFormData,
@@ -27,9 +28,9 @@ import { entityLabel } from '../utils/entityLabel';
 import { inferInserterItems, itemsAround } from '../utils/inferInserterItems';
 import { InserterEditor } from './InserterEditor';
 import { DraftFooter } from './DraftFooter';
-import { changedConfigFields } from '../utils/inserterDraft';
+import { changedFields } from '../utils/inserterDraft';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
-import { EnableControlFormContent, type CopyFromOption, type EnableControlFormState } from './EnableControlModal';
+import { EnableControlFormContent, type CopyFromOption } from './EnableControlModal';
 
 // ---- Panel props ----
 
@@ -97,17 +98,18 @@ export function InserterConfigPanel({
 }: InserterConfigPanelProps) {
     const id = useId();
     const [active_tab, setActiveTab] = useState(0);
-    const [draft, setDraft] = useState(inserter);
+    // Buffer only intentional edits. Other settings follow the current row until Save.
+    const [pending, setPending] = useState<Partial<InserterFormData>>({});
+    const draft = useMemo(() => ({ ...inserter, ...pending }), [inserter, pending]);
     const announce = useAnnounce();
     // whether Save was pressed while the rule had problems: the bar says why until they are fixed
     const [save_refused, setSaveRefused] = useState(false);
     // raised on each refused Save, so that the rule form shows every problem
     const [reveal_problems, setRevealProblems] = useState(0);
-    const [rule, setRule] = useState<EnableControlFormState>({ override: inserter.overrides?.enable_control, changed: false, problems: [] });
-
     // the tab's chip shows the saved rule, in the words of the List row's chip
     const current_override = inserter.overrides?.enable_control;
     const saved_rule = describeEnableRule(current_override);
+    const { rule, setRule, dirty: rule_dirty, revision } = useInserterRule(current_override);
 
     const crafting_machines = useCraftingMachines();
     const available_items = useMemo(() => itemsAround(draft, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills), [draft, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills]);
@@ -132,9 +134,11 @@ export function InserterConfigPanel({
             }));
     }, [inserter.id, inserters]);
 
-    const changed_fields = useMemo(() => changedConfigFields(draft, inserter), [draft, inserter]);
-    const config_dirty = Object.keys(changed_fields).length > 0;
-    const dirty = rule.changed || config_dirty;
+    const changed_fields = changedFields(pending, inserter);
+    const changed_count = Object.keys(changed_fields).length;
+    if (changed_count !== Object.keys(pending).length) setPending(changed_fields);
+    const config_dirty = changed_count > 0;
+    const dirty = rule_dirty || config_dirty;
 
     useLayoutEffect(() => { onDraftChange?.(draft); }, [draft, onDraftChange]);
 
@@ -145,7 +149,7 @@ export function InserterConfigPanel({
     }, [dirty, onDirtyChange]);
 
     const handleDraftUpdate = (updates: Partial<InserterFormData>) => {
-        setDraft(d => ({ ...d, ...updates }));
+        setPending(previous => ({ ...previous, ...updates }));
     };
 
     // one update with what changed; the overrides only when the rule did, so an untouched rule (a forced ALWAYS
@@ -163,11 +167,7 @@ export function InserterConfigPanel({
             announce(blockedSummaryOf(rule.problems));
             return;
         }
-        const updates: Partial<InserterFormData> = { ...changed_fields };
-        if (rule.changed) {
-            updates.overrides = { ...inserter.overrides, enable_control: rule.override };
-        }
-        onUpdate(entity_index, updates);
+        onUpdate(entity_index, rule_dirty ? { ...changed_fields, overrides: { enable_control: rule.override } } : changed_fields);
         onClose();
     };
 
@@ -185,7 +185,7 @@ export function InserterConfigPanel({
                     aria-controls={`${id}-tabpanel-0`}
                 />
                 <Tab
-                    label={<TabLabel text="Enable control override" unsaved={rule.changed} />}
+                    label={<TabLabel text="Enable control override" unsaved={rule_dirty} />}
                     id={`${id}-tab-1`}
                     aria-controls={`${id}-tabpanel-1`}
                     iconPosition="end"
@@ -215,6 +215,7 @@ export function InserterConfigPanel({
             </Box>
             <Box role="tabpanel" id={`${id}-tabpanel-1`} aria-labelledby={`${id}-tab-1`} hidden={active_tab !== 1} sx={{ p: 2 }}>
                 <EnableControlFormContent
+                    key={revision}
                     entity_type="inserter"
                     entity_id={inserter.id}
                     stack_size={effectiveInserterStackSize(draft)}

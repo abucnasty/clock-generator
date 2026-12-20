@@ -252,9 +252,10 @@ export function EntityEditDialog({
     }, []);
     // each opening gets a fresh panel: one reopened while the last closing fades out must not keep that draft
     const [open_count, setOpenCount] = useState(0);
-    const [was_open, setWasOpen] = useState(open);
-    if (open !== was_open) {
-        setWasOpen(open);
+    const opening = open && entity_type === 'inserter' ? entity?._uuid : open;
+    const [previous_opening, setPreviousOpening] = useState(opening);
+    if (opening !== previous_opening) {
+        setPreviousOpening(opening);
         if (open) {
             setOpenCount((count) => count + 1);
             setDraft(entity);
@@ -454,7 +455,7 @@ export function EntityEditDialog({
                     )}
                     {entity && entity_type === 'inserter' && (
                         <InserterConfigPanel
-                            key={`${entity_id}-${open_count}`}
+                            key={open_count}
                             inserter={entity as InserterFormData}
                             entity_index={entityIndex}
                             machines={machines}

@@ -5,6 +5,7 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import type { SerializableMachineFacts } from 'clock-generator/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultConfig } from '../utils/configForm/formData';
+import { bufferChest, inserter } from '../test/fixtures';
 import { EntityEditDialog } from './EntityEditDialog';
 import { draftLaneFactsOf } from '../utils/laneFacts';
 import type { BeltFormData } from '../utils/configForm/formData';
@@ -71,6 +72,86 @@ beforeEach(() => {
     } as Props;
 });
 afterEach(() => { vi.unstubAllGlobals(); });
+
+function editInserter() {
+    const { user, rerender } = Render({ entity_type: 'inserter', inserters: [inserter()], chests: [bufferChest()] });
+    const refresh = (fields: Partial<ReturnType<typeof inserter>>) => rerender({ inserters: [inserter(1, fields)] });
+    const override = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Override stack size, Inserter 1' });
+    const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Save' });
+    const radio = (name: RegExp) => screen.getByRole<HTMLInputElement>('radio', { name });
+    const rules = () => user.click(screen.getByRole('tab', { name: /^Enable control override/ }));
+    return { user, refresh, override, save, radio, rules };
+}
+
+it('retires matched edits and saves only the pending setting across refreshes', async () => {
+    const { user, refresh, override, save, radio, rules } = editInserter();
+    await user.click(override());
+    expect(save.disabled).toBe(false);
+    await user.click(override());
+    expect(save.disabled).toBe(true);
+    await user.click(override());
+    refresh({ stack_size: 16 });
+    refresh({});
+    expect(override().checked).toBe(false);
+    await user.click(override());
+    refresh({ quality: 'rare', overrides: { enable_control: { mode: 'ALWAYS' } } });
+    await rules();
+    expect(radio(/^Always on/).checked).toBe(true);
+    await user.click(save);
+    expect(vi.mocked(props.onUpdateInserter).mock.calls).toStrictEqual([[0, { stack_size: 16 }]]);
+});
+
+it('saves both tabs together without copying a refreshed animation', async () => {
+    const { user, refresh, override, rules, radio, save } = editInserter();
+    await user.click(override());
+    await rules();
+    await user.click(radio(/^Always on/));
+    refresh({ overrides: { animation: { pickup_duration_ticks: 8 } } });
+    expect(props.onUpdateInserter).not.toHaveBeenCalled();
+    await user.click(save);
+    expect(vi.mocked(props.onUpdateInserter).mock.calls).toStrictEqual([[0, { stack_size: 16, overrides: { enable_control: { mode: 'ALWAYS' } } }]]);
+});
+
+it('keeps an unfinished Clocked rule through a refresh', async () => {
+    const { user, refresh, radio, rules } = editInserter();
+    await rules();
+    await user.click(radio(/^Clocked/));
+    refresh({ overrides: { enable_control: { mode: 'ALWAYS' } } });
+    expect(radio(/^Clocked/).checked).toBe(true);
+});
+
+it('retires a matched rule and preserves an explicit return to Auto', async () => {
+    const { user, refresh, radio, save, rules } = editInserter();
+    await rules();
+    await user.click(radio(/^Always on/));
+    refresh({ overrides: { enable_control: { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }] } } });
+    await user.click(radio(/^Auto/));
+    expect(document.activeElement).toBe(radio(/^Auto/));
+    expect(radio(/^Auto/).checked).toBe(true);
+    expect(save.disabled).toBe(false);
+    await user.click(radio(/^Always on/));
+    refresh({ overrides: { enable_control: { mode: 'ALWAYS' } } });
+    expect(save.disabled).toBe(true);
+    refresh({});
+    expect(radio(/^Auto/).checked).toBe(true);
+    expect(save.disabled).toBe(true);
+    refresh({ overrides: { enable_control: { mode: 'ALWAYS' } } });
+    await user.click(radio(/^Auto/));
+    await user.click(save);
+    expect(vi.mocked(props.onUpdateInserter).mock.calls).toStrictEqual([[0, { overrides: { enable_control: undefined } }]]);
+});
+
+it('discards pending edits when a replacement reuses the inserter number', async () => {
+    const { user, refresh, override } = editInserter();
+    await user.click(override());
+    await user.keyboard('{Escape}');
+    expect(discardPrompt()).not.toBeNull();
+    refresh({ _uuid: 'replacement' });
+    await waitFor(() => expect(discardPrompt()).toBeNull());
+    expect(override().checked).toBe(false);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
+    expect(props.onUpdateInserter).not.toHaveBeenCalled();
+});
 
 it('clears unsaved changes when a drill returns to its original machine', async () => {
     const { user } = Render({

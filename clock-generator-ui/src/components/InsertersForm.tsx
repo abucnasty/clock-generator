@@ -1,3 +1,4 @@
+import { useInserterRule } from '../hooks/useInserterRule';
 import { useKeyedSnapshot } from '../hooks/useConfigSnapshot';
 import { sameItem } from 'clock-generator/light';
 import { ArrowDownward, ArrowUpward } from '@mui/icons-material';
@@ -76,7 +77,7 @@ const InserterRow = memo(function InserterRow({ focus_request, refused, value, i
     rule_copy_sources: RuleCopySource[];
 }) {
     const onChange = useCallback((updates: Partial<InserterFormData>) => onUpdate(index, updates), [index, onUpdate]);
-    const [rule_revision, setRuleRevision] = useState(0);
+    const rule = useInserterRule(value.overrides?.enable_control);
     const rule_copy_options = useMemo(() => rule_copy_sources.filter(source => source.uuid !== value._uuid), [rule_copy_sources, value._uuid]);
     const label = entityLabel('inserter', value.id);
     const crafting_machines = useCraftingMachines();
@@ -117,14 +118,14 @@ const InserterRow = memo(function InserterRow({ focus_request, refused, value, i
                 route_actions={<EntityRowActions kind="inserter" id={value.id} label={label} index={index} count={count} onDuplicate={onDuplicate} onDelete={onRemove} />}
                 rowSettings={fields => <EntitySettings action_container_id={settingsSlotId('inserter', value.id)} label={label} request={details_request}
                 tabs={[{ label: 'Enable control override', content:
-                    <EnableControlFormContent key={rule_revision + JSON.stringify(value.overrides?.enable_control)} entity_type="inserter" entity_id={value.id}
+                    <EnableControlFormContent key={rule.revision} onDraftChange={rule.setRule} entity_type="inserter" entity_id={value.id}
                         current_override={value.overrides?.enable_control} source_type={value.source.type} sink_type={value.sink.type}
                         available_items={itemsAround(value, editor.machines, editor.belts, editor.chests, editor.getRecipeInfo, editor.inserters, crafting_machines, editor.drills)}
                         moved_items={filter_items} stack_size={effectiveInserterStackSize(value)} copy_from_options={rule_copy_options}
-                        onCancel={() => setRuleRevision(previous => previous + 1)}
+                        onCancel={rule.reset}
                         onSave={override => {
-                            if (enableControlOverrideChanged(override, value.overrides?.enable_control)) onChange({ overrides: { ...value.overrides, enable_control: override } });
-                            setRuleRevision(previous => previous + 1);
+                            if (enableControlOverrideChanged(override, value.overrides?.enable_control)) onChange({ overrides: { enable_control: override } });
+                            rule.reset();
                         }} />
                 }]}
                 summary={null}>

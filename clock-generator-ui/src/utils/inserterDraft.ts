@@ -1,8 +1,3 @@
-import type { InserterFormData } from './configForm/formData';
-
-/** The fields the diagram's inserter dialog edits on its Config tab */
-const CONFIG_FIELDS = ['prototype', 'quality', 'source', 'sink', 'stack_size', 'filters'] as const;
-
 /** JSON of a value with the keys of its objects sorted, so that key order does not count */
 function sortedJson(value: unknown): string | undefined {
     return JSON.stringify(value, (_key, v: unknown) =>
@@ -16,16 +11,12 @@ function sortedJson(value: unknown): string | undefined {
  * The Config tab's fields that differ in the draft from the saved inserter, with their draft values. A field the draft
  * removed is there with the value undefined, so that the update removes it too.
  */
-export function changedFields<T extends object>(draft: T, saved: T, fields: readonly (keyof T)[]): Partial<T> {
+export function changedFields<T extends object>(draft: Partial<T>, saved: T, fields: readonly (keyof T)[] = Object.keys(draft) as (keyof T)[]): Partial<T> {
     return Object.fromEntries(
         fields
             .filter((key) => sortedJson(draft[key]) !== sortedJson(saved[key]))
             .map((key) => [key, draft[key]]),
     ) as Partial<T>;
-}
-
-export function changedConfigFields(draft: InserterFormData, saved: InserterFormData): Partial<InserterFormData> {
-    return changedFields(draft, saved, CONFIG_FIELDS);
 }
 
 export const MACHINE_FIELDS = ['recipe', 'productivity', 'crafting_speed', 'prototype', '_prototype_source', 'quality', 'result_target'] as const;

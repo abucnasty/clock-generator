@@ -222,9 +222,26 @@ describe("Inserter type and quality", () => {
     });
 
     describe('the List row', () => {
-        const showRows = (rows: InserterFormData[], onUpdate = vi.fn()) => ({ onUpdate, ...show(<InsertersForm inserters={rows} machines={[machine()]}
+        const list = (rows: InserterFormData[], update: ReturnType<typeof vi.fn>) => <InsertersForm inserters={rows} machines={[machine()]}
             belts={[]} chests={[infinityChest()]} item_names={['iron-plate']} getRecipeInfo={() => null}
-            onAdd={vi.fn()} onUpdate={onUpdate} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} onBulkUpdate={vi.fn()} />, { names: GAME_NAMES }) });
+            onAdd={vi.fn()} onUpdate={update} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} onBulkUpdate={vi.fn()} />;
+        const showRows = (rows: InserterFormData[], onUpdate = vi.fn()) => ({ onUpdate, ...show(list(rows, onUpdate), { names: GAME_NAMES }) });
+
+        it('retires matched List rules and commits only a pending choice despite a conflicting refresh', async () => {
+            const { user, onUpdate, rerender } = showRows([inserter(2)]);
+            await user.click(screen.getByRole('button', { name: 'Entity details for Inserter 2' }));
+            await user.click(screen.getByRole('tab', { name: 'Enable control override' }));
+            await user.click(screen.getByRole('radio', { name: /^Always on/ }));
+            rerender(list([inserter(2, { overrides: { enable_control: { mode: 'ALWAYS' } } })], onUpdate));
+            rerender(list([inserter(2)], onUpdate));
+            expect(screen.getByRole<HTMLInputElement>('radio', { name: /^Auto/ }).checked).toBe(true);
+            const always = screen.getByRole('radio', { name: /^Always on/ });
+            await user.click(always);
+            rerender(list([inserter(2, { overrides: { animation: { pickup_duration_ticks: 4 }, enable_control: { mode: 'CLOCKED', ranges: [] } } })], onUpdate));
+            expect(document.activeElement).toBe(always);
+            await user.click(screen.getByRole('button', { name: 'Save' }));
+            expect(onUpdate.mock.calls).toStrictEqual([[0, { overrides: { enable_control: { mode: 'ALWAYS' } } }]]);
+        });
 
         it('puts Type and Quality in General beside the stack size, and commits a pick live', async () => {
             const { user, onUpdate } = showRows([inserter(1), inserter(2)]);
