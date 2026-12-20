@@ -2627,8 +2627,12 @@ describe('a pasted blueprint', () => {
         /** A radio of the section picker, or of Plan as (a split or the whole build) in Import settings */
         const radio = (dialog: HTMLElement, name: string | RegExp) => (/^(\^?1 group|Whole build)/.test(typeof name === 'string' ? name : name.source) ? inSettings(dialog) : inScope(dialog))
             .getByRole<HTMLInputElement>('radio', { name });
-        /** The answers that leave a pick with no open question */
-        const answersOf = (selection: number[]) => {
+        // Settle only the selections a test uses. Each worker request gets its own answer values.
+        const settled_answers = new Map<string, ImportInputs['answers']>();
+        const answersOf = (selection: readonly number[] = []) => {
+            const key = selection.join(',');
+            const settled = settled_answers.get(key);
+            if (settled) return structuredClone(settled);
             const research = JSON.parse(allResearchJson);
             const answers: Record<string, ItemRef | string | null> = {};
             for (let round = 0; round < 20; round++) {
@@ -2636,9 +2640,10 @@ describe('a pasted blueprint', () => {
                 if (build.kind !== 'build' || build.questions.length === 0) break;
                 for (const question of build.questions) answers[question.key] = question.kind === 'lane-export' ? '10' : question.candidates[0];
             }
-            return answers;
+            settled_answers.set(key, answers);
+            return structuredClone(answers);
         };
-        const answers_of_part2 = answersOf([100, 105, 110]), answers_of_part1 = answersOf([63, 68, 73, 78]);
+        const part1 = [63, 68, 73, 78] as const, part2 = [100, 105, 110] as const;
         const selectionsAsked = () => asked('pasted-blueprint').map(query => (query as Extract<EngineQuery, { kind: 'pasted-blueprint' }>).inputs.selection);
         const copySection = () => {
             const entities = [
@@ -2885,11 +2890,10 @@ describe('a pasted blueprint', () => {
                 drops: [{ inserter: 1, copy: 1, entity, line: `${entity}/1`, spot: 64 }], terminal_lanes: [{ line: `${entity}/1`, belt: 1, lane: 1, physical: 1 as const }],
                 copies: 1, fallbacks: [] });
             const CUT = graphOf(100), WHOLE = graphOf(63);
-            const answers_of_whole = answersOf([]);
             const worker = validate.getMockImplementation()!;
             validate.mockImplementation(async (query: EngineQuery) => {
                 if (query.kind !== 'pasted-blueprint') return worker(query);
-                const answers = { ...(query.inputs.selection ? answers_of_part2 : answers_of_whole), ...query.inputs.answers };
+                const answers = { ...answersOf(query.inputs.selection ? part2 : []), ...query.inputs.answers };
                 const answer = await worker({ ...query, inputs: { ...query.inputs, answers } });
                 if (answer.kind !== 'build') return answer;
                 // each view's graph is walked for the item it suggests, which the dialog fills in as the setpoint
@@ -2937,18 +2941,10 @@ describe('a pasted blueprint', () => {
         });
 
         describe('across a pick', () => {
-            const settled_answers = new Map<string, ImportInputs['answers']>();
-            const answersFor = (selection: number[] | undefined) => {
-                const key = (selection ?? []).join(',');
-                if (key === '63,68,73,78') return answers_of_part1;
-                if (key === '100,105,110') return answers_of_part2;
-                if (!settled_answers.has(key)) settled_answers.set(key, answersOf(selection ?? []));
-                return settled_answers.get(key)!;
-            };
             const settleEverySelection = () => {
                 const plain = validate.getMockImplementation()!;
                 validate.mockImplementation(async (query: EngineQuery) => query.kind === 'pasted-blueprint'
-                    ? plain({ ...query, inputs: { ...query.inputs, answers: { ...answersFor(query.inputs.selection as number[] | undefined), ...query.inputs.answers } } }) : plain(query));
+                    ? plain({ ...query, inputs: { ...query.inputs, answers: { ...answersOf(query.inputs.selection), ...query.inputs.answers } } }) : plain(query));
             };
             const setpointOf = (dialog: HTMLElement) => within(inSettings(dialog).getByRole('group', { name: 'Setpoint' }));
             const itemOf = (dialog: HTMLElement) => setpointOf(dialog).getByRole<HTMLInputElement>('button', { name: 'Setpoint item' }).value;
@@ -3029,8 +3025,12 @@ describe('a pasted blueprint', () => {
         it('asks Plan as of the cut\'s config and returns it to the whole build when the selection changes', async () => {
             answerWithSplits([2], cutBlueprintAnswer);
             const plain = validate.getMockImplementation()!;
-            validate.mockImplementation(async (query: EngineQuery) => query.kind === 'pasted-blueprint'
-                ? plain({ ...query, inputs: { ...query.inputs, answers: { ...(query.inputs.selection?.[0] === 63 ? answers_of_part1 : query.inputs.selection ? answers_of_part2 : {}), ...query.inputs.answers } } }) : plain(query));
+            validate.mockImplementation(async (query: EngineQuery) => {
+                if (query.kind !== 'pasted-blueprint') return plain(query);
+                const { selection, answers } = query.inputs;
+                const settled = selection ? answersOf(selection[0] === part1[0] ? part1 : part2) : {};
+                return plain({ ...query, inputs: { ...query.inputs, answers: { ...settled, ...answers } } });
+            });
             Render();
             await act(async () => { await pasteText(made); });
             const dialog = await dialogOpen();
