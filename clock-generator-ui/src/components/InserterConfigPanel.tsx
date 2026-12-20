@@ -14,6 +14,7 @@ import { useId, useLayoutEffect, useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useAnnounce } from '../hooks/useMessages';
 import { useInserterRule } from '../hooks/useInserterRule';
+import { enableControlOverrideChanged } from '../utils/enableControlDraft';
 import { blockedSummaryOf } from '../utils/ruleProblems';
 import type {
     BeltFormData,
@@ -167,7 +168,10 @@ export function InserterConfigPanel({
             announce(blockedSummaryOf(rule.problems));
             return;
         }
-        onUpdate(entity_index, rule_dirty ? { ...changed_fields, overrides: { enable_control: rule.override } } : changed_fields);
+        // A change in the text alone (00 for 0) must not replace a captured rule.
+        if (enableControlOverrideChanged(rule.override, current_override)) {
+            onUpdate(entity_index, { ...changed_fields, overrides: { enable_control: rule.override } });
+        } else if (config_dirty) onUpdate(entity_index, changed_fields);
         onClose();
     };
 
