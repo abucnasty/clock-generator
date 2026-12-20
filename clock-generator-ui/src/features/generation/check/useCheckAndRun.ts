@@ -30,12 +30,17 @@ import type { WorkflowView } from '@/components/WorkflowBar';
 import { useMachinesMax } from '@/hooks/useMachineFacts';
 import { useTargetRateMax } from '@/hooks/useTargetRateMax';
 import { useNotify } from '@/hooks/useMessages';
-import type { useConfigForm } from '@/hooks/useConfigForm';
 import type { BuildMutationSnapshot } from '@/hooks/persistedConfigStorage';
-import type { ValidationState } from '@/features/generation';
+import type { useConfigForm } from '@/hooks/useConfigForm';
 import type { useUndo } from '@/hooks/useUndo';
+import type { ValidationState } from '../simulationWorkerState';
 
-interface UseAppValidationAndRunArgs {
+/** Whether the build is still the one a captured snapshot saw: same opening, revision and form. */
+function sameBuild(a: BuildMutationSnapshot, b: BuildMutationSnapshot): boolean {
+    return a.build_id === b.build_id && a.revision === b.revision && a.form === b.form;
+}
+
+interface UseCheckAndRunArgs {
     config: ConfigFormData;
     engine_config: Config;
     config_key: string;
@@ -83,7 +88,8 @@ interface UseAppValidationAndRunArgs {
     handle_build_replaced_ref: MutableRefObject<() => void>;
 }
 
-export function useAppValidationAndRun({
+/** Check and Generate for the open build: what blocks it, the next step, and the stale-safe repeated-unit conversion. */
+export function useCheckAndRun({
     config, engine_config, config_key, config_key_ref, mounted_ref, is_initialized, is_running,
     run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, checked_plan,
     chest_issues, output_generation_issues, repeated_copies, repeated_copies_text, game_names,
@@ -92,8 +98,11 @@ export function useAppValidationAndRun({
     editOutputInserter, chooseSection, selectSection, setView, cancelRestore, withdrawUndo, isEditing,
     validate, cancel, runSimulation, updateOverrides, captureBuildMutation, commitBuildReplacement,
     offerUndoOfBuild, handle_build_replaced_ref,
-}: UseAppValidationAndRunArgs) {
+}: UseCheckAndRunArgs) {
     const notify = useNotify();
+    // a check whose worker crashed did not judge the build; one that did judge it and refused it
+    const check_crashed = validation.status === 'invalid' && validation.crashed === true;
+    const check_refused = validation.status === 'invalid' && check_status === 'invalid' && !validation.crashed;
     const handleBuildReplaced = useCallback(() => handle_build_replaced_ref.current(), [handle_build_replaced_ref]);
     // the most the machines making the target recipe can make (or destroy, for a target that counts the item destroyed): a target above it is a problem
     const target_counts = countsOf(config.setpoint);
@@ -157,14 +166,14 @@ export function useAppValidationAndRun({
         names: game_names,
         coverageText: issue => (issue.kind === 'missing_input_inserter' ? PROBLEM_TEXT.missingInput : PROBLEM_TEXT.missingOutput)(
             issue.machine_id, issue.item_name, id => itemName(game_names, id)),
-        failure: validation.status === 'invalid' && check_status === 'invalid' && !validation.crashed
+        failure: check_refused && validation.status === 'invalid'
             ? { message: validation.message, diagnostics: validation.diagnostics }
             : error && error_recovery?.sourceConfigKey === config_key ? { message: error } : undefined,
     }).map(issue => ({
         ...issue,
         text: nameIdsInText(game_names, issue.text),
         lead: issue.lead === undefined ? undefined : nameIdsInText(game_names, issue.lead),
-    })), [config.setpoint, config.machines, config.chests, config.inserters, config.belts, config._ground_inserters, checked_coverage, checked_plan, chest_issues, machines_max, fluid_setpoint, game_names, validation, check_status, error, error_recovery, config_key, output_generation_issues, repeated_copies_text]);
+    })), [config.setpoint, config.machines, config.chests, config.inserters, config.belts, config._ground_inserters, checked_coverage, checked_plan, chest_issues, machines_max, fluid_setpoint, game_names, validation, check_refused, error, error_recovery, config_key, output_generation_issues, repeated_copies_text]);
     const problems = useMemo(() => validation_issues.filter(issue => issue.blocks_generation), [validation_issues]);
     const invalid_rate = problems.some(problem => problem.field_target?.kind === 'target-rate');
     // the inserters the engine's refusal names, live or from the last check: their rows are outlined while it stands
@@ -187,6 +196,8 @@ export function useAppValidationAndRun({
         setConversionPending(false);
     }, []);
     useEffect(() => () => { conversion_token_ref.current++; }, []);
+    // read at the press: a conversion starting in the same frame has not rendered yet
+    const isGenerating = useCallback(() => is_running || checking_for !== null || conversion_pending_ref.current, [is_running, checking_for]);
     // both buttons are off while a check or a generation runs
     const busy = is_running || validation.status === 'running' || checking_for !== null || conversion_pending;
     // a running check that Generate did not start shows on Check only
@@ -239,9 +250,7 @@ export function useAppValidationAndRun({
         goToTarget({ kind: 'add-inserter' });
     }, [checked_coverage, validation_issues, chest_issues, config.inserters, setDiagramFullscreen, editOutputInserter, goToTarget]);
     const handleGoToProblem = useCallback((problem: Problem) => {
-        if (problem.target) {
-            goToTarget(problem.target);
-        }
+        if (problem.target) goToTarget(problem.target);
     }, [goToTarget]);
 
     // after a check, its alert is focused once it is on the page; a new object each time, so the same target again
@@ -266,9 +275,8 @@ export function useAppValidationAndRun({
     const runChecked = useCallback((start: (config: Config) => void) => {
         cancelRestore();
         const config = engine_config;
-        // a check whose worker crashed did not judge the build: Generate checks again instead of going to its error
-        const last_check_crashed = validation.status === 'invalid' && validation.crashed === true;
-        const decision = decideGenerate({ initialized: is_initialized, generating: is_running || checking_for !== null || conversion_pending_ref.current, check_status, problems, last_check_crashed });
+        // a crashed check: Generate checks again instead of going to its error
+        const decision = decideGenerate({ initialized: is_initialized, generating: isGenerating(), check_status, problems, last_check_crashed: check_crashed });
         // running the build accepts it: an Undo offered before this press ends here, once (not when the check's own
         // generation starts later)
         if (startsRun(decision)) withdrawUndo();
@@ -276,9 +284,7 @@ export function useAppValidationAndRun({
             case 'wait':
                 return;
             case 'go-to-problem':
-                if (decision.problem.target) {
-                    goToTarget(decision.problem.target);
-                }
+                handleGoToProblem(decision.problem);
                 return;
             case 'go-to-check-error':
                 goToCheckError();
@@ -300,20 +306,20 @@ export function useAppValidationAndRun({
                 });
                 return;
         }
-    }, [cancelRestore, engine_config, config_key_ref, is_initialized, is_running, checking_for, check_status, validation, problems, withdrawUndo, goToTarget, goToCheckError, validate, setCheckingFor]);
+    }, [cancelRestore, engine_config, config_key_ref, is_initialized, isGenerating, check_status, check_crashed, problems, withdrawUndo, handleGoToProblem, goToCheckError, validate]);
 
     // stops the generation, or the check Generate started (whose Generate then does not start)
     const handleCancel = useCallback(() => {
         retireConversion();
         cancel();
         setCheckingFor(null);
-    }, [cancel, setCheckingFor, retireConversion]);
+    }, [cancel, retireConversion]);
 
     // checks without moving the page: the result shows as the chip, the alert and the swing plan
     const handleCheckOnly = useCallback(() => {
         cancelRestore();
         const live_problems = problems.filter(issue => issue.source !== 'engine');
-        const decision = decideCheckOnly({ initialized: is_initialized, generating: is_running || checking_for !== null || conversion_pending_ref.current, check_status, problems: live_problems });
+        const decision = decideCheckOnly({ initialized: is_initialized, generating: isGenerating(), check_status, problems: live_problems });
         if (startsRun(decision)) withdrawUndo();
         if (decision.kind === 'show-problems') {
             if (blank_build) focusBarNote();
@@ -322,52 +328,44 @@ export function useAppValidationAndRun({
             setCheckedForGenerate(false);
             validate(engine_config);
         }
-    }, [cancelRestore, is_initialized, is_running, checking_for, check_status, problems, withdrawUndo, validate, engine_config, blank_build, goToTarget]);
+    }, [cancelRestore, is_initialized, isGenerating, check_status, problems, withdrawUndo, validate, engine_config, blank_build, goToTarget]);
 
-    // excluding an ingredient from the LCM is done inside the validated plan, so it refreshes that plan itself
-    const revalidate_on_change_ref = useRef(false);
+    // After a committed conversion renders, check the converted build once, while it is still the one converted.
     useEffect(() => {
         const conversion = conversion_recheck_ref.current;
-        if (conversion) {
-            conversion_recheck_ref.current = null;
-            const current = captureBuildMutation();
-            if (conversion.token !== conversion_token_ref.current || current.build_id !== conversion.owner.build_id
-                || current.revision !== conversion.owner.revision || current.form !== conversion.owner.form
-                || configKeyOf(engine_config) !== conversion.key) return;
-            setCheckedForGenerate(true); // D10 owns the single deferred announcement and focus.
-            // The accepted action has disappeared; move focus only while this committed owner is current.
-            cancelRestore();
-            focusProblemTarget({ kind: 'target-rate' });
-            // Internal Check intentionally retains whole-build Undo; it never starts Generate.
-            void validate(formDataToConfig(current.form)).then(outcome => {
-                const owner = captureBuildMutation();
-                if (!mounted_ref.current || conversion.token !== conversion_token_ref.current || outcome.kind === 'dropped'
-                    || owner.build_id !== current.build_id || owner.revision !== current.revision || owner.form !== current.form) return;
-                conversion.complete?.(outcome.kind === 'valid' ? 'Check passed.' : 'The check failed. Review the reason in Configure.');
-                if (outcome.kind === 'invalid') goToCheckError();
-            });
-            return;
-        }
-        if (revalidate_on_change_ref.current) {
-            revalidate_on_change_ref.current = false;
-            validate(engine_config);
-        }
+        if (!conversion) return;
+        conversion_recheck_ref.current = null;
+        const current = captureBuildMutation();
+        if (conversion.token !== conversion_token_ref.current || !sameBuild(current, conversion.owner)
+            || configKeyOf(engine_config) !== conversion.key) return;
+        setCheckedForGenerate(true); // D10 owns the single deferred announcement and focus.
+        // The accepted action has disappeared; move focus only while this committed owner is current.
+        cancelRestore();
+        focusProblemTarget({ kind: 'target-rate' });
+        // Internal Check intentionally retains whole-build Undo; it never starts Generate.
+        void validate(formDataToConfig(current.form)).then(outcome => {
+            if (!mounted_ref.current || conversion.token !== conversion_token_ref.current || outcome.kind === 'dropped'
+                || !sameBuild(captureBuildMutation(), current)) return;
+            conversion.complete?.(outcome.kind === 'valid' ? 'Check passed.' : 'The check failed. Review the reason in Configure.');
+            if (outcome.kind === 'invalid') goToCheckError();
+        });
     }, [cancelRestore, engine_config, mounted_ref, validate, captureBuildMutation, goToCheckError]);
 
-    const handleGenerate = useCallback(() => runChecked((config) => {
-        runSimulation(config, run_stream_logs);
-        // progress and the clocks arrive there
+    // a checked run: progress and the clocks arrive on Results
+    const runToResults = useCallback((config: Config, search_deeper?: boolean) => {
+        runSimulation(config, run_stream_logs, search_deeper);
         setView('results');
-    }), [runChecked, runSimulation, run_stream_logs, setView]);
+    }, [runSimulation, run_stream_logs, setView]);
+    const handleGenerate = useCallback(() => runChecked(config => runToResults(config)), [runChecked, runToResults]);
 
     // A conversion capability belongs to the complete current input, including generation-only settings.
-    const check_recovery = validation.status === 'invalid' && check_status === 'invalid' && !validation.crashed
+    const check_recovery = check_refused && validation.status === 'invalid'
         && validation.recovery?.sourceConfigKey === config_key ? validation.recovery : undefined;
     const generation_recovery = error_recovery?.sourceConfigKey === config_key ? error_recovery : undefined;
     const conversion_recovery = check_recovery ?? generation_recovery ?? repeated_copies;
     // only a build that cannot be clocked as it is has the conversion as its next step: one of copies is clocked as given
     const conversion_is_next_step = view === 'configure' && !busy && (check_recovery ?? generation_recovery)?.conversion.kind === 'available'
-        && !(validation.status === 'invalid' && validation.crashed === true);
+        && !check_crashed;
     const handleConvertRepeatedUnit = useCallback(async () => {
         if (!is_initialized || busy || conversion_pending_ref.current || conversion_recovery?.conversion.kind !== 'available'
             || isEditing()) return;
@@ -380,9 +378,7 @@ export function useAppValidationAndRun({
         try {
             const checked = await askEngine({ kind: 'repeated-unit-conversion', config: captured_config });
             if (!mounted_ref.current || token !== conversion_token_ref.current) return;
-            const current = captureBuildMutation();
-            if (current.build_id !== snapshot.build_id || current.revision !== snapshot.revision || current.form !== snapshot.form
-                || isEditing()) return;
+            if (!sameBuild(captureBuildMutation(), snapshot) || isEditing()) return;
             if (checked.kind === 'unavailable') {
                 notify({ severity: 'warning', text: checked.stage === 'check'
                     ? `One complete copy was identified, but its check failed: ${checked.reason.message} Your build has not changed.`
@@ -402,9 +398,7 @@ export function useAppValidationAndRun({
             const committed_token = conversion_token_ref.current;
             conversion_recheck_ref.current = { token: committed_token, owner: captureBuildMutation(), key: configKeyOf(formDataToConfig(next)), complete };
         } catch (failure) {
-            const current = captureBuildMutation();
-            if (mounted_ref.current && token === conversion_token_ref.current && current.build_id === snapshot.build_id
-                && current.revision === snapshot.revision && current.form === snapshot.form) {
+            if (mounted_ref.current && token === conversion_token_ref.current && sameBuild(captureBuildMutation(), snapshot)) {
                 notify({ severity: 'error', text: `Could not check the conversion: ${failure instanceof Error ? failure.message : 'The engine did not answer.'} Your build has not changed. Try again, or select one complete copy in Factorio and paste it again. Keep Items per Second as the total rate.` });
             }
         } finally {
@@ -417,16 +411,14 @@ export function useAppValidationAndRun({
     // Generate with the slower searches, checked first as Generate is: for this run only, or, kept on, by turning the
     // switch on in the form (one the check does not read, so it stays current)
     const handleSearchDeeper = useCallback((keep_on: boolean) => runChecked((config) => {
-        if (keep_on) {
-            // the form's key once the switch is on, so the results are not taken for out of date
-            const kept = withDeeperSearch(config);
-            updateOverrides('search_for_fewer_wake_ups', true);
-            runSimulation(kept, run_stream_logs);
-        } else {
-            runSimulation(config, run_stream_logs, true);
+        if (!keep_on) {
+            runToResults(config, true);
+            return;
         }
-        setView('results');
-    }), [runChecked, updateOverrides, runSimulation, run_stream_logs, setView]);
+        // the form's key once the switch is on, so the results are not taken for out of date
+        updateOverrides('search_for_fewer_wake_ups', true);
+        runToResults(withDeeperSearch(config));
+    }), [runChecked, updateOverrides, runToResults]);
     return {
         target_counts, machines_max, destroyedItemNames, eligibleOutputs, fluid_setpoint,
         setpoint_reason, mined_item_names, validation_issues, problems, invalid_rate,

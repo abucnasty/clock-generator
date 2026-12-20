@@ -1,3 +1,4 @@
+import { useResultsActions, useResultsState } from './useResults';
 import { Alert, Button, Checkbox, FormControlLabel, Tooltip, Typography } from '@mui/material';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
@@ -9,20 +10,8 @@ import {
     deeperSearchDoneKept,
     deeperSearchDoneOnce,
     type DeeperSearchNoticeKind,
-} from '../utils/deeperSearch';
-import { ELEMENT_IDS, type Problem } from '../utils/firstProblem';
-
-interface DeeperSearchNoticeProps {
-    kind: DeeperSearchNoticeKind;
-    /** The recommended clock's label, named after a deeper search; null when there is none */
-    recommended_label: string | null;
-    /** False whenever Generate would be disabled */
-    can_search_deeper: boolean;
-    /** Why Search deeper is off, as Generate says it in the workflow bar; null when it is on or a run is going */
-    blocked_by: Problem | null;
-    /** Generates again with the slower searches; `keepOn` also turns "Search for fewer wake-ups" on in the form */
-    onSearchDeeper: (keepOn: boolean) => void;
-}
+} from '@/utils/deeperSearch';
+import { ELEMENT_IDS } from '@/utils/firstProblem';
 
 /**
  * Under the clock table: the offer to search deeper when the slower searches were left out, that a deeper search is
@@ -30,7 +19,10 @@ interface DeeperSearchNoticeProps {
  * arrival of the clocks. Its message stays the same element from the offer to the end of the run, so the keyboard focus
  * put on it when Search deeper is pressed is not lost.
  */
-export function DeeperSearchNotice({ kind, recommended_label, can_search_deeper, blocked_by, onSearchDeeper }: DeeperSearchNoticeProps) {
+export function DeeperSearchNotice({ kind }: { kind: DeeperSearchNoticeKind }) {
+    const { recommended_index, alternatives, can_search_deeper, search_deeper_blocked_by: blocked_by } = useResultsState();
+    const { onSearchDeeper } = useResultsActions();
+    const recommended_label = recommended_index === null ? null : alternatives[recommended_index]?.label ?? null;
     const [keep_on, setKeepOn] = useState(false);
     const [offered, setOffered] = useState(kind === 'offer');
     const message_ref = useRef<HTMLParagraphElement>(null);

@@ -1,12 +1,13 @@
+import { memo } from 'react';
 import { Alert, Box, Paper, Typography, useTheme } from '@mui/material';
 import { ItemMap } from 'clock-generator/light';
 import { JudgedStartContext } from '@/hooks/useJudgedStart';
 import { judgedStartOf } from '@/utils/judgedStart';
 import { startCheckSummary } from '@/utils/modelAssumptions';
-import { DeeperSearchNotice } from '@/components/DeeperSearchNotice';
+import { DeeperSearchNotice } from './DeeperSearchNotice';
 import { InstallClockDialog } from '@/components/InstallClockDialog';
-import { DeveloperToolsPanel } from '@/components/DeveloperToolsPanel';
-import { StaleResultsBanner } from '@/components/StaleResultsBanner';
+import { DeveloperToolsPanel } from './DeveloperToolsPanel';
+import { StaleResultsBanner } from './StaleResultsBanner';
 import { RunNotes } from './details/RunNotes';
 import { ModelChecks } from './details/ModelChecks';
 import { DetailsPanel } from './details/DetailsPanel';
@@ -22,7 +23,7 @@ import { generationStatsLine } from '@/utils/nerdStats';
 import { useResultsActions, useResultsState } from './useResults';
 
 /** The generated clocks, their timing views and diagnostics, and the install guide. */
-export function ResultsWorkspace() {
+export const ResultsWorkspace = memo(function ResultsWorkspace() {
     const props = { ...useResultsState(), ...useResultsActions() };
     const { itemLabel } = useGameNames();
     const saved = props.generated_for?.config ?? null;
@@ -43,9 +44,7 @@ export function ResultsWorkspace() {
 
     // the list shows while there are clocks, or a run that keeps the notice of Search deeper (and its focus) on the page
     const notes = selected && notesOf(selected);
-    const search = notice_kind !== 'none' && <DeeperSearchNotice kind={notice_kind}
-        recommended_label={props.recommended_index === null ? null : props.alternatives[props.recommended_index]?.label ?? null}
-        can_search_deeper={props.can_search_deeper} blocked_by={props.search_deeper_blocked_by} onSearchDeeper={props.onSearchDeeper} />;
+    const search = notice_kind !== 'none' && <DeeperSearchNotice kind={notice_kind} />;
     const diagnostics_attention = Boolean(props.fuel_view || (props.swing_backoff_report?.triggered && props.swing_backoff_report.stable_terminal_swing_count === null));
     const generation_stats = generationStatsLine(props.run_stats);
     const has_previews = (props.find_previews?.length ?? 0) > 0;
@@ -56,9 +55,7 @@ export function ResultsWorkspace() {
         // the texts of the shown clocks name the start they were judged from, not the one the form holds now
         <JudgedStartContext.Provider value={judgedStartOf(saved?.overrides)}>
         <Box sx={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - var(--app-header-height, 48px) - var(--footer-height, 0px) - 12px)', minHeight: 0, [narrow]: { height: 'auto' } }}>
-            {props.stale_for !== null && has_results && (
-                <StaleResultsBanner generated_for={props.stale_for} changes={props.changes} onGenerate={props.onGenerate} can_generate={props.can_generate} />
-            )}
+            {has_results && <StaleResultsBanner />}
 
             {props.error && (
                 <Alert severity="error" sx={{ mb: 2 }}>
@@ -103,15 +100,8 @@ export function ResultsWorkspace() {
                 build={props.install_build} orbits={props.install_orbits} />}
 
             {/* Debug logging remains opt-in; timelines are available in the normal workspace. */}
-            {props.developer_tools && (
-                <DeveloperToolsPanel
-                    logs={props.logs}
-                    stream_logs={props.stream_logs}
-                    onStreamLogsChange={props.onStreamLogsChange}
-                    onClearLogs={props.clearLogs}
-                />
-            )}
+            {props.developer_tools && <DeveloperToolsPanel />}
         </Box>
         </JudgedStartContext.Provider>
     );
-}
+});

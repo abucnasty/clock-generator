@@ -6,7 +6,7 @@ import { Abc, Code } from '@mui/icons-material';
 import type { Config, InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
 import { type ItemRef, rateText, entityLabel } from 'clock-generator/light';
 import { page_results } from './pageResults';
-import { GenerationProvider, useSimulationWorker } from '@/features/generation';
+import { GenerationProvider, useCheckAndRun, useSimulationWorker } from '@/features/generation';
 import { useStartupTimeout } from '@/hooks/useStartupTimeout';
 import { useConfigForm } from '@/hooks/useConfigForm';
 import type { BeltFormData, ConfigFormData } from '@/utils/configForm/formData';
@@ -32,11 +32,10 @@ import { ItemIcon } from '@/components/ItemIcon';
 import { formatNumberText } from '@/utils/numberText';
 import { PreviewBanner } from '@/components/PreviewBanner';
 import { MessageSlot } from '@/components/Messages';
-import { ResultsProvider, ResultsWorkspace } from '@/features/results';
+import { ResultsProvider, ResultsWorkspace, useClockCopy } from '@/features/results';
 import { WorkflowBar, type WorkflowView } from '@/components/WorkflowBar';
 import { focusProblemTarget, type FocusTarget } from '@/utils/firstProblem';
 import { checkChipOf, checkKeyOf, checkStatusOf } from '@/utils/checkThenGenerate';
-import { copyBlueprintLabelOf } from '@/utils/rateWarning';
 import { buildChangesText } from '@/utils/buildChanges';
 import { configKeyOf, isStale } from '@/utils/resultsStaleness';
 import { familyCopyOf } from '@/utils/strategyNames';
@@ -50,10 +49,7 @@ import type { LiveCoverage } from '@/worker/types';
 import { isBlankBuild } from '@/utils/introCard';
 import { applyInserterFix, inserterFixProblem } from '@/utils/configForm/inserterFix';
 
-import { useAppBuildLibrary } from './useAppBuildLibrary';
-import { useAppClockCopy } from './useAppClockCopy';
-import { useAppValidationAndRun } from './useAppValidationAndRun';
-import { ConfigurationFocusContext, ConfigurationProvider, useUndoableActions, useConfigurationFocus, type ConfigurationActions, type ConfigurationState } from '@/features/configuration';
+import { ConfigurationFocusContext, ConfigurationProvider, useBuildLibrary, useUndoableActions, useConfigurationFocus, type ConfigurationActions, type ConfigurationState } from '@/features/configuration';
 import { AppConfigureView } from './AppConfigureView';
 import { AppDialogs, AppFooter, LiveBuildCoverage, PageProviders } from './AppDialogs';
 
@@ -367,13 +363,12 @@ function App() {
         return `${text.what} ${text.next}`;
     }, [repeated_copies, engine_config]);
 
-    const clock_copy = useAppClockCopy({
+    const clock_copy = useClockCopy({
         build_id: library.current_id, input_key: context_form_key, alternatives, selected_alternative_index, recommended_index,
-        is_running, blueprint_string, generated_for, results_are_stale, stale_for, validation,
-        check_status, selectAlternative,
+        is_running, blueprint_string, generated_for, stale_for, validation, check_status, selectAlternative,
     });
-    const { selected_clock, selected_name, rate_warning, best_clock, copy_best_separately, copy_label, best_rate_warning,
-        workflow_blueprint, show_disabled_best, checked_plan, rule_timing, copy, best_copy, workflow_copy } = clock_copy;
+    const { selected_clock, selected_name, copy_label, copied, workflow_blueprint, show_disabled_best, workflow_rate_warning,
+        workflow_label, workflow_copied, checked_plan, rule_timing, copy, workflow_copy } = clock_copy;
 
     // ⋮ > Terms and ⋮ > Developer tools; the setting is kept for the next visit, and said, as the section it adds is at
     // the end of Results
@@ -409,7 +404,7 @@ function App() {
         focusTargetOnPage, goToTarget, fixOutputRoute, handleGoToProblem,
         handleCancel, handleCheckOnly, handleGenerate, handleSearchDeeper,
         generation_recovery, conversion_recovery, conversion_is_next_step, handleConvertRepeatedUnit,
-    } = useAppValidationAndRun({
+    } = useCheckAndRun({
         config, engine_config, config_key, config_key_ref, mounted_ref, is_initialized, is_running,
         run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, checked_plan,
         chest_issues, output_generation_issues, repeated_copies, repeated_copies_text, game_names,
@@ -500,13 +495,11 @@ function App() {
         clearForBuildChange();
     }, [clearForBuildChange]);
 
-    const builds = useAppBuildLibrary({
+    const builds = useBuildLibrary({
         library, is_initialized, blank_build, itemLabel, retireConversion, saveDeparture,
         cancelRestore, forgetBuild, withdrawUndo, afterReset, offerUndoOfBuild,
         clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
     });
-    const { current_title, switcher_builds, handleDownloadRefused, switcher_ref, handleOpenBuild, handleNewBuild,
-        handleDuplicateBuild, handleRenameBuild, handleDeleteBuild } = builds;
     const target_rate = typeof config.setpoint.items_per_second === 'number'
         ? formatNumberText(config.setpoint.items_per_second)
         : rateText(config.setpoint.items_per_second);
@@ -565,7 +558,7 @@ function App() {
                             onShowIntro={showIntro}
                             paste_is_next_step={blank_build && !intro_visible}
                             build_name={library.current_meta.name}
-                            build_title={current_title}
+                            build_title={builds.current_title}
                             tools_menu_items={tools_menu_items}
                             onInstall={blueprint_string ? () => setInstallOpen(true) : undefined}
                             onCheckOnly={handleCheckOnly}
@@ -581,9 +574,8 @@ function App() {
                                         chip: checkChipOf({ check_status, clocks_are_for_this_build: generated_for !== null && !results_are_stale }),
                                         blueprint_string: workflow_blueprint, copy_disabled: show_disabled_best, selected_label: selected_name,
                                         selected_line: selected_clock ? familyCopyOf(selected_clock)?.line ?? null : null, selected_id: selected_clock?.id ?? null,
-                                        selection_quiet: false, rate_warning: copy_best_separately ? best_rate_warning : rate_warning,
-                                        copy_label: copy_best_separately || show_disabled_best ? copyBlueprintLabelOf(best_clock, results_are_stale, true) : copy_label,
-                                        stale_for, copied: workflow_copy.copied || !copy_best_separately && best_copy.copied, problems, refused, note,
+                                        selection_quiet: false, rate_warning: workflow_rate_warning, copy_label: workflow_label,
+                                        stale_for, copied: workflow_copied, problems, refused, note,
                                         start_here: blank_build && problems.length > 0, running: is_running || checking_for !== null || conversion_pending,
                                         last_stop, restored_id, pick_gone: pick_gone?.label ?? null,
                                     }}
@@ -601,20 +593,7 @@ function App() {
                                                 <Typography variant="subtitle1" component="h1" sx={{ minWidth: 0, fontWeight: 600 }}>
                                                     Clock Generator
                                                 </Typography>
-                                                <BuildSwitcher
-                                                    ref={switcher_ref}
-                                                    builds={switcher_builds}
-                                                    current_id={library.current_id}
-                                                    current_title={current_title}
-                                                    onOpen={handleOpenBuild}
-                                                    onNew={handleNewBuild}
-                                                    onDuplicate={handleDuplicateBuild}
-                                                    onRename={handleRenameBuild}
-                                                    onDelete={handleDeleteBuild}
-                                                    onDownloadRefused={handleDownloadRefused}
-                                                    onRemoveRefused={library.removeRefused}
-                                                    read_only={!library.writable}
-                                                />
+                                                <BuildSwitcher {...builds.switcher} />
                                             </Box>
                                         }
                                         view={view}
@@ -652,7 +631,7 @@ function App() {
                             {kepler && !results_are_stale && <KeplerComparison card={kepler} />}
                             <ResultsProvider key={library.current_id} active={results_active} simulation={simulation}
                                 install={{ open: install_open, build: install_build, orbits: region_orbits, onOpen: () => setInstallOpen(true), onClose: () => setInstallOpen(false) }}
-                                copy={{ label: copy_label, copied: copy.copied || !copy_best_separately && best_copy.copied, onCopy: () => { cancelRestore(); copy.request(); } }}
+                                copy={{ label: copy_label, copied, onCopy: () => { cancelRestore(); copy.request(); } }}
                                 search={{ kept_on: config.overrides?.search_for_fewer_wake_ups === true, can_search_deeper: !busy, blocked_by: note, onSearchDeeper: handleSearchDeeper }}
                                 stale={{ stale_for, changes: stale_changes, can_generate: !busy && !invalid_rate, onGenerate: handleGenerate }}
                                 developer={{ tools: developer_tools, stream_logs, onStreamLogsChange: setStreamLogs }}

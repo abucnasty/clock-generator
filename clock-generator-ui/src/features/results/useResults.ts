@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { featureContext } from '@/hooks/featureContext';
 import type { FoundOrbit } from 'clock-generator/browser';
 import type { useSimulationWorker } from '@/features/generation';
@@ -27,19 +28,24 @@ export interface ResultsProviderProps {
     onReviewInserter?: (id: number) => void;
 }
 
-export function stateOf({ active, simulation: s, install, copy, search, stale, developer }: ResultsProviderProps) {
-    return { active, run_stats: s.run_stats, generation_assumptions: s.generation_assumptions, generated_for: s.generated_for, is_running: s.is_running,
+export function useWorkspaceState({ active, simulation: s, install, copy, search, stale, developer }: ResultsProviderProps) {
+    return useMemo(() => ({ active, run_stats: s.run_stats, generation_assumptions: s.generation_assumptions, generated_for: s.generated_for, is_running: s.is_running,
         error: s.error, alternatives: s.alternatives, selected_alternative_index: s.selected_alternative_index, recommended_index: s.recommended_index,
         pending_alternatives: s.pending_alternatives, find_previews: s.find_previews, skipped_searches: s.skipped_searches, searched_deeper: s.searched_deeper,
         blueprint_string: s.blueprint_string, fuel_view: s.fuel_view, shift_options: s.shift_options, swing_backoff_report: s.swing_backoff_report,
-        logs: s.logs, stopped_early: s.stopped_early, pick_gone: s.pick_gone,
+        stopped_early: s.stopped_early, pick_gone: s.pick_gone,
         install_open: install.open, install_build: install.build, install_orbits: install.orbits, copy_label: copy.label, copied: copy.copied,
         kept_on: search.kept_on, can_search_deeper: search.can_search_deeper, search_deeper_blocked_by: search.blocked_by,
         stale_for: stale.stale_for, changes: stale.changes, can_generate: stale.can_generate,
-        developer_tools: developer.tools, stream_logs: developer.stream_logs };
+        developer_tools: developer.tools }), [
+        active, s.run_stats, s.generation_assumptions, s.generated_for, s.is_running, s.error, s.alternatives, s.selected_alternative_index,
+        s.recommended_index, s.pending_alternatives, s.find_previews, s.skipped_searches, s.searched_deeper, s.blueprint_string, s.fuel_view,
+        s.shift_options, s.swing_backoff_report, s.stopped_early, s.pick_gone, install.open, install.build, install.orbits, copy.label, copy.copied,
+        search.kept_on, search.can_search_deeper, search.blocked_by, stale.stale_for, stale.changes, stale.can_generate, developer.tools,
+    ]);
 }
 
-type ResultsState = ReturnType<typeof stateOf>;
+type ResultsState = ReturnType<typeof useWorkspaceState>;
 
 export interface ResultsActions {
     selectAlternative: (index: number) => void;
@@ -55,3 +61,4 @@ export interface ResultsActions {
 
 export const [ResultsStateContext, useResultsState] = featureContext<ResultsState>('Results');
 export const [ResultsActionsContext, useResultsActions] = featureContext<ResultsActions>('Results');
+export const [ResultsLogContext, useResultsLog] = featureContext<{ logs: ResultsSimulation['logs']; stream_logs: boolean }>('Results');

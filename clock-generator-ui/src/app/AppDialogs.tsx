@@ -1,6 +1,5 @@
-import { useConfigurationState, useConfigurationActions } from '@/features/configuration';
-import type { useAppBuildLibrary } from './useAppBuildLibrary';
-import type { useAppClockCopy } from './useAppClockCopy';
+import type { useClockCopy } from '@/features/results';
+import { useConfigurationState, useConfigurationActions, type BuildLibraryControls } from '@/features/configuration';
 import { useEffect, type ReactNode, type Dispatch, type SetStateAction } from 'react';
 import { Box, Button, Dialog, IconButton, Link, ThemeProvider, Typography } from '@mui/material';
 import { FullscreenExit, LocalCafe } from '@mui/icons-material';
@@ -103,8 +102,8 @@ export function AppFooter({ onOpenChangelog }: { onOpenChangelog: () => void }) 
 type DialogState<T = boolean> = [T, Dispatch<SetStateAction<T>>];
 
 interface AppDialogsProps {
-    builds: ReturnType<typeof useAppBuildLibrary>;
-    clock_copy: ReturnType<typeof useAppClockCopy>;
+    clock_copy: ReturnType<typeof useClockCopy>;
+    builds: BuildLibraryControls;
     stale_changes: string[];
     terms: DialogState<HTMLElement | null>;
     changelog: DialogState;

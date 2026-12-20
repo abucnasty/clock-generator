@@ -5,14 +5,14 @@ import type { GeneratedFor } from '@/utils/resultsStaleness';
 import { copyBlueprintLabelOf, rateWarningOf } from '@/utils/rateWarning';
 import { fullClockName } from '@/utils/strategyNames';
 import { ANNOUNCEMENTS } from '@/utils/workflowAnnouncement';
-import { copyBytes, outputIdentity, type BlueprintVariant } from '@/features/results/selection';
+import { copyBytes, outputIdentity, type BlueprintVariant } from '../selection';
 import { ruleTimingOf } from '@/utils/ruleTiming';
 import type { CheckStatus } from '@/utils/checkThenGenerate';
 import type { ValidationState } from '@/features/generation';
 import { useAnnounce, useDismissMessage, useNotify } from '@/hooks/useMessages';
 import { useCopyBlueprint, type BlueprintCopyFailure } from '@/hooks/useCopyBlueprint';
 
-interface UseAppClockCopyArgs {
+interface UseClockCopyArgs {
     build_id: string;
     input_key?: string;
     variant?: BlueprintVariant;
@@ -23,21 +23,23 @@ interface UseAppClockCopyArgs {
     is_running: boolean;
     blueprint_string: string | null;
     generated_for: GeneratedFor | null;
-    results_are_stale: boolean;
+    /** What the clocks were made for while the build has changed since, else null */
     stale_for: GeneratedFor | null;
     validation: ValidationState;
     check_status: CheckStatus;
     selectAlternative: (index: number) => void;
 }
 
-export function useAppClockCopy({
+/** Copy for the selected clock and, while a search runs, for the best clock so far; the workflow values are what the bar shows */
+export function useClockCopy({
     build_id, input_key, variant, best_variant, alternatives, selected_alternative_index, recommended_index, is_running,
-    blueprint_string: requested_bytes, generated_for, results_are_stale, stale_for, validation, check_status,
+    blueprint_string: requested_bytes, generated_for, stale_for, validation, check_status,
     selectAlternative,
-}: UseAppClockCopyArgs) {
+}: UseClockCopyArgs) {
     const announce = useAnnounce();
     const notify = useNotify();
     const dismiss = useDismissMessage();
+    const results_are_stale = stale_for !== null;
 
     // the selected clock as the bar, the card and the announcements name it
     const selected_clock = alternatives[selected_alternative_index];
@@ -114,9 +116,10 @@ export function useAppClockCopy({
     const stale_copy = best_copy.confirming_stale ? best_copy : copy;
 
     return {
-        stale_for, selected_clock, selected_name, rate_warning, best_clock, copy_best_separately,
-        copy_label, best_rate_warning, workflow_blueprint, show_disabled_best,
-        checked_plan, rule_timing, manual_copy, setManualCopy,
-        copy, best_copy, workflow_copy, stale_copy,
+        stale_for, selected_clock, selected_name, copy_label, copied: copy.copied || !copy_best_separately && best_copy.copied,
+        workflow_blueprint, show_disabled_best, workflow_rate_warning: copy_best_separately ? best_rate_warning : rate_warning,
+        workflow_label: copy_best_separately || show_disabled_best ? copyBlueprintLabelOf(best_clock, results_are_stale, true) : copy_label,
+        workflow_copied: workflow_copy.copied || !copy_best_separately && best_copy.copied,
+        checked_plan, rule_timing, manual_copy, setManualCopy, copy, workflow_copy, stale_copy,
     };
 }

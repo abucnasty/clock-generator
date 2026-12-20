@@ -2,7 +2,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { selectionClock } from '@/test/simulationWorkerHarness';
-import { useAppClockCopy } from './useAppClockCopy';
+import { useClockCopy } from './useClockCopy';
 
 vi.mock('@/hooks/useMessages', () => ({ useAnnounce: vi.fn, useNotify: vi.fn, useDismissMessage: vi.fn }));
 afterEach(() => vi.unstubAllGlobals());
@@ -14,10 +14,10 @@ it.each(['occurrence', 'output_binding'])('does not pin a replacement with the s
     const write = vi.fn(() => pending);
     vi.stubGlobal('navigator', { clipboard: { writeText: write } });
     const row = { ...selectionClock('same', 1), blueprintString: 'plain', occurrence: 'first', output_binding: 'wiring' };
-    const hook = renderHook(clock => useAppClockCopy({
+    const hook = renderHook(clock => useClockCopy({
         build_id: 'build', alternatives: [clock], selected_alternative_index: 0, recommended_index: 0,
-        is_running: true, blueprint_string: 'plain', generated_for: null, results_are_stale: false,
-        stale_for: null, validation: { status: 'none' }, check_status: 'none', selectAlternative: select,
+        is_running: true, blueprint_string: 'plain', generated_for: null, stale_for: null,
+        validation: { status: 'none' }, check_status: 'none', selectAlternative: select,
     }), { initialProps: row });
     act(() => hook.result.current.copy.request());
     expect(write).toHaveBeenCalledWith('plain');

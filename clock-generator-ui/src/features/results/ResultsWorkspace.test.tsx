@@ -12,6 +12,7 @@ import { rankOrderOf, recommendedIndexOf } from './recommendedClock';
 import { statusOf } from '@/utils/clockSummary';
 import { strategyNameOf } from '@/utils/strategyNames';
 import { ResultsProvider, ResultsWorkspace, useResultsActions, useResultsState, type ResultsProviderProps as Props } from '@/features/results';
+import { useResultsLog } from './useResults';
 import { ChangeButtons, NextChanges } from './timing/EnableOverview';
 import { UNCLOCKED_RECOVERY_UNAVAILABLE } from '@/utils/rateWarning';
 
@@ -19,7 +20,8 @@ const game_names = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate':
     'accumulator': 'Accumulator', 'supercapacitor': 'Supercapacitor', 'military-science-pack': 'Military science pack' });
 
 type Simulation = Props['simulation'];
-type FixtureProps = Partial<Pick<Simulation, 'run_stats' | 'generated_for' | 'fuel_view' | 'shift_options' | 'pending_alternatives' | 'skipped_searches' | 'is_running' | 'searched_deeper'>
+const empty: never[] = [];
+type FixtureProps = Partial<Pick<Simulation, 'logs' | 'run_stats' | 'generated_for' | 'fuel_view' | 'shift_options' | 'pending_alternatives' | 'skipped_searches' | 'is_running' | 'searched_deeper'>
     & Pick<Props['search'], 'onSearchDeeper'>>;
 
 /** The results of a kept result as the page shows them, with the selection and the workspace's tab kept as the page keeps them */
@@ -42,8 +44,8 @@ function Results({ alternatives, recommended_index, initial_index, swing_backoff
             : { key: JSON.stringify(config), config, item: config.setpoint.item, itemsPerSecond: 4, generatedAt: 0 },
         run_stats: undefined, generation_assumptions: null, is_running, error: null,
         alternatives, selected_alternative_index: selected_index, selectAlternative: setSelectedIndex, recommended_index,
-        pending_alternatives: [], find_previews: [], skipped_searches: [], searched_deeper: false, blueprint_string: null,
-        fuel_view: null, shift_options: null, swing_backoff_report, logs: [], clearLogs: () => {},
+        pending_alternatives: empty, find_previews: empty, skipped_searches: empty, searched_deeper: false, blueprint_string: null,
+        fuel_view: null, shift_options: null, swing_backoff_report, logs: empty, clearLogs: () => {},
         stopped_early: false, pick_gone: null, ...simulation_fixture,
     };
     const props: Props = {
@@ -51,7 +53,7 @@ function Results({ alternatives, recommended_index, initial_index, swing_backoff
         install: { open: false, onOpen: () => {}, onClose: () => {} },
         copy: { label: 'Copy blueprint', copied: false, onCopy: () => {} },
         search: { kept_on: false, can_search_deeper: true, blocked_by: null, onSearchDeeper },
-        stale: { stale_for: null, changes: [], can_generate: true, onGenerate: () => {} },
+        stale: { stale_for: null, changes: empty, can_generate: true, onGenerate: () => {} },
         developer: { tools: false, stream_logs: false, onStreamLogsChange: () => {} },
     };
     return <ResultsProvider {...props}>{children}</ResultsProvider>;
@@ -80,18 +82,24 @@ describe('the shared timing workspace', () => {
     const views = viewsOf(AUTOMATION_240);
     const index = AUTOMATION_240.selected_index;
 
-    it('keeps a selection button subscribed only to actions as the current row changes', () => {
-        const render = vi.fn();
+    it('updates selection and logs independently while keeping the same action reader', () => {
+        const pick = vi.fn(), row = vi.fn(), log = vi.fn();
         function Pick() {
             const { selectAlternative } = useResultsActions();
-            render();
+            pick();
             return <button onClick={() => selectAlternative(1)}>Pick second</button>;
         }
-        function Current() { return <output>{useResultsState().selected_alternative_index}</output>; }
-        show(<Results alternatives={views} initial_index={0} recommended_index={null}><Pick /><Current /></Results>);
+        function Current() { row(useResultsState().selected_alternative_index); return null; }
+        function Logs() { log(useResultsLog().logs.length); return null; }
+        const readers = <><Pick /><Current /><Logs /></>;
+        const view = (logs: Simulation['logs']) =>
+            <Results alternatives={views} initial_index={0} recommended_index={null} fixture={{ logs }}>{readers}</Results>;
+        const { rerender } = show(view(empty));
         fireEvent.click(screen.getByRole('button', { name: 'Pick second' }));
-        expect(screen.getByRole('status').textContent).toBe('1');
-        expect(render).toHaveBeenCalledTimes(1);
+        rerender(view([{ level: 'log', message: 'running', timestamp: 1 }]));
+        expect(row.mock.calls).toEqual([[0], [1]]);
+        expect(log.mock.calls).toEqual([[0], [1]]);
+        expect(pick).toHaveBeenCalledTimes(1);
     });
 
     it('shows the proof line and mark beside Stable', async () => {

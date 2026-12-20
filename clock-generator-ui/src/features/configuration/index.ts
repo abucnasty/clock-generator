@@ -10,3 +10,4 @@ export { ConfigurationProvider } from './ConfigurationProvider';
 export { useConfigurationActions, useConfigurationState } from './useConfiguration';
 export type { ConfigurationActions, ConfigurationState } from './configurationTypes';
 export { useUndoableActions } from './useUndoableActions';
+export { useBuildLibrary, type BuildLibraryControls } from './library/useBuildLibrary';

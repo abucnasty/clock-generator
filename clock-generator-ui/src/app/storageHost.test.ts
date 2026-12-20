@@ -3,8 +3,8 @@ import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { answerPlan, call, config, generate, initialize, latest, selectionClock, storage, workers } from '@/test/simulationWorkerHarness';
 import { outputIdentity } from '@/features/results/selection';
+import { useClockCopy } from '@/features/results';
 import { createMemoryResultsStore } from '@/utils/resultsStore';
-import { useAppClockCopy } from './useAppClockCopy';
 
 vi.mock('@/hooks/useMessages', () => ({ useAnnounce: () => vi.fn(), useNotify: () => vi.fn(), useDismissMessage: () => vi.fn() }));
 
@@ -62,10 +62,10 @@ it('rebinds a manual pick after pricing but retires a clipboard write for the sa
     const write = vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
     const copy = renderHook(() => {
         const view = latest();
-        return useAppClockCopy({
+        return useClockCopy({
             build_id: 'build', input_key: 'form', alternatives: view.alternatives, selected_alternative_index: 0,
             recommended_index: view.recommended_index, is_running: view.is_running, blueprint_string: 'file',
-            generated_for: view.generated_for, results_are_stale: false, stale_for: null, validation: view.validation,
+            generated_for: view.generated_for, stale_for: null, validation: view.validation,
             check_status: 'none', selectAlternative: view.selectAlternative,
         });
     });

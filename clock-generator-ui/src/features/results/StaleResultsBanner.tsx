@@ -1,22 +1,17 @@
+import { useResultsActions, useResultsState } from './useResults';
 import { Alert, Button } from '@mui/material';
-import { useGameNames } from '../hooks/useGameNames';
-import { STALE_GENERATE_AGAIN, staleResultsMessage, type GeneratedFor } from '../utils/resultsStaleness';
-
-interface StaleResultsBannerProps {
-    generated_for: GeneratedFor;
-    /** What changed since, at most three (`buildChangesText`) */
-    changes: string[];
-    /** Generate's own path: checked first, or to the first problem */
-    onGenerate: () => void;
-    can_generate: boolean;
-}
+import { useGameNames } from '@/hooks/useGameNames';
+import { STALE_GENERATE_AGAIN, staleResultsMessage } from '@/utils/resultsStaleness';
 
 /**
  * Over Results while the clocks on screen were made for an earlier build than the one in the form: when they were
  * made, what changed since, and Generate again. It follows the player's own edit, so it is not announced (no alert role).
  */
-export function StaleResultsBanner({ generated_for, changes, onGenerate, can_generate }: StaleResultsBannerProps) {
+export function StaleResultsBanner() {
+    const { stale_for, changes, can_generate } = useResultsState();
+    const { onGenerate } = useResultsActions();
     const { itemLabel } = useGameNames();
+    if (!stale_for) return null;
     return (
         <Alert
             severity="warning"
@@ -30,7 +25,7 @@ export function StaleResultsBanner({ generated_for, changes, onGenerate, can_gen
                 </Button>
             )}
         >
-            {staleResultsMessage(generated_for, changes, { itemLabel })}
+            {staleResultsMessage(stale_for, changes, { itemLabel })}
         </Alert>
     );
 }

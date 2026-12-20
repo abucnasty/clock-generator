@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { useAppClockCopy } from './useAppClockCopy';
+import { useClockCopy } from './useClockCopy';
 
 vi.mock('@/hooks/useMessages', () => ({ useAnnounce: () => vi.fn(), useNotify: () => vi.fn(), useDismissMessage: () => vi.fn() }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -15,9 +15,9 @@ function setup() {
     const select = vi.fn();
     const args = { build_id: 'b', alternatives: [clock, { ...clock, occurrence: 'second' }],
         selected_alternative_index: 0, recommended_index: 0, is_running: true, blueprint_string: 'bytes',
-        generated_for: { key: 'input' }, results_are_stale: false, stale_for: null,
+        generated_for: { key: 'input' }, stale_for: null,
         validation: { status: 'idle' }, check_status: 'idle', selectAlternative: select };
-    const hook = renderHook(() => useAppClockCopy(args as unknown as Parameters<typeof useAppClockCopy>[0]));
+    const hook = renderHook(() => useClockCopy(args as unknown as Parameters<typeof useClockCopy>[0]));
     return { ...hook, args, write, select, finish: () => act(async () => { finish(); await Promise.resolve(); }) };
 }
 
@@ -40,7 +40,7 @@ it('rejects bytes from another variant and confirmation after an input change', 
     h.rerender();
     act(() => h.result.current.copy.request());
     expect(h.write).not.toHaveBeenCalled();
-    Object.assign(h.args, { blueprint_string: 'bytes', stale_for: h.args.generated_for, results_are_stale: true, input_key: 'edit' });
+    Object.assign(h.args, { blueprint_string: 'bytes', stale_for: h.args.generated_for, input_key: 'edit' });
     h.rerender();
     act(() => h.result.current.copy.request());
     expect(h.result.current.copy.confirming_stale).toBe(true);

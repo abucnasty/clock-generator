@@ -1,5 +1,7 @@
+import { Panel } from '@/components/Panel';
+import { useResultsActions, useResultsLog } from './useResults';
 import { useTheme } from '@mui/material/styles';
-import { themeTokens } from '../theme/runtimeTokens';
+import { themeTokens } from '@/theme/runtimeTokens';
 import { Clear, ExpandMore } from '@mui/icons-material';
 import {
     Accordion,
@@ -12,22 +14,21 @@ import {
     Paper,
     Typography,
 } from '@mui/material';
-import { useEffect, useId, useRef } from 'react';
+import { memo, useEffect, useId, useRef } from 'react';
 import type { LogMessage } from 'clock-generator/browser';
 
-interface DebugPanelProps {
-    logs: LogMessage[];
-    stream_logs: boolean;
-    onStreamLogsChange: (enabled: boolean) => void;
-    onClearLogs: () => void;
-}
+const ClearLogs = memo(function ClearLogs() {
+    const { clearLogs } = useResultsActions();
+    const tokens = themeTokens(useTheme());
+    return <IconButton size="small" onClick={clearLogs} title="Clear logs"
+        sx={{ position: 'absolute', top: 4, right: 4, color: tokens.text.secondary, '&:hover': { color: tokens.text.primary } }}>
+        <Clear fontSize="small" />
+    </IconButton>;
+});
 
-export function DebugPanel({
-    logs,
-    stream_logs,
-    onStreamLogsChange,
-    onClearLogs,
-}: DebugPanelProps) {
+export const DeveloperToolsPanel = memo(function DeveloperToolsPanel() {
+    const { logs, stream_logs } = useResultsLog();
+    const { onStreamLogsChange } = useResultsActions();
     const tokens = themeTokens(useTheme());
     const logs_end_ref = useRef<HTMLDivElement>(null);
 
@@ -51,7 +52,7 @@ export function DebugPanel({
 
     const summary_id = useId();
     return (
-        // Logging is opt-in through Developer tools; keep its controls open when enabled.
+        <Panel title="Developer logs" sx={{ mt: 2, mb: 0 }} data-developer-tools="" data-build-anchor="developer">
         <Accordion defaultExpanded slotProps={{ heading: { component: 'h3' }, region: { 'aria-labelledby': summary_id } }}>
             <AccordionSummary id={summary_id} expandIcon={<ExpandMore />}>
                 <Typography variant="h6" component="span">
@@ -82,20 +83,7 @@ export function DebugPanel({
                         position: 'relative',
                     }}
                 >
-                    <IconButton
-                        size="small"
-                        onClick={onClearLogs}
-                        sx={{
-                            position: 'absolute',
-                            top: 4,
-                            right: 4,
-                            color: tokens.text.secondary,
-                            '&:hover': { color: tokens.text.primary },
-                        }}
-                        title="Clear logs"
-                    >
-                        <Clear fontSize="small" />
-                    </IconButton>
+                    <ClearLogs />
 
                     {logs.length === 0 ? (
                         <Typography
@@ -130,5 +118,6 @@ export function DebugPanel({
                 </Paper>
             </AccordionDetails>
         </Accordion>
+        </Panel>
     );
-}
+});

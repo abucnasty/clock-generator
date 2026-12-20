@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import type { ItemRef } from 'clock-generator/light';
+import type { BuildSwitcher } from '@/components/BuildSwitcher';
 import { useAnnounce, useDismissMessage, useNotify } from '@/hooks/useMessages';
 import { useSharedBuildLink } from '@/hooks/useSharedBuildLink';
 import type { BuildLibrary } from '@/hooks/persistedConfigStorage';
@@ -25,7 +26,10 @@ import {
 } from '@/utils/buildLibrary';
 import { sharedOpenedMessage, type SharedBuild } from '@/utils/shareLink';
 
-interface UseAppBuildLibraryArgs {
+type OfferUndoOptions = Parameters<ReturnType<typeof useUndo>['offerUndo']>[1];
+
+/** The app owns and persists `library`; the callbacks retire the page's work for the build being left */
+interface BuildLibraryShell {
     library: BuildLibrary;
     is_initialized: boolean;
     blank_build: boolean;
@@ -36,21 +40,23 @@ interface UseAppBuildLibraryArgs {
     forgetBuild: (id: string) => void;
     withdrawUndo: () => void;
     afterReset: () => void;
-    offerUndoOfBuild: (message: string, options?: Parameters<ReturnType<typeof useUndo>['offerUndo']>[1], source_key?: string) => ((suffix?: string) => void) | undefined;
+    offerUndoOfBuild: (message: string, options?: OfferUndoOptions) => ((suffix?: string) => void) | undefined;
     clearForBuildChange: (reason?: 'undo') => void;
     handleBuildReplaced: () => void;
     handleBuildSwitched: (message: string | ((restored: boolean) => void)) => void;
 }
 
-export function useAppBuildLibrary({
+export type BuildLibraryControls = ReturnType<typeof useBuildLibrary>;
+
+/** Your builds: the switcher, rename, delete with Undo, another tab's save and an opened share link */
+export function useBuildLibrary({
     library, is_initialized, blank_build, itemLabel, retireConversion, saveDeparture,
     cancelRestore, forgetBuild, withdrawUndo, afterReset, offerUndoOfBuild,
     clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
-}: UseAppBuildLibraryArgs) {
+}: BuildLibraryShell) {
     const announce = useAnnounce();
     const notify = useNotify();
     const dismiss = useDismissMessage();
-    // ---- Your builds
     const titles = useMemo(() => buildTitles(library.builds, itemLabel), [library.builds, itemLabel]);
     /** The title a build has, or would have with `extra` in the list (one just made or renamed) */
     const titleOf = useCallback((id: string, extra?: BuildMeta) => {
@@ -191,32 +197,43 @@ export function useAppBuildLibrary({
         setSharedShown(shared.pending);
     }
     const shared_replaces_blank = blank_build && library.current_meta.name === null;
-    const sharedTitle = (build: SharedBuild) => build.name
-        ?? (build.config.setpoint.item === null ? UNTITLED_BUILD : itemTitle(build.config.setpoint.item, itemLabel));
+    const sharedTitle = useCallback((build: SharedBuild) => build.name
+        ?? (build.config.setpoint.item === null ? UNTITLED_BUILD : itemTitle(build.config.setpoint.item, itemLabel)), [itemLabel]);
     const handleOpenShared = useCallback(() => {
         const build = shared.accept();
         if (!build) return;
         saveDeparture();
         const previous = library.current_meta;
         const replace_id = shared_replaces_blank ? previous.id : undefined;
-        const title = build.name
-            ?? (build.config.setpoint.item === null ? UNTITLED_BUILD : itemTitle(build.config.setpoint.item, itemLabel));
         // the build the link added, which its Undo takes out again (none when it took the empty build's place)
         const added: { id?: string } = {};
-        const complete = offerUndoOfBuild(sharedOpenedMessage(title), {
+        const complete = offerUndoOfBuild(sharedOpenedMessage(sharedTitle(build)), {
             defer_announcement: true,
             revert: (form) => restoreBuild({ meta: previous, form, remove_id: replace_id === undefined ? added.id : undefined }),
         });
         added.id = library.addBuild(configToFormData(build.config), build.name, { replace_id }).id;
         forgetBuild(added.id);
         handleBuildSwitched((back) => complete?.(back ? ANNOUNCEMENTS.itsClocksBack : undefined));
-    }, [saveDeparture, forgetBuild, shared, library, shared_replaces_blank, itemLabel, offerUndoOfBuild, handleBuildSwitched, restoreBuild]);
+    }, [saveDeparture, forgetBuild, shared, library, shared_replaces_blank, sharedTitle, offerUndoOfBuild, handleBuildSwitched, restoreBuild]);
+
+    const switcher: ComponentProps<typeof BuildSwitcher> = {
+        ref: switcher_ref,
+        builds: switcher_builds,
+        current_id: library.current_id,
+        current_title,
+        onOpen: handleOpenBuild,
+        onNew: handleNewBuild,
+        onDuplicate: handleDuplicateBuild,
+        onRename: handleRenameBuild,
+        onDelete: handleDeleteBuild,
+        onDownloadRefused: handleDownloadRefused,
+        onRemoveRefused: library.removeRefused,
+        read_only: !library.writable,
+    };
 
     return {
-        itemLabel, current_title, switcher_builds, handleDownloadRefused, switcher_ref, focusSwitcher,
-        handleOpenBuild, handleNewBuild, handleDuplicateBuild,
-        renaming, handleRenameBuild, closeRename, automatic_name, handleRenameSave,
-        handleDeleteBuild,
+        itemLabel, current_title, switcher, focusSwitcher,
+        renaming, closeRename, automatic_name, handleRenameSave,
         shared, shared_shown, shared_replaces_blank, sharedTitle, handleOpenShared,
     };
 }

@@ -1,8 +1,11 @@
 import { useMemo, type ReactNode } from 'react';
 import { useEventCallback } from '@mui/material/utils';
-import { ResultsStateContext, ResultsActionsContext, stateOf, type ResultsActions, type ResultsProviderProps } from './useResults';
+import { ResultsStateContext, ResultsActionsContext, useWorkspaceState, ResultsLogContext, type ResultsActions, type ResultsProviderProps } from './useResults';
 
 export function ResultsProvider({ children, ...props }: ResultsProviderProps & { children: ReactNode }) {
+    const workspace = useWorkspaceState(props);
+    const { simulation: { logs }, developer: { stream_logs } } = props;
+    const log = useMemo(() => ({ logs, stream_logs }), [logs, stream_logs]);
     const current = useEventCallback(() => props);
     const review = !!props.onReviewInserter;
     const commands = useMemo<ResultsActions>(() => ({
@@ -15,7 +18,9 @@ export function ResultsProvider({ children, ...props }: ResultsProviderProps & {
     }), [current, review]);
     return (
         <ResultsActionsContext value={commands}>
-            <ResultsStateContext value={stateOf(props)}>{children}</ResultsStateContext>
+            <ResultsStateContext value={workspace}>
+                <ResultsLogContext value={log}>{children}</ResultsLogContext>
+            </ResultsStateContext>
         </ResultsActionsContext>
     );
 }
