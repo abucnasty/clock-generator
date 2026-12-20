@@ -59,6 +59,7 @@ export interface TaskConfirmationCut {
 }
 
 let current: ConfirmationCutContext | undefined;
+export function confirmationCutActive() { return current !== undefined; }
 
 /** Runs `make` with the cut of `context`, or with no cut at all where it is undefined */
 export function withConfirmationCut<T>(context: ConfirmationCutContext | undefined, make: () => T): T {

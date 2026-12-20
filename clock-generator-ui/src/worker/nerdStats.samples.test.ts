@@ -8,8 +8,8 @@ import type { ClockAlternativeRunView } from './types';
 
 // the rows of every ledger the worker opens, as the engine gives them to its callback: the expected values below
 const ledgers = vi.hoisted(() => [] as TickLedgerRow[][]);
-vi.mock('clock-generator/browser', async importOriginal => {
-    const engine = await importOriginal<typeof import('clock-generator/browser')>();
+vi.mock('worker-engine', async importOriginal => {
+    const engine = await importOriginal<typeof import('worker-engine')>();
     return { ...engine, withTickLedger: ((sink, work, options) => engine.withTickLedger(sink && (count => {
         ledgers.push(count.rows);
         sink(count);

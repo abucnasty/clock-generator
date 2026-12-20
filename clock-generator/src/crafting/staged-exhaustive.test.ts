@@ -4,7 +4,7 @@ import type { ClockAlternative, ClockAlternativeRun } from "./alternatives";
 import { generateStagedLayerTwoPass } from "./alternatives";
 import type { OutputSwingLimit } from "./output-swing-pass";
 import { freshRunBackend } from "./plan/run-backend";
-import type { ClockRanking } from "./rank";
+import { openOrdinaryModel, type ClockRanking } from "./rank";
 import { captureStaged, inStagedPass, inStagedSlot, withStagedCapture, type StagedCapture, type StagedPass, type StagedRanked, type StagedSlotRow } from "./staged-capture";
 import { compareLayers, runLayerTwo, type StagedWaits } from "./staged-exhaustive";
 import { TIGHTEN_SELECTED_MAKER } from "./tighten-selected-task";
@@ -111,6 +111,26 @@ describe("the comparison of the union's pick with layer 1's", () => {
     const keyOf = (value: object) => valueKeyOf(value);
     const waits: StagedWaits = { layer1: [], exposed: [], passes: ["unrestricted"], unrun: [] };
     const ranked = (layer: 1 | 2, pass: StagedPass, ...clocks: ClockAlternative[]): StagedRanked => ({ layer, pass, runs: clocks.map(it => runOf(it)) });
+
+    it("uses one preference for the union, its verdict and each pass without changing later attempts", () => {
+        const a = clock("a", { signals_per_minute: 1 });
+        const b = clock("b", { signals_per_minute: 2 });
+        const list = [ranked(1, "unrestricted", a), ranked(2, "unrestricted", a, b)];
+        const ordinary = openOrdinaryModel();
+        const reverse = Object.freeze({
+            version: "test",
+            compare(left: ClockRanking, right: ClockRanking) {
+                const decision = ordinary.compare(left, right);
+                return decision.reason === "signals" ? { ...decision, order: -decision.order } : decision;
+            },
+        });
+        const before = compareLayers(list, null, waits, undefined, keyOf);
+        expect(before.union_pick?.id).toBe("a");
+        const changed = compareLayers(list, null, waits, undefined, keyOf, reverse);
+        expect(changed).toMatchObject({ verdict: "better", layer1_pick: { id: "a" }, union_pick: { id: "b" } });
+        expect(changed.per_pass.map(row => row.pick?.id)).toEqual(["a", "b"]);
+        expect(compareLayers(list, null, waits, undefined, keyOf)).toEqual(before);
+    });
 
     it("passes a tie on every key in both list orders, and reports a value difference as a diagnostic", () => {
         const one = ranked(1, "unrestricted", clock("a"));

@@ -57,7 +57,7 @@ export type { ClockProof } from "./crafting/proof-ledger";
 export { canRecommendClock, combineClockAlternativeRuns, legacyRecoveryKey, nearerWithoutWindows, isListedOrdinaryClock, periodKey, recoveryKey, regionSearchIsNeeded, nothingQualifies, findContextOf, confirmationIncumbent, recommendationOf, searchesToRun, SHORT_PERIOD_CLOCK_ID, SMALLER_TIME_STUDY_MAKER, signalsKey, stableClockOnOffer } from "./crafting/rank";
 export { fillsAreObserved, observeFills, reportFill, type FillReport } from "./crafting/fill-report";
 export { REGION_LAYER_LABEL } from "./crafting/region-layer-task";
-export { deeperVerificationSignature } from "./crafting/verification-signature";
+export { canonicalVerificationJson, deeperVerificationSignature } from "./crafting/verification-signature";
 export type { StableClockOnOffer } from "./crafting/rank";
 
 export { coordinatedSourcesInputOf } from "./crafting/candidates/coordinated-sources-parts";
@@ -153,3 +153,10 @@ export { TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, mergedWindowReplacementO
 export { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, outputSwingRanking, preferOutputSwingClock, qualifiesAtOutputWait } from "./crafting/output-swing-pass";
 
 export { isBlockingQuestion, OUTPUT_END_ANSWERS, type OutputEndAnswer } from "./import/outcome";
+
+export {
+    open as openOrdinary, advance as advanceOrdinary, dispatchInput as ordinaryDispatchInput,
+    listing as ordinaryListing, continuePass as continueOrdinaryPass, ORDINARY_MODEL_VERSION,
+    type State as OrdinaryState, type Ticket as OrdinaryTicket,
+} from "./crafting/search/ordinary/planner";
+export { rebind as rebindOrdinary, type Binding as OrdinaryBinding } from "./crafting/search/ordinary/resume";

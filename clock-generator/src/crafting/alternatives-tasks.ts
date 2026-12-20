@@ -1,3 +1,5 @@
+import { openOrdinaryModel } from "./rank";
+import type { PreferenceModel } from "./search/models/ordinary";
 import { NoAllowedOutputSwingCount, qualifiesAtOutputWait, withOutputWaitEvidence } from './output-swing-pass';
 import { rateDecimal, rateText } from '../config/setpoint-rate';
 import { judgedStartOf } from '../config/schema';
@@ -22,7 +24,8 @@ import { canTightenSelected, TIGHTEN_SELECTED_MAKER, type TightenSelectedInput }
 import { tightenInPasses } from './tighten-verified-clock';
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible } from './takt-witness-task';
 import { madeCompositionEvent, notMadeEvent } from './maker-log-events';
-import { clockCost, combineClockAlternativeRuns, costKey, isListedOrdinaryClock, SHORT_PERIOD_CLOCK_ID } from './rank';
+import { startsShort } from './search/ordinary/gates';
+import { clockCost, listWithModel, costKey, SHORT_PERIOD_CLOCK_ID } from './rank';
 import { withRepeatCertificate } from './trial';
 import { hasStockTheClockDoesNotSet } from './wake-ups-from-starts';
 import { startDependenceNotChecked } from './start-dependence';
@@ -40,7 +43,7 @@ import { modelLanesOf } from './shared-lane-lanes';
 import { inFindMaker, withdrawFindMaker } from './find-production-preview';
 import { COORDINATED_SOURCES_DESCRIPTION, COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, keepsDecidersOf, keepsExportCount, keepsWindowMergeCost, quietOptions, sharedLaneLossNote, shouldRecordProof, windowMergeCostOf } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeRun, ClockAlternativesResult } from './alternatives-types';
-import { runAlternativeOf } from './alternatives-run-one';
+import { runAlternativeOfWithModel } from './alternatives-run-one';
 import { regressesAgainst, reportClockArrival } from './alternatives-plan';
 
 /**
@@ -63,9 +66,21 @@ export function runCoordinatedSourcesTask(
     /** The detection of the build (`ClockAlternativeContext.regions`); made again where it is not given and no generation running has it */
     regions?: BuildRegions,
 ): ClockAlternativeRun | null {
+    return runCoordinatedSourcesTaskWithModel(openOrdinaryModel(), given, input, options, assessed_signatures, regions);
+}
+
+export function runCoordinatedSourcesTaskWithModel(
+    model: PreferenceModel,
+    given: Config,
+    input: CoordinatedSourcesInput,
+    options: GenerateClockOptions = {},
+    assessed_signatures: readonly string[] = [],
+    /** The detection of the build (`ClockAlternativeContext.regions`); made again where it is not given and no generation running has it */
+    regions?: BuildRegions,
+): ClockAlternativeRun | null {
     return withRunMemo(() => withBuildFeeders(given, () => {
         const config = withoutOutsideSupply(given);
-        return withBuildRegions(regions ?? currentBuildRegions() ?? buildRegionsOf(config), () => composeWithHandRoomFallback(config, input, options, assessed_signatures));
+        return withBuildRegions(regions ?? currentBuildRegions() ?? buildRegionsOf(config), () => composeWithHandRoomFallback(model, config, input, options, assessed_signatures));
     }), undefined, undefined, shouldRecordProof(given, options));
 }
 
@@ -74,12 +89,12 @@ export function runCoordinatedSourcesTask(
 
 
 
-function composeWithHandRoomFallback(config: Config, input: CoordinatedSourcesInput, options: GenerateClockOptions,
+function composeWithHandRoomFallback(model: PreferenceModel, config: Config, input: CoordinatedSourcesInput, options: GenerateClockOptions,
     assessed_signatures: readonly string[]): ClockAlternativeRun | null {
-    if (input.wider === undefined) return coordinatedSourcesOnWindowCycles(config, input, options, assessed_signatures);
+    if (input.wider === undefined) return coordinatedSourcesOnWindowCycles(model, config, input, options, assessed_signatures);
     const compose = (trial: CoordinatedSourcesInput) => {
         const not_made: NotMadeClock[] = [];
-        const { value, events } = heldMakerLog(() => coordinatedSourcesOnWindowCycles(config, trial, {
+        const { value, events } = heldMakerLog(() => coordinatedSourcesOnWindowCycles(model, config, trial, {
             ...options, onNotMade: options.onNotMade && (clock => not_made.push(clock)),
         }, assessed_signatures));
         return { value, keep: () => {
@@ -101,6 +116,7 @@ function composeWithHandRoomFallback(config: Config, input: CoordinatedSourcesIn
 
 
 function coordinatedSourcesOnWindowCycles(
+    model: PreferenceModel,
     config: Config,
     input: CoordinatedSourcesInput,
     options: GenerateClockOptions,
@@ -111,11 +127,11 @@ function coordinatedSourcesOnWindowCycles(
         const listed = onWindowCycles(input, around => {
             const not_made: NotMadeClock[] = [];
             const onNotMade = options.onNotMade === undefined ? undefined : (clock: NotMadeClock) => { not_made.push(clock); };
-            const { value, events } = heldMakerLog(() => coordinatedSourcesRunOf(config, around, { ...options, onNotMade }, assessed_signatures));
+            const { value, events } = heldMakerLog(() => coordinatedSourcesRunOf(model, config, around, { ...options, onNotMade }, assessed_signatures));
             tried.push({ not_made, events });
             return value;
         }, runs => {
-            const { alternatives, selected_index } = combineClockAlternativeRuns([...runs], it => it.ranking);
+            const { alternatives, selected_index } = listWithModel(model, [...runs], it => it.ranking);
             return runs.findIndex(run => run.alternatives.includes(alternatives[selected_index]));
         });
         const kept = listed?.index ?? 0;
@@ -136,6 +152,7 @@ function coordinatedSourcesOnWindowCycles(
 
 /** The per-branch clock composed around the input's recommended clock, on its window cycle (see `runCoordinatedSourcesTask`) */
 function coordinatedSourcesRunOf(
+    model: PreferenceModel,
     config: Config,
     input: CoordinatedSourcesInput,
     options: GenerateClockOptions,
@@ -147,7 +164,7 @@ function coordinatedSourcesRunOf(
     let not_admitted: readonly NotAdmittedPart[] = [];
     const onNotMade = options.onNotMade === undefined ? undefined
         : (clock: NotMadeClock) => options.onNotMade!({ ...clock, reason: withNotAdmitted(clock.reason, not_admitted) });
-    const run = runAlternativeOf({ id: COORDINATED_SOURCES_MAKER, label: COORDINATED_SOURCES_LABEL, description: COORDINATED_SOURCES_DESCRIPTION, strategy: "coordinated_sources",
+    const run = runAlternativeOfWithModel(model, { id: COORDINATED_SOURCES_MAKER, label: COORDINATED_SOURCES_LABEL, description: COORDINATED_SOURCES_DESCRIPTION, strategy: "coordinated_sources",
         ...(beside_sources !== undefined && { beside_sources }), run: () => coordinatedSourcesClock(config, input, { ...quiet, logger }, it => { not_admitted = it; }) },
         config, logger, options.onProgressDetail, new Set(assessed_signatures), undefined, onNotMade, false);
     const listed = run?.alternatives.filter(it => it.verdict === "stable") ?? [];
@@ -206,7 +223,7 @@ export function runTaktWitnessTask(
 
     return withRunMemo(() => withBuildFeeders(configuration, () => {
         const config = withoutOutsideSupply(configuration);
-        return withBuildRegions(buildRegionsOf(config), () => runTaktWitnessOnBuild(config, options, assessed_signatures));
+        return withBuildRegions(buildRegionsOf(config), () => runTaktWitnessOnBuild(config, options, assessed_signatures, openOrdinaryModel()));
     }), undefined, undefined, shouldRecordProof(configuration, options));
 }
 
@@ -215,7 +232,7 @@ export function runTaktWitnessTask(
 
 
 
-export function runTaktWitnessOnBuild(config: Config, options: GenerateClockOptions, assessed_signatures: readonly string[]): ClockAlternativeRun | null {
+export function runTaktWitnessOnBuild(config: Config, options: GenerateClockOptions, assessed_signatures: readonly string[], model: PreferenceModel = openOrdinaryModel()): ClockAlternativeRun | null {
     return timedMaker(TAKT_WITNESS_MAKER, () => {
         const logger = options.logger ?? default_logger;
         const label = TAKT_WITNESS_LABEL;
@@ -257,7 +274,7 @@ export function runTaktWitnessOnBuild(config: Config, options: GenerateClockOpti
                 return refuseRunError(error);
             }
             if (result === undefined) continue;
-            const run = runAlternativeOf({
+            const run = runAlternativeOfWithModel(model, {
                 id: TAKT_WITNESS_MAKER, label, strategy: "batched_swings",
                 description: result.output_witness?.feed_gates
                     ? "Times the target output inserters and verified supply inserters together."
@@ -358,9 +375,9 @@ export function acceptsTightenedClock(selected: TightenSelectedInput, clock: Clo
 
 
 export function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, options: GenerateClockOptions,
-    export_count?: number): ClockAlternativeRun | null {
+    export_count?: number, model: PreferenceModel = openOrdinaryModel()): ClockAlternativeRun | null {
     // its checks of the shared lanes are the tightening's (lane-check-observer.ts)
-    return withLaneCheckScope("tighten", () => tightenSelectedOn(config, selected, options, export_count));
+    return withLaneCheckScope("tighten", () => tightenSelectedOn(model, config, selected, options, export_count));
 }
 
 
@@ -368,7 +385,7 @@ export function tightenSelectedOnBuild(config: Config, selected: TightenSelected
 
 
 
-function tightenSelectedOn(config: Config, selected: TightenSelectedInput, options: GenerateClockOptions,
+function tightenSelectedOn(model: PreferenceModel, config: Config, selected: TightenSelectedInput, options: GenerateClockOptions,
     export_count?: number): ClockAlternativeRun | null {
     return timedMaker(TIGHTEN_SELECTED_MAKER, () => withoutShortStartMemo(() => {
         const logger = options.logger ?? default_logger;
@@ -380,7 +397,7 @@ function tightenSelectedOn(config: Config, selected: TightenSelectedInput, optio
             // each pass is held to the clock it started from, so the second is no worse than the first on any count
             const legacy_export = export_count === undefined && baseline_blueprint === undefined ? export_baseline : undefined;
             return tightenInPasses({ config, selected, options, logger, legacy_export }, (result, from, counted_before, uses_slice_three) => {
-                const run = runAlternativeOf({
+                const run = runAlternativeOfWithModel(model, {
                     id: selected.maker, label: selected.label, description: selected.description,
                     strategy: selected.strategy.id ?? "coordinated_sources", beside_sources: selected.beside_sources,
                     tightened_listing: selected, ...(uses_slice_three && { keep_merge_cost: true }), run: () => result,
@@ -422,8 +439,8 @@ export function runTightenSelectedTask(configuration: Config, selected: TightenS
     return withLaneCheckObserver(options.onLaneCheck, options.logger, () => withRunMemo(() => withBuildFeeders(configuration, () => {
         const config = withoutOutsideSupply(configuration);
         return withBuildRegions(buildRegionsOf(config), () => selected.output_swing_wait === undefined
-            ? tightenSelectedOnBuild(config, selected, options)
-            : withOutputWaitEvidence(config, () => tightenSelectedOnBuild(config, selected, options)));
+            ? tightenSelectedOnBuild(config, selected, options, undefined, openOrdinaryModel())
+            : withOutputWaitEvidence(config, () => tightenSelectedOnBuild(config, selected, options, undefined, openOrdinaryModel())));
     }), undefined, undefined, shouldRecordProof(configuration, options)));
 }
 
@@ -479,7 +496,7 @@ const SHORT_PERIOD_SWING_ATTEMPTS = 2;
 
 
 export function listsOrdinaryClock(run: ClockAlternativeRun): boolean {
-    return run.alternatives.some(isListedOrdinaryClock) || (run.also?.some(listsOrdinaryClock) ?? false);
+    return startsShort(run);
 }
 
 
@@ -488,8 +505,12 @@ export function listsOrdinaryClock(run: ClockAlternativeRun): boolean {
 
 
 export function runShortPeriodClock(given: Config, options: GenerateClockOptions = {}): ClockAlternativeRun | null {
+    return runShortPeriodClockWithModel(openOrdinaryModel(), given, options);
+}
+
+export function runShortPeriodClockWithModel(model: PreferenceModel, given: Config, options: GenerateClockOptions = {}): ClockAlternativeRun | null {
     const short = withRunMemo(() => currentLaneFeeders() === undefined
-        ? withBuildFeeders(given, () => shortPeriodClockOf(given, options)) : shortPeriodClockOf(given, options),
+        ? withBuildFeeders(given, () => shortPeriodClockOf(model, given, options)) : shortPeriodClockOf(model, given, options),
         undefined, undefined, shouldRecordProof(given, options));
     reportClockArrival(short, options.onClockArrival);
     return short;
@@ -500,7 +521,7 @@ export function runShortPeriodClock(given: Config, options: GenerateClockOptions
 
 
 
-function shortPeriodClockOf(given: Config, options: GenerateClockOptions): ClockAlternativeRun | null {
+function shortPeriodClockOf(model: PreferenceModel, given: Config, options: GenerateClockOptions): ClockAlternativeRun | null {
     if (given.setpoint.counts === "destroyed" || isFluidSetpoint(given) || options.fractional_swings === true
         || planningPeriodOf(given) !== undefined
         || currentRegionScope() !== undefined) return null;
@@ -540,7 +561,7 @@ function shortPeriodClockOf(given: Config, options: GenerateClockOptions): Clock
                     return result;
                 },
             };
-            return runAlternativeOf(definition, candidate, logger);
+            return runAlternativeOfWithModel(model, definition, candidate, logger);
         }));
         const clock = short?.alternatives[0];
         if (clock?.assessment.holds && clock.verdict === "stable" && clock.assessment.disturbance_trial?.survives === true

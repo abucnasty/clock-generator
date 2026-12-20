@@ -1,24 +1,27 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, Config, FindPreviewEntry, LogMessage } from 'clock-generator/browser';
-import { canRecommendClock, findContextOf, SMALLER_TIME_STUDY_MAKER, recommendationOf, coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, mergedWindowReplacementOf, nextOutputSwingPass, outputSwingListingOf, outputSwingRanking, proofRequested, qualifiesAtOutputWait, regionSearchIsNeeded, replaceAlternativeInRuns, reportFill, confirmationIncumbent, nothingQualifies, searchesToRun, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf } from 'clock-generator/light';
-import type { ClockAlternativeView, ProofIdentity, RepeatedUnitsRecovery, WorkerRequest, WorkerResponse } from '../worker/types';
-import { addCoreCounts } from '../worker/coreTally';
+import { ordinaryDispatchInput, advanceOrdinary, canRecommendClock, coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, outputSwingListingOf, proofRequested, replaceAlternativeInRuns, reportFill, SHORT_PERIOD_CLOCK_ID, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
+import type { ProofIdentity, RepeatedUnitsRecovery, WorkerRequest, WorkerResponse } from '../worker/types';
+import { addCoreCounts, totalTicks } from '../worker/coreTally';
 import { withRequestStats, withTriedTightening } from '../utils/nerdStats';
 import type { PendingChecks } from '../utils/checkThenGenerate';
-import { recommendedIndexOf } from '../utils/recommendedClock';
+import { outputIdentity, pickOf, occurrenceOf, recommendedIndexOf } from '../utils/recommendedClock';
+import { ordinaryListing } from '../utils/resultsView';
+import { proofClocksOf } from "../worker/types";
 import { pendingClockName } from '../utils/strategyNames';
 import { selectionAfterRun, type KeptPick, type KeptResults, type ShownResults } from '../utils/resultsCache';
-import { acceptPlan, acceptPrimary, acceptTask, confirmationCutFor, endCore, finishFindPreview, generationRequest, listedIdsOf, queueOf, rankedGeneration, rebaseReusedRun, regionInputOf, rememberReusedProofs, restoreFindConfirmation, reusePlan, runSlotOf, sameProofIdentity, sameSmallerTimeStudyAllowance, setDeeperOverrides, setProofOwners, signatureForDeeperSearch, signaturesOf, skippedSearchesOf, takeCounts, takeFindConfirmation, visibleFindPreviews, withStrategies, withdrawFindPreviews } from './simulationWorkerState';
-import type { DeeperSearchSource, Generation, GenerationProgressStore, ResultsView, TaskAssessment, ValidationState } from './simulationWorkerState';
+import { reuseTask, pendingTicket, recordCrash, settleSlot, acceptPlan, acceptPrimary, acceptTask, endCore, finishFindPreview, generationRequest, queueOf, rankedGeneration, regionInputOf, reusePlan, sameProofIdentity, setProofOwners, skippedSearchesOf, takeCounts, takeFindConfirmation, visibleFindPreviews, withStrategies, withdrawFindPreviews } from './simulationWorkerState';
+import type { DeeperSearchSource, Generation, GenerationProgressStore, ResultsView, ValidationState } from './simulationWorkerState';
 
 interface DispatchDeps {
+    endRunWithError: (message: string, except?: Worker, recovery?: RepeatedUnitsRecovery) => void;
     results_view_ref: MutableRefObject<ResultsView>;
     generation_ref: MutableRefObject<Generation | null>;
     deeper_source_ref: MutableRefObject<DeeperSearchSource | undefined>;
     user_selection_ref: MutableRefObject<KeptPick>;
     proof_owners_ref: MutableRefObject<WeakMap<ProofIdentity, Worker>>;
     workers_ref: MutableRefObject<Worker[]>;
-    finished_proof_ref: MutableRefObject<{ worker: Worker; run_id: number; identity: ProofIdentity } | null>;
+    finished_proof_ref: MutableRefObject<{ worker: Worker; run_id: number; identity: ProofIdentity; occurrence: string; output: string } | null>;
     progress_store: GenerationProgressStore;
     reportProgress: (generation: Generation, reused?: ClockAlternativeTask) => void;
     publishAlternatives: (generation: Generation, use_merged_windows?: boolean) => void;
@@ -35,20 +38,16 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
         workers_ref, finished_proof_ref, progress_store, reportProgress, publishAlternatives,
         setFindPreviews, setIsRunning, updateResults, keepShown, keptResultsOf,
     } = deps;
+    if (generation_ref.current !== generation) return;
     const dispatch = (next_generation: Generation) => dispatchGenerationTasks(deps, next_generation);
     if (!generation.primary_pending && generation.running.size === 0) generation.detail = undefined;
     const startShortPeriod = () => {
         if (generation.short_period_started) return;
         const task = { id: SHORT_PERIOD_CLOCK_ID, label: 'Short-period clock', only_when_needed: false };
         const kept = fillsAreObserved() ? undefined : generation.resume?.short_period;
-        if (kept !== undefined) {
-            // The ordinary clock triggers the short attempt, but the worker only uses the build config.
+        if (!generation.idle.length) return;
+        if (kept && reuseTask(generation, task, kept)) {
             reportProgress(generation, task);
-            generation.short_period_started = true;
-            const saved = structuredClone(kept);
-            rememberReusedProofs(generation, [saved.run], saved.proofReplays);
-            generation.short_period_clock = saved.run?.alternatives[0];
-            if (generation.short_period_clock !== undefined) setDeeperOverrides(generation.short_period_clock);
             publishAlternatives(generation);
             return;
         }
@@ -56,226 +55,170 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
         if (worker === undefined) return;
         generation.short_period_started = true;
         generation.running.set(worker, task);
-        worker.postMessage({ type: 'short-period', ...generationRequest(generation, true) } satisfies WorkerRequest);
+        worker.postMessage({ type: 'short-period', ...generationRequest(generation, worker, true) } satisfies WorkerRequest);
     };
-    if (!generation.short_period_started && results_view_ref.current.alternatives.some(isListedOrdinaryClock)) {
+    const search = generation.search;
+    if (!search || !generation.context) return;
+    const pass = generation.context.output_swing_pass;
+    const issued = (id: string) => search.pending.some(ticket => ticket.id === id);
+    const busy = (id: string) => [...generation.running.values()].some(task => task.id === id);
+
+    // A region request must be resolved against the actual recommendation and worker input.
+    for (const task of generation.region_last) {
+        const ticket = search.pending.find(item => item.id === task.id);
+        if (ticket?.kind === 'region-input') advanceOrdinary(search, { kind: 'region', ticket, applicable: regionInputOf(generation) !== null });
+    }
+    const previous = generation.skipped.length;
+    const waiting = generation.waiting.length;
+    const queued = new Set(search.queue.map(ticket => ticket.id));
+    const omitted = new Set(search.omissions.map(item => item.id));
+    generation.skipped = search.omissions.flatMap(item => {
+        const task = generation.tasks.find(candidate => candidate.id === item.id);
+        return task && item.id !== TIGHTEN_SELECTED_MAKER ? [task] : [];
+    });
+    generation.region_deferred = search.omissions.some(item => item.status === 'deferred'
+        && generation.region_last.some(task => task.id === item.id));
+    generation.waiting = generation.waiting.filter(task => !issued(task.id) && !queued.has(task.id) && !omitted.has(task.id));
+    if (generation.finding && search.found && !generation.find_note) {
+        const found = search.found;
+        generation.find_winner = found.winner;
+        const smaller = generation.smaller_time_study_slot;
+        const compact = found.slot > smaller && !generation.runs[smaller] && !generation.composition_parts[smaller];
+        generation.find_note = { slot: { id: found.id, index: found.slot - Number(compact) },
+            clock: found.clock, pass: pass?.wait ?? null, labels: found.labels };
+    }
+
+    if (issued(TAKT_WITNESS_MAKER) && !generation.tasks.some(task => task.id === TAKT_WITNESS_MAKER)) {
+        generation.tasks.push(search.request.witness!);
+        generation.runs.push(null);
+        generation.not_made.push([]);
+    }
+    generation.queue = queueOf(generation, generation.tasks.filter(task =>
+        task.id !== TIGHTEN_SELECTED_MAKER && issued(task.id) && !busy(task.id)));
+    if (previous !== generation.skipped.length || waiting !== generation.waiting.length || issued(TAKT_WITNESS_MAKER)) publishAlternatives(generation);
+    if (issued(SHORT_PERIOD_CLOCK_ID)) {
         startShortPeriod();
-    }
-    const pass = generation.context?.output_swing_pass;
-    const ranking = (clock: ClockAlternativeView) => outputSwingRanking(clock, pass);
-    if (generation.finding && !generation.primary_pending && !generation.find_note) {
-        const listed = rankedGeneration(generation, true);
-        const pick = recommendationOf(listed);
-        if (pick !== null) {
-            const clock = listed.alternatives[pick];
-            const last = [...generation.done].at(-1) ?? 'primary';
-            // A worker returns the smaller trial with its parent. Node appends a slot only when the trial made a run or parts.
-            const smaller = generation.smaller_time_study_slot;
-            const child = generation.runs[smaller];
-            const id = last === 'derived' && child ? SMALLER_TIME_STUDY_MAKER : last;
-            const slot = id === 'primary' ? 0 : id === SMALLER_TIME_STUDY_MAKER ? smaller : runSlotOf(generation, id);
-            const index = slot > smaller && !child && !generation.composition_parts[smaller] ? slot - 1 : slot;
-            generation.find_note = { slot: { id, index },
-                clock: clock.id, pass: pass?.wait ?? null, labels: clock.qualification!.labels };
-            generation.skipped.push(...generation.queue, ...generation.waiting, ...generation.last);
-            generation.region_deferred = generation.region_last.length > 0 && regionInputOf(generation) !== null;
-            if (generation.region_deferred) generation.skipped.push(...generation.region_last);
-            generation.queue = [];
-            generation.waiting = [];
-            generation.last = [];
-            generation.region_last = [];
+        if (!issued(SHORT_PERIOD_CLOCK_ID) && generation.short_period_started) {
+            dispatch(generation);
+            return;
         }
     }
-    // The short attempt depends only on the build. Its reply cannot change ordinary task aliases or order.
-    const ordinaryIdle = () => generation.running.size === 0 || (generation.finding && !generation.resume
-        && [...generation.running.values()].every(task => task.id === SHORT_PERIOD_CLOCK_ID));
-    while (generation.waiting.length > 0 && generation.queue.length === 0 && ordinaryIdle() && !generation.primary_pending) {
-        // every clock made before them is in: first the deferred lower output swing counts when no stable clock with
-        // counted wake-ups is on offer, then the searches when none can be selected as stable or those that can still
-        // improve on the stable one (searchesToRun), then the fallbacks (a clock for another belt than the config's)
-        // when still none can; last the swing counts whose wake-ups the long run cannot count, when no stable clock
-        // with counted wake-ups is on offer (the engine's wakeLessFallbacksToRun)
-        const deferred_lower = generation.waiting.filter(task => task.deferred_lower_swings === true);
-        const searches = generation.waiting.filter(task => !task.fallback && task.deferred_lower_swings !== true);
-        const fallbacks = generation.waiting.filter(task => task.fallback === true && task.wake_less_fallback !== true);
-        const stage = deferred_lower.length > 0 ? deferred_lower : searches.length > 0 ? searches : fallbacks.length > 0 ? fallbacks : generation.waiting;
-        generation.waiting = generation.waiting.filter(task => !stage.includes(task));
-        const run = deferred_lower.length > 0 ? (stableClockOnOffer(generation.runs, ranking) === undefined ? stage : [])
-            : searches.length > 0 ? searchesToRun(generation.runs, ranking, stage, generation.context!.window_cycle_ticks)
-            : fallbacks.length > 0 ? (nothingQualifies(generation.runs, ranking) ? stage : [])
-            : stableClockOnOffer(generation.runs, ranking) === undefined ? stage : [];
-        // the searches are cut against the stable clock on offer when that stage starts, whatever order they finish in (none for deferred counts or fallbacks)
-        generation.incumbent = deferred_lower.length === 0 && searches.length > 0 ? confirmationIncumbent(generation.runs, ranking) : undefined;
-        generation.queue = queueOf(generation, run);
-        generation.skipped = [...generation.skipped, ...stage.filter(task => !run.includes(task))];
-        publishAlternatives(generation);
+    // A pending worker may release capacity. With no owner left the run cannot progress.
+    if (!generation.idle.length && !generation.tickets.size && search.status !== 'complete') {
+        deps.endRunWithError('No simulation worker available');
+        return;
     }
-    // the per-branch clock, once every other clock is in: from their parts, on the window cycle of the one they recommend; with no
-    // clock to start from it is not made
-    if (generation.last.length > 0 && generation.waiting.length === 0 && generation.queue.length === 0 && ordinaryIdle()
-        && !generation.primary_pending) {
-        const combined = rankedGeneration(generation);
-        const last = generation.last;
-        generation.last = [];
-        if (combined.alternatives.length > 0) generation.queue = last;
-        else if (!generation.finding) generation.skipped = [...generation.skipped, ...last];
-    }
-    // then the region step, once the per-branch clock is in: from the clock every run before it recommends
-    if (generation.region_last.length > 0 && generation.last.length === 0 && generation.waiting.length === 0 && generation.queue.length === 0
-        && ordinaryIdle() && !generation.primary_pending) {
-        const last = generation.region_last;
-        generation.region_last = [];
-        const applicable = regionInputOf(generation) !== null;
-        generation.region_deferred = applicable && !regionSearchIsNeeded(generation.runs, ranking, generation.searched_deeper);
-        if (applicable && !generation.region_deferred) generation.queue = last;
-        else if (!generation.finding || generation.region_deferred) generation.skipped = [...generation.skipped, ...last];
-    }
-    if (generation_ref.current === generation && generation.context !== null && !generation.primary_pending
-        && generation.running.size === 0 && generation.queue.length === 0 && generation.waiting.length === 0
-        && generation.last.length === 0 && generation.region_last.length === 0 && !generation.done.has(TIGHTEN_SELECTED_MAKER)) {
-        const shipped = rankedGeneration(generation);
-        const witness = generation.find_note || generation.done.has(TAKT_WITNESS_MAKER) ? null : taktWitnessTaskOf(generation.config, shipped.alternatives);
-        if (witness !== null) {
-            generation.tasks = [...generation.tasks, witness];
-            generation.runs.push(null);
-            generation.not_made.push([]);
-            generation.queue.push(witness);
-            publishAlternatives(generation);
-        } else {
-            if (pass !== undefined) {
-                for (const count of generation.context.output_swing_skipped ?? []) generation.output_swing_skipped.add(count);
-                if (!shipped.alternatives.some(clock => qualifiesAtOutputWait(clock, pass.wait))) {
-                    const next = nextOutputSwingPass(pass, shipped.alternatives, generation.output_swing_waits);
-                    const worker = generation.idle.pop();
-                    if (worker !== undefined) {
-                        if (next === null) generation.output_swing_report = { wait: null, skipped: [], placement: pass.limit.placement };
-                        const listing = pass.listing ?? outputSwingListingOf(generation.context);
-                        generation.primary_pending = true;
-                        generation.context = null;
-                        generation.completed = 0;
-                        generation.done.clear();
-                        generation.composition_parts = [];
-                        generation.skipped = [];
-                        generation.region_deferred = false;
-                        generation.incumbent = undefined;
-                        withdrawFindPreviews(generation, 'replaced');
-                        setFindPreviews(visibleFindPreviews(generation));
-                        generation.find_pass++;
-                        generation.task_assessments.clear();
-                        generation.reused_pass = undefined;
-                        generation.plan_wait = next;
-                        generation.plan_listing = listing;
-                        if (reusePlan(generation, reportProgress)) {
-                            generation.idle.push(worker);
-                            publishAlternatives(generation);
-                            dispatch(generation);
-                            return;
-                        }
-                        generation.planner = worker;
-                        worker.postMessage({ type: 'plan', ...generationRequest(generation, true),
-                            outputSwingWait: next, outputSwingListing: listing,
-                            findPreviewPass: generation.find_pass } satisfies WorkerRequest);
-                        reportProgress(generation);
-                        return;
-                    }
-                } else {
-                    generation.output_swing_report = { wait: pass.wait, skipped: [...generation.output_swing_skipped].sort((a, b) => a - b),
-                        placement: pass.limit.placement };
-                }
-            }
-            generation.done.add(TIGHTEN_SELECTED_MAKER);
-            const selected = shipped.alternatives[shipped.selected_index];
-            const merged = selected === undefined ? undefined : mergedWindowReplacementOf(generation.runs, selected);
-            const task = generation.finding || generation.searched_deeper ? null : tightenSelectedTaskOf(selected, merged?.windowMergeCost);
-            const worker = task === null ? undefined : generation.idle.pop();
-            if (task !== null && worker !== undefined) {
-                generation.tasks = [...generation.tasks, task];
-                generation.running.set(worker, task);
-                worker.postMessage({ type: 'tighten-selected', ...generationRequest(generation),
-                    input: { ...task.input, output_swing_wait: pass?.wait } } satisfies WorkerRequest);
-            }
-        }
-    }
-    while (generation.idle.length > 0 && generation.queue.length > 0
-        && ((!generation.resume && !generation.finding) || (!generation.primary_pending && ordinaryIdle()))) {
-        const task = generation.queue.shift()!;
-        if (task.id === TAKT_WITNESS_MAKER) {
-            const worker = generation.idle.pop()!;
-            generation.running.set(worker, task);
-            worker.postMessage({ type: 'takt-witness', ...generationRequest(generation),
-                ...(generation.find_confirmed.size === 0 && { findPreviewPass: generation.find_pass }),
-                assessedSignatures: [...new Set([...generation.assessed_signatures,
-                    ...generation.runs.flatMap(run => run === null ? [] : signaturesOf(run))])] } satisfies WorkerRequest);
-            continue;
-        }
-        const before = generation.finding ? generation.runs : generation.runs.slice(0, runSlotOf(generation, task.id));
-        // An earlier display entry can replace this task only after it has replied.
-        const assessed_signatures = [...new Set([...generation.assessed_signatures,
-            ...before.flatMap(run => task.coordinated_sources === true || task.region_layer === true ? (run === null ? [] : signaturesOf(run)) : run?.alternatives.length ? [run.signature] : [])])];
-        const assessment: TaskAssessment = {
-            assessedSignatures: assessed_signatures,
-            ...confirmationCutFor(generation, task, before),
-            ...(task.id === 'derived' && generation.smaller_time_study_allowance !== undefined && {
-                smallerTimeStudyAllowance: generation.smaller_time_study_allowance,
-            }),
-        };
-        const kept = generation.reused_pass?.tasks.get(task.id);
-        const previous_signatures = kept?.assessment.assessedSignatures;
-        if (!fillsAreObserved() && !task.fallback && !task.coordinated_sources && !task.region_layer && kept !== undefined
-            && kept.assessment.confirmationCut === undefined && assessment.confirmationCut === undefined
-            && sameSmallerTimeStudyAllowance(kept.assessment.smallerTimeStudyAllowance, assessment.smallerTimeStudyAllowance)
-            && previous_signatures?.length === assessed_signatures.length
-            && previous_signatures.every((signature, index) => signatureForDeeperSearch(generation, signature) === assessed_signatures[index])) {
-            reportProgress(generation, task);
-            const response = structuredClone(kept.response);
-            restoreFindConfirmation(generation, response.run, kept.find_confirmation);
-            restoreFindConfirmation(generation, response.smallerTimeStudy?.run ?? null, kept.find_confirmation);
-            rebaseReusedRun(generation, response.run);
-            rebaseReusedRun(generation, response.smallerTimeStudy?.run ?? null);
-            rememberReusedProofs(generation, [response.run, response.smallerTimeStudy?.run ?? null], response.proofReplays);
-            acceptTask(generation, response);
-            generation.done.add(task.id);
-            generation.completed++;
-            publishAlternatives(generation);
-            if (generation.queue.length === 0) {
+    if (search.output) {
+        generation.output_swing_waits = new Set(search.output.seen);
+        if (search.output.report) generation.output_swing_report = search.output.report;
+        if (search.status === 'next-pass') {
+            const next = search.output.next;
+            const worker = generation.idle.pop();
+            if (!worker) return;
+            const listing = pass!.listing ?? outputSwingListingOf(generation.context);
+            generation.primary_pending = true;
+            generation.context = null;
+            generation.completed = 0;
+            generation.done.clear();
+            generation.composition_parts = [];
+            generation.skipped = [];
+            generation.region_deferred = false;
+            withdrawFindPreviews(generation, 'replaced');
+            setFindPreviews(visibleFindPreviews(generation));
+            generation.find_pass++;
+            generation.find_note = undefined;
+            generation.find_winner = undefined;
+            user_selection_ref.current = null;
+            generation.task_assessments.clear();
+            generation.reused_pass = undefined;
+            generation.plan_wait = next;
+            generation.plan_listing = listing;
+            if (reusePlan(generation, reportProgress)) {
+                generation.idle.push(worker);
+                publishAlternatives(generation);
                 dispatch(generation);
                 return;
             }
+            generation.planner = worker;
+            worker.postMessage({ type: 'plan', ...generationRequest(generation, worker, true),
+                outputSwingWait: next, outputSwingListing: listing,
+                findPreviewPass: generation.find_pass } satisfies WorkerRequest);
+            reportProgress(generation);
+            return;
+        }
+    }
+    if (issued(TIGHTEN_SELECTED_MAKER) && !busy(TIGHTEN_SELECTED_MAKER)) {
+        const ticket = pendingTicket(generation, TIGHTEN_SELECTED_MAKER);
+        const combined = rankedGeneration(generation);
+        generation.tightening_target = combined.alternatives[combined.selected_index];
+        const task = { id: ticket.id, label: 'Tighten enable windows', only_when_needed: false };
+        const worker = generation.idle.pop();
+        if (!worker) return;
+        generation.tasks.push(task);
+        generation.running.set(worker, task);
+        worker.postMessage({ type: 'tighten-selected', ...generationRequest(generation, worker),
+            input: ticket.input! } satisfies WorkerRequest);
+    }
+    while (generation.idle.length > 0 && generation.queue.length > 0) {
+        const task = generation.queue[0]!;
+        const input = ordinaryDispatchInput(search, pendingTicket(generation, task.id));
+        const { listed_ids, find_context, confirmation_cut: cut } = input;
+        const assessment = {
+            assessedSignatures: input.assessed_signatures,
+            ...(listed_ids && { listedIds: listed_ids }),
+            ...(cut && { confirmationCut: { incumbent: cut.incumbent, stableSignatures: cut.stable_signatures } }),
+            ...(input.smaller_time_study_allowance && { smallerTimeStudyAllowance: input.smaller_time_study_allowance }),
+        };
+        const assessed_signatures = assessment.assessedSignatures;
+        if (task.id === TAKT_WITNESS_MAKER) {
+            generation.queue.shift();
+            const worker = generation.idle.pop()!;
+            generation.running.set(worker, task);
+            worker.postMessage({ type: 'takt-witness', ...generationRequest(generation, worker),
+                ...(generation.find_confirmed.size === 0 && { findPreviewPass: generation.find_pass }),
+                assessedSignatures: assessed_signatures } satisfies WorkerRequest);
             continue;
         }
+        const kept = generation.reused_pass?.tasks.get(task.id);
+        if (!fillsAreObserved() && !task.fallback && !task.coordinated_sources && !task.region_layer && kept
+            && reuseTask(generation, task, kept.response, assessment, kept.assessment, kept.find_confirmation)) {
+            generation.queue.shift();
+            reportProgress(generation, task);
+            generation.done.add(task.id);
+            generation.completed++;
+            publishAlternatives(generation);
+            dispatch(generation);
+            return;
+        }
+        generation.queue.shift();
         if (generation.capture !== undefined) generation.task_assessments.set(task.id, assessment);
         const worker = generation.idle.pop()!;
         generation.running.set(worker, task);
-        const listed_ids = task.id === 'derived' ? [...new Set(before.flatMap(listedIdsOf))] : [];
         worker.postMessage({
             type: 'task',
-            ...generationRequest(generation, !task.fallback && !task.coordinated_sources && !task.region_layer),
+            ...generationRequest(generation, worker, !task.fallback && !task.coordinated_sources && !task.region_layer),
             context: generation.context!,
             taskId: task.id,
             ...(generation.finding && { finding: true }),
             ...(generation.find_confirmed.size === 0 && { findPreviewPass: generation.find_pass }),
             ...assessment,
-            ...(generation.finding && task.id === 'derived' && { findContext: findContextOf(before, runSlotOf(generation, task.id)) }),
-            ...(listed_ids.length > 0 && { listedIds: listed_ids }),
+            ...(find_context && { findContext: find_context }),
             ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(generation.runs.map(withStrategies),
                 (({ alternatives, order }) => order.map(index => alternatives[index].id))(rankedGeneration(generation)), generation.composition_parts) }),
             ...(task.region_layer === true && { regionLayer: regionInputOf(generation)! }),
         } satisfies WorkerRequest);
     }
-    // Start the short attempt at the end if it hasn't started yet. No clock with enable windows may have
-    // arrived, or all workers may have been busy when one arrived.
-    if (generation.running.size === 0 && generation.queue.length === 0 && !generation.primary_pending) startShortPeriod();
-    if (generation.running.size > 0 || generation.queue.length > 0 || generation.primary_pending) {
+    if (search.status !== 'complete' || generation.tickets.size > 0 || generation.running.size > 0 || generation.queue.length > 0 || generation.primary_pending) {
         reportProgress(generation);
         return;
     }
-    generation_ref.current = null;
-    const deferred = generation.finding ? generation.skipped.map(task => task.id) : [];
-    // The witness is planned after the ordinary tasks. A holding listing defers it in the Node manifest.
-    if (generation.finding && !generation.done.has(TAKT_WITNESS_MAKER)
-        && (generation.find_note || rankedGeneration(generation).alternatives.some(clock => clock.assessment.holds))) {
-        deferred.push(TAKT_WITNESS_MAKER);
+    if (!search.result || !generation.attempt?.finish(search.result)) {
+        deps.endRunWithError('Inconsistent generation result');
+        return;
     }
+    generation_ref.current = null;
+    const deferred = generation.finding ? search.omissions
+        .filter(item => item.status === 'deferred' && item.id !== TIGHTEN_SELECTED_MAKER).map(item => item.id) : [];
     if (generation.finding) updateResults({ find_note: generation.find_note ?? null, deferred_find: deferred });
     deeper_source_ref.current = deferred.length > 0 || skippedSearchesOf(generation).length > 0 ? generation.capture : undefined;
     progress_store.set(null);
@@ -290,13 +233,12 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     setFindPreviews([]);
     const made = results_view_ref.current.alternatives;
     user_selection_ref.current = null;
-    const legacy = pass === undefined ? undefined : rankedGeneration(generation, true);
-    const recommended = legacy?.alternatives.length ? legacy.selected_index : recommendedIndexOf(made);
+    const recommended = pass === undefined ? recommendedIndexOf(made) : search.result!.display ?? recommendedIndexOf(made);
     const picked = selectionAfterRun(made, null, recommended).index;
     updateResults({ pick_gone: null, selected_alternative_index: picked });
     keepShown({ results: keptResultsOf(generation, false), pick: null });
     const selected = made[picked];
-    const identity = proofRequested(generation.config, {}) ? selected?.proofIdentity : undefined;
+    const identity = selected?.id !== SHORT_PERIOD_CLOCK_ID && proofRequested(generation.config, {}) ? selected?.proofIdentity : undefined;
     const owner = identity === undefined ? undefined : proof_owners_ref.current.get(identity);
     const recipes = identity === undefined ? undefined : generation.reused_proofs.get(identity);
     const ledger = selected?.assessment.proof_ledger;
@@ -304,7 +246,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     const proof_worker = owner ?? (replay === undefined ? undefined : workers_ref.current[0]);
     endCore(generation, workers_ref.current, 'done', owner);
     if (identity !== undefined && proof_worker !== undefined) {
-        finished_proof_ref.current = { worker: proof_worker, run_id: generation.run_id, identity };
+        finished_proof_ref.current = { worker: proof_worker, run_id: generation.run_id, identity, occurrence: occurrenceOf(selected)!, output: outputIdentity(selected) };
         proof_worker.postMessage({ type: 'priced-proof', runId: generation.run_id, identity, ...(replay !== undefined && { replay }) } satisfies WorkerRequest);
     }
     // publishAlternatives just recorded recommendationOf the final merged listing, even on resume.
@@ -327,7 +269,66 @@ interface ResponseDeps extends DispatchDeps {
     setErrorRecovery: Dispatch<SetStateAction<RepeatedUnitsRecovery | null>>;
     setLogs: Dispatch<SetStateAction<LogMessage[]>>;
     dispatchTasks: (generation: Generation) => void;
-    endRunWithError: (message: string, except?: Worker, recovery?: RepeatedUnitsRecovery) => void;
+}
+
+// Even an error or a progress message must belong to the current dispatch.
+// Plan and primary are two ordered replies to the same request.
+function ownsReply(fail: (message: string) => void, generation: Generation, worker: Worker, response: WorkerResponse & { ticket?: import('../worker/types').DispatchTicket }): boolean {
+    const active = generation.tickets.get(worker);
+    const got = response.ticket;
+    if (!active || !got) return false;
+    const expected = active.ticket;
+    const dispatch = expected.dispatch;
+    if (dispatch === undefined || got.dispatch !== dispatch) return false;
+    if (got.run !== expected.run || got.stage !== expected.stage || got.attempt !== expected.attempt
+        || got.pass !== expected.pass || got.slot !== expected.slot || got.try !== expected.try || got.id !== expected.id || got.kind !== expected.kind) return false;
+    if ((expected.id !== 'primary' || active.planned) && (!generation.search
+        || !advanceOrdinary(generation.search, { kind: 'preview', ticket: got }))) return false;
+    switch (response.type) {
+        case 'planned':
+            if (worker !== generation.planner || active.planned) return false;
+            active.planned = true;
+            return true;
+        case 'primary-completed':
+            if (worker !== generation.planner || !active.planned) return false;
+            break;
+        case 'short-period-completed':
+            if (expected.id !== SHORT_PERIOD_CLOCK_ID) return false;
+            break;
+        case 'task-completed':
+            if (response.taskId !== expected.id || expected.id === SHORT_PERIOD_CLOCK_ID || worker === generation.planner) return false;
+            break;
+        case 'core-counts': {
+            if (generation.counted.has(worker)) return false;
+            if (!generation.attempt?.count(dispatch, response.work)) return false;
+            const ticks = response.counts.ticks;
+            if (ticks && (![ticks.prepare, ticks.warm_up, ticks.judged].every(n => Number.isSafeInteger(n) && n >= 0)
+                || !Number.isSafeInteger(totalTicks(ticks) + totalTicks(generation.core.ticks)))) {
+                generation.attempt.inconsistent = true;
+                return false;
+            }
+            if (response.inconsistent) generation.attempt.inconsistent = true;
+            return true;
+        }
+        case 'error':
+            recordCrash(generation, worker, response.message);
+            break;
+        default:
+            return true;
+    }
+    if (response.type !== 'error') {
+        const counts = generation.counted.get(worker);
+        const run = response.type === 'primary-completed' ? response.primary : response.run;
+        const task = response.type === 'task-completed' ? response : undefined;
+        if (run !== undefined && ![run, task?.smallerTimeStudy?.run ?? null].flatMap(proofClocksOf).every(ordinaryListing)) {
+            fail('Unexpected clock in an ordinary search');
+            return false;
+        }
+        if (run === undefined || !generation.search || !settleSlot(generation.search, expected.id, run, counts, task?.smallerTimeStudy, false,
+            task?.smallerTimeStudyAllowance)) return false;
+    }
+    generation.tickets.delete(worker);
+    return true;
 }
 
 export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, response: WorkerResponse): void {
@@ -345,19 +346,24 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         const view = results_view_ref.current;
         const index = view.selected_alternative_index;
         const clock = view.alternatives[index];
-        if (response.proof === undefined || !sameProofIdentity(clock?.proofIdentity, response.identity)) return;
+        if (response.proof === undefined || !sameProofIdentity(clock?.proofIdentity, finished.identity)
+            || occurrenceOf(clock) !== finished.occurrence || outputIdentity(clock) !== finished.output) return;
         const alternatives = [...view.alternatives];
         alternatives[index] = { ...clock, assessment: { ...clock.assessment, ...response.proof } };
         updateResults({ alternatives });
         const shown = shown_ref.current;
         if (shown?.results.alternatives === view.alternatives) {
-            keepShown({ ...shown, results: { ...shown.results, alternatives } });
+            const prior = shown.pick as ReturnType<typeof pickOf> | null;
+            const pick = prior && prior.occurrence === finished.occurrence && prior.output === finished.output
+                ? pickOf(alternatives[index], prior.label) : null;
+            deps.user_selection_ref.current = pick;
+            keepShown({ pick, results: { ...shown.results, alternatives } });
         }
         return;
     }
     if (response.type === 'validated' || response.type === 'validation-failed') {
         const requested = validation_ref.current;
-        if (requested && requested.request_id === response.requestId) {
+        if (check_running_ref.current && requested && requested.request_id === response.requestId) {
             check_running_ref.current = false;
             setValidation(response.type === 'validated'
                 ? { status: 'valid', config: requested.config, validation: response.validation, ...(response.recovery && { recovery: response.recovery }) }
@@ -374,6 +380,8 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         return;
     }
     const generation = generation_ref.current;
+    if (response.type !== 'initialized' && response.runId !== undefined
+        && (!generation || response.runId !== generation.run_id || !ownsReply(endRunWithError, generation, worker, response))) return;
     // what the core did in a plan or task, posted just before its result; one of a generation that ended counts nowhere
     if (response.type === 'core-counts') {
         if (generation?.core !== undefined && response.runId === generation.run_id) {
@@ -383,7 +391,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         return;
     }
     if (response.type === 'initialized' || !generation || response.runId !== generation.run_id) {
-        if (response.type === 'error' && response.runId === undefined) {
+        if (!generation && response.type === 'error' && response.runId === undefined) {
             setError(response.message);
             setErrorRecovery(null);
         }
@@ -424,8 +432,13 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
             break;
         }
         case 'planned': {
-            acceptPlan(generation, response);
-            generation.capture?.passes.set(generation.plan_wait, { listing: generation.plan_listing, planned: structuredClone(response),
+            try {
+                acceptPlan(generation, response);
+            } catch (error) {
+                endRunWithError(error instanceof Error ? error.message : String(error));
+                return;
+            }
+            generation.capture?.passes.set(generation.plan_wait, { stream_logs: generation.stream_logs, listing: generation.plan_listing, planned: structuredClone(response),
                 tasks: new Map(), confirmed_signatures: new Set() });
             // the planning worker goes on with the primary alternative
             generation.idle = workers_ref.current.filter(it => it !== worker);
@@ -435,8 +448,12 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         case 'short-period-completed': {
             const counts = takeCounts(generation, worker);
             withRequestStats(response.run, counts);
+            if (response.ticket) {
+                delete response.proofReplays;
+                for (const clock of proofClocksOf(response.run)) delete clock.proofIdentity;
+            }
             if (generation.capture !== undefined) generation.capture.short_period = structuredClone(response);
-            generation.short_period_clock = response.run?.alternatives[0];
+            generation.short_run = response.run;
             generation.running.delete(worker);
             generation.idle.push(worker);
             publishAlternatives(generation);
@@ -463,8 +480,8 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
             const counts = takeCounts(generation, worker);
             const find_confirmation = takeFindConfirmation(generation, worker, task_runs);
             if (response.taskId === TIGHTEN_SELECTED_MAKER) {
-                const combined = rankedGeneration(generation);
-                const selected = combined.alternatives[combined.selected_index];
+                const selected = generation.tightening_target;
+                generation.tightening_target = undefined;
                 const runs = response.run === null ? generation.runs : replaceAlternativeInRuns(generation.runs, response.run, selected);
                 if (runs !== generation.runs) {
                     withRequestStats(response.run, counts, { tightening: true }, selected?.madeBy);

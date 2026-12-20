@@ -21,12 +21,15 @@ const example = (sample: string) => formDataToConfig(configToFormData(JSON.parse
 afterEach(() => { vi.unstubAllGlobals(); });
 
 /** The worker through its own entry, given the core or not; every request its core is given goes to `requests` */
-async function workerOf(given: CoreAssets | undefined, requests: string[]) {
+async function workerOf(given: CoreAssets | undefined, requests: string[], beforeRun?: (closeJob: () => boolean) => void) {
     vi.resetModules();
     const posted: WorkerResponse[] = [];
     const port = { postMessage: (response: WorkerResponse) => posted.push(structuredClone(response)), onmessage: null as ((event: { data: WorkerRequest }) => Promise<void>) | null };
     vi.stubGlobal('self', port);
-    watchRequests(request => requests.push(request));
+    watchRequests((request, closeJob) => {
+        requests.push(request);
+        beforeRun?.(closeJob);
+    });
     await import('./simulation.worker');
     const send = async (data: WorkerRequest) => {
         const from = posted.length;
@@ -81,20 +84,14 @@ describe('Check through the WebAssembly simulator', () => {
 
     it('routes an actual lost WASM job to an internal Check error', async () => {
         const requests: string[] = [];
-        const send = await workerOf({ module }, requests);
-        const session = await import('./coreSession');
-        const open = session.openCoreJob;
-        const spy = vi.spyOn(session, 'openCoreJob').mockImplementationOnce((...args) => {
-            const job = open(...args);
-            job.close();
-            return job;
-        });
-        try {
-            expect(await send({ type: 'validate', requestId: 3, config: example(utilitySample) })).toMatchObject([
-                { type: 'validation-failed', requestId: 3, message: expect.stringContaining('no job '), internal: expect.any(Object) },
-            ]);
-            expect(requests.map(kindOf)).toEqual(['prepare_only']);
-        } finally { spy.mockRestore(); }
+        // Lose the native job while the worker still owns an open session.
+        let lost = false;
+        const send = await workerOf({ module }, requests, closeJob => { lost = closeJob(); });
+        expect(await send({ type: 'validate', requestId: 3, config: example(utilitySample) })).toMatchObject([
+            { type: 'validation-failed', requestId: 3, message: expect.stringContaining('no job '), internal: expect.any(Object) },
+        ]);
+        expect(lost).toBe(true);
+        expect(requests.map(kindOf)).toEqual(['prepare_only']);
     });
 
     it.each([

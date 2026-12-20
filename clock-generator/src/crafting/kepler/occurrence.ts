@@ -1,5 +1,5 @@
 import { proposeChest } from "./propose";
-import { completeProof } from "./verify";
+import { requireEvidence } from "./verify";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { decodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
 import { sha256 } from "../../common/sha256";
@@ -56,35 +56,11 @@ export function occurrenceOf(request: Binding, config: Config, versions: Version
 }
 
 function requireCandidate(config: Config, { clock, routes, location }: Attachment) {
-    const { id, maker, strategy, assessment, return_witnesses: witnesses, result } = clock;
     if (!location.stage || !location.task || !location.pass || !Array.isArray(location.lineage) ||
         !Number.isSafeInteger(location.ordinal) || location.ordinal < 0) throw Error("Missing comparison occurrence");
-    if (location.origin !== "kepler" || id !== KEPLER_RULE || maker !== id || strategy.id !== id ||
-        strategy.routing.router !== "direct" || strategy.tuning_method !== "calculated" ||
-        clock.rounded || result.subtick || result.schedule.counted_ticks !== 480) throw Error("Invalid comparison listing");
-    const keys = Object.keys(result.clock_windows);
-    if (routes.size !== 3 || keys.length !== 3 || keys.some(key => {
-        const route = routes.get(key);
-        return route?._tag !== "Right" || route.right.kind !== "catalog" || route.right.id !== id ||
-            route.right.tuning_method !== "calculated";
-    })) throw Error("Invalid comparison routes");
-
     const proposal = proposeChest(config);
-    const ledger = assessment.proof_ledger;
-    if (proposal.kind !== "proposal" || !ledger || !witnesses || !completeProof(clock, proposal)) throw Error("Incomplete proof");
-    const seen = new Set<number>();
-    for (const witness of witnesses) {
-        const index = witness.ledger_index;
-        const row = ledger[index];
-        if (!Number.isSafeInteger(index) || seen.has(index) || witness.clock !== id ||
-            row?.status !== "proved" || row.part !== witness.part || witness.exact !== (row.evidence.drift_per_repeat === 0) ||
-            (row.part === "recovery" && (row.loss !== witness.loss || row.plan_index !== witness.plan_index ||
-                row.copies_run !== witness.copies_run))) throw Error("Mismatched return witness");
-        seen.add(index);
-    }
-    if (ledger.some((row, i) => row.status === "proved" && row.part !== "first_span" && !seen.has(i))) {
-        throw Error("Missing return witness");
-    }
+    if (location.origin !== "kepler" || proposal.kind !== "proposal") throw Error("Invalid comparison listing");
+    requireEvidence(clock, routes, proposal, config);
 }
 
 export function exportKeyOf({ blueprint, schedule }: PlainExport): string {

@@ -263,6 +263,41 @@ way into the game, which is a blueprint. The game's word (**Export blueprint**).
 **Recorder**:
 A development Factorio mod that records every tick of a running build. Users never see it.
 
+## Clock search
+
+**Search planner**:
+The decision process for one search. It uses the request, the evidence so far and the remaining budget
+to choose the next task, decide what to keep and decide when to stop.
+_Avoid_: strategy (for the whole search), planner (without context)
+
+**Window proposal**:
+The controls, enable window timings, window cycle time and routes for one build, ready for evaluation.
+_Avoid_: stable clock (before verification), strategy (for the windows it produces)
+
+**Verification plan**:
+The trials and evidence required for a request at a given stage and for a given kind of window proposal.
+_Avoid_: whatever the previous winner passed (as a rule for choosing trials)
+
+**Optimization model**:
+A versioned rule for deciding which of two comparable choices to prefer. It can compare keys in order
+or use weighted counts. A model score measures neither search work nor game update time.
+_Avoid_: Kepler (for a score), cost (without units)
+
+**Clock occurrence**:
+One appearance of a clock in a search, with its origin and evidence. Two occurrences can have identical
+enable windows. A strategy name, a list index or a digest alone cannot identify an occurrence.
+_Avoid_: strategy name (as an occurrence ID), list index (as an occurrence ID), digest (as an occurrence ID)
+
+**Search work**:
+The work the generator does to find a clock. Count simulator steps, search attempts and task dispatches
+separately. Report elapsed generation time separately from these counts.
+_Avoid_: generation time (for work counts)
+
+**Game update time**:
+The time Factorio takes to update the game state for one tick, measured in the game. Holding the setpoint
+takes priority over reducing game update time.
+_Avoid_: generation time (for a game update), model score (as a time measurement)
+
 ## Graph
 
 **Graph edge**:

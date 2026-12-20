@@ -9,7 +9,7 @@ import { quiet } from "./generate-blueprint-test-helpers";
 import { clockFromWindows, withRepeatCertificate } from "./trial";
 import { generateClockAlternatives, type ClockAlternative, type ClockAlternativeRun } from "./alternatives";
 import type { MakerLogEvent } from "./maker-log";
-import { isListedOrdinaryClock } from "./rank";
+import { isListedOrdinaryClock, recommendationOf } from "./rank";
 import { coreShortPeriodPlan } from "./plan/core-check";
 
 const circuit_chain_path = path.join(__dirname, "fixtures/short-period-circuit-chain.json");
@@ -82,6 +82,9 @@ it("offers an early certified short clock on the two-stage circuit build", async
         }
         return false;
     });
+    expect(generated).not.toHaveProperty("reasons");
+    expect(generated).not.toHaveProperty("model");
+    expect(generated.recommendation).toBe(recommendationOf(generated));
     const short = generated.alternatives.find(clock => clock.id === "short_period");
     expect(short).toMatchObject({
         verdict: "stable",

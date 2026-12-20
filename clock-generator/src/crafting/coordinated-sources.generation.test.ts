@@ -1,3 +1,4 @@
+import { observeVerification, type VerificationEvent } from "./search/verification/record";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
@@ -49,7 +50,10 @@ describe("the per-branch clock of a build with inserters outside the shared plan
         expect(recommended.plan?.lcm).toBeDefined();
         let hits = 0;
         const { run } = withRunMemo(() => {
-            const composed_here = composed(made.config, made.input, made.signatures);
+            const evidence: VerificationEvent[] = [];
+            const composed_here = observeVerification(event => evidence.push(event), () => composed(made.config, made.input, made.signatures));
+            expect(evidence.some(e => e.kind === "starts" && e.plan.pass.kind === "continue" && e.diagnostics.coverage === "sampled")).toBe(true);
+            expect(evidence.some(e => e.kind === "loss" && e.reused && !e.reports.length)).toBe(true);
             hits = currentRunMemo()!.loss_hits;
             return composed_here;
         });

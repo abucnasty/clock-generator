@@ -1,8 +1,9 @@
+import { ordinaryResults, comparisonConfig } from './generationConfig';
 import { keplerClient } from '../worker/keplerClient';
 import { useKepler } from './useKepler';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Config, LogMessage } from 'clock-generator/browser';
-import { fillsAreObserved } from 'clock-generator/light';
+import { fillsAreObserved, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
 import type { ClockAlternativeTask } from 'clock-generator/browser';
 import type { FindPreviewEntry, FindWithdrawal } from 'clock-generator/browser';
 import { FindPreviewTracker } from 'clock-generator/light';
@@ -13,19 +14,19 @@ import { generationCore } from '../worker/coreClient';
 import { newCoreTally } from '../worker/coreTally';
 import { runStatsOf } from '../utils/nerdStats';
 import { CHECK_TEXT, PendingChecks, type CheckOutcome } from '../utils/checkThenGenerate';
-import { pickRuleOf, recommendedIndexOf } from '../utils/recommendedClock';
+import { pickRuleOf, recommendedIndexOf, pickOf, restoredRecommendation, type OrdinaryRow } from '../utils/recommendedClock';
 import { planGenerationRun } from '../utils/deeperSearch';
 import { NO_NAMES, pickerIds, type GameNames } from '../utils/gameNames';
 import { NO_CRAFTING_MACHINES } from '../utils/machinePrototype';
 import { fullClockName, pendingClockName } from '../utils/strategyNames';
 import { afterCancel, keyToShow, selectionAfterRun, type DroppedResults, type KeptPick, type KeptResults, type RunStop, type ShownResults } from '../utils/resultsCache';
+import { ordinaryListing } from '../utils/resultsView';
 import { readShownMarker, writeShownMarker, type ResultsStore } from '../utils/resultsStore';
 import { pendingStartupStep, startupFailureText } from '../utils/startupSteps';
 import { busyWorkersOf, checkToResend, crashOutcome, replaceWorkers } from '../worker/pool';
 import { withOtherClocksOf } from '../utils/checkedLanes';
 import type { RepeatedUnitsRecovery } from '../worker/types';
-import { recommendationOf } from 'clock-generator/light';
-import { NOT_STARTED, PRIMARY_STEP, createProgressStore, emptyResults, endCore, generationRequest, rankedGeneration, resultsStore, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
+import { recordCrash, NOT_STARTED, PRIMARY_STEP, createProgressStore, emptyResults, endCore, generationRequest, rankedGeneration, resultsStore, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
 import type { DeeperSearchSource, Generation, ResultsView, SimulatorStartup, UseSimulationWorkerResult, ValidationState } from './simulationWorkerState';
 import { dispatchGenerationTasks, handleWorkerResponse } from './simulationWorkerDispatch';
 
@@ -34,16 +35,6 @@ export type { GenerationProgressStore, ValidationState } from './simulationWorke
 
 export type { ClockAlternativeView } from '../worker/types';
 
-
-// A resumed plan may already carry the original parsed input. A fresh one includes the one-run flag.
-function comparisonConfig(parsed: Config, search_deeper: boolean, original: boolean | undefined): Config {
-    if (!search_deeper || original === true || parsed.overrides?.search_for_fewer_wake_ups !== true) return parsed;
-    const { overrides, ...rest } = parsed;
-    const kept = { ...overrides };
-    if (original === undefined) delete kept.search_for_fewer_wake_ups;
-    else kept.search_for_fewer_wake_ups = original;
-    return Object.keys(kept).length ? { ...rest, overrides: kept } : rest;
-}
 
 export function useSimulationWorker(find = false): UseSimulationWorkerResult {
     const [is_initialized, setIsInitialized] = useState(false);
@@ -83,6 +74,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
     // startup failures stay in their slots until an explicit Check only or Generate retries them
     const unusable_workers_ref = useRef(new Set<Worker>());
     const generation_ref = useRef<Generation | null>(null);
+    const data_ref = useRef<string>('');
     const enabled = import.meta.env.VITE_KEPLER_COMPARE === '1';
     const [comparison] = useState(keplerClient);
     const { kepler, complete, invalidate } = useKepler(enabled, comparison);
@@ -94,7 +86,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
     const deeper_source_ref = useRef<DeeperSearchSource | undefined>(undefined);
     const run_id_ref = useRef(0);
     const proof_owners_ref = useRef(new WeakMap<ProofIdentity, Worker>());
-    const finished_proof_ref = useRef<{ worker: Worker; run_id: number; identity: ProofIdentity } | null>(null);
+    const finished_proof_ref = useRef<{ worker: Worker; run_id: number; identity: ProofIdentity; occurrence: string; output: string } | null>(null);
     const [validation, setValidation] = useState<ValidationState>({ status: 'none' });
     // the check state as rendered, and as it was before the running check, which a Cancel puts back
     const validation_state_ref = useRef(validation);
@@ -135,6 +127,9 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
 
     const terminateWorkers = useCallback(() => {
         finished_proof_ref.current = null;
+        const active = generation_ref.current;
+        generation_ref.current = null;
+        if (active) endCore(active, [], 'stopped');
         workers_ref.current.forEach(worker => worker.terminate());
         workers_ref.current = [];
         unusable_workers_ref.current.clear();
@@ -203,20 +198,31 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
             ...(index === combined.selected_index && insight.length > 0 && { insights: [...clock.insights, ...insight] }),
         }));
         const legacy = withOtherClocksOf(alternatives, combined.selected_index);
-        const listed = generation.short_period_clock === undefined ? legacy : [...legacy, generation.short_period_clock];
+        const raw = [...legacy, ...combined.extra];
+        const preferred = combined.preferred;
+        const listed = raw.map((clock, index) => {
+            const occurrence = combined.occurrences[index];
+            const ordinary: OrdinaryRow = {
+                occurrence, rank: combined.ranks[index], recommended: index === preferred,
+                recommendation: index === combined.recommendation,
+            };
+            // Preserve the worker's output_binding and never relabel a foreign row.
+            return { ...(ordinaryListing(clock) && { planner: 'ordinary' as const }), ...clock, occurrence, ordinary };
+        });
         generation.find_confirmed_listed ||= listed.some(clock => generation.find_confirmed.has(clock.id));
         setFindPreviews(visibleFindPreviews(generation));
-        const recommended = alternatives.length === 0 ? recommendedIndexOf(listed) : combined.selected_index;
+        const recommended = combined.display ?? preferred;
         const selection = selectionAfterRun(listed, user_selection_ref.current, recommended);
+        if (selection.pick_gone) user_selection_ref.current = null;
         const not_started = [...generation.waiting, ...generation.skipped];
         updateResults({
             run_stats,
             generation_assumptions: generation.assumptions,
             // a cause's "what changes it" names another clock of the generation, as the engine's result does
             alternatives: listed,
-            recommendation: recommendationOf(combined),
+            recommendation: combined.recommendation,
             selected_alternative_index: selection.index,
-            pending_alternatives: generation.tasks.filter(task => !generation.done.has(task.id) && !not_started.includes(task)).map(pendingClockName),
+            pending_alternatives: generation.tasks.filter(task => task.id !== TIGHTEN_SELECTED_MAKER && !generation.done.has(task.id) && !not_started.includes(task)).map(pendingClockName),
             skipped_searches: skippedSearchesOf(generation),
             not_made: generation.not_made.flat(),
         });
@@ -224,6 +230,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
 
     /** The generation's clocks so far, as they are kept */
     const keptResultsOf = useCallback((generation: Generation, stopped: boolean): KeptResults => ({
+        planner: 'ordinary',
         generatedFor: generation.generated_for,
         generationAssumptions: generation.assumptions === null ? null : { ...generation.assumptions, complete: !stopped },
         alternatives: results_view_ref.current.alternatives,
@@ -238,6 +245,10 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
 
     /** Keeps results that are on screen now, for a reload and a Cancel to bring back */
     const keepShown = useCallback((shown: ShownResults) => {
+        if (!ordinaryResults(shown.results)) {
+            setShown(null);
+            return;
+        }
         setShown(shown);
         if (shown.results.alternatives.length > 0) {
             void store_ref.current?.put(shown.results, shown.pick, Date.now());
@@ -252,10 +263,12 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         const pick = lost ? null : shown.pick;
         user_selection_ref.current = pick;
         setShown({ results, pick });
+        if (lost) void store_ref.current?.setPick(results.generatedFor.key, null);
         updateResults({
-            run_stats: results.runStats ?? results.alternatives.find(clock => clock.runStats !== undefined)?.runStats,
+            run_stats: results.runStats,
             generation_assumptions: results.generationAssumptions,
             alternatives: results.alternatives,
+            recommendation: restoredRecommendation(results.alternatives),
             selected_alternative_index: index,
             pending_alternatives: [],
             skipped_searches: results.skippedSearches,
@@ -281,6 +294,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
     const stopGeneration = useCallback((generation: Generation): RunStop['kept'] => {
         withdrawFindPreviews(generation, 'stopped');
         setFindPreviews([]);
+        generation.attempt?.stop('cancel');
         replace(busyWorkersFor(generation));
         generation_ref.current = null;
         endCore(generation, workers_ref.current, 'stopped');
@@ -313,9 +327,11 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         setFindPreviews([]);
         replace(busyWorkersFor(generation).filter(worker => worker !== except));
         generation_ref.current = null;
-        endCore(generation, workers_ref.current, 'failed');
+        endCore(generation, workers_ref.current, 'failed', message);
         // the clocks on screen are part of a failed run: a pick among them is not kept for the build shown before it
         setShown(null);
+        user_selection_ref.current = null;
+        deeper_source_ref.current = undefined;
         setError(message);
         setErrorRecovery(recovery ?? null);
         progress_store.set(null);
@@ -325,11 +341,12 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
 
     const dispatchTasks = useCallback((generation: Generation) => {
         dispatchGenerationTasks({
+            endRunWithError,
             results_view_ref, generation_ref, deeper_source_ref, user_selection_ref, proof_owners_ref,
             workers_ref, finished_proof_ref, progress_store, reportProgress, publishAlternatives,
             setFindPreviews, setIsRunning, updateResults, keepShown, keptResultsOf,
         }, generation);
-    }, [keepShown, keptResultsOf, progress_store, publishAlternatives, reportProgress, updateResults]);
+    }, [endRunWithError, keepShown, keptResultsOf, progress_store, publishAlternatives, reportProgress, updateResults]);
 
     const handleResponse = useCallback((worker: Worker, response: WorkerResponse) => {
         handleWorkerResponse({
@@ -372,6 +389,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         }
         // any crash ends a generation on screen (one dropped by Import, Paste or Reset is not on screen)
         if (outcome.end_run) {
+            if (generation_ref.current) recordCrash(generation_ref.current, worker, detail);
             endRunWithError(CHECK_TEXT.generationCrashed, worker, undefined, 'stale worker');
         }
         if (outcome.replace) {
@@ -398,6 +416,11 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
                     reject(new Error(response.message));
                     return;
                 }
+                if (response.type === 'error' && response.runId === undefined && generation_ref.current) {
+                    if ('ticket' in response && response.ticket !== undefined) return;
+                    handleCrash(worker, response.message, started);
+                    return;
+                }
                 handleResponse(worker, response);
             };
             worker.onerror = (event) => {
@@ -411,7 +434,13 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
             };
             Promise.all([loadFactorioData(), generationCore()]).then(
                 ([factorio_data, core]) => {
-                    if (current()) worker.postMessage({ type: 'initialize', factorioData: factorio_data, core } satisfies WorkerRequest);
+                    if (!current()) return;
+                    if (data_ref.current !== '' && data_ref.current !== factorio_data) {
+                        reject(new Error('Game data changed during worker replacement'));
+                        return;
+                    }
+                    data_ref.current = factorio_data;
+                    worker.postMessage({ type: 'initialize', factorioData: factorio_data, core } satisfies WorkerRequest);
                 },
                 reject,
             );
@@ -438,6 +467,8 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         try {
             // Generation runs in a pool of workers; the names and recipes for the forms come from the query worker
             terminateWorkers();
+            data_ref.current = '';
+            deeper_source_ref.current = undefined;
             setStartup(NOT_STARTED);
             loadFactorioData().then(() => done('data_loaded'), () => {});
             const pool = Array.from({ length: workerPoolSize() }, () => startWorker(false));
@@ -469,6 +500,19 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
 
     const runSimulation = useCallback((config: Config, stream_logs: boolean, search_deeper = false) => {
         invalidateKepler();
+        const retiring = generation_ref.current;
+        if (retiring) {
+            generation_ref.current = null;
+            deeper_source_ref.current = undefined;
+            withdrawFindPreviews(retiring, 'replaced');
+            retiring.attempt?.stop('edit');
+            replace(busyWorkersFor(retiring));
+            endCore(retiring, workers_ref.current, 'stopped');
+            user_selection_ref.current = null;
+            setFindPreviews([]);
+            progress_store.set(null);
+            setIsRunning(false);
+        }
         prepareWorkers(workers_ref.current);
         const worker = workers_ref.current[0];
         if (!worker) {
@@ -478,12 +522,14 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         }
 
         // the engine may get the deeper search for this run; the results are recorded as made for the form's config
-        const run = planGenerationRun(config, search_deeper);
+        const original = structuredClone(config);
+        const run = planGenerationRun(original, search_deeper);
         const engine_config = run.engine_config;
         const rule = pickRuleOf(engine_config);
         const source = deeper_source_ref.current;
         // Saved slots have no fill rows. An observer needs each slot's worker to run again.
-        const resume = search_deeper && !fillsAreObserved() && !generation_ref.current && source !== undefined && source.generated_for.key === run.generated_for.key
+        const resume = !retiring && search_deeper && !fillsAreObserved() && !generation_ref.current && source !== undefined && source.generated_for.key === run.generated_for.key
+            && source.data_revision === data_ref.current && JSON.stringify(source.original) === JSON.stringify(original)
             && source.generated_for === results_view_ref.current.generated_for ? source : undefined;
         if (resume === undefined) deeper_source_ref.current = undefined;
         restore_token_ref.current++;
@@ -500,13 +546,14 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         const run_id = ++run_id_ref.current;
         setFindPreviews([]);
         const generation: Generation = {
+            original, data_revision: data_ref.current, tickets: new Map(),
             finding: find && !run.searched_deeper, run_id, find_pass: 0, find_confirmed: new Set(), find_confirmations_by_worker: new Map(), find_confirmed_listed: false,
             find_previews: new FindPreviewTracker(), find_promotions: new Map(),
             config: engine_config, stream_logs, context: null, output_swing_waits: new Set(), output_swing_skipped: new Set(), tasks: [], queue: [], waiting: [], skipped: [], last: [], region_last: [], region_deferred: false, runs: [], smaller_time_study_slot: 1, composition_parts: [], not_made: [], assumptions: null,
             running: new Map(), done: new Set(), idle: [], completed: 0, primary_pending: false, short_period_started: false, assessed_signatures: [],
             previous: shown_ref.current, generated_for: run.generated_for, pick_rule: rule, searched_deeper: run.searched_deeper,
-            capture: run.searched_deeper ? undefined : { generated_for: run.generated_for, passes: new Map() },
-            resume, plan_wait: undefined, plan_listing: undefined, task_assessments: new Map(), deeper_signatures: new Map(), reused_proofs: new WeakMap(),
+            capture: run.searched_deeper ? undefined : { original, effective: engine_config, observed: fillsAreObserved(), data_revision: data_ref.current, generated_for: run.generated_for, passes: new Map() },
+            resume, plan_wait: undefined, plan_listing: undefined, task_assessments: new Map(), reused_proofs: new WeakMap(),
             core: newCoreTally(performance.now()),
             counted: new Map(),
         };
@@ -529,9 +576,9 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
             dispatchTasks(generation);
         } else {
             generation.planner = worker;
-            worker.postMessage({ type: 'plan', ...generationRequest(generation, true), findPreviewPass: generation.find_pass } satisfies WorkerRequest);
+            worker.postMessage({ type: 'plan', ...generationRequest(generation, worker, true), findPreviewPass: generation.find_pass } satisfies WorkerRequest);
         }
-    }, [complete, enabled, find, invalidateKepler, dispatchTasks, prepareWorkers, progress_store, publishAlternatives, reportProgress, updateResults]);
+    }, [complete, enabled, find, replace, busyWorkersFor, invalidateKepler, dispatchTasks, prepareWorkers, progress_store, publishAlternatives, reportProgress, updateResults]);
 
     const validate = useCallback((config: Config): Promise<CheckOutcome> => {
         setErrorRecovery(null);
@@ -588,6 +635,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         // a run still going stops now, and what it leaves is what is set aside
         const generation = generation_ref.current;
         if (generation) {
+            generation.attempt?.stop('edit');
             stopGeneration(generation);
         }
         const shown = shown_ref.current;
@@ -611,6 +659,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
     /** The pick changed: kept with the results on screen, unless a run is going (it keeps it when it ends) */
     const keepPick = useCallback((pick: KeptPick) => {
         invalidate();
+        restore_token_ref.current++;
         user_selection_ref.current = pick;
         const shown = shown_ref.current;
         if (!generation_ref.current && shown) {
@@ -621,8 +670,13 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
 
     const selectAlternative = useCallback((index: number) => {
         const clock = alternatives[index];
-        keepPick(clock ? { id: clock.id, label: fullClockName(clock) } : null);
-        updateResults({ selected_alternative_index: index });
+        if (!clock) return;
+        const pick = pickOf(clock, fullClockName(clock));
+        if (!pick) return;
+        const current = selectionAfterRun(results_view_ref.current.alternatives, pick, null);
+        if (current.pick_gone) return;
+        keepPick(pick);
+        updateResults({ selected_alternative_index: current.index });
     }, [alternatives, keepPick, updateResults]);
 
     const recommended_index = useMemo(() => recommendedIndexOf(alternatives), [alternatives]);
@@ -648,13 +702,15 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         if (choice.from === 'kept' && store) {
             const results = await store.get(choice.key);
             const pick = entries.find(entry => entry.key === choice.key)?.pick ?? null;
-            shown = results && { results, pick };
+            if (results && results.generatedFor.key === choice.key && ordinaryResults(results)) {
+                shown = { results, pick };
+            }
         }
         // set aside by Import, Paste or Reset: also when the kept copy could not be read (or is not written yet)
         if (!shown && dropped !== null && dropped.form_key === key) {
             shown = dropped.shown;
         }
-        if (!shown || token !== restore_token_ref.current || generation_ref.current) {
+        if (!shown || !ordinaryResults(shown.results) || token !== restore_token_ref.current || generation_ref.current) {
             return false;
         }
         showResults(shown);

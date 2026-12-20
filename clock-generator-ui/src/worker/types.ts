@@ -1,3 +1,4 @@
+import type { OrdinaryBinding, OrdinaryTicket } from 'clock-generator/light';
 import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import type { CoreTaskCounts } from './coreTally';
@@ -97,7 +98,14 @@ interface FindObservationRequest {
 }
 
 
-interface GenerationRequest {
+type Protocol = Pick<OrdinaryBinding, 'engine' | 'model' | 'rows' | 'plan' | 'wait'>;
+export type DispatchTicket = OrdinaryTicket & { dispatch?: number };
+interface GenerationTicket { ticket?: DispatchTicket }
+interface Completion extends GenerationTicket {
+    resumeEvidence?: { saved: Protocol; deeper?: Protocol };
+}
+
+interface GenerationRequest extends GenerationTicket {
     runId: number;
     config: Config;
     /** Post generator log messages back; off unless the user turns on the log */
@@ -110,6 +118,7 @@ interface GenerationRequest {
 
 export interface PlanRequest extends GenerationRequest, FindObservationRequest {
     type: 'plan';
+    binding?: { original: Config; model: string; continuing?: import('search-route').Admission['owner'] };
     /** Null requests the ordinary unpruned fallback. */
     outputSwingWait?: number | null;
     outputSwingListing?: import("clock-generator/browser").OutputSwingListing;
@@ -180,8 +189,8 @@ export type WorkerResponse =
     | AnswerResponse
     | QueryFailedResponse
     | ErrorResponse
-    | { type: 'find-preview'; runId: number; preview: import('clock-generator/browser').FindPreviewEvent }
-    | { type: 'find-confirmed'; runId: number; confirmation: import('clock-generator/browser').FindConfirmation }
+    | { type: 'find-preview'; runId: number; ticket?: DispatchTicket; preview: import('clock-generator/browser').FindPreviewEvent }
+    | { type: 'find-confirmed'; runId: number; ticket?: DispatchTicket; confirmation: import('clock-generator/browser').FindConfirmation }
     | CoreCountsResponse;
 
 
@@ -194,7 +203,7 @@ export interface PricedProofCompletedResponse {
 }
 
 
-interface FillReportResponse {
+interface FillReportResponse extends GenerationTicket {
     type: 'fill-report';
     runId: number;
     report: import('clock-generator/light').FillReport;
@@ -202,10 +211,12 @@ interface FillReportResponse {
 
 
 /** What the Rust core did in a plan or task, posted just before its result by a worker that was given the core */
-export interface CoreCountsResponse {
+export interface CoreCountsResponse extends GenerationTicket {
     type: 'core-counts';
     runId: number;
     counts: CoreTaskCounts;
+    work?: import('search-route').Work;
+    inconsistent?: boolean;
 }
 
 
@@ -234,7 +245,7 @@ export interface ValidationFailedResponse {
 }
 
 
-export interface LogResponse {
+export interface LogResponse extends GenerationTicket {
     type: 'log';
     runId: number;
     messages: LogMessage[];
@@ -242,7 +253,7 @@ export interface LogResponse {
 
 
 /** The current sub-step of the plan or task this worker is running */
-export interface ProgressResponse {
+export interface ProgressResponse extends GenerationTicket {
     type: 'progress';
     runId: number;
     detail: string;
@@ -253,9 +264,10 @@ export interface ProgressResponse {
  * The tasks of a plan, posted as soon as the primary clock is made; the planning worker goes on to assess it and posts
  * PrimaryCompletedResponse
  */
-export interface PlannedResponse {
+export interface PlannedResponse extends GenerationTicket {
     comparisonConfig?: Config;
     type: 'planned';
+    admission?: import('search-route').Admission;
     runId: number;
     context: ClockAlternativeContext;
     tasks: ClockAlternativeTask[];
@@ -265,7 +277,7 @@ export interface PlannedResponse {
 }
 
 
-export interface PrimaryCompletedResponse {
+export interface PrimaryCompletedResponse extends Completion {
     proofReplays?: ProofReplays;
     type: 'primary-completed';
     runId: number;
@@ -277,7 +289,7 @@ export interface PrimaryCompletedResponse {
 }
 
 
-export interface ShortPeriodCompletedResponse {
+export interface ShortPeriodCompletedResponse extends Completion {
     proofReplays?: ProofReplays;
     type: 'short-period-completed';
     runId: number;
@@ -285,7 +297,7 @@ export interface ShortPeriodCompletedResponse {
 }
 
 
-export interface TaskCompletedResponse {
+export interface TaskCompletedResponse extends Completion {
     proofReplays?: ProofReplays;
     type: 'task-completed';
     runId: number;
@@ -320,7 +332,7 @@ export interface QueryFailedResponse {
 }
 
 
-export interface ErrorResponse {
+export interface ErrorResponse extends GenerationTicket {
     type: 'error';
     runId?: number;
     message: string;

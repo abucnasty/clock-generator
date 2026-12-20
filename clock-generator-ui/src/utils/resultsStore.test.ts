@@ -1,7 +1,11 @@
 import { itemRef } from 'clock-generator/light';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ClockAlternativeView } from '../worker/types';
-import { MAX_KEPT, type KeptResults } from './resultsCache';
+import { MAX_KEPT, selectionAfterRun, usableEntry, RESULTS_SCHEMA_VERSION, type KeptResults } from './resultsCache';
+import { generatedForOf } from './resultsStaleness';
+import * as cache from './resultsCache';
+import { createDefaultConfig } from './configForm/formData';
+import { formDataToConfig } from './configForm/configMapping';
 import { createMemoryResultsStore, openResultsStore } from './resultsStore';
 
 /** A clock whose histories hold `entries` transfers and as many transitions */
@@ -36,10 +40,26 @@ function results(key: string, { stopped = false, clocks = [clock('a')] } = {}): 
 }
 
 describe('the memory store', () => {
+    it('rejects malformed optional identity fields and non-null falsy picks', async () => {
+        const store = createMemoryResultsStore();
+        const original = results('kept');
+        const pick = cache.pickOf(clock('a'), 'A');
+        await store.put(original, pick, 1);
+        for (const field of ['occurrence', 'output_binding']) {
+            const row = { ...clock('a'), [field]: 123 };
+            await store.put(results(field, { clocks: [row] }), null, 2);
+            expect(store.has(field)).toBe(false);
+        }
+        for (const invalid of [undefined, '', false, { id: 'a', label: 'A' }]) {
+            await store.setPick('kept', invalid as never);
+            expect(store.entries()[0].pick).toEqual(pick);
+        }
+    });
+
     it('gives back what was put', async () => {
         const store = createMemoryResultsStore('1.0.0');
         const kept = results('k');
-        await store.put(kept, { id: 'a', label: 'A' }, 5);
+        await store.put(kept, cache.pickOf(clock('a'), 'A'), 5);
         expect(await store.get('k')).toEqual(kept);
         expect(store.entries()).toMatchObject([{ key: 'k', shownAt: 5, pick: { id: 'a', label: 'A' }, stopped: false, appVersion: '1.0.0' }]);
         expect(await store.get('other')).toBeNull();
@@ -56,7 +76,7 @@ describe('the memory store', () => {
         const store = createMemoryResultsStore();
         const kept = results('k');
         await store.put(kept, null, 1);
-        await store.setPick('k', { id: 'b', label: 'B' });
+        await store.setPick('k', cache.pickOf(clock('b'), 'B'));
         await store.touch('k', 9);
         expect(store.entries()[0]).toMatchObject({ pick: { id: 'b', label: 'B' }, shownAt: 9 });
         expect(await store.get('k')).toEqual(kept);
@@ -109,10 +129,184 @@ describe('the memory store', () => {
 });
 
 describe('openResultsStore', () => {
+    it('keeps results available for the visit when IndexedDB refuses to open', async () => {
+        const blocked: IDBFactory = {
+            open() { throw new DOMException('Storage disabled', 'SecurityError'); },
+            cmp: vi.fn(), databases: vi.fn(), deleteDatabase: vi.fn(),
+        };
+        const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            const store = await openResultsStore({ indexedDB: blocked });
+            expect(store.persistent).toBe(false);
+            await store.put(results('k'), null, 1);
+            expect(await store.get('k')).toEqual(results('k'));
+        } finally {
+            warning.mockRestore();
+        }
+    });
+
     it('keeps the clocks in memory when the browser has no IndexedDB', async () => {
         const store = await openResultsStore({}, '1.0.0');
         expect(store.persistent).toBe(false);
         await store.put(results('k'), null, 1);
         expect(store.has('k')).toBe(true);
+    });
+});
+
+describe('saved clock identity', () => {
+    const first = { ...clock('same'), occurrence: 'run/first', output_binding: 'schedule+routes' };
+    const second = { ...first, occurrence: 'run/second' };
+    const chosen = cache.pickOf(second, 'Same')!;
+
+    it('serializes overlapping writes without losing the latest valid selection', async () => {
+        const store = createMemoryResultsStore();
+        const value = results('k', { clocks: [first, second] });
+        await Promise.all([
+            store.put(value, cache.pickOf(first, 'First'), 1),
+            store.setPick('k', chosen),
+            store.setPick('k', { ...chosen, planner: 'experimental' }),
+            store.touch('k', 2),
+        ]);
+        expect(store.entries()[0]).toMatchObject({ pick: chosen, shownAt: 2 });
+        expect(await store.get('k')).toEqual(value);
+    });
+
+    it('rejects missing output evidence and ambiguous exact matches', () => {
+        const incomplete = { id: 'same', label: 'Same' } as cache.KeptPick;
+        expect(selectionAfterRun([first], incomplete, null).pick_gone).toBe(true);
+        expect(selectionAfterRun([second, second], chosen, null)).toEqual({ index: -1, pick_gone: true });
+    });
+
+    it('keeps the exact occurrence across reorder and drops a changed attachment', async () => {
+        const store = createMemoryResultsStore();
+        await store.put(results('k', { clocks: [first, second] }), chosen, 1);
+        const pick = store.entries()[0].pick;
+        const list = (await store.get('k'))!.alternatives;
+        expect(selectionAfterRun(list, pick, 0).index).toBe(1);
+        expect(selectionAfterRun([...list].reverse(), pick, 1).index).toBe(0);
+        for (const changed of [
+            { ...second, cycleTicks: 12 },
+            { ...second, output_binding: 'other schedule' },
+            { ...second, proofIdentity: { id: 'same', clock_sha256: 'other' } },
+            { ...second, assessment: { ...second.assessment, proof_ledger: [] } },
+            { ...second, blueprintString: 'changed' },
+            { ...second, install: { book: true, wiring: [], drills: [], lines: {} } },
+        ]) {
+            expect(selectionAfterRun([first, changed], pick, null)).toEqual({ index: -1, pick_gone: true });
+        }
+    });
+
+    it('requires the ordinary format and rejects foreign planners', () => {
+        const base = { schema: RESULTS_SCHEMA_VERSION, appVersion: '1' };
+        const valid = { ...base, format: cache.ORDINARY_FORMAT };
+        expect(usableEntry(base, '1')).toBe(false);
+        const future = { ...base, format: 'other/1' };
+        const synthetic = { ...valid, planner: 'synthetic' };
+        expect(usableEntry(valid, '1')).toBe(true);
+        expect(usableEntry(future, '1')).toBe(false);
+        expect(usableEntry(synthetic, '1')).toBe(false);
+    });
+
+    it('accepts the actual config key and rejects an experimental pick on an ordinary write', async () => {
+        const store = createMemoryResultsStore();
+        const target = generatedForOf(formDataToConfig(createDefaultConfig()), 123);
+        const ordinary = { ...results(target.key), generatedFor: target };
+        await store.put(ordinary, null, 1);
+        expect(await store.get(target.key)).toEqual(ordinary);
+        const pick = { ...chosen, planner: 'experimental' as const };
+        await store.put({ ...ordinary, searchedDeeper: true }, pick, 2);
+        expect(store.entries()[0]).toMatchObject({ shownAt: 1, pick: null });
+        expect(await store.get(target.key)).toEqual(ordinary);
+    });
+
+    it('keeps a genuinely edited input separate from a stored config', async () => {
+        const store = createMemoryResultsStore();
+        const config = formDataToConfig(createDefaultConfig());
+        const original = generatedForOf(config, 1);
+        const edited = generatedForOf({ ...config, setpoint: { ...config.setpoint, items_per_second: 12345 } }, 2);
+        expect(edited.key).not.toBe(original.key);
+        await store.put({ ...results(original.key), generatedFor: original }, null, 1);
+        expect(await store.get(edited.key)).toBeNull();
+        await store.put({ ...results(edited.key), generatedFor: edited }, null, 2);
+        expect((await store.get(original.key))?.generatedFor).toEqual(original);
+        expect((await store.get(edited.key))?.generatedFor).toEqual(edited);
+    });
+
+    function large(size: number) {
+        const row = { ...second, blueprintString: '0' + 'a'.repeat(size) };
+        const pick = cache.pickOf(row, 'Same');
+        return { row, pick };
+    }
+
+    it('charges the complete output once across replacements, changes and clearing', async () => {
+        const store = createMemoryResultsStore();
+        const { row, pick } = large(512_000);
+        const value = results('k', { clocks: [row] });
+        await store.put(value, null, 1);
+        const bytes = () => store.entries()[0].bytes;
+        const plain = bytes();
+        await store.setPick('k', pick);
+        const full = bytes();
+        expect(full - plain).toBeGreaterThanOrEqual(2 * row.blueprintString.length);
+        await store.setPick('k', pick);
+        expect(bytes()).toBe(full);
+        await store.setPick('k', null);
+        expect(bytes()).toBeLessThan(full);
+        await store.put(value, pick, 2);
+        expect(bytes()).toBe(full);
+        await store.setPick('k', null);
+        expect(bytes()).toBe(plain);
+    });
+
+    it('refuses an oversized combined entry on either write and retains the prior choice', async () => {
+        const store = createMemoryResultsStore();
+        const { row, pick } = large(4_300_000);
+        const value = results('k', { clocks: [row] });
+        await store.put(value, null, 1);
+        const previous = store.entries()[0];
+        expect(previous.bytes).toBeLessThan(cache.RECORD_BYTES_CAP);
+        await store.put(value, pick, 2);
+        expect(store.entries()).toEqual([previous]);
+        await store.setPick('k', pick);
+        expect(store.entries()).toEqual([previous]);
+    });
+
+    it.each(['put', 'setPick'])('evicts the least recently shown entry on %s growth', async mode => {
+        const store = createMemoryResultsStore();
+        const { row, pick } = large(2_820_000);
+        const value = (key: string) => results(key, { clocks: [row] });
+        for (let i = 0; i < 5; i++) await store.put(value(String(i)), pick, i);
+        await store.put(value('last'), null, 9);
+        expect(store.entries()).toHaveLength(6);
+        if (mode === 'put') await store.put(value('last'), pick, 10);
+        else await store.setPick('last', pick);
+        expect(store.has('0')).toBe(false);
+        expect(store.entries()).toHaveLength(5);
+        expect(store.entries().find(entry => entry.key === 'last')?.pick).toEqual(pick);
+        expect(store.entries().reduce((sum, entry) => sum + entry.bytes, 0)).toBeLessThanOrEqual(cache.TOTAL_BYTES_CAP);
+    });
+
+    it('keeps the prior record when a different config claims its key', async () => {
+        const store = createMemoryResultsStore();
+        await store.put(results('k'), null, 1);
+        const forged = results('k');
+        forged.generatedFor.config = formDataToConfig(createDefaultConfig());
+        await store.put(forged, null, 2);
+        expect(store.entries()[0].shownAt).toBe(1);
+        expect(await store.get('k')).toEqual(results('k'));
+    });
+
+    it('refuses experimental records and picks even for a matching build', async () => {
+        const store = createMemoryResultsStore();
+        const ordinary = results('k');
+        await store.put(ordinary, cache.pickOf(clock('a'), 'A'), 1);
+        const stale = { ...results('k'), planner: 'experimental' as const };
+        const stale_pick = { ...chosen, planner: stale.planner };
+        expect(selectionAfterRun([first], stale_pick, null).pick_gone).toBe(true);
+        await store.put(stale, null, 2);
+        await store.put(results('k', { clocks: [clock('kepler_chest_v1')] }), null, 3);
+        await store.setPick('k', { ...chosen, id: 'kepler_chest_v1' });
+        expect(store.entries()[0]).toMatchObject({ shownAt: 1, pick: { id: 'a' } });
+        expect(await store.get('k')).toEqual(ordinary);
     });
 });

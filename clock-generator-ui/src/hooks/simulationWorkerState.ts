@@ -1,15 +1,18 @@
+import { reusable, stageOf, pendingTicket } from './workerReplay';
+export { sameProofIdentity, pendingTicket } from './workerReplay';
+import { admitBrowser, validateAdmission, type Admission, type BrowserInput } from 'search-route';
+import { BrowserAttempt } from './browserAttempt';
 import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import { useSyncExternalStore } from 'react';
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, GenerationProgress } from 'clock-generator/browser';
-import { combineClockAlternativeRuns, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, SHORT_PERIOD_CLOCK_ID, TAKT_WITNESS_MAKER } from 'clock-generator/light';
-import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, SmallerTimeStudyAllowanceState, StableClockOnOffer } from 'clock-generator/browser';
+import { canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, type OrdinaryState, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, SHORT_PERIOD_CLOCK_ID, TAKT_WITNESS_MAKER } from 'clock-generator/light';
+import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, SmallerTimeStudyAllowanceState } from 'clock-generator/browser';
 import type { FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
-import type { FindPreviewTracker , coordinatedSourcesInputOf} from 'clock-generator/light';
+import type { FindPreviewTracker, coordinatedSourcesInputOf } from 'clock-generator/light';
 import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FuelViewData, PricedProofRequest, ProofIdentity, ProofReplays, RecipeLookup, ShiftOptionsView, TaskRequest, WorkerRequest } from '../worker/types';
-import { outputSwingRanking, qualifiesAtOutputWait } from 'clock-generator/light';
 import { proofClocksOf } from '../worker/types';
-import { CORE_LOG_PREFIX, coreSummaryOf, type CoreTally, type CoreTaskCounts } from '../worker/coreTally';
+import { totalTicks, CORE_LOG_PREFIX, coreSummaryOf, type CoreTally, type CoreTaskCounts } from '../worker/coreTally';
 import type { RunStats } from '../utils/nerdStats';
 import type { GeneratedFor } from '../utils/resultsStaleness';
 import type { CheckOutcome } from '../utils/checkThenGenerate';
@@ -186,27 +189,32 @@ type PlanRequest = Extract<WorkerRequest, { type: 'plan' }>;
 
 type PlanWait = PlanRequest['outputSwingWait'];
 
-type PlanListing = PlanRequest['outputSwingListing'];
+export type PlanListing = PlanRequest['outputSwingListing'];
 
 
-export type TaskAssessment = Pick<TaskRequest, 'assessedSignatures' | 'confirmationCut' | 'smallerTimeStudyAllowance'>;
+export type TaskAssessment = Pick<TaskRequest, 'assessedSignatures' | 'confirmationCut' | 'smallerTimeStudyAllowance' | 'listedIds'>;
 
 
-export function sameSmallerTimeStudyAllowance(
-    a: SmallerTimeStudyAllowanceState | undefined,
-    b: SmallerTimeStudyAllowanceState | undefined,
-): boolean {
-    if (a === b) return true;
-    if (a === undefined || b === undefined) return false;
-    return a.decided === b.decided && a.tried.length === b.tried.length && a.tried.every((pair, index) => pair === b.tried[index]);
-}
-
-
-export function generationRequest({ run_id, config, stream_logs, capture }: Generation, can_reuse = false) {
-    return { runId: run_id, config, streamLogs: stream_logs, ...(fillsAreObserved() && { streamFills: true as const }),
+// The plan request starts before preparation has produced a task list. Its primary
+// assessment keeps the same ticket after open. One worker owns one live request.
+export function generationRequest(generation: Generation, worker: Worker, can_reuse = false) {
+    const { run_id, config, stream_logs, capture } = generation;
+    const task = generation.running.get(worker);
+    const ticket: OrdinaryTicket = task ? pendingTicket(generation, task.id) : {
+        run: String(run_id), attempt: 1, pass: generation.find_pass, stage: stageOf(generation),
+        id: 'primary', slot: 0, try: 1, kind: 'execute',
+    };
+    if (generation.tickets.has(worker)) throw new Error('Worker still owns a search request');
+    const owned = { ...ticket, dispatch: (generation.attempt ??= new BrowserAttempt()).issue() };
+    generation.tickets.set(worker, { ticket: owned, planned: false });
+    const binding = task ? undefined : { original: generation.original, model: ORDINARY_MODEL_VERSION,
+        continuing: generation.attempt.route?.owner };
+    return { ...(binding && { binding }), ticket: owned, runId: run_id, config, streamLogs: stream_logs, ...(fillsAreObserved() && { streamFills: true as const }),
         ...(can_reuse && capture !== undefined && { keepProofReplay: true as const }) };
 }
 
+
+export type SavedResponse = PrimaryCompletedResponse | TaskCompletedResponse | ShortPeriodCompletedResponse;
 
 interface KeptSlot<Response> {
     response: Response;
@@ -215,8 +223,9 @@ interface KeptSlot<Response> {
 
 
 interface KeptPass {
+    stream_logs: boolean;
     listing: PlanListing;
-    planned: PlannedResponse;
+    planned: PlannedResponse & { ticket?: OrdinaryTicket };
     primary?: KeptSlot<PrimaryCompletedResponse>;
     tasks: Map<string, KeptSlot<TaskCompletedResponse> & { assessment: TaskAssessment }>;
     confirmed_signatures: Set<string>;
@@ -224,6 +233,10 @@ interface KeptPass {
 
 
 export interface DeeperSearchSource {
+    effective: Config;
+    observed: boolean;
+    data_revision: string;
+    original: Config;
     generated_for: GeneratedFor;
     passes: Map<PlanWait, KeptPass>;
     short_period?: ShortPeriodCompletedResponse;
@@ -235,12 +248,18 @@ export interface DeeperSearchSource {
  * wait for the other tasks, and are then queued or left out.
  */
 export interface Generation {
+    attempt?: BrowserAttempt;
+    original: Config;
+    data_revision: string;
+    tickets: Map<Worker, { ticket: import('../worker/types').DispatchTicket; planned: boolean }>;
+    search?: OrdinaryState;
     comparison_config?: Config;
     onQualifiedCompletion?: (selected: ClockAlternativeView) => void;
     assumptions: GenerationAssumptions | null;
     run_id: number;
     finding?: boolean;
     find_note?: UseSimulationWorkerResult['find_note'];
+    find_winner?: NonNullable<OrdinaryState['found']>['winner'];
     find_pass: number;
     find_confirmed: Set<string>;
     find_confirmations_by_worker: Map<Worker, string>;
@@ -281,7 +300,6 @@ export interface Generation {
     plan_listing: PlanListing;
     reused_pass?: KeptPass;
     reused_proofs: WeakMap<ProofIdentity, NonNullable<PricedProofRequest['replay']>['recipes']>;
-    deeper_signatures: Map<string, string>;
     task_assessments: Map<string, TaskAssessment>;
     /** Primary run first, then ordinary tasks, then the smaller Time Study slot, then composition/region/witness */
     runs: (ClockAlternativeRunView | null)[];
@@ -299,11 +317,10 @@ export interface Generation {
     primary_pending: boolean;
     planner?: Worker;
     short_period_started: boolean;
-    short_period_clock?: ClockAlternativeView;
+    short_run?: ClockAlternativeRunView | null;
+    tightening_target?: ClockAlternativeView;
     /** Clocks the primary alternative assesses, which a task that makes one again need not assess */
     assessed_signatures: string[];
-    /** The stable clock on offer when the stage of searches started, which each of its searches is cut against; none before it */
-    incumbent?: StableClockOnOffer;
     detail?: string;
     /** What was on screen when it started, for a Cancel to bring back */
     previous: ShownResults | null;
@@ -317,7 +334,19 @@ export interface Generation {
 
 
 /** End the generation and release its worker sessions. */
-export function endCore(generation: Generation, workers: Worker[], outcome: 'done' | 'stopped' | 'failed', proof_worker?: Worker): void {
+export function endCore(generation: Generation, workers: Worker[],
+    ...end: [outcome: 'done', proof_worker?: Worker] | [outcome: 'stopped'] | [outcome: 'failed', reason: string]): void {
+    const [outcome, detail] = end;
+    const proof_worker = outcome === 'done' ? detail : undefined;
+    const search = generation.search;
+    if (search && (search.status === 'running' || search.status === 'next-pass')) {
+        if (outcome === 'stopped') advanceOrdinary(search, { kind: 'cancel' });
+        if (outcome === 'failed') advanceOrdinary(search,
+            { kind: 'failure', scope: search.request, reason: detail, work: null });
+    }
+    if (outcome === 'stopped') generation.attempt?.stop('cancel');
+    if (outcome === 'failed') generation.attempt?.stop('crash', detail);
+    generation.tickets.clear();
     workers.forEach(worker => worker.postMessage({ type: 'core-end', ...(worker === proof_worker && { keepProof: true }) } satisfies WorkerRequest));
     console.info(`${CORE_LOG_PREFIX} ${JSON.stringify(coreSummaryOf(generation.core, performance.now(), outcome))}`);
 }
@@ -330,22 +359,24 @@ export function setProofOwners(owners: WeakMap<ProofIdentity, Worker>, worker: W
 }
 
 
-export function rememberReusedProofs(generation: Generation, runs: readonly (ClockAlternativeRunView | null)[], replays: ProofReplays | undefined): void {
-    if (replays === undefined || !proofRequested(generation.config, {})) return;
-    const clocks = runs.flatMap(proofClocksOf);
-    for (const [index, clock] of clocks.entries()) {
-        const replay = replays[index];
-        if (replay === undefined) continue;
-        clock.proofIdentity = replay.identity;
-        generation.reused_proofs.set(replay.identity, replay.recipes);
+function rememberReusedProofs(generation: Generation, replays: ProofReplays | undefined): void {
+    if (!replays || !proofRequested(generation.config, {})) return;
+    for (const replay of Object.values(replays)) {
+        if (replay) generation.reused_proofs.set(replay.identity, replay.recipes);
     }
 }
 
 
-export function sameProofIdentity(a: ProofIdentity | undefined, b: ProofIdentity): boolean {
-    return a?.id === b.id && a.clock_sha256 === b.clock_sha256;
+export function recordCrash(generation: Generation, worker: Worker, reason: string): void {
+    generation.attempt?.stop('crash', reason);
+    const ticket = generation.tickets.get(worker)?.ticket;
+    const ticks = generation.counted.get(worker)?.ticks;
+    const search = generation.search;
+    if (!search) return;
+    if (ticket) advanceOrdinary(search, { kind: 'crash', ticket, reason,
+        work: ticks === undefined ? null : totalTicks(ticks) });
+    else advanceOrdinary(search, { kind: 'failure', scope: search.request, reason, work: null });
 }
-
 
 /** The result fields published together, including the clocks of an in-progress run. */
 export type ResultsView = Pick<UseSimulationWorkerResult,
@@ -361,15 +392,6 @@ export function takeCounts(generation: Generation, worker: Worker): CoreTaskCoun
 }
 
 
-/** The signatures of a run and of the runs listed after it: the clocks the per-branch clock does not list again */
-export const signaturesOf = (run: ClockAlternativeRunView): string[] => [run.signature, ...(run.also ?? []).flatMap(signaturesOf)];
-
-
-/** The clock IDs listed by a run and the runs listed after it, for smaller Time Study ID-collision checks. */
-export const listedIdsOf = (run: ClockAlternativeRunView | null): string[] =>
-    run === null ? [] : [...run.alternatives.map(clock => clock.id), ...(run.also ?? []).flatMap(listedIdsOf)];
-
-
 /** The labels of the searches a generation did not run; a fallback or deferred lower swing count that was not needed is not one of them */
 export const skippedSearchesOf = (generation: Generation): string[] => [
     ...generation.skipped.filter(task => !task.fallback && task.deferred_lower_swings !== true && !task.coordinated_sources && !task.region_layer && task.id !== TAKT_WITNESS_MAKER).map(pendingClockName),
@@ -378,6 +400,7 @@ export const skippedSearchesOf = (generation: Generation): string[] => [
 
 
 export const emptyResults = (): ResultsView => ({
+    recommendation: undefined, find_note: undefined, deferred_find: undefined,
     run_stats: undefined, generation_assumptions: null, alternatives: [], selected_alternative_index: 0, pending_alternatives: [],
     skipped_searches: [], not_made: [], searched_deeper: false, pick_rule: null, generated_for: null, stopped_early: false, pick_gone: null,
 });
@@ -407,7 +430,7 @@ export function takeFindConfirmation(generation: Generation, worker: Worker, run
 
 
 /** A reordered slot may list the confirmed clock under its own alternative ID. Match before rebasing the signature. */
-export function restoreFindConfirmation(generation: Generation, run: ClockAlternativeRunView | null, confirmation: string | undefined): void {
+function restoreFindConfirmation(generation: Generation, run: ClockAlternativeRunView | null, confirmation: string | undefined): void {
     if (confirmation !== undefined) generation.find_confirmed.add(confirmation);
     const signatures = generation.reused_pass?.confirmed_signatures;
     if (run === null || signatures === undefined || signatures.size === 0) return;
@@ -440,13 +463,43 @@ export function finishFindPreview(generation: Generation, worker: Worker, runs: 
 
 
 /**
- * What the region step is given (the engine's `regionLayerInputOf`): the repeated groups of machines, and the clock every run so far
- * recommends, read as the step reads a listed clock; null where no clock was made to start from
+ * Engine listing of the current prefix. The short clock participates only in table presentation.
  */
+function ordinaryRun(run: ClockAlternativeRunView | null, lineage: string[] = []): OrdinaryState['runs'][number] {
+    if (!run) return null;
+    const parent = [...lineage, run.signature];
+    const project = (clock: ClockAlternativeView) => ({
+        id: clock.id, label: clock.label, ranking: clock.ranking, qualification: clock.qualification,
+        assessment: { holds: clock.assessment.holds }, verdict: clock.verdict, judged_output_wait: clock.judged_output_wait,
+        origin: JSON.stringify(clock.strategy ?? clock.id), lineage: parent,
+        proof: clock.proofIdentity && JSON.stringify(clock.proofIdentity),
+        tightenInput: clock.tightenInput, blueprintString: clock.blueprintString, window_merge_cost: clock.windowMergeCost, outputSwingQualified: clock.outputSwingQualified,
+    });
+    return {
+        signature: run.signature, alternatives: run.alternatives.map(project),
+        merged_windows: run.merged_windows && Object.fromEntries(Object.entries(run.merged_windows)
+            .map(([index, clock]) => [index, project(clock)])),
+        also: run.also?.map(child => ordinaryRun(child, parent)!),
+    };
+}
+
 export function rankedGeneration(generation: Generation, use_merged_windows = false) {
-    const pass = generation.context?.output_swing_pass;
-    return combineClockAlternativeRuns(generation.runs, clock => outputSwingRanking(clock, pass), use_merged_windows,
-        pass === undefined ? undefined : clock => qualifiesAtOutputWait(clock, pass.wait));
+    const search = generation.search!;
+    const result = use_merged_windows && search.result ? search.result : ordinaryListing(search, use_merged_windows);
+    const slots = generation.runs.map(proofClocksOf);
+    const alternatives: ClockAlternativeView[] = [];
+    const short = proofClocksOf(generation.short_run ?? null);
+    const extra: ClockAlternativeView[] = [];
+    const occurrences = result.occurrences.map(row => {
+        if (row.slot === -1) extra.push(short[row.offset]);
+        else alternatives.push(slots[row.slot][row.offset]);
+        return JSON.stringify([row.run, row.attempt, row.stage, row.pass, row.slot, row.task, row.origin, row.lineage, row.ordinal]);
+    });
+    const ranks: number[] = [];
+    result.table_order.forEach((index, place) => { ranks[index] = place + 1; });
+    return { alternatives, order: result.order.filter(index => index < alternatives.length),
+        selected_index: result.display ?? 0, recommendation: result.recommendation, ranks, occurrences,
+        extra, preferred: result.preferred, display: result.display };
 }
 
 
@@ -460,53 +513,70 @@ export function regionInputOf(generation: Generation): RegionLayerInput | null {
 }
 
 
-/**
- * What a search of the stage of searches is sent for the confirmation cut (the engine's confirmation-cut.ts), as Node's
- * generation cuts it: the stable clock on offer when the stage started, and of the runs before the task (`before`) the
- * signatures of those that list only stable clocks. Nothing for any other task, or where no clock was stable then.
- */
-export function confirmationCutFor(generation: Generation, task: ClockAlternativeTask, before: (ClockAlternativeRunView | null)[]): Pick<TaskRequest, 'confirmationCut'> {
-    if (generation.incumbent === undefined || !task.only_when_needed || task.deferred_lower_swings === true || task.fallback === true || task.coordinated_sources === true
-        || task.region_layer === true || task.id === TAKT_WITNESS_MAKER) return {};
-    const listsOnlyStable = (run: ClockAlternativeRunView): boolean => run.alternatives.every(it => it.verdict === 'stable') && (run.also ?? []).every(listsOnlyStable);
-    const stable_signatures = [...new Set(before.flatMap(run => run !== null && run.alternatives.length > 0 && listsOnlyStable(run) ? [run.signature] : []))];
-    return { confirmationCut: { incumbent: generation.incumbent, stableSignatures: stable_signatures } };
-}
-
-
 /** A replay uses the display order so earlier slots have arrived before their signatures are read. */
 export function queueOf(generation: Generation, tasks: ClockAlternativeTask[]): ClockAlternativeTask[] {
-    if (generation.finding) {
-        const order = generation.context?.initial_task_ids ?? [];
-        const place = (task: ClockAlternativeTask) => {
-            const index = order.indexOf(task.id);
-            return index < 0 ? order.length : index;
-        };
-        return [...tasks].sort((a, b) => place(a) - place(b));
+    return generation.resume || generation.finding ? tasks : orderAlternativeTasks(tasks);
+}
+
+
+function runSlotOf(generation: Generation, task_id: string): number {
+    return generation.search!.names.indexOf(task_id);
+}
+
+
+function browserInput(g: Generation, record: Admission): BrowserInput {
+    return {
+        run: String(g.run_id), stage: stageOf(g), pass: g.find_pass, original: g.original,
+        effective: g.config, normalized: record.normalized, data: g.data_revision, model: ORDINARY_MODEL_VERSION,
+        engine: ORDINARY_ENGINE_REVISION, available: true, verification: true,
+        options: { streamLogs: g.stream_logs }, limit: record.limit, wait: g.plan_wait, listing: g.plan_listing,
+    };
+}
+
+function prepareSearch(generation: Generation, response: PlannedResponse, reused: boolean): OrdinaryState {
+    const pass = {
+        tasks: response.tasks, cycle: response.context.window_cycle_ticks, initial: response.context.initial_task_ids,
+        primary_signature: response.primarySignature ?? undefined, reused_plan: reused,
+        witness: taktWitnessTaskOf(generation.config, []) ?? undefined,
+        output: response.context.output_swing_pass, skipped: response.context.output_swing_skipped,
+    };
+    // continuePass marks only the predecessor status. Keep that write local until commit.
+    if (generation.search) {
+        if (!reused) {
+            if (!response.admission) throw new Error('Missing continuation');
+            const owner = validateAdmission(browserInput(generation, response.admission), response.admission);
+            if (canonicalVerificationJson(owner) !== canonicalVerificationJson(generation.attempt?.route?.owner))
+                throw new Error('Changed search owner');
+        }
+        return continueOrdinaryPass({ ...generation.search }, pass);
     }
-    return generation.resume ? tasks : orderAlternativeTasks(tasks);
+    const request: OrdinaryState['request'] = {
+        ...pass, run: String(generation.run_id), stage: stageOf(generation), attempt: 1, pass: generation.find_pass,
+        original: generation.original, effective: generation.config, data: generation.data_revision,
+        options: { streamLogs: generation.stream_logs }, model: ORDINARY_MODEL_VERSION, resume: Boolean(generation.resume),
+        deeper: generation.searched_deeper, exhaustive: false, host: 'browser', wait_before_tightening: true,
+    };
+    // A tentative replay cannot claim the attempt until rebind and settlement succeed.
+    if (reused) return openOrdinary(request);
+    const record = response.admission;
+    if (!record) throw new Error('Missing ordinary admission');
+    return (generation.attempt ??= new BrowserAttempt()).start(browserInput(generation, record), record, () => openOrdinary(request));
 }
 
-
-export function runSlotOf(generation: Generation, task_id: string): number {
-    const index = generation.tasks.findIndex(task => task.id === task_id);
-    const slot = 1 + index;
-    return slot >= generation.smaller_time_study_slot ? slot + 1 : slot;
-}
-
-
-export function acceptPlan(generation: Generation, response: PlannedResponse): void {
+export function acceptPlan(generation: Generation, response: PlannedResponse,
+    search = prepareSearch(generation, response, generation.reused_pass !== undefined)): void {
+    if (generation.search) generation.search.status = 'advanced';
+    generation.search = search;
     generation.assumptions = { ...response.assumptions, complete: false };
     generation.comparison_config = response.comparisonConfig;
     generation.context = response.context;
-    const tasks = response.tasks.filter(task => task.id !== TAKT_WITNESS_MAKER).map(task => {
-        if (!generation.reused_pass || !task.only_when_needed || task.fallback) return task;
-        const { deferred_lower_swings: _deferred, ...promoted } = task;
-        void _deferred;
-        return { ...promoted, only_when_needed: false };
+    const tasks = generation.search.slots.map(({ slot, group, ...task }) => {
+        void slot;
+        void group;
+        return task;
     });
     generation.tasks = tasks;
-    generation.smaller_time_study_slot = 1 + tasks.filter(task => !task.coordinated_sources && !task.region_layer).length;
+    generation.smaller_time_study_slot = generation.search.smaller;
     generation.runs = [null, ...tasks.map(() => null), null];
     generation.composition_parts = [];
     generation.not_made = [[], ...tasks.map(() => []), []];
@@ -518,6 +588,15 @@ export function acceptPlan(generation: Generation, response: PlannedResponse): v
     generation.assessed_signatures = response.primarySignature === null ? [] : [response.primarySignature];
 }
 
+
+export function settleSlot(search: OrdinaryState, id: string, run: ClockAlternativeRunView | null,
+    counts?: CoreTaskCounts, smaller?: TaskCompletedResponse['smallerTimeStudy'], reused = false, allowance?: SmallerTimeStudyAllowanceState): boolean {
+    const ticket = search.pending.find(item => item.id === id);
+    if (!ticket) return false;
+    const work = reused ? 0 : counts?.ticks === undefined ? null : totalTicks(counts.ticks);
+    return advanceOrdinary(search, { kind: 'reply', ticket, work,
+        run: ordinaryRun(run), allowance, smaller: smaller && ordinaryRun(smaller.run) });
+}
 
 export function acceptPrimary(generation: Generation, response: PrimaryCompletedResponse): void {
     generation.runs[0] = response.primary;
@@ -534,7 +613,10 @@ export function acceptTask(generation: Generation, response: TaskCompletedRespon
     generation.runs[index] = response.run;
     generation.composition_parts[index] = response.compositionParts;
     generation.not_made[index] = response.notMade ?? [];
-    if (response.smallerTimeStudy !== undefined) {
+    const search = generation.search!;
+    // A Find winner already present at child arrival suppresses that arrival.
+    if (response.smallerTimeStudy !== undefined && response.taskId === 'derived' && !search.request.nested
+        && (search.request.stage !== 'find' || !search.found || search.found.slot === search.smaller)) {
         generation.runs[generation.smaller_time_study_slot] = response.smallerTimeStudy.run;
         generation.composition_parts[generation.smaller_time_study_slot] = response.smallerTimeStudy.compositionParts;
     }
@@ -544,52 +626,115 @@ export function acceptTask(generation: Generation, response: TaskCompletedRespon
 }
 
 
-export function signatureForDeeperSearch(generation: Generation, original: string): string {
-    const known = generation.deeper_signatures.get(original);
-    if (known !== undefined) return known;
-    const signature = deeperVerificationSignature(original);
-    generation.deeper_signatures.set(original, signature);
-    return signature;
+// Copy only metadata paths touched by replay. Proof ledgers, histories and bytes stay shared.
+function replayRun(run: ClockAlternativeRunView, short: boolean): ClockAlternativeRunView {
+    const row = (clock: ClockAlternativeView) => ({
+        ...clock, assumptions: { ...clock.assumptions,
+            overrides: { ...clock.assumptions.overrides, search_for_fewer_wake_ups: true } },
+    });
+    return {
+        ...run, signature: short ? run.signature : deeperVerificationSignature(run.signature),
+        alternatives: run.alternatives.map(row),
+        ...(run.merged_windows && { merged_windows: Object.fromEntries(Object.entries(run.merged_windows)
+            .map(([key, clock]) => [key, row(clock)])) }),
+        ...(!short && run.wider_composition && { wider_composition: { ...run.wider_composition,
+            signature: deeperVerificationSignature(run.wider_composition.signature) } }),
+        ...(run.also && { also: run.also.map(child => replayRun(child, short)) }),
+    };
 }
 
-
-/** Updates worker metadata on a cloned slot to match how a fresh deeper worker reports the same verified clock. */
-export function setDeeperOverrides(clock: ClockAlternativeView): void {
-    clock.assumptions.overrides = { ...clock.assumptions.overrides, search_for_fewer_wake_ups: true };
-}
-
-
-export function rebaseReusedRun(generation: Generation, run: ClockAlternativeRunView | null): void {
-    if (run === null) return;
-    run.signature = signatureForDeeperSearch(generation, run.signature);
-    run.alternatives.forEach(setDeeperOverrides);
-    Object.values(run.merged_windows ?? {}).forEach(setDeeperOverrides);
-    if (run.wider_composition !== undefined) {
-        run.wider_composition = { ...run.wider_composition, signature: signatureForDeeperSearch(generation, run.wider_composition.signature) };
+// Invalid saved inputs are cache misses. Keep planner errors outside this boundary.
+function prepareReplay(g: Generation, response: SavedResponse, task: ClockAlternativeTask,
+    assessment?: TaskAssessment, previous?: TaskAssessment) {
+    try {
+        if (!reusable(g, response, task, assessment, previous)) return;
+        const source = response.type === 'primary-completed' ? response.primary : response.run;
+        const child = response.type === 'task-completed' ? response.smallerTimeStudy : undefined;
+        const run = source === null ? null : replayRun(source, task.id === SHORT_PERIOD_CLOCK_ID);
+        const smaller = child && { ...child, run: child.run === null ? null : replayRun(child.run, false) };
+        const runs = [run, smaller?.run ?? null];
+        if (response.proofReplays && proofRequested(g.config, {})) {
+            for (const [index, clock] of runs.flatMap(proofClocksOf).entries()) {
+                const replay = response.proofReplays[index];
+                if (replay) clock.proofIdentity = replay.identity;
+            }
+        }
+        return { run, smaller };
+    } catch {
+        return;
     }
-    run.also?.forEach(child => rebaseReusedRun(generation, child));
 }
 
+export function reuseTask(g: Generation, task: ClockAlternativeTask,
+    response: TaskCompletedResponse | ShortPeriodCompletedResponse, assessment?: TaskAssessment,
+    previous?: TaskAssessment, confirmation?: string): boolean {
+    const prepared = prepareReplay(g, response, task, assessment, previous);
+    if (!prepared || !g.search || !settleSlot(g.search, task.id, prepared.run, undefined, prepared.smaller,
+        true, response.type === 'task-completed' ? response.smallerTimeStudyAllowance : undefined)) return false;
+    rememberReusedProofs(g, response.proofReplays);
+    if (response.type === 'task-completed') {
+        restoreFindConfirmation(g, response.run, confirmation);
+        restoreFindConfirmation(g, response.smallerTimeStudy?.run ?? null, confirmation);
+        acceptTask(g, { ...response, run: prepared.run, smallerTimeStudy: prepared.smaller });
+    } else {
+        g.short_period_started = true;
+        g.short_run = prepared.run;
+    }
+    return true;
+}
 
-/** Starts the requested output pass from its original plan only when its inputs match. */
 export function reusePlan(generation: Generation, reportProgress: (generation: Generation) => void): boolean {
     if (fillsAreObserved()) return false;
     const kept = generation.resume?.passes.get(generation.plan_wait);
-    if (kept?.primary === undefined) return false;
+    if (!kept?.primary) return false;
     const before = kept.listing;
     const now = generation.plan_listing;
     if (before?.swings !== now?.swings || before?.planned_swings !== now?.planned_swings
         || before?.window_cycle_ticks !== now?.window_cycle_ticks) return false;
+    const primary = kept.primary.response;
+    const prepared = prepareReplay(generation, primary, { id: 'primary', label: 'Primary', only_when_needed: false });
+    if (!prepared) return false;
+    let plan: PlannedResponse;
+    let candidate: OrdinaryState;
+    const record = kept.planned.admission;
+    const ticket = kept.planned.ticket;
+    const source = generation.resume;
+    if (!source || !ticket || !record || ticket.dispatch !== primary.ticket?.dispatch || !ticket.dispatch) return false;
+    try {
+        // prepareReplay has already checked full verification rows and rebound
+        // proofs. Check the preparation from that exact source pass as well.
+        validateAdmission({ ...browserInput(generation, record), run: ticket.run, stage: ticket.stage,
+            pass: ticket.pass, original: source.original, effective: source.effective, data: source.data_revision,
+            options: { streamLogs: kept.stream_logs }, listing: kept.listing }, record);
+        const signature = kept.planned.primarySignature;
+        plan = { ...kept.planned, primarySignature: signature === null ? null : deeperVerificationSignature(signature) };
+        candidate = prepareSearch(generation, plan, true);
+    } catch {
+        return false;
+    }
+    if (!settleSlot(candidate, 'primary', prepared.run, undefined, undefined, true)) return false;
+    if (!generation.search) {
+        // The staged replay has no worker dispatch. Admit only after it
+        // settles, so rejection cannot leave a live owner before a fresh plan.
+        const input = browserInput(generation, record);
+        input.normalized = { ...record.normalized, overrides: {
+            ...(record.normalized as Config).overrides, search_for_fewer_wake_ups: true,
+        } };
+        const attempt = new BrowserAttempt();
+        try {
+            attempt.start(input, admitBrowser(input), () => candidate);
+        } catch (error) {
+            attempt.stop('crash', error);
+            return false;
+        }
+        generation.attempt = attempt;
+    }
     generation.reused_pass = kept;
-    const { primarySignature } = kept.planned;
-    acceptPlan(generation, { ...kept.planned,
-        primarySignature: primarySignature === null ? null : signatureForDeeperSearch(generation, primarySignature) });
-    reportProgress(generation);
-    const primary = structuredClone(kept.primary.response);
+    acceptPlan(generation, plan, candidate);
     restoreFindConfirmation(generation, primary.primary, kept.primary.find_confirmation);
-    rebaseReusedRun(generation, primary.primary);
-    rememberReusedProofs(generation, [primary.primary], primary.proofReplays);
-    acceptPrimary(generation, primary);
+    rememberReusedProofs(generation, primary.proofReplays);
+    reportProgress(generation);
+    acceptPrimary(generation, { ...primary, primary: prepared.run });
     return true;
 }
 

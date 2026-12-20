@@ -1,3 +1,5 @@
+import { verifiedCheck } from "./trial-as-built";
+import { recording, recordLosses } from "./search/verification/record";
 import type { ItemRef } from '../data/item-ref';
 import { windowCycleTicks, type WindowCycle } from '../common/subtick-window-cycle';
 import assert from '../common/assert';
@@ -29,7 +31,7 @@ import { withTickPurpose } from './tick-ledger';
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clock_run_proof, quietLogger, trial_wiring, withExportedWiring } from './trial-core';
 import type { AsBuiltStabilityCheck, ClockAssessment, TrialConfig } from './trial-core';
 import { FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS, disturbanceTrialOf, longRunOfFreeRunningBuild, startDependenceOf } from './trial-long-run';
-import { runAsBuiltCheck } from './trial-as-built';
+
 
 export { completedAsBuiltCheck, runAsBuiltCheck, startPhaseProofOn, withStartPhaseProof } from './trial-as-built';
 
@@ -118,7 +120,7 @@ function placedOutOfLoopWindows(
         for (const [id, it] of at(phase)) {
             candidate.set(id, it.windows);
         }
-        const check = runAsBuiltCheck(config, candidate, window_cycle_ticks, logger, start_phases, undefined, FREE_RUNNING_CHECK_TICKS, undefined,
+        const check = verifiedCheck("screen", config, candidate, window_cycle_ticks, logger, start_phases, undefined, FREE_RUNNING_CHECK_TICKS, undefined,
             pickup_phase_cycles, "hands", swings, "loop-placement").check;
         return check.holds && check.failed_start_offset === undefined;
     };
@@ -192,7 +194,7 @@ export function trialWithLoopWindows(
     // `checkedClock`) by the windows' own check holding from every start phase it runs
     const passesAsBefore = (check: AsBuiltStabilityCheck) => check.holds && check.failed_start_offset === undefined
         && (!run.check.holds || check.start_phases_checked === run.check.start_phases_checked);
-    const checkOf = (candidate: Map<string, OpenRange[]>, what: string) => withFindProductionTrial(() => runAsBuiltCheck(config, candidate, window_cycle, logger, start_phases,
+    const checkOf = (candidate: Map<string, OpenRange[]>, what: string) => withFindProductionTrial(() => verifiedCheck("loop", config, candidate, window_cycle, logger, start_phases,
         (n, total) => report?.(`Checking the enable windows ${what}, clock start ${n}/${total}`), LOOP_WINDOW_CHECK_TICKS, undefined,
         pickup_phase_cycles, "wake-ups", swings, start_phases === FULL_CHECK_START_PHASES ? "starts" : "loop-candidate"));
     let kept: (AsBuiltRun & { windows: Map<string, OpenRange[]>; item_names: Map<string, ItemRef[]>; in_loop_ids: string[] }) | null = null;
@@ -317,7 +319,7 @@ function marginOfLoopWindows(
                     return last < span ? [OpenRange.from(first, last)] : [OpenRange.from(first, span - 1), OpenRange.from(0, last - span)];
                 })));
             }
-            const check = runAsBuiltCheck(config, moved, window_cycle_ticks, logger, AS_BUILT_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS,
+            const check = verifiedCheck("screen", config, moved, window_cycle_ticks, logger, AS_BUILT_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS,
                 undefined, pickup_phase_cycles, "hands", swings, "loop-margin").check;
             if (!check.holds || check.failed_start_offset !== undefined) {
                 return `the enable windows of ${ids.join(", ")} do not hold moved ${ticks > 0 ? "+" : ""}${ticks} tick`;
@@ -380,7 +382,7 @@ export function laneHandRoomTrial(
     }
     const base_config: Config = { ...config, overrides: { ...config.overrides, derive_clock_windows: false } };
     const with_room_windows = withWindowsLengthened(windows, room, swings.exact_window_cycle ?? window_cycle_ticks);
-    const check = (checked: Map<string, OpenRange[]>) => withFindProductionTrial(() => runAsBuiltCheck(base_config, checked, window_cycle_ticks, logger, AS_BUILT_START_PHASES, undefined,
+    const check = (checked: Map<string, OpenRange[]>) => withFindProductionTrial(() => verifiedCheck("check", base_config, checked, window_cycle_ticks, logger, AS_BUILT_START_PHASES, undefined,
         FREE_RUNNING_CHECK_TICKS, undefined, false, "loop-windows", swings));
     // on a p/q-tick window cycle the room is added only where the clock does not hold without it: its windows were held
     // without it until the room could be added there, and each tick of it costs wakeups
@@ -464,6 +466,29 @@ export function disturbanceTrialVerdictOf(
     report?: (detail: string) => void,
     errors: "report" | "throw" = "report",
 ): DisturbanceTrialAssessment {
+    if (recording()) {
+        const observed = observedDisturbanceTrial(planned_on, result, logger, report, errors);
+        recordLosses(observed.reports, observed.reused);
+        return observed.assessment;
+    }
+    return assessLosses(planned_on, result, logger, report, errors);
+}
+
+/** Keep the report only for this request. A memo hit supplies a verdict but no new execution. */
+export function observedDisturbanceTrial(...args: Parameters<typeof disturbanceTrialVerdictOf>) {
+    const [config, result, logger, report, errors] = args;
+    const reports: DisturbanceTrialReport[] = [];
+    let reused = true;
+    const assessment = assessLosses(config, result, logger, report, errors, reports, () => { reused = false; });
+    // A failed attempt can have no completed report. Only skipping the callback means reuse.
+    return { assessment, reports, reused };
+}
+
+function assessLosses(
+    planned_on: Config, result: BlueprintGenerationResult, logger: Logger,
+    report?: (detail: string) => void, errors: "report" | "throw" = "report",
+    reports?: DisturbanceTrialReport[], onAttempt?: () => void,
+): DisturbanceTrialAssessment {
     // a clock is tried once in a generation, whichever alternative asks: the trials take seconds, and the one that picks the
     // windows of a clock and the one that assesses it are of the same clock
     const memo = currentRunMemo();
@@ -475,7 +500,11 @@ export function disturbanceTrialVerdictOf(
         // a clock whose key cannot be made is tried as before, and fails in the trial if it cannot be tried
     }
     // A previously unavailable legacy trial is not a completed strict assessment.
-    const assess = () => timedCheck("loss_trials_one_copy", () => withTickPurpose("trial_one_copy", () => triedDisturbanceTrial(planned_on, result, logger, report, errors), { claim: true }));
+    const assess = () => {
+        onAttempt?.();
+        return timedCheck("loss_trials_one_copy", () => withTickPurpose("trial_one_copy",
+            () => triedDisturbanceTrial(planned_on, result, logger, report, errors, reports), { claim: true }));
+    };
     const assessed = memo === undefined || key === undefined ? assess() : memo.disturbanceTrial(key, assess);
     return errors === "throw" && assessed.disturbance_trial === null ? assess() : assessed;
 }
@@ -490,6 +519,7 @@ function triedDisturbanceTrial(
     logger: Logger,
     report?: (detail: string) => void,
     errors: "report" | "throw" = "report",
+    reports?: DisturbanceTrialReport[],
 ): DisturbanceTrialAssessment {
     // the config the clock was planned on has its output swings each output cycle
     const config = withExportedWiring(verificationPlanningConfigOf(planned_on, result), result);
@@ -497,10 +527,12 @@ function triedDisturbanceTrial(
     // a build with results that come by chance is tried with the backlog of them its margins say it takes up, too
     const excess = result.random_margins === undefined ? null : excessLossOf(result.random_margins.crafting);
     try {
-        return assessDisturbanceReport(disturbanceTrialOf(config, result.clock_windows, result.simulation_duration.ticks,
+        const observed = disturbanceTrialOf(config, result.clock_windows, result.simulation_duration.ticks,
             result.stability_check.expected_output_items, quiet, { observe_repeat_proof: true }, (_loss, index, total) => report?.(`Trying loss trial ${index + 1}/${total}`),
             result.exhaust === undefined ? undefined : resultLossOptionsOf(result.exhaust.plans), excess === null ? [] : [excess],
-            fractionalSwingsOf(result.output_cycle_plan, result.simulation_duration.exact_ticks)));
+            fractionalSwingsOf(result.output_cycle_plan, result.simulation_duration.exact_ticks));
+        reports?.push(observed);
+        return assessDisturbanceReport(observed);
     } catch (error) {
         if (errors === "throw") throw error;
         const reason = error instanceof Error ? error.message : String(error);
@@ -582,7 +614,7 @@ export function roundedClockTrial(
     const config = { ...planning, overrides: { ...planning.overrides, derive_clock_windows: false } };
     const windows = new Map(Object.entries(clock_windows).map(([entity_id, ranges]) =>
         [entity_id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
-    const as_built = runAsBuiltCheck(config, windows, window_cycle_ticks, quietLogger(logger), AS_BUILT_START_PHASES,
+    const as_built = verifiedCheck("check", config, windows, window_cycle_ticks, quietLogger(logger), AS_BUILT_START_PHASES,
         (n, total) => report?.(`Checking the clock rounded to ${window_cycle_ticks} ticks, clock start ${n}/${total}`), FREE_RUNNING_CHECK_TICKS,
         undefined, false, "loop-windows", fractionalSwingsOf(result.output_cycle_plan));
     const rounded: BlueprintGenerationResult = {

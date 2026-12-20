@@ -1,9 +1,16 @@
+import { bindOutputControls } from "./search/verification/worker-controls";
+import { openOrdinaryModel } from "./rank";
+import type { PreferenceModel } from "./search/models/ordinary";
+import { recording, recordListing, recordLosses } from "./search/verification/record";
+import { ordinaryLossGroups } from "./search/verification/ordinary-plan";
+import { excessLossOf } from "./random-margins";
 import { activeOutputSwingPass, maximumOutputWait, NoAllowedOutputSwingCount, readsOutputWait, withInternalTerminalSwingCount } from './output-swing-pass';
 import { outputLinesOfRun } from './plan/core-result';
 import { rateDecimal } from '../config/setpoint-rate';
 import { windowCycleTicks } from '../common/subtick-window-cycle';
 import type { Config } from '../config';
 import { Entity } from '../entities';
+import { withListedCounters } from './search/verification/provenance';
 import { withNetwork } from './inserter-counters';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import type { Logger } from '../common/logger';
@@ -85,6 +92,7 @@ function witnessDisturbanceVerdict(config: Config, result: BlueprintGenerationRe
             built, result.clock_windows, ticks, expected, quiet, { observe_repeat_proof: true },
             (_loss, i, total) => progress?.(`Trying loss trial ${i + 1}/${total}`), undefined, [],
             fractionalSwingsOf(result.output_cycle_plan, exact_ticks)), { claim: true }));
+        recordLosses([report], false, true);
         const losses = report.losses.map(outcome => exactWitnessRecovery(outcome, ticks)
             ? outcome : { ...outcome, recovers: false, recovered_after_bins: null });
         return assessDisturbanceReport(reportOf(ticks, expected, report.undisturbed, losses, report.loss_limit, report.not_tried), report, true);
@@ -155,6 +163,27 @@ function captureForStaged(capture: Omit<StagedCapture, "slot" | "layer" | "pass"
 }
 
 export function runAlternativeOf(
+    definition: AlternativeDefinition,
+    config: Config,
+    logger: Logger,
+    report?: (detail: string) => void,
+    /** Signatures of clocks another run assesses: a run that makes one of them again is merged away, so it skips assessing it */
+    assessed?: ReadonlySet<string>,
+    verification_cache?: Map<string, VerificationAssessment>,
+    onNotMade?: (clock: NotMadeClock) => void,
+    /**
+     * List a clock that fails its first check by the mean of its long run (see `withSettledOutput`). That costs a
+     * long run for each, and the rates only rank the selection where no clock holds, so it is done where the primary
+     * clock does not hold (the primary's own run: where it does not hold itself).
+     */
+    settle_unstable?: boolean,
+    comparison?: HandRoomComparison,
+): ClockAlternativeRun | null {
+    return runAlternativeOfWithModel(openOrdinaryModel(), definition, config, logger, report, assessed, verification_cache, onNotMade, settle_unstable, comparison);
+}
+
+export function runAlternativeOfWithModel(
+    model: PreferenceModel,
     definition: AlternativeDefinition,
     config: Config,
     logger: Logger,
@@ -312,7 +341,9 @@ export function runAlternativeOf(
         ...(definition.settings !== undefined && { definition_settings: definition.settings }) });
     // phase 2 of the router: every inserter and drill has exactly one route, its windowed ones named by the strategy; the routes stay
     // inside the engine (enable-control-router.ts), so nothing listed below reads them
-    entityRoutesOf(entity_registry, result, clockedByConfig(used.planned_on ?? config), strategy, definition.beside_sources);
+    const planned = used.planned_on ?? config;
+    const clocked = clockedByConfig(planned);
+    const routes = entityRoutesOf(entity_registry, result, clocked, strategy, definition.beside_sources);
     const label = definition.tightened_listing?.label ?? withOutputSwings(definition, strategy, result.used_terminal_swing_count, config.setpoint.counts);
     const inserter_window_count = entity_registry.getAll().filter(Entity.isInserter)
         .reduce((sum, inserter) => sum + (result.clock_windows[inserter.entity_id.id]?.length ?? 0), 0);
@@ -461,7 +492,8 @@ export function runAlternativeOf(
         const settled_check = (settle_unstable ?? !held) ? settledStability(trial) : trial.result.stability_check;
         // the counters of its inserters learn which decider switches each from the blueprint it is listed with
         const settled = settled_check.as_built?.counters === undefined ? settled_check : { ...settled_check,
-            as_built: { ...settled_check.as_built, counters: withNetwork(settled_check.as_built.counters, row.result.blueprint, windowDeciderCount(row.result.blueprint)) } };
+            as_built: withListedCounters(settled_check.as_built,
+                withNetwork(settled_check.as_built.counters, row.result.blueprint, windowDeciderCount(row.result.blueprint))) };
         if (settled_check.as_built !== undefined && settled.as_built !== undefined) carryFindPreview(settled_check.as_built, settled.as_built);
         trial = { ...trial, result: { ...trial.result, stability_check: settled } };
         row = { ...row, result: { ...row.result, stability_check: settled } };
@@ -548,13 +580,41 @@ export function runAlternativeOf(
         const is_exact = row.rounded === undefined;
         const from_starts = ranking.meets_target_rate && assessment.wake_ups_per_minute !== null && (is_exact || tried_as === rounded_trial)
             ? fromStarts(tried_as, is_exact) : null;
-        if (from_starts === null) {
-            return { ...clock, ranking, qualification: findQualification({ ...clock, ranking }, topology, activeOutputSwingPass(config)) };
-        }
-        const with_mean = { ...clock, description: definition.tightened_listing?.description ?? clock.description + wakeUpsFromStartsNote(from_starts, assessment.wake_ups_per_minute),
+        const final = from_starts === null ? clock : {
+            ...clock, description: definition.tightened_listing?.description ?? clock.description + wakeUpsFromStartsNote(from_starts, assessment.wake_ups_per_minute),
             assessment: { ...assessment, wake_ups_per_minute: from_starts.mean, wake_ups_from_starts: from_starts },
-            insights: withWakeUpsFromStarts(clock.insights, from_starts) };
-        const listed = { ...with_mean, ranking: rankingOf(with_mean, config, no_enable_windows) };
+            insights: withWakeUpsFromStarts(clock.insights, from_starts),
+        };
+        // A replacement can change the router inputs. Network annotation and schedule-only
+        // substitutions leave the routes alone. Preserve the original validation above.
+        const output = final.result;
+        const same_routes = (output.clock_windows === result.clock_windows || [...routes.keys()].every(key =>
+            (output.clock_windows[key] !== undefined) === (result.clock_windows[key] !== undefined)))
+            && output.unplanned_inserter_clocks === result.unplanned_inserter_clocks
+            && output.chest_drills === result.chest_drills && output.always_on_reasons === result.always_on_reasons;
+        bindOutputControls(final, planned, same_routes ? routes
+            : entityRoutesOf(entity_registry, output, clocked, strategy, definition.beside_sources), clocked);
+        if (recording()) {
+            const source = tried_as.result;
+            const copies_skipped = !tried_as.held || config.overrides?.disturbance_trials_on_copies === false
+                || !!sharedLaneCheck(tried_as)?.losses.length || tried_as.loss.disturbance_trial?.survives !== true;
+            const early_stop = disturbance_trial?.survives === false || copies_trial?.survives === false;
+            recordListing(final, judged_listing ? source.stability_check.as_built : undefined, { copies_skipped, early_stop }, function* () {
+                const built = judgedClockOf(tried_as).config;
+                const losses = disturbanceTrialsOf(createEntityRegistryFromConfig(built), built.setpoint.item);
+                const excess = source.output_witness?.feed_gates || !source.random_margins ? null : excessLossOf(source.random_margins.crafting);
+                yield* ordinaryLossGroups(excess ? [...losses, excess] : losses);
+                const model = sharedLaneRunsOf(built, undefined, buildFeeders());
+                if (!model.lanes.some(lane => lane.shared)) return;
+                let copies_run = 0;
+                for (const [reading, entry] of model.readings.entries()) {
+                    for (const layout_index of entry.layouts.keys()) {
+                        yield* ordinaryLossGroups(losses, undefined, { copies_run: ++copies_run, reading, layout_index });
+                    }
+                }
+            }, source.stability_check.as_built);
+        }
+        const listed = { ...final, ranking: final === clock ? ranking : rankingOf(final, config, no_enable_windows) };
         return { ...listed, qualification: findQualification(listed, topology, activeOutputSwingPass(config)) };
     };
     const exact_trial: Trial = { result, held, loss, start_dependence, clock_window_cycle: window_cycle_ticks, exact_window_cycle: result.simulation_duration.exact_ticks };
@@ -576,7 +636,7 @@ export function runAlternativeOf(
             if (config.overrides?.check_start_dependence === true && start_dependence?.verdict !== "stable") return null;
             const trial = { ...exact_trial, result: candidate, loss, start_dependence };
             const listed = alternativeOf(trial, { id, label, description_suffix: "", result: candidate });
-            if (!acceptsWindowMerge(kept, listed)) return null;
+            if (!acceptsWindowMerge(kept, listed, model)) return null;
             if (definition.keep_merge_cost && !keepsWindowMergeCost(windowMergeCostOf(kept), windowMergeCostOf(listed))) return null;
             kept = listed;
             const step = taktStepOf(result.clock_windows);

@@ -1,5 +1,5 @@
 import { KEPLER_RULE } from "../clock-strategy";
-import { runBackendCounts, type RunBackend, type RunCounts } from "../plan/run-backend";
+import { currentRunBackend, runBackendCounts, type RunBackend, type RunCounts } from "../plan/run-backend";
 import { tickLedgerOn, withTickLedger, type TickLedgerCount } from "../tick-ledger";
 import type { Binding } from "./occurrence";
 
@@ -20,18 +20,38 @@ export interface ComparisonCost extends Binding {
     after?: RunCounts;
 }
 
+// The in-flight observer lives only for this invocation. Never put functions on the reported cost.
+export interface ComparisonWork {
+    readonly cost: Readonly<ComparisonCost>;
+    ownsBackend(): boolean;
+    stopped(signal?: () => boolean): boolean;
+}
+
 /** Synchronous, inside the comparison's own backend session, outside all proposal and verification work. */
 export function withComparisonLedger<T extends Outcome>(
     { runId, requestId, ordinaryRevision, inputKey }: Binding, backend: RunBackend | undefined,
-    report: (cost: ComparisonCost) => void, work: (cost: Readonly<ComparisonCost>) => T, cancelled: () => boolean = () => false,
+    report: (cost: ComparisonCost) => void, work: (owner: ComparisonWork) => T, cancelled: () => boolean = () => false,
 ): T {
     const cost: ComparisonCost = {
         runId, requestId, ordinaryRevision, inputKey, rule: KEPLER_RULE, stage: "comparison",
         attempts: 0, dispatches: 0, batch_members: 0, refused: 0, unknown: 0,
         outcome: "error", reason: "engine", before: backend && runBackendCounts(),
     };
+    const signals = new Set([cancelled]);
+    let latched = false;
+    function stopped(signal?: () => boolean): boolean {
+        if (latched) return true;
+        if (signal) signals.add(signal);
+        for (const source of signals) {
+            if (source()) {
+                latched = true;
+                break;
+            }
+        }
+        return latched;
+    }
     function attempted(count: number) {
-        if (cancelled() || cost.failure) throw Error("Comparison stopped");
+        if (stopped() || cost.failure) throw Error("Comparison stopped");
         cost.dispatches++;
         cost.attempts += count;
         cost.unknown += count;
@@ -75,6 +95,7 @@ export function withComparisonLedger<T extends Outcome>(
         } catch { cost.failure ??= "malformed"; }
     }
     const core = backend?.core;
+    let active = false;
     try {
         if (tickLedgerOn()) throw Error("Comparison requires an independent tick ledger");
         if (backend && core) {
@@ -96,14 +117,22 @@ export function withComparisonLedger<T extends Outcome>(
                 } }),
             };
         }
-        const outcome = withTickLedger(count => { cost.ledger = count; }, () => work(cost), { read_shadows: false });
+        const observed = backend?.core;
+        active = true;
+        function ownsBackend() {
+            return active && !!backend && !!core && observed !== core
+                && backend.core === observed && currentRunBackend() === backend;
+        }
+        const outcome = withTickLedger(count => { cost.ledger = count; },
+            () => work({ cost, stopped, ownsBackend }), { read_shadows: false });
         cost.outcome = outcome.kind;
         cost.reason = outcome.reason;
         return outcome;
     } finally {
+        active = false;
         if (backend && core) backend.core = core;
         cost.after = backend && runBackendCounts();
-        if (cancelled()) {
+        if (stopped()) {
             cost.outcome = "cancelled";
             cost.reason = "stale";
         }

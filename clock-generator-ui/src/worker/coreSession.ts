@@ -209,9 +209,70 @@ export function openCoreJob(module: WebAssembly.Module, data_text: string, radiu
     const opened = JSON.parse(session.openJobText(data_text, radius_text));
     if (opened.ok !== true) throw new Error(`the core refused the job: ${opened.refused}`);
     const handle = opened.handle as number;
+    let closed = false;
     return {
-        run: request => session.runJob(handle, request),
-        close: () => { session.closeJob(handle); },
+        run(request) {
+            if (closed) throw new Error("The worker simulator session is closed.");
+            return session.runJob(handle, request);
+        },
+        close() {
+            if (closed) return;
+            closed = true;
+            session.closeJob(handle);
+        },
         stats: () => session.wasmStats(),
+    };
+}
+
+/**
+ * Bind through the engine instance that executes the task. Importing a second
+ * copy of the engine here would give the worker a different backend slot.
+ */
+export function openWorkerAttempt<Counts>(module: WebAssembly.Module, data: string,
+    bind: <T>(owner: { core: CoreJob; periodic_stock: boolean }, work: () => T, report?: (counts: Counts) => void) => T) {
+    const job = openCoreJob(module, data);
+    const owner = { core: job, periodic_stock: true };
+    let active = false;
+    let closed = false;
+    return {
+        stats: job.stats,
+        run<T>(work: () => T, report?: (counts: Counts) => void): T {
+            if (closed) throw new Error("The worker simulator session is closed.");
+            if (active) throw new Error("The worker simulator session is active.");
+            active = true;
+            let result!: T;
+            const errors: unknown[] = [];
+            const receipt: { snapshot?: { counts: Counts } } = {};
+            const capture = (counts: Counts) => { receipt.snapshot = { counts }; };
+            try {
+                result = bind(owner, work, report ? capture : undefined);
+            } catch (error) {
+                errors.push(error);
+            } finally {
+                active = false;
+            }
+            if (receipt.snapshot && report) {
+                try {
+                    report(receipt.snapshot.counts);
+                } catch (error) {
+                    errors.push(error);
+                }
+            }
+            if (errors.length === 1) throw errors[0];
+            if (errors.length > 1) {
+                const first = errors[0];
+                const nested = first instanceof Error && "errors" in first ? first.errors : undefined;
+                const failures = Array.isArray(nested) && nested.length && first instanceof Error && first.cause === nested[0]
+                    ? [...nested, ...errors.slice(1)] : errors;
+                throw new AggregateError(failures, "Worker task and report failed", { cause: failures[0] });
+            }
+            return result;
+        },
+        close() {
+            if (active) throw new Error("The worker simulator session is active.");
+            if (closed) return;
+            closed = true;
+            job.close();
+        },
     };
 }

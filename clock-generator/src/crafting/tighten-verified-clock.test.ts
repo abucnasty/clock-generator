@@ -13,6 +13,9 @@ import { encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
 import { Duration, OpenRange } from "../data-types";
 import { itemRef, recipeRef } from "../data/item-ref";
 import { FactorioInserterState as State } from "../state/factorio-state-names";
+import * as proposals from "./tighten-verified-clock-proposals";
+import * as tightening from "./tighten-verified-clock";
+import * as checks from "./trial-as-built";
 import * as trials from "./trial";
 import * as wakeLedger from "./wake-ledger";
 import type { InserterHandSeries, StockRecording } from "./machine-stock";
@@ -99,7 +102,7 @@ describe("zero-wake tightening", () => {
         const closing = (trim: number) => windows.map(it => ({ start: it.start, end: it.end - trim }));
         const matches = (ranges: ReturnType<typeof windowRangesOf>, trim: number) =>
             JSON.stringify(ranges[id]) === JSON.stringify(closing(trim));
-        const replay = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation((_, ranges, ...rest) => {
+        const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((_kind, _, ranges, ...rest) => {
             const holds = matches(windowRangesOf(ranges), 1) && isTighteningScreen(rest.at(-1));
             return { result: trial_result, check: { ...zero, holds }, stock: stockAt(holds ? 1 : 2, holds ? held_at_close : 0) };
         });
@@ -121,12 +124,12 @@ describe("zero-wake tightening", () => {
                     settings: { output_count: { kind: "output_swings", count: 1 }, window_cycle: [], belt_pickups: [] },
                 },
             }, options: {}, logger: quiet, recorded: { stock, check } })).toBeNull();
-            expect(replay.mock.calls.some(([, ranges]) => matches(windowRangesOf(ranges), 1))).toBe(true);
-            const proofs = replay.mock.calls.filter(args =>
+            expect(replay.mock.calls.some(([, , ranges]) => matches(windowRangesOf(ranges), 1))).toBe(true);
+            const proofs = replay.mock.calls.filter(([, ...args]) =>
                 !isTighteningScreen(args.at(-1)) && matches(windowRangesOf(args[1]), 2));
             expect(proofs).toHaveLength(margin ? 1 : 0);
             // a period of at most twice the dozen screens every phase of the period
-            expect(replay.mock.calls.every(([, , , , phases]) => phases === period)).toBe(true);
+            expect(replay.mock.calls.every(([, , , , , phases]) => phases === period)).toBe(true);
         } finally {
             ledger.mockRestore();
             replay.mockRestore();
@@ -954,7 +957,7 @@ it.each([true, false])("refuses an added modulo combinator on pass two through t
             ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 } })),
     }));
     const by_windows = new Map([baseline, first, second].map((windows, index) => [JSON.stringify(windows), index]));
-    const replay = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation((_config, candidate) => {
+    const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((_kind, _config, candidate) => {
         const windows = windowRangesOf(candidate);
         const stage = by_windows.get(JSON.stringify(windows));
         return { result: original, check: { holds: stage !== undefined, actual_output_items: original.stability_check.expected_output_items,
@@ -974,18 +977,142 @@ it.each([true, false])("refuses an added modulo combinator on pass two through t
     }
 });
 
+describe("tightening retention", () => {
+    it("requests edits in order, feeds back the last improvement and never requests the tail after zero", () => {
+        const events: string[] = [];
+        const cands = [8, 7, 6, 5].map(end => [{ start: 1, end }]);
+        cands.forEach((ranges, index) => Object.defineProperty(cands, index, { get() {
+            events.push(`edit ${index}`);
+            return ranges;
+        } }));
+        const checkpoints = screenTightening({}, [{ ids: ["a", "b"], cands }], 10, ({ a, b }, below) => {
+            expect(b).toBe(a);
+            events.push(`screen ${a[0].end} against ${below}`);
+            return a[0].end === 6 ? 0 : 5;
+        });
+        expect(events).toEqual(["edit 0", "screen 8 against 10", "edit 1", "screen 7 against 5", "edit 2", "screen 6 against 5"]);
+        expect(checkpoints.map(({ a }) => a[0].end)).toEqual([6, 8]);
+    });
+
+    it("keeps the ordinary retention rule in the ordinary planner", async () => {
+        const ordinary_path = "./search/ordinary/tightening.ts";
+        const ordinary: typeof import("./search/ordinary/tightening") = await import(/* @vite-ignore */ ordinary_path);
+        expect(ordinary.screenTightening).toBe(screenTightening);
+        expect(ordinary.ordinaryTightening(5, 5)).toBe(false);
+        expect(ordinary.ordinaryTightening(4, 5)).toBe(true);
+    });
+
+    it.each([150, 151])("stops reading proposals after zero and rejects confirmation at %i", async confirmation => {
+        const period = 24;
+        const { config, id, stockFor, checkOf, selectedOf, ledger } = await machineInput(period);
+        const original = [{ start: 1, end: 8 }, { start: 11, end: 18 }];
+        const cut = [{ start: 1, end: 7 }, { start: 11, end: 17 }];
+        const cands = [cut, original];
+        Object.defineProperty(cands, 1, { get() { throw new Error("read past zero"); } });
+        const edits = vi.spyOn(proposals, "proposeTightenedWindows").mockReturnValue([{ ids: [id], cands }]);
+        const phases: number[] = [];
+        const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((kind, ...args) => {
+            const count = args[4]!;
+            expect(kind).toBe(phases.length === 2 ? "confirm" : "screen");
+            phases.push(count);
+            return { result: {} as trials.AsBuiltRun["result"],
+                check: checkOf(count === trials.FULL_CHECK_START_PHASES ? confirmation : 0),
+                stock: stockFor(windowRangesOf(args[1])[id]) };
+        });
+        const margin = vi.spyOn(trials, "runClockOnBuild").mockImplementation(() =>
+            ({ stability_check: { holds: true } }) as ReturnType<typeof trials.runClockOnBuild>);
+        const plan = vi.spyOn(unclocked, "unclockedRun").mockImplementation(() => { throw new Error("unexpected export"); });
+        try {
+            expect(tightenVerifiedClock({ config, selected: selectedOf(original, 150), options: {}, logger: quiet,
+                recorded: { stock: stockFor(original), check: checkOf(150) } })).toBeNull();
+            expect(phases).toEqual([period, period, trials.FULL_CHECK_START_PHASES]);
+            expect(margin).toHaveBeenCalledTimes(2);
+            expect(plan).not.toHaveBeenCalled();
+        } finally {
+            for (const spy of [plan, margin, replay, edits, ledger]) spy.mockRestore();
+        }
+    });
+
+    it("keeps an equal edit only under an injected rule and still requires its own confirmation", async () => {
+        const period = 24;
+        const { config, id, inserter_id, stockFor, checkOf, selectedOf, ledger } = await machineInput(period);
+        const original = [{ start: 1, end: 8 }, { start: 11, end: 18 }];
+        const cut = [{ start: 1, end: 7 }, { start: 11, end: 17 }];
+        const input = { config, selected: selectedOf(original, 150), options: {}, logger: quiet,
+            recorded: { stock: stockFor(original), check: checkOf(150) } };
+        const edits = vi.spyOn(proposals, "proposeTightenedWindows").mockReturnValue([{ ids: [id], cands: [cut] }]);
+        const events: string[] = [];
+        let confirmed = false;
+        const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((kind, ...args) => {
+            expect(windowRangesOf(args[1])).toEqual({ [id]: cut });
+            expect(args[2]).toBe(period);
+            const through: unknown = args[11];
+            if (typeof through === "object" && through !== null && "discardAfterLongRun" in through
+                && typeof through.discardAfterLongRun === "function") {
+                expect(kind).toBe("screen");
+                expect(through).toMatchObject({ screen: "tightening" });
+                expect(args[4]).toBe(period);
+                expect(through.discardAfterLongRun(149)).toBe(false);
+                expect(through.discardAfterLongRun(151)).toBe(true);
+                expect(through.discardAfterLongRun(149.999)).toBe(false);
+                expect(through.discardAfterLongRun(149.9999)).toBe(edits.mock.calls.length === 1);
+                if (through.discardAfterLongRun(150)) {
+                    events.push("discard");
+                    return null;
+                }
+                events.push("screen");
+            } else {
+                expect(kind).toBe("confirm");
+                expect(through).toBeUndefined();
+                expect(args[4]).toBe(trials.FULL_CHECK_START_PHASES);
+                events.push("confirm");
+            }
+            return { result: {} as trials.AsBuiltRun["result"], check: checkOf(150, through !== undefined || confirmed), stock: stockFor(cut) };
+        });
+        const margin = vi.spyOn(trials, "runClockOnBuild").mockImplementation(() => {
+            events.push("shift");
+            return { stability_check: { holds: true } } as ReturnType<typeof trials.runClockOnBuild>;
+        });
+        const plan = vi.spyOn(unclocked, "unclockedRun").mockReturnValue(
+            { run: { duration: { ticks: period }, stability_check: {} } } as unknown as ReturnType<typeof unclocked.unclockedRun>);
+        const clock = vi.spyOn(unclocked, "clockOfPlan").mockReturnValue({} as ReturnType<typeof unclocked.clockOfPlan>);
+        const exporter = vi.spyOn(unclocked, "exportClock").mockImplementation((_plan, _clock, windows) => ({
+            clock_windows: windowRangesOf(windows), schedule: { inserter_combinators: [{ inserter_ids: [inserter_id] }] },
+        }) as unknown as ReturnType<typeof unclocked.exportClock>);
+        try {
+            expect(tightenVerifiedClock(input)).toBeNull();
+            expect(events).toEqual(["discard"]);
+            expect(plan).not.toHaveBeenCalled();
+            expect(tightening.tightenWithRetention).toBeTypeOf("function");
+            const allowTie = (cost: number, incumbent: number) => cost <= incumbent;
+            events.length = 0;
+            expect(tightening.tightenWithRetention(input, allowTie)).toBeNull();
+            expect(events).toEqual(["screen", "shift", "shift", "confirm"]);
+            expect(plan).not.toHaveBeenCalled();
+            confirmed = true;
+            events.length = 0;
+            expect(tightening.tightenWithRetention(input, allowTie)?.clock_windows).toEqual({ [id]: cut });
+            expect(events).toEqual(["screen", "shift", "shift", "confirm"]);
+            expect(exporter).toHaveBeenCalledTimes(1);
+            expect(edits).toHaveBeenCalledTimes(3);
+        } finally {
+            for (const spy of [exporter, clock, plan, margin, replay, edits, ledger]) spy.mockRestore();
+        }
+    });
+});
+
 describe("short-period screening", () => {
     it.each([[20, 20], [24, 24], [25, trials.AS_BUILT_START_PHASES], [32, trials.AS_BUILT_START_PHASES]])(
         "screens a period of %s ticks from %s start phases", async (period, phases) => {
             const { config, stockFor, checkOf, selectedOf, ledger } = await machineInput(period);
             const windows = [{ start: 1, end: 8 }, { start: 11, end: 18 }];
-            const replay = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation(() =>
+            const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation(() =>
                 ({ result: {} as trials.AsBuiltRun["result"], check: checkOf(150, false), stock: stockFor(windows) }));
             try {
                 expect(tightenVerifiedClock({ config, selected: selectedOf(windows, 150), options: {}, logger: quiet,
                     recorded: { stock: stockFor(windows), check: checkOf(150) } })).toBeNull();
                 expect(replay.mock.calls.length).toBeGreaterThan(0);
-                expect(replay.mock.calls.every(args => args[4] === phases)).toBe(true);
+                expect(replay.mock.calls.every(([, ...args]) => args[4] === phases)).toBe(true);
             } finally {
                 replay.mockRestore();
                 ledger.mockRestore();
@@ -997,14 +1124,14 @@ describe("short-period screening", () => {
         const { config, stockFor, checkOf, selectedOf, ledger } = await machineInput(period);
         const windows = [{ start: 1, end: 8 }, { start: 11, end: 18 }];
         // holds from the twelve even starts, fails from an odd one
-        const replay = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation((...args) =>
+        const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((_kind, ...args) =>
             ({ result: {} as trials.AsBuiltRun["result"], check: checkOf(100, (args[4] ?? 0) < period), stock: stockFor(windows) }));
         const margin = vi.spyOn(trials, "runClockOnBuild").mockImplementation(() =>
             ({ stability_check: { holds: true } }) as ReturnType<typeof trials.runClockOnBuild>);
         try {
             expect(tightenVerifiedClock({ config, selected: selectedOf(windows, 150), options: {}, logger: quiet,
                 recorded: { stock: stockFor(windows), check: checkOf(150) } })).toBeNull();
-            expect(replay.mock.calls.some(args => args[4] === trials.FULL_CHECK_START_PHASES)).toBe(false);
+            expect(replay.mock.calls.some(([, ...args]) => args[4] === trials.FULL_CHECK_START_PHASES)).toBe(false);
         } finally {
             margin.mockRestore();
             replay.mockRestore();
@@ -1023,7 +1150,7 @@ describe("second stock pass", () => {
         const { config, id, inserter_id, stockFor, checkOf, selectedOf, ledger } = fixture;
         const costOf = (ranges: readonly { start: number; end: number }[]) => 5 * enabledOf(ranges);
         const confirmed: StockRecording[] = [];
-        const replay = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation((_config, windows, ...rest) => {
+        const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((_kind, _config, windows, ...rest) => {
             const ranges = windowRangesOf(windows)[id];
             const stock = stockFor(ranges);
             if (rest[2] === trials.FULL_CHECK_START_PHASES) confirmed.push(stock);
@@ -1156,7 +1283,7 @@ describe("late openings in the passes", () => {
             rows: ids.map(inserter_id => ({ inserter_id, input: { machine: 1, inserter: 0 }, output: { machine: 0, inserter: 0 },
                 ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 } })),
         });
-        const replay = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation((_config, windows) => {
+        const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((_kind, _config, windows) => {
             const ranges = windowRangesOf(windows);
             return { result: {} as trials.AsBuiltRun["result"], check: checkOf(ranges), stock: stockFor(ranges) };
         });
@@ -1176,7 +1303,7 @@ describe("late openings in the passes", () => {
                 accepted.set(late, value);
                 return value;
             }, value => selectedOf(value.clock_windows), (value: { shipped_wake_ups: number }) => value.shipped_wake_ups);
-            expect(replay.mock.calls.filter(args => args.at(-1) === "long-run")).toHaveLength(1);
+            expect(replay.mock.calls.filter(([, ...args]) => args.at(-1) === "long-run")).toHaveLength(1);
             // two passes without the late openings, two with them
             expect(ledger.mock.calls).toHaveLength(4);
             const usual = accepted.get(false)!;
@@ -1227,7 +1354,7 @@ describe("late openings in the passes", () => {
             disturbance_trial: null, shared_lane_losses: undefined,
         };
         const tried: number[] = [];
-        const replay = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation((_build, windows, _cycle, _logger, phases, ...rest) => {
+        const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((_kind, _build, windows, _cycle, _logger, phases, ...rest) => {
             const current = windowRangesOf(windows);
             const [a] = current["inserter:6"], [b] = current["inserter:8"];
             const close = Math.abs(a.start - b.start) <= 2 && Math.abs(a.end - b.end) <= 2;
@@ -1271,16 +1398,16 @@ it("proves a zero-wake second pass against the windows the first pass started fr
     const stock = stockFor(first_pass, [9]);
     const secondOnly = (ranges: readonly { start: number; end: number }[]) =>
         JSON.stringify(ranges[0]) === JSON.stringify(first_pass[0]) && JSON.stringify(ranges[1]) !== JSON.stringify(first_pass[1]);
-    const replay = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation((_config, windows, ...rest) => {
+    const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((_kind, _config, windows, ...rest) => {
         const ranges = windowRangesOf(windows)[id];
         const screening = isTighteningScreen(rest.at(-1));
         return { result: {} as trials.AsBuiltRun["result"], check: checkOf(0, screening && secondOnly(ranges)), stock: stockFor(ranges, [9]) };
     });
-    const proofs = () => replay.mock.calls.filter(args => !isTighteningScreen(args.at(-1)));
+    const proofs = () => replay.mock.calls.filter(([, ...args]) => !isTighteningScreen(args.at(-1)));
     try {
         const input = { config, selected: selectedOf(first_pass, 50), options: {}, logger: quiet, recorded: { stock, check: checkOf(50) } };
         expect(tightenVerifiedClock({ ...input, original: { [id]: original } })).toBeNull();
-        expect(replay.mock.calls.some(([, windows]) => secondOnly(windowRangesOf(windows)[id]))).toBe(true);
+        expect(replay.mock.calls.some(([, , windows]) => secondOnly(windowRangesOf(windows)[id]))).toBe(true);
         expect(proofs()).toHaveLength(0);
         replay.mockClear();
         expect(tightenVerifiedClock(input)).toBeNull();
@@ -1326,7 +1453,7 @@ describe("decider grouping", () => {
             })),
         });
         // every narrower clock screens cheaper; none passes confirmation
-        const replay = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation((_config, candidate, ...rest) => {
+        const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((_kind, _config, candidate, ...rest) => {
             const ranges = windowRangesOf(candidate);
             return { result: {} as trials.AsBuiltRun["result"], stock: stockOf(ranges),
                 check: checkOf(enabled(ranges), rest[2] !== trials.FULL_CHECK_START_PHASES) };
@@ -1343,8 +1470,8 @@ describe("decider grouping", () => {
             } as unknown as TightenSelectedInput;
             expect(tightenVerifiedClock({ config, selected, options: {}, logger: quiet,
                 recorded: { stock: stockOf(windows), check: checkOf(enabled(windows)) } })).toBeNull();
-            return replay.mock.calls.filter(args => args[4] !== trials.FULL_CHECK_START_PHASES)
-                .map(([, candidate]) => windowRangesOf(candidate));
+            return replay.mock.calls.filter(([, ...args]) => args[4] !== trials.FULL_CHECK_START_PHASES)
+                .map(([, , candidate]) => windowRangesOf(candidate));
         } finally {
             for (const spy of [replay, margin, ledger]) spy.mockRestore();
         }

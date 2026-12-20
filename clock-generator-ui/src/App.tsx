@@ -393,7 +393,7 @@ function App() {
         checked_plan, rule_timing, manual_copy, setManualCopy,
         copy, best_copy, workflow_copy, stale_copy,
     } = useAppClockCopy({
-        build_id: library.current_id, alternatives, selected_alternative_index, recommended_index,
+        build_id: library.current_id, input_key: context_form_key, alternatives, selected_alternative_index, recommended_index,
         is_running, blueprint_string, generated_for, results_are_stale, stale_for, validation,
         check_status, selectAlternative,
     });

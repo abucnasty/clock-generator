@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { planAdmission } from './test/planAdmission';
 import { act, fireEvent, isInaccessible, render, screen, within } from '@testing-library/react';
 import { ConfigSchema, type Config, type ConfigValidation, type OutputTransferSummary, type SerializableMachineFacts } from 'clock-generator/browser';
 import { itemRef as fixtureItem, reasonString, recipeRef, sameItem, type ItemRef } from 'clock-generator/light';
@@ -56,7 +57,11 @@ vi.mock('./worker/engineClient', () => ({
             onerror: null,
             terminate() {},
             postMessage(message: WorkerRequest) {
-                const send = (data: WorkerResponse) => queueMicrotask(() => port.onmessage?.({ data }));
+                const send = (data: WorkerResponse) => {
+                    if (message.type === 'plan' && data.type === 'planned') data.admission = planAdmission(message);
+                    if ('ticket' in message && 'runId' in data) Object.assign(data, { ticket: message.ticket });
+                    queueMicrotask(() => port.onmessage?.({ data }));
+                };
                 if (message.type === 'initialize') send({ type: 'initialized' });
                 if (message.type === 'validate') void Promise.resolve(validate(message)).then(send);
                 if (message.type === 'short-period') {

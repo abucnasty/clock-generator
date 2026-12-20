@@ -1,7 +1,7 @@
 import { configForSimulator } from "./core-config";
 import type { Config } from "../../config";
 import { encodeCorpus } from "./run-corpus";
-import { currentRunBackend, type RunBackend } from "./run-backend";
+import { backendOwner, currentRunBackend, type RunBackend } from "./run-backend";
 import { feedTheLoops } from "./core-result";
 import type { ConfigValidation } from "./validate-config";
 import { FluidModelError } from "../../config/fluid-topology";
@@ -43,7 +43,7 @@ const now = (): number => (typeof performance === "undefined" ? Date.now() : per
 /** Prepare counters for the current simulator session */
 export function prepareOnlyCounts(): PrepareOnlyCounts | undefined {
     const to = currentRunBackend();
-    const counts = to === undefined ? undefined : counted.get(to);
+    const counts = to === undefined ? undefined : counted.get(backendOwner(to));
     return counts === undefined ? undefined : JSON.parse(JSON.stringify(counts)) as PrepareOnlyCounts;
 }
 
@@ -89,8 +89,8 @@ function preparedAnswer(config: Config, every_lane_dead_end: boolean, plan: bool
     if (to === undefined) throw new SimulatorExecutionError("The simulator is not initialized for Check.");
     const request = prepareOnlyRequestOf(config, every_lane_dead_end, plan, short_period);
     if (request.live.length > 0) throw new SimulatorExecutionError(`Cannot send live values to the simulator: ${request.live.join(", ")}`);
-    let counts = counted.get(to);
-    if (counts === undefined) counted.set(to, counts = { asked: 0, answered: 0, core_ms: 0 });
+    let counts = counted.get(backendOwner(to));
+    if (counts === undefined) counted.set(backendOwner(to), counts = { asked: 0, answered: 0, core_ms: 0 });
     counts.asked++;
     const started = now();
     let answer: unknown;

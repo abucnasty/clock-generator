@@ -304,7 +304,7 @@ describe("the smaller Time Study allowance", () => {
 
     it("keeps refused smaller Time Study composition parts aligned with runs", () => {
         expect(eligible_extra.map(call => call.requested)).toEqual([[2, 5]]);
-        const compositionInput = vi.spyOn(coordinatedSourcesParts, "coordinatedSourcesInputOf");
+        const compositionInput = vi.spyOn(coordinatedSourcesParts, "coordinatedSourcesInputOfWithModel");
         observe = made => force(made, 4, 25);
         makeExtra = () => {
             const base = incumbent_result!;
@@ -326,7 +326,8 @@ describe("the smaller Time Study allowance", () => {
         generateClockAlternatives(furnace_config, options);
         expect(extra.map(call => call.requested)).toEqual([[2, 5]]);
         expect(compositionInput).toHaveBeenCalled();
-        const [runs_arg, , refused_parts_arg] = compositionInput.mock.calls.at(-1)!;
+        const [model, runs_arg, , refused_parts_arg] = compositionInput.mock.calls.at(-1)!;
+        expect(model.version).toBe("ordinary-v1");
         const slot = refused_parts_arg?.findIndex(parts => parts?.some(part => part.name === "smaller-time-study-refused-part")) ?? -1;
         expect(slot).toBeGreaterThanOrEqual(0);
         expect(runs_arg[slot]).toBeNull();

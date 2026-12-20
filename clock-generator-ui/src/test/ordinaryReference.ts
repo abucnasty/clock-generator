@@ -1,0 +1,26 @@
+import type { ClockAlternativeRunView, WorkerResponse } from '../worker/types';
+
+// The frozen archives predate output bindings. Validate those before comparing
+// every pre-existing member, including merged and nested clocks.
+function referenceRun(run: ClockAlternativeRunView | null): unknown {
+    if (!run) return run;
+    const project = ({ output_binding, ...clock }: ClockAlternativeRunView['alternatives'][number]) => {
+        const binding = JSON.parse(output_binding ?? 'null');
+        if (!Array.isArray(binding?.routes) || binding.cycle_ticks !== clock.cycleTicks
+            || !binding.timed || !binding.schedule || !binding.windows) throw Error('Invalid worker output binding');
+        return clock;
+    };
+    return { ...run, alternatives: run.alternatives.map(project),
+        ...(run.merged_windows && { merged_windows: Object.fromEntries(Object.entries(run.merged_windows)
+            .map(([index, clock]) => [index, project(clock)])) }),
+        ...(run.also && { also: run.also.map(referenceRun) }) };
+}
+
+export function referenceMessage(value: unknown): unknown {
+    const message = value as WorkerResponse;
+    if (message.type === 'primary-completed') return { ...message, primary: referenceRun(message.primary) };
+    if (message.type !== 'task-completed') return value;
+    const smaller = message.smallerTimeStudy;
+    return { ...message, run: referenceRun(message.run),
+        ...(smaller && { smallerTimeStudy: { ...smaller, run: referenceRun(smaller.run) } }) };
+}

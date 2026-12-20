@@ -1,8 +1,10 @@
+import { installNodeHost } from "./crafting/search/node-entry";
+import { nativeRoute } from "./crafting/search/native-route";
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import type { FactorioData } from "./data/factorio-data-types";
-import { installRunBackend, registerRunBackend, replaceOwnedRunBackend, type CoreCall, type ProofCacheCounts, type ProofCacheOwner, type RunBackend } from './crafting/plan/run-backend';
+import { assertBackendCanOpen, assertBackendUnbound, withRunBackend, type TaskCounts, installRunBackend, registerRunBackend, replaceOwnedRunBackend, type CoreCall, type ProofCacheCounts, type ProofCacheOwner, type RunBackend } from './crafting/plan/run-backend';
 import { registerOutputLinesPreflight } from './config/output-lines-plan';
 
 /** What the add-on exports (napi-derive's camelCase names), written by hand */
@@ -92,14 +94,49 @@ function proofCacheOf(binding: CoreBinding, budget: number, current: () => Retur
         },
         counts: () => handle === undefined ? last : JSON.parse(proofCacheCounts(handle)) ?? undefined,
     };
-    return { ...cache, run(active: ReturnType<typeof openCoreJob>, request: string): string {
+    return { ...cache, forget() { handle = undefined; last = undefined; }, run(active: ReturnType<typeof openCoreJob>, request: string): string {
         const key = handle === active.handle ? proofRequestKey(request) : undefined;
         return key === undefined ? active.call.run(request) : runProofRequest(active.handle, request, key);
     } };
 }
 
-/** Each owner closes its own job. Initializing new game data discards every old prepared world. */
+/** A job is detached unless the native session installs it on the current thread. */
+export function openNativeAttempt(options: NativeSessionOptions = {}, detached = true) {
+    if (detached) assertBackendUnbound();
+    else assertBackendCanOpen();
+    const { owner, close, assertOpen, binding } = nativeJob(options, detached);
+    return {
+        install() {
+            if (detached) throw new Error("Cannot install a detached attempt");
+            assertOpen();
+            installRunBackend(owner);
+            installNodeHost(nativeRoute);
+            registerOutputLinesPreflight(config => binding.outputLinesPreflight(config));
+        },
+        run<T>(work: () => T, report?: (counts: TaskCounts) => void): T {
+            assertOpen();
+            return withRunBackend(owner, work, report);
+        },
+        close,
+    };
+}
+
 export function openNativeSession(options: NativeSessionOptions = {}): () => void {
+    const { install, close } = openNativeAttempt(options, false);
+    try {
+        install();
+        return close;
+    } catch (error) {
+        try {
+            close();
+        } catch (cleanup) {
+            throw Object.assign(new Error("Failed to open and release native session"), { cause: error, errors: [error, cleanup] });
+        }
+        throw error;
+    }
+}
+
+function nativeJob(options: NativeSessionOptions, detached: boolean) {
     const budget = options.proof_cache_bytes ?? 64 * 1024 * 1024;
     if (!Number.isInteger(budget) || budget < 0 || budget > 0xffffffff) {
         throw new RangeError("The proof cache budget must be an unsigned 32-bit byte count.");
@@ -108,8 +145,11 @@ export function openNativeSession(options: NativeSessionOptions = {}): () => voi
     const open = () => openCoreJob(binding, undefined, DATA_FILE, true, JSON.stringify(supplied_data));
     let job: ReturnType<typeof open> | undefined = open();
     let closed = false;
-    const current = () => {
+    const assertOpen = () => {
         if (closed) throw new Error("The native simulator session is closed.");
+    };
+    const current = () => {
+        assertOpen();
         return job ??= open();
     };
     const proof_cache = proofCacheOf(binding, budget, current);
@@ -120,29 +160,41 @@ export function openNativeSession(options: NativeSessionOptions = {}): () => voi
     // a new job at the next request: nothing the old one kept (prepared builds, kept answers) is read again
     fresh() {
         if (closed) throw new Error("The native simulator session is closed.");
-        job?.close();
-        job = undefined;
+        releaseJob();
     } };
-    function invalidate(): void {
-        job?.close();
+    function releaseJob(): void {
+        const previous = job;
         job = undefined;
-        replaceOwnedRunBackend(owner, owner);
+        proof_cache?.forget();
+        previous?.close();
+    }
+    function invalidate(): void {
+        if (detached) return close();
+        try {
+            releaseJob();
+        } finally {
+            replaceOwnedRunBackend(owner, owner);
+        }
     }
     invalidate_jobs.add(invalidate);
-    installRunBackend(owner);
-    registerOutputLinesPreflight(config => binding.outputLinesPreflight(config));
-    return () => {
+    function close() {
         if (closed) return;
+        assertBackendUnbound(owner);
         closed = true;
         invalidate_jobs.delete(invalidate);
-        replaceOwnedRunBackend(owner, undefined);
-        job?.close();
-        job = undefined;
-    };
+        try {
+            replaceOwnedRunBackend(owner, undefined);
+        } finally {
+            releaseJob();
+        }
+    }
+    return { owner, binding, assertOpen, close };
 }
 
 /** Pure package imports need no binary. A process that simulates shares its job until exit. */
 export function useNativeSimulator(options?: NativeSessionOptions): (data: FactorioData) => void {
+    assertBackendUnbound();
+    installNodeHost(nativeRoute);
     // planning reads the output lines by the core's preflight, from the config alone: the add-on is loaded at the first ask
     let binding: CoreBinding | undefined;
     registerOutputLinesPreflight(config => (binding ??= loadCore(process.env.CLOCK_CORE_ADDON ?? ADDON_FILE)).outputLinesPreflight(config));
@@ -151,7 +203,17 @@ export function useNativeSimulator(options?: NativeSessionOptions): (data: Facto
         process.once('exit', close);
     });
     return data => {
+        assertBackendUnbound();
         supplied_data = data;
-        for (const invalidate of invalidate_jobs) invalidate();
+        const errors: unknown[] = [];
+        for (const invalidate of [...invalidate_jobs]) {
+            try {
+                invalidate();
+            } catch (error) {
+                errors.push(error);
+            }
+        }
+        if (errors.length === 1) throw errors[0];
+        if (errors.length > 1) throw Object.assign(new Error("Multiple invalidation failures"), { cause: errors[0], errors });
     };
 }

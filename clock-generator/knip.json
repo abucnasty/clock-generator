@@ -1,6 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": [
+    "src/worker-engine.ts",
     "src/index.ts",
     "src/browser.ts",
     "src/light.ts",

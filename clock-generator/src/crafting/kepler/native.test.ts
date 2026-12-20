@@ -164,7 +164,7 @@ test("native failures, incomplete coverage and altered exports never publish", (
     for (const name of ["duration", "listing", "maker", "strategy", "deadlock"]) {
         const changed = structuredClone(candidate);
         failures[name](changed);
-        expect.soft(completeProof(changed, proposal), name).toBe(false);
+        expect.soft(completeProof(changed, proposal, config), name).toBe(false);
     }
     const original = candidate.result.blueprint;
     const book = encodeBlueprintFile({ blueprint_book: { item: "blueprint-book", label: "book", active_index: 0,

@@ -29,7 +29,6 @@ import { ignoredLcmItemsOf } from './planner/composition';
 import { EntityTransferCountMap } from './sequence/cycle/swing-counts';
 import { CodedError, reasonOf } from './maker-log';
 import { TaktOutputHandsError } from './plan/takt-output-hands';
-import { ClockRanking, stableClockOnOffer } from './rank';
 import { TargetProductionRate } from './target-production-rate';
 import { AsBuiltStabilityCheck, DisturbanceTrialAssessment, ClockAssessment, isWakeLessLongRunPeriod } from './trial';
 import type { WakeUpsFromStarts } from './wake-ups-from-starts';
@@ -40,7 +39,7 @@ import { buildToNameOf } from './build-names';
 import { capitalized, drillNameInText, insertersInSentence, textWords } from './entity-name';
 import type { CopiesTrialVerdict } from './shared-lane-trial';
 import { searchesEverywhere, BATCHED_SWINGS_DESCRIPTION, MOVED_OUTPUT_SWING_MAKER, RESULTS_IN_TURN_DESCRIPTION, RESULTS_IN_TURN_ID, SHORTER_WINDOW_CYCLE, SMALL_BATCHES_OPTIONS, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, holds, nameOf, observeTimeStudyResult, observedWindowCycleExceedsLimit, quiet_fractional_generator } from './alternatives-types';
-import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, QuietAlternativeOptions } from './alternatives-types';
+import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, QuietAlternativeOptions } from './alternatives-types';
 
 /**
  * True when an inserter of the build takes fuel for its machine off a belt as well as an ingredient and a clock made again
@@ -396,19 +395,6 @@ export function isWakeLessSwingsCandidate(config: Config, count: number): boolea
 }
 
 
-
-/**
- * The swing counts whose wake-ups the long run cannot count (`wake_less_fallback`) to make after every other clock but the
- * per-branch one: all of them while no stable clock with counted wake-ups is on offer in `runs` (`stableClockOnOffer`, by the
- * search's own ranking), none once one is, as it ranks above each of them. Node's generation and the site's coordinator alike.
- */
-export function wakeLessFallbacksToRun<T extends { id: string; label: string }, D>(
-    runs: (ClockAlternativeRun<T> | null)[],
-    rankingOf: (alternative: T) => ClockRanking,
-    waiting: D[],
-): D[] {
-    return stableClockOnOffer(runs, rankingOf) === undefined ? waiting : [];
-}
 
 /**
  * On builds with more than 8 eligible lower output swing counts, tries the 8 shortest predicted window cycles (plus

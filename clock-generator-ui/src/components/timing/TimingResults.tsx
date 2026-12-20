@@ -14,7 +14,7 @@ import { makesText, recoversOf, showsWakeUps, signalsText, statusOf, SUMMARY_COP
 import { UNCLOCKED_RECOVERY_UNAVAILABLE } from '../../utils/rateWarning';
 import { nameIdsInText } from '../../utils/gameNames';
 import { strategyNameOf } from '../../utils/strategyNames';
-import { partitionClockRows } from '../../utils/recommendedClock';
+import { clockRowKey, partitionClockRows } from '../../utils/recommendedClock';
 import { testPipelineOf } from '../../utils/testPipeline';
 import { MISSED_SWINGS_COPY, textPartsOf } from '../../utils/missedSwings';
 import { formatNumberText, secondsText } from '../../utils/numberText';
@@ -227,7 +227,7 @@ export function TimingResults(props: TimingResultsProps) {
     const tall = useMediaQuery('(min-height: 1300px)', { noSsr: true });
     const A = alternatives[selected_index];
     const [compare_id, setCompareId] = useState<string | null>(null);
-    const compare_index = compare_id === null ? null : alternatives.findIndex(clock => clock.id === compare_id);
+    const compare_index = compare_id === null ? null : alternatives.findIndex((clock, index) => clockRowKey(clock, index) === compare_id);
     const B = compare_index !== null && compare_index >= 0 && compare_index !== selected_index ? alternatives[compare_index] : undefined;
     const [view, setView] = useState<TimingView>('windows');
     const [recording_mode, setRecordingMode] = useState<'clock' | 'plan'>('clock');
@@ -327,9 +327,9 @@ export function TimingResults(props: TimingResultsProps) {
     const pin = useCallback((entity: typeof pinned) => { setPinned(entity); setHover(null); }, [setPinned, setHover]);
     const selectClock = useCallback((index: number) => {
         props.onSelect(index);
-        if (alternatives[index]?.id === compare_id) setCompareId(null);
+        if (alternatives[index] && clockRowKey(alternatives[index], index) === compare_id) setCompareId(null);
     }, [props, alternatives, compare_id]);
-    const compareClock = useCallback((index: number | null) => setCompareId(index === null ? null : alternatives[index]?.id ?? null), [alternatives]);
+    const compareClock = useCallback((index: number | null) => setCompareId(index === null || !alternatives[index] ? null : clockRowKey(alternatives[index], index)), [alternatives]);
     const toggle = useCallback((key: string) => setOpen(previous => {
         const next = new Set(previous);
         if (next.has(key)) next.delete(key);
@@ -504,7 +504,7 @@ export function TimingResults(props: TimingResultsProps) {
                 sx={{ borderColor: OTHER, color: OTHER, bgcolor: 'color-mix(in srgb, var(--studio-other) 12%, transparent)', fontWeight: 600, height: 26, maxWidth: wide ? 178 : 100, '& .MuiChip-label': { px: 0.85, fontSize: 11.5 } }} variant="outlined"
                 label={wide ? `${tags.b}: ${strategyNameOf(B)}` : `vs ${tags.b}`}
                 onDelete={() => setCompareId(null)} deleteIcon={<Close aria-label="Stop comparing (Esc)" />} />
-                : <CompareMenu ranked={[...ranked.stable, ...ranked.unstable]} selected_index={selected_index} onPick={index => setCompareId(alternatives[index]?.id ?? null)} />}
+                : <CompareMenu ranked={[...ranked.stable, ...ranked.unstable]} selected_index={selected_index} onPick={compareClock} />}
             {!wide && <Button size="small" variant={build_shown ? 'contained' : 'outlined'} color={build_shown ? 'primary' : 'inherit'} onClick={() => setBuildShown(!build_shown)} aria-pressed={build_shown} data-build-toggle=""
                 sx={{ py: 0.25, px: 0.9, fontSize: 11.5, fontWeight: 600, borderColor: 'var(--studio-control)' }}>
                 {build_shown ? 'Hide build' : 'Show build'}
@@ -643,7 +643,7 @@ function CompareMenu({ ranked, selected_index, onPick }: { ranked: { alternative
             Compare…
         </Button>
         {open_menu && <Box role="menu" sx={{ position: 'absolute', zIndex: 20, top: '100%', right: 0, mt: 0.5, width: 290, maxHeight: 360, overflowY: 'auto', bgcolor: 'var(--studio-panel)', border: '1px solid var(--studio-strong-edge)', borderRadius: '6px', boxShadow: '0 12px 32px color-mix(in srgb, var(--studio-shadow) 72%, transparent)' }}>
-            {ranked.filter(clock => clock.index !== selected_index).map(clock => <ButtonBase key={clock.alternative.id} role="menuitem" onClick={() => { onPick(clock.index); setOpenMenu(false); }}
+            {ranked.filter(clock => clock.index !== selected_index).map(clock => <ButtonBase key={clockRowKey(clock.alternative, clock.index)} role="menuitem" onClick={() => { onPick(clock.index); setOpenMenu(false); }}
                 sx={{ display: 'flex', width: '100%', justifyContent: 'flex-start', alignItems: 'center', gap: 1, px: 1.15, py: 0.65, borderBottom: '1px solid var(--studio-rule)', '&:focus-visible': { outlineOffset: '-3px' }, '&:hover, &:focus-visible': { bgcolor: 'color-mix(in srgb, var(--studio-other) 12%, transparent)' } }}>
                 <Typography variant="body2" sx={{ fontFamily: MONO, fontWeight: 700, minWidth: 20, color: 'var(--studio-quiet)' }}>#{clock.rank}</Typography>
                 <Typography variant="body2" sx={{ fontSize: 12.5, color: 'var(--studio-title)' }}>{strategyNameOf(clock.alternative)}{outputSwingText(clock.alternative) && <span style={{ color: 'var(--studio-quiet)' }}> · {outputSwingText(clock.alternative)}</span>}</Typography>

@@ -1,3 +1,6 @@
+import { planAdmission } from './planAdmission';
+import { canonicalVerificationJson } from 'clock-generator/light';
+import { proofClocksOf } from '../worker/types';
 import { act, renderHook, type RenderHookResult } from '@testing-library/react';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import type { ClockAlternativeContext, ClockAlternativeTask } from 'clock-generator/browser';
@@ -17,6 +20,7 @@ vi.mock('../utils/resultsStore', () => ({
     readShownMarker: () => null, writeShownMarker: () => {},
 }));
 
+let prepared_wait: number | null = null;
 class WorkerTransport {
     messages: WorkerRequest[] = [];
     private short_period_replies = new Set<number>();
@@ -26,6 +30,31 @@ class WorkerTransport {
     postMessage(message: WorkerRequest) { this.messages.push(message); }
     // each message and crash reaches the page as its own event
     send(data: WorkerResponse) {
+        if (data.type === 'planned') prepared_wait = data.context.output_swing_pass?.wait ?? null;
+        if (data.type === 'planned' && !('admission' in data)) {
+            const plan = this.requests('plan').at(-1);
+            if (plan?.binding && plan.ticket) data = { ...data, admission: planAdmission(plan) };
+        }
+        // Echo the dispatch identity by default. Tests can replay an explicit older ticket.
+        if ('runId' in data && !('ticket' in data)) {
+            const run_id = data.runId;
+            const sent = [...this.messages].reverse().find(m => 'runId' in m && m.runId === run_id && 'ticket' in m);
+            if (sent && 'ticket' in sent) data = Object.assign({}, data, { ticket: sent.ticket });
+        }
+        if ((data.type === 'primary-completed' || data.type === 'task-completed' || data.type === 'short-period-completed')
+            && !('resumeEvidence' in data)) {
+            const runs = data.type === 'primary-completed' ? [data.primary] :
+                [data.run, data.type === 'task-completed' ? data.smallerTimeStudy?.run ?? null : null];
+            const rows = runs.flatMap(proofClocksOf);
+            const replays = data.proofReplays;
+            const saved = { wait: data.type === 'short-period-completed' ? null : prepared_wait, engine: ORDINARY_ENGINE_REVISION, model: 'ordinary-v1', plan: 'full',
+                rows: rows.map((clock, ordinal) => ({ controls: JSON.stringify(clock.clockWindows ?? {}),
+                    plan: 'full', required: !!clock.assessment.proof_ledger, priceable: !!replays?.[ordinal],
+                    proof: clock.assessment.proof_ledger === undefined ? null : canonicalVerificationJson(replays?.[ordinal]
+                        ? { ...replays[ordinal], ledger: clock.assessment.proof_ledger } : clock.assessment.proof_ledger),
+                    origin: clock.id, lineage: [clock.id], ordinal })) };
+            data = Object.assign({}, data, { resumeEvidence: { saved, deeper: structuredClone(saved) } });
+        }
         if (data.type === 'short-period-completed') this.short_period_replies.add(data.runId);
         act(() => { this.onmessage?.({ data } as MessageEvent<WorkerResponse>); });
         if (auto_finish_short_period) workers.forEach(worker => worker.finishEmptyShortPeriod());
@@ -42,6 +71,7 @@ const workers: WorkerTransport[] = [];
 let auto_finish_short_period: boolean;
 const cores = (count: number) => vi.spyOn(navigator, 'hardwareConcurrency', 'get').mockReturnValue(count);
 beforeEach(() => {
+    prepared_wait = null;
     workers.length = 0;
     auto_finish_short_period = true;
     createWorker.mockImplementation(() => {
@@ -94,7 +124,7 @@ function finishTask(run_id: number, task_id: string, run: ClockAlternativeRunVie
     worker.send({ type: 'task-completed', runId: run_id, taskId: task_id, run, ...extra });
 }
 function selectionClock(id: string, wake_ups: number): ClockAlternativeView {
-    return { id, label: id, qualification: { qualifies: true, labels: [] }, verdict: 'stable', ranking: { meets_target_rate: true, rate_off_target: 0,
+    return { id, blueprintString: 'blueprint-' + id, label: id, qualification: { qualifies: true, labels: [] }, verdict: 'stable', ranking: { meets_target_rate: true, rate_off_target: 0,
         holds_expected_output: true, wake_ups_per_minute: wake_ups, window_count: 1 },
         assessment: { holds: true, items_per_second: 1, wake_ups_per_minute: wake_ups,
             disturbance_trial: { survives: true, broken_by: [], recovered_after_window_cycles: 1 }, start_dependence: null },

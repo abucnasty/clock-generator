@@ -148,7 +148,8 @@ it("tags only the loop screens and keeps full candidate confirmation on the ordi
     const screens: [string | undefined, string][] = [];
     const visit = (node: ts.Node, caller?: string): void => {
         if (ts.isFunctionDeclaration(node)) caller = node.name?.text;
-        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "runAsBuiltCheck") {
+        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) &&
+            (node.expression.text === "verifiedCheck" || node.expression.text === "runAsBuiltCheck")) {
             const through = node.arguments.at(-1)?.getText(source);
             if (through !== undefined && /["']loop-/.test(through)) {
                 screens.push([caller, through.replace(/\s+/g, " ")]);

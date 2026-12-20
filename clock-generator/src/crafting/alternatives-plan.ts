@@ -1,3 +1,5 @@
+import { openOrdinaryModel } from "./rank";
+import type { PreferenceModel } from "./search/models/ordinary";
 import { activeOutputSwingPass, skippedOutputSwingCounts, swingCountAllowed, withInternalTerminalSwingCount, withOutputSwingPass, type OutputSwingPass } from './output-swing-pass';
 import assert from '../common/assert';
 import { planningPeriodOf, withPlanningPeriod, type PlanningConfig } from '../config/planning-period';
@@ -24,7 +26,8 @@ import { withRunMemo } from './plan/run-memo';
 import { CodedError, emitMakerLog, heldMakerLog, reasonOf, timedMaker } from './maker-log';
 import { TaktOutputHandsError } from './plan/takt-output-hands';
 import { notMadeEvent } from './maker-log-events';
-import { derivedQualifies, listedForFind, clockCost, costKey, hasListedIdCollision, type ListedClockRun } from './rank';
+import { smallerAfterParent } from './search/ordinary/gates';
+import { listedForFind, clockCost, costKey, hasListedIdCollision, type ListedClockRun } from './rank';
 import { clockVerificationSignature, fractionalSwingsChangeChecksOf } from './trial';
 import { isExplored } from './explore';
 import type { NotMadeClock } from './why-not-stable';
@@ -38,7 +41,7 @@ import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWIN
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativeTask, ClockAlternativeTaskResult, ClockAlternativesPlan, SmallerTimeStudyAllowanceState, SmallerTimeStudyTaskOptions } from './alternatives-types';
 import { SkippedWindowVariant, alternativeDefinitions, primaryDefinition, primaryTaktDefinition, repeatWindowsOf, splitLowerSwingDefinitions, takesFuelOffABelt, uncheckedRepeatWindows, withChestDrillFallbacks } from './alternatives-definitions';
 import type { HandRoomComparison, VerificationAssessment } from './alternatives-definitions';
-import { runAlternativeOf } from './alternatives-run-one';
+import { runAlternativeOfWithModel } from './alternatives-run-one';
 
 /**
  * Runs the one pending smaller Time Study trial for the open top-level allowance, if one is waiting.
@@ -52,7 +55,7 @@ export function runPendingSmallerTimeStudy(
     verification_cache: Map<string, VerificationAssessment> | undefined,
     onNotMade: ((clock: NotMadeClock) => void) | undefined,
     settle_unstable: boolean,
-    existing_runs: readonly (ListedClockRun | null)[],
+    existing_runs: readonly (ListedClockRun | null)[], model: PreferenceModel = openOrdinaryModel(),
 ): { run: ClockAlternativeRun | null; composition_parts?: CheckedGroupedPart[] } | undefined {
     if (currentRegionScope() !== undefined) return undefined;
     const allowance = active_smaller_time_study_allowance;
@@ -93,7 +96,7 @@ export function runPendingSmallerTimeStudy(
     return timedMaker(SMALLER_TIME_STUDY_MAKER, () => {
         try {
             const held_not_made: NotMadeClock[] = [];
-            const { value: made, events } = heldMakerLog(() => runWithParts(definition, config, logger, report, assessed,
+            const { value: made, events } = heldMakerLog(() => runWithParts(model, definition, config, logger, report, assessed,
                 verification_cache, clock => { held_not_made.push(clock); }, settle_unstable));
             if (made.run !== null && hasListedIdCollision(existing_runs, made.run)) {
                 emitDirectRefusal(smallerTimeStudyRefusalError(swings, lcm, "listed_id_collision",
@@ -127,16 +130,16 @@ export function runAlternative(
     assessed?: ReadonlySet<string>,
     verification_cache?: Map<string, VerificationAssessment>,
     onNotMade?: (clock: NotMadeClock) => void,
-    settle_unstable?: boolean,
+    settle_unstable?: boolean, model: PreferenceModel = openOrdinaryModel(),
 ): ClockAlternativeTaskResult {
     const runWider = definition.runWider;
     if (runWider === undefined) {
-        return runWithParts(definition, config, logger, report, assessed, verification_cache, onNotMade, settle_unstable);
+        return runWithParts(model, definition, config, logger, report, assessed, verification_cache, onNotMade, settle_unstable);
     }
     const check = (trial: AlternativeDefinition, assessMerged: HandRoomComparison["assessMerged"]) => {
         const comparison: HandRoomComparison = { assessMerged };
         const not_made: NotMadeClock[] = [];
-        const { value, events } = heldMakerLog(() => runWithParts(trial, config, logger, report, assessed, verification_cache,
+        const { value, events } = heldMakerLog(() => runWithParts(model, trial, config, logger, report, assessed, verification_cache,
             onNotMade && (clock => not_made.push(clock)), settle_unstable, comparison));
         return { value, compared: comparison.alternative, keep: () => {
             events.forEach(event => emitMakerLog(() => event));
@@ -189,6 +192,7 @@ export function regressesAgainst(narrowed: ClockAlternative, wider: ClockAlterna
 
 
 function runWithParts(
+    model: PreferenceModel,
     definition: AlternativeDefinition,
     config: Config,
     logger: Logger,
@@ -200,11 +204,11 @@ function runWithParts(
     comparison?: HandRoomComparison,
 ): ClockAlternativeTaskResult {
     const { value: made, parts, checked_grouped_parts } = collectingParts(() => {
-        const run = runAlternativeOf(definition, config, logger, report, assessed, verification_cache, onNotMade, settle_unstable, comparison);
+        const run = runAlternativeOfWithModel(model, definition, config, logger, report, assessed, verification_cache, onNotMade, settle_unstable, comparison);
         if (run === null) return run;
-        const per_hand = perHandRun(definition, run, config, logger, report, assessed, verification_cache, settle_unstable);
+        const per_hand = perHandRun(model, definition, run, config, logger, report, assessed, verification_cache, settle_unstable);
         const with_per_hand = per_hand === null ? run : { ...run, also: [...(run.also ?? []), per_hand] };
-        return sharedRun(definition, with_per_hand, config, logger, report, assessed, verification_cache, settle_unstable);
+        return sharedRun(model, definition, with_per_hand, config, logger, report, assessed, verification_cache, settle_unstable);
     });
     const planned_on = definition.repeat_lcm === undefined ? config : definition.planned_on ?? config;
     return made === null ? { run: null, ...(checked_grouped_parts.length > 0 && { composition_parts: checked_grouped_parts }) }
@@ -259,6 +263,7 @@ function alternativePart(config: Config, alternative: ClockAlternative): Coordin
  * listed right after the clock it varies (`also`) when it holds the rate and recovers and is another clock; null elsewhere
  */
 function perHandRun(
+    model: PreferenceModel,
     definition: AlternativeDefinition,
     run: ClockAlternativeRun,
     config: Config,
@@ -270,7 +275,7 @@ function perHandRun(
 ): ClockAlternativeRun | null {
     const varied = run.alternatives.find(it => it.result.round_robin_polling?.guarded_takers !== undefined && it.result.primitive_round_robin_polling === undefined);
     if (varied === undefined) return null;
-    const per_hand = runAlternativeOf({
+    const per_hand = runAlternativeOfWithModel(model, {
         ...definition,
         run: () => {
             const made = perHandWindowsClock(varied.result);
@@ -299,6 +304,7 @@ function perHandRun(
  * recovers and is another clock than the separate one; the run as it is elsewhere
  */
 function sharedRun(
+    model: PreferenceModel,
     definition: AlternativeDefinition,
     run: ClockAlternativeRun,
     config: Config,
@@ -324,7 +330,7 @@ function sharedRun(
         return run;
     }
     const sharedRun = shared_definition.run;
-    const shared = runAlternativeOf({
+    const shared = runAlternativeOfWithModel(model, {
         ...shared_definition,
         // a clock that is not the grouped hands' with shared windows is not an alternative, and not worth assessing
         run: () => {
@@ -357,14 +363,29 @@ export function planClockAlternatives(
     onTasks?: (context: ClockAlternativeContext, tasks: ClockAlternativeTask[], primary_signature: string | null) => void,
     pass?: OutputSwingPass,
 ): ClockAlternativesPlan {
+    return planClockAlternativesWithModel(openOrdinaryModel(), config, options, onTasks, pass);
+}
+
+export function planClockAlternativesWithModel(
+    model: PreferenceModel,
+    config: Config,
+    options: GenerateClockOptions = {},
+    /**
+     * Called with the tasks once the primary clock is made, before it is assessed (its backpressure losses tried): the
+     * tasks need its clock, not its assessment, so they can run alongside the rest of the primary alternative. A task
+     * that makes the primary clock again can pass its signature to runClockAlternativeTask.
+     */
+    onTasks?: (context: ClockAlternativeContext, tasks: ClockAlternativeTask[], primary_signature: string | null) => void,
+    pass?: OutputSwingPass,
+): ClockAlternativesPlan {
     const plan = withRunMemo(() => withBuildFeeders(config, () => {
         const build = withoutOutsideSupply(config);
         // the detection, once, before any clock is planned (made here where no generation running has made it): every planner
         // reads it (`currentBuildRegions`, the context)
         const regions = currentBuildRegions() ?? buildRegionsOf(build);
-        return withBuildRegions(regions, () => withOutputSwingPass(build, pass ?? activeOutputSwingPass(config), () => planPrimaryAndTasks(build, options, regions, onTasks)));
+        return withBuildRegions(regions, () => withOutputSwingPass(build, pass ?? activeOutputSwingPass(config), () => planPrimaryAndTasks(model, build, options, regions, onTasks)));
     }), undefined, undefined, shouldRecordProof(config, options));
-    reportClockArrival(plan.primary, options.onClockArrival, { id: "primary", index: 0 }, listedForFind([plan.primary], plan.context.output_swing_pass).alternatives);
+    reportClockArrival(plan.primary, options.onClockArrival, { id: "primary", index: 0 }, listedForFind([plan.primary], plan.context.output_swing_pass, model).alternatives);
     return plan;
 }
 
@@ -373,6 +394,7 @@ export function planClockAlternatives(
 
 
 function planPrimaryAndTasks(
+    model: PreferenceModel,
     config: Config,
     options: GenerateClockOptions,
     regions: BuildRegions,
@@ -483,7 +505,7 @@ function planPrimaryAndTasks(
     if (pass_result === null && !primary_allowed) return { primary: null, context, tasks };
     // a staged generation's manifest and pool name this slot `primary`, whichever definition makes it
     const made = timedMaker(primary.id, () => inStagedSlot("primary", () =>
-        runAlternative(primary, config, logger, options.onProgressDetail, undefined, undefined, options.onNotMade), primary.id));
+        runAlternative(primary, config, logger, options.onProgressDetail, undefined, undefined, options.onNotMade, undefined, model), primary.id));
     const primary_run = made.run;
     const composition_parts = [...(pass_primary?.checked_grouped_parts ?? checked_grouped_parts), ...made.composition_parts ?? []];
     return { primary: primary_run === null ? null : withParts(primary_run, config, pass_primary?.parts ?? primary_ways), context, tasks,
@@ -568,7 +590,7 @@ export function runClockAlternativeTaskWithParts(
     const execute = () => withRunMemo(() => withBuildFeeders(config, () => {
         const build = withoutOutsideSupply(config);
         return withBuildRegions(context.regions ?? buildRegionsOf(build), () => withOutputSwingPass(build, context.output_swing_pass,
-            () => runTask(build, context, task_id, options, assessed_signatures, cut, smaller_time_study)));
+            () => runTask(openOrdinaryModel(), build, context, task_id, options, assessed_signatures, cut, smaller_time_study)));
     }), undefined, undefined, shouldRecordProof(config, options));
     return task_id === TIME_STUDY_WINDOWS_MAKER.id && currentRegionScope() === undefined
         ? withSmallerTimeStudyAllowance(config, execute, smaller_time_study?.allowance) : execute();
@@ -579,6 +601,7 @@ export function runClockAlternativeTaskWithParts(
 
 
 function runTask(
+    model: PreferenceModel,
     config: Config,
     context: ClockAlternativeContext,
     task_id: string,
@@ -601,7 +624,7 @@ function runTask(
         const held_not_made: NotMadeClock[] = [];
         const onNotMade = options.onNotMade === undefined ? undefined : (clock: NotMadeClock) => { held_not_made.push(clock); };
         const { value, events } = heldMakerLog(() => runAlternative(definition, config, logger, options.onProgressDetail, assessed, undefined, onNotMade,
-            !context.primary_stable));
+            !context.primary_stable, model));
         return { run: value.run, keep: () => {
             composition_parts = value.composition_parts;
             events.forEach(event => emitMakerLog(() => event));
@@ -610,8 +633,8 @@ function runTask(
     }, new Set(cut?.stable_signatures ?? []));
     let smaller_time_study: { run: ClockAlternativeRun | null; composition_parts?: CheckedGroupedPart[] } | undefined;
     let smaller_time_study_allowance: SmallerTimeStudyAllowanceState | undefined;
-    if (definition.id === TIME_STUDY_WINDOWS_MAKER.id
-        && (options.search_stage !== "find" || !derivedQualifies(study?.find_context, run, context.output_swing_pass))) {
+    if (currentRegionScope() === undefined && smallerAfterParent(definition.id === TIME_STUDY_WINDOWS_MAKER.id,
+        options.search_stage === "find", model, study?.find_context, run, context.output_swing_pass)) {
         const listed_ids = study?.listed_ids;
         const smaller_assessed = run === null ? assessed : new Set([...assessed, run.signature]);
         const existing_runs: (ListedClockRun | null)[] = [
@@ -619,7 +642,7 @@ function runTask(
             ...(listed_ids !== undefined && listed_ids.length > 0 ? [{ alternatives: listed_ids.map(id => ({ id })) }] : []),
         ];
         const smaller = runPendingSmallerTimeStudy(config, logger, options.onProgressDetail, smaller_assessed, undefined,
-            options.onNotMade, !context.primary_stable, existing_runs);
+            options.onNotMade, !context.primary_stable, existing_runs, model);
         if (smaller !== undefined && (smaller.run !== null || smaller.composition_parts !== undefined)) {
             smaller_time_study = smaller;
         }

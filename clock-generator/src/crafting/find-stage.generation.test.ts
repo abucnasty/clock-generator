@@ -115,9 +115,13 @@ it("stops at eight swings before the earlier display slot for sixteen", async ()
     const plan = await import("./alternatives-plan");
     const { findQualification } = await import("./rank");
     const config = await loadConfigFromFile(config_paths.STONE_BRICK_HALF_DRILL_BELT);
-    const original = plan.planClockAlternatives;
+    const original = plan.planClockAlternativesWithModel;
+    let preference: Parameters<typeof original>[0];
     let clock: import("./alternatives-types").ClockAlternative;
-    vi.spyOn(plan, "planClockAlternatives").mockImplementation((...args) => {
+    vi.spyOn(plan, "planClockAlternativesWithModel").mockImplementation((...args) => {
+        preference = args[0];
+        expect(Object.isFrozen(preference)).toBe(true);
+        expect(preference.version).toBe("ordinary-v1");
         const made = original(...args);
         clock = made.primary!.alternatives[0];
         const order = made.context.initial_task_ids!;
@@ -125,7 +129,9 @@ it("stops at eight swings before the earlier display slot for sixteen", async ()
         expect(order.indexOf("swings-8")).toBeLessThan(order.indexOf("swings-16"));
         return { ...made, primary: null };
     });
-    vi.spyOn(plan, "runAlternative").mockImplementation(({ id }) => {
+    vi.spyOn(plan, "runAlternative").mockImplementation((...args) => {
+        expect(args[8]).toBe(preference);
+        const { id } = args[0];
         if (!["swings-8", "swings-16"].includes(id)) return { run: null };
         const labelled = { ...clock, id, checked_lanes: { rows: [{ state: { kind: "holds" }, copy_spacing_assumed: { step_tiles: 9 } }] } } as unknown as typeof clock;
         labelled.qualification = findQualification(labelled, { modelled: [], shared: [], copies_trials_enabled: true });

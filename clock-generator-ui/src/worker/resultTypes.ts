@@ -91,6 +91,8 @@ export interface ShiftOptionsView {
  * A generated clock alternative, flattened to plain data so it can be posted from the worker.
  */
 export interface ClockAlternativeView {
+    /** Canonical controls, routes and timing of this listing. */
+    readonly output_binding?: string;
     /** What the requests that made the clock simulated, for "Stats for nerds"; set on the page, never by the worker */
     madeBy?: RequestStats[];
     tightenInput?: TightenSelectedInput;

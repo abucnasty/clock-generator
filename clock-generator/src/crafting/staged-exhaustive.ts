@@ -1,3 +1,5 @@
+import { openOrdinaryModel } from "./rank";
+import type { PreferenceModel } from "./search/models/ordinary";
 /**
  * Layer 2 of an exhaustive staged generation (staged.ts): a worklist of output waits after layer 1, today's deeper run, and the comparison
  * of the union's pick with layer 1's.
@@ -14,7 +16,7 @@ import { generateStagedLayerTwoPass, type ClockAlternative, type ClockAlternativ
 import { qualifiesAtOutputWait, outputSwingRanking, type OutputSwingLimit } from "./output-swing-pass";
 import { freshRunBackend } from "./plan/run-backend";
 import type { GenerateClockOptions } from "./plan/unclocked-run";
-import { byRank, canRecommendClock, combineClockAlternativeRuns, type ClockRanking } from "./rank";
+import { rankWithModel, canRecommendClock, listWithModel, type ClockRanking } from "./rank";
 import { inStagedLayer, type StagedCapture, type StagedLayer, type StagedPass, type StagedRanked, type StagedSlotRow } from "./staged-capture";
 import { TIGHTEN_SELECTED_MAKER } from "./tighten-selected-task";
 import type { Config } from "../config/schema";
@@ -80,7 +82,7 @@ const judgedWaits = (captures: readonly StagedCapture[]) =>
  * Runs layer 2 after layer 1, in the staged generation observing: from layer 1's captures and manifest, read as they stand, and appending
  * to the captures as it runs. Gives the waits and the build's output swing limit.
  */
-export function runLayerTwo(config: Config, options: GenerateClockOptions, captures: StagedCapture[], manifest: readonly StagedSlotRow[]):
+export function runLayerTwo(config: Config, options: GenerateClockOptions, captures: StagedCapture[], manifest: readonly StagedSlotRow[], model: PreferenceModel = openOrdinaryModel(), original = config):
     { waits: StagedWaits; limit: OutputSwingLimit | undefined } {
     const layer1 = ascending([
         ...manifest.filter(row => row.layer === 1).flatMap(row => { const wait = waitOf(row.pass); return wait === null ? [] : [wait]; }),
@@ -94,7 +96,7 @@ export function runLayerTwo(config: Config, options: GenerateClockOptions, captu
         // new work: nothing the backend's job kept from layer 1 or an earlier pass answers this one
         if (!freshRunBackend()) throw new Error("generateStaged: the exhaustive coverage needs a backend that can start a fresh job (Node's native session)");
         const from = captures.length;
-        const { limit } = generateStagedLayerTwoPass(config, options, wait);
+        const { limit } = generateStagedLayerTwoPass(config, options, wait, model, original);
         const pass: StagedPass = wait === null ? "unrestricted" : `wait:${wait}`;
         const exposed = ascending(judgedWaits(captures.slice(from).filter(capture => capture.layer === 2 && capture.pass === pass)));
         waits.passes.push(pass);
@@ -158,18 +160,18 @@ function rankingAt(clock: ClockAlternative, wait: number | null, limit: OutputSw
  * The legacy selection rule over `ranked` at `wait`: the final ranking of a pass (`combineClockAlternativeRuns` with the output-wait
  * preference and the merged windows), the short clock only where it can be recommended (`canRecommendClock`). Null where it lists nothing.
  */
-function pickOf(ranked: readonly StagedRanked[], wait: number | null, limit: OutputSwingLimit | undefined): Listed | null {
+function pickOf(model: PreferenceModel, ranked: readonly StagedRanked[], wait: number | null, limit: OutputSwingLimit | undefined): Listed | null {
     const { runs, places } = runsOf(ranked);
-    const combined = combineClockAlternativeRuns(runs, clock => rankingAt(clock, wait, limit), true,
+    const combined = listWithModel(model, runs, clock => rankingAt(clock, wait, limit), true,
         wait === null ? undefined : clock => qualifiesAtOutputWait(clock, wait));
     const index = combined.order.find(it => canRecommendClock(combined.alternatives[it].id));
     return index === undefined ? null : { clock: combined.alternatives[index], ...places[index] };
 }
 
 /** The rule's keys, compared: the output-wait preference at `wait`, then the ranking. The order of the input is not a key */
-function compareByKeys(a: ClockAlternative, b: ClockAlternative, wait: number | null, limit: OutputSwingLimit | undefined): number {
+function compareByKeys(model: PreferenceModel, a: ClockAlternative, b: ClockAlternative, wait: number | null, limit: OutputSwingLimit | undefined): number {
     const preference = (clock: ClockAlternative) => wait === null || qualifiesAtOutputWait(clock, wait) ? 0 : 1;
-    return preference(a) - preference(b) || byRank(rankingAt(a, wait, limit), rankingAt(b, wait, limit));
+    return preference(a) - preference(b) || rankWithModel(model, rankingAt(a, wait, limit), rankingAt(b, wait, limit));
 }
 
 /**
@@ -177,15 +179,15 @@ function compareByKeys(a: ClockAlternative, b: ClockAlternative, wait: number | 
  * pass's own pick as diagnostics. `keyOf` is the pool's value key.
  */
 export function compareLayers(ranked: readonly StagedRanked[], stated_wait: number | null, waits: StagedWaits, limit: OutputSwingLimit | undefined,
-    keyOf: (value: object) => string): StagedComparison {
+    keyOf: (value: object) => string, model: PreferenceModel = openOrdinaryModel()): StagedComparison {
     const summary = (listed: Listed | null, wait: number | null): StagedPick | null => listed === null ? null : {
         layer: listed.layer, pass: listed.pass, id: listed.clock.id, key: keyOf(listed.clock), result_key: keyOf(listed.clock.result),
         wake_ups_per_minute: listed.clock.ranking.wake_ups_per_minute, qualifies: wait === null ? null : qualifiesAtOutputWait(listed.clock, wait),
     };
     const active: StagedPass = stated_wait === null ? "unrestricted" : `wait:${stated_wait}`;
-    const layer1 = pickOf(ranked.filter(it => it.layer === 1 && it.pass === active), stated_wait, limit);
-    const union = pickOf(ranked, stated_wait, limit);
-    const order = layer1 === null || union === null ? null : compareByKeys(union.clock, layer1.clock, stated_wait, limit);
+    const layer1 = pickOf(model, ranked.filter(it => it.layer === 1 && it.pass === active), stated_wait, limit);
+    const union = pickOf(model, ranked, stated_wait, limit);
+    const order = layer1 === null || union === null ? null : compareByKeys(model, union.clock, layer1.clock, stated_wait, limit);
     const verdict = order === null ? (union === null && layer1 === null ? "no_pick" : union === null ? "worse" : "better")
         : order < 0 ? "better" : order === 0 ? "tie" : "worse";
     const layer1_pick = summary(layer1, stated_wait);
@@ -194,10 +196,10 @@ export function compareLayers(ranked: readonly StagedRanked[], stated_wait: numb
     return {
         stated_wait, layer1_pick, union_pick, verdict, passes: verdict !== "worse",
         tie_value_differs: verdict === "tie" && layer1_pick!.key !== union_pick!.key,
-        other_waits: other.map(wait => ({ wait, pick: summary(pickOf(ranked, wait, limit), wait) })),
+        other_waits: other.map(wait => ({ wait, pick: summary(pickOf(model, ranked, wait, limit), wait) })),
         per_pass: ranked.map(it => {
             const wait = waitOf(it.pass);
-            return { layer: it.layer, pass: it.pass, pick: summary(pickOf([it], wait, limit), wait) };
+            return { layer: it.layer, pass: it.pass, pick: summary(pickOf(model, [it], wait, limit), wait) };
         }),
     };
 }

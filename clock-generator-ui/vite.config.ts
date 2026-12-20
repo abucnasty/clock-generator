@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { gameDataPlugin } from './scripts/game-data-plugin.ts'
@@ -31,7 +31,10 @@ export default defineConfig(({ mode }) => {
   const enabled = loadEnv(mode, process.cwd()).VITE_KEPLER_COMPARE === '1'
   return {
   plugins: [react(), gameDataPlugin()],
+  resolve: { alias: { 'search-route': fileURLToPath(new URL('../clock-generator/dist/search-route.js', import.meta.url)),
+    'worker-engine': fileURLToPath(new URL('../clock-generator/dist/worker-engine.js', import.meta.url)) } },
   define: {
+    ORDINARY_ENGINE_REVISION: JSON.stringify(revision('', true)),
     KEPLER_ENGINE: JSON.stringify(revision('', enabled)),
     KEPLER_PLANNING: JSON.stringify(revision('crafting/plan/', enabled)),
     APP_VERSION: JSON.stringify(package_json.version),
@@ -39,7 +42,7 @@ export default defineConfig(({ mode }) => {
     PREVIEW_COMMIT: JSON.stringify(preview_commit),
   },
   optimizeDeps: {
-    include: ['clock-generator/browser', 'clock-generator/light'],
+    include: ['search-route', 'worker-engine', 'clock-generator/light'],
     force: true, // Force re-optimization after clock-generator changes
   },
   build: {

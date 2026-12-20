@@ -1,3 +1,4 @@
+import { verifiedCheck } from "./trial-as-built";
 import { planningPeriodOf, type PlanningConfig } from '../config/planning-period';
 import type { Config } from '../config/schema';
 import { isFluidSetpoint } from '../config/setpoint-check';
@@ -12,100 +13,15 @@ import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { clockWindowsOf, type ClockWindow, type WindowRange } from './timetable';
 import type { TightenSelectedInput } from './tighten-selected-task';
 import { withTickPurpose } from './tick-ledger';
-import { AS_BUILT_START_PHASES, FREE_RUNNING_CHECK_TICKS, FULL_CHECK_START_PHASES, runAsBuiltCheck, runClockOnBuild, withTrialWiring, type AsBuiltRun } from './trial';
+import { AS_BUILT_START_PHASES, FREE_RUNNING_CHECK_TICKS, FULL_CHECK_START_PHASES, runClockOnBuild, withTrialWiring, type AsBuiltRun } from './trial';
 import { EntityRouteError } from './enable-control-router';
-import { MAX_TIGHTEN_CONFIRMS, MAX_TIGHTEN_PASSES, beltInputs, canCloseWindow, closingOccurrences, endsAt, hasLateOpenings, mod, proposeTightenedWindows, rangesOf, toMap, withLateOpenings } from './tighten-verified-clock-proposals';
-import type { TighteningGroupProposal } from './tighten-verified-clock-proposals';
+import { MAX_TIGHTEN_PASSES, beltInputs, canCloseWindow, closingOccurrences, endsAt, hasLateOpenings, mod, proposeTightenedWindows, rangesOf, toMap, withLateOpenings } from './tighten-verified-clock-proposals';
+import { ordinaryTightening, screenTightening, tighteningScreen, type KeepTightening } from './search/ordinary/tightening';
 
 export { MAX_TIGHTEN_CONFIRMS, MAX_TIGHTEN_PASSES, canCloseWindow, hasLateOpenings, proposeTightenedWindows, repeatClassesOf, withLateOpenings } from './tighten-verified-clock-proposals';
 export type { TighteningGroupProposal } from './tighten-verified-clock-proposals';
 
-/**
- * Try whole-clock and whole-group edits before ungrouping the groups that did not improve. When that leaves wake-ups and two or
- * more groups have late openings, sweep again from the selected clock with the late openings first.
- */
-export function screenTightening(baseline: SerializableClockWindows, groups: readonly TighteningGroupProposal[],
-    baseline_cost: number, screen: (windows: SerializableClockWindows, below: number) => number | null): SerializableClockWindows[] {
-    const branch = (batch: readonly TighteningGroupProposal[], usual: boolean) => {
-        let best = baseline;
-        let cost = baseline_cost;
-        const checkpoints: { windows: SerializableClockWindows; cost: number }[] = [];
-        let first_single: SerializableClockWindows | undefined;
-        const seen = new Set<string>();
-        const tryGroups = (edits: readonly TighteningGroupProposal[], depth: number): boolean => {
-            const candidate = { ...best };
-            for (const { ids, cands, replace } of edits) for (const id of ids) {
-                const ranges = cands[depth];
-                candidate[id] = replace === undefined ? ranges : [
-                    ...candidate[id].filter(range => !replace.some(it => range.start === it.start && range.end === it.end)), ...ranges,
-                ].sort((a, b) => a.start - b.start);
-            }
-            const key = JSON.stringify(candidate);
-            if (seen.has(key)) return false;
-            seen.add(key);
-            const found = screen(candidate, cost);
-            if (found === null || found >= cost) return false;
-            best = candidate;
-            cost = found;
-            checkpoints.push({ windows: candidate, cost });
-            if (edits.length === 1) first_single ??= candidate;
-            return true;
-        };
-        const sweep = (edits: readonly TighteningGroupProposal[], continue_after_improvement: boolean) => {
-            const improved = new Set<TighteningGroupProposal>();
-            const depths = Math.max(0, ...edits.map(group => group.cands.length));
-            for (let depth = 0; depth < depths && cost > 0; depth++) {
-                for (const group of edits) {
-                    if (cost === 0) break;
-                    if (group.cands.length > depth && (continue_after_improvement || !improved.has(group)) && tryGroups([group], depth)) {
-                        improved.add(group);
-                    }
-                }
-            }
-            return improved;
-        };
-        let joint: (typeof checkpoints)[number] | undefined;
-        if (usual && batch.length > 1 && batch.every(group => group.cands.length > 0) && tryGroups(batch, 0)) {
-            // Keep independent edits available for confirmation even when the combined edit screens well.
-            joint = checkpoints.pop();
-            best = baseline;
-            cost = baseline_cost;
-        }
-        const improved = sweep(batch, true);
-        if (usual) {
-            // Per-window edits first; a group's per-inserter edits only where neither its whole-group nor a per-window edit improved.
-            const pending = batch.filter(group => !improved.has(group));
-            const window_wins = sweep(pending.flatMap(group =>
-                group.fallback?.filter(it => it.replace !== undefined && !it.after_usual) ?? []), false);
-            const remaining = pending.filter(group => !group.fallback?.some(it => window_wins.has(it)));
-            const repeat_wins = sweep(remaining.flatMap(group => group.fallback?.filter(it => it.after_usual) ?? []), false);
-            sweep(remaining.flatMap(group => group.fallback?.some(it => repeat_wins.has(it))
-                ? [] : group.fallback?.filter(it => it.replace === undefined) ?? []), false);
-        }
-        return { cost, checkpoints, first_single, joint };
-    };
-    const usual = branch(groups, true);
-    const late = groups.filter(group => group.late_open_cands !== undefined && group.late_open_cands.length > 0);
-    if (usual.cost === 0 || late.length < 2) {
-        const ranked = usual.checkpoints.slice(-2).reverse();
-        if (usual.joint !== undefined) ranked.push(usual.joint);
-        ranked.sort((a, b) => a.cost - b.cost);
-        return [...new Set([ranked[0]?.windows, ranked[1]?.windows, usual.first_single ?? usual.joint?.windows])]
-            .filter(checkpoint => checkpoint !== undefined);
-    }
-    const found = [...usual.checkpoints, ...(usual.joint === undefined ? [] : [usual.joint]),
-        ...branch([...late.map(group => ({ ids: group.ids, cands: group.late_open_cands! })),
-            ...groups.map(group => ({ ids: group.ids, cands: group.cands }))], false).checkpoints];
-    const cheapest = new Map<string, (typeof found)[number]>();
-    for (const checkpoint of found) {
-        const key = JSON.stringify(checkpoint.windows);
-        const known = cheapest.get(key);
-        if (known === undefined || checkpoint.cost < known.cost) cheapest.set(key, checkpoint);
-    }
-    const ranked = [...cheapest.values()].sort((a, b) => a.cost - b.cost);
-    return [...new Set([ranked[0]?.windows, ranked[1]?.windows, usual.first_single ?? usual.joint?.windows, ranked[2]?.windows])]
-        .filter(checkpoint => checkpoint !== undefined).slice(0, MAX_TIGHTEN_CONFIRMS);
-}
+export { screenTightening } from './search/ordinary/tightening';
 
 
 interface TightenVerifiedClockInput {
@@ -227,8 +143,13 @@ export function editedGroupsHoldMargin(config: Config, windows: SerializableCloc
 
 
 /** Rebuild a clock only after the narrower windows pass their own full confirmation. */
-export function tightenVerifiedClock({ config, selected, options, logger, recorded, original, legacy_export, accept, late_openings = true, onLateOpenings,
-    onCapture }: TightenVerifiedClockInput): BlueprintGenerationResult | null {
+export function tightenVerifiedClock(input: TightenVerifiedClockInput): BlueprintGenerationResult | null {
+    return tightenWithRetention(input, ordinaryTightening);
+}
+
+/** Retention can decline work early but cannot waive any trial, margin or export check. */
+export function tightenWithRetention({ config, selected, options, logger, recorded, original, legacy_export, accept, late_openings = true, onLateOpenings,
+    onCapture }: TightenVerifiedClockInput, keep: KeepTightening): BlueprintGenerationResult | null {
     const { period, clock_windows } = selected;
     const proven = original ?? clock_windows;
     const screen_phases = screenPhasesOf(period);
@@ -242,7 +163,7 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
     const observed = selected.strategy.id === "moved_output_swing" || selected.strategy.id === "time_study_windows";
     const input = (windows: SerializableClockWindows, phases: number) =>
         [build, toMap(windows), period, logger, phases, undefined, FREE_RUNNING_CHECK_TICKS, undefined, observed, "wake-ups", swings] as const;
-    const capture = recorded ?? runAsBuiltCheck(...input(clock_windows, 1), "long-run");
+    const capture = recorded ?? verifiedCheck("capture", ...input(clock_windows, 1), "long-run");
     if (capture.stock === undefined || !capture.check.holds) return null;
     if (recorded === undefined) onCapture?.({ stock: capture.stock, check: capture.check });
     // a narrower clock keeps the deciders of the clock it starts from: two inserters that share one get the same windows
@@ -269,17 +190,14 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
     };
     const checkpoints = screenTightening(clock_windows, groups, baseline_cost, (candidate, below) => {
         if (!keepsDeciderGroups(deciders, deciderGroupsOf(candidate, selected.wired_inserters, selected.unplanned_inserter_clocks))) return null;
-        const run = runAsBuiltCheck(...input(candidate, screen_phases), {
-            screen: "tightening",
-            discardAfterLongRun: wakeups => costKey({ wake_ups_per_minute: wakeups }) >= below,
-        });
+        const run = verifiedCheck("screen", ...input(candidate, screen_phases), tighteningScreen(below, keep));
         if (!run?.check.holds || run.check.wake_ups === undefined) return null;
         const cost = costKey(run.check.wake_ups);
-        if (cost >= below || !edgeIsSafe(candidate, run, cost === 0)) return null;
+        if (!keep(cost, below) || !edgeIsSafe(candidate, run, cost === 0)) return null;
         if (cost === 0) {
             const margin = marginOf(proven, candidate, period);
             if (margin === null) return null;
-            const proof = runAsBuiltCheck(...input(margin, screen_phases));
+            const proof = verifiedCheck("screen", ...input(margin, screen_phases));
             if (!proof.check.holds || proof.check.wake_ups?.wake_ups_per_minute !== 0 || !edgeIsSafe(margin, proof, false)) return null;
         }
         const by_ranges = new Map<string, string[]>();
@@ -290,16 +208,16 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
             by_ranges.set(key, ids);
         }
         return editedGroupsHoldMargin(build, candidate, [...by_ranges.values()], period, logger, swings) ? cost : null;
-    });
+    }, keep);
     if (checkpoints.length === 0) return null;
 
     let plan: ReturnType<typeof unclockedRun> | undefined;
     for (const windows of checkpoints) {
-        const confirmation = runAsBuiltCheck(...input(windows, FULL_CHECK_START_PHASES));
+        const confirmation = verifiedCheck("confirm", ...input(windows, FULL_CHECK_START_PHASES));
         const { check } = confirmation;
         if (!check.holds || check.confirmation_cut !== undefined || check.wake_ups === undefined
             || (capture.check.long_run_proven === true && check.long_run_proven !== true)
-            || costKey(check.wake_ups) >= baseline_cost || !edgeIsSafe(windows, confirmation, costKey(check.wake_ups) === 0)) continue;
+            || !keep(costKey(check.wake_ups), baseline_cost) || !edgeIsSafe(windows, confirmation, costKey(check.wake_ups) === 0)) continue;
         plan ??= unclockedRun(planned, { ...options, ...swings, logger });
         if (plan.run.duration.ticks !== period) return null;
 

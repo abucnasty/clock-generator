@@ -5,3 +5,4 @@ declare const CHANGELOG_TEXT: string;
 declare const PREVIEW_COMMIT: string;
 declare const KEPLER_ENGINE: string;
 declare const KEPLER_PLANNING: string;
+declare const ORDINARY_ENGINE_REVISION: string;

@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { ClockAlternativeView } from '../worker/types';
 import {
     afterCancel,
+    pickOf,
+    ORDINARY_FORMAT,
     estimateKeptBytes,
     evictionOrder,
     keyToShow,
@@ -62,7 +64,7 @@ function fakeResults(key: string, { stopped = false, clocks = [fakeClock('a'), f
     };
 }
 
-const shown = (key: string, stopped = false): ShownResults => ({ results: fakeResults(key, { stopped }), pick: { id: 'b', label: 'B' } });
+const shown = (key: string, stopped = false): ShownResults => ({ results: fakeResults(key, { stopped }), pick: pickOf(fakeClock('b'), 'B') });
 
 describe('afterCancel', () => {
     const same = shown('k');
@@ -144,9 +146,9 @@ describe('estimateKeptBytes and leanResults', () => {
 
 describe('usableEntry', () => {
     it('is usable for this schema and app version only', () => {
-        expect(usableEntry({ schema: RESULTS_SCHEMA_VERSION, appVersion: '1.0.0' }, '1.0.0')).toBe(true);
-        expect(usableEntry({ schema: RESULTS_SCHEMA_VERSION + 1, appVersion: '1.0.0' }, '1.0.0')).toBe(false);
-        expect(usableEntry({ schema: RESULTS_SCHEMA_VERSION, appVersion: '0.9.0' }, '1.0.0')).toBe(false);
+        expect(usableEntry({ format: ORDINARY_FORMAT, schema: RESULTS_SCHEMA_VERSION, appVersion: '1.0.0' }, '1.0.0')).toBe(true);
+        expect(usableEntry({ format: ORDINARY_FORMAT, schema: RESULTS_SCHEMA_VERSION + 1, appVersion: '1.0.0' }, '1.0.0')).toBe(false);
+        expect(usableEntry({ format: ORDINARY_FORMAT, schema: RESULTS_SCHEMA_VERSION, appVersion: '0.9.0' }, '1.0.0')).toBe(false);
     });
 });
 
@@ -172,12 +174,12 @@ describe('keyToShow', () => {
 });
 
 describe('selectionAfterRun', () => {
-    const clocks = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    const clocks = [fakeClock('a'), fakeClock('b'), fakeClock('c')];
 
     it('selects the picked or recommended clock after a run and reports when the pick is gone', () => {
         const cases = [
-            ['selects the pick when it was made', clocks, { id: 'c', label: 'C' }, 0, { index: 2, pick_gone: false }],
-            ['selects the recommended clock and says the pick is gone when it was not made', clocks, { id: 'z', label: 'Z' }, 1, { index: 1, pick_gone: true }],
+            ['selects the pick when it was made', clocks, pickOf(clocks[2], 'C'), 0, { index: 2, pick_gone: false }],
+            ['selects the recommended clock and says the pick is gone when it was not made', clocks, pickOf(fakeClock('z'), 'Z'), 1, { index: 1, pick_gone: true }],
             ['selects the recommended clock without a pick', clocks, null, 1, { index: 1, pick_gone: false }],
             ['selects the first clock without a pick or a recommended one', [], null, null, { index: 0, pick_gone: false }],
         ] satisfies [unknown, unknown, unknown, unknown, unknown, ...unknown[]][];
