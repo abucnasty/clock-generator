@@ -11,6 +11,7 @@ import {
     leanResults,
     MAX_KEPT,
     ORDINARY_FORMAT,
+    ordinaryResults,
     RECORD_BYTES_CAP,
     RESULTS_SCHEMA_VERSION,
     shouldReplace,
@@ -24,11 +25,11 @@ import {
 import { configKeyOf } from './resultsStaleness';
 import { ordinaryListing, type Listing, type KeptPick } from '@/features/results/selection';
 
-function ordinaryResults(results: KeptResults): boolean {
+function storableResults(results: KeptResults): boolean {
     const { config, key } = results.generatedFor;
-    return (results.planner === undefined || results.planner === 'ordinary')
+    return ordinaryResults(results)
         && (config === undefined || configKeyOf(config) === key)
-        && results.alternatives.every(clock => ordinaryListing(clock) && typeof clock.blueprintString === 'string');
+        && results.alternatives.every(clock => typeof clock.blueprintString === 'string');
 }
 
 // Match the store's two-byte string estimate. The pick owns a second copy of the output.
@@ -111,13 +112,13 @@ function createStore(backend: StoreBackend, initial: KeptEntry[], app_version: s
             if (!mirror.has(key)) return null;
             try {
                 const results = await backend.getRecord(key);
-                return results && ordinaryResults(results) ? results : null;
+                return results && storableResults(results) ? results : null;
             } catch {
                 return null;
             }
         },
         put: (results, pick, shown_at) => serial(async () => {
-            if (!ordinaryResults(results)) return;
+            if (!storableResults(results)) return;
             const key = results.generatedFor.key;
             if (!shouldReplace(mirror.get(key), results)) return;
             const extra = pickBytes(pick);
@@ -258,7 +259,7 @@ function indexedDbBackend(db: IDBDatabase): StoreBackend {
 
 function checkedEntry(entry: KeptEntry, row: unknown, app_version: string): KeptEntry | null {
     try {
-        if (!usableEntry(entry, app_version) || !isResultsRecord(row, entry.key) || !ordinaryResults(row.results)) return null;
+        if (!usableEntry(entry, app_version) || !isResultsRecord(row, entry.key) || !storableResults(row.results)) return null;
         const bytes = recordBytes(row.results) + pickBytes(entry.pick);
         return bytes <= RECORD_BYTES_CAP ? { ...entry, bytes } : null;
     } catch {

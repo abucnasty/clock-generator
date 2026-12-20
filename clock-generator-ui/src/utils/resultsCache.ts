@@ -7,7 +7,7 @@
 import type { NotMadeClock } from 'clock-generator/browser';
 import type { ClockAlternativeView, GenerationAssumptions } from '../worker/types';
 import type { RunStats } from './nerdStats';
-import type { KeptPick, PickRule } from '@/features/results/selection';
+import { ordinaryListing, ordinaryPlanner, type KeptPick, type PickRule } from '@/features/results/selection';
 import type { GeneratedFor } from './resultsStaleness';
 
 /**
@@ -49,6 +49,11 @@ export interface KeptResults {
     stopped: boolean;
     /** Kept without the developer timelines, to fit `RECORD_BYTES_CAP` */
     lean: boolean;
+}
+
+export function ordinaryResults(results: KeptResults): boolean {
+    return ordinaryPlanner(results.planner)
+        && results.alternatives.every(ordinaryListing);
 }
 
 /** The small row kept for each generation, read whole when the page opens */
@@ -174,7 +179,7 @@ export function evictionOrder(
 
 /** Whether an entry can be shown: kept by this version of the page, in this shape */
 export function usableEntry(entry: Pick<KeptEntry, 'schema' | 'appVersion'> & { format?: unknown; planner?: unknown }, app_version: string): boolean {
-    return (entry.planner === undefined || entry.planner === 'ordinary')
+    return ordinaryPlanner(entry.planner)
         && entry.format === ORDINARY_FORMAT
         && entry.schema === RESULTS_SCHEMA_VERSION && entry.appVersion === app_version;
 }

@@ -15,9 +15,12 @@ export type Listing = Pick<ClockAlternativeView, 'id'> & {
     planner?: 'ordinary' | 'experimental';
 };
 
+// Historical records predate the planner tag. An unknown tag cannot inherit that compatibility.
+export const ordinaryPlanner = (planner: unknown) => planner === undefined || planner === 'ordinary';
+
 export function ordinaryListing(clock: Listing): boolean {
     return !!clock && typeof clock.id === 'string' && clock.id !== 'kepler_chest_v1'
-        && (clock.planner === undefined || clock.planner === 'ordinary')
+        && ordinaryPlanner(clock.planner)
         && (clock.occurrence === undefined || typeof clock.occurrence === 'string')
         && (clock.output_binding === undefined || typeof clock.output_binding === 'string');
 }

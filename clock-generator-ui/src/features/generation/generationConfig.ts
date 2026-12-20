@@ -1,11 +1,4 @@
 import type { Config } from 'clock-generator/browser';
-import type { KeptResults } from '@/utils/resultsCache';
-import { ordinaryListing } from '@/features/results/selection';
-
-export function ordinaryResults(results: KeptResults): boolean {
-    return (results.planner === undefined || results.planner === 'ordinary')
-        && results.alternatives.every(ordinaryListing);
-}
 
 // A resumed plan may already carry the original parsed input. A fresh one includes the one-run flag.
 export function comparisonConfig(parsed: Config, search_deeper: boolean, original: boolean | undefined): Config {
