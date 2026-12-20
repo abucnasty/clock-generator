@@ -359,6 +359,31 @@ describe('a belt edited from the diagram', () => {
     });
 });
 
+async function chooseChest(user: UserEvent, name: string) {
+    await user.click(screen.getByRole('combobox', { name: 'Chest type' }));
+    await user.click(screen.getByRole('option', { name }));
+}
+
+it('drops focused input text when another chest takes the same number', async () => {
+    const { user, rerender } = Render({ entity_type: 'chest', chests: [bufferChest()] });
+    const size = () => screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Storage Size' });
+    await user.clear(size());
+    await user.type(size(), '12');
+    rerender({ chests: [bufferChest(1, { _uuid: 'new', storage_size: 27 })] });
+    await user.tab();
+    expect(size().value).toBe('27');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
+});
+
+it.each(['Infinity chest', 'Cargo wagon'])('follows a storage refresh while editing another chest type (%s)', async name => {
+    const { user, rerender } = Render({ entity_type: 'chest', chests: [bufferChest()] });
+    await chooseChest(user, name);
+    rerender({ chests: [bufferChest(1, { storage_size: 27 })] });
+    await chooseChest(user, 'Buffer chest');
+    expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Storage Size' }).value).toBe('27');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
+});
+
 it.each(['directly', 'after switching back'])('saves storage size without replacing a refreshed chest filter (%s)', async route => {
     const { user, rerender } = Render({ entity_type: 'chest', chests: [bufferChest()] });
     const size = screen.getByRole('spinbutton', { name: 'Storage Size' });
@@ -366,10 +391,8 @@ it.each(['directly', 'after switching back'])('saves storage size without replac
     await user.type(size, '12');
     await user.tab();
     if (route === 'after switching back') {
-        for (const name of ['Infinity chest', 'Buffer chest']) {
-            await user.click(screen.getByRole('combobox', { name: 'Chest type' }));
-            await user.click(screen.getByRole('option', { name }));
-        }
+        await chooseChest(user, 'Infinity chest');
+        await chooseChest(user, 'Buffer chest');
     }
     rerender({ chests: [bufferChest(1, { item_filter: fixtureItem('iron-plate') })] });
     expect(screen.getByRole('button', { name: 'Filter 1: iron-plate' })).toBeDefined();
@@ -378,10 +401,20 @@ it.each(['directly', 'after switching back'])('saves storage size without replac
     expect(vi.mocked(props.onUpdateChest).mock.calls).toStrictEqual([[0, { storage_size: 12 }]]);
 });
 
+it('remembers a pending storage size when saving a switch to an infinity chest', async () => {
+    const { user } = Render({ entity_type: 'chest', chests: [bufferChest()] });
+    const size = screen.getByRole('spinbutton', { name: 'Storage Size' });
+    await user.clear(size);
+    await user.type(size, '12');
+    await chooseChest(user, 'Infinity chest');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(props.onSwitchChestType).toHaveBeenCalledExactlyOnceWith(0, 'infinity-chest');
+    expect(props.onUpdateChest).toHaveBeenCalledExactlyOnceWith(0, { _chest_settings: expect.objectContaining({ storage_size: 12 }) });
+});
+
 it.each([false, true])('switches to an infinity chest and patches only explicit settings (enable removal: %s)', async enable => {
     const { user } = Render({ entity_type: 'chest', chests: [bufferChest(1, { item_filter: fixtureItem('iron-plate') })] });
-    await user.click(screen.getByRole('combobox', { name: 'Chest type' }));
-    await user.click(screen.getByRole('option', { name: 'Infinity chest' }));
+    await chooseChest(user, 'Infinity chest');
     if (enable) await user.click(screen.getByRole('checkbox', { name: 'Also remove unfiltered items' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(props.onSwitchChestType).toHaveBeenCalledExactlyOnceWith(0, 'infinity-chest');

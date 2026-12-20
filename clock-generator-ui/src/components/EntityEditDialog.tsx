@@ -240,19 +240,23 @@ export function EntityEditDialog({
     const saved_chest = entity_type === 'chest' ? entity as ChestFormData | null : null;
     const opening = open && entity ? `${saved_chest?.type ?? entity_type}:${entity._uuid}` : null;
     // A switch changes the shape of the row. Compare against the same conversion Save will apply.
-    const [switched, setSwitched] = useState<Pick<ChestFormData, 'type' | '_chest_settings'> | null>(null);
-    const base = useMemo(() => saved_chest && switched ? switchedChest(saved_chest, switched.type) : entity, [entity, saved_chest, switched]);
+    const [switched, setSwitched] = useState<ChestType | null>(null);
+    const chest_base = useMemo(() => saved_chest && switched ? switchedChest(saved_chest, switched) : saved_chest, [saved_chest, switched]);
+    const base = chest_base ?? entity;
     const { fields: edits, update, replace } = useDraftFields(base, opening);
+    // An inactive chest setting follows the latest row unless it too was edited before switching.
+    const memory = useDraftFields<NonNullable<ChestFormData['_chest_settings']>>(chest_base?._chest_settings ?? {}, opening);
     const draft = useMemo(() => base && {
-        ...base, ...edits, ...(saved_chest && switched && { _chest_settings: switched._chest_settings }),
-    } as typeof entity, [base, edits, saved_chest, switched]);
+        ...base, ...edits, ...(chest_base && switched && { _chest_settings: { ...chest_base._chest_settings, ...memory.fields } }),
+    } as typeof entity, [base, edits, chest_base, switched, memory.fields]);
     const switchDraft = (type: ChestType, disposal = false) => {
         if (!saved_chest) return;
         const next = switchedChest(draft as ChestFormData, type, disposal);
         const converted = switchedChest(saved_chest, type);
         const keys = [...new Set([...Object.keys(next), ...Object.keys(converted)])]
             .filter(key => key !== '_chest_settings' && key !== '_uuid' && key !== 'id') as (keyof ChestFormData)[];
-        setSwitched({ type, _chest_settings: next._chest_settings });
+        setSwitched(type);
+        memory.replace(next._chest_settings ?? {});
         replace(changedFields(next, converted, keys));
     };
     const crafting_machines = useCraftingMachines();
@@ -288,7 +292,7 @@ export function EntityEditDialog({
         }
     };
 
-    const type_changed = switched && saved_chest && switched.type !== saved_chest.type;
+    const type_changed = switched && saved_chest && switched !== saved_chest.type;
     const dirty = entity_type === 'inserter' ? inserter_dirty : !!type_changed || Object.keys(edits).length > 0;
     const requestRouteAction = (action: () => void) => {
         if (!open) return;
@@ -326,9 +330,9 @@ export function EntityEditDialog({
                 const chest = draft as ChestFormData;
                 if (type_changed) onSwitchChestType(entityIndex, chest.type);
                 // Container settings live across type switches but never dirty the visible fields on their own.
-                const memory = switched && (isContainerChest(chest) || isContainerChest(entity as ChestFormData));
-                if (memory || Object.keys(edits).length) onUpdateChest(entityIndex, {
-                    ...edits as Partial<ChestFormData>, ...(memory && { _chest_settings: chest._chest_settings }),
+                const remember = (type_changed || isContainerChest(chest)) && Object.keys(memory.fields).length > 0;
+                if (remember || Object.keys(edits).length) onUpdateChest(entityIndex, {
+                    ...edits as Partial<ChestFormData>, ...(remember && { _chest_settings: chest._chest_settings }),
                 });
                 break;
             }
@@ -389,7 +393,7 @@ export function EntityEditDialog({
 
                 {/* the inserter editor keeps Cancel and Save in a bar stuck to the bottom: a field reached with Tab stops
                     above it instead of under it (WCAG 2.4.11) */}
-                <DialogContent sx={{ p: 0, scrollPaddingBottom: 72 }}>
+                <DialogContent key={open_count} sx={{ p: 0, scrollPaddingBottom: 72 }}>
                     {machine_entity && (
                         <Box sx={{ p: 2 }}>
                             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -444,7 +448,6 @@ export function EntityEditDialog({
                     )}
                     {entity && entity_type === 'inserter' && (
                         <InserterConfigPanel
-                            key={open_count}
                             inserter={entity as InserterFormData}
                             entity_index={entityIndex}
                             machines={machines}
