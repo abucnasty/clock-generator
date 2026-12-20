@@ -122,10 +122,10 @@ const InserterRow = memo(function InserterRow({ focus_request, refused, value, i
                         current_override={value.overrides?.enable_control} source_type={value.source.type} sink_type={value.sink.type}
                         available_items={itemsAround(value, editor.machines, editor.belts, editor.chests, editor.getRecipeInfo, editor.inserters, crafting_machines, editor.drills)}
                         moved_items={filter_items} stack_size={effectiveInserterStackSize(value)} copy_from_options={rule_copy_options}
-                        onCancel={rule.reset}
+                        onCancel={() => rule.reset(value.overrides?.enable_control)}
                         onSave={override => {
                             if (enableControlOverrideChanged(override, value.overrides?.enable_control)) onChange({ overrides: { enable_control: override } });
-                            rule.reset();
+                            rule.reset(override);
                         }} />
                 }]}
                 summary={null}>
