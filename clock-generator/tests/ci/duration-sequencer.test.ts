@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TestSpecification } from 'vitest/node';
+import { readWorkflow } from './workflow';
 import DurationSequencer, {
     TAKT_80_WITNESS_KEY,
     applyCoreBatchThreads,
@@ -71,24 +72,6 @@ async function runAllShards(specs: TestSpecification[], count: number, root = pa
         result.push(await sequencer.shard(specs));
     }
     return result;
-}
-
-/** The text of one job in a GitHub Actions workflow: from `  <id>:` to the next job or EOF */
-function jobBody(text: string, id: string): string {
-    const lines = text.split('\n');
-    const start = lines.findIndex(line => line === `  ${id}:`);
-    if (start < 0) return '';
-    const next = lines.findIndex((line, index) => index > start && /^ {2}[\w-]+:\s*$/.test(line));
-    return lines.slice(start, next < 0 ? undefined : next).join('\n');
-}
-
-/** The text of one step inside a job body */
-function stepBody(job_text: string, name: string): string {
-    const lines = job_text.split('\n');
-    const start = lines.findIndex(line => line.trim() === `- name: ${name}`);
-    if (start < 0) return '';
-    const next = lines.findIndex((line, index) => index > start && /^ {6}-\s/.test(line));
-    return lines.slice(start, next < 0 ? undefined : next).join('\n');
 }
 
 function mockGenerationDurations(durations: Record<string, number>): void {
@@ -623,28 +606,25 @@ describe('CORE_BATCH_THREADS selection and worker propagation', () => {
 
 describe('.github/workflows/test.yml generation-shards wiring', () => {
     const workflow_text = fs.readFileSync(test_yml_path, 'utf8');
-    const gen_job = jobBody(workflow_text, 'generation-shards');
-    const gen_step = stepBody(gen_job, 'Generation tests');
-    const upload_step = stepBody(gen_job, 'Generation timing report');
+    const workflow = readWorkflow(workflow_text);
+    const generation = workflow.step('generation-shards', 'Generation tests');
+    const upload = workflow.step('generation-shards', 'Generation timing report');
 
     it('never sets CORE_BATCH_THREADS at workflow, job, or non-generation-shards level', () => {
-        expect(gen_job.length).toBeGreaterThan(0);
-        expect(gen_step.length).toBeGreaterThan(0);
         expect(workflow_text).not.toContain('CORE_BATCH_THREADS');
     });
 
     it('gates the batch-thread override on pull_request exclusively in the Generation tests step', () => {
-        expect(gen_step).toMatch(/CI_GENERATION_BATCH_THREADS_PR:\s*\$\{\{\s*github\.event_name\s*==\s*'pull_request'\s*\}\}/);
-        const outside_gen_step = workflow_text.replace(gen_step, '');
-        expect(outside_gen_step).not.toContain('CI_GENERATION_BATCH_THREADS_PR');
+        expect(generation.env?.CI_GENERATION_BATCH_THREADS_PR).toMatch(/^\$\{\{\s*github\.event_name\s*==\s*'pull_request'\s*\}\}$/);
+        expect(workflow.source('generation-shards', 'Generation tests').outside).not.toContain('CI_GENERATION_BATCH_THREADS_PR');
     });
 
     it('preserves shard flag, all reporters, output files, and artifact upload', () => {
-        expect(gen_step).toContain('--shard=${{ matrix.shard }}/${{ strategy.job-total }}');
-        expect(gen_step).toContain('--reporter=default');
-        expect(gen_step).toContain('--reporter=json --outputFile.json=.scratch/test-results/generation.json');
-        expect(gen_step).toContain('--reporter=junit --outputFile.junit=.scratch/test-results/generation.xml');
-        expect(upload_step).toContain('name: generation-test-results-${{ matrix.shard }}');
-        expect(upload_step).toContain('path: clock-generator/.scratch/test-results/generation.*');
+        expect(generation.run).toContain('--shard=${{ matrix.shard }}/${{ strategy.job-total }}');
+        expect(generation.run).toContain('--reporter=default');
+        expect(generation.run).toContain('--reporter=json --outputFile.json=.scratch/test-results/generation.json');
+        expect(generation.run).toContain('--reporter=junit --outputFile.junit=.scratch/test-results/generation.xml');
+        expect(upload.with?.name).toBe('generation-test-results-${{ matrix.shard }}');
+        expect(upload.with?.path).toBe('clock-generator/.scratch/test-results/generation.*');
     });
 });
