@@ -236,6 +236,7 @@ describe("ordinary decisions across hosts", () => {
         expect(s.batches.find(b => b.group === "lower")?.skipped).toMatchObject([
             { id: "lower", status: "attempted", made: false, reason: null },
         ]);
+        expect(s.omissions[0]).toEqual({ id: "lower", reason: "lower", status: "attempted" });
         expect(s.omissions.map(t => t.id)).toEqual(["lower", "extra", "belt", "last", "takt-witness", "tighten-selected"]);
         expect(s.found?.winner.proof).toBe("original");
         expect(s.result?.recommendation).toBe(0);

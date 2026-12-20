@@ -247,8 +247,7 @@ export function listing(s: State, merged = true): Listing {
 
 function omit(s: State, id: string, reason: string) {
     const status = reason === "no-input" || reason === "no-cut" || reason === "nested" || reason === "ineligible"
-        ? "inapplicable" : reason === "stage" ? "excluded"
-        : reason === "lower" && !findingStage(s.request) ? "attempted" : "deferred";
+        ? "inapplicable" : reason === "stage" ? "excluded" : "deferred";
     s.omissions.push({ id, reason, status });
 }
 
@@ -259,7 +258,6 @@ function enqueue(s: State, group: Exclude<Group, "composition" | "region">) {
     const { initial = [], cycle, exhaustive, stage } = s.request;
     const decision = gate(modelOf(s), group, tasks, s.runs, ranking(s), cycle, exhaustive);
     const skipped = tasks.filter(t => !decision.tasks.includes(t));
-    for (const t of skipped) omit(s, t.id, group);
     const place = (task: Slot) => initial.includes(task.id) ? initial.indexOf(task.id) : initial.length;
     if (s.request.host === "browser" && !serial(s)) {
         // Offer one swing early, then overlap slower tasks. Ties keep display order.
@@ -273,6 +271,7 @@ function enqueue(s: State, group: Exclude<Group, "composition" | "region">) {
     const history = group === "lower" && !findingStage(s.request)
         ? { status: "attempted", reason: null, made: false } as const
         : { status: "deferred", reason: decision.reason } as const;
+    for (const { id } of skipped) s.omissions.push({ id, reason: group, status: history.status });
     s.batches.push({ group, admitted: decision.tasks, skipped: skipped.map(({ id, label }) => ({ id, label, ...history })) });
     for (const t of decision.tasks) {
         if (findingStage(s.request) && s.found) {
