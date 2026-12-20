@@ -35,8 +35,8 @@ function ordinaryResults(results: KeptResults): boolean {
 function pickBytes(pick: KeptPick): number {
     if (pick === null) return 0;
     if (!ordinaryListing(pick) || typeof pick.label !== 'string'
-        || (pick.output !== undefined && typeof pick.output !== 'string')) return Infinity;
-    return 2 * (pick.id.length + pick.label.length + (pick.occurrence?.length ?? 0) + (pick.output?.length ?? 0));
+        || typeof pick.output !== 'string') return Infinity;
+    return 2 * (pick.id.length + pick.label.length + (pick.occurrence?.length ?? 0) + pick.output.length);
 }
 
 function recordBytes(results: KeptResults): number {
@@ -255,7 +255,7 @@ function openDatabase(factory: IDBFactory, onClose: () => void): Promise<IDBData
 
 function isResultsRecord(row: unknown, key: string): row is { results: KeptResults } {
     if (!row || typeof row !== 'object' || !('schema' in row) || row.schema !== RESULTS_SCHEMA_VERSION
-        || ('format' in row && row.format !== undefined && row.format !== ORDINARY_FORMAT)
+        || !('format' in row) || row.format !== ORDINARY_FORMAT
         || !('key' in row) || row.key !== key || !('results' in row)) return false;
     const result = row.results;
     if (!result || typeof result !== 'object' || !('generatedFor' in result) || !('alternatives' in result)
@@ -302,15 +302,8 @@ function indexedDbBackend(db: IDBDatabase): StoreBackend {
 function checkedEntry(entry: KeptEntry, row: unknown, app_version: string): KeptEntry | null {
     try {
         if (!usableEntry(entry, app_version) || !isResultsRecord(row, entry.key) || !ordinaryResults(row.results)) return null;
-        // A legacy writer can replace a pick without updating bytes. Rebuild the estimate from the record.
-        const bytes = recordBytes(row.results);
-        if (!Number.isFinite(bytes) || bytes > RECORD_BYTES_CAP) return null;
-        const pick = entry.pick;
-        const extra = pickBytes(pick);
-        if (bytes + extra > RECORD_BYTES_CAP) {
-            return { ...entry, bytes, pick: null };
-        }
-        return { ...entry, bytes: bytes + extra };
+        const bytes = recordBytes(row.results) + pickBytes(entry.pick);
+        return bytes <= RECORD_BYTES_CAP ? { ...entry, bytes } : null;
     } catch {
         return null;
     }
@@ -342,10 +335,6 @@ async function readEntries(db: IDBDatabase, app_version: string, repair: boolean
             if (!valid) {
                 discard(entry.key);
             } else {
-                if (valid.pick !== entry.pick) {
-                    dirty = true;
-                    if (repair) rows.put(valid);
-                }
                 kept.set(valid.key, valid);
                 evictions([...kept.values()], []).forEach(discard);
             }

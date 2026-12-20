@@ -53,12 +53,12 @@ export function pickOf(clock: ClockAlternativeView, label: string) {
     return pick && { ...pick, planner: 'ordinary' as const };
 }
 
-// A legacy list has no occurrence. Its indices are local to that immutable listing.
+// Standalone rows without an occurrence use indices local to the listing.
 export function clockRowKey(clock: Published<{ id: string }>, index: number): string {
     return clock.occurrence ?? clock.ordinary?.occurrence ?? JSON.stringify(['legacy', clock.id, index]);
 }
 
-// Schema 8 and standalone unannotated tables lack the engine publication.
+// Standalone tables can lack the engine publication.
 // Adapt each immutable list once, never a mixture containing an annotated row.
 const legacy = new WeakMap<PickInput[], { order: number[]; preferred: number | null }>();
 function adapt(rows: PickInput[]) {

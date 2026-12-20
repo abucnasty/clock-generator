@@ -7,7 +7,7 @@ export type BlueprintVariant = 'plain' | 'modulo' | 'book';
 export type Listing = Pick<ClockAlternativeView, 'id'> & {
     /** Stable engine location including request, stage, pass, task, lineage and ordinal. */
     occurrence?: string;
-    /** Canonical schedule and route values unavailable in a legacy view. */
+    /** Canonical schedule and route values for this output. */
     readonly output_binding?: string;
     planner?: 'ordinary' | 'experimental';
 };

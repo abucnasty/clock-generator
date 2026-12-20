@@ -16,7 +16,6 @@ import type { GeneratedFor } from './resultsStaleness';
  * Kept results of another version are thrown away when the page opens.
  */
 export const RESULTS_SCHEMA_VERSION = 8;
-// Additive to schema 8 so an ordinary rollback can still read this database.
 export const ORDINARY_FORMAT = 'ordinary/1';
 
 /** The most generations kept, one per build */
@@ -36,7 +35,7 @@ export const pickGoneNote = (label: string) =>
     `${label}, the clock you picked, wasn't made this time, so the recommended clock is selected.`;
 
 /** The clock the player chose, by id, with the name it had then; null when the selection follows the recommendation */
-export type KeptPick = { id: string; label: string; occurrence?: string; output?: string; planner?: 'ordinary' | 'experimental' } | null;
+export type KeptPick = { id: string; label: string; occurrence?: string; output: string; planner?: 'ordinary' | 'experimental' } | null;
 
 export function pickOf(clock: ClockAlternativeView & Listing, label: string): KeptPick {
     return ordinaryListing(clock) ? { id: clock.id, label, occurrence: clock.occurrence, output: outputIdentity(clock) } : null;
@@ -47,8 +46,7 @@ export interface KeptResults {
     planner?: 'ordinary' | 'experimental';
     generatedFor: GeneratedFor;
     generationAssumptions: GenerationAssumptions | null;
-    /** The old cache stored the generation total on each ordinary clock. */
-    alternatives: (ClockAlternativeView & { runStats?: RunStats })[];
+    alternatives: ClockAlternativeView[];
     runStats?: RunStats;
     pickRule: PickRule | null;
     skippedSearches: string[];
@@ -63,7 +61,7 @@ export interface KeptResults {
 
 /** The small row kept for each generation, read whole when the page opens */
 export interface KeptEntry {
-    format?: typeof ORDINARY_FORMAT;
+    format: typeof ORDINARY_FORMAT;
     /** The config key the clocks were made for, `generatedFor.key` */
     key: string;
     schema: number;
@@ -159,7 +157,7 @@ export function evictionOrder(
 /** Whether an entry can be shown: kept by this version of the page, in this shape */
 export function usableEntry(entry: Pick<KeptEntry, 'schema' | 'appVersion'> & { format?: unknown; planner?: unknown }, app_version: string): boolean {
     return (entry.planner === undefined || entry.planner === 'ordinary')
-        && (entry.format === undefined || entry.format === ORDINARY_FORMAT)
+        && entry.format === ORDINARY_FORMAT
         && entry.schema === RESULTS_SCHEMA_VERSION && entry.appVersion === app_version;
 }
 
@@ -223,27 +221,15 @@ export function afterCancel({ run_key, clocks_made, previous }: {
  * recommended one, and `pickGone` when there was a pick. New generations select their own recommendation.
  */
 export function selectionAfterRun(
-    alternatives: Pick<ClockAlternativeView, 'id'>[],
+    alternatives: (ClockAlternativeView & Listing)[],
     pick: KeptPick,
     recommended_index: number | null,
 ): { index: number; pick_gone: boolean } {
-    let picked = -1;
     if (pick && ordinaryListing(pick)) {
-        for (const [index, clock] of alternatives.entries()) {
-            if (clock.id !== pick.id || !ordinaryListing(clock)) continue;
-            if (pick.occurrence !== undefined && (!('occurrence' in clock) || clock.occurrence !== pick.occurrence)) continue;
-            if (pick.output !== undefined && (!('blueprintString' in clock)
-                || outputIdentity(clock as ClockAlternativeView) !== pick.output)) continue;
-            // An older pick with just an id must identify exactly one listing.
-            if (picked !== -1) {
-                picked = -1;
-                break;
-            }
-            picked = index;
-        }
-    }
-    if (picked >= 0) {
-        return { index: picked, pick_gone: false };
+        const matches = alternatives.flatMap((clock, index) =>
+            clock.id === pick.id && clock.occurrence === pick.occurrence && ordinaryListing(clock)
+                && outputIdentity(clock) === pick.output ? [index] : []);
+        if (matches.length === 1) return { index: matches[0], pick_gone: false };
     }
     return { index: recommended_index ?? (alternatives.length === 0 ? 0 : -1), pick_gone: pick !== null };
 }

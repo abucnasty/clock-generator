@@ -265,7 +265,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         setShown({ results, pick });
         if (lost) void store_ref.current?.setPick(results.generatedFor.key, null);
         updateResults({
-            run_stats: results.runStats ?? results.alternatives.find(clock => clock.runStats !== undefined)?.runStats,
+            run_stats: results.runStats,
             generation_assumptions: results.generationAssumptions,
             alternatives: results.alternatives,
             recommendation: restoredRecommendation(results.alternatives),
