@@ -104,6 +104,24 @@ interface DispatchCounts {
 export type TaskCounts = RunCounts & DispatchCounts;
 let scoped: { owner: RunBackend; totals: DispatchCounts; proof_started: boolean; cleanup: unknown[] } | undefined;
 
+interface InstalledTask {
+    totals: DispatchCounts;
+    cleanup: unknown[];
+    opening: boolean;
+    view?: RunBackend;
+}
+let installed: InstalledTask | undefined;
+
+/** Do not create a second routing ticket inside an already counted task. */
+export function backendTaskActive(): boolean {
+    return !!(scoped || installed);
+}
+
+/** Keep identity-indexed preparation statistics on the actual job. */
+export function backendOwner(view: RunBackend): RunBackend {
+    return installed?.view === view ? backend! : view;
+}
+
 /** Inspect only the wire envelope. The normal reader still decides when to raise an error. */
 function observeReply(totals: DispatchCounts, text: unknown): void {
     if (text === undefined || text === null) return;
@@ -125,7 +143,7 @@ function observeReply(totals: DispatchCounts, text: unknown): void {
 
 function countedCore(core: CoreCall, totals: DispatchCounts): CoreCall {
     function dispatch(size: number) {
-        if (scoped?.totals !== totals) throw new Error("The simulator task is closed.");
+        if ((scoped ?? installed)?.totals !== totals) throw new Error("The simulator task is closed.");
         totals.dispatches++;
         totals.members += size;
         totals.missing_replies += size;
@@ -171,7 +189,9 @@ function countedCore(core: CoreCall, totals: DispatchCounts): CoreCall {
 }
 
 export function assertBackendUnbound(owner?: RunBackend): void {
-    if (scoped && (!owner || scoped.owner === owner)) throw new Error("A simulator owner is already active.");
+    if ((scoped && (!owner || scoped.owner === owner)) || (installed && (!owner || backend === owner))) {
+        throw new Error("A simulator owner is already active.");
+    }
 }
 
 /**
@@ -184,11 +204,8 @@ export function withRunBackend<T>(owner: RunBackend, work: () => T, report?: (co
     if (currentRunMemo()) throw new Error("Cannot enter a simulator task inside a run memo.");
     if (owner === backend || owner.core === backend?.core) throw new Error("A simulator owner cannot borrow the installed job.");
     const saved = { backend, counts, prefetched, unread_scope, installs, finishPrefetch };
-    if (typeof work !== "function" || ["[object AsyncFunction]", "[object AsyncGeneratorFunction]"].includes(Object.prototype.toString.call(work))) {
-        throw new Error("Simulator tasks must be synchronous.");
-    }
-    const totals: DispatchCounts = { dispatches: 0, members: 0, batch_members: 0, refused: 0,
-        malformed: 0, missing_replies: 0, malformed_batches: 0, extra_replies: 0, unused: 0 };
+    requireSynchronous(work);
+    const totals = emptyDispatchCounts();
     const task = { owner, totals, proof_started: false, cleanup: [] as unknown[] };
     const bound = taskBackend(owner, totals);
     const errors: unknown[] = [];
@@ -203,10 +220,7 @@ export function withRunBackend<T>(owner: RunBackend, work: () => T, report?: (co
     installs = Symbol();
     try {
         try {
-            result = work();
-            if (typeof (result as { then?: unknown } | null)?.then === "function") {
-                throw new Error("Simulator tasks must be synchronous.");
-            }
+            result = synchronousResult(work());
         } catch (error) {
             errors.push(error);
         }
@@ -234,6 +248,11 @@ export function withRunBackend<T>(owner: RunBackend, work: () => T, report?: (co
         finishPrefetch = saved.finishPrefetch;
         scoped = undefined;
     }
+    deliver(report, snapshot, errors);
+    return result;
+}
+
+function deliver(report: ((counts: TaskCounts) => void) | undefined, snapshot: TaskCounts | undefined, errors: unknown[]): void {
     if (report && snapshot) {
         try {
             report(snapshot);
@@ -245,13 +264,69 @@ export function withRunBackend<T>(owner: RunBackend, work: () => T, report?: (co
     if (errors.length > 1) {
         throw Object.assign(new Error("Multiple simulator task failures"), { cause: errors[0], errors });
     }
+}
+
+function requireSynchronous(work: unknown): void {
+    if (typeof work !== "function" || ["[object AsyncFunction]", "[object AsyncGeneratorFunction]"].includes(Object.prototype.toString.call(work))) {
+        throw new Error("Simulator tasks must be synchronous.");
+    }
+}
+
+function synchronousResult<T>(result: T): T {
+    if (typeof (result as { then?: unknown } | null)?.then === "function") {
+        throw new Error("Simulator tasks must be synchronous.");
+    }
+    return result;
+}
+
+function emptyDispatchCounts(): DispatchCounts {
+    return { dispatches: 0, members: 0, batch_members: 0, refused: 0,
+        malformed: 0, missing_replies: 0, malformed_batches: 0, extra_replies: 0, unused: 0 };
+}
+
+/** Only the registered first-open callback may acquire an installed job here. */
+export function assertBackendCanOpen(): void {
+    if (!installed?.opening || backend !== undefined) assertBackendUnbound();
+}
+
+/**
+ * Borrow the caller's synchronous job without opening it, changing memo or
+ * proof epochs, or acquiring its pending batch. Only the dispatch view is
+ * temporary. The owner's cumulative counters remain live across fresh().
+ */
+export function withInstalledTask<T>(work: () => T, report?: (counts: TaskCounts) => void): T {
+    assertBackendUnbound();
+    requireSynchronous(work);
+    const before = counts && { ...counts, answered: { ...counts.answered } };
+    const task: InstalledTask = { totals: emptyDispatchCounts(), cleanup: [], opening: false };
+    const errors: unknown[] = [];
+    let result!: T;
+    installed = task;
+    try {
+        result = synchronousResult(work());
+    } catch (error) {
+        errors.push(error);
+    } finally {
+        installed = undefined;
+    }
+    errors.push(...task.cleanup);
+    // Proof totals can span this scope and reading them may call the addon.
+    const delta = emptyCounts();
+    if (counts) {
+        for (const kind of Object.keys(delta.answered) as RunKind[]) {
+            delta.answered[kind] = counts.answered[kind] - (before?.answered[kind] ?? 0);
+        }
+        delta.panics = counts.panics - (before?.panics ?? 0);
+        delta.core_ms = counts.core_ms - (before?.core_ms ?? 0);
+    }
+    deliver(report, { ...delta, ...task.totals }, errors);
     return result;
 }
 
 /** Even a captured backend may operate only during the task that obtained it. */
 function taskBackend(owner: RunBackend, totals: DispatchCounts): RunBackend {
     function check() {
-        if (scoped?.totals !== totals) throw new Error("The simulator task is closed.");
+        if ((scoped ?? installed)?.totals !== totals) throw new Error("The simulator task is closed.");
     }
     const proof = owner.proof_cache;
     return {
@@ -266,10 +341,10 @@ function taskBackend(owner: RunBackend, totals: DispatchCounts): RunBackend {
     };
 }
 
-function countUnused(table: Map<string, string>): void {
-    if (!scoped) return;
+function countUnused(table: Map<string, string>, totals: DispatchCounts | undefined): void {
+    if (!totals || totals !== (scoped ?? installed)?.totals) return;
     for (const text of table.values()) {
-        if (typeof text === "string") scoped.totals.unused++;
+        if (typeof text === "string") totals.unused++;
     }
 }
 
@@ -301,8 +376,22 @@ export function registerRunBackend(open: () => void): void {
 }
 
 export function currentRunBackend(): RunBackend | undefined {
-    if (backend === undefined) openDefault?.();
-    return backend;
+    const task = installed;
+    if (!task) {
+        if (backend === undefined) openDefault?.();
+        return backend;
+    }
+    if (backend === undefined) {
+        if (task.opening) throw new Error("Recursive simulator open.");
+        task.opening = true;
+        try {
+            openDefault?.();
+        } finally {
+            task.opening = false;
+        }
+    }
+    if (!backend) return undefined;
+    return task.view ??= taskBackend(backend, task.totals);
 }
 
 let counts: RunCounts | undefined;
@@ -343,14 +432,26 @@ export function freshRunBackend(): boolean {
 }
 
 export function installRunBackend(next: RunBackend | undefined): void {
-    assertBackendUnbound();
+    if (next) assertBackendCanOpen();
+    else assertBackendUnbound();
     endBackendProofCache();
     backend = next;
     installs = Symbol();
     prefetched = undefined;
     finishPrefetch = noPrefetch;
     counts = next && emptyCounts();
-    beginBackendProofCache();
+    try {
+        beginBackendProofCache();
+    } catch (error) {
+        // A failed lazy begin must not leave the opener's closing job bound.
+        if (installed) {
+            installed.view = undefined;
+            backend = undefined;
+            counts = undefined;
+            installs = Symbol();
+        }
+        throw error;
+    }
 }
 
 export function beginBackendProofCache(): void {
@@ -368,8 +469,9 @@ export function endBackendProofCache(): void {
         if (finished !== undefined) emitMakerLog(() => ({ event: "proof_cache", ...finished }));
     } catch (error) {
         // Called from the memo's finally. Keep a primary work error intact.
-        if (!scoped) throw error;
-        scoped.cleanup.push(error);
+        const task = scoped ?? installed;
+        if (!task) throw error;
+        task.cleanup.push(error);
     }
 }
 
@@ -463,12 +565,13 @@ export function beginPrefetchedRuns(inputs: () => readonly (readonly [Config, Ru
         throw new SimulatorExecutionError("Malformed simulator batch: expected one answer per request.");
     }
     const table = new Map(requests.map((request, index) => [request, answers[index]]));
+    const totals = (scoped ?? installed)?.totals;
     prefetched = table;
     function end() {
         if (prefetched !== table) return;
         prefetched = undefined;
         finishPrefetch = noPrefetch;
-        countUnused(table);
+        countUnused(table, totals);
         if (!tickLedgerOn()) return;
         for (const text of table.values()) {
             let answer;
@@ -563,7 +666,9 @@ export function backendRun(config: Config, options: RunOptions, derive: RunDeriv
         // a later read asks the job that made the run, never one installed since (a Node job reopened on other game data)
         if (installs !== installed) throw new SimulatorExecutionError("The simulator job that made this run is gone.");
         answered_request = whole();
-        const answer = ask(to, counted, answered_request);
+        // An unread history can outlive the accounting span. The generation
+        // token above still pins the job. Charge the span doing the read.
+        const answer = ask(currentRunBackend()!, counted, answered_request);
         requireAnswer(answer, inputs);
         return answer;
     };
