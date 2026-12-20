@@ -117,6 +117,14 @@ export function enableControlDraftChanged(draft: EnableControlDraft, initial: En
     return sortedJson(buildEnableControlOverride(draft)) !== sortedJson(buildEnableControlOverride(initial));
 }
 
+/** Only compare editable values. Keep even invalid windows so the form can show them for correction. */
+export function editableRule(current?: EnableControlOverride): EnableControlOverride | undefined {
+    if (current?.mode === EnableControlMode.AUTO) return undefined;
+    if (current?.mode !== EnableControlMode.CLOCKED) return current;
+    const { mode, ranges, window_cycle_ticks } = current;
+    return { mode, ranges, window_cycle_ticks };
+}
+
 /**
  * Whether saving `override` (from Save, or none from Clear Override) would change the stored rule `current`, as the
  * form built it when it opened. A Save that changes nothing is a Cancel, so it does not make a forced ALWAYS the
@@ -126,5 +134,5 @@ export function enableControlOverrideChanged(
     override: EnableControlOverride | undefined,
     current: EnableControlOverride | undefined,
 ): boolean {
-    return sortedJson(override) !== sortedJson(buildEnableControlOverride(enableControlDraftOf(current)));
+    return sortedJson(editableRule(override)) !== sortedJson(editableRule(current));
 }

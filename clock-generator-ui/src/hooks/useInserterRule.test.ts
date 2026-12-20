@@ -45,3 +45,10 @@ it('tracks raw window text again after List saves a changed rule', () => {
     act(() => result.current.setRule({ ...draft, draft: { ...draft.draft, ranges: [{ start: '00', end: '10' }] } }));
     expect(result.current.dirty).toBe(true);
 });
+
+it('refreshes the displayed window even when both inverted ranges would be refused on Save', () => {
+    const inverted = (start: number): EnableControlOverride => ({ mode: 'CLOCKED', ranges: [{ start, end: 1 }] });
+    const { result, rerender } = renderHook(useInserterRule, { initialProps: inverted(3) });
+    rerender(inverted(2));
+    expect(result.current.rule.override).toEqual(inverted(2));
+});

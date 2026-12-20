@@ -1,4 +1,5 @@
 import { ItemSet, type ItemRef } from 'clock-generator/light';
+import { sortedJson } from './inserterDraft';
 import { entityListLabel } from './entityLabel';
 
 export function selectionLabel(ids: number[]): string {
@@ -21,18 +22,12 @@ export function rangeSelect(uuids: string[], anchor: string | null, target: stri
     return next;
 }
 
-function canonical(value: unknown): unknown {
-    if (Array.isArray(value)) return value.map(canonical);
-    if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, part]) => [key, canonical(part)]));
-    return value;
-}
-
 /** Null means mixed (or no rows); undefined can be the common Automatic value. */
 export function commonValue<R, T>(rows: readonly R[], pick: (row: R) => T): T | null {
     if (rows.length === 0) return null;
     const value = pick(rows[0]);
-    const key = JSON.stringify(canonical(value));
-    return rows.every(row => JSON.stringify(canonical(pick(row))) === key) ? value : null;
+    const key = sortedJson(value);
+    return rows.every((row, index) => index === 0 || sortedJson(pick(row)) === key) ? value : null;
 }
 
 export function itemsUnion(lists: ItemRef[][]): ItemRef[] {

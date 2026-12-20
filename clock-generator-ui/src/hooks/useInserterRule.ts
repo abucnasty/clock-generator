@@ -1,10 +1,7 @@
 import { useState } from 'react';
 import type { EnableControlFormState } from '../components/EnableControlModal';
 import type { EnableControlOverride } from '../utils/configForm/formData';
-import { enableControlDraftChanged, enableControlDraftOf } from '../utils/enableControlDraft';
-import { sortedJson } from '../utils/inserterDraft';
-
-const keyOf = (value?: EnableControlOverride) => value?.mode === 'AUTO' ? undefined : sortedJson(value);
+import { enableControlDraftChanged, enableControlDraftOf, enableControlOverrideChanged } from '../utils/enableControlDraft';
 
 /** Both editors mount once per UUID. Refresh clean controls, but keep a pending rule and its focus. */
 export function useInserterRule(saved?: EnableControlOverride) {
@@ -17,7 +14,7 @@ export function useInserterRule(saved?: EnableControlOverride) {
 
     // Compare the text with the latest row, even after it diverges from the opening value.
     const dirty = rule.draft ? enableControlDraftChanged(rule.draft, enableControlDraftOf(base.saved)) : rule.changed;
-    if (base.saved !== saved && keyOf(base.saved) !== keyOf(saved)) {
+    if (base.saved !== saved && enableControlOverrideChanged(saved, base.saved)) {
         if (dirty) setBase({ ...base, saved });
         else reset(saved);
     }

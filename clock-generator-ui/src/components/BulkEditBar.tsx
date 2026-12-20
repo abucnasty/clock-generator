@@ -3,6 +3,7 @@ import { Box, Button, Popover, Typography } from '@mui/material';
 import { useEffect, useLayoutEffect, useId, useRef, useState } from 'react';
 import type { InserterFormData } from '../hooks/useConfigForm';
 import { commonValue, selectionLabel } from '../utils/bulkEdit';
+import { editableRule } from '../utils/enableControlDraft';
 import { effectiveInserterStackSize } from '../utils/inserterMetadata';
 import { removeFilterSlot, setFilterSlot } from '../utils/inserterFilters';
 import type { BulkEditKind } from '../utils/undoSnapshot';
@@ -40,7 +41,7 @@ export function BulkEditBar({ selected, filters_only = false, total, priority_id
     const filters_id = useId();
     const title_id = useId();
     const label = selectionLabel(selected.map(row => row.id));
-    const shared_rule = commonValue(selected, row => row.overrides?.enable_control);
+    const shared_rule = commonValue(selected, row => editableRule(row.overrides?.enable_control));
     const valid_stack = stack === null || (Number.isSafeInteger(stack) && stack >= 1);
 
     useLayoutEffect(() => {
