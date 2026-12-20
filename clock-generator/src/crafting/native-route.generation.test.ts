@@ -24,6 +24,10 @@ it("settles one ordinary receipt across Find, fresh jobs and exhaustive passes",
         expect(result.ledger.reconciled).toBe(true);
         expect(route).toHaveBeenCalledTimes(1);
         expect(session).toHaveBeenCalledTimes(1);
+        expect(route.mock.calls[0][0]).toMatchObject({
+            binding: { installation: expect.any(Symbol), data: expect.any(Number), effective: config },
+            controls: { stages: "full", coverage: "exhaustive" },
+        });
         const run = route.mock.results[0].value as ReturnType<typeof router.routeSearch>;
         expect(run.owner).toBeUndefined();
         expect(run.attempts).toHaveLength(1);
