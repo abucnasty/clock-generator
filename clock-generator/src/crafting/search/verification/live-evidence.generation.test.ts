@@ -22,8 +22,6 @@ test.each(["loop", "skip", "stop", "copy"])("pricing retains the selected %s evi
     if (listing?.kind !== "listing" || !pricing) throw Error("Missing listing or pricing");
     const before = listing.facts.proof!.rows;
     const after = pricing.ledger;
-    console.log(mode, selected.id, listing.facts.rates.wake_ups_per_minute, selected.assessment.wake_ups_per_minute,
-        listing.flags, listing.comparison?.losses, pricing.comparison?.losses, after?.length);
     expect(listing.comparison?.losses).toBe(mode === "skip" ? "copies_skipped" : mode === "stop" ? "early_stop" : "indices_unknown");
     if (mode === "loop") {
         expect(selected.assessment.wake_ups_from_starts?.mean).toBe(498.7625);
@@ -57,7 +55,6 @@ test.each(["shift", "pitch"])("the confirmed %s candidate owns its final check",
     expect(reused.length).toBeGreaterThan(0);
     for (const event of reused) {
         if (event.kind !== "starts") throw Error("missing trace");
-        console.log(mode, event.diagnostics);
         expect(event.diagnostics).toMatchObject({ cross_proposal: false, coverage: "sampled" });
     }
 });
