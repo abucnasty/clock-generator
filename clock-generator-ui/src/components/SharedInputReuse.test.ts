@@ -1,9 +1,11 @@
 import { expect, it } from 'vitest';
 
-const components = import.meta.glob('./**/*.tsx', { eager: false, query: '?raw', import: 'default' });
+const components = import.meta.glob(['./**/*.tsx', '../features/**/*.tsx'], { eager: false, query: '?raw', import: 'default' });
 
 async function source(file: string) {
-    return await components[`./${file}.tsx`]() as string;
+    const matches = Object.keys(components).filter(path => path.endsWith(`/${file}.tsx`));
+    expect(matches, file).toHaveLength(1);
+    return await components[matches[0]]() as string;
 }
 
 it.each(['ImportPairedEditor'])('%s uses the shared immediate item suggestions', async file => {

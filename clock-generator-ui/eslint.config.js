@@ -1,3 +1,4 @@
+import { join, relative, resolve, sep } from 'node:path'
 import js from '@eslint/js'
 import globals from 'globals'
 import reactHooks from 'eslint-plugin-react-hooks'
@@ -23,6 +24,28 @@ const noHistoryRule = {
           }
         }
       },
+    }
+  },
+}
+
+// Check the TypeScript destination so relative paths, re-exports and type imports follow the same rule.
+const features = resolve(import.meta.dirname, 'src/features')
+const featureEntryRule = {
+  create(context) {
+    const owner = relative(features, context.filename).split(sep)[0]
+    const { getSymbolAtLocation } = context.sourceCode.parserServices
+    function check(node) {
+      const file = getSymbolAtLocation(node)?.valueDeclaration?.fileName
+      if (!file) return
+      const path = relative(features, file)
+      const feature = path.split(sep)[0]
+      if (feature === '..' || feature === owner || path === join(feature, 'index.ts')) return
+      context.report({ node, message: 'Import through the ' + feature + ' feature entry.' })
+    }
+    return {
+      'ImportDeclaration, ExportNamedDeclaration[source], ExportAllDeclaration, ImportExpression': node => check(node.source),
+      TSImportType: node => check(node.source),
+      TSExternalModuleReference: node => check(node.expression),
     }
   },
 }
@@ -91,7 +114,7 @@ export default defineConfig([
       },
     },
     plugins: {
-      standard: { rules: { 'no-history': noHistoryRule } },
+      standard: { rules: { 'no-history': noHistoryRule, 'feature-entry': featureEntryRule } },
     },
     rules: {
       '@typescript-eslint/consistent-type-imports': ['error', { disallowTypeAnnotations: false }],
@@ -99,6 +122,7 @@ export default defineConfig([
       '@typescript-eslint/no-import-type-side-effects': 'error',
       '@typescript-eslint/naming-convention': ['error', ...baseNamingRules({ isTsx: false })],
       'standard/no-history': 'error',
+      'standard/feature-entry': 'error',
     },
   },
   {

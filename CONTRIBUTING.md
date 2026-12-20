@@ -106,6 +106,13 @@ The [game verification guide](clock-generator/tests/game/README.md) explains set
 
 ### Where to change a decision
 
+Keep a UI feature’s components, hooks and tests together under `clock-generator-ui/src/features`.
+Use `@/` for paths from the UI source root as you move code. Outside a feature, import named exports
+from its `index.ts` with a path such as `@/features/configuration`. Inside it, use relative imports for
+local files. For example, Diagram and Layout open the same [Configuration editor](clock-generator-ui/src/features/configuration/index.ts).
+Keep shared fields in `src/components` when multiple features use them. UI lint checks resolved imports
+and re-exports. Update test mocks when moving an entry point.
+
 - **Which ordinary search runs next?** Change admission in [gates.ts](clock-generator/src/crafting/search/ordinary/gates.ts)
   and order in [planner.ts](clock-generator/src/crafting/search/ordinary/planner.ts). The Node and browser callers execute
   the plan. Keep the [planner examples](clock-generator/src/crafting/search/ordinary/planner.test.ts) and the
