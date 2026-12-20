@@ -8,7 +8,7 @@ import { useInserterRule } from './useInserterRule';
 
 afterEach(cleanup);
 
-const openRule = (initialProps?: EnableControlOverride) => renderHook(useInserterRule, { initialProps });
+const openRule = (saved?: EnableControlOverride) => renderHook(useInserterRule, { initialProps: saved });
 const clocked: EnableControlOverride = { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }] };
 
 it('keeps the focused form mounted when a refresh only reorders fields', () => {

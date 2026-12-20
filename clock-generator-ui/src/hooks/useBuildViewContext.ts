@@ -63,7 +63,7 @@ export function useBuildViewContext({ build_id, ready, form, form_key, has_resul
         latest.current = { ...current, context: next };
         setState({ owner: current.ownerKey, hydrated: hydrated.current === current.ownerKey, structure: current.structure, context: next });
     }, [cancelRestore]);
-    const savedContext = useCallback((owner: string, id: string) => replacement.current?.owner === owner
+    const readSavedView = useCallback((owner: string, id: string) => replacement.current?.owner === owner
         ? replacement.current.context : readBuildViewContext(storage(), id), []);
     const withPendingEdits = useCallback((owner: string, saved: BuildViewContext) => {
         const edits = pending_patch.current?.owner === owner ? pending_patch.current.patch : {};
@@ -72,7 +72,7 @@ export function useBuildViewContext({ build_id, ready, form, form_key, has_resul
     // No passive save may run for a different/unhydrated owner, including StrictMode effect replay.
     useLayoutEffect(() => {
         if (!ready || ready.build_id !== build_id || ready.form_key !== form_key || ready.replacement_revision !== replacement_revision || hydrated.current === owner_key) return;
-        const saved = savedContext(owner_key, build_id);
+        const saved = readSavedView(owner_key, build_id);
         const loaded = restoreBuildViewContext(saved, form, has_results, has_fuel, insight_ids);
         const next = withPendingEdits(owner_key, loaded);
         hydrated.current = owner_key;
@@ -83,13 +83,13 @@ export function useBuildViewContext({ build_id, ready, form, form_key, has_resul
         restore.current = { owner: owner_key, cancelled, pending: !cancelled };
         latest.current = { ...latest.current, context: next };
         setState({ owner: owner_key, hydrated: true, structure, context: next });
-    }, [ready, build_id, form_key, form, has_results, has_fuel, replacement_revision, owner_key, insight_ids, structure]);
+    }, [ready, build_id, form_key, form, has_results, has_fuel, replacement_revision, owner_key, insight_ids, structure, readSavedView, withPendingEdits]);
     const saveDeparture = useCallback(() => {
         const current = latest.current;
         if (hydrated.current !== current.ownerKey) {
             // Without current results we cannot prune saved details or measure their scroll position.
             if (pending_patch.current?.owner === current.ownerKey) {
-                const saved = savedContext(current.ownerKey, current.buildId);
+                const saved = readSavedView(current.ownerKey, current.buildId);
                 writeBuildViewContext(storage(), current.buildId, withPendingEdits(current.ownerKey, saved));
             }
             return;
@@ -100,7 +100,7 @@ export function useBuildViewContext({ build_id, ready, form, form_key, has_resul
         positions.current = { owner: current.ownerKey, structure: current.structure, value: updated };
         const value = { ...current.context, entityConfigKey: current.formKey, position: updated };
         writeBuildViewContext(storage(), current.buildId, value);
-    }, [savedContext, withPendingEdits]);
+    }, [readSavedView, withPendingEdits]);
     useEffect(() => {
         if (state.owner === owner_key && state.hydrated && hydrated.current === owner_key) saveDeparture();
     }, [state, owner_key, form_key, saveDeparture]);
