@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { Config } from "../../config/schema";
-import type { InserterEdge } from "../../data-types/planner-facts";
-import { toPlannerFacts } from "../facts/to-planner-facts";
-import { exportedItemsOf } from "../export-delivery";
-import { createEntityRegistryFromConfig } from "../sequence/config-registry";
-import { validateConfig } from "../plan/validate-config";
-import { belt, feasibilityOfConfig, infinityChest, inserter, lane } from "../../../tests/crafting/feasibility/feasibility-test-helpers";
+import { Config } from "../../../config/schema";
+import type { InserterEdge } from "../../../data-types/planner-facts";
+import { toPlannerFacts } from "../../facts/to-planner-facts";
+import { exportedItemsOf } from "../../export-delivery";
+import { createEntityRegistryFromConfig } from "../../sequence/config-registry";
+import { validateConfig } from "../../plan/validate-config";
+import { belt, feasibilityOfConfig, infinityChest, inserter, lane } from "../../../../tests/crafting/feasibility/feasibility-test-helpers";
 
 /**
  * C6, an export belt: machine 1 makes the target, gears, into infinity chest 2; machine 2 makes iron sticks (2 a craft

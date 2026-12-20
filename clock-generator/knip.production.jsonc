@@ -71,7 +71,7 @@
     // corpusFieldValues: only tests read it
     "src/crafting/plan/run-corpus.ts": ["exports"],
     // windowCycleCyclesOf: only tests read it
-    "src/crafting/planner/balance.ts": ["exports"],
+    "src/crafting/plan/balance.ts": ["exports"],
     // lineEndsOf: only tests read it
     "src/crafting/shared-lane-model.ts": ["exports"],
     // copiesTrialKey: only tests read it

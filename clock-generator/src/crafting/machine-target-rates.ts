@@ -6,7 +6,7 @@ import assert from "../common/assert";
 import { Config } from "../config";
 import { assertInserterCoverage } from "../config/inserter-coverage-validator";
 import { validateCopies } from "../config/copies-validator";
-import { assertFeasible } from "./feasibility/assert-feasible";
+import { assertFeasible } from "./plan";
 import { Entity } from "../entities";
 import { decimalOf } from "../entities/traits/ratio";
 import { handOfItem, traitsOf, traitsOfMachine } from "../entities/traits/traits-of";

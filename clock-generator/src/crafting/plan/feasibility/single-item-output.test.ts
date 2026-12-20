@@ -1,12 +1,12 @@
-import { itemRef } from "../../data/item-ref";
+import { itemRef } from "../../../data/item-ref";
 import { describe, expect, it } from "vitest";
-import { config_paths } from "../../config/config-paths";
-import { describeFeasibilityIssue } from "../../config/errors";
-import { loadConfigFromFile } from "../../config/loader";
-import { Config } from "../../config/schema";
-import { generateQuietClockAlternatives } from "../generate-blueprint";
+import { config_paths } from "../../../config/config-paths";
+import { describeFeasibilityIssue } from "../../../config/errors";
+import { loadConfigFromFile } from "../../../config/loader";
+import { Config } from "../../../config/schema";
+import { generateQuietClockAlternatives } from "../../generate-blueprint";
 import { assertFeasible } from "./assert-feasible";
-import { belt, feasibilityOfConfig, infinityChest, inserter, lane, withTarget } from "../../../tests/crafting/feasibility/feasibility-test-helpers";
+import { belt, feasibilityOfConfig, infinityChest, inserter, lane, withTarget } from "../../../../tests/crafting/feasibility/feasibility-test-helpers";
 
 const fast = { prototype: "fast-inserter", quality: "legendary", stack_size: 4 } as const;
 const bulk = { prototype: "bulk-inserter", quality: "legendary", stack_size: 12 } as const;

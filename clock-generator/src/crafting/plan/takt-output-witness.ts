@@ -7,7 +7,7 @@ import type { PlannerGraph } from '../../data-types/planner-graph';
 import { Entity, handSizeFor } from '../../entities';
 import type { AlwaysOnReason } from '../enable-control-router';
 import { exportedItemsOf, exportShortfallsOfRun } from '../export-delivery';
-import { graphOf } from '../feasibility/assert-feasible';
+import { graphOf } from './feasibility/assert-feasible';
 import { CodedError } from '../maker-log';
 import { stockSeriesOf, type InserterHandSeries, type MachineStockSeries, type StockRecording } from '../machine-stock';
 import { inserterEnds } from '../inserter-counters';

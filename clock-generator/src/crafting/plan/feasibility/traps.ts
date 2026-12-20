@@ -1,5 +1,4 @@
-import { sameItem } from "../../data/item-ref";
-import { type ItemRef } from "../../data/item-ref";
+import { sameItem, type ItemRef } from "../../../data/item-ref";
 /**
  * The structural refusals of the feasibility pass (P3 design 3.3), each a condition over the facts and the graph:
  * - S1, a result with no way out: a machine result with a positive yield that does not spoil, whose every way out ends
@@ -12,9 +11,9 @@ import { type ItemRef } from "../../data/item-ref";
  *   `sharedHandRefusal` (exhaust.ts), for every target, where the placer must craft.
  * - S3, a loop that uses up all it makes: a certificate from the loop's linear system (demand.ts).
  */
-import { FeasibilityIssue } from "../../config/errors";
-import type { InserterEdge } from "../../data-types/planner-facts";
-import type { GraphEdge } from "../../data-types/planner-graph";
+import { FeasibilityIssue } from "../../../config/errors";
+import type { InserterEdge } from "../../../data-types/planner-facts";
+import type { GraphEdge } from "../../../data-types/planner-graph";
 import { BuildView, DemandResult, nodeKeyOf } from "./demand";
 
 /** The number of an entity key, "inserter:6" -> 6 */

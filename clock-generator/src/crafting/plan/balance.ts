@@ -1,6 +1,4 @@
-import { itemLabel } from "../../data/item-ref";
-import { ItemMap, ItemSet, sameItem } from "../../data/item-ref";
-import { type ItemRef } from "../../data/item-ref";
+import { itemLabel, ItemMap, ItemSet, sameItem, type ItemRef } from "../../data/item-ref";
 /**
  * The demand of a crafting cycle as balance equations over the planner graph (synchronous dataflow's `Γq = 0`): what
  * every inserter and drill moves a cycle, and what every machine makes, for the hands a cycle the target's own edges
@@ -49,7 +47,8 @@ import Fraction, { fraction, gcdNumberSigned } from "../../data-types/fraction";
 import type { MachineNode, PlannerFacts, PlannerNode } from "../../data-types/planner-facts";
 import type { GraphEdge, PlannerGraph } from "../../data-types/planner-graph";
 import { toPlannerFacts } from "../facts/to-planner-facts";
-import { nodeKeyOf } from "../feasibility/demand";
+import { nodeKeyOf, pushTo } from "./feasibility/demand";
+import { fractionOf } from "../../entities/traits/ratio";
 import { plannerGraphOf } from "../graph/build-graph";
 import { strongComponents } from "../graph/components";
 
@@ -194,12 +193,6 @@ interface BalanceView {
     readonly splitter_feeders: ReadonlyMap<string, ItemMap<readonly string[]>>;
 }
 
-const pushTo = <K, V>(map: Map<K, V[]>, key: K, value: V) => {
-    const list = map.get(key);
-    if (list === undefined) map.set(key, [value]);
-    else list.push(value);
-};
-
 /** The node an edge drops into, or for a lane its belt: a belt's fillers fill it whatever lane they drop on */
 function sinkOf(view: Pick<BalanceView, "node">, edge: GraphEdge): string {
     const node = view.node.get(nodeKeyOf(edge.to))!;
@@ -230,13 +223,12 @@ function viewOf(facts: PlannerFacts, graph: PlannerGraph, idle_fillers: Readonly
 /** The distinct entities of edges, in edge order */
 const entitiesOf = (edges: readonly GraphEdge[]): string[] => [...new Set(edges.map(edge => edge.entity))];
 
-const exactOf = (ratio: { numerator: number; denominator: number }): Fraction => new Fraction(ratio.numerator, ratio.denominator);
 
 /** What a craft of a machine makes of an item, exact; of its main product where no item is named */
 function perCraftOf(node: MachineNode, item?: ItemRef): Fraction {
     const result = item === undefined ? node.yield.results.find(it => it.main) : node.yield.results.find(it => sameItem(it.item, item));
     assert(result !== undefined, `${node.key} makes no ${item === undefined ? "main product" : itemLabel(item)}`);
-    return exactOf(result.per_craft);
+    return fractionOf(result.per_craft);
 }
 
 /** The hand of an inserter of an item, as its edge of the item has it */

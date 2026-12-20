@@ -4,7 +4,7 @@ import { pipe } from "fp-ts/function";
 import * as O from "fp-ts/Option";
 import { RecipeMetadata } from "../entities/machine/recipe/recipe-metadata";
 import { computeMachineFacts } from "../entities/traits/machine-facts-of";
-import { targetRateMaxOf } from "../crafting/feasibility/max-rate";
+import { targetRateMaxOf } from "../crafting/plan/max-rate";
 import { dropLanesOf, lanesCapacityOf, outputLinesLimitOf, outputLinesLoads } from "./lane-capacity-validator";
 import { plannedOutputLinesOf, type PlannedOutputLines } from "./output-lines-plan";
 import type { OutputLines } from "./output-lines";

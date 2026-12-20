@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Config } from "../../config/schema";
-import { belt, feasibilityOfConfig, infinityChest, inserter, lane } from "../../../tests/crafting/feasibility/feasibility-test-helpers";
+import { Config } from "../../../config/schema";
+import { belt, feasibilityOfConfig, infinityChest, inserter, lane } from "../../../../tests/crafting/feasibility/feasibility-test-helpers";
 
 describe("S1: a result with no way out stops its machine for good", () => {
     /**

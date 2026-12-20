@@ -11,7 +11,7 @@ import * as transfer from "../../../config/output-transfer-generation";
 import * as coverage from "../../../config/inserter-coverage-validator";
 import * as copies from "../../../config/copies-validator";
 import * as spacing from "../../shared-lane-lanes";
-import * as feasible from "../../feasibility/assert-feasible";
+import * as feasible from "../../plan/feasibility/assert-feasible";
 import * as lane from "../../../config/lane-capacity-validator";
 import * as core from "../../plan/core-check";
 

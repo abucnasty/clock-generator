@@ -1,6 +1,4 @@
-import { ItemSet } from "../../data/item-ref";
-import { ItemMap, sameItem } from "../../data/item-ref";
-import { type ItemRef } from "../../data/item-ref";
+import { ItemSet, ItemMap, sameItem, type ItemRef } from "../../../data/item-ref";
 /**
  * The demand of the feasibility pass (P3 design 3.2): what a build must make, bring in and carry a second at its target,
  * as lower bounds, from its planner facts and graph alone. Every figure here is a true bound or a sum of them: a crafts
@@ -16,13 +14,13 @@ import { type ItemRef } from "../../data/item-ref";
  * - **Crafts.** A demand whose roots are one producer group and bounded lanes is charged to that group, less what the
  *   lanes can bring; any other demand is charged to nobody (the split is the planner's, and the sums are checked on their
  *   own). The groups are walked in the reverse of the graph's order, so a group's consumers are charged before it; the
- *   groups of a loop are solved together as one exact linear system (as a loop of machines is in planner/balance.ts).
+ *   groups of a loop are solved together as one exact linear system (as a loop of machines is in plan/balance.ts).
  *   Where the system is an M-matrix its solution is the least crafts the loop can run at; where it is not, and a
  *   certificate shows the loop cannot make what is asked of it, the loop is a trap (S3).
  */
-import Fraction, { fraction } from "../../data-types/fraction";
-import type { DrillNode, FactsRatio, LaneNode, MachineNode, PlannerFacts, PlannerNode } from "../../data-types/planner-facts";
-import type { GraphEdge, PlannerGraph } from "../../data-types/planner-graph";
+import Fraction, { fraction } from "../../../data-types/fraction";
+import type { DrillNode, FactsRatio, LaneNode, MachineNode, PlannerFacts, PlannerNode } from "../../../data-types/planner-facts";
+import type { GraphEdge, PlannerGraph } from "../../../data-types/planner-graph";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Exact arithmetic; null is a bound nobody knows, which never refuses
@@ -121,7 +119,7 @@ export interface BuildView {
 /** The node of a vertex: a machine or drill is its node, a port belongs to the node before its `#` */
 export const nodeKeyOf = (vertex: string): string => vertex.split("#")[0];
 
-const pushTo = <K, V>(map: Map<K, V[]>, key: K, value: V) => {
+export const pushTo = <K, V>(map: Map<K, V[]>, key: K, value: V) => {
     const list = map.get(key);
     if (list === undefined) map.set(key, [value]);
     else list.push(value);

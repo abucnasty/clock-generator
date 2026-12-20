@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Config } from "../../src/config";
-import { feasibilityOf, graphOf } from "../../src/crafting/feasibility/assert-feasible";
+import { feasibilityOf, graphOf } from "../../src/crafting/plan/feasibility/assert-feasible";
 import { generateClockWithSwingBackoff } from "../../src/crafting/generate-clock";
 import { ClockWindowCycleLimitError } from "../../src/crafting/plan/clock-window-cycle-limit";
 import { corePrepare } from "../../src/crafting/plan/core-check";

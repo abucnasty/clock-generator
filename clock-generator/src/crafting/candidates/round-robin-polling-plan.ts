@@ -6,7 +6,7 @@ import { gcdNumberSigned } from '../../data-types/fraction';
 import type { Ratio } from '../../entities/traits/ratio';
 import { OpenRange } from '../../data-types';
 import { Entity, EntityId, handSizeFor, Inserter, isNeverBlockingSink, Machine, MiningDrill, miningDrillMaxInsertion, ReadableEntityRegistry } from '../../entities';
-import { DRILL_ITEMS_PER_SWING } from '../planner/balance';
+import { DRILL_ITEMS_PER_SWING } from '../plan';
 import type { EntityTransferCountMap, EntityTransferCount, OutputPath } from '../sequence/cycle/swing-counts';
 import { SwingDistribution } from '../sequence/cycle/swing-distribution';
 import type { GuardedTaker } from '../plan/unclocked-run';

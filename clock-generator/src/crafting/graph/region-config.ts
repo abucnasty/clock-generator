@@ -19,7 +19,7 @@ import { ItemSet, itemLabel, sameItem } from "../../data/item-ref";
 import type { Config } from "../../config";
 import { FeasibilityError } from "../../config/errors";
 import { gcdNumberSigned } from "../../data-types/fraction";
-import { assertFeasible, graphOf } from "../feasibility/assert-feasible";
+import { assertFeasible, graphOf } from "../plan";
 import type { RegionOrbit } from "./regions";
 import { plannedOutputLinesOf } from "../../config/output-lines-plan";
 import { recipeForItemTransfers } from "../../config/output-transfer";

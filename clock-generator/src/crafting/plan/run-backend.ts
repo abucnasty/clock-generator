@@ -1,7 +1,6 @@
 import { countedCore, deliver, emptyDispatchCounts, requireSynchronous, synchronousResult, type DispatchCounts } from "./dispatch-counts";
 /** Simulator job binding, wire requests and result adapters shared by Node and browser workers. */
 import { withoutOutsideSupply } from "../../config/outside-supply";
-import { SimulatorExecutionError } from "./core-check";
 import { configForSimulator } from "./core-config";
 import type { Config } from "../../config";
 import type { BuildRun, RunOptions } from "./unclocked-run";
@@ -14,7 +13,14 @@ import { aloneReadOf, answerRefusalOf, budgetInputsOf, builtRunOf, copiesTakesOf
 import { emitMakerLog } from "../maker-log";
 import type { OutputBeltRun } from "../output-belt-run";
 import { proof_requests } from "../proof-ledger";
-import { currentRunMemo } from "./run-memo";
+import type { RunMemo } from "./run-memo";
+
+export class SimulatorExecutionError extends Error {
+    /** Native jobs report a lost handle or a panic in the same envelope as a build refusal. */
+    static fromRefusal(reason: string, panic: unknown): SimulatorExecutionError | undefined {
+        return panic === true || /^no job /.test(reason) ? new SimulatorExecutionError(reason) : undefined;
+    }
+}
 
 /** The core, as its installer binds it: a request text in, a result text out (never a throw for a refusal) */
 export interface CoreCall {
@@ -336,7 +342,7 @@ export function installRunBackend(next: RunBackend | undefined): void {
     }
 }
 
-export function beginBackendProofCache(): void {
+function beginBackendProofCache(): void {
     const memo = currentRunMemo();
     if (memo !== undefined && backend?.proof_cache) {
         if (scoped) scoped.proof_started = false;
@@ -345,7 +351,7 @@ export function beginBackendProofCache(): void {
     }
 }
 
-export function endBackendProofCache(): void {
+function endBackendProofCache(): void {
     try {
         const finished = backend?.proof_cache?.end();
         if (finished !== undefined) emitMakerLog(() => ({ event: "proof_cache", ...finished }));
@@ -354,6 +360,25 @@ export function endBackendProofCache(): void {
         const task = scoped ?? installed;
         if (!task) throw error;
         task.cleanup.push(error);
+    }
+}
+
+let active_memo: RunMemo | undefined;
+
+export function currentRunMemo(): RunMemo | undefined {
+    return active_memo;
+}
+
+/** A generation and its proof cache have one synchronous lifetime, including nested calls. */
+export function withBackendMemo<T>(create: () => RunMemo, generate: () => T): T {
+    if (active_memo) return generate();
+    active_memo = create();
+    try {
+        beginBackendProofCache();
+        return generate();
+    } finally {
+        active_memo = undefined;
+        endBackendProofCache();
     }
 }
 

@@ -4,7 +4,7 @@ import { ConfigSchema } from "../config/schema";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { planClockAlternatives, recommendedForRegions, runRegionLayerTask } from "./alternatives";
-import { assertFeasible } from "./feasibility/assert-feasible";
+import { assertFeasible } from "./plan/feasibility/assert-feasible";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { firstOrbitOf } from "./graph/build-regions";
 import { combineClockAlternativeRuns } from "./rank";

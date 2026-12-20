@@ -5,7 +5,9 @@ import type { CopiesTrialVerdict } from "../shared-lane-trial";
 import type { SharedLaneJudgement } from "../shared-lane-verdict";
 import { SampledStartMemo } from "./sampled-start-memo";
 import { ShortStartMemo } from "./short-start-memo";
-import { beginBackendProofCache, endBackendProofCache } from "./run-backend";
+import { canonicalKey } from "./canonical-key";
+import { currentRunMemo, withBackendMemo } from "./run-backend";
+export { canonicalKey, currentRunMemo };
 
 /**
  * A run shorter than this is simulated again rather than kept. A run of 100,000 ticks takes seconds; a shorter one
@@ -26,79 +28,6 @@ export function shortSampledStart(requested: number, executed: number | undefine
  * heap of 3,000 MB, where it ran 77 s without one.
  */
 export const RUN_MEMO_MAX_TICKS = 4_000_000;
-
-/** How deep a value may nest to be written: a config is a few levels deep, so more is a value that refers to itself */
-const MAX_DEPTH = 64;
-
-/**
- * What a value is, written out as a key, or null where it holds something a key cannot tell apart from another value:
- * a function, a class instance, a number that is not finite, a value that nests without end. Plain objects are written with their members in the
- * order they have (two configs that differ in it are two keys, so a hit never rests on the order not mattering), a
- * member that is undefined apart from one that is not there, and a Map or a Set in the order of its entries.
- */
-export function canonicalKey(value: unknown): string | null {
-    const out: string[] = [];
-    return write(value, out, 0) ? out.join("") : null;
-}
-
-function write(value: unknown, out: string[], depth: number): boolean {
-    switch (typeof value) {
-        case "string":
-            out.push(JSON.stringify(value));
-            return true;
-        case "boolean":
-        case "undefined":
-            out.push(String(value));
-            return true;
-        case "number":
-            if (!Number.isFinite(value)) return false;
-            out.push(Object.is(value, -0) ? "-0" : String(value));
-            return true;
-        case "object":
-            return depth < MAX_DEPTH && writeObject(value, out, depth + 1);
-        default:
-            return false;
-    }
-}
-
-function writeObject(value: object | null, out: string[], depth: number): boolean {
-    if (value === null) {
-        out.push("null");
-        return true;
-    }
-    if (Array.isArray(value)) {
-        out.push("[");
-        for (let index = 0; index < value.length; index++) {
-            if (index > 0) out.push(",");
-            if (!write(value[index], out, depth)) return false;
-        }
-        out.push("]");
-        return true;
-    }
-    if (value instanceof Map || value instanceof Set) {
-        out.push(value instanceof Map ? "Map{" : "Set{");
-        let first = true;
-        for (const entry of value instanceof Map ? value.entries() : value.values()) {
-            if (!first) out.push(",");
-            first = false;
-            if (!write(entry, out, depth)) return false;
-        }
-        out.push("}");
-        return true;
-    }
-    const prototype = Object.getPrototypeOf(value);
-    if (prototype !== Object.prototype && prototype !== null) return false;
-    out.push("{");
-    let first = true;
-    for (const [member, entry] of Object.entries(value)) {
-        if (!first) out.push(",");
-        first = false;
-        out.push(JSON.stringify(member), ":");
-        if (!write(entry, out, depth)) return false;
-    }
-    out.push("}");
-    return true;
-}
 
 /**
  * The runs of a build that one generation makes more than once. A run (`runBuild`) is a function of its config and its
@@ -283,20 +212,14 @@ export function withOwnStabilityCheck<T extends { stability_check: object }>(run
     return copy;
 }
 
-let open: RunMemo | undefined;
-
-/** The memo of the generation that is running, if one is */
-export function currentRunMemo(): RunMemo | undefined {
-    return open;
-}
-
 export function currentReusableShortStarts(): RunMemo["short_starts"] {
-    return open?.reuse_short_starts ? open.short_starts : undefined;
+    const memo = currentRunMemo();
+    return memo?.reuse_short_starts ? memo.short_starts : undefined;
 }
 
 /** Tightening keeps its own physical checks across its passes. */
 export function withoutShortStartMemo<T>(work: () => T): T {
-    const memo = open;
+    const memo = currentRunMemo();
     if (memo === undefined || !memo.reuse_short_starts) return work();
     memo.reuse_short_starts = false;
     try { return work(); }
@@ -309,22 +232,10 @@ export function withoutShortStartMemo<T>(work: () => T): T {
  * Omitting `record_proof` preserves proof recording.
  */
 export function withRunMemo<T>(generate: () => T, min_ticks?: number, max_ticks?: number, record_proof?: boolean): T {
-    return inRunMemo(generate, min_ticks, max_ticks, false, record_proof);
+    return withBackendMemo(() => new RunMemo(min_ticks, max_ticks, false, record_proof), generate);
 }
 
 /** The quiet command can keep sampled measurements when it owns the generation and its data. */
 export function withQuietSampledStarts<T>(generate: () => T, record_proof?: boolean): T {
-    return inRunMemo(generate, undefined, undefined, true, record_proof);
-}
-
-function inRunMemo<T>(generate: () => T, min_ticks?: number, max_ticks?: number, reuse_sampled_starts = false, record_proof?: boolean): T {
-    if (open !== undefined) return generate();
-    open = new RunMemo(min_ticks, max_ticks, reuse_sampled_starts, record_proof);
-    try {
-        beginBackendProofCache();
-        return generate();
-    } finally {
-        open = undefined;
-        endBackendProofCache();
-    }
+    return withBackendMemo(() => new RunMemo(undefined, undefined, true, record_proof), generate);
 }

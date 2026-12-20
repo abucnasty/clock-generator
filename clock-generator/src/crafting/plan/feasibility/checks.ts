@@ -1,6 +1,4 @@
-import { itemLabel } from "../../data/item-ref";
-import { ItemSet, sameItem } from "../../data/item-ref";
-import { type ItemRef } from "../../data/item-ref";
+import { itemLabel, ItemSet, sameItem, type ItemRef } from "../../../data/item-ref";
 /**
  * The cuts of the feasibility pass (P3 design 3.2, C1-C7), each necessary on its own: what a cut must carry at the target
  * (demand.ts) against the most it can carry, from true maxima only (the facts' crafts a second, an edge's ceiling of its
@@ -21,14 +19,14 @@ import { type ItemRef } from "../../data/item-ref";
  * - C6, an export belt: what its consumers take against what its fillers can put onto it.
  * - C7, the target destroyed: the machines' crafts times what a craft destroys, and the edges that bring it in.
  */
-import { FeasibilityCarriers, FeasibilityIssue, FeasibilityLane, FeasibilityLimit, FeasibilityRule, FeasibilitySource, FeasibilityTaker } from "../../config/errors";
-import Fraction, { fraction } from "../../data-types/fraction";
-import type { LaneNode, OutputLane } from "../../data-types/planner-facts";
-import type { GraphEdge } from "../../data-types/planner-graph";
-import { laneItemsPerSecond } from "../../entities/belt/belt-speed";
+import { FeasibilityCarriers, FeasibilityIssue, FeasibilityLane, FeasibilityLimit, FeasibilityRule, FeasibilitySource, FeasibilityTaker } from "../../../config/errors";
+import Fraction, { fraction } from "../../../data-types/fraction";
+import type { LaneNode, OutputLane } from "../../../data-types/planner-facts";
+import type { GraphEdge } from "../../../data-types/planner-graph";
+import { laneItemsPerSecond } from "../../../entities/belt/belt-speed";
 import { above, BuildView, Demand, DemandResult, exact, laneBrings, less, lowest, nodeKeyOf, ProducerGroup, ProducerNode, spoilsInto, sumOf, takesPerCraft, ZERO } from "./demand";
 import { leaks, numberOf, trappedResultIssue, trappedResultsOf } from "./traps";
-import { textWords } from "../entity-name";
+import { textWords } from "../../entity-name";
 
 /** A cut: what it must carry against the most it carries */
 export interface Cut {

@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import * as O from "fp-ts/Option";
 import { computeMachineFacts } from "../entities/traits/machine-facts-of";
-import { targetRateMaxOf } from "../crafting/feasibility/max-rate";
+import { targetRateMaxOf } from "../crafting/plan/max-rate";
 import { BeltConfig, Config, ConfigSchema, InserterConfig, MachineConfiguration } from "./schema";
 import { inferSuggestedTarget, parseSuggestedTarget, suggestedTargetOf } from "./suggested-target";
 import { FactorioDataService } from "../data/factorio-data-service";

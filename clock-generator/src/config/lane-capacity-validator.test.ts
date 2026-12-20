@@ -8,7 +8,7 @@ import { config_paths } from './config-paths';
 import { loadConfigFromFile } from './loader';
 import { toPlannerFacts } from '../crafting/facts/to-planner-facts';
 import { plannerGraphOf } from '../crafting/graph/build-graph';
-import { feasibilityOf } from '../crafting/feasibility/assert-feasible';
+import { feasibilityOf } from '../crafting/plan/feasibility/assert-feasible';
 
 type Belt = Config['belts'][number];
 type Inserter = Config['inserters'][number];

@@ -10,9 +10,9 @@ import Fraction, { fraction } from "../../data-types/fraction";
 import type { PlannerFacts } from "../../data-types/planner-facts";
 import { plannerGraphOf } from "../graph/build-graph";
 import { fractionOf, ratioOf, type Ratio } from "../../entities/traits/ratio";
-import { graphOf } from "./assert-feasible";
-import { Cut, cutsOf, refuses } from "./checks";
-import { above, demandOf } from "./demand";
+import { graphOf } from "./feasibility/assert-feasible";
+import { Cut, cutsOf, refuses } from "./feasibility/checks";
+import { above, demandOf } from "./feasibility/demand";
 
 /** The rounds that settle a cut whose need is not in proportion to the target (what a lane gives up to the others is not) */
 const ROUNDS = 40;

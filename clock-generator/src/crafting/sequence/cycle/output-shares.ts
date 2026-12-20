@@ -7,7 +7,7 @@ import { Entity, handSizeFor, type Machine, type ReadableEntityRegistry } from "
 import { ratioOf } from "../../../entities/traits/ratio";
 import { mainProductRateOf, traitsOf } from "../../../entities/traits/traits-of";
 import { CodedError, reasonOf, type MakerReason } from "../../maker-log";
-import type { Balance } from "../../planner/balance";
+import type { Balance } from "../../plan";
 import { counterOverLimitOf, SIMULATION_BUDGET_TICKS } from "../../plan/clock-window-cycle-limit";
 import type { TargetProductionRate } from "../../target-production-rate";
 import { EntityTransferCountMap, outputPathOf } from "./swing-counts";

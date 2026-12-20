@@ -11,7 +11,7 @@ import { quiet } from "./generate-blueprint-test-helpers";
 import { unclockedRun, type UnclockedRun } from "./plan/unclocked-run";
 import { buildRegionsOf, firstOrbitOf } from "./graph/build-regions";
 import { cutRegionConfig } from "./graph/region-config";
-import { assertFeasible } from "./feasibility/assert-feasible";
+import { assertFeasible } from "./plan/feasibility/assert-feasible";
 import type { RegionOrbit } from "./graph/regions";
 import { offsetsOf, regionLiftOf } from "./candidates/region-lift";
 import type { InputWindowJudge } from "./candidates/metered-input-windows";

@@ -13,7 +13,7 @@ import type Fraction from "../../data-types/fraction";
 import type { PlannerFacts } from "../../data-types/planner-facts";
 import type { PlannerGraph } from "../../data-types/planner-graph";
 import type { ReadableEntityRegistry } from "../../entities";
-import { feasibilityOf, graphOf, type Feasibility } from "../feasibility/assert-feasible";
+import { feasibilityOf, graphOf, type Feasibility } from "../plan";
 import { TargetProductionRate } from "../target-production-rate";
 import { compositionOf } from "./composition";
 import { ItemMap } from "../../data/item-ref";

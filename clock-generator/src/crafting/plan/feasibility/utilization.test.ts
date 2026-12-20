@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { config_paths } from "../../config/config-paths";
-import { FeasibilityError } from "../../config/errors";
-import { loadConfigFromFile } from "../../config/loader";
-import { Config } from "../../config/schema";
-import { test_config_paths } from "../../../tests/configs/paths";
-import { withJellyHandsOf15 } from "../../../tests/configs/rocket-fuel-hands";
+import { config_paths } from "../../../config/config-paths";
+import { FeasibilityError } from "../../../config/errors";
+import { loadConfigFromFile } from "../../../config/loader";
+import { Config } from "../../../config/schema";
+import { test_config_paths } from "../../../../tests/configs/paths";
+import { withJellyHandsOf15 } from "../../../../tests/configs/rocket-fuel-hands";
 import { assertFeasible } from "./assert-feasible";
-import { feasibilityOfConfig, withTarget } from "../../../tests/crafting/feasibility/feasibility-test-helpers";
+import { feasibilityOfConfig, withTarget } from "../../../../tests/crafting/feasibility/feasibility-test-helpers";
 
 const sampleOf = async (key: keyof typeof config_paths) => await loadConfigFromFile(config_paths[key]) as Config;
 

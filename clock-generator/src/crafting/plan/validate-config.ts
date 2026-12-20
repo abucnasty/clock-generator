@@ -5,7 +5,7 @@ import type { TargetCounts } from "../../config/schema";
 import { assertInserterCoverage } from "../../config/inserter-coverage-validator";
 import { validateCopies } from "../../config/copies-validator";
 import { assertFlowAlongCopySpacing } from "../shared-lane-lanes";
-import { assertFeasible } from "../feasibility/assert-feasible";
+import { assertFeasible } from "./feasibility/assert-feasible";
 import { assertLaneCapacity } from "../../config/lane-capacity-validator";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { SerializableTransferPlan } from "../sequence/cycle/swing-counts";

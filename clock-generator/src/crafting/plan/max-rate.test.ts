@@ -5,7 +5,7 @@ import { FeasibilityError } from "../../config/errors";
 import { loadConfigFromFile } from "../../config/loader";
 import type { Config } from "../../config/schema";
 import { ConfigSchema } from "../../config/schema";
-import { assertFeasible } from "./assert-feasible";
+import { assertFeasible } from "./feasibility/assert-feasible";
 import { sharedLaneSupplyIssues } from "../../config/lane-capacity-validator";
 import { targetRateMaxOf } from "./max-rate";
 

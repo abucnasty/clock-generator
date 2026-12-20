@@ -15,7 +15,7 @@ import { outputPathOf } from "../sequence/cycle/swing-counts";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { validateConfig } from "../plan/validate-config";
 import { TargetProductionRate } from "../target-production-rate";
-import { balanceBuildOf, balanceOf, loopUsesAll, windowCycleCyclesOf } from "./balance";
+import { balanceBuildOf, balanceOf, loopUsesAll, windowCycleCyclesOf } from "../plan/balance";
 
 /** The balance of a sample at so many output swings a cycle, with the cycle's exact ticks */
 async function balanceAt(file: string, swings: number) {

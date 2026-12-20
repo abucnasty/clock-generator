@@ -8,7 +8,7 @@ import { loadConfigFromFile } from "../../../src/config/loader";
 import type { BuildPlan } from "../../../src/data-types/build-plan";
 import type Fraction from "../../../src/data-types/fraction";
 import { toPlannerFacts } from "../../../src/crafting/facts/to-planner-facts";
-import { feasibilityOf, type Feasibility } from "../../../src/crafting/feasibility/assert-feasible";
+import { feasibilityOf, type Feasibility } from "../../../src/crafting/plan/feasibility/assert-feasible";
 import { plannerGraphOf } from "../../../src/crafting/graph/build-graph";
 import { maxSwingsOfPreparedBuild } from "../../../src/crafting/plan/unclocked-run";
 import { ConfigValidation, validateConfig } from "../../../src/crafting/plan/validate-config";

@@ -14,7 +14,7 @@ export const listed = (values: readonly (string | number)[]): string =>
 
 
 // ============================================================================
-// Feasibility (crafting/feasibility/): a build no clock can carry
+// Feasibility (crafting/plan/feasibility/): a build no clock can carry
 // ============================================================================
 
 /**
@@ -381,7 +381,7 @@ function describeFeasibilityIssueIn(issue: FeasibilityIssue, shared_hand_chests:
 
 /**
  * No clock can carry the build's target: a cut of it carries less than the target asks of it, or it falls into a trap
- * that stops it for good. Thrown before any simulation (crafting/feasibility/assert-feasible.ts).
+ * that stops it for good. Thrown before any simulation (crafting/plan/feasibility/assert-feasible.ts).
  */
 export class FeasibilityError extends Error {
     public readonly issues: FeasibilityIssue[];

@@ -1,4 +1,4 @@
-import type { SetpointRate } from "../../config/setpoint-rate";
+import type { SetpointRate } from "../../../config/setpoint-rate";
 /**
  * The feasibility pass (P3 design section 3): one linear pass over a build's planner graph that refuses, before any
  * simulation, a build no clock could carry. It checks necessary conditions only, from true maxima and exact fractions,
@@ -10,16 +10,16 @@ import type { SetpointRate } from "../../config/setpoint-rate";
  * facts do not hit (the several placed sources of `createEntityRegistryFromConfig`, simulation-context.ts) is not
  * checked first: a config it refuses that is also over its target now gets this pass's refusal instead.
  */
-import type { Config } from "../../config/schema";
-import { FeasibilityError, FeasibilityIssue, FeasibilityRule } from "../../config/errors";
-import type { PlannerFacts } from "../../data-types/planner-facts";
-import type { PlannerGraph } from "../../data-types/planner-graph";
-import { toPlannerFacts } from "../facts/to-planner-facts";
-import { plannerGraphOf } from "../graph/build-graph";
+import type { Config } from "../../../config/schema";
+import { FeasibilityError, FeasibilityIssue, FeasibilityRule } from "../../../config/errors";
+import type { PlannerFacts } from "../../../data-types/planner-facts";
+import type { PlannerGraph } from "../../../data-types/planner-graph";
+import { toPlannerFacts } from "../../facts/to-planner-facts";
+import { plannerGraphOf } from "../../graph/build-graph";
 import { Cut, cutsOf, refuses } from "./checks";
 import { demandOf } from "./demand";
 import { utilizationsOf, GroupUtilization } from "./utilization";
-import type { BuildToName } from "../entity-name";
+import type { BuildToName } from "../../entity-name";
 import { loopTrapIssues, numberOf, sharedHandIssues } from "./traps";
 
 const RULE_ORDER: readonly FeasibilityRule[] = ["S1", "S2", "S3", "C1", "C2", "C3", "C4", "C5", "C6", "C7"];

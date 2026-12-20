@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { config_paths } from "../../config/config-paths";
-import { loadConfigFromFile } from "../../config/loader";
-import { Config } from "../../config/schema";
-import { feasibilityOfConfig, withTarget } from "../../../tests/crafting/feasibility/feasibility-test-helpers";
+import { config_paths } from "../../../config/config-paths";
+import { loadConfigFromFile } from "../../../config/loader";
+import { Config } from "../../../config/schema";
+import { feasibilityOfConfig, withTarget } from "../../../../tests/crafting/feasibility/feasibility-test-helpers";
 
 /**
  * C4, one inserter's swings, on processing units: inserter 1 alone brings both electronic circuits (20 a craft) and

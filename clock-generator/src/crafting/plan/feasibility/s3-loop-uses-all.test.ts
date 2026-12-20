@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { config_paths } from "../../config/config-paths";
-import { loadConfigFromFile } from "../../config/loader";
-import { Config } from "../../config/schema";
-import type { MachineNode, PlannerFacts } from "../../data-types/planner-facts";
-import { toPlannerFacts } from "../facts/to-planner-facts";
-import { feasibilityOfFacts } from "../../../tests/crafting/feasibility/feasibility-test-helpers";
+import { config_paths } from "../../../config/config-paths";
+import { loadConfigFromFile } from "../../../config/loader";
+import { Config } from "../../../config/schema";
+import type { MachineNode, PlannerFacts } from "../../../data-types/planner-facts";
+import { toPlannerFacts } from "../../facts/to-planner-facts";
+import { feasibilityOfFacts } from "../../../../tests/crafting/feasibility/feasibility-test-helpers";
 
 /**
  * S3, a loop that uses up all it makes, on agricultural science: machines 3 and 4 (pentapod eggs) feed each other an

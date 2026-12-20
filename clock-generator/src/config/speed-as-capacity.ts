@@ -6,8 +6,7 @@
  * `capacity_short`).
  */
 import type { Config } from "./schema";
-import { feasibilityOf, graphOf } from "../crafting/feasibility/assert-feasible";
-import { exact } from "../crafting/feasibility/demand";
+import { exact, feasibilityOf, graphOf } from "../crafting/plan";
 import { fraction } from "../data-types/fraction";
 import type Fraction from "../data-types/fraction";
 

@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { config_paths } from "../../config/config-paths";
-import { withJellyHandsOf15 } from "../../../tests/configs/rocket-fuel-hands";
-import { loadConfigFromFile } from "../../config/loader";
-import { Config } from "../../config/schema";
-import { itemRef, sameItem } from "../../data/item-ref";
-import type { InserterEdge } from "../../data-types/planner-facts";
-import Fraction, { fraction } from "../../data-types/fraction";
-import { toPlannerFacts } from "../facts/to-planner-facts";
+import { config_paths } from "../../../config/config-paths";
+import { withJellyHandsOf15 } from "../../../../tests/configs/rocket-fuel-hands";
+import { loadConfigFromFile } from "../../../config/loader";
+import { Config } from "../../../config/schema";
+import { itemRef, sameItem } from "../../../data/item-ref";
+import type { InserterEdge } from "../../../data-types/planner-facts";
+import Fraction, { fraction } from "../../../data-types/fraction";
+import { toPlannerFacts } from "../../facts/to-planner-facts";
 import { Cut, refuses } from "./checks";
-import { feasibilityOfConfig, withTarget } from "../../../tests/crafting/feasibility/feasibility-test-helpers";
+import { feasibilityOfConfig, withTarget } from "../../../../tests/crafting/feasibility/feasibility-test-helpers";
 
 /**
  * C1, a recipe's machines, on the rocket fuel sample with the jelly inserters at a hand of 15: machines 1 and 3 (rocket fuel from jelly) are fed jelly

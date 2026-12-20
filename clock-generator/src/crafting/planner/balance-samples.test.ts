@@ -9,12 +9,12 @@ import { Duration } from "../../data-types/duration";
 import Fraction, { fraction } from "../../data-types/fraction";
 import type { MachineNode } from "../../data-types/planner-facts";
 import { Entity, handSizeFor } from "../../entities";
-import { demandOf } from "../feasibility/demand";
+import { demandOf } from "../plan/feasibility/demand";
 import { destroyedTargetBalance, madeTargetBalance, transfersOfBalance } from "../sequence/cycle/cycle-transfers";
 import { buildOutputInsertersOf, destroyedTargetCrafts, type EntityTransferCountMap } from "../sequence/cycle/swing-counts";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { TargetProductionRate } from "../target-production-rate";
-import { Balance, balanceBuildOf, DRILL_ITEMS_PER_SWING, windowCycleCyclesOf } from "./balance";
+import { Balance, balanceBuildOf, DRILL_ITEMS_PER_SWING, windowCycleCyclesOf } from "../plan/balance";
 import { destroyedTargetBasisOf } from "./exhaust";
 
 /**

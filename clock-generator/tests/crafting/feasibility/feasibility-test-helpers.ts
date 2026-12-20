@@ -9,8 +9,8 @@ import { itemRef } from "../../../src/data/item-ref";
 import type { PlannerFacts } from "../../../src/data-types/planner-facts";
 import { toPlannerFacts } from "../../../src/crafting/facts/to-planner-facts";
 import { plannerGraphOf } from "../../../src/crafting/graph/build-graph";
-import { feasibilityOf } from "../../../src/crafting/feasibility/assert-feasible";
-import { Cut } from "../../../src/crafting/feasibility/checks";
+import { feasibilityOf } from "../../../src/crafting/plan/feasibility/assert-feasible";
+import { Cut } from "../../../src/crafting/plan/feasibility/checks";
 
 type Belt = Config["belts"][number];
 type Inserter = Config["inserters"][number];

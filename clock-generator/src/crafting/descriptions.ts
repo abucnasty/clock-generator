@@ -14,7 +14,7 @@ import { GENERATOR, GENERATOR_SITE_TEXT } from "../generator";
 import { ChestType } from "../common/entity-types";
 import { entityLabel } from "../common/entity-label";
 import { Chest, Entity, EntityId, EntityType, ReadableEntityRegistry } from "../entities";
-import { DRILL_ITEMS_PER_SWING } from "./planner/balance";
+import { DRILL_ITEMS_PER_SWING } from "./plan";
 import { InserterClock } from "./sequence/unplanned-inserter-clock";
 import { WIRING_DETAILS_OPEN_LIMIT, wiringGroupCount, wiringGroupSummary } from "./wiring-summary";
 

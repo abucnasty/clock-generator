@@ -1,17 +1,12 @@
 import { configForSimulator } from "./core-config";
 import type { Config } from "../../config";
 import { encodeCorpus } from "./run-corpus";
-import { backendOwner, currentRunBackend, type RunBackend } from "./run-backend";
+import { backendOwner, currentRunBackend, SimulatorExecutionError, type RunBackend } from "./run-backend";
 import { feedTheLoops } from "./core-result";
 import type { ConfigValidation } from "./validate-config";
 import { FluidModelError } from "../../config/fluid-topology";
 
-export class SimulatorExecutionError extends Error {
-    /** Native jobs report a lost handle or a panic in the same envelope as a build refusal. */
-    static fromRefusal(reason: string, panic: unknown): SimulatorExecutionError | undefined {
-        return panic === true || /^no job /.test(reason) ? new SimulatorExecutionError(reason) : undefined;
-    }
-}
+export { SimulatorExecutionError };
 
 /**
  * Whether a refusal of the simulator names a case that it does not run yet: its text says "not ported". That is a feature

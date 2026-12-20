@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { laneCapacityIssues } from "../../config/lane-capacity-validator";
-import { Config } from "../../config/schema";
-import { belt, feasibilityOfConfig, infinityChest, inserter, lane, withTarget } from "../../../tests/crafting/feasibility/feasibility-test-helpers";
+import { laneCapacityIssues } from "../../../config/lane-capacity-validator";
+import { Config } from "../../../config/schema";
+import { belt, feasibilityOfConfig, infinityChest, inserter, lane, withTarget } from "../../../../tests/crafting/feasibility/feasibility-test-helpers";
 
 /**
  * C5, a belt: machine 1 makes gears (2 iron plates each, brought by inserters 1-5 from infinity chest 1, 600 a second)

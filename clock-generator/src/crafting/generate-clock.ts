@@ -23,7 +23,7 @@ import type { PrimitiveRoundRobinPollingAttemptReport } from "./round-robin-poll
 import { FractionalSwingsRefusedError, fractionalSwingsWholeAt } from "./sequence/cycle/swing-distribution";
 import { OutputShareAllocationError } from "./sequence/cycle/output-shares";
 import { currentRunMemo } from "./plan/run-memo";
-import { graphOf } from "./feasibility/assert-feasible";
+import { graphOf } from "./plan";
 import { machineLoopsOf } from "./candidates/loop-windows";
 import { isFluidSetpoint } from "../config/setpoint-check";
 import { fillsAreObserved } from "./fill-report";

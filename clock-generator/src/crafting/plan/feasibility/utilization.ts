@@ -7,7 +7,7 @@
  * a clock. A utilization of 100% can still clock (BIOCHAMBER_FUEL asks its one machine for exactly the 0.5 crafts a second
  * it makes), and a utilization below 100% proves nothing about the build's other limits.
  */
-import type Fraction from "../../data-types/fraction";
+import type Fraction from "../../../data-types/fraction";
 import { DemandResult, exact, ZERO } from "./demand";
 import { numberOf } from "./traps";
 
