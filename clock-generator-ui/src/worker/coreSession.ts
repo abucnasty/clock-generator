@@ -212,7 +212,7 @@ export function openCoreJob(module: WebAssembly.Module, data_text: string, radiu
     let closed = false;
     return {
         run(request) {
-            if (closed) throw new Error(`no job ${handle}: the worker simulator session is closed.`);
+            if (closed) throw new Error("The worker simulator session is closed.");
             return session.runJob(handle, request);
         },
         close() {

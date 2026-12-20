@@ -22,7 +22,7 @@ const withStrategies = (run: ClockAlternativeRunView | null): Parameters<typeof 
  * `WebAssembly.Instance` that reads each request out of the module's memory as `run_job` is called (the text the loader
  * wrote at the address `input_alloc` gave). Undone by `vi.unstubAllGlobals()`.
  */
-export function watchRequests(onRequest: (request: string) => void): void {
+export function watchRequests(onRequest: (request: string, closeJob: () => boolean) => void): void {
     const real_instance = WebAssembly.Instance;
     const decoder = new TextDecoder();
     const watched = Object.create(WebAssembly) as typeof WebAssembly;
@@ -40,7 +40,8 @@ export function watchRequests(onRequest: (request: string) => void): void {
                     return at;
                 },
                 run_job: (handle: number) => {
-                    onRequest(decoder.decode(new Uint8Array(real.memory.buffer, input.at, input.len)));
+                    onRequest(decoder.decode(new Uint8Array(real.memory.buffer, input.at, input.len)),
+                        () => (real.close_job as (handle: number) => number)(handle) === 1);
                     return runJob(handle);
                 } };
         }
