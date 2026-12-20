@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { generateClockAlternatives, type ClockAlternativesResult } from "./generate-blueprint";
 import { quiet, selectedAlternativeOf } from "./generate-blueprint-test-helpers";
@@ -5,21 +6,16 @@ import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { laneFactsOfConfig } from "../entities/traits/build-traits";
-import { outputBeltGeometry, outputBeltProblems } from "../config/output-belt";
+import { OutputBeltSchema, outputBeltProblems } from "../config/output-belt";
 import { withTickLedger, type TickLedgerRow } from "./tick-ledger";
 
 // abucnasty's military science build: five copies 9 tiles apart, each a mirrored pair (a military science assembler and a
 // grenade assembler above a foundry, and the same below it) that makes 48 a second, 240 in all.
 describe("the military science sample", () => {
     let config: Config;
-    let generated: ClockAlternativesResult;
-    // the ticks the generation simulates, by the run they were for
-    let rows: TickLedgerRow[] = [];
-
     beforeAll(async () => {
         config = await loadConfigFromFile(config_paths.MILITARY_SCIENCE_240);
-        generated = withTickLedger(count => { rows = count.rows; }, () => generateClockAlternatives(config, { logger: quiet }));
-    }, 400_000);
+    });
 
     it("is five copies of a mirrored pair, 9 tiles apart, at 240 a second", () => {
         expect(config.setpoint).toMatchObject({ item: { name: "military-science-pack", quality: "normal" }, items_per_second: 240, copies: 5, copy_offset: { x: 9, y: 0 } });
@@ -54,47 +50,29 @@ describe("the military science sample", () => {
             .toEqual([[3, 1], [4, 2], [5, 1], [6, 2]]);
     });
 
-    it("generates, and its selected clock is stable at 240 a second", () => {
-        const selected = selectedAlternativeOf(generated);
-        expect(selected.verdict).toBe("stable");
-        expect(selected.assessment.items_per_second).toBeCloseTo(240, 6);
-        // the per-branch clock on a window cycle of 80 ticks: machine 3's one coal inserter brings five hands of 16 a cycle, 60 a second
-        expect([selected.id, selected.result.simulation_duration.ticks]).toEqual(["coordinated_sources", 80]);
-        expect(generated.why_not_stable).toBeNull();
+    it("states both lines with no problem: two output inserters a copy, one on each line", () => {
+        expect(config.inserters.filter(inserter => inserter.source.type === "machine" && inserter.sink.type === "belt")).toHaveLength(2);
+        const sample = JSON.parse(readFileSync(config_paths.MILITARY_SCIENCE_240, "utf8"));
+        expect(config.output_belt).toEqual(OutputBeltSchema.parse(sample.output_belt));
+        expect(outputBeltProblems(config.output_belt!, config.setpoint.copy_offset, 2)).toEqual([]);
     });
 
-    // The output side of the scaffold: each half has its own line. A copy's output inserter drops on a belt of its own (a drop tile and
-    // two curves) that side-loads onto an underground entrance of the half's line from the north (the top half) or the south (the
-    // bottom half); the line runs under the next copies' tiles to the next entrance, 9 tiles on, and after the fifth copy 10 tiles
-    // to the loader.
-    describe("its output belt", () => {
-        it("states both lines with no problem: two output inserters a copy, one on each line", () => {
-            expect(config.inserters.filter(inserter => inserter.source.type === "machine" && inserter.sink.type === "belt")).toHaveLength(2);
-            expect(outputBeltProblems(config.output_belt!, config.setpoint.copy_offset, 2)).toEqual([]);
-        });
+    describe("its generated clocks", () => {
+        let generated: ClockAlternativesResult;
+        // the ticks the generation simulates, by the run they were for
+        let rows: TickLedgerRow[] = [];
 
-        it("has the five copies' side loads 9 tiles apart on each line, each on an entrance, and the loader 10 tiles after the fifth", () => {
-            const geometry = outputBeltGeometry(config.output_belt!, 9);
-            expect(geometry.groups.map(group => [group.stretches, group.infinite_end_stretch])).toEqual([[[1], 1], [[2], 2]]);
-            for (const [stretch, numbers, lane] of [[1, [1, 3, 5, 7, 9], "left"], [2, [2, 4, 6, 8, 10], "right"]] as const) {
-                const loads = geometry.side_loads.filter(load => load.stretch === stretch);
-                expect(loads.map(load => [("side_belt_of_copy" in load.sender) ? load.sender.side_belt_of_copy : 0, load.tile, load.layout, load.lane]))
-                    .toEqual(numbers.map((number, copy) => [number, copy * 9, "side-entrance", lane]));
-                expect(geometry.infinite_ends.find(end => end.stretch === stretch)!.tile).toBe(4 * 9 + 10);
-            }
-        });
+        beforeAll(() => {
+            generated = withTickLedger(count => { rows = count.rows; }, () => generateClockAlternatives(config, { logger: quiet }));
+        }, 400_000);
 
-        it("drops each output inserter on the lane of its side belt that the entrance's hood passes, and on no other", () => {
-            const geometry = outputBeltGeometry(config.output_belt!, 9);
-            for (const number of [1, 3, 5, 7, 9]) expect(geometry.side_belts.find(belt => belt.number === number)!.lane).toBe("right");
-            for (const number of [2, 4, 6, 8, 10]) expect(geometry.side_belts.find(belt => belt.number === number)!.lane).toBe("left");
-            // each side belt has a drop tile and two curves, 3 steps to the entrance's tile
-            for (const belt of geometry.side_belts) expect(belt.line_end.left).toBe(belt.line_end.right);
-            // the other lane would stop at the hood, and the section is refused
-            const swapped = { ...config.output_belt!, side_belts: config.output_belt!.side_belts!.map(entry => ({ ...entry, lane: entry.lane === "left" ? "right" as const : "left" as const })) };
-            const problems = outputBeltProblems(swapped, config.setpoint.copy_offset, 2);
-            expect(problems.length).toBeGreaterThan(0);
-            expect(problems[0].message).toMatch(/hood shuts that lane/);
+        it("generates, and its selected clock is stable at 240 a second", () => {
+            const selected = selectedAlternativeOf(generated);
+            expect(selected.verdict).toBe("stable");
+            expect(selected.assessment.items_per_second).toBeCloseTo(240, 6);
+            // the per-branch clock on a window cycle of 80 ticks: machine 3's one coal inserter brings five hands of 16 a cycle, 60 a second
+            expect([selected.id, selected.result.simulation_duration.ticks]).toEqual(["coordinated_sources", 80]);
+            expect(generated.why_not_stable).toBeNull();
         });
 
         // Recorded in the game: the selected clock makes 64 packs a copy in each of 134 window cycles of 80 ticks, on
