@@ -2,9 +2,9 @@
 import { itemRef as fixtureItem } from 'clock-generator/light';
 import { cleanup, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { madeBuild, settledMadeBuild, workerAnswerOfEntities } from '../test/madeBuild';
-import { show } from '../test/fixtures';
-import type { PastedBlueprint } from '../worker/types';
+import { madeBuild, settledMadeBuild, workerAnswerOfEntities } from '@/test/madeBuild';
+import { show } from '@/test/fixtures';
+import type { PastedBlueprint } from '@/worker/types';
 import { CutLanes, PartPicker, ProductPicker } from './PartPicker';
 
 const NAMES = { item: { 'advanced-circuit': 'Advanced circuit', 'chemical-science-pack': 'Chemical science pack', 'electronic-circuit': 'Electronic circuit', 'plastic-bar': 'Plastic bar' },

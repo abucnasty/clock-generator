@@ -1,8 +1,8 @@
 import { Box, Button, FormControlLabel, Radio, RadioGroup, Typography } from '@mui/material';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { useGameNames } from '../hooks/useGameNames';
+import { useGameNames } from '@/hooks/useGameNames';
 import type { ItemRef } from 'clock-generator/light';
-import type { ReviewFilter, SessionRow, Stop, StopState } from '../utils/importSessionModel';
+import type { ReviewFilter, SessionRow, Stop, StopState } from '@/utils/importSessionModel';
 import { StateMark } from './ImportPairedEditor';
 import { sessionValueText, STATE_TEXT } from './importPanelWords';
 

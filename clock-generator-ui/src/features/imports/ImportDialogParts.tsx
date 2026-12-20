@@ -1,14 +1,14 @@
 import { Alert, Box, Button, Link, Typography } from '@mui/material';
 import type { ItemRef } from 'clock-generator/light';
 import type { ReactNode } from 'react';
-import type { GameNames } from '../utils/gameNames';
-import type { ConfigFormData } from '../utils/configForm/formData';
-import type { ImportSelections } from '../utils/pastePreview';
-import type { openProfileStore } from '../utils/researchProfiles';
-import { GroundInserterList } from './AdvisoryLine';
-import { CLOCK_CAUSES_HEADING, groundInsertersGuidance, groundInsertersHeading, IMPORT_CAUSES_HEADING } from '../utils/blueprintPaste';
-import { CLOCK_CAUSES_ID, GROUND_INSERTERS_ID, IMPORT_CAUSES_ID, IMPORT_LINE_ID, IMPORT_PROGRESS_ID } from './configImportExportHelpers';
-import type { BlueprintSession } from './configImportExportHelpers';
+import type { GameNames } from '@/utils/gameNames';
+import type { ConfigFormData } from '@/utils/configForm/formData';
+import type { ImportSelections } from '@/utils/pastePreview';
+import type { openProfileStore } from '@/utils/researchProfiles';
+import { GroundInserterList } from '@/components/AdvisoryLine';
+import { CLOCK_CAUSES_HEADING, groundInsertersGuidance, groundInsertersHeading, IMPORT_CAUSES_HEADING } from '@/utils/blueprintPaste';
+import { CLOCK_CAUSES_ID, GROUND_INSERTERS_ID, IMPORT_CAUSES_ID, IMPORT_LINE_ID, IMPORT_PROGRESS_ID } from '@/components/configImportExportHelpers';
+import type { BlueprintSession } from '@/components/configImportExportHelpers';
 import type { ImportPreviewState } from './useImportPreviewState';
 
 export interface ConfigImportConfirmDialogProps {

@@ -1,19 +1,19 @@
 import { RecipeSet } from 'clock-generator/light';
 import { Box, Button, Checkbox, Chip, FormControlLabel, Link, Radio, RadioGroup, Typography } from '@mui/material';
 import { useId } from 'react';
-import { formatNumberText } from '../utils/numberText';
+import { formatNumberText } from '@/utils/numberText';
 import type { ImportCutLane, ImportInputs, ImportPart, ImportUnit } from 'clock-generator/browser';
 import { isItemRef, sameItem, type ItemRef } from 'clock-generator/light';
-import { useGameNames } from '../hooks/useGameNames';
-import { beltLaneLabel, entityListLabel } from '../utils/entityLabel';
-import { regionColour } from '../utils/layoutColours';
-import { IMPORT_CAUSE_WORDS, PLEASE_CHECK, PRODUCT_UNAVAILABLE } from '../utils/blueprintPaste';
-import type { DraftAccess } from '../utils/importSessionModel';
-import { pictureOf } from '../utils/questionLayoutFeed';
-import type { PastedBlueprint } from '../worker/types';
-import { GameName } from './GameName';
-import { ItemIcon } from './ItemIcon';
-import { LaneRateField } from './LaneFactFields';
+import { useGameNames } from '@/hooks/useGameNames';
+import { beltLaneLabel, entityListLabel } from '@/utils/entityLabel';
+import { regionColour } from '@/utils/layoutColours';
+import { IMPORT_CAUSE_WORDS, PLEASE_CHECK, PRODUCT_UNAVAILABLE } from '@/utils/blueprintPaste';
+import type { DraftAccess } from '@/utils/importSessionModel';
+import { pictureOf } from '@/utils/questionLayoutFeed';
+import type { PastedBlueprint } from '@/worker/types';
+import { GameName } from '@/components/GameName';
+import { ItemIcon } from '@/components/ItemIcon';
+import { LaneRateField } from '@/components/LaneFactFields';
 
 /** The parts of the part picker that a caller can show on their own: the section choices, the groups or copies, the cut lanes */
 type PartRegion = 'sections' | 'groups' | 'cut';

@@ -1,12 +1,11 @@
 // @vitest-environment happy-dom
-import { screen, within } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { show, inserter, machine } from '../test/fixtures';
 import { ReactFlowProvider } from '@xyflow/react';
 import { buildValidationIssues } from '../utils/buildValidation';
 import type { Advisory } from '../utils/advisory';
 import { AdvisoryLine } from './AdvisoryLine';
-import { BlueprintNotes } from './BlueprintImportPanel';
 import { InserterFlowNode } from './InserterFlowNode';
 
 const pictures = (root: Element) => [...root.querySelectorAll('img')].map(img => img.getAttribute('src'));
@@ -57,17 +56,5 @@ describe('the Build check', () => {
         expect(kinds).toEqual(['fast-inserter', 'bulk-inserter', 'schematic']);
         expect([...drawing.querySelectorAll('image')].map(image => image.getAttribute('href')))
             .toEqual([...assetOf('fast-inserter', 'rare'), ...assetOf('bulk-inserter', 'epic')]);
-    });
-});
-
-describe('the blueprint confirmation notes', () => {
-    it('draws a kept inserter and an inserter left out with their own qualities', () => {
-        const pasted = {
-            entities: [{ entity_number: 3, name: 'fast-inserter', quality: 'rare', row: { list: 'inserters', id: 1 } }, { entity_number: 9, name: 'bulk-inserter', quality: 'normal' }],
-            notes: [{ code: 'flow:no-pickup', entity_number: 3 }, { code: 'flow:no-pickup', entity_number: 9 }],
-        };
-        show(<BlueprintNotes pasted={pasted as never} />);
-        const lines = within(screen.getByRole('region')).getAllByRole('listitem');
-        expect(lines.map(line => pictures(line))).toEqual([assetOf('fast-inserter', 'rare'), assetOf('bulk-inserter', 'normal')]);
     });
 });

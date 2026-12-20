@@ -4,7 +4,7 @@ import { Alert, Box, Button, Chip, Typography } from '@mui/material';
 import type { GroundInserter, ImportCutLane, ImportEntity, ImportInputs, ImportNote } from 'clock-generator/browser';
 import { sameItem, type ItemRef } from 'clock-generator/light';
 import { useGameNames } from '@/hooks/useGameNames';
-import { useImportSession } from '@/hooks/useImportSession';
+import { useImportSession } from './useImportSession';
 import { escapeIsAbove } from '@/utils/escapeOrder';
 import {
     duplicateNoteText, entitiesByNumber, entityName, GROUPED_NOTE, noteText, NOTES_HEADING, PLEASE_CHECK, questionText,
@@ -15,13 +15,13 @@ import { beltPair, type ReviewFilter, type SessionLayout, type SessionRow, type 
 import type { UnitOutline } from '@/utils/layoutRegions';
 import { pictureOf } from '@/utils/questionLayoutFeed';
 import type { PastedBlueprint } from '@/worker/types';
-import { FactorioIcon } from './FactorioIcon';
-import { WithQuality } from './QualityBadge';
+import { FactorioIcon } from '@/components/FactorioIcon';
+import { WithQuality } from '@/components/QualityBadge';
 import { PartPicker, ProductPicker, type CutLaneAsk } from './PartPicker';
 import { partTintsOf } from '@/utils/partTints';
 import { entityAtPicture, outlineToWhole, pictureKeyOf } from '@/utils/selectionIds';
-import { LayoutView, type LayoutRouteMode } from './LayoutView';
-import { ResearchProfileSelect } from './ResearchProfileSelect';
+import { LayoutView, type LayoutRouteMode } from '@/components/LayoutView';
+import { ResearchProfileSelect } from '@/components/ResearchProfileSelect';
 import { ImportReviewPanel } from './ImportReviewPanel';
 import { ImportSettingsButton, ImportSettingsPanel } from './ImportSettingsPanel';
 import { circuitFilterRows, PART_WORDS } from './importPanelWords';
@@ -29,11 +29,6 @@ import { fixedBeltsOf, reviewSummariesOf, routeAnswersOf, SUBJECT_HEADING, useIm
 import { DefaultsList, Editor, FindBelt, ImportPictureArea, SubjectHeading } from './ImportPanelParts';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 
-/** A value of a machine the user typed over in the dialog, by the machine's entity number in the blueprint */
-export type MachineOverrides = Readonly<Record<number, { crafting_speed?: number; productivity?: number }>>;
-
-/** The heading of the subject below the picture: the dialog focuses it on open, and after a move it did not make itself */
-export const SUBJECT_HEADING_ID = SUBJECT_HEADING;
 const EDITOR_ID = 'import-editor';
 /** The notes shown at a time once the user opens them */
 const NOTES_PAGE = 50;
@@ -141,7 +136,7 @@ export function BlueprintImportPanel({ pasted, profiles, profile_id, onProfileCh
     useEffect(() => {
         if (!moved.current) return;
         moved.current = false;
-        document.getElementById(SUBJECT_HEADING_ID)?.focus();
+        document.getElementById(SUBJECT_HEADING)?.focus();
         const open = stops.filter(state => state.open).reduce((count, state) => count + state.keys.length, 0);
         if (live.current) live.current.textContent = `Moved to ${nameOf(current)}, ${open} open ${open === 1 ? 'answer' : 'answers'}`;
     }, [stop_id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -248,7 +243,7 @@ export function BlueprintImportPanel({ pasted, profiles, profile_id, onProfileCh
         first_blocker.current = () => {
             const stop = session.first_open;
             if (stop === null) return;
-            if (JSON.stringify(stop) === stop_id) document.getElementById(SUBJECT_HEADING_ID)?.focus();
+            if (JSON.stringify(stop) === stop_id) document.getElementById(SUBJECT_HEADING)?.focus();
             else go(() => session.goTo(stop));
         };
         return () => { first_blocker.current = null; };
@@ -292,7 +287,7 @@ export function BlueprintImportPanel({ pasted, profiles, profile_id, onProfileCh
             <ImportSettingsButton checks={settings_checks} open={view === 'settings'} onClick={toggleSettings} />
         </Box>
         <Box component="nav" aria-label="Skip links" sx={{ '& a:not(:focus-visible)': VISUALLY_HIDDEN, display: 'flex', gap: 1 }}>
-            <a href={`#${EDITOR_ID}`} onClick={event => { event.preventDefault(); document.getElementById(SUBJECT_HEADING_ID)?.focus(); }}>Skip to question</a>
+            <a href={`#${EDITOR_ID}`} onClick={event => { event.preventDefault(); document.getElementById(SUBJECT_HEADING)?.focus(); }}>Skip to question</a>
             <a href="#import-find" onClick={event => { event.preventDefault(); setFindOpen(true); requestAnimationFrame(() => document.querySelector<HTMLElement>('#import-find input')?.focus()); }}>Find by name</a>
         </Box>
         <ImportPictureArea folded={map_folded} grows={!lower_grows} title={nameOf(current)} arrow={active_pair?.heading ? HEADING_ARROW[active_pair.heading] : undefined}

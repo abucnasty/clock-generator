@@ -1,20 +1,20 @@
 import { Box, Link, Typography } from '@mui/material';
 import type { ImportCutLane, ImportInputs } from 'clock-generator/browser';
-import type { PastedBlueprint } from '../worker/types';
+import type { PastedBlueprint } from '@/worker/types';
 import { isItemRef, OUTPUT_END_ANSWERS, sameItem, type ItemRef, type OutputEndAnswer } from 'clock-generator/light';
 import type { ReactNode } from 'react';
-import { useGameNames } from '../hooks/useGameNames';
+import { useGameNames } from '@/hooks/useGameNames';
 import {
     ANOTHER_ITEM, FOUND_IN_BLUEPRINT, laneFeedConflictText, OUTPUT_END_ANSWER_TEXT, outsideFeedText, PICK_AN_ITEM, POSSIBLE_ITEMS, questionText,
     SHARING_ANSWER_TEXT, SUGGESTED_FUEL,
-} from '../utils/blueprintPaste';
-import type { DraftAccess, SessionRow } from '../utils/importSessionModel';
+} from '@/utils/blueprintPaste';
+import type { DraftAccess, SessionRow } from '@/utils/importSessionModel';
 import { STATE_TEXT, wordValue, type LaneState } from './importPanelWords';
-import { MINED_NO_QUALITY } from '../utils/minedItems';
-import { GameName } from './GameName';
-import { ItemPickerField, ItemPickerSuggestions } from './ItemPickerField';
-import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
-import { ConfirmationChoiceField, LaneRateField, LaneSharingField } from './LaneFactFields';
+import { MINED_NO_QUALITY } from '@/utils/minedItems';
+import { GameName } from '@/components/GameName';
+import { ItemPickerField, ItemPickerSuggestions } from '@/components/ItemPickerField';
+import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
+import { ConfirmationChoiceField, LaneRateField, LaneSharingField } from '@/components/LaneFactFields';
 import { CutLanes } from './PartPicker';
 
 type Answer = ImportInputs['answers'][string];

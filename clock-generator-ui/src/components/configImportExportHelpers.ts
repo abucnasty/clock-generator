@@ -1,19 +1,21 @@
-import type { MachineFormData } from '../utils/configForm/formData';
+import type { MachineFormData } from '@/utils/configForm/formData';
 import { DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined } from '@mui/icons-material';
 import { canonicalRate, sameItem, withConfigFormat, type ItemRef, type SetpointRate } from 'clock-generator/light';
 import type { ReactNode, Ref } from 'react';
 import type { Config, RepeatedUnitConversionPlan, SuggestedTarget } from 'clock-generator/browser';
-import type { DisplayScheme } from '../utils/displayPreferences';
-import { isBuildFile } from '../utils/sidecarExport';
-import type { TargetValues } from '../utils/pasteTarget';
-import type { ConfigFormData } from '../utils/configForm/formData';
-import type { ImportSelections, PasteCategory, PasteReferenceWarning } from '../utils/pastePreview';
-import { entityLabel } from '../utils/entityLabel';
-import type { PastedEntities } from '../worker/types';
-import type { ImportReduction } from '../utils/importReduction';
-import type { MachineOverrides } from './BlueprintImportPanel';
+import type { DisplayScheme } from '@/utils/displayPreferences';
+import { isBuildFile } from '@/utils/sidecarExport';
+import type { TargetValues } from '@/utils/pasteTarget';
+import type { ConfigFormData } from '@/utils/configForm/formData';
+import type { ImportSelections, PasteCategory, PasteReferenceWarning } from '@/utils/pastePreview';
+import { entityLabel } from '@/utils/entityLabel';
+import type { PastedEntities } from '@/worker/types';
+import type { ImportReduction } from '@/utils/importReduction';
 import type { ImportInputs, LayoutRoutePiece } from 'clock-generator/browser';
-import type { PastedBlueprint } from '../worker/types';
+import type { PastedBlueprint } from '@/worker/types';
+
+/** A value of a machine the user typed over in the dialog, by the machine's entity number in the blueprint */
+export type MachineOverrides = Readonly<Record<number, { crafting_speed?: number; productivity?: number }>>;
 
 export const SAVED_MESSAGE = 'Build saved to a file.';
 

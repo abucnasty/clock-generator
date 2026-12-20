@@ -1,9 +1,9 @@
 import type { ImportInputs } from 'clock-generator/browser';
 import { isItemRef, type ItemRef } from 'clock-generator/light';
-import { OUTPUT_END_ANSWER_TEXT, SHARING_ANSWER_TEXT } from '../utils/blueprintPaste';
-import { formatNumberText } from '../utils/numberText';
-import type { SessionRow, Stop } from '../utils/importSessionModel';
-import type { PastedBlueprint } from '../worker/types';
+import { OUTPUT_END_ANSWER_TEXT, SHARING_ANSWER_TEXT } from '@/utils/blueprintPaste';
+import { formatNumberText } from '@/utils/numberText';
+import type { SessionRow, Stop } from '@/utils/importSessionModel';
+import type { PastedBlueprint } from '@/worker/types';
 
 /** How a value stands, in the words and marks the editor and Review all share; no probability is made up */
 export type LaneState = SessionRow['source'] | 'empty' | 'pending';

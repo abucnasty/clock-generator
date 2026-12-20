@@ -9,26 +9,26 @@ import { setpointRefusalWords } from '@/utils/setpointRefusalText';
 import { FLUID_SETPOINT_CAPTION, MODELED_FLUID_SETPOINT_CAPTION, maximumTargetNote, NO_TARGET_NOTE, replacesTargetNote, targetRowCaption, targetRowLabel, type TargetValues } from '@/utils/pasteTarget';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import type { ImportSelections } from '@/utils/pastePreview';
-import { InserterDetails } from './InserterDetails';
-import { Disclosure } from './Disclosure';
+import { InserterDetails } from '@/components/InserterDetails';
+import { Disclosure } from '@/components/Disclosure';
 import { chestTypesText } from '@/utils/pasteText';
 import { entityLabel } from '@/utils/entityLabel';
-import { GameName } from './GameName';
-import { PickupGeometrySummary } from './PickupGeometrySummary';
-import { FilterSlotSelector } from './FilterSlotSelector';
-import { CraftingSpeedField, ProductivityField } from './MachineFields';
-import { ItemPickerField } from './ItemPickerField';
-import { MachineIcon } from './MachineIcon';
-import { SetpointRateField } from './SetpointRateField';
-import { CopiesField } from './CopiesField';
+import { GameName } from '@/components/GameName';
+import { PickupGeometrySummary } from '@/components/PickupGeometrySummary';
+import { FilterSlotSelector } from '@/components/FilterSlotSelector';
+import { CraftingSpeedField, ProductivityField } from '@/components/MachineFields';
+import { ItemPickerField } from '@/components/ItemPickerField';
+import { MachineIcon } from '@/components/MachineIcon';
+import { SetpointRateField } from '@/components/SetpointRateField';
+import { CopiesField } from '@/components/CopiesField';
 import { copiesProblem } from '@/utils/copiesProblem';
 import { toWholeRow } from '@/utils/selectionIds';
 import {
     circuitFilterCheck, circuitFilterLabel, entitiesByNumber, GROUPED_NOTE, leftOutRows, notReadText, numbersUsedText, PLEASE_CHECK, productivityText, readText, speedText,
 } from '@/utils/blueprintPaste';
 import { removeFilterSlot, setFilterSlot } from '@/utils/inserterFilters';
-import { TARGET_CAPTION_ID, TARGET_MAXIMUM_ID, crossingText } from './configImportExportHelpers';
-import type { BlueprintSession } from './configImportExportHelpers';
+import { TARGET_CAPTION_ID, TARGET_MAXIMUM_ID, crossingText } from '@/components/configImportExportHelpers';
+import type { BlueprintSession } from '@/components/configImportExportHelpers';
 import type { ImportPreviewState } from './useImportPreviewState';
 import type { PastedBlueprint } from '@/worker/types';
 import { circuitFilterRows } from './importPanelWords';
@@ -310,7 +310,7 @@ const MachineValuesRow = memo(function MachineValuesRow({ id, prototype, quality
         <Typography variant="body2" sx={{ minWidth: 90 }}>{label}</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ flex: '1 1 320px' }}>
             {speedText(speed, row)}; {productivityText(productivity, row)}
-            {check && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" sx={{ ml: 1 }} />}
+            {check && <Chip component="span" size="small" label={PLEASE_CHECK} color="warning" variant="outlined" sx={{ ml: 1 }} />}
         </Typography>
         {number !== undefined && <>
             <CraftingSpeedField label="Speed" imported sx={{ width: 120 }} value={speed} input_aria_label={`Speed, ${label}`}
@@ -371,7 +371,7 @@ export function ImportSettingsPanel({ pasted, filter_edits, onFilterEdit, item_n
         {onFilterEdit && filter_rows.map(({ entity, row, items }) => <Box key={entity} role="group" aria-label={circuitFilterLabel(row)}>
             <Typography variant="subtitle2">{circuitFilterLabel(row)}</Typography>
             <Typography variant="body2">
-                {circuitFilterCheck(row)} <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" />
+                {circuitFilterCheck(row)} <Chip component="span" size="small" label={PLEASE_CHECK} color="warning" variant="outlined" />
             </Typography>
             <FilterSlotSelector filters={items} item_names={filter_items}
                 onFilterChange={(slot, item) => onFilterEdit(entity, setFilterSlot(items, [], slot, item).filters ?? [])}

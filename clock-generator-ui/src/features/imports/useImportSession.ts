@@ -4,9 +4,9 @@ import type { ItemRef } from 'clock-generator/light';
 import {
     advance, blockingDraftKeys, canGoBack, draftKey, goBack, jump, nextStop, openVisit, reconcileSeen, sessionRows, stopsOf, updateVisit, withDraft, withoutDraft,
     type DraftStore, type RateDraft, type SessionSource, type Stop,
-} from '../utils/importSessionModel';
-import { pictureOf } from '../utils/questionLayoutFeed';
-import type { PastedBlueprint } from '../worker/types';
+} from '@/utils/importSessionModel';
+import { pictureOf } from '@/utils/questionLayoutFeed';
+import type { PastedBlueprint } from '@/worker/types';
 
 const NO_ROWS: ReadonlyMap<string, ImportQuestion> = new Map();
 const NO_KEYS: readonly string[] = [];

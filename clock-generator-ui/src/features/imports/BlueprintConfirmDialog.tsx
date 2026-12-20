@@ -1,13 +1,14 @@
 import { Alert, Box, Typography, useMediaQuery } from '@mui/material';
 import { Option } from 'clock-generator/light';
 import { useEffect, useRef, useState } from 'react';
-import { focusSubject } from '../utils/subjectFocus';
+import { focusSubject } from '@/utils/subjectFocus';
 import { AppDialog } from '@/controls/AppDialog';
-import { BlueprintImportPanel, BlueprintNotes, SUBJECT_HEADING_ID } from './BlueprintImportPanel';
+import { BlueprintImportPanel, BlueprintNotes } from './BlueprintImportPanel';
 import { ImportActions, PasteAlerts, type ConfigImportConfirmDialogProps } from './ImportDialogParts';
 import { ImportChoices } from './ImportSettingsPanel';
-import { PlanAs } from '@/features/imports';
-import { machineNumbersOf, overridesInEveryCopy, withoutAnswer } from './configImportExportHelpers';
+import { SUBJECT_HEADING } from './importPicture';
+import { PlanAs } from './PlanAs';
+import { machineNumbersOf, overridesInEveryCopy, withoutAnswer } from '@/components/configImportExportHelpers';
 
 /** A window this narrow takes the whole screen for the dialog */
 const NARROW = '(max-width: 699.95px)';
@@ -56,7 +57,7 @@ export function BlueprintConfirmDialog({
     const first_blocker = useRef<(() => void) | null>(null);
     return (
         <AppDialog open={pending_import !== null} bounded full_screen={narrow} onClose={handleCancelImport} title="Confirm Import from Factorio" disable_restore_focus
-            onEntered={() => focusSubject(SUBJECT_HEADING_ID)} onExited={handleConfirmExited}
+            onEntered={() => focusSubject(SUBJECT_HEADING)} onExited={handleConfirmExited}
             cancel="Cancel" actions={<ImportActions state={state} handleConfirmImport={handleConfirmImport} first_blocker={first_blocker}
                 slot={<Box component="span" ref={setFooter} data-import-moves="" sx={{ display: 'contents' }} />} />}>
             <Box sx={{ flex: '0 0 auto', maxHeight: '30%', overflowY: 'auto', '& > .MuiAlert-root:last-of-type': { mb: 1 } }}>

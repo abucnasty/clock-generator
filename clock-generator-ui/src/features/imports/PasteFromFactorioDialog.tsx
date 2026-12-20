@@ -1,9 +1,9 @@
 import { Alert, Box, Button, TextField, Typography } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
-import { useAnnounce } from '../hooks/useMessages';
-import { PASTE_DIALOG, type PastePrompt } from '../utils/wayIn';
+import { useAnnounce } from '@/hooks/useMessages';
+import { PASTE_DIALOG, type PastePrompt } from '@/utils/wayIn';
 import { AppDialog } from '@/controls/AppDialog';
-import { BLUEPRINT_COPY_STEPS, BLUEPRINT_WAY_IN } from '../utils/blueprintPaste';
+import { BLUEPRINT_COPY_STEPS, BLUEPRINT_WAY_IN } from '@/utils/blueprintPaste';
 
 const PROMPT_ID = 'paste-from-factorio-prompt';
 

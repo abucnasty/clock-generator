@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { ImportNote } from 'clock-generator/browser';
 import type { ComponentProps } from 'react';
+import { show } from '@/test/fixtures';
 import { BlueprintNotes } from './BlueprintImportPanel';
 
 const note = (code: ImportNote['code'], entity_number = 0): ImportNote => ({
@@ -70,5 +71,20 @@ describe('the import notes list', () => {
         expect(list.getByText('Belt 2: the lane end is unknown. Set Lane end in the Layout view.')).toBeDefined();
         expect(list.getAllByRole('listitem')).toHaveLength(1);
         expect(list.getByText('please check')).toBeDefined();
+    });
+});
+
+describe('the blueprint confirmation notes', () => {
+    it('draws a kept inserter and an inserter left out with their own qualities', () => {
+        const pasted = {
+            entities: [{ entity_number: 3, name: 'fast-inserter', quality: 'rare', row: { list: 'inserters', id: 1 } }, { entity_number: 9, name: 'bulk-inserter', quality: 'normal' }],
+            notes: [{ code: 'flow:no-pickup', entity_number: 3 }, { code: 'flow:no-pickup', entity_number: 9 }],
+        };
+        show(<BlueprintNotes pasted={pasted as never} />);
+        const lines = within(screen.getByRole('region')).getAllByRole('listitem');
+        expect(lines.map(line => [...line.querySelectorAll('img')].map(img => img.getAttribute('src')))).toEqual([
+            ['/icons/fast-inserter.png', '/images/inserter-preview/badge-rare.png'],
+            ['/icons/bulk-inserter.png', '/images/inserter-preview/badge-normal.png'],
+        ]);
     });
 });

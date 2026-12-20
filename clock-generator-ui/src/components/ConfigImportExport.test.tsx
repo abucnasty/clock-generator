@@ -7,7 +7,6 @@ import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { configFormatProblem, Option, itemRef, sameItem, type ItemRef } from 'clock-generator/light';
 import { ConfigImportExport, type BuildEntryHandle } from './ConfigImportExport';
-import { SUBJECT_HEADING_ID } from './BlueprintImportPanel';
 import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
 import { REFUSED_CONFIG_ERRORS, type EngineAnswers, type EngineQuery, type PastedEntities, type WorkerRequest, type WorkerResponse } from '../worker/types';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
@@ -3351,9 +3350,10 @@ describe('a pasted blueprint', () => {
                 const cause = within(dialog).getByRole('button', { name: /^Answer the \d+ open questions?\.$/ });
                 await user.click(cause);
                 expect(screen.getByRole('button', { name: /^Import settings/ }).getAttribute('aria-pressed')).toBe('false');
-                const heading = document.getElementById(SUBJECT_HEADING_ID)!;
+                const question = within(screen.getByRole('region', { name: 'Question' }));
+                const heading = question.getByRole('heading', { level: 3 });
                 expect(document.activeElement).toBe(heading);
-                expect(within(screen.getByRole('region', { name: 'Question' })).getAllByRole('group').length).toBeGreaterThan(0);
+                expect(question.getAllByRole('group').length).toBeGreaterThan(0);
                 // on the question already, the link takes the focus back to it
                 cause.focus();
                 await user.click(cause);

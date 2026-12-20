@@ -5,8 +5,8 @@ import { AppDialog } from '@/controls/AppDialog';
 import { BlueprintConfirmDialog } from './BlueprintConfirmDialog';
 import { ImportActions, PasteAlerts, type ConfigImportConfirmDialogProps } from './ImportDialogParts';
 import { ImportChoices } from './ImportSettingsPanel';
-import { ImportSimplification } from '@/features/imports';
-import { importReduction } from '../utils/importReduction';
+import { ImportSimplification } from './ImportSimplification';
+import { importReduction } from '@/utils/importReduction';
 
 /**
  * The confirm dialog of a paste: the wide dialog of a pasted blueprint, or the dialog of any other paste. The kind is kept
