@@ -2063,6 +2063,17 @@ describe('worker startup failure recovery through the hook', () => {
         expect(repaired_other.requests('task')).toHaveLength(1);
         expect(other_worker.requests('task')).toHaveLength(0);
     });
+    it('rejects the right Check number from a different live worker', async () => {
+        await initialize();
+        const pending = call(hook => hook.validate(config));
+        const { requestId } = workers[0].requests('validate')[0];
+        workers[1].send({ type: 'validation-failed', requestId, message: 'unrelated failure' });
+        workers[1].send({ type: 'validated', requestId, validation });
+        expect(latest().validation.status).toBe('running');
+        workers[0].send({ type: 'validated', requestId, validation });
+        expect(await pending).toEqual({ kind: 'valid', validation });
+    });
+
     it('resends and settles one Check after Cancel, error or another worker crash', async () => {
         for (const action of ['cancel', 'engine-error', 'other-worker-crash'] as const) {
             await initialize();
@@ -2078,7 +2089,10 @@ describe('worker startup failure recovery through the hook', () => {
             else workers[1].crash();
             const replacement = workers[2];
             expect(replacement.requests('validate')).toHaveLength(1);
-            workers[0].send({ type: 'validated', requestId: 1, validation });
+            const { requestId } = workers[0].requests('validate')[0];
+            expect(replacement.requests('validate')[0].requestId).toBe(requestId);
+            workers[0].send({ type: 'validation-failed', requestId, message: 'obsolete' });
+            workers[0].send({ type: 'validated', requestId, validation });
             expect(settled).not.toHaveBeenCalled();
             startAndPass(replacement);
             expect(await pending).toMatchObject({ kind: 'valid' });

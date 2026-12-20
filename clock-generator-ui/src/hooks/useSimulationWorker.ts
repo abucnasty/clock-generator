@@ -23,7 +23,7 @@ import { afterCancel, keyToShow, selectionAfterRun, type DroppedResults, type Ke
 import { ordinaryListing } from '../utils/resultsView';
 import { readShownMarker, writeShownMarker, type ResultsStore } from '../utils/resultsStore';
 import { pendingStartupStep, startupFailureText } from '../utils/startupSteps';
-import { busyWorkersOf, checkToResend, crashOutcome, replaceWorkers } from '../worker/pool';
+import { busyWorkersOf, crashOutcome, replaceWorkers } from '../worker/pool';
 import { withOtherClocksOf } from '../utils/checkedLanes';
 import type { RepeatedUnitsRecovery } from '../worker/types';
 import { recordCrash, NOT_STARTED, PRIMARY_STEP, createProgressStore, emptyResults, endCore, generationRequest, rankedGeneration, resultsStore, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
@@ -91,12 +91,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
     // the check state as rendered, and as it was before the running check, which a Cancel puts back
     const validation_state_ref = useRef(validation);
     const validation_before_ref = useRef<ValidationState>({ status: 'none' });
-    // the latest validate request; answers to earlier ones are dropped
-    const validation_ref = useRef<{ request_id: number; config: Config } | null>(null);
-    // the promises of the checks still waiting for an answer
-    const [pending_checks] = useState(() => new PendingChecks());
-    // whether a check is waiting for its answer, for a worker crash or a Cancel to end it
-    const check_running_ref = useRef(false);
+    const [pending_checks] = useState(() => new PendingChecks<Worker>());
     // the complete (or stopped) results on screen with their pick; a run's clocks while it goes are not in it
     const shown_ref = useRef<ShownResults | null>(null);
     // the results set aside by the last Import, Paste or Reset, for its Undo
@@ -145,11 +140,11 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         const before = workers_ref.current;
         workers_ref.current = replaceWorkers(before, busy, () => start_worker_ref.current());
         busy.forEach(worker => unusable_workers_ref.current.delete(worker));
-        const resend = checkToResend(before, workers_ref.current, check_running_ref.current ? validation_ref.current : null);
+        const resend = pending_checks.transfer(workers_ref.current[0]);
         if (resend) {
-            workers_ref.current[0].postMessage({ type: 'validate', requestId: resend.request_id, config: resend.config } satisfies WorkerRequest);
+            resend.worker.postMessage({ type: 'validate', requestId: resend.request_id, config: resend.config } satisfies WorkerRequest);
         }
-    }, []);
+    }, [pending_checks]);
 
     const prepareWorkers = useCallback((needed: Worker[]) => {
         const proof_worker = finished_proof_ref.current?.worker;
@@ -353,7 +348,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
             results_view_ref, generation_ref, deeper_source_ref, user_selection_ref, proof_owners_ref,
             workers_ref, finished_proof_ref, progress_store, reportProgress, publishAlternatives,
             setFindPreviews, setIsRunning, updateResults, keepShown, keptResultsOf,
-            run_id_ref, shown_ref, validation_ref, check_running_ref, pending_checks,
+            run_id_ref, shown_ref, pending_checks,
             setValidation, setError, setErrorRecovery, setLogs, dispatchTasks, endRunWithError,
         }, worker, response);
     }, [dispatchTasks, endRunWithError, keepShown, keptResultsOf, pending_checks, progress_store, publishAlternatives, reportProgress, updateResults]);
@@ -375,17 +370,16 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         }
         setLogs(previous => [...previous, { level: 'error', message: `The simulator stopped: ${detail}`, timestamp: Date.now() }]);
         console.error('Simulation worker stopped:', detail);
-        const check = validation_ref.current;
+        const check = pending_checks.current;
         const outcome = crashOutcome({
             started,
-            is_check_worker: worker === workers_ref.current[0],
-            check_running: check_running_ref.current && check !== null,
+            is_check_worker: worker === check?.worker,
+            check_running: check !== null,
             run_on_screen: generation_ref.current !== null,
         });
         if (outcome.settle_check && check) {
-            check_running_ref.current = false;
             setValidation({ status: 'invalid', config: check.config, message: CHECK_TEXT.crashText, crashed: true });
-            pending_checks.settle(check.request_id, { kind: 'invalid', message: CHECK_TEXT.crashText });
+            pending_checks.settle(worker, check.request_id, { kind: 'invalid', message: CHECK_TEXT.crashText });
         }
         // any crash ends a generation on screen (one dropped by Import, Paste or Reset is not on screen)
         if (outcome.end_run) {
@@ -589,25 +583,13 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
             setErrorRecovery(null);
             return Promise.resolve({ kind: 'dropped' });
         }
-        const request_id = (validation_ref.current?.request_id ?? 0) + 1;
-        validation_ref.current = { request_id, config };
-        // what a Cancel puts back: the state before the first of checks that follow each other
-        if (!check_running_ref.current) {
-            validation_before_ref.current = validation_state_ref.current;
-        }
-        check_running_ref.current = true;
-        const outcome = pending_checks.begin(request_id);
+        // Cancel restores the state before the first of several consecutive checks.
+        if (!pending_checks.current) validation_before_ref.current = validation_state_ref.current;
+        const { request_id, outcome } = pending_checks.begin(worker, config);
         setValidation({ status: 'running', config });
         worker.postMessage({ type: 'validate', requestId: request_id, config } satisfies WorkerRequest);
         return outcome;
     }, [pending_checks, prepareWorkers]);
-
-    /** The check waiting for its answer is dropped: its promise resolves `dropped`, and a late answer matches nothing */
-    const dropCheck = useCallback(() => {
-        validation_ref.current = validation_ref.current && { ...validation_ref.current, request_id: validation_ref.current.request_id + 1 };
-        check_running_ref.current = false;
-        pending_checks.dropAll();
-    }, [pending_checks]);
 
     const cancel = useCallback(() => {
         invalidateKepler();
@@ -618,14 +600,14 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
             setLastStop({ id: ++stop_id_ref.current, kept });
             return;
         }
-        if (check_running_ref.current) {
-            dropCheck();
+        if (pending_checks.current) {
+            pending_checks.dropAll();
             // a passed check for this build stays passed, its swing plan in Advanced
             setValidation(validation_before_ref.current);
             replace(workers_ref.current.slice(0, 1));
             setLastStop({ id: ++stop_id_ref.current, kept: 'check' });
         }
-    }, [invalidateKepler, dropCheck, replace, stopGeneration]);
+    }, [invalidateKepler, pending_checks, replace, stopGeneration]);
 
     const clearResults = useCallback((options?: { form_key?: string }) => {
         invalidateKepler();
@@ -633,7 +615,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         deeper_source_ref.current = undefined;
         restore_token_ref.current++;
         // Revoke before replacing any worker. A restored clock may have exactly the old output.
-        dropCheck();
+        pending_checks.dropAll();
         prepareWorkers([]);
         // a run still going stops now, and what it leaves is what is set aside
         const generation = generation_ref.current;
@@ -654,7 +636,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         if (is_initialized) {
             setError(null);
         }
-    }, [invalidateKepler, dropCheck, prepareWorkers, progress_store, is_initialized, showNothing, stopGeneration]);
+    }, [invalidateKepler, pending_checks, prepareWorkers, progress_store, is_initialized, showNothing, stopGeneration]);
 
     /** The pick changed: kept with the results on screen, unless a run is going (it keeps it when it ends) */
     const keepPick = useCallback((pick: KeptPick) => {

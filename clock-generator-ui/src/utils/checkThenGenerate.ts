@@ -170,21 +170,36 @@ export function checkChipOf({ check_status, clocks_are_for_this_build }: {
  * The checks waiting for an answer, as promises. Only the latest one is kept: beginning another drops the earlier
  * one. Every promise resolves, never rejects.
  */
-export class PendingChecks {
-    private pending: { request_id: number; resolve: (outcome: CheckOutcome) => void } | null = null;
+export class PendingChecks<W> {
+    private next = 0;
+    private pending: { request_id: number; config: Config; worker: W; resolve: (outcome: CheckOutcome) => void } | null = null;
 
-    begin(request_id: number): Promise<CheckOutcome> {
-        this.dropAll();
-        return new Promise((resolve) => {
-            this.pending = { request_id, resolve };
-        });
+    get current(): { readonly request_id: number; readonly config: Config; readonly worker: W } | null {
+        return this.pending;
     }
 
-    settle(request_id: number, outcome: CheckOutcome): void {
-        if (this.pending?.request_id !== request_id) return;
-        const { resolve } = this.pending;
+    begin(worker: W, config: Config) {
+        this.dropAll();
+        const request_id = ++this.next;
+        const outcome = new Promise<CheckOutcome>(resolve => {
+            this.pending = { request_id, worker, config, resolve };
+        });
+        return { request_id, outcome };
+    }
+
+    // A replacement answers the same logical request. Its predecessor loses the right to answer.
+    transfer(worker: W) {
+        if (!this.pending || this.pending.worker === worker) return null;
+        this.pending.worker = worker;
+        return this.current;
+    }
+
+    settle(worker: W, request_id: number, outcome: CheckOutcome): Config | undefined {
+        if (this.pending?.request_id !== request_id || this.pending.worker !== worker) return;
+        const { config, resolve } = this.pending;
         this.pending = null;
         resolve(outcome);
+        return config;
     }
 
     dropAll(): void {

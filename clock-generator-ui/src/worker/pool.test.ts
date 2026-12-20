@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { busyWorkersOf, checkToResend, crashOutcome, replaceWorkers } from './pool';
+import { busyWorkersOf, crashOutcome, replaceWorkers } from './pool';
 
 const fakeWorker = (name: string) => ({ name, terminate: vi.fn() });
 const workers = (...names: string[]) => names.map((name) => fakeWorker(name));
@@ -43,23 +43,6 @@ describe('replaceWorkers', () => {
         expect(next).toEqual(pool);
         expect(start).not.toHaveBeenCalled();
         pool.forEach((worker) => expect(worker.terminate).not.toHaveBeenCalled());
-    });
-});
-
-describe('checkToResend', () => {
-    const [a, b, c] = workers('a', 'b', 'c');
-    const check = { requestId: 4, config: {} };
-
-    // what it sends, the pool that followed [a, b], the check waiting, and the check sent again
-    it('resends a pending check only when its worker is replaced', () => {
-        const cases = [
-            ['sends a waiting check again when the first worker was replaced (a Cancel or an error during a generation)', [c, b], check, check],
-            ['sends nothing when the first worker stayed', [a, c], check, null],
-            ['sends nothing when no check waits', [c, b], null, null],
-        ] satisfies [string, ReturnType<typeof workers>, typeof check | null, typeof check | null][];
-        for (const [name, after, waiting, resent] of cases) {
-            expect(checkToResend([a, b], after, waiting), name).toBe(resent);
-        }
     });
 });
 

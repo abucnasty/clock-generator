@@ -11,14 +11,6 @@ export function busyWorkersOf<W>(pool: W[], state: { running: Iterable<W>; plann
 }
 
 /**
- * The check to send again after the pool changed: the one still waiting for its answer, when the first worker, which
- * runs the checks, was replaced. Null otherwise.
- */
-export function checkToResend<W, C>(before: W[], after: W[], pending: C | null): C | null {
-    return pending !== null && before[0] !== after[0] ? pending : null;
-}
-
-/**
  * What a worker that stopped unexpectedly ends: the check waiting on it (the first worker runs the checks), the
  * generation on screen, and whether it is replaced: only once it had started, so a worker that cannot load is not
  * started again and again

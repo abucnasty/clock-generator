@@ -1,5 +1,5 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
-import type { ClockAlternativeTask, Config, FindPreviewEntry, LogMessage } from 'clock-generator/browser';
+import type { ClockAlternativeTask, FindPreviewEntry, LogMessage } from 'clock-generator/browser';
 import { ordinaryDispatchInput, advanceOrdinary, canCaptureReplay, canRecommendClock, coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, outputSwingListingOf, proofRequested, replaceAlternativeInRuns, reportFill, SHORT_PERIOD_CLOCK_ID, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
 import type { ProofIdentity, RepeatedUnitsRecovery, WorkerRequest, WorkerResponse } from '../worker/types';
 import { addCoreCounts, totalTicks } from '../worker/coreTally';
@@ -250,9 +250,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
 interface ResponseDeps extends DispatchDeps {
     run_id_ref: MutableRefObject<number>;
     shown_ref: MutableRefObject<ShownResults | null>;
-    validation_ref: MutableRefObject<{ request_id: number; config: Config } | null>;
-    check_running_ref: MutableRefObject<boolean>;
-    pending_checks: PendingChecks;
+    pending_checks: PendingChecks<Worker>;
     setValidation: Dispatch<SetStateAction<ValidationState>>;
     setError: Dispatch<SetStateAction<string | null>>;
     setErrorRecovery: Dispatch<SetStateAction<RepeatedUnitsRecovery | null>>;
@@ -323,7 +321,7 @@ function ownsReply(fail: (message: string) => void, generation: Generation, work
 export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, response: WorkerResponse): void {
     const {
         finished_proof_ref, run_id_ref, results_view_ref, updateResults, shown_ref, keepShown,
-        validation_ref, check_running_ref, setValidation, pending_checks, generation_ref,
+        setValidation, pending_checks, generation_ref,
         setError, setErrorRecovery, setFindPreviews, setLogs, reportProgress, workers_ref,
         dispatchTasks, publishAlternatives, proof_owners_ref, endRunWithError,
     } = deps;
@@ -351,17 +349,13 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         return;
     }
     if (response.type === 'validated' || response.type === 'validation-failed') {
-        const requested = validation_ref.current;
-        if (check_running_ref.current && requested && requested.request_id === response.requestId) {
-            check_running_ref.current = false;
-            setValidation(response.type === 'validated'
-                ? { status: 'valid', config: requested.config, validation: response.validation, ...(response.recovery && { recovery: response.recovery }) }
-                : { status: 'invalid', config: requested.config, message: response.message, recovery: response.recovery, diagnostics: response.diagnostics,
-                    ...(response.internal ? { crashed: true, internal: response.internal } : {}) });
-            pending_checks.settle(response.requestId, response.type === 'validated'
-                ? { kind: 'valid', validation: response.validation }
-                : { kind: 'invalid', message: response.message, recovery: response.recovery });
-        }
+        const config = pending_checks.settle(worker, response.requestId, response.type === 'validated'
+            ? { kind: 'valid', validation: response.validation }
+            : { kind: 'invalid', message: response.message, recovery: response.recovery });
+        if (config) setValidation(response.type === 'validated'
+            ? { status: 'valid', config, validation: response.validation, ...(response.recovery && { recovery: response.recovery }) }
+            : { status: 'invalid', config, message: response.message, recovery: response.recovery, diagnostics: response.diagnostics,
+                ...(response.internal ? { crashed: true, internal: response.internal } : {}) });
         return;
     }
     // queries go to the query worker (see askEngine), not to the pool

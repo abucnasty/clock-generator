@@ -187,52 +187,56 @@ describe('PendingChecks', () => {
     const dropped: CheckOutcome = { kind: 'dropped' };
 
     it('resolves a check with its outcome, and ignores an unknown or already settled id', async () => {
-        const pending = new PendingChecks();
-        expect(() => pending.settle(7, passed)).not.toThrow();
-        const check = pending.begin(1);
-        pending.settle(1, passed);
-        expect(() => pending.settle(1, { kind: 'invalid', message: 'again' })).not.toThrow();
+        const pending = new PendingChecks<string>();
+        expect(() => pending.settle('owner', 7, passed)).not.toThrow();
+        const check = pending.begin('owner', configOf()).outcome;
+        pending.settle('owner', 1, passed);
+        expect(() => pending.settle('owner', 1, { kind: 'invalid', message: 'again' })).not.toThrow();
         await expect(check).resolves.toEqual(passed);
     });
 
     it('drops an earlier check when a newer one begins', async () => {
-        const pending = new PendingChecks();
-        const first = pending.begin(1);
-        const second = pending.begin(2);
-        pending.settle(1, { kind: 'invalid', message: 'late' });
-        pending.settle(2, passed);
+        const pending = new PendingChecks<string>();
+        const first = pending.begin('owner', configOf()).outcome;
+        const second = pending.begin('owner', configOf()).outcome;
+        pending.settle('owner', 1, { kind: 'invalid', message: 'late' });
+        pending.settle('owner', 2, passed);
         await expect(first).resolves.toEqual(dropped);
         await expect(second).resolves.toEqual(passed);
     });
 
     it('keeps the current check pending when an unrelated answer arrives', async () => {
-        const pending = new PendingChecks();
+        const pending = new PendingChecks<string>();
         let settled = false;
-        const check = pending.begin(2).then(outcome => { settled = true; return outcome; });
-        pending.settle(1, passed);
+        const check = pending.begin('owner', configOf()).outcome.then(outcome => { settled = true; return outcome; });
+        pending.settle('owner', 2, passed);
+        expect(pending.transfer('owner')).toBeNull();
+        expect(pending.transfer('replacement')).toMatchObject({ worker: 'replacement', request_id: 1 });
+        pending.settle('owner', 1, passed);
         await Promise.resolve();
         expect(settled).toBe(false);
-        pending.settle(2, passed);
+        pending.settle('replacement', 1, passed);
+        expect(pending.transfer('owner')).toBeNull();
         await expect(check).resolves.toEqual(passed);
     });
 
     it('resolves a cancelled check as dropped, and ignores its late answer', async () => {
-        const pending = new PendingChecks();
-        const check = pending.begin(1);
+        const pending = new PendingChecks<string>();
+        const check = pending.begin('owner', configOf()).outcome;
         pending.dropAll();
-        pending.settle(1, passed);
+        pending.settle('owner', 1, passed);
         await expect(check).resolves.toEqual(dropped);
         expect(afterCheck(await check)).toBe('stop');
     });
 
     it('resolves cancelled and failed checks without rejecting', async () => {
-        const pending = new PendingChecks();
+        const pending = new PendingChecks<string>();
         const crashed: CheckOutcome = { kind: 'invalid', message: CHECK_TEXT.crashText };
-        const first = pending.begin(1);
+        const first = pending.begin('owner', configOf()).outcome;
         pending.dropAll();
-        const second = pending.begin(2);
-        pending.settle(2, crashed);
-        const third = pending.begin(3);
+        const second = pending.begin('owner', configOf()).outcome;
+        pending.settle('owner', 2, crashed);
+        const third = pending.begin('owner', configOf()).outcome;
         pending.dropAll();
         expect(await Promise.allSettled([first, second, third])).toEqual([dropped, crashed, dropped].map((value) => ({ status: 'fulfilled', value })));
     });
