@@ -1,5 +1,5 @@
 import type { OscillationFacts } from 'clock-generator/browser';
-import { formatNumberText } from './numberText';
+import { formatNumberText } from '@/utils/numberText';
 
 /**
  * The chart of a clock whose status is Oscillates, on its Diagnostics tab: the output of each window cycle of the run the

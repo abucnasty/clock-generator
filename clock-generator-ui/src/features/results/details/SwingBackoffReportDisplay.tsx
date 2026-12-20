@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Alert, AlertTitle, Box, Button, Chip, Typography } from '@mui/material';
 import type { SwingAttemptResult, SwingBackoffReport } from 'clock-generator/browser';
-import { attemptResultOf } from '../utils/clockSummary';
-import { swingCountText } from '../utils/swingCounts';
+import { attemptResultOf } from '@/utils/clockSummary';
+import { swingCountText } from '@/utils/swingCounts';
 import { AppDialog } from '@/controls/AppDialog';
-import { DataTable } from './DataTable';
+import { DataTable } from '@/components/DataTable';
 
 interface SwingBackoffReportDisplayProps {
     report: SwingBackoffReport | null;

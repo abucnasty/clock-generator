@@ -1,10 +1,10 @@
 import { Box, Tooltip, Typography } from '@mui/material';
-import type { ShiftRangeEdge } from '../worker/types';
-import type { ShiftOptionsView } from '../worker/types';
-import { useChartColors } from '../hooks/useChartColors';
-import { SCROLL_REGION_NAMES } from '../utils/a11yLabels';
+import type { ShiftRangeEdge } from '@/worker/types';
+import type { ShiftOptionsView } from '@/worker/types';
+import { useChartColors } from '@/hooks/useChartColors';
+import { SCROLL_REGION_NAMES } from '@/utils/a11yLabels';
 import { ClockNoteFrame } from './ClockNoteLine';
-import { ScrollX } from './ScrollX';
+import { ScrollX } from '@/components/ScrollX';
 
 const ROW_HEIGHT = 18;
 /** A 150px label column and a 360px plot */

@@ -1,15 +1,15 @@
 import { Box, Typography } from '@mui/material';
 import type { ClockInsight, SwingBackoffReport } from 'clock-generator/browser';
-import type { FuelViewData, ShiftOptionsView } from '../worker/types';
+import type { FuelViewData, ShiftOptionsView } from '@/worker/types';
 import { FuelPanel } from './FuelPanel';
-import { DataTable } from './DataTable';
-import { Disclosure } from './Disclosure';
+import { DataTable } from '@/components/DataTable';
+import { Disclosure } from '@/components/Disclosure';
 import type { NoteInserter } from './ClockNoteLine';
 import { InsightsPanel } from './InsightsPanel';
-import { hasShiftPlaces } from '../utils/clockNotes';
+import { hasShiftPlaces } from '@/utils/clockNotes';
 import { ShiftRangePanel } from './ShiftRangePanel';
 import { SwingBackoffReportDisplay } from './SwingBackoffReportDisplay';
-import { nerdStatsLines, nerdStatsRows, type RequestStats } from '../utils/nerdStats';
+import { nerdStatsLines, nerdStatsRows, type RequestStats } from '@/utils/nerdStats';
 
 interface DetailsPanelProps {
     insights: ClockInsight[];

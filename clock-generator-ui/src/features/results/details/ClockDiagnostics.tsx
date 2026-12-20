@@ -1,11 +1,11 @@
 import { Box } from '@mui/material';
-import type { ClockAlternativeView } from '../worker/types';
-import { outputTermOf, SUMMARY_COPY } from '../utils/clockSummary';
-import { diagnosticsNoteOf, notesOf } from '../utils/diagnostics';
-import { LaneDiagnostics } from './CheckedLanesView';
+import type { ClockAlternativeView } from '@/worker/types';
+import { outputTermOf, SUMMARY_COPY } from '@/utils/clockSummary';
+import { diagnosticsNoteOf, notesOf } from '@/utils/diagnostics';
+import { LaneDiagnostics } from '@/components/CheckedLanesView';
 import { InsightCard } from './InsightsPanel';
 import { OutputChart } from './OutputChart';
-import { TestPipeline } from './TestPipeline';
+import { TestPipeline } from '@/components/TestPipeline';
 
 /**
  * The Diagnostics tab of the selected clock: the tests it went through, first; for a clock whose status is Oscillates, the

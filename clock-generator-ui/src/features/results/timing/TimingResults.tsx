@@ -26,7 +26,7 @@ import { enableChanges, type EnableChange } from './enableChanges';
 import { ChangeButtons, EnableProfile, NextChanges } from './EnableOverview';
 import { TickScrubberRuler } from './TickScrubberRuler';
 import { AppDialog } from '@/controls/AppDialog';
-import { ClockDiagnostics } from '@/components/ClockDiagnostics';
+import { ClockDiagnostics } from '../details/ClockDiagnostics';
 import { ClockStatusMark } from './ClockStatusMark';
 import { GameName } from '@/components/GameName';
 import { ItemIcon } from '@/components/ItemIcon';

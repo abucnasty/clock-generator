@@ -1,10 +1,10 @@
 import { Box, Button, Typography, useTheme } from '@mui/material';
-import { entityListLabel } from '../utils/entityLabel';
+import { entityListLabel } from '@/utils/entityLabel';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import type { SwingComparison as SwingComparisonData } from 'clock-generator/browser';
-import { SCROLL_REGION_NAMES } from '../utils/a11yLabels';
-import { ScrollX } from './ScrollX';
+import { SCROLL_REGION_NAMES } from '@/utils/a11yLabels';
+import { ScrollX } from '@/components/ScrollX';
 
 /** A clocked drop further than this from every planned drop is a swing of its own, not the planned one moved */
 const PAIR_WITHIN_TICKS = 40;

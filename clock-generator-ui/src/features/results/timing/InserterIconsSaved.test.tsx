@@ -7,7 +7,7 @@ import { DEFAULT_INSPECTION } from '@/utils/timelineInspection';
 import type { ClockAlternativeView, FuelViewData } from '@/worker/types';
 import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
 import { TimingResults } from './TimingResults';
-import { DetailsPanel } from '@/components/DetailsPanel';
+import { DetailsPanel } from '../details/DetailsPanel';
 import { FlowReplay } from './FlowReplay';
 
 const pictures = (root: Element) => [...root.querySelectorAll('img')].map(img => img.getAttribute('src'));

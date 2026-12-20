@@ -11,11 +11,11 @@ import {
 import { useId, type ReactNode } from 'react';
 import { useBuildSection } from '@/hooks/useBuildSection';
 import type { ClockInsight } from 'clock-generator/browser';
-import { useGameNames } from '../hooks/useGameNames';
-import { CLOCK_NOTE_COPY, groupClockInsights } from '../utils/clockNotes';
+import { useGameNames } from '@/hooks/useGameNames';
+import { CLOCK_NOTE_COPY, groupClockInsights } from '@/utils/clockNotes';
 import { ClockNoteLine, type NoteInserter } from './ClockNoteLine';
-import { InsightTable } from './InsightTable';
-import { Panel } from './Panel';
+import { InsightTable } from '@/components/InsightTable';
+import { Panel } from '@/components/Panel';
 import { ExactTicks, SwingComparison } from './SwingComparison';
 
 /** Every string of the panel that is not the engine's; the notes on the clock have theirs in clockNotes.ts */

@@ -1,12 +1,12 @@
 import { Typography } from '@mui/material';
 import type { ReactNode } from 'react';
 import type { SwingBackoffReport } from 'clock-generator/browser';
-import type { ClockAlternativeView, GenerationAssumptions } from '../worker/types';
-import { Disclosure } from './Disclosure';
-import { START_LIMITS, modeledDetails, modeledStartText, phaseChecksText, startCheckSummary } from '../utils/modelAssumptions';
-import { useGameNames } from '../hooks/useGameNames';
-import { useJudgedStart } from '../hooks/useJudgedStart';
-import { formatNumberText } from '../utils/numberText';
+import type { ClockAlternativeView, GenerationAssumptions } from '@/worker/types';
+import { Disclosure } from '@/components/Disclosure';
+import { START_LIMITS, modeledDetails, modeledStartText, phaseChecksText, startCheckSummary } from '@/utils/modelAssumptions';
+import { useGameNames } from '@/hooks/useGameNames';
+import { useJudgedStart } from '@/hooks/useJudgedStart';
+import { formatNumberText } from '@/utils/numberText';
 import { useBuildSection } from '@/hooks/useBuildSection';
 import { SwingBackoffReportDisplay } from './SwingBackoffReportDisplay';
 

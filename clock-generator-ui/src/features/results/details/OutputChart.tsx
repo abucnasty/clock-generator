@@ -1,10 +1,10 @@
 import { Box, Table, TableBody, TableCell, TableHead, TableRow, Typography, alpha, useTheme } from '@mui/material';
 import { useRef, type ReactNode } from 'react';
 import type { OscillationFacts } from 'clock-generator/browser';
-import { useElementWidth } from '../hooks/useElementWidth';
-import { formatNumberText } from '../utils/numberText';
-import { OUTPUT_CHART_COPY, offByText, outputChartOf, type OutputBar } from '../utils/outputChart';
-import { Disclosure } from './Disclosure';
+import { useElementWidth } from '@/hooks/useElementWidth';
+import { formatNumberText } from '@/utils/numberText';
+import { OUTPUT_CHART_COPY, offByText, outputChartOf, type OutputBar } from './outputBars';
+import { Disclosure } from '@/components/Disclosure';
 
 /** The width the chart is drawn at before the page has measured its place (and in a test, which has no layout) */
 const UNMEASURED_WIDTH = 760;

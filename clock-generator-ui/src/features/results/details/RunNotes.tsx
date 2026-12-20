@@ -1,5 +1,5 @@
 import { Box, Typography } from '@mui/material';
-import { pickGoneNote, STOPPED_NOTE } from '../utils/resultsCache';
+import { pickGoneNote, STOPPED_NOTE } from '@/utils/resultsCache';
 
 /**
  * What to know about the run whose clocks are shown: that the player stopped it, and that it did not make the clock

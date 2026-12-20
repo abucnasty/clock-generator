@@ -1,25 +1,25 @@
 import { Alert, Box, Tooltip, Typography } from '@mui/material';
 import type { NoteInserter } from './ClockNoteLine';
-import { InserterChipIcon } from './NoteLine';
-import { inserterNumbered } from '../utils/inserterMetadata';
+import { InserterChipIcon } from '@/components/NoteLine';
+import { inserterNumbered } from '@/utils/inserterMetadata';
 import { memo, useId } from 'react';
 import type { FuelInserterPlan, FuelLevelSeries, FuelMachinePlan } from 'clock-generator/browser';
-import type { FuelRunView, FuelSwing, FuelViewData } from '../worker/types';
-import { CHART_NAMES, SCROLL_REGION_NAMES } from '../utils/a11yLabels';
-import { entityInSentence, entityLabel, machineInSentence, sentenceStart } from '../utils/entityLabel';
-import { useGameNames } from '../hooks/useGameNames';
-import { ItemIcon } from './ItemIcon';
-import { ChartSwatch } from './BeltChart';
-import { GameName } from './GameName';
+import type { FuelRunView, FuelSwing, FuelViewData } from '@/worker/types';
+import { CHART_NAMES, SCROLL_REGION_NAMES } from '@/utils/a11yLabels';
+import { entityInSentence, entityLabel, machineInSentence, sentenceStart } from '@/utils/entityLabel';
+import { useGameNames } from '@/hooks/useGameNames';
+import { ItemIcon } from '@/components/ItemIcon';
+import { ChartSwatch } from '@/components/BeltChart';
+import { GameName } from '@/components/GameName';
 import { InserterStatus, MachineStatus } from 'clock-generator/light';
-import { useChartColors } from '../hooks/useChartColors';
-import { Panel } from './Panel';
-import { CHART_MIN_WIDTH, ScrollX } from './ScrollX';
-import { DataTable } from './DataTable';
-import { Disclosure } from './Disclosure';
-import { fuelEventRows, fuelTraceSummary, type FuelEventRow } from '../utils/fuelAccessibility';
-import { durationText, formatNumberText, formatRateText } from '../utils/numberText';
-import { swingCountText } from '../utils/swingCounts';
+import { useChartColors } from '@/hooks/useChartColors';
+import { Panel } from '@/components/Panel';
+import { CHART_MIN_WIDTH, ScrollX } from '@/components/ScrollX';
+import { DataTable } from '@/components/DataTable';
+import { Disclosure } from '@/components/Disclosure';
+import { fuelEventRows, fuelTraceSummary, type FuelEventRow } from '@/utils/fuelAccessibility';
+import { durationText, formatNumberText, formatRateText } from '@/utils/numberText';
+import { swingCountText } from '@/utils/swingCounts';
 
 /** One line to a cell, the first (the entity's name) apart: the tables scroll sideways in their box instead of breaking a value over five lines */
 /** The same for the fuel clocks, whose last cell ("17 in 3 wake windows (5.1/min)") is the one that wraps */

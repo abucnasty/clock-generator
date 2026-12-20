@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { UNEVEN_REPEAT } from '../test/oscillationFixture';
-import { OUTPUT_CHART_COPY, offByText, outputChartOf } from './outputChart';
+import { UNEVEN_REPEAT } from '@/test/oscillationFixture';
+import { OUTPUT_CHART_COPY, offByText, outputChartOf } from './outputBars';
 
 describe('the chart of a clock whose status is Oscillates', () => {
     it('has a bar for each window cycle, in order, the ones off the expected output marked', () => {
