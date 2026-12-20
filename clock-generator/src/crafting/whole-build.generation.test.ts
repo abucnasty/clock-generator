@@ -1,11 +1,11 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
     clockOf, nineOnLine, onNine, shortAssemblers, threeCopiesOnLine, threeOf, TWO_SWINGS,
     COORDINATED, COORDINATED_ON_LINE, SIX_OUTPUT_WINDOWS, TIME_STUDY, TWO_OUTPUT_WINDOWS,
 } from "../../tests/configs/whole-build-clocks";
 import { automationRow } from "../../tests/configs/automation-row";
 import { validateConfig } from "./plan/validate-config";
-import { generateClockAlternatives, planClockAlternatives, runClockAlternativeTask, type ClockAlternativesResult } from "./alternatives";
+import { generateClockAlternatives, planClockAlternatives, runClockAlternativeTask } from "./alternatives";
 import { clockFromWindows } from "./generate-blueprint";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { judgeSharedLanes } from "./shared-lane-verdict";
@@ -34,12 +34,6 @@ const COORDINATED_FULL_HANDS = { ...onNine(threeOf([SIX_OUTPUT_WINDOWS, SIX_OUTP
     "inserter:7": WIDE_INPUT, "inserter:14": TWO_OUTPUT_WINDOWS, "inserter:15": WIDE_INPUT };
 
 describe("a whole build of nine identical assemblers, clocked as given", () => {
-    let six: ClockAlternativesResult;
-
-    beforeAll(() => {
-        six = generateClockAlternatives(automationRow({ machines: 9, pitch: 6 }), { logger: quiet });
-    });
-
     it("passes Check", () => {
         expect(() => validateConfig(nineOnLine())).not.toThrow();
         expect(() => validateConfig(threeCopiesOnLine())).not.toThrow();
@@ -76,6 +70,7 @@ describe("a whole build of nine identical assemblers, clocked as given", () => {
     });
 
     it("at 6 tiles: the 72-tick clock holds and is recommended", () => {
+        const six = generateClockAlternatives(automationRow({ machines: 9, pitch: 6 }), { logger: quiet });
         expect(clockOf(six, TWO_SWINGS).verdict).toBe("stable");
         expect(six.alternatives[six.selected_index].id).toBe(TWO_SWINGS);
         // Its tightened windows wake no inserter in vain.
