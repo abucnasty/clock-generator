@@ -1,3 +1,4 @@
+import type { EntitySelection, SelectorEntityType } from '../utils/entitySelector';
 import type { RecipeLookup } from '../worker/types';
 import { useState, useMemo, useCallback, useEffect, useRef, memo, type FocusEvent, type KeyboardEvent } from 'react';
 import {
@@ -28,7 +29,7 @@ import { EntityFlowNode } from './EntityFlowNode';
 import { InserterFlowNode } from './InserterFlowNode';
 import { DrillFlowNode } from './DrillFlowNode';
 import type { FlowNodeEntity } from '../utils/buildFlowGraph';
-import { ENTER_TO_EDIT, OPEN_TO_EDIT, useEntityEditDialog, type EntityDialogProps } from '../hooks/useEntityEditDialog';
+import { ENTER_TO_EDIT, OPEN_TO_EDIT, useEntityEditDialog, type EntityDialogProps } from '../features/configuration';
 import { FLOW_NODE_BOX_CLASS } from './flowNodeStyle';
 import { endpointEditProblem, endpointUpdate } from '../utils/inserterMetadata';
 import { entityLabel, entityLabelIn } from '../utils/entityLabel';
@@ -100,8 +101,6 @@ function isValidFlowConnection(src: FlowNodeEntity | null, tgt: FlowNodeEntity |
     return ENTITY_TYPES.has(src.type) && ENTITY_TYPES.has(tgt.type) && !(src.type === tgt.type && src.id === tgt.id);
 }
 
-export type EntityClickType = 'machine' | 'belt' | 'chest' | 'inserter' | 'drill';
-
 // Editing props derived from the dialog — diagram manages open/close/entityType/entityId internally
 type ConfigFlowDiagramProps = EntityDialogProps & {
     onAddMachine?: () => void;
@@ -109,8 +108,8 @@ type ConfigFlowDiagramProps = EntityDialogProps & {
     onAddBelt?: () => void;
     onAddChest?: () => void;
     onAddDrill?: () => void;
-    selection: { kind: EntityClickType; id: number } | null;
-    onSelectionChange(selection: { kind: EntityClickType; id: number } | null): void;
+    selection: EntitySelection | null;
+    onSelectionChange(selection: EntitySelection | null): void;
     detailed_mode: boolean;
     onDetailedModeChange(detailed: boolean): void;
     onRequestFullscreen?: () => void;
@@ -118,7 +117,7 @@ type ConfigFlowDiagramProps = EntityDialogProps & {
 };
 
 interface FlowContentProps {
-    selection: { kind: EntityClickType; id: number } | null;
+    selection: EntitySelection | null;
     detailed_mode: boolean;
     onDetailedModeChange(detailed: boolean): void;
     machines: MachineFormData[];
@@ -128,7 +127,7 @@ interface FlowContentProps {
     drills: DrillFormData[];
     output_transfers?: readonly OutputTransferSummary[] | null;
     getRecipeInfo?: RecipeLookup;
-    onNodeSelect: (type: EntityClickType, id: number) => void;
+    onNodeSelect: (type: SelectorEntityType, id: number) => void;
     onUpdateInserter?: (index: number, updates: Partial<InserterFormData>) => void;
     onAddMachine?: () => void;
     onAddInserter?: () => void;

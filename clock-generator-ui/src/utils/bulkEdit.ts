@@ -1,5 +1,5 @@
 import { ItemSet, type ItemRef } from 'clock-generator/light';
-import { sortedJson } from './inserterDraft';
+import { sortedJson } from './sortedJson';
 import { entityListLabel } from './entityLabel';
 
 export function selectionLabel(ids: number[]): string {

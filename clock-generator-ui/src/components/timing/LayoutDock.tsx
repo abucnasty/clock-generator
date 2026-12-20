@@ -1,10 +1,10 @@
+import type { EntitySelection } from '../../utils/entitySelector';
 import { Box, Button, Typography } from '@mui/material';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { Config } from 'clock-generator/browser';
 import type { ClockInstallFacts } from '../../worker/installFacts';
 import { configToFormData } from '../../utils/configForm/configMapping';
 import { LayoutView } from '../LayoutView';
-import type { EntityClickType } from '../ConfigFlowDiagram';
 import type { Hover } from './TimingChart';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
@@ -17,8 +17,8 @@ export const LayoutDock = memo(function LayoutDock({ config, install, on, hover,
     hover: Hover | null;
     onHover(hover: Hover | null): void;
     /** The entity clicked on the build: its rows stay marked */
-    pinned: { kind: EntityClickType; id: number } | null;
-    onPin(entity: { kind: EntityClickType; id: number } | null): void;
+    pinned: EntitySelection | null;
+    onPin(entity: EntitySelection | null): void;
     title: string;
     /** Narrow screens: the legend folds behind a button, so the picture gets the height and its numbers stay readable */
     fold_legend?: boolean;
@@ -36,7 +36,7 @@ export const LayoutDock = memo(function LayoutDock({ config, install, on, hover,
         observer.observe(element);
         return () => observer.disconnect();
     }, []);
-    const rowsOfEntity = (entity: { kind: EntityClickType; id: number }): Hover => entity.kind === 'inserter'
+    const rowsOfEntity = (entity: EntitySelection): Hover => entity.kind === 'inserter'
         ? { rows: [`inserter:${entity.id}`], ends: [], from: 'build' }
         : {
             rows: (config.inserters ?? []).flatMap((inserter, index) => [inserter.source, inserter.sink].some(end => end.type === entity.kind && end.id === entity.id) ? [`inserter:${inserter.id ?? index + 1}`] : []),
@@ -45,7 +45,7 @@ export const LayoutDock = memo(function LayoutDock({ config, install, on, hover,
     const playback = useMemo(() => ({
         on: new Set(on),
         outlined: new Set(hover && hover.from === 'chart' ? [...hover.rows, ...hover.ends] : []),
-        onPoint: (entity: { kind: EntityClickType; id: number } | null) => onHover(entity ? rowsOfEntity(entity) : null),
+        onPoint: (entity: EntitySelection | null) => onHover(entity ? rowsOfEntity(entity) : null),
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }), [on, hover, onHover, config]);
 

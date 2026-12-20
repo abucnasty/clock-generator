@@ -1,7 +1,7 @@
 import type { ItemRef } from "clock-generator/light";
 import { sameItem } from "clock-generator/light";
-import { effectiveInserterStackSize } from '../utils/inserterMetadata';
-import { useCraftingMachines } from '../hooks/useCraftingMachines';
+import { effectiveInserterStackSize } from '../../../utils/inserterMetadata';
+import { useCraftingMachines } from '../../../hooks/useCraftingMachines';
 import {
     Box,
     Chip,
@@ -12,26 +12,26 @@ import {
 import { EnableControlMode } from 'clock-generator/light';
 import { useId, useLayoutEffect, useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { useAnnounce } from '../hooks/useMessages';
-import { useInserterRule } from '../hooks/useInserterRule';
-import { enableControlOverrideChanged } from '../utils/enableControlDraft';
-import { blockedSummaryOf } from '../utils/ruleProblems';
+import { useAnnounce } from '../../../hooks/useMessages';
+import { useInserterRule } from '../../../hooks/useInserterRule';
+import { enableControlOverrideChanged } from '../../../utils/enableControlDraft';
+import { blockedSummaryOf } from '../../../utils/ruleProblems';
 import type {
     BeltFormData,
     ChestFormData,
     DrillFormData,
     InserterFormData,
     MachineFormData,
-} from '../hooks/useConfigForm';
-import type { RecipeLookup } from '../worker/types';
-import { describeEnableRule } from '../utils/enableRuleLabel';
-import { entityLabel } from '../utils/entityLabel';
-import { inferInserterItems, itemsAround } from '../utils/inferInserterItems';
-import { InserterEditor } from './InserterEditor';
+} from '../../../hooks/useConfigForm';
+import type { RecipeLookup } from '../../../worker/types';
+import { describeEnableRule } from '../../../utils/enableRuleLabel';
+import { entityLabel } from '../../../utils/entityLabel';
+import { inferInserterItems, itemsAround } from '../../../utils/inferInserterItems';
+import { InserterEditor } from '../../../components/InserterEditor';
 import { DraftFooter } from './DraftFooter';
-import { useDraftFields } from '../hooks/useDraftFields';
-import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
-import { EnableControlFormContent, type CopyFromOption } from './EnableControlModal';
+import { useDraftFields } from './useDraftFields';
+import { VISUALLY_HIDDEN } from '../../../utils/visuallyHidden';
+import { EnableControlFormContent, type CopyFromOption } from '../../../components/EnableControlModal';
 
 // ---- Panel props ----
 

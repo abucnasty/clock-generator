@@ -4,11 +4,11 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import type { SerializableMachineFacts } from 'clock-generator/browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDefaultConfig } from '../utils/configForm/formData';
-import { bufferChest, drill, inserter } from '../test/fixtures';
+import { createDefaultConfig } from '../../../utils/configForm/formData';
+import { bufferChest, drill, inserter } from '../../../test/fixtures';
 import { EntityEditDialog } from './EntityEditDialog';
-import { draftLaneFactsOf } from '../utils/laneFacts';
-import type { BeltFormData } from '../utils/configForm/formData';
+import { draftLaneFactsOf } from '../../../utils/laneFacts';
+import type { BeltFormData } from '../../../utils/configForm/formData';
 
 // the facts of the machine as it was saved, while those of the draft are on their way
 const facts = vi.hoisted(() => ({ error: null, updating: true, facts: {
@@ -17,7 +17,7 @@ const facts = vi.hoisted(() => ({ error: null, updating: true, facts: {
     ticks_per_craft: 60, ticks_per_bonus_craft: 60, insertion_duration_ticks: 1, inputs: [],
     outputs: [{ item_name: { name: "stale-fact", quality: "normal" }, amount_per_craft: 1, rate_per_second: 1, rate_ratio: { numerator: 1, denominator: 1 }, output_block_size: 1, stochastic: false }],
 } as SerializableMachineFacts }));
-vi.mock('../hooks/useMachineFacts', () => ({ useMachineFacts: () => facts }));
+vi.mock('../../../hooks/useMachineFacts', () => ({ useMachineFacts: () => facts }));
 
 type Props = Parameters<typeof EntityEditDialog>[0];
 let props: Props;
@@ -323,6 +323,17 @@ describe('EntityEditDialog route actions', () => {
 describe('a belt edited from the diagram', () => {
     const belt: BeltFormData = { id: 1, _uuid: 'b1', type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: 'infinite' } }] };
     const roles = [{ belt_id: 1, lane: 1 as const, role: 'input' as const }, { belt_id: 1, lane: 2 as const, role: 'input' as const }];
+
+    it('drops a refreshed export rate while keeping the other lane when switching to Normal', async () => {
+        const row = { ...belt, strategy: 'export' as const };
+        const { user, rerender } = Render({ entity_type: 'belt', belts: [row] });
+        await user.click(screen.getByRole('combobox', { name: /strategy/i }));
+        await user.click(screen.getByRole('option', { name: /^Normal/ }));
+        const second = { ...belt.lanes[1], supply_rate: 15 };
+        rerender({ belts: [{ ...row, lanes: [{ ...belt.lanes[0], consumption_per_second: 27 }, second] }] });
+        await user.click(saveButton());
+        expect(vi.mocked(props.onUpdateBelt).mock.calls).toStrictEqual([[0, { strategy: undefined, lanes: [belt.lanes[0], second] }]]);
+    });
 
     it.each([['North', 0], ['Not stated', undefined]] as const)('saves a flow direction of %s on its own', async (name, direction) => {
         const { user } = Render({ entity_type: 'belt', belts: [{ ...belt, flow_direction: 4 }] });

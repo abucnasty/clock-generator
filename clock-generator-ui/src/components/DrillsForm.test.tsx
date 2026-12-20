@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { build, drill, machine, show } from '../test/fixtures';
 import { minedItemNamesOf } from '../utils/minedItems';
 import { DrillsForm } from './DrillsForm';
-import { EntityEditDialog } from './EntityEditDialog';
+import { EntityEditDialog } from '../features/configuration';
 
 const game = JSON.parse(data) as FactorioData;
 FactorioDataService.initialize(game);

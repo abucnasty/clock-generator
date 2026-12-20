@@ -1,3 +1,4 @@
+import type { EntitySelection } from '../../utils/entitySelector';
 import { Box, Button, ButtonBase, Chip, IconButton, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { NumberField } from '../NumberField';
 import { Cancel, CheckCircle, Close, ExpandLess, ExpandMore, Pause, PlayArrow, RemoveCircleOutline, SkipNext, SkipPrevious } from '@mui/icons-material';
@@ -33,7 +34,6 @@ import { ClockRail } from './ClockRail';
 import { LayoutDock } from './LayoutDock';
 import { FlowReplay } from '../FlowReplay';
 import { SelectField } from '../SelectField';
-import type { EntityClickType } from '../ConfigFlowDiagram';
 import { DEFAULT_INSPECTION, type TimelineInspection } from '../../utils/timelineInspection';
 import { HOVER, MISS, OTHER, TimingChart, type Hover, type LaneChip } from './TimingChart';
 import { tiled, type CompareTags, type Missed } from './chartLogic';
@@ -241,7 +241,7 @@ export function TimingResults(props: TimingResultsProps) {
     const [diagnostics, setDiagnostics] = useState(false);
     const [show_text, setShowText] = useState(false);
     const [build_shown, setBuildShown] = useState(false);
-    const [pinned, setPinned] = useState<{ kind: EntityClickType; id: number } | null>(null);
+    const [pinned, setPinned] = useState<EntitySelection | null>(null);
     const [flow_inspection, setFlowInspection] = useState<TimelineInspection>({ ...DEFAULT_INSPECTION, view: 'flow', replayTransferScope: 'all' });
     const patchFlow = useCallback((change: Partial<TimelineInspection>) => setFlowInspection(previous => ({ ...previous, ...change })), []);
     const styles = useMemo(() => itemStylesOf(alternatives, config), [alternatives, config]);

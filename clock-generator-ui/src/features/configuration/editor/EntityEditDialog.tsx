@@ -1,4 +1,5 @@
-import { ItemIcon } from './ItemIcon';
+import type { SelectorEntityType } from '../../../utils/entitySelector';
+import { ItemIcon } from '../../../components/ItemIcon';
 import { sameItem, sameRecipe, type ItemRef } from "clock-generator/light";
 import { Close, DeleteOutline } from '@mui/icons-material';
 import {
@@ -12,8 +13,8 @@ import {
 } from '@mui/material';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { useGameNames } from '../hooks/useGameNames';
-import { useMachineFacts } from '../hooks/useMachineFacts';
+import { useGameNames } from '../../../hooks/useGameNames';
+import { useMachineFacts } from '../../../hooks/useMachineFacts';
 import type { ChestType } from 'clock-generator/light';
 import type {
     BeltFormData,
@@ -21,45 +22,43 @@ import type {
     DrillFormData,
     InserterFormData,
     MachineFormData,
-} from '../hooks/useConfigForm';
-import { isContainerChest } from '../hooks/useConfigForm';
-import { chestTypeIcon } from '../utils/configForm/formData';
-import type { FormLaneFacts } from '../utils/laneFacts';
-import { chestLabel, entityLabel } from '../utils/entityLabel';
-import { SELECT_NAMES } from '../utils/a11yLabels';
-import type { EntityClickType } from './ConfigFlowDiagram';
-import { RecipeNotMadeNote } from './MachineFields';
-import { BeltLaneFields, BeltStrategyField, ChestFields, EntityTypeField, MachineSettingsFields } from './EntityFields';
-import { DiscardChangesDialog } from './DiscardChangesDialog';
+} from '../../../hooks/useConfigForm';
+import { isContainerChest } from '../../../hooks/useConfigForm';
+import { beltStrategyUpdate, chestTypeIcon } from '../../../utils/configForm/formData';
+import type { FormLaneFacts } from '../../../utils/laneFacts';
+import { chestLabel, entityLabel } from '../../../utils/entityLabel';
+import { SELECT_NAMES } from '../../../utils/a11yLabels';
+import { RecipeNotMadeNote } from '../../../components/MachineFields';
+import { BeltLaneFields, BeltStrategyField, ChestFields, EntityTypeField, MachineSettingsFields } from '../../../components/EntityFields';
+import { DiscardChangesDialog } from '../../../components/DiscardChangesDialog';
 import { DraftFooter } from './DraftFooter';
-import { switchedChest } from '../utils/configForm/edits';
-import { useDraftFields } from '../hooks/useDraftFields';
-import { changedFields } from '../utils/inserterDraft';
-import { FactorioIcon } from './FactorioIcon';
-import { DrillTargetField } from './DrillTargetField';
-import type { DrillTargetBuild } from '../utils/drillTarget';
-import { OutputChestAlert } from './OutputChestAlert';
-import { ItemPickerField } from './ItemPickerField';
-import { MINED_NO_QUALITY } from '../utils/minedItems';
-import { useCraftingMachines, useMachineRecipeOptions } from '../hooks/useCraftingMachines';
-import { placesResults, recipePatch } from '../utils/machinePrototype';
-import { ResultTargetField } from './ResultTargetField';
-import { DrillSpeedField } from './DrillSpeedField';
+import { switchedChest } from '../../../utils/configForm/edits';
+import { changedFields, useDraftFields } from './useDraftFields';
+import { FactorioIcon } from '../../../components/FactorioIcon';
+import { DrillTargetField } from '../../../components/DrillTargetField';
+import type { DrillTargetBuild } from '../../../utils/drillTarget';
+import { OutputChestAlert } from '../../../components/OutputChestAlert';
+import { ItemPickerField } from '../../../components/ItemPickerField';
+import { MINED_NO_QUALITY } from '../../../utils/minedItems';
+import { useCraftingMachines, useMachineRecipeOptions } from '../../../hooks/useCraftingMachines';
+import { placesResults, recipePatch } from '../../../utils/machinePrototype';
+import { ResultTargetField } from '../../../components/ResultTargetField';
+import { DrillSpeedField } from '../../../components/DrillSpeedField';
 import { InserterConfigPanel } from './InserterConfigPanel';
-import { InserterIcon } from './InserterIcon';
-import { MachineFactsAccordion } from './MachineFactsAccordion';
-import { BELT_TYPES, DRILL_TYPES, entityTypeLabel } from './entityTypes';
-import { DROP_BELT_READ_ONLY, beltGeometryEditProblem, hasImportedBeltDrops } from '../utils/inserterMetadata';
+import { InserterIcon } from '../../../components/InserterIcon';
+import { MachineFactsAccordion } from '../../../components/MachineFactsAccordion';
+import { BELT_TYPES, DRILL_TYPES, entityTypeLabel } from '../../../components/entityTypes';
+import { DROP_BELT_READ_ONLY, beltGeometryEditProblem, hasImportedBeltDrops } from '../../../utils/inserterMetadata';
 import type { OutputTransferGenerationIssue, OutputTransferSummary } from 'clock-generator/browser';
-import type { RecipeLookup } from '../worker/types';
-import { OutputTransferPanel } from './OutputTransferPanel';
+import type { RecipeLookup } from '../../../worker/types';
+import { OutputTransferPanel } from '../../../components/OutputTransferPanel';
 
 // ---- Props ----
 
 export interface EntityEditDialogProps {
     open: boolean;
     onClose: () => void;
-    entity_type: EntityClickType | null;
+    entity_type: SelectorEntityType | null;
     entity_id: number | null;
     machines: MachineFormData[];
     inserters: InserterFormData[];
@@ -243,7 +242,13 @@ export function EntityEditDialog({
     const [switched, setSwitched] = useState<ChestType | null>(null);
     const chest_base = useMemo(() => saved_chest && switched ? switchedChest(saved_chest, switched) : saved_chest, [saved_chest, switched]);
     const base = chest_base ?? entity;
-    const { fields: edits, update, replace } = useDraftFields(base, opening);
+    const { fields, update, replace } = useDraftFields(base, opening);
+    const edits = useMemo(() => {
+        // Normal still clears export rates that arrive after the choice, before Save.
+        if (entity_type !== 'belt' || !base || !('strategy' in fields) || fields.strategy !== undefined || 'lanes' in fields) return fields;
+        const belt = base as BeltFormData;
+        return belt.lanes.some(lane => lane.consumption_per_second !== undefined) ? { ...fields, ...beltStrategyUpdate(belt, 'normal') } : fields;
+    }, [entity_type, base, fields]);
     // An inactive chest setting follows the latest row unless it too was edited before switching.
     const memory = useDraftFields<NonNullable<ChestFormData['_chest_settings']>>(chest_base?._chest_settings ?? {}, opening);
     const draft = useMemo(() => base && {

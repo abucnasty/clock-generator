@@ -1,4 +1,4 @@
-import { sortedJson } from './inserterDraft';
+import { sortedJson } from './sortedJson';
 import { EnableControlMode } from 'clock-generator/light';
 import { createDefaultRuleSet } from '../components/ruleSetUtils';
 import type { EnableControlOverride, EnableControlRange, RuleSet } from './configForm/formData';

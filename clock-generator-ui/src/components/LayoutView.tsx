@@ -1,3 +1,4 @@
+import type { EntitySelection, SelectorEntityType } from '../utils/entitySelector';
 import { ItemSet } from "clock-generator/light";
 import { escapeIsAbove } from '../utils/escapeOrder';
 import { createPortal } from 'react-dom';
@@ -18,7 +19,6 @@ import { regionTintsOf, type UnitOutline } from '../utils/layoutRegions';
 import type { PartTints } from '../utils/partTints';
 import { isBoxDrag, machineIdsInBox, pixelRectIn, tileRectOf, type PixelRect } from '../utils/layoutBoxHits';
 import { tileSizeOf } from '../utils/layoutSizes';
-import type { EntityClickType } from './ConfigFlowDiagram';
 import { LayoutGround, LayoutPicture, type BoxName, type LayoutPlayback } from './LayoutPicture';
 import { LayoutRouteView, type LayoutRouteMode } from './LayoutRouteView';
 import type { ScenePictures } from '../utils/layoutRouteScene';
@@ -27,7 +27,7 @@ import { ItemIcon } from './ItemIcon';
 import { CombinatorTag } from './CombinatorTag';
 import type { ClockInstallFacts } from '../worker/installFacts';
 import { combinatorOfEntity, layoutCombinatorsOf, switchesText, type LayoutCombinator } from '../utils/layoutCombinators';
-import { ENTER_TO_EDIT, OPEN_TO_EDIT, useEntityEditDialog, type EntityDialogProps } from '../hooks/useEntityEditDialog';
+import { ENTER_TO_EDIT, OPEN_TO_EDIT, useEntityEditDialog, type EntityDialogProps } from '../features/configuration';
 
 /** What a build with no position at all says, in place of a picture */
 const NO_POSITIONS = 'This build has no positions; paste a blueprint of it';
@@ -47,8 +47,8 @@ interface LayoutViewProps {
     ground_inserters?: readonly GroundInserterNote[];
     /** What the engine found of the copied regions: null while it loads, where there is none and where it could not tell */
     orbits: FoundOrbit[] | null;
-    selection: { kind: EntityClickType; id: number } | null;
-    onSelectionChange(selection: { kind: EntityClickType; id: number } | null): void;
+    selection: EntitySelection | null;
+    onSelectionChange(selection: EntitySelection | null): void;
     /**
      * What the install steps know of the selected clock, given only while that clock is current for the build: the letter and
      * colour of each combinator go on its inserters and drills, in the legend and on the selected line. Null (or without
@@ -315,7 +315,7 @@ function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked
     }, [frame, setTransform]);
 
     const editing = useEntityEditDialog(onSelectionChange);
-    const selectOnly = useCallback((kind: EntityClickType, id: number) => onSelectionChange({ kind, id }), [onSelectionChange]);
+    const selectOnly = useCallback((kind: SelectorEntityType, id: number) => onSelectionChange({ kind, id }), [onSelectionChange]);
     const onSelect = edit ? editing.open : selectOnly;
     const zoomBy = (factor: number) => setTransform(before => {
         const zoom = clampZoom(before.zoom * factor);

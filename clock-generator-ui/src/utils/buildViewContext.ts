@@ -1,4 +1,4 @@
-import type { EntityClickType } from '../components/ConfigFlowDiagram';
+import type { EntitySelection, SelectorEntityType } from './entitySelector';
 import type { ConfigFormData } from './configForm/formData';
 import type { ResultDetail } from './resultsView';
 import { serializeConfig } from '../hooks/usePersistedConfigForm';
@@ -7,7 +7,7 @@ import { validInspection, type TimelineInspection } from './timelineInspection';
 
 export type DetailsTab = 'insights' | 'fuel' | 'blueprint';
 export type BuildAnchor = 'configure' | 'target' | 'build' | 'advanced' | 'results' | 'selected-clock' | 'comparison' | 'clock-context' | 'details' | 'developer';
-interface BuildEntitySelection { kind: EntityClickType; id: number; signature: string }
+interface BuildEntitySelection extends EntitySelection { signature: string }
 export interface TimelineViewContext {
     inspection?: TimelineInspection;
     viewMode: 'simplified' | 'detailed';
@@ -33,7 +33,7 @@ const ANCHORS: BuildAnchor[] = ['configure', 'target', 'build', 'advanced', 'res
 // a view saved before the clocks were a list keeps `comparison` (the table's columns and fold) and the section
 // 'comparison-open': both are dropped as unknown, so the page opens with the list and the compare table closed
 const SECTIONS = ['advanced', 'transfer-plan', 'insights-build', 'model-assumptions'];
-const KINDS: EntityClickType[] = ['machine', 'inserter', 'belt', 'chest', 'drill'];
+const KINDS: SelectorEntityType[] = ['machine', 'inserter', 'belt', 'chest', 'drill'];
 const MAX_OFFSET = 4000;
 const MAX_TEXT = 2_000_000;
 export function defaultBuildViewContext(): BuildViewContext {
@@ -78,8 +78,8 @@ function validateBuildViewContext(value: unknown): BuildViewContext {
         wakeAsTable: bool(v.wakeAsTable, false), diagramDetailed: bool(v.diagramDetailed, true),
         timeline: { ...d.timeline, ...(timeline.inspection ? { inspection: validInspection(timeline.inspection) } : {}), viewMode: oneOf(timeline.viewMode, ['simplified', 'detailed'], 'simplified'), sortMode: oneOf(timeline.sortMode, ['byType', 'byRelationship'], 'byType'),
             filters: { machine: bool(filters.machine, true), inserter: bool(filters.inserter, true), drill: bool(filters.drill, true) } },
-        entity: KINDS.includes(entity.kind as EntityClickType) && Number.isSafeInteger(entity.id) && (entity.id as number) > 0 && text(entity.signature)
-            ? { kind: entity.kind as EntityClickType, id: entity.id as number, signature: entity.signature } : null,
+        entity: KINDS.includes(entity.kind as SelectorEntityType) && Number.isSafeInteger(entity.id) && (entity.id as number) > 0 && text(entity.signature)
+            ? { kind: entity.kind as SelectorEntityType, id: entity.id as number, signature: entity.signature } : null,
         entityConfigKey: text(v.entityConfigKey) ? v.entityConfigKey : null, position };
 }
 export const contextKeyOf = (build_id: string) => `clock-generator-view-context:${build_id}`;
@@ -93,7 +93,7 @@ export function writeBuildViewContext(storage: Pick<Storage, 'setItem'> | null, 
 export function removeBuildViewContext(storage: Pick<Storage, 'removeItem'> | null, build_id: string): void {
     try { storage?.removeItem(contextKeyOf(build_id)); } catch { /* Storage is optional. */ }
 }
-function entityOf(form: ConfigFormData, kind: EntityClickType, id: number) {
+function entityOf(form: ConfigFormData, kind: SelectorEntityType, id: number) {
     const entities = kind === 'machine' ? form.machines : kind === 'inserter' ? form.inserters : kind === 'belt' ? form.belts : kind === 'chest' ? form.chests : form.drills?.configs ?? [];
     return entities.find(entity => entity.id === id);
 }
@@ -103,7 +103,7 @@ function canonical(value: unknown): unknown {
     if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).filter(([key]) => key !== '_uuid').sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => [key, canonical(item)]));
     return value;
 }
-export function selectBuildEntity(form: ConfigFormData, selection: { kind: EntityClickType; id: number } | null): BuildEntitySelection | null {
+export function selectBuildEntity(form: ConfigFormData, selection: EntitySelection | null): BuildEntitySelection | null {
     const entity = selection && entityOf(form, selection.kind, selection.id);
     return entity && selection ? { ...selection, signature: JSON.stringify(canonical(entity)) } : null;
 }
