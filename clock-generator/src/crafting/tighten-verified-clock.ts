@@ -8,7 +8,7 @@ import { laneHandRoomTicks, rotateRanges, type SerializableClockWindows } from '
 import type { InserterCounters } from './inserter-counters';
 import type { StockRecording } from './machine-stock';
 import { clockOfPlan, exportClock, unclockedRun, type BlueprintGenerationResult, type FractionalSwings, type GenerateClockOptions } from './plan/unclocked-run';
-import { costKey } from './rank';
+import { costKey } from './search';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { clockWindowsOf, type ClockWindow, type WindowRange } from './timetable';
 import type { TightenSelectedInput } from './tighten-selected-task';

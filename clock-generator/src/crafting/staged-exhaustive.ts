@@ -1,5 +1,4 @@
-import { openOrdinaryModel } from "./rank";
-import type { PreferenceModel } from "./search/models/ordinary";
+import { openOrdinaryModel, rankWithModel, canRecommendClock, listWithModel, type ClockRanking, type PreferenceModel } from "./search";
 /**
  * Layer 2 of an exhaustive staged generation (staged.ts): a worklist of output waits after layer 1, today's deeper run, and the comparison
  * of the union's pick with layer 1's.
@@ -16,7 +15,6 @@ import { generateStagedLayerTwoPass, type ClockAlternative, type ClockAlternativ
 import { qualifiesAtOutputWait, outputSwingRanking, type OutputSwingLimit } from "./output-swing-pass";
 import { freshRunBackend } from "./plan/run-backend";
 import type { GenerateClockOptions } from "./plan/unclocked-run";
-import { rankWithModel, canRecommendClock, listWithModel, type ClockRanking } from "./rank";
 import { inStagedLayer, type StagedCapture, type StagedLayer, type StagedPass, type StagedRanked, type StagedSlotRow } from "./staged-capture";
 import { TIGHTEN_SELECTED_MAKER } from "./tighten-selected-task";
 import type { Config } from "../config/schema";

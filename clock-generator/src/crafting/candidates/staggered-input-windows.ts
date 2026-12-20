@@ -2,7 +2,7 @@
 import { Entity, EntityId, type Inserter } from "../../entities";
 import type { SerializableClockWindows } from "../clock";
 import type { UnclockedRun } from "../plan/unclocked-run";
-import { costKey } from "../rank";
+import { costKey } from "../search";
 import { targetItemOf, targetMachinesOf } from "../sequence/cycle/target-ends";
 import { recoveryWorse, type InputJointStage, type InputWindowJudge } from "./metered-input-windows";
 import type { OutputWindowDecision } from "./metered-output-windows";

@@ -3,7 +3,7 @@ import { automationRow } from "../../../../tests/configs/automation-row";
 import { OpenRange } from "../../../data-types";
 import type { ClockAlternative } from "../../alternatives-types";
 import { quiet } from "../../generate-blueprint-test-helpers";
-import { recommendationOf, rankingOf, findQualification, selectableAsStable } from "../../rank";
+import { recommendationOf, rankingOf, findQualification, selectableAsStable } from "../rank";
 import * as checks from "../../trial-as-built";
 import type { AsBuiltStabilityCheck, ClockAssessment } from "../../trial";
 import { validateConfig } from "../../plan/validate-config";

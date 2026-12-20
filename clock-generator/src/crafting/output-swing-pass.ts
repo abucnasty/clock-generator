@@ -1,6 +1,6 @@
 import type { Config, ConfigOverrides } from "../config";
 import type { ClockInsight } from "./insights";
-import type { ClockRanking } from "./rank";
+import type { ClockRanking } from "./search";
 import type { OutputLinesEvidence } from "./plan/core-result";
 
 export interface OutputSwingPlacement {

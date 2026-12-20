@@ -1,5 +1,4 @@
-import { openOrdinaryModel } from "./rank";
-import type { PreferenceModel } from "./search/models/ordinary";
+import { openOrdinaryModel, rankWithModel, ClockRanking, RoundedClock, type PreferenceModel, type FindQualification, type findContextOf } from './search';
 import { sameItem } from '../data/item-ref';
 import { qualifiesAtOutputWait, swingCountAllowed, userForcedTerminalSwingCount, type JudgedOutputWait, type OutputSwingPass } from './output-swing-pass';
 import type { TargetCounts } from '../config/schema';
@@ -20,7 +19,6 @@ import { CodedError, reasonOf } from './maker-log';
 import type { TightenSelectedInput, WindowMergeCost } from './tighten-selected-task';
 import { deciderGroupsOf, keepsDeciderGroups } from './installation';
 import { inserterSignalsOf } from './tighten-verified-clock';
-import { rankWithModel, ClockRanking, RoundedClock } from './rank';
 import { TargetProductionRate } from './target-production-rate';
 import type { ClockAssessment, ClockVerdict } from './trial';
 import { proofRequested } from './proof-ledger';
@@ -36,7 +34,7 @@ import type { RepeatWindows } from './alternatives';
 import type { ReturnWitness } from './return-witness';
 
 export interface ClockAlternative {
-    qualification?: import("./rank").FindQualification;
+    qualification?: FindQualification;
     /** Derived from the clock's strategy and settings (`alternativeIdOf`), such as takt_batches_observed or round_robin_polling_per_hand */
     id: string;
     /** The slot that made the clock, as its id was before it was derived: planned-belt-slack, swings-6, planned-belt-slack-subtick */
@@ -268,7 +266,7 @@ export interface SmallerTimeStudyAllowanceState {
 export interface SmallerTimeStudyTaskOptions {
     allowance?: SmallerTimeStudyAllowanceState;
     listed_ids?: readonly string[];
-    find_context?: ReturnType<typeof import("./rank").findContextOf>;
+    find_context?: ReturnType<typeof findContextOf>;
 }
 
 
@@ -440,7 +438,7 @@ export function nameOf(definition: DefinitionStrategyId): string {
 
 export const TIME_STUDY_WINDOWS_MAKER = { id: "derived", label: nameOf("time_study_windows"), strategy: "time_study_windows" } as const;
 
-export { SMALLER_TIME_STUDY_MAKER } from "./rank";
+export { SMALLER_TIME_STUDY_MAKER } from "./search";
 
 export const SMALLER_TIME_STUDY_DESCRIPTION = "Time Study with a smaller swing count and repeat.";
 

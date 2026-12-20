@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { automation_output_windows as outputs, mergeable_automation_period as period, mergeable_automation_row as config,
     mergeableAutomationWindows, separatedAutomationWindows } from "../../../tests/configs/mergeable-automation-row";
 import { generateClockAlternatives, runAlternativeOf, runTightenSelectedTask, tightenSelectedInputOf, windowDeciderCount, windowMergeCostOf } from "../alternatives";
-import { combineClockAlternativeRuns, SHORT_PERIOD_CLOCK_ID } from "../rank";
+import { combineClockAlternativeRuns, SHORT_PERIOD_CLOCK_ID } from "../search";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { withMakerLog, type MakerLogEvent } from "../maker-log";
 import * as signals from "../clock-signals";

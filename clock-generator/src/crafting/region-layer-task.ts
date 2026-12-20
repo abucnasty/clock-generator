@@ -1,5 +1,4 @@
-import { openOrdinaryModel } from "./rank";
-import type { PreferenceModel } from "./search/models/ordinary";
+import { openOrdinaryModel, listWithModel, type ClockRanking, type PreferenceModel } from "./search";
 /**
  * The region step as a task (region-layer.ts): what the site's pool needs to run it after every other task, without the engine. It
  * runs where the detection found repeated groups of machines, after Coordinated Sources, from the clock the runs before it
@@ -8,7 +7,6 @@ import type { PreferenceModel } from "./search/models/ordinary";
 import type { SerializableClockWindows } from "./clock";
 import type { BuildRegions } from "./graph/build-regions";
 import type { ClockAlternativeRun } from "./alternatives";
-import { listWithModel, type ClockRanking } from "./rank";
 
 /** The maker slot of the region step: its seconds and ticks, the generation of the cut group's included */
 export const REGION_LAYER_MAKER = "region-layer";

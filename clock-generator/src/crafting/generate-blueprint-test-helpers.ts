@@ -10,7 +10,7 @@ import { TargetProductionRate } from "./target-production-rate";
 import { fraction } from "../data-types/fraction";
 import { checkedLanesOf } from "./checked-lanes";
 import { findTopologyOf } from "./find-topology";
-import { findFailedClause, type FindFailedClause } from "./rank";
+import { findFailedClause, type FindFailedClause } from "./search";
 import type { CopiesTrialVerdict } from "./shared-lane-trial";
 
 /** A logger for the generations whose log the test does not read */

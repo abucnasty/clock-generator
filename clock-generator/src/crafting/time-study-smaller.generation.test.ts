@@ -17,7 +17,8 @@ import { MAKER_REASON_CODES, type MakerLogEvent } from "./maker-log";
 import * as passes from "./output-swing-pass";
 import * as outputSwingLimit from "./plan/output-swing-limit";
 import type { BlueprintGenerationResult } from "./plan/unclocked-run";
-import * as rank from "./rank";
+import * as rank from "./search";
+import * as searchRank from "./search/rank";
 import { replaceAlternativeInRuns } from "./tighten-selected-task";
 import * as trial from "./trial";
 
@@ -425,8 +426,8 @@ describe("a refused smaller Time Study", () => {
             });
         }
         if (cause === "listed_id_collision") {
-            const check = rank.hasListedIdCollision;
-            vi.spyOn(rank, "hasListedIdCollision").mockImplementation((runs, candidate) => {
+            const check = searchRank.hasListedIdCollision;
+            vi.spyOn(searchRank, "hasListedIdCollision").mockImplementation((runs, candidate) => {
                 if (candidate === null) return check(runs, candidate);
                 const id = candidate.alternatives[0].id;
                 return check([...runs, { ...candidate, alternatives: [], also: [{ ...candidate, alternatives: [{ ...candidate.alternatives[0], id }] }] }], candidate);

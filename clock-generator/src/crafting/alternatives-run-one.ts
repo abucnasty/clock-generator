@@ -1,6 +1,6 @@
 import { bindOutputControls } from "./search/verification/worker-controls";
-import { openOrdinaryModel } from "./rank";
-import type { PreferenceModel } from "./search/models/ordinary";
+import { openOrdinaryModel, findQualification, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock,
+    roundedRateAllowed, SHORT_PERIOD_CLOCK_ID, type PreferenceModel } from "./search";
 import { recording, recordListing, recordLosses } from "./search/verification/record";
 import { ordinaryLossGroups } from "./search/verification/ordinary-plan";
 import { excessLossOf } from "./random-margins";
@@ -27,7 +27,6 @@ import { withConfirmationCut } from './confirmation-cut';
 import { BlueprintGenerationResult, clockOnlyRunOf, clockedByConfig, SimulationStabilityCheck, fractionalSwingsOf, rebuildWindowBlueprints } from './plan/unclocked-run';
 import { CodedError, emitMakerLog, makerLogOn, noteClockCompletion, noteClockLanes, noteClockRun, noteTaktStep, reasonOf, reasonOfError, taktStepOf, timedCheck } from './maker-log';
 import { notMadeEvent } from './maker-log-events';
-import { findQualification, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, SHORT_PERIOD_CLOCK_ID } from './rank';
 import { loopStockBoundOf } from './candidates/loop-stock-bound';
 import { AS_BUILT_START_PHASES, assessDisturbanceReport, clockRunProofOf, deciderBuildOrderOf, DisturbanceTrialAssessment, disturbanceTrialOf, disturbanceTrialVerdictOf, ClockAssessment, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, FULL_CHECK_START_PHASES, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withSettledOutput } from './trial';
 import type { ProofLedgerRow, RecoveryProof } from './proof-ledger';

@@ -9,7 +9,7 @@ import { REGION_LAYER_LABEL } from "./region-layer-task";
 import { regionOrbitsOfConfig } from "./graph/regions";
 import { shiftedWindows } from "./candidates/staggered-input-windows";
 import { clockFromWindows } from "./trial";
-import { byRank } from "./rank";
+import { byRank } from "./search";
 
 const generate = (config: Config) => generateClockAlternatives(config, { logger: quiet });
 const selectedOf = (generated: ClockAlternativesResult) => generated.alternatives[generated.selected_index];

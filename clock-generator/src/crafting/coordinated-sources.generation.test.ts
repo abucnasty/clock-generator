@@ -4,7 +4,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { planClockAlternatives, runClockAlternativeTask, runCoordinatedSourcesTask, type ClockAlternativeRun } from "./alternatives";
-import { combineClockAlternativeRuns } from "./rank";
+import { combineClockAlternativeRuns } from "./search";
 import { coordinatedSourcesInputOf, type CoordinatedSourcesInput, type CoordinatedSourcesPart } from "./candidates/coordinated-sources-parts";
 import type { NotMadeClock } from "./why-not-stable";
 import { quiet } from "./generate-blueprint-test-helpers";

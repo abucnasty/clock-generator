@@ -1,12 +1,9 @@
 import { invokeNode } from "./search/node-entry";
-import { openOrdinaryModel } from "./rank";
-import type { PreferenceModel } from "./search/models/ordinary";
 import { preparedInvocation, nodeAttempt, nodePass, richListing, type NodeAttempt } from "./search/node-host";
-import { smallerAfterParent } from "./search/ordinary/gates";
-import { signaturesOf } from "./search/ordinary/planner";
-import { stagesFor } from "./search/ordinary/stages";
 import { recordPricing, shortVerification, verificationRequest } from "./search/verification/record";
-import { activeOutputSwingPass, qualifiesAtOutputWait, withOutputSwingPass, withOutputWaitEvidence, outputSwingListingOf, outputSwingRanking, type OutputSwingLimit, type OutputSwingListing, type OutputSwingPass, type OutputSwingReport } from './output-swing-pass';
+import { openOrdinaryModel, smallerAfterParent, signaturesOf, stagesFor, startsShort, listedForFind, recommendationOf,
+    canRecommendClock, listWithModel, SHORT_PERIOD_CLOCK_ID, type PreferenceModel, type StableClockOnOffer } from "./search";
+import { activeOutputSwingPass, withOutputSwingPass, withOutputWaitEvidence, outputSwingListingOf, type OutputSwingLimit, type OutputSwingListing, type OutputSwingPass, type OutputSwingReport } from './output-swing-pass';
 import { outputSwingLimitOf } from './plan/output-swing-limit';
 import { outputSwingLimitInsights } from './insights';
 import type { Config } from '../config';
@@ -24,7 +21,6 @@ import { stageLogs, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, time
 import { TIGHTEN_SELECTED_MAKER, replaceAlternativeInRuns } from './tighten-selected-task';
 import { TAKT_WITNESS_MAKER } from './takt-witness-task';
 import { resultEvents } from './maker-log-events';
-import { listedForFind, recommendationOf, canRecommendClock, listWithModel, SHORT_PERIOD_CLOCK_ID, type StableClockOnOffer } from './rank';
 import { withStartPhaseProof } from './trial';
 import { proofRequested, type RecoveryProof } from './proof-ledger';
 import { priceClockLedger } from './priced-proof';
@@ -51,7 +47,7 @@ import type { VerificationAssessment } from './alternatives-definitions';
 import { runAlternativeOfWithModel } from './alternatives-run-one';
 import { planClockAlternativesWithModel, reportClockArrival, runAlternative, runPendingSmallerTimeStudy } from './alternatives-plan';
 import type { ClockArrival } from './alternatives-plan';
-import { listsOrdinaryClock, runCoordinatedSourcesTaskWithModel, runShortPeriodClockWithModel, runTaktWitnessOnBuild, startDependenceSummary, tightenSelectedOnBuild, whyNotStableOf } from './alternatives-tasks';
+import { runCoordinatedSourcesTaskWithModel, runShortPeriodClockWithModel, runTaktWitnessOnBuild, startDependenceSummary, tightenSelectedOnBuild, whyNotStableOf } from './alternatives-tasks';
 
 export { acceptsTightenedClock, runCoordinatedSourcesTask, runShortPeriodClock, runTaktWitnessTask, runTightenSelectedTask, startDependenceSummary, tightenSelectedInputOf, whyNotStableOf } from './alternatives-tasks';
 
@@ -61,7 +57,7 @@ export { runAlternativeOf } from './alternatives-run-one';
 
 export { isWakeLessSwingsCandidate, predictedSwingCountWindowCycleTicks, splitLowerSwingDefinitions, withFuelHandRoomWhereNeeded } from './alternatives-definitions';
 
-export { wakeLessFallbacksToRun } from "./search/ordinary/gates";
+export { wakeLessFallbacksToRun } from "./search";
 export type { RepeatWindows } from './alternatives-definitions';
 
 export { COORDINATED_SOURCES_MAKER, PRIMARY_PLANNING_MAKER, outputCapacityPerSecond, windowDeciderCount, windowMergeCostOf } from './alternatives-types';
@@ -285,7 +281,7 @@ function generateWithStartPhaseProof(model: PreferenceModel, config: Config, opt
             const attempt = nodeAttempt(original, () => attempted);
             const legacy = generateWithOutputSwingPasses(model, build, options, owns_options, attempt, run => {
                 options.onClockArrival?.(run);
-                if (attempted === undefined && listsOrdinaryClock(run)) tryShortClock();
+                if (attempted === undefined && startsShort(run)) tryShortClock();
             });
             // Try once at the end if the ordinary search listed no clock with enable windows.
             const short = tryShortClock();
@@ -445,7 +441,6 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     // Only realized optional slots occupy space in the historical Node listing.
     const position = (slot: number) => slot < state.smaller ? slot : run_slots.indexOf(state.names[slot]);
     const arrival_ticks: (number | null)[] = [primary_arrival];
-    const searchRanking = (clock: ClockAlternative) => outputSwingRanking(clock, pass);
     const finding = options.search_stage === "find" && currentRegionScope() === undefined;
     const arrive = (index: number) => {
         const listed = listedForFind(runs, pass, model);
@@ -589,7 +584,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     if (finding || options.search_stage === "improve") noteSlot(TIGHTEN_SELECTED_MAKER, "excluded", "this stage leaves clocks untightened");
     else if (currentRegionScope() === undefined && open) noteSlot(TIGHTEN_SELECTED_MAKER, "excluded", "layer 2 does no tightening: tightening belongs to Optimize");
     else if (currentRegionScope() === undefined) {
-        const combined = listWithModel(model, runs, searchRanking, false, pass && (clock => qualifiesAtOutputWait(clock, pass.wait)));
+        const combined = listedForFind(runs, pass, model, false);
         const selected = combined.alternatives[combined.selected_index];
         const task = pending(TIGHTEN_SELECTED_MAKER);
         if (task?.input !== undefined) {
@@ -631,8 +626,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         slot: { id: found.id, index: position(found.slot) }, pass: pass?.wait ?? null,
         ticks: arrival_ticks[position(found.slot)], clock: found.clock, labels: found.labels,
     } : null;
-    const ranked = state.result ? richListing(state, runs, position) : listWithModel(model, runs, searchRanking, !nested,
-        pass === undefined ? undefined : clock => qualifiesAtOutputWait(clock, pass.wait));
+    const ranked = state.result ? richListing(state, runs, position) : listedForFind(runs, pass, model, !nested);
     // each clock's "what changes it" names another clock of this result that holds with all the copies (checked-lanes.ts)
     const combined = { ...ranked, alternatives: withOtherClocks(ranked.alternatives, ranked.selected_index, config.setpoint.copies) };
     // a layer 2 pass lists nothing: the log's result events are those of the generation's own selection

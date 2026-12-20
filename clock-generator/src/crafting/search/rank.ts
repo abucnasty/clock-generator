@@ -1,22 +1,28 @@
-import { compareListed, compareRank, ordinaryModel, type PreferenceModel } from "./search/models/ordinary";
-import { ClockAlternative, ClockAlternativeRun } from "./alternatives";
-import { SerializableClockWindows } from "./clock";
-import { BlueprintGenerationResult } from "./plan/unclocked-run";
-import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "./output-swing-pass";
-import { selectableAsStable, SHORT_PERIOD_CLOCK_ID, type ClockRanking, type FindQualification } from "./search/verification/eligibility";
+import { compareListed, compareRank, ordinaryModel, type PreferenceModel } from "./models/ordinary";
+import type { ClockAlternative, ClockAlternativeRun } from "../alternatives-types";
+import type { SerializableClockWindows } from "../clock";
+import type { BlueprintGenerationResult } from "../plan/unclocked-run";
+import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "../output-swing-pass";
+import { selectableAsStable, SHORT_PERIOD_CLOCK_ID, type ClockRanking, type FindQualification } from "./verification/eligibility";
 
 export {
     TARGET_RATE_TOLERANCE, ROUNDED_CLOCK_MAX_FAST, SHORT_PERIOD_CLOCK_ID,
     roundedRateAllowed, rankingOf, recoveryUntried, selectableAsStable, canRecommendClock,
     findFailedClause, findQualification,
     type ClockRanking, type RoundedClock, type FindTopology, type FindFailedClause, type FindQualification,
-} from "./search/verification/eligibility";
+} from "./verification/eligibility";
 
 type FindListingClock = Pick<ClockAlternative, "ranking" | "qualification" | "judged_output_wait" | "verdict">;
 
+/** Yield every non-null run and its nested `also` runs in listing order. */
+export function* eachRun<R extends { also?: readonly R[] }>(runs: readonly (R | null | undefined)[]): Generator<R> {
+    for (const run of runs) if (run) { yield run; if (run.also) yield* eachRun(run.also); }
+}
+
 /** Apply the same alias and verified window rules at every arrival, including shared runs. */
-export function listedForFind<T extends FindListingClock>(runs: (ClockAlternativeRun<T> | null)[], pass?: OutputSwingPass, model: PreferenceModel = openOrdinaryModel()) {
-    return listWithModel(model, runs, clock => outputSwingRanking(clock, pass), true,
+export function listedForFind<T extends FindListingClock>(runs: (ClockAlternativeRun<T> | null)[], pass?: OutputSwingPass,
+    model: PreferenceModel = openOrdinaryModel(), use_merged_windows = true) {
+    return listWithModel(model, runs, clock => outputSwingRanking(clock, pass), use_merged_windows,
         pass === undefined ? undefined : clock => qualifiesAtOutputWait(clock, pass.wait));
 }
 
@@ -326,16 +332,9 @@ export function hasListedIdCollision<T extends { id: string }>(
     candidate: ListedClockRun<T> | null,
 ): boolean {
     if (candidate === null) return false;
-    const listed = new Set<string>();
-    const collect = (run: ListedClockRun<T> | null): void => {
-        if (run === null) return;
-        for (const clock of run.alternatives) listed.add(clock.id);
-        run.also?.forEach(collect);
-    };
-    runs.forEach(collect);
-    const collides = (run: ListedClockRun<T>): boolean =>
-        run.alternatives.some(clock => listed.has(clock.id)) || (run.also?.some(collides) ?? false);
-    return collides(candidate);
+    const listed = new Set([...eachRun(runs)].flatMap(run => run.alternatives.map(clock => clock.id)));
+    for (const run of eachRun([candidate])) if (run.alternatives.some(clock => listed.has(clock.id))) return true;
+    return false;
 }
 
 /**

@@ -49,10 +49,10 @@ it("tries the short plan once after the ordinary search when no ordinary clock h
     // One swing leaves a single prepare request per short attempt.
     const config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count: 1 } };
     const requireBuilt = createRequire(__filename);
-    const rank = requireBuilt("../../dist/crafting/rank.js") as typeof import("./rank");
-    const rankingOf = rank.rankingOf;
+    const eligibility = requireBuilt("../../dist/crafting/search/verification/eligibility.js") as typeof import("./search/verification/eligibility");
+    const rankingOf = eligibility.rankingOf;
     // Return rows without enable windows while exercising the real search and short planner.
-    const unclocked = vi.spyOn(rank, "rankingOf").mockImplementation((...args) => ({
+    const unclocked = vi.spyOn(eligibility, "rankingOf").mockImplementation((...args) => ({
         ...rankingOf(...args), no_enable_windows: true,
     }));
     try {

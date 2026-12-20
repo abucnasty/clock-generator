@@ -11,7 +11,7 @@ import { madeUnderConfirmationCut, withConfirmationCut, type ConfirmationCutEven
 import { withBuildFeeders } from "./copies-verdict";
 import { generateClockAlternatives } from "./generate-blueprint";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { stableClockOnOffer } from "./rank";
+import { stableClockOnOffer } from "./search";
 import type { NotMadeClock } from "./why-not-stable";
 
 const options = { logger: quiet };

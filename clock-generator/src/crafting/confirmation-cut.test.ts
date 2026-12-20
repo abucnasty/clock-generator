@@ -7,7 +7,7 @@ import { AS_BUILT_START_PHASES, FREE_RUNNING_CHECK_TICKS, FULL_CHECK_START_PHASE
 import { confirmationCutApplies, confirmationCutOf, madeUnderConfirmationCut, withConfirmationCut, type ConfirmationCutContext,
     type ConfirmationCutEvent } from "./confirmation-cut";
 import { outputSwingRanking, type OutputSwingPass } from "./output-swing-pass";
-import { stableClockOnOffer, type ClockRanking } from "./rank";
+import { stableClockOnOffer, type ClockRanking } from "./search";
 
 // Two clocks of the processing unit sample (24 ticks; inserter: windows "start-end"), whose takers of one product compete, so a
 // check runs the other taker orders. On 24 ticks the hundred and twelve phases are every tick, the dozen every other one.

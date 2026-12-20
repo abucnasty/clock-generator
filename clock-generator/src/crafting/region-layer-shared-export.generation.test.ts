@@ -7,7 +7,7 @@ import { planClockAlternatives, recommendedForRegions, runRegionLayerTask } from
 import { assertFeasible } from "./plan/feasibility/assert-feasible";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { firstOrbitOf } from "./graph/build-regions";
-import { combineClockAlternativeRuns } from "./rank";
+import { combineClockAlternativeRuns } from "./search";
 
 it("keeps whole-build candidates when equal arm counts give an infeasible shared-export cut", async () => {
     const build = structuredClone(await loadConfigFromFile(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT));

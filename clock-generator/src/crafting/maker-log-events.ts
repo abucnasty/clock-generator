@@ -1,7 +1,7 @@
 import { type ItemRef } from "../data/item-ref";
 import type { Config } from "../config";
 import type { ClockAlternative, ClockAlternativesResult } from "./alternatives";
-import { SHORT_PERIOD_CLOCK_ID } from "./rank";
+import { SHORT_PERIOD_CLOCK_ID } from "./search";
 import { isNotChecked, type SharedLaneLoss } from "./shared-lane-verdict";
 import { modelLanesOf } from "./shared-lane-lanes";
 import type { DisturbanceTrialVerdict, TrialCount } from "./disturbance-trial";

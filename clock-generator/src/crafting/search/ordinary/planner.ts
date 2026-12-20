@@ -3,7 +3,7 @@
 import type { PreferenceModel } from "../models/ordinary";
 import type { ClockAlternative, ClockAlternativeRun, ClockAlternativeTask, SmallerTimeStudyAllowanceState } from "../../alternatives-types";
 import { canRecommendClock, combineWithModel, findContextOf, openOrdinaryModel, regionSearchIsNeededWithModel, SHORT_PERIOD_CLOCK_ID,
-    SMALLER_TIME_STUDY_MAKER, type StableClockOnOffer } from "../../rank";
+    SMALLER_TIME_STUDY_MAKER, eachRun, type StableClockOnOffer } from "../rank";
 import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "../../output-swing-pass";
 import { mergedWindowReplacementOf, replaceAlternativeInRuns, tightenSelectedTaskOf, TIGHTEN_SELECTED_MAKER,
     type TightenSelectedInput, type WindowMergeCost } from "../../tighten-selected-task";
@@ -487,18 +487,16 @@ export function advance(s: State, event: Event): boolean {
 }
 
 export function signaturesOf(runs: readonly (ClockAlternativeRun<unknown> | null)[]): string[] {
-    const out: string[] = [];
-    const walk = (run: ClockAlternativeRun<unknown>) => { out.push(run.signature); run.also?.forEach(walk); };
-    for (const run of runs) if (run !== null) walk(run);
-    return out;
+    return [...eachRun(runs)].map(run => run.signature);
 }
 
 function listedIds(run: Run): string[] {
-    return [...run.alternatives.map(row => row.id), ...(run.also ?? []).flatMap(listedIds)];
+    return [...eachRun([run])].flatMap(node => node.alternatives.map(row => row.id));
 }
 
 function allStable(run: Run): boolean {
-    return run.alternatives.every(row => row.verdict === "stable") && (run.also ?? []).every(allStable);
+    for (const node of eachRun([run])) if (node.alternatives.some(row => row.verdict !== "stable")) return false;
+    return true;
 }
 
 /** Resolve dependencies at actual dispatch, after any earlier replies. */

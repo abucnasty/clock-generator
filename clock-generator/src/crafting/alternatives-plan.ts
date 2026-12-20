@@ -1,5 +1,5 @@
-import { openOrdinaryModel } from "./rank";
-import type { PreferenceModel } from "./search/models/ordinary";
+import { openOrdinaryModel, smallerAfterParent, listedForFind, clockCost, costKey, hasListedIdCollision, eachRun,
+    type PreferenceModel, type ListedClockRun } from "./search";
 import { activeOutputSwingPass, skippedOutputSwingCounts, swingCountAllowed, withInternalTerminalSwingCount, withOutputSwingPass, type OutputSwingPass } from './output-swing-pass';
 import assert from '../common/assert';
 import { planningPeriodOf, withPlanningPeriod, type PlanningConfig } from '../config/planning-period';
@@ -27,8 +27,6 @@ import { withRunMemo } from './plan/run-memo';
 import { CodedError, emitMakerLog, heldMakerLog, reasonOf, timedMaker } from './maker-log';
 import { TaktOutputHandsError } from './plan/takt-output-hands';
 import { notMadeEvent } from './maker-log-events';
-import { smallerAfterParent } from './search/ordinary/gates';
-import { listedForFind, clockCost, costKey, hasListedIdCollision, type ListedClockRun } from './rank';
 import { clockVerificationSignature, fractionalSwingsChangeChecksOf } from './trial';
 import { isExplored } from './explore';
 import type { NotMadeClock } from './why-not-stable';
@@ -225,9 +223,7 @@ function runWithParts(
  * the runs listed after it, then the ways the constructions offered while it ran (`ways`)
  */
 function withParts(run: ClockAlternativeRun, config: Config, ways: readonly CoordinatedSourcesPart[]): ClockAlternativeRun {
-    const listed: ClockAlternative[] = [];
-    const walk = (it: ClockAlternativeRun) => { listed.push(...it.alternatives); it.also?.forEach(walk); };
-    walk(run);
+    const listed = [...eachRun([run])].flatMap(it => it.alternatives);
     const parts = [...listed.map(alternative => alternativePart(config, alternative)), ...ways,
         ...(run.parts ?? []).filter(part => part.alternative_id === undefined)];
     return parts.length === 0 ? run : { ...run, parts };

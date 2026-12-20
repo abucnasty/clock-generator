@@ -1,7 +1,7 @@
 import type { ClockAlternativeTask, SmallerTimeStudyAllowanceState } from "../../alternatives-types";
 import type { Stage } from "./stages";
 import { scheduledTask } from "./gates";
-import { hasListedIdCollision, type ListedClockRun, SMALLER_TIME_STUDY_MAKER, SHORT_PERIOD_CLOCK_ID } from "../../rank";
+import { hasListedIdCollision, type ListedClockRun, SMALLER_TIME_STUDY_MAKER, SHORT_PERIOD_CLOCK_ID } from "../rank";
 import { TAKT_WITNESS_MAKER } from "../../takt-witness-task";
 import { TIGHTEN_SELECTED_MAKER } from "../../tighten-selected-task";
 

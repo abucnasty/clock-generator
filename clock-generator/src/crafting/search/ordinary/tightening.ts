@@ -1,5 +1,5 @@
 import type { SerializableClockWindows } from '../../clock';
-import { costKey } from '../../rank';
+import { costKey } from '../rank';
 import { applyTighteningEdit, MAX_TIGHTEN_CONFIRMS, type TighteningGroupProposal } from '../../tighten-verified-clock-proposals';
 
 /** Both arguments are rounded cost keys, including at the long-run cutoff. */

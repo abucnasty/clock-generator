@@ -5,7 +5,7 @@ import { test_config_paths } from "../../tests/configs/paths";
 import { config_paths } from "../config/config-paths";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives";
 import type { MakerLogEvent } from "./maker-log";
-import { rankingWindowCount } from "./rank";
+import { rankingWindowCount } from "./search";
 import type { Config } from "../config/schema";
 import { quiet } from "./generate-blueprint-test-helpers";
 

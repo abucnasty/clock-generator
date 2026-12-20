@@ -3,7 +3,7 @@ import { OpenRange } from "../../data-types";
 import { Entity, EntityId, type Machine } from "../../entities";
 import type { SerializableClockWindows } from "../clock";
 import type { UnclockedRun } from "../plan/unclocked-run";
-import { costKey } from "../rank";
+import { costKey } from "../search";
 import { targetItemOf, targetMachinesOf } from "../sequence/cycle/target-ends";
 import type { AsBuiltRun } from "../trial";
 import { outputServiceWindow } from "./metered-output-windows";

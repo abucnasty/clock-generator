@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import * as rank from "../../rank";
-import type { ClockRanking } from "../../rank";
+import * as rank from "../rank";
+import type { ClockRanking } from "../rank";
 import { currentRunBackend, installRunBackend } from "../../plan/run-backend";
 import { ordinaryModel, type PreferenceModel } from "./ordinary";
 

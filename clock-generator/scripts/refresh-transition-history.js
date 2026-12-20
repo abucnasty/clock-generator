@@ -237,7 +237,6 @@ async function main() {
     const { withUnstatedLaneEnds } = dist('entities/traits/lane-ends.js');
     const { generateClockAlternatives } = dist('crafting/alternatives.js');
     const { runBuild } = dist('crafting/plan/unclocked-run.js');
-    const rank = dist('crafting/rank.js');
     const { expandStateTransitionHistory } = dist('crafting/sequence/compact-history.js');
     const coreResult = dist('crafting/plan/core-result.js');
     const backendMod = dist('crafting/plan/run-backend.js');
@@ -275,10 +274,6 @@ async function main() {
             let pending;
             const registries = new Map();
             const archive = trackUnarchivedRequests();
-            const origRegionNeeded = rank.regionSearchIsNeeded;
-            if (configPath === config_paths.GRENADE_240_FILLS_BELT_EXACTLY) {
-                rank.regionSearchIsNeeded = () => true;
-            }
             const origLadder = backendMod.ladderLaneRun;
             backendMod.ladderLaneRun = (parts, judge) => {
                 try {
@@ -311,7 +306,6 @@ async function main() {
                 });
             } finally {
                 backendMod.ladderLaneRun = origLadder;
-                rank.regionSearchIsNeeded = origRegionNeeded;
                 archive.restore();
             }
             if (pending !== undefined) throw new Error(`${name}: leftover pending ladder history`);

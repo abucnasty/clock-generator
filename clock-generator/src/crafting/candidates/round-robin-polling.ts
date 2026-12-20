@@ -12,7 +12,7 @@ import { dropTieBreak, type DropTieBreak } from '../../config/drop-spacing';
 import type { TurnGroup } from '../installation';
 import type { AlwaysOnReason } from '../enable-control-router';
 import { sharedItemDeadlockRisks } from '../deadlock-risk';
-import { rankingWindowCount } from '../rank';
+import { rankingWindowCount } from '../search';
 import { targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';
 import { offerCheckedGroupedPart, offerPart, partsWanted, wayEvent } from './coordinated-sources-parts';
 import { CodedError, reasonOf, type MakerReason } from '../maker-log';

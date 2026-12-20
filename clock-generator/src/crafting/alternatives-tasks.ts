@@ -1,5 +1,4 @@
-import { openOrdinaryModel } from "./rank";
-import type { PreferenceModel } from "./search/models/ordinary";
+import { openOrdinaryModel, clockCost, listWithModel, costKey, SHORT_PERIOD_CLOCK_ID, type PreferenceModel } from './search';
 import { NoAllowedOutputSwingCount, qualifiesAtOutputWait, withOutputWaitEvidence } from './output-swing-pass';
 import { rateDecimal, rateText } from '../config/setpoint-rate';
 import { judgedStartOf } from '../config/schema';
@@ -24,8 +23,6 @@ import { canTightenSelected, TIGHTEN_SELECTED_MAKER, type TightenSelectedInput }
 import { tightenInPasses } from './tighten-verified-clock';
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible } from './takt-witness-task';
 import { madeCompositionEvent, notMadeEvent } from './maker-log-events';
-import { startsShort } from './search/ordinary/gates';
-import { clockCost, listWithModel, costKey, SHORT_PERIOD_CLOCK_ID } from './rank';
 import { withRepeatCertificate } from './trial';
 import { hasStockTheClockDoesNotSet } from './wake-ups-from-starts';
 import { startDependenceNotChecked } from './start-dependence';
@@ -478,9 +475,7 @@ const SHORT_PERIOD_SWING_ATTEMPTS = 2;
 
 
 
-export function listsOrdinaryClock(run: ClockAlternativeRun): boolean {
-    return startsShort(run);
-}
+
 
 
 

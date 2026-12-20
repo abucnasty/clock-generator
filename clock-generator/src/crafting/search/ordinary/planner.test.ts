@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { advance, continuePass, listing, dispatchInput, open, type Request, type Task, type State, type Row, type Ticket } from "./planner";
-import { openOrdinaryModel } from "../../rank";
+import { openOrdinaryModel } from "../rank";
 import type { PreferenceModel } from "../models/ordinary";
 import { canCaptureReplay, rebind, smallerStudyForReuse, type Binding } from "./resume";
 import { stagesFor, nextPass } from "./stages";

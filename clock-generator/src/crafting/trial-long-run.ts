@@ -18,7 +18,7 @@ import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, dist
 import { SerializableClockWindows, rotateRanges, subtickClockForWindowCycle } from './clock';
 import { orbitJudgingOn } from './plan/run-backend';
 import { assessTargetProduction, TargetProduction } from './target-production';
-import { TARGET_RATE_TOLERANCE } from './rank';
+import { TARGET_RATE_TOLERANCE } from './search';
 import { SIMULATION_BUDGET_TICKS } from './plan/clock-window-cycle-limit';
 import type { BlueprintGenerationResult, FractionalSwings, RunOptions, SimulationStabilityCheck } from './plan/unclocked-run-types';
 import { provenRepeatBin } from './plan/unclocked-run-helpers';

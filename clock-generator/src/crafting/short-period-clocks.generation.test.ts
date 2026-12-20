@@ -9,7 +9,7 @@ import { quiet } from "./generate-blueprint-test-helpers";
 import { clockFromWindows, withRepeatCertificate } from "./trial";
 import { generateClockAlternatives, type ClockAlternative, type ClockAlternativeRun } from "./alternatives";
 import type { MakerLogEvent } from "./maker-log";
-import { isListedOrdinaryClock, recommendationOf } from "./rank";
+import { isListedOrdinaryClock, recommendationOf } from "./search";
 import { coreShortPeriodPlan } from "./plan/core-check";
 
 const circuit_chain_path = path.join(__dirname, "fixtures/short-period-circuit-chain.json");

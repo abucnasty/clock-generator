@@ -16,7 +16,7 @@ import * as planningBuild from "./plan/unclocked-run-build";
 import * as planningHelpers from "./plan/unclocked-run-helpers";
 import { priceClockLedger } from "./priced-proof";
 import { clockProofReplayOf, loss_proof_recipes, restoreClockProofReplay } from "./proof-ledger";
-import { rankingOf } from "./rank";
+import { rankingOf } from "./search";
 import { primitive_recovery_rows } from "./round-robin-polling-primitive-policy";
 import { withTickLedger, type TickLedgerCount } from "./tick-ledger";
 import * as tightening from "./tighten-verified-clock";

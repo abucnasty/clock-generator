@@ -1,7 +1,7 @@
 import type { PreferenceModel } from "../models/ordinary";
 import type { ClockAlternativeTask, ClockAlternativeRun } from "../../alternatives-types";
-import { openOrdinaryModel, derivedQualifies, isListedOrdinaryClock, stableClockOnOfferWithModel, searchesToRunWithModel, nothingQualifiesWithModel, confirmationIncumbentWithModel,
-    type ClockRanking, type FindQualification, type StableClockOnOffer } from "../../rank";
+import { openOrdinaryModel, derivedQualifies, isListedOrdinaryClock, eachRun, stableClockOnOfferWithModel, searchesToRunWithModel, nothingQualifiesWithModel, confirmationIncumbentWithModel,
+    type ClockRanking, type FindQualification, type StableClockOnOffer } from "../rank";
 
 export type Group = "initial" | "lower" | "search" | "fallback" | "uncounted" | "composition" | "region";
 
@@ -34,11 +34,12 @@ export function gate<T extends { id: string; label: string; qualification?: Find
         reason: "a stable clock with counted wake-ups ranks above every clock whose wake-ups the long run cannot count (wakeLessFallbacksToRun)" };
     if (group === "fallback") return { tasks: nothingQualifiesWithModel(model, runs, ranking) ? tasks : [],
         reason: "a clock made so far qualifies for Find" };
-    return { tasks: stableClockOnOfferWithModel(model, runs, ranking) === undefined ? tasks : [], reason: "longer output swing count" };
+    return { tasks: wakeLessFallbacksToRun(runs, ranking, tasks, model), reason: "longer output swing count" };
 }
 
 export function startsShort<T extends Parameters<typeof isListedOrdinaryClock>[0]>(run: ClockAlternativeRun<T>): boolean {
-    return run.alternatives.some(isListedOrdinaryClock) || (run.also?.some(startsShort) ?? false);
+    for (const it of eachRun([run])) if (it.alternatives.some(isListedOrdinaryClock)) return true;
+    return false;
 }
 
 export function smallerAfterParent(is_study: boolean, finding: boolean, model: PreferenceModel,

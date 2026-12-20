@@ -1,8 +1,6 @@
 import { invokeNode } from "./search/node-entry";
 import { preparedInvocation } from "./search/node-host";
-import { ORDINARY_MODEL_VERSION } from "./search/ordinary/planner";
-import { openOrdinaryModel } from "./rank";
-import type { PreferenceModel } from "./search/models/ordinary";
+import { ORDINARY_MODEL_VERSION, openOrdinaryModel, stagesFor, type ClockRanking, type PreferenceModel } from "./search";
 /**
  * The staged generation (Node only): one headless entry for tests, blasts, the record, pricing and experiments.
  *
@@ -21,12 +19,10 @@ import { toPortable, type CompactStateTransitionHistory } from "./sequence/compa
 import { freshRunBackend } from "./plan/run-backend";
 import { createHash } from "crypto";
 import type { Config } from "../config/schema";
-import { stagesFor } from "./search/ordinary/stages";
 import { generateStageAlternatives, type ClockAlternative, type ClockAlternativesResult } from "./alternatives";
 import { stageLogs, makerLogOn, stageTicksEventOf, withMakerLog, type MakerLogEvent, type MakerLogSink } from "./maker-log";
 import type { BlueprintGenerationResult, GenerateClockOptions } from "./plan/unclocked-run";
 import { clockProofOf, type ClockProof } from "./proof-ledger";
-import type { ClockRanking } from "./rank";
 import type { JudgedOutputWait } from "./output-swing-pass";
 import { stagedCaptureOn, tickBucketOf, withStagedCapture, type StagedCapture, type StagedCaptureKind, type StagedLayer, type StagedPass, type StagedRanked, type StagedSlotRow } from "./staged-capture";
 import { compareLayers, runLayerTwo, type StagedExhaustive } from "./staged-exhaustive";

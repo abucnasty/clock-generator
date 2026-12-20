@@ -10,7 +10,7 @@ export { timeStudyWindowsClock } from "./candidates/time-study-windows";
 export { SearchReport, SearchCandidate, SearchRangeEdge } from "./candidates/search";
 export { hasPlannedWindowsNotHands } from "./candidates/pitch-pickups";
 export { anyFeederCarriesFuel, drawWindowTicks } from "./candidates/loop-windows";
-export { type FindQualification, ClockRanking, rankingOf, rankingWindowCount, combineClockAlternativeRuns, selectableAsStable, nothingQualifies } from "./rank";
+export { type FindQualification, ClockRanking, rankingOf, rankingWindowCount, combineClockAlternativeRuns, selectableAsStable, nothingQualifies } from "./search";
 export { ClockAlternative, ClockAlternativesResult, ClockAlternativeRun, ClockAlternativeContext, ClockAlternativeTask, ClockAlternativesPlan, planClockAlternatives, runClockAlternativeTask, runCoordinatedSourcesTask, COORDINATED_SOURCES_MAKER, generateClockAlternatives } from "./alternatives";
 export { generateQuietClockAlternatives, recommendedForRegions, runRegionLayerTask } from "./alternatives";
 export { REGION_LAYER_MAKER, regionLayerInputOf, regionLayerTaskOf, type RegionLayerInput } from "./region-layer-task";

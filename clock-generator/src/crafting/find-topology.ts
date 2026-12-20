@@ -1,6 +1,6 @@
 import type { Config } from "../config";
 import { sharedLanesOf } from "./checked-lanes";
-import type { FindTopology } from "./rank";
+import type { FindTopology } from "./search";
 import { modelLanesOf } from "./shared-lane-lanes";
 
 export function findTopologyOf(config: Config): FindTopology {

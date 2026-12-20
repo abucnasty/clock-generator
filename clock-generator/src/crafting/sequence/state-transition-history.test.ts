@@ -9,7 +9,8 @@ import { quiet, SEARCH_LABELS } from "../generate-blueprint-test-helpers";
 import * as makers from "../maker-log";
 import { TIGHTEN_SELECTED_MAKER } from "../tighten-selected-task";
 import { runBuild } from "../plan/unclocked-run";
-import * as rank from "../rank";
+import * as searchRank from "../search/rank";
+import * as searchEligibility from "../search/verification/eligibility";
 import * as regionLayer from "../region-layer";
 import { expandStateTransitionHistory, toPortable } from "./compact-history";
 import { askingMembers } from "../../../tests/core/core-backend";
@@ -142,10 +143,10 @@ describe("a run's sealed state transition history, read back", () => {
         const archive = trackUnarchivedRequests();
         // Grenade's archive includes the region stage with the ordinary search schedule.
         const archivedRegion = path === config_paths.GRENADE_240_FILLS_BELT_EXACTLY
-            ? vi.spyOn(rank, "regionSearchIsNeededWithModel").mockReturnValue(true) : undefined;
+            ? vi.spyOn(searchRank, "regionSearchIsNeededWithModel").mockReturnValue(true) : undefined;
         // Replay the archive's search schedule. The archive predates lane and recovery qualification.
-        const archivedGate = vi.spyOn(rank, "findQualification").mockImplementation(clock => ({
-            qualifies: rank.selectableAsStable(clock.ranking), labels: [],
+        const archivedGate = vi.spyOn(searchEligibility, "findQualification").mockImplementation(clock => ({
+            qualifies: searchEligibility.selectableAsStable(clock.ranking), labels: [],
         }));
         const runLadder = backend.ladderLaneRun;
         const ladder = vi.spyOn(backend, "ladderLaneRun").mockImplementation((parts, judge) => {

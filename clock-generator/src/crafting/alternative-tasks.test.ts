@@ -9,7 +9,7 @@ import {EnableControlMode, type Config} from "../config/schema";
 import {Duration} from "../data-types";
 import {generateClockAlternatives, planClockAlternatives, runClockAlternativeTask, runClockAlternativeTaskWithParts, runTaktWitnessTask} from "./alternatives";
 import * as timeStudy from "./candidates/time-study-windows";
-import {combineClockAlternativeRuns} from "./rank";
+import {combineClockAlternativeRuns} from "./search";
 import {TAKT_WITNESS_MAKER, taktWitnessTaskOf} from "./takt-witness-task";
 import {quiet} from "./generate-blueprint-test-helpers";
 import * as generation from "./generate-clock";
