@@ -783,33 +783,46 @@ describe('tasks alongside the primary alternative', () => {
         }
     });
 
+    const unstable = (id: string) => {
+        const clock = selectionClock(id, 1);
+        return { ...clock, qualification: { qualifies: false, labels: [] }, verdict: 'unstable', ranking: { ...clock.ranking, meets_target_rate: false } } as ClockAlternativeView;
+    };
+    const uncounted = (id: string) => {
+        const clock = selectionClock(id, 1);
+        return { ...clock, ranking: { ...clock.ranking, wake_ups_per_minute: null }, assessment: { ...clock.assessment, wake_ups_per_minute: null } } as ClockAlternativeView;
+    };
+    const fallback = task('planned-moving-belt', 'Batched swings, moving belt', { only_when_needed: true, fallback: true });
+    const wake_less = task('swings-99', 'Takt Batches: 99 output swings each output cycle', { only_when_needed: true, fallback: true, wake_less_fallback: true });
+    const first_batch = task('one', 'One');
+    const deferred_one = task('swings-100', 'Takt Batches: 100 output swings each output cycle', { only_when_needed: true, deferred_lower_swings: true });
+    const deferred_two = task('swings-96', 'Takt Batches: 96 output swings each output cycle', { only_when_needed: true, deferred_lower_swings: true });
+    const search = task('full-hand', 'Pitch Pickups', { only_when_needed: true });
+
+    // Drive the hook's real dispatch loop. Read requests in post order across all workers.
+    function startTasks(tasks: ClockAlternativeTask[], context = {} as ClockAlternativeContext) {
+        generate();
+        const run_id = answerPlan(tasks, null, { context });
+        const requests = () => taskRequests(run_id);
+        const requested = () => requests().map(m => m.taskId);
+        const finish = (task_id: string, clocks: ClockAlternativeView[] | null) =>
+            finishTask(run_id, task_id, clocks && { signature: task_id, alternatives: clocks });
+        return { run_id, requests, requested, finish };
+    }
+
     describe('a fallback, a clock for another belt than the config\'s', () => {
-        const unstable = (id: string) => {
-            const clock = selectionClock(id, 1);
-            return { ...clock, qualification: { qualifies: false, labels: [] }, verdict: 'unstable', ranking: { ...clock.ranking, meets_target_rate: false } } as ClockAlternativeView;
-        };
-        const fallback = task('planned-moving-belt', 'Batched swings, moving belt', { only_when_needed: true, fallback: true });
         /** A search on every build, then one only when needed, then the fallback */
         const searches = [task('one', 'One'), task('derived', 'Observed windows', { only_when_needed: true }), fallback];
-        /** Generates with these tasks: the ids of those sent to a worker so far, and a task's end with this clock (none when null) */
-        const start = (tasks: ClockAlternativeTask[]) => {
-            generate();
-            const run_id = answerPlan(tasks);
-            const requested = () => taskRequests(run_id).map(m => m.taskId);
-            const finish = (task_id: string, clock: ClockAlternativeView | null) => finishTask(run_id, task_id, clock && { signature: task_id, alternatives: [clock] });
-            return { requested, finish };
-        };
 
         it('runs after the searches, while no clock made before it can be selected as stable', async () => {
             await initialize();
-            const { requested, finish } = start(searches);
+            const { requested, finish } = startTasks(searches);
             expect(requested()).not.toContain('derived');
-            finish('one', unstable('one'));
+            finish('one', [unstable('one')]);
             expect(requested()).toContain('derived');
             expect(requested()).not.toContain('planned-moving-belt');
             finish('derived', null);
             expect(requested()).toContain('planned-moving-belt');
-            finish('planned-moving-belt', selectionClock('planned-moving-belt', 1));
+            finish('planned-moving-belt', [selectionClock('planned-moving-belt', 1)]);
             const done = latest();
             expect(done.is_running).toBe(false);
             expect(done.skipped_searches).toEqual([]);
@@ -818,9 +831,9 @@ describe('tasks alongside the primary alternative', () => {
 
         it('is left out with the searches, and not listed among them, when a clock made before it is stable', async () => {
             await initialize();
-            const { requested, finish } = start(searches);
+            const { requested, finish } = startTasks(searches);
             // of no wake-ups: no search can improve on it (a stable clock with wake-ups on a short window cycle is searched past)
-            finish('one', selectionClock('one', 0));
+            finish('one', [selectionClock('one', 0)]);
             const done = latest();
             expect(requested()).not.toContain('derived');
             expect(requested()).not.toContain('planned-moving-belt');
@@ -831,9 +844,9 @@ describe('tasks alongside the primary alternative', () => {
 
         it('waits for the searches the config runs on every build, and is left out when one of them is stable', async () => {
             await initialize();
-            const { requested, finish } = start([task('derived', 'Observed windows'), fallback]);
+            const { requested, finish } = startTasks([task('derived', 'Observed windows'), fallback]);
             expect(requested()).toEqual(['derived']);
-            finish('derived', selectionClock('derived', 1));
+            finish('derived', [selectionClock('derived', 1)]);
             expect(requested()).toEqual(['derived']);
             expect(latest().is_running).toBe(false);
             expect(latest().skipped_searches).toEqual([]);
@@ -841,27 +854,10 @@ describe('tasks alongside the primary alternative', () => {
     });
 
     describe('a swing count whose wake-ups the long run cannot count', () => {
-        const unstable = (id: string) => {
-            const clock = selectionClock(id, 1);
-            return { ...clock, qualification: { qualifies: false, labels: [] }, verdict: 'unstable', ranking: { ...clock.ranking, meets_target_rate: false } } as ClockAlternativeView;
-        };
-        const uncounted = (id: string) => {
-            const clock = selectionClock(id, 1);
-            return { ...clock, ranking: { ...clock.ranking, wake_ups_per_minute: null }, assessment: { ...clock.assessment, wake_ups_per_minute: null } } as ClockAlternativeView;
-        };
-        const fallback = task('planned-moving-belt', 'Batched swings, moving belt', { only_when_needed: true, fallback: true });
-        const wake_less = task('swings-99', 'Takt Batches: 99 output swings each output cycle', { only_when_needed: true, fallback: true, wake_less_fallback: true });
-        const start = (tasks: ClockAlternativeTask[], context = {} as ClockAlternativeContext) => {
-            generate();
-            const run_id = answerPlan(tasks, null, { context });
-            const requested = () => taskRequests(run_id).map(m => m.taskId);
-            const finish = (task_id: string, clocks: ClockAlternativeView[] | null) => finishTask(run_id, task_id, clocks && { signature: task_id, alternatives: clocks });
-            return { requested, finish };
-        };
 
         it('runs after the other fallbacks, while no stable clock with counted wake-ups is on offer', async () => {
             await initialize();
-            const { requested, finish } = start([task('one', 'One'), fallback, wake_less]);
+            const { requested, finish } = startTasks([task('one', 'One'), fallback, wake_less]);
             finish('one', [unstable('one')]);
             expect(requested()).toContain('planned-moving-belt');
             expect(requested()).not.toContain('swings-99');
@@ -873,11 +869,11 @@ describe('tasks alongside the primary alternative', () => {
 
         it('runs where the only stable clock counts no wake-ups, and is left out, not listed as skipped, where one counts them', async () => {
             await initialize();
-            const first = start([task('one', 'One'), wake_less]);
+            const first = startTasks([task('one', 'One'), wake_less]);
             first.finish('one', [uncounted('one')]);
             expect(first.requested()).toContain('swings-99');
             first.finish('swings-99', [uncounted('swings-99')]);
-            const second = start([task('one', 'One'), wake_less]);
+            const second = startTasks([task('one', 'One'), wake_less]);
             second.finish('one', [selectionClock('one', 1)]);
             expect(second.requested()).toEqual(['one']);
             const done = latest();
@@ -889,40 +885,20 @@ describe('tasks alongside the primary alternative', () => {
         it('runs in an output swing pass where the clock with counted wake-ups does not qualify at its wait', async () => {
             await initialize();
             const pass = { limit: { through_count: 4, wait: 600, swing_ticks: 1200, placement: 'after' }, wait: 600 };
-            const { requested } = start([task('one', 'One'), wake_less], { output_swing_pass: pass } as unknown as ClockAlternativeContext);
+            const { requested, finish } = startTasks([task('one', 'One'), wake_less], { output_swing_pass: pass } as unknown as ClockAlternativeContext);
             const late = { ...selectionClock('one', 1), judged_output_wait: 900, insights: [] } as unknown as ClockAlternativeView;
             const early = { ...uncounted('one-long'), judged_output_wait: 300, insights: [] } as unknown as ClockAlternativeView;
-            finishTask(workers.flatMap(w => w.requests('task')).at(-1)!.runId, 'one', { signature: 'one', alternatives: [late, early] });
+            finish('one', [late, early]);
             expect(requested()).toContain('swings-99');
         });
     });
 
     describe('deferred lower output swing counts', () => {
-        const unstable = (id: string) => {
-            const clock = selectionClock(id, 1);
-            return { ...clock, qualification: { qualifies: false, labels: [] }, verdict: 'unstable', ranking: { ...clock.ranking, meets_target_rate: false } } as ClockAlternativeView;
-        };
-        const uncounted = (id: string) => {
-            const clock = selectionClock(id, 1);
-            return { ...clock, ranking: { ...clock.ranking, wake_ups_per_minute: null }, assessment: { ...clock.assessment, wake_ups_per_minute: null } } as ClockAlternativeView;
-        };
-        const first_batch = task('one', 'One');
-        const deferred_one = task('swings-100', 'Takt Batches: 100 output swings each output cycle', { only_when_needed: true, deferred_lower_swings: true });
-        const deferred_two = task('swings-96', 'Takt Batches: 96 output swings each output cycle', { only_when_needed: true, deferred_lower_swings: true });
-        const search = task('full-hand', 'Pitch Pickups', { only_when_needed: true });
-        const fallback = task('planned-moving-belt', 'Batched swings, moving belt', { only_when_needed: true, fallback: true });
-        const wake_less = task('swings-99', 'Takt Batches: 99 output swings each output cycle', { only_when_needed: true, fallback: true, wake_less_fallback: true });
         const per_branch = task('per-branch', 'Coordinated sources', { coordinated_sources: true });
         const full_tasks = [first_batch, deferred_one, deferred_two, search, fallback, wake_less, per_branch];
 
-        const start = (tasks: ClockAlternativeTask[] = full_tasks, context = { window_cycle_ticks: 1200 } as ClockAlternativeContext) => {
-            generate();
-            const run_id = answerPlan(tasks, null, { context });
-            const requests = () => taskRequests(run_id);
-            const requested = () => requests().map(m => m.taskId);
-            const finish = (task_id: string, clocks: ClockAlternativeView[] | null) => finishTask(run_id, task_id, clocks && { signature: task_id, alternatives: clocks });
-            return { run_id, requests, requested, finish };
-        };
+        const start = (tasks: ClockAlternativeTask[] = full_tasks, context = { window_cycle_ticks: 1200 } as ClockAlternativeContext) =>
+            startTasks(tasks, context);
 
         it('serializes Find in predicted order and keeps the original slot index', async () => {
             cores(4);
@@ -1083,33 +1059,22 @@ describe('tasks alongside the primary alternative', () => {
             cores(4);
             await initialize();
             const pass = { limit: { through_count: 4, wait: 600, swing_ticks: 1200, placement: 'after' }, wait: 600 };
-            const { requests, requested } = start(full_tasks, { window_cycle_ticks: 1200, output_swing_pass: pass } as unknown as ClockAlternativeContext);
+            const { requests, requested, finish } = start(full_tasks, { window_cycle_ticks: 1200, output_swing_pass: pass } as unknown as ClockAlternativeContext);
             const late = { ...selectionClock('one', 1), judged_output_wait: 900, insights: [] } as unknown as ClockAlternativeView;
             const early = { ...uncounted('one-long'), judged_output_wait: 300, insights: [] } as unknown as ClockAlternativeView;
-            finishTask(workers.flatMap(w => w.requests('task')).at(-1)!.runId, 'one', { signature: 'one', alternatives: [late, early] });
+            finish('one', [late, early]);
             expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id]);
             expect(requests().filter(it => it.taskId === deferred_one.id || it.taskId === deferred_two.id).every(it => it.confirmationCut === undefined)).toBe(true);
         });
     });
 
     describe('the stable clock a search is cut against', () => {
-        const unstable = (id: string) => {
-            const clock = selectionClock(id, 1);
-            return { ...clock, qualification: { qualifies: false, labels: [] }, verdict: 'unstable', ranking: { ...clock.ranking, meets_target_rate: false } } as ClockAlternativeView;
-        };
         const tasks = [task('one', 'One'), task('derived', 'Observed windows', { only_when_needed: true }),
             task('shifted-swings', 'Shifted swings', { only_when_needed: true }),
             task('planned-moving-belt', 'Batched swings, moving belt', { only_when_needed: true, fallback: true }),
             task('per-branch', 'Coordinated sources', { coordinated_sources: true }), task('region-layer', 'One group\'s clock', { region_layer: true })];
         const search_ids = ['derived', 'shifted-swings'];
-        /** Generates with `tasks` on a build with repeated groups: the requests sent so far, and a task's end with this clock */
-        const start = () => {
-            generate();
-            const run_id = answerPlan(tasks, null, { context: { regions: {} } as ClockAlternativeContext });
-            const requests = () => taskRequests(run_id);
-            const finish = (task_id: string, clock: ClockAlternativeView) => finishTask(run_id, task_id, { signature: task_id, alternatives: [clock] });
-            return { requests, finish };
-        };
+        const start = () => startTasks(tasks, { regions: {} } as ClockAlternativeContext);
 
         // 2 cores run the searches one after another, 4 side by side
         it.each([2, 4] as const)(
@@ -1119,18 +1084,18 @@ describe('tasks alongside the primary alternative', () => {
                 await initialize();
                 const { requests, finish } = start();
                 expect(requests().map(it => it.taskId)).toEqual(['one']);
-                finish('one', selectionClock('one', 10));
+                finish('one', [selectionClock('one', 10)]);
                 // each search that finishes lists a stable clock with fewer wake-ups than the one on offer when they started; the
                 // last one sent finishes first (side by side, the later search finishes before the earlier one)
                 const finished: string[] = [];
                 for (let at = 0; at < search_ids.length; at++) {
                     const pending = requests().map(it => it.taskId).filter(id => search_ids.includes(id) && !finished.includes(id));
                     const id = pending[pending.length - 1];
-                    finish(id, selectionClock(id, 5 - at));
+                    finish(id, [selectionClock(id, 5 - at)]);
                     finished.push(id);
                 }
                 // Then the per-branch clock decides whether there is still a reason to run the region step.
-                finish('per-branch', selectionClock('per-branch', 2));
+                finish('per-branch', [selectionClock('per-branch', 2)]);
                 const sent = requests();
                 expect(sent.filter(it => search_ids.includes(it.taskId)).map(it => it.taskId).sort()).toEqual([...search_ids].sort());
                 for (const request of sent) {
@@ -1153,11 +1118,11 @@ describe('tasks alongside the primary alternative', () => {
             cores(2);
             await initialize();
             const { requests, finish } = start();
-            finish('one', unstable('one'));
+            finish('one', [unstable('one')]);
             for (let at = 0; at < search_ids.length; at++) {
                 const next = requests().at(-1)!.taskId;
                 expect(search_ids).toContain(next);
-                finish(next, unstable(next));
+                finish(next, [unstable(next)]);
             }
             expect(requests().map(it => it.taskId)).toContain('planned-moving-belt');
             expect(requests().every(it => it.confirmationCut === undefined)).toBe(true);
@@ -1167,10 +1132,10 @@ describe('tasks alongside the primary alternative', () => {
             cores(2);
             await initialize();
             const { requests, finish } = start();
-            finish('one', selectionClock('one', 10));
+            finish('one', [selectionClock('one', 10)]);
             const first = requests().at(-1)!;
             expect(first.confirmationCut?.stableSignatures).toEqual(['one']);
-            finish(first.taskId, unstable(first.taskId));
+            finish(first.taskId, [unstable(first.taskId)]);
             const second = requests().at(-1)!;
             expect(search_ids).toContain(second.taskId);
             expect(second.assessedSignatures).toEqual(expect.arrayContaining(['one']));
@@ -1452,7 +1417,6 @@ describe('tasks alongside the primary alternative', () => {
             cores(2);
             await initialize();
             const early = task('swings-1', 'Takt Batches: 1 output swing each output cycle');
-            const search = task('full-hand', 'Pitch Pickups', { only_when_needed: true });
             const deferred = task('swings-100', 'Takt Batches: 100 output swings each output cycle', { only_when_needed: true, deferred_lower_swings: true });
             const later = task('swings-2', 'Takt Batches: 2 output swings each output cycle');
             const context = { window_cycle_ticks: 1200 } as ClockAlternativeContext;
@@ -1639,19 +1603,11 @@ describe('tasks alongside the primary alternative', () => {
         it('stops cleanly while deferred lower counts are running and starts a fresh Search deeper plan afterwards', async () => {
             cores(4);
             await initialize();
-            const unstable = (id: string) => {
-                const clock = selectionClock(id, 1);
-                return { ...clock, qualification: { qualifies: false, labels: [] }, verdict: 'unstable', ranking: { ...clock.ranking, meets_target_rate: false } } as ClockAlternativeView;
-            };
-            const first_batch = task('one', 'One');
-            const deferred_one = task('swings-100', 'Takt Batches: 100 output swings each output cycle', { only_when_needed: true, deferred_lower_swings: true });
-            const deferred_two = task('swings-96', 'Takt Batches: 96 output swings each output cycle', { only_when_needed: true, deferred_lower_swings: true });
-            const search = task('full-hand', 'Pitch Pickups', { only_when_needed: true });
 
-            generate();
-            const run_id = answerPlan([first_batch, deferred_one, deferred_two, search, coordinated_sources], null, { context: { window_cycle_ticks: 1200 } as ClockAlternativeContext });
-            finishTask(run_id, first_batch.id, { signature: 'one', alternatives: [unstable('one')] });
-            const requested_before_stop = workers.flatMap(w => w.requests('task')).filter(r => r.runId === run_id).map(r => r.taskId);
+            const { run_id, finish, requested } = startTasks([first_batch, deferred_one, deferred_two, search, coordinated_sources],
+                { window_cycle_ticks: 1200 } as ClockAlternativeContext);
+            finish(first_batch.id, [unstable('one')]);
+            const requested_before_stop = requested();
             expect(requested_before_stop).toContain(deferred_one.id);
             expect(requested_before_stop).not.toContain(search.id);
             expect(latest().pending_alternatives).toContain(pendingClockName(deferred_one));
