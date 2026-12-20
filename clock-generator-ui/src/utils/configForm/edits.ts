@@ -194,7 +194,10 @@ export function addInserter(prev: ConfigFormData): ConfigFormData {
     };
 }
 
-/** Each edit changes only the supplied settings, even within overrides. Keep captured routes and identity. */
+/**
+ * Source of truth for single and bulk inserter edits. Apply only supplied settings to the current row,
+ * including nested overrides. Omitted fields keep their values and explicit clears remove a setting.
+ */
 function applyInserterEdit(ins: InserterFormData, { overrides: rules, ...updates }: Partial<InserterFormData>): InserterFormData {
     const endpoint = <E extends { type: InserterFormData['source']['type']; id: number }>(before: E, after: E | undefined, side: 'source' | 'sink'): E => {
         if (after === undefined) return before;

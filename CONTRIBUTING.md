@@ -113,6 +113,13 @@ local files. For example, Diagram and Layout open the same [Configuration editor
 Keep shared fields in `src/components` when multiple features use them. UI lint checks resolved imports
 and re-exports. Update test mocks when moving an entry point.
 
+Search for `Source of truth` at the decision itself. Keep the rule there and point callers to it.
+
+- **Can this preview show a worker answer?** [usePlanAnswer](clock-generator-ui/src/features/imports/planAsState.ts)
+  checks the query and revision. Exercise a delayed answer in [Plan As](clock-generator-ui/src/features/imports/PlanAs.test.tsx).
+- **Which clock stays selected?** [selectionAfterRun](clock-generator-ui/src/utils/resultsCache.ts) matches a pick
+  across list updates and restores. [Results](clock-generator-ui/src/features/results/index.ts) displays that selection.
+  Test two occurrences with the same clock ID and a list whose order changes.
 - **Which ordinary search runs next?** Change admission in [gates.ts](clock-generator/src/crafting/search/ordinary/gates.ts)
   and order in [planner.ts](clock-generator/src/crafting/search/ordinary/planner.ts). The Node and browser callers execute
   the plan. Keep the [planner examples](clock-generator/src/crafting/search/ordinary/planner.test.ts) and the

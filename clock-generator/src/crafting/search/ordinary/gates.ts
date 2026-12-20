@@ -21,6 +21,7 @@ export function scheduledTask(t: ClockAlternativeTask, reused: boolean): ClockAl
     return promoted;
 }
 
+/** Source of truth for which ordinary task groups may run given the clocks already found. */
 export function gate<T extends { id: string; label: string; qualification?: FindQualification }, S extends { id: string }>(
     model: PreferenceModel, group: Exclude<Group, "region" | "composition">, tasks: S[], runs: (ClockAlternativeRun<T> | null)[],
     ranking: (row: T) => ClockRanking, cycle: number, exhaustive: boolean,

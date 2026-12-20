@@ -7,7 +7,7 @@ import type { UnitOutline } from '@/utils/layoutRegions';
 
 type PlanQuery = Extract<EngineQuery, { kind: 'repeated-unit-conversion' | 'repeated-unit-structure' }>;
 
-/** Each proof or Check belongs to the exact preview that requested it. */
+/** Source of truth for preview freshness. The query and opening revision must both match before showing a proof or Check. */
 function usePlanAnswer<Q extends PlanQuery>(query: Q | null, revision?: object) {
     const key = query ? JSON.stringify(query) : null;
     const [result, setResult] = useState<{ key: string; revision?: object; answer: EngineAnswers[Q['kind']] | null } | null>(null);

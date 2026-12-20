@@ -167,8 +167,8 @@ export function checkChipOf({ check_status, clocks_are_for_this_build }: {
 }
 
 /**
- * The checks waiting for an answer, as promises. Only the latest one is kept: beginning another drops the earlier
- * one. Every promise resolves, never rejects.
+ * Source of truth for which Check reply counts. Both the request and its current worker must match.
+ * Starting a Check retires the previous one. Every promise resolves, including a cancelled Check.
  */
 export class PendingChecks<W> {
     private next = 0;

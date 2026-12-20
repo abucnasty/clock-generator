@@ -217,8 +217,8 @@ export function afterCancel({ run_key, clocks_made, previous }: {
 }
 
 /**
- * The clock selected when saved results come back: the player's pick when it is among them; otherwise the
- * recommended one, and `pickGone` when there was a pick. New generations select their own recommendation.
+ * Source of truth for keeping a pick across a list update or restore. A pick needs one matching
+ * occurrence and output. Otherwise use the supplied default and report the lost pick to the caller.
  */
 export function selectionAfterRun(
     alternatives: (ClockAlternativeView & Listing)[],

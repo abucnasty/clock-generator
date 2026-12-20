@@ -1,3 +1,5 @@
+// Source of truth for ordinary search order and outstanding tickets. Both hosts execute the work
+// issued here. Change admission in ./gates and pass progression in ./stages.
 import type { PreferenceModel } from "../models/ordinary";
 import type { ClockAlternative, ClockAlternativeRun, ClockAlternativeTask, SmallerTimeStudyAllowanceState } from "../../alternatives-types";
 import { canRecommendClock, combineWithModel, findContextOf, openOrdinaryModel, regionSearchIsNeededWithModel, SHORT_PERIOD_CLOCK_ID,
