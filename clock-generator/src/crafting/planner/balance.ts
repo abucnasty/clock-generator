@@ -51,6 +51,7 @@ import type { GraphEdge, PlannerGraph } from "../../data-types/planner-graph";
 import { toPlannerFacts } from "../facts/to-planner-facts";
 import { nodeKeyOf } from "../feasibility/demand";
 import { plannerGraphOf } from "../graph/build-graph";
+import { strongComponents } from "../graph/components";
 
 /**
  * Items a mining drill's "swing" stands for. A drill drops what it mines straight into the machine it faces, with no
@@ -477,37 +478,14 @@ function partsOf(machines: readonly string[], asks: ReadonlyMap<string, Readonly
             if (amount.toDecimal() !== 0 && askers.has(machine)) askers.get(machine)!.push(consumer);
         }
     }
-    const index = new Map<string, number>();
-    const low = new Map<string, number>();
-    const stack: string[] = [];
-    const on_stack = new Set<string>();
-    const parts: string[][] = [];
-    const visit = (machine: string): void => {
-        index.set(machine, index.size);
-        low.set(machine, index.get(machine)!);
-        stack.push(machine);
-        on_stack.add(machine);
-        for (const asker of askers.get(machine)!) {
-            if (!index.has(asker)) {
-                visit(asker);
-                low.set(machine, Math.min(low.get(machine)!, low.get(asker)!));
-            } else if (on_stack.has(asker)) {
-                low.set(machine, Math.min(low.get(machine)!, index.get(asker)!));
-            }
-        }
-        if (low.get(machine) === index.get(machine)) {
-            const part: string[] = [];
-            let member: string;
-            do {
-                member = stack.pop()!;
-                on_stack.delete(member);
-                part.push(member);
-            } while (member !== machine);
-            // in the machines' order
-            parts.push(machines.filter(it => part.includes(it)));
-        }
-    };
-    machines.forEach(machine => { if (!index.has(machine)) visit(machine); });
+    // Keep consumers first across parts, and the original machine rows in their given order within each part.
+    const part_of = new Map<string, string[]>();
+    const parts = strongComponents(machines, askers).map(component => {
+        const part: string[] = [];
+        for (const machine of component) part_of.set(machine, part);
+        return part;
+    });
+    for (const machine of machines) part_of.get(machine)!.push(machine);
     return parts;
 }
 

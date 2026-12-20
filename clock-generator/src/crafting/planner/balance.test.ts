@@ -32,6 +32,8 @@ describe("the balance equations of accumulator 640", () => {
     // battery plants, copper from another into the battery plants, batteries from each battery plant into one plant
     it("give the smallest period of whole hands: 486 ticks, 288 accumulators, hands of 9, 12, 30, 10 and 10", async () => {
         const { ticks, balance } = await balanceAt(config_paths.ACCUMULATOR_320, 1);
+        // Both battery plants consume iron, so they precede the iron foundry despite its earlier registry entry.
+        expect([...balance.made.keys()]).toEqual(["machine:1", "machine:2", "machine:4", "machine:5", "machine:3", "machine:6"]);
         expect(ticks.toString()).toBe("54");
         const cycles = windowCycleCyclesOf(balance.transfers);
         expect(ticks.multiply(cycles).toString()).toBe("486");

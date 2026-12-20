@@ -24,10 +24,10 @@ export interface Condensation {
 }
 
 /**
- * The strongly connected components of `vertices` (in registry order: the order every tie is broken by) under `arcs`,
- * each with its vertices in registry order, in the order of their first vertex. Tarjan's algorithm, without recursion.
+ * Iterative Tarjan in completion order. Each component follows all its successors outside it.
+ * Callers put the members of each component in their own order.
  */
-function strongComponents(vertices: readonly string[], successors: ReadonlyMap<string, readonly string[]>): string[][] {
+export function strongComponents(vertices: readonly string[], successors: ReadonlyMap<string, readonly string[]>): string[][] {
     const index = new Map<string, number>();
     const low = new Map<string, number>();
     const stack: string[] = [];
@@ -74,9 +74,7 @@ function strongComponents(vertices: readonly string[], successors: ReadonlyMap<s
             }
         }
     }
-    const rank = new Map(vertices.map((vertex, at) => [vertex, at]));
-    const byRank = (a: string, b: string) => rank.get(a)! - rank.get(b)!;
-    return found.map(component => component.sort(byRank)).sort((a, b) => byRank(a[0], b[0]));
+    return found;
 }
 
 /**
@@ -89,7 +87,10 @@ export function condense(vertices: readonly string[], arcs: readonly Arc[]): Con
         if (!successors.has(arc.from)) successors.set(arc.from, []);
         successors.get(arc.from)!.push(arc.to);
     }
-    const components = strongComponents(vertices, successors);
+    const rank = new Map(vertices.map((vertex, at) => [vertex, at]));
+    const byRank = (a: string, b: string) => rank.get(a)! - rank.get(b)!;
+    const components = strongComponents(vertices, successors)
+        .map(component => component.sort(byRank)).sort((a, b) => byRank(a[0], b[0]));
     const component_of = new Map<string, number>();
     components.forEach((component, at) => component.forEach(vertex => component_of.set(vertex, at)));
     const of = (vertex: string): number => {
