@@ -537,17 +537,18 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     let region_input: ReturnType<typeof regionLayerInputOfWithModel> = null;
     const omission = (id: string) => state.omissions.find(o => o.id === id);
     // The planner issues any remaining whole-build tasks. Short and tightening have separate reply formats.
-    for (let ticket; (ticket = state.pending.find(t => t.slot > 0));) {
-        if (ticket.kind === "region-input") {
+    for (let next; (next = state.pending.find(t => t.slot > 0));) {
+        if (next.kind === "region-input") {
             region_input = regionLayerInputOfWithModel(model, runs, plan.context.regions, it => it.ranking, recommendedForRegions);
-            send({ kind: "region", ticket, applicable: region_input !== null && regionCutOf(config, region_input.regions) !== null });
-            if (omission(ticket.id)?.status === "deferred") {
+            send({ kind: "region", ticket: next, applicable: region_input !== null && regionCutOf(config, region_input.regions) !== null });
+            if (omission(next.id)?.status === "deferred") {
                 skipped_searches.push(REGION_LAYER_LABEL);
                 logger.log(`Not searched (${REGION_LAYER_LABEL}): a stable clock with counted wakeups is on offer. `
                     + "Set overrides.search_for_fewer_wake_ups to search for one with fewer wakeups.");
             }
             continue;
         }
+        const { ticket } = dispatch(next.id, next.slot);
         const id = ticket.id;
         const group = state.slots.find(t => t.slot === ticket.slot)?.group;
         current_step = group === "composition" ? COORDINATED_SOURCES_LABEL : group === "region" ? REGION_LAYER_LABEL : state.request.witness!.label;
