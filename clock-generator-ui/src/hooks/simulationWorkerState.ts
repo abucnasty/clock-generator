@@ -714,7 +714,7 @@ export function reusePlan(generation: Generation, reportProgress: (generation: G
     }
     if (!settleSlot(candidate, 'primary', prepared.run, undefined, undefined, true)) return false;
     if (!generation.search) {
-        // The staged A4 replay has no worker dispatch. Admit only after it
+        // The staged replay has no worker dispatch. Admit only after it
         // settles, so rejection cannot leave a live owner before a fresh plan.
         const input = browserInput(generation, record);
         input.normalized = { ...record.normalized, overrides: {

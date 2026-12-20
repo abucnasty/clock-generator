@@ -4,7 +4,7 @@ import { addWork, checkedWork, routeSearch, browserPlanner, browserReady, valida
 type Listing = NonNullable<OrdinaryState['result']>;
 const none: Work = { calls: 0, members: 0, steps: 0, credits: 0, hits: 0, unknown: false };
 
-// One asynchronous A4 search spans all passes. Its executor owns the nested
+// One asynchronous search spans all passes. Its executor owns the nested
 // worker dispatches. The initial plan and primary share one indivisible report.
 function begin(request: BrowserInput, admission: Admission, start: () => void, outstanding: () => Work, noClock: () => boolean) {
     const input = browserReady(request);

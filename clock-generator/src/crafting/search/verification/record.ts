@@ -114,7 +114,7 @@ export function recordListing(clock: Listing, original: AsBuiltRun["check"] | un
     const comparison = plan && compareAssessment(plan, { plan, ...flags, verdict: clock.verdict,
         judged_output_wait: clock.judged_output_wait, proof_ledger: clock.assessment.proof_ledger });
     current.emit({ kind: "listing", facts, comparison, flags });
-    // A rounded fallback has a source, but no A1 judgment of the listed period.
+    // A rounded fallback retains its source, but the listed period has not been verified.
     const owner = current;
     const binding = actual && owner.bindings.get(actual);
     if (!owner.worker || !binding) return;

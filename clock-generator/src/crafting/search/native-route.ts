@@ -32,7 +32,7 @@ export function nativeRoute<R extends Listing>(request: Invocation, work: () => 
             id: "ordinary", version: "1", model: request.model, preferences: {}, budget: 1,
             unsupported: () => null,
             open(_input, owner) {
-                // A single transport ticket spans all A4 decisions. Only the
+                // A single transport ticket spans all search decisions. Only the
                 // caller can end the installed job or reset its accumulated counts.
                 session = openTaskSession(owner, { run: withInstalledTask, close() { /* caller owns the installed job */ } });
                 return reply => {

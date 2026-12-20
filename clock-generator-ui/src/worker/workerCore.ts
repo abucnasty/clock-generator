@@ -34,7 +34,7 @@ export function createWorkerCore(context: () => {
         }
     }
 
-    // A4 tickets identify slots. The coordinator's monotone dispatch distinguishes
+    // Tickets identify slots. The coordinator's dispatch counter distinguishes
     // retries of the same slot and is private to this worker pool.
     let retired_through = 0;
 

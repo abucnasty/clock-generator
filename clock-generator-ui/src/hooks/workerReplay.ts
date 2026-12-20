@@ -18,7 +18,7 @@ export function sameProofIdentity(a: ProofIdentity | undefined, b: ProofIdentity
 }
 
 
-// A1 resolves the authorized deeper protocol independently for this immutable
+// Verification resolves the deeper protocol independently for this immutable
 // config and proposal. Reject the entire slot if even one attachment is absent.
 export function reusable(g: Generation, response: SavedResponse, task: ClockAlternativeTask,
     assessment?: TaskAssessment, previous?: TaskAssessment): boolean {

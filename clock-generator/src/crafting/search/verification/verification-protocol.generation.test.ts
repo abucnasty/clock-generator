@@ -7,12 +7,12 @@ import { quiet } from "../../generate-blueprint-test-helpers";
 import { generateStaged, resumeStaged } from "../../staged";
 import * as checks from "../../trial-as-built";
 
-// Provisional circuit-2 sentinels for A0. Do not use these counts to choose a protocol.
+// These start counts describe the circuit-2 fixture. They do not determine the protocol.
 test.each([
     ["default", 112], ["find", 12], ["find+improve", 12], ["full", 112],
     ["resume-improve", 12], ["resume-optimize", 112],
 ] as const)("retains the selected circuit-2 evidence at %s", (stage, starts) => {
-    // Only load the new built module after an executable red assertion on the existing module.
+    // Check the source API before loading the compiled helper.
     expect(checks.observedAsBuiltCheck).toBeTypeOf("function");
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { trialFactsOf } = require("../../../../dist/crafting/search/verification/facts.js") as typeof import("./facts");
