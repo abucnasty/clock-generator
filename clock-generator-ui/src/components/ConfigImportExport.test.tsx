@@ -2717,12 +2717,13 @@ describe('a pasted blueprint', () => {
             // the section imports as 1 group × 1 copy: twice the paste's 0.5
             await vi.waitFor(() => expect(radio(dialog, /^1 group × 1 cop/).checked).toBe(true));
             // within the precision at the split's 1 copy, past it at the paste's 0.5, where the proof reads the source
-            await typeInto(user, inSettings(document.body).getByRole('textbox', { name: 'Items per Second' }), '6000000000000000/6000000000000001');
+            await user.clear(inSettings(dialog).getByRole('textbox', { name: 'Items per Second' }));
+            await user.paste('6000000000000000/6000000000000001');
+            await user.tab();
             await panel.findByText(/^The copies split did not pass Check\./);
-            await act(async () => { await new Promise(resolve => setTimeout(resolve, 200)); });
             // Import would make the whole section at 0.5 copies: it stays off, and says why, of that build
+            await vi.waitFor(() => expect(importLine()).toBe('This rate exceeds the supported precision. Change the rate or Copies.'));
             expect(apply().disabled).toBe(true);
-            expect(importLine()).toBe('This rate exceeds the supported precision. Change the rate or Copies.');
             // the field reads the rate; it checks no Copies of a build
             expect(within(inSettings(document.body).getByRole('group', { name: 'Setpoint' })).queryByText(/supported precision/)).toBeNull();
             tryApply();
