@@ -1,5 +1,5 @@
-import { formatNumberText } from '../../../utils/numberText';
-import { shortSwingCount, swingCountText } from '../../../utils/swingCounts';
+import { formatNumberText } from '@/utils/numberText';
+import { shortSwingCount, swingCountText } from '@/utils/swingCounts';
 import { timingKey, type Bar, type TimingRow, type TimingView } from './timingRows';
 
 const n = (value: number) => formatNumberText(value, { useGrouping: Number.isInteger(value) });

@@ -4,16 +4,16 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from 'clock-generator/browser';
-import { oscillatingOf } from '../../test/oscillationFixture';
-import type { ClockAlternativeView } from '../../worker/types';
-import { names, pageWidth, show } from '../../test/fixtures';
-import { AUTOMATION_240, ELECTROMAGNETIC_330_TWO_SWINGS, MILITARY_240, viewsOf } from '../../test/checkedLanesFixtures';
-import { rankOrderOf, recommendedIndexOf } from '../../utils/recommendedClock';
-import { statusOf } from '../../utils/clockSummary';
-import { strategyNameOf } from '../../utils/strategyNames';
+import { oscillatingOf } from '@/test/oscillationFixture';
+import type { ClockAlternativeView } from '@/worker/types';
+import { names, pageWidth, show } from '@/test/fixtures';
+import { AUTOMATION_240, ELECTROMAGNETIC_330_TWO_SWINGS, MILITARY_240, viewsOf } from '@/test/checkedLanesFixtures';
+import { rankOrderOf, recommendedIndexOf } from '@/utils/recommendedClock';
+import { statusOf } from '@/utils/clockSummary';
+import { strategyNameOf } from '@/utils/strategyNames';
 import { ResultsWorkspace } from './ResultsWorkspace';
 import { ChangeButtons, NextChanges } from './timing/EnableOverview';
-import { UNCLOCKED_RECOVERY_UNAVAILABLE } from '../../utils/rateWarning';
+import { UNCLOCKED_RECOVERY_UNAVAILABLE } from '@/utils/rateWarning';
 
 const game_names = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack',
     'accumulator': 'Accumulator', 'supercapacitor': 'Supercapacitor', 'military-science-pack': 'Military science pack' });

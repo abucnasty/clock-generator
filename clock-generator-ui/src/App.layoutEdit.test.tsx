@@ -17,7 +17,7 @@ vi.mock('./components/BuildResearchLine', () => ({ BuildResearchLine: () => null
 vi.mock('./components/BuildSwitcher', () => ({ BuildSwitcher: () => null }));
 vi.mock('./components/ConfigImportExport', () => ({ ConfigImportExport: () => null }));
 vi.mock('./components/InsertersForm', () => ({ InsertersForm: () => null }));
-vi.mock('./features/results', () => ({ ResultsWorkspace: () => null }));
+vi.mock('@/features/results', () => ({ ResultsWorkspace: () => null }));
 
 // The page with no engine: a saved build is read as it is, the lookups know one recipe, the workers start at once, and
 // every other question is never answered

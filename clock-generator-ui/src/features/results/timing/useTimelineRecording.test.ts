@@ -2,7 +2,7 @@
 import { renderHook } from '@testing-library/react';
 import type { RecordTimelineRequest } from 'clock-generator/browser';
 import { expect, it, vi } from 'vitest';
-import * as client from '../../../worker/timelineClient';
+import * as client from '@/worker/timelineClient';
 import { useTimelineRecording } from './useTimelineRecording';
 
 it('reuses the request key across playback ticks and restarts for changed inputs or retry', () => {

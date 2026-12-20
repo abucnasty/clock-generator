@@ -2,12 +2,12 @@
 import { screen, within } from '@testing-library/react';
 import type { Config, TimelineRecording } from 'clock-generator/browser';
 import { describe, expect, it } from 'vitest';
-import { show } from '../../../test/fixtures';
-import { DEFAULT_INSPECTION } from '../../../utils/timelineInspection';
-import type { ClockAlternativeView, FuelViewData } from '../../../worker/types';
-import { AUTOMATION_240, viewsOf } from '../../../test/checkedLanesFixtures';
+import { show } from '@/test/fixtures';
+import { DEFAULT_INSPECTION } from '@/utils/timelineInspection';
+import type { ClockAlternativeView, FuelViewData } from '@/worker/types';
+import { AUTOMATION_240, viewsOf } from '@/test/checkedLanesFixtures';
 import { TimingResults } from './TimingResults';
-import { DetailsPanel } from '../../../components/DetailsPanel';
+import { DetailsPanel } from '@/components/DetailsPanel';
 import { FlowReplay } from './FlowReplay';
 
 const pictures = (root: Element) => [...root.querySelectorAll('img')].map(img => img.getAttribute('src'));

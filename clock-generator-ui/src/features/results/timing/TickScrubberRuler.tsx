@@ -1,7 +1,7 @@
 import { Box, Typography, useTheme } from '@mui/material';
-import { formatNumberText, secondsText } from '../../../utils/numberText';
+import { formatNumberText, secondsText } from '@/utils/numberText';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { clampTick, PLAYHEAD_KEYLINE_SX, tickGridStep, useTickScrub, type TickDomain } from '../../../utils/tickScrub';
+import { clampTick, PLAYHEAD_KEYLINE_SX, tickGridStep, useTickScrub, type TickDomain } from '@/utils/tickScrub';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 

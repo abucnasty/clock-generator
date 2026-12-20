@@ -28,7 +28,7 @@ import { ItemIcon } from './components/ItemIcon';
 import { formatNumberText } from './utils/numberText';
 import { PreviewBanner } from './components/PreviewBanner';
 import { MessageSlot } from './components/Messages';
-import { ResultsWorkspace } from './features/results';
+import { ResultsWorkspace } from '@/features/results';
 import { WorkflowBar, type WorkflowView } from './components/WorkflowBar';
 import { focusProblemTarget, type FocusTarget } from './utils/firstProblem';
 import { checkChipOf, checkKeyOf, checkStatusOf } from './utils/checkThenGenerate';

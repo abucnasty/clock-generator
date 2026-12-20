@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, screen, waitFor } from '@testing-library/react';
 import { expect, it } from 'vitest';
-import { show } from '../../../test/fixtures';
+import { show } from '@/test/fixtures';
 import { TimingChart } from './TimingChart';
 import { groupRows, type TimingRow } from './timingRows';
 

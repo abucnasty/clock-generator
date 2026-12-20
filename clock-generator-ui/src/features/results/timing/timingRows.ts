@@ -1,11 +1,11 @@
 import { compareItems, isItemRef, ItemMap, ItemSet, sameItem, recipeRef, type ItemRef, type RecipeRef } from 'clock-generator/light';
-import { entityLabel } from '../../../utils/entityLabel';
+import { entityLabel } from '@/utils/entityLabel';
 /** Timing rows from programmed enable windows and the selected simulation recording. */
 import type { Config, TimelineRecording } from 'clock-generator/browser';
-import type { ClockAlternativeView } from '../../../worker/types';
-import { normalizeWindows } from '../../../utils/wakeWindows';
-import { chestConfigItems } from '../../../utils/configForm/formData';
-import { itemChartStyles, type ItemChartStyle } from '../../../theme/beltCharts';
+import type { ClockAlternativeView } from '@/worker/types';
+import { normalizeWindows } from '@/utils/wakeWindows';
+import { chestConfigItems } from '@/utils/configForm/formData';
+import { itemChartStyles, type ItemChartStyle } from '@/theme/beltCharts';
 import { timelineStateLabel, timelineStateStyle } from './timelinePresentation';
 
 export type TimingView = 'windows' | 'activity' | 'cycles' | 'transfers' | 'flow';

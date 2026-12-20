@@ -1,5 +1,5 @@
 import { Cancel, CheckCircle, CheckCircleOutline, RemoveCircleOutline, Warning } from '@mui/icons-material';
-import type { ClockStatus } from '../../../utils/clockSummary';
+import type { ClockStatus } from '@/utils/clockSummary';
 
 /**
  * The mark beside the words of a clock's status, or in their place where the words are read out: never the colour
