@@ -71,10 +71,10 @@ export function HelpButton({ label, children }: HelpButtonProps) {
  * so "Copied" is back to "Copy" the next time it opens.
  */
 export function HelpCommand({ command }: { command: string }) {
-    const [copied, setCopied] = useState(false);
+    const [copy_state, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
     return (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, bgcolor: (theme: Theme) => themeTokens(theme).surface.inset, p: 1 }}>
-            <Typography component="code" sx={{ flex: 1, wordBreak: 'break-all', fontFamily: 'monospace', fontSize: '0.85rem' }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center', gap: 1, bgcolor: (theme: Theme) => themeTokens(theme).surface.inset, p: 1 }}>
+            <Typography component="code" sx={{ userSelect: 'all', wordBreak: 'break-all', fontFamily: 'monospace', fontSize: '0.85rem' }}>
                 {command}
             </Typography>
             <Button
@@ -82,12 +82,21 @@ export function HelpCommand({ command }: { command: string }) {
                 variant="outlined"
                 color="inherit"
                 onClick={async () => {
-                    await navigator.clipboard.writeText(command);
-                    setCopied(true);
+                    try {
+                        await navigator.clipboard.writeText(command);
+                        setCopyState('copied');
+                    } catch {
+                        setCopyState('failed');
+                    }
                 }}
             >
-                {copied ? 'Copied!' : 'Copy'}
+                {copy_state === 'copied' ? 'Copied!' : 'Copy'}
             </Button>
+            {copy_state === 'failed' && (
+                <Typography role="status" variant="body2" sx={{ gridColumn: '1 / -1' }}>
+                    Could not copy. Select the command and copy it manually.
+                </Typography>
+            )}
         </Box>
     );
 }
