@@ -160,7 +160,7 @@ target item, each holding the config(s) of that item's builds and, where one exi
 build without a clock, for recording it in the game.
 
 - `science/`: agricultural, automation, chemical, electromagnetic, logistic, metallurgic, military, production and utility science
-- `intermediates/`: accumulator, advanced circuit, copper cable, electronic circuit, electric furnace, flying robot frame, grenade, inserter crafting, iron gear wheel, low density structure, processing unit and productivity module
+- `intermediates/`: accumulator, advanced circuit, copper cable, electronic circuit, electric furnace, flying robot frame, grenade, inserter crafting, iron gear wheel, low density structure, `processing-unit/` and productivity module
 - `gleba/`: rocket fuel from jelly, iron bacteria cultivation
 - `smelting/`: iron plate, lithium plate, steel plate, stone bricks
 - `recycling/`: iron ore

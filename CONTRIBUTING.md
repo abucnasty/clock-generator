@@ -109,7 +109,7 @@ The [game verification guide](clock-generator/tests/game/README.md) explains set
 The [app shell](clock-generator-ui/src/app/App.tsx) connects four UI features. Keep navigation and
 build replacement in [the opening’s view context](clock-generator-ui/src/app/useBuildViewContext.ts).
 Pass host dependencies such as results storage from the shell. Production code outside the shell
-and its bootstrap cannot import the shell.
+and its entry point cannot import the shell.
 
 | UI entry | What changes here | What comes from elsewhere |
 | --- | --- | --- |
@@ -178,7 +178,7 @@ Search for `Source of truth` at the decision itself. Keep the rule there and poi
   can also belong to different builds.
 - **Does a belt lane line up?** Exercise the geometry in a [configuration test](clock-generator/src/config/military-lanes.rule.test.ts).
   Keep the [loaded build and generated clocks](clock-generator/src/crafting/military-science.test.ts) together.
-  Put generation setup inside the group that needs it so a lane check can run alone.
+  Generate clocks inside the test group that needs it so a lane check can run alone.
 
 ## Coding standard
 
@@ -198,7 +198,7 @@ shared component. In review, treat a one-off duplicate as a defect.
 
 - Item, fluid and recipe: [ItemPickerField.tsx](clock-generator-ui/src/controls/ItemPickerField.tsx) uses the picker in [FilterItemPicker.tsx](clock-generator-ui/src/controls/FilterItemPicker.tsx).
 - Setpoint rate: [SetpointRateField.tsx](clock-generator-ui/src/controls/SetpointRateField.tsx).
-- Copies and numbers with units: [NumberField.tsx](clock-generator-ui/src/controls/NumberField.tsx), with [copiesProblem.ts](clock-generator-ui/src/utils/copiesProblem.ts) for copies validation.
+- Copies and numbers with units: [NumberField.tsx](clock-generator-ui/src/controls/NumberField.tsx), with [copiesProblem.ts](clock-generator-ui/src/utils/copiesProblem.ts) to check the number of copies.
 - Quality: `QualityField` and the quality icons in [QualityBadge.tsx](clock-generator-ui/src/controls/QualityBadge.tsx).
 - Entity labels: [entityLabel.ts](clock-generator-ui/src/utils/entityLabel.ts) for text, [EntityBadge.tsx](clock-generator-ui/src/components/EntityBadge.tsx) for badges and [EntitySelector.tsx](clock-generator-ui/src/components/EntitySelector.tsx) for selection.
 
