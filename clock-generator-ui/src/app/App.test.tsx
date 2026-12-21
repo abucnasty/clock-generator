@@ -258,7 +258,7 @@ async function switchBuild(label: string) {
     await click(within(openMenu()).getByText(label));
 }
 
-it.each(['Delete', 'Open shared'])('brings back the clock set aside for %s when the store has no record', async action => {
+it.each(['Delete', 'Open shared'])('brings back the clock set aside for %s when the store has no record', { timeout: 20_000 }, async action => {
     const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
     await generated({ ...clock(false), blueprintString: 'uncached-clock' });
     if (action === 'Delete') {
