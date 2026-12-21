@@ -134,14 +134,7 @@ const PROBE: [number, number, number, number, number][] = [
     [0, 0.0005, 5, 0.0005, 0],
     [0.0005, 0.0005, 5, 0.001, 0],
     [0.0009, 0.0005, 5, 0.0014000000000000002, 0],
-    // rem3-base: iron ore, mining time 1
-    [0, 0.0005, 1, 0.0005, 0],
-    [0.0005, 0.0005, 1, 0.001, 0],
-    [0.0009, 0.0005, 1, 0.0014000000000000002, 0],
-    // rem3-tungsten: tungsten ore, mining time 5
-    [0, 0.0005, 5, 0.0005, 0],
-    [0.0005, 0.0005, 5, 0.001, 0],
-    [0.0009, 0.0005, 5, 0.0014000000000000002, 0],
+    // rem3-base and rem3-tungsten repeated the three 0.0005 steps of each matching rem2 run exactly.
 ];
 
 describe("a drill's bonus bar near a whole item", () => {

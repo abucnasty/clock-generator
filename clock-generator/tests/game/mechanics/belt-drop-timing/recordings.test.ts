@@ -1,6 +1,7 @@
 import path from "path";
 import {describe, expect, test} from "vitest";
-import {Belt, BeltSpeed} from "../../../../src/entities/belt/belt";
+import { Belt } from "../../../../src/entities/belt/belt";
+import { BeltSpeed } from "../../../../src/entities";
 import {rotationTicks} from "../../../../src/entities/inserter/metadata/inserter-spec";
 import {Hand, scenarioOf, summarise} from "./analysis";
 import {ALL_RUNS, DropRun, KIND_RUNS, STACK_RUNS, VALIDATION_RUNS} from "./cases";

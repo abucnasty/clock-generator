@@ -1,7 +1,8 @@
 import { planningPeriodOf } from "../config/planning-period";
 import { sameItem } from "../data/item-ref";
 import { Config } from "../config";
-import { crowdedText, DROP_SPACING_COPIES_ALIKE, DROP_SPACING_UNCHECKED, dropLines, dropRoom, dropSpacing, partUncheckedText, uncheckedDrops, uncheckedPartDrops, type DropRoom } from "../config/drop-spacing";
+import { crowdedText, dropRoom, dropSpacing, type DropRoom } from "../config/drop-spacing";
+import { DROP_SPACING_COPIES_ALIKE, DROP_SPACING_UNCHECKED, dropLines, partUncheckedText, uncheckedDrops, uncheckedPartDrops } from "../config/drop-spacing-lines";
 import { Entity, handSizeFor } from "../entities";
 import { computeMachineTargetRates } from "./machine-target-rates";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";

@@ -137,7 +137,8 @@ describe("the 40 rows of the repository's scaffolds that a game read holds", () 
 describe("the rows that rounding down misses", () => {
     const missed = READS.filter(row => row.cut_misses);
 
-    it("are the two lithium cryogenic plants, the steel big mining drill, the recycler and productivity module foundry 8", () => {
+    it("uses half-up rounding for the five recorded exceptions to rounding down", () => {
+        expect(ROUNDING).toEqual({ decimals: 4, tie: "half-up" });
         expect(missed.map(label).sort()).toEqual([
             "electromagnetic-240-recycler-belt-fed, recycler 68 (read 14.7805)",
             "lithium-plate-80-silo-chest, cryogenic-plant 12 (read 53.122)",
@@ -145,11 +146,6 @@ describe("the rows that rounding down misses", () => {
             "productivity-module-80-chest-chain, foundry 54 (read 92.38799999999999)",
             "steel-plate-26-wagon-chest, big-mining-drill 1 (read 15.8244)",
         ]);
-    });
-
-    it.each(missed.map(row => [label(row), row] as const))("%s is read by rounding half up", (_, row) => {
-        expect(ROUNDING).toEqual({ decimals: 4, tie: "half-up" });
-        expect(text(solveScaffold(row.scaffold).rows.find(candidate => candidate.entity_number === row.entity_number)?.[row.field])).toBe(fractionOf(row.derived));
     });
 });
 

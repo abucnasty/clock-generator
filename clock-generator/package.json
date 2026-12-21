@@ -11,18 +11,55 @@
       "require": "./dist/index.js"
     },
     "./browser": {
-      "types": "./dist/browser.d.ts",
-      "import": "./dist/browser.js",
-      "require": "./dist/browser.js"
+      "types": "./dist/browser/index.d.ts",
+      "import": "./dist/browser/index.js",
+      "require": "./dist/browser/index.js"
     },
     "./light": {
-      "types": "./dist/light.d.ts",
-      "import": "./dist/light.js",
-      "require": "./dist/light.js"
+      "types": "./dist/light/index.d.ts",
+      "import": "./dist/light/index.js",
+      "require": "./dist/light/index.js"
+    },
+    "./resources/data-filtered.json": "./resources/data-filtered.json",
+    "./resources/config-samples/*": "./resources/config-samples/*",
+    "./test-data/import/*": "./src/import/fixtures/*",
+    "./test-data/crafting/short-period-circuit-chain.json": "./src/crafting/fixtures/short-period-circuit-chain.json",
+    "./test-data/belt-join/converted-output-lines/iron-plate-80-car-chest.json": "./src/entities/belt/join/fixtures/converted-output-lines/iron-plate-80-car-chest.json",
+    "./test-data/record/config-AUTOMATION_SCIENCE_240.json": "./record/config-AUTOMATION_SCIENCE_240.json",
+    "./test-data/record/containers-container-wagon-legendary.json": "./record/containers-container-wagon-legendary.json",
+    "./test-data/fluid-clock/*.json.zst": "./tests/game/builds/fluid-clock-configs/*.json.zst",
+    "./test-data": {
+      "types": "./dist/test-data/index.d.ts",
+      "import": "./dist/test-data/index.js",
+      "require": "./dist/test-data/index.js"
+    },
+    "./search-route": {
+      "types": "./dist/search-route/index.d.ts",
+      "import": "./dist/search-route/index.js",
+      "require": "./dist/search-route/index.js"
+    },
+    "./worker-engine": {
+      "types": "./dist/worker-engine/index.d.ts",
+      "import": "./dist/worker-engine/index.js",
+      "require": "./dist/worker-engine/index.js"
+    },
+    "./node": {
+      "types": "./dist/node/index.d.ts",
+      "import": "./dist/node/index.js",
+      "require": "./dist/node/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js",
+      "require": "./dist/testing/index.js"
+    },
+    "./committed-data": {
+      "types": "./tests/committed-data.d.cts",
+      "default": "./tests/committed-data.cjs"
     }
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/engine-boundaries.js",
     "build:core-addon": "node ../clock-generator-core/scripts/build.mjs addon",
     "verify": "tsc && node dist/verify-recording.js",
     "record": "tsc && node dist/record-in-factorio.js",
@@ -63,7 +100,8 @@
     "typescript": "^5.8.2",
     "typescript-eslint": "^8.50.0",
     "vitest": "^4.0.15",
-    "wasmoon": "1.16.0"
+    "wasmoon": "1.16.0",
+    "yaml": "2.9.1"
   },
   "dependencies": {
     "fp-ts": "2.16.11",

@@ -1,7 +1,9 @@
+import { isItemRef, type ItemRef } from "clock-generator/light";
 import type { BeltFormData } from './configForm/formData';
 
 export type SelectorEntityType = 'machine' | 'inserter' | 'drill' | 'belt' | 'chest';
-import { isItemRef, type ItemRef } from "clock-generator/light";
+
+export interface EntitySelection { kind: SelectorEntityType; id: number }
 
 export interface EntitySelectorOption {
     type: SelectorEntityType;

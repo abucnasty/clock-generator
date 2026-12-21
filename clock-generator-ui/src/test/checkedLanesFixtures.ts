@@ -4,7 +4,7 @@
  * here, never from a copy of its own.
  */
 import type { BuildLane, CheckedLaneRow, CheckedLanes, ClockInsight, SharedLaneCause, WhyNotStable } from 'clock-generator/browser';
-import type { ClockAlternativeView } from '../worker/types';
+import type { ClockAlternativeView } from '../worker/resultTypes';
 import automation from './checked-lanes/automation-science-240.json';
 import causesJson from './checked-lanes/causes.json';
 import electromagnetic from './checked-lanes/electromagnetic-science-330.json';

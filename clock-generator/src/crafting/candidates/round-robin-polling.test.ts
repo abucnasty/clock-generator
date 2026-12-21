@@ -4,18 +4,22 @@ import { loadConfigFromFile } from "../../config/loader";
 import { config_paths } from "../../config/config-paths";
 import type { Config } from "../../config/schema";
 import { quiet } from "../generate-blueprint-test-helpers";
-import { unclockedRun } from "../plan/unclocked-run";
+import { unclockedRun } from "../plan/unclocked-run-build";
 import { dropSpacing, dropTieBreak } from "../../config/drop-spacing";
-import { RoundRobinPollingNotApplicable, roundRobinPollingCycles, roundRobinPollingPlan, roundRobinPollingWindows, heldAtTurn, perHandWindows, roomAtTurn, TurnWithoutRoom } from "./round-robin-polling";
+import { roundRobinPollingWindows, perHandWindows } from "./round-robin-polling";
+import { RoundRobinPollingNotApplicable, roundRobinPollingCycles, roundRobinPollingPlan, heldAtTurn, roomAtTurn, TurnWithoutRoom } from "./round-robin-polling-plan";
 import { outputAtWindow, turnOffsets } from "./taker-turns";
 import { EntityId, Inserter, Machine } from "../../entities";
+
+/** The run of the build's unclocked plan, leaving the windows to the test. */
+const runOf = (config: Config, overrides: Partial<PlanningOverrides> = {}) => unclockedRun({ ...config,
+    overrides: { ...config.overrides, derive_clock_windows: false, ...overrides } as PlanningOverrides }, { logger: quiet }).run;
 
 // The grenade build (GRENADE_240_FILLS_BELT_EXACTLY), one copy: a foundry (3) fills four assembling machines (1, 2, 4, 5) with iron
 // plates through inserters 4, 3, 6 and 5, five hands of 16 a window cycle each; a drill into each machine brings the coal; inserters 1,
 // 2, 7 and 8 take 16 grenades from the machines onto a belt. The window cycle is 112 ticks, the hand cycle 8.
 const windowsOf = (config: Config, by_drops = false) => {
-    const plan = unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false, terminal_swing_count: 1 } }, { logger: quiet });
-    const { entity_registry, swing_counts, recipe_lcm, duration } = plan.run;
+    const { entity_registry, swing_counts, recipe_lcm, duration } = runOf(config, { terminal_swing_count: 1 });
     const drops = by_drops ? dropTieBreak(config, duration.ticks) : null;
     return () => roundRobinPollingWindows(entity_registry, swing_counts, recipe_lcm, duration.ticks, undefined, drops);
 };
@@ -49,8 +53,7 @@ describe("hands in groups", () => {
     });
 
     it("names the groups that take turns: each starts where its output swings open, with its outputs, then its inputs, then its drills", () => {
-        const plan = unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false, terminal_swing_count: 1 } }, { logger: quiet });
-        const { entity_registry, swing_counts, recipe_lcm, duration } = plan.run;
+        const { entity_registry, swing_counts, recipe_lcm, duration } = runOf(config, { terminal_swing_count: 1 });
         const turnsOf = (drops: ReturnType<typeof dropTieBreak> | null) =>
             roundRobinPollingPlan(entity_registry, swing_counts, recipe_lcm, duration.ticks, undefined, drops).turns;
         // dealt out by ids: the machines alternate between the two groups
@@ -139,15 +142,14 @@ describe("hands in a chain of machines", () => {
     });
 
     it("asks for one cycle: the hands of the inserters that fill a machine are rounded up, only the output's must be whole", () => {
-        const plan = unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, { logger: quiet });
+        const run = runOf(config);
         // the plan itself needs 8 cycles for the coal inserter's 15/8 hands
-        expect(plan.run.recipe_lcm).toBe(8);
-        expect(roundRobinPollingCycles(plan.run.entity_registry, plan.run.swing_counts)).toBe(1);
+        expect(run.recipe_lcm).toBe(8);
+        expect(roundRobinPollingCycles(run.entity_registry, run.swing_counts)).toBe(1);
     });
 
     it("puts the windows in the order of the chain: output, units, low density structure, plastic and coal a tick behind", () => {
-        const plan = unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false, lcm: 1 } as PlanningOverrides }, { logger: quiet });
-        const { entity_registry, swing_counts, recipe_lcm, duration } = plan.run;
+        const { entity_registry, swing_counts, recipe_lcm, duration } = runOf(config, { lcm: 1 });
         expect(duration.ticks).toBe(168);
         // the way the sample's clock is made: a hand's worth for the plastic, whose foundries would keep a surplus hand, and the compact order
         const windows = roundRobinPollingWindows(entity_registry, swing_counts, recipe_lcm, duration.ticks,
@@ -164,8 +166,7 @@ describe("hands in a chain of machines", () => {
     });
 
     it("has no groups that take turns: one group serves the chain", () => {
-        const plan = unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false, lcm: 1 } as PlanningOverrides }, { logger: quiet });
-        const { entity_registry, swing_counts, recipe_lcm, duration } = plan.run;
+        const { entity_registry, swing_counts, recipe_lcm, duration } = runOf(config, { lcm: 1 });
         const made = roundRobinPollingPlan(entity_registry, swing_counts, recipe_lcm, duration.ticks,
             { surplus_guard: true, feeder_offset: 1, share_windows: false });
         expect(made.windows.size).toBeGreaterThan(0);
@@ -173,8 +174,7 @@ describe("hands in a chain of machines", () => {
     });
 
     it("keeps the extra start per taker where it leaves no taker busy: the plastic's four hands and a start are 34 of 168 ticks", () => {
-        const plan = unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false, lcm: 1 } as PlanningOverrides }, { logger: quiet });
-        const { entity_registry, swing_counts, recipe_lcm, duration } = plan.run;
+        const { entity_registry, swing_counts, recipe_lcm, duration } = runOf(config, { lcm: 1 });
         const windows = roundRobinPollingWindows(entity_registry, swing_counts, recipe_lcm, duration.ticks,
             { surplus_guard: false, per_taker_guard: true, feeder_offset: 1, share_windows: false });
         // the guard for every taker gives the plastic 26 ticks (above); per taker it is not busy with the fifth start, so it keeps it
@@ -192,13 +192,12 @@ describe("hands that fill the cycle", () => {
     });
 
     it("asks for one cycle: an export onto a belt of two lanes is one hand, not two halves", () => {
-        const plan = unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, { logger: quiet });
-        expect(roundRobinPollingCycles(plan.run.entity_registry, plan.run.swing_counts)).toBe(1);
+        const run = runOf(config);
+        expect(roundRobinPollingCycles(run.entity_registry, run.swing_counts)).toBe(1);
     });
 
     it("leaves an inserter enabled whose hands take the cycle, and gives the others a window for their hands", () => {
-        const plan = unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false, lcm: 1, terminal_swing_count: 1 } as PlanningOverrides }, { logger: quiet });
-        const { entity_registry, swing_counts, recipe_lcm, duration } = plan.run;
+        const { entity_registry, swing_counts, recipe_lcm, duration } = runOf(config, { lcm: 1, terminal_swing_count: 1 });
         expect(duration.ticks).toBe(24);
         const windows = roundRobinPollingWindows(entity_registry, swing_counts, recipe_lcm, duration.ticks,
             { surplus_guard: false, feeder_offset: 1, share_windows: false });
@@ -214,8 +213,7 @@ describe("hands that fill the cycle", () => {
         for (const id of [16, 17, 23, 24]) expect(ranges(windows, `inserter:${id}`)).toEqual([[0, 0]]);
     });
     it("guards per taker only the takers the extra start leaves busy: the circuits, the iron and the cable into the circuit machines", () => {
-        const plan = unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false, lcm: 1, terminal_swing_count: 1 } as PlanningOverrides }, { logger: quiet });
-        const { entity_registry, swing_counts, recipe_lcm, duration } = plan.run;
+        const { entity_registry, swing_counts, recipe_lcm, duration } = runOf(config, { lcm: 1, terminal_swing_count: 1 });
         const made = (guard: { surplus_guard: boolean; per_taker_guard?: boolean }) => roundRobinPollingPlan(entity_registry,
             swing_counts, recipe_lcm, duration.ticks, { ...guard, feeder_offset: 1, share_windows: false });
         const length = (windows: Map<string, { start_inclusive: number; end_inclusive: number }[]>, id: number) =>
@@ -241,8 +239,7 @@ describe("hands that fill the cycle", () => {
     });
 
     it("leaves the takers into the machines it is told enabled as before: the remake for the processing unit machines (2, 3)", () => {
-        const plan = unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false, lcm: 1, terminal_swing_count: 1 } as PlanningOverrides }, { logger: quiet });
-        const { entity_registry, swing_counts, recipe_lcm, duration } = plan.run;
+        const { entity_registry, swing_counts, recipe_lcm, duration } = runOf(config, { lcm: 1, terminal_swing_count: 1 });
         const made = roundRobinPollingPlan(entity_registry, swing_counts, recipe_lcm, duration.ticks,
             { surplus_guard: false, per_taker_guard: true, unguarded_sinks: new Set(["machine:2", "machine:3"]), feeder_offset: 16, share_windows: false });
         // the circuits into the processing unit machines keep their extra start, which leaves them busy all the time
@@ -254,8 +251,7 @@ describe("hands that fill the cycle", () => {
     });
 
     it("names the guarded takers with the tick their window opens, and splits each into a tick at each of its three picks", () => {
-        const plan = unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false, lcm: 1, terminal_swing_count: 1 } as PlanningOverrides }, { logger: quiet });
-        const { entity_registry, swing_counts, recipe_lcm, duration } = plan.run;
+        const { entity_registry, swing_counts, recipe_lcm, duration } = runOf(config, { lcm: 1, terminal_swing_count: 1 });
         const made = roundRobinPollingPlan(entity_registry, swing_counts, recipe_lcm, duration.ticks,
             { surplus_guard: false, per_taker_guard: true, unguarded_sinks: new Set(["machine:2", "machine:3"]), feeder_offset: 16, share_windows: false });
         // the iron and the cable into the circuit machines: three hands of 8 ticks; the circuits into the processing unit machines are not
@@ -277,8 +273,7 @@ describe("hands that fill the cycle", () => {
     });
 
     it("names no guarded taker where the windows are shared, or where the guard is one switch for every taker and leaves none busy", () => {
-        const plan = unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false, lcm: 1, terminal_swing_count: 1 } as PlanningOverrides }, { logger: quiet });
-        const { entity_registry, swing_counts, recipe_lcm, duration } = plan.run;
+        const { entity_registry, swing_counts, recipe_lcm, duration } = runOf(config, { lcm: 1, terminal_swing_count: 1 });
         const made = (options: { surplus_guard: boolean; per_taker_guard?: boolean; share_windows: boolean }) => roundRobinPollingPlan(
             entity_registry, swing_counts, recipe_lcm, duration.ticks, { ...options, feeder_offset: 1 });
         expect(made({ surplus_guard: false, share_windows: false }).guarded).toEqual([]);
@@ -291,8 +286,7 @@ describe("hands that fill the cycle", () => {
     });
 
     it("gives the inserters that open on the same tick one window, the longest of them, where windows are shared", () => {
-        const plan = unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false, lcm: 1, terminal_swing_count: 1 } as PlanningOverrides }, { logger: quiet });
-        const { entity_registry, swing_counts, recipe_lcm, duration } = plan.run;
+        const { entity_registry, swing_counts, recipe_lcm, duration } = runOf(config, { lcm: 1, terminal_swing_count: 1 });
         const windows = roundRobinPollingWindows(entity_registry, swing_counts, recipe_lcm, duration.ticks,
             { surplus_guard: false, feeder_offset: 1, share_windows: true });
         // the cable and circuits (10 ticks) and the plastic and iron (17) open together, and are one window of 17
@@ -328,8 +322,7 @@ describe("takers of one machine that it cannot serve together", () => {
     });
 
     it("gives them turns half a period apart, in the order of the machines they fill", () => {
-        const plan = unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, { logger: quiet });
-        const { entity_registry, swing_counts, recipe_lcm, duration } = plan.run;
+        const { entity_registry, swing_counts, recipe_lcm, duration } = runOf(config);
         expect(duration.ticks).toBe(40);
         const plant = entity_registry.getEntityByIdOrThrow(EntityId.forMachine(3)) as Machine;
         // at a window of 10 ticks the plant holds what it made in the 30 before (8.77, under its block of 9) and makes 2.92 more:
@@ -350,8 +343,7 @@ describe("takers of one machine that it cannot serve together", () => {
     });
 
     it("takes turns by the turn rule: a share of the slot apart where the plant cannot give both hands in one window", () => {
-        const plan = unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, { logger: quiet });
-        const registry = plan.run.entity_registry;
+        const registry = runOf(config).entity_registry;
         const plant = registry.getEntityByIdOrThrow(EntityId.forMachine(3)) as Machine;
         const [into_1, into_2] = [7, 6].map(id => registry.getEntityByIdOrThrow(EntityId.forInserter(id)) as Inserter);
         // 11.69 supercapacitors at a window of 10 ticks a slot of 40, against two hands of 16: turns 20 ticks apart
@@ -363,8 +355,7 @@ describe("takers of one machine that it cannot serve together", () => {
     });
 
     it("gives each science plant room when its turn opens: what it made since its hand out started is under its block less one pack", () => {
-        const plan = unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, { logger: quiet });
-        const registry = plan.run.entity_registry;
+        const registry = runOf(config).entity_registry;
         const science = registry.getEntityByIdOrThrow(EntityId.forMachine(2)) as Machine;
         // 0.41 packs a tick (89.625 / 600 x 2.75); it takes no ingredients from 12 packs, so a turn needs it under 11
         expect(science.output.output_block?.ingredients_blocked_at).toBe(12);
@@ -381,8 +372,7 @@ describe("takers of one machine that it cannot serve together", () => {
 
     it("does not offer a way whose turns open while their plants hold their block: at 400% productivity 15 ticks make 11.2 packs", () => {
         const faster = { ...config, machines: config.machines.map(it => it.recipe.name === "electromagnetic-science-pack" ? { ...it, productivity: 400 } : it) };
-        const plan = unclockedRun({ ...faster, overrides: { ...faster.overrides, derive_clock_windows: false } }, { logger: quiet });
-        const { entity_registry, swing_counts, recipe_lcm, duration } = plan.run;
+        const { entity_registry, swing_counts, recipe_lcm, duration } = runOf(faster);
         for (const feeder_offset of [16, 1]) {
             const made = () => roundRobinPollingWindows(entity_registry, swing_counts, recipe_lcm, duration.ticks,
                 { surplus_guard: false, feeder_offset, share_windows: false });
@@ -399,8 +389,7 @@ describe("takers of one machine that it cannot serve together", () => {
 describe("the takers of a machine into machines of other recipes", () => {
     it("are reported beside the turn decision, which they do not change", async () => {
         const config = await loadConfigFromFile(config_paths.ACCUMULATOR_320);
-        const plan = unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, { logger: quiet });
-        const registry = plan.run.entity_registry;
+        const registry = runOf(config).entity_registry;
         const foundry = registry.getEntityByIdOrThrow(EntityId.forMachine(3)) as Machine;
         const [into_1, into_2] = [3, 4].map(id => registry.getEntityByIdOrThrow(EntityId.forInserter(id)) as Inserter);
         const lines: string[] = [];

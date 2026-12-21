@@ -1,8 +1,7 @@
 import type { Config } from "../../config";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
-import type { FractionalSwings } from "./unclocked-run";
-import { runObservation } from "./run-backend";
-import { SimulatorExecutionError } from "./core-check";
+import type { FractionalSwings } from "./unclocked-run-types";
+import { runObservation, SimulatorExecutionError } from "./run-backend";
 
 export interface PhaseCrossing {
     key: string;

@@ -8,7 +8,8 @@ import { largeRouteScene, piece, recordingContext } from '../test/routeScenes';
 import type { ConfigFormData } from '../utils/configForm/formData';
 import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import { routeSceneOf } from '../utils/layoutRouteScene';
-import { LayoutView, type LayoutRouteMode } from './LayoutView';
+import { LayoutView } from './LayoutView';
+import type { LayoutRouteMode } from './LayoutRouteView';
 
 // the real scene builder, counted: an answer must not build the scene again
 vi.mock('../utils/layoutRouteScene', async original => {

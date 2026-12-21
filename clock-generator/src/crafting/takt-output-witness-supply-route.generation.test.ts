@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { decompressed } from "../../tests/committed-data.cjs";
 import { parseConfig } from "../config/loader";
 import type { Config } from "../config/schema";
-import { runTaktWitnessTask } from "./generate-blueprint";
+import { runTaktWitnessTask } from "./alternatives-tasks";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 // A file of its own (from takt-output-witness.generation.test.ts) so that the sequencer can give its one witness task a shard of its own

@@ -3,7 +3,8 @@ import path from "path";
 import { afterAll, describe, expect, it } from "vitest";
 import { BlueprintEntityRead } from "./blueprint-entities";
 import { decodeBlueprint } from "./decode";
-import { Basis, BuildGeometry, DataVector, GeometryData, GeometryRow, geometryOf, lineLengthOf, pathSharingOf } from "./geometry";
+import { geometryOf, pathSharingOf } from "./geometry";
+import { Basis, BuildGeometry, DataVector, GeometryData, GeometryRow, lineLengthOf } from "./geometry-paths";
 import { ConfigSchema } from "../config/schema";
 import { BuildWorld, Point, PrototypeRow, WorldData, worldOf } from "./world";
 

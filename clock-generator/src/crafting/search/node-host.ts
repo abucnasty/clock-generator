@@ -3,11 +3,10 @@ import { FactorioDataService } from "../../data/factorio-data-service";
 import type { ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativeTask } from "../alternatives-types";
 import { active_smaller_time_study_allowance, searchesEverywhere, windowMergeCostOf } from "../alternatives-types";
 import { tightenSelectedInputOf } from "../alternatives-tasks";
-import type { GenerateClockOptions } from "../plan/unclocked-run";
-import type { PreferenceModel } from "./models/ordinary";
+import type { GenerateClockOptions } from "../plan/unclocked-run-types";
 import { regionLayerTaskOf } from "../region-layer-task";
 import { taktWitnessTaskOf } from "../takt-witness-task";
-import { advance, continuePass, dispatchInput, open, type Event, type Row, type Run, type State, type Ticket } from "./ordinary/planner";
+import { advance, continuePass, dispatchInput, eachRun, open, type Event, type PreferenceModel, type Row, type Run, type State, type Ticket } from "./index";
 
 let sequence = 0;
 
@@ -116,18 +115,15 @@ export function nodePass(model: PreferenceModel, attempt: NodeAttempt, config: C
 
 // Node's manifest compacts absent smaller, composition and region slots. Resolve
 // rows by the issued slot and structural offset, never by a clock's strategy ID.
-export function richListing(state: State, runs: (ClockAlternativeRun | null)[], slots: number[]) {
+export function richListing(state: State, runs: (ClockAlternativeRun | null)[], position: (slot: number) => number) {
     const result = state.result!;
     const clocks = new Map<number, ClockAlternative[]>();
     const alternatives = result.occurrences.filter(o => o.slot !== -1).map(o => {
         let rows = clocks.get(o.slot);
         if (!rows) {
-            const run = runs[slots[o.slot]];
+            const run = runs[position(o.slot)];
             if (!run) throw Error("Missing source run for ordinary listing");
-            const flatten = (node: ClockAlternativeRun): ClockAlternative[] => [
-                ...node.alternatives, ...Object.values(node.merged_windows ?? {}), ...(node.also ?? []).flatMap(flatten),
-            ];
-            rows = flatten(run);
+            rows = [...eachRun([run])].flatMap(node => [...node.alternatives, ...Object.values(node.merged_windows ?? {})]);
             clocks.set(o.slot, rows);
         }
         const row = rows[o.offset];

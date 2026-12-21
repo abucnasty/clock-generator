@@ -1,5 +1,5 @@
 import { withFindExpectations } from './findExpectations';
-import { decompressed, readCommittedJson, writeCommitted } from '../../../clock-generator/tests/committed-data.cjs';
+import { decompressed, readCommittedJson, writeCommitted } from 'clock-generator/committed-data';
 
 /** The worker references (`worker-reference/`): every result the worker posts for one generation of an example, then the
  * page's choice of clock, and the example's Check. The compressed JSON tags typed columns and explicit undefined values.

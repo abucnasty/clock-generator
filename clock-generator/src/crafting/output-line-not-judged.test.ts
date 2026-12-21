@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { automationRow } from "../../tests/configs/automation-row";
+import { automationRow } from "../test-data/automation-row";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";

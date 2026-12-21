@@ -1,6 +1,6 @@
 import { compareItems, ItemMap, type ItemRef } from "../../data/item-ref";
 import type { ItemStockSeries } from "../machine-stock";
-import type { ItemQuantity } from "./unclocked-run";
+import type { ItemQuantity } from "./unclocked-run-types";
 import { OpenRange } from "../../data-types";
 import type { SerializableMachineFacts } from "../../data-types/machine-facts";
 

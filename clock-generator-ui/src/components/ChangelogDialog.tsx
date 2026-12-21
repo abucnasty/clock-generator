@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 import { Box, Chip, Link, Typography } from '@mui/material';
-import { AppDialog } from './AppDialog';
+import { AppDialog } from '@/controls/AppDialog';
 import { parseChangelog, releasesWithEntries } from '../utils/changelog';
 
 interface ChangelogDialogProps {

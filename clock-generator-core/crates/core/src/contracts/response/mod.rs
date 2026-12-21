@@ -410,6 +410,15 @@ pub fn refused(reason: impl Into<String>, panic: bool) -> String {
     .expect("a refusal serializes")
 }
 
+/// `jobSizes`' answer in every binding: a job's configs parsed and worlds prepared (`Session::sizes`), or the refusal a
+/// request gets for a handle with no open job
+pub fn job_sizes(sizes: Option<(usize, usize)>, handle: u32) -> String {
+    match sizes {
+        Some((configs, prepared)) => json!({"configs": configs, "prepared": prepared}).to_string(),
+        None => refused(crate::contracts::request::no_job(handle), false),
+    }
+}
+
 pub(crate) fn phase_crossings_text(rows: Value) -> String {
     serde_json::json!({"ok": true, "phase_crossings": rows}).to_string()
 }

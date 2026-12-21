@@ -4,11 +4,12 @@ import { targetInsertersOf, targetItemOf, targetMachinesOf } from './sequence/cy
 import type { Config } from '../config';
 import type { OpenRange } from '../data-types';
 import type { Logger } from '../common/logger';
-import { withMembersUnread } from './plan/run-backend';
+import { withMembersUnread, SimulatorExecutionError } from './plan/run-backend';
 import { wholeCounterOf } from './plan/clock-window-cycle-limit';
-import { SimulatorExecutionError } from './plan/core-check';
-import { assessTargetProduction, TargetProduction } from './target-production';
-import { FractionalSwings, LCM_STABILITY_TOLERANCE, TrialRun, provenRepeatBin, runBuild } from './plan/unclocked-run';
+import { assessTargetProduction, TargetProduction } from './assessment';
+import { LCM_STABILITY_TOLERANCE, type FractionalSwings } from './plan/unclocked-run-types';
+import { provenRepeatBin } from './plan/unclocked-run-helpers';
+import { runBuild, type TrialRun } from './plan/unclocked-run-build';
 import { exportShortfallOfBins, exportedItemsOf } from './export-delivery';
 import { beginTickLoop } from './tick-ledger';
 import { buildAsBuiltConfig, clockBuildRun, quietLogger } from './trial-core';

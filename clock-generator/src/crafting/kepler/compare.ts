@@ -3,7 +3,7 @@ import type { Config } from "../../config";
 import type { ClockAlternative } from "../alternatives-types";
 import { EntityRouteError } from "../enable-control-router";
 import { currentRunBackend } from "../plan/run-backend";
-import { byRank, canRecommendClock } from "../rank";
+import { byRank, canRecommendClock } from "../search";
 import { withComparisonLedger, type ComparisonCost, type ComparisonWork } from "./ledger";
 import { comparisonStore, inputKeyOf, type Binding, type Ref, type Versions } from "./occurrence";
 import { proposeChest, type Proposal } from "./propose";

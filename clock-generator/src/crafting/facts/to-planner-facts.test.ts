@@ -63,18 +63,15 @@ describe("the planner facts", () => {
 
     describe.each(Object.entries(config_paths))("of %s", (key, file) => {
         it("match the snapshot, are plain data and come out the same each time", async () => {
-            const facts = await factsOf(file);
+            const config = await loadConfigFromFile(file) as Config;
+            const facts = toPlannerFacts(config);
             const json = jsonOf(facts);
             // JSON-safe: no class instance, no undefined field, no NaN
             expect(JSON.parse(json)).toStrictEqual(facts);
             // deterministic: built again from the config read again, byte for byte the same
             expect(jsonOf(await factsOf(file))).toBe(json);
             await expect(json).toMatchFileSnapshot(path.join(SNAPSHOTS, `${key}.facts.json`));
-        });
 
-        it("hold together: edges between nodes, one per carried item, ceilings from floors", async () => {
-            const config = await loadConfigFromFile(file) as Config;
-            const facts = toPlannerFacts(config);
             const traits = buildTraits(config);
             const nodes = new Map(facts.nodes.map(node => [node.key, node]));
             expect(nodes.size, "node keys are unique").toBe(facts.nodes.length);

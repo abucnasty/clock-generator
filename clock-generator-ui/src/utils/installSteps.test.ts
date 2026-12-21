@@ -1,6 +1,6 @@
 import { itemRef as fixtureItem } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
-import { INSTALL_COPY, firstLineOf, installSteps, wiringList, wiringRowKey, type InstallStep, type InstallStepId, type WiringMoves } from './installSteps';
+import { INSTALL_COPY, firstLineOf, installSteps, wiringList, wiringMoves, wiringRowKey, type InstallStep, type InstallStepId, type WiringMoves } from './installSteps';
 
 type Input = Parameters<typeof installSteps>[0];
 const detailOf = (steps: InstallStep[], id: InstallStepId) => steps.find(it => it.id === id)?.detail ?? '';
@@ -165,4 +165,23 @@ describe('the letter of a combinator in the steps and in the wiring list', () =>
         expect(rows.map(row => [row.kind, row.ids, row.letter?.letter])).toEqual([['inserter', [1, 2], 'A'], ['inserter', [3], undefined], ['drill', [1], 'C']]);
         expect(rows.map(row => 'letter' in row)).toEqual([true, false, true]);
     });
+});
+
+it('names wiring routes from recorded items and endpoints, including the recipe only at the sink', () => {
+    const machine = { entity_id: 'machine:2', entity_type: 'machine', label: 'Machine 2 (iron-gear-wheel)' } as const;
+    const moves = wiringMoves([
+        { entity_id: 'inserter:3', entity_type: 'inserter', items: [fixtureItem('iron-plate')],
+            source: { entity_id: 'belt:1', entity_type: 'belt', label: 'Belt 1' }, sink: machine },
+        { entity_id: 'drill:1', entity_type: 'drill', items: [fixtureItem('iron-ore')],
+            sink: { entity_id: 'furnace:4', entity_type: 'furnace', label: 'Machine 4 (iron-plate)' } },
+        { entity_id: 'inserter:5', entity_type: 'inserter', items: [fixtureItem('iron-gear-wheel')],
+            source: machine, sink: { entity_id: 'chest:1', entity_type: 'chest', label: 'Car 1' } },
+    ]);
+    expect(moves('inserter:3')).toEqual({ items: [fixtureItem('iron-plate')], route: 'Belt\u00a01 to Machine\u00a02',
+        from: { label: 'Belt 1' }, to: { label: 'Machine 2', recipe: 'iron-gear-wheel' } });
+    expect(moves('drill:1')).toEqual({ items: [fixtureItem('iron-ore')], route: 'into Machine\u00a04',
+        to: { label: 'Machine 4', recipe: 'iron-plate' } });
+    expect(moves('inserter:5')).toEqual({ items: [fixtureItem('iron-gear-wheel')], route: 'Machine\u00a02 to Car\u00a01',
+        from: { label: 'Machine 2' }, to: { label: 'Car 1' } });
+    expect(moves('inserter:7')).toEqual({ items: [], route: '' });
 });

@@ -1,19 +1,8 @@
 import type { ResearchChoice, ResearchEdit, ResearchOutside } from 'clock-generator/browser';
-import type { StorageLike } from './buildLibrary';
-import { entityLabel } from './entityLabel';
+import { entityLabel } from 'clock-generator/light';
 import { formatNumberText } from './numberText';
-import type { openProfileStore, TemplateId } from './researchProfiles';
-
-/** The page's localStorage, reached only inside the calls: in some browsers merely reading `localStorage` throws */
-export const page_storage: StorageLike = {
-    getItem: key => window.localStorage.getItem(key),
-    setItem: (key, value) => window.localStorage.setItem(key, value),
-    removeItem: key => window.localStorage.removeItem(key),
-    key: i => window.localStorage.key(i),
-    get length() {
-        return window.localStorage.length;
-    },
-};
+import type { openProfileStore } from './researchProfiles';
+import type { ResearchTemplateId as TemplateId } from 'clock-generator/light';
 
 type ProfileEntry = NonNullable<ReturnType<ReturnType<typeof openProfileStore>['find']>>;
 

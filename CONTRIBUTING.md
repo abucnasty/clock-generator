@@ -104,6 +104,82 @@ Changelogs and pull requests say "user", never "player".
 
 The [game verification guide](clock-generator/tests/game/README.md) explains setup, fixture conventions, capture commands and measured evidence.
 
+### Where to change a decision
+
+The [app shell](clock-generator-ui/src/app/App.tsx) connects four UI features. Keep navigation and
+build replacement in [the opening’s view context](clock-generator-ui/src/app/useBuildViewContext.ts).
+Pass host dependencies such as results storage from the shell. Production code outside the shell
+and its entry point cannot import the shell.
+
+| UI entry | What changes here | What comes from elsewhere |
+| --- | --- | --- |
+| [Import](clock-generator-ui/src/features/import/index.ts) | File and clipboard entry, examples, paste questions, preview and confirmation | The shell supplies profile storage and the engine computes conversion options |
+| [Configuration](clock-generator-ui/src/features/configuration/index.ts) | List forms, entity drafts and bulk inserter edits | The form applies each patch to current rows |
+| [Generation](clock-generator-ui/src/features/generation/index.ts) | Worker ownership, cancellation, replay and progress | Search issues tickets and the [worker adapter](clock-generator-ui/src/worker/ordinaryTasks.ts) translates replies |
+| [Results](clock-generator-ui/src/features/results/index.ts) | Clock selection, comparison, timing and playback | Search publishes rank and the shell supplies storage |
+
+Keep each feature’s components, hooks and tests together. Use `@/` for paths from the UI source root
+as you move code. Import named exports from a feature’s `index.ts` with a path such as
+`@/features/configuration`. Use relative imports for files inside the same feature. UI lint checks
+resolved imports and re-exports. Update test mocks when moving an entry point.
+Generation, Copy and storage use [the selection rules](clock-generator-ui/src/features/results/selection.ts)
+through `@/features/results/selection` so they can match a clock without loading the screen.
+[Saved editor operations](clock-generator-ui/src/features/configuration/editor/index.ts) have
+their own entry for the same reason. They apply a patch without importing dialog components.
+
+Put reusable UI primitives such as [SelectField](clock-generator-ui/src/controls/SelectField.tsx)
+and [AppDialog](clock-generator-ui/src/controls/AppDialog.tsx) in `src/controls`. The
+[production build](clock-generator-ui/scripts/ui-boundaries.ts) checks the UI module graph for
+cycles and follows intermediate imports. Controls cannot reach features. Neither controls nor
+features may load the app shell, [browser storage](clock-generator-ui/src/hooks/browserStorage.ts),
+or the saved-build and results adapters.
+
+In the engine, start with the operation you need. [Plan](clock-generator/src/crafting/plan/index.ts)
+checks feasibility and balance. [Allocation](clock-generator/src/crafting/plan/allocation/index.ts)
+chooses cycle counts. [Installation](clock-generator/src/crafting/installation/index.ts) groups windows
+and builds blueprints. [Assessment](clock-generator/src/crafting/assessment/index.ts) owns evidence
+and verdicts. [Search](clock-generator/src/crafting/search/index.ts) decides which attempts to run and
+how to rank them. Keep ranking and scheduling inside Search.
+The [Node adapter](clock-generator/src/node/index.ts) opens native jobs and installs the host.
+Keep it out of browser, light, worker and coordinator graphs. The
+[engine build](clock-generator/scripts/engine-boundaries.js) checks source imports and follows emitted
+dependencies for cycles. UI lint checks resolved engine imports, including types.
+
+Only a context’s `index.ts` may forward an imported name. Other callers import the definition
+directly. The engine build and UI lint check both direct exports and imported aliases.
+Keep [file loading](clock-generator/src/config/loader.ts) out of the [configuration entry](clock-generator/src/config/index.ts)
+so browser consumers can use its values without pulling in Node.
+
+Search for `Source of truth` at the decision itself. Keep the rule there and point callers to it.
+
+- **Which error wins for a closed job?** [Request::read_for_job](clock-generator-core/crates/core/src/contracts/request.rs)
+  rejects malformed input before looking up the job. The [batch test](clock-generator-core/crates/batch/tests/batch_equals_singles.rs)
+  checks that the lookup never runs for those inputs.
+- **Can this preview show a worker answer?** [usePlanAnswer](clock-generator-ui/src/features/import/preview/planAsState.ts)
+  checks the query and revision. Exercise a delayed answer in [Plan As](clock-generator-ui/src/features/import/preview/PlanAs.test.tsx).
+- **Which clock stays selected?** [selectionAfterRun](clock-generator-ui/src/features/results/selection.ts) matches a pick
+  across list updates and restores. [Results](clock-generator-ui/src/features/results/index.ts) displays that selection.
+  Test two occurrences with the same clock ID and a list whose order changes.
+- **Which ordinary search runs next?** Change admission in [gates.ts](clock-generator/src/crafting/search/ordinary/gates.ts)
+  and order in [planner.ts](clock-generator/src/crafting/search/ordinary/planner.ts). The Node and browser callers execute
+  the plan. Keep the [planner examples](clock-generator/src/crafting/search/ordinary/planner.test.ts) and the
+  [worker requests](clock-generator-ui/src/features/generation/useSimulationWorker.test.ts) independent. A search can do extra work and
+  still pick the same clock.
+- **What does an inserter edit replace?** [applyInserterEdit](clock-generator-ui/src/features/configuration/editor/inserters/inserterEdits.ts)
+  applies a single or bulk change to each current row. Omit an untouched field. Send an explicit `undefined` to clear
+  an optional setting. [useInserterRule](clock-generator-ui/src/features/configuration/editor/inserters/useInserterRule.ts) keeps a pending rule through
+  a refresh in both List and the diagram.
+- **Which Check reply counts?** [PendingChecks](clock-generator-ui/src/utils/checkThenGenerate.ts) owns the request,
+  worker and promise. A replacement worker inherits the request number. Test the old worker answering with that
+  same number and a new Check starting before the answer arrives.
+- **What will Undo restore?** Use [rowEdits](clock-generator-ui/src/utils/configForm/rowEdits.ts) for both a row
+  operation and its preview. For a build switch, test [the app](clock-generator-ui/src/app/App.test.tsx) with two
+  different clocks. Try a missing saved record and verify the actual copied clock after Undo. Identical inputs
+  can also belong to different builds.
+- **Does a belt lane line up?** Exercise the geometry in a [configuration test](clock-generator/src/config/military-lanes.rule.test.ts).
+  Keep the [loaded build and generated clocks](clock-generator/src/crafting/military-science.test.ts) together.
+  Generate clocks inside the test group that needs it so a lane check can run alone.
+
 ## Coding standard
 
 Lint rules are enforced in [clock-generator/eslint.config.mjs](clock-generator/eslint.config.mjs) and [clock-generator-ui/eslint.config.js](clock-generator-ui/eslint.config.js).
@@ -120,10 +196,10 @@ Lint rules are enforced in [clock-generator/eslint.config.mjs](clock-generator/e
 Use the shared component for a kind of input everywhere it appears, including dialogs. Add variants as props on the
 shared component. In review, treat a one-off duplicate as a defect.
 
-- Item, fluid and recipe: [ItemPickerField.tsx](clock-generator-ui/src/components/ItemPickerField.tsx) uses the picker in [FilterItemPicker.tsx](clock-generator-ui/src/components/FilterItemPicker.tsx).
-- Setpoint rate: [SetpointRateField.tsx](clock-generator-ui/src/components/SetpointRateField.tsx).
-- Copies and numbers with units: [NumberField.tsx](clock-generator-ui/src/components/NumberField.tsx), with [copiesProblem.ts](clock-generator-ui/src/utils/copiesProblem.ts) for copies validation.
-- Quality: `QualityField` and the quality icons in [QualityBadge.tsx](clock-generator-ui/src/components/QualityBadge.tsx).
+- Item, fluid and recipe: [ItemPickerField.tsx](clock-generator-ui/src/controls/ItemPickerField.tsx) uses the picker in [FilterItemPicker.tsx](clock-generator-ui/src/controls/FilterItemPicker.tsx).
+- Setpoint rate: [SetpointRateField.tsx](clock-generator-ui/src/controls/SetpointRateField.tsx).
+- Copies and numbers with units: [NumberField.tsx](clock-generator-ui/src/controls/NumberField.tsx), with [copiesProblem.ts](clock-generator-ui/src/utils/copiesProblem.ts) to check the number of copies.
+- Quality: `QualityField` and the quality icons in [QualityBadge.tsx](clock-generator-ui/src/controls/QualityBadge.tsx).
 - Entity labels: [entityLabel.ts](clock-generator-ui/src/utils/entityLabel.ts) for text, [EntityBadge.tsx](clock-generator-ui/src/components/EntityBadge.tsx) for badges and [EntitySelector.tsx](clock-generator-ui/src/components/EntitySelector.tsx) for selection.
 
 ## Choose checks for the change

@@ -6,14 +6,14 @@ import { gcdNumberSigned } from '../../data-types/fraction';
 import type { Ratio } from '../../entities/traits/ratio';
 import { OpenRange } from '../../data-types';
 import { Entity, EntityId, handSizeFor, Inserter, isNeverBlockingSink, Machine, MiningDrill, miningDrillMaxInsertion, ReadableEntityRegistry } from '../../entities';
-import { DRILL_ITEMS_PER_SWING } from '../planner/balance';
+import { DRILL_ITEMS_PER_SWING } from '../plan';
 import type { EntityTransferCountMap, EntityTransferCount, OutputPath } from '../sequence/cycle/swing-counts';
 import { SwingDistribution } from '../sequence/cycle/swing-distribution';
-import type { GuardedTaker } from '../plan/unclocked-run';
+import type { GuardedTaker } from '../plan/unclocked-run-types';
 import { isByProductOnlyInserter, unplannedInserterClocks, type InserterClock } from '../sequence/unplanned-inserter-clock';
 import { laneHandRoomTicks } from '../clock';
 import type { DropTieBreak } from '../../config/drop-spacing';
-import type { TurnGroup } from '../turn-groups';
+import type { TurnGroup } from '../installation';
 import { turnOffsets } from './taker-turns';
 
 /** Ticks added to the shortest window that starts the last hand: one for the tick a combinator takes, one of margin */

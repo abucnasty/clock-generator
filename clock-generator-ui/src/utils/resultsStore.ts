@@ -11,61 +11,20 @@ import {
     leanResults,
     MAX_KEPT,
     ORDINARY_FORMAT,
+    pickBytes,
+    storableResults,
     RECORD_BYTES_CAP,
     RESULTS_SCHEMA_VERSION,
     shouldReplace,
     TOTAL_BYTES_CAP,
     usableEntry,
+    type ResultsStore,
     type KeptEntry,
-    type KeptPick,
     type KeptResults,
-} from './resultsCache';
-
-import { configKeyOf } from './resultsStaleness';
-import { ordinaryListing, type Listing } from './resultsView';
-
-function ordinaryResults(results: KeptResults): boolean {
-    const { config, key } = results.generatedFor;
-    return (results.planner === undefined || results.planner === 'ordinary')
-        && (config === undefined || configKeyOf(config) === key)
-        && results.alternatives.every(clock => ordinaryListing(clock) && typeof clock.blueprintString === 'string');
-}
-
-// Match the store's two-byte string estimate. The pick owns a second copy of the output.
-function pickBytes(pick: KeptPick): number {
-    if (pick === null) return 0;
-    if (!ordinaryListing(pick) || typeof pick.label !== 'string'
-        || typeof pick.output !== 'string') return Infinity;
-    return 2 * (pick.id.length + pick.label.length + (pick.occurrence?.length ?? 0) + pick.output.length);
-}
-
-function recordBytes(results: KeptResults): number {
-    return estimateKeptBytes(results) + results.alternatives.reduce((sum, clock: Listing) =>
-        sum + 2 * ((clock.occurrence?.length ?? 0) + (clock.output_binding?.length ?? 0)), 0);
-}
+} from '@/features/results/storage/keptResults';
 
 function evictions(entries: KeptEntry[], keep: string[]) {
     return evictionOrder(entries, { keep, max_kept: MAX_KEPT, total_bytes: TOTAL_BYTES_CAP });
-}
-
-export interface ResultsStore {
-    /** Whether what is kept outlives the page */
-    readonly persistent: boolean;
-    /** Every kept generation's entry */
-    entries(): KeptEntry[];
-    has(key: string): boolean;
-    /** The generation kept for a build; null when none is, or it cannot be read */
-    get(key: string): Promise<KeptResults | null>;
-    /**
-     * Keeps a generation for the build it was made for, unless a complete one is kept there and this one was stopped.
-     * Over the size cap it is kept without its developer timelines, or not at all; the least recently shown others go
-     * to make room. Never rejects.
-     */
-    put(results: KeptResults, pick: KeptPick, shownAt: number): Promise<void>;
-    /** The player's pick for a kept generation */
-    setPick(key: string, pick: KeptPick): Promise<void>;
-    /** A kept generation is on screen again */
-    touch(key: string, shownAt: number): Promise<void>;
 }
 
 /** What a store keeps its data in */
@@ -131,22 +90,22 @@ function createStore(backend: StoreBackend, initial: KeptEntry[], app_version: s
             if (!mirror.has(key)) return null;
             try {
                 const results = await backend.getRecord(key);
-                return results && ordinaryResults(results) ? results : null;
+                return results && storableResults(results) ? results : null;
             } catch {
                 return null;
             }
         },
         put: (results, pick, shown_at) => serial(async () => {
-            if (!ordinaryResults(results)) return;
+            if (!storableResults(results)) return;
             const key = results.generatedFor.key;
             if (!shouldReplace(mirror.get(key), results)) return;
             const extra = pickBytes(pick);
             if (extra > RECORD_BYTES_CAP) return;
             let record = results;
-            let bytes = recordBytes(record) + extra;
+            let bytes = estimateKeptBytes(record) + extra;
             if (bytes > RECORD_BYTES_CAP) {
                 record = leanResults(record);
-                bytes = recordBytes(record) + extra;
+                bytes = estimateKeptBytes(record) + extra;
             }
             await commit({ key, format: ORDINARY_FORMAT, schema: RESULTS_SCHEMA_VERSION, appVersion: app_version,
                 savedAt: Date.now(), shownAt: shown_at, bytes, stopped: record.stopped, pick }, record);
@@ -167,29 +126,6 @@ export function createMemoryResultsStore(app_version: string = APP_VERSION): Res
             if (record) records.set(entry.key, record);
         },
     }, [], app_version);
-}
-
-/** Per tab, kept over a reload: the key of the results on screen, so a reload shows them and nothing else */
-const SHOWN_MARKER = 'clock-generator-results-shown';
-
-export function readShownMarker(): string | null {
-    try {
-        return sessionStorage.getItem(SHOWN_MARKER);
-    } catch {
-        return null;
-    }
-}
-
-export function writeShownMarker(key: string | null): void {
-    try {
-        if (key === null) {
-            sessionStorage.removeItem(SHOWN_MARKER);
-        } else {
-            sessionStorage.setItem(SHOWN_MARKER, key);
-        }
-    } catch {
-        // a page without storage opens with nothing on screen
-    }
 }
 
 const DATABASE = 'clock-generator-results';
@@ -301,8 +237,8 @@ function indexedDbBackend(db: IDBDatabase): StoreBackend {
 
 function checkedEntry(entry: KeptEntry, row: unknown, app_version: string): KeptEntry | null {
     try {
-        if (!usableEntry(entry, app_version) || !isResultsRecord(row, entry.key) || !ordinaryResults(row.results)) return null;
-        const bytes = recordBytes(row.results) + pickBytes(entry.pick);
+        if (!usableEntry(entry, app_version) || !isResultsRecord(row, entry.key) || !storableResults(row.results)) return null;
+        const bytes = estimateKeptBytes(row.results) + pickBytes(entry.pick);
         return bytes <= RECORD_BYTES_CAP ? { ...entry, bytes } : null;
     } catch {
         return null;

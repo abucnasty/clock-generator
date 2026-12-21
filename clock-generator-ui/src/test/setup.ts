@@ -1,4 +1,11 @@
-import { afterEach } from 'vitest';
+import { afterEach } from 'vitest'
+
+declare module 'vitest' {
+    interface ProvidedContext {
+        maintainer_glossary: string;
+        fractional_loss: string;
+    }
+};
 
 // Testing Library unmounts what a test rendered only where the test runs in a DOM; its own setup of React's act
 // environment needs Vitest's globals, which this project does not turn on, so it is set here and React warns of an

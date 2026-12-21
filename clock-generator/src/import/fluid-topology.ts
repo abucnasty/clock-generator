@@ -1,5 +1,5 @@
 import type { FluidTopology } from "../config/fluid-topology";
-import type { MachineConfiguration } from "../config/schema";
+import type { MachineConfiguration } from "../config";
 import type { FactorioData, FluidBoxPrototype, FluidPortPrototype, FluidPrototypes, Ingredient } from "../data/factorio-data-types";
 import type { BlueprintEntityRead } from "./blueprint-entities";
 import type { BlueprintTile, GameVersion } from "./decode";

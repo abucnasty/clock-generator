@@ -1,4 +1,4 @@
-import { MiningDrillType } from "../entities/drill/mining-drill";
+import { MiningDrillType } from "../common/entity-types";
 // the game's own shapes of the fields resources/filter-raw.js keeps from the manifest (resources/trait-fields.json)
 import type * as Game from "./generated/prototype-types";
 import type { ItemRef } from "./item-ref";

@@ -5,9 +5,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { parseConfig } from "../config/loader";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { judgeLongRun } from "./long-run";
-import { longRunWindowCyclesOf, runAsBuiltCheck } from "./trial";
-import { assessTargetProduction } from "./target-production";
+import { assessTargetProduction, judgeLongRun } from "./assessment";
+import { longRunWindowCyclesOf } from "./trial-long-run";
+import { runAsBuiltCheck } from "./trial-as-built";
 interface ImpFixture {
     config: unknown;
     period: number;

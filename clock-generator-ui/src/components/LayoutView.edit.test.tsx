@@ -3,10 +3,10 @@ import { itemRef as fixtureItem } from 'clock-generator/light';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { SerializableMachineFacts } from 'clock-generator/browser';
-import { belt, bufferChest, build, drill, inserter, machine, show } from '../test/fixtures';
+import { belt, bufferChest, build, drill, inserter, machine, show } from '@/test/fixtures';
+import { configurationActions, configured } from '@/test/configured';
 import { installOf } from '../test/utilityWiring';
-import type { EntityDialogProps } from '../hooks/useEntityEditDialog';
-import { LayoutView } from './LayoutView';
+import { EditableLayout, LayoutView } from './LayoutView';
 
 // the machine's facts come from the worker; the dialog's fields only need them to be there
 const facts = vi.hoisted(() => ({ error: null, updating: false, facts: {
@@ -32,22 +32,19 @@ const form = build({
     drills: { configs: [drill(1, { position: { x: 3.5, y: 4.5 } })] },
 });
 
-/** What the page gives the Diagram's dialog, each change a mock to check */
-const dialogProps = (): EntityDialogProps => ({
-    machines: form.machines, inserters: form.inserters, belts: form.belts, chests: form.chests, drills: form.drills!.configs,
-    recipe_names: ['iron-gear-wheel'], item_names: ['iron-plate'], mined_item_names: [], getRecipeInfo: () => ({ ingredients: [], results: [fixtureItem('iron-gear-wheel')] }),
-    onPatchMachine: vi.fn(), onUpdateInserter: vi.fn(), onUpdateBelt: vi.fn(), onUpdateChest: vi.fn(), onSwitchChestType: vi.fn(), onUpdateDrill: vi.fn(),
-    onDeleteMachine: vi.fn(), onDeleteInserter: vi.fn(), onDeleteBelt: vi.fn(), onDeleteChest: vi.fn(), onDeleteDrill: vi.fn(),
-});
+/** The page around the Diagram's dialog, each change a mock to check */
+const page = { recipe_names: ['iron-gear-wheel'], item_names_composite: ['iron-plate'], getRecipeInfo: () => ({ ingredients: [], results: [fixtureItem('iron-gear-wheel')] }) };
 
-function draw(props: Partial<Parameters<typeof LayoutView>[0]> = {}) {
+function draw({ editable = true, ...props }: Partial<Parameters<typeof EditableLayout>[0]> & { editable?: boolean } = {}) {
     const onSelectionChange = vi.fn();
-    const edit = dialogProps();
-    const view = show(<LayoutView machines={form.machines} inserters={form.inserters} belts={form.belts} chests={form.chests} drills={form.drills!.configs}
-        orbits={null} selection={null} onSelectionChange={onSelectionChange} edit={edit} {...props} />);
+    const actions = configurationActions();
+    const shared = { orbits: null, selection: null, onSelectionChange, ...props };
+    const view = editable
+        ? show(configured(<EditableLayout {...shared} />, { config: form, state: page, actions }))
+        : show(<LayoutView {...shared} machines={form.machines} inserters={form.inserters} belts={form.belts} chests={form.chests} drills={form.drills!.configs} />);
     // hidden: an open dialog hides the page behind it from the accessibility tree
     const entity = (name: string) => within(view.container).getByRole('button', { name, hidden: true });
-    return { ...view, onSelectionChange, edit, entity };
+    return { ...view, onSelectionChange, actions, entity };
 }
 const dialog = (name: string) => screen.queryByRole('dialog', { name });
 
@@ -76,24 +73,24 @@ describe('choosing an entity in the Layout view opens the Diagram\'s edit dialog
     });
 
     it('saves an edit to the build through the page\'s change, as from the Diagram, and closes', async () => {
-        const { user, entity, edit } = draw();
+        const { user, entity, actions } = draw();
         await user.click(entity('Machine 1'));
         const speed = within(dialog('Machine 1')!).getByRole('spinbutton', { name: 'Crafting Speed' });
         await user.clear(speed);
         await user.type(speed, '2');
         await user.click(within(dialog('Machine 1')!).getByRole('button', { name: 'Save' }));
-        expect(edit.onPatchMachine).toHaveBeenCalledExactlyOnceWith(0, expect.objectContaining({ crafting_speed: 2 }));
+        expect(actions.patchMachine).toHaveBeenCalledExactlyOnceWith(0, expect.objectContaining({ crafting_speed: 2 }));
         await vi.waitFor(() => expect(dialog('Machine 1')).toBeNull());
     });
 
     it('clears the selection before a delete, as the Diagram does, so the next entity of the kind is not named', async () => {
-        const { user, entity, edit, onSelectionChange } = draw();
+        const { user, entity, actions, onSelectionChange } = draw();
         await user.click(entity('Inserter 1'));
         onSelectionChange.mockClear();
         await user.click(within(dialog('Inserter 1')!).getByRole('button', { name: 'Delete entity' }));
         expect(onSelectionChange).toHaveBeenCalledExactlyOnceWith(null);
-        expect(edit.onDeleteInserter).toHaveBeenCalledExactlyOnceWith(0);
-        expect(onSelectionChange.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(edit.onDeleteInserter!).mock.invocationCallOrder[0]);
+        expect(actions.undoable.removeInserter).toHaveBeenCalledExactlyOnceWith(0);
+        expect(onSelectionChange.mock.invocationCallOrder[0]).toBeLessThan(actions.undoable.removeInserter.mock.invocationCallOrder[0]);
     });
 
     it('only selects from a combinator\'s line in the legend: the Diagram has no combinator to open', async () => {
@@ -107,7 +104,7 @@ describe('choosing an entity in the Layout view opens the Diagram\'s edit dialog
 
 describe('the Layout view without the dialog (the paste\'s picture)', () => {
     it('selects only, and says nothing of editing', async () => {
-        const { user, container, entity, onSelectionChange } = draw({ edit: undefined, selection: { kind: 'machine', id: 1 } });
+        const { user, container, entity, onSelectionChange } = draw({ editable: false, selection: { kind: 'machine', id: 1 } });
         await user.click(entity('Machine 1'));
         expect(onSelectionChange).toHaveBeenCalledExactlyOnceWith({ kind: 'machine', id: 1 });
         expect(screen.queryByRole('dialog')).toBeNull();

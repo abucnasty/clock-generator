@@ -63,7 +63,7 @@ export type TraitFieldPath = { [K in keyof TraitTypes & string]: FieldPaths<Trai
 export type Standing = "measured" | "game-rule" | "game-data" | "config" | "derived" | "assumed" | "label";
 
 /**
- * Where a figure comes from: `rule` the rule of the game (src/rules-of-the-game.ts, "R1"), `audit` the item of the
+ * Where a figure comes from: `rule` the rule of the game (src/rules-of-the-game/index.ts, "R1"), `audit` the item of the
  * mechanics audit ("A15"; the audit is kept outside the repository, so its ids are checked for their form
  * only), `doc` the section that describes it (docs/ of this package, or "mechanics/" for docs/mechanics of
  * factorio-benchmarks), `note` what is kept as it is today and why.

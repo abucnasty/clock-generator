@@ -1,6 +1,7 @@
 /** The types of the import's one interface, and the codes of its questions and notes */
 import type { ItemRef } from "../data/item-ref";
-import type { BeltConfig, ChestConfig, InserterConfig, MachineConfiguration, MiningDrillConfig } from "../config/schema";
+import type { BeltConfig, ChestConfig } from "../config/schema";
+import type { InserterConfig, MachineConfiguration, MiningDrillConfig } from "../config";
 import type { ResearchBlock } from "../config/research-block";
 import type { OutputLines } from "../config/output-lines";
 import type { SuggestedTarget } from "../config/suggested-target";

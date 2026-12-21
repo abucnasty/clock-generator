@@ -5,7 +5,8 @@ import {loadConfigFromFile} from "../config/loader";
 import {withEveryLaneEnd} from "../entities/traits/lane-ends";
 import type {Config} from "../config";
 import {generateClockForConfig} from "./generate-clock";
-import {generateClockAlternatives, planClockAlternatives, runClockAlternativeTask} from "./alternatives";
+import { generateClockAlternatives } from "./alternatives";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
 import {plannedFractionally, quiet} from "./generate-blueprint-test-helpers";
 import * as trial from "./trial";
 

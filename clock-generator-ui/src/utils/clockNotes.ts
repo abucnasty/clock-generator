@@ -1,6 +1,6 @@
 import type { ClockInsight } from 'clock-generator/browser';
 import { OUTPUT_BELT_MISS_COPY } from 'clock-generator/light';
-import type { ShiftOptionsView } from '../worker/types';
+import type { ShiftOptionsView } from '../worker/resultTypes';
 
 /**
  * The notes on the selected clock as Overview's lines: every string of them, and the mark and the chips of each kind of

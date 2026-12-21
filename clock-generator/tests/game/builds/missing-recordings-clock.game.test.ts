@@ -5,7 +5,7 @@ import {describe, expect, test} from "vitest";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";
 import {config_paths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
-import {generateClockAlternatives} from "../../../src/crafting/generate-blueprint";
+import { generateClockAlternatives } from "../../../src/crafting/alternatives";
 import {recordInFactorio} from "../../../src/harness/factorio-harness";
 import {recipesMaking} from "../../../src/harness/recording-output";
 import {matchCopies} from "../../../src/verification/entity-copies";

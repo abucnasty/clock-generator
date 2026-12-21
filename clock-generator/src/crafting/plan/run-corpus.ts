@@ -11,7 +11,7 @@
  * function that does nothing), and anything else that is no plain data as `{"~live":"<class>"}`, which decodes to nothing:
  * a value that holds one cannot be made again. A plain object that looks like a marker is written as live too.
  */
-import type { BuildRun } from "./unclocked-run";
+import type { BuildRun } from "./unclocked-run-types";
 
 /**
  * The fields a run is compared by: the plain-data fields a caller reads off a run (the live objects, the histories and the

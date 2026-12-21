@@ -6,7 +6,8 @@
 const fs = require("fs");
 const path = require("path");
 const { dist, loadSample } = require("./lib");
-const { dropLines, dropSpacing } = dist("config/drop-spacing.js");
+const { dropSpacing } = dist("config/drop-spacing.js");
+const { dropLines } = dist("config/drop-spacing-lines.js");
 
 const WINDOW_CYCLE = 112;
 const OUT = process.argv[2] ?? path.join(__dirname, "..", "tests", "game", "mechanics", "drop-spacing", "images");

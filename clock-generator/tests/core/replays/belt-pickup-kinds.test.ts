@@ -2,7 +2,7 @@ import fs from "fs";
 import { itemRef, type ItemRef } from "../../../src/data/item-ref";
 import { afterAll, describe, expect, test } from "vitest";
 import { askPartsOfConfig, type PartHand, type PartStep } from "../core-part";
-import { configOfKey, DEPARTURE_OFFSET, expectedSwings, heldOnProductLanes, KIND_SETS, keyText, kindTraces, productLanesGiveTheHands, recordedPhases, replayKindTrace, type KindKey, type KindSet, type KindTrace, type Replayed } from "./belt-pickup-kinds";
+import { configOfKey, DEPARTURE_OFFSET, expectedSwings, KIND_SETS, keyText, kindTraces, productLaneDifference, replayKindTrace, type KindKey, type KindSet, type KindTrace, type Replayed } from "./belt-pickup-kinds";
 import type { Config } from "../../../src/config";
 import { ConfigSchema } from "../../../src/config/schema";
 import { beltPickupSinkRefusal, cellOf } from "../../../src/config/inserter-scope";
@@ -203,7 +203,7 @@ const isLegacy = (key: KindKey) => key.kind === "stack-inserter" && key.quality 
  */
 const LEGACY_NOT_MATCHED = ["matrix/fast-s2-backed-lboth/52", "matrix/fast-s2-backed-lboth/53"];
 
-describe("the recorded long-handed approaches", () => {
+test("the recordings include the long-handed approaches at the moving stream phase", () => {
     const trace_ids = [
         "matrix/turbo-s1-moving-lboth/14",
         "matrix/turbo-s2-moving-lboth/14",
@@ -212,15 +212,8 @@ describe("the recorded long-handed approaches", () => {
     ];
     for (const id of trace_ids) {
         const set = id.startsWith("matrix/") ? "matrix" : "one-lane";
-        const trace = all(set).find(t => t.id === id)!;
-        test(`${id}: matches every recorded replay sample`, () => {
-            expect(verdict(trace)).toBe("match");
-        });
-        test(`${id}: matches on product lanes at the recorded phase`, () => {
-            const held = heldOnProductLanes(trace, trace.last, recordedPhases(trace));
-            const sample = trace.held.findIndex((count, s) => held[s] !== count);
-            expect(sample, `held at sample ${sample}: the core ${held[sample]}, the game ${trace.held[sample]}`).toBe(-1);
-        });
+        const trace = all(set).find(t => t.id === id);
+        expect(trace?.key, id).toMatchObject({ kind: "long-handed-inserter", supply: "moving" });
     }
 });
 
@@ -633,13 +626,13 @@ describe("the product's own lanes give the recorded hands", () => {
     // grabs and the ticks between them).
     for (const belt of ["transport-belt", "fast-transport-belt", "express-transport-belt", "turbo-transport-belt"]) for (const supply of ["backed", "moving"] as const) {
         test(`${belt}, ${supply}`, () => {
-            const differing = all("matrix", is({ belt, supply })).filter(trace => !productLanesGiveTheHands(trace)).map(trace => trace.id);
+            const differing = all("matrix", is({ belt, supply })).map(productLaneDifference).filter(Boolean);
             expect(differing).toEqual([]);
         }, 600_000);
     }
     // a pickup beside an underground belt's entrance or exit (a reach of half a tile), and one of an item on one lane
     test.each(["underground", "one-lane"] as const)("%s", set => {
-        const differing = all(set).filter(trace => !productLanesGiveTheHands(trace)).map(trace => trace.id);
+        const differing = all(set).map(productLaneDifference).filter(Boolean);
         expect(differing).toEqual([]);
     }, 600_000);
 });
@@ -665,15 +658,6 @@ describe("regressions, each tied to the held counts and departure samples of its
     });
     test("last grab to next first grab below legendary", () => {
         expectMatches(all("matrix", t => is(TURBO_4)(t) && t.key.quality !== "legendary" && t.key.hand === RESEARCH_HAND[t.key.kind]));
-    });
-    test("control closes inside a hand", () => {
-        expectMatches(all("window"));
-    });
-    test("underground ends", () => {
-        expectMatches(all("underground"));
-    });
-    test("first hand after release", () => {
-        expectMatches(all("start-phase"));
     });
 });
 

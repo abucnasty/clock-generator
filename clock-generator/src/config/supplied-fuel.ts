@@ -10,7 +10,8 @@ import { modelledBurnerOf } from "../entities/traits/energy";
 import { filtersExclude } from "./inserter-filters";
 import { filterRowsOf } from "./belt-buffer";
 import { chestAsModelled } from "./modelled-chest";
-import type { Config, InserterConfig, MachineConfiguration } from "./schema";
+import type { Config } from "./schema";
+import type { InserterConfig, MachineConfiguration } from "./schema-entities";
 
 /** What the rule reads of a config: the entities that can bring a machine an item */
 type SupplyConfig = Pick<Config, "machines" | "belts" | "chests" | "inserters" | "drills">;

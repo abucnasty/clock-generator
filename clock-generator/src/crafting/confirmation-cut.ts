@@ -1,6 +1,6 @@
 import type { Config } from "../config";
-import { needsSampledCounterRecovery } from "./disturbance-trial";
-import { costKey, type StableClockOnOffer } from "./rank";
+import { needsSampledCounterRecovery } from "./assessment";
+import { costKey, type StableClockOnOffer } from "./search";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { hasStockTheClockDoesNotSet } from "./wake-ups-from-starts";
 

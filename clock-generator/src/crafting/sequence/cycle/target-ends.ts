@@ -1,8 +1,7 @@
 import { itemLabel } from "../../../data/item-ref";
 import { sameItem } from "../../../data/item-ref";
 import { rateDecimal, rateText, type SetpointRate } from "../../../config/setpoint-rate";
-import { TargetCounts } from "../../../config/schema";
-import type { Config } from "../../../config";
+import { TargetCounts, type Config } from "../../../config";
 import { withoutOutsideSupply } from "../../../config/outside-supply";
 import { ItemName } from "../../../data";
 import { Entity, Inserter, Machine, ReadableEntityRegistry } from "../../../entities";

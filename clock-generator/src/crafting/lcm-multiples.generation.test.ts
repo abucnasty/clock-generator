@@ -1,13 +1,18 @@
 import { withPlanningPeriod, type PlanningConfig, type PlanningOverrides } from "../config/planning-period";
 import { itemRef } from "../data/item-ref";
-import { openNativeSession } from "../core-node";
+import { openNativeSession } from "../node";
 import { expect, test, vi } from "vitest";
-import { config_paths, ConfigSchema, loadConfigFromFile, type Config } from "../config";
-import { generateClockAlternatives, planClockAlternatives, runClockAlternativeTask, type ClockAlternative } from "./alternatives";
+import { config_paths } from "../config/config-paths";
+import { loadConfigFromFile } from "../config/loader";
+import { ConfigSchema, type Config } from "../config";
+import { generateClockAlternatives } from "./alternatives";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
+import { type ClockAlternative } from "./alternatives-types";
 import { gearSetpoint } from "../../tests/configs/fractional-setpoint";
 import { plannedTerminalSwingCount, plannedWithFractionalSwings } from "./sequence/cycle/output-cycle";
-import type { GenerateClockOptions } from "./plan/unclocked-run";
-import { AS_BUILT_START_PHASES, disturbanceTrialOf, FULL_CHECK_START_PHASES, withExportedWiring } from "./trial";
+import type { GenerateClockOptions } from "./plan/unclocked-run-types";
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, withExportedWiring } from "./trial-core";
+import { disturbanceTrialOf } from "./trial-long-run";
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };
 

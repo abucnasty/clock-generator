@@ -5,8 +5,10 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { planningPeriodOf } from "../config/planning-period";
 import { isolatedPair } from "../../tests/configs/isolated-output-swing-pair";
-import { generateClockAlternatives, planClockAlternatives, runClockAlternativeTaskWithParts, runCoordinatedSourcesTask,
-    runTightenSelectedTask, tightenSelectedInputOf, type ClockAlternativeRun } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives";
+import { planClockAlternatives, runClockAlternativeTaskWithParts } from "./alternatives-plan";
+import { runCoordinatedSourcesTask, runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives-tasks";
+import { type ClockAlternativeRun } from "./alternatives-types";
 import * as coordinatedSourcesParts from "./candidates/coordinated-sources-parts";
 import { coordinatedSourcesInputOf, type CheckedGroupedPart } from "./candidates/coordinated-sources-parts";
 import { currentRegionScope } from "./candidates/region-lift";
@@ -16,8 +18,9 @@ import { quiet, withSearches } from "./generate-blueprint-test-helpers";
 import { MAKER_REASON_CODES, type MakerLogEvent } from "./maker-log";
 import * as passes from "./output-swing-pass";
 import * as outputSwingLimit from "./plan/output-swing-limit";
-import type { BlueprintGenerationResult } from "./plan/unclocked-run";
-import * as rank from "./rank";
+import type { BlueprintGenerationResult } from "./plan/unclocked-run-types";
+import * as rank from "./search";
+import * as searchRank from "./search/rank";
 import { replaceAlternativeInRuns } from "./tighten-selected-task";
 import * as trial from "./trial";
 
@@ -425,8 +428,8 @@ describe("a refused smaller Time Study", () => {
             });
         }
         if (cause === "listed_id_collision") {
-            const check = rank.hasListedIdCollision;
-            vi.spyOn(rank, "hasListedIdCollision").mockImplementation((runs, candidate) => {
+            const check = searchRank.hasListedIdCollision;
+            vi.spyOn(searchRank, "hasListedIdCollision").mockImplementation((runs, candidate) => {
                 if (candidate === null) return check(runs, candidate);
                 const id = candidate.alternatives[0].id;
                 return check([...runs, { ...candidate, alternatives: [], also: [{ ...candidate, alternatives: [{ ...candidate.alternatives[0], id }] }] }], candidate);

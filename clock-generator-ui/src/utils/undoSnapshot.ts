@@ -1,9 +1,9 @@
-import { canonicalRate, ChestType, type ItemRef } from 'clock-generator/light';
+import { canonicalRate, ChestType, type ItemRef, entityLabel, type LabelKind } from 'clock-generator/light';
 import { selectionLabel } from './bulkEdit';
 import { itemTitle } from './buildLibrary';
-import * as edits from './configForm/edits';
+import { removeEntity, reorderEntity } from './configForm/rowEdits';
 import { CHEST_TYPE_LABELS, type ConfigFormData, type EntityKind } from './configForm/formData';
-import { chestLabel, entityLabel, entityListLabel, idList, nameInSentence, PLURAL_LABELS, type LabelKind } from './entityLabel';
+import { chestLabel, entityListLabel, idList, nameInSentence, PLURAL_LABELS } from './entityLabel';
 import type { MessageInput } from './messages';
 import type { ExampleBuild } from './exampleBuilds';
 
@@ -35,38 +35,24 @@ function rowLabel(kind: EntityKind, row: { id: number; type?: unknown }): string
 
 /**
  * What one Undo message is about. `before` is the form when it was made; `snapshot` is that form when the message
- * offers Undo, and null when it does not (before the saved build is loaded, or the notice after an Undo). `after` is
- * the form the action made, missing until it has been seen.
+ * offers Undo, and null when it does not (before the saved build is loaded, or the notice after an Undo). `settled`
+ * records that the action has been observed, even if another build has identical values.
  */
 export interface UndoEntry {
     id: number;
     message: string;
     before: ConfigFormData;
     snapshot: ConfigFormData | null;
-    after?: ConfigFormData;
+    settled: boolean;
 }
 
 export function createUndoEntry(id: number, message: string, before: ConfigFormData, can_undo: boolean): UndoEntry {
-    return { id, message, before, snapshot: can_undo ? before : null };
+    return { id, message, before, settled: false, snapshot: can_undo ? before : null };
 }
 
 /** Equal by value: a field that commits on blur may give a new object with the same values */
 export function sameForm(a: ConfigFormData, b: ConfigFormData): boolean {
     return a === b || JSON.stringify(canonicalRate(a)) === JSON.stringify(canonicalRate(b));
-}
-
-/**
- * The entry as the form now is: it learns the form its action made, and is withdrawn (null) once the form differs
- * from that, since an Undo would then throw away the later edit too. The same object while nothing changes.
- */
-export function settleUndoEntry(entry: UndoEntry | null, form: ConfigFormData): UndoEntry | null {
-    if (entry === null) {
-        return null;
-    }
-    if (entry.after === undefined) {
-        return sameForm(form, entry.before) ? entry : { ...entry, after: form };
-    }
-    return sameForm(form, entry.after) ? entry : null;
 }
 
 /**
@@ -195,17 +181,9 @@ export function describeRemoval(before: ConfigFormData, after: ConfigFormData, k
     return sentences.join(' ');
 }
 
-const REMOVE: Record<EntityKind, (form: ConfigFormData, index: number) => ConfigFormData> = {
-    machines: edits.removeMachine,
-    inserters: edits.removeInserter,
-    belts: edits.removeBelt,
-    chests: edits.removeChest,
-    drills: edits.removeDrill,
-};
-
 /** The message for deleting the entity at the index, made by the same edit the form applies; null if there is none */
 export function removalMessage(form: ConfigFormData, kind: EntityKind, index: number): string | null {
-    return describeRemoval(form, REMOVE[kind](form, index), kind, index);
+    return describeRemoval(form, removeEntity(form, kind, index), kind, index);
 }
 
 /** The name of the deleted entity's delete button, which is back after an Undo, for focus to go to; null if none */
@@ -242,14 +220,9 @@ export function describeReorder(before: ConfigFormData, after: ConfigFormData, k
     return sentences.join(' ');
 }
 
-const REORDER = {
-    machines: edits.reorderMachines, inserters: edits.reorderInserters, belts: edits.reorderBelts,
-    chests: edits.reorderChests, drills: edits.reorderDrills,
-};
-
 export function reorderMessage(form: ConfigFormData, kind: EntityKind, from: number, to: number): string | null {
     if (from === to) return null;
-    return describeReorder(form, REORDER[kind](form, from, to), kind, from, to);
+    return describeReorder(form, reorderEntity(form, kind, from, to), kind, from, to);
 }
 
 export type BulkEditKind = 'stack' | 'filters' | 'auto-filters' | 'rule';

@@ -2,13 +2,14 @@ import path from "path";
 import { readFileSync } from "node:fs";
 import { itemRef } from "../../src/data/item-ref";
 import { expect, test } from "vitest";
-import { loadCore, openCoreJob } from "../../src/core-node";
+import { loadCore, openCoreJob } from "../../src/node";
 import { CollectingLogger } from "../../src/common/logger";
 import { InserterCoverageError } from "../../src/config/errors";
 import { type Config, ConfigSchema } from "../../src/config/schema";
 import { requestOf, runBackendCounts } from "../../src/crafting/plan/run-backend";
 import { corpusFieldValues, decodeCorpus } from "../../src/crafting/plan/run-corpus";
-import { type BuildRun, runBuild, type RunOptions } from "../../src/crafting/plan/unclocked-run";
+import { type BuildRun, type RunOptions } from "../../src/crafting/plan/unclocked-run-types";
+import { runBuild } from "../../src/crafting/plan/unclocked-run-build";
 import { coreAddonFile } from "./core-backend";
 
 /**

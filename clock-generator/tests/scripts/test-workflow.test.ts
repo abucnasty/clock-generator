@@ -2,31 +2,16 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readWorkflow } from '../ci/workflow';
 
-const workflow = readFileSync(path.resolve(__dirname, '../../../.github/workflows/test.yml'), 'utf8');
-
-// Read the workflow's plain keys and one-line values, as in release-workflow.test.ts.
-function section(text: string, indent: number, key: string): string {
-    const lines = text.split('\n');
-    const start = lines.indexOf(`${' '.repeat(indent)}${key}:`);
-    if (start === -1) return '';
-    const end = lines.findIndex((line, index) => index > start && /^\s*\w/.test(line) && line.search(/\S/) <= indent);
-    return lines.slice(start + 1, end === -1 ? undefined : end).join('\n');
-}
-
-function field(text: string, indent: number, key: string): string {
-    const prefix = `${' '.repeat(indent)}${key}: `;
-    return text.split('\n').find(line => line.startsWith(prefix))?.slice(prefix.length) ?? '';
-}
-
-const job = (id: string) => section(section(workflow, 0, 'jobs'), 2, id);
-const push_trigger = section(section(workflow, 0, 'on'), 2, 'push').trim();
+const workflow = readWorkflow(readFileSync(path.resolve(__dirname, '../../../.github/workflows/test.yml'), 'utf8'));
+const changes = workflow.step('changes', 'Files the pull request changes');
 
 type Context = Record<string, string | boolean>;
 const push = {
     'github.event_name': 'push',
     'github.ref': 'refs/heads/master',
-    'github.workflow': field(workflow, 0, 'name'),
+    'github.workflow': workflow.name,
     'github.run_id': '101',
     'github.base_ref': '',
     'github.event.pull_request.draft': false,
@@ -65,28 +50,26 @@ function evaluate(expression: string, context: Context): string | boolean {
 const render = (text: string, context: Context) => text.replace(/\$\{\{\s*(.*?)\s*\}\}/g, (_, expression: string) => String(evaluate(expression, context)));
 
 function jobRuns(id: string, context: Context): boolean {
-    const condition = field(job(id), 4, 'if').replace(/^\$\{\{\s*|\s*\}\}$/g, '');
+    const condition = workflow.jobs[id].if!.replace(/^\$\{\{\s*|\s*\}\}$/g, '');
     return Boolean(evaluate(condition, context));
 }
 
-const stepEnv = (id: string, key: string, context: Context) => render(field(job(id), 10, key), context);
-
 describe('test.yml on master pushes', () => {
     it('push-routing', () => {
-        expect(push_trigger).toBe('branches: [master]');
+        expect(workflow.on.push).toEqual({ branches: ['master'] });
         const hotfix_push = { ...push, 'github.ref': 'refs/heads/hotfix/1.0.0' };
         const tag_push = { ...push, 'github.ref': 'refs/tags/master' };
         for (const context of [push, release, manual, pr, hotfix_push, tag_push]) {
             const runs_generation = context === push || context === release || context === manual || context === pr;
             expect(jobRuns('changes', context)).toBe(runs_generation);
             expect(jobRuns('generation', context)).toBe(runs_generation);
-            expect(stepEnv('changes', 'MASTER_PUSH', context)).toBe(String(context === push));
+            expect(render(changes.env!.MASTER_PUSH, context)).toBe(String(context === push));
         }
         const unrequested_release = { ...release, 'inputs.generation': false };
         expect(jobRuns('changes', unrequested_release)).toBe(false);
         expect(jobRuns('generation', unrequested_release)).toBe(false);
 
-        const before_diff = job('changes').split(/git (?:rev-parse|diff)/)[0];
+        const before_diff = workflow.steps('changes').map(step => step.run).join('\n').split(/git (?:rev-parse|diff)/)[0];
         expect(before_diff).toMatch(/if \[ "\$MASTER_PUSH" = "true" \]; then\s+echo "generation=true" >> "\$GITHUB_OUTPUT"\s+echo .+ >> "\$GITHUB_STEP_SUMMARY"\s+exit 0/);
 
         const generation_due = { 'needs.core.result': 'success', 'needs.changes.outputs.generation': 'true' };
@@ -113,7 +96,7 @@ describe('test.yml on master pushes', () => {
         };
         // Include the Rec summary name even when the job is skipped.
         for (const [id, name] of Object.entries(required_checks)) {
-            const display_name = field(job(id), 4, 'name');
+            const display_name = workflow.jobs[id].name ?? '';
             expect.soft(render(display_name, push), id).toBe(`Master push / ${name}`);
             for (const context of [pr, manual, release]) {
                 expect.soft(render(display_name, context), id).toBe(name);
@@ -123,21 +106,21 @@ describe('test.yml on master pushes', () => {
     });
 
     it('push-independent', () => {
-        const concurrency = section(workflow, 0, 'concurrency');
-        const group = (context: Context) => render(field(concurrency, 2, 'group'), context);
+        const { concurrency } = workflow;
+        const group = (context: Context) => render(concurrency.group, context);
         const next_push = { ...push, 'github.run_id': '102' };
-        expect(push_trigger).toBe('branches: [master]');
+        expect(workflow.on.push).toEqual({ branches: ['master'] });
         expect([push, next_push].map(group)).toEqual(['test-101', 'test-102']);
         expect(group(release)).toBe('test-103');
         expect(group(manual)).toBe('test-104');
         expect(group(pr)).toBe('test-refs/pull/42/merge');
         expect(group({ ...pr, 'github.run_id': '105' })).toBe(group(pr));
-        expect(field(concurrency, 2, 'cancel-in-progress')).toBe('true');
+        expect(concurrency['cancel-in-progress']).toBe(true);
     });
 
     it('push-gen-summary', () => {
-        const step = job('generation').split('      - name: Result of the generation tests\n')[1] ?? '';
-        const script = step.split('        run: |\n')[1]?.split('\n').filter(line => line.startsWith('          ')).join('\n') ?? '';
+        const step = workflow.step('generation', 'Result of the generation tests');
+        const script = step.run!;
         expect(script).toBeTruthy();
 
         const run = (context: Context, changes: string, generation: string, shards: string) => {
@@ -148,7 +131,7 @@ describe('test.yml on master pushes', () => {
                 'needs.generation-shards.result': shards,
             };
             const env = Object.fromEntries(['CHANGES', 'GENERATION', 'SHARDS']
-                .map(key => [key, render(field(step, 10, key), values)]));
+                .map(key => [key, render(step.env![key], values)]));
             return spawnSync('bash', ['-c', script], {
                 encoding: 'utf8',
                 env: {

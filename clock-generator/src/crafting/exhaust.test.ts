@@ -11,7 +11,7 @@ import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { TargetProductionRate } from "./target-production-rate";
 import { SIMULATION_BUDGET_TICKS } from "./plan/clock-window-cycle-limit";
 import { EXHAUST_CHECK_WINDOW_CYCLES, EXHAUST_WINDOW_CYCLE_BUDGET_TICKS, sharedHandRefusal } from "./exhaust";
-import { exhaustDecisionOf } from "./planner/exhaust";
+import { exhaustDecisionOf } from "./plan/allocation/exhaust";
 
 describe("a destroyed target whose takers' hands come out whole in a period its container holds", () => {
     it("keeps the plan that simulates its period at a rate whose feed hands last no whole ticks (the overbeaconed ore voider at 639.22)", async () => {

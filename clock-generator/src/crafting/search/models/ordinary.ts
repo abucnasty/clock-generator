@@ -1,5 +1,5 @@
 import { compareBy } from "../../../common/compare-by";
-import type { ClockRanking } from "../../rank";
+import type { ClockRanking } from "../verification/eligibility";
 
 type Ranking = Readonly<ClockRanking>;
 type Key = (ranking: Ranking) => number;

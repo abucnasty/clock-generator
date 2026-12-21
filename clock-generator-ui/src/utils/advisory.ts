@@ -1,9 +1,9 @@
 import type { ItemRef } from "clock-generator/light";
 import type { MachinePrototypeIssue, UncalibratedBeltPickup } from 'clock-generator/browser';
-import { OUTPUT_LINE_ADVISORY_COPY, UNMAPPED_SIDE_LOAD_TITLE, outputDropName, type OutputLineAdvisoryGroup, type OutputLineFallbackFact, type SideLoadedDrop } from 'clock-generator/light';
+import { OUTPUT_LINE_ADVISORY_COPY, UNMAPPED_SIDE_LOAD_TITLE, outputDropName, type OutputLineAdvisoryGroup, type OutputLineFallbackFact, type SideLoadedDrop, entityLabel } from 'clock-generator/light';
 import { groundInsertersHeading } from './blueprintPaste';
 import type { GroundInserterNote } from './configForm/formData';
-import { entityLabel, nameInSentence } from './entityLabel';
+import { nameInSentence } from './entityLabel';
 
 /**
  * The advisories of the Build check, as the engine gives each kind: its data (the inserters and numbers), or its words with
@@ -11,11 +11,9 @@ import { entityLabel, nameInSentence } from './entityLabel';
  * a window with the rest. Nothing on the line is said again in the window.
  */
 
-export type SideLoadedDropFact = SideLoadedDrop;
-
 export type Advisory =
     | { kind: 'ground-inserters'; inserters: readonly GroundInserterNote[] }
-    | { kind: 'side-loaded-drop'; drops: readonly SideLoadedDropFact[] }
+    | { kind: 'side-loaded-drop'; drops: readonly SideLoadedDrop[] }
     | { kind: 'output-line-fallback' | 'output-line-blocked'; groups: readonly OutputLineAdvisoryGroup[] }
     | { kind: 'splitter-route-unchecked'; text: string }
     | { kind: 'pickup-not-tested'; pickups: readonly UncalibratedBeltPickup[] }
@@ -113,7 +111,7 @@ export function advisoryMachines(advisory: Advisory): number[] {
 }
 
 /** The drops of a side-loaded drop advisory grouped by the tiles to the side-load: one drawing for each length */
-export function dropsByTiles(drops: readonly SideLoadedDropFact[]): { tiles: number; inserters: number[] }[] {
+export function dropsByTiles(drops: readonly SideLoadedDrop[]): { tiles: number; inserters: number[] }[] {
     const groups = new Map<number, number[]>();
     for (const drop of drops) groups.set(drop.tiles, [...(groups.get(drop.tiles) ?? []), drop.inserter_id]);
     return [...groups.entries()].sort(([a], [b]) => a - b).map(([tiles, inserters]) => ({ tiles, inserters: inOrder(inserters) }));

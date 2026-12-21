@@ -1,4 +1,6 @@
-import type { Ratio } from "../../entities/traits/ratio";
+import { periodAtLimit } from "../../config/setpoint-rate";
+import type Fraction from "../../data-types/fraction";
+import { ratioOf, type Ratio } from "../../entities/traits/ratio";
 import { SubtickWindowCycle, subtickClockForWindowCycle } from "../../common/subtick-window-cycle";
 
 /**
@@ -8,6 +10,9 @@ import { SubtickWindowCycle, subtickClockForWindowCycle } from "../../common/sub
  * game makes a longer window cycle wrong.
  */
 export const SIMULATION_BUDGET_TICKS = 500_000;
+
+/** Time-Study Windows re-simulate the build hundreds of times; above this window cycle (a high LCM) that takes minutes */
+export const MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS = 2400;
 
 /**
  * The whole counter a clock of this window cycle is checked over (p ticks, q window cycles), which one run must then hold: its p/q
@@ -23,6 +28,18 @@ export function wholeCounterOf(window_cycle_ticks: number, exact?: Ratio): Subti
 export function counterOverLimitOf(window_cycle_ticks: number, exact?: Ratio): number | null {
     const counter = subtickClockForWindowCycle(window_cycle_ticks, exact);
     return counter !== null && counter.window_cycle_ticks >= SIMULATION_BUDGET_TICKS ? counter.window_cycle_ticks : null;
+}
+
+/** Whether a composed window cycle reaches the simulator's tick budget (P-limit). */
+export function periodOverBudget(period: Fraction, exact?: Ratio): boolean {
+    return periodAtLimit(period, SIMULATION_BUDGET_TICKS, exact !== undefined);
+}
+
+/** Why a composed window cycle exceeds the simulator's tick budget or whole-counter limit (P-limit), or null when it fits. */
+export function periodLimitViolation(period: Fraction, exact?: Ratio): { kind: "period" } | { kind: "counter"; counter_ticks: number } | null {
+    if (periodOverBudget(period, exact)) return { kind: "period" };
+    const counter_ticks = counterOverLimitOf(period.toDecimal(), exact && ratioOf(period));
+    return counter_ticks === null ? null : { kind: "counter", counter_ticks };
 }
 
 /** Arithmetic only: no inventories, controls, registry or other live simulation state. */

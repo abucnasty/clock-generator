@@ -21,7 +21,7 @@ pub mod input {
 }
 pub mod request {
     pub use crate::contracts::request::{Operation, Request};
-    pub use crate::contracts::response::refused;
+    pub use crate::contracts::response::{job_sizes, refused};
 }
 pub mod config;
 pub mod copies {

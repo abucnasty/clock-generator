@@ -8,12 +8,12 @@ import * as generation from "../generate-clock";
 import { quiet, SEARCH_LABELS } from "../generate-blueprint-test-helpers";
 import * as makers from "../maker-log";
 import { TIGHTEN_SELECTED_MAKER } from "../tighten-selected-task";
-import { runBuild } from "../plan/unclocked-run";
-import * as rank from "../rank";
+import { runBuild } from "../plan/unclocked-run-build";
+import * as searchRank from "../search/rank";
+import * as searchEligibility from "../search/verification/eligibility";
 import * as regionLayer from "../region-layer";
 import { expandStateTransitionHistory, toPortable } from "./compact-history";
 import { askingMembers } from "../../../tests/core/core-backend";
-import * as coreResult from "../plan/core-result";
 import * as backend from "../plan/run-backend";
 import { createEntityRegistryFromConfig } from "./config-registry";
 import { decodeCorpus } from "../plan/run-corpus";
@@ -22,6 +22,7 @@ import { isDeepStrictEqual } from "node:util";
 import { readCommittedJson } from "../../../tests/committed-data.cjs";
 import path, { basename } from "node:path";
 import type { CompactStateTransitionHistory, SerializableFactorioState, SerializableStateTransitionHistory } from "./compact-history";
+import * as coreResultStock from "../plan/core-result-stock";
 
 const reference = readCommittedJson(path.join(__dirname, "../fixtures/historical-transition-values.json.zst")) as {
     source: string; schedule_source: string; inputs: Record<string, unknown>; rows: Record<string, number[]>; nodes: [string, ...any[]][];
@@ -142,10 +143,10 @@ describe("a run's sealed state transition history, read back", () => {
         const archive = trackUnarchivedRequests();
         // Grenade's archive includes the region stage with the ordinary search schedule.
         const archivedRegion = path === config_paths.GRENADE_240_FILLS_BELT_EXACTLY
-            ? vi.spyOn(rank, "regionSearchIsNeededWithModel").mockReturnValue(true) : undefined;
+            ? vi.spyOn(searchRank, "regionSearchIsNeededWithModel").mockReturnValue(true) : undefined;
         // Replay the archive's search schedule. The archive predates lane and recovery qualification.
-        const archivedGate = vi.spyOn(rank, "findQualification").mockImplementation(clock => ({
-            qualifies: rank.selectableAsStable(clock.ranking), labels: [],
+        const archivedGate = vi.spyOn(searchEligibility, "findQualification").mockImplementation(clock => ({
+            qualifies: searchEligibility.selectableAsStable(clock.ranking), labels: [],
         }));
         const runLadder = backend.ladderLaneRun;
         const ladder = vi.spyOn(backend, "ladderLaneRun").mockImplementation((parts, judge) => {
@@ -170,7 +171,7 @@ describe("a run's sealed state transition history, read back", () => {
                     registry = createEntityRegistryFromConfig(decodeCorpus(request.config) as Config);
                     registries.set(request.config, registry);
                 }
-                const sealed = coreResult.transitionsOf(registry, answer.transitions);
+                const sealed = coreResultStock.transitionsOf(registry, answer.transitions);
                 // The native copies ladder may try several ends before the judge settles. The original run sealed its
                 // history at the judged end. Other requests seal their history immediately.
                 if (request.copies && options.go_on_at) pending = sealed;

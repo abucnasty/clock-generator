@@ -1,6 +1,6 @@
 import { Config } from "../config";
 import { withBurnedFuels } from "../config/supplied-fuel";
-import { BlueprintGenerationResult } from "../crafting/generate-blueprint";
+import { BlueprintGenerationResult } from "../crafting/plan/unclocked-run-types";
 import { EntityId, Machine } from "../entities";
 import { EntityMatch } from "./entity-matching";
 import { expandChangeList, RecordedMachine, Recording } from "./recording";

@@ -1,14 +1,14 @@
 import { referenceMessage } from '../test/ordinaryReference';
 import { withFindExpectations } from '../test/findExpectations';
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
-import chemicalSample from '../../../clock-generator/resources/config-samples/science/chemical/chemical-240-shared-foundry.json?raw';
-import electromagneticSample from '../../../clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.json?raw';
-import utilitySample from '../../../clock-generator/resources/config-samples/science/utility/utility-120.json?raw';
-import utilityFoundrySample from '../../../clock-generator/resources/config-samples/science/utility/utility-480-lds-foundry-chain.json?raw';
-import militarySample from '../../../clock-generator/resources/config-samples/science/military/military-240.json?raw';
-import stoneBrickSample from '../../../clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-half-drill-belt.json?raw';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
+import chemicalSample from 'clock-generator/resources/config-samples/science/chemical/chemical-240-shared-foundry.json?raw';
+import electromagneticSample from 'clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.json?raw';
+import utilitySample from 'clock-generator/resources/config-samples/science/utility/utility-120.json?raw';
+import utilityFoundrySample from 'clock-generator/resources/config-samples/science/utility/utility-480-lds-foundry-chain.json?raw';
+import militarySample from 'clock-generator/resources/config-samples/science/military/military-240.json?raw';
+import stoneBrickSample from 'clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-half-drill-belt.json?raw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConfigSchema, withoutOutsideSupply, type Config } from 'clock-generator/browser';
+import { ConfigSchema, regionCutOf, withoutOutsideSupply, type Config } from 'clock-generator/browser';
 import { generationReference, versionFree } from '../test/generationReference';
 import { generate, planThroughWorker } from '../test/coreGeneration';
 import { core_module } from '../test/coreWasm';
@@ -16,20 +16,11 @@ import { configToFormData, formDataToConfig } from '../utils/configForm/configMa
 import { withDeeperSearch } from '../utils/deeperSearch';
 import { openCoreJob } from './coreSession';
 import type { CoreTaskCounts } from './coreTally';
-import type { ClockAlternativeRunView, ClockAlternativeView, CoreAssets, PlannedResponse, PrimaryCompletedResponse, TaskCompletedResponse, WorkerRequest, WorkerResponse } from './types';
+import type { CoreAssets, PlannedResponse, PrimaryCompletedResponse, TaskCompletedResponse, WorkerRequest, WorkerResponse } from './types';
+import type { ClockAlternativeRunView, ClockAlternativeView } from './resultTypes';
 
 const module = core_module;
 const core: CoreAssets = { module };
-
-// Resolve the regional cut from the same compiled package as the worker.
-const { process } = globalThis as unknown as {
-    process: { getBuiltinModule(name: 'node:module'): {
-        createRequire(path: string): { (id: string): unknown; resolve(id: string): string };
-    } };
-};
-const { createRequire } = process.getBuiltinModule('node:module');
-const fromCore = createRequire(createRequire(import.meta.url).resolve('clock-generator/browser'));
-const { regionCutOf } = fromCore('./crafting/region-layer.js') as typeof import('../../../clock-generator/dist/crafting/region-layer');
 
 afterEach(() => { vi.unstubAllGlobals(); });
 

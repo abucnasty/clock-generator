@@ -1,8 +1,8 @@
 import type { ItemRef } from 'clock-generator/light';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConfigSchema, configFormatMessage, configFormatProblem, type Config } from 'clock-generator/browser';
-import { readConfigFile, readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
-import { parseFormConfig } from '../worker/formConfig';
+import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
+import { parseFormConfig, readConfigFile } from '@/utils/configForm/formConfig';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
 import { beltStrategyUpdate } from './configForm/formData';
 import { copiesProblem } from './copiesProblem';

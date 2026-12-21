@@ -1,9 +1,9 @@
 import { sameItem } from '../data/item-ref';
-import { assumedCopySpacings, droppedOntoSharedLanes } from './shared-lane-verdict';
-import { buildLanesOf, sharedLanesOf } from './checked-lanes';
+import { assumedCopySpacings, droppedOntoSharedLanes } from './shared-lane-verdict-types';
+import { buildLanesOf, sharedLanesOf } from './checked-lanes-types';
 import type { DisturbanceTrialVerdict } from './disturbance-trial';
 import { describeSharedItem, type SharedItemDeadlockRisk } from './deadlock-risk';
-import type { BlueprintGenerationResult } from './generate-blueprint';
+import type { BlueprintGenerationResult } from './plan/unclocked-run-types';
 import { DEFAULT_KICK_START_ITEMS } from './kick-start';
 import type { StartDependence } from './start-dependence';
 import type { WakeUpsFromStarts } from './wake-ups-from-starts';
@@ -13,7 +13,8 @@ import type { Config } from '../config/schema';
 import { describeSideLoadedDrop, SIDE_LOADED_DROP_ADVICE, SIDE_LOADED_DROP_TITLE, sideLoadedDrops } from '../config/side-loaded-drop';
 import { chestName } from '../common/entity-types';
 import { chestDrillBecause } from './chest-drill-windows';
-import { describeDropSpacing, dropSpacing, dropSpacingTable, partUncheckedText, uncheckedPartDrops } from '../config/drop-spacing';
+import { describeDropSpacing, dropSpacing, dropSpacingTable } from '../config/drop-spacing';
+import { partUncheckedText, uncheckedPartDrops } from '../config/drop-spacing-lines';
 import { describeOnePerCopyFeed, lanesExactlyFull, lanesExactlyFullNote, onePerCopyFeeds } from '../config/lane-capacity-validator';
 import type { MachineToName } from './machine-name';
 import { buildToNameOf } from './build-names';
@@ -24,11 +25,9 @@ import { carriedItemsOf } from '../entities/traits/build-traits';
 import type { OutputLinesEvidence } from './plan/core-result';
 import { OUTPUT_BELT_MISS_COPY, OUTPUT_LINE_ADVISORY_COPY, UNMAPPED_SIDE_LOAD_ADVICE, UNMAPPED_SIDE_LOAD_TITLE, UNMAPPED_SIDE_LOAD_WHY, outputDropName, outputLineAdvisoryGroups, outputLineFallbackFact } from '../config/output-line-advisories';
 import { outputLineDropKey } from '../entities/belt/join/output-line';
-import { capital, dropTicks, entityNamer, insertionLimitsInsight, itemInText, loopingRecipeInsight, outputHandInsight, planVersusClockInsight, round, spareTimeInsight, wakeUpsInsight } from './insights-core';
+import { dropTicks, entityNamer, insertionLimitsInsight, itemInText, loopingRecipeInsight, outputHandInsight, planVersusClockInsight, round, spareTimeInsight, wakeUpsInsight } from './insights-core';
 import type { ClockInsight } from './insights-core';
 
-export type { ClockInsight, MachineFactsEntry, SwingComparison } from './insights-core';
-export { outputSwingLimitInsights } from "./output-swing-pass";
 
 /**
  * The wake-ups insight of a clock of a build with a loop, whose wake-ups depend on how it starts (see wake-ups-from-starts.ts): its title is the mean it is
@@ -248,7 +247,7 @@ export function lanesExactlyFullInsights(config: Config, judged?: OutputLinesEvi
         return [];
     }
     const lanes = issues.map(issue => lanesInSentence(issue.lanes.map(lane => ({ belt_id: issue.belt_id, lane })), build)).join(" and ");
-    const title = `${capital(lanes)} ${issues.length === 1 && issues[0].lanes.length === 1 ? "is" : "are"} exactly full`;
+    const title = `${capitalized(lanes)} ${issues.length === 1 && issues[0].lanes.length === 1 ? "is" : "are"} exactly full`;
     return [{ id: "lanes-exactly-full", scope: config.output_lines === undefined ? "build" : "clock", title, what: note, why: "", explanation: "" }];
 }
 
@@ -318,8 +317,8 @@ export function droppedOntoSharedLaneInsights(config: Config): ClockInsight[] {
     // a build of one copy has its lane checked with every inserter that takes from it, not with copies
     const every = config.setpoint.copies > 1 ? "every copy" : "every inserter that takes from it";
     return lanes.map(({ belt_id, lane }) => ({ id: `shared-lane-not-checked-${belt_id}-${lane}`, scope: "build" as const,
-        title: `${capital(lanesInSentence([{ belt_id, lane }], build))} is not checked with ${every} on it`,
-        what: `${capital(lanesInSentence([{ belt_id, lane }], build))} is not checked with ${every} on it. The build drops items onto this belt, and the check of a `
+        title: `${capitalized(lanesInSentence([{ belt_id, lane }], build))} is not checked with ${every} on it`,
+        what: `${capitalized(lanesInSentence([{ belt_id, lane }], build))} is not checked with ${every} on it. The build drops items onto this belt, and the check of a `
             + "shared lane does not run those drops yet.",
         why: "", explanation: "" }));
 }
@@ -480,7 +479,7 @@ export function chestDrillInsights(result: Pick<BlueprintGenerationResult, "ches
             const named = build.drills.some(it => it.id === drill.drill_id);
             const chest = build.chests.some(it => it.id === drill.chest_id) ? theName(chestNameInText(drill.chest_id, build))
                 : chestName(drill.chest_type, drill.chest_id);
-            const into = `${named ? capital(theName(drillNameInText(drill.drill_id, build))) : `Drill ${drill.drill_id}`} `
+            const into = `${named ? capitalized(theName(drillNameInText(drill.drill_id, build))) : `Drill ${drill.drill_id}`} `
                 + `drops ${itemInText(drill.item)} into ${chest}`;
             if (drill.enabled_ticks === null) {
                 return `${into} and is always enabled: ${drill.always_enabled_because === undefined ? "nothing times it" : chestDrillBecause(drill.always_enabled_because, build)}.`;

@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Config } from "../config/schema";
-import type { ClockAlternative, ClockAlternativeRun } from "./alternatives";
+import type { ClockAlternative, ClockAlternativeRun } from "./alternatives-types";
 import { generateStagedLayerTwoPass } from "./alternatives";
 import type { OutputSwingLimit } from "./output-swing-pass";
 import { freshRunBackend } from "./plan/run-backend";
-import { openOrdinaryModel, type ClockRanking } from "./rank";
+import { openOrdinaryModel, type ClockRanking } from "./search";
 import { captureStaged, inStagedPass, inStagedSlot, withStagedCapture, type StagedCapture, type StagedPass, type StagedRanked, type StagedSlotRow } from "./staged-capture";
 import { compareLayers, runLayerTwo, type StagedWaits } from "./staged-exhaustive";
 import { TIGHTEN_SELECTED_MAKER } from "./tighten-selected-task";

@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { ConfigSchema } from "../config/schema";
-import { generateClockAlternatives } from "./generate-blueprint";
+import { generateClockAlternatives } from "./alternatives";
 import { timeStudyWindowsClock } from "./candidates/time-study-windows";
-import { unclockedRun } from "./plan/unclocked-run";
-import type { SimulationStabilityCheck } from "./plan/unclocked-run";
+import { unclockedRun } from "./plan/unclocked-run-build";
+import type { SimulationStabilityCheck } from "./plan/unclocked-run-types";
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };
 
@@ -37,8 +37,8 @@ vi.mock("./tick-ledger", async importOriginal => {
     };
 });
 
-vi.mock("./trial", async importOriginal => {
-    const actual = await importOriginal<typeof import("./trial")>();
+vi.mock("./trial-core", async importOriginal => {
+    const actual = await importOriginal<typeof import("./trial-core")>();
     return {
         ...actual,
         runClockOnBuild: (...args: Parameters<typeof actual.runClockOnBuild>) => {

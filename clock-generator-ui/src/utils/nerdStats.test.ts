@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newCoreTally, type CoreTaskCounts } from '../worker/coreTally';
-import type { ClockAlternativeRunView, ClockAlternativeView } from '../worker/types';
+import type { ClockAlternativeRunView, ClockAlternativeView } from '../worker/resultTypes';
 import { generationStatsLine, nerdStatsLines, nerdStatsRows, runStatsOf, secondsText, upsText, withRequestStats, withTriedTightening, type RequestStats } from './nerdStats';
 
 const counts = (ticks: CoreTaskCounts['ticks'], task_ms: number): CoreTaskCounts => ({ session: true, answered: 0, answered_by: {}, panics: 0,

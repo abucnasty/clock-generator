@@ -2,7 +2,8 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { cacheEnvironmentOf, CachedHarnessSession, HarnessOptions, HarnessResult, recordInFactorio } from "./factorio-harness";
+import { cacheEnvironmentOf, CachedHarnessSession, recordInFactorio } from "./factorio-harness";
+import { HarnessOptions, HarnessResult } from "./factorio-harness-checks";
 import {
     buildFacts, CacheEnvironment, canonicalJson, describedRecordingKey, RECORDING_CACHE_DIR_VARIABLE, RECORDING_CACHE_MODE_VARIABLE, RECORDING_CACHE_PROTOCOL,
     recordingCacheDir, recordingCacheKey, recordingCacheMode, restoreRecording, storeRecording,

@@ -5,9 +5,9 @@ import { OpenRange } from "../../data-types";
 import { Entity, EntityId, handSizeFor } from "../../entities";
 import { fullHandOf } from "../../entities/traits/hand";
 import type { SerializableClockWindows } from "../clock";
-import type { UnclockedRun } from "../plan/unclocked-run";
-import type { AsBuiltRun } from "../trial";
-import { MARGIN_SHIFT_TICKS } from "./round-robin-polling";
+import type { UnclockedRun } from "../plan/unclocked-run-build";
+import type { AsBuiltRun } from "../trial-as-built";
+import { MARGIN_SHIFT_TICKS } from "./round-robin-polling-plan";
 
 type Range = { start: number; end: number };
 type Unproved = "unsupported_route" | "no_stock_witness" | "service_not_balanced" | "no_idle_gap" | "joint_check_failed";

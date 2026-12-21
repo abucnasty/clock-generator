@@ -1,5 +1,5 @@
 // Made by a script from the results of the engine for a row of nine automation science assemblers of one copy, as they came
-// (the engine's `tests/configs/automation-row.ts`, 9 machines, one copy, generateClockAlternatives): the checked lanes of three
+// (the engine's `src/test-data/automation-row.ts`, 9 machines, one copy, generateClockAlternatives): the checked lanes of three
 // clocks and the build's lanes. Not written by hand: a test reads the words from the page's own code, never from this.
 import type { BuildLane, CheckedLanes } from 'clock-generator/browser';
 

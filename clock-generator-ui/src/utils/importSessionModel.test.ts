@@ -2,9 +2,9 @@ import { itemRef } from 'clock-generator/light';
 import type { ImportCutLane, ImportQuestion } from 'clock-generator/browser';
 import { describe, expect, it } from 'vitest';
 import {
-    advance, beltPair, blockingDraftKeys, canGoBack, draftKey, failRecheck, goBack, jump, laneOrder, nextStop, openVisit,
-    reconcileSeen, receiveReply, referenceOf, retryRecheck, sessionRows, startRecheck, stopsOf, unresolvedCount, updateVisit,
-    withDraft, withoutDraft, type DraftStore, type RecheckState, type SessionLayout, type SessionSource, type Stop,
+    advance, beltPair, blockingDraftKeys, canGoBack, draftKey, goBack, jump, laneOrder, nextStop, openVisit,
+    reconcileSeen, referenceOf, sessionRows, stopsOf, unresolvedCount, updateVisit,
+    withDraft, withoutDraft, type DraftStore, type SessionLayout, type SessionSource, type Stop,
 } from './importSessionModel';
 import { pasteBlockers } from './pasteBlockers';
 
@@ -311,23 +311,6 @@ describe('retention and reconciliation after a recheck', () => {
         const asked = question('lane-item:20:1', { candidates: [coal] });
         const { seen: kept } = reconcileSeen(seenOf(question('lane-item:20:1')), source([asked]), {});
         expect(kept.get('lane-item:20:1')).toBe(asked);
-    });
-
-    it('ignores a late reply, keeps the attempt on a failure and offers Retry', () => {
-        let state: RecheckState = { requested: 0, applied: 0, status: 'idle', attempted: null };
-        const first = startRecheck(state, { 'lane-item:10:1': iron });
-        const second = startRecheck(first.state, { 'lane-item:10:1': coal });
-        expect(second.state.status).toBe('checking');
-        expect(receiveReply(second.state, first.id)).toEqual({ state: second.state, accepted: false });
-        const failed = failRecheck(second.state, second.id);
-        expect(failed).toMatchObject({ status: 'failed', attempted: { 'lane-item:10:1': coal } });
-        expect(failRecheck(failed, first.id)).toBe(failed);
-        const retried = retryRecheck(failed);
-        expect(retried?.state).toMatchObject({ status: 'checking', attempted: { 'lane-item:10:1': coal } });
-        const done = receiveReply(retried!.state, retried!.id);
-        expect(done).toMatchObject({ accepted: true, state: { status: 'idle', applied: retried!.id } });
-        state = done.state;
-        expect(retryRecheck(state)).toBeNull();
     });
 });
 

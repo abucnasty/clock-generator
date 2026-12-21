@@ -1,5 +1,5 @@
 import type { OscillationFacts } from 'clock-generator/browser';
-import type { ClockAlternativeView } from '../worker/types';
+import type { ClockAlternativeView } from '../worker/resultTypes';
 
 /** The output of 26 window cycles that repeat: 288 items each, but 432 in the second and 144 in the eighteenth */
 export const UNEVEN_REPEAT: OscillationFacts = {

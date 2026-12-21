@@ -1,5 +1,7 @@
+import type { AsBuiltStabilityCheck } from "./assessment";
 import { describe, expect, it, vi } from "vitest";
-import { acceptsTightenedClock, runTightenSelectedTask, tightenSelectedInputOf, type ClockAlternative } from "./alternatives";
+import { acceptsTightenedClock, runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives-tasks";
+import { type ClockAlternative } from "./alternatives-types";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigSchema } from "../config/schema";
@@ -7,8 +9,7 @@ import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { fuelRoomTicks, laneHandRoomTicks, type SerializableClockWindows } from "./clock";
 import { test_config_paths } from "../../tests/configs/paths";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { splitRepeatingRanges } from "./blueprint";
-import { blueprintFileFor } from "./blueprint-export";
+import { blueprintFileFor, splitClockWindows } from "./installation";
 import { encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
 import { Duration, OpenRange } from "../data-types";
 import { itemRef, recipeRef } from "../data/item-ref";
@@ -22,9 +23,14 @@ import type { InserterHandSeries, StockRecording } from "./machine-stock";
 import type { InserterCounters } from "./inserter-counters";
 import { clockWindowsOf, rangesOfWindowPart, windowRangesOf } from "./timetable";
 import * as unclocked from "./plan/unclocked-run";
-import { canCloseWindow, hasLateOpenings, withLateOpenings, proposeTightenedWindows, repeatClassesOf, editedGroupsHoldMargin, marginOf, screenTightening, tightenInPasses, tightenVerifiedClock,
-    MAX_TIGHTEN_PASSES } from "./tighten-verified-clock";
+import { editedGroupsHoldMargin, marginOf, tightenInPasses, tightenVerifiedClock } from "./tighten-verified-clock";
+import { canCloseWindow, hasLateOpenings, withLateOpenings, proposeTightenedWindows, repeatClassesOf, MAX_TIGHTEN_PASSES } from "./tighten-verified-clock-proposals";
+import { screenTightening } from "./search/ordinary/tightening";
 import { replaceAlternativeInRuns, type TightenSelectedInput } from "./tighten-selected-task";
+import * as trialCore from "./trial-core";
+import * as trialLongRun from "./trial-long-run";
+import * as unclockedRunBuild from "./plan/unclocked-run-build";
+import * as unclockedRunTypes from "./plan/unclocked-run-types";
 
 const isTighteningScreen = (through: unknown): boolean =>
     typeof through === "object" && through !== null && "screen" in through && through.screen === "tightening";
@@ -33,6 +39,56 @@ const trace = (held: number[]): InserterHandSeries => ({
     inserter_id: "inserter:1", held, held_item: [], status: [],
     factorio_state: held.map(() => State.WORKING),
 });
+
+/** A hand series over three periods whose windows open on a sleep, pick up on its last tick and the next, and close asleep. */
+function sleepySeries(inserter_id: string, period: number, ranges: readonly { start: number; end: number }[],
+    opening_sleep = 2, held_at: readonly number[] = []): InserterHandSeries {
+    const series = { ...trace(Array<number>(3 * period).fill(0)), inserter_id };
+    for (let tick = 0; tick < series.held.length; tick++) {
+        const phase = tick % period;
+        const window = ranges.find(it => it.start <= phase && phase <= it.end);
+        series.factorio_state[tick] = window === undefined ? State.DISABLED_BY_CONTROL_BEHAVIOR
+            : phase < window.start + opening_sleep || phase === window.end ? State.WAITING_FOR_SOURCE_ITEMS : State.WORKING;
+        if (window !== undefined && (phase === window.start + opening_sleep || phase === window.start + opening_sleep + 1)) {
+            series.held[tick] = 1;
+        }
+        if (held_at.includes(phase)) series.held[tick] = 1;
+    }
+    return series;
+}
+
+const ledgerRow = (inserter_id: string, input = { machine: 1, inserter: 0 }) => ({
+    inserter_id, input, output: { machine: 0, inserter: 0 }, ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 },
+});
+
+const wakeUpsOf = (ticks: number, wake_ups_per_minute: number) =>
+    ({ ticks, wake_ups_per_minute, uncounted_per_minute: { "arm away": 0 }, inserters: [], true_starts_unknown: [] });
+
+const coordinatedSelected = (period: number, clock_windows: SerializableClockWindows, wake_ups: number,
+    wired_inserters: number[]): TightenSelectedInput => ({
+    id: "coordinated_sources", maker: "coordinated-sources", label: "", description: "", verdict: "stable", belt: null,
+    period, clock_windows, wake_ups, as_built_holds: true,
+    used_lcm: 1, used_terminal_swing_count: 1, fuel_hand_room_ticks: {}, wired_inserters,
+    disturbance_trial: null, shared_lane_losses: undefined,
+    strategy: {
+        id: null, tuning_method: null, output_swings: 1, routing: { router: "coordinated_sources" },
+        settings: { output_count: { kind: "output_swings", count: 1 }, window_cycle: [], belt_pickups: [] },
+    },
+} as TightenSelectedInput);
+
+const holdingShifts = () => vi.spyOn(trialCore, "runClockOnBuild").mockImplementation(() =>
+    ({ stability_check: { holds: true } }) as ReturnType<typeof trialCore.runClockOnBuild>);
+
+/** Export stubs that put the windows they get on a clock with these decider groups. */
+function stubExport(period: number, deciders: number[][]) {
+    const plan = vi.spyOn(unclockedRunBuild, "unclockedRun").mockImplementation(() =>
+        ({ run: { duration: { ticks: period }, stability_check: {} } }) as unknown as ReturnType<typeof unclockedRunBuild.unclockedRun>);
+    const clock = vi.spyOn(unclocked, "clockOfPlan").mockImplementation(() => ({}) as ReturnType<typeof unclocked.clockOfPlan>);
+    const exported = vi.spyOn(unclocked, "exportClock").mockImplementation((_plan, _clock, windows) => ({
+        clock_windows: windowRangesOf(windows), schedule: { inserter_combinators: deciders.map(inserter_ids => ({ inserter_ids: [...inserter_ids] })) },
+    }) as unknown as ReturnType<typeof unclocked.exportClock>);
+    return [plan, clock, exported];
+}
 
 describe("closing-edge proposals", () => {
     it("keeps both segments of a wrapped window attached to its true closing edge", () => {
@@ -94,11 +150,8 @@ describe("zero-wake tightening", () => {
         };
         const stock = stockAt(0, 0);
         const check = { holds: true, actual_output_items: 16, start_phases_checked: 1, first_judged_tick: period };
-        const zero = {
-            ...check,
-            wake_ups: { ticks: period, wake_ups_per_minute: 0, uncounted_per_minute: { "arm away": 0 }, inserters: [], true_starts_unknown: [] },
-        };
-        const trial_result = {} as trials.AsBuiltRun["result"];
+        const zero = { ...check, wake_ups: wakeUpsOf(period, 0) };
+        const trial_result = {} as checks.AsBuiltRun["result"];
         const closing = (trim: number) => windows.map(it => ({ start: it.start, end: it.end - trim }));
         const matches = (ranges: ReturnType<typeof windowRangesOf>, trim: number) =>
             JSON.stringify(ranges[id]) === JSON.stringify(closing(trim));
@@ -108,22 +161,11 @@ describe("zero-wake tightening", () => {
         });
         const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
             from_tick: period, to_tick: stock.ticks, ticks: period, wake_ups: 1, wake_ups_per_minute: 150,
-            rows: [{
-                inserter_id: id, input: { machine: 1, inserter: 0 }, output: { machine: 0, inserter: 0 },
-                ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 },
-            }],
+            rows: [ledgerRow(id)],
         });
         try {
-            expect(tightenVerifiedClock({ config, selected: {
-                id: "coordinated_sources", maker: "coordinated-sources", label: "", description: "", verdict: "stable", belt: null,
-                period, clock_windows: { [id]: windows }, wake_ups: 150, as_built_holds: true,
-                used_lcm: 1, used_terminal_swing_count: 1, fuel_hand_room_ticks: {}, wired_inserters: [inserter_id],
-                disturbance_trial: null, shared_lane_losses: undefined,
-                strategy: {
-                    id: null, tuning_method: null, output_swings: 1, routing: { router: "coordinated_sources" },
-                    settings: { output_count: { kind: "output_swings", count: 1 }, window_cycle: [], belt_pickups: [] },
-                },
-            }, options: {}, logger: quiet, recorded: { stock, check } })).toBeNull();
+            expect(tightenVerifiedClock({ config, selected: coordinatedSelected(period, { [id]: windows }, 150, [inserter_id]),
+                options: {}, logger: quiet, recorded: { stock, check } })).toBeNull();
             expect(replay.mock.calls.some(([, , ranges]) => matches(windowRangesOf(ranges), 1))).toBe(true);
             const proofs = replay.mock.calls.filter(([, ...args]) =>
                 !isTighteningScreen(args.at(-1)) && matches(windowRangesOf(args[1]), 2));
@@ -227,10 +269,10 @@ it.each([-1, 1, 0])("requires both edited-group shifts to hold (failed shift %s)
     const config = await loadConfigFromFile(config_paths.ACCUMULATOR_320);
     const unchanged = [{ start: 11, end: 14 }];
     const windows = { "inserter:1": [{ start: 4, end: 8 }], "inserter:2": unchanged };
-    const run = vi.spyOn(trials, "runClockOnBuild").mockImplementation((_, moved) => {
+    const run = vi.spyOn(trialCore, "runClockOnBuild").mockImplementation((_, moved) => {
         const ranges = windowRangesOf(moved);
         const shift = ranges["inserter:1"][0].start - 4;
-        return { stability_check: { holds: shift !== failed && JSON.stringify(ranges["inserter:2"]) === JSON.stringify(unchanged) } } as ReturnType<typeof trials.runClockOnBuild>;
+        return { stability_check: { holds: shift !== failed && JSON.stringify(ranges["inserter:2"]) === JSON.stringify(unchanged) } } as ReturnType<typeof trialCore.runClockOnBuild>;
     });
     try {
         expect(editedGroupsHoldMargin(config, windows, [["inserter:1"]], 24, quiet, {})).toBe(failed === 0);
@@ -267,10 +309,7 @@ it("groups symmetric carryover edits, ranks by wakes, and excludes fixed or uncl
     const ids = ["inserter:6", "inserter:8", "inserter:5", "inserter:2", "inserter:3", "drill:1", "inserter:4"];
     const wakes = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
         from_tick: 1, to_tick: 42, ticks: 41, wake_ups: 24, wake_ups_per_minute: 24,
-        rows: ids.map((id, index) => ({
-            inserter_id: id, input: { machine: index === 2 ? 0 : 6, inserter: index === 2 ? 2 : 0 },
-            output: { machine: 0, inserter: 0 }, ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 },
-        })),
+        rows: ids.map((id, index) => ledgerRow(id, { machine: index === 2 ? 0 : 6, inserter: index === 2 ? 2 : 0 })),
     });
     try {
         const result = proposeTightenedWindows({ config, selected: {
@@ -346,8 +385,7 @@ describe("stock-guided proposals", () => {
                 opts.sleep_at_close ?? false, opts.mixed_closes ?? false)) };
         const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
             from_tick: span, to_tick: stock.ticks, ticks: 2 * span, wake_ups: 2, wake_ups_per_minute: 2,
-            rows: ids.map(inserter_id => ({ inserter_id, input: { machine: 1, inserter: 0 }, output: { machine: 0, inserter: 0 },
-                ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 } })),
+            rows: ids.map(id => ledgerRow(id)),
         });
         try {
             return proposeTightenedWindows({ config, stock, selected: {
@@ -496,7 +534,7 @@ describe("stock-guided proposals", () => {
         const first = group.fallback?.find(it => it.replace?.[0].start === 8);
         const cut = first?.cands.slice(0, 4).find(([window]) => window.start === 10 && window.end === 13);
         expect(cut).toBeDefined();
-        const modulusOf = (windows: typeof ranges) => splitRepeatingRanges(windows.map(it => OpenRange.from(it.start, it.end)), 32)?.modulus;
+        const modulusOf = (windows: typeof ranges) => splitClockWindows(windows.map(it => OpenRange.from(it.start, it.end)), 32)?.modulus;
         expect(modulusOf(ranges)).toBeUndefined();
         expect(modulusOf([...cut!, ranges[1]])).toBe(16);
         expect(cut!.every(range => slice_three.has(range))).toBe(true);
@@ -518,7 +556,7 @@ describe("stock-guided proposals", () => {
         if (kind === "P4 delay") {
             expect(index).toBeGreaterThanOrEqual(4);
             const modulusOf = (windows: typeof ranges) =>
-                splitRepeatingRanges(windows.map(it => OpenRange.from(it.start, it.end)), period)?.modulus;
+                splitClockWindows(windows.map(it => OpenRange.from(it.start, it.end)), period)?.modulus;
             expect(modulusOf(ranges)).toBeUndefined();
             expect(modulusOf([retained, ranges[1], ranges[2]])).toBe(16);
             const still_wrapped = wrapped!.cands.find(part =>
@@ -595,8 +633,7 @@ describe("late openings and carry backoff", () => {
         const stock = { ticks: span * 3, machines: [], inserters: [stockOf(id, span, ranges, hands)] };
         const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
             from_tick: span, to_tick: stock.ticks, ticks: 2 * span, wake_ups: 2, wake_ups_per_minute: 2,
-            rows: [{ inserter_id: id, input: { machine: 1, inserter: 0 }, output: { machine: 0, inserter: 0 },
-                ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 } }],
+            rows: [ledgerRow(id)],
         });
         try {
             return proposeTightenedWindows({ config, stock, selected: {
@@ -846,42 +883,19 @@ async function machineInput(period: number, opening_sleep = 2) {
     const index = config.inserters.findIndex(it => it.source.type === "machine");
     const inserter_id = config.inserters[index].id ?? index + 1;
     const id = `inserter:${inserter_id}`;
-    const stockFor = (ranges: readonly { start: number; end: number }[], held_at: readonly number[] = []): StockRecording => {
-        const series = { ...trace(Array<number>(3 * period).fill(0)), inserter_id: id };
-        for (let tick = 0; tick < series.held.length; tick++) {
-            const phase = tick % period;
-            const window = ranges.find(it => it.start <= phase && phase <= it.end);
-            series.factorio_state[tick] = window === undefined ? State.DISABLED_BY_CONTROL_BEHAVIOR
-                : phase < window.start + opening_sleep || phase === window.end ? State.WAITING_FOR_SOURCE_ITEMS : State.WORKING;
-            if (window !== undefined && (phase === window.start + opening_sleep || phase === window.start + opening_sleep + 1)) {
-                series.held[tick] = 1;
-            }
-            if (held_at.includes(phase)) series.held[tick] = 1;
-        }
-        return { ticks: series.held.length, machines: [], inserters: [series] };
-    };
-    const wakeUps = (per_minute: number) =>
-        ({ ticks: period, wake_ups_per_minute: per_minute, uncounted_per_minute: { "arm away": 0 }, inserters: [], true_starts_unknown: [] });
+    const stockFor = (ranges: readonly { start: number; end: number }[], held_at: readonly number[] = []): StockRecording =>
+        ({ ticks: 3 * period, machines: [], inserters: [sleepySeries(id, period, ranges, opening_sleep, held_at)] });
     const checkOf = (per_minute: number, holds = true) =>
-        ({ holds, actual_output_items: 16, start_phases_checked: 1, first_judged_tick: period, wake_ups: wakeUps(per_minute) });
-    const selectedOf = (ranges: readonly { start: number; end: number }[], wake_ups: number): TightenSelectedInput => ({
-        id: "coordinated_sources", maker: "coordinated-sources", label: "", description: "", verdict: "stable", belt: null,
-        period, clock_windows: { [id]: [...ranges] }, wake_ups, as_built_holds: true,
-        used_lcm: 1, used_terminal_swing_count: 1, fuel_hand_room_ticks: {}, wired_inserters: [inserter_id],
-        disturbance_trial: null, shared_lane_losses: undefined,
-        strategy: {
-            id: null, tuning_method: null, output_swings: 1, routing: { router: "coordinated_sources" },
-            settings: { output_count: { kind: "output_swings", count: 1 }, window_cycle: [], belt_pickups: [] },
-        },
-    } as TightenSelectedInput);
+        ({ holds, actual_output_items: 16, start_phases_checked: 1, first_judged_tick: period, wake_ups: wakeUpsOf(period, per_minute) });
+    const selectedOf = (ranges: readonly { start: number; end: number }[], wake_ups: number) =>
+        coordinatedSelected(period, { [id]: [...ranges] }, wake_ups, [inserter_id]);
+    /** The input to tighten these windows from a recording of them. */
+    const inputOf = (ranges: readonly { start: number; end: number }[], per_minute: number) => ({ config,
+        selected: selectedOf(ranges, per_minute), options: {}, logger: quiet, recorded: { stock: stockFor(ranges), check: checkOf(per_minute) } });
     const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
-        from_tick: period, to_tick: 3 * period, ticks: 2 * period, wake_ups: 1, wake_ups_per_minute: 150,
-        rows: [{
-            inserter_id: id, input: { machine: 1, inserter: 0 }, output: { machine: 0, inserter: 0 },
-            ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 },
-        }],
+        from_tick: period, to_tick: 3 * period, ticks: 2 * period, wake_ups: 1, wake_ups_per_minute: 150, rows: [ledgerRow(id)],
     });
-    return { config, id, inserter_id, stockFor, checkOf, selectedOf, ledger };
+    return { config, id, inserter_id, stockFor, checkOf, selectedOf, inputOf, ledger };
 }
 
 const enabledOf = (ranges: readonly { start: number; end: number }[]) => ranges.reduce((sum, it) => sum + it.end - it.start + 1, 0);
@@ -905,7 +919,7 @@ it.each([true, false])("refuses an added modulo combinator on pass two through t
         ],
     });
     const options = { logger: quiet, fuel_consumption_view: false };
-    const model = unclocked.unclockedRun(config, options);
+    const model = unclockedRunBuild.unclockedRun(config, options);
     const clock = unclocked.clockOfPlan(model, { lane_hand_room: "never" });
     const plan = { ...model, run: { ...model.run, duration: Duration.ofTicks(period) } };
     const baseline = {
@@ -946,15 +960,14 @@ it.each([true, false])("refuses an added modulo combinator on pass two through t
     };
     const counters = { ticks: period, wired_inserters: 3, unwired_inserters: 0, copies: 1, deciders: null,
         inserters: [a, b, c].map(inserter_id => ({ inserter_id, switch_ons_per_minute: 100 })) } as InserterCounters;
-    const makePlan = vi.spyOn(unclocked, "unclockedRun").mockReturnValue(plan);
+    const makePlan = vi.spyOn(unclockedRunBuild, "unclockedRun").mockReturnValue(plan);
     const planClock = vi.spyOn(unclocked, "clockOfPlan").mockReturnValue(clock);
     const exporter = vi.spyOn(unclocked, "exportClock");
     const recovery = vi.spyOn(trials, "disturbanceTrialVerdictOf").mockReturnValue({ disturbance_trial: null });
-    const shifts = vi.spyOn(trials, "runClockOnBuild").mockReturnValue({ stability_check: { holds: true } } as ReturnType<typeof trials.runClockOnBuild>);
+    const shifts = vi.spyOn(trialCore, "runClockOnBuild").mockReturnValue({ stability_check: { holds: true } } as ReturnType<typeof trialCore.runClockOnBuild>);
     const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockImplementation(stock => ({
         from_tick: period, to_tick: stock.ticks, ticks: 2 * period, wake_ups: 1, wake_ups_per_minute: 150,
-        rows: stock.inserters.map(({ inserter_id }) => ({ inserter_id, input: { machine: 1, inserter: 0 }, output: { machine: 0, inserter: 0 },
-            ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 } })),
+        rows: stock.inserters.map(({ inserter_id }) => ledgerRow(inserter_id)),
     }));
     const by_windows = new Map([baseline, first, second].map((windows, index) => [JSON.stringify(windows), index]));
     const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((_kind, _config, candidate) => {
@@ -962,8 +975,7 @@ it.each([true, false])("refuses an added modulo combinator on pass two through t
         const stage = by_windows.get(JSON.stringify(windows));
         return { result: original, check: { holds: stage !== undefined, actual_output_items: original.stability_check.expected_output_items,
             start_phases_checked: 1, first_judged_tick: period, long_run_cycle_window_cycles: stage === 0 ? 2 : 1, counters,
-            wake_ups: { ticks: period, wake_ups_per_minute: 30 - 10 * (stage ?? 0), uncounted_per_minute: { "arm away": 0 },
-                inserters: [], true_starts_unknown: [] } },
+            wake_ups: wakeUpsOf(period, 30 - 10 * (stage ?? 0)) },
         stock: stockOf(stage === 0 ? a : b, windows) };
     });
     try {
@@ -1004,7 +1016,7 @@ describe("tightening retention", () => {
 
     it.each([150, 151])("stops reading proposals after zero and rejects confirmation at %i", async confirmation => {
         const period = 24;
-        const { config, id, stockFor, checkOf, selectedOf, ledger } = await machineInput(period);
+        const { id, stockFor, checkOf, inputOf, ledger } = await machineInput(period);
         const original = [{ start: 1, end: 8 }, { start: 11, end: 18 }];
         const cut = [{ start: 1, end: 7 }, { start: 11, end: 17 }];
         const cands = [cut, original];
@@ -1015,17 +1027,15 @@ describe("tightening retention", () => {
             const count = args[4]!;
             expect(kind).toBe(phases.length === 2 ? "confirm" : "screen");
             phases.push(count);
-            return { result: {} as trials.AsBuiltRun["result"],
-                check: checkOf(count === trials.FULL_CHECK_START_PHASES ? confirmation : 0),
+            return { result: {} as checks.AsBuiltRun["result"],
+                check: checkOf(count === trialCore.FULL_CHECK_START_PHASES ? confirmation : 0),
                 stock: stockFor(windowRangesOf(args[1])[id]) };
         });
-        const margin = vi.spyOn(trials, "runClockOnBuild").mockImplementation(() =>
-            ({ stability_check: { holds: true } }) as ReturnType<typeof trials.runClockOnBuild>);
-        const plan = vi.spyOn(unclocked, "unclockedRun").mockImplementation(() => { throw new Error("unexpected export"); });
+        const margin = holdingShifts();
+        const plan = vi.spyOn(unclockedRunBuild, "unclockedRun").mockImplementation(() => { throw new Error("unexpected export"); });
         try {
-            expect(tightenVerifiedClock({ config, selected: selectedOf(original, 150), options: {}, logger: quiet,
-                recorded: { stock: stockFor(original), check: checkOf(150) } })).toBeNull();
-            expect(phases).toEqual([period, period, trials.FULL_CHECK_START_PHASES]);
+            expect(tightenVerifiedClock(inputOf(original, 150))).toBeNull();
+            expect(phases).toEqual([period, period, trialCore.FULL_CHECK_START_PHASES]);
             expect(margin).toHaveBeenCalledTimes(2);
             expect(plan).not.toHaveBeenCalled();
         } finally {
@@ -1035,11 +1045,10 @@ describe("tightening retention", () => {
 
     it("keeps an equal edit only under an injected rule and still requires its own confirmation", async () => {
         const period = 24;
-        const { config, id, inserter_id, stockFor, checkOf, selectedOf, ledger } = await machineInput(period);
+        const { id, inserter_id, stockFor, checkOf, inputOf, ledger } = await machineInput(period);
         const original = [{ start: 1, end: 8 }, { start: 11, end: 18 }];
         const cut = [{ start: 1, end: 7 }, { start: 11, end: 17 }];
-        const input = { config, selected: selectedOf(original, 150), options: {}, logger: quiet,
-            recorded: { stock: stockFor(original), check: checkOf(150) } };
+        const input = inputOf(original, 150);
         const edits = vi.spyOn(proposals, "proposeTightenedWindows").mockReturnValue([{ ids: [id], cands: [cut] }]);
         const events: string[] = [];
         let confirmed = false;
@@ -1064,17 +1073,17 @@ describe("tightening retention", () => {
             } else {
                 expect(kind).toBe("confirm");
                 expect(through).toBeUndefined();
-                expect(args[4]).toBe(trials.FULL_CHECK_START_PHASES);
+                expect(args[4]).toBe(trialCore.FULL_CHECK_START_PHASES);
                 events.push("confirm");
             }
-            return { result: {} as trials.AsBuiltRun["result"], check: checkOf(150, through !== undefined || confirmed), stock: stockFor(cut) };
+            return { result: {} as checks.AsBuiltRun["result"], check: checkOf(150, through !== undefined || confirmed), stock: stockFor(cut) };
         });
-        const margin = vi.spyOn(trials, "runClockOnBuild").mockImplementation(() => {
+        const margin = vi.spyOn(trialCore, "runClockOnBuild").mockImplementation(() => {
             events.push("shift");
-            return { stability_check: { holds: true } } as ReturnType<typeof trials.runClockOnBuild>;
+            return { stability_check: { holds: true } } as ReturnType<typeof trialCore.runClockOnBuild>;
         });
-        const plan = vi.spyOn(unclocked, "unclockedRun").mockReturnValue(
-            { run: { duration: { ticks: period }, stability_check: {} } } as unknown as ReturnType<typeof unclocked.unclockedRun>);
+        const plan = vi.spyOn(unclockedRunBuild, "unclockedRun").mockReturnValue(
+            { run: { duration: { ticks: period }, stability_check: {} } } as unknown as ReturnType<typeof unclockedRunBuild.unclockedRun>);
         const clock = vi.spyOn(unclocked, "clockOfPlan").mockReturnValue({} as ReturnType<typeof unclocked.clockOfPlan>);
         const exporter = vi.spyOn(unclocked, "exportClock").mockImplementation((_plan, _clock, windows) => ({
             clock_windows: windowRangesOf(windows), schedule: { inserter_combinators: [{ inserter_ids: [inserter_id] }] },
@@ -1102,15 +1111,14 @@ describe("tightening retention", () => {
 });
 
 describe("short-period screening", () => {
-    it.each([[20, 20], [24, 24], [25, trials.AS_BUILT_START_PHASES], [32, trials.AS_BUILT_START_PHASES]])(
+    it.each([[20, 20], [24, 24], [25, trialCore.AS_BUILT_START_PHASES], [32, trialCore.AS_BUILT_START_PHASES]])(
         "screens a period of %s ticks from %s start phases", async (period, phases) => {
-            const { config, stockFor, checkOf, selectedOf, ledger } = await machineInput(period);
+            const { stockFor, checkOf, inputOf, ledger } = await machineInput(period);
             const windows = [{ start: 1, end: 8 }, { start: 11, end: 18 }];
             const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation(() =>
-                ({ result: {} as trials.AsBuiltRun["result"], check: checkOf(150, false), stock: stockFor(windows) }));
+                ({ result: {} as checks.AsBuiltRun["result"], check: checkOf(150, false), stock: stockFor(windows) }));
             try {
-                expect(tightenVerifiedClock({ config, selected: selectedOf(windows, 150), options: {}, logger: quiet,
-                    recorded: { stock: stockFor(windows), check: checkOf(150) } })).toBeNull();
+                expect(tightenVerifiedClock(inputOf(windows, 150))).toBeNull();
                 expect(replay.mock.calls.length).toBeGreaterThan(0);
                 expect(replay.mock.calls.every(([, ...args]) => args[4] === phases)).toBe(true);
             } finally {
@@ -1121,17 +1129,15 @@ describe("short-period screening", () => {
 
     it("does not let a cut that fails only an odd start phase reach confirmation", async () => {
         const period = 24;
-        const { config, stockFor, checkOf, selectedOf, ledger } = await machineInput(period);
+        const { stockFor, checkOf, inputOf, ledger } = await machineInput(period);
         const windows = [{ start: 1, end: 8 }, { start: 11, end: 18 }];
         // holds from the twelve even starts, fails from an odd one
         const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((_kind, ...args) =>
-            ({ result: {} as trials.AsBuiltRun["result"], check: checkOf(100, (args[4] ?? 0) < period), stock: stockFor(windows) }));
-        const margin = vi.spyOn(trials, "runClockOnBuild").mockImplementation(() =>
-            ({ stability_check: { holds: true } }) as ReturnType<typeof trials.runClockOnBuild>);
+            ({ result: {} as checks.AsBuiltRun["result"], check: checkOf(100, (args[4] ?? 0) < period), stock: stockFor(windows) }));
+        const margin = holdingShifts();
         try {
-            expect(tightenVerifiedClock({ config, selected: selectedOf(windows, 150), options: {}, logger: quiet,
-                recorded: { stock: stockFor(windows), check: checkOf(150) } })).toBeNull();
-            expect(replay.mock.calls.some(([, ...args]) => args[4] === trials.FULL_CHECK_START_PHASES)).toBe(false);
+            expect(tightenVerifiedClock(inputOf(windows, 150))).toBeNull();
+            expect(replay.mock.calls.some(([, ...args]) => args[4] === trialCore.FULL_CHECK_START_PHASES)).toBe(false);
         } finally {
             margin.mockRestore();
             replay.mockRestore();
@@ -1153,22 +1159,16 @@ describe("second stock pass", () => {
         const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((_kind, _config, windows, ...rest) => {
             const ranges = windowRangesOf(windows)[id];
             const stock = stockFor(ranges);
-            if (rest[2] === trials.FULL_CHECK_START_PHASES) confirmed.push(stock);
+            if (rest[2] === trialCore.FULL_CHECK_START_PHASES) confirmed.push(stock);
             // the first pass holds down to two thirds of the windows, and the stock it confirms shows room for the second
             const holds = ledger.mock.calls.length > 1 || 3 * enabledOf(ranges) >= 2 * enabledOf(original);
-            return { result: {} as trials.AsBuiltRun["result"], check: checkOf(costOf(ranges), holds), stock };
+            return { result: {} as checks.AsBuiltRun["result"], check: checkOf(costOf(ranges), holds), stock };
         });
-        const margin = vi.spyOn(trials, "runClockOnBuild").mockImplementation(() =>
-            ({ stability_check: { holds: true } }) as ReturnType<typeof trials.runClockOnBuild>);
-        const plan = vi.spyOn(unclocked, "unclockedRun").mockImplementation(() =>
-            ({ run: { duration: { ticks: period }, stability_check: {} } }) as unknown as ReturnType<typeof unclocked.unclockedRun>);
-        const clock = vi.spyOn(unclocked, "clockOfPlan").mockImplementation(() => ({}) as ReturnType<typeof unclocked.clockOfPlan>);
-        const exported = vi.spyOn(unclocked, "exportClock").mockImplementation((_plan, _clock, windows) => ({
-            clock_windows: windowRangesOf(windows), schedule: { inserter_combinators: [{ inserter_ids: [inserter_id] }] },
-        }) as unknown as ReturnType<typeof unclocked.exportClock>);
+        const margin = holdingShifts();
+        const stubs = stubExport(period, [[inserter_id]]);
         const first = { ...selectedOf(original, costOf(original)), ...decisions };
         const passes: TightenSelectedInput[] = [];
-        const accepted: { clock_windows: SerializableClockWindows; selected: TightenSelectedInput; made: unclocked.BlueprintGenerationResult }[] = [];
+        const accepted: { clock_windows: SerializableClockWindows; selected: TightenSelectedInput; made: unclockedRunTypes.BlueprintGenerationResult }[] = [];
         const nextOf = vi.fn((accepted: { clock_windows: SerializableClockWindows }) => {
             const ranges = accepted.clock_windows[id];
             return selectedOf(ranges, next_wake_ups ?? costOf(ranges));
@@ -1182,7 +1182,7 @@ describe("second stock pass", () => {
             }, nextOf);
             return { result, first, passes, nextOf, confirmed, replay: replay.mock.calls, stocks: ledger.mock.calls.map(it => it[0]), id, accepted };
         } finally {
-            for (const spy of [replay, margin, plan, clock, exported, ledger]) spy.mockRestore();
+            for (const spy of [replay, margin, ...stubs, ledger]) spy.mockRestore();
         }
     };
     const captures = (calls: unknown[][]) => calls.filter(args => args.at(-1) === "long-run");
@@ -1242,17 +1242,7 @@ describe("late openings in the passes", () => {
     const period = 32;
     const original: SerializableClockWindows = { "inserter:6": [{ start: 1, end: 13 }], "inserter:8": [{ start: 17, end: 29 }] };
     const stockFor = (windows: SerializableClockWindows): StockRecording => ({ ticks: 3 * period, machines: [],
-        inserters: Object.entries(windows).map(([inserter_id, ranges]) => {
-            const series = { ...trace(Array<number>(3 * period).fill(0)), inserter_id };
-            for (let tick = 0; tick < series.held.length; tick++) {
-                const phase = tick % period;
-                const window = ranges.find(it => it.start <= phase && phase <= it.end);
-                series.factorio_state[tick] = window === undefined ? State.DISABLED_BY_CONTROL_BEHAVIOR
-                    : phase < window.start + 2 || phase === window.end ? State.WAITING_FOR_SOURCE_ITEMS : State.WORKING;
-                if (window !== undefined && (phase === window.start + 2 || phase === window.start + 3)) series.held[tick] = 1;
-            }
-            return series;
-        }),
+        inserters: Object.entries(windows).map(([inserter_id, ranges]) => sleepySeries(inserter_id, period, ranges)),
     });
 
     it.each([
@@ -1266,35 +1256,19 @@ describe("late openings in the passes", () => {
         const costOf = (windows: SerializableClockWindows) =>
             ids.some(id => windows[id][0].start === original[id][0].end) ? late_cost : Math.max(50, 5 * enabled(windows));
         const checkOf = (windows: SerializableClockWindows) => ({ holds: true, actual_output_items: 16, start_phases_checked: 1,
-            first_judged_tick: period, wake_ups: { ticks: period, wake_ups_per_minute: costOf(windows), uncounted_per_minute: { "arm away": 0 },
-                inserters: [], true_starts_unknown: [] } });
-        const selectedOf = (windows: SerializableClockWindows): TightenSelectedInput => ({
-            id: "coordinated_sources", maker: "coordinated-sources", label: "", description: "", verdict: "stable", belt: null,
-            period, clock_windows: structuredClone(windows), wake_ups: costOf(windows), as_built_holds: true,
-            used_lcm: 1, used_terminal_swing_count: 1, fuel_hand_room_ticks: {}, wired_inserters: [6, 8],
-            disturbance_trial: null, shared_lane_losses: undefined,
-            strategy: {
-                id: null, tuning_method: null, output_swings: 1, routing: { router: "coordinated_sources" },
-                settings: { output_count: { kind: "output_swings", count: 1 }, window_cycle: [], belt_pickups: [] },
-            },
-        } as TightenSelectedInput);
+            first_judged_tick: period, wake_ups: wakeUpsOf(period, costOf(windows)) });
+        const selectedOf = (windows: SerializableClockWindows) =>
+            coordinatedSelected(period, structuredClone(windows), costOf(windows), [6, 8]);
         const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
             from_tick: period, to_tick: 3 * period, ticks: 2 * period, wake_ups: 2, wake_ups_per_minute: 300,
-            rows: ids.map(inserter_id => ({ inserter_id, input: { machine: 1, inserter: 0 }, output: { machine: 0, inserter: 0 },
-                ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 } })),
+            rows: ids.map(id => ledgerRow(id)),
         });
         const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((_kind, _config, windows) => {
             const ranges = windowRangesOf(windows);
-            return { result: {} as trials.AsBuiltRun["result"], check: checkOf(ranges), stock: stockFor(ranges) };
+            return { result: {} as checks.AsBuiltRun["result"], check: checkOf(ranges), stock: stockFor(ranges) };
         });
-        const margin = vi.spyOn(trials, "runClockOnBuild").mockImplementation(() =>
-            ({ stability_check: { holds: true } }) as ReturnType<typeof trials.runClockOnBuild>);
-        const plan = vi.spyOn(unclocked, "unclockedRun").mockImplementation(() =>
-            ({ run: { duration: { ticks: period }, stability_check: {} } }) as unknown as ReturnType<typeof unclocked.unclockedRun>);
-        const clock = vi.spyOn(unclocked, "clockOfPlan").mockImplementation(() => ({}) as ReturnType<typeof unclocked.clockOfPlan>);
-        const exported = vi.spyOn(unclocked, "exportClock").mockImplementation((_plan, _clock, windows) => ({
-            clock_windows: windowRangesOf(windows), schedule: { inserter_combinators: [{ inserter_ids: [6] }, { inserter_ids: [8] }] },
-        }) as unknown as ReturnType<typeof unclocked.exportClock>);
+        const margin = holdingShifts();
+        const stubs = stubExport(period, [[6], [8]]);
         const accepted = new Map<boolean, { clock_windows: SerializableClockWindows; shipped_wake_ups: number }>();
         try {
             const result = tightenInPasses({ config, selected: selectedOf(original), options: {}, logger: quiet }, made => {
@@ -1314,7 +1288,7 @@ describe("late openings in the passes", () => {
             expect(costOf(late.clock_windows)).toBe(late_cost);
             expect(result).toBe(late_cost < usual_shipped ? late : usual);
         } finally {
-            for (const spy of [replay, margin, plan, clock, exported, ledger]) spy.mockRestore();
+            for (const spy of [replay, margin, ...stubs, ledger]) spy.mockRestore();
         }
     });
 
@@ -1330,18 +1304,17 @@ describe("late openings in the passes", () => {
         };
         const ranges = new Map(Object.entries(initial).map(([id, windows]) =>
             [id, windows.map(({ start, end }) => OpenRange.from(start, end))] as const));
-        const model = unclocked.unclockedRun(config, options);
+        const model = unclockedRunBuild.unclockedRun(config, options);
         const plan = { ...model, run: { ...model.run, duration: Duration.ofTicks(period) } };
         const clock = unclocked.clockOfPlan(model, { lane_hand_room: "never" });
         const original_export = unclocked.exportClock(plan, clock, ranges, options);
-        const history = trials.runClockOnBuild(config, ranges, period, quiet);
+        const history = trialCore.runClockOnBuild(config, ranges, period, quiet);
         const counters = { ticks: period, wired_inserters: 2, unwired_inserters: 0, copies: 1, deciders: null,
             inserters: Object.keys(initial).map(inserter_id => ({ inserter_id, switch_ons_per_minute: 100 })),
         } as InserterCounters;
-        const checkOf = (wake_ups_per_minute: number, holds = true, phases = 1): trials.AsBuiltStabilityCheck => ({
+        const checkOf = (wake_ups_per_minute: number, holds = true, phases = 1): AsBuiltStabilityCheck => ({
             holds, actual_output_items: original_export.stability_check.expected_output_items, start_phases_checked: phases,
-            first_judged_tick: period, counters, wake_ups: { ticks: period, wake_ups_per_minute, uncounted_per_minute: { "arm away": 0 },
-                inserters: [], true_starts_unknown: [] },
+            first_judged_tick: period, counters, wake_ups: wakeUpsOf(period, wake_ups_per_minute),
         });
         const selected: TightenSelectedInput = {
             id: "takt_batches_observed", maker: "planned-belt-slack", label: "", description: "", verdict: "stable",
@@ -1363,21 +1336,20 @@ describe("late openings in the passes", () => {
             const late = a.start === 13 || b.start === 15;
             const cost = late ? 25 : 50;
             const holds = late || (close && (a.start !== b.start || a.end !== b.end));
-            if (phases === trials.FULL_CHECK_START_PHASES) tried.push(cost);
+            if (phases === trialCore.FULL_CHECK_START_PHASES) tried.push(cost);
             return { result: history, check: checkOf(cost, holds, phases) };
         });
         const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
             from_tick: period, to_tick: 3 * period, ticks: 2 * period, wake_ups: 2, wake_ups_per_minute: 100,
-            rows: Object.keys(initial).map(inserter_id => ({ inserter_id, input: { machine: 1, inserter: 0 }, output: { machine: 0, inserter: 0 },
-                ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 } })),
+            rows: Object.keys(initial).map(id => ledgerRow(id)),
         });
-        const margin = vi.spyOn(trials, "runClockOnBuild").mockReturnValue({ ...history, stability_check: { ...history.stability_check, holds: true } });
-        const planner = vi.spyOn(unclocked, "unclockedRun").mockReturnValue(plan);
+        const margin = vi.spyOn(trialCore, "runClockOnBuild").mockReturnValue({ ...history, stability_check: { ...history.stability_check, holds: true } });
+        const planner = vi.spyOn(unclockedRunBuild, "unclockedRun").mockReturnValue(plan);
         const plannedClock = vi.spyOn(unclocked, "clockOfPlan").mockReturnValue(clock);
         const loss = vi.spyOn(trials, "disturbanceTrialVerdictOf").mockReturnValue({
             disturbance_trial: { survives: true, broken_by: [], recovered_after_window_cycles: 1 },
         });
-        const means = vi.spyOn(trials, "wakeUpsFromStartsOf").mockReturnValue(null);
+        const means = vi.spyOn(trialLongRun, "wakeUpsFromStartsOf").mockReturnValue(null);
         try {
             const run = runTightenSelectedTask(config, selected, options);
             expect(tried).toEqual([50, 25]);
@@ -1401,7 +1373,7 @@ it("proves a zero-wake second pass against the windows the first pass started fr
     const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((_kind, _config, windows, ...rest) => {
         const ranges = windowRangesOf(windows)[id];
         const screening = isTighteningScreen(rest.at(-1));
-        return { result: {} as trials.AsBuiltRun["result"], check: checkOf(0, screening && secondOnly(ranges)), stock: stockFor(ranges, [9]) };
+        return { result: {} as checks.AsBuiltRun["result"], check: checkOf(0, screening && secondOnly(ranges)), stock: stockFor(ranges, [9]) };
     });
     const proofs = () => replay.mock.calls.filter(([, ...args]) => !isTighteningScreen(args.at(-1)));
     try {
@@ -1425,52 +1397,30 @@ describe("decider grouping", () => {
     const id = (number: number) => `inserter:${number}`;
     const shared = [{ start: 1, end: 12 }, { start: 17, end: 28 }];
     const lone = [{ start: 3, end: 10 }, { start: 19, end: 26 }];
-    const seriesOf = (inserter_id: string, ranges: readonly { start: number; end: number }[]): InserterHandSeries => {
-        const series = { ...trace(Array<number>(3 * period).fill(0)), inserter_id };
-        for (let tick = 0; tick < series.held.length; tick++) {
-            const phase = tick % period;
-            const window = ranges.find(it => it.start <= phase && phase <= it.end);
-            series.factorio_state[tick] = window === undefined ? State.DISABLED_BY_CONTROL_BEHAVIOR
-                : phase < window.start + 2 || phase === window.end ? State.WAITING_FOR_SOURCE_ITEMS : State.WORKING;
-            if (window !== undefined && (phase === window.start + 2 || phase === window.start + 3)) series.held[tick] = 1;
-        }
-        return series;
-    };
     const stockOf = (windows: SerializableClockWindows): StockRecording => ({ ticks: 3 * period, machines: [],
-        inserters: [a, b, c].map(number => seriesOf(id(number), windows[id(number)])) });
+        inserters: [a, b, c].map(number => sleepySeries(id(number), period, windows[id(number)])) });
     const enabled = (windows: SerializableClockWindows) => [a, b, c].reduce((sum, number) => sum + enabledOf(windows[id(number)]), 0);
     const screened = async (waking: readonly number[]) => {
         const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const windows = { [id(a)]: shared, [id(b)]: shared, [id(c)]: lone };
         const checkOf = (per_minute: number, holds = true) => ({ holds, actual_output_items: 16, start_phases_checked: 1,
-            first_judged_tick: period, wake_ups: { ticks: period, wake_ups_per_minute: per_minute,
-                uncounted_per_minute: { "arm away": 0 }, inserters: [], true_starts_unknown: [] } });
+            first_judged_tick: period, wake_ups: wakeUpsOf(period, per_minute) });
         const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
             from_tick: period, to_tick: 3 * period, ticks: 2 * period, wake_ups: 1, wake_ups_per_minute: 150,
-            rows: [a, b, c].map(number => ({
-                inserter_id: id(number), input: { machine: waking.includes(number) ? 1 : 0, inserter: 0 }, output: { machine: 0, inserter: 0 },
-                ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 },
-            })),
+            rows: [a, b, c].map(number => ledgerRow(id(number), { machine: waking.includes(number) ? 1 : 0, inserter: 0 })),
         });
         // every narrower clock screens cheaper; none passes confirmation
         const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((_kind, _config, candidate, ...rest) => {
             const ranges = windowRangesOf(candidate);
-            return { result: {} as trials.AsBuiltRun["result"], stock: stockOf(ranges),
-                check: checkOf(enabled(ranges), rest[2] !== trials.FULL_CHECK_START_PHASES) };
+            return { result: {} as checks.AsBuiltRun["result"], stock: stockOf(ranges),
+                check: checkOf(enabled(ranges), rest[2] !== trialCore.FULL_CHECK_START_PHASES) };
         });
-        const margin = vi.spyOn(trials, "runClockOnBuild").mockImplementation(() =>
-            ({ stability_check: { holds: true } }) as ReturnType<typeof trials.runClockOnBuild>);
+        const margin = holdingShifts();
         try {
-            const selected = { id: "coordinated_sources", maker: "coordinated-sources", label: "", description: "", verdict: "stable",
-                belt: null, period, clock_windows: windows, wake_ups: enabled(windows), as_built_holds: true,
-                used_lcm: 1, used_terminal_swing_count: 1, fuel_hand_room_ticks: {}, wired_inserters: [a, b, c],
-                disturbance_trial: null, shared_lane_losses: undefined,
-                strategy: { id: null, tuning_method: null, output_swings: 1, routing: { router: "coordinated_sources" },
-                    settings: { output_count: { kind: "output_swings", count: 1 }, window_cycle: [], belt_pickups: [] } },
-            } as unknown as TightenSelectedInput;
+            const selected = coordinatedSelected(period, windows, enabled(windows), [a, b, c]);
             expect(tightenVerifiedClock({ config, selected, options: {}, logger: quiet,
                 recorded: { stock: stockOf(windows), check: checkOf(enabled(windows)) } })).toBeNull();
-            return replay.mock.calls.filter(([, ...args]) => args[4] !== trials.FULL_CHECK_START_PHASES)
+            return replay.mock.calls.filter(([, ...args]) => args[4] !== trialCore.FULL_CHECK_START_PHASES)
                 .map(([, , candidate]) => windowRangesOf(candidate));
         } finally {
             for (const spy of [replay, margin, ledger]) spy.mockRestore();
@@ -1515,7 +1465,7 @@ describe("decider grouping", () => {
         const counters = countsOf({ [id(a)]: 100, [id(c)]: 100 });
         const clockOf = (clock_windows: SerializableClockWindows) => {
             const moduli = new Set(Object.values(clock_windows).map(ranges =>
-                splitRepeatingRanges(ranges.map(({ start, end }) => OpenRange.from(start, end)), period)?.modulus)
+                splitClockWindows(ranges.map(({ start, end }) => OpenRange.from(start, end)), period)?.modulus)
                 .filter(modulus => modulus !== undefined));
             const plain_count = 3 + schedule.inserter_combinators.length;
             return {

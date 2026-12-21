@@ -50,7 +50,8 @@ import { createHash } from 'crypto';
 import { zstdCompressSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { test } from 'vitest';
-import { generateClockAlternatives, type GenerateClockOptions } from '../../../../src/crafting/generate-blueprint';
+import { generateClockAlternatives } from '../../../../src/crafting/alternatives';
+import type { GenerateClockOptions } from '../../../../src/crafting/plan/unclocked-run-types';
 import { encodeBlueprintFile } from '../../../../src/blueprints/serde';
 import { clockIdentity } from '../../../../src/crafting/clock-identity';
 import * as playerDescription from '../../../../src/blueprints/components/player-description';
@@ -312,7 +313,7 @@ async function fillLog(): Promise<{ job: string | undefined } | undefined> {
 
 /** Open each collected job in the engine module this Vitest project runs (source or compiled). */
 async function runCore(): Promise<() => () => void> {
-    const engine = await import(path.resolve(__dirname, '../../../..', 'src', 'core-node.ts'));
+    const engine = await import(path.resolve(__dirname, '../../../..', 'src', 'node', 'index.ts'));
     return engine.openNativeSession;
 }
 

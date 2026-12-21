@@ -2,6 +2,7 @@ import { FactorioBlueprint } from "../blueprints/blueprint";
 import { EntityId } from "../entities";
 import type { ChestDrillClock } from "./chest-drill-windows";
 import type { InserterCounters } from "./inserter-counters";
+import { windowDecidersOf } from "./installation";
 
 /**
  * The signals a clock sends in a minute, beside its wake-ups (GOALS.md, goal 2): the activation signals of its window deciders.
@@ -31,12 +32,7 @@ export function signalsPerMinuteOf(
     const switched_on = new Map(counters.inserters.map(it => [it.inserter_id, it.switch_ons_per_minute]));
     const drills = new Map((chest_drills ?? []).map(it => [it.drill_id, it.window_count]));
     let signals = 0;
-    for (const entity of blueprint.entities) {
-        const named = entity.name === "decider-combinator"
-            ? (entity.tags as { clock_generator?: { inserters?: number[]; drills?: number[] } } | undefined)?.clock_generator : undefined;
-        if (named === undefined) {
-            continue;
-        }
+    for (const named of windowDecidersOf(blueprint)) {
         if (named.inserters !== undefined) {
             signals += Math.max(0, ...named.inserters.map(number => switched_on.get(EntityId.forInserter(number).id) ?? 0));
         } else if (named.drills !== undefined) {

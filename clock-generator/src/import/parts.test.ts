@@ -4,7 +4,7 @@ import path from "node:path";
 import pako from "pako";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../config/loader";
-import { validateConfig } from "../crafting/generate-blueprint";
+import { validateConfig } from "../crafting/plan/validate-config";
 import { FactorioDataService } from "../data/factorio-data-service";
 import type { FactorioData } from "../data/factorio-data-types";
 import { pasteConfigOf } from "../../tests/import/paste-clock/paste-clock-helpers";

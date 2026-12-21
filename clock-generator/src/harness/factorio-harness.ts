@@ -13,19 +13,6 @@ import { assertDrillsWireable, buildPartsMissingFromConfig, builtCopies, clockIn
 import { FactorioServer, assertBuildOptions, exists, factorioDataDir, isRunning, luaLongString, prepareWorkDir, resolveFactorioExecutable, scratchRoot, sleep, startWatcher } from './factorio-harness-server';
 import type { BuildOptions, SessionOptions } from './factorio-harness-server';
 
-export { factorioDataDir } from './factorio-harness-server';
-export type { BuildOptions } from './factorio-harness-server';
-
-export { buildPartsMissingFromConfig, builtCopies, clockInserters, clockOfBlueprintString, clockWindowCycleTicks, drillResourceOf, firstStageJob, matchBuiltCopies, matchBuiltDrills, missingFromConfigMessage, partCopiesOf, scheduledDrillIds, scheduledInserterIds, stagedDrillPositions, trialBuildJob, withInserterTags } from './factorio-harness-blueprint';
-
-export type { PartCopy } from './factorio-harness-blueprint';
-
-
-export { FILL_CHECKS_FROM_TICKS, MAX_RECORDED_TICKS, assertBackpressureOpening, assertClockAttached, assertClockPriming, assertRecordableTicks, fillChecksFromTick, machineFedBy, recordedTicks, stagedBuildOrder } from './factorio-harness-checks';
-
-
-export type { BackpressureFillOptions, BackpressureMachine, BackpressureOpening, ClockReading, GeneratedClock, HarnessOptions, HarnessResult, Seed, StagedInserter, StagedStartOptions } from './factorio-harness-checks';
-
 
 
 

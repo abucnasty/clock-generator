@@ -1,23 +1,23 @@
+import type { Config, EnableControlOverrideConfig } from '../../config';
 import type { LaneCheckObserver } from '../lane-check-observer';
 import type { ItemRef } from '../../data/item-ref';
-import type { WitnessSummary } from './takt-output-witness';
+import type { WitnessSummary } from './takt-output-witness-helpers';
 import type { InserterTimetableRecord } from '../timetable';
 import type { TaktStepAttempt } from '../maker-log';
 import type { Ratio } from '../../entities/traits/ratio';
 import type { BuildCopies } from '../sequence/build-copies';
 import type { SwingWindowCyclePruning } from './clock-window-cycle-limit';
 import type { NotMadeClock } from '../why-not-stable';
-import type { ClockAlternativeRun } from '../alternatives';
+import type { ClockAlternativeRun } from '../alternatives-types';
 import type { MakerLogSink } from '../maker-log';
-import type { EnableControlOverrideConfig } from '../../config/schema';
 import type { InserterClock } from '../sequence/unplanned-inserter-clock';
 import type { ConfirmationCutEvent } from '../confirmation-cut';
 import type { MovingPickupPhases } from '../moving-pickup-phase-starts';
-import type { Duration } from '../../data-types';
+import type { Duration, OpenRange } from '../../data-types';
 import type { EntityRegistry } from '../../entities';
 import type { InserterHandContents } from '../../state';
 import Fraction from '../../data-types/fraction';
-import type { ClockSchedule, SubtickClock } from '../blueprint';
+import type { ClockSchedule, DeciderOrder, SubtickClock } from '../installation';
 import type { FactorioBlueprint } from '../../blueprints/blueprint';
 import type { EntityTransferCountMap, SerializableTransferPlan } from '../sequence/cycle/swing-counts';
 import type { CraftingMargin, RandomAmountMargin } from '../random-margins';
@@ -25,7 +25,6 @@ import type { ExhaustPlan } from '../exhaust';
 import type { InventoryTransferHistory } from '../sequence/inventory-transfer-history';
 import { OutputCyclePlan, plannedWithFractionalSwings, usesEqualOutputShares } from '../sequence/cycle/output-cycle';
 import type { TakerOrder } from '../taker-order';
-import type { DeciderOrder } from '../decider-order';
 import type { FullOutputChest } from '../full-output-chests';
 import type { ExportShortfall } from '../export-delivery';
 import type { Logger } from '../../common/logger';
@@ -34,7 +33,7 @@ import type { StockDetail, StockRecording } from '../machine-stock';
 import type { TimelineRecording, TimelineRecordingOptions } from '../timeline-recording';
 import type { DisturbanceTrialOptions, LossOutcome } from '../disturbance-trial';
 import type { SerializableTransferHistory } from '../sequence/transfer-history-serializer';
-import type { MachineFactsEntry } from '../insights';
+import type { MachineFactsEntry } from '../insights-core';
 import type { CompactStateTransitionHistory } from '../sequence/compact-history';
 import type { TimeStudyWindowsReport } from '../candidates/time-study-windows';
 import type { SearchReport } from '../candidates/search';
@@ -43,10 +42,24 @@ import type { ChestDrillClock } from '../chest-drill-windows';
 import type { FindPreviewObserver } from '../find-production-preview';
 import type { SourceControl } from '../strategy-catalog';
 import type { AlwaysOnReasons } from '../enable-control-router';
-import type { AsBuiltStabilityCheck } from '../trial';
-import type { LateOutputHandsCheck, PickupStart, RawTransferRecord, RunOutputCycle, StateRepeat, TransferPlan } from './unclocked-run';
+import type { AsBuiltStabilityCheck } from '../assessment';
+import type { LateOutputHandsCheck, RawTransferRecord, StateRepeat } from './unclocked-run-build';
+import type { PickupStart, RunOutputCycle, TransferPlan } from './unclocked-run-helpers';
 
 export type EntityEnableControlOverrideMap = Map<string, EnableControlOverrideConfig>;
+
+export const trial_wiring = Symbol("trialWiring");
+
+type TrialWiring = (windows: ReadonlyMap<string, OpenRange[]>, clocks: ReadonlyMap<string, InserterClock>) => ReadonlySet<string> | undefined;
+
+export type TrialConfig = Config & { [trial_wiring]?: { resolve: TrialWiring; memo_key: number } };
+
+let next_trial_wiring_key = 0;
+
+/** Where the candidate comes from an export or its plan, the build runs only the inserter windows it wires. */
+export function withTrialWiring(config: Config, wiring: TrialWiring): TrialConfig {
+    return { ...config, [trial_wiring]: { resolve: wiring, memo_key: next_trial_wiring_key++ } };
+}
 
 
 /**
@@ -753,7 +766,7 @@ export interface BuildRun extends RunOutputCycle, TransferPlan {
     ticks_simulated: number;
     /** The repeat that ended the recorded run early, when `detect_repeat` found one */
     state_repeat?: StateRepeat;
-    repeat_proof?: import("../proof-ledger").RepeatProof;
+    repeat_proof?: import("../assessment").RepeatProof;
     /** The transfers of the recorded run, as the windows of the plan are read off them */
     final_history: InventoryTransferHistory;
     /** The state transitions of the recorded run, sealed when it ended */

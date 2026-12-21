@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import "./factorio-data-file";
 import { FactorioDataService } from "./factorio-data-service";
-import { BeltSpeed } from "../entities/belt/belt";
+import { BeltSpeed } from "../entities";
 import { fullHandOf } from "../entities/traits/hand";
 import { modelledBurnerOf } from "../entities/traits/energy";
 

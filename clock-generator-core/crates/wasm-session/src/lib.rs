@@ -11,7 +11,7 @@
 //! - `open_builtin_job(handle)`: the input holds only the game data. The job computes its pickup distances.
 //! - `open_job(data_len, handle)`: the input holds the game data text (`data_len` bytes) and then the pickup radius table
 //!   text; the answer `{"ok":true,"handle":n}` or a refusal. The host reads the files (the add-on takes their paths).
-//! - `run_job(handle)`: the input holds the request text (the add-on's `runJob`: `run_one` below); the answer text. A
+//! - `run_job(handle)`: the input holds the request text (the add-on's `runJob`: `engine_batch::run_at`); the answer text. A
 //!   request with `"kind": "prepare_only"` asks for the prepare step alone (`Session::prepare_only`), one with `"kind":
 //!   "part"` the steps of one part of the build (`Session::part`).
 //! - `close_job(handle)` 1 or 0, `job_sizes(handle)` (answer text), `panic_for_test()`.
@@ -148,13 +148,13 @@ pub extern "C" fn run_job(handle: u32) -> usize {
     hooked();
     let text = match String::from_utf8(take_input()) {
         Err(_) => refused("request: not UTF-8", false),
-        Ok(text) => match Request::read(&text) {
-            Err(why) => refused(why, false),
-            Ok(request) => JOBS.with(|jobs| match jobs.borrow_mut().open.get_mut(&handle) {
-                Some(session) => request.run(session).unwrap_or_else(|why| refused(why,false)),
-                None => refused(format!("no job {handle}"),false),
-            }),
-        },
+        Ok(text) => JOBS.with(|jobs| {
+            let mut jobs = jobs.borrow_mut();
+            match Request::read_for_job(&text, handle, || jobs.open.get_mut(&handle)) {
+                Ok((request, session)) => request.run(session).unwrap_or_else(|why| refused(why, false)),
+                Err(why) => refused(why, false),
+            }
+        }),
     };
     answer(text)
 }
@@ -178,13 +178,7 @@ pub extern "C" fn close_job(handle: u32) -> u32 {
 /// Configs parsed and worlds prepared (the answer's length)
 #[no_mangle]
 pub extern "C" fn job_sizes(handle: u32) -> usize {
-    let text = JOBS.with(|jobs| match jobs.borrow().open.get(&handle) {
-        Some(s) => {
-            let (configs, prepared) = s.sizes();
-            json!({"configs": configs, "prepared": prepared}).to_string()
-        }
-        None => refused(format!("no job {handle}"), false),
-    });
+    let text = JOBS.with(|jobs| engine::request::job_sizes(jobs.borrow().open.get(&handle).map(Session::sizes), handle));
     answer(text)
 }
 

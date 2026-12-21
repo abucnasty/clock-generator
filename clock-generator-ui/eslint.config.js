@@ -1,3 +1,5 @@
+import pureEntries from './scripts/pure-entries.json' with { type: 'json' }
+import { join, relative, resolve, sep } from 'node:path'
 import js from '@eslint/js'
 import globals from 'globals'
 import reactHooks from 'eslint-plugin-react-hooks'
@@ -23,6 +25,37 @@ const noHistoryRule = {
           }
         }
       },
+    }
+  },
+}
+
+// Check the TypeScript destination so relative paths, re-exports and type imports follow the same rule.
+const source = resolve(import.meta.dirname, 'src')
+const features = join(source, 'features')
+const featureEntryRule = {
+  create(context) {
+    const caller = relative(source, context.filename)
+    const owner = relative(features, context.filename).split(sep)[0]
+    const canImportApp = caller.startsWith('app' + sep) || caller === 'main.tsx' || /\.test\.tsx?$/.test(caller)
+    const { getSymbolAtLocation } = context.sourceCode.parserServices
+    function check(node) {
+      const file = getSymbolAtLocation(node)?.valueDeclaration?.fileName
+      if (!file) return
+      if (!canImportApp && relative(source, file).startsWith('app' + sep)) {
+        context.report({ node, message: 'Pass the app dependency through the feature entry instead of importing the shell.' })
+        return
+      }
+      const path = relative(features, file)
+      // The build checks that these entries never load a screen or a host.
+      if (pureEntries.includes(relative(source, file).split(sep).join('/'))) return
+      const feature = path.split(sep)[0]
+      if (feature === '..' || feature === owner || path === join(feature, 'index.ts')) return
+      context.report({ node, message: 'Import through the ' + feature + ' feature entry.' })
+    }
+    return {
+      'ImportDeclaration, ExportNamedDeclaration[source], ExportAllDeclaration, ImportExpression': node => check(node.source),
+      TSImportType: node => check(node.source),
+      TSExternalModuleReference: node => check(node.expression),
     }
   },
 }
@@ -91,7 +124,7 @@ export default defineConfig([
       },
     },
     plugins: {
-      standard: { rules: { 'no-history': noHistoryRule } },
+      standard: { rules: { 'no-history': noHistoryRule, 'feature-entry': featureEntryRule } },
     },
     rules: {
       '@typescript-eslint/consistent-type-imports': ['error', { disallowTypeAnnotations: false }],
@@ -99,6 +132,7 @@ export default defineConfig([
       '@typescript-eslint/no-import-type-side-effects': 'error',
       '@typescript-eslint/naming-convention': ['error', ...baseNamingRules({ isTsx: false })],
       'standard/no-history': 'error',
+      'standard/feature-entry': 'error',
     },
   },
   {
@@ -170,8 +204,6 @@ export default defineConfig([
     files: [
       'src/utils/buildLibrary.ts',
       'src/utils/buildLibrary.test.ts',
-      'src/hooks/usePersistedConfigForm.ts',
-      'src/hooks/usePersistedConfigForm.format.test.ts',
     ],
     rules: {
       '@typescript-eslint/naming-convention': [
@@ -183,7 +215,7 @@ export default defineConfig([
   },
   // Persisted localStorage: build view context & timeline inspection
   {
-    files: ['src/utils/buildViewContext.ts', 'src/utils/timelineInspection.ts'],
+    files: ['src/app/buildViewContext.ts', 'src/utils/timelineInspection.ts'],
     rules: {
       '@typescript-eslint/naming-convention': [
         'error',
@@ -212,7 +244,7 @@ export default defineConfig([
   },
   // Persisted IndexedDB: results cache + DOM Window.indexedDB
   {
-    files: ['src/utils/resultsCache.ts', 'src/utils/resultsStaleness.ts', 'src/utils/resultsStore.ts'],
+    files: ['src/features/results/storage/keptResults.ts', 'src/utils/resultsStaleness.ts', 'src/utils/resultsStore.ts'],
     rules: {
       '@typescript-eslint/naming-convention': [
         'error',
@@ -230,7 +262,7 @@ export default defineConfig([
   },
   // Persisted IndexedDB: KeptResults.pickRule (PickRule)
   {
-    files: ['src/utils/recommendedClock.ts'],
+    files: ['src/features/results/recommendedClock.ts'],
     rules: {
       '@typescript-eslint/naming-convention': [
         'error',
@@ -256,7 +288,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/components/EntityRow.tsx', 'src/components/EntityRow.test.tsx'],
+    files: ['src/features/configuration/list/EntityRow.tsx', 'src/features/configuration/list/EntityRow.test.tsx'],
     rules: {
       '@typescript-eslint/naming-convention': [
         'error',
@@ -337,7 +369,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/test/fixtures.tsx', 'src/components/ConfigImportExport.test.tsx'],
+    files: ['src/test/fixtures.tsx', 'src/features/import/ConfigImportExport.test.tsx'],
     rules: {
       '@typescript-eslint/naming-convention': [
         'error',
@@ -358,14 +390,14 @@ export default defineConfig([
     ignores: ['src/worker/simulation.worker.ts', 'src/**/*.test.{ts,tsx}'],
     rules: {
       '@typescript-eslint/no-restricted-imports': ['error', {
-        paths: ['clock-generator', 'clock-generator/browser'].map((name) => ({
+        paths: ['clock-generator', 'clock-generator/browser', 'clock-generator/worker-engine'].map((name) => ({
           name,
           allowTypeImports: true,
           message: 'Import only types from the engine here; take values from clock-generator/light or ask the worker.',
         })),
       }],
       'no-restricted-syntax': ['error', {
-        selector: "ImportExpression[source.value='clock-generator'], ImportExpression[source.value='clock-generator/browser']",
+        selector: "ImportExpression[source.value='clock-generator'], ImportExpression[source.value='clock-generator/browser'], ImportExpression[source.value='clock-generator/worker-engine']",
         message: 'Only the simulation worker loads the engine.',
       }],
     },

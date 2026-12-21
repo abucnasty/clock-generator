@@ -1,40 +1,18 @@
+import { BULK_CAPACITY_MAX, RESEARCH_TEMPLATES as TEMPLATES, laneStack, researchTemplateOf as templateOf, type ResearchTemplateId as TemplateId } from 'clock-generator/light';
+import { page_local } from '@/hooks/browserStorage';
 import { Close } from '@mui/icons-material';
 import { Alert, Box, Button, FormControl, FormControlLabel, FormHelperText, FormLabel, IconButton, Radio, RadioGroup, TextField, Typography } from '@mui/material';
 import { useEffect, useState, type ReactNode } from 'react';
-import { useGameNames } from '../hooks/useGameNames';
-import type { StorageLike } from '../utils/buildLibrary';
-import {
-    PROFILES_KEY,
-    STARTING_TEMPLATE_ID,
-    TEMPLATES,
-    checkBonuses,
-    cloneBonuses,
-    inserterHand,
-    laneStack,
-    openProfileStore,
-    templateOf,
-    type BonusProblem,
-    type Bonuses,
-    type Outcome,
-    type Refusal,
-    type TemplateId,
-} from '../utils/researchProfiles';
-import { AppDialog } from './AppDialog';
-import { FactorioIcon } from './FactorioIcon';
-import { ItemPickerField } from './ItemPickerField';
-import { NumberField } from './NumberField';
+import { useGameNames } from '@/hooks/useGameNames';
+import type { StorageLike } from '@/utils/buildLibrary';
+import { PROFILES_KEY, STARTING_TEMPLATE_ID, checkBonuses, cloneBonuses, inserterHand, openProfileStore, type BonusProblem, type Outcome, type Refusal } from '@/utils/researchProfiles';
+import type { ResearchBonuses as Bonuses } from 'clock-generator/browser';
+import { AppDialog } from '@/controls/AppDialog';
+import { FactorioIcon } from '@/controls/FactorioIcon';
+import { ItemPickerField } from '@/controls/ItemPickerField';
+import { NumberField } from '@/controls/NumberField';
 import { ResearchProfileSelect } from './ResearchProfileSelect';
 
-/** The page's localStorage, reached only inside the calls: in some browsers merely reading `localStorage` throws */
-const page_storage: StorageLike = {
-    getItem: key => window.localStorage.getItem(key),
-    setItem: (key, value) => window.localStorage.setItem(key, value),
-    removeItem: key => window.localStorage.removeItem(key),
-    key: i => window.localStorage.key(i),
-    get length() {
-        return window.localStorage.length;
-    },
-};
 
 const REFUSALS: Record<Refusal, string> = {
     'empty-name': 'Type a name.',
@@ -59,7 +37,7 @@ const WHOLE = 'must be a whole number, 0 or more';
 const RULES: Record<BonusProblem['field'], string> = {
     mining_drill_productivity_bonus: 'must be a number, 0 or more',
     inserter_stack_size_bonus: WHOLE,
-    bulk_inserter_capacity_bonus: 'must be a whole number from 0 to 254',
+    bulk_inserter_capacity_bonus: `must be a whole number from 0 to ${BULK_CAPACITY_MAX}`,
     belt_stack_size_bonus: WHOLE,
     recipes: 'must be a number, 0 or more',
 };
@@ -93,7 +71,7 @@ interface ResearchProfilesDialogProps {
 export function ResearchProfilesDialog({ open, onClose, recipe_options, storage, newId }: ResearchProfilesDialogProps) {
     return <AppDialog open={open} onClose={onClose} title="Research profiles" max_width="md" cancel="Close"
         description="The research numbers of your game, kept in this browser under a name.">
-        <ProfilesPanel recipe_options={recipe_options} storage={storage ?? page_storage} newId={newId} />
+        <ProfilesPanel recipe_options={recipe_options} storage={storage ?? page_local} newId={newId} />
     </AppDialog>;
 }
 
@@ -237,7 +215,7 @@ function ProfilesPanel({ recipe_options, storage, newId }: { recipe_options: str
             </ForceRow>
             <ForceRow icon="bulk-inserter" label={LABELS.bulk}
                 note={<Gives>{`gives a bulk inserter ${inserterHand('bulk-inserter', bonuses)}, a stack inserter ${inserterHand('stack-inserter', bonuses)}`}</Gives>}>
-                <NumberField input_aria_label={LABELS.bulk} value={bonuses.bulk_inserter_capacity_bonus} readOnly={read_only} min={0} max={254} step={1} size="small"
+                <NumberField input_aria_label={LABELS.bulk} value={bonuses.bulk_inserter_capacity_bonus} readOnly={read_only} min={0} max={BULK_CAPACITY_MAX} step={1} size="small"
                     onValueCommitted={setNumber('bulk_inserter_capacity_bonus', LABELS.bulk)} problem={problems.bulk_inserter_capacity_bonus} sx={{ width: 140 }} />
             </ForceRow>
             <ForceRow icon="transport-belt" label={LABELS.belt} note={<Gives>{`gives stacks of ${laneStack(bonuses)}`}</Gives>}>

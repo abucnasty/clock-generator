@@ -1,14 +1,13 @@
 import { type PlanningOverrides } from "../../../config/planning-period";
 import { itemLabel, RecipeMap } from "../../../data/item-ref";
-import { composedPeriod, periodAtLimit } from "../../../config/setpoint-rate";
+import { composedPeriod } from "../../../config/setpoint-rate";
 import type { Config } from "../../../config";
 import Fraction, { fraction, gcdNumberSigned } from "../../../data-types/fraction";
 import { Entity, handSizeFor, type Machine, type ReadableEntityRegistry } from "../../../entities";
-import { ratioOf } from "../../../entities/traits/ratio";
 import { mainProductRateOf, traitsOf } from "../../../entities/traits/traits-of";
 import { CodedError, reasonOf, type MakerReason } from "../../maker-log";
-import type { Balance } from "../../planner/balance";
-import { counterOverLimitOf, SIMULATION_BUDGET_TICKS } from "../../plan/clock-window-cycle-limit";
+import type { Balance } from "../../plan";
+import { periodLimitViolation, SIMULATION_BUDGET_TICKS } from "../../plan/clock-window-cycle-limit";
 import type { TargetProductionRate } from "../../target-production-rate";
 import { EntityTransferCountMap, outputPathOf } from "./swing-counts";
 
@@ -161,8 +160,7 @@ export function checkEqualOutputTransfers(
         limits: group.machines.map(machine => limitOf(machine, period, hand)),
     }));
     const refused = (why: string) => refusal(attempts[0].demand, period, attempts[0].limits, why);
-    if (!Number.isSafeInteger(cycles) || cycles <= 0 || periodAtLimit(period, SIMULATION_BUDGET_TICKS, !!exact)
-        || counterOverLimitOf(period.toDecimal(), exact && ratioOf(period)) !== null) {
+    if (!Number.isSafeInteger(cycles) || cycles <= 0 || periodLimitViolation(period, exact) !== null) {
         throw refused("The equal repeat exceeds the period or counter limit.");
     }
     for (const { demand, limits } of attempts) {
@@ -207,12 +205,12 @@ export function allocateOutputTransfers(
     let last: { demand: Fraction; period: Fraction; limits: HandLimit[] } | undefined;
     for (let cycles = first; Number.isSafeInteger(cycles) && cycles > 0; cycles += first) {
         const period = composedPeriod(ticks, cycles, exact);
-        if (periodAtLimit(period, SIMULATION_BUDGET_TICKS, !!exact)) {
+        const limit = periodLimitViolation(period, exact);
+        if (limit !== null) {
             // The ordinary repeat is already too long. Pass it on for the existing duration rejection.
-            if (forced === undefined && !fractional_swings && cycles === first) return legacy;
+            if (limit.kind === "period" && forced === undefined && !fractional_swings && cycles === first) return legacy;
             break;
         }
-        if (counterOverLimitOf(period.toDecimal(), exact && ratioOf(period)) !== null) break;
         const attempts = groups.map(group => ({
             group,
             demand: swings.multiply(group.machines.length).multiply(cycles),

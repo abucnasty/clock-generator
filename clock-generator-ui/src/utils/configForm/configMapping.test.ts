@@ -1,26 +1,26 @@
-import { itemRef as fixtureItem } from "clock-generator/light";
+import { itemRef as fixtureItem, ChestType, Option } from "clock-generator/light";
 import { describe, expect, it } from 'vitest';
 import { ConfigSchema, planRepeatedUnitConversion, type Config, BeltConfigSchema, InserterConfigSchema, FactorioDataService } from 'clock-generator/browser';
-import { ChestType, Option } from 'clock-generator/light';
-import { build, inserter } from '../../test/fixtures';
-import { parseFormConfig } from '../../worker/formConfig';
+import { build, inserter } from '@/test/fixtures';
+import { parseFormConfig, readConfigFile } from '@/utils/configForm/formConfig';
 import { configToFormData, formDataToConfig } from './configMapping';
 import { createDefaultConfig, laneFieldUpdate, machineIconName, type ConfigFormData } from './formData';
 import { applyRepeatedUnitConversion } from './repeatedUnitConversion';
-import { readSavedConfig, readConfigFile, serializeConfig } from '../../hooks/usePersistedConfigForm';
-import { decodeShareLink, encodeShareLink, readShareHash } from '../shareLink';
-import frontEndSample from '../../../../clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-front-straight-end.json';
-import type { PastedEntities } from '../../worker/types';
-import { applyPaste } from '../pastePreview';
-import { checkKeyOf } from '../checkThenGenerate';
-import { configKeyOf, generatedForOf, isStale } from '../resultsStaleness';
-import { updateSetpoint, removeChest, removeMachine, reorderChests, reorderMachines, updateMachine, patchMachine } from './edits';
-import automation from '../../../../clock-generator/resources/config-samples/science/automation/automation-240.json?raw';
-import data from '../../../../clock-generator/resources/data-filtered.json?raw';
-import exact from '../../../../clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-exact-speed.json';
-import overbeaconed from '../../../../clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-overbeaconed.json';
-import { describeConfigEdit, removalMessage } from '../undoSnapshot';
-import { buildChangesOf } from '../buildChanges';
+import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
+import { decodeShareLink, encodeShareLink, readShareHash } from '@/utils/shareLink';
+import frontEndSample from 'clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-front-straight-end.json';
+import type { PastedEntities } from '@/worker/types';
+import { applyPaste } from '@/utils/pastePreview';
+import { checkKeyOf } from '@/utils/checkThenGenerate';
+import { configKeyOf, generatedForOf, isStale } from '@/utils/resultsStaleness';
+import { removeChest, removeMachine, reorderChests, reorderMachines } from './edits';
+import { patchMachine, updateMachine, updateSetpoint } from '@/features/configuration/editor';
+import automation from 'clock-generator/resources/config-samples/science/automation/automation-240.json?raw';
+import data from 'clock-generator/resources/data-filtered.json?raw';
+import exact from 'clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-exact-speed.json';
+import overbeaconed from 'clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-overbeaconed.json';
+import { describeConfigEdit, removalMessage } from '@/utils/undoSnapshot';
+import { buildChangesOf } from '@/utils/buildChanges';
 
 const imported = {
     setpoint: { item: fixtureItem("electronic-circuit"), items_per_second: 10, copies: 1 },

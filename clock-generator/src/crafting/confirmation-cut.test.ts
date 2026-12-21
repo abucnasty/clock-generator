@@ -3,10 +3,13 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { AS_BUILT_START_PHASES, FREE_RUNNING_CHECK_TICKS, FULL_CHECK_START_PHASES, runAsBuiltCheck } from "./trial";
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES } from "./trial-core";
+import { FREE_RUNNING_CHECK_TICKS } from "./trial-long-run";
+import { runAsBuiltCheck } from "./trial-as-built";
 import { confirmationCutApplies, confirmationCutOf, madeUnderConfirmationCut, withConfirmationCut, type ConfirmationCutContext,
     type ConfirmationCutEvent } from "./confirmation-cut";
-import { stableClockOnOffer, type ClockRanking } from "./rank";
+import { outputSwingRanking, type OutputSwingPass } from "./output-swing-pass";
+import { stableClockOnOffer, type ClockRanking } from "./search";
 
 // Two clocks of the processing unit sample (24 ticks; inserter: windows "start-end"), whose takers of one product compete, so a
 // check runs the other taker orders. On 24 ticks the hundred and twelve phases are every tick, the dozen every other one.
@@ -210,7 +213,27 @@ describe("the stable clock a cut compares with", () => {
             .toEqual({ id: "clock_1", label: "Clock 1", wake_ups_per_minute: 600 });
     });
 
+    it("counts zero wake-ups and skips an uncounted clock when choosing the incumbent", () => {
+        expect(stableClockOnOffer(runs(ranking({ wake_ups_per_minute: 0 })), it => it.ranking))
+            .toEqual({ id: "clock_0", label: "Clock 0", wake_ups_per_minute: 0 });
+        expect(stableClockOnOffer(runs(ranking({ wake_ups_per_minute: null }), ranking({ wake_ups_per_minute: 2.5 })), it => it.ranking))
+            .toEqual({ id: "clock_1", label: "Clock 1", wake_ups_per_minute: 2.5 });
+    });
+
+    it("admits a clock only once its judged output wait is reached", () => {
+        const pass = {
+            limit: { through_count: 4, wait: 6, swing_ticks: 24, placement: { belt: 1, tiles: 1, sender: "s", receiver: "r", copy: 1, upstream_copy: 1 } },
+            wait: 6,
+        } satisfies OutputSwingPass;
+        const clock = { id: "swings-8", label: "swings-8", verdict: "stable", judged_output_wait: 12, ranking: ranking({ wake_ups_per_minute: 1 }) };
+        const offered = [{ signature: clock.id, alternatives: [clock] }];
+        expect(stableClockOnOffer(offered, it => outputSwingRanking(it, pass))).toBeUndefined();
+        expect(stableClockOnOffer(offered, it => outputSwingRanking(it, { ...pass, wait: 12 })))
+            .toEqual({ id: clock.id, label: clock.label, wake_ups_per_minute: 1 });
+    });
+
     it("is none where the selection ends on a clock not at the first tier, or one without wake-ups", () => {
+        expect(stableClockOnOffer(runs(ranking({ meets_target_rate: false, holds_expected_output: false })), it => it.ranking)).toBeUndefined();
         expect(stableClockOnOffer(runs(ranking({ meets_target_rate: false, rate_off_target: -1 })), it => it.ranking)).toBeUndefined();
         expect(stableClockOnOffer(runs(ranking({ recovery_untried: true })), it => it.ranking)).toBeUndefined();
         expect(stableClockOnOffer(runs(ranking({ runs_fast: 0.0002 })), it => it.ranking)).toBeUndefined();

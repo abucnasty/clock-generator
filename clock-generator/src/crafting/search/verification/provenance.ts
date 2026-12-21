@@ -1,4 +1,4 @@
-import type { AsBuiltStabilityCheck } from "../../trial-core";
+import type { AsBuiltStabilityCheck } from "../../assessment";
 import type { StartTrace } from "./coverage";
 
 // Keep only measured bounds with each opaque identity. No result lookup, trial retention or wire fields.

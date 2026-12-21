@@ -13,12 +13,9 @@ import type { SerializableClockWindows } from "./clock";
 import type { LaneFeeders } from "./shared-lane-model";
 import { type JudgedCheckKey, type JudgedKeyUnavailable, sharedLaneJudgedKeyOf } from "./shared-lane-trial";
 
-/** Why a row has no hash: building the key of its check threw, or the key holds a value it cannot write */
-export type JudgedConfigUnavailable = JudgedKeyUnavailable;
-
 /** The hash of a check of the shared lanes, or why it has none: spread onto a lane row as it is */
 export type JudgedConfigHash = { judged_config_sha256: string; judged_config_unavailable?: undefined }
-    | { judged_config_unavailable: JudgedConfigUnavailable; judged_config_sha256?: undefined };
+    | { judged_config_unavailable: JudgedKeyUnavailable; judged_config_sha256?: undefined };
 
 /** What a check of the shared lanes is given: the judged config, the windows, the window cycle and the feeders of the lanes */
 export interface JudgedConfigInput {

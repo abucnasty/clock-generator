@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { automationRow } from "../../tests/configs/automation-row";
+import { automationRow } from "../test-data/automation-row";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { buildFeeders, type CopiesChecks, verdictWithCopies, withBuildFeeders } from "./copies-verdict";
 import { config_paths } from "../config/config-paths";
@@ -8,10 +8,11 @@ import { withoutOutsideSupply } from "../config/outside-supply";
 import { type LaneFeeders, laneFeedersOfConfig } from "./shared-lane-model";
 import { copiesCheckKeys } from "./shared-lane-trial";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
-import { currentRunMemo, withRunMemo } from "./plan/run-memo";
+import { withRunMemo } from "./plan/run-memo";
+import { currentRunMemo } from "./plan/run-backend";
 import { SecondaryPlanningInvariantError } from "./round-robin-polling-primitive-policy";
 import type { CopiesTrialVerdict } from "./shared-lane-trial";
-import type { SharedLaneJudgement, SharedLaneLoss } from "./shared-lane-verdict";
+import type { SharedLaneJudgement, SharedLaneLoss } from "./shared-lane-verdict-types";
 
 // nine automation science machines of one copy on one belt (shared-lane-trial.test.ts): the lanes the input inserters take from are
 // shared, so both checks have a key

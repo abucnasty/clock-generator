@@ -1,5 +1,5 @@
 import { ChestPrototype, ContainerPrototype, CraftingMachinePrototype, FactorioData, Ingredient, InserterPrototype, InserterResearch, Item, ItemName, ItemPrototypeFields, MiningDrillSpec, QualityName, QualitySpec, Recipe, Resource, ResourceName, RocketSiloPrototype, TransportBeltPrototype } from "./factorio-data-types";
-import { MiningDrillType } from "../entities/drill/mining-drill";
+import { MiningDrillType } from "../common/entity-types";
 import assert from "../common/assert";
 import { hasGameWordsSource, setGameWords, type TextWords } from "../crafting/entity-name";
 import { isPlainBundledData } from "./bundled-data";

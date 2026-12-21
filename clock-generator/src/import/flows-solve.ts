@@ -1,6 +1,6 @@
 import { ItemMap, ItemSet, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import { soleFuelOf } from './burner-fuels';
-import type { BuildGeometry } from './geometry';
+import type { BuildGeometry } from './geometry-paths';
 import type { LaneFeedConflict } from './outcome';
 import type { BeltPiece, PlacedEntity } from './world';
 import { PHYSICAL_LANES, compareText, intersect, laneKey, listOf, own, sortedOf } from './flows-helpers';

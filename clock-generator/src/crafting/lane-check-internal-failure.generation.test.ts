@@ -1,7 +1,7 @@
 import { createRequire } from "module";
 import path from "path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { generateClockAlternatives } from "./generate-blueprint";
+import { generateClockAlternatives } from "./alternatives";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
@@ -11,14 +11,14 @@ import type { Logger } from "../common/logger";
 import { quiet, withSearches } from "./generate-blueprint-test-helpers";
 import type { LaneCheckEvent } from "./lane-check-observer";
 import type { ClockOnCopies, CopiesChecks } from "./copies-verdict";
-import type { SharedLaneJudgement, SharedLaneLoss } from "./shared-lane-verdict";
+import type { SharedLaneJudgement, SharedLaneLoss } from "./shared-lane-verdict-types";
 
 // the generation tests run the engine from dist/ (vitest.config.ts): the checks are changed on the modules the engine calls
 const crafting = (...file: string[]) => createRequire(__filename)(path.join(__dirname, "..", "..", "dist", "crafting", ...file));
 const copies = crafting("copies-verdict.js");
 const lanes = crafting("shared-lane-verdict.js");
 const trials = crafting("shared-lane-trial.js");
-const { windowKey } = crafting("window-key.js");
+const { windowKey } = crafting("installation", "index.js");
 
 /** The check of the shared lanes as the generator makes it */
 const judged = (config: Config, windows: SerializableClockWindows, cycle: WindowCycle, logger: Logger, options?: { for_log?: boolean }): SharedLaneJudgement =>

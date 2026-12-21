@@ -97,7 +97,7 @@ const TERMINAL: Readonly<Record<string, number>> = {
 
 describe("the planner graph", () => {
     describe.each(Object.entries(config_paths))("of %s", (key, file) => {
-        it("holds its invariants, leaves uncovered the ports the coverage check reports, and matches its snapshot", async () => {
+        it("agrees with coverage, the hand-checked loops and terminals, and the graph snapshot", async () => {
             const { config, facts, graph } = await graphOf(file);
             expect(graphInvariantIssues(facts, graph, portsOfCoverageIssues(coverageIssuesOf(config)))).toEqual([]);
             const json = graphSnapshotOf(graph, key);
@@ -106,10 +106,6 @@ describe("the planner graph", () => {
             // small: a few hundred nodes and edges at most (P3 1.6 item 9)
             expect(json.length).toBeLessThan(64 * 1024);
             await expect(json).toMatchFileSnapshot(path.join(SNAPSHOTS, `${key}.graph.json`));
-        });
-
-        it("finds the loops and the terminal edges of the paper check", async () => {
-            const { graph } = await graphOf(file);
             expect(graph.components.map(component => component.members)).toEqual(LOOPS[key] ?? []);
             expect(graph.terminal.length).toBe(TERMINAL[key]);
         });

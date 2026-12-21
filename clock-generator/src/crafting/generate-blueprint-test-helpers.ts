@@ -3,14 +3,16 @@ import type { Config } from "../config/schema";
 import { EntityId } from "../entities";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { routesOfResult } from "./enable-control-router";
-import { clockedByConfig } from "./plan/unclocked-run";
-import { generateClockAlternatives, type BlueprintGenerationResult, type ClockAlternative, type ClockAlternativesResult } from "./generate-blueprint";
+import { clockedByConfig } from "./plan/unclocked-run-helpers";
+import { generateClockAlternatives } from "./alternatives";
+import { type BlueprintGenerationResult } from "./plan/unclocked-run-types";
+import { type ClockAlternative, type ClockAlternativesResult } from "./alternatives-types";
 import { OutputCyclePlan } from "./sequence/cycle/output-cycle";
 import { TargetProductionRate } from "./target-production-rate";
 import { fraction } from "../data-types/fraction";
 import { checkedLanesOf } from "./checked-lanes";
 import { findTopologyOf } from "./find-topology";
-import { findFailedClause, type FindFailedClause } from "./rank";
+import { findFailedClause, type FindFailedClause } from "./search";
 import type { CopiesTrialVerdict } from "./shared-lane-trial";
 
 /** A logger for the generations whose log the test does not read */

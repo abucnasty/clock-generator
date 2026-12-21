@@ -1,6 +1,6 @@
 import { Alert, Button, TextField, Typography } from '@mui/material';
 import { useEffect, useRef } from 'react';
-import { AppDialog } from './AppDialog';
+import { AppDialog } from '@/controls/AppDialog';
 import type { BlueprintCopyFailure } from '../hooks/useCopyBlueprint';
 import { useGameNames } from '../hooks/useGameNames';
 import { SETPOINT_HEADING_ID } from '../utils/introCard';

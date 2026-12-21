@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { itemRef as fixtureItem } from 'clock-generator/light';
 import { installBrowserSimulatorForTests } from '../test/browserSimulator';
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
-import circuitExport from '../../../clock-generator/resources/config-samples/intermediates/processing-unit/processing-unit-80-circuit-export.json?raw';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
+import circuitExport from 'clock-generator/resources/config-samples/intermediates/processing-unit/processing-unit-80-circuit-export.json?raw';
 import { screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installRunBackend, ConfigSchema, FactorioDataService, validateConfig, type SerializableTransferPlan } from 'clock-generator/browser';

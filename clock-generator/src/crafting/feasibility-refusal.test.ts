@@ -1,12 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
-import { generateClockAlternatives } from "./generate-blueprint";
+import { describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
-import { FeasibilityError } from "../config/errors";
-import * as coverage from "../config/inserter-coverage-validator";
+import { FeasibilityError } from "../config";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { capturePreflightRefusal } from "../../tests/crafting/plan/preflight-test-helpers";
-import { checkShortPeriodPreflight, runBuild, withSharedRunPreflight } from "./plan/unclocked-run";
+import { checkShortPeriodPreflight } from "./plan/unclocked-run-build";
+import { generateClockAlternatives } from "./alternatives";
+import { runShortPeriodClock } from "./alternatives-tasks";
 
 describe("why a build is refused", () => {
     // a hand of 2 every 8 ticks takes at most 15 packs a second out of a copy (the simulator's inserter, free-running, moves
@@ -29,25 +29,13 @@ describe("why a build is refused", () => {
         expect(asked).toEqual([]);
     });
 
-    it("reuses the ordinary warm preflight for the same short plan build", async () => {
+    it("refuses the changed hands on a short attempt and checks the original again", async () => {
         const config = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
-        const checked = vi.spyOn(coverage, "assertInserterCoverage");
-        try {
-            withSharedRunPreflight(() => {
-                runBuild({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, { logger: quiet });
-                checkShortPeriodPreflight(config, quiet);
-            });
-            expect(checked).toHaveBeenCalledTimes(1);
-
-            const smaller_hands = { ...config, inserters: config.inserters.map(arm => ({ ...arm, stack_size: 2 })) };
-            withSharedRunPreflight(() => {
-                runBuild(config, { logger: quiet });
-                const { error, asked } = capturePreflightRefusal(() => checkShortPeriodPreflight(smaller_hands, quiet));
-                expect(error).toBeInstanceOf(FeasibilityError);
-                expect(asked).toEqual([]);
-            });
-        } finally {
-            checked.mockRestore();
-        }
+        checkShortPeriodPreflight(config, quiet);
+        const smaller = { ...config, inserters: config.inserters.map(arm => ({ ...arm, stack_size: 2 })) };
+        const { error, asked } = capturePreflightRefusal(() => runShortPeriodClock(smaller, { logger: quiet }));
+        expect(error).toBeInstanceOf(FeasibilityError);
+        expect(asked).toEqual([]);
+        checkShortPeriodPreflight(config, quiet);
     });
 });

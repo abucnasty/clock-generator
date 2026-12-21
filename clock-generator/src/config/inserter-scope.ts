@@ -11,9 +11,11 @@ import {
 import { DEFAULT_INSERTER_QUALITY, InserterType } from "../entities/inserter/metadata/inserter-type";
 import { BeltPickupSinkError, BeltPickupSinkInserter, itemsFixKeepsFilters } from "./errors";
 import { FactorioDataService } from "../data/factorio-data-service";
-import { chestAcceptsItem, filtersExclude, recipeForItemTransfers } from "./output-transfer";
+import { chestAcceptsItem, recipeForItemTransfers } from "./output-transfer";
+import { filtersExclude } from "./inserter-filters";
 import { beltPickupItemsOf, filterRowsOf, infinityBeltVerdict, isBeltBuffer, isBeltChestOfNoItem, namedRows } from "./belt-buffer";
-import type { BeltConfig, ChestConfig, MachineConfiguration, MiningDrillConfig } from "./schema";
+import type { BeltConfig, ChestConfig } from "./schema";
+import type { MachineConfiguration, MiningDrillConfig } from "./schema-entities";
 import { RocketSiloChest } from "../entities/chest/rocket-silo-chest";
 import { machineFuelOf } from "./supplied-fuel";
 import { frontEndPickupProblem, PickupSource, pickupOutOfScopeProblem, pickupProblemOf } from "./pickup-capture";

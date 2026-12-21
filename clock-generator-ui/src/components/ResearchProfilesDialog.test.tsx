@@ -3,7 +3,8 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { show } from '../test/fixtures';
 import type { StorageLike } from '../utils/buildLibrary';
-import { PROFILES_KEY, TEMPLATES, openProfileStore } from '../utils/researchProfiles';
+import { PROFILES_KEY, openProfileStore } from '../utils/researchProfiles';
+import { RESEARCH_TEMPLATES as TEMPLATES } from 'clock-generator/light';
 import { ResearchProfilesDialog } from './ResearchProfilesDialog';
 
 const NAMES = { item: {}, recipe: { 'plastic-bar': 'Plastic bar', 'low-density-structure': 'Low density structure', 'steel-plate': 'Steel plate', 'iron-gear-wheel': 'Iron gear wheel' } };

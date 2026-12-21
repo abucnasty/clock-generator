@@ -1,10 +1,12 @@
 import {expect, test} from "vitest";
-import {disturbanceTrialOf, clockFromWindows, generateClockAlternatives} from "./generate-blueprint";
+import { disturbanceTrialOf } from "./trial-long-run";
+import { generateClockAlternatives } from "./alternatives";
 import {config_paths} from "../config/config-paths";
 import {loadConfigFromFile} from "../config/loader";
 import {timeStudyWindowsClock} from "./candidates/time-study-windows";
 import {verificationPlanningConfigOf} from "./round-robin-polling-primitive-policy";
-import {fractionalSwingsOf} from "./plan/unclocked-run";
+import { clockFromWindows } from "./plan/unclocked-run";
+import { fractionalSwingsOf } from "./plan/unclocked-run-types";
 import {clockInsights} from "./insights";
 
 // the grenade build (GRENADE_240_FILLS_BELT_EXACTLY) with a change: the build as it is, its clock pinned beside the in-game recording of it, and the

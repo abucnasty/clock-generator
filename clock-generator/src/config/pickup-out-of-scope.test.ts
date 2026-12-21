@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "./loader";
-import { ConfigSchema, InserterConfigSchema } from "./schema";
+import { ConfigSchema } from "./schema";
+import { InserterConfigSchema } from "./schema-entities";
 import { Config } from "./index";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { validateConfig } from "../crafting/plan/validate-config";
-import { generateClockAlternatives } from "../crafting/generate-blueprint";
+import { generateClockAlternatives } from "../crafting/alternatives";
 import { computeMachineTargetRates } from "../crafting/machine-target-rates";
 
 const base = () => ({

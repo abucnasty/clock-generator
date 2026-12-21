@@ -6,7 +6,7 @@ import { generateClockWithSwingBackoff } from "../../generate-clock";
 import { quiet } from "../../generate-blueprint-test-helpers";
 import { pitchPickupsClock } from "../../candidates/pitch-pickups";
 import { phaseShiftedBatchClock } from "../../candidates/phase-shifted-batch";
-import { row_layouts } from "../../return-witness";
+import { recoveryLayoutOf } from "../../assessment";
 import { observeVerification, type VerificationEvent } from "./record";
 
 test.each(["loop", "skip", "stop", "copy"])("pricing retains the selected %s evidence", async mode => {
@@ -37,8 +37,8 @@ test.each(["loop", "skip", "stop", "copy"])("pricing retains the selected %s evi
             const next = after?.[index];
             if (row.part !== "recovery" || row.status === "not_tried" || !row.copies_run || !next || next === row) return false;
             if (next.part !== "recovery" || next.status === "not_tried") throw Error("lost recovery");
-            expect(row_layouts.get(row)).toBeDefined();
-            expect(row_layouts.get(next)).toBe(row_layouts.get(row));
+            expect(recoveryLayoutOf(row)).toBeDefined();
+            expect(recoveryLayoutOf(next)).toBe(recoveryLayoutOf(row));
             return true;
         });
         expect(replaced.length).toBeGreaterThan(0);

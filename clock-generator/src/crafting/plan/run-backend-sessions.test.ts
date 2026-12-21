@@ -5,16 +5,16 @@ import { encodeBlueprintFile } from "../../blueprints/serde";
 import { CollectingLogger } from "../../common/logger";
 import { readFileSync } from "node:fs";
 import { parseBundledData } from "../../data/bundled-data";
-import { DATA_FILE, openNativeSession, useNativeSimulator, openNativeAttempt } from "../../core-node";
+import { DATA_FILE, openNativeSession, useNativeSimulator, openNativeAttempt } from "../../node";
 import { generateClockAlternatives } from "../alternatives";
 import { assessKepler } from "../kepler/isolated";
 import { proposeChest } from "../kepler/propose";
 import { completeProof } from "../kepler/verify";
 import { withTickLedger } from "../tick-ledger";
-import { clockFromWindows } from "../trial-long-run";
-import { canonicalKey, currentRunMemo, withRunMemo } from "./run-memo";
-import { backendRun, freshRunBackend, beginPrefetchedRuns, currentRunBackend, installRunBackend, runBackendCounts,
-    runObservation, withRunBackend, type RunBackend } from "./run-backend";
+import { clockFromWindows } from "./unclocked-run";
+import { withRunMemo } from "./run-memo";
+import { canonicalKey } from "./canonical-key";
+import { backendRun, freshRunBackend, beginPrefetchedRuns, currentRunBackend, installRunBackend, runBackendCounts, runObservation, withRunBackend, type RunBackend, currentRunMemo } from "./run-backend";
 
 // Exercises only existing exports so the predecessor can demonstrate the leak.
 test("a fresh native job does not report the previous job's proof epoch", () => {

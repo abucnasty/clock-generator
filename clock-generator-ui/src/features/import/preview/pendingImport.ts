@@ -1,0 +1,161 @@
+import type { MachineFormData } from '@/utils/configForm/formData';
+import { Option, type ImportSelections, sameItem, type ItemRef, type SetpointRate, entityLabel } from 'clock-generator/light';
+import type { Config, RepeatedUnitConversionPlan, SuggestedTarget, ImportInputs, LayoutRoutePiece } from 'clock-generator/browser';
+import type { TargetValues } from '@/utils/pasteTarget';
+import type { PasteReferenceWarning } from '@/utils/pastePreview';
+import type { PastedEntities, PastedBlueprint } from '@/worker/types';
+import type { ImportReduction } from '@/utils/importReduction';
+
+/** A value of a machine the user typed over in the dialog, by the machine's entity number in the blueprint */
+export type MachineOverrides = Readonly<Record<number, { crafting_speed?: number; productivity?: number }>>;
+
+export const TARGET_CAPTION_ID = 'paste-target-caption';
+
+export const TARGET_MAXIMUM_ID = 'paste-target-maximum';
+
+export const IMPORT_CAUSES_ID = 'paste-import-causes';
+
+export const CLOCK_CAUSES_ID = 'paste-clock-causes';
+
+export const GROUND_INSERTERS_ID = 'paste-ground-inserters';
+
+export const IMPORT_LINE_ID = 'paste-import-line';
+
+export const IMPORT_PROGRESS_ID = 'paste-import-progress';
+
+
+export const freshImportSelections = (): ImportSelections => ({ target: false, machines: true, drills: true, inserters: true, belts: true, chests: true });
+
+export const sameUnits = (a: readonly number[], b: readonly number[]): boolean => a.length === b.length && a.every(unit => b.includes(unit));
+
+
+/**
+ * A pasted blueprint while the confirm dialog is open: the text, what the user chose and typed, and the import's last
+ * answer for them. The import is asked again after each answer and each change of the profile, the setpoint item or copies.
+ */
+export interface BlueprintSession {
+    text: string;
+    answers: ImportInputs["answers"];
+    inserter_filters: NonNullable<ImportInputs['inserterFilters']>;
+    profile_id: string;
+    setpoint: TargetValues;
+    overrides: MachineOverrides;
+    /** The manual scope, before any product narrows it; none is the whole paste. */
+    selection: readonly number[];
+    /** Undefined for ordinary selection, null while waiting for a terminal product. */
+    product?: ItemRef | null;
+    /** The setpoint is the import's suggestion, which follows each answer, until the user types one */
+    suggested: boolean;
+    /** The user chose or cleared the item itself */
+    item_edited: boolean;
+    /** The user chose to keep this copy section as drawn. */
+    prefer_whole_section?: boolean;
+    pasted: PastedBlueprint;
+    /** The last ask failed: the dialog says so and imports nothing */
+    failed: boolean;
+    /**
+     * The whole paste's route pieces, kept from the first reply that gave them for this text: a recheck of the same text
+     * asks without them, and they go back on each reply, so the picture keeps the same pieces across answers
+     */
+    route_pieces?: readonly LayoutRoutePiece[];
+}
+
+/** What the dialog of a pasted blueprint can change in its session; the import is asked again where it can move the answer */
+export type BlueprintChange = Partial<Pick<BlueprintSession, 'answers' | 'inserter_filters' | 'profile_id' | 'setpoint' | 'item_edited' | 'overrides' | 'selection' | 'product' | 'prefer_whole_section'>>;
+
+export function hasCurrentProduct(session: BlueprintSession): boolean {
+    const selected = session.pasted.selection;
+    const choice = session.pasted.products?.find(product => sameItem(product.item, session.product));
+    return choice !== undefined && choice.unavailable === undefined && selected != null && sameItem(selected.product, choice.item)
+        && sameUnits(selected.units, choice.units)
+        && sameItem(session.setpoint.item, choice.item);
+}
+
+
+/** The entity number of each pasted machine, by its row id in the paste */
+export const machineNumbersOf = (pasted: PastedBlueprint): Map<number, number> =>
+    new Map(pasted.entities.flatMap(entity => entity.row?.list === 'machines' ? [[entity.row.id, entity.entity_number] as const] : []));
+
+
+function applyMachineOverrides(machines: Config['machines'], overrides: MachineOverrides, number_of: ReadonlyMap<number, number>,
+    sourceId: (id: number) => number | undefined = id => id): Config['machines'] {
+    if (Object.keys(overrides).length === 0) return machines;
+    return machines.map(machine => {
+        const source = sourceId(machine.id);
+        const typed = source === undefined ? undefined : overrides[number_of.get(source) ?? -1];
+        return typed ? { ...machine, ...typed } : machine;
+    });
+}
+
+/** What the confirm dialog shows of a pasted blueprint: its lists, with the values the user typed over */
+export function pendingBlueprintImport(session: BlueprintSession): PendingImport {
+    const { pasted } = session;
+    const machines = applyMachineOverrides(pasted.machines, session.overrides, machineNumbersOf(pasted));
+    const suggestion = Option.toNullable(pasted.suggested_target);
+    const values = { ...session.setpoint, ...(pasted.copy_offset !== null && { copy_offset: { ...pasted.copy_offset } }) };
+    return {
+        ...pasted, machines, blueprint: session,
+        fill: values.item === null ? null : { values: { ...values, item: values.item }, source: suggestion?.source ?? 'inferred',
+            ...(suggestion?.belt_limit !== undefined && { belt_limit: suggestion.belt_limit }),
+            ...(suggestion?.build_limit !== undefined && { build_limit: suggestion.build_limit }) },
+    };
+}
+
+/** A pending paste with a repeated-unit candidate's entities, fluid topology and setpoint. */
+export const withCandidateBuild = (pending: PendingImport, candidate: Config): PendingImport => ({
+    ...pending, machines: candidate.machines, inserters: candidate.inserters, belts: candidate.belts,
+    chests: candidate.chests ?? [], drills: candidate.drills?.configs ?? [],
+    fluid_topology: candidate.fluid_topology, fill: { ...pending.fill!, values: candidate.setpoint },
+});
+
+/** A unit plan's candidate with the values typed over its machines; the plan's own candidate where none was typed */
+export function withUnitOverrides(candidate: Config, kept_of: ReadonlyMap<number, number>, number_of: ReadonlyMap<number, number>, overrides: MachineOverrides): Config {
+    const machines = applyMachineOverrides(candidate.machines, overrides, number_of, id => kept_of.get(id));
+    return machines === candidate.machines ? candidate : { ...candidate, machines };
+}
+
+
+/**
+ * The values typed under a unit plan, for the whole paste: each on the same machine of every unit like its kept one (the
+ * same recipes in the same order), by entity number
+ */
+export function overridesInEveryCopy(plan: RepeatedUnitConversionPlan, typed: MachineOverrides, machines: readonly { id: number; recipe: MachineFormData['recipe'] }[],
+    number_of: ReadonlyMap<number, number>): Record<number, MachineOverrides[number]> {
+    const recipe_of = new Map(machines.map(machine => [machine.id, machine.recipe]));
+    const id_of = new Map([...number_of].map(([id, number]) => [number, id]));
+    const kindOf = (unit: { machines: number[] }) => JSON.stringify(unit.machines.map(id => recipe_of.get(id) ?? null));
+    const out: Record<number, MachineOverrides[number]> = {};
+    for (const [number, values] of Object.entries(typed)) {
+        const id = id_of.get(Number(number));
+        const unit = plan.units.find(candidate => id !== undefined && candidate.machines.includes(id));
+        if (id === undefined || unit === undefined) continue;
+        const place = unit.machines.indexOf(id);
+        for (const twin of plan.units.filter(other => kindOf(other) === kindOf(unit))) {
+            const twin_number = number_of.get(twin.machines[place]);
+            if (twin_number !== undefined) out[twin_number] = { ...out[twin_number], ...values };
+        }
+    }
+    return out;
+}
+
+
+/** Describe the destination of this exact preview without suggesting a silent rebind or renumber. */
+export function crossingText(warning: PasteReferenceWarning): string {
+    const imported = warning.direction === 'incoming-to-retained';
+    return `${imported ? 'Imported' : 'Retained'} ${entityLabel(warning.owner_type, warning.owner_id)} ${warning.slot}`
+        + ` → ${imported ? 'retained' : 'imported'} ${entityLabel(warning.endpoint_type, warning.endpoint_id)}`
+        + (warning.destination_exists ? '.' : ' (missing from the resulting build).');
+}
+
+
+export interface PendingImport extends PastedEntities {
+    /** Set for a pasted blueprint */
+    blueprint?: BlueprintSession;
+    original?: PendingImport;
+    reduction?: ImportReduction;
+    repeated_source_key?: string;
+    original_selections?: ImportSelections;
+    /** The Target Output the paste can fill in, and where it came from; null when it could not tell */
+    fill: { values: TargetValues<SetpointRate, ItemRef>; source: SuggestedTarget['source']; belt_limit?: SuggestedTarget['belt_limit'];
+        build_limit?: SuggestedTarget['build_limit'] } | null;
+}

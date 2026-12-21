@@ -6,7 +6,7 @@ import { TargetProductionRate } from "../../target-production-rate";
 import { createEntityRegistryFromConfig } from "../config-registry";
 import { exactPeriod } from "../../../config/setpoint-rate";
 import { ratioOf } from "../../../entities/traits/ratio";
-import { destroyedTargetBasisOf } from "../../planner/exhaust";
+import { destroyedTargetBasisOf } from "../../plan/allocation/exhaust";
 import { config_paths } from "../../../config/config-paths";
 import { loadConfigFromFile } from "../../../config/loader";
 

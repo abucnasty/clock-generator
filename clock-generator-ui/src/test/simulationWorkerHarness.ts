@@ -1,13 +1,15 @@
+import { createMemoryResultsStore } from '@/utils/resultsStore';
 import { planAdmission } from './planAdmission';
 import { canonicalVerificationJson } from 'clock-generator/light';
 import { proofClocksOf } from '../worker/types';
 import { act, renderHook, type RenderHookResult } from '@testing-library/react';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import type { ClockAlternativeContext, ClockAlternativeTask } from 'clock-generator/browser';
-import type { ClockAlternativeRunView, ClockAlternativeView, TaskCompletedResponse, WorkerRequest, WorkerResponse } from '../worker/types';
+import type { TaskCompletedResponse, WorkerRequest, WorkerResponse } from '../worker/types';
+import type { ClockAlternativeRunView, ClockAlternativeView } from '../worker/resultTypes';
 import { formDataToConfig } from '../utils/configForm/configMapping';
 import { createDefaultConfig } from '../utils/configForm/formData';
-import { useSimulationWorker } from '../hooks/useSimulationWorker';
+import { useSimulationWorker } from '@/features/generation';
 
 const { createWorker, loadData } = vi.hoisted(() => ({ createWorker: vi.fn<() => Worker>(), loadData: vi.fn<() => Promise<string>>() }));
 vi.mock('../worker/coreClient', () => ({ generationCore: () => Promise.resolve({ module: 'test' }) }));
@@ -15,10 +17,10 @@ vi.mock('../worker/engineClient', () => ({
     createSimulationWorker: createWorker, loadFactorioData: loadData,
     askEngine: async () => ({ recipeNames: [], hiddenRecipes: [], itemNames: [], resourceNames: [], names: {}, recipes: new Map() }),
 }));
-vi.mock('../utils/resultsStore', () => ({
-    openResultsStore: async () => ({ entries: () => [], put: async () => {}, setPick: async () => {} }),
+export const storage = {
+    open: async () => createMemoryResultsStore(),
     readShownMarker: () => null, writeShownMarker: () => {},
-}));
+};
 
 let prepared_wait: number | null = null;
 class WorkerTransport {
@@ -27,7 +29,10 @@ class WorkerTransport {
     onmessage: ((event: MessageEvent<WorkerResponse>) => void) | null = null;
     onerror: ((event: ErrorEvent) => void) | null = null;
     terminate = vi.fn();
-    postMessage(message: WorkerRequest) { this.messages.push(message); }
+    postMessage(message: WorkerRequest) {
+        this.messages.push(message);
+        if (message.type === 'task') dispatched.push({ worker: this, message });
+    }
     // each message and crash reaches the page as its own event
     send(data: WorkerResponse) {
         if (data.type === 'planned') prepared_wait = data.context.output_swing_pass?.wait ?? null;
@@ -68,11 +73,17 @@ class WorkerTransport {
 }
 /** Every worker the hook made, in the order made */
 const workers: WorkerTransport[] = [];
+// Worker creation order differs from dispatch order, especially when a reply is synchronous.
+const dispatched: { worker: WorkerTransport; message: Extract<WorkerRequest, { type: 'task' }> }[] = [];
+export function taskRequests(run_id: number) {
+    return dispatched.filter(entry => entry.message.runId === run_id).map(entry => entry.message);
+}
 let auto_finish_short_period: boolean;
 const cores = (count: number) => vi.spyOn(navigator, 'hardwareConcurrency', 'get').mockReturnValue(count);
 beforeEach(() => {
     prepared_wait = null;
     workers.length = 0;
+    dispatched.length = 0;
     auto_finish_short_period = true;
     createWorker.mockImplementation(() => {
         const worker = new WorkerTransport(); workers.push(worker); return worker as unknown as Worker;
@@ -93,7 +104,7 @@ const call = <T>(action: (hook: Hook) => T): T => { let value!: T; act(() => { v
 const generate = (next = config, search_deeper?: boolean) => call(hook => hook.runSimulation(next, false, search_deeper));
 const flush = () => act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
 function mount(find = false) {
-    rendered = renderHook(() => useSimulationWorker(find));
+    rendered = renderHook(() => useSimulationWorker(storage, find));
 }
 function setAutoFinish(enabled: boolean) {
     auto_finish_short_period = enabled;
@@ -120,7 +131,7 @@ function answerPlan(tasks: ClockAlternativeTask[], primary: ClockAlternativeRunV
 }
 /** The worker running this task of the run finishes it, with these clocks (none when null) */
 function finishTask(run_id: number, task_id: string, run: ClockAlternativeRunView | null, extra: Pick<TaskCompletedResponse, 'notMade' | 'compositionParts' | 'smallerTimeStudy'> = {}) {
-    const worker = workers.find(w => w.requests('task').some(m => m.runId === run_id && m.taskId === task_id))!;
+    const { worker } = dispatched.filter(({ message }) => message.runId === run_id && message.taskId === task_id).at(-1)!;
     worker.send({ type: 'task-completed', runId: run_id, taskId: task_id, run, ...extra });
 }
 function selectionClock(id: string, wake_ups: number): ClockAlternativeView {

@@ -4,13 +4,13 @@ import type { ItemRef } from '../../data/item-ref';
 import { outputLinesOfRun, withOutputLinesOfRun } from './core-result';
 import type { InserterTimetableRecord } from '../timetable';
 import { assertOutputTransferGenerationSupported } from '../../config/output-transfer-generation';
-import { backendRun, orbitJudgingOn } from './run-backend';
+import { backendRun, orbitJudgingOn, currentRunMemo } from './run-backend';
 import type { Config } from '../../config';
 import { judgedStartOf } from '../../config/schema';
 import { assertInserterCoverage } from '../../config/inserter-coverage-validator';
 import { validateCopies } from '../../config/copies-validator';
 import { assertFlowAlongCopySpacing } from '../shared-lane-lanes';
-import { assertFeasible } from '../feasibility/assert-feasible';
+import { assertFeasible } from './feasibility/assert-feasible';
 import { assertLaneCapacity } from '../../config/lane-capacity-validator';
 import { InserterClock, byProductOnlyInserters, fuelOnlyInserters } from '../sequence/unplanned-inserter-clock';
 import { fillsAreObserved } from '../fill-report';
@@ -18,8 +18,8 @@ import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import type { Duration, OpenRange } from '../../data-types';
 import { Entity, EntityRegistry, EntityId } from '../../entities';
 import Fraction from '../../data-types/fraction';
-import { namesWindowInserters } from '../blueprint';
-import { assertSeparateResultHands } from '../planner/exhaust';
+import { namesWindowInserters } from '../installation';
+import { assertSeparateResultHands } from './allocation/exhaust';
 import { InventoryTransferHistory, windowHistoryOf, type WindowTransferHistory } from '../sequence/inventory-transfer-history';
 import { OutputCyclePlan, usesEqualOutputShares } from '../sequence/cycle/output-cycle';
 import { Logger, default_logger } from '../../common/logger';
@@ -28,14 +28,15 @@ import type { StockRecording } from '../machine-stock';
 import type { TimelineRecording } from '../timeline-recording';
 import type { LossOutcome } from '../disturbance-trial';
 import { SerializableTransferHistory, serializeTransferHistory } from '../sequence/transfer-history-serializer';
-import type { MachineFactsEntry } from '../insights';
+import type { MachineFactsEntry } from '../insights-core';
 import { machineFactsOfEntity } from '../../entities/traits/machine-facts-of';
 import type { CompactStateTransitionHistory } from '../sequence/compact-history';
-import { canonicalKey, RUN_MEMO_MIN_TICKS, RunMemo, currentRunMemo, shortSampledStart } from './run-memo';
+import { RUN_MEMO_MIN_TICKS, RunMemo, shortSampledStart } from './run-memo';
+import { canonicalKey } from './canonical-key';
 import { MAX_SAMPLED_START_KEY_CHARACTERS, sampledStartInputs, type SampledStart } from './sampled-start-memo';
 import { shortStartKey, type ShortStartMemo } from './short-start-memo';
 import { countRunMemoHit, runsThatMakeWindows, withSampledRunWork, withTickPurpose } from '../tick-ledger';
-import { withTrialWiring } from '../trial';
+import { withTrialWiring } from './unclocked-run-types';
 import { setFractionalStart } from './unclocked-run-types';
 import type { BuildRun, GenerateClockOptions, RunOptions, SimulationStabilityCheck } from './unclocked-run-types';
 import { alwaysEnabledByConfig, outputsOfBuild, windowsFromHistory } from './unclocked-run-helpers';
@@ -59,37 +60,8 @@ export function runBuild(config: Config, asked: RunOptions): BuildRun {
 
 
 
-let shared_preflight: { checked?: string | null } | undefined;
-
-
-
-
-/** Share the first ordinary run's warm preflight with the short planner for the same build. */
-export function withSharedRunPreflight<T>(run: () => T): T {
-    const previous = shared_preflight;
-    shared_preflight = {};
-    try {
-        return run();
-    } finally {
-        shared_preflight = previous;
-    }
-}
-
-
-
-
-function warmPreflightKey(config: Config): string | null {
-    // Deriving enable windows affects planning only. Check the rest of the config by value.
-    const { derive_clock_windows, ...overrides } = config.overrides ?? {};
-    return canonicalKey([FactorioDataService.data_revision, { ...config, overrides }]);
-}
-
-
-
-
+/** Check the short attempt independently of the ordinary run. */
 export function checkShortPeriodPreflight(config: Config, logger: Logger): void {
-    const checked = shared_preflight?.checked;
-    if (typeof checked === "string" && checked === warmPreflightKey(config)) return;
     assertTheRunChecks(config, { logger });
 }
 
@@ -105,10 +77,6 @@ function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
     const made = () => {
         // Preflight retains the generator's validation order before sending the request.
         assertTheRunChecks(configuration, options);
-        if (shared_preflight !== undefined && shared_preflight.checked === undefined
-            && options.cold_start !== true && options.short_period !== true) {
-            shared_preflight.checked = warmPreflightKey(configuration);
-        }
         return backendRun(configuration, options, RUN_DERIVATIONS,
             kept ? (ticks: number) => ticks >= memo!.min_ticks && ticks <= memo!.max_ticks : undefined);
     };
@@ -123,16 +91,21 @@ function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
 
 
 
-/**
- * Preserve the generator's validation order and user-facing diagnostics before native simulation.
- * Callers can change a config in place, so the target and its outputs are checked each time.
- */
-function assertTheRunChecks(config: Config, options: Pick<RunOptions, "cold_start" | "logger">): void {
+/** The build checks a generation and `validateConfig` both make first, in this order: each throws its own refusal */
+export function assertBuildChecks(config: Config): void {
     assertOutputTransferGenerationSupported(config);
     assertInserterCoverage(config);
     validateCopies(config);
     assertFlowAlongCopySpacing(config);
     assertFeasible(config);
+}
+
+/**
+ * Preserve the generator's validation order and user-facing diagnostics before native simulation.
+ * Callers can change a config in place, so the target and its outputs are checked each time.
+ */
+function assertTheRunChecks(config: Config, options: Pick<RunOptions, "cold_start" | "logger">): void {
+    assertBuildChecks(config);
     const registry = createEntityRegistryFromConfig(config);
     const outputs = outputsOfBuild(config, registry);
     if (options.cold_start !== true) {
@@ -380,7 +353,7 @@ export interface TrialRun {
     disturbance_trial?: LossOutcome;
     /** With the detect_repeat option: the repeat that ended the recorded run early, when one was found */
     state_repeat?: StateRepeat;
-    repeat_proof?: import("../proof-ledger").RepeatProof;
+    repeat_proof?: import("../assessment").RepeatProof;
 }
 
 

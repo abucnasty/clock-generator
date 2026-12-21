@@ -9,8 +9,6 @@ import Fraction, { fraction } from "../../data-types/fraction";
 import { BeltStrategy } from "../../common/entity-types";
 import { BeltSpeed, beltSpeedOfPrototype } from "./belt-speed";
 
-export { BeltSpeed } from "./belt-speed";
-
 export interface Lane {
     ingredient_name: ItemName | null;
     stack_size: BeltStackSize;

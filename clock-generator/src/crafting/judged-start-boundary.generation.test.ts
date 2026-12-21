@@ -7,8 +7,9 @@ import type { Config } from "../config/schema";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import type { StockDetail } from "./machine-stock";
-import { buildAsBuiltConfig, runAsBuiltCheck } from "./trial";
-import { runBuild } from "./plan/unclocked-run";
+import { buildAsBuiltConfig } from "./trial-core";
+import { runAsBuiltCheck } from "./trial-as-built";
+import { runBuild } from "./plan/unclocked-run-build";
 
 const window_cycle_ticks = 324;
 const target_ids = ["inserter:1", "inserter:4", "inserter:11", "inserter:13", "inserter:18", "inserter:19"];

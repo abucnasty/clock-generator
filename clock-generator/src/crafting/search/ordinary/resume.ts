@@ -1,7 +1,8 @@
 import type { ClockAlternativeTask, SmallerTimeStudyAllowanceState } from "../../alternatives-types";
 import type { Stage } from "./stages";
 import { scheduledTask } from "./gates";
-import { hasListedIdCollision, type ListedClockRun, SMALLER_TIME_STUDY_MAKER, SHORT_PERIOD_CLOCK_ID } from "../../rank";
+import { hasListedIdCollision, type ListedClockRun, SMALLER_TIME_STUDY_MAKER } from "../rank";
+import { SHORT_PERIOD_CLOCK_ID } from "../verification/eligibility";
 import { TAKT_WITNESS_MAKER } from "../../takt-witness-task";
 import { TIGHTEN_SELECTED_MAKER } from "../../tighten-selected-task";
 
@@ -105,11 +106,19 @@ function allowed(b: Binding) {
         && (task.only_when_needed || task.deferred_lower_swings))) return false;
     if (task.id === SHORT_PERIOD_CLOCK_ID ? slot !== -1 || wait !== null
         : task.id === "primary" ? slot !== 0 : !Number.isSafeInteger(slot) || slot <= 0) return false;
-    return !b.observed && !b.cut && !task.fallback && !task.wake_less_fallback && !task.explored
-        && !task.region_layer && !task.coordinated_sources && task.id !== TAKT_WITNESS_MAKER
+    return !b.observed && !b.cut && canCaptureReplay(task) && !task.wake_less_fallback && !task.explored
+        && task.id !== TAKT_WITNESS_MAKER
         && task.id !== TIGHTEN_SELECTED_MAKER && text(b.plan) && text(b.model) && text(b.engine) && text(b.data)
         && Array.isArray(b.rows) && strings(b.signatures)
         && (wait === null || (Number.isSafeInteger(wait) && wait >= 0));
+}
+
+export function canCaptureReplay(task: ClockAlternativeTask): boolean {
+    return !task.fallback && !task.coordinated_sources && !task.region_layer;
+}
+
+export function smallerStudyForReuse(stage: Stage, id: string) {
+    return id !== "derived" ? "absent" : stage === "find" ? "required" : "optional";
 }
 
 /** Compare all rows, including verified merges, children and the smaller
@@ -119,7 +128,7 @@ export function rebind(saved: Binding, target: Binding, smaller?: ListedClockRun
         || (saved.run === target.run && saved.attempt === target.attempt)
         || (saved.stage !== "find" && saved.stage !== "default")
         || (target.stage !== "improve" && target.stage !== "optimize")) return;
-    if (saved.task.id === "derived") {
+    if (smallerStudyForReuse(saved.stage, saved.task.id) !== "absent") {
         // A serial replay may see additional IDs from an earlier slot. A
         // removed ID could uncover a child discarded during the first run.
         const before = saved.listed_ids;

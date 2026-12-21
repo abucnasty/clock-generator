@@ -6,7 +6,7 @@ import { swingCountAllowed, withInternalTerminalSwingCount, type OutputSwingPass
 import { fraction } from '../data-types/fraction';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { OutputCyclePlan } from './sequence/cycle/output-cycle';
-import { OutputShareAllocationError } from './sequence/cycle/output-shares';
+import { skippedOutputShareError } from './plan/allocation';
 import { EntityTransferCountMap } from './sequence/cycle/swing-counts';
 import { TargetProductionRate } from './target-production-rate';
 import type { SwingWindowCycleRejection, WholeSwingArithmeticSnapshot } from './plan/clock-window-cycle-limit';
@@ -33,7 +33,7 @@ export function* wholeSwingWindowCyclesBelow(
         try {
             plan = OutputCyclePlan.create(target, registry, config, fraction(count), withInternalTerminalSwingCount(config, count).overrides);
         } catch (error) {
-            if (planningPeriodOf(config) === undefined && error instanceof OutputShareAllocationError) continue;
+            if (skippedOutputShareError(config, error, { forced: false }) !== null) continue;
             throw error;
         }
         const computed_lcm = EntityTransferCountMap.lcm(plan.entity_transfer_map, undefined, target.exact_setpoint);

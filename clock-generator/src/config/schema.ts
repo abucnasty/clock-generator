@@ -3,7 +3,7 @@ import { normalizePickupCaptureConfig, pickupCaptureProblem } from './pickup-cap
 import { z } from 'zod';
 import { retiredPeriodSettingMessage, retiredPeriodSettingsIn } from './format';
 import { BeltType, BeltStrategy, ChestType } from '../common/entity-types';
-import { EnableControlMode, EntityReference, ComparisonOperator, ValueReferenceType, RuleOperator, TargetType } from '../common/enable-control-types';
+import { EnableControlMode, TargetType } from '../common/enable-control-types';
 import { reasonString } from './setpoint-refusal';
 import { refusalOfFluidSetpoint, refusalOfSetpoint, unsupportedFluidRefusalOf } from './setpoint-check';
 import { FactorioDataService } from '../data/factorio-data-service';
@@ -16,30 +16,9 @@ import { ResearchBlockSchema } from './research-block';
 import { withoutOutletWords } from './infinite-end';
 import { beltBufferItemsOf, isBeltChestOfNoItem } from './belt-buffer';
 import { drillBeltProblems } from './drill-belt';
-import { dropSpotLaneOf } from '../entities/inserter/inserter';
+import { dropSpotLaneOf } from '../common/belt-drop-spot';
 import { DrillsConfigSchema, InserterConfigSchema, ItemQualitySchema, ItemRefSchema, MachineConfigurationSchema, MapPositionSchema, TargetProductionRateConfigSchema, resultsTrappedInSilo } from './schema-entities';
 import type { InserterConfig, TargetProductionRateConfig } from './schema-entities';
-
-export { ConditionSchema, DrillsConfigSchema, EnableControlOverrideConfigSchema, EnableControlRangeSchema, InserterAnimationOverrideConfigSchema, InserterConfigSchema, ItemQualitySchema, ItemRefSchema, MachineConfigurationSchema, MiningDrillConfigSchema, RecipeRefSchema, RuleSetSchema, TARGET_COUNTS, TargetProductionRateConfigSchema, ValueReferenceSchema } from './schema-entities';
-export type { Condition, EnableControlOverrideConfig, EnableControlRange, InserterAnimationOverrideConfig, InserterConfig, MachineConfiguration, MiningDrillConfig, RuleSet, SplitterFeed, TargetCounts, TargetProductionRateConfig, ValueReference } from './schema-entities';
-
-// ============================================================================
-// Enable Control Override Configuration
-// ============================================================================
-
-export { EnableControlMode };
-
-export { EntityReference };
-
-export { ComparisonOperator };
-
-
-export { ValueReferenceType };
-
-export { RuleOperator };
-
-
-export { TargetType };
 
 
 // ============================================================================

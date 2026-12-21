@@ -1,15 +1,23 @@
-import { ItemSet } from "clock-generator/light";
+import type { EntitySelection, SelectorEntityType } from '../utils/entitySelector';
+import { ItemSet, wiringGroupSummary, entityLabel, type LabelKind } from "clock-generator/light";
 import { escapeIsAbove } from '../utils/escapeOrder';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Box, IconButton, Tooltip, Typography } from '@mui/material';
 import { Add, CenterFocusStrong, HighlightAlt, Remove } from '@mui/icons-material';
 import type { FoundOrbit } from 'clock-generator/browser';
-import { wiringGroupSummary } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
-import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
-import { machineIconName, chestTypeIcon, type GroundInserterNote } from '../utils/configForm/formData';
-import { chestLabel, entityLabel, nameInSentence, type LabelKind } from '../utils/entityLabel';
+import {
+    machineIconName,
+    chestTypeIcon,
+    type BeltFormData,
+    type ChestFormData,
+    type DrillFormData,
+    type InserterFormData,
+    type MachineFormData,
+    type GroundInserterNote,
+} from '@/utils/configForm/formData';
+import { chestLabel, nameInSentence } from '../utils/entityLabel';
 import { boundsOf, LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import { beltColour, LAYOUT_GROUND, regionColour } from '../utils/layoutColours';
 import { layoutOf, type EntityRef, type Layout, type NotClockedRow } from '../utils/layoutOf';
@@ -18,16 +26,14 @@ import { regionTintsOf, type UnitOutline } from '../utils/layoutRegions';
 import type { PartTints } from '../utils/partTints';
 import { isBoxDrag, machineIdsInBox, pixelRectIn, tileRectOf, type PixelRect } from '../utils/layoutBoxHits';
 import { tileSizeOf } from '../utils/layoutSizes';
-import type { EntityClickType } from './ConfigFlowDiagram';
 import { LayoutGround, LayoutPicture, type BoxName, type LayoutPlayback } from './LayoutPicture';
 import { LayoutRouteView, type LayoutRouteMode } from './LayoutRouteView';
 import type { ScenePictures } from '../utils/layoutRouteScene';
-import { FactorioIcon } from './FactorioIcon';
-import { ItemIcon } from './ItemIcon';
+import { FactorioIcon, ItemIcon } from '@/controls/FactorioIcon';
 import { CombinatorTag } from './CombinatorTag';
 import type { ClockInstallFacts } from '../worker/installFacts';
 import { combinatorOfEntity, layoutCombinatorsOf, switchesText, type LayoutCombinator } from '../utils/layoutCombinators';
-import { ENTER_TO_EDIT, OPEN_TO_EDIT, useEntityEditDialog, type EntityDialogProps } from '../hooks/useEntityEditDialog';
+import { ENTER_TO_EDIT, OPEN_TO_EDIT, useConfigurationState, useEntityEditDialog } from '@/features/configuration';
 
 /** What a build with no position at all says, in place of a picture */
 const NO_POSITIONS = 'This build has no positions; paste a blueprint of it';
@@ -47,8 +53,8 @@ interface LayoutViewProps {
     ground_inserters?: readonly GroundInserterNote[];
     /** What the engine found of the copied regions: null while it loads, where there is none and where it could not tell */
     orbits: FoundOrbit[] | null;
-    selection: { kind: EntityClickType; id: number } | null;
-    onSelectionChange(selection: { kind: EntityClickType; id: number } | null): void;
+    selection: EntitySelection | null;
+    onSelectionChange(selection: EntitySelection | null): void;
     /**
      * What the install steps know of the selected clock, given only while that clock is current for the build: the letter and
      * colour of each combinator go on its inserters and drills, in the legend and on the selected line. Null (or without
@@ -70,11 +76,6 @@ interface LayoutViewProps {
     box?: { onPreview(machines: readonly number[] | null): void; onCommit(machines: readonly number[]): void };
     /** The entities of the units the selection takes, by picture key, each with its unit's key: each unit is drawn with a stroke round it */
     taken?: ReadonlyMap<string, number> | null;
-    /**
-     * Where this is given, choosing an entity of the picture (a click, Enter) also opens the Diagram's edit dialog for it,
-     * with these props, and the view says so. A combinator's line in the legend only selects. Absent: a pick only selects
-     */
-    edit?: EntityDialogProps;
     /** Highlight entities beside a timeline and hide the legend's help text. */
     playback?: LayoutPlayback | null;
     /**
@@ -85,7 +86,6 @@ interface LayoutViewProps {
     route?: LayoutRouteMode | null;
 }
 
-export type { LayoutRouteMode };
 
 interface Transform { x: number; y: number; zoom: number }
 
@@ -196,13 +196,16 @@ function Legend({ unit_outline, part_tints = null, layout, regions, belts, combi
     );
 }
 
-/**
- * The Layout view of the Build panel: the build drawn from above from the positions its config holds, north up, with the
- * numbers of its inserters and the belts they reach. A click selects, as in the diagram; where `edit` is given it also opens
- * the diagram's edit dialog, and the view itself changes nothing. With `route` it is the import's full-route picture instead.
- */
+/** Only the open build can be edited. The picture and the dialog read the same configuration. */
+export function EditableLayout(props: Pick<LayoutViewProps, 'orbits' | 'selection' | 'onSelectionChange' | 'install' | 'height' | 'zoom_slot'>) {
+    const { config, drill_configs } = useConfigurationState();
+    return <LayoutSvgView {...props} machines={config.machines} inserters={config.inserters} belts={config.belts}
+        chests={config.chests} drills={drill_configs} ground_inserters={config._ground_inserters} editable />;
+}
+
+/** A selection-only picture, or the paste's full route when supplied. */
 export function LayoutView(props: LayoutViewProps) {
-    return props.route ? <LayoutRoutePicture {...props} route={props.route} /> : <LayoutSvgView {...props} />;
+    return props.route ? <LayoutRoutePicture {...props} route={props.route} /> : <LayoutSvgView {...props} editable={false} />;
 }
 
 /** A machine's prototype with its recipe and quality at the corner, a drill's type with its ore, a chest's type */
@@ -230,7 +233,7 @@ function LayoutRoutePicture({ machines, inserters, belts, chests, drills, not_cl
     );
 }
 
-function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked, ground_inserters, orbits, selection, onSelectionChange, install = null, height = 640, zoom_slot, unit_outline = null, part_tints = null, box, taken = null, edit, playback = null }: LayoutViewProps) {
+function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked, ground_inserters, orbits, selection, onSelectionChange, install = null, height = 640, zoom_slot, unit_outline = null, part_tints = null, box, taken = null, editable = false, playback = null }: LayoutViewProps & { editable?: boolean }) {
     const { recipeLabel } = useGameNames();
     const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests, not_clocked, ground_inserters }, tileSizeOf), [machines, drills, inserters, belts, chests, not_clocked, ground_inserters]);
     const tints = useMemo(() => unit_outline ?? regionTintsOf(orbits), [orbits, unit_outline]);
@@ -315,8 +318,8 @@ function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked
     }, [frame, setTransform]);
 
     const editing = useEntityEditDialog(onSelectionChange);
-    const selectOnly = useCallback((kind: EntityClickType, id: number) => onSelectionChange({ kind, id }), [onSelectionChange]);
-    const onSelect = edit ? editing.open : selectOnly;
+    const selectOnly = useCallback((kind: SelectorEntityType, id: number) => onSelectionChange({ kind, id }), [onSelectionChange]);
+    const onSelect = editable ? editing.open : selectOnly;
     const zoomBy = (factor: number) => setTransform(before => {
         const zoom = clampZoom(before.zoom * factor);
         const centre = { x: (size.width || 800) / 2, y: (size.height || height) / 2 };
@@ -409,7 +412,7 @@ function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked
         <Box sx={{ mb: playback || zoom_slot ? 0 : 3 }}>
             {selection && (
                 <Typography variant="body2" sx={{ mb: 0.5 }}>
-                    Selected: {labelOf(chests, selection)}.{edit && ` ${OPEN_TO_EDIT}`}{selected_combinator !== undefined && ` Combinator ${selected_combinator.letter.letter}: ${selected_combinator.summary}.`}
+                    Selected: {labelOf(chests, selection)}.{editable && ` ${OPEN_TO_EDIT}`}{selected_combinator !== undefined && ` Combinator ${selected_combinator.letter.letter}: ${selected_combinator.summary}.`}
                 </Typography>
             )}
             <Box sx={{ position: 'relative', height, maxHeight: zoom_slot && !playback ? 'clamp(240px, 100dvh - 285px, 500px)' : undefined, border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
@@ -420,7 +423,7 @@ function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked
                     onClickCapture={event => { if (drag.current?.moved || swallow_click.current) event.stopPropagation(); }}>
                     <LayoutGround x={transform.x} y={transform.y} zoom={transform.zoom} />
                     <g transform={`translate(${transform.x} ${transform.y}) scale(${transform.zoom})`}>
-                        <LayoutPicture docked={Boolean(zoom_slot)} layout={layout} marks={marks} names={names} tints={fill} outline={unit_outline} taken={taken} selection={selection} onSelect={onSelect} description={edit ? ENTER_TO_EDIT : undefined} combinators={combinators} playback={playback} />
+                        <LayoutPicture docked={Boolean(zoom_slot)} layout={layout} marks={marks} names={names} tints={fill} outline={unit_outline} taken={taken} selection={selection} onSelect={onSelect} description={editable ? ENTER_TO_EDIT : undefined} combinators={combinators} playback={playback} />
                     </g>
                     {drawn && <rect data-layout-box="" x={drawn.x0} y={drawn.y0} width={drawn.x1 - drawn.x0} height={drawn.y1 - drawn.y0} fill="#4fc3f7" fillOpacity={0.15}
                         stroke="#4fc3f7" strokeWidth={2} strokeDasharray="6 4" pointerEvents="none" />}
@@ -428,9 +431,9 @@ function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked
                 {zoom_slot ? createPortal(controls, zoom_slot) : controls}
             </Box>
             <Legend unit_outline={unit_outline} part_tints={part_tints} layout={layout} regions={tints} belts={belts} combinators={combinator_list} selected_combinator={selected_combinator}
-                onSelectCombinator={combinator => onSelectionChange({ kind: combinator.kind, id: combinator.ids[0] })} editable={edit !== undefined} docked={Boolean(zoom_slot)} brief={playback !== null} />
+                onSelectCombinator={combinator => onSelectionChange({ kind: combinator.kind, id: combinator.ids[0] })} editable={editable} docked={Boolean(zoom_slot)} brief={playback !== null} />
             <Notes layout={layout} chests={chests} />
-            {edit && editing.dialog(edit)}
+            {editable && editing.dialog}
         </Box>
     );
 }

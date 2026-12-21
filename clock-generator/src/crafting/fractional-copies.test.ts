@@ -1,11 +1,13 @@
 import { itemRef } from "../data/item-ref";
 import { beforeAll, describe, expect, it } from "vitest";
-import { TargetProductionRateConfigSchema, type Config } from "../config/schema";
+import { type Config } from "../config/schema";
+import { TargetProductionRateConfigSchema } from "../config";
 import { FactorioDataService } from "../data";
 import { fraction } from "../data-types/fraction";
 import { planRepeatedUnitConversion } from "../config/repeated-unit-conversion";
 import { validateCopies } from "../config/copies-validator";
-import { generateClockAlternatives, generateClockForConfig } from "./generate-blueprint";
+import { generateClockAlternatives } from "./alternatives";
+import { generateClockForConfig } from "./generate-clock";
 import { TargetProductionRate } from "./target-production-rate";
 import { quiet } from "./generate-blueprint-test-helpers";
 

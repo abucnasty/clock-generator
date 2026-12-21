@@ -239,7 +239,7 @@ const meanOverCycles = (list, cycle) => { const length = Math.floor(list.length 
  * fractional window cycle too); else it is cold, as the scaffold tests start it.
  */
 function simulateRun(config, clock, { periods: window_cycles, seed, offset, staged = false }) {
-    const { simulateClockOnly } = dist("crafting/generate-blueprint.js");
+    const { simulateClockOnly } = dist("crafting/trial-long-run.js");
     const { recordingOfStock } = dist("verification/simulated-recording.js");
     const shift = seed === undefined ? 0 : (((offset - (seed.position + 1)) % clock.period) + clock.period) % clock.period;
     const start = seed !== undefined ? { keep_output_buffers: true, warmup_window_cycles: 0, start_stock: seed.start_stock, start_hands: seed.start_hands, main_clock_shift: shift } : staged ? { warmup_window_cycles: 0 } : {};

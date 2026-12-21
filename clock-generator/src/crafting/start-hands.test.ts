@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { simulateClockOnly, generateClockForConfig, type BlueprintGenerationResult } from "./generate-blueprint";
+import { simulateClockOnly } from "./trial-long-run";
+import { generateClockForConfig } from "./generate-clock";
+import { type BlueprintGenerationResult } from "./plan/unclocked-run-types";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";

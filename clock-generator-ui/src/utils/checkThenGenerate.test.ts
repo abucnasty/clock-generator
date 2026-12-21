@@ -1,7 +1,7 @@
 import { itemRef as fixtureItem } from 'clock-generator/light';
 import type { Config, ConfigValidation } from 'clock-generator/browser';
 import { describe, expect, it } from 'vitest';
-import type { ValidationState } from '../hooks/useSimulationWorker';
+import type { ValidationState } from '@/features/generation';
 import {
     CHECK_TEXT,
     PendingChecks,
@@ -17,18 +17,19 @@ import {
 } from './checkThenGenerate';
 import { formDataToConfig } from './configForm/configMapping';
 import * as edits from './configForm/edits';
+import { updateInserter, updateMachine, updateSetpoint } from '@/features/configuration/editor';
 import { createDefaultConfig, type ConfigFormData } from './configForm/formData';
 import { PROBLEM_TEXT, type Problem } from './firstProblem';
-import factorioData from '../../../clock-generator/resources/data-filtered.json';
+import factorioData from 'clock-generator/resources/data-filtered.json';
 import { ENGINE_DATA_SECTIONS, bugReportText, missingDataSections } from './internalError';
 import { pendingStartupStep, startupFailureText, startupTimeoutText, type StartupProgress } from './startupSteps';
 
 /** A build as the page holds it: a target, a machine, and two inserters */
 function form(): ConfigFormData {
     let config = createDefaultConfig();
-    config = edits.updateSetpoint(config, 'item', fixtureItem('logistic-science-pack'));
-    config = edits.updateSetpoint(config, 'items_per_second', 240);
-    config = edits.updateMachine(config, 0, 'recipe', { name: 'logistic-science-pack', quality: 'normal' });
+    config = updateSetpoint(config, 'item', fixtureItem('logistic-science-pack'));
+    config = updateSetpoint(config, 'items_per_second', 240);
+    config = updateMachine(config, 0, 'recipe', { name: 'logistic-science-pack', quality: 'normal' });
     return edits.addInserter(edits.addInserter(config));
 }
 
@@ -134,9 +135,9 @@ describe('checkKeyOf', () => {
     it('changes the Check key after a relevant edit', () => {
         const cases: [string, Edit][] = [
             ['the forced output swings', withOverrides({ terminal_swing_count: 3 })],
-            ['a machine recipe', (c) => edits.updateMachine(c, 0, 'recipe', { name: 'automation-science-pack', quality: 'normal' })],
-            ['the target rate', (c) => edits.updateSetpoint(c, 'items_per_second', 200)],
-            ['an inserter enable rule', (c) => edits.updateInserter(c, 0, { overrides: { enable_control: { mode: 'ALWAYS' } } })],
+            ['a machine recipe', (c) => updateMachine(c, 0, 'recipe', { name: 'automation-science-pack', quality: 'normal' })],
+            ['the target rate', (c) => updateSetpoint(c, 'items_per_second', 200)],
+            ['an inserter enable rule', (c) => updateInserter(c, 0, { overrides: { enable_control: { mode: 'ALWAYS' } } })],
         ];
         for (const [, edit] of cases) {
             expect(keyOf(edit)).not.toBe(base);
@@ -163,7 +164,7 @@ describe('checkStatusOf', () => {
         expect(checkStatusOf(valid, key)).toBe('valid');
         expect(checkStatusOf(invalid, key)).toBe('invalid');
 
-        const edited = keyOf((c) => edits.updateSetpoint(c, 'items_per_second', 200));
+        const edited = keyOf((c) => updateSetpoint(c, 'items_per_second', 200));
         expect(checkStatusOf(valid, edited)).toBe('out-of-date');
         expect(checkStatusOf(invalid, edited)).toBe('out-of-date');
 
@@ -187,52 +188,56 @@ describe('PendingChecks', () => {
     const dropped: CheckOutcome = { kind: 'dropped' };
 
     it('resolves a check with its outcome, and ignores an unknown or already settled id', async () => {
-        const pending = new PendingChecks();
-        expect(() => pending.settle(7, passed)).not.toThrow();
-        const check = pending.begin(1);
-        pending.settle(1, passed);
-        expect(() => pending.settle(1, { kind: 'invalid', message: 'again' })).not.toThrow();
+        const pending = new PendingChecks<string>();
+        expect(() => pending.settle('owner', 7, passed)).not.toThrow();
+        const check = pending.begin('owner', configOf()).outcome;
+        pending.settle('owner', 1, passed);
+        expect(() => pending.settle('owner', 1, { kind: 'invalid', message: 'again' })).not.toThrow();
         await expect(check).resolves.toEqual(passed);
     });
 
     it('drops an earlier check when a newer one begins', async () => {
-        const pending = new PendingChecks();
-        const first = pending.begin(1);
-        const second = pending.begin(2);
-        pending.settle(1, { kind: 'invalid', message: 'late' });
-        pending.settle(2, passed);
+        const pending = new PendingChecks<string>();
+        const first = pending.begin('owner', configOf()).outcome;
+        const second = pending.begin('owner', configOf()).outcome;
+        pending.settle('owner', 1, { kind: 'invalid', message: 'late' });
+        pending.settle('owner', 2, passed);
         await expect(first).resolves.toEqual(dropped);
         await expect(second).resolves.toEqual(passed);
     });
 
     it('keeps the current check pending when an unrelated answer arrives', async () => {
-        const pending = new PendingChecks();
+        const pending = new PendingChecks<string>();
         let settled = false;
-        const check = pending.begin(2).then(outcome => { settled = true; return outcome; });
-        pending.settle(1, passed);
+        const check = pending.begin('owner', configOf()).outcome.then(outcome => { settled = true; return outcome; });
+        pending.settle('owner', 2, passed);
+        expect(pending.transfer('owner')).toBeNull();
+        expect(pending.transfer('replacement')).toMatchObject({ worker: 'replacement', request_id: 1 });
+        pending.settle('owner', 1, passed);
         await Promise.resolve();
         expect(settled).toBe(false);
-        pending.settle(2, passed);
+        pending.settle('replacement', 1, passed);
+        expect(pending.transfer('owner')).toBeNull();
         await expect(check).resolves.toEqual(passed);
     });
 
     it('resolves a cancelled check as dropped, and ignores its late answer', async () => {
-        const pending = new PendingChecks();
-        const check = pending.begin(1);
+        const pending = new PendingChecks<string>();
+        const check = pending.begin('owner', configOf()).outcome;
         pending.dropAll();
-        pending.settle(1, passed);
+        pending.settle('owner', 1, passed);
         await expect(check).resolves.toEqual(dropped);
         expect(afterCheck(await check)).toBe('stop');
     });
 
     it('resolves cancelled and failed checks without rejecting', async () => {
-        const pending = new PendingChecks();
+        const pending = new PendingChecks<string>();
         const crashed: CheckOutcome = { kind: 'invalid', message: CHECK_TEXT.crashText };
-        const first = pending.begin(1);
+        const first = pending.begin('owner', configOf()).outcome;
         pending.dropAll();
-        const second = pending.begin(2);
-        pending.settle(2, crashed);
-        const third = pending.begin(3);
+        const second = pending.begin('owner', configOf()).outcome;
+        pending.settle('owner', 2, crashed);
+        const third = pending.begin('owner', configOf()).outcome;
         pending.dropAll();
         expect(await Promise.allSettled([first, second, third])).toEqual([dropped, crashed, dropped].map((value) => ({ status: 'fulfilled', value })));
     });

@@ -1,5 +1,5 @@
-import type { ClockAlternative, ClockAlternativeRun } from "./alternatives";
-import type { BlueprintGenerationResult, FractionalSwings } from "./plan/unclocked-run";
+import type { ClockAlternative, ClockAlternativeRun } from "./alternatives-types";
+import type { BlueprintGenerationResult, FractionalSwings } from "./plan/unclocked-run-types";
 import type { StrategyRef } from "./clock-strategy";
 
 export const TIGHTEN_SELECTED_MAKER = "tighten-selected";

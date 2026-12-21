@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CoordinatedSourcesNotApplicable, localChoiceFromStarts, localChoiceStarts, localChoiceWithCopies, onWindowCycles, partGroups, SEARCH_FROM_EVERY_START_VARIABLE, sourceControlsOf, tiledWindows, upstreamOrder,
-    type GroupedInserter, type LocalChoiceJudge } from "./coordinated-sources";
+import { CoordinatedSourcesNotApplicable, partGroups, sourceControlsOf, tiledWindows, upstreamOrder, type GroupedInserter } from "./coordinated-sources-groups";
+import { localChoiceFromStarts, localChoiceStarts, localChoiceWithCopies, onWindowCycles, SEARCH_FROM_EVERY_START_VARIABLE, type LocalChoiceJudge } from "../search/ordinary/coordinated-sources";
 import { EntityRouteError } from "../enable-control-router";
 import { collectingParts, offerPart, partKey, partsWanted, coordinatedSourcesInputOf, type CoordinatedSourcesPart } from "./coordinated-sources-parts";
 import type { ClockStrategy } from "../clock-strategy";

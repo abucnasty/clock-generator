@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../../config/loader";
 import { config_paths } from "../../config/config-paths";
 import { CodedError, MAKER_REASON_CODES, reasonOfError } from "../maker-log";
-import { runClockAlternativeTask } from "../alternatives";
+import { runClockAlternativeTask } from "../alternatives-plan";
 import { meteredTakersClock } from "./metered-takers";
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };

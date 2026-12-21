@@ -2,7 +2,6 @@ import { itemRef as fixtureItem, type ItemRef } from '../../../src/data/item-ref
 import { timetable_recorders } from '../../../src/crafting/timetable';
 import fs from 'fs'; import path from 'path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { generateClockAlternatives } from '../../../src/crafting/generate-blueprint';
 import { loadConfigFromFile } from '../../../src/config/loader';
 import { config_paths } from '../../../src/config/config-paths';
 import { withPlanningPeriod } from '../../../src/config/planning-period';
@@ -10,11 +9,12 @@ import { MAKER_LOG_EVENTS, MAKER_LOG_FORMAT, MAKER_REASON_CODES, type MakerLogEv
 import { generatedWithMakerLog, makerLogFolder, makerLogLines, makerLogSwitchedOn, repeatCheckSwitchedOn } from './blast-log';
 import { digestAlternative, digestJob } from '../../../scripts/blast/blast.digest';
 import { windowsHashOf } from '../../../src/crafting/maker-log-events';
-import { openNativeSession } from '../../../src/core-node';
+import { openNativeSession } from '../../../src/node';
 import { watchNativeTicks } from '../../core/core-backend';
 import { timedMaker, withMakerLog } from '../../../src/crafting/maker-log';
 import { beginTickLoop, countCutReasons, emptyCutReasons, tickLedgerOn, withTickPurpose } from '../../../src/crafting/tick-ledger';
-import { PRIMARY_PLANNING_MAKER } from '../../../src/crafting/alternatives';
+import { generateClockAlternatives } from '../../../src/crafting/alternatives';
+import { PRIMARY_PLANNING_MAKER } from '../../../src/crafting/alternatives-types';
 
 /** The kinds of event a job gives only where its copies share a lane */
 const LANE_KINDS = ['job_lanes', 'lane_facts'];

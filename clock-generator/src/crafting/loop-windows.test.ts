@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { LOOP_WINDOW_CHECK_TICKS, rankingWindowCount, anyFeederCarriesFuel, hasPlannedWindowsNotHands } from "./generate-blueprint";
+import { LOOP_WINDOW_CHECK_TICKS } from "./trial-long-run";
+import { rankingWindowCount } from "./search";
+import { anyFeederCarriesFuel } from "./candidates/loop-windows";
+import { hasPlannedWindowsNotHands } from "./candidates/pitch-pickups";
 import type { Inserter } from "../entities";
 import { ItemSet, itemRef } from "../data/item-ref";
 

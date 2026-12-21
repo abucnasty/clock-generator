@@ -1,4 +1,4 @@
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import { describe, expect, it } from 'vitest';
 import { FactorioDataService } from 'clock-generator/browser';
 import { beltGeometryEditProblem, effectiveInserterStackSize, inserterTimingLabels } from './inserterMetadata';

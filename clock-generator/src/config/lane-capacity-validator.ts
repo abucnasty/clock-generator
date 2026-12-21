@@ -14,7 +14,8 @@ import { createEntityRegistryFromConfig } from '../crafting/sequence/config-regi
 import { TargetProductionRate } from '../crafting/target-production-rate';
 import { buildToNameOf } from '../crafting/build-names';
 import { capitalized, lanesInSentence, type BuildToName } from '../crafting/entity-name';
-import { describeLanes, formatRate, LaneCapacityError, LaneCapacityIssue, LaneFlowKind, LaneRateError, LaneRateIssue, SharedLaneSupplyError, SharedLaneSupplyIssue } from './errors';
+import { describeLanes, LaneCapacityError, LaneCapacityIssue, LaneFlowKind, LaneRateError, LaneRateIssue, SharedLaneSupplyError, SharedLaneSupplyIssue } from './errors';
+import { formatRate } from "./feasibility-errors";
 import { dropSideLane } from './drop-side';
 import { isEitherLaneBelt } from '../entities/inserter/inserter';
 import { Config } from './schema';

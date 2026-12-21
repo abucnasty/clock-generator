@@ -1,7 +1,7 @@
 import { itemRef as fixtureItem } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import type { FuelLevelSeries } from 'clock-generator/browser';
-import type { FuelViewData } from '../worker/types';
+import type { FuelViewData } from '../worker/resultTypes';
 import { fuelEventRows, fuelSampledEmptyIntervals, fuelTraceSummary } from './fuelAccessibility';
 
 const levels = (updates: Partial<FuelLevelSeries> = {}): FuelLevelSeries => ({ machine_id: 'machine-one', machine_number: 1,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ClockAlternativeView } from '../worker/types';
+import type { ClockAlternativeView } from '../worker/resultTypes';
 import { cardWarningOf, copyBlueprintLabelOf, isBelowTarget, rateWarningOf } from './rateWarning';
 import { STALE_COPY_LABEL } from './resultsStaleness';
 import { oscillatingOf } from '../test/oscillationFixture';

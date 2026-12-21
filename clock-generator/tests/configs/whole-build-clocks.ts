@@ -1,7 +1,7 @@
 // The rows, clocks and readers shared by the whole-build generation tests (src/crafting/whole-build.generation.test.ts and
 // src/crafting/whole-build-copies.generation.test.ts): the generations are in two files, so that no file holds more than one long one.
-import { automationRow } from './automation-row';
-import type { ClockAlternativesResult } from '../../src/crafting/alternatives';
+import { automationRow } from '../../src/test-data/automation-row';
+import type { ClockAlternativesResult } from '../../src/crafting/alternatives-types';
 import { quiet } from '../../src/crafting/generate-blueprint-test-helpers';
 import type { Config } from '../../src/config';
 import type { SerializableClockWindows } from '../../src/crafting/clock';

@@ -1,42 +1,26 @@
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import scaffold from '../test/supercapacitor-paste.scaffold?raw';
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, nothingQualifies, searchesToRun, stableClockOnOffer, taktWitnessTaskOf } from 'clock-generator/light';
-import type { CheckedGroupedPart, ClockAlternativeTask } from 'clock-generator/browser';
+import { ordinaryDispatchInput, taktWitnessTaskOf, researchTemplateOf as templateOf } from 'clock-generator/light';
 import { afterEach, expect, it, vi } from 'vitest';
-import { core_module } from '../test/coreWasm';
+import { core_assets } from '../test/coreWasm';
 import { formDataToConfig } from '../utils/configForm/configMapping';
 import { createDefaultConfig } from '../utils/configForm/formData';
 import { applyPaste } from '../utils/pastePreview';
 import { targetToFill } from '../utils/pasteTarget';
-import { templateOf } from '../utils/researchProfiles';
 import { timelineRequestFor } from '../utils/timelineRequest';
-import { orderAlternativeTasks } from './alternativeQueue';
-import type { ClockAlternativeRunView, EngineAnswers, EngineQuery, WorkerRequest, WorkerResponse } from './types';
+import { settleSlot } from '@/worker/ordinaryTasks';
+import { runPlannedTasks, startWorker } from '../test/coreGeneration';
+import type { EngineAnswers, EngineQuery, WorkerRequest } from './types';
 
-const { process } = globalThis as unknown as {
-    process: { getBuiltinModule(name: 'node:module'): {
-        createRequire(path: string): { (id: string): unknown; resolve(id: string): string };
-    } };
-};
-const { createRequire } = process.getBuiltinModule('node:module');
-const fromCore = createRequire(createRequire(import.meta.url).resolve('clock-generator/browser'));
-const trial = fromCore('./crafting/trial.js') as typeof import('../../../clock-generator/dist/crafting/trial');
-const { reportOf } = fromCore('./crafting/disturbance-trial.js') as typeof import('../../../clock-generator/dist/crafting/disturbance-trial');
-const copies = fromCore('./crafting/copies-verdict.js') as typeof import('../../../clock-generator/dist/crafting/copies-verdict');
+import { engineSeams } from 'clock-generator/testing';
+
+const { trial, disturbance: { reportOf }, copies } = engineSeams();
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it('selects the timed-output witness for a supercapacitor paste at 960/11 and records both timelines', async () => {
-    let posted: WorkerResponse[] = [];
-    const port = {
-        onmessage: null as ((event: { data: WorkerRequest }) => Promise<void>) | null,
-        postMessage: (response: WorkerResponse) => posted.push(response),
-    };
-    vi.stubGlobal('self', port);
-    await import('./simulation.worker');
+    const requestWorker = await startWorker(core_assets);
     const send = async (data: WorkerRequest) => {
-        posted = [];
-        await port.onmessage!({ data });
+        const posted = await requestWorker(data);
         const error = posted.find(response => response.type === 'error' || response.type === 'query-failed');
         expect(error?.message ?? null, `worker ${data.type}`).toBeNull();
         return posted;
@@ -49,7 +33,6 @@ it('selects the timed-output witness for a supercapacitor paste at 960/11 and re
         return answer.answer as EngineAnswers[K];
     };
 
-    expect(await send({ type: 'initialize', factorioData, core: { module: core_module } })).toEqual([{ type: 'initialized' }]);
     try {
         const template = templateOf('all-finite-research')!;
         const pasted = await query<'pasted-blueprint'>({ kind: 'pasted-blueprint', text: scaffold.trim(), inputs: {
@@ -70,50 +53,11 @@ it('selects the timed-output witness for a supercapacitor paste at 960/11 and re
         const primary = planning.find(response => response.type === 'primary-completed');
         if (!plan || !primary) throw new Error('The worker did not plan the pasted build');
 
-        const runs: (ClockAlternativeRunView | null)[] = [primary.primary];
-        const parts: (CheckedGroupedPart[] | undefined)[] = [primary.compositionParts];
-        const assessed = new Set(plan.primarySignature === null ? [] : [plan.primarySignature]);
-        const rank = () => combineClockAlternativeRuns(runs, clock => clock.ranking);
-        const runTask = async (task: ClockAlternativeTask) => {
-            const ranked = rank();
-            const recommended = ranked.alternatives[ranked.selected_index];
-            const responses = await send({ type: 'task', ...generation, taskId: task.id, context: plan.context,
-                assessedSignatures: [...assessed],
-                ...(task.coordinated_sources && { coordinatedSources: coordinatedSourcesInputOf(runs.map(run => run && {
-                    parts: run.parts, alternatives: run.alternatives.flatMap(({ id, strategy }) => strategy ? [{ id, strategy }] : []),
-                }), ranked.order.map(index => ranked.alternatives[index].id), parts) }),
-                ...(task.region_layer && { regionLayer: { regions: plan.context.regions!, recommended: {
-                    id: recommended.id, wake_ups: recommended.assessment.wake_ups_per_minute,
-                    window_cycle_ticks: recommended.simulationDurationTicks, windows: recommended.clockWindows,
-                } } }),
-            });
-            const completed = responses.find(response => response.type === 'task-completed');
-            if (!completed) throw new Error(`The worker did not complete ${task.id}`);
-            runs.push(completed.run);
-            parts.push(completed.compositionParts);
-            if (completed.run?.alternatives.length) assessed.add(completed.run.signature);
-        };
-        const ordinary = plan.tasks.filter(task => !task.coordinated_sources && !task.region_layer);
-        for (const task of orderAlternativeTasks(ordinary.filter(task => !task.only_when_needed))) await runTask(task);
-        const waiting = ordinary.filter(task => task.only_when_needed);
-        const deferred_lower = waiting.filter(task => task.deferred_lower_swings === true);
-        if (deferred_lower.length > 0 && stableClockOnOffer(runs, clock => clock.ranking) === undefined) {
-            for (const task of orderAlternativeTasks(deferred_lower)) await runTask(task);
-        }
-        const searches = waiting.filter(task => !task.fallback && task.deferred_lower_swings !== true);
-        const fallbacks = waiting.filter(task => task.fallback && !task.wake_less_fallback);
-        const needed = searches.length ? searchesToRun(runs, clock => clock.ranking, searches, plan.context.window_cycle_ticks)
-            : nothingQualifies(runs, clock => clock.ranking) ? fallbacks : [];
-        for (const task of orderAlternativeTasks(needed)) await runTask(task);
-        if (searches.length && nothingQualifies(runs, clock => clock.ranking)) {
-            for (const task of fallbacks) await runTask(task);
-        }
-        if (stableClockOnOffer(runs, clock => clock.ranking) === undefined) {
-            for (const task of orderAlternativeTasks(waiting.filter(task => task.wake_less_fallback))) await runTask(task);
-        }
-        for (const task of plan.tasks.filter(task => task.coordinated_sources || task.region_layer)) await runTask(task);
-
+        const { search, runs, rank } = await runPlannedTasks(config, plan, planning, send);
         expect(taktWitnessTaskOf(config, rank().alternatives)?.id).toBe('takt-witness');
+        expect(search.pending).toMatchObject([{ kind: 'execute', id: 'takt-witness' }]);
+        const ticket = search.pending[0];
+        const input = ordinaryDispatchInput(search, ticket);
         // takt-output-witness.generation.test.ts checks all 240 recovery trials natively.
         vi.spyOn(trial, 'disturbanceTrialOf').mockImplementation((_config, _windows, period, expected) =>
             reportOf(period, expected, {
@@ -128,10 +72,12 @@ it('selects the timed-output witness for a supercapacitor paste at 960/11 and re
                     survives: true, lanes: [], expected_output_items: expected, recovered_after_window_cycles: 0,
                 }),
             }));
-        const responses = await send({ type: 'takt-witness', ...generation, assessedSignatures: [...assessed] });
+        const responses = await send({ type: 'takt-witness', ...generation, assessedSignatures: input.assessed_signatures });
         const witness = responses.find(response => response.type === 'task-completed');
         if (!witness?.run) throw new Error('The worker did not make a timed-output witness');
-        runs.push(witness.run);
+        expect(witness).toMatchObject({ taskId: ticket.id, runId: generation.runId });
+        expect(settleSlot(search, ticket.id, witness.run, responses.find(it => it.type === 'core-counts')?.counts)).toBe(true);
+        runs[ticket.slot] = witness.run;
         const { alternatives, selected_index } = rank();
         const selected = alternatives[selected_index];
         expect(selected).toMatchObject({

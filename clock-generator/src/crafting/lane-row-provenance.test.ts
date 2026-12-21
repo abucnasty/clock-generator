@@ -6,8 +6,11 @@ import { Config, ConfigSchema } from "../config/schema";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile, parseConfig } from "../config/loader";
 import type { SerializableClockWindows } from "./clock";
-import { checkedLanesOf, rowStatusOf, type CheckedLaneRow, type CheckedLaneRowStatus, type CheckedLanes, type CheckedLaneState } from "./checked-lanes";
-import { judgeSharedLanes as judgeSharedLanesOnDefault, sharedLanesNotChecked, type SharedLaneJudgement } from "./shared-lane-verdict";
+import { checkedLanesOf } from "./checked-lanes";
+import { rowStatusOf, type CheckedLaneRow, type CheckedLaneRowStatus, type CheckedLanes, type CheckedLaneState } from "./checked-lanes-types";
+import { judgeSharedLanes as judgeSharedLanesOnDefault } from "./shared-lane-verdict";
+import type { SharedLaneJudgement } from "./shared-lane-verdict-types";
+import { sharedLanesNotChecked } from "./assessment";
 import { rowMembersOf, type LaneRow } from "./shared-lane-model";
 import { lithiumRows } from "../../tests/configs/lithium-rows";
 

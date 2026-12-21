@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { OpenRange } from "../data-types";
-import { subtickClockForWindowCycle, windowOfTicks, windowTicks, withWindowsAtLeast, withWindowsKeepingLength, withWindowsLengthened } from "./clock";
+import { windowOfTicks, windowTicks, withWindowsAtLeast, withWindowsKeepingLength, withWindowsLengthened } from "./clock";
+import { subtickClockForWindowCycle } from "../common/subtick-window-cycle";
 import { evenlySpacedOutputWindows, paddedWindows } from "./candidates/transforms";
-import { movedOutputSwingCandidates } from "./candidates/moved-output-swing";
+import { movedOutputSwingCandidates } from "./candidates/time-study-derive";
 import { shiftedCycleCandidates } from "./candidates/phase-shifted-batch";
 import { gearSetpoint } from "../../tests/configs/fractional-setpoint";
-import { planClockAlternatives } from "./alternatives";
+import { planClockAlternatives } from "./alternatives-plan";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 // The production science rebuild at 231 a second: a window cycle of 38400/77 ticks, a subtick clock of 38400 ticks read in

@@ -28,7 +28,7 @@ Each build checks three things:
   first loses what the game's taker took (its hand's growth) or what a craft took (the machine's count falls), and the
   drill is disabled where the game's was. Its sink's count and both bars equal the game's in every tick. Into a machine
   that includes the drill's stop, the larger of the stack and the automated insertion limit + 64
-  (`src/rules-of-the-game.ts` rule 3): it is 114 for rail and 214 for landfill, the game's machine never goes above it,
+  (`src/rules-of-the-game/index.ts` rule 3): it is 114 for rail and 214 for landfill, the game's machine never goes above it,
   and it reaches it in the rail builds and in `landfill-l45` and its drill-last and moved variants.
 - **The whole build in the simulator**, every entity simulated, for the builds whose other entities the simulator has as
   the game does (`simulated`: the car emptied by a stack inserter, `landfill-l8`): the sink's count in every tick. A yellow
@@ -48,7 +48,7 @@ DRILLS_CAPTURE_DIR=.scratch/drills-run \
 ## The bars near a whole item
 
 `remainder.game.test.ts` checks the game's tolerance on the bonus bar near a whole item (`bonusBarTick`,
-`src/rules-of-the-game.ts` rule 17). Its probe ([remainder-probe.lua](remainder-probe.lua)) runs a big mining drill
+`src/rules-of-the-game/index.ts` rule 17). Its probe ([remainder-probe.lua](remainder-probe.lua)) runs a big mining drill
 into a legendary steel chest that it empties every tick, so the drill mines in every tick. For each trial it sets the
 force's mining productivity bonus and writes the drill's bars so that the next mining tick lands r from a whole number
 of mining times, r from 1e-9 to 0.01 on both sides. It then reads the bars and the items the game made of it. The

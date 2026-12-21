@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { combineClockAlternativeRuns, confirmationIncumbent, findQualification, nothingQualifies, recommendationOf, searchesToRun, stableClockOnOffer } from "./rank";
+import { combineClockAlternativeRuns, confirmationIncumbent, findQualification, nothingQualifies, recommendationOf, searchesToRun, stableClockOnOffer } from "./search";
 import type { ClockAlternative } from "./alternatives-types";
 
 const topology = { modelled: [], shared: [], copies_trials_enabled: true };
@@ -79,7 +79,8 @@ it("hashes compact reasons like the same portable text", async () => {
 });
 
 it("lists verified shared windows on primary and combines earlier aliases before the smaller trial", async () => {
-    const { listedForFind, findContextOf, derivedQualifies } = await import("./rank");
+    const { listedForFind, findContextOf } = await import("./search");
+    const { derivedQualifies } = await import("./search/rank");
     const blocked = candidate("primary", 4, true, false);
     const original = candidate("shared", 8, true, false);
     const verified = candidate("shared", 7, true, true);

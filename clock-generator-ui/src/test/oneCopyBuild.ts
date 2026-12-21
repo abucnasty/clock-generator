@@ -1,16 +1,14 @@
 /**
  * A build of one copy for the page's tests: a row of nine automation science assemblers on two belts (the engine's
- * `tests/configs/automation-row.ts`: belt 1 brings gear wheels on lane 1 and copper plates on lane 2 to nine input inserters,
+ * `src/test-data/automation-row.ts`: belt 1 brings gear wheels on lane 1 and copper plates on lane 2 to nine input inserters,
  * each with an output inserter onto belt 2), with the engine's results for it (oneCopyResults.ts, as they came), and the views
  * of its clocks as the worker gives them.
  */
 import type { CheckedLanes, Config } from 'clock-generator/browser';
-import type { ClockAlternativeView } from '../worker/types';
+import type { ClockAlternativeView } from '../worker/resultTypes';
 import { laneTakersOf } from '../utils/laneTakers';
 import { AUTOMATION_240, viewOf } from './checkedLanesFixtures';
-import { NINE_APART_HOLDS, NINE_APART_MISSES, ROW_LANES, SIX_APART_MISSES } from './oneCopyResults';
-
-export { NINE_APART_HOLDS, NINE_APART_MISSES, SIX_APART_MISSES };
+import { ROW_LANES } from './oneCopyResults';
 
 /**
  * The row as a config, as far as the page reads it: machine n has input inserter 2n - 1 and output inserter 2n, no inserter has an

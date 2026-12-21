@@ -8,6 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { ChestType } from 'clock-generator/light';
 import type { ReactElement, ReactNode } from 'react';
 import { vi } from 'vitest';
+import { EditingDialogContext } from '@/controls/editingDialogs';
 import { CraftingMachinesContext } from '../hooks/useCraftingMachines';
 import { GameNamesContext } from '../hooks/useGameNames';
 import { MessageActionsContext } from '../hooks/useMessages';
@@ -52,6 +53,8 @@ export const build = (fields: Partial<ConfigFormData> = {}): ConfigFormData =>
 /** Game names for the ids a test shows: `names({ 'iron-plate': 'Iron plate' }, { 'iron-gear-wheel': 'Iron gear wheel' })` */
 export const names = (item: Record<string, string> = {}, recipe: Record<string, string> = {}): GameNames => ({ item, recipe });
 
+const registerEditor = () => () => {};
+
 interface PageContext {
     names?: GameNames;
     crafting_machines?: CraftingMachineData;
@@ -65,7 +68,7 @@ function PageContext({ names, crafting_machines, announce, children }: PageConte
     if (names) page = <GameNamesContext.Provider value={names}>{page}</GameNamesContext.Provider>;
     if (crafting_machines) page = <CraftingMachinesContext value={crafting_machines}>{page}</CraftingMachinesContext>;
     if (announce) page = <MessageActionsContext.Provider value={{ notify: () => 0, dismiss: () => {}, announceMessage: () => {}, announce }}>{page}</MessageActionsContext.Provider>;
-    return page;
+    return <EditingDialogContext value={registerEditor}>{page}</EditingDialogContext>;
 }
 
 /**

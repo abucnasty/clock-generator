@@ -1,5 +1,5 @@
 import { Box, Typography } from '@mui/material';
-import { SelectField } from './SelectField';
+import { SelectField } from '@/controls/SelectField';
 
 interface ResearchProfileChoice {
     id: string;

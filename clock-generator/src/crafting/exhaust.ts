@@ -1,6 +1,6 @@
 import { ItemSet, compareItems, isItemRef, sameItem } from "../data/item-ref";
 import assert from "../common/assert";
-import { sharedHandText } from "../config/errors";
+import { sharedHandText } from "../config";
 import { Chest, Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../entities";
 import { FactorioDataService, ItemName } from "../data";
 import type { Ingredient } from "../data";

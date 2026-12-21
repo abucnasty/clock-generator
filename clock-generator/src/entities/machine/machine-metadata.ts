@@ -2,8 +2,6 @@ import type { ItemRef } from "../../data/item-ref";
 import { RecipeMetadata } from "./recipe";
 import { MachineType } from "./machine-type";
 
-export { MachineType } from "./machine-type";
-
 export interface MachineMetadata {
     productivity: number;
     crafting_speed: number;

@@ -2,11 +2,11 @@ import { useTheme } from '@mui/material/styles';
 import { themeTokens } from '../theme/runtimeTokens';
 import type { NodeProps, Node } from '@xyflow/react';
 import { Box, Chip, Typography } from '@mui/material';
-import { ItemIcon } from './ItemIcon';
+import { ItemIcon } from '@/controls/FactorioIcon';
 import { InserterChipIcon } from './NoteLine';
 import { FlowNodeHandles } from './FlowNodeHandles';
 import { INSERTER_NODE_CHIP_WIDTH, INSERTER_NODE_WIDTH, type InserterNodeData } from '../utils/buildFlowGraph';
-import { entityLabel } from '../utils/entityLabel';
+import { entityLabel } from 'clock-generator/light';
 import { keyedItems } from '../utils/keyedItems';
 import { FLOW_NODE_BOX_CLASS, FLOW_NODE_FONT_SIZE } from './flowNodeStyle';
 

@@ -2,7 +2,8 @@ import { sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { plannedOutputLinesOf, endsOfDrops } from "../../config/output-lines-plan";
 import { copySpacingOf, outputBeltGeometry } from "../../config/output-belt";
-import type { Config, InserterConfig } from "../../config/schema";
+import type { Config } from "../../config/schema";
+import type { InserterConfig } from "../../config";
 import { Belt } from "../../entities/belt/belt";
 import { BeltSpeed, beltSpeedOf, laneStackFor } from "../../entities/belt/belt-speed";
 import { JoinModel, type JoinLayout } from "../../entities/belt/join/join-model";
@@ -10,7 +11,7 @@ import { GAP, LOADER_TAKE_POSITION, STEP } from "../../entities/belt/join/join-r
 import { outputInserterIdsOf, outputLineDropKey, outputLineOf, type OutputLineDrop } from "../../entities/belt/join/output-line";
 import { laneKey } from "../../entities/traits/lane";
 import type { OutputLane } from "../../data-types/planner-facts";
-import { dropSpotLaneOf } from "../../entities/inserter/inserter";
+import { dropSpotLaneOf } from "../../common/belt-drop-spot";
 
 /** Until a stack can clear the landing reach, a side load, split or loader cannot shorten a hand's free cadence. */
 function retainsDrops(layout: JoinLayout, drop: OutputLineDrop): boolean {

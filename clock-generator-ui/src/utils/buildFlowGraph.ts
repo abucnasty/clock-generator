@@ -1,14 +1,22 @@
-import { compareItems, isItemRef, itemLabel as defaultItemLabel, ItemSet, sameItem, type ItemRef } from "clock-generator/light";
+import { loopMembership, compareItems, isItemRef, itemLabel as defaultItemLabel, ItemSet, sameItem, type ItemRef, entityLabel } from "clock-generator/light";
 import { effectiveInserterStackSize } from './inserterMetadata';
 import dagre from '@dagrejs/dagre';
 import { MarkerType, type Node, type Edge } from '@xyflow/react';
-import type { MachineFormData, BeltFormData, ChestFormData, InserterFormData, DrillFormData } from '../hooks/useConfigForm';
-import { containerItems, isBufferChest, isInfinityChest } from '../hooks/useConfigForm';
-import { beltBufferItemOf } from './configForm/formData';
+import {
+    containerItems,
+    isBufferChest,
+    isInfinityChest,
+    beltBufferItemOf,
+    type MachineFormData,
+    type BeltFormData,
+    type ChestFormData,
+    type InserterFormData,
+    type DrillFormData,
+} from '@/utils/configForm/formData';
 import type { RecipeLookup } from '../worker/types';
 import type { OutputTransferSummary } from 'clock-generator/browser';
 import { describeEnableRule } from './enableRuleLabel';
-import { chestLabel, entityLabel, entityLabelIn, nameInSentence } from './entityLabel';
+import { chestLabel, entityLabelIn, nameInSentence } from './entityLabel';
 import { drillItemsInto, inferInserterItems, machineItemsInto } from './inferInserterItems';
 import { usesBlacklist } from './inserterFilters';
 import { assignFlowPorts, type FlowMeasurements } from './flowRouting';
@@ -86,19 +94,10 @@ const LOOP_GAP = 60;
  */
 function loopInserterIds(inserters: InserterFormData[]): Set<number> {
     const between_machines = inserters.filter(it => it.source.type === 'machine' && it.sink.type === 'machine');
-    const reaches = (from: number, to: number): boolean => {
-        const seen = new Set<number>();
-        const queue = [from];
-        while (queue.length > 0) {
-            const current = queue.pop()!;
-            if (current === to) return true;
-            if (seen.has(current)) continue;
-            seen.add(current);
-            between_machines.filter(it => it.source.id === current).forEach(it => queue.push(it.sink.id));
-        }
-        return false;
-    };
-    return new Set(between_machines.filter(it => reaches(it.sink.id, it.source.id)).map(it => it.id));
+    const loop = loopMembership(between_machines.map(it => ({ from: String(it.source.id), to: String(it.sink.id) })));
+    // A one-way connection between two loops belongs to neither.
+    return new Set(between_machines.filter(({ source, sink }) =>
+        loop.has(String(source.id)) && loop.get(String(source.id)) === loop.get(String(sink.id))).map(it => it.id));
 }
 
 export type DrillNodeData = {
@@ -133,32 +132,15 @@ export function flowNodeEntity(node: Node): FlowNodeEntity {
  * the chest, and the inserters that take them back.
  */
 function splitEntityIds(inserters: InserterFormData[], loop_ids: Set<number>, machines: MachineFormData[]): Set<string> {
-    const next = new Map<string, string[]>();
-    for (const it of inserters) {
-        if (loop_ids.has(it.id)) continue;
-        const from = flowNodeId(it.source.type, it.source.id);
-        next.set(from, [...(next.get(from) ?? []), flowNodeId(it.sink.type, it.sink.id)]);
-    }
-    // a machine that places its results itself gives them to its container, with no inserter between
+    const node = (end: EntityEnd) => flowNodeId(end.type, end.id);
+    const arcs = inserters.filter(it => !loop_ids.has(it.id)).map(it => ({ from: node(it.source), to: node(it.sink) }));
+    // A machine can put results directly into its container.
     for (const machine of machines) {
-        if (machine.result_target === undefined) continue;
-        const from = flowNodeId('machine', machine.id);
-        next.set(from, [...(next.get(from) ?? []), flowNodeId(machine.result_target.type, machine.result_target.id)]);
+        if (machine.result_target) arcs.push({ from: flowNodeId('machine', machine.id), to: node(machine.result_target) });
     }
-    const reachesItself = (start: string): boolean => {
-        const seen = new Set<string>();
-        const queue = [...(next.get(start) ?? [])];
-        while (queue.length > 0) {
-            const current = queue.pop()!;
-            if (current === start) return true;
-            if (seen.has(current)) continue;
-            seen.add(current);
-            queue.push(...(next.get(current) ?? []));
-        }
-        return false;
-    };
+    const loop = loopMembership(arcs);
     const ends = inserters.flatMap(it => [it.source, it.sink]).filter(end => end.type === 'belt' || end.type === 'chest');
-    return new Set(ends.map(end => flowNodeId(end.type, end.id)).filter(reachesItself));
+    return new Set(ends.map(node).filter(id => loop.has(id)));
 }
 
 /** Every edge has an arrowhead, so the flow reads source, inserter, destination */

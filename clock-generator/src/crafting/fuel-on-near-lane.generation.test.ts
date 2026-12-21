@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { generateClockForConfig, planClockAlternatives } from "./generate-blueprint";
+import { generateClockForConfig } from "./generate-clock";
+import { planClockAlternatives } from "./alternatives-plan";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { test_config_paths } from "../../tests/configs/paths";
-import { clockOfPlan, unclockedRun } from "./plan/unclocked-run";
+import { clockOfPlan } from "./plan/unclocked-run";
+import { unclockedRun } from "./plan/unclocked-run-build";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 /** The config with its output swings set, so that every clock of it is made at that count */

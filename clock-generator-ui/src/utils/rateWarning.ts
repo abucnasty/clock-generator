@@ -1,9 +1,8 @@
 import { SHORT_PERIOD_CLOCK_ID } from 'clock-generator/light';
-import type { ClockAlternativeView } from '../worker/types';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { STALE_COPY_LABEL } from './resultsStaleness';
-import { shownRateOf } from './shownRate';
+import { rateNotChecked, shownRateOf } from './shownRate';
 import { formatRateText, formatRateValue, sentencePercent } from './numberText';
-import { rateNotChecked } from './clockSummary';
 
 /**
  * The smallest shortfall a Copy button names. A clock less than this under the target prints as the target itself at
@@ -97,7 +96,7 @@ function clockWarningOf(
     const product_kind = alternative.assessment.product_kind;
     const show_rate_comparison = !no_clock_card || formatRateValue(items_per_second) !== formatRateValue(alternative.assessment.items_per_second);
     // the rate of a clock with no enable windows whose run was not checked is the planning run's: not given
-    if (rateNotChecked({ ranking: alternative.ranking, asBuilt: alternative.asBuilt })) {
+    if (rateNotChecked(alternative)) {
         // no rate sentence
     } else if (runs_fast !== undefined) {
         const rounding = no_clock_card

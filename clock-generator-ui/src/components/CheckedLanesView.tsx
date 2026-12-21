@@ -2,8 +2,8 @@ import { Cancel, CheckCircle, RemoveCircleOutline, Warning } from '@mui/icons-ma
 import { Box, Table, TableBody, TableCell, TableHead, TableRow, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useId, type ReactNode } from 'react';
 import type { BuildLane, CheckedLaneRow, CheckedLanes, LocalFeedEntry, SharedLaneCause } from 'clock-generator/browser';
-import type { ClockAlternativeView, ClockModelAssumptions } from '../worker/types';
-import { GameName } from './GameName';
+import type { ClockAlternativeView, ClockModelAssumptions } from '../worker/resultTypes';
+import { GameName } from '@/controls/GameName';
 import {
     CHECKED_LANES_COPY, endText, laneOf, lanesCountText, laneText, lineShownText, roleText, rowSentenceShown, stateLabelOf, stateTone, supplyText, togetherText,
     type OneCopyRow, type StateTone,

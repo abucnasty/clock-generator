@@ -1,32 +1,34 @@
-import { openOrdinaryModel } from "./rank";
-import type { PreferenceModel } from "./search/models/ordinary";
+import { openOrdinaryModel, clockCost, listWithModel, costKey, SHORT_PERIOD_CLOCK_ID, type PreferenceModel } from './search';
+import { copiesRecoveryCoverage, aggregateRecoveryCoverage } from './assessment';
 import { NoAllowedOutputSwingCount, qualifiesAtOutputWait, withOutputWaitEvidence } from './output-swing-pass';
 import { rateDecimal, rateText } from '../config/setpoint-rate';
 import { judgedStartOf } from '../config/schema';
 import { planningPeriodOf, type PlanningConfig } from '../config/planning-period';
-import type { Config } from '../config';
-import { FeasibilityError, InserterCoverageError, LaneCapacityError } from '../config/errors';
+import { InserterCoverageError, LaneCapacityError } from '../config/errors';
+import { FeasibilityError, type Config } from '../config';
 import { withoutOutsideSupply } from '../config/outside-supply';
-import { decodeBlueprintFileBrowser } from '../blueprints/serde-browser';
+import { primaryBlueprintInExport } from './installation';
 import type { InserterCounters } from './inserter-counters';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { default_logger } from '../common/logger';
 import { generateClockForConfig } from './generate-clock';
 import { isFluidSetpoint } from '../config/setpoint-check';
 import type { CoordinatedSourcesInput } from './candidates/coordinated-sources-parts';
-import { coordinatedSourcesClock, onWindowCycles, withNotAdmitted, type NotAdmittedPart } from './candidates/coordinated-sources';
-import { BlueprintGenerationResult, checkShortPeriodPreflight, GenerateClockOptions, fractionalSwingsOf, unclockedRun, withShortPeriodPlan } from './plan/unclocked-run';
+import { coordinatedSourcesClock } from './candidates/coordinated-sources';
+import { onWindowCycles } from './search/ordinary/coordinated-sources';
+import { withNotAdmitted, type NotAdmittedPart } from './candidates/coordinated-sources-groups';
+import { BlueprintGenerationResult, GenerateClockOptions, fractionalSwingsOf } from './plan/unclocked-run-types';
+import { checkShortPeriodPreflight, unclockedRun, withShortPeriodPlan } from './plan/unclocked-run-build';
 import { withoutShortStartMemo, withRunMemo } from './plan/run-memo';
 import { CodedError, emitMakerLog, heldMakerLog, noteTaktStep, reasonOf, taktStepOf, timedMaker, type MakerLogEvent } from './maker-log';
 import { ClockWindowCycleLimitError } from './plan/clock-window-cycle-limit';
-import { outputWitnessClock, witnessRefusal } from './plan/takt-output-witness';
+import { outputWitnessClock } from './plan/takt-output-witness';
+import { witnessRefusal } from './plan/takt-output-witness-helpers';
 import { canTightenSelected, TIGHTEN_SELECTED_MAKER, type TightenSelectedInput } from './tighten-selected-task';
 import { tightenInPasses } from './tighten-verified-clock';
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible } from './takt-witness-task';
 import { madeCompositionEvent, notMadeEvent } from './maker-log-events';
-import { startsShort } from './search/ordinary/gates';
-import { clockCost, listWithModel, costKey, SHORT_PERIOD_CLOCK_ID } from './rank';
-import { withRepeatCertificate } from './trial';
+import { withRepeatCertificate } from './trial-long-run';
 import { hasStockTheClockDoesNotSet } from './wake-ups-from-starts';
 import { startDependenceNotChecked } from './start-dependence';
 import { NotMadeClock, WhyNotStable, whyNotStable, whyNotStableClockOf } from './why-not-stable';
@@ -285,14 +287,10 @@ export function runTaktWitnessOnBuild(config: Config, options: GenerateClockOpti
                 if (result !== witness.compiled) return null;
                 continue;
             }
-            const alternatives = run.alternatives.filter(clock => {
-                const recovery = clock.assessment.disturbance_trial;
-                const copies = recovery?.on_copies;
-                return clock.assessment.holds && clock.verdict === "stable" && recovery?.survives === true
-                    && (recovery.not_tried?.length ?? 0) === 0
-                    && (!shared_recovery_needed || (copies?.survives === true && copies.not_tried === undefined
-                        && (copies.copies_not_judged?.length ?? 0) === 0));
-            });
+            const alternatives = run.alternatives.filter(clock =>
+                clock.assessment.holds && clock.verdict === "stable"
+                && aggregateRecoveryCoverage(clock.assessment) === "complete"
+                && (!shared_recovery_needed || copiesRecoveryCoverage(clock.assessment.disturbance_trial?.on_copies) === "complete"));
             if (alternatives.length > 0) {
                 return { ...run, alternatives: alternatives.map(clock => ({ ...clock, id: `${clock.id}_witness`, maker: TAKT_WITNESS_MAKER })) };
             }
@@ -404,8 +402,7 @@ function tightenSelectedOn(model: PreferenceModel, config: Config, selected: Tig
                 }, config, logger, options.onProgressDetail, undefined, undefined, undefined, false);
                 const clock = run?.alternatives[0];
                 if (uses_slice_three && baseline_blueprint !== undefined) {
-                    const { blueprint, blueprint_book } = decodeBlueprintFileBrowser(baseline_blueprint);
-                    export_baseline.combinators = (blueprint_book?.blueprints[0]?.blueprint ?? blueprint)?.entities.length;
+                    export_baseline.combinators = primaryBlueprintInExport(baseline_blueprint)?.entities.length;
                     baseline_blueprint = undefined;
                 }
                 if (clock === undefined || !acceptsTightenedClock(from, clock, needs_sampled_starts, counted_before,
@@ -444,23 +441,6 @@ export function runTightenSelectedTask(configuration: Config, selected: TightenS
     }), undefined, undefined, shouldRecordProof(configuration, options)));
 }
 
-
-
-
-
-
-export function signaturesOf(runs: readonly (ClockAlternativeRun | null)[]): string[] {
-    const out: string[] = [];
-    const walk = (run: ClockAlternativeRun) => { out.push(run.signature); run.also?.forEach(walk); };
-    for (const run of runs) if (run !== null) walk(run);
-    return out;
-}
-
-
-
-
-
-
 /** The start dependence of a build's clocks in a line: that it was not checked, or which clocks depend on the start */
 export function startDependenceSummary(config: Config, alternatives: readonly Pick<ClockAlternative, "id" | "assessment">[]): Pick<ClockAlternativesResult, "start_dependence_checked" | "start_dependence_note"> {
     if (config.overrides?.check_start_dependence !== true) {
@@ -495,9 +475,7 @@ const SHORT_PERIOD_SWING_ATTEMPTS = 2;
 
 
 
-export function listsOrdinaryClock(run: ClockAlternativeRun): boolean {
-    return startsShort(run);
-}
+
 
 
 
@@ -564,7 +542,7 @@ function shortPeriodClockOf(model: PreferenceModel, given: Config, options: Gene
             return runAlternativeOfWithModel(model, definition, candidate, logger);
         }));
         const clock = short?.alternatives[0];
-        if (clock?.assessment.holds && clock.verdict === "stable" && clock.assessment.disturbance_trial?.survives === true
+        if (clock?.assessment.holds && clock.verdict === "stable" && aggregateRecoveryCoverage(clock.assessment) === "complete"
             && clock.result.stability_check.as_built?.repeat_certification !== undefined) return short;
     }
     return null;

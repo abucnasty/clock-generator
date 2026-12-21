@@ -1,11 +1,11 @@
-import { releaseReturnWitnessInterning } from "../return-witness";
+import { releaseReturnWitnessInterning } from "../assessment";
 import type { Logger } from "../../common/logger";
 import type { Config } from "../../config";
 import { runAlternativeOf } from "../alternatives-run-one";
 import { withoutFindPreview } from "../find-production-preview";
 import { laneCheckObserved } from "../lane-check-observer";
 import { makerLogOn } from "../maker-log";
-import { currentRunMemo } from "../plan/run-memo";
+import { currentRunMemo } from "../plan/run-backend";
 import { stagedCaptureOn } from "../staged-capture";
 import { withTickMaker } from "../tick-ledger";
 import type { AlternativeDefinition } from "../alternatives-types";

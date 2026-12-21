@@ -11,22 +11,12 @@
 import { sameItem, type ItemRef } from '../data/item-ref';
 import type { FactorioData } from '../data/factorio-data-types';
 import { decodeBlueprint } from './decode';
-import { resolveInserterFilters } from './flows';
+import { resolveInserterFilters } from './flows-helpers';
 import type { ImportBuild, ImportInputs, ImportOutcome, ImportUnit } from './outcome';
 import { productSections, removedEntities, selectedUnits, type TerminalProduct } from './parts';
 import { admitWorldEntities, worldOf } from './world';
 import { Notes, byNumber, circuitCutSupply, labsRefused, unavailableProduct, wholeEdgesOfPaste, worldDataOf } from './assemble-data';
 import { assemble } from './assemble-build';
-
-export { outputLinesOf, writeOutputLines } from './assemble-output-lines';
-
-export type { OutputLineSource, OutputLinesWalk, OutputLinesWriterInputs, OutputLinesWritten } from './assemble-output-lines';
-
-
-export { CIRCUIT_NOTES, FLOWS_UNREAD_NOTES, GEOMETRY_NOTES, ID_DIFFERENCE_NOTES, ID_PROBLEM_NOTES, LEFT_OUT_DRILL_ID_NOTES, LEFT_OUT_DRILL_NOTES, LEFT_OUT_INSERTER_NOTES, PICKUP_NOTES, RECYCLER_NOTES, SPEED_PROBLEM_NOTES, SPEED_UNREAD_NOTES, WORLD_NOTES, flowsDataOf, geometryDataOf, idsDataOf, speedDataOf, worldDataOf } from './assemble-data';
-
-
-export type { PickupRefusal } from './assemble-data';
 
 
 

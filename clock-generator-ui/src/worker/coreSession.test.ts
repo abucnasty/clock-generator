@@ -1,6 +1,5 @@
-import fractionalLoss from "../../../clock-generator-core/crates/core/tests/fixtures/fractional-loss.json";
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
-import { describe, expect, it } from 'vitest';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
+import { describe, expect, inject, it } from 'vitest';
 import { core_module } from '../test/coreWasm';
 import { coreOf, openCoreJob } from './coreSession';
 
@@ -41,10 +40,11 @@ describe('the WebAssembly simulator session', () => {
 });
 
 it('counts all planned output loss trials when the first stop fails', () => {
+    const fractional_loss = JSON.parse(inject('fractional_loss'));
     const options = {
-        ...fractionalLoss.options,
+        ...fractional_loss.options,
         disturbance_trial: {
-            ...fractionalLoss.options.disturbance_trial,
+            ...fractional_loss.options.disturbance_trial,
             loss: { kind: 'output', item: { name: 'iron-gear-wheel', quality: 'normal' } },
             places: Array(65_536).fill(0.25),
             shares: Array(65_536).fill(0.5),
@@ -52,7 +52,7 @@ it('counts all planned output loss trials when the first stop fails', () => {
     };
     const job = openCoreJob(module, factorioData);
     try {
-        const reply = JSON.parse(job.run(JSON.stringify({config: JSON.stringify(fractionalLoss.config), options: JSON.stringify(options)})));
+        const reply = JSON.parse(job.run(JSON.stringify({config: JSON.stringify(fractional_loss.config), options: JSON.stringify(options)})));
         expect(reply.ok).toBe(true);
         const loss = reply.fields.disturbance_trial;
         expect(loss.trials).toHaveLength(1);

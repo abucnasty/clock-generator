@@ -1,18 +1,19 @@
 import { CollectingLogger } from "../../common/logger";
 import { EntityRouteError, entityRoutesOf, type EntityRoutes } from "../enable-control-router";
-import { clockedByConfig } from "../plan/unclocked-run";
+import { clockedByConfig } from "../plan/unclocked-run-helpers";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
-import { clockFromWindows } from "../trial-long-run";
+import { clockFromWindows } from "../plan/unclocked-run";
 import { assessKepler } from "./isolated";
 import { decodeBlueprintFileBrowser, encodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import type { ClockAlternative } from "../alternatives-types";
+import { aggregateRecoveryCoverage } from "../assessment";
 import { CircuitReplay } from "../circuit-replay";
 import type { Config } from "../../config";
 import { KEPLER_RULE } from "../clock-strategy";
 import { chestProtocol, requirements, type Chest, type VerificationRequest } from "../search/verification/requirements";
 import type { ComparisonWork } from "./ledger";
-import { startPhaseProofOn } from "../trial-as-built";
+import { startPhaseProofOn } from "../trial-core";
 import { canonicalVerificationJson as canonical } from "../verification-signature";
 
 // One copy with one output arm and no shared lane. The ordinary checker owns topology and wait qualification.
@@ -36,8 +37,8 @@ function satisfiesProtocol(clock: ClockAlternative, proposal: Chest, protocol: N
         clock.judged_output_wait !== undefined || ranking.runs_fast !== undefined ||
         clock.id !== KEPLER_RULE || !qualification?.qualifies || qualification.failed_clause !== undefined ||
         clock.verdict !== "stable" || !assessment.holds || assessment.items_per_second !== 2 ||
-        assessment.shared_lane_losses?.length || assessment.disturbance_trial_not_tried !== undefined ||
-        recovery?.survives !== true || recovery.not_tried !== undefined || recovery.broken_by.length ||
+        assessment.shared_lane_losses?.length || recovery === null || aggregateRecoveryCoverage(assessment) !== "complete" ||
+        recovery.broken_by.length ||
         recovery.recovered_after_ticks == null || recovery.recovered_after_window_cycles == null ||
         !Number.isSafeInteger(recovery.recovered_after_ticks) || recovery.recovered_after_ticks < 0 ||
         !Number.isSafeInteger(recovery.recovered_after_window_cycles) || recovery.recovered_after_window_cycles < 0 ||

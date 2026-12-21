@@ -1,10 +1,10 @@
-import { NumberField } from './NumberField';
+import { NumberField } from '@/controls/NumberField';
 import { Box, Button, Typography } from '@mui/material';
-import { OptionWithNote, SelectField } from './SelectField';
+import { OptionWithNote, SelectField } from '@/controls/SelectField';
 import type { TargetType } from 'clock-generator/light';
 import { sameItem, type ItemRef } from "clock-generator/light";
 import { useEffect, useRef, useState } from 'react';
-import type { RuleSet } from '../hooks/useConfigForm';
+import type { RuleSet } from '@/utils/configForm/formData';
 import { BUTTON_NAMES, SELECT_NAMES } from '../utils/a11yLabels';
 import { wholeTicksOf } from '../utils/enableControlDraft';
 import { PROBLEM_TEXT } from '../utils/ruleProblems';
@@ -16,7 +16,7 @@ import {
     templatesFor,
     type RuleTemplate,
 } from '../utils/ruleTemplates';
-import { ItemPickerField } from './ItemPickerField';
+import { ItemPickerField } from '@/controls/ItemPickerField';
 
 type EndType = typeof TargetType[keyof typeof TargetType];
 

@@ -22,8 +22,11 @@ import type { Logger } from "../../common/logger";
 import type { AlwaysOnReason } from "../enable-control-router";
 import type { RegionOrbit } from "../graph/regions";
 import { inserterKeysOf } from "../graph/region-config";
-import { completedClockCheck, fractionalSwingsOf, unclockedRun, type BlueprintGenerationResult, type UnclockedRun } from "../plan/unclocked-run";
-import { disturbanceTrialVerdictOf, type AsBuiltRun } from "../trial";
+import { completedClockCheck } from "../plan/unclocked-run";
+import { fractionalSwingsOf, type BlueprintGenerationResult } from "../plan/unclocked-run-types";
+import { unclockedRun, type UnclockedRun } from "../plan/unclocked-run-build";
+import { disturbanceTrialVerdictOf } from "../trial";
+import { type AsBuiltRun } from "../trial-as-built";
 import type { DisturbanceTrialVerdict } from "../disturbance-trial";
 import { finishedClock, marginFailureOf } from "./round-robin-polling";
 import { noteMakerCopiesVerdict, verdictWithCopies, withLaneFeeders, type LaneFeedersScope, type VerdictWithCopies } from "../copies-verdict";
@@ -31,6 +34,7 @@ import { withLaneCheckScope } from "../lane-check-observer";
 import type { InputJointStage, InputWindowJudge } from "./metered-input-windows";
 import { enabledTicks, shiftedWindows } from "./staggered-input-windows";
 import type { SourceControl } from "../strategy-catalog";
+import { windowMap } from "../installation";
 
 const entityOf = (node: string): string => node.split("/")[0];
 const endKey = (end: { type: string; id: number }): string => `${end.type}:${end.id}`;
@@ -308,7 +312,7 @@ export function regionJudgeOf(region: RegionScope, cut_plan: UnclockedRun, left_
         const key = JSON.stringify(Object.entries(lifted.windows).sort(([a], [b]) => (a < b ? -1 : 1)));
         const known = trials.get(key);
         if (known !== undefined) return known;
-        const map = new Map(Object.entries(lifted.windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
+        const map = windowMap(lifted.windows);
         let check: Trial["check"];
         const result = withLaneFeeders(region.feeders, () => finishedClock(made, map, [], lean, lifted.left_open, undefined,
             { through: "long-run", onAsBuilt: run => { check = compactCapture(run); } }));

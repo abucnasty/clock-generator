@@ -38,71 +38,52 @@ function simulatorMachine(scenario: LimitScenarioInfo): Machine {
 
 const simulatorLimit = (scenario: LimitScenarioInfo) => simulatorMachine(scenario).inputs.getOrThrow({ name: scenario.ingredient, quality: 'normal' }).automated_insertion_limit.quantity;
 
-const plain = (trials: Trial[]) => trials.filter(trial => trial.bump === undefined);
-const bumped = (trials: Trial[]) => trials.filter(trial => trial.bump !== undefined);
+const firstRefused = (trials: Trial[]) =>
+    Math.min(...trials.filter(trial => trial.bump === undefined && trial.n === 0 && !trial.dropped).map(trial => trial.s0));
 
 for (const run of RUNS) describe(`${run}: ${(() => { const f = recordings[run].info.force; return `basic hand ${1 + f.inserter_stack_size_bonus}, stack hand ${5 + f.bulk_inserter_capacity_bonus}`; })()}`, () => {
     const recording = recordings[run];
 
-    test("the probe finished every trial and the inserters were wired chest to machine", () => {
+    test("the probe finished every trial and recorded every scenario", () => {
         expect(recording.finished).toBe(true);
-        for (const scenario of recording.info.scenarios) {
-            expect(scenario.inserter_pickup, scenario.name).toBe("steel-chest");
-            expect(scenario.inserter_drop, scenario.name).toBe(scenario.entity);
-        }
+        expect(recording.info.scenarios.length).toBe(Object.keys(SIMULATOR_LIMITS).length * 2);
     });
 
-    describe.each(recording.info.scenarios.map(scenario => scenario.name))("%s", name => {
-        const scenario = recording.info.scenarios.find(it => it.name === name)!;
-        const trials = recording.trials[name];
+    test.each(recording.info.scenarios)("$name: pickup threshold and whole-hand drops, including stock changes", scenario => {
+        const { name } = scenario;
         const capacity = capacityOf(recording, scenario);
         const limit = simulatorLimit(scenario);
+        const trials = recording.trials[name];
+        expect.soft(scenario.inserter_pickup).toBe("steel-chest");
+        expect.soft(scenario.inserter_drop).toBe(scenario.entity);
+        expect.soft(firstRefused(trials)).toBe(limit);
+        expect.soft(SIMULATOR_LIMITS[name.replace(/-(stack-)?inserter$/, "")]).toBe(limit);
 
-        test("the limit the game works to is the simulator's", () => {
-            const full = plain(trials).filter(trial => trial.n === 0);
-            // the first stock the inserter does not pick up at is the limit, and every stock above it is the same
-            const first_refused = Math.min(...full.filter(trial => !trial.dropped).map(trial => trial.s0));
-            expect(first_refused).toBe(limit);
-            expect(SIMULATOR_LIMITS[name.replace(/-(stack-)?inserter$/, "")]).toBe(limit);
-            for (const trial of full) expect(trial.dropped, `stock ${trial.s0}`).toBe(trial.s0 < limit);
-        });
-
-        test("at the limit the inserter does not pick up at all", () => {
-            for (const trial of plain(trials).filter(it => !it.dropped)) {
-                expect(trial.held, `stock ${trial.s0}, chest ${trial.n}`).toBe(0);
-                expect(trial.after).toBe(trial.s0);
+        let max_full = -Infinity;
+        let max_bumped = -Infinity;
+        for (const trial of trials) {
+            const label = `stock ${trial.s0}, chest ${trial.n}, bumped to ${trial.bump ?? "unchanged"}`;
+            if (trial.bump !== undefined) {
+                // A hand picked up before the stock changed still goes in whole.
+                max_bumped = Math.max(max_bumped, trial.bump);
+                expect.soft(trial.dropped, label).toBe(true);
+            } else if (trial.n === 0) {
+                expect.soft(trial.dropped, label).toBe(trial.s0 < limit);
+                if (trial.dropped) max_full = Math.max(max_full, trial.after);
             }
-        });
-
-        test("under the limit the whole hand goes in, even past the limit", () => {
-            for (const trial of plain(trials).filter(it => it.dropped)) {
-                const hand = trial.n === 0 ? capacity : Math.min(trial.n, capacity);
-                expect(trial.held, `stock ${trial.s0}, chest ${trial.n}`).toBe(hand);
-                expect(trial.after, `stock ${trial.s0}, chest ${trial.n}`).toBe(trial.s0 + hand);
-            }
-            // the most a stock can reach: one under the limit and a hand
-            const dropped = plain(trials).filter(it => it.dropped && it.n === 0);
-            expect(Math.max(...dropped.map(trial => trial.after))).toBe(limit - 1 + capacity);
-        });
-
-        test("a hand already picked up goes in whole whatever the stock became after the pickup", () => {
-            expect(bumped(trials).length).toBeGreaterThan(0);
-            for (const trial of bumped(trials)) {
-                const hand = trial.n === 0 ? capacity : Math.min(trial.n, capacity);
-                expect(trial.dropped, `bumped to ${trial.bump}`).toBe(true);
-                expect(trial.held, `bumped to ${trial.bump}`).toBe(hand);
-                expect(trial.after, `bumped to ${trial.bump}`).toBe(trial.bump! + hand);
-            }
-            // among them stocks at the limit and above it
-            expect(bumped(trials).some(trial => trial.bump! >= limit)).toBe(true);
-        });
-
+            const hand = trial.n === 0 ? capacity : Math.min(trial.n, capacity);
+            const held = trial.dropped ? hand : 0;
+            expect.soft(trial.held, label).toBe(held);
+            expect.soft(trial.after, label).toBe((trial.bump ?? trial.s0) + held);
+        }
+        expect.soft(max_full).toBe(limit - 1 + capacity);
+        expect.soft(max_bumped).toBeGreaterThanOrEqual(limit);
     });
 });
 
 describe("what sets the limit", () => {
     const scenarioOf = (name: string) => recordings["hand-large"].info.scenarios.find(it => it.name === name)!;
-    const lowest = (name: string) => Math.min(...plain(recordings["hand-large"].trials[name]).filter(trial => trial.n === 0 && !trial.dropped).map(trial => trial.s0));
+    const lowest = (name: string) => firstRefused(recordings["hand-large"].trials[name]);
 
     // the limit is ceil(amount x multiplier), the multiplier ceil(1.166 / (craft time / speed)) + 1 and at least 2
     test.each([
@@ -139,10 +120,10 @@ describe("what sets the limit", () => {
 
     test("a machine disabled by script takes items to the same limit as one that is not", () => {
         for (const run of RUNS) {
-            const disabled = lowest("am2-circuit-inactive-inserter"), enabled = lowest("am2-circuit-inserter");
-            expect(disabled).toBe(enabled);
-            expect(Math.min(...plain(recordings[run].trials["stone-furnace-ore-inserter"]).filter(trial => trial.n === 0 && !trial.dropped).map(trial => trial.s0)))
-                .toBe(Math.min(...plain(recordings[run].trials["stone-furnace-ore-active-inserter"]).filter(trial => trial.n === 0 && !trial.dropped).map(trial => trial.s0)));
+            expect(firstRefused(recordings[run].trials["am2-circuit-inactive-inserter"]), `${run}: am2-circuit`)
+                .toBe(firstRefused(recordings[run].trials["am2-circuit-inserter"]));
+            expect(firstRefused(recordings[run].trials["stone-furnace-ore-inserter"]), `${run}: stone-furnace-ore`)
+                .toBe(firstRefused(recordings[run].trials["stone-furnace-ore-active-inserter"]));
         }
     });
 });

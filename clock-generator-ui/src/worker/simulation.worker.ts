@@ -1,6 +1,6 @@
 import { completeProofs, ticketOf, withEvidence } from './workerEvidence';
 import { verifyComparison, type KeplerOpen } from './keplerSession';
-import type { KeplerRequest } from './types';
+import type { KeplerRequest, CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, TaskRequest, WorkerRequest, WorkerResponse, PricedProofRequest, ProofIdentity } from './types';
 import { canonicalRate, isItemRef, Option, outputLineFallbackFact } from 'clock-generator/light';
 import { FLUIDS } from '../utils/fluids';
 import { missingDataSections, type InternalError } from '../utils/internalError';
@@ -12,13 +12,12 @@ import { missingDataSections, type InternalError } from '../utils/internalError'
  * One more answers the main thread's queries (see EngineQuery), as only the workers load the engine.
  */
 
-import type { ClockAlternativeRun, ClockInsight, Config, ConfirmationCutEvent, FactorioData, LogMessage, Logger, NotMadeClock } from 'clock-generator/browser';
-import { parseFormConfig, withFormItemQualities } from './formConfig';
+import type { ClockAlternativeRun, ClockInsight, Config, ConfirmationCutEvent, FactorioData, GenerateClockOptions, LogMessage, Logger, NotMadeClock } from 'clock-generator/browser';
+import { parseFormConfig, withFormItemQualities } from '@/utils/configForm/formConfig';
 import { laneRolesAnswer } from './laneRoles';
 import { createReadyGate } from './requestGate';
 import { NO_NAMES, hiddenRecipeIds, nameIdsInText, type GameNames } from '../utils/gameNames';
-import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, ClockAlternativeRunView, ClockAlternativeView, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, TaskRequest, WorkerRequest, WorkerResponse } from './types';
-import type { PricedProofRequest, ProofIdentity } from './types';
+import type { ClockAlternativeRunView, ClockAlternativeView } from './resultTypes';
 import { proofIdentityKey, REFUSED_CONFIG_ERRORS } from './types';
 import { createWorkerCore } from './workerCore';
 import { preflightOf } from './coreSession';
@@ -74,7 +73,7 @@ const notMadeView = (clock: NotMadeClock): NotMadeClock => ({ ...clock, label: s
 async function handleInitialize(factorio_data: string, assets: CoreAssets | undefined): Promise<void> {
     try {
         // Dynamically import the clock-generator browser module
-        clock_generator = await import('worker-engine');
+        clock_generator = await import('clock-generator/worker-engine');
         resetCore();
         proof_run_id = undefined;
         proof_ledgers.clear();
@@ -115,13 +114,15 @@ function toRunView(run: ClockAlternativeRun | null, config: Config, run_id: numb
     }, run, config, run_id, keep_proof_replay);
 }
 
-/** Runs one plan or task with streamed logs and progress; errors are posted instead of thrown */
+/** Runs one plan or task with streamed logs, core session, optional find observer and validated config; errors are posted instead of thrown */
 async function runStreaming(
-    request: Pick<TaskRequest, 'config' | 'ticket' | 'runId' | 'streamLogs' | 'streamFills' | 'keepProofReplay'>,
-    work: (options: import('clock-generator/browser').GenerateClockOptions) => WorkerResponse,
+    request: Pick<TaskRequest, 'config' | 'ticket' | 'runId' | 'streamLogs' | 'streamFills' | 'keepProofReplay' | 'findPreviewPass' | 'findConfirmationOnly'>,
+    work: (options: GenerateClockOptions, config: Config) => WorkerResponse,
+    find_task?: string,
 ): Promise<void> {
+    const ticket = ticketOf(request);
     try {
-        const { runId, streamLogs, streamFills, keepProofReplay } = request;
+        const { runId, streamLogs, streamFills, keepProofReplay, findPreviewPass, findConfirmationOnly } = request;
         if (proof_run_id !== runId) {
             proof_run_id = runId;
             proof_ledgers.clear();
@@ -131,7 +132,7 @@ async function runStreaming(
         let last_flush = 0;
         const flushLogs = () => {
             if (pending_logs.length > 0) {
-                postResponse({ type: 'log', runId, ...ticketOf(request), messages: pending_logs });
+                postResponse({ type: 'log', runId, ...ticket, messages: pending_logs });
                 pending_logs = [];
             }
             last_flush = Date.now();
@@ -144,17 +145,23 @@ async function runStreaming(
                 }
             })
             : { log() { }, warn() { }, debug() { }, error: (message) => console.error(message) };
-        const stopFills = streamFills && clock_generator.observeFills(report => postResponse({ type: 'fill-report', runId, ...ticketOf(request), report }));
+        const stopFills = streamFills && clock_generator.observeFills(report => postResponse({ type: 'fill-report', runId, ...ticket, report }));
         let response: WorkerResponse;
         try {
-            response = work({
+            const options: GenerateClockOptions = {
                 logger,
                 ...(keepProofReplay && { record_proof_replay: true }),
                 onProgressDetail: (detail) => {
                     flushLogs();
-                    postResponse({ type: 'progress', runId, ...ticketOf(request), detail });
+                    postResponse({ type: 'progress', runId, ...ticket, detail });
                 },
-            });
+            };
+            const run = () => work(options, requireValidConfig(engineBuildOf(request.config)));
+            response = withCore(runId, () => find_task === undefined ? run() : clock_generator.withFindPreview(findPreviewPass === undefined ? undefined : {
+                run: String(runId), pass: findPreviewPass, task: find_task,
+                onPreview: findConfirmationOnly ? undefined : preview => postResponse({ type: 'find-preview', runId, ...ticket, preview }),
+                onConfirmed: confirmation => postResponse({ type: 'find-confirmed', runId, ...ticket, confirmation }),
+            }, run), true, request);
         } finally {
             stopFills?.();
         }
@@ -162,14 +169,9 @@ async function runStreaming(
         if (response.type === 'primary-completed' || response.type === 'task-completed' || response.type === 'short-period-completed') {
             await completeProofs(clock_generator, response, proof_identities, keepProofReplay, request.config);
         }
-        postResponse(Object.assign(response, ticketOf(request)));
+        postResponse(Object.assign(response, ticket));
     } catch (error) {
-        const failure = failureOf(error, 'Generate failed');
-        postResponse({
-            type: 'error',
-            runId: request.runId, ...ticketOf(request),
-            ...failure,
-        });
+        postResponse({ type: 'error', runId: request.runId, ...ticket, ...failureOf(error, 'Generate failed') });
     }
 }
 
@@ -520,19 +522,9 @@ function registerPreflight(): void {
     clock_generator.registerOutputLinesPreflight(core_assets === undefined ? undefined : preflightOf(core_assets.module));
 }
 
-function withWorkerFind<T>(request: Pick<TaskRequest, 'ticket' | 'runId' | 'findPreviewPass' | 'findConfirmationOnly'>, task: string, work: () => T): T {
-    const { runId, findPreviewPass, findConfirmationOnly } = request;
-    return clock_generator.withFindPreview(findPreviewPass === undefined ? undefined : {
-        run: String(runId), pass: findPreviewPass, task,
-        onPreview: findConfirmationOnly ? undefined : preview => postResponse({ type: 'find-preview', runId, ...ticketOf(request), preview }),
-        onConfirmed: confirmation => postResponse({ type: 'find-confirmed', runId, ...ticketOf(request), confirmation }),
-    }, work);
-}
-
 function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<void> {
     const { runId, config: asked, outputSwingWait, outputSwingListing } = request;
-    return runStreaming(request, (options) => withCore(runId, () => withWorkerFind(request, 'primary', () => {
-        const given = requireValidConfig(engineBuildOf(asked));
+    return runStreaming(request, (options, given) => {
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
         const config = clock_generator.withoutOutsideSupply(given);
         return withEvidence(clock_generator, request, config, options, capture => {
@@ -540,7 +532,7 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
             const limit = outputSwingWait === null ? undefined : clock_generator.outputSwingLimitOf(config);
             const pass = limit === undefined ? undefined : { limit, wait: outputSwingWait ?? 0, listing: outputSwingListing };
             if (capture) capture.pass = pass;
-            let admission: import('search-route').Admission | undefined;
+            let admission: import('clock-generator/search-route').Admission | undefined;
             if (request.ticket?.dispatch !== undefined) {
                 const { ticket, binding } = request;
                 if (!binding) throw new Error('Missing ordinary binding');
@@ -568,13 +560,13 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
             return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config, runId, request.keepProofReplay, capture?.sources), notMade: not_made.map(notMadeView),
                 ...(plan.composition_parts !== undefined && { compositionParts: plan.composition_parts }) };
         });
-    }), true, request));
+    }, 'primary');
 }
 
 function handleShortPeriod(request: Extract<WorkerRequest, { type: 'short-period' }>): Promise<void> {
-    const { runId, config: asked } = request;
-    return runStreaming(request, options => withCore(runId, () => {
-        const config = clock_generator.withoutOutsideSupply(requireValidConfig(engineBuildOf(asked)));
+    const { runId } = request;
+    return runStreaming(request, (options, given) => {
+        const config = clock_generator.withoutOutsideSupply(given);
         return withEvidence(clock_generator, request, config, options, capture => {
             let arrival: ClockAlternativeRunView | null = null;
             clock_generator.runShortPeriodClock(config, {
@@ -583,13 +575,12 @@ function handleShortPeriod(request: Extract<WorkerRequest, { type: 'short-period
             });
             return { type: 'short-period-completed', runId, run: arrival };
         });
-    }, true, request));
+    });
 }
 
 function handleTask(request: TaskRequest): Promise<void> {
-    const { runId, config: asked, context, taskId, assessedSignatures = [], coordinatedSources, regionLayer, confirmationCut, smallerTimeStudyAllowance, listedIds, findContext: find_context, reportCuts } = request;
-    return runStreaming(request, (options) => withCore(runId, () => withWorkerFind(request, taskId, () => {
-        const given = requireValidConfig(engineBuildOf(asked));
+    const { runId, context, taskId, assessedSignatures = [], coordinatedSources, regionLayer, confirmationCut, smallerTimeStudyAllowance, listedIds, findContext: find_context, reportCuts } = request;
+    return runStreaming(request, (options, given) => {
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
         const config = clock_generator.withoutOutsideSupply(given);
         return withEvidence(clock_generator, request, config, options, capture => {
@@ -624,30 +615,28 @@ function handleTask(request: TaskRequest): Promise<void> {
                 ...(smaller_time_study_view !== undefined && { smallerTimeStudy: smaller_time_study_view }),
                 ...(context.output_swing_pass !== undefined && smaller_time_study_allowance !== undefined && { smallerTimeStudyAllowance: smaller_time_study_allowance }) };
         });
-    }), true, request));
+    }, taskId);
 }
 
 function handleTaktWitness(request: Extract<WorkerRequest, { type: 'takt-witness' }>): Promise<void> {
     const { runId, assessedSignatures } = request;
-    return runStreaming(request, options => withCore(runId, () => withWorkerFind(request, clock_generator.TAKT_WITNESS_MAKER, () => {
-        const config = requireValidConfig(engineBuildOf(request.config));
+    return runStreaming(request, (options, config) => {
         const not_made: NotMadeClock[] = [];
         const run = clock_generator.isFluidSetpoint(config) ? null : clock_generator.runTaktWitnessTask(config,
             { ...options, onNotMade: clock => not_made.push(clock) }, assessedSignatures);
         clock_generator.publishFindRun(run);
         return { type: 'task-completed', runId, taskId: clock_generator.TAKT_WITNESS_MAKER,
             run: toRunView(run, clock_generator.withoutOutsideSupply(config), runId), notMade: not_made.map(notMadeView) };
-    }), true, request));
+    }, clock_generator.TAKT_WITNESS_MAKER);
 }
 
 function handleTightenSelected(request: Extract<WorkerRequest, { type: 'tighten-selected' }>): Promise<void> {
     const { runId, input } = request;
-    return runStreaming(request, options => withCore(runId, () => {
-        const config = requireValidConfig(engineBuildOf(request.config));
+    return runStreaming(request, (options, config) => {
         const run = clock_generator.runTightenSelectedTask(config, input, options);
         return { type: 'task-completed', runId, taskId: clock_generator.TIGHTEN_SELECTED_MAKER,
             run: toRunView(run, clock_generator.withoutOutsideSupply(config), runId) };
-    }, true, request));
+    });
 }
 
 function handlePricedProof({ runId, identity, replay }: PricedProofRequest): void {

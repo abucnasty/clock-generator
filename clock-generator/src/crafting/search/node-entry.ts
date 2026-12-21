@@ -12,7 +12,7 @@ export type Listing = ClockAlternativesResult | { legacy: ClockAlternativesResul
 type Host = <R extends Listing>(request: Invocation, work: () => R) => R;
 
 // The browser and backend-free callers retain the original synchronous entry.
-// Only core-node installs the native driver. No request or model is registered.
+// Only the Node host (src/node) installs the native driver. No request or model is registered.
 let native: Host | undefined;
 let running = false;
 

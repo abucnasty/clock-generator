@@ -440,32 +440,3 @@ export function blockingDraftKeys(store: DraftStore, context: DraftContext, rows
     }
     return [...keys].sort();
 }
-
-// ---------------------------------------------------------------------------------------------------------------------
-// Rechecks
-
-/** The asks of the import: only the latest reply is taken, and a failed ask keeps what was tried */
-export interface RecheckState {
-    requested: number;
-    applied: number;
-    status: 'idle' | 'checking' | 'failed';
-    attempted: Answers | null;
-}
-
-export function startRecheck(state: RecheckState, answers: Answers): { state: RecheckState; id: number } {
-    const id = state.requested + 1;
-    return { state: { ...state, requested: id, status: 'checking', attempted: answers }, id };
-}
-
-/** A reply to an ask that is not the latest is ignored */
-export function receiveReply(state: RecheckState, id: number): { state: RecheckState; accepted: boolean } {
-    if (id !== state.requested) return { state, accepted: false };
-    return { state: { ...state, applied: id, status: 'idle', attempted: null }, accepted: true };
-}
-
-/** The latest ask failed: what was tried stays, for Retry or a correction */
-export const failRecheck = (state: RecheckState, id: number): RecheckState => id !== state.requested ? state : { ...state, status: 'failed' };
-
-/** Asks again with what was tried; null where nothing failed */
-export const retryRecheck = (state: RecheckState): { state: RecheckState; id: number } | null =>
-    state.status !== 'failed' || state.attempted === null ? null : startRecheck(state, state.attempted);

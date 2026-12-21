@@ -6,14 +6,14 @@ import { loadConfigFromFile } from "./config/loader";
 import { Entity, ReadableEntityRegistry } from "./entities";
 import { Lane } from "./entities/belt/belt";
 import { createEntityRegistryFromConfig } from "./crafting/sequence/config-registry";
-import { drillWindowTicks } from "./crafting/candidates/round-robin-polling";
+import { drillWindowTicks } from "./crafting/candidates/round-robin-polling-plan";
 import { buildTraits } from "./entities/traits/build-traits";
 import { withUnstatedLaneEnds } from "./entities/traits/lane-ends";
 import { delayedHandRoomTicks, fuelHandRoomTicks, fuelRoomTicks, laneHandRoomTicks, miningDrillMaxInsertion, nearestLaneFirst } from "./rules-of-the-game";
 import { test_config_paths } from "../tests/configs/paths";
 
 /**
- * The tables of recorded cases of the rules of the game that have no table elsewhere (see rules-of-the-game.ts for
+ * The tables of recorded cases of the rules of the game that have no table elsewhere (see rules-of-the-game/index.ts for
  * where the others are). Each case is a figure read off the game, in Factorio unless said otherwise.
  */
 const registryOf = async (path: string): Promise<ReadableEntityRegistry> => createEntityRegistryFromConfig(await loadConfigFromFile(path));

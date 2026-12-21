@@ -1,8 +1,8 @@
-import type { SplitterFeed } from "../config/schema";
+import type { SplitterFeed } from "../config";
 import { sameItem } from "../data/item-ref";
 import type { BlueprintEntityRead } from "./blueprint-entities";
-import { allowsSplitterFeed, nextLanes, type DropHand } from "./flows";
-import type { BuildGeometry } from "./geometry";
+import { allowsSplitterFeed, nextLanes, type DropHand } from "./flows-helpers";
+import type { BuildGeometry } from "./geometry-paths";
 import type { BeltId, InserterId } from "./ids";
 import type { BeltPiece, BuildWorld } from "./world";
 

@@ -23,19 +23,22 @@ import { windowCycleTicks, type WindowCycle } from "../common/subtick-window-cyc
  */
 import { Config } from "../config";
 import { Logger } from "../common/logger";
-import { OpenRange } from "../data-types";
+import type { OpenRange } from "../data-types";
 import { buildToNameOf } from "./build-names";
 import { SerializableClockWindows } from "./clock";
+import { windowMap } from "./installation";
 import { lanesInSentence, NO_BUILD, type BuildToName } from "./entity-name";
-import { type CopyNotJudgedReason, DisturbanceTrial, disturbanceTrialsOf, LossOutcome, lossId, lossLabel, type PartCopyJudged, lossLimitOf, recoveredOnSampledCounter, type SkippedTrial, trialCountOf,
-    type TrialCount, recoveryProofRows, rememberCopiesRecovery, withEveryTrialCounted, withSampledCounterRecovery } from "./disturbance-trial";
-import { canonicalKey } from "./plan/run-memo";
+import {
+    recoveredOnSampledCounter, withSampledCounterRecovery, type RecoveryProof,
+} from "./assessment";
+import { type CopyNotJudgedReason, DisturbanceTrial, disturbanceTrialsOf, LossOutcome, lossId, lossLabel, type PartCopyJudged, lossLimitOf, type SkippedTrial, trialCountOf,
+    type TrialCount, recoveryProofRows, rememberCopiesRecovery, withEveryTrialCounted } from "./disturbance-trial";
+import { canonicalKey } from "./plan/canonical-key";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { copyMembershipAssumed, LaneFeeders, lossOutcomeOnSharedLanes, type SharedLaneLayout } from "./shared-lane-model";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
 import { SHARED_LANES_JUDGED_BY_RATE } from "./shared-lane-judge-switch";
-import { deciderBuildOrderOf } from "./trial";
-import type { RecoveryProof } from "./proof-ledger";
+import { deciderBuildOrderOf } from "./trial-core";
 import { plannedOutputLinesOf } from "../config/output-lines-plan";
 
 /** A copy that is not back at the expected output after a trial on the copies */
@@ -206,7 +209,7 @@ function checkKeyPartsOf(config: Config, clock_windows: SerializableClockWindows
     const runs = sharedLaneRunsOf(config, undefined, feeders);
     // the feeders of the lanes, where the build has any, are part of both keys: the runs of the copies take their items from them
     const fed = feeders === undefined || feeders.size === 0 ? {} : { feeders: [...feeders].sort(([a], [b]) => a.localeCompare(b)) };
-    const windows = new Map(Object.entries(clock_windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
+    const windows = windowMap(clock_windows);
     return { runs, fed, windows, window_cycle_ticks };
 }
 
@@ -298,7 +301,7 @@ export function copiesJudged(): {
 function triedOnCopies(config: Config, lanes: ReturnType<typeof sharedLaneRunsOf>["lanes"], readings: ReturnType<typeof sharedLaneRunsOf>["readings"],
     clock_windows: SerializableClockWindows, window_cycle: WindowCycle, expected_output_items: number, logger: Logger): CopiesTrialVerdict {
     const window_cycle_ticks = windowCycleTicks(window_cycle);
-    const windows = new Map(Object.entries(clock_windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
+    const windows = windowMap(clock_windows);
     const shared_keys = lanes.filter(lane => lane.shared).map(lane => `${lane.belt_id}/${lane.lane}`);
     const registry = createEntityRegistryFromConfig(config);
     const losses = disturbanceTrialsOf(registry, config.setpoint.item);

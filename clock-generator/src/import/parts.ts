@@ -1,15 +1,15 @@
 import { compareItems, isItemQuality, isItemRef, ItemMap, ItemSet, itemRef, sameItem, sameRecipe, type ItemRef } from "../data/item-ref";
 /** Units and belt-cut parts of a paste. Entity numbers are the keys; config row ids stay local to each import. */
 import type { FactorioData, Ingredient } from "../data/factorio-data-types";
-import type { MachineConfiguration } from "../config/schema";
+import type { MachineConfiguration } from "../config";
 import { refusalOfSetpoint } from "../config/setpoint-check";
 import { pastedMachineFacts } from "../config/suggested-target";
 import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
 import { setpointOutputOfRecipe } from "../data/setpoint-output";
 import type { BlueprintEntityRead } from "./blueprint-entities";
 import { burnerFuelsOf } from "./burner-fuels";
-import { allowedBurnerFuels, filterLetsThrough, knownLaneItem, resolveInserterFilters, type BuildFlows } from "./flows";
-import type { BuildGeometry, InserterEnds } from "./geometry";
+import { allowedBurnerFuels, filterLetsThrough, knownLaneItem, resolveInserterFilters, type BuildFlows } from "./flows-helpers";
+import type { BuildGeometry, InserterEnds } from "./geometry-paths";
 import type { ImportBuild, ImportPart, ImportProduct, ImportUnit } from "./outcome";
 import type { BeltPiece, BuildWorld } from "./world";
 import { isBeltBuffer } from "../config/belt-buffer";

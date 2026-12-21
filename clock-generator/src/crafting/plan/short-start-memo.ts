@@ -1,8 +1,8 @@
 import { isPlainData } from "../../common/plain-data";
 import type { Config } from "../../config";
-import { canonicalKey } from "./run-memo";
+import { canonicalKey } from "./canonical-key";
 import { hasOutOfCycleControl } from "./sampled-start-memo";
-import type { RunOptions, SimulationStabilityCheck } from "./unclocked-run";
+import type { RunOptions, SimulationStabilityCheck } from "./unclocked-run-types";
 
 const MAX_BUILD_CHARACTERS = 512 * 1024;
 const MAX_BUILD_KEY_CHARACTERS = 2 * 1024 * 1024;

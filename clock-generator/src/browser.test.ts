@@ -52,8 +52,8 @@ function nodeBuiltinsReachedFrom(entry: string): string[] {
 }
 
 describe("the browser entry", () => {
-    it("reaches no Node built-in module", () => {
-        expect(nodeBuiltinsReachedFrom(path.join(__dirname, "browser.ts"))).toEqual([]);
+    it.each(["browser", "search-route"])("%s reaches no Node built-in module", entry => {
+        expect(nodeBuiltinsReachedFrom(path.join(__dirname, entry, "index.ts"))).toEqual([]);
     });
 
     it("finds the fs import that the Node entry reaches", () => {
@@ -67,7 +67,7 @@ describe("the browser entry", () => {
 
 describe("the light entry", () => {
     it("reaches only a few small modules and no package but fp-ts/Option", () => {
-        const files = new Set(importsReachedFrom(path.join(__dirname, "light.ts")).map(({ file, specifier }) =>
+        const files = new Set(importsReachedFrom(path.join(__dirname, "light", "index.ts")).map(({ file, specifier }) =>
             specifier.startsWith(".") ? path.relative(__dirname, resolveSource(path.join(__dirname, file), specifier)) : specifier));
         expect([...files].sort()).toEqual([
             "common/assert.ts",
@@ -83,27 +83,31 @@ describe("the light entry", () => {
             "config/inserter-filters.ts",
             "config/output-line-advisories.ts",
             "config/output-lines-at-setpoint.ts",
+            "config/research-values.ts",
             "config/setpoint-rate.ts",
             "config/setpoint-refusal.ts",
             "config/slot-markers.ts",
             "config/splitter-feeds.ts",
+            "crafting/assessment/proof-ledger.ts",
             "crafting/candidates/coordinated-sources-parts.ts",
-            "crafting/combinator-letters.ts",
             "crafting/entity-name.ts",
             "crafting/fill-report.ts",
             "crafting/find-preview-events.ts",
+            "crafting/graph/components.ts",
+            "crafting/installation/combinator-letters.ts",
+            "crafting/installation/wiring-summary.ts",
             "crafting/machine-name.ts",
             "crafting/maker-log.ts",
             "crafting/other-clocks.ts",
             "crafting/output-swing-pass.ts",
-            "crafting/proof-ledger.ts",
-            "crafting/rank.ts",
             "crafting/region-layer-task.ts",
+            "crafting/search/index.ts",
             "crafting/search/models/ordinary.ts",
             "crafting/search/ordinary/gates.ts",
             "crafting/search/ordinary/planner.ts",
             "crafting/search/ordinary/resume.ts",
             "crafting/search/ordinary/stages.ts",
+            "crafting/search/rank.ts",
             "crafting/search/verification/eligibility.ts",
             "crafting/sequence/compact-history.ts",
             "crafting/staged-capture.ts",
@@ -113,7 +117,6 @@ describe("the light entry", () => {
             "crafting/tighten-selected-task.ts",
             "crafting/verification-signature.ts",
             "crafting/why-not-stable.ts",
-            "crafting/wiring-summary.ts",
             "data-types/constants.ts",
             "data-types/fraction.ts",
             "data-types/map-extended.ts",
@@ -128,7 +131,9 @@ describe("the light entry", () => {
             "entities/traits/prototype-traits.ts",
             "entities/traits/ratio.ts",
             "fp-ts/Option",
+            "import/configuration-from-import.ts",
             "import/outcome.ts",
+            "import/research-templates.ts",
             "state/entity-status.ts",
             "state/factorio-state-names.ts",
             "state/reason-table.ts",

@@ -1,5 +1,6 @@
-import type { ClockModelAssumptions } from '../worker/types';
-import { entityLabel, nameInSentence } from './entityLabel';
+import type { ClockModelAssumptions } from '../worker/resultTypes';
+import { nameInSentence } from './entityLabel';
+import { entityLabel } from 'clock-generator/light';
 
 /**
  * How the texts of a build of one copy name an inserter that takes from a lane: "Inserter 8 into machine 2", by the labels

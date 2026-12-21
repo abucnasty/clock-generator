@@ -215,9 +215,15 @@ function loadEngine(dir) {
     const dist = path.resolve(dir, 'dist');
     const need = file => require(path.join(dist, file));
     need('data/factorio-data-file.js');
+    // The modules that define the run and trial calls. An older tree may not have them and gives them through trial.js and unclocked-run.js
+    const where = file => fs.existsSync(path.join(dist, file)) ? need(file) : {};
     return {
         ...need('crafting/trial.js'),
         ...need('crafting/plan/unclocked-run.js'),
+        ...where('crafting/trial-core.js'),
+        ...where('crafting/trial-long-run.js'),
+        ...where('crafting/plan/unclocked-run-build.js'),
+        ...where('crafting/plan/unclocked-run-helpers.js'),
         ...need('crafting/sequence/compact-history.js'),
         ...need('config/lane-capacity-validator.js'),
         OpenRange: need('data-types/open-range.js').OpenRange,

@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { encodeBlueprintFileBrowser, importBlueprint, parseConfigFromJson, withConfigFormat, type FactorioData } from 'clock-generator/browser';
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
-import molten from '../../../clock-generator/src/import/fixtures/fluid-setpoint-mock.json';
-import ironFluidChain from '../../../clock-generator/src/import/fixtures/fluid-rate/iron.json';
-import copperFluidChain from '../../../clock-generator/src/import/fixtures/fluid-rate/copper.json';
-import { fluidRateHandConfig } from '../../../clock-generator/tests/fixtures/fluid-rate-hand-config';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
+import molten from 'clock-generator/test-data/import/fluid-setpoint-mock.json';
+import ironFluidChain from 'clock-generator/test-data/import/fluid-rate/iron.json';
+import copperFluidChain from 'clock-generator/test-data/import/fluid-rate/copper.json';
+import { fluidRateHandConfig } from 'clock-generator/test-data';
 import { core_assets } from '../test/coreWasm';
 import type { WorkerRequest, WorkerResponse } from './types';
 

@@ -14,10 +14,11 @@ import { buildToNameOf } from './build-names';
 import { capitalized, inserterNameInText, lanesInSentence, listedInText, textWords, theName, type BuildToName } from './entity-name';
 import { figure } from './other-clocks';
 import { takenTogether } from './shared-lane-lanes';
-import type { CopiesTrialVerdict } from './shared-lane-trial';
-import type { SharedLanesNotChecked, MissedInWindowCycle, MissedSwingStops, SharedLaneJudgement, SharedLaneLoss, CopiesMade, RateJudgeOpenCase } from './shared-lane-verdict';
+import type { CopiesTrialVerdict, JudgedKeyUnavailable } from './shared-lane-trial';
+import type { MissedInWindowCycle, MissedSwingStops, SharedLaneLoss, CopiesMade, RateJudgeOpenCase } from './shared-lane-verdict-types';
+import type { SharedLaneCheckRead } from './assessment';
 import type { FlowDirection, LaneRowLayout } from './shared-lane-model';
-import type { JudgedConfigHash, JudgedConfigUnavailable } from './judged-config-hash';
+import type { JudgedConfigHash } from './judged-config-hash';
 
 /**
  * What a result says was checked on each lane the copies of a build share: the lanes of the build (`buildLanesOf`), and for
@@ -132,7 +133,7 @@ export interface CheckedLaneRow {
      */
     judged_config_sha256?: string;
     /** Why the row has no `judged_config_sha256`: building the key of its check threw, or the key holds a value it cannot write */
-    judged_config_unavailable?: JudgedConfigUnavailable;
+    judged_config_unavailable?: JudgedKeyUnavailable;
     /** Which runs the row's state comes from (`CheckedLaneProvenance`) */
     provenance: CheckedLaneProvenance;
     /**
@@ -330,7 +331,7 @@ export interface CheckedLanesInput {
     /** Whether the clock holds its output on one copy: only such a clock is run with the copies */
     holds: boolean;
     /** The check of the shared lanes; null where it was not made; the loss that says it stopped, where it stopped */
-    judged: SharedLaneJudgement | { stopped: SharedLanesNotChecked } | null;
+    judged: SharedLaneCheckRead;
     window_cycle_ticks: number;
     /** The disturbance trials on the copies, where they were made */
     copies_trial: CopiesTrialVerdict | null;

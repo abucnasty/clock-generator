@@ -9,7 +9,7 @@ import type { ClockStrategy } from "./clock-strategy";
 import { ChestType } from "../common/entity-types";
 import { alwaysOnReasonsOf, chestDrillReasons, classifyEntities, unroutedInserterIds, EntityRouteError, entityRoutesOf, planningRunMovedNothing, routesOfResult, switchesNothing } from "./enable-control-router";
 import { entityRouteProblems, quiet } from "./generate-blueprint-test-helpers";
-import { generateClockForConfig } from "./generate-blueprint";
+import { generateClockForConfig } from "./generate-clock";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { alwaysEnabledInserters, loopInserters } from "./sequence/unplanned-inserter-clock";
 

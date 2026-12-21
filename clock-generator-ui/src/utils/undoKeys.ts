@@ -45,20 +45,6 @@ export function isEscapeForSomethingElse(event: { defaultPrevented: boolean }, f
     return event.defaultPrevented || Boolean(focused?.closest?.(POPUP));
 }
 
-/** A dialog that edits an entity by its place in a list, which an Undo could move under it */
-const EDITING_DIALOG = '[data-edits-build]';
-
-/**
- * Whether focus moving from `from` to `to` enters an editing dialog (the rule dialog, the entity dialog), which means it
- * just opened: then Undo is no longer offered. Focus moving about inside one is not entering it.
- */
-export function entersEditingDialog(
-    to: ElementLike | null,
-    from: unknown,
-): boolean {
-    return entersDialogMatching(EDITING_DIALOG, to, from);
-}
-
 /**
  * Whether focus moving from `from` to `to` enters a dialog other than the fullscreen diagram, which means it just
  * opened: then a message without an action, which the dialog would hide, closes. Focus moving about inside one is not
@@ -68,11 +54,6 @@ export function entersOtherDialog(
     to: ElementLike | null,
     from: unknown,
 ): boolean {
-    return entersDialogMatching(OTHER_DIALOG, to, from);
-}
-
-/** Focus comes into the dialog `selector` finds around `to`, from outside it or from nowhere */
-function entersDialogMatching(selector: string, to: ElementLike | null, from: unknown): boolean {
-    const dialog = to?.closest?.(selector) as { contains?: (node: unknown) => boolean } | null | undefined;
+    const dialog = to?.closest?.(OTHER_DIALOG) as { contains?: (node: unknown) => boolean } | null | undefined;
     return Boolean(dialog) && !(from && dialog?.contains?.(from));
 }

@@ -12,6 +12,15 @@ export function isShortDecimalCopies(value: number): boolean {
     }
 }
 
+/** Why a Copies value is not accepted: not a finite count above 0, or above 0 but not a short decimal. */
+type CopiesValueIssue = "not-positive" | "not-short-decimal";
+
+/** The one value rule for Copies, which the schema and the editable form both apply; null when the value is accepted. */
+export function copiesValueIssue(copies: number): CopiesValueIssue | null {
+    if (!Number.isFinite(copies) || copies <= 0) return "not-positive";
+    return isShortDecimalCopies(copies) ? null : "not-short-decimal";
+}
+
 /** The Copies count after a split, where its exact value is representable as a number. */
 export function multipliedCopies(copies: number, split: number): number | undefined {
     if (!Number.isFinite(copies) || copies <= 0 || !Number.isSafeInteger(split) || split < 1) return undefined;

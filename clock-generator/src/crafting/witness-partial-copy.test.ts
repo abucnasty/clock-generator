@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { automationRow } from "../../tests/configs/automation-row";
+import { automationRow } from "../test-data/automation-row";
 import type { Config } from "../config";
-import { runAlternativeOf } from "./alternatives";
+import { runAlternativeOf } from "./alternatives-run-one";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { clockFromWindows } from "./trial";
+import { clockFromWindows } from "./plan/unclocked-run";
 
 /**
  * FIO-6: a witness clock (`output_witness.feed_gates`) judges the copies with its own checks (`WITNESS_COPY_CHECKS`), and its

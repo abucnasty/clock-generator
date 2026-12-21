@@ -2,8 +2,8 @@ import { Box, Tooltip } from '@mui/material';
 import { useGameNames } from '../hooks/useGameNames';
 import { factorioIconPath } from '../utils/factorioIcon';
 import { inserterTimingLabels } from '../utils/inserterMetadata';
-import { FactorioIcon } from './FactorioIcon';
-import { WithQuality } from './QualityBadge';
+import { FactorioIcon } from '@/controls/FactorioIcon';
+import { WithQuality } from '@/controls/QualityBadge';
 
 export function InserterIcon({ value = {}, size = 24, chip = false, named = false, svg_position }: {
     value?: { prototype?: string; quality?: string }; size?: number; chip?: boolean; named?: boolean; svg_position?: { x: number; y: number };

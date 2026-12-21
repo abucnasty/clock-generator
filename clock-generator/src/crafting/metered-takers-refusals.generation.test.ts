@@ -3,9 +3,13 @@ import path from "path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
-import { runClockAlternativeTask } from "./alternatives";
+import { runClockAlternativeTask, planClockAlternatives } from "./alternatives-plan";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, planClockAlternatives, runCoordinatedSourcesTask, type BlueprintGenerationResult, type ClockAlternativeRun } from "./generate-blueprint";
+import { combineClockAlternativeRuns } from "./search";
+import { coordinatedSourcesInputOf } from "./candidates/coordinated-sources-parts";
+import { runCoordinatedSourcesTask } from "./alternatives-tasks";
+import { type BlueprintGenerationResult } from "./plan/unclocked-run-types";
+import { type ClockAlternativeRun } from "./alternatives-types";
 
 // The refusals of the input and stagger steps on the fixture of metered-takers.generation.test.ts. They need only the worker's runs
 // before the composition, not a whole generation, and are in a file of their own so that each file fits a CI shard.

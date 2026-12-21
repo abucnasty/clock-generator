@@ -8,12 +8,12 @@ import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 import { EXAMPLES } from './examples.ts';
 
-const DATA = new URL('../../clock-generator/resources/data-filtered.json', import.meta.url);
-const SAMPLES = new URL('../../clock-generator/resources/config-samples/', import.meta.url);
+const DATA = new URL(import.meta.resolve('clock-generator/resources/data-filtered.json'));
+const sample = (path: string) => new URL(import.meta.resolve(`clock-generator/resources/config-samples/${path}`));
 const PUBLIC = new URL('../public/', import.meta.url);
 
 /** The generator's files this copies, which the dev server watches */
-const SOURCES = [DATA, ...EXAMPLES.map(({ path }) => new URL(path, SAMPLES))].map((url) => fileURLToPath(url));
+const SOURCES = [DATA, ...EXAMPLES.map(({ path }) => sample(path))].map((url) => fileURLToPath(url));
 
 const count = (list: unknown) => (Array.isArray(list) ? list.length : 0);
 
@@ -24,7 +24,7 @@ function copyGameData(): void {
     rmSync(examples, { recursive: true, force: true });
     mkdirSync(examples, { recursive: true });
     const manifest = EXAMPLES.map(({ id, path }) => {
-        const source = new URL(path, SAMPLES);
+        const source = sample(path);
         if (!existsSync(source)) {
             throw new Error(`game data: the example build ${path} is missing from clock-generator/resources/config-samples/`);
         }

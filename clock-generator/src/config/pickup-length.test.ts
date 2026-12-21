@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { InserterConfigSchema } from "./schema";
+import { InserterConfigSchema } from "./schema-entities";
 import { parseConfig } from "./loader";
 
 describe("belt pickup geometry defaults", () => {

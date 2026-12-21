@@ -1,5 +1,5 @@
 import type { FactorioBlueprint, FactorioBlueprintFile } from "../blueprints/blueprint";
-import type { ClockSchedule } from "./blueprint";
+import type { ClockSchedule } from "./installation";
 
 /** The blueprint and schedule that determine the behavior of an exported clock. */
 export function clockIdentityInput(clock: { blueprint: FactorioBlueprint; schedule: ClockSchedule }) {

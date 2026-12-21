@@ -5,9 +5,6 @@ import { buildToNameOf } from '../crafting/build-names';
 import { DROP_SPACING_COPIES_ALIKE, DROP_SPACING_STATED_LANES, DROP_SPACING_STRAIGHT_BELT, DROP_SPACING_UNCHECKED, EPSILON, MAX_REPLAY_WINDOW_CYCLES, NO_NAMES, QUARTER_TILE, SETTLE_WINDOW_CYCLES, beltWords, capital, copyStepOf, dropLines, holds, inserterWord, inserterWords, listed, pair, partCopiesOfConfig, partUncheckedOf, partUncheckedText, partsFor, tiles, uncheckedDrops } from './drop-spacing-lines';
 import type { Cardinal, CopyStep, DropLine, DropNames } from './drop-spacing-lines';
 
-export { DROP_SPACING_COPIES_ALIKE, DROP_SPACING_STATED_LANES, DROP_SPACING_STRAIGHT_BELT, DROP_SPACING_UNCHECKED, dropLines, partUncheckedText, uncheckedDrops, uncheckedPartDrops } from './drop-spacing-lines';
-export type { DropLine, DropNames } from './drop-spacing-lines';
-
 /** A hand of a line: where it starts, when, and how much of the lane it takes */
 interface Hand {
     inserter_id: number;

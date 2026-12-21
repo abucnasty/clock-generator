@@ -3,7 +3,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { FlowAcrossCopySpacingError } from "../config/errors";
 import type { Config } from "../config/schema";
-import { generateClockAlternatives } from "./generate-blueprint";
+import { generateClockAlternatives } from "./alternatives";
 
 /** The config with belt 3 stating the flow direction given, or none */
 function withBelt3Flow(config: Config, flow_direction: 4 | 8 | undefined): Config {

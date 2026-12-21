@@ -5,8 +5,8 @@
  * changes. It only reads what the makers made; it never asks for a run, so it adds no tick.
  */
 import { withTickBucket } from "./tick-ledger";
-import type { ClockAlternative, ClockAlternativeRun } from "./alternatives";
-import type { BlueprintGenerationResult } from "./plan/unclocked-run";
+import type { ClockAlternative, ClockAlternativeRun } from "./alternatives-types";
+import type { BlueprintGenerationResult } from "./plan/unclocked-run-types";
 
 /** The layer of an exhaustive generation: 1 is the deeper run as it is, 2 the passes added to it */
 export type StagedLayer = 1 | 2;

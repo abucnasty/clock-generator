@@ -4,9 +4,12 @@ import {afterEach, expect, test, vi} from "vitest";
 import {parseConfig} from "../config/loader";
 import {OpenRange} from "../data-types";
 import * as phases from "./plan/phase-crossings";
-import * as planning from "./plan/unclocked-run";
-import * as target from "./target-production";
-import {exhaustiveCrossingKey, exhaustiveStartPhases, runAsBuiltCheck} from "./trial";
+import * as planningBuild from "./plan/unclocked-run-build";
+import * as planningHelpers from "./plan/unclocked-run-helpers";
+import * as target from "./assessment";
+import { exhaustiveCrossingKey } from "./trial";
+import { exhaustiveStartPhases } from "./trial-start-phases";
+import { runAsBuiltCheck } from "./trial-as-built";
 import {quiet} from "./generate-blueprint-test-helpers";
 
 const fixture = JSON.parse(readFileSync(path.join(__dirname, "fixtures/imp-sampled-output.json"), "utf8"));
@@ -26,7 +29,7 @@ async function measuredPhases(stride: number, bins: number[], cap: boolean, as_b
     const config = {...sample, overrides: {...sample.overrides, lcm: 1, terminal_swing_count: 1}};
     const windows = new Map<string, OpenRange[]>(Object.entries(fixture.clock_windows as Record<string, {start: number; end: number}[]>)
         .map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
-    vi.spyOn(planning, "provenRepeatBin").mockReturnValue({ticks: window_cycle_ticks * stride, window_cycles: stride});
+    vi.spyOn(planningHelpers, "provenRepeatBin").mockReturnValue({ticks: window_cycle_ticks * stride, window_cycles: stride});
     vi.spyOn(phases, "phaseCrossings").mockImplementation((_config, _swings, start, bin, limit, _ids, exports) => {
         let dropped = 0;
         return Array.from({length: limit + 1}, (_, crossing) => {
@@ -38,8 +41,8 @@ async function measuredPhases(stride: number, bins: number[], cap: boolean, as_b
     });
     if (as_built) {
         vi.stubEnv("CLOCK_PROOF_PHASES", "1");
-        const build = planning.runBuild;
-        vi.spyOn(planning, "runBuild").mockImplementation((prepared, options) => {
+        const build = planningBuild.runBuild;
+        vi.spyOn(planningBuild, "runBuild").mockImplementation((prepared, options) => {
             const run = build(prepared, options);
             // Establish a successful default two-period measurement that a different phase must replace.
             return {...run, stability_check: {...run.stability_check, holds: true,

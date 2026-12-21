@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
-import { clockOfPlan, unclockedRun, type PlannedClock, type UnclockedRun } from "./plan/unclocked-run";
+import { clockOfPlan, type PlannedClock } from "./plan/unclocked-run";
+import { unclockedRun, type UnclockedRun } from "./plan/unclocked-run-build";
 import { laneHandRoomTicks } from "./clock";
 import { quiet } from "./generate-blueprint-test-helpers";
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../../../config/loader";
 import type { Config } from "../../../config/schema";
-import { plannedOutputCycleOf } from "../../plan/unclocked-run";
+import { plannedOutputCycleOf } from "../../plan/unclocked-run-helpers";
 import { quiet } from "../../generate-blueprint-test-helpers";
 import { createEntityRegistryFromConfig } from "../config-registry";
 import { TargetProductionRate } from "../../target-production-rate";

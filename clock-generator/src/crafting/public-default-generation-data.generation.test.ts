@@ -6,7 +6,7 @@ import { config_paths } from "../config/config-paths";
 import type { FactorioData } from "../data/factorio-data-types";
 import { itemRef } from "../data/item-ref";
 import { FactorioDataService, FeasibilityError, generateClockAlternatives, parseConfigFromJson, recordSimulationTimeline } from "../index";
-import type { ClockAlternativesResult } from "./alternatives";
+import type { ClockAlternativesResult } from "./alternatives-types";
 import { runBackendCounts } from "./plan/run-backend";
 import { withTickLedger, type TickLedgerRow } from "./tick-ledger";
 

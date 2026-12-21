@@ -4,16 +4,20 @@ import { ConfigSchema, type Config } from "../../config/schema";
 import { itemRef } from "../../data/item-ref";
 import { stockSeriesOf } from "../machine-stock";
 import { Duration, OpenRange } from "../../data-types";
-import { runTaktWitnessTask } from "../alternatives";
+import { runTaktWitnessTask } from "../alternatives-tasks";
 import { quiet } from "../generate-blueprint-test-helpers";
 import * as trial from "../trial";
 import { timetableRecordsOf } from "../timetable";
-import { membersAsked } from "./core-result";
+import { membersAsked } from "./core-result-stock";
 import * as plan from "./unclocked-run";
 import * as witness from "./takt-output-witness";
 import { reportOf, type LossOutcome } from "../disturbance-trial";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { phaseOf } from "./witness-feed-gates";
+import * as trialCore from "../trial-core";
+import * as trialLongRun from "../trial-long-run";
+import * as unclockedRunBuild from "./unclocked-run-build";
+import * as taktOutputWitnessHelpers from "./takt-output-witness-helpers";
 
 const period = 240;
 const config = ConfigSchema.parse({
@@ -37,13 +41,13 @@ const config = ConfigSchema.parse({
 afterEach(() => vi.restoreAllMocks());
 
 function witnessPlan() {
-    const built = plan.unclockedRun(config, { logger: quiet, fractional_swings: true });
+    const built = unclockedRunBuild.unclockedRun(config, { logger: quiet, fractional_swings: true });
     return { ...built, run: { ...built.run, duration: Duration.ofTicks(period), total_expected_output: 4 } };
 }
 
 it("uses tick-sized whole bins and refuses a span at the simulation budget", () => {
-    expect(witness.witnessHorizons(3000)).toEqual({ settledBins: 40, marginBins: 12, drainedSettledBins: 12 });
-    expect(witness.witnessHorizons(10648)).toEqual({ settledBins: 12, marginBins: 12, drainedSettledBins: 12 });
+    expect(taktOutputWitnessHelpers.witnessHorizons(3000)).toEqual({ settledBins: 40, marginBins: 12, drainedSettledBins: 12 });
+    expect(taktOutputWitnessHelpers.witnessHorizons(10648)).toEqual({ settledBins: 12, marginBins: 12, drainedSettledBins: 12 });
     const built = witnessPlan();
     built.run.duration = Duration.ofTicks(83334);
     expect(() => witness.outputWitnessClock(built, {})).toThrow(expect.objectContaining({
@@ -67,13 +71,13 @@ it("keeps the same aligned hands, inputs, start phase and settled grid without a
     const windows = new Map([["inserter:4", [OpenRange.from(5, 25), OpenRange.from(125, 145)]]]);
     const options = { timeline_recording: { window_cycle_ticks: period, settle_ticks: 300, max_ticks: 0 },
         simulate_window_cycles: 3, machine_stock: true };
-    const full = trial.runClockOnBuild(config, windows, period, quiet, { ...options, align_fill: true, record_timetable: true });
-    const narrow = trial.runClockOnBuild(config, windows, period, quiet, {
+    const full = trialCore.runClockOnBuild(config, windows, period, quiet, { ...options, align_fill: true, record_timetable: true });
+    const narrow = trialCore.runClockOnBuild(config, windows, period, quiet, {
         ...options, align_fill: true, stock_detail: "hand-inputs",
     });
     expect(narrow.clock_tick_at_start! % period).not.toBe(0);
     expect(narrow.clock_tick_at_start).toBe(full.clock_tick_at_start);
-    const handsOf = (run: plan.TrialRun) => run.machine_stock?.inserters.map(({ held, held_item }) => ({ held, held_item }));
+    const handsOf = (run: unclockedRunBuild.TrialRun) => run.machine_stock?.inserters.map(({ held, held_item }) => ({ held, held_item }));
     expect(handsOf(narrow)).toEqual(handsOf(full));
     expect(narrow.machine_stock?.machines.map(row => row.inputs)).toEqual(full.machine_stock?.machines.map(row => row.inputs));
     expect(witness.settledGrid(narrow, "inserter:4", period)?.first).toBe(witness.settledGrid(full, "inserter:4", period)?.first);
@@ -90,8 +94,8 @@ function pipeline(compiled_recovers = true) {
         return result;
     });
     const built = witnessPlan();
-    vi.spyOn(plan, "unclockedRun").mockReturnValue(built);
-    const simulator = trial.runClockOnBuild;
+    vi.spyOn(unclockedRunBuild, "unclockedRun").mockReturnValue(built);
+    const simulator = trialCore.runClockOnBuild;
     const original: typeof simulator = (...args) => {
         const replay = simulator(...args);
         const [, windows, , , options] = args;
@@ -121,8 +125,8 @@ function pipeline(compiled_recovers = true) {
         }
         return replay;
     };
-    const samples = vi.spyOn(trial, "runClockOnBuild").mockImplementation(original);
-    const recoverCompiled = vi.spyOn(trial, "disturbanceTrialOf").mockImplementation((_config, windows, ticks, expected) => {
+    const samples = vi.spyOn(trialCore, "runClockOnBuild").mockImplementation(original);
+    const recoverCompiled = vi.spyOn(trialLongRun, "disturbanceTrialOf").mockImplementation((_config, windows, ticks, expected) => {
         const recovers = Object.keys(windows).length === 1 || compiled_recovers;
         const undisturbed: LossOutcome = { loss: { kind: "none" }, expected_per_bin: expected, bin_ticks: ticks,
             window_cycles_per_bin: 1, recovers, recovered_after_bins: recovers ? 0 : null, stopped_after_ticks: null,

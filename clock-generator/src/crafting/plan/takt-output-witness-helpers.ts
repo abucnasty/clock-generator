@@ -12,8 +12,8 @@ import { EntityTransferCountMap } from '../sequence/cycle/swing-counts';
 import { targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';
 import { cyclicUnion } from './takt-window-room';
 import type { WitnessOutputAllowance } from './takt-output-hands';
-import { fractionalStartOf, setFractionalStart } from './unclocked-run';
-import type { BlueprintGenerationResult, GenerateClockOptions, ItemQuantity, UnclockedRun } from './unclocked-run';
+import { fractionalStartOf, setFractionalStart, type BlueprintGenerationResult, type GenerateClockOptions, type ItemQuantity } from './unclocked-run-types';
+import type { UnclockedRun } from './unclocked-run-build';
 
 const SETTLED_BINS = 40;
 

@@ -1,4 +1,7 @@
 import { cleanName, type StorageLike } from './buildLibrary';
+import type { ResearchBonuses as Bonuses } from 'clock-generator/browser';
+import { BULK_CAPACITY_MAX, PROFILE_NAME_MAX, RESEARCH_TEMPLATES as TEMPLATES, researchedHand,
+    researchTemplateOf as templateOf, type ResearchTemplateId as TemplateId } from 'clock-generator/light';
 
 /**
  * Research profiles: the final research numbers of a game's force, kept in this browser under a name.
@@ -12,31 +15,6 @@ import { cleanName, type StorageLike } from './buildLibrary';
 export const PROFILES_KEY = 'clock-generator-research-profiles';
 const BACKUP_SUFFIX = '.backup';
 const STORE_VERSION = 1;
-const NAME_MAX_LENGTH = 60;
-/** The most the game keeps of a bulk inserter's capacity bonus */
-const BULK_MAX = 254;
-/** The most a belt holds in one stack, whatever the bonus */
-const BELT_STACK_MAX = 4;
-
-/**
- * The numbers of a force, by the game's names. The units are the build's, not the game's: productivity is in percent,
- * as a machine's `productivity` in a configuration (where the game's force and recipe fields are fractions, so 0.2 in
- * the game is 20 here); the stack bonuses are in items, as the game has them.
- */
-export interface Bonuses {
-    /** Percent: mining productivity of every drill, from research */
-    mining_drill_productivity_bonus: number;
-    /** Items, whole: the capacity bonus of an inserter that is not a bulk inserter */
-    inserter_stack_size_bonus: number;
-    /** Items, whole, 0 to 254: the capacity bonus of a bulk inserter */
-    bulk_inserter_capacity_bonus: number;
-    /** Items, whole: the belt stack size bonus; a stack holds at most 4 whatever it is */
-    belt_stack_size_bonus: number;
-    /** Percent, by recipe name; a recipe that is absent has 0 */
-    recipes: Record<string, { productivity_bonus: number }>;
-}
-
-export type TemplateId = 'no-research' | 'all-finite-research';
 
 export const STARTING_TEMPLATE_ID: TemplateId = 'all-finite-research';
 
@@ -53,61 +31,6 @@ interface ProfileStoreData {
     profiles: ResearchProfile[];
     /** The id of the profile or template the user chose last */
     lastUsed: string | null;
-}
-
-interface Template {
-    id: TemplateId;
-    name: string;
-    bonuses: Bonuses;
-    /** The numbers that depend on the user's own game, which the template can only guess */
-    set_yours: { mining: boolean; recipes: boolean };
-}
-
-export const TEMPLATES: readonly Template[] = [
-    {
-        id: 'no-research',
-        name: 'No research',
-        bonuses: { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} },
-        set_yours: { mining: false, recipes: false },
-    },
-    {
-        // The final numbers of a force with all research that has a last step done. Each recipe's productivity is at its
-        // 300 % cap, and mining productivity is 30000 %, a bonus of 300 in the game's own unit. The id stays as first stored:
-        // a saved profile and a saved build name it.
-        id: 'all-finite-research',
-        name: 'All research',
-        bonuses: {
-            mining_drill_productivity_bonus: 30000,
-            inserter_stack_size_bonus: 3,
-            bulk_inserter_capacity_bonus: 11,
-            belt_stack_size_bonus: 3,
-            recipes: {
-                'carbonic-asteroid-crushing': { productivity_bonus: 300 },
-                'oxide-asteroid-crushing': { productivity_bonus: 300 },
-                'metallic-asteroid-crushing': { productivity_bonus: 300 },
-                'advanced-carbonic-asteroid-crushing': { productivity_bonus: 300 },
-                'advanced-oxide-asteroid-crushing': { productivity_bonus: 300 },
-                'advanced-metallic-asteroid-crushing': { productivity_bonus: 300 },
-                'processing-unit': { productivity_bonus: 300 },
-                'scrap-recycling': { productivity_bonus: 300 },
-                'steel-plate': { productivity_bonus: 300 },
-                'casting-steel': { productivity_bonus: 300 },
-                'low-density-structure': { productivity_bonus: 300 },
-                'casting-low-density-structure': { productivity_bonus: 300 },
-                'plastic-bar': { productivity_bonus: 300 },
-                'bioplastic': { productivity_bonus: 300 },
-                'rocket-fuel': { productivity_bonus: 300 },
-                'rocket-fuel-from-jelly': { productivity_bonus: 300 },
-                'ammonia-rocket-fuel': { productivity_bonus: 300 },
-                'rocket-part': { productivity_bonus: 300 },
-            },
-        },
-        set_yours: { mining: true, recipes: true },
-    },
-];
-
-export function templateOf(id: string): Template | undefined {
-    return TEMPLATES.find(template => template.id === id);
 }
 
 export const cloneBonuses = (bonuses: Bonuses): Bonuses => ({
@@ -130,12 +53,7 @@ export const INSERTER_HANDS: Readonly<Record<string, { bonus: number; bulk: bool
 export function inserterHand(prototype: string, bonuses: Bonuses): number {
     if (!Object.hasOwn(INSERTER_HANDS, prototype)) return Number.NaN;
     const { bonus, bulk } = INSERTER_HANDS[prototype];
-    return 1 + bonus + (bulk ? bonuses.bulk_inserter_capacity_bonus : bonuses.inserter_stack_size_bonus);
-}
-
-/** What a belt lane holds in one stack with these numbers: 1 and the belt bonus, at most 4 */
-export function laneStack(bonuses: Bonuses): number {
-    return Math.min(BELT_STACK_MAX, 1 + bonuses.belt_stack_size_bonus);
+    return researchedHand(bonus, bulk, bonuses);
 }
 
 // ---- what a store refuses
@@ -162,7 +80,7 @@ export function checkBonuses(bonuses: Bonuses): BonusProblem | null {
     const fields: [BonusField, boolean, number?][] = [
         ['mining_drill_productivity_bonus', false],
         ['inserter_stack_size_bonus', true],
-        ['bulk_inserter_capacity_bonus', true, BULK_MAX],
+        ['bulk_inserter_capacity_bonus', true, BULK_CAPACITY_MAX],
         ['belt_stack_size_bonus', true],
     ];
     for (const [field, whole, max] of fields) {
@@ -293,7 +211,7 @@ const lower = (name: string) => name.toLowerCase();
 function freeCopyName(name: string, taken: ReadonlySet<string>): string {
     for (let n = 1; ; n++) {
         const suffix = n === 1 ? ' (copy)' : ` (copy ${n})`;
-        const head = Array.from(name).slice(0, NAME_MAX_LENGTH - suffix.length).join('').trimEnd();
+        const head = Array.from(name).slice(0, PROFILE_NAME_MAX - suffix.length).join('').trimEnd();
         const candidate = `${head}${suffix}`;
         if (!taken.has(lower(candidate))) return candidate;
     }

@@ -4,10 +4,10 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { withoutOutsideSupply } from "../config/outside-supply";
 import type { Config } from "../config";
-import { generateClockAlternatives, type ClockAlternative } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives";
+import { type ClockAlternative } from "./alternatives-types";
 import { quiet } from "./generate-blueprint-test-helpers";
-import type { ProofLedgerRow } from "./proof-ledger";
-import { materializeReturnWitnesses, type ReturnWitness } from "./return-witness";
+import { materializeReturnWitnesses, type ProofLedgerRow, type ReturnWitness } from "./assessment";
 
 function assertWitnessesMatchLedger(alt: ClockAlternative): ReturnWitness[] {
     const ledger = alt.assessment.proof_ledger ?? [];

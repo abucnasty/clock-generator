@@ -7,7 +7,7 @@ import path from "path";
 import pako from "pako";
 import { describe, expect, it } from "vitest";
 import type { FactorioData } from "../data/factorio-data-types";
-import { worldDataOf } from "./assemble";
+import { worldDataOf } from "./assemble-data";
 import { decodeBlueprint } from "./decode";
 import { deadEndEdges, wayOnEdges } from "./output-walk";
 import { worldOf } from "./world";

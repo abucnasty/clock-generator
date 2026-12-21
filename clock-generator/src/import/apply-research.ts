@@ -9,6 +9,7 @@
  * without its blueprint. Nothing here rounds, and nothing writes a row that the base does not name.
  */
 import { DEFAULT_DIRECT_MACHINE_STOP_MARGIN, drillStopMarginForResearch } from "../common/rule-constants";
+import { laneStack, researchedHand } from "../config/research-values";
 import type { Config } from "../config/schema";
 import type { ResearchBase, ResearchBlock, ResearchBonuses } from "../config/research-block";
 import type { FactorioData } from "../data/factorio-data-types";
@@ -19,10 +20,6 @@ export type ResearchBuild = Pick<Config, "machines" | "drills" | "inserters" | "
 /** The research that is put on a build: the profile's name and template, and its numbers */
 export type ResearchChoice = Pick<ResearchBlock, "profile" | "template" | "bonuses">;
 
-export type { ResearchBase, ResearchBlock, ResearchBonuses };
-
-/** The most that a belt holds in one stack, whatever the bonus */
-const BELT_STACK_MAX = 4;
 /** The most that a recipe gives, as a multiple of 1, where its data names none */
 const DEFAULT_MAXIMUM_PRODUCTIVITY = 3;
 const STACK_INSERTER = "stack-inserter";
@@ -98,15 +95,6 @@ function capOf(data: FactorioData, recipe: string): number {
 const craftingTotal = (data: FactorioData, recipe: string, base: number, bonuses: ResearchBonuses): number =>
     Math.min(capOf(data, recipe), Math.max(0, base + (bonuses.recipes[recipe]?.productivity_bonus ?? 0)));
 
-/** The hand of an inserter of that prototype: 1, the prototype's own bonus, and the research of its kind */
-function handOf(data: FactorioData, prototype: string, bulk_bonus: number, other_bonus: number): number | null {
-    const spec = data.inserter[prototype];
-    if (spec === undefined) return null;
-    return 1 + (spec.stack_size_bonus ?? 0) + (spec.bulk ? bulk_bonus : other_bonus);
-}
-
-const laneStack = (bonuses: ResearchBonuses): number => Math.min(BELT_STACK_MAX, 1 + bonuses.belt_stack_size_bonus);
-
 /** The values research gives, and the rows it leaves as they are */
 function plan(build: ResearchBuild, base: ResearchBase, bonuses: ResearchBonuses, data: FactorioData): { writes: Write[]; outside: ResearchOutside[] } {
     const writes: Write[] = [];
@@ -178,12 +166,12 @@ function plan(build: ResearchBuild, base: ResearchBase, bonuses: ResearchBonuses
         const row = inserter_base.get(id);
         if (row === undefined) return void outside.push({ kind: "inserter", id, reason: "its id is not in the base" });
         const prototype = (inserter.prototype as string | undefined) ?? STACK_INSERTER;
-        const hand = handOf(data, prototype, bonuses.bulk_inserter_capacity_bonus, bonuses.inserter_stack_size_bonus);
-        if (hand === null) return void outside.push({ kind: "inserter", id, reason: "its prototype is not in the data" });
-        const expected = row.stack_size ?? hand;
+        const spec = data.inserter[prototype];
+        if (spec === undefined) return void outside.push({ kind: "inserter", id, reason: "its prototype is not in the data" });
+        const expected = row.stack_size ?? researchedHand(spec.stack_size_bonus ?? 0, !!spec.bulk, bonuses);
         writes.push({
             kind: "inserter", id, actual: inserter.stack_size as number | undefined, expected,
-            absent: handOf(data, prototype, total.bulk_inserter_capacity_bonus, total.inserter_stack_size_bonus)!,
+            absent: researchedHand(spec.stack_size_bonus ?? 0, !!spec.bulk, total),
             put: next => { next.inserters[index] = { ...next.inserters[index], stack_size: expected }; },
         });
     });

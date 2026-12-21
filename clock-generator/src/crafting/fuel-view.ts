@@ -1,6 +1,6 @@
 import { type ItemRef } from "../data/item-ref";
 import { Entity, handSizeFor, ReadableEntityRegistry } from "../entities";
-import { mergedClockTicks } from "./blueprint";
+import { mergedClockTicks } from "./installation";
 import { InserterClock, fuelOnlyInserters } from "./sequence/unplanned-inserter-clock";
 
 const TICKS_PER_SECOND = 60;

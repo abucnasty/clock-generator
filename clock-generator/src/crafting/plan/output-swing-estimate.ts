@@ -5,7 +5,7 @@ import { EntityTransferCountMap } from "../sequence/cycle/swing-counts";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { TargetProductionRate } from "../target-production-rate";
 import { ArithmeticBatchesFallBehind, ArithmeticWindowsNotApplicable, batchedSwingsWindowsByArithmetic } from "./batched-arithmetic";
-import { alwaysEnabledByConfig } from "./unclocked-run";
+import { alwaysEnabledByConfig } from "./unclocked-run-helpers";
 
 /**
  * The output swing estimate: whether the batched-swings clock of a count of output swings a cycle keeps up with its

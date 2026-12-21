@@ -1,8 +1,7 @@
 import { beforeAll, expect, it } from "vitest";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { clockProofOf, type RecoveryProof } from "../../proof-ledger";
-import { row_layouts } from "../../return-witness";
+import { clockProofOf, recordRecoveryProof, type RecoveryProof } from "../../assessment";
 import type { StartTrace } from "./coverage";
 import { bindJudgment } from "./provenance";
 import type { OrdinaryPlan, OrdinaryObservation } from "./ordinary-plan";
@@ -124,11 +123,11 @@ it.runIf(present)("checks loss and layout order even without native slot indices
     const copy = { ...none, copies_run: 3 };
     const check = (...rows: RecoveryProof[]) => api.compareAssessment(plan, { plan, proof_ledger: [span, ...rows] }).losses;
     expect(check(none, supply, copy)).toBe("unknown");
-    row_layouts.set(copy, layout);
+    recordRecoveryProof(copy, layout);
     expect(check(none, supply, copy)).toBe("indices_unknown");
     expect(check(none, none, copy)).toBe("different");
     expect(check(none, supply, none)).toBe("different");
-    row_layouts.set(copy, { ...layout, reading: 2 });
+    recordRecoveryProof(copy, { ...layout, reading: 2 });
     expect(check(none, supply, copy)).toBe("different");
 });
 
@@ -392,9 +391,9 @@ it.runIf(present)("distinguishes skipped planned copies, unknown layout and last
     const partial = { plan, proof_ledger: [...base.proof_ledger, first], early_stop: true };
     expect(api.compareAssessment(plan, { ...partial, copies_skipped: true }).losses).toBe("different");
     expect(api.compareAssessment(plan, partial).losses).toBe("unknown");
-    row_layouts.set(first, layout);
+    recordRecoveryProof(first, layout);
     expect(api.compareAssessment(plan, partial).losses).toBe("early_stop");
-    row_layouts.set(last, layout);
+    recordRecoveryProof(last, layout);
     expect(api.compareAssessment(plan, { ...partial, proof_ledger: [...partial.proof_ledger, last] }).losses).toBe("covered");
     const single = assessed();
     expect(api.compareAssessment(single, { ...base, plan: single, early_stop: true }).losses).toBe("covered");
@@ -436,7 +435,7 @@ it.runIf(present)("keeps an original failed capture when completion returns it u
 it.runIf(present)("rejects one-copy rows with a layout and impossible early-stop prefixes", () => {
     const plan = assessed();
     const wrong = { ...none };
-    row_layouts.set(wrong, { reading: 0, layout_index: 0 });
+    recordRecoveryProof(wrong, { reading: 0, layout_index: 0 });
     expect(api.compareAssessment(plan, { plan, proof_ledger: [span, wrong, supply] }).losses).toBe("different");
     expect(api.compareAssessment(plan, { plan, proof_ledger: [span], early_stop: true }).losses).toBe("unknown");
 });

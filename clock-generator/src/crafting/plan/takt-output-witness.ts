@@ -7,7 +7,7 @@ import type { PlannerGraph } from '../../data-types/planner-graph';
 import { Entity, handSizeFor } from '../../entities';
 import type { AlwaysOnReason } from '../enable-control-router';
 import { exportedItemsOf, exportShortfallsOfRun } from '../export-delivery';
-import { graphOf } from '../feasibility/assert-feasible';
+import { graphOf } from './feasibility/assert-feasible';
 import { CodedError } from '../maker-log';
 import { stockSeriesOf, type InserterHandSeries, type MachineStockSeries, type StockRecording } from '../machine-stock';
 import { inserterEnds } from '../inserter-counters';
@@ -16,15 +16,17 @@ import { coverWitnessMasks, directWitnessMask, encodeWitnessGate, expandWitnessF
 import { outputArmsOf } from '../sequence/cycle/target-ends';
 import { alwaysEnabledInserters, byProductOnlyInserters, fuelOnlyInserters } from '../sequence/unplanned-inserter-clock';
 import { withTickPurpose } from '../tick-ledger';
-import { AS_BUILT_START_PHASES, runClockOnBuild, startShiftsOf, withExportedWiring, type ClockTrialOptions } from '../trial';
+import { AS_BUILT_START_PHASES, runClockOnBuild, withExportedWiring, type ClockTrialOptions } from '../trial-core';
+import { startShiftsOf } from '../trial-start-phases';
 import { checkTaktWitnessLedger } from './takt-output-hands';
-import { checkedClock, clockBeltOf, fractionalSwingsOf, SIMULATION_BUDGET_TICKS } from './unclocked-run';
-import type { BlueprintGenerationResult, GenerateClockOptions, MachineStartStock, TrialRun, UnclockedRun } from './unclocked-run';
+import { checkedClock, clockBeltOf } from './unclocked-run';
+import { fractionalSwingsOf, type BlueprintGenerationResult, type GenerateClockOptions, type MachineStartStock } from './unclocked-run-types';
+import { SIMULATION_BUDGET_TICKS } from './clock-window-cycle-limit';
+import type { TrialRun, UnclockedRun } from './unclocked-run-build';
 import { DRAINED_WARMUP_BINS, activeFeeds, boundaryAt, effectiveBits, openingsOf, pairedOutputs, upstreamItems, withDeclaredOutputs, witnessHorizons, witnessRefusal } from './takt-output-witness-helpers';
 import type { Witness } from './takt-output-witness-helpers';
+import { windowMap } from '../installation';
 
-export { witnessHorizons, witnessRefusal } from './takt-output-witness-helpers';
-export type { Witness, WitnessSummary } from './takt-output-witness-helpers';
 
 export function outputWitnessClock(plan: UnclockedRun, options: GenerateClockOptions): Witness {
     const { config, run, logger } = plan;
@@ -98,8 +100,7 @@ export function outputWitnessClock(plan: UnclockedRun, options: GenerateClockOpt
         if (!result.stability_check.holds || result.stability_check.as_built?.holds !== true) {
             return witnessRefusal("The output clock did not hold in the as-built check.");
         }
-        const final = new Map(Object.entries(result.clock_windows).map(([id, ranges]) =>
-            [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
+        const final = windowMap(result.clock_windows);
         if ([...feeds.keys()].some(id => final.has(id) || result.unplanned_inserter_clocks?.[id] !== undefined)) {
             return witnessRefusal("Export added enable windows to an open supply route.");
         }

@@ -1,7 +1,8 @@
 import { createRequire } from "module";
 import path from "path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { generateClockAlternatives, type ClockAlternativesResult } from "./generate-blueprint";
+import { generateClockAlternatives } from "./alternatives";
+import { type ClockAlternativesResult } from "./alternatives-types";
 import { loadConfigFromFile, parseConfig } from "../config/loader";
 import { readFileSync } from "fs";
 import { config_paths } from "../config/config-paths";
@@ -10,8 +11,8 @@ import type { MakerLogEvent } from "./maker-log";
 import type { LaneCheckEvent } from "./lane-check-observer";
 import type { JudgedConfigHash, JudgedConfigInput } from "./judged-config-hash";
 import type { ClockOnCopies } from "./copies-verdict";
-import { openNativeSession } from "../core-node";
-import { localFeedsOf } from "./checked-lanes";
+import { openNativeSession } from "../node";
+import { localFeedsOf } from "./checked-lanes-types";
 import { watchNativeTicks } from "../../tests/core/core-backend";
 
 // the generation tests run the engine from dist/ (vitest.config.ts): the checks are watched on the modules the engine calls
@@ -20,7 +21,7 @@ const load = createRequire(__filename);
 const copies = load(path.join(dist, "copies-verdict.js"));
 const hashing = load(path.join(dist, "judged-config-hash.js"));
 const lanes = load(path.join(dist, "shared-lane-verdict.js"));
-const { windowKey } = load(path.join(dist, "window-key.js"));
+const { windowKey } = load(path.join(dist, "installation", "index.js"));
 const { RunMemo } = load(path.join(dist, "plan", "run-memo.js"));
 
 const quiet = { log() {}, info() {}, warn() {}, error() {}, debug() {} };

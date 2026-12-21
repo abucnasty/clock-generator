@@ -3,7 +3,7 @@ import { OpenRange } from "../../data-types";
 import { InserterStatus } from "../../state";
 import { positionStep, rotateRanges, windowOfTicks, windowTicks, withWindowTicksUpToTheEnd } from "../clock";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
-import { TrialRun } from "../plan/unclocked-run";
+import { TrialRun } from "../plan/unclocked-run-build";
 import { transitionsOf } from "../sequence/compact-history";
 
 /**

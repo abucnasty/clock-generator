@@ -3,7 +3,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { Config } from "../config";
 import { OpenRange } from "../data-types";
-import { competingTakersOf, otherTakerOrdersOf } from "./trial";
+import { competingTakersOf, otherTakerOrdersOf } from "./trial-core";
 
 const windows = (entries: Record<string, [number, number][]>) =>
     new Map(Object.entries(entries).map(([id, ranges]) => [id, ranges.map(([start, end]) => OpenRange.from(start, end))] as const));

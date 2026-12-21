@@ -24,10 +24,8 @@ import { sameItem } from "../../data/item-ref";
 import type { Config } from "../../config";
 import type { PlannerFacts } from "../../data-types/planner-facts";
 import type { GraphEdge, PlannerGraph } from "../../data-types/planner-graph";
-import { exact } from "../feasibility/demand";
-import { feasibilityOf, graphOf } from "../feasibility/assert-feasible";
-import type { GroupUtilization } from "../feasibility/utilization";
-import { groupsOf } from "../planner/groups";
+import { exact, feasibilityOf, graphOf, type GroupUtilization } from "../plan";
+import { groupsOf } from "../plan/allocation";
 import { fraction } from "../../data-types/fraction";
 
 /** The fewest machines a region holds: a one-machine copy is the grouped hands rule's */

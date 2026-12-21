@@ -1,15 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Config, TickLedgerRow } from 'clock-generator/browser';
 import { generate } from '../test/coreGeneration';
 import { core_assets } from '../test/coreWasm';
 import { generationStatsLine, nerdStatsRows, runStatsOf, withRequestStats } from '../utils/nerdStats';
 import { addCoreCounts, newCoreTally } from './coreTally';
-import type { ClockAlternativeRunView } from './types';
+import type { ClockAlternativeRunView } from './resultTypes';
 
 // the rows of every ledger the worker opens, as the engine gives them to its callback: the expected values below
 const ledgers = vi.hoisted(() => [] as TickLedgerRow[][]);
-vi.mock('worker-engine', async importOriginal => {
-    const engine = await importOriginal<typeof import('worker-engine')>();
+vi.mock('clock-generator/worker-engine', async importOriginal => {
+    const engine = await importOriginal<typeof import('clock-generator/worker-engine')>();
     return { ...engine, withTickLedger: ((sink, work, options) => engine.withTickLedger(sink && (count => {
         ledgers.push(count.rows);
         sink(count);
@@ -40,6 +40,8 @@ function byStage(rows: readonly TickLedgerRow[]) {
     for (const row of rows) stages[row.stage] += row.ticks;
     return stages;
 }
+
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('Stats for nerds through the worker', () => {
     it('shows each request\'s ledger rows on its clocks, and every request once in the run total', async () => {

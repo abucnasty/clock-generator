@@ -11,14 +11,14 @@
 import type { Config } from "../config";
 import type { ClockStrategy } from "./clock-strategy";
 import type { SerializableClockWindows } from "./clock";
-import { OpenRange } from "../data-types";
 import type { AlwaysOnReason } from "./enable-control-router";
 import { firstOrbitOf, type BuildRegions } from "./graph/build-regions";
 import { cutRegionConfig } from "./graph/region-config";
 import { liftedSources, offsetsOf, regionLiftOf, shiftedLift, wholePlanOn, type RegionLift, type RegionStaggerEntry } from "./candidates/region-lift";
 import { finishedClock } from "./candidates/round-robin-polling";
 import type { RecommendedForRegions } from "./region-layer-task";
-import { fractionalSwingsOf, type BlueprintGenerationResult, type GenerateClockOptions } from "./plan/unclocked-run";
+import { fractionalSwingsOf, type BlueprintGenerationResult, type GenerateClockOptions } from "./plan/unclocked-run-types";
+import { windowMap } from "./installation";
 
 /** What the result of a lifted clock says of it (`BlueprintGenerationResult.region_layer`) */
 export interface RegionLayerDecision {
@@ -79,8 +79,7 @@ export function liftedClockOf(whole: Config, lift: RegionLift, region: string, c
     const lifted = lift.lift(clock.result.clock_windows, open);
     if (lifted.code === "no_drill_map") return null;
     const finish = { ...options, loop_windows: false as const };
-    const made = (windows: SerializableClockWindows) => finishedClock(plan, new Map(Object.entries(windows)
-        .map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))] as const)), [], finish, lifted.left_open);
+    const made = (windows: SerializableClockWindows) => finishedClock(plan, windowMap(windows), [], finish, lifted.left_open);
     let result = made(lifted.windows);
     let shift: Record<string, number> | undefined;
     if (result.stability_check.as_built?.holds !== true && lift.shared_anchor_machine && recommended.window_cycle_ticks === period) {

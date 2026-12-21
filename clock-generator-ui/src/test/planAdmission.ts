@@ -1,4 +1,4 @@
-import { admitBrowser, continueBrowser } from 'search-route';
+import { admitBrowser, continueBrowser } from 'clock-generator/search-route';
 import type { PlanRequest } from '../worker/types';
 
 export function planAdmission(plan: PlanRequest) {

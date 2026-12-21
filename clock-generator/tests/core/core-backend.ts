@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { loadCore, openCoreJob } from '../../src/core-node';
+import { loadCore, openCoreJob } from '../../src/node';
 import { currentRunBackend, installRunBackend, runBackendCounts, type RunBackend } from '../../src/crafting/plan/run-backend';
 import { registerOutputLinesPreflight } from '../../src/config/output-lines-plan';
 

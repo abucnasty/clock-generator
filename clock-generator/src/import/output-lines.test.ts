@@ -8,12 +8,13 @@ import fs from "fs";
 import path from "path";
 import pako from "pako";
 import { describe, expect, it } from "vitest";
-import type { BeltConfig, InserterConfig } from "../config/schema";
+import type { BeltConfig } from "../config/schema";
+import type { InserterConfig } from "../config";
 import { outputLinesProblems, type OutputLinesGraph } from "../config/output-lines";
 import type { FactorioData } from "../data/factorio-data-types";
 import { JoinModel } from "../entities/belt/join/join-model";
 import { outputLineOf } from "../entities/belt/join/output-line";
-import { writeOutputLines, type OutputLineSource, type OutputLinesWalk } from "./assemble";
+import { writeOutputLines, type OutputLineSource, type OutputLinesWalk } from "./assemble-output-lines";
 import { importBlueprint, type ImportInputs } from "./index";
 import type { ImportNote } from "./outcome";
 

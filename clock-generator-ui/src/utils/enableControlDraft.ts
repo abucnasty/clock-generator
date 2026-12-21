@@ -1,6 +1,8 @@
+import { sortedJson } from './sortedJson';
 import { EnableControlMode } from 'clock-generator/light';
 import { createDefaultRuleSet } from '../components/ruleSetUtils';
-import type { EnableControlOverride, EnableControlRange, RuleSet } from './configForm/formData';
+import type { EnableControlOverride, RuleSet } from './configForm/formData';
+import type { EnableControlRange } from 'clock-generator/browser';
 import { decimalInputToken } from './numberText';
 
 /** A wake window's two fields, as typed */
@@ -109,11 +111,19 @@ export function buildEnableControlOverride(draft: EnableControlDraft): EnableCon
  * still a change that Esc asks about.
  */
 export function enableControlDraftChanged(draft: EnableControlDraft, initial: EnableControlDraft): boolean {
-    if (JSON.stringify(buildEnableControlOverride(draft)) !== JSON.stringify(buildEnableControlOverride(initial))) return true;
-    return (
-        draft.mode === EnableControlMode.CLOCKED &&
-        (JSON.stringify(draft.ranges) !== JSON.stringify(initial.ranges) || draft.window_cycle_duration !== initial.window_cycle_duration)
-    );
+    if (draft.mode !== initial.mode) return true;
+    if (draft.mode === EnableControlMode.CLOCKED) {
+        return draft.window_cycle_duration !== initial.window_cycle_duration || sortedJson(draft.ranges) !== sortedJson(initial.ranges);
+    }
+    return sortedJson(buildEnableControlOverride(draft)) !== sortedJson(buildEnableControlOverride(initial));
+}
+
+/** Only compare editable values. Keep even invalid windows so the form can show them for correction. */
+export function editableRule(current?: EnableControlOverride): EnableControlOverride | undefined {
+    if (current?.mode === EnableControlMode.AUTO) return undefined;
+    if (current?.mode !== EnableControlMode.CLOCKED) return current;
+    const { mode, ranges, window_cycle_ticks } = current;
+    return { mode, ranges, window_cycle_ticks };
 }
 
 /**
@@ -125,5 +135,5 @@ export function enableControlOverrideChanged(
     override: EnableControlOverride | undefined,
     current: EnableControlOverride | undefined,
 ): boolean {
-    return JSON.stringify(override) !== JSON.stringify(buildEnableControlOverride(enableControlDraftOf(current)));
+    return sortedJson(editableRule(override)) !== sortedJson(editableRule(current));
 }

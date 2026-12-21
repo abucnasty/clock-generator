@@ -1,14 +1,9 @@
-import { entityLabel } from './entityLabel';
+import { configurationFromImport, entityLabel, IMPORT_LISTS, importReplaces, isItemRef, ItemSet, itemLabel, outputLinesAtSetpoint, refusedOutputLines, remapSplitterFeeds, type ImportList, type ImportPolicy, type ImportSelections, type ItemRef } from 'clock-generator/light';
 import type { ResearchBlock } from 'clock-generator/browser';
-import { isItemRef, ItemSet, itemLabel, outputLinesAtSetpoint, refusedOutputLines, remapSplitterFeeds, type ItemRef } from 'clock-generator/light';
-import { sanitizePickupPathPositions, type ConfigFormData } from './configForm/formData';
-import type { TargetValues } from './pasteTarget';
-import type { PastedEntities } from '../worker/types';
+import { sanitizePickupPathPositions, type ConfigFormData } from '@/utils/configForm/formData';
+import type { TargetValues } from '@/utils/pasteTarget';
+import type { PastedEntities } from '@/worker/types';
 
-export type PasteCategory = 'machines' | 'drills' | 'inserters' | 'belts' | 'chests';
-export interface ImportSelections extends Record<PasteCategory, boolean> { target: boolean }
-/** An explicit split supplies complete lists, including an empty list that replaces a selected category. */
-type PastePolicy = 'selected-parts' | 'complete-candidate';
 export interface PasteReferenceWarning {
     owner_type: 'inserter' | 'drill';
     owner_id: number;
@@ -18,39 +13,36 @@ export interface PasteReferenceWarning {
     direction: 'incoming-to-retained' | 'retained-to-replaced';
     destination_exists: boolean;
 }
-const categories: PasteCategory[] = ['machines', 'drills', 'inserters', 'belts', 'chests'];
 const endpoint_category = { machine: 'machines', belt: 'belts', chest: 'chests' } as const;
-const replacesCategory = (incoming: PastedEntities, selections: ImportSelections, category: PasteCategory, policy: PastePolicy) =>
-    selections[category] && (incoming[category].length > 0 || policy === 'complete-candidate');
 
 /** Mirrors Apply's replacement policy without changing either input; ordinary pastes retain empty categories. */
-export function pastePreview(current: ConfigFormData, incoming: PastedEntities, selections: ImportSelections, policy: PastePolicy = 'selected-parts') {
+export function pastePreview(current: ConfigFormData, incoming: PastedEntities, selections: ImportSelections, policy: ImportPolicy = 'selected-parts') {
     const existing = { ...current, drills: current.drills?.configs ?? [] };
-    const replacing = (category: PasteCategory) => replacesCategory(incoming, selections, category, policy);
-    const counts = categories.map(category => ({
+    const replacing = importReplaces(incoming, selections, policy);
+    const counts = IMPORT_LISTS.map(category => ({
         category,
         current: existing[category].length,
         incoming: incoming[category].length,
-        result: replacing(category) ? incoming[category].length : existing[category].length,
-        replacing: replacing(category),
+        result: replacing[category] ? incoming[category].length : existing[category].length,
+        replacing: replacing[category],
     }));
-    const result_ids = Object.fromEntries(categories.map(category => [category,
-        new Set((replacing(category) ? incoming[category] : existing[category]).map(entity => entity.id)),
-    ])) as Record<PasteCategory, Set<number>>;
+    const result_ids = Object.fromEntries(IMPORT_LISTS.map(category => [category,
+        new Set((replacing[category] ? incoming[category] : existing[category]).map(entity => entity.id)),
+    ])) as Record<ImportList, Set<number>>;
     const crossings: PasteReferenceWarning[] = [];
     const inspect = (owner_type: 'inserter' | 'drill', owner_id: number, slot: PasteReferenceWarning['slot'], endpoint: { type: PasteReferenceWarning['endpoint_type']; id: number }) => {
         if (endpoint.id === 0) return;
-        const owner_replaced = replacing(owner_type === 'inserter' ? 'inserters' : 'drills');
+        const owner_replaced = replacing[owner_type === 'inserter' ? 'inserters' : 'drills'];
         const category = endpoint_category[endpoint.type];
-        if (owner_replaced === replacing(category)) return;
+        if (owner_replaced === replacing[category]) return;
         crossings.push({ owner_type, owner_id, slot, endpoint_type: endpoint.type, endpoint_id: endpoint.id,
             direction: owner_replaced ? 'incoming-to-retained' : 'retained-to-replaced',
             destination_exists: result_ids[category].has(endpoint.id) });
     };
-    const inserters = replacing('inserters')
+    const inserters = replacing.inserters
         ? incoming.inserters.map((inserter, index) => ({ ...inserter, id: inserter.id ?? index + 1 }))
         : existing.inserters;
-    const drills = replacing('drills') ? incoming.drills : existing.drills;
+    const drills = replacing.drills ? incoming.drills : existing.drills;
     for (const drill of [...drills].sort((a, b) => a.id - b.id)) inspect('drill', drill.id, 'target', drill.target);
     for (const inserter of [...inserters].sort((a, b) => a.id - b.id)) {
         inspect('inserter', inserter.id, 'source', inserter.source);
@@ -68,26 +60,6 @@ export function pastePreview(current: ConfigFormData, incoming: PastedEntities, 
 interface BlueprintPaste {
     research: ResearchBlock;
     copy_offset: { x: number; y: number } | null;
-}
-
-/**
- * The research block a paste writes: its base names only the rows the paste writes, so a later profile leaves the rows the
- * user kept as they are. Null where the paste writes none of the rows research gives a value to.
- */
-function researchOfPaste(block: ResearchBlock, incoming: PastedEntities, replacing: (category: PasteCategory) => boolean): ResearchBlock | null {
-    const ids = (category: PasteCategory) => new Set(replacing(category) ? incoming[category].map(row => row.id) : []);
-    const [machines, drills, inserters, belts, chests] = (['machines', 'drills', 'inserters', 'belts', 'chests'] as const).map(ids);
-    if (machines.size + drills.size + inserters.size + belts.size + chests.size === 0) return null;
-    return {
-        ...block,
-        base: {
-            machines: block.base.machines.filter(row => machines.has(row.id)),
-            drills: block.base.drills.filter(row => drills.has(row.id)),
-            silos: block.base.silos.filter(row => chests.has(row.id)),
-            inserters: block.base.inserters.filter(row => inserters.has(row.id)),
-            belts: block.base.belts.filter(row => belts.has(row.id)),
-        },
-    };
 }
 
 /** The setpoint with the step from one copy to the next that the blueprint gives; with none, the step of an earlier build does not stay */
@@ -114,7 +86,7 @@ function itemsOfSection(section: OutputLinesSection, belts: readonly { id: numbe
  * - Apply keeps both: the old sections stay. A saved graph whose terminal lanes carry another item than the resulting
  *   setpoint item, or that holds other copies, is refused the same way (a target-only Apply); `{ fallbacks }` stays.
  */
-function outputLinesAfterPaste(current: ConfigFormData, incoming: PastedEntities, replacing: (category: PasteCategory) => boolean,
+function outputLinesAfterPaste(current: ConfigFormData, incoming: PastedEntities, replacing: (category: ImportList) => boolean,
     setpoint: { item: ItemRef | null; copies: number }, belts: readonly { id: number; lanes: readonly { ingredient: ItemRef | null }[] }[]): Pick<ConfigFormData, 'output_belt' | 'output_lines'> {
     const section = (lines: OutputLinesSection | null) => lines === null ? {} : { output_lines: lines };
     if (replacing('inserters') || replacing('belts')) {
@@ -141,12 +113,13 @@ function outputLinesAfterPaste(current: ConfigFormData, incoming: PastedEntities
  * blueprint also writes its research block and the step between copies, and marks its machines as the blueprint's.
  */
 export function applyPaste(current: ConfigFormData, incoming: PastedEntities, selections: ImportSelections,
-    target?: TargetValues, blueprint?: BlueprintPaste, policy: PastePolicy = 'selected-parts'): ConfigFormData {
-    const replacing = (category: PasteCategory) => replacesCategory(incoming, selections, category, policy);
+    target?: TargetValues, blueprint?: BlueprintPaste, policy: ImportPolicy = 'selected-parts'): ConfigFormData {
+    const asked = configurationFromImport({ selections, policy, incoming, target_supplied: target !== undefined, research: blueprint?.research });
+    // a selected target that is not supplied keeps the current setpoint: Apply never invents one
+    const decision = asked.kind === 'ready' ? asked : asked.without;
+    const replacing = (category: ImportList) => decision.replaced[category];
     const withUuid = <T,>(row: T) => ({ ...row, _uuid: crypto.randomUUID() });
-    const setpoint = selections.target && target ? target : current.setpoint;
-    const research = blueprint ? researchOfPaste(blueprint.research, incoming, replacing) : null;
-    // a block describes the rows a blueprint gave: rows from another source leave no block behind
+    const setpoint = decision.setpoint === 'target' && target ? target : current.setpoint;
     const rest = { ...current };
     const incoming_ground = incoming.ground_inserters;
     if (replacing('inserters') || (selections.inserters && incoming_ground?.length)) {
@@ -159,7 +132,8 @@ export function applyPaste(current: ConfigFormData, incoming: PastedEntities, se
             ...ground, ...(connected && !replacing(connected.list) && { connected }),
         }));
     }
-    if (!blueprint && categories.some(replacing)) delete rest.research;
+    // a block describes the rows a blueprint gave: rows from another source leave no block behind
+    if (decision.research === 'clear') delete rest.research;
     if (replacing('machines')) {
         delete rest.fluid_topology;
         if (incoming.fluid_topology !== undefined) rest.fluid_topology = incoming.fluid_topology;
@@ -206,7 +180,7 @@ export function applyPaste(current: ConfigFormData, incoming: PastedEntities, se
         ...lines,
         ...(output_lines !== undefined && { output_lines }),
         setpoint: blueprint ? withCopyOffset(setpoint, blueprint.copy_offset) : setpoint,
-        ...(research !== null && { research }),
+        ...(typeof decision.research === 'object' && { research: decision.research }),
         machines: replacing('machines')
             ? incoming.machines.map(row => withUuid({ ...row, ...(blueprint && row.prototype !== undefined && { _prototype_source: 'blueprint' as const }) }))
             : current.machines,

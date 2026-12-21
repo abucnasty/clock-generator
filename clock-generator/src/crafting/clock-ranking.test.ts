@@ -1,10 +1,14 @@
 import { describe, it, expect, vi } from "vitest";
-import { combineClockAlternativeRuns, rankingOf, nothingQualifies, type ClockAlternative, type ClockAlternativeRun, type ClockRanking } from "./generate-blueprint";
-import { clockVerdictOf, windowsRoundedTo, type ClockAssessment } from "./trial";
-import { findFailedClause, nearerWithoutWindows, noSearchCanBeat, searchesToRun, selectableAsStable, type RoundedClock } from "./rank";
-import { config_paths, loadConfigFromFile, type Config } from "../config";
+import { type ClockAlternative, type ClockAlternativeRun } from "./alternatives-types";
+import { clockVerdictOf, type ClockAssessment } from "./assessment";
+import { windowsRoundedTo } from "./installation";
+import { findFailedClause, nearerWithoutWindows, searchesToRun, selectableAsStable, type RoundedClock, combineClockAlternativeRuns, rankingOf, nothingQualifies, type ClockRanking } from "./search";
+import { noSearchCanBeat } from "./search/rank";
+import { config_paths } from "../config/config-paths";
+import { loadConfigFromFile } from "../config/loader";
+import { type Config } from "../config";
 import * as laneCapacity from "../config/lane-capacity-validator";
-import { automationRow } from "../../tests/configs/automation-row";
+import { automationRow } from "../test-data/automation-row";
 import { checkedLanesOf } from "./checked-lanes";
 import type { DisturbanceTrialVerdict } from "./disturbance-trial";
 import { findTopologyOf } from "./find-topology";
@@ -24,6 +28,11 @@ const clock = (id: string, ranking: Partial<ClockRanking> = {}): Ranked => ({
     ...ranking,
 });
 
+const ten_a_second = { setpoint: { items_per_second: 10 } } as Config;
+/** The ranking of the alternative with these fields, made with no deadlock risks unless the fields name some */
+const rankingFrom = (fields: object, config: Config = ten_a_second, no_enable_windows = false) =>
+    rankingOf({ result, deadlock_risks: [], ...fields } as unknown as Omit<ClockAlternative, "ranking">, config, no_enable_windows);
+
 /** Each clock is a run of its own with windows of its own, unless it is given the signature of another */
 const selectedOf = (clocks: Ranked[], signatures: Record<string, string> = {}): string => {
     const runs: ClockAlternativeRun<Ranked>[] = clocks.map(it => ({ signature: signatures[it.id] ?? it.id, alternatives: [it] }));
@@ -39,8 +48,11 @@ describe("qualifiesForFind", () => {
     const independent = { ...shared, belts: [], inserters: [], setpoint: { ...shared.setpoint, copies: 3 } };
     const recovery: DisturbanceTrialVerdict = { survives: true, broken_by: [], recovered_after_window_cycles: 2 };
     const copies = { survives: true, lanes: ["1/1", "1/2"], expected_output_items: 288, recovered_after_window_cycles: 2 };
-    const lanes = checkedLanesOf({ config: shared, holds: true, judged_config: { judged_config_sha256: "0".repeat(64) }, window_cycle_ticks: 72, copies_trial: copies,
-        judged: { simulated: true, fast_check_passes: true, longer_run: false, losses: [], lanes: copies.lanes } });
+    /** The checked lanes of a config that held, judged on the lanes its copies trial ran on */
+    const judgedLanes = (config: Config, copies_trial: typeof copies) => checkedLanesOf({ config, holds: true,
+        judged_config: { judged_config_sha256: "0".repeat(64) }, window_cycle_ticks: 72, copies_trial,
+        judged: { simulated: true, fast_check_passes: true, longer_run: false, losses: [], lanes: copies_trial.lanes } });
+    const lanes = judgedLanes(shared, copies);
     const candidate = (disturbance_trial: DisturbanceTrialVerdict): Pick<ClockAlternative, "id" | "ranking" | "verdict" | "assessment" | "checked_lanes"> => ({
         id: "takt_batches_observed",
         ranking: clock("takt_batches_observed", { wake_ups_per_minute: null }),
@@ -100,8 +112,7 @@ describe("qualifiesForFind", () => {
         if (topology === "unknown") throw new Error("Expected modelled lanes");
         const lane_keys = topology.modelled.map(({ belt_id, lane }) => `${belt_id}/${lane}`);
         const on_copies = { ...copies, lanes: lane_keys };
-        const checked_lanes = checkedLanesOf({ config, holds: true, judged_config: { judged_config_sha256: "0".repeat(64) }, window_cycle_ticks: 72, copies_trial: on_copies,
-            judged: { simulated: true, fast_check_passes: true, longer_run: false, losses: [], lanes: lane_keys } });
+        const checked_lanes = judgedLanes(config, on_copies);
         if (checked_lanes === null) throw new Error("Expected checked lanes");
         return { topology, clock: { ...candidate({ ...recovery, on_copies }), checked_lanes } };
     }
@@ -214,10 +225,9 @@ describe("combineClockAlternativeRuns", () => {
 
     // the time a pickup from a flowing lane takes is the simulation's, so no clock ranks behind another for the belt it takes from
     it("gives a clock's ranking no key for the belt its windows take from", () => {
-        const ranking = (verdict: "stable" | "unstable", belt: "moving" | "backed_up") => rankingOf({ verdict, result, deadlock_risks: [],
+        const ranking = (verdict: "stable" | "unstable", belt: "moving" | "backed_up") => rankingFrom({ verdict,
             assessment: { items_per_second: 10, wake_ups_per_minute: 30, holds: verdict === "stable", disturbance_trial: {} },
-            ranking_window_count: 4, belt: { kind: belt } } as unknown as Omit<ClockAlternative, "ranking">,
-            { setpoint: { items_per_second: 10 } } as Config, false);
+            ranking_window_count: 4, belt: { kind: belt } });
         expect(ranking("stable", "moving")).toEqual(ranking("stable", "backed_up"));
         expect(Object.keys(ranking("stable", "moving")).sort()).toEqual(["holds_expected_output", "meets_target_rate", "rate_off_target",
             "recovery_ticks", "recovery_untried", "recovery_window_cycles", "signals_per_minute", "wake_ups_per_minute", "window_count", "window_cycle_ticks"]);
@@ -225,11 +235,10 @@ describe("combineClockAlternativeRuns", () => {
 
     // the list of clocks shows each clock's signals a minute from its assessment: the ranking reads the same figure
     it("ranks a clock by the signals a minute of its assessment, null where they were not counted", () => {
-        const ranking = (signals_per_minute: number | null | undefined) => rankingOf({ verdict: "stable", result, deadlock_risks: [],
+        const ranking = (signals_per_minute: number | null | undefined) => rankingFrom({ verdict: "stable",
             assessment: { items_per_second: 10, wake_ups_per_minute: 30, holds: true, disturbance_trial: {},
                 ...(signals_per_minute !== undefined && { signals_per_minute }) },
-            ranking_window_count: 4 } as unknown as Omit<ClockAlternative, "ranking">,
-            { setpoint: { items_per_second: 10 } } as Config, false);
+            ranking_window_count: 4 });
         expect(ranking(138.4).signals_per_minute).toBe(138.4);
         expect(ranking(null).signals_per_minute).toBeNull();
         expect(ranking(undefined).signals_per_minute).toBeNull();
@@ -529,8 +538,8 @@ describe("a clock whose recovery could not be tried", () => {
         ({ holds: true, disturbance_trial: null, items_per_second: 80, wake_ups_per_minute: 200, start_dependence: null, ...overrides });
     const ranked = (overrides: Partial<ClockAssessment>, deadlock = false): ClockRanking => {
         const clock_assessment = assessment(overrides);
-        return rankingOf({ assessment: clock_assessment, result, verdict: clockVerdictOf(clock_assessment), ranking_window_count: 4,
-            deadlock_risks: deadlock ? [{}] : [] } as unknown as Omit<ClockAlternative, "ranking">, config, false);
+        return rankingFrom({ assessment: clock_assessment, verdict: clockVerdictOf(clock_assessment), ranking_window_count: 4,
+            deadlock_risks: deadlock ? [{}] : [] }, config);
     };
     const NOT_TRIED = "A clock of 47.537 ticks does not repeat in whole ticks, so its output cannot be counted by the period";
 
@@ -578,9 +587,9 @@ describe("a clock rounded down to whole ticks", () => {
     const ranked = (items_per_second: number, rounded_clock: Partial<RoundedClock> | undefined) => {
         const assessment: ClockAssessment = { holds: true, items_per_second, wake_ups_per_minute: 13.4, start_dependence: null,
             disturbance_trial: { survives: true, broken_by: [], recovered_after_window_cycles: 2 } };
-        return rankingOf({ assessment, result, verdict: clockVerdictOf(assessment), ranking_window_count: 4, deadlock_risks: [],
+        return rankingFrom({ assessment, verdict: clockVerdictOf(assessment), ranking_window_count: 4,
             ...(rounded_clock && { rounded: { window_cycle_ticks: 2888, runs_fast: items_per_second / 9.97 - 1, within_machines: true, tried_on_its_window_cycle: true, ...rounded_clock } }),
-        } as unknown as Omit<ClockAlternative, "ranking">, config, false);
+        }, config);
     };
     const fast = 480 * 60 / 2888;
 
@@ -624,7 +633,6 @@ describe("nothingQualifies", () => {
         expect(needed([clock("unstable", { meets_target_rate: false }), clock("no-recovery", { meets_target_rate: false })])).toBe(true);
     });
 
-
     it("is, when every clock made without a search failed", () => {
         expect(needed([null, null])).toBe(true);
     });
@@ -635,9 +643,7 @@ describe("nothingQualifies", () => {
         const rounded = clock("rounded", { meets_target_rate: false, rate_off_target: 0.2 });
         expect(nothingQualifies([{ signature: "one", alternatives: [rounded, subtick] }], it => it)).toBe(false);
     });
-});
 
-describe("nothingQualifies", () => {
     it("counts the clock made with shared windows as on offer: no search is needed where it can be selected as stable", () => {
         const separate = clock("separate", { meets_target_rate: false });
         expect(nothingQualifies([{ signature: "one", alternatives: [separate] }], it => it)).toBe(true);
@@ -707,9 +713,9 @@ describe("a clock with no enable windows", () => {
     });
 
     it("is marked in its ranking only when it has no enable windows", () => {
-        const ranking = (no_enable_windows: boolean) => rankingOf({ verdict: "unstable", result, deadlock_risks: [],
+        const ranking = (no_enable_windows: boolean) => rankingFrom({ verdict: "unstable",
             assessment: { items_per_second: 11.66, wake_ups_per_minute: null, holds: false, disturbance_trial: null },
-            ranking_window_count: 0 } as unknown as Omit<ClockAlternative, "ranking">, { setpoint: { items_per_second: 10 } } as Config, no_enable_windows);
+            ranking_window_count: 0 }, ten_a_second, no_enable_windows);
         expect(ranking(true).no_enable_windows).toBe(true);
         expect(Object.keys(ranking(false))).not.toContain("no_enable_windows");
     });
@@ -727,8 +733,8 @@ describe("a clock with no enable windows", () => {
     it("is not read into a stored ranking without the field, which keeps today's order", () => {
         const stored = (id: string, rate_off_target: number) => clock(id, { ...off_target, rate_off_target });
         expect(selectedOf([stored("far", -21.92), stored("near", 1.66)])).toBe("near");
-        const ranking = rankingOf({ verdict: "stable", result, deadlock_risks: [], assessment: { items_per_second: 10, wake_ups_per_minute: 30, holds: true,
-            disturbance_trial: {} }, ranking_window_count: 4 } as unknown as Omit<ClockAlternative, "ranking">, { setpoint: { items_per_second: 10 } } as Config, false);
+        const ranking = rankingFrom({ verdict: "stable", ranking_window_count: 4,
+            assessment: { items_per_second: 10, wake_ups_per_minute: 30, holds: true, disturbance_trial: {} } });
         expect("no_enable_windows" in ranking).toBe(false);
     });
 

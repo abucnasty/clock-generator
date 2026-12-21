@@ -1,4 +1,4 @@
-import { isItemRef, isPositiveRate, isShortDecimalCopies, type ItemRef, type SetpointRate } from 'clock-generator/light';
+import { copiesValueIssue, isItemRef, isPositiveRate, type ItemRef, type SetpointRate } from 'clock-generator/light';
 import { copiesText, formatRateText } from './numberText';
 import { productKindOf } from './fluids';
 
@@ -34,7 +34,7 @@ function isExampleBuild(row: unknown): row is ExampleBuild {
     return isText(r.id) && isText(r.file) && isItemRef(r.item)
         && isPositiveRate(r.items_per_second)
         && (r.counts === undefined || r.counts === 'destroyed')
-        && typeof r.copies === 'number' && Number.isFinite(r.copies) && r.copies > 0 && isShortDecimalCopies(r.copies)
+        && typeof r.copies === 'number' && copiesValueIssue(r.copies) === null
         && isCount(r.machines) && isCount(r.inserters) && isCount(r.belts) && isCount(r.chests);
 }
 

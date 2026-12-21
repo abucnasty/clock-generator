@@ -7,7 +7,8 @@ import type { Config } from '../config';
 import { EntityId } from '../entities';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { default_logger } from '../common/logger';
-import { DisturbanceTrialVerdict, needsSampledCounterRecovery, withSampledCounterRecovery } from './disturbance-trial';
+import { needsSampledCounterRecovery, withSampledCounterRecovery, type AsBuiltStabilityCheck, type ClockAssessment } from './assessment';
+import { type DisturbanceTrialVerdict } from './disturbance-trial';
 import { chestDrillFallbackConfig, hasPlannedChestDrill } from './chest-drill-windows';
 import { delayedHandRoomTicks, fuelRoomTicks, type SerializableClockWindows } from './clock';
 import { OpenRange } from '../data-types';
@@ -20,17 +21,18 @@ import { generateClockForConfig, generateClockWithSwingBackoff } from './generat
 import { primitiveRoundRobinPollingOptionsSupported, verifiedPrimitiveRoundRobinPollingClock } from './candidates/round-robin-polling-primitive-verified';
 import { meteredTakersClock } from './candidates/metered-takers';
 import { primitiveRoundRobinPollingConfigSupported } from './candidates/round-robin-polling-primitive';
-import { swingCountsListed } from './planner/window-cycles';
+import { swingCountsListed } from './plan/allocation';
 import { secondaryPlanningCountOf, withSecondaryPlanningProvenance } from './round-robin-polling-primitive-policy';
 import { isFluidSetpoint } from '../config/setpoint-check';
-import type { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run';
+import type { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run-types';
 import { OutputCyclePlan, plannedTerminalSwingCount, usesMachineOutputShares } from './sequence/cycle/output-cycle';
-import { ignoredLcmItemsOf } from './planner/composition';
+import { ignoredLcmItemsOf } from './plan/allocation';
 import { EntityTransferCountMap } from './sequence/cycle/swing-counts';
 import { CodedError, reasonOf } from './maker-log';
 import { TaktOutputHandsError } from './plan/takt-output-hands';
 import { TargetProductionRate } from './target-production-rate';
-import { AsBuiltStabilityCheck, DisturbanceTrialAssessment, ClockAssessment, isWakeLessLongRunPeriod } from './trial';
+import { DisturbanceTrialAssessment } from './trial';
+import { isWakeLessLongRunPeriod } from './trial-long-run';
 import type { WakeUpsFromStarts } from './wake-ups-from-starts';
 import { notTriedSentence } from './why-not-stable';
 import { isInternalError } from './copies-verdict';
@@ -475,7 +477,7 @@ function alternativeDefinitionsFor(
         withInternalTerminalSwingCount(base_config, count), extra);
     // a forced count applies to every alternative
     const swings_forced = userForcedTerminalSwingCount(config);
-    // the counts the build plan lists its main-period choices for (planner/periods.ts)
+    // the counts the build plan lists its main-period choices for (plan/allocation/window-cycles.ts)
     const { lower: lower_counts, higher: higher_counts } = swingCountsListed(swings, context.planned_swings ?? swings, swings_forced, context.window_cycle_ticks, context.output_swing_pass);
     // a target that counts an item destroyed is planned by arithmetic: its window cycle and every inserter's hands are worked
     // out, not tried, so no other count or search is offered; even hands moves the same hands

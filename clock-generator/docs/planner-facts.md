@@ -49,7 +49,7 @@ its main product's exact rate), the machines' rates at the target (`yield`, `pro
 `hand`), the sinks whose terminal outputs are judged as a rate or get room for one more output swing
 (`storage.never_refuses`). The lane check reads what a
 lane carries off the Lane traits of the belt it checks, and the room for a hand of fuel counts
-a hand as the timing floor does, one belt stack a tick, with the hand of the fuel it reads. The cycle plan's transfers are the balance equations over the facts and the graph (`planner/balance.ts`): what a
+a hand as the timing floor does, one belt stack a tick, with the hand of the fuel it reads. The cycle plan's transfers are the balance equations over the facts and the graph (`plan/balance.ts`): what a
 craft takes and makes of each item (`production.inputs`, the exact `yield.results[].per_craft`), the hands of the edges,
 the fuel by edge and the lanes' exports. The target's own edges, which seed it, are found on the registry made from the
 same config (`sequence/cycle/cycle-transfers.ts`).
@@ -63,12 +63,12 @@ traits, and nothing else makes them: a result's `machine_facts` (`machineFactsOf
 the configuration its entity keeps) and the UI's facts query (`computeMachineFacts`, from a machine's parameters) both project
 traits, and a test holds both to the traits `buildTraits` builds from the config, for every machine of every sample.
 
-**The utilization of a machine group** is recorded with the feasibility result (`Feasibility.utilizations`, `src/crafting/feasibility/utilization.ts`):
+**The utilization of a machine group** is recorded with the feasibility result (`Feasibility.utilizations`, `src/crafting/plan/feasibility/utilization.ts`):
 the crafts a second the group must make (the pass's own demand figure) over the crafts a second its machines make at their
 crafting speed, as an exact fraction, for each group that must craft. It is recorded only: it skips no check, refuses nothing and
 changes no clock, and a utilization of 1 can still clock (the biochamber fuel test config's one machine, `tests/configs/`, is asked exactly what it makes).
 
-**The build plan** (`planBuild`, `src/crafting/planner/plan-build.ts`; types in `src/data-types/build-plan.ts`) is one arithmetic
+**The build plan** (`planBuild`, `src/crafting/plan/allocation/plan-build.ts`; types in `src/data-types/build-plan.ts`) is one arithmetic
 pass after the feasibility pass and before any simulation, over the facts, the graph and today's cycle plan
 (`CraftingCyclePlan`). It holds, each decision with the terms it was made from:
 
@@ -85,10 +85,10 @@ pass after the feasibility pass and before any simulation, over the facts, the g
 - **Composition**: the main window cycle time, the cycle's ticks times the lcm of every hand's denominator or the config's own lcm,
   with each group's cycles, and what is done over the limit (today's swing backoff, or refused).
 - **Result windows** of a target that counts an item destroyed: whole hands, or windows of their own for results that
-  come by small chances (`src/crafting/planner/exhaust.ts`).
+  come by small chances (`src/crafting/plan/allocation/exhaust.ts`).
 
 Nothing reads the plan yet but the result windows' decision: a planning run of a destroyed target makes its cycle plan
 with the decision of the config's plan (`buildPlanOfConfig`, once per config object), the same decision it made itself
-before. Each sample's plan is kept in `src/crafting/planner/__snapshots__/<KEY>.plan.json`; `vitest run -u` writes them
+before. Each sample's plan is kept in `src/crafting/plan/allocation/__snapshots__/<KEY>.plan.json`; `vitest run -u` writes them
 again after a deliberate change, and the test holds every sample's main window cycle time to the planning run's
 (`validateConfig`) and its utilization to the feasibility pass's.

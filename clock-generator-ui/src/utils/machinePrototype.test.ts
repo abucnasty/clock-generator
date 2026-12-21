@@ -1,12 +1,13 @@
 import { itemRef as fixtureItem } from "clock-generator/light";
 import { describe, expect, it } from 'vitest';
+import { configSampleFiles, testConfigFiles } from 'clock-generator/test-data';
 import { Option } from 'clock-generator/light';
-import factorioData from '../../../clock-generator/resources/data-filtered.json';
+import factorioData from 'clock-generator/resources/data-filtered.json';
 import type { CraftingMachineData } from '../worker/types';
 import { machine } from '../test/fixtures';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
 import { createDefaultConfig, type MachineFormData } from './configForm/formData';
-import { patchMachine } from './configForm/edits';
+import { patchMachine } from '@/features/configuration/editor';
 import { applyPaste } from './pastePreview';
 import machinePickerGroups from '../data/machinePickerGroups.json';
 import itemPickerGroups from '../data/itemPickerGroups.json';
@@ -159,9 +160,9 @@ describe('the Machine picker groups', () => {
 describe('the speed hint on the samples', () => {
     // the samples and the configs the engine's unit tests keep (one of them, the biochamber fuel config, is the one row at the machine's own speed)
     const samples = {
-        ...import.meta.glob('../../../clock-generator/resources/config-samples/**/*.json', { eager: true, query: '?raw', import: 'default' }),
-        ...import.meta.glob('../../../clock-generator/tests/configs/*.json', { eager: true, query: '?raw', import: 'default' }),
-    } as Record<string, string>;
+        ...configSampleFiles(),
+        ...testConfigFiles(),
+    };
     /** Every sample row that names its machine */
     const rows = Object.entries(samples).flatMap(([file, text]) => {
         const config = JSON.parse(text) as { machines?: { id: number; prototype?: string; quality?: MachineFormData['quality']; recipe: string; crafting_speed: number }[] };

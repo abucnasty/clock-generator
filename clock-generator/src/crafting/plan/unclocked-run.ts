@@ -1,63 +1,47 @@
-import { verifiedCheck } from "../trial-as-built";
+import { laneHandRoomTrial, trialWithLoopWindows } from "../trial-windows";
+import { completedAsBuiltCheck, verifiedCheck, type AsBuiltRun } from "../trial-as-built";
 import { itemLabel } from '../../data/item-ref';
 import type { ItemRef } from '../../data/item-ref';
 import { outputLinesOfRun, withOutputLinesOfRun } from './core-result';
-import { SIMULATION_BUDGET_TICKS } from './clock-window-cycle-limit';
 import assert from '../../common/assert';
 import { CodedError, reasonOf } from '../maker-log';
-import { createWitnessBlueprint } from '../witness-blueprint';
 import type { WitnessProgram } from './witness-feed-gates';
 import { corePrepare } from './core-check';
 import type { Config } from '../../config';
 import { splitterRouteNoteOf } from '../../config/splitter-feeds';
-import { InserterClock, unplannedInserterClocks } from '../sequence/unplanned-inserter-clock';
+import { InserterClock, fuelOnlyInserters, unplannedInserterClocks } from '../sequence/unplanned-inserter-clock';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
-import type { OpenRange } from '../../data-types';
-import { Entity, EntityId, ReadableEntityRegistry } from '../../entities';
+import { OpenRange } from '../../data-types';
+import { Entity, EntityId, ReadableEntityRegistry, handSizeFor } from '../../entities';
 import Fraction from '../../data-types/fraction';
-import { createSignalPerInserterBlueprint, mergedClockTicks, namesWindowInserters, SignalPerInserterBlueprint, splitClockWindows, SubtickClock } from '../blueprint';
+import {
+    createSignalPerInserterBlueprint, createWitnessBlueprint, mergedClockTicks, namesWindowInserters, SignalPerInserterBlueprint, splitClockWindows,
+    SubtickClock, windowMap, withWitnessDeciderOrder, type TurnGroup,
+} from '../installation';
 import type { FactorioBlueprint } from '../../blueprints/blueprint';
 import { CraftingMargin, RandomAmountMargin, randomAmountMargins } from '../random-margins';
 import { EXHAUST_CHECK_WINDOW_CYCLES } from '../exhaust';
 import type { WindowTransferHistory } from '../sequence/inventory-transfer-history';
-import { withWitnessDeciderOrder } from '../decider-order';
-import type { Logger } from '../../common/logger';
+import { default_logger, type Logger } from '../../common/logger';
 import { FuelPlan, fuelPlan } from '../fuel-view';
 import { serializeTransferHistory } from '../sequence/transfer-history-serializer';
 import { laneFactsOfConfig } from '../../entities/traits/build-traits';
 import { everyInputLaneIsDeadEnd } from '../../entities/traits/lane-ends';
 import type { TimeStudyWindowsReport } from '../candidates/time-study-windows';
 import type { SearchReport } from '../candidates/search';
-import { ClockBelt, backpressureHandTicks, fuelRoomTicks, laneHandRoomTicks, subtickClockForWindowCycle, withWindowsAtLeast, withWindowsLengthened } from '../clock';
+import { ClockBelt, backpressureHandTicks, fuelRoomTicks, laneHandRoomTicks, withWindowsAtLeast, withWindowsLengthened } from '../clock';
+import { subtickClockForWindowCycle } from '../../common/subtick-window-cycle';
 import { chestDrillClockLine, chestDrillWindows } from '../chest-drill-windows';
 import { withFindProductionTrial, withdrawFindCheck } from '../find-production-preview';
-import type { TurnGroup } from '../turn-groups';
 import { AlwaysOnReason, alwaysOnReasonsOf, classifyEntities } from '../enable-control-router';
-import { AS_BUILT_START_PHASES, AsBuiltRun, FREE_RUNNING_CHECK_TICKS, completedAsBuiltCheck, laneHandRoomTrial, trialWithLoopWindows } from '../trial';
+import { withTickPurpose } from '../tick-ledger';
+import { AS_BUILT_START_PHASES, runClockOnBuild } from '../trial-core';
+import { FREE_RUNNING_CHECK_TICKS } from '../trial-long-run';
 import { fractionalSwingsOf, serializeInserterClocks } from './unclocked-run-types';
-import type { BlueprintGenerationResult, ClockOnlyRun, FuelConsumptionView, GenerateClockOptions } from './unclocked-run-types';
-import { cargoWindows, clockedByConfig, fuelConsumptionView, maxSwingsPossibleOf, outputsOfBuild, serializeClockWindows, withInserterClocks } from './unclocked-run-helpers';
-import { machineFactsOfRegistry, windowTransferHistory } from './unclocked-run-build';
+import type { BlueprintGenerationResult, ClockOnlyRun, FractionalSwings, FuelConsumptionView, GenerateClockOptions } from './unclocked-run-types';
+import { cargoWindows, clockedByConfig, maxSwingsPossibleOf, outputsOfBuild, serializeClockWindows, withInserterClocks } from './unclocked-run-helpers';
+import { machineFactsOfRegistry, unclockedRun, windowTransferHistory } from './unclocked-run-build';
 import type { TrialRun, UnclockedRun } from './unclocked-run-build';
-
-export { DEFAULT_WARMUP_WINDOW_CYCLES, checkShortPeriodPreflight, measureSampledStart, measureShortStart, runBuild, seamOptionsOf, trialRunOf, unclockedRun, withSharedRunPreflight, withShortPeriodPlan } from './unclocked-run-build';
-export type { LateOutputHandsCheck, RawTransferRecord, RepeatCertificate, StateRepeat, TrialRun, UnclockedRun } from './unclocked-run-build';
-
-export { alwaysEnabledByConfig, clockedByConfig, plannedOutputCycleOf, provenRepeatBin, transferPlanOf, windowsFromHistory, withInserterClocks } from './unclocked-run-helpers';
-
-export type { PickupStart, PlannedCycleOfEntities, PreparedCrafts, RunOutputCycle, TransferPlan } from './unclocked-run-helpers';
-
-
-export { LCM_STABILITY_TOLERANCE, fractionalStartOf, fractionalSwingsOf, setFractionalStart } from './unclocked-run-types';
-
-
-export type { BlueprintGenerationResult, BuildRun, ClockOnlyRun, FractionalSwings, FuelConsumptionView, GenerateClockOptions, GenerationProgress, GuardedTaker, ItemQuantity, MachineStartStock, RunOptions, SerializableInserterClock, SimulationStabilityCheck, SwingAttemptResult, SwingBackoffReport } from './unclocked-run-types';
-
-
-
-export { SIMULATION_BUDGET_TICKS };
-
-
 
 
 /** The clock of a plan: the plan's windows with the room they get, and the belt that makes it for */
@@ -81,9 +65,6 @@ export interface PlannedClock {
     random_margins?: { windows: RandomAmountMargin[]; crafting: CraftingMargin[] };
 }
 
-
-
-
 /**
  * The windows of the plan with the room a clock gets: room for one more hand on a belt as the option asks
  * (`lane_hand_room`: the trial keeps it unless the clock-only check gets worse with it, which costs a check), room for
@@ -94,9 +75,6 @@ export function clockOfPlan(plan: UnclockedRun, options: Pick<GenerateClockOptio
     roomCandidateQualifies?: (windows: Map<string, OpenRange[]>) => boolean): PlannedClock {
     return clockOfWindows(plan, plan.unslacked_windows, options, roomCandidateQualifies);
 }
-
-
-
 
 /**
  * The room for one more hand of each inserter with windows that picks up from a belt, where every one of its windows
@@ -131,9 +109,6 @@ export function handRoomInsideWindows(plan: UnclockedRun): Map<string, number> |
     }
     return inside.size > 0 ? inside : null;
 }
-
-
-
 
 /**
  * The clock of windows made for a plan, with the room a clock gets (see `clockOfPlan`): the windows read off the planning
@@ -195,9 +170,6 @@ export function clockOfWindows(
         ...(room.random_margins !== undefined && { random_margins: room.random_margins }) };
 }
 
-
-
-
 /**
  * The belt a clock of the config is made for: backed up where every input lane is a dead end, else moving; null when no
  * inserter with windows picks up from a belt
@@ -207,10 +179,6 @@ export function clockBeltOf(config: Config, entity_registry: ReadableEntityRegis
         && Entity.isBelt(entity_registry.getEntityByIdOrThrow(entity.source.entity_id)));
     return !belt_fed ? null : everyInputLaneIsDeadEnd(config, laneFactsOfConfig(config)) ? { kind: "backed_up" } : { kind: "moving" };
 }
-
-
-
-
 
 /**
  * A clock's windows with room for the spread of the results that come by chance (see randomAmountMargins): the windows
@@ -235,9 +203,6 @@ export function withRoomForRandomAmounts(plan: UnclockedRun, windows: Map<string
     }
     return { windows: added.length === 0 ? windows : margins.windows, random_margins: { windows: margins.margins, crafting: margins.crafting } };
 }
-
-
-
 
 /** What a clock's export carries beyond the plan and its windows */
 interface ClockExportExtras {
@@ -266,9 +231,6 @@ interface ClockExportExtras {
     };
 }
 
-
-
-
 export function clockWindowsForExport(plan: UnclockedRun, windows: Map<string, OpenRange[]>,
     options: Pick<GenerateClockOptions, "fuel_consumption_view" | "modulo_blueprint">, report_drills = false) {
     const ticks = plan.run.duration.ticks;
@@ -278,28 +240,16 @@ export function clockWindowsForExport(plan: UnclockedRun, windows: Map<string, O
     return { ...fuel, chest_drill_clock, clock_windows: withInserterClocks(chest_drill_clock.windows, fuel.inserter_clocks, ticks) };
 }
 
-
-
-
 type RebuiltClockBlueprints = Pick<BlueprintGenerationResult, "blueprint" | "schedule" | "modulo_blueprint" | "modulo_schedule">;
-
-
-
 
 // Alternatives may add provenance by spreading a result. The blueprint keeps the export's inputs through those copies.
 const window_exporters = new WeakMap<FactorioBlueprint, (windows: Map<string, OpenRange[]>) => RebuiltClockBlueprints>();
-
-
-
 
 /** Rebuild the standard export of a whole-tick clock without planning the build again. */
 export function rebuildWindowBlueprints(result: BlueprintGenerationResult,
     windows: Map<string, OpenRange[]>): RebuiltClockBlueprints | undefined {
     return window_exporters.get(result.blueprint)?.(windows);
 }
-
-
-
 
 /**
  * Exports a clock: its blueprints (plain, modulo and subtick where they apply), its fuel clocks and the view of the
@@ -461,8 +411,96 @@ export function exportClock(
     };
 }
 
+/** Longest the fuel consumption view runs, in simulated ticks */
+const MAX_FUEL_VIEW_TICKS = 100_000;
 
+/** Full hands of fuel the slowest burning machine gets through over the fuel consumption view */
+const FUEL_VIEW_HANDS = 4;
 
+/**
+ * Runs the exported clock for several window cycles so a fuel inserter shows inserting. One window cycle seldom does: a hand of
+ * fuel lasts a machine longer than that, and the fuel slot's limit skips the window until it has burned down. The run
+ * starts at four times the longest a full hand lasts, enough for each machine to be refilled a few times, and doubles
+ * while no fuel inserter swung.
+ */
+function fuelConsumptionView(
+    config: Config,
+    windows: Map<string, OpenRange[]>,
+    inserter_clocks: ReadonlyMap<string, InserterClock>,
+    window_cycle_ticks: number,
+    logger: Logger,
+    /** Run the fuel inserters on `inserter_clocks`, and not on the fuel clocks the run would make from its own plan */
+    on_these_fuel_clocks: boolean,
+    /** Run at least this long, as far as the longest run allows */
+    min_ticks: number = 0,
+    /** How the clock's runs plan, as the clock was planned (`fractionalSwingsOf`) */
+    swings: FractionalSwings = {},
+): FuelConsumptionView | undefined {
+    const registry = createEntityRegistryFromConfig(config);
+    const fuel_inserters = fuelOnlyInserters(registry);
+    const hand_lasts = Math.max(...fuel_inserters.map(inserter => {
+        const machine = registry.getEntityByIdOrThrow(inserter.sink.entity_id);
+        if (!Entity.isMachine(machine) || !machine.fuel_slot || !machine.fuel_consumption) {
+            return 0;
+        }
+        return handSizeFor(inserter, machine.fuel_slot.fuel.item_name) / machine.fuel_consumption.rate_per_tick;
+    }), 0);
+    const max_window_cycles = Math.floor(MAX_FUEL_VIEW_TICKS / window_cycle_ticks);
+    if (max_window_cycles < 1) {
+        return undefined;
+    }
+
+    const fuel_inserter_ids = fuel_inserters.map(inserter => inserter.entity_id.id);
+    let window_cycles = Math.min(Math.max(2, Math.ceil(FUEL_VIEW_HANDS * hand_lasts / window_cycle_ticks), Math.ceil(min_ticks / window_cycle_ticks)), max_window_cycles);
+    while (true) {
+        // the windows are run as they are: observing them again would return that run instead, without the fuel levels
+        const run = withTickPurpose("fuel_view", () => runClockOnBuild(
+            { ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, windows, window_cycle_ticks, logger,
+            { ...swings, simulate_window_cycles: window_cycles, fuel_levels: true },
+            on_these_fuel_clocks ? inserter_clocks : undefined,
+        ), { claim: true });
+        const swung = run.serializable_transfer_history.entities
+            .some(entity => fuel_inserter_ids.includes(entity.entity_id) && entity.transfers.length > 0);
+        if (swung || window_cycles >= max_window_cycles) {
+            logger.log(`Fuel consumption view: ${window_cycles} window cycles, fuel inserters ${swung ? "swing" : "did not swing"}`);
+            return {
+                window_cycles,
+                duration_ticks: window_cycles * window_cycle_ticks,
+                ...(run.clock_tick_at_start !== undefined && { clock_tick_at_start: run.clock_tick_at_start }),
+                fuel_inserter_ids,
+                fuel_swings_recorded: swung,
+                fuel_levels: run.fuel_levels ?? [],
+                ran_out_of_fuel: (run.fuel_levels ?? []).some(levels => levels.empty_ticks > 0),
+                transfer_history: run.serializable_transfer_history,
+                state_transition_history: run.serializable_state_transition_history,
+            };
+        }
+        window_cycles = Math.min(window_cycles * 2, max_window_cycles);
+    }
+}
+
+/**
+ * The clock with the windows given, built as they are, and checked as the generator checks its own: for a clock that
+ * it did not make, such as one tightened by hand, or one of its own with windows changed. The windows have to be of
+ * the window cycle the config is planned on (`overrides.terminal_swing_count` sets the output swings each output cycle it has).
+ */
+export function clockFromWindows(
+    config: Config,
+    clock_windows: ReturnType<typeof serializeClockWindows>,
+    window_cycle_ticks: number,
+    logger: Logger = default_logger,
+    /** Plan it with fractional swings, as the "Euclidean Swings" alternative plans its clocks */
+    swings: FractionalSwings = {},
+): BlueprintGenerationResult {
+    const plan = unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, { logger, ...swings });
+    // the windows are built as they are: nothing is added to them, and the inserters of a loop without windows stay always enabled
+    const clock = clockOfPlan(plan, { lane_hand_room: "never" });
+    const windows = windowMap(clock_windows);
+    const result = checkedClock(plan, clock, windows, { logger, verify_as_built: true, loop_windows: false });
+    assert(result.simulation_duration.ticks === window_cycle_ticks,
+        `The enable windows are of a clock of ${window_cycle_ticks} ticks, and the configuration is planned on one of ${result.simulation_duration.ticks}`);
+    return result;
+}
 
 /** The fuel clocks an exported clock settles on, with the plan of the fuel they keep up and the view of it being consumed */
 interface SettledFuelClocks {
@@ -470,9 +508,6 @@ interface SettledFuelClocks {
     fuel_plan: FuelPlan | undefined;
     fuel_consumption_view: FuelConsumptionView | undefined;
 }
-
-
-
 
 /**
  * Runs the exported clock for several window cycles, makes the fuel clocks from what the machines burned in it, and runs
@@ -546,9 +581,6 @@ function settledFuelClocks(
     };
 }
 
-
-
-
 /** The clock-only run of a trial, as the result carries it */
 export function clockOnlyRunOf(run: TrialRun): ClockOnlyRun {
     const observation_span = run.stability_check.observation_span;
@@ -558,9 +590,6 @@ export function clockOnlyRunOf(run: TrialRun): ClockOnlyRun {
         state_transition_history: run.serializable_state_transition_history,
     }, outputLinesOfRun(run));
 }
-
-
-
 
 /**
  * The tail every clock made from a plan goes through: with `verify_as_built`, the clock-only check of the windows
@@ -583,18 +612,11 @@ type ClockCheckExtras = Pick<ClockExportExtras, "search" | "left_open" | "valida
     through?: "long-run";
 };
 
-
-
-
 export function checkedClock(plan: UnclockedRun, clock: PlannedClock, windows: Map<string, OpenRange[]>,
     options: GenerateClockOptions, extras: undefined, discardAfterLongRun: (wakeups: number) => boolean): BlueprintGenerationResult | null;
 
-
-
 export function checkedClock(plan: UnclockedRun, clock: PlannedClock, windows: Map<string, OpenRange[]>,
     options?: GenerateClockOptions, extras?: ClockCheckExtras): BlueprintGenerationResult;
-
-
 
 export function checkedClock(
     plan: UnclockedRun,
@@ -652,9 +674,6 @@ export function checkedClock(
         search: extras.search, left_open: extras.left_open, validateWindows: extras.validateWindows, witness_program: extras.witness_program });
 }
 
-
-
-
 /**
  * The long run of a clock's clock-only check: windows that carry part hands from one window cycle to the next are run for
  * several window cycles, to see every result taken out as it comes (exhaust.ts)
@@ -665,9 +684,6 @@ function longRunTicksOf(plan: UnclockedRun): number {
         : Math.max(FREE_RUNNING_CHECK_TICKS, EXHAUST_CHECK_WINDOW_CYCLES * duration.ticks);
 }
 
-
-
-
 /**
  * The clock-only check of `checkedClock` with `through` "long-run", finished: the other taker orders and the start phases,
  * on the same plan and windows (those `checkedClock` was given, the loop's windows left out). The check is the one a check
@@ -677,9 +693,6 @@ export function completedClockCheck(plan: UnclockedRun, windows: Map<string, Ope
     return completedAsBuiltCheck(plan.config, windows, plan.run.duration.ticks, plan.logger, run, AS_BUILT_START_PHASES, longRunTicksOf(plan),
         fractionalSwingsOf(plan.run.output_cycle_plan, plan.run.duration.exact_ticks));
 }
-
-
-
 
 /**
  * The output swings a cycle the output machines of a prepared build can make before they block, before the cycle plan

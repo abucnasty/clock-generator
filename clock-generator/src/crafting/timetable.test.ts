@@ -5,7 +5,7 @@ import { Config, ConfigSchema } from "../config/schema";
 import { Logger } from "../common/logger";
 import { OpenRange } from "../data-types";
 import { clockWindowsOf, InserterTimetableRecord, rangesOfWindowPart, timetableOf, WindowRange } from "./timetable";
-import { runClockOnBuild } from "./trial";
+import { runClockOnBuild } from "./trial-core";
 import { observeFills, type FillReport } from "./fill-report";
 
 /**

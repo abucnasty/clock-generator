@@ -11,14 +11,14 @@ import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { EntityTransferCountMap, outputPathOf } from "../sequence/cycle/swing-counts";
 import { unplannedInserterClocks } from "../sequence/unplanned-inserter-clock";
 import { TargetProductionRate } from "../target-production-rate";
-import * as planning from "../plan/unclocked-run";
 import { ClockWindowCycleLimitError } from "../plan/clock-window-cycle-limit";
 import * as unplanned from "../sequence/unplanned-inserter-clock";
-import { roundRobinPollingPlan, RoundRobinPollingNotApplicable, heldAtTurn, roomAtTurn, type RoundRobinPollingComposition } from "./round-robin-polling";
+import { roundRobinPollingPlan, RoundRobinPollingNotApplicable, heldAtTurn, roomAtTurn, type RoundRobinPollingComposition } from "./round-robin-polling-plan";
 import { assertAcyclicGroupedDependencies, constructPrimitiveRoundRobinPolling } from "./round-robin-polling-primitive";
 import * as machineTraits from "../../entities/traits/traits-of";
 import { gearSetpoint } from "../../../tests/configs/fractional-setpoint";
 import { validateConfig } from "../plan/validate-config";
+import * as unclockedRunBuild from "../plan/unclocked-run-build";
 
 describe("pure primitive grouped construction", () => {
     let config: Config;
@@ -30,7 +30,7 @@ describe("pure primitive grouped construction", () => {
 
     it("constructs from the normal output unit without prepare, simulation, a forced batch or config mutation", () => {
         const before = JSON.stringify(config);
-        const run = vi.spyOn(planning, "unclockedRun").mockImplementation(() => { throw new Error("scheduled planning is forbidden in pure construction"); });
+        const run = vi.spyOn(unclockedRunBuild, "unclockedRun").mockImplementation(() => { throw new Error("scheduled planning is forbidden in pure construction"); });
         try {
             const artifact = constructPrimitiveRoundRobinPolling(config);
             expect(run).not.toHaveBeenCalled();

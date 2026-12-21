@@ -1,6 +1,7 @@
-import { EnableControlMode, type Config } from '../config/schema';
-import { OpenRange } from '../data-types';
+import { type Config } from '../config/schema';
+import { EnableControlMode } from '../common/enable-control-types';
 import { FactorioInserterState as State } from '../state/factorio-state-names';
+import { windowMap } from './installation';
 import { fuelRoomTicks, laneHandRoomTicks, type SerializableClockWindows } from './clock';
 import { inserterEnds } from './inserter-counters';
 import type { InserterHandSeries, StockRecording } from './machine-stock';
@@ -8,7 +9,7 @@ import { windowsWithoutGhostWakeUps } from './plan/ghost-windows';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { clockWindowsOf, rangesOfWindowPart, windowRangesOf, type ClockWindow, type WindowRange } from './timetable';
 import type { TightenSelectedInput } from './tighten-selected-task';
-import type { AsBuiltRun } from './trial';
+import type { AsBuiltRun } from './trial-as-built';
 import { ledgerOfStock } from './wake-ledger';
 import { ghostWakeUpsOfStock } from './wake-ups';
 
@@ -28,9 +29,6 @@ export const endsAt = (window: ClockWindow, period: number): number => mod(windo
 
 export const rangesOf = (windows: readonly ClockWindow[], period: number): WindowRange[] =>
     windows.flatMap(window => rangesOfWindowPart(window, 0, window.ticks - 1, period)).sort((a, b) => a.start - b.start);
-
-export const toMap = (windows: SerializableClockWindows): Map<string, OpenRange[]> =>
-    new Map(Object.entries(windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
 
 
 interface Occurrence {
@@ -546,7 +544,7 @@ export function proposeTightenedWindows({ config, selected, stock, check }: Prop
     }
 
     const ghosts = ghostWakeUpsOfStock(stock, ends, first);
-    const original = toMap(clock_windows);
+    const original = windowMap(clock_windows);
     const shaped = windowsWithoutGhostWakeUps(original, period, stock, ghosts, fixed,
         first - (check.clock_tick_at_first_judged ?? first));
     const ghost_windows = windowRangesOf(shaped?.windows ?? original);

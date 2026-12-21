@@ -2,7 +2,7 @@ import { itemRef as fixtureItem } from 'clock-generator/light';
 import type { InserterCoverageIssue } from 'clock-generator/browser';
 import { describe, expect, it } from 'vitest';
 import { createDefaultConfig, type ConfigFormData } from './configForm/formData';
-import { updateSetpoint } from './configForm/edits';
+import { updateSetpoint } from '@/features/configuration/editor';
 import {
     ELEMENT_IDS,
     PROBLEM_TEXT,

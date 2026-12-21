@@ -3,7 +3,7 @@ import path from "node:path";
 import pako from "pako";
 import { beforeAll, describe, expect, it } from "vitest";
 import { parseConfig } from "../../config/loader";
-import { generateClockAlternatives } from "../../crafting/generate-blueprint";
+import { generateClockAlternatives } from "../../crafting/alternatives";
 import type { FactorioData } from "../../data/factorio-data-types";
 import { itemRef } from "../../data/item-ref";
 import { importBlueprint, type ImportBuild, type ImportInputs } from "../index";
@@ -54,12 +54,22 @@ function settled(): ImportBuild {
 
 describe("a pasted rocket fuel build whose nutrients row only the seeds drop onto", () => {
     let build: ImportBuild;
-    let clock: ClockSummary | null = null;
-    let refusal: string | null = null;
-    let not_checked: string[] = [];
-
-    beforeAll(async () => {
+    beforeAll(() => {
         build = settled();
+    });
+
+    it("imports the nutrients lane beside the seeds", () => {
+        const initial = importBlueprint(cutOut(), { research: RESEARCH, answers: {} }, DATA);
+        expect(initial).toMatchObject({
+            kind: "build", questions: expect.arrayContaining([expect.objectContaining({ key: "lane-item:13:1", suggested_fuel: { name: "nutrients", quality: "normal" } })]),
+        });
+        expect(build.belts.map((b) => b.lanes.map((l) => l.ingredient))).toContainEqual([{ name: "nutrients", quality: "normal" }, { name: "jellynut-seed", quality: "normal" }]);
+    });
+
+    it("generates a clock at 60 rocket fuel a second, with no refusal", async () => {
+        let clock: ClockSummary | null = null;
+        let refusal: string | null = null;
+        let not_checked: string[] = [];
         try {
             const config = await parseConfig(JSON.stringify(pasteConfigOf(build, { item: { name: "rocket-fuel", quality: "normal" }, copies: 1, items_per_second: 60 })));
             const generated = generateClockAlternatives(config, { logger: quiet });
@@ -77,17 +87,6 @@ describe("a pasted rocket fuel build whose nutrients row only the seeds drop ont
             fs.mkdirSync(witness, { recursive: true });
             fs.writeFileSync(path.join(witness, "rocket-fuel-60-nutrients.json"), JSON.stringify({ selected, not_checked, refusal }, null, 1) + "\n");
         }
-    });
-
-    it("imports the nutrients lane beside the seeds", () => {
-        const initial = importBlueprint(cutOut(), { research: RESEARCH, answers: {} }, DATA);
-        expect(initial).toMatchObject({
-            kind: "build", questions: expect.arrayContaining([expect.objectContaining({ key: "lane-item:13:1", suggested_fuel: { name: "nutrients", quality: "normal" } })]),
-        });
-        expect(build.belts.map((b) => b.lanes.map((l) => l.ingredient))).toContainEqual([{ name: "nutrients", quality: "normal" }, { name: "jellynut-seed", quality: "normal" }]);
-    });
-
-    it("generates a clock at 60 rocket fuel a second, with no refusal", () => {
         expect(refusal).toBeNull();
         expect(clock).not.toBeNull();
     });

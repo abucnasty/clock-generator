@@ -1,11 +1,9 @@
 import { sameItem } from "../data/item-ref";
 import { subtickClockForWindowCycle, windowCycleTicks, type WindowCycle } from "../common/subtick-window-cycle";
-import { EnableControlRange } from "../config/schema";
 import { OpenRange } from "../data-types";
 import { Entity, handSizeFor, ReadableEntityRegistry } from "../entities";
 import { configuredPickupLaneLength } from "../common/belt-pickup-layout";
 import { backpressureHandGrabTicks } from "./backpressure-hand";
-import { CIRCUIT_LATENCY_TICKS } from "../common/rule-constants";
 import { stacksOf } from "../entities/traits/timing";
 import { isDeadEnd } from "../entities/traits/lane-facts";
 
@@ -31,8 +29,6 @@ export function rotateRanges(ranges: OpenRange[], offset: number, window_cycle_t
     return rotated;
 }
 
-
-export { subtickClockForWindowCycle as subtickClockForWindowCycle } from "../common/subtick-window-cycle";
 
 /**
  * Ticks added to the end of each window of an inserter that takes fuel for its machine off a belt as well as an
@@ -313,6 +309,35 @@ export function withWindowsKeepingLength(windows: Map<string, OpenRange[]>, wind
         : withWindowTicks(ranges, window_cycle, step, ticks => ticks, false)]));
 }
 
+function withWindowLengths(
+    windows: Map<string, OpenRange[]>,
+    ticks_by_key: ReadonlyMap<string, number>,
+    window_cycle: WindowCycle,
+    nextLength: (length: number, ticks: number) => number,
+    skipAll: (ranges: OpenRange[], ticks: number) => boolean,
+): Map<string, OpenRange[]> {
+    const window_cycle_ticks = windowCycleTicks(window_cycle);
+    const result = new Map<string, OpenRange[]>();
+    const step = positionStep(window_cycle);
+    for (const [key, ranges] of windows) {
+        const ticks = ticks_by_key.get(key) ?? 0;
+        if (ticks === 0 || step === null || skipAll(ranges, ticks)) {
+            result.set(key, ranges);
+            continue;
+        }
+        if (step !== 1) {
+            result.set(key, ranges.length === 0 ? ranges : withWindowTicks(ranges, window_cycle, step, length => nextLength(length, ticks), true));
+            continue;
+        }
+        const updated = ranges.flatMap(r => {
+            const length = Math.min(nextLength(r.end_inclusive - r.start_inclusive + 1, ticks) - 1, window_cycle_ticks - 1);
+            return rotateRanges([OpenRange.from(0, length)], r.start_inclusive, window_cycle_ticks);
+        });
+        result.set(key, OpenRange.reduceRanges(updated));
+    }
+    return result;
+}
+
 /**
  * Windows that last at least the ticks given, by key: a shorter window is lengthened at its end. On a p/q-tick window
  * cycle every window of such a key covers its ticks in every window cycle (`windowTicks`); a fractional window cycle with
@@ -323,26 +348,8 @@ export function withWindowsAtLeast(
     least_ticks: ReadonlyMap<string, number>,
     window_cycle: WindowCycle,
 ): Map<string, OpenRange[]> {
-    const window_cycle_ticks = windowCycleTicks(window_cycle);
-    const result = new Map<string, OpenRange[]>();
-    const step = positionStep(window_cycle);
-    for (const [key, ranges] of windows) {
-        const ticks = least_ticks.get(key) ?? 0;
-        if (ticks === 0 || step === null || ranges.every(r => windowTicks(r, window_cycle) >= ticks)) {
-            result.set(key, ranges);
-            continue;
-        }
-        if (step !== 1) {
-            result.set(key, withWindowTicks(ranges, window_cycle, step, length => Math.max(length, ticks), true));
-            continue;
-        }
-        const lengthened = ranges.flatMap(r => {
-            const length = Math.min(Math.max(r.end_inclusive - r.start_inclusive, ticks - 1), window_cycle_ticks - 1);
-            return rotateRanges([OpenRange.from(0, length)], r.start_inclusive, window_cycle_ticks);
-        });
-        result.set(key, OpenRange.reduceRanges(lengthened));
-    }
-    return result;
+    return withWindowLengths(windows, least_ticks, window_cycle, (length, ticks) => Math.max(length, ticks),
+        (ranges, ticks) => ranges.every(r => windowTicks(r, window_cycle) >= ticks));
 }
 
 /**
@@ -355,46 +362,7 @@ export function withWindowsLengthened(
     ticks_by_key: ReadonlyMap<string, number>,
     window_cycle: WindowCycle,
 ): Map<string, OpenRange[]> {
-    const window_cycle_ticks = windowCycleTicks(window_cycle);
-    const result = new Map<string, OpenRange[]>();
-    const step = positionStep(window_cycle);
-    for (const [key, ranges] of windows) {
-        const ticks = ticks_by_key.get(key) ?? 0;
-        if (ticks === 0 || step === null) {
-            result.set(key, ranges);
-            continue;
-        }
-        if (step !== 1) {
-            result.set(key, ranges.length === 0 ? ranges : withWindowTicks(ranges, window_cycle, step, length => length + ticks, true));
-            continue;
-        }
-        const extended = ranges.flatMap(r => {
-            const length = Math.min(r.end_inclusive - r.start_inclusive + ticks, window_cycle_ticks - 1);
-            return rotateRanges([OpenRange.from(0, length)], r.start_inclusive, window_cycle_ticks);
-        });
-        result.set(key, OpenRange.reduceRanges(extended));
-    }
-    return result;
-}
-
-
-export function shiftRangesForCircuitLatency(ranges: OpenRange[], window_cycle_ticks: number): EnableControlRange[] {
-    const shifted: EnableControlRange[] = [];
-    for (const range of ranges) {
-        let start = range.start_inclusive + CIRCUIT_LATENCY_TICKS;
-        let end = range.end_inclusive + CIRCUIT_LATENCY_TICKS;
-        if (start >= window_cycle_ticks) {
-            start -= window_cycle_ticks;
-            end -= window_cycle_ticks;
-        }
-        if (end >= window_cycle_ticks) {
-            shifted.push({ start, end: Number.isInteger(window_cycle_ticks) ? window_cycle_ticks - 1 : window_cycle_ticks });
-            shifted.push({ start: 0, end: end - window_cycle_ticks });
-        } else {
-            shifted.push({ start, end });
-        }
-    }
-    return shifted;
+    return withWindowLengths(windows, ticks_by_key, window_cycle, (length, ticks) => length + ticks, () => false);
 }
 
 /**

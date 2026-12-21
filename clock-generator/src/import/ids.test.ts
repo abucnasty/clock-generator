@@ -1,12 +1,16 @@
 import { itemRef as fixtureItem, sameItem, type ItemRef } from "../data/item-ref";
+import type { FactorioData } from "../data/factorio-data-types";
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
+import { flowsDataOf, geometryDataOf, worldDataOf } from "./assemble-data";
 import { BlueprintEntityRead } from "./blueprint-entities";
 import { decodeBlueprint } from "./decode";
-import { BuildFlows, FlowsData, FlowsInputs, LaneFlow, PieceLane, flowsOf } from "./flows";
+import { flowsOf } from "./flows";
+import { BuildFlows, FlowsData, FlowsInputs, LaneFlow, PieceLane } from "./flows-helpers";
 import { Frame, FrameRead, candidateFrames, entityUnderRead } from "../../tests/import/frames";
-import { GeometryData, GeometryRow, BeltLine, BuildGeometry, EndEntity, InserterEnds, geometryOf } from "./geometry";
+import { geometryOf } from "./geometry";
+import { GeometryData, GeometryRow, BeltLine, BuildGeometry, EndEntity, InserterEnds } from "./geometry-paths";
 import { BuildIds, IdsData, IdsMachineData, idsOf, numbersMachine } from "./ids";
 import { BuildWorld, PrototypeRow, WorldData, WorldEntity, worldOf } from "./world";
 
@@ -726,47 +730,13 @@ const BUILDS: { name: string; stem: string; ext: string }[] = [
 const EXPECTED_READ_COUNTS = { machines: 27, chests: 15, drills: 3, inserters: 54 };
 
 // the data slice: the repository's game data, as the tests of the world, geometry and flows take it
-type Raw = Record<string, Record<string, any>>;
-const RAW = JSON.parse(read(path.join(ENGINE, "resources", "data-filtered.json"))) as Raw;
+const DATA = JSON.parse(read(path.join(ENGINE, "resources", "data-filtered.json"))) as FactorioData;
 const GEOMETRY_SLICE = JSON.parse(read(path.join(__dirname, "fixtures", "geometry", "data-slice.json"))) as { rows: Record<string, GeometryRow & PrototypeRow> };
-type Row = GeometryRow & PrototypeRow;
-
-function rowsOf(): Record<string, Row> {
-    const rows: Record<string, Row> = {};
-    for (const [name, footprint] of Object.entries(RAW.entity_footprint)) {
-        const row: Row = { type: footprint.type, tile_width: footprint.tile_width, tile_height: footprint.tile_height };
-        if (footprint.collision_box) row.collision_box = footprint.collision_box;
-        const inserter = RAW.inserter[name];
-        if (inserter) {
-            row.pickup_position = inserter.pickup_position;
-            row.insert_position = inserter.insert_position;
-        }
-        for (const section of ["transport_belt", "underground_belt", "splitter", "loader"]) {
-            const belt = RAW[section][name];
-            if (belt?.speed !== undefined) row.speed = belt.speed;
-            if (belt?.max_distance !== undefined) row.max_distance = belt.max_distance;
-        }
-        rows[name] = row;
-    }
-    for (const [name, row] of Object.entries(GEOMETRY_SLICE.rows)) {
-        if (!(name in rows)) rows[name] = { type: row.type, tile_width: row.tile_width, tile_height: row.tile_height };
-    }
-    rows["boiler"] = { type: "boiler", tile_width: 3, tile_height: 2 };
-    rows["locomotive"] = { type: "locomotive" };
-    return rows;
-}
-const ROWS = rowsOf();
-const WORLD_DATA: WorldData = ROWS;
-const GEOMETRY_DATA: GeometryData = ROWS;
+const WORLD_DATA: WorldData = { ...GEOMETRY_SLICE.rows, ...worldDataOf(DATA) };
+const GEOMETRY_DATA: GeometryData = { ...GEOMETRY_SLICE.rows, ...geometryDataOf(DATA) };
 const FLOWS_DATA: FlowsData = {
-    entity_types: Object.fromEntries(Object.entries(ROWS).map(([name, row]) => [name, row.type])),
-    mining_drills: Object.fromEntries(Object.entries(RAW["mining-drill"]).map(([name, row]) => [name, { resource_categories: row.resource_categories, vector_to_place_result: row.vector_to_place_result }])),
-    resources: Object.fromEntries(Object.entries(RAW.resource).map(([name, row]) => [name, { ...(row.category ? { category: row.category } : {}), minable: row.minable }])),
-    recipes: Object.fromEntries(Object.entries(RAW.recipe).map(([name, row]) => [name, { categories: row.categories, ingredients: row.ingredients, results: row.results }])),
-    crafting_machines: Object.fromEntries(
-        Object.entries(RAW.crafting_machine).map(([name, row]) => [name, { type: row.type, crafting_categories: row.crafting_categories, ...(row.vector_to_place_result ? { vector_to_place_result: row.vector_to_place_result } : {}) }]),
-    ),
-    items: Object.keys(RAW.item),
+    ...flowsDataOf(DATA),
+    entity_types: { ...Object.fromEntries(Object.entries(GEOMETRY_SLICE.rows).map(([name, row]) => [name, row.type])), ...flowsDataOf(DATA).entity_types },
 };
 
 function decoded(file: string): BlueprintEntityRead[] {

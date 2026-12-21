@@ -1,16 +1,11 @@
-import type { OrdinaryBinding, OrdinaryTicket } from 'clock-generator/light';
+import type { OrdinaryBinding, OrdinaryTicket, ConfigFormatProblem, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput, SideLoadedDrop, LaneRole } from 'clock-generator/light';
 import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import type { CoreTaskCounts } from './coreTally';
 import type { z } from 'zod';
-import type { ConfigFormatProblem, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput } from 'clock-generator/light';
 import type { CheckedGroupedPart, CoordinatedSourcesInput, RegionLayerInput, BeltConfigSchema, ChestConfigSchema, ConfigValidation, InserterCoverageIssue, MachineConfigurationSchema, MachinePrototypeIssue, MiningDrillConfigSchema, Option, ClockAlternativeContext, SmallerTimeStudyAllowanceState, ClockAlternativeTask, ConfirmationCutEvent, NotMadeClock, StableClockOnOffer, ComputeMachineFactsParams, Config, LogMessage, SerializableMachineFacts, MachineTargetRate, TargetRateMax, OutputTransferSummary, FoundOrbit, OutputTransferGenerationIssue, SuggestedTarget, RepeatedUnitConversionPlan, RepeatedUnitConversionReason, RepeatedUnitConversionReasonCode, RepeatedUnitSource, RepeatedUnitStructure, RecordTimelineRequest, TimelineRecording, UncalibratedBeltPickup, ImportBuild, ImportInputs, ImportProblem, ResearchBase, ResearchBlock, ResearchBuild, ResearchChoice, ResearchDifferences, PasteRefusal } from 'clock-generator/browser';
-import type { SideLoadedDropFact } from '../utils/advisory';
 import type { GameNames } from '../utils/gameNames';
-import type { LaneRole } from 'clock-generator/light';
 import type { ClockAlternativeRunView, ClockAlternativeView, GenerationAssumptions } from './resultTypes';
-
-export type { CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, ClockModelAssumptions, FuelRunView, FuelSwing, FuelViewData, GenerationAssumptions, ShiftOptionsView, ShiftRangeEdge } from './resultTypes';
 
 /**
  * Messages sent from the main thread to the worker. A generation is one plan request followed by its tasks,
@@ -74,6 +69,24 @@ export function proofClocksOf(run: ClockAlternativeRunView | null): ClockAlterna
 }
 
 
+/** Check that a saved proof replay carries a valid identity, full recipe array and one-copy pilot recovery row. */
+export function validProofReplay(
+    clock_id: string,
+    ledger: ClockAlternativeView['assessment']['proof_ledger'],
+    identity: ProofIdentity | undefined,
+    recipes: import('clock-generator/browser').ClockProofReplay | undefined,
+): boolean {
+    if (!ledger || !identity || identity.id !== clock_id || typeof identity.clock_sha256 !== 'string'
+        || !identity.clock_sha256.trim() || !Array.isArray(recipes) || recipes.length !== ledger.length) return false;
+    return ledger.some((part, i) => {
+        const recipe = recipes[i];
+        return part.part === 'recovery' && part.status !== 'not_tried' && part.loss === 'none'
+            && part.copies_run === undefined && !!recipe && 'witness' in recipe && typeof recipe.witness === 'boolean'
+            && typeof recipe.request === 'string' && recipe.request.length > 0;
+    });
+}
+
+
 /** Unpriced inputs indexed in the same order as proofClocksOf, for a later Search deeper. */
 export type ProofReplays = Record<number, {
     identity: ProofIdentity;
@@ -118,7 +131,7 @@ interface GenerationRequest extends GenerationTicket {
 
 export interface PlanRequest extends GenerationRequest, FindObservationRequest {
     type: 'plan';
-    binding?: { original: Config; model: string; continuing?: import('search-route').Admission['owner'] };
+    binding?: { original: Config; model: string; continuing?: import('clock-generator/search-route').Admission['owner'] };
     /** Null requests the ordinary unpruned fallback. */
     outputSwingWait?: number | null;
     outputSwingListing?: import("clock-generator/browser").OutputSwingListing;
@@ -215,7 +228,7 @@ export interface CoreCountsResponse extends GenerationTicket {
     type: 'core-counts';
     runId: number;
     counts: CoreTaskCounts;
-    work?: import('search-route').Work;
+    work?: import('clock-generator/search-route').Work;
     inconsistent?: boolean;
 }
 
@@ -267,7 +280,7 @@ export interface ProgressResponse extends GenerationTicket {
 export interface PlannedResponse extends GenerationTicket {
     comparisonConfig?: Config;
     type: 'planned';
-    admission?: import('search-route').Admission;
+    admission?: import('clock-generator/search-route').Admission;
     runId: number;
     context: ClockAlternativeContext;
     tasks: ClockAlternativeTask[];
@@ -527,7 +540,7 @@ export interface LiveCoverage {
     /** The inserters that drop onto those lanes; empty without the warning */
     laneSharedByCopiesInserters: number[];
     /** The engine's drops marked as side-loading onto another belt, a known limit, which the site words; they do not block */
-    sideLoadedDrops: SideLoadedDropFact[];
+    sideLoadedDrops: SideLoadedDrop[];
     outputLineFallbacks?: OutputLineFallbackFact[];
     /** The engine's note for drops that fill the lanes of a belt exactly, which does not block */
     lanesExactlyFull: string | null;

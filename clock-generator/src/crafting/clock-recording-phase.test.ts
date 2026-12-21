@@ -5,10 +5,11 @@ import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
 import { generateClockForConfig } from "./generate-clock";
 import { rotateRanges } from "./clock";
-import { BuildRun, RunOptions, runBuild } from "./plan/unclocked-run";
+import { BuildRun, RunOptions } from "./plan/unclocked-run-types";
+import { runBuild } from "./plan/unclocked-run-build";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { unplannedInserterClocks } from "./sequence/unplanned-inserter-clock";
-import { buildAsBuiltConfig } from "./trial";
+import { buildAsBuiltConfig } from "./trial-core";
 
 const logger = { log() {}, warn() {}, error() {}, debug() {} };
 

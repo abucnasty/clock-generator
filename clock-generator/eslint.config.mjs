@@ -171,7 +171,7 @@ export default defineConfig([
   },
   // Native-addon (N-API) boundary (napi-derive exports camelCase `memberMs`)
   {
-    files: ['src/core-node.ts', 'src/crafting/plan/run-backend.ts'],
+    files: ['src/node/native.ts', 'src/crafting/plan/run-backend.ts'],
     rules: {
       '@typescript-eslint/naming-convention': [
         'error',

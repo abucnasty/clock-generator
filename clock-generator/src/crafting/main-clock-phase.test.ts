@@ -1,22 +1,28 @@
 import { type PlanningOverrides } from "../config/planning-period";
 import * as crossing from "./plan/phase-crossings";
 import * as backend from "./plan/run-backend";
-import { SimulatorExecutionError } from "./plan/core-check";
+import { SimulatorExecutionError } from "./plan/run-backend";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { test_config_paths } from "../../tests/configs/paths";
 import type { Config } from "../config/schema";
 import { OpenRange } from "../data-types";
-import * as planning from "./plan/unclocked-run";
+import * as planningBuild from "./plan/unclocked-run-build";
 import { constructPrimitiveRoundRobinPolling } from "./candidates/round-robin-polling-primitive";
 import { rotateRanges } from "./clock";
-import { buildAsBuiltConfig, exhaustiveCrossingKey, exhaustiveStartPhases, runAsBuiltCheck, runClockOnBuild, startDependenceOf } from "./trial";
+import { exhaustiveCrossingKey } from "./trial";
+import { buildAsBuiltConfig, runClockOnBuild } from "./trial-core";
+import { exhaustiveStartPhases } from "./trial-start-phases";
+import { runAsBuiltCheck } from "./trial-as-built";
+import { startDependenceOf } from "./trial-long-run";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { unplannedInserterClocks } from "./sequence/unplanned-inserter-clock";
-import { canonicalKey } from "./plan/run-memo";
-import { generateClockAlternatives, type ClockAlternativesResult } from "./alternatives";
+import { canonicalKey } from "./plan/canonical-key";
+import { generateClockAlternatives } from "./alternatives";
+import { type ClockAlternativesResult } from "./alternatives-types";
 import { generateClockForConfig } from "./generate-clock";
+import * as unclockedRunTypes from "./plan/unclocked-run-types";
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };
 const controlsOf = (config: Config) => config.inserters.map((inserter, index) => ({
@@ -164,8 +170,8 @@ describe("shared main-clock phase composition", () => {
     });
 
     it("consumes phase policy before RunOptions/memo dispatch and installs the correct shifted waveform", () => {
-        const original = planning.runBuild, observed: { config: Config; options: planning.RunOptions }[] = [];
-        const spy = vi.spyOn(planning, "runBuild").mockImplementation((config, options) => { observed.push({ config, options }); return original(config, options); });
+        const original = planningBuild.runBuild, observed: { config: Config; options: unclockedRunTypes.RunOptions }[] = [];
+        const spy = vi.spyOn(planningBuild, "runBuild").mockImplementation((config, options) => { observed.push({ config, options }); return original(config, options); });
         try {
             runClockOnBuild(derived, windows, 40, quiet, { main_clock_shift: 3 });
             expect(observed).toHaveLength(1);
@@ -175,8 +181,8 @@ describe("shared main-clock phase composition", () => {
     });
 
     it("uses the opposite-sign shared shift for both start-dependence long-run and direct checks", () => {
-        const original = planning.runBuild, observed: Config[] = [];
-        const spy = vi.spyOn(planning, "runBuild").mockImplementation((config, options) => { observed.push(config); return original(config, options); });
+        const original = planningBuild.runBuild, observed: Config[] = [];
+        const spy = vi.spyOn(planningBuild, "runBuild").mockImplementation((config, options) => { observed.push(config); return original(config, options); });
         try {
             const serial = Object.fromEntries([...windows].map(([id, ranges]) => [id, ranges.map(range => ({ start: range.start_inclusive, end: range.end_inclusive }))]));
             startDependenceOf(derived, serial, 40, 32, true, quiet, [{ id: "phase3", label: "clock at3", clock_shift: 3, competing_takers_order: "descending" }]);
@@ -186,8 +192,8 @@ describe("shared main-clock phase composition", () => {
     });
 
     it("samples complete shared-counter phases and preserves canonical decider order", () => {
-        const original = planning.runBuild, observed: Config[] = [];
-        const spy = vi.spyOn(planning, "runBuild").mockImplementation((config, options) => { observed.push(config); return original(config, options); });
+        const original = planningBuild.runBuild, observed: Config[] = [];
+        const spy = vi.spyOn(planningBuild, "runBuild").mockImplementation((config, options) => { observed.push(config); return original(config, options); });
         try {
             runAsBuiltCheck(derived, windows, 40, quiet);
             const canonical = buildAsBuiltConfig(derived, windows, 40);

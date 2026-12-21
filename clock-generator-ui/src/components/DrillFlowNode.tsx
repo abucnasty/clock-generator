@@ -2,12 +2,11 @@ import { useTheme } from '@mui/material/styles';
 import { themeTokens } from '../theme/runtimeTokens';
 import type { NodeProps, Node } from '@xyflow/react';
 import { Box, Typography } from '@mui/material';
-import { FactorioIcon } from './FactorioIcon';
-import { ItemIcon } from './ItemIcon';
+import { FactorioIcon, ItemIcon } from '@/controls/FactorioIcon';
 import { FlowNodeHandles } from './FlowNodeHandles';
-import { GameName } from './GameName';
+import { GameName } from '@/controls/GameName';
 import { DRILL_NODE_WIDTH, type DrillNodeData } from '../utils/buildFlowGraph';
-import { entityLabel } from '../utils/entityLabel';
+import { entityLabel } from 'clock-generator/light';
 import { FLOW_NODE_BOX_CLASS, FLOW_NODE_FONT_SIZE } from './flowNodeStyle';
 
 type DrillFlowNodeType = Node<DrillNodeData, 'drillNode'>;

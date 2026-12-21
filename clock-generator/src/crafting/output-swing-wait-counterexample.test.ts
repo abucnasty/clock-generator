@@ -2,10 +2,11 @@ import { itemRef } from "../data/item-ref";
 import { expect, it } from "vitest";
 import { parseConfig } from "../config/loader";
 import { verdictWithCopies } from "./copies-verdict";
-import { clockFromWindows } from "./generate-blueprint";
+import { clockFromWindows } from "./plan/unclocked-run";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { outputSwingLimitOf } from "./plan/output-swing-limit";
-import { copiesSpanOf, ladderInputsOf } from "./shared-lane-verdict";
+import { ladderInputsOf } from "./shared-lane-verdict";
+import { copiesSpanOf } from "./shared-lane-verdict-runs";
 
 it("can judge zero wait on shared buffers whose downstream inserters miss free-cadence puts", async () => {
     const recipe = "copper-cable";

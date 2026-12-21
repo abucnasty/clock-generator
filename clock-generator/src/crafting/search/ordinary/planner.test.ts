@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { advance, continuePass, listing, dispatchInput, open, type Request, type Task, type State, type Row, type Ticket } from "./planner";
-import { openOrdinaryModel } from "../../rank";
+import { advance, continuePass, listing, dispatchInput, open, type Request, type State, type Row, type Ticket } from "./planner";
+import type { ClockAlternativeTask } from "../../alternatives-types";
+import { openOrdinaryModel } from "../rank";
 import type { PreferenceModel } from "../models/ordinary";
-import { rebind, type Binding } from "./resume";
+import { canCaptureReplay, rebind, smallerStudyForReuse, type Binding } from "./resume";
 import { stagesFor, nextPass } from "./stages";
 
-const task = (id: string, flags: Partial<Task> = {}): Task => ({ id, label: id, only_when_needed: false, ...flags });
+const task = (id: string, flags: Partial<ClockAlternativeTask> = {}): ClockAlternativeTask => ({ id, label: id, only_when_needed: false, ...flags });
 const request: Request = {
     run: "r", attempt: 1, pass: 0, stage: "default", model: "ordinary-v1", data: "d",
     original: { entities: [2, 1], setpoint: { copies: 2 } }, effective: {}, options: {},
@@ -17,6 +18,24 @@ const row = (proof: string, qualifies = true): Row => ({
         wake_ups_per_minute: 3, window_count: 1 },
     qualification: { qualifies, labels: [] }, verdict: "stable", assessment: { holds: true },
 });
+/** The request with no tasks of its own and no short period attempt: only the primary is issued */
+const bare = { ...request, tasks: [], short: null };
+/** An output swing limit at a wait of 2 ticks */
+const limit = { wait: 2, swing_ticks: 7, through_count: 1,
+    placement: { belt: 1, tiles: 2, sender: "a", receiver: "b", copy: 1, upstream_copy: 2 } };
+/** What tightening the selected clock reads from a row */
+const tighten_input = { period: 10, as_built_holds: true, wake_ups: 4 } as NonNullable<Row["tightenInput"]>;
+function ticket(s: State, id: string) {
+    const item = s.pending.find(t => t.id === id);
+    if (!item) throw Error("not issued " + id);
+    return item;
+}
+function reply(s: State, t: Ticket, clock?: Row) {
+    return advance(s, { kind: "reply", ticket: t, work: 2,
+        run: clock ? { signature: t.id, alternatives: [clock] } : null });
+}
+const ids = (s: State) => s.pending.map(t => t.id);
+
 describe("ordinary arrivals", () => {
     it("records the trigger separately from a winning row already in the pool", () => {
         const s = open({ ...request, short: null });
@@ -35,6 +54,19 @@ describe("ordinary arrivals", () => {
         reply(s, derived, row("derived"));
         expect(dispatchInput(s, ticket(s, "compose")).assessed_signatures).toEqual(["p", "shared", "derived"]);
     });
+    it.each(["node", "browser"] as const)("dispatches recursive signatures after an unrealized primary on %s", host => {
+        const s = open({ ...request, host, short: null, primary_signature: "planned",
+            tasks: [task("a"), task("compose", { coordinated_sources: true })] });
+        reply(s, ticket(s, "primary"));
+        advance(s, { kind: "reply", ticket: ticket(s, "a"), work: 0, run: {
+            signature: "actual", alternatives: [row("a")], also: [
+                { signature: "child", alternatives: [], also: [{ signature: "actual", alternatives: [] }] },
+            ],
+        } });
+        expect(dispatchInput(s, ticket(s, "compose")).assessed_signatures).toEqual(
+            host === "node" ? ["actual", "child", "actual"] : ["planned", "actual", "child"]);
+    });
+
     it("reads earlier signatures at dispatch, preserving the Find parent context", () => {
         const s = open({ ...request, stage: "find", tasks: [task("derived")], primary_signature: "plan" });
         reply(s, ticket(s, "primary"), row("x", false));
@@ -59,18 +91,38 @@ describe("ordinary arrivals", () => {
         expect(s.result?.occurrences[s.result.recommendation!].proof).toBe("winner");
     });
 });
-function ticket(s: State, id: string) {
-    const item = s.pending.find(t => t.id === id);
-    if (!item) throw Error("not issued " + id);
-    return item;
-}
-function reply(s: State, t: Ticket, clock?: Row) {
-    return advance(s, { kind: "reply", ticket: t, work: 2,
-        run: clock ? { signature: t.id, alternatives: [clock] } : null });
-}
-const ids = (s: State) => s.pending.map(t => t.id);
 
 describe("ordinary decisions across hosts", () => {
+    it.each(["node", "browser"] as const)("skips a belt fallback for a qualifying uncounted clock on %s", host => {
+        const s = open({ ...request, host, short: null, tasks: [
+            task("belt", { only_when_needed: true, fallback: true }),
+            task("long", { only_when_needed: true, fallback: true, wake_less_fallback: true }),
+        ] });
+        const winner = row("winner");
+        winner.ranking.wake_ups_per_minute = null;
+        reply(s, ticket(s, "primary"), winner);
+        expect(ids(s)).toEqual(["long"]);
+        reply(s, ticket(s, "long"));
+        expect(s.result?.recommendation).toBe(0);
+    });
+
+    it("reports why a node fallback was skipped after the primary ended Find", () => {
+        const s = open({ ...request, host: "node", stage: "find", short: null,
+            tasks: [task("belt", { only_when_needed: true, fallback: true })] });
+        reply(s, ticket(s, "primary"), row("winner"));
+        expect(ids(s)).toEqual([]);
+        expect(s.omissions).toContainEqual({ id: "belt", status: "deferred", reason: "fallback" });
+        expect(s.batches.at(-1)).toMatchObject({ skipped: [{ id: "belt", status: "deferred", reason: "a clock made so far qualifies for Find" }] });
+    });
+
+    it("issues one swing first to the browser without changing the slot used for display", () => {
+        const s = open({ ...request, host: "browser", tasks: [task("other"), task("derived"), task("swings-1")] });
+        expect(ids(s)).toEqual(["primary", "swings-1", "derived", "other"]);
+        expect(ticket(s, "swings-1").slot).toBe(3);
+        reply(s, ticket(s, "primary"), row("p"));
+        expect(ids(s)[0]).toBe("short_period");
+    });
+
     it("keeps listing slots, ties and distinct evidence under reordered cloned replies", () => {
         function trace(order: string[]) {
             let s = open(request);
@@ -159,13 +211,12 @@ describe("ordinary decisions across hosts", () => {
     });
 
     it("retries the lowest observed higher wait then falls back to unrestricted", () => {
-        const limit = { wait: 7, swing_ticks: 10, through_count: 1,
-            placement: { belt: 1, tiles: 2, sender: "a", receiver: "b", copy: 1, upstream_copy: 2 } };
-        const first = nextPass({ limit, wait: 0 }, [{ ...row("a"), judged_output_wait: 4 }], [], [3, 1]);
+        const at_7 = { ...limit, wait: 7, swing_ticks: 10 };
+        const first = nextPass({ limit: at_7, wait: 0 }, [{ ...row("a"), judged_output_wait: 4 }], [], [3, 1]);
         expect(first.next).toBe(4);
-        expect(nextPass({ limit, wait: 4 }, [], first.seen, []).next).toBe(7);
-        expect(nextPass({ limit, wait: 7 }, [], first.seen, []).next).toBeNull();
-        expect(nextPass({ limit, wait: 7 }, [{ ...row("a"), judged_output_wait: 4 }], [], [3, 1, 3])
+        expect(nextPass({ limit: at_7, wait: 4 }, [], first.seen, []).next).toBe(7);
+        expect(nextPass({ limit: at_7, wait: 7 }, [], first.seen, []).next).toBeNull();
+        expect(nextPass({ limit: at_7, wait: 7 }, [{ ...row("a"), judged_output_wait: 4 }], [], [3, 1, 3])
             .report?.skipped).toEqual([1, 3]);
     });
 
@@ -203,15 +254,17 @@ describe("ordinary decisions across hosts", () => {
         ], witness: task("takt-witness") });
         reply(s, ticket(s, "primary"), row("original"));
         reply(s, ticket(s, "short_period"));
+        expect(s.batches.find(b => b.group === "lower")?.skipped).toMatchObject([
+            { id: "lower", status: "attempted", made: false, reason: null },
+        ]);
+        expect(s.omissions[0]).toEqual({ id: "lower", reason: "lower", status: "attempted" });
         expect(s.omissions.map(t => t.id)).toEqual(["lower", "extra", "belt", "last", "takt-witness", "tighten-selected"]);
         expect(s.found?.winner.proof).toBe("original");
         expect(s.result?.recommendation).toBe(0);
     });
 
     it("does not repeat a short attempt or consume a late reply in the next pass", () => {
-        const s = open({ ...request, tasks: [], short: null, output: { wait: 0,
-            limit: { wait: 2, swing_ticks: 7, through_count: 1,
-                placement: { belt: 1, tiles: 2, sender: "a", receiver: "b", copy: 1, upstream_copy: 2 } } } });
+        const s = open({ ...bare, output: { wait: 0, limit } });
         const old = ticket(s, "primary");
         reply(s, old);
         expect(s.status).toBe("next-pass");
@@ -222,8 +275,6 @@ describe("ordinary decisions across hosts", () => {
 });
 
 describe("pass identity and terminal decisions", () => {
-    const limit = { wait: 2, swing_ticks: 7, through_count: 1,
-        placement: { belt: 1, tiles: 2, sender: "a", receiver: "b", copy: 1, upstream_copy: 2 } };
     const plan = { tasks: [task("derived")], cycle: 12 };
     const allowance = { decided: true, tried: ["a"] };
 
@@ -273,7 +324,7 @@ describe("pass identity and terminal decisions", () => {
     });
 
     it("separates proof offset from child identity and prefers a qualified wait in table order", () => {
-        const s = open({ ...request, tasks: [], short: null });
+        const s = open(bare);
         const parent = { ...row("p", false), outputSwingQualified: false };
         const child = { ...row("c", false), outputSwingQualified: true };
         s.runs[0] = { signature: "a", alternatives: [parent], also: [{ signature: "b", alternatives: [child] }] };
@@ -287,11 +338,10 @@ describe("pass identity and terminal decisions", () => {
     });
 
     it("keeps the exact selected duplicate when tightening and skips Improve", () => {
-        const input = { period: 10, as_built_holds: true, wake_ups: 4 } as NonNullable<Row["tightenInput"]>;
         for (const stage of ["optimize", "improve"] as const) {
-            const s = open({ ...request, stage, tasks: [], short: null });
+            const s = open({ ...bare, stage });
             const slow = row("slow");
-            const fast = { ...row("fast"), ranking: { ...slow.ranking, wake_ups_per_minute: 1 }, tightenInput: input };
+            const fast = { ...row("fast"), ranking: { ...slow.ranking, wake_ups_per_minute: 1 }, tightenInput: tighten_input };
             advance(s, { kind: "reply", ticket: ticket(s, "primary"), work: 1,
                 run: { signature: "p", alternatives: [slow, fast] } });
             if (stage === "optimize") reply(s, ticket(s, "tighten-selected"), row("tight"));
@@ -326,19 +376,15 @@ describe("pass identity and terminal decisions", () => {
 });
 
 describe("host transitions", () => {
-    const limit = { wait: 2, swing_ticks: 7, through_count: 1,
-        placement: { belt: 1, tiles: 2, sender: "a", receiver: "b", copy: 1, upstream_copy: 2 } };
-    const base = { ...request, tasks: [], short: null };
-    const input = { period: 10, as_built_holds: true, wake_ups: 4 } as NonNullable<Row["tightenInput"]>;
-    const candidate = { ...row("p"), tightenInput: input, judged_output_wait: 2 };
+    const candidate = { ...row("p"), tightenInput: tighten_input, judged_output_wait: 2 };
 
     it("maps browser deep default to Improve while Node deep stages tighten", () => {
-        const browser = open({ ...base, host: "browser", deeper: true });
+        const browser = open({ ...bare, host: "browser", deeper: true });
         expect(ticket(browser, "primary").stage).toBe("improve");
         reply(browser, ticket(browser, "primary"), candidate);
         expect(browser.status).toBe("complete");
         for (const stage of ["default", "full", "optimize"] as const) {
-            const node = open({ ...base, host: "node", stage, deeper: true });
+            const node = open({ ...bare, host: "node", stage, deeper: true });
             reply(node, ticket(node, "primary"), candidate);
             expect(ids(node)).toEqual(["tighten-selected"]);
         }
@@ -346,13 +392,13 @@ describe("host transitions", () => {
 
     it("preserves explicit browser stages on a deep request", () => {
         for (const stage of ["find", "improve", "full", "optimize"] as const) {
-            const s = open({ ...base, stage, host: "browser", deeper: true });
+            const s = open({ ...bare, stage, host: "browser", deeper: true });
             expect(ticket(s, "primary").stage).toBe(stage);
         }
     });
 
     it("checks browser waits before tightening and Node waits after replacement", () => {
-        const args = { ...base, output: { limit, wait: 0 } };
+        const args = { ...bare, output: { limit, wait: 0 } };
         const browser = open({ ...args, host: "browser" });
         reply(browser, ticket(browser, "primary"), candidate);
         expect(browser.status).toBe("next-pass");
@@ -365,7 +411,7 @@ describe("host transitions", () => {
     });
 
     it("uses the numeric wait before a cheaper raw table winner", () => {
-        const s = open({ ...base, host: "browser", output: { limit, wait: 2 } });
+        const s = open({ ...bare, host: "browser", output: { limit, wait: 2 } });
         const cheap = { ...row("cheap", false), judged_output_wait: 3, outputSwingQualified: true };
         const fits = { ...row("fits", false), judged_output_wait: 2, outputSwingQualified: false,
             ranking: { ...cheap.ranking, wake_ups_per_minute: 5 } };
@@ -375,7 +421,7 @@ describe("host transitions", () => {
     });
 
     it("reevaluates witness after a holding pass and respects explicit withdrawal", () => {
-        const s = open({ ...base, output: { limit, wait: 0 }, witness: task("takt-witness") });
+        const s = open({ ...bare, output: { limit, wait: 0 }, witness: task("takt-witness") });
         reply(s, ticket(s, "primary"), row("held"));
         const plan = { tasks: [], cycle: 10, output: { limit, wait: 2 } };
         const removed = continuePass(structuredClone(s), { ...plan, witness: undefined });
@@ -390,7 +436,7 @@ describe("host transitions", () => {
     });
 
     it("redoes a cut once at the original queue position without its incumbent", () => {
-        const s = open({ ...base, tasks: [task("derived", { only_when_needed: true }),
+        const s = open({ ...bare, tasks: [task("derived", { only_when_needed: true }),
             task("shifted-swings", { only_when_needed: true })] });
         reply(s, ticket(s, "primary"), row("p"));
         const first = ticket(s, "derived");
@@ -407,7 +453,7 @@ describe("host transitions", () => {
 
     it("keeps the measured prefix and marks missing planning work on retirement", () => {
         for (const kind of ["cancel", "failure"] as const) {
-            const s = open({ ...base, output: { limit, wait: 0 } });
+            const s = open({ ...bare, output: { limit, wait: 0 } });
             const prior = ticket(s, "primary");
             reply(s, prior);
             expect(s.status).toBe("next-pass");
@@ -425,7 +471,7 @@ describe("host transitions", () => {
     });
 
     it("records a planning crash once without consuming stale tickets or cancelling", () => {
-        const s = open({ ...base, output: { limit, wait: 0 } });
+        const s = open({ ...bare, output: { limit, wait: 0 } });
         const prior = ticket(s, "primary");
         reply(s, prior);
         const crash = { kind: "crash" as const, ticket: prior, reason: "planning", work: 7 };
@@ -442,7 +488,7 @@ describe("host transitions", () => {
     });
 
     it("retains an unassigned worker failure between dispatches", () => {
-        const s = open(base);
+        const s = open(bare);
         const failure = { kind: "failure" as const, scope: request, reason: "worker lost", work: null };
         expect(advance(s, { ...failure, scope: { ...request, run: "old" } })).toBe(false);
         expect(advance(s, failure)).toBe(true);
@@ -452,7 +498,7 @@ describe("host transitions", () => {
     });
 
     it("records distinct nested omissions", () => {
-        const s = open({ ...base, nested: true, tasks: [task("derived"), task("region", { region_layer: true })] });
+        const s = open({ ...bare, nested: true, tasks: [task("derived"), task("region", { region_layer: true })] });
         reply(s, ticket(s, "primary"));
         reply(s, ticket(s, "derived"));
         expect(s.omissions.filter(o => o.reason === "nested").map(o => o.id))
@@ -461,6 +507,13 @@ describe("host transitions", () => {
 });
 
 describe("resume identity", () => {
+    it("requires the smaller study only for the Find parent and excludes non-replayable work at dispatch", () => {
+        expect(smallerStudyForReuse("find", "derived")).toBe("required");
+        expect(smallerStudyForReuse("default", "derived")).toBe("optional");
+        expect(smallerStudyForReuse("find", "other")).toBe("absent");
+        const cases: Partial<ClockAlternativeTask>[] = [{}, { fallback: true }, { coordinated_sources: true }, { region_layer: true }];
+        expect(cases.map(flags => canCaptureReplay(task("a", flags)))).toEqual([true, false, false, false]);
+    });
     const evidence = { origin: "source", lineage: ["primary"], ordinal: 0, plan: "same",
         controls: "windows", required: false, priceable: false, proof: null };
     const saved: Binding = { run: "saved", stage: "default", attempt: 1, pass: 3, slot: 0, wait: 4,
@@ -541,9 +594,8 @@ describe("invocation preferences", () => {
         return { signature: "pair", alternatives: [cheap, costly] };
     }
     it("isolates interleaved attempts and exposes both comparison traces with slot evidence", () => {
-        const options = { ...request, tasks: [], short: null };
-        const node = open({ ...options, host: "node", model: reverse.version }, reverse);
-        const browser = open({ ...options, host: "browser", attempt: 2 });
+        const node = open({ ...bare, host: "node", model: reverse.version }, reverse);
+        const browser = open({ ...bare, host: "browser", attempt: 2 });
         for (const s of [browser, node]) {
             expect(advance(s, { kind: "reply", ticket: ticket(s, "primary"), run: pair(), work: 5 })).toBe(true);
             expect(s.work).toBe(5);
@@ -575,10 +627,7 @@ describe("invocation preferences", () => {
     });
 
     it("keeps the injected preference through a shallow browser wait continuation", () => {
-        const limit = { wait: 2, swing_ticks: 7, through_count: 1,
-            placement: { belt: 1, tiles: 2, sender: "a", receiver: "b", copy: 1, upstream_copy: 2 } };
-        const first = open({ ...request, host: "browser", model: reverse.version, short: null,
-            tasks: [], output: { wait: 0, limit } }, reverse);
+        const first = open({ ...bare, host: "browser", model: reverse.version, output: { wait: 0, limit } }, reverse);
         reply(first, ticket(first, "primary"));
         const next = continuePass({ ...first }, { tasks: [], cycle: 12, output: { wait: 2, limit } });
         next.runs[0] = pair();

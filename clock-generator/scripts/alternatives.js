@@ -4,7 +4,8 @@
 // "Search for fewer wake-ups" on; START_DEPENDENCE=1 tries every clock from other starts too (start-dependent clocks are named).
 const [key, belts = "off", swings] = process.argv.slice(2);
 const { dist, quiet, loadSample } = require("./lib");
-const { generateClockAlternatives, generateQuietClockAlternatives, clockBeltLabel } = dist("crafting/generate-blueprint.js");
+const { generateClockAlternatives, generateQuietClockAlternatives } = dist("crafting/alternatives.js");
+const { clockBeltLabel } = dist("crafting/clock.js");
 const { deadlockRiskNote } = dist("crafting/deadlock-risk.js");
 
 (async () => {

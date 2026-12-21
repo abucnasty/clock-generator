@@ -1,10 +1,8 @@
-import { openOrdinaryModel } from "../rank";
-import type { PreferenceModel } from "../search/models/ordinary";
+import { openOrdinaryModel, listWithModel, eachRun, type ClockRanking, type PreferenceModel } from "../search";
 import type { AlwaysOnReason, AlwaysOnReasons } from "../enable-control-router";
 import type { SerializableClockWindows } from "../clock";
 import type { ClockStrategy, StrategyRef } from "../clock-strategy";
 import { emitMakerLog, heldMakerLog, makerLogOn, reasonOf, type MakerReason } from "../maker-log";
-import { listWithModel, type ClockRanking } from "../rank";
 
 /**
  * The parts the per-branch clock is composed from (coordinated-sources.ts): every clock the other makers built for the build, with
@@ -224,15 +222,12 @@ function compositionInputOf(runs: readonly (RunWithParts | null)[], ranked_ids: 
     const recommended_id = ranked_ids[0];
     const all: CoordinatedSourcesPart[] = [];
     const strategies = new Map<string, StrategyRef>();
-    const walk = (run: RunWithParts | null | undefined): void => {
-        if (run === null || run === undefined) return;
-        for (const { id, strategy } of run.alternatives ?? []) if (strategy.id !== null && strategy.tuning_method !== null) strategies.set(id, { id: strategy.id, tuning_method: strategy.tuning_method });
-        all.push(...(run.parts ?? []));
-        run.also?.forEach(walk);
-    };
     runs.forEach((run, index) => {
         if (run === null) all.push(...(refused_parts[index] ?? []));
-        else walk(run);
+        else for (const node of eachRun([run])) {
+            for (const { id, strategy } of node.alternatives ?? []) if (strategy.id !== null && strategy.tuning_method !== null) strategies.set(id, { id: strategy.id, tuning_method: strategy.tuning_method });
+            all.push(...(node.parts ?? []));
+        }
     });
     for (const [index, part] of all.entries()) {
         const strategy = part.alternative_id === undefined ? WAY_STRATEGY : strategies.get(part.alternative_id);

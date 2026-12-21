@@ -1,6 +1,6 @@
 # Mining drills
 
-This page holds the game's mining drill mechanics as recorded, and how the simulator models each. The simulator page ([simulator.md](simulator.md#mining-drills)) summarises it; the rules are indexed in `src/rules-of-the-game.ts` (rules 3, 16 and 17) and [rules-of-the-game.md](rules-of-the-game.md).
+This page holds the game's mining drill mechanics as recorded, and how the simulator models each. The simulator page ([simulator.md](simulator.md#mining-drills)) summarises it; the rules are indexed in `src/rules-of-the-game/index.ts` (rules 3, 16 and 17) and [rules-of-the-game.md](rules-of-the-game.md).
 
 ## How a drill mines
 
@@ -24,7 +24,7 @@ Each tick an enabled drill first drops what it holds. It holds an item it mines 
 In the recorded drill-fed builds, inserters act first, machines craft, and drills refill the room that crafts free. The simulator uses this order for drills that feed an assembling machine or furnace. It reads their planner controls before the inserters. See [the simulator's tick order](../../clock-generator-core/crates/core/src/world/update.rs).
 
 - **Into a machine** up to the drill's [stop into a machine](#the-stop-into-a-machine).
-- **Into a chest** as far as it has room (since 0.20.0, a drill's `target` of type `chest`; `src/rules-of-the-game.ts` rule 16). There is no cap on a tick's drop: a drill holding 25,000 ore fills a legendary steel chest's 6,000 in one tick. The drill drops what it mines as far as the chest has room, by the chest's own rules: the free slots of a car, a tank or a wagon in slot order, the rocket inventory of a silo by weight, a buffer chest of its item. What does not fit stays in the drill, which mines no more until it has dropped it: a full chest stops the drill. A drill into a full chest that gets room puts in what it held in that tick and what it mines then in the next (5, then 11, in the containers family's filtered car).
+- **Into a chest** as far as it has room (since 0.20.0, a drill's `target` of type `chest`; `src/rules-of-the-game/index.ts` rule 16). There is no cap on a tick's drop: a drill holding 25,000 ore fills a legendary steel chest's 6,000 in one tick. The drill drops what it mines as far as the chest has room, by the chest's own rules: the free slots of a car, a tank or a wagon in slot order, the rocket inventory of a silo by weight, a buffer chest of its item. What does not fit stays in the drill, which mines no more until it has dropped it: a full chest stops the drill. A drill into a full chest that gets room puts in what it held in that tick and what it mines then in the next (5, then 11, in the containers family's filtered car).
 
 ## Waiting while it holds anything
 
@@ -98,4 +98,4 @@ The stop into a machine was changed in #310 to the larger of the stack and the i
 - The drills family's research levels are set by script, and the containers family uses the harness save's 7,999 levels; no other level is recorded. One build of the drills family has productivity modules.
 - A drill that drops into something the import does not read is listed as left out ([game-data-and-scope.md](game-data-and-scope.md)).
 - The game tells what a drill mines (`mining_target`) only once it has mined and what it drops into (`drop_target`) only once it has dropped; a drill just built, or fast-replaced by one of another quality (a new entity), beside a full container may tell neither for a long time. Sidecar 0.12.0 reads them from the build then (#316): the one kind of resource under the drill it can mine, and the one machine or chest whose collision box reaches 12/256 of a tile into the tile under its drop position (11/256 gets nothing; measured on every side of the tile, the drill facing each way, for a chest, a car and a tank at three orientations, a cargo wagon, a rocket silo and a furnace: `tests/game/mechanics/drills/sidecar-export.game.test.ts`). A drill over two kinds of resource that has not mined, or with two machines or chests at its drop tile that has not dropped, is listed as left out: let it run.
-- Two inserters acting on one container in the same tick are a known limit of the containers rule, listed in `src/rules-of-the-game.ts` and [simulator.md](simulator.md#cars-wagons-and-rocket-silos-as-chests).
+- Two inserters acting on one container in the same tick are a known limit of the containers rule, listed in `src/rules-of-the-game/index.ts` and [simulator.md](simulator.md#cars-wagons-and-rocket-silos-as-chests).

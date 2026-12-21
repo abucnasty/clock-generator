@@ -1,41 +1,36 @@
-import { openOrdinaryModel } from "./rank";
-import type { PreferenceModel } from "./search/models/ordinary";
+import { openOrdinaryModel, rankWithModel, ClockRanking, RoundedClock, type PreferenceModel, type FindQualification, type findContextOf } from './search';
 import { sameItem } from '../data/item-ref';
 import { qualifiesAtOutputWait, swingCountAllowed, userForcedTerminalSwingCount, type JudgedOutputWait, type OutputSwingPass } from './output-swing-pass';
-import type { TargetCounts } from '../config/schema';
-import type { Config } from '../config';
+import type { TargetCounts, Config } from '../config';
 import type { FactorioBlueprint } from '../blueprints/blueprint';
 import type { InserterCounters } from './inserter-counters';
 import { decimalOf } from '../entities/traits/ratio';
 import { machinesInOrder, traitsOf } from '../entities/traits/traits-of';
 import type { Logger } from '../common/logger';
 import type { SharedItemDeadlockRisk } from './deadlock-risk';
-import type { ClockInsight } from './insights';
+import type { ClockInsight } from './insights-core';
 import type { ClockBelt } from './clock';
-import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS } from './planner/window-cycles';
+import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS } from './plan/clock-window-cycle-limit';
 import type { SecondaryPlanningCount } from './round-robin-polling-primitive-policy';
 import type { CheckedGroupedPart, CoordinatedSourcesPart, WiderCompositionRun } from './candidates/coordinated-sources-parts';
-import type { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run';
+import type { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run-types';
 import { CodedError, reasonOf } from './maker-log';
 import type { TightenSelectedInput, WindowMergeCost } from './tighten-selected-task';
-import { deciderGroupsOf, inserterSignalsOf, keepsDeciderGroups } from './tighten-verified-clock';
-import { rankWithModel, ClockRanking, RoundedClock } from './rank';
+import { deciderGroupsOf, keepsDeciderGroups, primaryExportBlueprint, windowDecidersOf } from './installation';
+import { inserterSignalsOf } from './tighten-verified-clock';
 import { TargetProductionRate } from './target-production-rate';
-import type { ClockAssessment, ClockVerdict } from './trial';
-import { proofRequested } from './proof-ledger';
+import { isNotChecked, aggregateRecoveryCoverage, proofRequested, type ClockAssessment, type ClockSharedLaneLoss, type ClockVerdict, type ReturnWitness } from './assessment';
 import type { ClockStrategy, DefinitionSettings, DefinitionStrategyId, ListedStrategyId, StrategyRef } from './clock-strategy';
 import { catalogRowOf, fixedTuningMethodOf, routerRowOf, settingChipsOf, strategyRowOf } from './strategy-catalog';
 import { type ExploredClocks, isExplored } from './explore';
 import type { NotMadeClock, WhyNotStable } from './why-not-stable';
-import { ClockSharedLaneLoss, isNotChecked } from './shared-lane-verdict';
 import type { BuildRegions } from './graph/build-regions';
 import { currentRegionScope } from './candidates/region-lift';
-import { BuildLane, CheckedLanes, localFeedsOf, type LocalFeedEntry } from './checked-lanes';
-import type { RepeatWindows } from './alternatives';
-import type { ReturnWitness } from './return-witness';
+import { BuildLane, CheckedLanes, localFeedsOf, type LocalFeedEntry } from './checked-lanes-types';
+import type { RepeatWindows } from './alternatives-definitions';
 
 export interface ClockAlternative {
-    qualification?: import("./rank").FindQualification;
+    qualification?: FindQualification;
     /** Derived from the clock's strategy and settings (`alternativeIdOf`), such as takt_batches_observed or round_robin_polling_per_hand */
     id: string;
     /** The slot that made the clock, as its id was before it was derived: planned-belt-slack, swings-6, planned-belt-slack-subtick */
@@ -267,7 +262,7 @@ export interface SmallerTimeStudyAllowanceState {
 export interface SmallerTimeStudyTaskOptions {
     allowance?: SmallerTimeStudyAllowanceState;
     listed_ids?: readonly string[];
-    find_context?: ReturnType<typeof import("./rank").findContextOf>;
+    find_context?: ReturnType<typeof findContextOf>;
 }
 
 
@@ -408,9 +403,7 @@ export function holds(result: BlueprintGenerationResult): boolean {
 
 /** The decider combinators of a clock's blueprint that switch inserters and drills on and off */
 export function windowDeciderCount(blueprint: FactorioBlueprint): number {
-    return blueprint.entities.filter(entity => entity.name === "decider-combinator"
-        && ((entity.tags as { clock_generator?: { inserters?: unknown; drills?: unknown } } | undefined)?.clock_generator?.inserters !== undefined
-            || (entity.tags as { clock_generator?: { drills?: unknown } } | undefined)?.clock_generator?.drills !== undefined)).length;
+    return windowDecidersOf(blueprint).length;
 }
 
 
@@ -438,8 +431,6 @@ export function nameOf(definition: DefinitionStrategyId): string {
 
 
 export const TIME_STUDY_WINDOWS_MAKER = { id: "derived", label: nameOf("time_study_windows"), strategy: "time_study_windows" } as const;
-
-export { SMALLER_TIME_STUDY_MAKER } from "./rank";
 
 export const SMALLER_TIME_STUDY_DESCRIPTION = "Time Study with a smaller swing count and repeat.";
 
@@ -595,7 +586,7 @@ export function acceptsWindowMerge(before: ClockAlternative, after: ClockAlterna
     const prior_wait = before.judged_output_wait;
     const prior_wakes = before.result.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
     const wakes = after.result.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
-    return after.verdict === "stable" && next.disturbance_trial?.survives === true && !next.disturbance_trial.not_tried?.length
+    return after.verdict === "stable" && aggregateRecoveryCoverage(next) === "complete"
         && next.items_per_second === previous.items_per_second
         && next.wake_ups_per_minute !== null && Number.isFinite(next.wake_ups_per_minute)
         && previous.wake_ups_per_minute !== null && next.wake_ups_per_minute <= previous.wake_ups_per_minute
@@ -675,8 +666,8 @@ export const COORDINATED_SOURCES_DESCRIPTION = "The inserters of each source use
     + "upstream. It keeps the setting with the smallest number of wakeups for the full clock, until no source changes.";
 
 
-export function keepsExportCount({ blueprint, modulo_blueprint }: BlueprintGenerationResult, limit: number | undefined): boolean {
-    return limit === undefined ? modulo_blueprint === undefined : (modulo_blueprint ?? blueprint).entities.length <= limit;
+export function keepsExportCount(result: Pick<BlueprintGenerationResult, "blueprint" | "modulo_blueprint">, limit: number | undefined): boolean {
+    return limit === undefined ? result.modulo_blueprint === undefined : primaryExportBlueprint(result).entities.length <= limit;
 }
 
 
@@ -688,7 +679,7 @@ export function windowMergeCostOf({ result, ranking, assessment, deciders }: Clo
     const counters = result.stability_check.as_built?.counters;
     return {
         deciders, groups, plain_count: result.blueprint.entities.length,
-        export_count: (result.modulo_blueprint ?? result.blueprint).entities.length,
+        export_count: primaryExportBlueprint(result).entities.length,
         wake_ups_per_minute: ranking.wake_ups_per_minute,
         signals_per_minute: assessment.signals_per_minute ?? null,
         inserter_signals_per_minute: counters === undefined ? null : inserterSignalsOf(planned, counters),

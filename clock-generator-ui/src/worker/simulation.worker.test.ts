@@ -1,50 +1,51 @@
-import { ORDINARY_MODEL_VERSION } from 'clock-generator/light';
-import { ItemSet, itemRef as fixtureItem } from "clock-generator/light";
-import { core_assets } from '../test/coreWasm';
+import { ORDINARY_MODEL_VERSION, ItemSet, itemRef as fixtureItem, researchTemplateOf as templateOf, Option, tightenSelectedTaskOf, type TightenSelectedInput } from 'clock-generator/light';
+import { core_assets } from '@/test/coreWasm';
 import { openCoreJob } from './coreSession';
-import { applyRepeatedUnitConversion } from '../utils/configForm/repeatedUnitConversion';
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
-import automationSample from '../../../clock-generator/resources/config-samples/science/automation/automation-240.json?raw';
-import grenadeSample from '../../../clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly.json?raw';
-import advancedCircuitSample from '../../../clock-generator/resources/config-samples/intermediates/advanced-circuit/advanced-circuit-240.json?raw';
-import shortCircuitChain from '../../../clock-generator/src/crafting/fixtures/short-period-circuit-chain.json?raw';
-import accumulatorSample from '../../../clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.json?raw';
-import utilityMeteredSample from '../../../clock-generator/resources/config-samples/science/utility/utility-320-metered-takers.json?raw';
-import utilityRegionSelection from '../test/region-layer-tighten-result.json';
-import electricFurnaceSample from '../../../clock-generator/resources/config-samples/intermediates/electric-furnace/electric-furnace-20.json?raw';
-import militarySample from '../../../clock-generator/resources/config-samples/science/military/military-240.json?raw';
-import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
-import ironSample from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.json?raw';
-import steelChestSample from '../../../clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-belt-chest.json?raw';
-import ironLines from '../../../clock-generator/src/entities/belt/join/fixtures/converted-output-lines/iron-plate-80-car-chest.json?raw';
-import madeScaffold from '../../../clock-generator/src/import/fixtures/parts/chemical-blade.scaffold?raw';
-import allResearchJson from '../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
-import chestChainScaffold from '../../../clock-generator/resources/config-samples/intermediates/productivity-module/productivity-module-80-chest-chain.scaffold?raw';
+import { applyRepeatedUnitConversion } from '@/utils/configForm/repeatedUnitConversion';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
+import automationSample from 'clock-generator/resources/config-samples/science/automation/automation-240.json?raw';
+import grenadeSample from 'clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly.json?raw';
+import advancedCircuitSample from 'clock-generator/resources/config-samples/intermediates/advanced-circuit/advanced-circuit-240.json?raw';
+import shortCircuitChain from 'clock-generator/test-data/crafting/short-period-circuit-chain.json?raw';
+import accumulatorSample from 'clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.json?raw';
+import utilityMeteredSample from 'clock-generator/resources/config-samples/science/utility/utility-320-metered-takers.json?raw';
+import utilityRegionSelection from '@/test/region-layer-tighten-result.json';
+import electricFurnaceSample from 'clock-generator/resources/config-samples/intermediates/electric-furnace/electric-furnace-20.json?raw';
+import militarySample from 'clock-generator/resources/config-samples/science/military/military-240.json?raw';
+import ironScaffold from 'clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
+import ironSample from 'clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.json?raw';
+import steelChestSample from 'clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-belt-chest.json?raw';
+import ironLines from 'clock-generator/test-data/belt-join/converted-output-lines/iron-plate-80-car-chest.json?raw';
+import madeScaffold from 'clock-generator/test-data/import/parts/chemical-blade.scaffold?raw';
+import allResearchJson from 'clock-generator/test-data/import/parts/all-research.json?raw';
+import chestChainScaffold from 'clock-generator/resources/config-samples/intermediates/productivity-module/productivity-module-80-chest-chain.scaffold?raw';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyResearch, BeltConfigSchema, decodeBlueprintFileBrowser, encodeBlueprintFileBrowser, ChestConfigSchema, ConfigSchema, importBlueprint, InserterConfigSchema, MachineConfigurationSchema, MiningDrillConfigSchema, researchDifferences,
-    type Config, type FactorioData, type ImportInputs, type SerializableClockWindows } from 'clock-generator/browser';
+    type Config, type FactorioData, type ImportInputs } from 'clock-generator/browser';
 import { proofClocksOf, REFUSED_CONFIG_ERRORS, refusedConfigOf, type EngineAnswers, type EngineQuery, type LiveCoverage, type PrimaryCompletedResponse, type ValidationFailedResponse, type WorkerRequest, type WorkerResponse } from './types';
-import { readConfigFile, readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
-import { readSavedBuild } from '../test/savedBuild';
-import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
-import { createDefaultConfig, laneFieldUpdate, type ConfigFormData } from '../utils/configForm/formData';
-import { removeInserter, updateInserter, updateSetpoint } from '../utils/configForm/edits';
-import { applyPaste } from '../utils/pastePreview';
-import { targetToFill } from '../utils/pasteTarget';
-import { effectiveInserterStackSize } from '../utils/inserterMetadata';
-import { withPickupType } from '../utils/pickupGeometry';
-import { decodeShareLink, encodeShareLink, readShareHash } from '../utils/shareLink';
-import { buildValidationIssues, refusedInserterIdsOf, type ValidationDiagnostic } from '../utils/buildValidation';
-import { timelineRequestFor } from '../utils/timelineRequest';
-import { templateOf } from '../utils/researchProfiles';
-import { furnaceBuild } from '../test/furnaceBuild';
-import { withDeeperSearch } from '../utils/deeperSearch';
-import { generate } from '../test/coreGeneration';
-import { mergeTestEngine } from '../test/mergeTestEngine.cjs';
-import regionLayerTightenInput from '../test/region-layer-tighten-input.json?raw';
-import { straightTurboPickup } from '../test/straightTurboPickup';
-import { Option, tightenSelectedTaskOf, type TightenSelectedInput } from 'clock-generator/light';
-import type { ClockAlternativeRunView, ClockAlternativeView, PlannedResponse, TaskCompletedResponse } from './types';
+import { readConfigFile } from '@/utils/configForm/formConfig';
+import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
+import { readSavedBuild } from '@/test/savedBuild';
+import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
+import { createDefaultConfig, laneFieldUpdate, type ConfigFormData } from '@/utils/configForm/formData';
+import { removeInserter } from '@/utils/configForm/edits';
+import { updateInserter, updateSetpoint } from '@/features/configuration/editor';
+import { applyPaste } from '@/utils/pastePreview';
+import { targetToFill } from '@/utils/pasteTarget';
+import { effectiveInserterStackSize } from '@/utils/inserterMetadata';
+import { withPickupType } from '@/utils/pickupGeometry';
+import { decodeShareLink, encodeShareLink, readShareHash } from '@/utils/shareLink';
+import { buildValidationIssues, refusedInserterIdsOf, type ValidationDiagnostic } from '@/utils/buildValidation';
+import { timelineRequestFor } from '@/utils/timelineRequest';
+import { furnaceBuild } from '@/test/furnaceBuild';
+import { withDeeperSearch } from '@/utils/deeperSearch';
+import { generate } from '@/test/coreGeneration';
+import { automationRow, mergeable_automation_period, mergeable_automation_row, mergeableAutomationWindows, separatedAutomationWindows } from 'clock-generator/test-data';
+import { engineSeams } from 'clock-generator/testing';
+import regionLayerTightenInput from '@/test/region-layer-tighten-input.json?raw';
+import { straightTurboPickup } from '@/test/straightTurboPickup';
+import type { PastedEntities, PlannedResponse, TaskCompletedResponse } from './types';
+import type { ClockAlternativeRunView, ClockAlternativeView } from './resultTypes';
 
 /** Every response the worker posted in this test, in order */
 let posted: WorkerResponse[];
@@ -57,7 +58,7 @@ function ticketFor(run: number, id = 'primary', slot = 0, pass = 0) {
 }
 
 it('retains a validation refusal before admission and accounts for the failed dispatch', async () => {
-    const engine = await import('worker-engine');
+    const engine = await import('clock-generator/worker-engine');
     const choose = vi.spyOn(engine, 'admitBrowser');
     const construct = vi.spyOn(engine, 'planClockAlternatives');
     const config = {} as Config;
@@ -76,12 +77,12 @@ it('retains a validation refusal before admission and accounts for the failed di
 });
 
 it.each([true, false])('admits the prepared plan before construction (supported %s)', async supported => {
-    const engine = await import('worker-engine');
+    const engine = await import('clock-generator/worker-engine');
     const strip = vi.spyOn(engine, 'withoutOutsideSupply');
     const limit = vi.spyOn(engine, 'outputSwingLimitOf');
     const choose = vi.spyOn(engine, 'admitBrowser');
     const construct = vi.spyOn(engine, 'planClockAlternatives');
-    const config = ConfigSchema.parse(JSON.parse(automationSample));
+    const config = sampleConfig(automationSample);
     const ticket = { ...ticketFor(71), dispatch: 1 };
     try {
         const result = await send({ type: 'plan', config, runId: 71, ticket, streamLogs: false,
@@ -119,10 +120,10 @@ it.each([true, false])('admits the prepared plan before construction (supported 
 }, 60_000);
 
 it('scopes plan, streams, counts and completion to an unrestricted pass', async () => {
-    const config = ConfigSchema.parse(JSON.parse(automationSample));
+    const config = sampleConfig(automationSample);
     const ticket = { ...ticketFor(67, 'primary', 0, 2), dispatch: 1 };
     const offset = posted.length;
-    try {
+    await withCoreSession(send, async () => {
         const response = await send({ type: 'plan', config, runId: 67, ticket, binding: { original: config, model: ORDINARY_MODEL_VERSION }, streamLogs: true,
             streamFills: true, keepProofReplay: true, outputSwingWait: null });
         const messages = posted.slice(offset);
@@ -138,13 +139,11 @@ it('scopes plan, streams, counts and completion to an unrestricted pass', async 
         await send({ type: 'core-end' });
         await expect(send({ ...duplicate, ticket: Object.assign({}, ticket, { dispatch: 2 }) }))
             .rejects.toThrow('No worker response for plan');
-    } finally {
-        await send({ type: 'core-end' });
-    }
+    });
 }, 60_000);
 
 it('echoes each request on a fresh worker whose initialization failed', async () => {
-    const config = ConfigSchema.parse(JSON.parse(automationSample));
+    const config = sampleConfig(automationSample);
     const request = await startWorker([], '{');
     for (const run_id of [71, 72]) {
         const ticket = ticketFor(run_id);
@@ -154,8 +153,8 @@ it('echoes each request on a fresh worker whose initialization failed', async ()
 });
 
 it('forwards simulator fill reports only for requests with a subscriber', async () => {
-    const config = ConfigSchema.parse(JSON.parse(automationSample));
-    try {
+    const config = sampleConfig(automationSample);
+    await withCoreSession(send, async () => {
         const planned = await send({ type: 'plan', config, runId: 58, streamLogs: false, streamFills: true });
         expect(planned.type).toBe('primary-completed');
         const reports = posted.filter(response => response.type === 'fill-report');
@@ -168,20 +167,18 @@ it('forwards simulator fill reports only for requests with a subscriber', async 
         const unobserved = await send({ type: 'plan', config, runId: 59, streamLogs: false });
         expect(unobserved.type).toBe('primary-completed');
         expect(posted.filter(response => response.type === 'fill-report')).toEqual(reports);
-    } finally {
-        await send({ type: 'core-end' });
-    }
+    });
 }, 60_000);
 
 it('assesses the short clock on a separate request after the primary', async () => {
-    const sample = ConfigSchema.parse(JSON.parse(shortCircuitChain));
+    const sample = sampleConfig(shortCircuitChain);
     // Start one swing above the certified plan so the worker can reach it within two attempts.
     const config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count: 2 } };
     const run_id = 298;
     expect((await send({ type: 'plan', config, runId: run_id, streamLogs: false })).type).toBe('primary-completed');
     expect(posted.some(response => response.type === 'short-period-completed')).toBe(false);
     const ticket = ticketFor(run_id, 'short_period', -1);
-    const priced = vi.spyOn(mergeTestEngine().proof, 'hasPricedProof').mockReturnValue(true);
+    const priced = vi.spyOn(engineSeams().proof, 'hasPricedProof').mockReturnValue(true);
     await send({ type: 'short-period', config, runId: run_id, ticket, keepProofReplay: true, streamLogs: false });
     priced.mockRestore();
     const arrivals = posted.filter(response => response.type === 'short-period-completed');
@@ -264,7 +261,7 @@ it('records clock and plan timelines for the pasted supercapacitor build at 960/
 
 describe('Check for a blacklisted steel chest feeder', () => {
     const blacklisted = (filters: string[]) => {
-        const sample = ConfigSchema.parse(JSON.parse(steelChestSample));
+        const sample = sampleConfig(steelChestSample);
         return ConfigSchema.parse({ ...sample, inserters: sample.inserters.map(arm => arm.id === 1
             ? { ...arm, filter_mode: 'blacklist', filters: filters.map(name => fixtureItem(name)) } : arm) });
     };
@@ -272,7 +269,7 @@ describe('Check for a blacklisted steel chest feeder', () => {
     it('names the feeder and the blacklist before preparation', async () => {
         const message = "Inserter 1 takes from Belt 1 and drops into Chest 1. Its blacklist excludes every item on Belt 1. "
             + "Remove iron plate from Inserter 1's blacklist.";
-        expect(await send({ type: 'validate', requestId: 331, config: blacklisted(['iron-plate']) })).toMatchObject({
+        expect(await validate(331, blacklisted(['iron-plate']))).toMatchObject({
             type: 'validation-failed', requestId: 331, message, diagnostics: [{ kind: 'inserters', ids: [1], message }],
         });
     });
@@ -283,7 +280,7 @@ describe('Check for a blacklisted steel chest feeder', () => {
             { name: 'iron plate is removed from the blacklist', filters: [] },
         ];
         for (const { name, filters } of cases) {
-            expect(await send({ type: 'validate', requestId: 332, config: blacklisted(filters) }), name).toMatchObject({ type: 'validated' });
+            expect(await validate(332, blacklisted(filters)), name).toMatchObject({ type: 'validated' });
         }
     });
 
@@ -295,7 +292,7 @@ describe('Check for a blacklisted steel chest feeder', () => {
             inserters: [...sample.inserters.filter(arm => arm.id !== 1),
                 { id: 5, source: { type: 'chest', id: 4 }, sink: { type: 'machine', id: 1 } }],
         });
-        expect(await send({ type: 'validate', requestId: 333, config })).toMatchObject({ type: 'validated' });
+        expect(await validate(333, config)).toMatchObject({ type: 'validated' });
     });
 });
 
@@ -319,6 +316,14 @@ async function startWorker(responses: WorkerResponse[], data = factorioData) {
     return request;
 }
 
+async function withCoreSession<T>(request: typeof send, action: () => Promise<T>) {
+    try {
+        return await action();
+    } finally {
+        await request({ type: 'core-end' });
+    }
+}
+
 // Independent cases get a fresh worker before the test installs any spies on its imports.
 beforeEach(async ({ task }) => {
     if (task.suite?.name === SHARED_PLAN) return;
@@ -327,15 +332,36 @@ beforeEach(async ({ task }) => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
+const validate = (request_id: number, config: Config) => send({ type: 'validate', requestId: request_id, config });
+async function refusalOf(request_id: number, config: Config) {
+    const response = await validate(request_id, config);
+    expect(response.type).toBe('validation-failed');
+    return response as ValidationFailedResponse;
+}
+
+const queryWorker = (request_id: number, query: EngineQuery) => send({ type: 'query', requestId: request_id, query });
+
 /** The engine's answer to a query, which must be an answer */
 async function ask<K extends EngineQuery['kind']>(query: Extract<EngineQuery, { kind: K }>): Promise<EngineAnswers[K]> {
-    const response = await send({ type: 'query', requestId: 90, query });
+    const response = await queryWorker(90, query);
     expect(response.type).toBe('answer');
     return (response as unknown as { answer: EngineAnswers[K] }).answer;
 }
 
+const sampleConfig = (text: string) => ConfigSchema.parse(JSON.parse(text));
+const openFile = (config: unknown) => ask({ kind: 'config-file', config });
+const openSaved = (config: unknown) => ask({ kind: 'saved-config', config });
+
 /** What the editor asks of the build live, before any Check (the 'inserter-coverage' query of useInserterValidation) */
 const coverageOf = (config: Config) => ask({ kind: 'inserter-coverage', config });
+
+function gearAssembler(prototype?: 'assembling-machine-3') {
+    const machine = prototype ? { prototype, crafting_speed: 1.25 } : { crafting_speed: 1 };
+    return {
+        setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 },
+        machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, ...machine, productivity: 0 }],
+    };
+}
 
 describe('belt-fed rocket cargo', () => {
     const silo = (recipe_quality: 'normal' | 'rare', item = 'rocket-fuel') => ConfigSchema.parse({
@@ -362,8 +388,7 @@ describe('belt-fed rocket cargo', () => {
     it('checks a build whose belt has an empty lane beside the silo', async () => {
         const lane = (name: string) => ({ ingredient: name ? fixtureItem(name) : null, stack_size: 4, lane_end: { kind: 'dead_end' } });
         const config = ConfigSchema.parse({
-            setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 },
-            machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 }],
+            ...gearAssembler('assembling-machine-3'),
             belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [lane('iron-plate'), lane('')] }],
             inserters: [
                 { id: 1, source: { type: 'belt', id: 1, pickup_length: 1, near_lane: 1, pickup_layout: 'side-straight' },
@@ -372,7 +397,7 @@ describe('belt-fed rocket cargo', () => {
             ],
             chests: [{ id: 3, type: 'rocket-silo', recipe_quality: 'normal' }],
         });
-        expect(await send({ type: 'validate', requestId: 334, config })).toMatchObject({ type: 'validated' });
+        expect(await validate(334, config)).toMatchObject({ type: 'validated' });
     });
 
     it('names an unknown item and its quality when a buffer chest is filtered to it', async () => {
@@ -386,7 +411,7 @@ describe('belt-fed rocket cargo', () => {
             ],
             inserters: [{ id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'chest', id: 2 }, stack_size: 1 }],
         });
-        expect(await send({ type: 'validate', requestId: 335, config })).toMatchObject({
+        expect(await validate(335, config)).toMatchObject({
             type: 'validation-failed', message: expect.stringContaining('"my-mod-item" (uncommon quality)'),
         });
     });
@@ -456,7 +481,6 @@ const listed = (live: LiveCoverage, machines: { id: number }[], failure?: { mess
     machine_prototypes: live.machinePrototypes, coverageText: issue => `${issue.kind} ${issue.item_name}`,
 });
 
-
 /** Plans a generation of the config; the last response the worker posts for it is the primary clock */
 async function primaryOf(config: Config, stream_logs = false, request = send) {
     const completed = await request({ type: 'plan', runId: 1, config, streamLogs: stream_logs });
@@ -464,11 +488,43 @@ async function primaryOf(config: Config, stream_logs = false, request = send) {
     return completed as PrimaryCompletedResponse;
 }
 
+async function withCoreBackend<T>(run: (engine: typeof import('clock-generator/browser')) => T) {
+    const engine = await import('clock-generator/browser');
+    const job = openCoreJob(core_assets.module, factorioData);
+    engine.installRunBackend({ core: job, periodic_stock: true });
+    try {
+        return run(engine);
+    } finally {
+        engine.installRunBackend(undefined);
+        job.close();
+    }
+}
+
+async function rebuildSelection(config: Config, input: TightenSelectedInput, request = send) {
+    const response = await request({ type: 'tighten-selected', runId: 27, config, streamLogs: false, input: structuredClone(input) });
+    expect(response).toMatchObject({ type: 'task-completed', runId: 27, taskId: 'tighten-selected' });
+    return (response as TaskCompletedResponse).run;
+}
+
+const alternativesOf = (run: ClockAlternativeRunView | null): ClockAlternativeView[] =>
+    run === null ? [] : [...run.alternatives, ...(run.also ?? []).flatMap(alternativesOf)];
+
+// generate strips runId and appends the page's selection after the worker responses.
+function generatedClocks(messages: readonly unknown[], include_tightening = true) {
+    type Response = Omit<PlannedResponse, 'runId'> | Omit<PrimaryCompletedResponse, 'runId'> | Omit<TaskCompletedResponse, 'runId'>;
+    return (messages.slice(0, -1) as Response[]).flatMap(response => {
+        if (response.type === 'primary-completed') return alternativesOf(response.primary);
+        if (response.type !== 'task-completed') return [];
+        if (!include_tightening && response.taskId === 'tighten-selected') return [];
+        return alternativesOf(response.run);
+    });
+}
+
 // Advanced Circuit keeps its earlier clock to preserve shared-copy recovery time.
 const selected_clock_samples = [
-    ['accumulator', () => ConfigSchema.parse(JSON.parse(accumulatorSample)), 'coordinated_sources', true],
-    ['Coordinated Sources', () => ConfigSchema.parse(JSON.parse(advancedCircuitSample)), 'coordinated_sources', false],
-    ['planned whole tick', () => ConfigSchema.parse(JSON.parse(electricFurnaceSample)), 'takt_batches_observed', true],
+    ['accumulator', () => sampleConfig(accumulatorSample), 'coordinated_sources', true],
+    ['Coordinated Sources', () => sampleConfig(advancedCircuitSample), 'coordinated_sources', false],
+    ['planned whole tick', () => sampleConfig(electricFurnaceSample), 'takt_batches_observed', true],
     ['phase-shifted batch', () => ConfigSchema.parse({
         setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 5, copies: 1 },
         machines: [{ id: 1, prototype: 'assembling-machine-3', recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 3.125, productivity: 0 }],
@@ -487,33 +543,17 @@ it.each(selected_clock_samples)('rebuilds the CLI selection in a fresh worker fo
     const { results: [generation] } = await generate(config, core_assets);
     const { selected } = generation.at(-1) as { selected: string };
     expect(selected).toBe(selected_id);
-    const alternatives = (run: ClockAlternativeRunView | null): ClockAlternativeView[] =>
-        run === null ? [] : [...run.alternatives, ...(run.also ?? []).flatMap(alternatives)];
-    const before = (generation.slice(0, -1) as (PlannedResponse | PrimaryCompletedResponse | TaskCompletedResponse)[])
-        .flatMap(response => response.type === 'primary-completed' ? alternatives(response.primary)
-            : response.type === 'task-completed' && response.taskId !== 'tighten-selected' ? alternatives(response.run) : [])
-        .find(clock => clock.id === selected)!;
+    const before = generatedClocks(generation, false).find(clock => clock.id === selected)!;
     expect(before.tightenInput).toBeDefined();
     const fresh = await startWorker([]);
-    const response = await fresh({ type: 'tighten-selected', runId: 27, config, streamLogs: false,
-        input: structuredClone(before.tightenInput!) });
-    expect(response).toMatchObject({ type: 'task-completed', runId: 27, taskId: 'tighten-selected' });
-    const tightened = (response as TaskCompletedResponse).run;
+    const tightened = await rebuildSelection(config, before.tightenInput!, fresh);
     expect(generation.find(message => (message as TaskCompletedResponse).taskId === 'tighten-selected'))
         .toMatchObject({ run: tightened });
     const rebuilt = tightened?.alternatives[0] ?? before;
-    const engine = await import('clock-generator/browser');
-    const job = openCoreJob(core_assets.module, factorioData);
-    engine.installRunBackend({ core: job, periodic_stock: true });
-    const expected = (() => {
-        try {
-            const cli = engine.generateClockAlternatives(config, { logger: { log() {}, warn() {}, error() {}, debug() {} } });
-            return cli.alternatives[cli.selected_index];
-        } finally {
-            engine.installRunBackend(undefined);
-            job.close();
-        }
-    })();
+    const expected = await withCoreBackend(engine => {
+        const cli = engine.generateClockAlternatives(config, { logger: { log() {}, warn() {}, error() {}, debug() {} } });
+        return cli.alternatives[cli.selected_index];
+    });
     expect(rebuilt).toMatchObject({ id: expected.id, clockWindows: expected.result.clock_windows,
         assessment: { wake_ups_per_minute: expected.assessment.wake_ups_per_minute } });
     if (tightens) {
@@ -525,9 +565,9 @@ it.each(selected_clock_samples)('rebuilds the CLI selection in a fresh worker fo
 }, 240_000);
 
 it('replays a priced proof from a real deeper-search worker task', async () => {
-    const config = withDeeperSearch(ConfigSchema.parse(JSON.parse(steelChestSample)));
+    const config = withDeeperSearch(sampleConfig(steelChestSample));
     const run_id = 1;
-    try {
+    await withCoreSession(send, async () => {
         await primaryOf(config);
         const plan = posted.find((message): message is PlannedResponse => message.type === 'planned' && message.runId === run_id);
         expect(plan).toBeDefined();
@@ -544,17 +584,15 @@ it('replays a priced proof from a real deeper-search worker task', async () => {
             proof: { priced_proof: { rerun_ticks: expect.any(Number) } } });
         if (priced.type !== 'priced-proof-completed') throw new Error('The worker did not price the proof.');
         expect(priced.proof?.priced_proof).not.toHaveProperty('credited_ticks');
-    } finally {
-        await send({ type: 'core-end' });
-    }
+    });
 }, 240_000);
 
 it('keeps unpriced proof recipes from a real default run for Search deeper', async () => {
-    const config = ConfigSchema.parse(JSON.parse(steelChestSample));
+    const config = sampleConfig(steelChestSample);
     const generateSlots = async (run_id: number, keep_proof_replay?: true) => {
         const offset = posted.length;
         const request = { runId: run_id, config, streamLogs: false, ...(keep_proof_replay && { keepProofReplay: keep_proof_replay }) };
-        try {
+        return withCoreSession(send, async () => {
             const primary = await send({ type: 'plan', ...request, ticket: ticketFor(run_id) });
             if (primary.type !== 'primary-completed') throw new Error('The primary clock did not complete.');
             const plan = posted.find((response): response is PlannedResponse => response.type === 'planned' && response.runId === run_id);
@@ -567,9 +605,7 @@ it('keeps unpriced proof recipes from a real default run for Search deeper', asy
             expect(ticks).toHaveLength(2);
             expect(ticks.every(tally => tally !== undefined && tally.judged > 0)).toBe(true);
             return { primary, completed, ticks };
-        } finally {
-            await send({ type: 'core-end' });
-        }
+        });
     };
 
     const ordinary = await generateSlots(1);
@@ -612,15 +648,13 @@ it('keeps unpriced proof recipes from a real default run for Search deeper', asy
     expect(replay?.recipes).toHaveLength(ledger!.length);
 
     const fresh = await startWorker([]);
-    try {
+    await withCoreSession(fresh, async () => {
         const { identity, recipes } = replay!;
         const priced = await fresh({ type: 'priced-proof', runId: 3, identity, replay: structuredClone({ ledger: ledger!, recipes }) });
         expect(priced).toMatchObject({ type: 'priced-proof-completed', runId: 3, identity });
         if (priced.type !== 'priced-proof-completed') throw new Error('Pricing the saved proof did not complete.');
         expect(priced.proof?.priced_proof.rerun_ticks).toBeGreaterThan(0);
-    } finally {
-        await fresh({ type: 'core-end' });
-    }
+    });
 }, 60_000);
 
 it.each([
@@ -629,29 +663,12 @@ it.each([
     { searchDeeper: true, keepProofReplay: false },
 ])('posts verified merge cost and refuses a Slice 3 cut (deeper: $searchDeeper, capture: $keepProofReplay)', async ({ searchDeeper, keepProofReplay }) => {
     // The worker loads the built engine. Supply the maker's clock and the verified cut at that boundary.
-    const { trial, generator, tightener, proof, checks } = mergeTestEngine();
-    // Vite loads the shared fixture using Vitest's source transform, without pulling engine source into the UI typecheck.
-    const [fixture] = Object.values(import.meta.glob<{
-        mergeable_automation_row: Config;
-        mergeable_automation_period: number;
-        mergeableAutomationWindows(offset: number): SerializableClockWindows;
-        separatedAutomationWindows(): SerializableClockWindows;
-    }>('../../../clock-generator/tests/configs/mergeable-automation-row.ts'));
-    const { mergeable_automation_row, mergeable_automation_period, mergeableAutomationWindows, separatedAutomationWindows } = await fixture();
+    const { trial, plan, generator, tightener, proof, checks } = engineSeams();
     const config = searchDeeper ? withDeeperSearch(mergeable_automation_row) : mergeable_automation_row;
     const quiet = { log() {}, warn() {}, error() {}, debug() {} };
-    const engine = await import('clock-generator/browser');
-    const job = openCoreJob(core_assets.module, factorioData);
-    engine.installRunBackend({ core: job, periodic_stock: true });
-    const [original, edited] = (() => {
-        try {
-            return [mergeableAutomationWindows(2), separatedAutomationWindows()].map(windows =>
-                trial.clockFromWindows(config, windows, mergeable_automation_period, quiet));
-        } finally {
-            engine.installRunBackend(undefined);
-            job.close();
-        }
-    })();
+    const [original, edited] = await withCoreBackend(() =>
+        [mergeableAutomationWindows(2), separatedAutomationWindows()].map(windows =>
+            plan.clockFromWindows(config, windows, mergeable_automation_period, quiet)));
     const baseline = original.stability_check.as_built!;
     const wake_ups = baseline.wake_ups!;
     const tightened = { ...edited, stability_check: { ...edited.stability_check, as_built: {
@@ -722,15 +739,13 @@ it.each([
 
 it('rebuilds the deeper Region Layer selection in a fresh worker', async () => {
     // The full deeper sample verifies the request before tightening. This fixture pins the verified result after tightening.
-    const config = withDeeperSearch(ConfigSchema.parse(JSON.parse(utilityMeteredSample)));
+    const config = withDeeperSearch(sampleConfig(utilityMeteredSample));
     const input: TightenSelectedInput = JSON.parse(regionLayerTightenInput);
     const selected = utilityRegionSelection;
     expect(input).toMatchObject({ id: selected.id, maker: 'region-layer' });
 
-    try {
-        const response = await send({ type: 'tighten-selected', runId: 27, config, streamLogs: false, input: structuredClone(input) });
-        expect(response).toMatchObject({ type: 'task-completed', runId: 27, taskId: 'tighten-selected' });
-        const rebuilt = (response as TaskCompletedResponse).run?.alternatives[0];
+    await withCoreSession(send, async () => {
+        const rebuilt = (await rebuildSelection(config, input))?.alternatives[0];
         if (rebuilt === undefined) throw new Error('The worker did not rebuild the Region Layer clock');
         expect(rebuilt).toMatchObject({ id: selected.id, verdict: 'stable', simulationDurationTicks: selected.window_cycle_ticks });
         const windows = Object.fromEntries(Object.entries(rebuilt.clockWindows).map(([id, ranges]) =>
@@ -738,9 +753,7 @@ it('rebuilds the deeper Region Layer selection in a fresh worker', async () => {
         expect(windows).toEqual(selected.windows);
         expect(rebuilt.assessment.wake_ups_per_minute!).toBeCloseTo(selected.wake_ups, 3);
         expect(rebuilt.assessment.wake_ups_per_minute!).toBeLessThan(input.wake_ups);
-    } finally {
-        await send({ type: 'core-end' });
-    }
+    });
 }, 60_000);
 
 const mixedQualityGears = (target_quality: 'normal' | 'uncommon') => ConfigSchema.parse({
@@ -772,18 +785,12 @@ const mixedQualityGears = (target_quality: 'normal' | 'uncommon') => ConfigSchem
 });
 
 it('carries "copy membership assumed" on the copies verdict of the worker view', async () => {
-    const [fixture] = Object.values(import.meta.glob<{
-        automationRow(options: { machines: number; pitch: number; copies?: number; copy_offset?: { x: number; y: number }; items_per_second?: number }): Config;
-    }>('../../../clock-generator/tests/configs/automation-row.ts'));
-    const { automationRow } = await fixture();
     // two assemblers at 1.5 copies whose takers on the lanes the copies share have no positions: the partial copy's
     // takers follow the config's array order (FIO-6)
     const row = automationRow({ machines: 2, pitch: 9, copies: 1.5, copy_offset: { x: 18, y: 0 }, items_per_second: 80 });
     const config = { ...row, inserters: row.inserters.map((inserter, index) => ({ id: index + 1, ...inserter, position: undefined })) };
     const { results: [generation] } = await generate(config, core_assets);
-    const views = (run: ClockAlternativeRunView | null): ClockAlternativeView[] => run === null ? [] : [...run.alternatives, ...(run.also ?? []).flatMap(views)];
-    const clocks = (generation.slice(0, -1) as (PlannedResponse | PrimaryCompletedResponse | TaskCompletedResponse)[])
-        .flatMap(response => response.type === 'primary-completed' ? views(response.primary) : response.type === 'task-completed' ? views(response.run) : []);
+    const clocks = generatedClocks(generation);
     const on_copies = clocks.flatMap(clock => clock.assessment.disturbance_trial?.on_copies ?? []);
     expect(on_copies.length).toBeGreaterThan(0);
     expect(on_copies.map(verdict => verdict.copy_membership_assumed)).toEqual(on_copies.map(() => true));
@@ -814,7 +821,7 @@ it('counts each selected gear quality and writes its game signal', async () => {
 it('names the qualified item in a Check refusal while keeping the coverage issue key', async () => {
     const config = mixedQualityGears('uncommon');
     const missing_output = { ...config, inserters: config.inserters.filter(inserter => inserter.id !== 4) };
-    const response = await send({ type: 'validate', requestId: 62, config: missing_output });
+    const response = await validate(62, missing_output);
     expect(response).toMatchObject({
         type: 'validation-failed',
         diagnostics: [{ kind: 'coverage', issue: { kind: 'missing_output_inserter', item_name: { name: "iron-gear-wheel", quality: "uncommon" } } }],
@@ -834,7 +841,7 @@ it('reopens a mixed-quality build with its normal and uncommon recipes', async (
     ]);
     expect(mapped.inserters.map(inserter => inserter.filters)).toEqual([[{ name: "iron-plate", quality: "normal" }], undefined, [{ name: "iron-plate", quality: "uncommon" }], undefined]);
     expect(mapped.chests).toEqual(config.chests);
-    expect(await send({ type: 'validate', requestId: 324, config: mapped })).toMatchObject({ type: 'validated' });
+    expect(await validate(324, mapped)).toMatchObject({ type: 'validated' });
 });
 
 it('answers output-transfer queries from the engine for both recycler products and their actual separate routes', async () => {
@@ -848,7 +855,7 @@ it('answers output-transfer queries from the engine for both recycler products a
         belts: [{ id: 3, type: 'transport-belt', lanes: [{ ingredient: fixtureItem("iron-plate"), stack_size: 4 }, { ingredient: fixtureItem("iron-plate"), stack_size: 4 }] }],
         chests: [],
     } as Config;
-    const answer = await send({ type: 'query', requestId: 701, query: { kind: 'output-transfers', config } });
+    const answer = await queryWorker(701, { kind: 'output-transfers', config });
     expect(answer).toMatchObject({ type: 'answer', requestId: 701, answer: {
         generation_issues: [],
         transfers: expect.arrayContaining([
@@ -906,14 +913,14 @@ describe('repeated units: Check clocks them as given and offers the recomputed c
     // a build of 8 repeated units passes Check: it is clocked as given, and the copies come with the one copy that can be offered
     it('Check passes on 8 units and offers them as 8 copies, and leaves the config as it was', async () => {
         const before = structuredClone(whole);
-        expect(await send({ type: 'validate', requestId: 6, config: whole })).toMatchObject({ type: 'validated', requestId: 6, recovery: { kind: 'repeated-units',
+        expect(await validate(6, whole)).toMatchObject({ type: 'validated', requestId: 6, recovery: { kind: 'repeated-units',
             sourceConfigKey: JSON.stringify(whole), detectedCopies: 8, configuredCopies: 1, conversion: { kind: 'available', multiplicity: 8, copies: 8 } } });
         expect(whole).toEqual(before);
     });
 
     // as given at half a copy, the 8 units ask 14 plates a second of the 7.5: Check refuses the target, not the copies
     it('Check refuses 8 units at half a copy for their target, as one copy of them', async () => {
-        expect(await send({ type: 'validate', requestId: 7, config: source })).toMatchObject({ type: 'validation-failed', requestId: 7,
+        expect(await validate(7, source)).toMatchObject({ type: 'validation-failed', requestId: 7,
             message: expect.stringContaining("No clock can hold this build's setpoint of 3.5 a second over 0.5 copies") });
     });
 
@@ -928,7 +935,7 @@ describe('repeated units: Check clocks them as given and offers the recomputed c
         ];
         for (const { why, config, failure } of cases) {
             const before = structuredClone(config);
-            expect(await send({ type: 'validate', requestId: 6, config }), why).toMatchObject({ type: 'validation-failed', requestId: 6, ...failure });
+            expect(await validate(6, config), why).toMatchObject({ type: 'validation-failed', requestId: 6, ...failure });
             expect(config).toEqual(before);
         }
     });
@@ -947,13 +954,13 @@ describe('repeated units: Check clocks them as given and offers the recomputed c
         ];
         for (const { why, config, response } of cases) {
             const before = structuredClone(config);
-            expect(await send({ type: 'query', requestId: 2, query: { kind: 'repeated-unit-conversion', config } }), why).toMatchObject({ requestId: 2, ...response });
+            expect(await queryWorker(2, { kind: 'repeated-unit-conversion', config }), why).toMatchObject({ requestId: 2, ...response });
             expect(config).toEqual(before);
         }
     });
 
     it('answers each split of the copies found: every divisor above the whole build, each with its plan and Check', async () => {
-        const answer = await send({ type: 'query', requestId: 3, query: { kind: 'repeated-unit-conversion', config: source } });
+        const answer = await queryWorker(3, { kind: 'repeated-unit-conversion', config: source });
         expect(answer).toMatchObject({ type: 'answer', answer: { kind: 'available', plan: { split: 8, copies: 4 }, splits: [
             { split: 2, kind: 'available', plan: { split: 2, copies: 1, candidate: { machines: source.machines.slice(0, 4) } }, validation: expect.anything() },
             { split: 4, kind: 'available', plan: { split: 4, copies: 2, candidate: { machines: source.machines.slice(0, 2) } }, validation: expect.anything() },
@@ -978,7 +985,7 @@ describe('repeated units: Check clocks them as given and offers the recomputed c
         const near = structuredClone(source);
         near.belts[0].lanes[1] = { ...near.belts[0].lanes[0] };
         near.inserters[4].source = { type: 'belt', id: 1, near_lane: 2 };
-        expect(await send({ type: 'query', requestId: 63, query: { kind: 'repeated-unit-conversion', config: near } })).toMatchObject({
+        expect(await queryWorker(63, { kind: 'repeated-unit-conversion', config: near })).toMatchObject({
             type: 'answer', answer: { kind: 'unavailable', stage: 'proof', repeatedGroups: 1,
                 reason: { code: 'near-lane-differs', units: [{ number: 3, machines: [3] }] } },
         });
@@ -986,7 +993,7 @@ describe('repeated units: Check clocks them as given and offers the recomputed c
         fed.belts.push({ id: 3, type: 'transport-belt', lanes: [{ ingredient: fixtureItem("iron-plate"), stack_size: 1 }, { ingredient: fixtureItem("iron-plate"), stack_size: 1 }] });
         fed.chests = [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: fixtureItem("iron-plate"), request_count: 100 }] }];
         fed.inserters.push({ id: 17, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 3 } });
-        expect(await send({ type: 'query', requestId: 64, query: { kind: 'repeated-unit-conversion', config: fed } })).toMatchObject({
+        expect(await queryWorker(64, { kind: 'repeated-unit-conversion', config: fed })).toMatchObject({
             type: 'answer', answer: { kind: 'unavailable', stage: 'proof', reason: { code: 'unassigned-entities', belts: [3] } },
         });
     });
@@ -995,7 +1002,7 @@ describe('repeated units: Check clocks them as given and offers the recomputed c
     it('Check hands over the opening and each problem when no clock can hold the target', async () => {
         const unheld: Config = { ...source, setpoint: { ...source.setpoint, items_per_second: 100, copies: 1 }, machines: [source.machines[0]], inserters: source.inserters.slice(0, 2) };
         const no_clock = expect.stringContaining("No clock can hold this build's setpoint");
-        const response = await send({ type: 'validate', requestId: 9, config: unheld });
+        const response = await validate(9, unheld);
         expect(response).toMatchObject({ type: 'validation-failed', message: no_clock,
             diagnostics: [{ kind: 'refusal', opening: "No clock can hold this build's setpoint:", problems: expect.any(Array) }] });
         const [refusal] = (response as { diagnostics: { opening: string; problems: string[] }[] }).diagnostics;
@@ -1006,8 +1013,7 @@ describe('repeated units: Check clocks them as given and offers the recomputed c
 
 it('replays detailed activity through the real worker query without changing the saved config', async () => {
     const config = {
-        setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
+        ...gearAssembler(),
         inserters: [
             { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 1 },
             { source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 1 },
@@ -1015,7 +1021,7 @@ it('replays detailed activity through the real worker query without changing the
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: fixtureItem("iron-gear-wheel"), request_count: 1 }] }],
     } as Config;
     const before = JSON.stringify(config);
-    expect(await send({ type: 'query', requestId: 40, query: { kind: 'timeline-recording', request: { config, mode: 'plan', window_cycle_ticks: 240, terminal_swing_count: 1, windows: {} } } }))
+    expect(await queryWorker(40, { kind: 'timeline-recording', request: { config, mode: 'plan', window_cycle_ticks: 240, terminal_swing_count: 1, windows: {} } }))
         .toMatchObject({ type: 'answer', requestId: 40, answer: { mode: 'plan', start_tick: 0, end_tick: 240, entities: expect.arrayContaining([expect.objectContaining({ id: 'machine:1', recipe: 'iron-gear-wheel' })]) } });
     expect(JSON.stringify(config)).toBe(before);
 });
@@ -1025,8 +1031,7 @@ describe('a captured inserter kind, quality and filter mode', () => {
     const pickup = { type: 'belt', id: 1, near_lane: 1, pickup_length: 1, pickup_layout: 'side-straight', pickup_capture: { status: 'supported',
         entity_type: 'transport-belt', entity_name: 'turbo-transport-belt', model: 'belt', model_version: 2 } };
     const exported = (input: object = {}, output: object = {}) => ({
-        format: 2, setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
+        format: 2, ...gearAssembler(),
         inserters: [
             { source: pickup, sink: { type: 'machine', id: 1 }, prototype: 'stack-inserter', quality: 'legendary', stack_size: 16, ...input },
             { source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, prototype: 'fast-inserter', quality: 'normal', stack_size: 4, ...output },
@@ -1036,9 +1041,9 @@ describe('a captured inserter kind, quality and filter mode', () => {
     });
     /** Open the file, save the build and reload it the way the page does */
     const openedSavedReloaded = async (file: ReturnType<typeof exported>) => {
-        const opened = await ask({ kind: 'config-file', config: file });
+        const opened = await openFile(file);
         const text = serializeConfig(configToFormData(opened));
-        const reloaded = await ask({ kind: 'saved-config', config: readSavedBuild(text) });
+        const reloaded = await openSaved(readSavedBuild(text));
         expect(reloaded.problem).toBeNull();
         return formDataToConfig(reloaded.form as ConfigFormData);
     };
@@ -1063,20 +1068,20 @@ describe('a captured inserter kind, quality and filter mode', () => {
             expect(config.inserters, name).toMatchObject(kept);
             const blocking = listed(await coverageOf(config), config.machines).filter(issue => issue.blocks_generation);
             expect(blocking.map(({ source, text }) => ({ source, text }))).toEqual(refusal ? [{ source: 'engine', text: expect.stringContaining(refusal) }] : []);
-            expect(await send({ type: 'validate', requestId: 52, config }))
+            expect(await validate(52, config))
                 .toMatchObject(refusal ? { type: 'validation-failed', message: expect.stringContaining(refusal) } : { type: 'validated' });
         }
     });
 
     it('lists the refused blacklist once when a Check stopped at the same refusal', async () => {
         const config = await openedSavedReloaded(exported({}, blacklist));
-        const checked = await send({ type: 'validate', requestId: 54, config }) as ValidationFailedResponse;
+        const checked = await refusalOf(54, config);
         expect(listed(await coverageOf(config), config.machines, { message: checked.message })).toHaveLength(1);
     });
 
     it('Check shows the refused blacklist as a refusal, not as an internal error', async () => {
         const config = await openedSavedReloaded(exported({}, blacklist));
-        const checked = await send({ type: 'validate', requestId: 55, config }) as ValidationFailedResponse;
+        const checked = await refusalOf(55, config);
         expect(checked.message).toContain('`filter_mode` "blacklist" is refused');
         expect(checked.internal).toBeUndefined();
     });
@@ -1094,7 +1099,7 @@ describe('engine verdicts for the editor pickup fixtures', () => {
         expect(refused.inserters[0]).toMatchObject({ prototype: 'long-handed-inserter', quality: 'epic' });
         expect(refused.inserters[0].stack_size).toBeUndefined();
         expect(await lines(refused)).toEqual([{ text: expect.stringContaining(refusal), blocks_generation: true }]);
-        expect(await send({ type: 'validate', requestId: 70, config: refused })).toMatchObject({ type: 'validation-failed', message: expect.stringContaining(refusal) });
+        expect(await validate(70, refused)).toMatchObject({ type: 'validation-failed', message: expect.stringContaining(refusal) });
     });
 
     it('warns of a Normal bulk hand of 11 on two full lanes of equal stacks and allows Check', async () => {
@@ -1103,7 +1108,7 @@ describe('engine verdicts for the editor pickup fixtures', () => {
         const untested = straightTurboPickup(2, { ...bulk, stack_size: 11 });
         expect(await lines(untested)).toEqual([{ text: 'Belt pickup not tested', blocks_generation: false }]);
         expect((await coverageOf(untested)).pickupsNotTested).toMatchObject([{ inserter_id: 1, hand_size: 11 }]);
-        expect(await send({ type: 'validate', requestId: 71, config: untested })).toMatchObject({ type: 'validated' });
+        expect(await validate(71, untested)).toMatchObject({ type: 'validated' });
         expect(await lines(straightTurboPickup(2, bulk))).toEqual([]);
     });
 });
@@ -1111,8 +1116,7 @@ describe('engine verdicts for the editor pickup fixtures', () => {
 describe('inserter kind changes in a build with captured research', () => {
     // A build with its research: no research, so a stack inserter's own hand is 1 and a hand of 5 was set by hand or by the blueprint
     const researched = (base: object[], rows: object[]) => configToFormData(ConfigSchema.parse({
-        setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
+        ...gearAssembler(),
         inserters: rows.map((row, index) => ({ id: index + 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, ...row })).concat(
             [{ id: rows.length + 1, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 } }]),
         belts: [],
@@ -1140,7 +1144,7 @@ describe('inserter kind changes in a build with captured research', () => {
             const config = formDataToConfig(after);
             expect(JSON.parse(JSON.stringify(config)).research).toStrictEqual(JSON.parse(JSON.stringify(before.research)));
             expect((await coverageOf(config)).refusal).toBeNull();
-            expect(await send({ type: 'validate', requestId: 72, config })).toMatchObject({ type: 'validated' });
+            expect(await validate(72, config)).toMatchObject({ type: 'validated' });
         }
     });
 
@@ -1153,22 +1157,20 @@ describe('inserter kind changes in a build with captured research', () => {
 describe('an infinity chest that a belt pickup fills', () => {
     it('reopens from a saved build without item filters, and refuses a saved item filter that is no list, as before', async () => {
         const saved = (chest: object) => JSON.stringify({ format: 2,
-            setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 },
-            machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
+            ...gearAssembler(),
             inserters: [{ id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 16 }],
             belts: [], chests: [{ type: 'infinity-chest', id: 1, remove_unfiltered_items: true, ...chest }],
         });
-        const absent = await ask({ kind: 'saved-config', config: readSavedBuild(saved({})) });
+        const absent = await openSaved(readSavedBuild(saved({})));
         expect(absent.problem).toBeNull();
-        const malformed = await ask({ kind: 'saved-config', config: readSavedBuild(saved({ item_filter: 'iron-plate' })) });
+        const malformed = await openSaved(readSavedBuild(saved({ item_filter: 'iron-plate' })));
         expect(malformed.problem).not.toBeNull();
     });
 
     const lane = { ingredient: fixtureItem("iron-plate"), stack_size: 4, lane_end: { kind: 'dead_end' } };
     const legendary = { prototype: 'stack-inserter', quality: 'legendary', stack_size: 16 };
     const build = (remove_unfiltered_items: boolean) => ({
-        setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 }],
+        ...gearAssembler('assembling-machine-3'),
         belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [lane, lane] }],
         inserters: [
             { id: 1, source: { type: 'belt', id: 1, near_lane: 1, pickup_length: 1, pickup_layout: 'side-straight' }, sink: { type: 'chest', id: 1 }, ...legendary },
@@ -1204,10 +1206,10 @@ describe('an infinity chest that a belt pickup fills', () => {
         const message = 'Inserter 6 picks up nothing: its filters leave out every item on Belt 2. '
             + 'Chest 1 removes unfiltered items, so this build cannot be clocked. Remove Inserter 6.';
         expect.soft(await coverageOf(config)).toMatchObject({ refusal: message, refusal_inserters: [6] });
-        expect.soft(await send({ type: 'validate', requestId: 43, config })).toMatchObject({
+        expect.soft(await validate(43, config)).toMatchObject({
             type: 'validation-failed', message, diagnostics: [{ kind: 'inserters', ids: [6], message }],
         });
-        expect(await send({ type: 'validate', requestId: 44, config: { ...config, inserters: gear.inserters } })).toMatchObject({ type: 'validated' });
+        expect(await validate(44, { ...config, inserters: gear.inserters })).toMatchObject({ type: 'validated' });
     });
 
     it('is refused live while it removes unfiltered items, and is a chest of the belt\'s item once removal is off', async () => {
@@ -1219,10 +1221,10 @@ describe('an infinity chest that a belt pickup fills', () => {
 
     it('is recorded in a plan and in a clock', async () => {
         const config = build(false);
-        const plan = await send({ type: 'query', requestId: 41, query: { kind: 'timeline-recording', request: { config, mode: 'plan', window_cycle_ticks: 240, terminal_swing_count: 1, windows: {} } } });
+        const plan = await queryWorker(41, { kind: 'timeline-recording', request: { config, mode: 'plan', window_cycle_ticks: 240, terminal_swing_count: 1, windows: {} } });
         expect(plan).toMatchObject({ type: 'answer', requestId: 41, answer: { mode: 'plan' } });
         const windows = { 'inserter:1': [{ start: 0, end: 59 }], 'inserter:2': [{ start: 60, end: 119 }], 'inserter:3': [{ start: 120, end: 179 }] };
-        const clock = await send({ type: 'query', requestId: 42, query: { kind: 'timeline-recording', request: { config, mode: 'clock', window_cycle_ticks: 240, terminal_swing_count: 1, windows } } });
+        const clock = await queryWorker(42, { kind: 'timeline-recording', request: { config, mode: 'clock', window_cycle_ticks: 240, terminal_swing_count: 1, windows } });
         expect(clock).toMatchObject({ type: 'answer', requestId: 42, answer: { mode: 'clock' } });
     });
 });
@@ -1275,8 +1277,7 @@ describe('a belt pickup into a chest moves one item', () => {
 
         it('names the item a gear assembler takes from the chest, and that fix clears it', async () => {
             const gears = (chest: object, filters?: string[]) => ({
-                setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 },
-                machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 }],
+                ...gearAssembler('assembling-machine-3'),
                 belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [lane('iron-plate'), lane('copper-plate')] }],
                 inserters: [pickup(1, 1, 1, filters), { id: 2, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, ...legendary },
                     { id: 3, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 }, ...legendary, filters: [fixtureItem("iron-gear-wheel")] }],
@@ -1298,7 +1299,7 @@ describe('a belt pickup into a chest moves one item', () => {
         });
 
         it('is named in Check, never with the removal advice', async () => {
-            const checked = JSON.stringify(await send({ type: 'validate', requestId: 61, config }));
+            const checked = JSON.stringify(await validate(61, config));
             expect(checked).toContain(says);
             expect(checked).not.toContain('enable Remove unfiltered items');
         });
@@ -1330,7 +1331,7 @@ describe('a belt pickup into a chest moves one item', () => {
 
         async function check(config: Config) {
             expect(await coverageOf(config)).toMatchObject({ refusal: null, refusal_inserters: [], issues: [] });
-            const response = await send({ type: 'validate', requestId: 61, config });
+            const response = await validate(61, config);
             if (response.type !== 'validated') throw new Error(JSON.stringify(response));
             return response.validation.transfer_plan;
         }
@@ -1351,19 +1352,8 @@ describe('a belt pickup into a chest moves one item', () => {
 
         async function selectedClock(config: Config) {
             const { results: [messages] } = await generate(config, core_assets);
-            // The helper strips runId from worker responses, then appends the page's selection.
-            const responses = messages.slice(0, -1) as (
-                | Omit<PlannedResponse, 'runId'>
-                | Omit<PrimaryCompletedResponse, 'runId'>
-                | Omit<TaskCompletedResponse, 'runId'>
-            )[];
             const selection = messages.at(-1) as { selected: string | null } | undefined;
-            const alternativesOf = (run: ClockAlternativeRunView | null): ClockAlternativeView[] =>
-                run === null ? [] : [...run.alternatives, ...(run.also ?? []).flatMap(alternativesOf)];
-            const alternatives = responses.flatMap(response => response.type === 'primary-completed'
-                ? alternativesOf(response.primary)
-                : response.type === 'task-completed' ? alternativesOf(response.run) : []);
-            const clock = alternatives.reverse().find(alternative => alternative.id === selection?.selected);
+            const clock = generatedClocks(messages).reverse().find(alternative => alternative.id === selection?.selected);
             if (clock === undefined) throw new Error('No selected clock');
             return clock;
         }
@@ -1417,25 +1407,36 @@ describe('a belt pickup into a chest moves one item', () => {
     });
 });
 
+/** A gear assembler fed by a legendary stack inserter with its full hand, from a belt of the given stack size */
+const gears = ({ stack_size = 4, ...target }: { stack_size?: number } & Partial<Config['setpoint']> = {}) => ({
+    setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1, ...target },
+    machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
+    inserters: [
+        { id: 1, source: { type: 'belt', id: 1, pickup_length: 1 }, sink: { type: 'machine', id: 1 } },
+        { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } },
+    ],
+    belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem("iron-plate"), stack_size, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size }] }],
+    chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
+} as Config);
+
 describe('inserters that take from a belt into chests (#650)', () => {
     // the shape of the build in the issue: belts fill two chests by inserter (3 and 5), and a machine takes from one of them
+    const base = gears();
     const config = {
-        setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
+        ...base,
         inserters: [
-            { id: 1, source: { type: 'belt', id: 1, pickup_length: 1 }, sink: { type: 'machine', id: 1 } },
-            { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } },
+            ...base.inserters,
             { id: 3, source: { type: 'belt', id: 2, pickup_length: 1 }, sink: { type: 'chest', id: 2 } },
             { id: 4, source: { type: 'chest', id: 2 }, sink: { type: 'machine', id: 1 } },
             { id: 5, source: { type: 'belt', id: 3, pickup_length: 1 }, sink: { type: 'chest', id: 3 } },
         ],
         belts: [
-            { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem("iron-plate"), stack_size: 4, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size: 4 }] },
+            ...base.belts,
             { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem("steel-plate"), stack_size: 4, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size: 4 }] },
             { id: 3, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem("stone"), stack_size: 4, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size: 4 }] },
         ],
         chests: [
-            { id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true },
+            ...base.chests!,
             { id: 2, type: 'buffer-chest', storage_size: 1, item_filter: fixtureItem("steel-plate"), prototype: 'linked-chest' },
             { id: 3, type: 'buffer-chest', storage_size: 1, item_filter: fixtureItem("stone"), prototype: 'linked-chest' },
         ],
@@ -1446,7 +1447,7 @@ describe('inserters that take from a belt into chests (#650)', () => {
         + 'Make each of them drop into a machine or into a plain chest.';
 
     it('names inserters 3 and 5 live, in the one error the Build validation lists', async () => {
-        const response = await send({ type: 'query', requestId: 55, query: { kind: 'inserter-coverage', config } });
+        const response = await queryWorker(55, { kind: 'inserter-coverage', config });
         const live = { ...nothing_live, refusal: says, refusal_inserters: [3, 5] };
         expect(response).toStrictEqual({ type: 'answer', requestId: 55, answer: live });
         const blocking = listed(live, config.machines).filter(issue => issue.blocks_generation);
@@ -1465,7 +1466,7 @@ describe('inserters that take from a belt into chests (#650)', () => {
     });
 
     it('Check refuses it with structured IDs, folding once beside the live refusal or by itself', async () => {
-        const checked = await send({ type: 'validate', requestId: 56, config }) as ValidationFailedResponse;
+        const checked = await refusalOf(56, config);
         const live = await coverageOf(config);
         const failure = { message: checked.message, diagnostics: checked.diagnostics };
         const with_check = listed(live, config.machines, failure);
@@ -1477,7 +1478,7 @@ describe('inserters that take from a belt into chests (#650)', () => {
     });
 
     it('returns the same text with the at-target preview failure shape', async () => {
-        expect(await send({ type: 'query', requestId: 57, query: { kind: 'machine-target-rates', config } }))
+        expect(await queryWorker(57, { kind: 'machine-target-rates', config }))
             .toStrictEqual({ type: 'query-failed', requestId: 57, message: says });
     });
 
@@ -1538,7 +1539,7 @@ describe('the shared hand of a recycler that places its results in a cargo wagon
     const message = `${opening} ${problem}`;
 
     it('sends the ordered problems in Check and lists one blocking issue for each', async () => {
-        const checked = await send({ type: 'validate', requestId: 58, config }) as ValidationFailedResponse;
+        const checked = await refusalOf(58, config);
         expect(checked).toStrictEqual({ type: 'validation-failed', requestId: 58, message, internal: undefined,
             diagnostics: [{ kind: 'refusal', opening, problems: [problem] }] });
         const issues = listed(nothing_live, config.machines, checked);
@@ -1548,12 +1549,12 @@ describe('the shared hand of a recycler that places its results in a cargo wagon
     });
 
     it('sends only the query ID and entire refusal in the at-target preview failure', async () => {
-        expect(await send({ type: 'query', requestId: 58, query: { kind: 'machine-target-rates', config } }))
+        expect(await queryWorker(58, { kind: 'machine-target-rates', config }))
             .toStrictEqual({ type: 'query-failed', requestId: 58, message });
     });
 
     it('refuses repeated-unit conversion at proof before it can check the candidate', async () => {
-        expect(await send({ type: 'query', requestId: 59, query: { kind: 'repeated-unit-conversion', config } })).toStrictEqual({
+        expect(await queryWorker(59, { kind: 'repeated-unit-conversion', config })).toStrictEqual({
             type: 'answer', requestId: 59, answer: { kind: 'unavailable', stage: 'proof', repeatedGroups: 1, reason: {
                 code: 'unsupported-boundary', message: 'A machine that places its results into a container is not supported in repeated copies.',
             } },
@@ -1566,8 +1567,8 @@ describe('the shared hand of a recycler that places its results in a cargo wagon
             setpoint: { ...config.setpoint, item: fixtureItem("processing-unit"), counts: 'destroyed' },
             inserters: config.inserters.map(inserter => inserter.id === 7 ? { ...inserter, prototype: 'bulk-inserter' } : inserter),
         };
-        const checked = await send({ type: 'validate', requestId: 67, config: build }) as ValidationFailedResponse;
-        const preview = await send({ type: 'query', requestId: 69, query: { kind: 'machine-target-rates', config: build } });
+        const checked = await validate(67, build) as ValidationFailedResponse;
+        const preview = await queryWorker(69, { kind: 'machine-target-rates', config: build });
         const offset = posted.length;
         const plan = await send({ type: 'plan', runId: 68, config: build, streamLogs: true });
 
@@ -1589,17 +1590,6 @@ describe('the shared hand of a recycler that places its results in a cargo wagon
 });
 
 describe('live advice on a gear assembler, which does not block', () => {
-    /** A gear assembler fed by a legendary stack inserter with its full hand, from a belt of the given stack size */
-    const gears = ({ stack_size = 4, ...target }: { stack_size?: number } & Partial<Config['setpoint']> = {}) => ({
-        setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1, ...target },
-        machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
-        inserters: [
-            { id: 1, source: { type: 'belt', id: 1, pickup_length: 1 }, sink: { type: 'machine', id: 1 } },
-            { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } },
-        ],
-        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem("iron-plate"), stack_size, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size }] }],
-        chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
-    } as Config);
     it('keeps a qualified pickup in check evidence and names it in the generated clock', async () => {
         const config = ConfigSchema.parse({
             ...gears({ stack_size: 2, item: fixtureItem("iron-gear-wheel", "uncommon") }),
@@ -1607,7 +1597,7 @@ describe('live advice on a gear assembler, which does not block', () => {
             belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem("iron-plate", "uncommon"), stack_size: 2, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size: 2 }] }],
         });
         expect(await coverageOf(config)).toMatchObject({ pickupsNotTested: [{ item: { name: "iron-plate", quality: "uncommon" } }] });
-        expect(await send({ type: 'validate', requestId: 64, config })).toMatchObject({ type: 'validated' });
+        expect(await validate(64, config)).toMatchObject({ type: 'validated' });
         const { primary } = await primaryOf(config, true);
         const clock = primary!.alternatives[0];
         const note = clock.insights.find(insight => insight.id === 'belt-pickup-not-tested');
@@ -1630,14 +1620,14 @@ describe('live advice on a gear assembler, which does not block', () => {
         expect(live).toEqual({ ...nothing_live, pickupsNotTested: pickups });
         expect(listed(live, config.machines).map(({ source, severity, blocks_generation, text, advisory }) => ({ source, severity, blocks_generation: blocks_generation, text, advisory })))
             .toEqual([{ source: 'calibration', severity: 'warning', blocks_generation: false, text: 'Belt pickup not tested', advisory: { kind: 'pickup-not-tested', pickups } }]);
-        expect(await send({ type: 'validate', requestId: 61, config })).toMatchObject({ type: 'validated' });
+        expect(await validate(61, config)).toMatchObject({ type: 'validated' });
     });
 
     it('refuses at Check the copies taking more from a lane they share than it gets, and warns of nothing live', async () => {
         // 100 copies of a gear assembler, each taking 1.5 iron plates a second, from a lane they share that gets 120
         const config = gears({ items_per_second: 75, copies: 100 });
         expect(await coverageOf(config)).toEqual(nothing_live);
-        expect(await send({ type: 'validate', requestId: 62, config })).toMatchObject({ type: 'validation-failed',
+        expect(await validate(62, config)).toMatchObject({ type: 'validation-failed',
             message: expect.stringContaining('The 100 copies share lane 1 of belt 1. Together they take 100 × 1.5 = 150 a second from it. '
                 + 'Its supply rate is 120 a second. Set the lane to per copy if the copies do not share it. If they share it, use a smaller number of copies.') });
     });
@@ -1836,10 +1826,10 @@ describe('fluid refusal wording', () => {
             ['Unsolved', 'Check could not balance fluid stock over the window cycle.'],
         ] as const;
         for (const [code, message] of cases) {
-            const engine = await import('worker-engine');
+            const engine = await import('clock-generator/worker-engine');
             const spy = vi.spyOn(engine, 'validateConfig').mockImplementationOnce(() => { throw new engine.FluidModelError(code); });
             try {
-                expect(await send({ type: 'validate', requestId: 30, config }), code).toStrictEqual({
+                expect(await validate(30, config), code).toStrictEqual({
                     type: 'validation-failed', requestId: 30, message, internal: undefined,
                     diagnostics: [{ kind: 'field', path: ['fluid_topology'], message }],
                 });
@@ -1854,58 +1844,45 @@ describe('an unexpected error in the check is not an engine refusal', () => {
     const config = JSON.parse(militarySample) as Config;
 
     it('refusals carry no internal error', async () => {
-        const response = await send({ type: 'validate', requestId: 31, config: { ...config, machines: 'none' as unknown as Config['machines'] } });
+        const response = await validate(31, { ...config, machines: 'none' as unknown as Config['machines'] });
         expect(response).toMatchObject({ type: 'validation-failed' });
         expect((response as ValidationFailedResponse).internal).toBeUndefined();
     });
 
-    it('an error the engine does not own is internal, with its stack', async () => {
-        const engine = await import('worker-engine');
-        const spy = vi.spyOn(engine, 'validateConfig').mockImplementation(() => { throw new TypeError('Cannot convert undefined or null to object'); });
+    async function validationThrow(request_id: number, error: unknown) {
+        const engine = await import('clock-generator/worker-engine');
+        const spy = vi.spyOn(engine, 'validateConfig').mockImplementation(() => { throw error; });
         try {
-            const response = await send({ type: 'validate', requestId: 32, config }) as ValidationFailedResponse;
-            expect(response.type).toBe('validation-failed');
-            expect(response.internal).toMatchObject({ message: 'Cannot convert undefined or null to object', dataMismatch: false });
-            expect(response.internal?.stack).toContain('TypeError');
+            return await validate(request_id, config) as ValidationFailedResponse;
         } finally {
             spy.mockRestore();
         }
+    }
+
+    it('an error the engine does not own is internal, with its stack', async () => {
+        const response = await validationThrow(32, new TypeError('Cannot convert undefined or null to object'));
+        expect(response.type).toBe('validation-failed');
+        expect(response.internal).toMatchObject({ message: 'Cannot convert undefined or null to object', dataMismatch: false });
+        expect(response.internal?.stack).toContain('TypeError');
     });
 
     it('a plain Error from a planning refusal is a refusal', async () => {
-        const engine = await import('worker-engine');
-        const spy = vi.spyOn(engine, 'validateConfig').mockImplementation(() => { throw new Error('Machine 1: the target is not made'); });
-        try {
-            const response = await send({ type: 'validate', requestId: 34, config }) as ValidationFailedResponse;
-            expect(response).toMatchObject({ type: 'validation-failed', message: 'Machine 1: the target is not made' });
-            expect(response.internal).toBeUndefined();
-        } finally {
-            spy.mockRestore();
-        }
+        const response = await validationThrow(34, new Error('Machine 1: the target is not made'));
+        expect(response).toMatchObject({ type: 'validation-failed', message: 'Machine 1: the target is not made' });
+        expect(response.internal).toBeUndefined();
     });
 
     it('a thrown value that is not an Error is internal', async () => {
-        const engine = await import('worker-engine');
-        const spy = vi.spyOn(engine, 'validateConfig').mockImplementation(() => { throw 'oops'; });
-        try {
-            expect((await send({ type: 'validate', requestId: 35, config }) as ValidationFailedResponse).internal).toMatchObject({ message: 'oops' });
-        } finally {
-            spy.mockRestore();
-        }
+        const response = await validationThrow(35, 'oops');
+        expect(response.internal).toMatchObject({ message: 'oops' });
     });
 
     it('says the data does not match when the loaded game data lacks a section the engine reads', async () => {
         const older = JSON.parse(factorioData);
         delete older.quality_inventory;
         expect(await send({ type: 'initialize', factorioData: JSON.stringify(older), core: core_assets })).toEqual({ type: 'initialized' });
-        const engine = await import('worker-engine');
-        const spy = vi.spyOn(engine, 'validateConfig').mockImplementation(() => { throw new TypeError('x'); });
-        try {
-            const response = await send({ type: 'validate', requestId: 33, config }) as ValidationFailedResponse;
-            expect(response.internal).toMatchObject({ dataMismatch: true });
-        } finally {
-            spy.mockRestore();
-        }
+        const response = await validationThrow(33, new TypeError('x'));
+        expect(response.internal).toMatchObject({ dataMismatch: true });
     });
 });
 
@@ -1933,8 +1910,8 @@ describe('the item in a format-2 setpoint', () => {
     it('Check accepts the item and refuses the recipe name', async () => {
         const named = jellynut('jellynut-processing');
         const before = structuredClone(named);
-        expect(await send({ type: 'validate', requestId: 31, config: jellynut('jelly') })).toMatchObject({ type: 'validated' });
-        expect(await send({ type: 'validate', requestId: 32, config: named })).toMatchObject({
+        expect(await validate(31, jellynut('jelly'))).toMatchObject({ type: 'validated' });
+        expect(await validate(32, named)).toMatchObject({
             type: 'validation-failed', diagnostics: [{ kind: 'field', path: ['setpoint', 'item'], reason: { code: 'not-an-item-or-fluid', name: 'jellynut-processing' } }],
         });
         expect(named).toEqual(before);
@@ -1954,7 +1931,7 @@ describe('the item in a format-2 setpoint', () => {
             if (fractional) named.setpoint.items_per_second = { denominator: 7, numerator: 16 };
             const canonical = { ...named, setpoint: { ...named.setpoint,
                 items_per_second: fractional ? { numerator: 16, denominator: 7 } : named.setpoint.items_per_second } };
-            const response = await send({ type: 'validate', requestId: 33, config: named });
+            const response = await validate(33, named);
             expect(response).toMatchObject({ type: 'validated', recovery: { kind: 'repeated-units', sourceConfigKey: JSON.stringify(canonical), detectedCopies: 2 } });
             const conversion = await ask({ kind: 'repeated-unit-conversion', config: named });
             expect(conversion).toMatchObject({ kind: 'available' });
@@ -1971,8 +1948,8 @@ describe('the item in a format-2 setpoint', () => {
     it('keeps a known item in queries, saved forms and imported files', async () => {
         const named = jellynut('jelly');
         expect(await ask({ kind: 'target-rate-max', config: named })).toMatchObject({ cut: 'C3 jelly', per_copy: { numerator: 15, denominator: 2 } });
-        expect((await ask({ kind: 'config-file', config: { format: 2, ...named } })).setpoint.item).toEqual(fixtureItem("jelly"));
-        const saved = await ask({ kind: 'saved-config', config: { format: 2, ...named } });
+        expect((await openFile({ format: 2, ...named })).setpoint.item).toEqual(fixtureItem("jelly"));
+        const saved = await openSaved({ format: 2, ...named });
         expect(saved.problem).toBeNull();
         expect((saved.form as Config).setpoint.item).toEqual(fixtureItem("jelly"));
     });
@@ -1980,38 +1957,37 @@ describe('the item in a format-2 setpoint', () => {
     it('keeps an unknown item for editing and refuses it in Check', async () => {
         for (const item of [fixtureItem('foobar'), fixtureItem('foobar', 'uncommon'), fixtureItem('fluorine-vent')]) {
             const unknown = { format: 2, ...jellynut('jelly'), setpoint: { item, items_per_second: 1, copies: 1 } };
-            const saved = await ask({ kind: 'saved-config', config: unknown });
+            const saved = await openSaved(unknown);
             expect(saved.problem).toBeNull();
             expect((saved.form as Config).setpoint.item).toEqual(item);
-            expect((await ask({ kind: 'config-file', config: unknown })).setpoint.item).toEqual(item);
-            expect(await send({ type: 'validate', requestId: 34, config: unknown })).toMatchObject({
+            expect((await openFile(unknown)).setpoint.item).toEqual(item);
+            expect(await validate(34, unknown)).toMatchObject({
                 type: 'validation-failed', diagnostics: [{ kind: 'field', path: ['setpoint', 'item'], reason: { code: 'not-an-item-or-fluid', name: item.name } }],
             });
         }
         for (const item of [fixtureItem('jelly', 'uncommon'), fixtureItem('molten-iron')]) {
             const known = { format: 2, ...jellynut('jelly'), setpoint: { item, items_per_second: 1, copies: 1 } };
-            expect(((await ask({ kind: 'saved-config', config: known })).form as Config).setpoint.item).toEqual(item);
-            expect((await ask({ kind: 'config-file', config: known })).setpoint.item).toEqual(item);
+            expect(((await openSaved(known)).form as Config).setpoint.item).toEqual(item);
+            expect((await openFile(known)).setpoint.item).toEqual(item);
         }
     });
 
     it('restores a saved fluid counted as destroyed with an empty Item field, as switching Counts does', async () => {
         const destroyed = { format: 2, ...jellynut('jelly'), setpoint: { item: fixtureItem('molten-iron'), items_per_second: 1, copies: 1, counts: 'destroyed' } };
-        const saved = await ask({ kind: 'saved-config', config: destroyed });
+        const saved = await openSaved(destroyed);
         expect(saved.problem).toBeNull();
         expect((saved.form as Config).setpoint).toMatchObject({ item: null, counts: 'destroyed' });
-        expect((await ask({ kind: 'config-file', config: destroyed })).setpoint).toMatchObject({ item: null, counts: 'destroyed' });
+        expect((await openFile(destroyed)).setpoint).toMatchObject({ item: null, counts: 'destroyed' });
     });
 
     const seed_reason = { code: 'not-counted-yet', item: fixtureItem('jellynut-seed'), choice: fixtureItem('jelly') };
     const technical = 'not-counted-yet: Item "Jellynut seed" (normal quality) choice=Item "Jelly" (normal quality)';
 
     it('Check refuses an output the engine does not count yet, with the code in the field diagnostic and the technical string as the message', async () => {
-        const response = await send({ type: 'validate', requestId: 41, config: jellynut('jellynut-seed') }) as ValidationFailedResponse;
-        expect(response.type).toBe('validation-failed');
+        const response = await refusalOf(41, jellynut('jellynut-seed'));
         expect(response.message).toContain(technical);
         expect(response.diagnostics).toEqual([{ kind: 'field', path: ['setpoint', 'item'], message: technical, reason: seed_reason }]);
-        expect(await send({ type: 'validate', requestId: 42, config: jellynut('jelly') })).toMatchObject({ type: 'validated' });
+        expect(await validate(42, jellynut('jelly'))).toMatchObject({ type: 'validated' });
     });
 
     it('a run of a refused build answers an error with the technical string', async () => {
@@ -2023,15 +1999,15 @@ describe('the item in a format-2 setpoint', () => {
     it('Check refuses a fluid whose recipe has no countable output', async () => {
         const config: Config = { ...jellynut('sulfuric-acid'), belts: [], inserters: [],
             machines: [{ id: 1, recipe: { name: 'sulfuric-acid', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }] };
-        const response = await send({ type: 'validate', requestId: 43, config }) as ValidationFailedResponse;
+        const response = await refusalOf(43, config);
         expect(response.diagnostics).toEqual([{ kind: 'field', path: ['setpoint', 'item'], message: expect.stringContaining('unsupported-fluid-output:'),
             reason: { code: 'unsupported-fluid-output', recipe: 'sulfuric-acid', item: { name: 'sulfuric-acid', quality: 'normal' } } }]);
     });
 
     it('a saved form and an imported file that hold such a setpoint open as they are, for Check to refuse', async () => {
         const form = { format: 2, ...jellynut('jellynut-seed'), chests: [] };
-        expect((await ask({ kind: 'saved-config', config: form })).problem).toBeNull();
-        expect((await ask({ kind: 'config-file', config: form })).setpoint.item).toEqual(fixtureItem("jellynut-seed"));
+        expect((await openSaved(form)).problem).toBeNull();
+        expect((await openFile(form)).setpoint.item).toEqual(fixtureItem("jellynut-seed"));
     });
 
     it('carries, in the lookups, what each recipe offers as the setpoint output', async () => {
@@ -2047,13 +2023,13 @@ describe('the item in a format-2 setpoint', () => {
 it('keeps a pair on saved and file reads, then refuses both strict actions until Copies is corrected', async () => {
     const config: Config = JSON.parse(grenadeSample);
     config.setpoint = { ...config.setpoint, copies: 2, items_per_second: { denominator: 100000000000000, numerator: 1 } };
-    const saved = await ask({ kind: 'saved-config', config });
+    const saved = await openSaved(config);
     expect(saved.problem).toBeNull();
-    for (const opened of [saved.form as Config, await ask({ kind: 'config-file', config })]) {
+    for (const opened of [saved.form as Config, await openFile(config)]) {
         expect(JSON.stringify(opened.setpoint.items_per_second)).toBe('{"numerator":1,"denominator":100000000000000}');
         expect(opened.setpoint.copies).toBe(2);
     }
-    expect(await send({ type: 'validate', requestId: 320, config })).toMatchObject({ type: 'validation-failed', message: expect.stringMatching(/precision/i) });
+    expect(await validate(320, config)).toMatchObject({ type: 'validation-failed', message: expect.stringMatching(/precision/i) });
     expect(await send({ type: 'plan', runId: 321, config, streamLogs: false }))
         .toMatchObject({ type: 'error', message: expect.stringMatching(/precision/i) });
 });
@@ -2070,10 +2046,10 @@ it('checks and plans the exact entered rate after a structured-clone handoff', a
             { id: 2, type: 'buffer-chest', prototype: 'steel-chest', item_filter: fixtureItem("iron-gear-wheel"), storage_size: 4800 }],
         overrides: { terminal_swing_count: 1 },
     } satisfies Config);
-    expect(await send({ type: 'validate', requestId: 323, config })).toMatchObject({ type: 'validated' });
+    expect(await validate(323, config)).toMatchObject({ type: 'validated' });
     const { primary } = await primaryOf(config);
     expect(primary?.alternatives.length).toBeGreaterThan(0);
-    const received = await ask({ kind: 'config-file', config: { format: 2, ...config } });
+    const received = await openFile({ format: 2, ...config });
     expect(JSON.stringify(received.setpoint.items_per_second)).toBe('{"numerator":16,"denominator":7}');
 });
 
@@ -2086,8 +2062,16 @@ describe('a pasted blueprint', () => {
     /** A blueprint string of the JSON, as the game writes it */
     const pack = (json: unknown) => encodeBlueprintFileBrowser(json as Parameters<typeof encodeBlueprintFileBrowser>[0]);
     const unpack = (text: string) => decodeBlueprintFileBrowser(text.trim()) as unknown as { blueprint: { entities: Record<string, unknown>[] } };
-    const listsOf = (pasted: { machines: unknown; drills: unknown; inserters: unknown; belts: unknown; chests: unknown }) =>
-        ({ machines: pasted.machines, drills: pasted.drills, inserters: pasted.inserters, belts: pasted.belts, chests: pasted.chests });
+    type BuildLists = Pick<PastedEntities, 'machines' | 'drills' | 'inserters' | 'belts' | 'chests'>;
+    const listsOf = ({ machines, drills, inserters, belts, chests }: BuildLists) => ({ machines, drills, inserters, belts, chests });
+    const parsed = <T,>(schema: { parse: (row: unknown) => T }, rows: readonly unknown[]) => rows.map(row => schema.parse(row));
+    function expectValidLists(build: BuildLists) {
+        const schemas = [
+            [MachineConfigurationSchema, build.machines], [MiningDrillConfigSchema, build.drills],
+            [InserterConfigSchema, build.inserters], [BeltConfigSchema, build.belts], [ChestConfigSchema, build.chests],
+        ] as const;
+        for (const [schema, list] of schemas) for (const row of list) expect(schema.safeParse(row).success).toBe(true);
+    }
 
     it('clears only the recorded bend arm from the paste refusals', async () => {
         const bend = (offset: number, belt: string) => {
@@ -2139,9 +2123,7 @@ describe('a pasted blueprint', () => {
         const first = await pastedOf(iron);
         if (first.kind !== 'build') throw new Error('no build');
         expect(first.questions.map(question => question.kind)).toEqual(['drill-ore']);
-        const schemas = [[MachineConfigurationSchema, first.machines], [MiningDrillConfigSchema, first.drills], [InserterConfigSchema, first.inserters],
-            [BeltConfigSchema, first.belts], [ChestConfigSchema, first.chests]] as const;
-        for (const [schema, list] of schemas) for (const row of list as unknown[]) expect(schema.safeParse(row).success).toBe(true);
+        expectValidLists(first);
         // a short list: what waits on the answer is not in it yet
         expect(first.drills).toEqual([]);
         expect(first.guidance).toEqual(Option.none);
@@ -2153,7 +2135,6 @@ describe('a pasted blueprint', () => {
         const direct = importBlueprint(iron, { research: no_research, answers }, data);
         if (direct.kind !== 'build') throw new Error('no build');
         // the import's lists as each schema reads them, with its defaults
-        const parsed = <T,>(schema: { parse: (row: unknown) => T }, rows: readonly unknown[]) => rows.map(row => schema.parse(row));
         expect(listsOf(second)).toEqual({ machines: parsed(MachineConfigurationSchema, direct.machines), drills: parsed(MiningDrillConfigSchema, direct.drills),
             inserters: parsed(InserterConfigSchema, direct.inserters), belts: parsed(BeltConfigSchema, direct.belts), chests: parsed(ChestConfigSchema, direct.chests) });
         expect(second.drills.map(drill => drill.mined_item_name)).toEqual([{ name: "iron-ore", quality: "normal" }]);
@@ -2258,14 +2239,11 @@ describe('a pasted blueprint', () => {
         expect(cut.whole?.machines.length).toBe(whole.machines.length);
         expect(cut.whole?.layout).toEqual(whole.layout);
         expect(cut.whole?.entities).toEqual(whole.entities);
-        const schemas = [[MachineConfigurationSchema, cut.whole!.machines], [MiningDrillConfigSchema, cut.whole!.drills], [InserterConfigSchema, cut.whole!.inserters],
-            [BeltConfigSchema, cut.whole!.belts], [ChestConfigSchema, cut.whole!.chests]] as const;
-        for (const [schema, list] of schemas) for (const row of list as unknown[]) expect(schema.safeParse(row).success).toBe(true);
+        expectValidLists(cut.whole!);
         expect(cut.whole!.inserters).toEqual(whole.inserters);
         // the whole's lists as each schema reads them, with its defaults, as the cut's are
         const direct = importBlueprint(madeScaffold.trim(), { research, answers, selection: [100, 105, 110] }, data);
         if (direct.kind !== 'build' || direct.whole === null) throw new Error('no cut');
-        const parsed = <T,>(schema: { parse: (row: unknown) => T }, rows: readonly unknown[]) => rows.map(row => schema.parse(row));
         expect(cut.whole!.machines).toEqual(parsed(MachineConfigurationSchema, direct.whole.machines));
         expect(cut.whole!.inserters).toEqual(parsed(InserterConfigSchema, direct.whole.inserters));
         expect(cut.whole!.belts).toEqual(parsed(BeltConfigSchema, direct.whole.belts));
@@ -2300,12 +2278,10 @@ describe('a pasted blueprint', () => {
         if (none.kind !== 'build' || pasted.kind !== 'build') throw new Error('no build');
         expect(pasted.drills.length).toBeGreaterThan(0);
         pasted.drills.forEach((drill, index) => expect(drill.productivity).toBeCloseTo(none.drills[index].productivity + 30000, 6));
-        const schemas = [[MachineConfigurationSchema, pasted.machines], [MiningDrillConfigSchema, pasted.drills], [InserterConfigSchema, pasted.inserters],
-            [BeltConfigSchema, pasted.belts], [ChestConfigSchema, pasted.chests]] as const;
-        for (const [schema, list] of schemas) for (const row of list as unknown[]) expect(schema.safeParse(row).success).toBe(true);
+        expectValidLists(pasted);
         const config = { setpoint: { item: fixtureItem("iron-plate"), items_per_second: 1, copies: 1 }, machines: pasted.machines, drills: { configs: pasted.drills },
             inserters: pasted.inserters, belts: pasted.belts, chests: pasted.chests } as unknown as Config;
-        expect(await send({ type: 'validate', requestId: 330, config })).toMatchObject({ type: 'validated' });
+        expect(await validate(330, config)).toMatchObject({ type: 'validated' });
     });
 
     it('puts another profile on a build from its block, and finds the values changed by hand', async () => {
@@ -2326,16 +2302,16 @@ describe('a pasted blueprint', () => {
 });
 
 describe("the format key at the site's doors", () => {
-    const build = { setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }], inserters: [], belts: [], chests: [] };
-    const failed = async (query: EngineQuery) => {
-        const response = await send({ type: 'query', requestId: 91, query });
-        expect(response.type).toBe('query-failed');
-        return refusedConfigOf(new Error((response as { message: string }).message));
+    const build = { ...gearAssembler(), inserters: [], belts: [], chests: [] };
+    const queryFailure = async (request_id: number, query: EngineQuery, label?: string) => {
+        const response = await queryWorker(request_id, query);
+        expect(response.type, label).toBe('query-failed');
+        return (response as { message: string }).message;
     };
+    const failed = async (query: EngineQuery) => refusedConfigOf(new Error(await queryFailure(91, query)));
 
     it('opens a build file of this format, and refuses one without the key or of a newer format before any check', async () => {
-        expect((await ask({ kind: 'config-file', config: { format: 2, ...build } })).setpoint.item).toEqual(fixtureItem("iron-gear-wheel"));
+        expect((await openFile({ format: 2, ...build })).setpoint.item).toEqual(fixtureItem("iron-gear-wheel"));
         expect(await failed({ kind: 'config-file', config: build })).toBe('old');
         expect(await failed({ kind: 'config-file', config: { format: 3, ...build } })).toBe('newer');
         // an old file the schema would refuse anyway is still refused for its format
@@ -2346,9 +2322,8 @@ describe("the format key at the site's doors", () => {
     it('refuses a build file of this format that states a belt setting of the overrides, and says to state the end of each lane', async () => {
         for (const overrides of [{ backed_up_belts: true }, { backed_up_belts: false }, { non_moving_belts: true }]) {
             const key = Object.keys(overrides)[0];
-            const response = await send({ type: 'query', requestId: 92, query: { kind: 'config-file', config: { format: 2, ...build, overrides } } });
-            expect(response.type, key).toBe('query-failed');
-            expect((response as { message: string }).message, key).toContain(`\`overrides.${key}\` is not read. State the end of each lane instead`);
+            const message = await queryFailure(92, { kind: 'config-file', config: { format: 2, ...build, overrides } }, key);
+            expect(message, key).toContain(`\`overrides.${key}\` is not read. State the end of each lane instead`);
         }
     });
 
@@ -2361,16 +2336,15 @@ describe("the format key at the site's doors", () => {
 
     it('refuses a build file of this format that states a retired period setting, in one sentence naming the setting', async () => {
         for (const [overrides, name] of retired_overrides) {
-            const response = await send({ type: 'query', requestId: 93, query: { kind: 'config-file', config: { format: 2, ...build, overrides } } });
-            expect(response.type, name).toBe('query-failed');
-            expect((response as { message: string }).message, name).toBe(retiredMessage(name));
+            const message = await queryFailure(93, { kind: 'config-file', config: { format: 2, ...build, overrides } }, name);
+            expect(message, name).toBe(retiredMessage(name));
         }
     });
 
     it('refuses Check and Generate of a build that carries a retired period setting: no hidden field reaches the planner', async () => {
         for (const [overrides, name] of retired_overrides.slice(0, 2)) {
             const config = { ...build, overrides } as unknown as Config;
-            const checked = await send({ type: 'validate', requestId: 94, config });
+            const checked = await validate(94, config);
             expect(checked.type, name).not.toBe('validated');
             expect(JSON.stringify(checked), name).toContain(retiredMessage(name));
             const planned = await send({ type: 'plan', runId: 95, config, streamLogs: false });
@@ -2381,21 +2355,21 @@ describe("the format key at the site's doors", () => {
 
     it('answers a saved build of this format that states a retired period setting with the setting\'s message', async () => {
         for (const [overrides, name] of retired_overrides.slice(0, 2)) {
-            const answer = await ask({ kind: 'saved-config', config: { format: 2, ...build, overrides } });
+            const answer = await openSaved({ format: 2, ...build, overrides });
             // the site refuses it before it asks (savedFormatProblem); the worker refuses it too
             expect(answer.problem, name).toContain(retiredMessage(name));
         }
     });
 
     it('loads a saved build of this format, and refuses one without the key or of a newer format', async () => {
-        expect(await ask({ kind: 'saved-config', config: { format: 2, ...build } })).toMatchObject({ problem: null });
-        expect(await ask({ kind: 'saved-config', config: build })).toMatchObject({ refused: 'old', form: build });
-        expect(await ask({ kind: 'saved-config', config: { format: 3, ...build } })).toMatchObject({ refused: 'newer' });
+        expect(await openSaved({ format: 2, ...build })).toMatchObject({ problem: null });
+        expect(await openSaved(build)).toMatchObject({ refused: 'old', form: build });
+        expect(await openSaved({ format: 3, ...build })).toMatchObject({ refused: 'newer' });
     });
 
     it('fills in normal quality when saved item references omit it', async () => {
         const saved = { ...build, format: 2, setpoint: { ...build.setpoint, item: { name: 'iron-gear-wheel' } } };
-        const opened = await ask({ kind: 'saved-config', config: saved });
+        const opened = await openSaved(saved);
         expect(opened).toMatchObject({ problem: null, form: { setpoint: { item: fixtureItem("iron-gear-wheel") } } });
     });
 
@@ -2404,17 +2378,17 @@ describe("the format key at the site's doors", () => {
         form.setpoint = { item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 };
         form.machines[0].recipe = fixtureItem('iron-gear-wheel', 'uncommon');
         const reloaded = readSavedBuild(serializeConfig(form));
-        expect(await ask({ kind: 'saved-config', config: reloaded })).toMatchObject({
+        expect(await openSaved(reloaded)).toMatchObject({
             problem: null, form: { machines: [expect.objectContaining({ recipe: form.machines[0].recipe })] },
         });
         const exported = JSON.stringify({ format: 2, ...formDataToConfig(form) }, null, 2);
-        expect((await ask({ kind: 'config-file', config: readConfigFile(exported) })).setpoint.item).toEqual(fixtureItem("iron-gear-wheel"));
+        expect((await openFile(readConfigFile(exported))).setpoint.item).toEqual(fixtureItem("iron-gear-wheel"));
         const link = await encodeShareLink({ name: 'Gears', config: formDataToConfig(form) }, 'https://example.test/');
         const decoded = await decodeShareLink(readShareHash(link.slice(link.indexOf('#'))) as { version: string; data: string });
         expect(decoded.kind).toBe('build');
         const shared = (decoded as { config: unknown }).config;
         expect(Object.keys(shared as object)[0]).toBe('format');
-        expect((await ask({ kind: 'config-file', config: readConfigFile(JSON.stringify(shared)) })).setpoint.item).toEqual(fixtureItem("iron-gear-wheel"));
+        expect((await openFile(readConfigFile(JSON.stringify(shared)))).setpoint.item).toEqual(fixtureItem("iron-gear-wheel"));
     });
 });
 
@@ -2428,7 +2402,7 @@ const withLane = (form: ConfigFormData, lane: 0 | 1, edit: (it: ConfigFormData['
 
 describe('the lane roles query', () => {
     it('gives each lane the engine\'s role', async () => {
-        expect(await send({ type: 'query', requestId: 7, query: { kind: 'lane-roles', config: formDataToConfig(automationForm()) } })).toMatchObject({ type: 'answer', answer: [
+        expect(await queryWorker(7, { kind: 'lane-roles', config: formDataToConfig(automationForm()) })).toMatchObject({ type: 'answer', answer: [
             { belt_id: 1, lane: 1, role: 'input' }, { belt_id: 1, lane: 2, role: 'input' }, { belt_id: 2, lane: 1, role: 'output' },
             { belt_id: 2, lane: 2, role: 'output' }] });
     });
@@ -2436,7 +2410,7 @@ describe('the lane roles query', () => {
     it('fails, so that the page shows no role, where a machine has no recipe yet', async () => {
         const form = automationForm();
         form.machines.push({ ...form.machines[0], id: 9, _uuid: 'm9', recipe: null });
-        expect(await send({ type: 'query', requestId: 7, query: { kind: 'lane-roles', config: formDataToConfig(form) } })).toMatchObject({ type: 'query-failed' });
+        expect(await queryWorker(7, { kind: 'lane-roles', config: formDataToConfig(form) })).toMatchObject({ type: 'query-failed' });
     });
 });
 
@@ -2444,19 +2418,13 @@ describe('the engine\'s refusals reach the user at Check', () => {
     // the engine names the lane by its number and its belt's (errors.ts describeLanes); its texts are not this page's to change
     it('refuses a supply rate under what the copies take from a shared lane, with the engine\'s message', async () => {
         const config = formDataToConfig(withLane(automationForm(), 0, lane => laneFieldUpdate(lane, 'supply_rate', 5)));
-        const response = await send({ type: 'validate', requestId: 8, config });
-        expect(response.type).toBe('validation-failed');
-        const message = (response as { message: string }).message;
-        expect(message).toBe('The 9 copies share lane 1 of belt 1. Together they take 9 × 13.33 = 120 a second from it. Its supply rate is 5 a second. '
+        expect((await refusalOf(8, config)).message).toBe('The 9 copies share lane 1 of belt 1. Together they take 9 × 13.33 = 120 a second from it. Its supply rate is 5 a second. '
             + 'Set the lane to per copy if the copies do not share it. If they share it, use a smaller number of copies.');
     });
 
     it('refuses a flow direction across the copy spacing on a shared lane, with the engine\'s message', async () => {
         const form = automationForm();
         const config = formDataToConfig({ ...form, belts: [{ ...form.belts[0], flow_direction: 0 }, ...form.belts.slice(1)] });
-        const response = await send({ type: 'validate', requestId: 8, config });
-        expect(response.type).toBe('validation-failed');
-        const message = (response as { message: string }).message;
-        expect(message).toMatch(/^Belt 1 states flow_direction 0 \(north\), and the copies share both lanes of belt 1\. That is across the copy spacing/);
+        expect((await refusalOf(8, config)).message).toMatch(/^Belt 1 states flow_direction 0 \(north\), and the copies share both lanes of belt 1\. That is across the copy spacing/);
     });
 });

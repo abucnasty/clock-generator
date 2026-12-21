@@ -3,7 +3,8 @@ import { fluidSetpointProductOf, modeledFluidProducts, refusalOfPickIn, Setpoint
 import { FactorioDataService } from "../data/factorio-data-service";
 import { ItemSet, itemRef, sameItem, type ItemRef } from "../data/item-ref";
 import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
-import type { Config, MachineConfiguration, TargetCounts } from "./schema";
+import type { Config } from "./schema";
+import type { MachineConfiguration, TargetCounts } from "./schema-entities";
 import type { FluidTopology } from "./fluid-topology";
 import type { Recipe } from "../data/factorio-data-types";
 

@@ -1,15 +1,17 @@
 import { windowCycleTicks, type SubtickWindowCycle, type WindowCycle } from '../common/subtick-window-cycle';
 import type { Config } from '../config';
-import type { OpenRange } from '../data-types';
+import { OpenRange } from '../data-types';
 import type { Logger } from '../common/logger';
 import type { StockDetail, StockRecording } from './machine-stock';
 import { wakeUpsAndCountersOfStock } from './inserter-counters';
 import { carryFindPreview, observeFindProduction, withdrawFindCheck } from './find-production-preview';
-import { canonicalKey, currentReusableShortStarts, currentRunMemo } from './plan/run-memo';
+import { currentReusableShortStarts } from './plan/run-memo';
+import { canonicalKey } from './plan/canonical-key';
 import { confirmationCutOf } from './confirmation-cut';
-import { beginPrefetchedRuns, orbitJudgingOn, withMembersUnread } from './plan/run-backend';
+import { beginPrefetchedRuns, orbitJudgingOn, withMembersUnread, currentRunMemo } from './plan/run-backend';
 import { wholeCounterOf } from './plan/clock-window-cycle-limit';
-import { FractionalSwings, RunOptions, TrialRun, measureSampledStart, measureShortStart, seamOptionsOf, trialRunOf } from './plan/unclocked-run';
+import type { FractionalSwings, RunOptions } from './plan/unclocked-run-types';
+import { measureSampledStart, measureShortStart, seamOptionsOf, trialRunOf, type TrialRun } from './plan/unclocked-run-build';
 import { movingPickupPhaseStarts } from './moving-pickup-phase-starts';
 import { withChestDrillWindows } from './chest-drill-windows';
 import type { FullOutputChest } from './full-output-chests';
@@ -18,13 +20,18 @@ import { TakerOrder, takerOrderName } from './taker-order';
 import { makerLogOn } from './maker-log';
 import { runOfOneCopyForLog } from './one-copy-log';
 import { withTickPurpose } from './tick-ledger';
-import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clockBuildInputs, clockSeamInputs, clock_run_proof, competingTakersOf, firstClockSpan, firstSpanCycles, otherTakerOrdersOf } from './trial-core';
-import type { AsBuiltStabilityCheck, ClockTrialOptions } from './trial-core';
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clockBuildInputs, clockSeamInputs, competingTakersOf, firstClockSpan, otherTakerOrdersOf, startPhaseProofOn } from './trial-core';
+import { clock_run_proof, firstSpanCycles, type AsBuiltStabilityCheck } from "./assessment";
+import type { ClockTrialOptions } from './trial-core';
 import { FREE_RUNNING_CHECK_TICKS, longRunInputsOf, longRunOfFreeRunningBuild, measuredAmountOf } from './trial-long-run';
 import { exhaustiveStartPhases, overItsCycle, startShiftsOf } from './trial-start-phases';
-import type { AsBuiltRun } from './trial';
 import { rateInterval, sampledOffsetsOf, type StartTrace } from './search/verification/coverage';
 import { bindJudgment, belongsToJudgment, inheritedInterval } from './search/verification/provenance';
+import { recordStarts, recording, sourceOf } from "./search/verification/record";
+import { ordinaryPlan, type OrdinaryPass } from "./search/verification/ordinary-plan";
+import { activeOutputSwingPass } from "./output-swing-pass";
+import { confirmationCutActive } from "./confirmation-cut";
+import { witnessDeciderOrderOn } from "./installation";
 
 /**
  * The clock-only check of a clock: the build driven only by the decider windows, first with the clock as planned and
@@ -46,7 +53,6 @@ type AsBuiltCheckInputs = [config: Config, decider_windows: Map<string, OpenRang
     start_phases?: number, report?: (checked: number, total: number) => void, long_run_ticks?: number,
     passed?: { run: AsBuiltRun; long_run_ticks: number }, pickup_phase_cycles?: boolean, stock_detail?: StockDetail, swings?: FractionalSwings];
 
-
 // Placement and margin use the verdict alone. A sampled candidate reads the full check and stock only on success.
 // Full confirmation, proof, published diagnostics and choices by output amount use the original order.
 type LoopScreen = "loop-placement" | "loop-margin" | "loop-candidate";
@@ -57,19 +63,9 @@ type TighteningScreen = { screen: "tightening"; discardAfterLongRun: LongRunDisc
 
 type CheckThrough = "long-run" | "starts" | LoopScreen | LongRunDiscard | TighteningScreen;
 
-
-
-
-
 export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through: LongRunDiscard | TighteningScreen]): AsBuiltRun | null;
 
-
-
-
 export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: "long-run" | "starts" | LoopScreen]): AsBuiltRun;
-
-
-
 
 export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: CheckThrough]): AsBuiltRun | null {
     return executeAsBuiltCheck(undefined, ...args);
@@ -291,19 +287,11 @@ function executeAsBuiltCheck(
         sampled_start_owner, screen, trace);
 }
 
-
-
-
-
 /** The count of the start phases a check reports its progress against (see runAsBuiltCheck) */
 function startPhaseTotalOf(window_cycle_ticks: number, counter: SubtickWindowCycle | null, start_phases: number): number {
     return counter === null ? Math.min(start_phases, Math.floor((window_cycle_ticks - 1) / Math.max(1, Math.floor(window_cycle_ticks / start_phases))) + 1)
         : startShiftsOf(window_cycle_ticks, counter, start_phases).length + 1;
 }
-
-
-
-
 
 /**
  * Finishes a check that `runAsBuiltCheck` stopped after its long run (`through` "long-run") on the same config, windows,
@@ -385,44 +373,6 @@ function finishCheck(
     return afterTheLongRun(config, withChestDrillWindows(config, decider_windows, window_cycle_ticks), window_cycle_ticks, logger, start_phases, undefined,
         long_run_ticks, { ...run, check }, undefined, swings, undefined, false, trace);
 }
-
-
-
-
-
-let start_phase_proof = false;
-
-
-
-
-
-/**
- * Runs a generation with the proof of every start phase on where `enabled` (GenerateClockOptions.prove_start_phases), as
- * CLOCK_PROOF_PHASES=1 turns it on: every check inside it, whatever options its caller made again, proves its start phases.
- * A generation inside one that has it on keeps it on. The generation has to be synchronous: the switch goes off when `run` returns.
- */
-export function withStartPhaseProof<T>(enabled: boolean, run: () => T): T {
-    if (!enabled || start_phase_proof) return run();
-    start_phase_proof = true;
-    try {
-        return run();
-    } finally {
-        start_phase_proof = false;
-    }
-}
-
-
-
-
-
-/** Whether the generation that is running asked for the proof of every start phase (withStartPhaseProof) */
-export function startPhaseProofOn(): boolean {
-    return start_phase_proof;
-}
-
-
-
-
 
 /**
  * What a check makes after its long run (see runAsBuiltCheck): where it holds, the other taker orders, then the start phases
@@ -553,10 +503,6 @@ function afterTheLongRun(
     return { result, check, stock };
 }
 
-
-
-
-
 /**
  * A check that failed from another start or taker order: what its unshifted long run judged names no replay of the
  * failure, so it is dropped (settled replays start at the judged clock tick, `clock_tick_at_first_judged`).
@@ -570,10 +516,6 @@ function clearJudgedClock(check: AsBuiltStabilityCheck): void {
     delete check.start_up_shortfall;
 }
 
-
-
-
-
 /** A check that failed on a measurement under the strict amount reports that measurement, and no other run's */
 function failedOnAmount(check: AsBuiltStabilityCheck, measured: ReturnType<typeof measuredAmountOf>): void {
     check.holds = false;
@@ -582,10 +524,6 @@ function failedOnAmount(check: AsBuiltStabilityCheck, measured: ReturnType<typeo
     check.actual_output_items = measured.target_production.output_items_per_window_cycle;
     check.output_basis = measured.output_basis;
 }
-
-
-
-
 
 /** Copies each named field of `source` to the check where it is defined: an undefined one neither clears an earlier value nor is written */
 function copyDefined<K extends keyof AsBuiltStabilityCheck>(
@@ -599,10 +537,6 @@ function copyDefined<K extends keyof AsBuiltStabilityCheck>(
         if (value !== undefined) Object.assign(check, { [key]: value });
     }
 }
-
-
-
-
 
 /**
  * A check that failed from another lane phase, start or taker order: it reports that run (its output, its repeat, the
@@ -625,10 +559,6 @@ function recordFailure(
     check.repeat_window_cycles = run.repeat_window_cycles;
     check.repeat_output_items = run.repeat_output_items;
 }
-
-
-
-
 
 /**
  * The unshifted clock and its long run under the supplied taker orders. The caller counts the default order before this
@@ -688,10 +618,6 @@ function judgeOtherTakerOrders(
     }
 }
 
-
-
-
-
 /**
  * The seam inputs of the runs `judgeOtherTakerOrders` makes for each order, for the batch call (run-backend.ts
  * `beginPrefetchedRuns`): its span, built as `firstClockSpan` builds it (a whole counter's options) through
@@ -724,11 +650,6 @@ function takerOrderSeamInputs(
     return inputs;
 }
 
-import { recordStarts, recording, sourceOf } from "./search/verification/record";
-import { ordinaryPlan, type OrdinaryPass } from "./search/verification/ordinary-plan";
-import { activeOutputSwingPass } from "./output-swing-pass";
-import { confirmationCutActive } from "./confirmation-cut";
-import { witnessDeciderOrderOn } from "./decider-order";
 
 function controlSnapshot(windows: AsBuiltCheckInputs[1], cycle: WindowCycle, swings: FractionalSwings = {}, pickup = false) {
     // executeAsBuiltCheck installs the supplied exact cycle over any swing override.
@@ -788,4 +709,12 @@ function requestForCheck(owner: NonNullable<ReturnType<typeof recording>>) {
         owner.request = Object.freeze({ ...owner.settings, prove_start_phases });
     }
     return owner.request;
+}
+
+/** What runAsBuiltCheck yields */
+export interface AsBuiltRun {
+    result: TrialRun;
+    check: AsBuiltStabilityCheck;
+    /** The long run of the check, when it made one */
+    stock?: StockRecording;
 }

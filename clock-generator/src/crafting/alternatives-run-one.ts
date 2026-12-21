@@ -1,6 +1,5 @@
 import { bindOutputControls } from "./search/verification/worker-controls";
-import { openOrdinaryModel } from "./rank";
-import type { PreferenceModel } from "./search/models/ordinary";
+import { openOrdinaryModel, findQualification, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, SHORT_PERIOD_CLOCK_ID, type PreferenceModel, SMALLER_TIME_STUDY_MAKER } from "./search";
 import { recording, recordListing, recordLosses } from "./search/verification/record";
 import { ordinaryLossGroups } from "./search/verification/ordinary-plan";
 import { excessLossOf } from "./random-margins";
@@ -14,7 +13,7 @@ import { withListedCounters } from './search/verification/provenance';
 import { withNetwork } from './inserter-counters';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import type { Logger } from '../common/logger';
-import { disturbanceTrialsOf, lossLabel, lossLimitOf, recoveredOnSampledCounter, reportOf, withEveryTrialCounted, withSampledCounterRecovery, type LossOutcome, type SkippedTrial, copiesRecoveryProofRows, exactWitnessTrial, recoveryProofRows, rememberCopiesRecovery } from './disturbance-trial';
+import { disturbanceTrialsOf, lossLabel, lossLimitOf, reportOf, withEveryTrialCounted, type LossOutcome, type SkippedTrial, copiesRecoveryProofRows, recoveryProofRows, rememberCopiesRecovery } from './disturbance-trial';
 import { sharedItemDeadlockRisks } from './deadlock-risk';
 import { disturbanceTrialInsight, regionsJoinedInsights, beltPickupNotTestedInsights, chestDrillInsights, clockInsights, deadlockRiskInsight, dropSpacingInsights, lanesExactlyFullInsights, onePerCopyFeedInsights, assumedCopySpacingInsights, droppedOntoSharedLaneInsights, outputLineNotJudgedInsights, outputLinesInsights, sideLoadedDropInsights, startDependenceInsight, withWakeUpsFromStarts } from './insights';
 import type { ChestDrillClock } from './chest-drill-windows';
@@ -22,36 +21,45 @@ import { chestDrillReasons, entityRoutesOf, planningRunMovedNothing, switchesNot
 import { clockBeltLabel } from './clock';
 import { OpenRange } from '../data-types';
 import { primitive_recovery_rows, verificationPlanningConfigOf } from './round-robin-polling-primitive-policy';
-import { BlueprintGenerationResult, clockedByConfig, SimulationStabilityCheck, fractionalSwingsOf } from './plan/unclocked-run';
+import { verifiedCheck } from './trial-as-built';
+import { withConfirmationCut } from './confirmation-cut';
+import { clockOnlyRunOf, rebuildWindowBlueprints } from './plan/unclocked-run';
+import { BlueprintGenerationResult, SimulationStabilityCheck, fractionalSwingsOf } from './plan/unclocked-run-types';
+import { clockedByConfig } from './plan/unclocked-run-helpers';
 import { CodedError, emitMakerLog, makerLogOn, noteClockCompletion, noteClockLanes, noteClockRun, noteTaktStep, reasonOf, reasonOfError, taktStepOf, timedCheck } from './maker-log';
 import { notMadeEvent } from './maker-log-events';
-import { findQualification, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, SHORT_PERIOD_CLOCK_ID } from './rank';
 import { loopStockBoundOf } from './candidates/loop-stock-bound';
-import { assessDisturbanceReport, clockRunProofOf, DisturbanceTrialAssessment, disturbanceTrialOf, disturbanceTrialVerdictOf, ClockAssessment, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withSettledOutput } from './trial';
-import type { ProofLedgerRow, RecoveryProof } from './proof-ledger';
+import {
+    clockRunProofOf, clockVerdictOf, isNotChecked, materializeReturnWitnesses,
+    recoveredOnSampledCounter, recoveryTrialPasses, sharedLaneCheckRead, withSampledCounterRecovery,
+    type ClockAssessment, type ClockSharedLaneLoss, type ProofLedgerRow, type RecoveryProof, type SharedLaneCheck,
+} from './assessment';
+import { assessDisturbanceReport, DisturbanceTrialAssessment, disturbanceTrialVerdictOf, clockVerificationSignature, roundedClockTrial, startDependenceVerdictOf, withSettledOutput } from './trial';
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, deciderBuildOrderOf, withExportedWiring } from './trial-core';
+import { disturbanceTrialOf, FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS, wakeUpsFromStartsOf } from './trial-long-run';
 import type { WakeUpsFromStarts } from './wake-ups-from-starts';
 import { alternativeIdOf, ChestDrillFallbackKind, ListingSettings, strategyListedAs, strategyOf } from './clock-strategy';
 import { signalsPerMinuteOf } from './clock-signals';
 import { StartDependence, startDependenceNote } from './start-dependence';
 import type { NotMadeClock } from './why-not-stable';
 import { DEFAULT_KICK_START_ITEMS } from './kick-start';
-import { ClockSharedLaneLoss, isNotChecked, judgeSharedLanes, sharedLaneRunsOf } from './shared-lane-verdict';
-import { buildFeeders, type ClockOnCopies, isInternalError, SharedLaneCheck, verdictWithCopies, VerdictWithCopies, type CopiesChecks } from './copies-verdict';
+import { judgeSharedLanes, sharedLaneRunsOf } from './shared-lane-verdict';
+import { buildFeeders, type ClockOnCopies, isInternalError, verdictWithCopies, VerdictWithCopies, type CopiesChecks } from './copies-verdict';
 import { judgedConfigHashOf, type JudgedConfigHash } from './judged-config-hash';
 import { emitLaneCheck, laneCheckObserved } from './lane-check-observer';
 import { copyMembershipAssumed, lossOutcomeOnSharedLanes } from './shared-lane-model';
-import { materializeReturnWitnesses } from './return-witness';
 import { withTickPurpose } from './tick-ledger';
 import { captureStaged, stagedCaptureOn, type StagedCapture } from './staged-capture';
 import { currentBuildRegions } from './graph/build-regions';
 import { currentRegionScope } from './candidates/region-lift';
 import { mergedClockCheck } from './confirmation-cut';
-import { CheckedLanes, checkedLanesOf } from './checked-lanes';
+import { checkedLanesOf } from './checked-lanes';
+import { CheckedLanes } from './checked-lanes-types';
 import { buildToNameOf } from './build-names';
 import { copiesJudged, CopiesTrialVerdict } from './shared-lane-trial';
 import { carryFindPreview, inFindMaker, noteFindJudgement, withdrawFindCheck, withdrawFindMaker } from './find-production-preview';
-import { mergeCloseWindows } from './merge-close-windows';
-import { SMALLER_TIME_STUDY_MAKER, acceptsWindowMerge, fastPercent, holds, keepsWindowMergeCost, outputCapacityPerSecond, sharedLaneLossNote, windowDeciderCount, windowMergeCostOf, withOutputSwings, withResolvedName, withSmallerTimeStudyMaker } from './alternatives-types';
+import { deciderOrderMatches, mergeCloseWindows, windowMap } from './installation';
+import { acceptsWindowMerge, fastPercent, holds, keepsWindowMergeCost, outputCapacityPerSecond, sharedLaneLossNote, windowDeciderCount, windowMergeCostOf, withOutputSwings, withResolvedName, withSmallerTimeStudyMaker } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeRun } from './alternatives-types';
 import { SkippedWindowVariant, TILED_LCM_REPEAT, asBuiltNotes, beltNote, disturbanceTrialNote, itemsPerSecondOverCopies, movedNamed, plannedChestDrillWindows, wakeUpsFromStartsNote, withCopiesTrial } from './alternatives-definitions';
 import type { HandRoomComparison, VerificationAssessment } from './alternatives-definitions';
@@ -63,9 +71,6 @@ function planningRunMovedNothingError(result: BlueprintGenerationResult): CodedE
         reasonOf("planning_run_moved_nothing", { window_cycle_ticks: ticks, expected_items: result.stability_check.expected_output_items }));
 }
 
-
-
-
 /**
  * A witness promises whole hands in every counter bin. A normal recovery can also pass by averaging a repeating
  * branch. Read the outcomes before they are reduced to the listing's verdict, so each loss runs only once.
@@ -74,12 +79,9 @@ function exactWitnessRecovery(outcome: LossOutcome, period: number): boolean {
     if (!outcome.recovers || outcome.bin_ticks !== period || outcome.window_cycles_per_bin !== 1
         || outcome.trials.length !== outcome.planned_trials) return false;
     const indexes = new Set(outcome.trials.map(trial => trial.plan_index));
-    return outcome.trials.every((trial, i) => indexes.has(i) && !trial.copies_not_judged?.length
-        && exactWitnessTrial(trial, trial.copies, outcome.expected_per_bin));
+    return outcome.trials.every((trial, i) => indexes.has(i)
+        && recoveryTrialPasses(trial, trial.copies, trial.copies_not_judged, outcome.expected_per_bin, true));
 }
-
-
-
 
 function witnessDisturbanceVerdict(config: Config, result: BlueprintGenerationResult, logger: Logger,
     progress?: (detail: string) => void): DisturbanceTrialAssessment {
@@ -103,9 +105,6 @@ function witnessDisturbanceVerdict(config: Config, result: BlueprintGenerationRe
     }
 }
 
-
-
-
 const WITNESS_COPY_CHECKS: CopiesChecks = {
     sharedLanes: (config, windows, window_cycle, logger, options) => judgeSharedLanes(config, windows, window_cycle, logger,
         { for_log: options?.for_log === true, feeders: buildFeeders() }),
@@ -114,8 +113,7 @@ const WITNESS_COPY_CHECKS: CopiesChecks = {
         const lanes = model.lanes.filter(lane => lane.shared).map(lane => `${lane.belt_id}/${lane.lane}`);
         if (lanes.length === 0) return null;
         const period = windowCycleTicks(window_cycle);
-        const windows = new Map(Object.entries(clock_windows).map(([arm, ranges]) =>
-            [arm, ranges.map(range => OpenRange.from(range.start, range.end))]));
+        const windows = windowMap(clock_windows);
         const registry = createEntityRegistryFromConfig(config);
         const losses = disturbanceTrialsOf(registry, config.setpoint.item);
         const limit = lossLimitOf(registry);
@@ -153,9 +151,6 @@ const WITNESS_COPY_CHECKS: CopiesChecks = {
             ...judged.fields() }, sampled), rows);
     },
 };
-
-
-
 
 /** Captures a clock for a staged generation's pool (`staged-capture.ts`): never a cut group's own clock inside the region step */
 function captureForStaged(capture: Omit<StagedCapture, "slot" | "layer" | "pass">): void {
@@ -464,11 +459,8 @@ export function runAlternativeOfWithModel(
     const checkedLanes = (trial: Trial, copies_trial: CopiesTrialVerdict | null): CheckedLanes | null => {
         if (!checked_lanes_of.has(trial)) {
             const on = used.planned_on ?? config;
-            const check = sharedLaneCheck(trial);
-            const judgement = check?.judgement ?? null;
-            const stopped = check?.losses.find(isNotChecked);
             checked_lanes_of.set(trial, checkedLanesOf({ config: on, holds: trial.held,
-                judged: stopped !== undefined ? { stopped } : judgement, window_cycle_ticks: trial.clock_window_cycle, copies_trial, judged_config: judgedConfigOf(trial), logger }));
+                judged: sharedLaneCheckRead(sharedLaneCheck(trial)), window_cycle_ticks: trial.clock_window_cycle, copies_trial, judged_config: judgedConfigOf(trial), logger }));
         }
         return checked_lanes_of.get(trial)!;
     };
@@ -627,7 +619,25 @@ export function runAlternativeOfWithModel(
             || exact.assessment.disturbance_trial?.survives !== true) return list(exact);
         const on = used.planned_on ?? config;
         let kept = exact;
-        const optimized = mergeCloseWindows(on, result, logger, candidate => {
+        const baseline_as_built = result.stability_check.as_built!;
+        const { ticks, exact_ticks } = result.simulation_duration;
+        const planned = verificationPlanningConfigOf(on, result);
+        const starts = baseline_as_built.confirmation_cut === undefined
+            ? Math.max(AS_BUILT_START_PHASES, baseline_as_built.start_phases_checked) : FULL_CHECK_START_PHASES;
+        const long_run_ticks = result.loop_windows === undefined ? FREE_RUNNING_CHECK_TICKS : LOOP_WINDOW_CHECK_TICKS;
+        const verifyMerge = (clock_windows: typeof result.clock_windows, windows: Map<string, OpenRange[]>,
+            canUseBlueprint: (candidate: BlueprintGenerationResult) => boolean, before_wakes: number) => {
+            const rebuilt = rebuildWindowBlueprints(result, windows);
+            if (rebuilt === undefined) return null;
+            const candidate = { ...result, ...rebuilt, clock_windows };
+            if (!canUseBlueprint(candidate)) return null;
+            const as_built = withExportedWiring({ ...planned, overrides: { ...planned.overrides, derive_clock_windows: false } }, candidate);
+            if (!deciderOrderMatches(candidate, deciderBuildOrderOf(as_built, windows, ticks))) return null;
+            const trial = withConfirmationCut(undefined, () => verifiedCheck("merge", as_built, windows, exact_ticks ?? ticks, logger, starts, undefined,
+                long_run_ticks, undefined, false, "loop-windows", fractionalSwingsOf(result.output_cycle_plan, exact_ticks), wakes => wakes > before_wakes));
+            return { candidate, check: trial?.check, clock_only_run: trial ? clockOnlyRunOf(trial.result) : undefined };
+        };
+        const optimized = mergeCloseWindows(on, result, logger, verifyMerge, candidate => {
             if (windowDeciderCount(candidate.blueprint) >= kept.deciders) return null;
             const loss = disturbanceTrialVerdictOf(on, candidate, logger, report);
             if (loss.disturbance_trial?.survives !== true) return null;

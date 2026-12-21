@@ -113,7 +113,7 @@ it("confirms only on the unrestricted retry after the wait pass rejects a qualif
 
 it("stops at eight swings before the earlier display slot for sixteen", async () => {
     const plan = await import("./alternatives-plan");
-    const { findQualification } = await import("./rank");
+    const { findQualification } = await import("./search");
     const config = await loadConfigFromFile(config_paths.STONE_BRICK_HALF_DRILL_BELT);
     const original = plan.planClockAlternativesWithModel;
     let preference: Parameters<typeof original>[0];

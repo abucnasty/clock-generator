@@ -1,4 +1,4 @@
-import type { ClockAlternativeView } from '../worker/types';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 
 /** The fields of a clock its shown rate is read from */
 export type RatedClock = {
@@ -14,4 +14,12 @@ export type RatedClock = {
 export function shownRateOf(clock: RatedClock): number {
     const made = clock.checkedLanes?.copies_made;
     return (clock.assessment.shared_lane_losses?.length ?? 0) > 0 && made !== undefined ? made.items_per_second : clock.assessment.items_per_second;
+}
+
+/**
+ * The clock has no enable windows and its run was not checked as built: its rate is then the planning run's, not the
+ * unclocked run's, so no display gives it
+ */
+export function rateNotChecked(clock: Pick<ClockAlternativeView, 'ranking'> & Partial<Pick<ClockAlternativeView, 'asBuilt'>>): boolean {
+    return clock.ranking.no_enable_windows === true && clock.asBuilt === null;
 }

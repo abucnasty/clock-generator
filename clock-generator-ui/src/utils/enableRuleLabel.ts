@@ -1,6 +1,6 @@
 import { EnableControlMode } from 'clock-generator/light';
 import { isCondition } from '../components/ruleSetUtils';
-import type { EnableControlOverride, RuleSet } from '../hooks/useConfigForm';
+import type { EnableControlOverride, RuleSet } from '@/utils/configForm/formData';
 
 /** The longest text the chip shows; the tooltip and the accessible name always have the whole rule */
 export const ENABLE_CHIP_MAX_CHARS = 32;

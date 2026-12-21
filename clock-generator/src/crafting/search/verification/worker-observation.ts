@@ -1,4 +1,4 @@
-import { clock_run_proof } from "../../trial-core";
+import { clock_run_proof } from "../../assessment";
 import { ordinaryPlan, startDiagnostics, type OrdinaryObservation, type OrdinaryPlan } from "./ordinary-plan";
 import { belongsToJudgment } from "./provenance";
 import { snapshot, type Json } from "./worker-controls";

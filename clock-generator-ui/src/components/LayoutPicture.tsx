@@ -1,4 +1,5 @@
-import { isItemRef, type ItemRef } from "clock-generator/light";
+import type { EntitySelection, SelectorEntityType } from '../utils/entitySelector';
+import { isItemRef, type ItemRef, entityLabel } from "clock-generator/light";
 import { memo, useId, useState, type KeyboardEvent, type ReactNode, type SVGProps } from 'react';
 import type { GroundInserter } from 'clock-generator/browser';
 import type { Layout, LayoutBeltTile, LayoutBox, LayoutInserter, LayoutNotClocked } from '../utils/layoutOf';
@@ -11,10 +12,8 @@ import { beltColour, LAYOUT_GROUND, regionColour } from '../utils/layoutColours'
 import type { RegionTints } from '../utils/layoutRegions';
 import { useGameNames } from '../hooks/useGameNames';
 import { groundInserterLine } from '../utils/blueprintPaste';
-import { entityLabel } from '../utils/entityLabel';
 import { factorioIconPath } from '../utils/factorioIcon';
-import { WithQuality } from './QualityBadge';
-import type { EntityClickType } from './ConfigFlowDiagram';
+import { WithQuality } from '@/controls/QualityBadge';
 
 /** The colours of the picture: it is drawn on its own dark ground, so they hold in either theme */
 const INK = '#1a1a1a';
@@ -44,8 +43,8 @@ interface LayoutPictureProps {
     outline?: RegionTints | null;
     /** The entities of the units a selection takes, or a box would take, by picture key "machine:3", each with its unit's key: a stroke is drawn round each unit */
     taken?: ReadonlyMap<string, number> | null;
-    selection: { kind: EntityClickType; id: number } | null;
-    onSelect(kind: EntityClickType, id: number): void;
+    selection: EntitySelection | null;
+    onSelect(kind: SelectorEntityType, id: number): void;
     /** What screen readers say after each entity's name: what a pick of it does beyond selecting it. None: it only selects */
     description?: string;
     /**
@@ -64,7 +63,7 @@ export interface LayoutPlayback {
     /** Entities outlined, by picture key "machine:3", "belt:2", "inserter:5": what a pointed-at row or group names */
     outlined: ReadonlySet<string>;
     /** The pointer entered an entity, or left it (null) */
-    onPoint?(entity: { kind: EntityClickType; id: number } | null): void;
+    onPoint?(entity: EntitySelection | null): void;
 }
 const ON_FILL = '#F0E442';
 const OUTLINE = '#FFA600';
@@ -385,8 +384,8 @@ function JoinLine({ layout, combinator }: { layout: Layout; combinator: LayoutCo
  * letter and colour of each combinator on the inserters and drills it switches on.
  */
 function LayoutPictureComponent({ docked, layout, marks, names, tints, outline = null, taken = null, selection, onSelect, description, combinators = null, playback = null }: LayoutPictureProps) {
-    const point = (kind: EntityClickType, id: number) => playback?.onPoint ? (on: boolean) => playback.onPoint?.(on ? { kind, id } : null) : undefined;
-    const isSelected = (kind: EntityClickType, id: number) => selection?.kind === kind && selection.id === id;
+    const point = (kind: SelectorEntityType, id: number) => playback?.onPoint ? (on: boolean) => playback.onPoint?.(on ? { kind, id } : null) : undefined;
+    const isSelected = (kind: SelectorEntityType, id: number) => selection?.kind === kind && selection.id === id;
     const tintOf = (kind: string, id: number) => tints?.of.get(`${kind}:${id}`);
     const marked = (same_place: readonly unknown[]) => same_place.length > 0;
     const selected = selection === null || combinators === null ? undefined : combinators.get(`${selection.kind}:${selection.id}`);

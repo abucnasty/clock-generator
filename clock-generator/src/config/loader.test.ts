@@ -8,30 +8,56 @@ import { ConfigValidationError } from "./errors";
 import { BeltType } from "../common/entity-types";
 import { MiningDrillType } from "../entities";
 
+const item = (name: string) => ({ name, quality: "normal" as const });
+
+const baseConfig = (overrides: Record<string, unknown> = {}) => ({
+    belts: [],
+    inserters: [],
+    machines: [],
+    setpoint: { copies: 1, items_per_second: 1, item: item("iron-gear-wheel") },
+    ...overrides,
+});
+
+const jsonConfig = (overrides: Record<string, unknown> = {}) => JSON.stringify(baseConfig(overrides));
+
+const beltEntry = (type: string, lanes = [{ ingredient: item("iron-plate"), stack_size: 1 }, { ingredient: null, stack_size: 1 }]) => ({
+    id: 1,
+    lanes,
+    type,
+});
+
+const drillEntry = (overrides: Record<string, unknown> = {}) => ({
+    id: 1,
+    mined_item_name: item("iron-ore"),
+    speed_bonus: 0,
+    productivity: 0,
+    target: { id: 1, type: "machine" },
+    type: "electric-mining-drill",
+    ...overrides,
+});
+
+const parseValidationError = (json: string): Promise<ConfigValidationError> => parseConfig(json).then(() => expect.fail("Should have thrown"), (error: unknown) => {
+    expect(error).toBeInstanceOf(ConfigValidationError);
+    return error as ConfigValidationError;
+});
+
 describe("parseConfig", () => {
     describe("valid configurations", () => {
         it("reads a denominator-first rate through the JSON file entry", async () => {
-            const source = { belts: [], inserters: [], machines: [], setpoint: {
-                copies: 2.25, items_per_second: { denominator: 7, numerator: 16 }, item: { name: "iron-gear-wheel", quality: "normal" } } };
-            const parsed = await parseConfig(JSON.stringify(source));
+            const json = jsonConfig({
+                setpoint: { copies: 2.25, items_per_second: { denominator: 7, numerator: 16 }, item: item("iron-gear-wheel") },
+            });
+            const parsed = await parseConfig(json);
             expect(JSON.stringify(parsed.setpoint.items_per_second)).toBe('{"numerator":16,"denominator":7}');
             expect(parsed.setpoint.copies).toBe(2.25);
         });
+
         it("should parse a minimal valid config", async () => {
-            const json = `{
-                "belts": [],
-                "inserters": [],
-                "machines": [],
-                "setpoint": {
-                    "copies": 2,
-                    "items_per_second": 1.5,
-                    "item": {"name": "electronic-circuit", "quality": "normal"}
-                }
-            }`;
+            const config = await parseConfig(jsonConfig({
+                setpoint: { copies: 2, items_per_second: 1.5, item: item("electronic-circuit") },
+            }));
 
-            const config = await parseConfig(json);
-
-            expect(config.setpoint.item).toEqual({ name: "electronic-circuit", quality: "normal" });
+            expect(config.setpoint.item).toEqual(item("electronic-circuit"));
             expect(config.setpoint.items_per_second).toBe(1.5);
             expect(config.setpoint.copies).toBe(2);
             expect(config.machines).toEqual([]);
@@ -43,62 +69,32 @@ describe("parseConfig", () => {
         });
 
         it("should parse a config with machines", async () => {
-            const json = `{
-                "belts": [],
-                "inserters": [],
-                "machines": [
-                    {
-                        "crafting_speed": 1.25,
-                        "id": 1,
-                        "productivity": 0.5,
-                        "recipe": { "name": "iron-gear-wheel", "quality": "normal" },
-                        "prototype": "assembling-machine-3"
-                    }
-                ],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 2,
-                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
-                }
-            }`;
-
-            const config = await parseConfig(json);
+            const config = await parseConfig(jsonConfig({
+                machines: [{
+                    crafting_speed: 1.25,
+                    id: 1,
+                    productivity: 0.5,
+                    recipe: item("iron-gear-wheel"),
+                    prototype: "assembling-machine-3",
+                }],
+                setpoint: { copies: 1, items_per_second: 2, item: item("iron-gear-wheel") },
+            }));
 
             expect(config.machines).toHaveLength(1);
             expect(config.machines[0]).toEqual({
                 id: 1,
-                recipe: { name: "iron-gear-wheel", quality: 'normal' as const },
+                recipe: item("iron-gear-wheel"),
                 productivity: 0.5,
                 crafting_speed: 1.25,
-                prototype: "assembling-machine-3"
+                prototype: "assembling-machine-3",
             });
         });
 
         it("should parse a config with inserters (belt source)", async () => {
-            const json = `{
-                "belts": [],
-                "inserters": [
-                    {
-                        "sink": {
-                            "id": 1,
-                            "type": "machine"
-                        },
-                        "source": {
-                            "id": 1,
-                            "type": "belt"
-                        },
-                        "stack_size": 3
-                    }
-                ],
-                "machines": [],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": {"name": "electronic-circuit", "quality": "normal"}
-                }
-            }`;
-
-            const config = await parseConfig(json);
+            const config = await parseConfig(jsonConfig({
+                inserters: [{ sink: { id: 1, type: "machine" }, source: { id: 1, type: "belt" }, stack_size: 3 }],
+                setpoint: { copies: 1, items_per_second: 1, item: item("electronic-circuit") },
+            }));
 
             expect(config.inserters).toHaveLength(1);
             expect(config.inserters[0].source).toEqual({ type: "belt", id: 1, pickup_length: 1 });
@@ -107,570 +103,216 @@ describe("parseConfig", () => {
         });
 
         it("should parse a config with inserters (machine to machine)", async () => {
-            const json = `{
-                "belts": [],
-                "inserters": [
-                    {
-                        "filters": [
-                            {"name": "iron-plate", "quality": "normal"},
-                            {"name": "copper-plate", "quality": "normal"}
-                        ],
-                        "overrides": {
-                            "animation": {
-                                "pickup_duration_ticks": 10
-                            }
-                        },
-                        "sink": {
-                            "id": 2,
-                            "type": "machine"
-                        },
-                        "source": {
-                            "id": 1,
-                            "type": "machine"
-                        },
-                        "stack_size": 4
-                    }
-                ],
-                "machines": [],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": {"name": "electronic-circuit", "quality": "normal"}
-                }
-            }`;
-
-            const config = await parseConfig(json);
+            const config = await parseConfig(jsonConfig({
+                inserters: [{
+                    filters: [item("iron-plate"), item("copper-plate")],
+                    overrides: { animation: { pickup_duration_ticks: 10 } },
+                    sink: { id: 2, type: "machine" },
+                    source: { id: 1, type: "machine" },
+                    stack_size: 4,
+                }],
+                setpoint: { copies: 1, items_per_second: 1, item: item("electronic-circuit") },
+            }));
 
             expect(config.inserters[0].source).toEqual({ type: "machine", id: 1 });
             expect(config.inserters[0].sink).toEqual({ type: "machine", id: 2 });
-            expect(config.inserters[0].filters).toEqual([{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }]);
+            expect(config.inserters[0].filters).toEqual([item("iron-plate"), item("copper-plate")]);
             expect(config.inserters[0].overrides?.animation?.pickup_duration_ticks).toBe(10);
         });
 
         it("should refuse a config with a belt of one lane", async () => {
-            const json = `{
-                "belts": [
-                    {
-                        "id": 1,
-                        "lanes": [
-                            {
-                                "ingredient": {"name": "iron-plate", "quality": "normal"},
-                                "stack_size": 4
-                            }
-                        ],
-                        "type": "express-transport-belt"
-                    }
-                ],
-                "inserters": [],
-                "machines": [],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": {"name": "electronic-circuit", "quality": "normal"}
-                }
-            }`;
-
             // every belt lists two lanes; a lane with no item has ingredient null
+            const json = jsonConfig({
+                belts: [beltEntry("express-transport-belt", [{ ingredient: item("iron-plate"), stack_size: 4 }])],
+                setpoint: { copies: 1, items_per_second: 1, item: item("electronic-circuit") },
+            });
+
             await expect(parseConfig(json)).rejects.toThrow(ConfigValidationError);
         });
 
         it("should parse a config with belts (two lanes)", async () => {
-            const json = `{
-                "belts": [
-                    {
-                        "id": 1,
-                        "lanes": [
-                            {
-                                "ingredient": {"name": "iron-plate", "quality": "normal"},
-                                "stack_size": 4
-                            },
-                            {
-                                "ingredient": {"name": "copper-plate", "quality": "normal"},
-                                "stack_size": 4
-                            }
-                        ],
-                        "type": "turbo-transport-belt"
-                    }
-                ],
-                "inserters": [],
-                "machines": [],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": {"name": "electronic-circuit", "quality": "normal"}
-                }
-            }`;
-
-            const config = await parseConfig(json);
+            const config = await parseConfig(jsonConfig({
+                belts: [beltEntry("turbo-transport-belt", [
+                    { ingredient: item("iron-plate"), stack_size: 4 },
+                    { ingredient: item("copper-plate"), stack_size: 4 },
+                ])],
+                setpoint: { copies: 1, items_per_second: 1, item: item("electronic-circuit") },
+            }));
 
             expect(config.belts[0].lanes).toHaveLength(2);
-            expect(config.belts[0].lanes[1]).toEqual({ ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4 });
+            expect(config.belts[0].lanes[1]).toEqual({ ingredient: item("copper-plate"), stack_size: 4 });
         });
 
         it("should parse a config with drills", async () => {
-            const json = `{
-                "belts": [],
-                "drills": {
-                    "configs": [
-                        {
-                            "id": 1,
-                            "mined_item_name": {"name": "iron-ore", "quality": "normal"},
-                            "speed_bonus": 0.5,
-                            "productivity": 500,
-                            "target": {
-                                "id": 1,
-                                "type": "machine"
-                            },
-                            "type": "electric-mining-drill"
-                        }
-                    ]
-                },
-                "inserters": [],
-                "machines": [],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": {"name": "iron-plate", "quality": "normal"}
-                }
-            }`;
-
-            const config = await parseConfig(json);
+            const config = await parseConfig(jsonConfig({
+                drills: { configs: [drillEntry({ speed_bonus: 0.5, productivity: 500 })] },
+                setpoint: { copies: 1, items_per_second: 1, item: item("iron-plate") },
+            }));
 
             expect(config.drills).toBeDefined();
             expect(config.drills?.configs).toHaveLength(1);
             expect(config.drills?.configs[0]).toEqual({
                 id: 1,
                 type: "electric-mining-drill",
-                mined_item_name: { name: "iron-ore", quality: "normal" },
+                mined_item_name: item("iron-ore"),
                 speed_bonus: 0.5,
                 productivity: 500,
-                target: { type: "machine", id: 1 }
+                target: { type: "machine", id: 1 },
             });
         });
 
         it("should parse a config with overrides", async () => {
-            const json = `{
-                "belts": [],
-                "inserters": [],
-                "machines": [],
-                "overrides": {
-                    "terminal_swing_count": 10
-                },
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": {"name": "electronic-circuit", "quality": "normal"}
-                }
-            }`;
-
-            const config = await parseConfig(json);
+            const config = await parseConfig(jsonConfig({
+                overrides: { terminal_swing_count: 10 },
+                setpoint: { copies: 1, items_per_second: 1, item: item("electronic-circuit") },
+            }));
 
             expect(config.overrides?.terminal_swing_count).toBe(10);
         });
 
-        const armConfig = (overrides: object) => JSON.stringify({
-            belts: [],
+        const armConfig = (overrides: object) => jsonConfig({
             inserters: [{ overrides, sink: { id: 1, type: "machine" }, source: { id: 1, type: "belt" }, stack_size: 4 }],
-            machines: [],
-            setpoint: { copies: 1, items_per_second: 1, item: { name: "iron-gear-wheel", quality: "normal" } },
         });
-        const drillConfig = (overrides: object) => JSON.stringify({
-            belts: [],
-            drills: { configs: [{
-                id: 1, mined_item_name: { name: "iron-ore", quality: "normal" }, overrides, speed_bonus: 0.5, productivity: 500,
-                target: { id: 1, type: "machine" }, type: "electric-mining-drill",
-            }] },
-            inserters: [],
-            machines: [],
-            setpoint: { copies: 1, items_per_second: 1, item: { name: "iron-gear-wheel", quality: "normal" } },
+        const drillConfig = (overrides: object) => jsonConfig({
+            drills: { configs: [drillEntry({ overrides, speed_bonus: 0.5, productivity: 500 })] },
         });
 
-        it("should parse inserter enable_control override with AUTO mode", async () => {
-            const json = armConfig({ enable_control: { mode: "AUTO" } });
-
-            const config = await parseConfig(json);
-
-            expect(config.inserters[0].overrides?.enable_control).toBeDefined();
-            expect(config.inserters[0].overrides?.enable_control?.mode).toBe("AUTO");
-        });
-
-        it("should parse inserter enable_control override with ALWAYS mode", async () => {
-            const json = armConfig({ enable_control: { mode: "ALWAYS" } });
-
-            const config = await parseConfig(json);
-
-            expect(config.inserters[0].overrides?.enable_control?.mode).toBe("ALWAYS");
-        });
-
-        it("should parse inserter enable_control override with CLOCKED mode", async () => {
-            const json = armConfig({ enable_control: { mode: "CLOCKED", window_cycle_ticks: 500, ranges: [{ end: 100, start: 0 }, { end: 300, start: 200 }] } });
-
-            const config = await parseConfig(json);
-
-            const enable_control = config.inserters[0].overrides?.enable_control;
-            expect(enable_control?.mode).toBe("CLOCKED");
-            if (enable_control?.mode === "CLOCKED") {
-                expect(enable_control.ranges).toHaveLength(2);
-                expect(enable_control.ranges[0]).toEqual({ start: 0, end: 100 });
-                expect(enable_control.ranges[1]).toEqual({ start: 200, end: 300 });
-                expect(enable_control.window_cycle_ticks).toBe(500);
-            }
-        });
-
-        it("should parse inserter enable_control CLOCKED mode without optional window_cycle_ticks", async () => {
-            const json = armConfig({ enable_control: { mode: "CLOCKED", ranges: [{ end: 50, start: 0 }] } });
-
-            const config = await parseConfig(json);
-
-            const enable_control = config.inserters[0].overrides?.enable_control;
-            expect(enable_control?.mode).toBe("CLOCKED");
-            if (enable_control?.mode === "CLOCKED") {
-                expect(enable_control.ranges).toHaveLength(1);
-                expect(enable_control.window_cycle_ticks).toBeUndefined();
+        it.each([
+            {
+                name: "AUTO mode",
+                enable_control: { mode: "AUTO" },
+                expected: { mode: "AUTO" },
+            },
+            {
+                name: "ALWAYS mode",
+                enable_control: { mode: "ALWAYS" },
+                expected: { mode: "ALWAYS" },
+            },
+            {
+                name: "CLOCKED mode",
+                enable_control: { mode: "CLOCKED", window_cycle_ticks: 500, ranges: [{ end: 100, start: 0 }, { end: 300, start: 200 }] },
+                expected: { mode: "CLOCKED", window_cycle_ticks: 500, ranges: [{ start: 0, end: 100 }, { start: 200, end: 300 }] },
+            },
+            {
+                name: "CLOCKED mode without optional window_cycle_ticks",
+                enable_control: { mode: "CLOCKED", ranges: [{ end: 50, start: 0 }] },
+                expected: { mode: "CLOCKED", ranges: [{ start: 0, end: 50 }] },
+            },
+        ])("should parse inserter enable_control override with $name", async ({ enable_control, expected }) => {
+            const config = await parseConfig(armConfig({ enable_control }));
+            const parsed = config.inserters[0].overrides?.enable_control;
+            expect(parsed).toEqual(expected);
+            if (parsed?.mode === "CLOCKED" && expected.window_cycle_ticks === undefined) {
+                expect(parsed.window_cycle_ticks).toBeUndefined();
             }
         });
 
         it("should parse inserter with both animation and enable_control overrides", async () => {
-            const json = armConfig({ animation: { pickup_duration_ticks: 15 }, enable_control: { mode: "ALWAYS" } });
-
-            const config = await parseConfig(json);
+            const config = await parseConfig(armConfig({
+                animation: { pickup_duration_ticks: 15 },
+                enable_control: { mode: "ALWAYS" },
+            }));
 
             expect(config.inserters[0].overrides?.animation?.pickup_duration_ticks).toBe(15);
             expect(config.inserters[0].overrides?.enable_control?.mode).toBe("ALWAYS");
         });
 
-        it("should parse drill enable_control override", async () => {
-            const json = drillConfig({ enable_control: { mode: "ALWAYS" } });
-
-            const config = await parseConfig(json);
-
-            expect(config.drills?.configs[0].overrides?.enable_control?.mode).toBe("ALWAYS");
-        });
-
-        it("should parse drill enable_control override with CLOCKED mode", async () => {
-            const json = drillConfig({ enable_control: { mode: "CLOCKED", ranges: [{ end: 60, start: 10 }] } });
-
-            const config = await parseConfig(json);
-
-            const enable_control = config.drills?.configs[0].overrides?.enable_control;
-            expect(enable_control?.mode).toBe("CLOCKED");
-            if (enable_control?.mode === "CLOCKED") {
-                expect(enable_control.ranges).toHaveLength(1);
-                expect(enable_control.ranges[0]).toEqual({ start: 10, end: 60 });
-            }
+        it.each([
+            {
+                name: "ALWAYS mode",
+                enable_control: { mode: "ALWAYS" },
+                expected: { mode: "ALWAYS" },
+            },
+            {
+                name: "CLOCKED mode",
+                enable_control: { mode: "CLOCKED", ranges: [{ end: 60, start: 10 }] },
+                expected: { mode: "CLOCKED", ranges: [{ start: 10, end: 60 }] },
+            },
+        ])("should parse drill enable_control override with $name", async ({ enable_control, expected }) => {
+            const config = await parseConfig(drillConfig({ enable_control }));
+            expect(config.drills?.configs[0].overrides?.enable_control).toEqual(expected);
         });
 
         it("should parse all belt types", async () => {
-            const belt_types = Object.values(BeltType)
-
-            for (const belt_type of belt_types) {
-                const json = `{
-                "belts": [
-                    {
-                        "id": 1,
-                        "lanes": [
-                            {
-                                "ingredient": {"name": "iron-plate", "quality": "normal"},
-                                "stack_size": 1
-                            },
-                            {
-                                "ingredient": null,
-                                "stack_size": 1
-                            }
-                        ],
-                        "type": "${belt_type}"
-                    }
-                ],
-                "inserters": [],
-                "machines": [],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
-                }
-            }`;
-
-                const config = await parseConfig(json);
+            for (const belt_type of Object.values(BeltType)) {
+                const config = await parseConfig(jsonConfig({ belts: [beltEntry(belt_type)] }));
                 expect(config.belts[0].type).toBe(belt_type);
             }
         });
 
         it("should parse all drill types", async () => {
-            const drill_types = Object.values(MiningDrillType);
-            for (const drill_type of drill_types) {
-                const json = `{
-                "belts": [],
-                "drills": {
-                    "configs": [
-                        {
-                            "id": 1,
-                            "mined_item_name": {"name": "iron-ore", "quality": "normal"},
-                            "speed_bonus": 0,
-                            "productivity": 0,
-                            "target": {
-                                "id": 1,
-                                "type": "machine"
-                            },
-                            "type": "${drill_type}"
-                        }
-                    ]
-                },
-                "inserters": [],
-                "machines": [],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
-                }
-            }`;
-
-                const config = await parseConfig(json);
+            for (const drill_type of Object.values(MiningDrillType)) {
+                const config = await parseConfig(jsonConfig({ drills: { configs: [drillEntry({ type: drill_type })] } }));
                 expect(config.drills?.configs[0].type).toBe(drill_type);
             }
         });
     });
 
     describe("validation errors", () => {
-        it("should throw ConfigValidationError for missing required fields", async () => {
-            const json = `{
-                "belts": [],
-                "inserters": [],
-                "machines": [],
-                "setpoint": {
-                    "item": {"name": "electronic-circuit", "quality": "normal"}
-                }
-            }`;
-
-            await expect(parseConfig(json)).rejects.toThrow(ConfigValidationError);
-        });
-
-        it("should throw ConfigValidationError for invalid types", async () => {
-            const json = `{
-                "belts": [],
-                "inserters": [],
-                "machines": [],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": "not a number",
-                    "item": {"name": "electronic-circuit", "quality": "normal"}
-                }
-            }`;
-
-            await expect(parseConfig(json)).rejects.toThrow(ConfigValidationError);
-        });
-
-        it("should throw ConfigValidationError for invalid belt type", async () => {
-            const json = `{
-                "belts": [
-                    {
-                        "id": 1,
-                        "lanes": [
-                            {
-                                "ingredient": {"name": "iron-plate", "quality": "normal"},
-                                "stack_size": 1
-                            },
-                            {
-                                "ingredient": null,
-                                "stack_size": 1
-                            }
-                        ],
-                        "type": "invalid-belt-type"
-                    }
-                ],
-                "inserters": [],
-                "machines": [],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
-                }
-            }`;
-
-            await expect(parseConfig(json)).rejects.toThrow(ConfigValidationError);
-        });
-
-        it("should throw ConfigValidationError for invalid drill type", async () => {
-            const json = `{
-                "belts": [],
-                "drills": {
-                    "configs": [
-                        {
-                            "id": 1,
-                            "mined_item_name": {"name": "iron-ore", "quality": "normal"},
-                            "speed_bonus": 0,
-                            "productivity": 0,
-                            "target": {
-                                "id": 1,
-                                "type": "machine"
-                            },
-                            "type": "invalid-drill-type"
-                        }
-                    ]
-                },
-                "inserters": [],
-                "machines": [],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
-                }
-            }`;
-
-            await expect(parseConfig(json)).rejects.toThrow(ConfigValidationError);
-        });
-
-        it("should throw ConfigValidationError for invalid inserter source type", async () => {
-            const json = `{
-                "belts": [],
-                "inserters": [
-                    {
-                        "sink": {
-                            "id": 1,
-                            "type": "machine"
-                        },
-                        "source": {
-                            "id": 1,
-                            "type": "invalid"
-                        },
-                        "stack_size": 1
-                    }
-                ],
-                "machines": [],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
-                }
-            }`;
-
+        it.each([
+            {
+                name: "missing required fields",
+                json: jsonConfig({ setpoint: { item: item("electronic-circuit") } }),
+            },
+            {
+                name: "invalid types",
+                json: jsonConfig({ setpoint: { copies: 1, items_per_second: "not a number", item: item("electronic-circuit") } }),
+            },
+            {
+                name: "invalid belt type",
+                json: jsonConfig({ belts: [beltEntry("invalid-belt-type")] }),
+            },
+            {
+                name: "invalid drill type",
+                json: jsonConfig({ drills: { configs: [drillEntry({ type: "invalid-drill-type" })] } }),
+            },
+            {
+                name: "invalid inserter source type",
+                json: jsonConfig({ inserters: [{ sink: { id: 1, type: "machine" }, source: { id: 1, type: "invalid" }, stack_size: 1 }] }),
+            },
+        ])("should throw ConfigValidationError for $name", async ({ json }) => {
             await expect(parseConfig(json)).rejects.toThrow(ConfigValidationError);
         });
 
         it("should provide detailed error messages", async () => {
-            const json = `{
-                "belts": [],
-                "inserters": [],
-                "machines": [],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": -1,
-                    "item": {"name": "electronic-circuit", "quality": "normal"}
-                }
-            }`;
-
-            try {
-                await parseConfig(json);
-                expect.fail("Should have thrown");
-            } catch (error) {
-                expect(error).toBeInstanceOf(ConfigValidationError);
-                const validation_error = error as ConfigValidationError;
-                expect(validation_error.issues).toHaveLength(1);
-                expect(validation_error.issues[0].path).toContain("items_per_second");
-            }
+            const validation_error = await parseValidationError(jsonConfig({
+                setpoint: { copies: 1, items_per_second: -1, item: item("electronic-circuit") },
+            }));
+            expect(validation_error.issues).toHaveLength(1);
+            expect(validation_error.issues[0].path).toContain("items_per_second");
         });
 
         it("should report multiple errors", async () => {
-            const json = `{
-                "belts": [],
-                "inserters": [],
-                "machines": "not an array",
-                "setpoint": {
-                    "items_per_second": "invalid",
-                    "machines": -1,
-                    "item": 123
-                }
-            }`;
-
-            try {
-                await parseConfig(json);
-                expect.fail("Should have thrown");
-            } catch (error) {
-                expect(error).toBeInstanceOf(ConfigValidationError);
-                const validation_error = error as ConfigValidationError;
-                expect(validation_error.issues.length).toBeGreaterThan(1);
-            }
+            const validation_error = await parseValidationError(jsonConfig({
+                machines: "not an array",
+                setpoint: { items_per_second: "invalid", machines: -1, item: 123 },
+            }));
+            expect(validation_error.issues.length).toBeGreaterThan(1);
         });
     });
 
     describe("edge cases", () => {
         it("should handle empty arrays", async () => {
-            const json = `{
-                "belts": [],
-                "inserters": [],
-                "machines": [],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
-                }
-            }`;
-
-            const config = await parseConfig(json);
+            const config = await parseConfig(jsonConfig());
             expect(config.machines).toEqual([]);
             expect(config.inserters).toEqual([]);
             expect(config.belts).toEqual([]);
         });
 
         it("should handle optional fields being omitted", async () => {
-            const json = `{
-                "belts": [],
-                "inserters": [],
-                "machines": [
-                    {
-                        "crafting_speed": 1,
-                        "id": 1,
-                        "productivity": 0,
-                        "recipe": { "name": "test", "quality": "normal" }
-                    }
-                ],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
-                }
-            }`;
-
-            const config = await parseConfig(json);
+            const config = await parseConfig(jsonConfig({
+                machines: [{ crafting_speed: 1, id: 1, productivity: 0, recipe: item("test") }],
+            }));
             expect(config.machines[0]).not.toHaveProperty("type");
             expect(config.drills).toBeUndefined();
             expect(config.overrides).toBeUndefined();
         });
 
         it("should handle zero values where allowed", async () => {
-            const json = `{
-                "belts": [],
-                "drills": {
-                    "configs": [
-                        {
-                            "id": 1,
-                            "mined_item_name": {"name": "iron-ore", "quality": "normal"},
-                            "speed_bonus": 0,
-                            "productivity": 0,
-                            "target": {
-                                "id": 1,
-                                "type": "machine"
-                            },
-                            "type": "electric-mining-drill"
-                        }
-                    ]
-                },
-                "inserters": [],
-                "machines": [
-                    {
-                        "crafting_speed": 1,
-                        "id": 1,
-                        "productivity": 0,
-                        "recipe": { "name": "test", "quality": "normal" }
-                    }
-                ],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
-                }
-            }`;
-
-            const config = await parseConfig(json);
+            const config = await parseConfig(jsonConfig({
+                drills: { configs: [drillEntry()] },
+                machines: [{ crafting_speed: 1, id: 1, productivity: 0, recipe: item("test") }],
+            }));
             expect(config.machines[0].productivity).toBe(0);
             expect(config.drills?.configs[0].productivity).toBe(0);
             expect(config.drills?.configs[0].speed_bonus).toBe(0);
@@ -680,34 +322,19 @@ describe("parseConfig", () => {
 
 describe("parseConfigSafe", () => {
     it("should return success result for valid config", async () => {
-        const json = `{
-                "belts": [],
-                "inserters": [],
-                "machines": [],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
-                }
-            }`;
-
-        const result = await parseConfigSafe(json);
+        const result = await parseConfigSafe(jsonConfig());
 
         expect(result.success).toBe(true);
         if (result.success) {
-            expect(result.config.setpoint.item).toEqual({ name: "iron-gear-wheel", quality: "normal" });
+            expect(result.config.setpoint.item).toEqual(item("iron-gear-wheel"));
         }
     });
 
     it("should return failure result for invalid config", async () => {
-        const json = `{
-                "machines": [],
-                "setpoint": {
-                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
-                }
-            }`;
-
-        const result = await parseConfigSafe(json);
+        const result = await parseConfigSafe(JSON.stringify({
+            machines: [],
+            setpoint: { item: item("iron-gear-wheel") },
+        }));
 
         expect(result.success).toBe(false);
         if (!result.success) {
@@ -719,54 +346,30 @@ describe("parseConfigSafe", () => {
 
 describe("ConfigValidationError", () => {
     it("should format single error nicely", async () => {
-        const json = `{
-                "belts": [],
-                "inserters": [],
-                "machines": [],
-                "setpoint": {
-                    "copies": 1,
-                    "items_per_second": 1,
-                    "item": 123
-                }
-            }`;
-
-        try {
-            await parseConfig(json);
-        } catch (error) {
-            expect(error).toBeInstanceOf(ConfigValidationError);
-            const validation_error = error as ConfigValidationError;
-            expect(validation_error.message).toContain("item");
-        }
+        const validation_error = await parseValidationError(jsonConfig({
+            setpoint: { copies: 1, items_per_second: 1, item: 123 },
+        }));
+        expect(validation_error.message).toContain("item");
     });
 
     it("should provide getFormattedIssues method", async () => {
-        const json = `{
-                "machines": [],
-                "setpoint": {
-                    "item": {"name": "iron-gear-wheel", "quality": "normal"}
-                }
-            }`;
-
-        try {
-            await parseConfig(json);
-        } catch (error) {
-            expect(error).toBeInstanceOf(ConfigValidationError);
-            const validation_error = error as ConfigValidationError;
-            const formatted = validation_error.getFormattedIssues();
-            expect(typeof formatted).toBe("string");
-            expect(formatted.length).toBeGreaterThan(0);
-        }
+        const validation_error = await parseValidationError(JSON.stringify({
+            machines: [],
+            setpoint: { item: item("iron-gear-wheel") },
+        }));
+        const formatted = validation_error.getFormattedIssues();
+        expect(typeof formatted).toBe("string");
+        expect(formatted.length).toBeGreaterThan(0);
     });
 });
 
 describe("a drop spot on a belt", () => {
     const inserter = (id: number, sink: object, source: object = { type: "machine", id: 1 }) =>
         ({ id, source, sink });
-    const config = (inserters: object[]) => JSON.stringify({
-        belts: [{ id: 3, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "utility-science-pack", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
+    const config = (inserters: object[]) => jsonConfig({
+        belts: [{ id: 3, type: "turbo-transport-belt", lanes: [{ ingredient: item("utility-science-pack"), stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
         inserters,
-        machines: [],
-        setpoint: { copies: 1, items_per_second: 1, item: { name: "utility-science-pack", quality: "normal" } }
+        setpoint: { copies: 1, items_per_second: 1, item: item("utility-science-pack") },
     });
     const drop = (position: number) => ({ type: "belt", id: 3, drop: { lane: 1, position } });
 
@@ -792,7 +395,7 @@ describe("a drop spot on a belt", () => {
         const result = await parseConfigSafe(config([
             inserter(1, drop(0.5)),
             inserter(2, { type: "belt", id: 3 }),
-            inserter(5, { type: "belt", id: 3 })
+            inserter(5, { type: "belt", id: 3 }),
         ]));
 
         expect(result.success).toBe(false);
@@ -811,7 +414,7 @@ describe("a drop spot on a belt", () => {
 
     it("is refused on the source of an inserter", async () => {
         const result = await parseConfigSafe(config([
-            inserter(1, { type: "machine", id: 2 }, { type: "belt", id: 3, drop: { lane: 1, position: 1 } })
+            inserter(1, { type: "machine", id: 2 }, { type: "belt", id: 3, drop: { lane: 1, position: 1 } }),
         ]));
 
         expect(result.success).toBe(false);
@@ -822,8 +425,8 @@ describe("a drop spot on a belt", () => {
 });
 
 describe("loadConfigFromFile and the format key", () => {
-    const item = { name: "iron-gear-wheel", quality: "normal" };
-    const build = { setpoint: { item, items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [] };
+    const gear = item("iron-gear-wheel");
+    const build = { setpoint: { item: gear, items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [] };
     const withFile = async (text: string, run: (file: string) => Promise<void>) => {
         const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "config-format-"));
         const file = path.join(dir, "build.json");
@@ -837,7 +440,7 @@ describe("loadConfigFromFile and the format key", () => {
 
     it("loads a file of this format, and the parsed configuration has no key", () => withFile(JSON.stringify({ format: 2, ...build }), async file => {
         const config = await loadConfigFromFile(file);
-        expect(config.setpoint.item).toEqual(item);
+        expect(config.setpoint.item).toEqual(gear);
         expect("format" in config).toBe(false);
     }));
 
@@ -863,6 +466,6 @@ describe("loadConfigFromFile and the format key", () => {
     }));
 
     it("leaves parseConfig without the test: a configuration built in code needs no key", async () => {
-        expect((await parseConfig(JSON.stringify(build))).setpoint.item).toEqual(item);
+        expect((await parseConfig(JSON.stringify(build))).setpoint.item).toEqual(gear);
     });
 });

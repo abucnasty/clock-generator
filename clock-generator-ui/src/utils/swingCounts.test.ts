@@ -1,5 +1,4 @@
-import glossary from '../../../docs/maintainer/glossary.md?raw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, inject, it } from 'vitest';
 import { glossaryWithFocus } from './glossary';
 import { outputEnableWindowsText, outputSwingDetail, outputSwingSpanText, outputSwingText, shortSwingCount, swingCountText } from './swingCounts';
 
@@ -102,6 +101,7 @@ it('uses the same output cycle with a shorter display precision in the rail', ()
 });
 
 it('defines the output cycle by the swing count shared by each output machine’s inserters', () => {
+    const glossary = inject('maintainer_glossary');
     const [entry] = glossaryWithFocus(['crafting-cycle']).related;
     expect(entry.definition).toContain('Each output machine’s output inserters share a set number of swings');
     expect(glossary).toContain(`**Output cycle**:\n${entry.definition}`);

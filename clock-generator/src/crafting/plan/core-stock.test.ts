@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { stockOf } from "./core-result";
+import { stockOf } from "./core-result-stock";
 
 it("expands run lengths and detects a changed value or count", () => {
     const decode = (runs: number[]) => stockOf({ form: "runs", machines: [{ progress: runs }] });

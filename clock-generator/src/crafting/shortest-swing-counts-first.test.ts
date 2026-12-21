@@ -5,17 +5,14 @@ import { withoutOutsideSupply } from "../config/outside-supply";
 import type { Config } from "../config/schema";
 import {
     generateClockAlternatives,
-    isWakeLessSwingsCandidate,
-    planClockAlternatives,
-    predictedSwingCountWindowCycleTicks,
-    splitLowerSwingDefinitions,
 } from "./alternatives";
+import { isWakeLessSwingsCandidate, predictedSwingCountWindowCycleTicks, splitLowerSwingDefinitions } from "./alternatives-definitions";
+import { planClockAlternatives } from "./alternatives-plan";
 import * as generation from "./generate-clock";
 import * as phaseShiftedBatch from "./candidates/phase-shifted-batch";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { outputSwingRanking, userForcedTerminalSwingCount, type OutputSwingPass } from "./output-swing-pass";
-import { swingCountsListed } from "./planner/window-cycles";
-import { stableClockOnOffer, type ClockRanking } from "./rank";
+import { userForcedTerminalSwingCount, type OutputSwingPass } from "./output-swing-pass";
+import { swingCountsListed } from "./plan/allocation";
 import { CodedError, reasonOf } from "./maker-log";
 
 const options = { logger: quiet, factorio_states: false, fuel_consumption_view: false };
@@ -287,66 +284,6 @@ describe("shortest swing counts first", () => {
     });
 
     describe("local fallback firing and non-firing", () => {
-        const makeClock = (
-            id: string,
-            fields: {
-                verdict?: string;
-                wake_ups?: number | null;
-                runs_fast?: number;
-                recovery_untried?: boolean;
-                judged_output_wait?: number;
-            },
-        ) => {
-            const ranking: ClockRanking = {
-                meets_target_rate: (fields.verdict ?? "stable") !== "unstable",
-                rate_off_target: fields.runs_fast ?? 0,
-                holds_expected_output: (fields.verdict ?? "stable") !== "unstable",
-                wake_ups_per_minute: fields.wake_ups === undefined ? 1 : fields.wake_ups,
-                window_count: 1,
-                ...(fields.runs_fast !== undefined && { runs_fast: fields.runs_fast }),
-                ...(fields.recovery_untried === true && { recovery_untried: true }),
-            };
-            return {
-                id,
-                label: id,
-                verdict: fields.verdict ?? "stable",
-                judged_output_wait: fields.judged_output_wait,
-                ranking,
-            };
-        };
-        const makeRun = (...clocks: ReturnType<typeof makeClock>[]) => ({ signature: clocks[0].id, alternatives: clocks });
-        const rank = (it: ReturnType<typeof makeClock>) => it.ranking;
-
-        it("signals undefined when no counted stable clock is on offer, and defined at wake_ups >= 0 including 0", () => {
-            expect(stableClockOnOffer([makeRun(makeClock("primary", { verdict: "unstable" }))], rank)).toBeUndefined();
-            expect(stableClockOnOffer([makeRun(makeClock("primary", { wake_ups: null }))], rank)).toBeUndefined();
-            expect(stableClockOnOffer([makeRun(makeClock("swings-8", { runs_fast: 0.0002, wake_ups: 1 }))], rank)).toBeUndefined();
-            expect(stableClockOnOffer([makeRun(makeClock("swings-8", { recovery_untried: true, wake_ups: 1 }))], rank)).toBeUndefined();
-
-            const pass = {
-                limit: { through_count: 4, wait: 6, swing_ticks: 24, placement: { belt: 1, tiles: 1, sender: "s", receiver: "r", copy: 1, upstream_copy: 1 } },
-                wait: 6,
-            } satisfies OutputSwingPass;
-            const failed_wait = [makeRun(makeClock("swings-8", { wake_ups: 1, judged_output_wait: 12 }))];
-            expect(stableClockOnOffer(failed_wait, it => outputSwingRanking(it, pass))).toBeUndefined();
-            expect(stableClockOnOffer(failed_wait, it => outputSwingRanking(it, { ...pass, wait: 12 }))).toEqual({
-                id: "swings-8",
-                label: "swings-8",
-                wake_ups_per_minute: 1,
-            });
-
-            expect(stableClockOnOffer([makeRun(makeClock("swings-8", { wake_ups: 0 }))], rank)).toEqual({
-                id: "swings-8",
-                label: "swings-8",
-                wake_ups_per_minute: 0,
-            });
-            expect(stableClockOnOffer([makeRun(makeClock("primary", { wake_ups: null })), makeRun(makeClock("swings-8", { wake_ups: 2.5 }))], rank)).toEqual({
-                id: "swings-8",
-                label: "swings-8",
-                wake_ups_per_minute: 2.5,
-            });
-        });
-
         it("fires fallback in generateClockAlternatives when no initial clock is counted stable, running deferred counts descending before later stages", async () => {
             const config = await stone();
             const originalForConfig = generation.generateClockForConfig;

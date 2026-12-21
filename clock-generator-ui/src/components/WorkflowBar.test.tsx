@@ -4,6 +4,7 @@ import { expect, it, onTestFinished, vi } from 'vitest';
 import { pageWidth, show } from '../test/fixtures';
 import { buildValidationIssues, isRefused } from '../utils/buildValidation';
 import { CHECK_TEXT } from '../utils/checkThenGenerate';
+import { GenerationProvider, type GenerationState } from '@/features/generation';
 import { WorkflowBar } from './WorkflowBar';
 
 const opening = "No clock can hold this build's target:";
@@ -13,7 +14,7 @@ const none = { field_problems: [], coverage: [], chests: [], inserters: [], mach
 /** The bar as the page gives it, for the problems the last check found (none while the build has changed since) */
 function bar(failure?: Parameters<typeof buildValidationIssues>[0]['failure'], onGenerate = vi.fn()) {
     const problems = buildValidationIssues({ ...none, failure }).filter(issue => issue.blocks_generation);
-    const props: Parameters<typeof WorkflowBar>[0] = { view: 'configure', onViewChange: vi.fn(), is_loading: false, generation_failed: false,
+    const props: BarProps = { view: 'configure', onViewChange: vi.fn(), is_loading: false, generation_failed: false,
         progress_store: { get: () => null, set: vi.fn(), subscribe: () => () => undefined }, onGenerate, onCheckOnly: vi.fn(),
         primary_action: 'generate', busy: false, checking: null, check_status: failure ? 'invalid' : 'none',
         checked_for_generate: true, chip: null, blueprint_string: null, selected_label: null, selected_line: null, selected_id: null,
@@ -23,17 +24,31 @@ function bar(failure?: Parameters<typeof buildValidationIssues>[0]['failure'], o
     return props;
 }
 
+type Action = () => void;
+type BarProps = Parameters<typeof WorkflowBar>[0] & GenerationState
+    & { onGenerate: Action; onCheckOnly: Action; onCopy: Action; onGoToProblem: (problem: GenerationState['note'] & object) => void; onCancel: Action };
+
+/** The bar inside the provider the page puts around it, from one flat set of props */
+function Bar({ identity, entry_action, menu, setpoint_summary, hide_start_note, view, onViewChange,
+    onGenerate, onCheckOnly, onCopy, onGoToProblem, onCancel, ...state }: BarProps) {
+    return (
+        <GenerationProvider state={state} actions={{ generate: onGenerate, checkOnly: onCheckOnly, copy: onCopy, goToProblem: onGoToProblem, cancel: onCancel }}>
+            <WorkflowBar {...{ identity, entry_action, menu, setpoint_summary, hide_start_note, view, onViewChange }} />
+        </GenerationProvider>
+    );
+}
+
 const refusal = { message: `${opening} ${problem}`, diagnostics: [{ kind: 'refusal' as const, opening, problems: [problem, problem + ' '] }] };
 
 it('hides the start note alongside the introduction and keeps action tooltips', async () => {
     const note = { text: 'Paste a blueprint, try an example, or enter a build', target: null };
     const props = { ...bar(), note, start_here: true };
-    const { container, rerender, user } = show(<WorkflowBar {...props} />);
+    const { container, rerender, user } = show(<Bar {...props} />);
     expect(container.querySelector('#workflow-block-reason')?.textContent).toBe(note.text);
 
     // Pass the new option through props so this test can run against the original bar.
     const hide_start_note = { hide_start_note: true };
-    rerender(<WorkflowBar {...props} {...hide_start_note} />);
+    rerender(<Bar {...props} {...hide_start_note} />);
     expect(container.querySelector('#workflow-block-reason')).toBeNull();
     for (const name of [CHECK_TEXT.checkOnly, CHECK_TEXT.generate]) {
         const button = screen.getByText(name).closest('button')!;
@@ -44,13 +59,13 @@ it('hides the start note alongside the introduction and keeps action tooltips', 
     }
 
     const problem_note = { text: 'Choose a target output', target: { kind: 'target-item' } } as const;
-    rerender(<WorkflowBar {...props} note={problem_note} start_here={false} {...hide_start_note} />);
+    rerender(<Bar {...props} note={problem_note} start_here={false} {...hide_start_note} />);
     expect(container.querySelector('#workflow-block-reason')?.textContent).toBe(problem_note.text);
 });
 
 it('turns Generate off while the build is refused, says why, and counts each problem', async () => {
     const onGenerate = vi.fn();
-    const { user } = show(<WorkflowBar {...bar(refusal, onGenerate)} />);
+    const { user } = show(<Bar {...bar(refusal, onGenerate)} />);
     const generate = screen.getByRole('button', { name: 'Generate' });
     expect((generate as HTMLButtonElement).disabled).toBe(true);
     // the count chip is what it is described by
@@ -63,10 +78,10 @@ it('turns Generate off while the build is refused, says why, and counts each pro
 
 it('turns Generate on again once the build has changed and the refusal is gone', async () => {
     const onGenerate = vi.fn();
-    const view = show(<WorkflowBar {...bar(refusal, onGenerate)} />);
+    const view = show(<Bar {...bar(refusal, onGenerate)} />);
     expect((screen.getByRole('button', { name: 'Generate' }) as HTMLButtonElement).disabled).toBe(true);
     // an edit makes the last check out of date: the page then hands over no failure
-    view.rerender(<WorkflowBar {...bar(undefined, onGenerate)} />);
+    view.rerender(<Bar {...bar(undefined, onGenerate)} />);
     const generate = screen.getByRole('button', { name: 'Generate' }) as HTMLButtonElement;
     expect(generate.disabled).toBe(false);
     expect(generate.getAttribute('aria-describedby')).toBeNull();
@@ -77,12 +92,12 @@ it('turns Generate on again once the build has changed and the refusal is gone',
 it("does not open Copy's warning for the pointer it comes in under or the focus the bar moves to it; the player's move and focus open it", async () => {
     const warning = 'This clock has no recovery: the build does not go back to its rate by itself.';
     const props = bar();
-    const view = show(<WorkflowBar {...props} />);
+    const view = show(<Bar {...props} />);
     // Generate turns off while the run goes, which drops the focus to the page; the bar moves it to Cancel
-    view.rerender(<WorkflowBar {...props} running is_loading busy />);
+    view.rerender(<Bar {...props} running is_loading busy />);
     expect(document.activeElement).toBe(screen.getByRole('button', { name: CHECK_TEXT.cancel }));
     // the run ends with a clock that warns: Cancel goes, and the bar moves the focus to Copy
-    view.rerender(<WorkflowBar {...props} primary_action="copy-bar" blueprint_string="0eNq" rate_warning={warning} />);
+    view.rerender(<Bar {...props} primary_action="copy-bar" blueprint_string="0eNq" rate_warning={warning} />);
     const copy = screen.getByRole('button', { name: 'Copy blueprint' });
     expect(document.activeElement).toBe(copy);
     // Copy came in under a pointer that rests where Generate was: the browser gives a mouseover and no move
@@ -107,14 +122,14 @@ it("does not open Copy's warning for the pointer it comes in under or the focus 
 
 it('leaves Generate on for the other blocking errors, which it goes to instead', () => {
     const field_error = { message: 'x', diagnostics: [{ kind: 'field' as const, path: ['setpoint', 'item'], message: 'Required' }] };
-    show(<WorkflowBar {...bar(field_error)} />);
+    show(<Bar {...bar(field_error)} />);
     expect((screen.getByRole('button', { name: 'Generate' }) as HTMLButtonElement).disabled).toBe(false);
 });
 
 it('disables Check and Generate after a checked form acquires an invalid rate', () => {
     const props = bar();
-    const view = show(<WorkflowBar {...props} check_status="valid" />);
-    view.rerender(<WorkflowBar {...props} invalid_rate />);
+    const view = show(<Bar {...props} check_status="valid" />);
+    view.rerender(<Bar {...props} invalid_rate />);
     for (const name of [CHECK_TEXT.checkOnly, CHECK_TEXT.generate]) {
         const button = screen.getByText(name).closest('button')!;
         expect(button.disabled).toBe(true);
@@ -129,10 +144,10 @@ it('offers the setpoint in Results as a way back to Configure', async () => {
     onTestFinished(() => pageWidth(1024));
     const props = bar();
     const setpoint_summary = { setpoint_summary: 'Molten iron · 75 fluid/s' };
-    const { user, rerender } = show(<WorkflowBar {...props} {...setpoint_summary} view="results" />);
+    const { user, rerender } = show(<Bar {...props} {...setpoint_summary} view="results" />);
     const pill = screen.getByRole('button', { name: /Molten iron · 75 fluid\/s/ });
     await user.click(pill);
     expect(props.onViewChange).toHaveBeenCalledWith('configure');
-    rerender(<WorkflowBar {...props} {...setpoint_summary} view="configure" />);
+    rerender(<Bar {...props} {...setpoint_summary} view="configure" />);
     expect(screen.queryByText(setpoint_summary.setpoint_summary)).toBeNull();
 });

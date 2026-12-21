@@ -1,6 +1,6 @@
 import { itemLabel as defaultItemLabel, type ItemRef } from "clock-generator/light";
 import type { TrialCount } from 'clock-generator/browser';
-import type { ClockAlternativeView } from '../worker/types';
+import type { ClockAlternativeView } from '../worker/resultTypes';
 import { formatNumberText } from './numberText';
 import { isOffTarget, notTriedReasonOf, SUMMARY_COPY, targetOf } from './clockSummary';
 import { shownRateOf } from './shownRate';

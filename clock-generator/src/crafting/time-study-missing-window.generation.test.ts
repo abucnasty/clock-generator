@@ -2,7 +2,8 @@ import { expect, it } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { withPlanningPeriod } from "../config/planning-period";
-import { generateClockAlternatives, planClockAlternatives, runClockAlternativeTask } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { MAKER_REASON_CODES, type MakerLogEvent, withMakerLog } from "./maker-log";
 

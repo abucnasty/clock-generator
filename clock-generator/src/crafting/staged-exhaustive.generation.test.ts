@@ -4,7 +4,7 @@ import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { generateStaged, type StagedResult } from "./staged";
-import { openNativeSession } from "../core-node";
+import { openNativeSession } from "../node";
 import { isolatedPair, isolatedTrio } from "../../tests/configs/isolated-output-swing-pair";
 import { generatedWithMakerLog, type JobLoopLedger } from "../../tests/game/builds/blast-log";
 

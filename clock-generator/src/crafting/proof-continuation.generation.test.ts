@@ -5,13 +5,14 @@ import { decompressed } from "../../tests/committed-data.cjs";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile, parseConfig } from "../config/loader";
 import type { Config } from "../config";
-import { openNativeSession } from "../core-node";
-import { generateClockAlternatives, type ClockAlternative } from "./alternatives";
+import { openNativeSession } from "../node";
+import { generateClockAlternatives } from "./alternatives";
+import { type ClockAlternative } from "./alternatives-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import type { MakerLogEvent, MakerLogSink } from "./maker-log";
 import { runBackendCounts } from "./plan/run-backend";
 import { withRunMemo } from "./plan/run-memo";
-import { clockProofReplayOf, type PricedProofSummary, type ProofLedgerRow } from "./proof-ledger";
+import { clockProofReplayOf, type PricedProofSummary, type ProofLedgerRow } from "./assessment";
 import type { TickLedgerRow } from "./tick-ledger";
 
 const budget = 64 * 1024 * 1024;

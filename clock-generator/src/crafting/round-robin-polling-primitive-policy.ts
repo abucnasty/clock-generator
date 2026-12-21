@@ -1,10 +1,10 @@
-import type { RecoveryProof } from "./proof-ledger";
+import type { RecoveryProof } from "./assessment";
 import { planningPeriodOf, type PlanningConfig } from "../config/planning-period";
 import type { DisturbanceTrialVerdict } from "./disturbance-trial";
 import type { StartDependence } from "./start-dependence";
 import type { Config } from "../config";
 import { plannedTerminalSwingCount } from "./sequence/cycle/output-cycle";
-import type { BlueprintGenerationResult } from "./plan/unclocked-run";
+import type { BlueprintGenerationResult } from "./plan/unclocked-run-types";
 
 /** Only the actual primitive primary may seed this internal, serializable secondary count policy. */
 export interface SecondaryPlanningCount {

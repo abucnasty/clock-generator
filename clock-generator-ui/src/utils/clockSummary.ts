@@ -1,10 +1,10 @@
 import type { OscillationFacts, SharedLaneReasonCode } from 'clock-generator/browser';
 import { clockProofOf, SHORT_PERIOD_CLOCK_ID } from 'clock-generator/light';
-import type { ClockAlternativeView } from '../worker/types';
+import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { DEFAULT_JUDGED_START, startNameOf, type JudgedStart } from './judgedStart';
 import { formatNumberText } from './numberText';
 import { lossesOf, notTriedOf } from './rateWarning';
-import { shownRateOf } from './shownRate';
+import { rateNotChecked, shownRateOf } from './shownRate';
 import { rateVerbs, type TargetCounts } from './targetCounts';
 
 /** The fields of a clock its summary is worked out from, so the tests need not build a whole view */
@@ -113,14 +113,6 @@ export const targetOf = (clock: Pick<SummaryClock, 'ranking' | 'assessment'>) =>
     clock.assessment.items_per_second - clock.ranking.rate_off_target;
 
 export const isOffTarget = (clock: Pick<SummaryClock, 'ranking'>) => Math.abs(clock.ranking.rate_off_target) >= MIN_OFF_TARGET;
-
-/**
- * The clock has no enable windows and its run was not checked as built: its rate is then the planning run's, not the
- * unclocked run's, so no display gives it
- */
-export function rateNotChecked(clock: Pick<SummaryClock, 'ranking' | 'asBuilt'>): boolean {
-    return clock.ranking.no_enable_windows === true && clock.asBuilt === null;
-}
 
 /**
  * The loss of a clock whose shared lanes were not checked (kind `not_checked`), where it is its only loss on them: the

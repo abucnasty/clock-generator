@@ -7,7 +7,7 @@ import { withoutOutsideSupply } from "../../config/outside-supply";
 import { withBuildFeeders } from "../copies-verdict";
 import type { Config } from "../../config/schema";
 import { toPlannerFacts } from "../facts/to-planner-facts";
-import { feasibilityOf } from "../feasibility/assert-feasible";
+import { feasibilityOf } from "../plan/feasibility/assert-feasible";
 import { belt, inserter, lane } from "../../../tests/crafting/feasibility/feasibility-test-helpers";
 import { plannerGraphOf } from "./build-graph";
 import { nearLanesOf, regionOrbitsOf, type FinderSteps, type FoundOrbit, type RegionOrbit } from "./regions";

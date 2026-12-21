@@ -6,9 +6,10 @@ import { laneTakersOf } from '../utils/laneTakers';
 import type { GameNames } from '../utils/gameNames';
 import { installFactsOf } from './installFacts';
 import { proofIdentityKey } from './types';
-import type { CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, FactorioLookups, FuelViewData, ProofIdentity, RecipeInfo, ShiftOptionsView, ShiftRangeEdge } from './types';
+import type { FactorioLookups, ProofIdentity, RecipeInfo } from './types';
+import type { CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, FuelViewData, ShiftOptionsView, ShiftRangeEdge } from './resultTypes';
 
-export type WorkerClockGenerator = typeof import('worker-engine');
+export type WorkerClockGenerator = typeof import('clock-generator/worker-engine');
 
 interface RunViewDeps {
     sources?: WeakMap<ClockAlternativeView, ClockAlternativeRun['alternatives'][number]>;

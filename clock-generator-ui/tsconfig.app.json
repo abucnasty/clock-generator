@@ -1,6 +1,24 @@
 {
   "compilerOptions": {
-    "paths": { "search-route": ["../clock-generator/dist/search-route"], "worker-engine": ["../clock-generator/dist/worker-engine"] },
+    "paths": {
+      "@/features/configuration": ["./src/features/configuration/index.ts"],
+      "@/features/configuration/build/savedBuild": ["./src/features/configuration/build/savedBuild.ts"],
+      "@/features/configuration/editor": ["./src/features/configuration/editor/index.ts"],
+      "@/features/generation": ["./src/features/generation/index.ts"],
+      "@/features/import": ["./src/features/import/index.ts"],
+      "@/features/results": ["./src/features/results/index.ts"],
+      "@/features/results/selection": ["./src/features/results/selection.ts"],
+      "@/features/results/storage/keptResults": ["./src/features/results/storage/keptResults.ts"],
+      "@/app/*": ["./src/app/*"],
+      "@/components/*": ["./src/components/*"],
+      "@/controls/*": ["./src/controls/*"],
+      "@/data/*": ["./src/data/*"],
+      "@/hooks/*": ["./src/hooks/*"],
+      "@/test/*": ["./src/test/*"],
+      "@/theme/*": ["./src/theme/*"],
+      "@/utils/*": ["./src/utils/*"],
+      "@/worker/*": ["./src/worker/*"]
+    },
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
     "target": "ES2022",
     "useDefineForClassFields": true,
@@ -9,7 +27,6 @@
     "types": ["vite/client"],
     "skipLibCheck": true,
 
-    /* Bundler mode */
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
@@ -17,7 +34,6 @@
     "noEmit": true,
     "jsx": "react-jsx",
 
-    /* Linting */
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,

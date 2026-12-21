@@ -128,6 +128,7 @@ describe('enableControlOverrideChanged', () => {
             { why: 'a Save of no rule over none', saved: undefined, stored: undefined, changed: false },
             { why: 'a Save of no rule over a stored AUTO rule', saved: undefined, stored: { mode: 'AUTO' }, changed: false },
             { why: 'a Save of a CLOCKED rule as the form built it', saved: buildEnableControlOverride(clocked_draft), stored: clocked, changed: false },
+            { why: 'only reordered latch keys', saved: { ...conditional, latch: { release: { rules: [], operator: release.operator } } }, stored: conditional, changed: false },
             { why: 'another rule', saved: clocked, stored: { mode: 'ALWAYS' }, changed: true },
             { why: 'Clear Override on a stored rule', saved: undefined, stored: { mode: 'ALWAYS' }, changed: true },
             { why: 'a rule where there was none', saved: { mode: 'ALWAYS' }, stored: undefined, changed: true },

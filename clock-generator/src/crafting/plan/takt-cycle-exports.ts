@@ -4,7 +4,8 @@ import { type ItemRef } from "../../data/item-ref";
 import { alwaysEnabledInserters } from "../sequence/unplanned-inserter-clock";
 import { type ExportShortfall, type ExportedItem, exportedItemsOf, exportShortfallsOfWindowCycle } from "../export-delivery";
 import type { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
-import { type BuildRun, type RawTransferRecord, type UnclockedRun, LCM_STABILITY_TOLERANCE, runBuild } from "./unclocked-run";
+import { type BuildRun, LCM_STABILITY_TOLERANCE } from "./unclocked-run-types";
+import { type RawTransferRecord, type UnclockedRun, runBuild } from "./unclocked-run-build";
 import type { ArmSets } from "./takt-window-room";
 
 /**

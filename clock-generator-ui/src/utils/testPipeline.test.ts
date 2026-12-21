@@ -1,6 +1,6 @@
 import type { ItemRef } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
-import type { ClockAlternativeView } from '../worker/types';
+import type { ClockAlternativeView } from '../worker/resultTypes';
 import { AUTOMATION_240, errorCaseViews, TRIALS_NOT_MADE_REASON, viewOf } from '../test/checkedLanesFixtures';
 import { SUMMARY_COPY } from './clockSummary';
 import type { TrialCount } from 'clock-generator/browser';

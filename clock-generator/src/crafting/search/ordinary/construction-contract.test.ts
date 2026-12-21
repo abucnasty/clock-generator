@@ -6,14 +6,15 @@ import { afterEach, expect, it, vi } from "vitest";
 import { sample } from "../../../../tests/configs/kepler-chest";
 import { parseConfigFromObject } from "../../../config/config-browser";
 import { Entity } from "../../../entities";
-import { onWindowCycles } from "../../candidates/coordinated-sources";
+import { onWindowCycles } from "./coordinated-sources";
 import * as groups from "../../candidates/coordinated-sources-groups";
 import { windowCycleClocksOf, type CoordinatedSourcesPart } from "../../candidates/coordinated-sources-parts";
 import { alternativeIdOf, strategyOf } from "../../clock-strategy";
 import { alwaysOnReasonsOf, classifyEntities, entityRoutesOf } from "../../enable-control-router";
 import { keplerDefinition } from "../../kepler/isolated";
 import { proposeChest } from "../../kepler/propose";
-import * as rank from "../../rank";
+import * as rank from "../rank";
+import * as eligibility from "../verification/eligibility";
 import { createEntityRegistryFromConfig } from "../../sequence/config-registry";
 import { catalogRowOf, strategyRowOf } from "../../strategy-catalog";
 
@@ -40,7 +41,7 @@ it("keeps preference code out of the construction and routing runtime imports", 
             const target = [base + ".ts", path.join(base, "index.ts")].find(candidate => fs.existsSync(candidate));
             if (!target) throw Error("Cannot resolve " + specifier + " from " + file);
             const relative = path.relative(root, target).split(path.sep).join("/");
-            expect(relative, file).not.toMatch(/^(?:rank\.ts|search\/models\/)/);
+            expect(relative, file).not.toMatch(/^search\/(?:index\.ts|rank\.ts|models\/)/);
             if (!direct_only) visit(target);
         }
     }
@@ -53,7 +54,7 @@ function forbidRanking() {
     const unexpected = (): never => { throw Error("Ranking during construction"); };
     vi.spyOn(rank, "byRank").mockImplementation(unexpected);
     vi.spyOn(rank, "costKey").mockImplementation(unexpected);
-    vi.spyOn(rank, "rankingOf").mockImplementation(unexpected);
+    vi.spyOn(eligibility, "rankingOf").mockImplementation(unexpected);
     vi.spyOn(rank, "combineClockAlternativeRuns").mockImplementation(unexpected);
 }
 

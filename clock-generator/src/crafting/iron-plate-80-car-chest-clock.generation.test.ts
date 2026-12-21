@@ -1,9 +1,9 @@
 import { rateDecimal } from "../config/setpoint-rate";
 import path from "path";
 import {beforeAll, describe, expect, test} from "vitest";
-import {ClockAlternativesResult, generateClockAlternatives} from "./generate-blueprint";
+import { ClockAlternativesResult, outputCapacityPerSecond } from "./alternatives-types";
 import {disturbanceTrialVerdictOf} from "./trial";
-import {outputCapacityPerSecond} from "./alternatives";
+import { generateClockAlternatives } from "./alternatives";
 import {loadConfigFromFile} from "../config/loader";
 import type {Config} from "../config/schema";
 

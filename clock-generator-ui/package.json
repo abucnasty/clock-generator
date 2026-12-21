@@ -9,7 +9,7 @@
     "build": "npm run build:deps && npm run build:core && tsc -b && vite build",
     "build:deps": "cd ../clock-generator && npm ci && npm run build",
     "build:core": "node ../clock-generator-core/scripts/build.mjs wasm",
-    "lint": "eslint . && node ../clock-generator/scripts/item-ref-guard.js tsconfig.app.json",
+    "lint": "eslint . && node ../clock-generator/scripts/item-ref-guard.js tsconfig.app.json && node ../clock-generator/scripts/engine-boundaries.js tsconfig.app.json",
     "lint:fix": "eslint . --fix",
     "check:icons": "node scripts/check-icons.mjs",
     "test": "vitest run",

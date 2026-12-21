@@ -74,11 +74,8 @@ fn install(data_path: &str, radius_path: Option<&str>, data_json: Option<String>
 pub fn run_job(handle: u32, request: String) -> String {
     JOBS.with(|jobs| {
         let mut jobs = jobs.borrow_mut();
-        match jobs.1.get_mut(&handle) {
-            Some(session) => engine_batch::run_one(session, &request),
-            // a bad request is refused as such before the job is looked up
-            None => engine_batch::request_refusal(&request).unwrap_or_else(|| refused(format!("no job {handle}"), false)),
-        }
+        // a bad request is refused as such before the job is looked up
+        engine_batch::run_at(handle, &request, || jobs.1.get_mut(&handle))
     })
 }
 
@@ -101,7 +98,7 @@ pub fn run_job_batch(handle: u32, requests: Vec<String>) -> BatchAnswers {
     JOBS.with(|jobs| {
         let mut jobs = jobs.borrow_mut();
         let Some(session) = jobs.1.get_mut(&handle) else {
-            let answers = requests.iter().map(|r| engine_batch::request_refusal(r).unwrap_or_else(|| refused(format!("no job {handle}"), false))).collect();
+            let answers = requests.iter().map(|r| engine_batch::run_at(handle, r, || None)).collect();
             return BatchAnswers { answers, member_ms: vec![0.0; requests.len()] };
         };
         let batch = engine_batch::run_batch(session, &requests, batch_threads());
@@ -116,13 +113,7 @@ pub fn close_job(handle: u32) -> bool {
 
 #[napi]
 pub fn job_sizes(handle: u32) -> String {
-    JOBS.with(|jobs| match jobs.borrow().1.get(&handle) {
-        Some(s) => {
-            let (configs, prepared) = s.sizes();
-            json!({"configs": configs, "prepared": prepared}).to_string()
-        }
-        None => refused(format!("no job {handle}"), false),
-    })
+    JOBS.with(|jobs| engine::request::job_sizes(jobs.borrow().1.get(&handle).map(Session::sizes), handle))
 }
 
 /// The output lines' preflight of a config (JSON text): each drop's eligible status, from the config alone

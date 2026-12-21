@@ -6,8 +6,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Config } from "../../../src/config";
 import { config_paths } from "../../../src/config/config-paths";
 import { loadConfigFromFile } from "../../../src/config/loader";
-import type { SerializableClockWindows } from "../../../src/crafting/generate-blueprint";
-import { runClockOnBuild, type ClockTrialOptions } from "../../../src/crafting/trial";
+import type { SerializableClockWindows } from "../../../src/crafting/clock";
+import { runClockOnBuild, type ClockTrialOptions } from "../../../src/crafting/trial-core";
 import { OpenRange } from "../../../src/data-types";
 
 /**

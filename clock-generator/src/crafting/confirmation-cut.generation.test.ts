@@ -4,14 +4,15 @@ import { config_paths } from "../config/config-paths";
 import { withPlanningPeriod } from "../config/planning-period";
 import { withoutOutsideSupply } from "../config/outside-supply";
 import type { Config } from "../config/schema";
-import { planClockAlternatives, runAlternativeOf, runClockAlternativeTask, type AlternativeDefinition, type ClockAlternativeRun,
-    type ClockAlternativesPlan } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
+import { runAlternativeOf } from "./alternatives-run-one";
+import { type AlternativeDefinition, type ClockAlternativeRun, type ClockAlternativesPlan } from "./alternatives-types";
 import { timeStudyWindowsClock } from "./candidates/time-study-windows";
 import { madeUnderConfirmationCut, withConfirmationCut, type ConfirmationCutEvent } from "./confirmation-cut";
 import { withBuildFeeders } from "./copies-verdict";
-import { generateClockAlternatives } from "./generate-blueprint";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { stableClockOnOffer } from "./rank";
+import { stableClockOnOffer } from "./search";
 import type { NotMadeClock } from "./why-not-stable";
 
 const options = { logger: quiet };

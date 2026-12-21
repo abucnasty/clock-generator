@@ -1,27 +1,27 @@
-import { itemRef as fixtureItem } from 'clock-generator/light';
+import { itemRef as fixtureItem, ChestType, Option } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import type { Config, InserterCoverageIssue } from 'clock-generator/browser';
-import { ChestType, Option } from 'clock-generator/light';
-import { readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
+import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { build, inserter } from '../test/fixtures';
 import { selectionLabel } from './bulkEdit';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
 import * as edits from './configForm/edits';
+import { updateBelt, updateInserter, updateInserters, updateMachine, updateSetpoint } from '@/features/configuration/editor';
 import { createDefaultConfig, type ConfigFormData, type EntityKind } from './configForm/formData';
 import { applyInserterFix } from './configForm/inserterFix';
 import { applyPaste } from './pastePreview';
 import {
     countOf, createUndoEntry, describeBulkEdit, describeChestSwitch, describePaste, describeRemoval, describeReorder, exampleUndoMessage,
-    removalMessage, removedDeleteLabel, reorderMessage, settleUndoEntry, undoMessageInput, undoOutcome, UNDO_IMPORT_MESSAGE, UNDO_KEY_HINT,
-    UNDO_RESET_MESSAGE, type UndoEntry,
+    removalMessage, removedDeleteLabel, reorderMessage, undoMessageInput, undoOutcome, UNDO_IMPORT_MESSAGE, UNDO_KEY_HINT,
+    UNDO_RESET_MESSAGE,
 } from './undoSnapshot';
 
 /** Three machines, a belt, two chests, two drills, inserters between them, one with a rule and one forced on */
 function form(): ConfigFormData {
     let config = createDefaultConfig();
-    config = edits.updateSetpoint(config, 'item', fixtureItem('electronic-circuit'));
+    config = updateSetpoint(config, 'item', fixtureItem('electronic-circuit'));
     config = edits.addMachine(edits.addMachine(config));
-    config = edits.updateMachine(config, 0, 'recipe', { name: 'copper-cable', quality: 'normal' });
+    config = updateMachine(config, 0, 'recipe', { name: 'copper-cable', quality: 'normal' });
     config = edits.addBelt(config);
     config = edits.addChest(edits.addChest(config), ChestType.INFINITY_CHEST);
     config = edits.updateChest(config, 0, { storage_size: 4, item_filter: { name: "copper-plate", quality: "normal" } });
@@ -41,11 +41,10 @@ function form(): ConfigFormData {
 
 type Edit = (config: ConfigFormData) => ConfigFormData;
 
-/** What the page does: an entry made just before the action, then settled with the form the action made */
+/** What the page does: an entry made just before the action, then the edit applied */
 function act(before: ConfigFormData, action: Edit) {
-    const after = action(before);
-    const entry = settleUndoEntry(createUndoEntry(1, 'x', before, true), after);
-    return { after, entry: entry! };
+    const entry = createUndoEntry(1, 'x', before, true);
+    return { after: action(before), entry };
 }
 
 const withoutUuids = (config: ConfigFormData) => JSON.parse(serializeConfig(config));
@@ -132,7 +131,7 @@ describe('Undo', () => {
         before.inserters[0].prototype = 'fast-inserter';
         before.inserters[0].quality = 'epic';
         const serialized = JSON.stringify(before);
-        const { entry } = act(before, config => edits.updateInserters(config, before.inserters.map(row => row._uuid), { stack_size: 12, filters: [{ name: "iron-plate", quality: "normal" }], overrides: { enable_control: { mode: 'ALWAYS' } } }));
+        const { entry } = act(before, config => updateInserters(config, before.inserters.map(row => row._uuid), { stack_size: 12, filters: [{ name: "iron-plate", quality: "normal" }], overrides: { enable_control: { mode: 'ALWAYS' } } }));
         expect(JSON.stringify(undoOutcome(entry)!.form)).toBe(serialized);
     });
 
@@ -148,12 +147,12 @@ describe('Undo', () => {
         const text = JSON.stringify(original);
         const issue: InserterCoverageIssue = { kind: 'missing_input_inserter', machine_id: 2, recipe: { name: 'electronic-circuit', quality: 'normal' as const }, item_name: { name: "copper-cable", quality: "normal" }, fix_options: [] };
         const all: ((config: ConfigFormData) => unknown)[] = [
-            (c) => edits.updateSetpoint(c, 'items_per_second', 3),
-            (c) => edits.addMachine(c), (c) => edits.updateMachine(c, 0, 'productivity', 10), (c) => edits.removeMachine(c, 0),
+            (c) => updateSetpoint(c, 'items_per_second', 3),
+            (c) => edits.addMachine(c), (c) => updateMachine(c, 0, 'productivity', 10), (c) => edits.removeMachine(c, 0),
             (c) => edits.reorderMachines(c, 0, 2),
-            (c) => edits.addInserter(c), (c) => edits.updateInserter(c, 0, { stack_size: 4 }), (c) => edits.removeInserter(c, 0),
+            (c) => edits.addInserter(c), (c) => updateInserter(c, 0, { stack_size: 4 }), (c) => edits.removeInserter(c, 0),
             (c) => edits.reorderInserters(c, 0, 2),
-            (c) => edits.addBelt(c), (c) => edits.updateBelt(c, 0, { type: 'fast-transport-belt' }), (c) => edits.removeBelt(c, 0),
+            (c) => edits.addBelt(c), (c) => updateBelt(c, 0, { type: 'fast-transport-belt' }), (c) => edits.removeBelt(c, 0),
             (c) => edits.reorderBelts(c, 0, 0),
             (c) => edits.addChest(c), (c) => edits.updateChest(c, 0, { storage_size: 2 }), (c) => edits.removeChest(c, 0),
             (c) => edits.reorderChests(c, 0, 1),
@@ -176,39 +175,9 @@ describe('Undo', () => {
     });
 });
 
-describe('settleUndoEntry', () => {
-    // entries made before an action, with and without Undo, and each settled with the form its action made
-    const unsettled = createUndoEntry(1, 'x', form(), true);
-    const settled = settleUndoEntry(unsettled, edits.removeInserter(unsettled.before, 0))!;
-    const unsettled_without_undo = createUndoEntry(1, 'x', form(), false);
-    const settled_without_undo = settleUndoEntry(unsettled_without_undo, createDefaultConfig())!;
-
-    it('settles an entry only while the corresponding edit is current', () => {
-        const cases: { why: string; entry: UndoEntry | null; now: ConfigFormData; kept: UndoEntry | null }[] = [
-            { why: 'keeps an entry whose action has not shown yet as it is', entry: unsettled, now: unsettled.before, kept: unsettled },
-            { why: 'keeps it as it is for an equal copy of the form', entry: unsettled, now: structuredClone(unsettled.before), kept: unsettled },
-            { why: 'keeps a settled entry while the form stays equal to what the action made', entry: settled, now: structuredClone(settled.after!), kept: settled },
-            { why: 'withdraws it once the form is edited after the action', entry: settled, now: edits.updateSetpoint(settled.after!, 'items_per_second', 9), kept: null },
-            { why: 'keeps no entry as none', entry: null, now: form(), kept: null },
-            { why: 'keeps an entry without Undo whose action has not shown yet as it is', entry: unsettled_without_undo, now: unsettled_without_undo.before, kept: unsettled_without_undo },
-            { why: 'withdraws an entry without Undo once the form is edited after its action', entry: settled_without_undo, now: edits.addMachine(settled_without_undo.after!), kept: null },
-        ];
-        for (const { entry, now, kept } of cases) {
-            expect(settleUndoEntry(entry, now)).toBe(kept);
-        }
-    });
-
-    it('learns the form the action produced whether Undo is available or not', () => {
-        for (const { entry } of [{ why: 'with Undo', entry: unsettled }, { why: 'without Undo', entry: unsettled_without_undo }]) {
-            const after = edits.removeInserter(entry.before, 0);
-            expect(settleUndoEntry(entry, after)).toEqual({ ...entry, after });
-        }
-    });
-});
-
 describe('the messages', () => {
     /** The form with Inserter 1 taking from Machine 3 too, so that two inserters lose the same end */
-    const two_from_machine3 = edits.updateInserter(form(), 0, { source: { type: 'machine', id: 3 }, sink: { type: 'belt', id: 1 } });
+    const two_from_machine3 = updateInserter(form(), 0, { source: { type: 'machine', id: 3 }, sink: { type: 'belt', id: 1 } });
 
     it('describes affected references by their stored row IDs', () => {
         const cases: { deleting: string; config: ConfigFormData; kind: EntityKind; index: number; message: string | null }[] = [

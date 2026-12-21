@@ -5,7 +5,7 @@
 import { ConfigSchema, type Config } from "../../../src/config";
 import { itemRef } from "../../../src/data/item-ref";
 import { askPartsOfConfig, type PartDrop, type PartHand, type PartStep } from "../core-part";
-import { sideDropKey, type SideDropCell, type SideDropManifest } from "../../game/mechanics/belt-drop-timing/side-drops";
+import type { SideDropCell, SideDropManifest } from "../../game/mechanics/belt-drop-timing/side-drops";
 import type { DropCase } from "../../game/mechanics/belt-drop-timing/cases";
 import type { TrimmedHand } from "../../game/mechanics/belt-drop-timing/recording";
 
@@ -188,5 +188,3 @@ export function replayedCase(spec: DropCase, belt_stack: number, go: number, tic
     if (go !== GEOMETRY_CAPTURE.feed.sample || go + ticks !== GEOMETRY_CAPTURE.samples[1]) throw new Error(`${spec.name}: a run outside the geometry capture schedule`);
     return replayed(config, GEOMETRY_CAPTURE.samples[1], [seed], u => u === GEOMETRY_CAPTURE.feed.sample ? [{ container_add: { container: CHEST, item: IRON, quantity: GEOMETRY_CAPTURE.feed.amount } }] : [], along => along);
 }
-
-export { sideDropKey };

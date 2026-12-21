@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { openNativeSession } from "../core-node";
+import { openNativeSession } from "../node";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { generateQuietClockAlternatives } from "./alternatives";
-import { canonicalKey, RunMemo } from "./plan/run-memo";
+import { RunMemo } from "./plan/run-memo";
+import { canonicalKey } from "./plan/canonical-key";
 import { observeFills } from "./fill-report";
 import { watchNativeTicks } from "../../tests/core/core-backend";
 

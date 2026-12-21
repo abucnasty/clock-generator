@@ -8,10 +8,10 @@ import { alwaysEnabledInserters } from "../sequence/unplanned-inserter-clock";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { OpenRange } from "../../data-types";
 import { Entity, handSizeFor, Inserter, ReadableEntityRegistry } from "../../entities";
-import { graphOf } from "../feasibility/assert-feasible";
+import { graphOf } from "../plan";
 import { Logger } from "../../common/logger";
 import { StockRecording } from "../machine-stock";
-import { alwaysEnabledByConfig } from "../plan/unclocked-run";
+import { alwaysEnabledByConfig } from "../plan/unclocked-run-helpers";
 
 /**
  * Whether any of a sink's feeders can carry the sink's fuel. Every inserter has filtered items, derived from its

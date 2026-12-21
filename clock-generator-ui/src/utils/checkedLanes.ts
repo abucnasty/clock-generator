@@ -1,6 +1,6 @@
 import { sameItem, withOtherClocks, type ItemRef } from 'clock-generator/light';
 import type { BuildLane, CheckedLaneRow, CheckedLanes, CheckedLaneState, ClockInsight, LaneNotCheckedReason } from 'clock-generator/browser';
-import type { ClockAlternativeView } from '../worker/types';
+import type { ClockAlternativeView } from '../worker/resultTypes';
 import { beltLaneLabel, chestLabel, nameInSentence } from './entityLabel';
 import type { InserterNamer } from './inserterNames';
 import { copiesText, formatNumberText, formatRateText } from './numberText';

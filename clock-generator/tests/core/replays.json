@@ -32,7 +32,7 @@
    "tests": 45,
    "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
   },
-  "src/crafting/feasibility/feasibility-samples.test.ts": {
+  "src/crafting/plan/feasibility/feasibility-samples.test.ts": {
    "tests": 82,
    "why": "no simulator run: checks the game data, or a model outside the simulator, alone"
   },

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, planRepeatedUnitConversion, type FactorioData } from 'clock-generator/browser';
 import { Option } from 'clock-generator/light';
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import { createDefaultConfig } from './configForm/formData';
 import { applyPaste } from './pastePreview';
 import mock from './test-fixtures/copy-output-stub.json';

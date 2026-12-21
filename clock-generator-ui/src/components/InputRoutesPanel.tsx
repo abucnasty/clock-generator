@@ -1,4 +1,4 @@
-import { ItemMap, ItemSet, sameItem, type ItemRef } from "clock-generator/light";
+import { ItemMap, ItemSet, sameItem, type ItemRef, entityLabel } from "clock-generator/light";
 import { ArrowForward } from '@mui/icons-material';
 import { Box, Button, Typography } from '@mui/material';
 import type { OutputTransferSummary } from 'clock-generator/browser';
@@ -6,9 +6,9 @@ import type { RecipeLookup } from '../worker/types';
 import { useGameNames } from '../hooks/useGameNames';
 import { sourceItemsOf } from '../utils/inferInserterItems';
 import type { ResultTargetBuild } from '../utils/resultTarget';
-import { entityLabel, entityLabelIn } from '../utils/entityLabel';
-import { GameName } from './GameName';
-import { ItemIcon } from './ItemIcon';
+import { entityLabelIn } from '../utils/entityLabel';
+import { GameName } from '@/controls/GameName';
+import { ItemIcon } from '@/controls/FactorioIcon';
 
 interface InputRoutesPanelProps {
     machine_id: number;

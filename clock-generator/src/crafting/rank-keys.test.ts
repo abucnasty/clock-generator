@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { ClockAlternative } from "./alternatives";
-import { costKey, distanceFromSetpointKey, holdsOutputKey, isListedOrdinaryClock, legacyRecoveryKey, periodKey, recoveryKey, SHORT_PERIOD_CLOCK_ID, signalsKey, tierKey, windowsKey, type ClockRanking } from "./rank";
+import type { ClockAlternative } from "./alternatives-types";
+import { costKey, distanceFromSetpointKey, isListedOrdinaryClock, legacyRecoveryKey, periodKey, recoveryKey, SHORT_PERIOD_CLOCK_ID, signalsKey, type ClockRanking } from "./search";
+import { holdsOutputKey, tierKey, windowsKey } from "./search/rank";
 
 /** A clock that meets the target rate exactly and was tried, unless told otherwise */
 const ranking = (overrides: Partial<ClockRanking> = {}): ClockRanking => ({

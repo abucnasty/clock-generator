@@ -2,7 +2,7 @@ import { itemLabel } from "../../../data/item-ref";
 import { type ItemRef } from "../../../data/item-ref";
 /**
  * The transfers of a crafting cycle (EntityTransferCountMap) from the balance of the build's planner graph
- * (planner/balance.ts): the seed of the target's edges is found on the entity registry made from the config (the output
+ * (plan/balance.ts): the seed of the target's edges is found on the entity registry made from the config (the output
  * path of each machine that makes the target, or the inserters that bring a destroyed target in and take its results
  * out), the balance equations over the config's facts and graph give every other edge, and each transfer is the
  * registry's entity's. The registry's refusals come first, as the facts are built only once they pass.
@@ -12,7 +12,7 @@ import assert from "../../../common/assert";
 import Fraction from "../../../data-types/fraction";
 import { Entity, EntityId, handSizeFor, Inserter, Machine, MiningDrill, ReadableEntityRegistry } from "../../../entities";
 import type { Config } from "../../../config/schema";
-import { Balance, balanceBuildOf, balanceOf } from "../../planner/balance";
+import { Balance, balanceBuildOf, balanceOf } from "../../plan";
 import { EntityTransferCount, EntityTransferCountMap, insertersBringingIn, outputPathOf, resultTakersOf } from "./swing-counts";
 
 /** The transfers of a balance, each with the registry's entity */

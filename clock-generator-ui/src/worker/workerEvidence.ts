@@ -1,8 +1,8 @@
-import { ORDINARY_MODEL_VERSION, SHORT_PERIOD_CLOCK_ID, deeperVerificationSignature, proofRequested } from 'clock-generator/light';
+import { ORDINARY_MODEL_VERSION, SHORT_PERIOD_CLOCK_ID, deeperVerificationSignature, proofRequested, smallerStudyForReuse } from 'clock-generator/light';
 import type { ClockAlternativeRun, Config, GenerateClockOptions, OutputSwingPass } from 'clock-generator/browser';
-import { proofClocksOf } from './types';
-import type { ClockAlternativeRunView, ClockAlternativeView, PlanRequest, PrimaryCompletedResponse, ProofIdentity,
-    ShortPeriodCompletedResponse, ShortPeriodRequest, TaskCompletedResponse, TaskRequest } from './types';
+import { proofClocksOf, validProofReplay } from './types';
+import type { PlanRequest, PrimaryCompletedResponse, ProofIdentity, ShortPeriodCompletedResponse, ShortPeriodRequest, TaskCompletedResponse, TaskRequest } from './types';
+import type { ClockAlternativeRunView, ClockAlternativeView } from './resultTypes';
 import type { WorkerClockGenerator } from './workerViews';
 
 type Request = PlanRequest | ShortPeriodRequest | TaskRequest;
@@ -107,7 +107,7 @@ export function withEvidence(engine: WorkerClockGenerator, request: Request, con
             const saved = protocol(engine, config, dispatch, result, capture, false);
             if (saved) {
                 result.resumeEvidence = { saved };
-                if (ticket.stage === 'find' && request.type === 'task' && request.taskId === 'derived'
+                if (request.type === 'task' && smallerStudyForReuse(ticket.stage, request.taskId) === 'required'
                     && result.type === 'task-completed' && !result.smallerTimeStudy) return result;
                 const deeper = protocol(engine, config, dispatch, result, capture, true);
                 if (deeper && engine.canonicalVerificationJson(saved) === engine.canonicalVerificationJson(deeper)) {
@@ -144,16 +144,9 @@ export async function completeProofs(engine: WorkerClockGenerator, response: Com
         const recipes = engine.clockProofReplayOf(ledger);
         (response.proofReplays ??= {})[index] = { identity, recipes };
         if (!evidence?.deeper) continue;
-        const pilot = ledger.some((part, i) => {
-            const recipe = recipes[i];
-            return part.part === 'recovery' && part.status !== 'not_tried' && part.loss === 'none'
-                && part.copies_run === undefined && recipe && 'witness' in recipe
-                && typeof recipe.witness === 'boolean' && !!recipe.request;
-        });
         const target = evidence.deeper.rows[index];
-        if (!row?.priceable || !target?.priceable || identity.id !== clock.id || !identity.clock_sha256.trim()
-            || !pilot || recipes.length !== ledger.length || row.proof !== engine.canonicalVerificationJson(ledger)
-            || target.proof !== row.proof) {
+        if (!row?.priceable || !target?.priceable || !validProofReplay(clock.id, ledger, identity, recipes)
+            || row.proof !== engine.canonicalVerificationJson(ledger) || target.proof !== row.proof) {
             delete evidence.deeper;
             continue;
         }

@@ -1,7 +1,7 @@
 import { Box } from '@mui/material';
-import type { BeltFormData } from '../hooks/useConfigForm';
+import type { BeltFormData } from '@/utils/configForm/formData';
 import { useGameNames } from '../hooks/useGameNames';
-import { ItemIcon } from './ItemIcon';
+import { ItemIcon } from '@/controls/FactorioIcon';
 
 const FRAMES: Record<string, number> = { 'transport-belt': 16, 'fast-transport-belt': 32, 'express-transport-belt': 32, 'turbo-transport-belt': 64 };
 

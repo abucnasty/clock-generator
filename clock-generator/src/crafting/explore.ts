@@ -1,8 +1,6 @@
-import { openOrdinaryModel } from "./rank";
-import type { PreferenceModel } from "./search/models/ordinary";
-import type { ClockAlternative, ClockAlternativeRun } from "./alternatives";
+import { openOrdinaryModel, listWithModel, type PreferenceModel } from "./search";
+import type { ClockAlternative, ClockAlternativeRun } from "./alternatives-types";
 import type { DefinitionStrategyId, StrategyId } from "./clock-strategy";
-import { listWithModel } from "./rank";
 
 /**
  * Explore mode: strategies that are not proven yet run beside the shipped ones, on request. The shipped strategies make every clock

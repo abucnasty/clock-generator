@@ -1,4 +1,6 @@
 /// <reference types="vitest/config" />
+import { resolve } from 'node:path'
+import { compilerOptions } from './tsconfig.app.json'
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -6,9 +8,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { gameDataPlugin } from './scripts/game-data-plugin.ts'
+import { uiBoundaries } from './scripts/ui-boundaries.ts'
 
 const package_json = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
-const changelog = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8')
+// Repository inputs are read by the host. Tests receive the original text without bundling it in the app.
+const repositoryText = (file: string) => readFileSync(resolve(import.meta.dirname, '..', file), 'utf8')
+const changelog = repositoryText('CHANGELOG.md')
 // The preview of `master` sets `PREVIEW_COMMIT` to the short commit and shows it in a bar; any other value, or none,
 // gives no bar
 const preview_commit = /^[0-9a-f]{7,40}$/.test(process.env.PREVIEW_COMMIT ?? '') ? process.env.PREVIEW_COMMIT : ''
@@ -16,7 +21,7 @@ const preview_commit = /^[0-9a-f]{7,40}$/.test(process.env.PREVIEW_COMMIT ?? '')
 // Bind comparison workers to the generator and planning code used by this build.
 function revision(path: string, enabled: boolean) {
   if (!enabled) return 'disabled'
-  const entry = createRequire(import.meta.url).resolve('clock-generator/browser')
+  const entry = createRequire(import.meta.url).resolve('clock-generator')
   const root = new URL('./' + path, pathToFileURL(entry))
   const hash = createHash('sha256')
   for (const file of readdirSync(root, { recursive: true, encoding: 'utf8' }).sort()) {
@@ -26,13 +31,18 @@ function revision(path: string, enabled: boolean) {
   return hash.digest('hex')
 }
 
+// Vitest inherits these paths too. A feature entry matches only its exact name.
+const aliases = Object.entries(compilerOptions.paths).map(([name, [target]]) => ({
+  find: name.endsWith('/*') ? name.slice(0, -2) : new RegExp(`^${name}$`),
+  replacement: fileURLToPath(new URL(target.replace(/\/\*$/, ''), import.meta.url)),
+}))
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const enabled = loadEnv(mode, process.cwd()).VITE_KEPLER_COMPARE === '1'
   return {
-  plugins: [react(), gameDataPlugin()],
-  resolve: { alias: { 'search-route': fileURLToPath(new URL('../clock-generator/dist/search-route.js', import.meta.url)),
-    'worker-engine': fileURLToPath(new URL('../clock-generator/dist/worker-engine.js', import.meta.url)) } },
+  plugins: [react(), gameDataPlugin(), uiBoundaries()],
+  resolve: { alias: aliases },
   define: {
     ORDINARY_ENGINE_REVISION: JSON.stringify(revision('', true)),
     KEPLER_ENGINE: JSON.stringify(revision('', enabled)),
@@ -42,7 +52,7 @@ export default defineConfig(({ mode }) => {
     PREVIEW_COMMIT: JSON.stringify(preview_commit),
   },
   optimizeDeps: {
-    include: ['search-route', 'worker-engine', 'clock-generator/light'],
+    include: ['clock-generator/search-route', 'clock-generator/worker-engine', 'clock-generator/light'],
     force: true, // Force re-optimization after clock-generator changes
   },
   build: {
@@ -53,6 +63,10 @@ export default defineConfig(({ mode }) => {
   },
   test: {
     // Node by default; a component or hook test asks for a DOM with `// @vitest-environment happy-dom`
+    provide: process.env.VITEST ? {
+      maintainer_glossary: repositoryText('docs/maintainer/glossary.md'),
+      fractional_loss: repositoryText('clock-generator-core/crates/core/tests/fixtures/fractional-loss.json'),
+    } : undefined,
     setupFiles: ['src/test/setup.ts'],
   },
   worker: {

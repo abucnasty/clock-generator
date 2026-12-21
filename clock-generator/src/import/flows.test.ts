@@ -3,11 +3,13 @@ import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
 import type { FactorioData } from "../data/factorio-data-types";
-import { flowsDataOf } from "./assemble";
+import { flowsDataOf, geometryDataOf, worldDataOf } from './assemble-data';
 import { BlueprintEntityRead } from "./blueprint-entities";
 import { decodeBlueprint } from "./decode";
-import { BuildFlows, FlowsData, FlowsInputs, FlowsVector, flowsOf, knownLaneItem, resolveInserterFilters } from "./flows";
-import { GeometryData, GeometryRow, geometryOf } from "./geometry";
+import { flowsOf } from "./flows";
+import { BuildFlows, FlowsData, FlowsInputs, FlowsVector, knownLaneItem, resolveInserterFilters } from './flows-helpers';
+import { geometryOf } from "./geometry";
+import { GeometryData, GeometryRow } from './geometry-paths';
 import { cutLaneRoles, suppliedCutLanes } from "./parts";
 import { BuildWorld, PrototypeRow, WorldData, worldOf } from "./world";
 
@@ -18,62 +20,20 @@ const read = (file: string) => fs.readFileSync(file, "utf8");
 
 // ---------------------------------------------------------------- the data slice, taken from the game data of the repository
 
-type Raw = Record<string, Record<string, any>>;
-const RAW = JSON.parse(read(path.join(ENGINE, "resources", "data-filtered.json"))) as Raw;
+const RAW = JSON.parse(read(path.join(ENGINE, "resources", "data-filtered.json"))) as FactorioData;
 const GEOMETRY_SLICE = JSON.parse(read(path.join(__dirname, "fixtures", "geometry", "data-slice.json"))) as { rows: Record<string, GeometryRow & PrototypeRow> };
-
-type Row = GeometryRow & PrototypeRow;
-
-/**
- * One row for each entity name of the data's `entity_footprint` (its type, tile size and collision box), with the
- * `inserter` vectors, the belt `speed` and the underground belt's `max_distance` of the data's own sections. A name the
- * footprints leave out (a pole, a pipe, a combinator) takes the row of the geometry test's slice of the same game
- * version; two names no sample holds take a row written for the case that uses them.
- */
-function rowsOf(): Record<string, Row> {
-    const rows: Record<string, Row> = {};
-    for (const [name, footprint] of Object.entries(RAW.entity_footprint)) {
-        const row: Row = { type: footprint.type, tile_width: footprint.tile_width, tile_height: footprint.tile_height };
-        if (footprint.collision_box) row.collision_box = footprint.collision_box;
-        const inserter = RAW.inserter[name];
-        if (inserter) {
-            row.pickup_position = inserter.pickup_position;
-            row.insert_position = inserter.insert_position;
-        }
-        for (const section of ["transport_belt", "underground_belt", "splitter", "loader"]) {
-            const belt = RAW[section][name];
-            if (belt?.speed !== undefined) row.speed = belt.speed;
-            if (belt?.max_distance !== undefined) row.max_distance = belt.max_distance;
-        }
-        rows[name] = row;
-    }
-    for (const [name, row] of Object.entries(GEOMETRY_SLICE.rows)) {
-        if (!(name in rows)) rows[name] = { type: row.type, tile_width: row.tile_width, tile_height: row.tile_height };
-    }
+const EXTRA_ROWS: Record<string, GeometryRow & PrototypeRow> = {
+    ...GEOMETRY_SLICE.rows,
     // written for the cases of a drill into a boiler and a locomotive: the game's type names and tile sizes
-    rows["boiler"] = { type: "boiler", tile_width: 3, tile_height: 2 };
-    rows["locomotive"] = { type: "locomotive" };
-    return rows;
-}
-
-const ROWS = rowsOf();
-const WORLD_DATA: WorldData = ROWS;
-const GEOMETRY_DATA: GeometryData = ROWS;
-
+    boiler: { type: "boiler", tile_width: 3, tile_height: 2 },
+    locomotive: { type: "locomotive" },
+};
+const WORLD_DATA: WorldData = { ...EXTRA_ROWS, ...worldDataOf(RAW) };
+const GEOMETRY_DATA: GeometryData = { ...EXTRA_ROWS, ...geometryDataOf(RAW) };
+const BASE_FLOWS_DATA = flowsDataOf(RAW);
 const DATA: FlowsData = {
-    entity_types: Object.fromEntries(Object.entries(ROWS).map(([name, row]) => [name, row.type])),
-    mining_drills: Object.fromEntries(
-        Object.entries(RAW["mining-drill"]).map(([name, row]) => [name, { resource_categories: row.resource_categories, vector_to_place_result: row.vector_to_place_result }]),
-    ),
-    resources: Object.fromEntries(Object.entries(RAW.resource).map(([name, row]) => [name, { ...(row.category ? { category: row.category } : {}), minable: row.minable }])),
-    recipes: Object.fromEntries(Object.entries(RAW.recipe).map(([name, row]) => [name, { categories: row.categories, ingredients: row.ingredients, results: row.results }])),
-    crafting_machines: Object.fromEntries(
-        Object.entries(RAW.crafting_machine).map(([name, row]) => [
-            name,
-            { type: row.type, crafting_categories: row.crafting_categories, ...(row.vector_to_place_result ? { vector_to_place_result: row.vector_to_place_result } : {}) },
-        ]),
-    ),
-    items: Object.keys(RAW.item),
+    ...BASE_FLOWS_DATA,
+    entity_types: { ...Object.fromEntries(Object.entries(EXTRA_ROWS).map(([name, row]) => [name, row.type])), ...BASE_FLOWS_DATA.entity_types },
 };
 
 // ---------------------------------------------------------------- building a world, a geometry and the flows
@@ -211,6 +171,23 @@ function flowsOfBuild(build: string, answers: FlowsInputs['answers'] = {}, entit
 
 const questionKeys = (flows: BuildFlows) => flows.questions.map((q) => q.key);
 
+const items = (...names: string[]) => names.map(name => fixtureItem(name));
+const STEP1_ELECTRIC = items("calcite", "coal", "copper-ore", "iron-ore", "scrap", "stone", "uranium-ore");
+const IRON_DRILL_CANDIDATES = items("calcite", "coal", "copper-ore", "iron-ore", "scrap", "stone", "tungsten-ore", "uranium-ore");
+
+function checkFixtureRows(variant: FixtureRow["variant"], flowsForBuild: (build: string) => BuildFlows) {
+    const differ: string[] = [];
+    for (const build of BUILD_NAMES) {
+        const flows = flowsForBuild(build);
+        for (const row of rowsOf2(variant, build)) {
+            if (JSON.stringify(portValue(flows, row)) !== JSON.stringify(expectedValue(row))) {
+                differ.push(`${build} ${row.label}: ${JSON.stringify(portValue(flows, row))} against ${JSON.stringify(expectedValue(row))}`);
+            }
+        }
+    }
+    expect(differ).toEqual([]);
+}
+
 describe("the fixture", () => {
     it("holds 43 rows a variant, on 7 builds, and 7 drills", () => {
         for (const variant of ["as-built", "ores", "no-feeds"] as const) expect(rowsOf2(variant)).toHaveLength(43);
@@ -223,21 +200,12 @@ describe("the fixture", () => {
 
 describe("the rows as built, with each build's setpoint item", () => {
     it("gives the expected items, recipe or chest items of all 43 rows", () => {
-        const differ: string[] = [];
-        for (const build of BUILD_NAMES) {
-            const flows = flowsOfBuild(build);
-            for (const row of rowsOf2("as-built", build)) {
-                if (JSON.stringify(portValue(flows, row)) !== JSON.stringify(expectedValue(row))) differ.push(`${build} ${row.label}: ${JSON.stringify(portValue(flows, row))} against ${JSON.stringify(expectedValue(row))}`);
-            }
-        }
-        expect(differ).toEqual([]);
+        checkFixtureRows("as-built", (build) => flowsOfBuild(build));
     });
 
     it("asks exactly one question, the ore of the iron build's drill: each lane of logistic 240's row inputs holds one item past the splitters", () => {
         const asked = BUILD_NAMES.flatMap((build) => flowsOfBuild(build).questions.map((q) => ({ build, key: q.key, candidates: q.candidates })));
-        expect(asked).toEqual([
-            { build: "iron", key: "drill-ore:1", candidates: [{ name: "calcite", quality: "normal" }, { name: "coal", quality: "normal" }, { name: "copper-ore", quality: "normal" }, { name: "iron-ore", quality: "normal" }, { name: "scrap", quality: "normal" }, { name: "stone", quality: "normal" }, { name: "tungsten-ore", quality: "normal" }, { name: "uranium-ore", quality: "normal" }] },
-        ]);
+        expect(asked).toEqual([{ build: "iron", key: "drill-ore:1", candidates: IRON_DRILL_CANDIDATES }]);
     });
 
     it("keeps iron's 4 rows waiting on the drill's question, with no lane question", () => {
@@ -251,7 +219,7 @@ describe("the rows as built, with each build's setpoint item", () => {
         expect(flows.machines.filter((m) => m.recipe !== null)).toEqual([]);
         // until the drill's ore is answered, the two furnaces it feeds are named: their output shows nothing either
         expect(flows.no_product).toEqual([15, 16]);
-        expect(flowsOfBuild("iron", { "drill-ore:1": { name: "iron-ore", quality: "normal" } }).no_product).toEqual([]);
+        expect(flowsOfBuild("iron", { "drill-ore:1": fixtureItem("iron-ore") }).no_product).toEqual([]);
     });
 
     it("gives each row the source of its value", () => {
@@ -277,21 +245,14 @@ describe("the rows as built, with each build's setpoint item", () => {
 
 describe("iron answered", () => {
     it("gives iron's 4 rows the rows with the ore typed, once drill-ore:1 is iron-ore", () => {
-        const flows = flowsOfBuild("iron", { "drill-ore:1": { name: "iron-ore", quality: "normal" } });
+        const flows = flowsOfBuild("iron", { "drill-ore:1": fixtureItem("iron-ore") });
         expect(flows.questions).toEqual([]);
         for (const row of rowsOf2("ores", "iron")) expect(portValue(flows, row)).toEqual(expectedValue(row));
-        expect(flows.drills.map((d) => d.ore)).toEqual([{ item: { name: "iron-ore", quality: "normal" }, steps: ["answered"] }]);
+        expect(flows.drills.map((d) => d.ore)).toEqual([{ item: fixtureItem("iron-ore"), steps: ["answered"] }]);
     });
 
     it("gives all 43 rows the rows with the ore typed, every drill's ore given as an answer", () => {
-        const differ: string[] = [];
-        for (const build of BUILD_NAMES) {
-            const flows = flowsOfBuild(build, answersOfOres(build));
-            for (const row of rowsOf2("ores", build)) {
-                if (JSON.stringify(portValue(flows, row)) !== JSON.stringify(expectedValue(row))) differ.push(`${build} ${row.label}`);
-            }
-        }
-        expect(differ).toEqual([]);
+        checkFixtureRows("ores", (build) => flowsOfBuild(build, answersOfOres(build)));
     });
 });
 
@@ -299,30 +260,24 @@ describe("iron answered", () => {
 
 describe("the rows with the infinity chests giving nothing", () => {
     it("gives the expected items, recipe or chest items of all 43 rows", () => {
-        const differ: string[] = [];
-        for (const build of BUILD_NAMES) {
-            const flows = flowsOfBuild(build, {}, withoutFeeds(SCAFFOLD_ENTITIES.get(build)!));
-            for (const row of rowsOf2("no-feeds", build)) {
-                if (JSON.stringify(portValue(flows, row)) !== JSON.stringify(expectedValue(row))) differ.push(`${build} ${row.label}: ${JSON.stringify(portValue(flows, row))} against ${JSON.stringify(expectedValue(row))}`);
-            }
-        }
-        expect(differ).toEqual([]);
+        checkFixtureRows("no-feeds", (build) => flowsOfBuild(build, {}, withoutFeeds(SCAFFOLD_ENTITIES.get(build)!)));
     });
 
     it("asks the ore of iron's drill, a lane question for each of the 6 rows with more than one candidate, logistic 240's two row inputs from the takers and its two feed belts with none", () => {
         const asked = BUILD_NAMES.flatMap((build) => flowsOfBuild(build, {}, withoutFeeds(SCAFFOLD_ENTITIES.get(build)!)).questions.map((q) => ({ build, key: q.key, candidates: q.candidates })));
-        const more = [fixtureItem('accumulator'), fixtureItem('supercapacitor')];
-        const four = ['battery', 'electronic-circuit', 'holmium-plate', 'superconductor'].map(name => fixtureItem(name));
+        const two = items("inserter", "transport-belt");
+        const more = items("accumulator", "supercapacitor");
+        const four = items("battery", "electronic-circuit", "holmium-plate", "superconductor");
         expect(asked).toEqual([
-            { build: "iron", key: "drill-ore:1", candidates: [{ name: "calcite", quality: "normal" }, { name: "coal", quality: "normal" }, { name: "copper-ore", quality: "normal" }, { name: "iron-ore", quality: "normal" }, { name: "scrap", quality: "normal" }, { name: "stone", quality: "normal" }, { name: "tungsten-ore", quality: "normal" }, { name: "uranium-ore", quality: "normal" }] },
+            { build: "iron", key: "drill-ore:1", candidates: IRON_DRILL_CANDIDATES },
             { build: "logistic-240", key: "lane-item:3:1", candidates: [] },
             { build: "logistic-240", key: "lane-item:3:2", candidates: [] },
             { build: "logistic-240", key: "lane-item:13:1", candidates: [] },
             { build: "logistic-240", key: "lane-item:13:2", candidates: [] },
-            { build: "logistic-240", key: "lane-item:25:1", candidates: [{ name: "inserter", quality: "normal" }, { name: "transport-belt", quality: "normal" }] },
-            { build: "logistic-240", key: "lane-item:25:2", candidates: [{ name: "inserter", quality: "normal" }, { name: "transport-belt", quality: "normal" }] },
-            { build: "logistic-240", key: "lane-item:32:1", candidates: [{ name: "inserter", quality: "normal" }, { name: "transport-belt", quality: "normal" }] },
-            { build: "logistic-240", key: "lane-item:32:2", candidates: [{ name: "inserter", quality: "normal" }, { name: "transport-belt", quality: "normal" }] },
+            { build: "logistic-240", key: "lane-item:25:1", candidates: two },
+            { build: "logistic-240", key: "lane-item:25:2", candidates: two },
+            { build: "logistic-240", key: "lane-item:32:1", candidates: two },
+            { build: "logistic-240", key: "lane-item:32:2", candidates: two },
             { build: "electromagnetic-240", key: "lane-item:3:1", candidates: more },
             { build: "electromagnetic-240", key: "lane-item:3:2", candidates: more },
             { build: "electromagnetic-240", key: "lane-item:10:1", candidates: four },
@@ -376,7 +331,7 @@ describe("the 7 drills of the samples", () => {
         const none = flowsFor(entities);
         expect(none.drills[0].ore).toBeNull();
         expect(questionKeys(none)).toEqual(["drill-ore:3"]);
-        expect(none.questions[0].candidates).toEqual([{ name: "calcite", quality: "normal" }, { name: "coal", quality: "normal" }, { name: "copper-ore", quality: "normal" }, { name: "iron-ore", quality: "normal" }, { name: "scrap", quality: "normal" }, { name: "stone", quality: "normal" }, { name: "uranium-ore", quality: "normal" }]);
+        expect(none.questions[0].candidates).toEqual(STEP1_ELECTRIC);
     });
 
     it("settles grenade-240's four drills by the recipe grenade, the mirrored drill 32 included", () => {
@@ -435,7 +390,6 @@ const drill = (name = "electric-mining-drill", extra: Partial<BlueprintEntityRea
     name === "big-mining-drill" ? ent(1, name, 2.5, 7.5, extra) : name === "pumpjack" ? ent(1, name, 1.5, 6.5, extra) : ent(1, name, 1.5, 6.5, extra);
 /** A 3 by 3 machine with its tile (1, 4) under the drill's drop */
 const machine = (n: number, recipe?: string, name = "assembling-machine-3", extra: Partial<BlueprintEntityRead> = {}) => ent(n, name, 1.5, 3.5, { ...(recipe ? { recipe } : {}), ...extra });
-const STEP1_ELECTRIC = ['calcite', 'coal', 'copper-ore', 'iron-ore', 'scrap', 'stone', 'uranium-ore'].map(name => fixtureItem(name));
 const filter = (item: string, index = 1) => ({ index, item, quality: "normal" });
 
 /** The flows of the drill (entity 1) over these entities, and its one question where it has one */
@@ -950,8 +904,6 @@ describe("the other lane of a line that no drop or loader feeds, once one lane i
 });
 
 describe("the empty lane beside a dropped lane, where the inserters that take nothing from it bring biochambers their fuel", () => {
-    /** The data with each crafting machine's burner fuels, as the import reads them from the game data */
-    const FUEL_DATA: FlowsData = { ...DATA, crafting_machines: flowsDataOf(RAW as unknown as FactorioData).crafting_machines };
     const column = (first: number, x: number) => Array.from({ length: 11 }, (_, i) => ent(first + i, "turbo-transport-belt", x, 5.5 + i, { direction: 8 }));
     const only = (...items: string[]) => ({ use_filters: true, filters: items.map((item, i) => filter(item, i + 1)) });
     /**
@@ -978,7 +930,7 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
     ];
     const changed = (entities: BlueprintEntityRead[], n: number, change: Partial<BlueprintEntityRead>) => entities.map((e) => (e.entity_number === n ? { ...e, ...change } : e));
     const without = (entities: BlueprintEntityRead[], ...numbers: number[]) => entities.filter((e) => !numbers.includes(e.entity_number));
-    const flowsWith = (entities: BlueprintEntityRead[], answers: FlowsInputs['answers'] = {}, data: FlowsData = FUEL_DATA, worldOfBuild: (world: BuildWorld) => BuildWorld = (w) => w) => {
+    const flowsWith = (entities: BlueprintEntityRead[], answers: FlowsInputs['answers'] = {}, data: FlowsData = DATA, worldOfBuild: (world: BuildWorld) => BuildWorld = (w) => w) => {
         const world = worldOf(entities, WORLD_DATA);
         return flowsOf(worldOfBuild(world), geometryOf(world, entities, GEOMETRY_DATA), entities, { answers }, data);
     };
@@ -986,12 +938,16 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
     const INPUTS = ["bioflux", "jelly", "jellynut", "nutrients"].map(name => fixtureItem(name));
     /** What the import gives the fed line without the rule: lane 1 empty and not asked */
     const TODAY = [[1, [], "other-lane"], [2, [fixtureItem("jellynut-seed")], "drops"]];
-    const withBurnerFuels = (fuels: string[]): FlowsData => ({ ...FUEL_DATA, crafting_machines: { ...FUEL_DATA.crafting_machines, biochamber: { ...FUEL_DATA.crafting_machines.biochamber, burner_fuels: fuels.map(name => fixtureItem(name)) } } });
+    const withBurnerFuels = (fuels: string[]): FlowsData => ({ ...DATA, crafting_machines: { ...DATA.crafting_machines, biochamber: { ...DATA.crafting_machines.biochamber, burner_fuels: fuels.map(name => fixtureItem(name)) } } });
 
     const jellynutLine = (filters: Partial<BlueprintEntityRead> = {}) => [
         ...column(10, 20.5),
         ent(1, "biochamber", 23.5, 6.5, { recipe: "jellynut-processing" }),
         ent(41, "stack-inserter", 21.5, 6.5, { direction: 12, ...filters }),
+    ];
+    const secondChamber = () => [
+        ent(2, "biochamber", 23.5, 12.5, { recipe: "jellynut-processing" }),
+        ent(42, "stack-inserter", 21.5, 12.5, { direction: 12 }),
     ];
     const chestFeed = (y: number, item: string, west = true) => [
         ent(70, "infinity-chest", west ? 18.5 : 22.5, y, { infinity: { filters: [{ item, quality: "normal" }], remove_unfiltered_items: false } }),
@@ -999,6 +955,12 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
     ];
     const laneQuestions = (flows: BuildFlows, line = 10) => flows.questions.filter(q => q.subject.entity_number === line);
     const suggestions = (flows: BuildFlows) => laneQuestions(flows).map(q => [q.key, Reflect.get(q, "suggested_fuel")]);
+    const expectDownstreamOnly = (flows: BuildFlows, lane: 1 | 2) => {
+        expect(flows.pieces.find(piece => piece.piece === 11 && piece.lane === lane)).toBeUndefined();
+        expect(flows.pieces.find(piece => piece.piece === 17 && piece.lane === lane)?.items).toEqual([fixtureItem("jellynut")]);
+        expect(laneQuestions(flows)).toContainEqual(expect.objectContaining({ key: `lane-item:10:${lane}`, candidates: items("jellynut", "nutrients") }));
+        expect(knownLaneItem(flows, 10, lane)).toBe(null);
+    };
 
     it("asks both ingredient and fuel lanes without placing candidates on pickup pieces", () => {
         const flows = flowsWith(jellynutLine());
@@ -1031,13 +993,13 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
         const geometry = geometryOf(world, entities, GEOMETRY_DATA);
         const solve = (edited?: string[], answers: FlowsInputs['answers'] = {}) => {
             const filters = resolveInserterFilters(entities, edited === undefined ? undefined : { 41: edited.map(name => fixtureItem(name)) });
-            return { filters, flows: flowsOf(world, geometry, entities, { answers }, FUEL_DATA, filters) };
+            return { filters, flows: flowsOf(world, geometry, entities, { answers }, DATA, filters) };
         };
         expect(laneQuestions(solve().flows).map(q => q.candidates)).toEqual([[{ name: "nutrients", quality: "normal" }], [{ name: "nutrients", quality: "normal" }]]);
         expect(laneQuestions(solve(["jellynut"]).flows)).toEqual([]);
         expect(laneQuestions(solve([]).flows).map(q => q.candidates)).toEqual([[{ name: "jellynut", quality: "normal" }, { name: "nutrients", quality: "normal" }], [{ name: "jellynut", quality: "normal" }, { name: "nutrients", quality: "normal" }]]);
         const { flows, filters } = solve(["nutrients"], { "lane-item:10:2": { name: "nutrients", quality: "normal" } });
-        expect(cutLaneRoles(geometry, flows, entities, RAW as unknown as FactorioData, new Set([41]), filters))
+        expect(cutLaneRoles(geometry, flows, entities, RAW, new Set([41]), filters))
             .toEqual([{ line: 10, lane: 2, item: { name: "nutrients", quality: "normal" }, role: "takes" }]);
     });
 
@@ -1050,11 +1012,10 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
         const geometry = geometryOf(world, entities, GEOMETRY_DATA);
         const cut = (edited: string[]) => {
             const filters = resolveInserterFilters(entities, { 41: edited.map(name => fixtureItem(name)) });
-            const flows = flowsOf(world, geometry, entities, { answers: {} }, FUEL_DATA, filters);
+            const flows = flowsOf(world, geometry, entities, { answers: {} }, DATA, filters);
             expect(knownLaneItem(flows, 10, 1)).toEqual({ name: "nutrients", quality: "normal" });
             const arms = new Set([41]);
-            const data = RAW as unknown as FactorioData;
-            return { roles: cutLaneRoles(geometry, flows, entities, data, arms, filters), supply: suppliedCutLanes(geometry, flows, entities, data, arms, filters) };
+            return { roles: cutLaneRoles(geometry, flows, entities, RAW, arms, filters), supply: suppliedCutLanes(geometry, flows, entities, RAW, arms, filters) };
         };
         const fuel_role = { line: 10, lane: 1, role: "takes", item: fixtureItem('nutrients') };
         expect(cut(["jellynut"]).roles).not.toContainEqual(fuel_role);
@@ -1075,47 +1036,30 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
     });
 
     it.each([false, true])("reads a downstream drop only where it reaches a pickup, with a downstream taker: %s", second => {
-        const entities = [...jellynutLine(), ...chestFeed(9.5, "jellynut"), ...(second ? [
-            ent(2, "biochamber", 23.5, 12.5, { recipe: "jellynut-processing" }),
-            ent(42, "stack-inserter", 21.5, 12.5, { direction: 12 }),
-        ] : [])];
-        const flows = flowsWith(entities);
-        expect(flows.pieces.find(piece => piece.piece === 11 && piece.lane === 1)).toBeUndefined();
-        expect(flows.pieces.find(piece => piece.piece === 17 && piece.lane === 1)?.items).toEqual([{ name: "jellynut", quality: "normal" }]);
-        expect(laneQuestions(flows)).toContainEqual(expect.objectContaining({ key: "lane-item:10:1", candidates: [{ name: "jellynut", quality: "normal" }, { name: "nutrients", quality: "normal" }] }));
-        expect(knownLaneItem(flows, 10, 1)).toBe(null);
+        const entities = [...jellynutLine(), ...chestFeed(9.5, "jellynut"), ...(second ? secondChamber() : [])];
+        expectDownstreamOnly(flowsWith(entities), 1);
     });
 
     it("keeps the fuel question open when an answered upstream belt reaches only the downstream pickup", () => {
         const entities = [
-            ...jellynutLine(), ...column(80, 18.5),
-            ent(2, "biochamber", 23.5, 12.5, { recipe: "jellynut-processing" }),
-            ent(42, "stack-inserter", 21.5, 12.5, { direction: 12 }),
+            ...jellynutLine(), ...column(80, 18.5), ...secondChamber(),
             ent(71, "stack-inserter", 19.5, 9.5, { direction: 12, ...only("jellynut", "wood") }),
         ];
-        const flows = flowsWith(entities, { "lane-item:80:1": { name: "jellynut", quality: "normal" }, "lane-item:80:2": { name: "jellynut", quality: "normal" } });
-        expect(flows.pieces.find(piece => piece.piece === 11 && piece.lane === 1)).toBeUndefined();
-        expect(flows.pieces.find(piece => piece.piece === 17 && piece.lane === 1)?.items).toEqual([{ name: "jellynut", quality: "normal" }]);
-        expect(laneQuestions(flows)).toContainEqual(expect.objectContaining({ key: "lane-item:10:1", candidates: [{ name: "jellynut", quality: "normal" }, { name: "nutrients", quality: "normal" }] }));
-        expect(knownLaneItem(flows, 10, 1)).toBe(null);
+        expectDownstreamOnly(flowsWith(entities, { "lane-item:80:1": fixtureItem("jellynut"), "lane-item:80:2": fixtureItem("jellynut") }), 1);
     });
 
     it("follows an answered lane through a side load only to the downstream pickup", () => {
         const entities = [
-            ...jellynutLine(),
-            ent(2, "biochamber", 23.5, 12.5, { recipe: "jellynut-processing" }),
-            ent(42, "stack-inserter", 21.5, 12.5, { direction: 12 }),
+            ...jellynutLine(), ...secondChamber(),
             ...[15.5, 16.5, 18.5, 19.5].map((x, i) => ent(80 + i, "turbo-transport-belt", x, 9.5, { direction: 4 })),
             ent(84, "turbo-splitter", 17.5, 10, { direction: 4 }),
             ent(90, "stack-inserter", 15.5, 10.5, { direction: 0 }),
             ent(91, "steel-chest", 15.5, 11.5),
         ];
-        const flows = flowsWith(entities, { "lane-item:80:1": { name: "jellynut", quality: "normal" }, "lane-item:80:2": { name: "jellynut", quality: "normal" } });
-        expect([1, 2].map(lane => knownLaneItem(flows, 80, lane))).toEqual([{ name: "jellynut", quality: "normal" }, { name: "jellynut", quality: "normal" }]);
-        expect(flows.pieces.find(piece => piece.piece === 11 && piece.lane === 2)).toBeUndefined();
-        expect(flows.pieces.filter(piece => piece.piece === 17)).toEqual([{ piece: 17, lane: 2, items: [{ name: "jellynut", quality: "normal" }] }]);
-        expect(laneQuestions(flows)).toContainEqual(expect.objectContaining({ key: "lane-item:10:2", candidates: [{ name: "jellynut", quality: "normal" }, { name: "nutrients", quality: "normal" }] }));
-        expect(knownLaneItem(flows, 10, 2)).toBe(null);
+        const flows = flowsWith(entities, { "lane-item:80:1": fixtureItem("jellynut"), "lane-item:80:2": fixtureItem("jellynut") });
+        expect([1, 2].map(lane => knownLaneItem(flows, 80, lane))).toEqual(items("jellynut", "jellynut"));
+        expect(flows.pieces.filter(piece => piece.piece === 17)).toEqual([{ piece: 17, lane: 2, items: [fixtureItem("jellynut")] }]);
+        expectDownstreamOnly(flows, 2);
     });
 
     const expectOrdinaryFuel = (flows: BuildFlows) => {
@@ -1153,7 +1097,7 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
             const flows = flowsWith(entities, { "lane-item:10:1": { name: "jellynut-seed", quality: "normal" }, "lane-item:10:2": { name: "nutrients", quality: "normal" } });
             expect(lanesOf(flows)).toEqual([[1, [fixtureItem("jellynut-seed")], "answered"], [2, [fixtureItem("nutrients")], "answered"]]);
             const world = worldOf(entities, WORLD_DATA);
-            const roles = cutLaneRoles(geometryOf(world, entities, GEOMETRY_DATA), flows, entities, RAW as unknown as FactorioData, new Set([41, 42, 43, 61]));
+            const roles = cutLaneRoles(geometryOf(world, entities, GEOMETRY_DATA), flows, entities, RAW, new Set([41, 42, 43, 61]));
             expect(roles).toEqual([{ line: 10, lane: 1, role: "drops", item: { name: "jellynut-seed", quality: "normal" } }, { line: 10, lane: 2, role: "takes", item: { name: "nutrients", quality: "normal" } }]);
         });
     });
@@ -1163,63 +1107,37 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
             expect(lanesOf(flowsWith(without(build(), 44)))).toEqual([[1, INPUTS, "takers"], [2, INPUTS, "takers"]]);
         });
 
-        it("where the other lane holds an ingredient that a taker's chamber takes (jelly dropped in place of seeds)", () => {
-            expectOrdinaryFuel(flowsWith(changed(build(), 44, only("jelly"))));
-        });
-
         it("where the chambers burn nothing, or two items, in the data", () => {
             expect(lanesOf(flowsWith(build(), {}, withBurnerFuels([])))).toEqual(TODAY);
             expectOrdinaryFuel(flowsWith(build(), {}, withBurnerFuels(["nutrients", "wood"])));
         });
 
-        it("where a taker's whitelist names only other items", () => {
-            expectOrdinaryFuel(flowsWith(changed(build(), 41, only("jelly"))));
-        });
-
-        it("where a taker's blacklist names nutrients", () => {
-            expectOrdinaryFuel(flowsWith(changed(build(), 41, { ...only("nutrients"), filter_mode: "blacklist" })));
-        });
-
-        it("where a circuit-set taker's saved filter blocks fuel", () => {
-            expectOrdinaryFuel(flowsWith(changed(build(), 41, { ...only("jelly"), control_behavior: { circuit_set_filters: true } })));
-            expectOrdinaryFuel(flowsWith(changed(build(), 41, { ...only("nutrients"), control_behavior: { circuit_set_filters: true } })));
-        });
-
-        it("where another inserter that takes nothing from the line goes into an assembler (condition 2)", () => {
-            const entities = [...build(), ent(50, "assembling-machine-3", 17.5, 7.5, { recipe: "iron-gear-wheel" }), ent(51, "stack-inserter", 19.5, 7.5, { direction: 4 })];
+        it.each<[string, BlueprintEntityRead[]]>([
+            ["where the other lane holds an ingredient that a taker's chamber takes (jelly dropped in place of seeds)", changed(build(), 44, only("jelly"))],
+            ["where a taker's whitelist names only other items", changed(build(), 41, only("jelly"))],
+            ["where a taker's blacklist names nutrients", changed(build(), 41, { ...only("nutrients"), filter_mode: "blacklist" })],
+            ["where a circuit-set taker's saved filter blocks fuel (jelly)", changed(build(), 41, { ...only("jelly"), control_behavior: { circuit_set_filters: true } })],
+            ["where a circuit-set taker's saved filter blocks fuel (nutrients)", changed(build(), 41, { ...only("nutrients"), control_behavior: { circuit_set_filters: true } })],
+            ["where another inserter that takes nothing from the line goes into an assembler (condition 2)", [...build(), ent(50, "assembling-machine-3", 17.5, 7.5, { recipe: "iron-gear-wheel" }), ent(51, "stack-inserter", 19.5, 7.5, { direction: 4 })]],
+            ["where an inserter into a chest takes from the line above the seeds' drop, where its hand meets nothing (condition 2, each hand read at its own pickup piece)", [...build(), ent(62, "steel-chest", 18.5, 6.5), ent(63, "stack-inserter", 19.5, 6.5, { direction: 4 })]],
+            ["where no other inserter brings chamber 1 its bioflux (condition 3)", changed(build(), 45, only("jelly"))],
+            ["where both lanes are dropped", [...build(), ent(52, "biochamber", 17.5, 13.5, { recipe: "jellynut-processing" }), ent(53, "stack-inserter", 19.5, 13.5, { direction: 12, ...only("jelly") })]],
+            ["where an inserter drops onto lane 1 a hand the flows cannot read (out of a chest that holds nothing known)", [...build(), ent(56, "steel-chest", 18.5, 9.5), ent(57, "stack-inserter", 19.5, 9.5, { direction: 12 })]],
+        ])("%s", (_, entities) => {
             expectOrdinaryFuel(flowsWith(entities));
-        });
-
-        it("where an inserter into a chest takes from the line above the seeds' drop, where its hand meets nothing (condition 2, each hand read at its own pickup piece)", () => {
-            const entities = [...build(), ent(62, "steel-chest", 18.5, 6.5), ent(63, "stack-inserter", 19.5, 6.5, { direction: 4 })];
-            expectOrdinaryFuel(flowsWith(entities));
-        });
-
-        it("where no other inserter brings chamber 1 its bioflux (condition 3)", () => {
-            expectOrdinaryFuel(flowsWith(changed(build(), 45, only("jelly"))));
         });
 
         it("where the unfed line is answered without bioflux, which turns condition 3 off", () => {
-            const flows = flowsWith(build(), { "lane-item:30:1": { name: "jelly", quality: "normal" }, "lane-item:30:2": { name: "jellynut", quality: "normal" } });
+            const flows = flowsWith(build(), { "lane-item:30:1": fixtureItem("jelly"), "lane-item:30:2": fixtureItem("jellynut") });
             expectOrdinaryFuel(flows);
             expect(laneQuestions(flows, 30)).toEqual([]);
-        });
-
-        it("where both lanes are dropped", () => {
-            const entities = [...build(), ent(52, "biochamber", 17.5, 13.5, { recipe: "jellynut-processing" }), ent(53, "stack-inserter", 19.5, 13.5, { direction: 12, ...only("jelly") })];
-            expectOrdinaryFuel(flowsWith(entities));
         });
 
         it("where an output loader feeds the line (the world's graph is stubbed, as it gives an output loader no belt to feed)", () => {
             const entities = [...build(), ent(54, "steel-chest", 40.5, 3.5), ent(55, "turbo-loader", 40.5, 5, { direction: 0, type: "output" })];
             const feeding = (world: BuildWorld): BuildWorld => ({ ...world, lineAfter: (piece) => (piece.entity_number === 55 ? [world.piece(10)!] : world.lineAfter(piece)) });
             expect(worldOf(entities, WORLD_DATA).piece(55)?.kind).toBe("loader");
-            expectOrdinaryFuel(flowsWith(entities, {}, FUEL_DATA, feeding));
-        });
-
-        it("where an inserter drops onto lane 1 a hand the flows cannot read (out of a chest that holds nothing known)", () => {
-            const entities = [...build(), ent(56, "steel-chest", 18.5, 9.5), ent(57, "stack-inserter", 19.5, 9.5, { direction: 12 })];
-            expectOrdinaryFuel(flowsWith(entities));
+            expectOrdinaryFuel(flowsWith(entities, {}, DATA, feeding));
         });
 
         it("waits on an electric drill feeding the line before asking about fuel", () => {
@@ -1289,8 +1207,7 @@ describe("a furnace's recipe read from where its output inserters drop", () => {
             ? { ...entity, name: "stone-furnace", position: { x: 23, y: 6 } } : entity.entity_number === 3
                 ? { ...entity, position: { x: 24.5, y: 5.5 } } : entity.entity_number === 4
                     ? { ...entity, position: { x: 26.5, y: 5.5 } } : entity);
-        const prototypes = RAW as unknown as FactorioData;
-        const custom = { ...prototypes, item_prototype: { coal: prototypes.item_prototype.coal, wood: prototypes.item_prototype.wood } } as FactorioData;
+        const custom = { ...RAW, item_prototype: { coal: RAW.item_prototype.coal, wood: RAW.item_prototype.wood } } as FactorioData;
         const run = (rows: BlueprintEntityRead[], answers: FlowsInputs['answers'] = {}) => {
             const world = worldOf(rows, WORLD_DATA);
             const geometry = geometryOf(world, rows, GEOMETRY_DATA);
@@ -1402,17 +1319,21 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
         ent(6, "stone-furnace", 5, 1),
     ];
     const ORE = { "lane-item:1:1": fixtureItem("iron-ore"), "lane-item:1:2": fixtureItem("iron-ore") };
+    const COPPER_LANE_8 = { "lane-item:8:1": fixtureItem("copper-ore"), "lane-item:8:2": fixtureItem("copper-ore") };
     /** Belt 8 runs south at x 2.5 under the chest; arm 7 takes from it into the chest */
     const second_arm = [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8 }), ent(8, "turbo-transport-belt", 2.5, 2.5, { direction: 8 }), ent(9, "turbo-transport-belt", 2.5, 3.5, { direction: 8 })];
+    const chestFeed = (chest: BlueprintEntityRead, arm_extra: Partial<BlueprintEntityRead> = {}) => [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8, ...arm_extra }), chest];
+    const infinityChest = (n: number, x: number, y: number, item: string) => ent(n, "infinity-chest", x, y, { infinity: { filters: [filter(item)], remove_unfiltered_items: false } });
+    const chest4 = (flows: BuildFlows) => flows.chests.find((c) => c.entity_number === 4);
     const furnace = (flows: BuildFlows, n = 6) => flows.machines.find((m) => m.entity_number === n);
 
     it("gives the furnace fed from it the recipe of the belt's item", () => {
-        expect(furnace(flowsFor(build(), { answers: ORE }))).toMatchObject({ recipe: "iron-plate", via: { name: "iron-ore", quality: "normal" } });
+        expect(furnace(flowsFor(build(), { answers: ORE }))).toMatchObject({ recipe: "iron-plate", via: fixtureItem("iron-ore") });
     });
 
     it("gives the item past an arm's blacklist", () => {
-        const flows = flowsFor(build({ arm: only("copper-ore", "blacklist") }), { answers: { "lane-item:1:1": { name: "iron-ore", quality: "normal" }, "lane-item:1:2": { name: "copper-ore", quality: "normal" } } });
-        expect(furnace(flows)).toMatchObject({ recipe: "iron-plate", via: { name: "iron-ore", quality: "normal" } });
+        const flows = flowsFor(build({ arm: only("copper-ore", "blacklist") }), { answers: { "lane-item:1:1": fixtureItem("iron-ore"), "lane-item:1:2": fixtureItem("copper-ore") } });
+        expect(furnace(flows)).toMatchObject({ recipe: "iron-plate", via: fixtureItem("iron-ore") });
     });
 
     it("gives it through a taker that whitelists it, and not through one that blacklists it", () => {
@@ -1426,12 +1347,12 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
 
     it("gives the chest's filter, not the belt's item, where the chest has a filter row", () => {
         const flows = flowsFor(build({ chest: { infinity: { filters: [filter("copper-ore")], remove_unfiltered_items: false } } }), { answers: ORE });
-        expect(furnace(flows)).toMatchObject({ recipe: "copper-plate", via: { name: "copper-ore", quality: "normal" } });
+        expect(furnace(flows)).toMatchObject({ recipe: "copper-plate", via: fixtureItem("copper-ore") });
     });
 
     it("gives nothing where a second belt brings another item", () => {
-        const flows = flowsFor([...build(), ...second_arm], { answers: { ...ORE, "lane-item:8:1": { name: "copper-ore", quality: "normal" }, "lane-item:8:2": { name: "copper-ore", quality: "normal" } } });
-        expect(flows.lanes.filter((l) => l.line === 8).map((l) => l.items)).toEqual([[{ name: "copper-ore", quality: "normal" }], [{ name: "copper-ore", quality: "normal" }]]);
+        const flows = flowsFor([...build(), ...second_arm], { answers: { ...ORE, ...COPPER_LANE_8 } });
+        expect(flows.lanes.filter((l) => l.line === 8).map((l) => l.items)).toEqual([[fixtureItem("copper-ore")], [fixtureItem("copper-ore")]]);
         expect(furnace(flows)?.recipe).toBeNull();
     });
 
@@ -1441,21 +1362,21 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
         const loop = [...build(), ent(7, "stack-inserter", 2.5, 1.5, { direction: 8 }), ent(21, "stack-inserter", 4.5, 2.5, { direction: 0 }),
             ent(22, "turbo-transport-belt", 4.5, 3.5, { direction: 12 }), ent(23, "turbo-transport-belt", 3.5, 3.5, { direction: 12 }),
             ent(8, "turbo-transport-belt", 2.5, 3.5, { direction: 0 }), ent(9, "turbo-transport-belt", 2.5, 2.5, { direction: 0 }),
-            ent(33, "stack-inserter", 4.5, 4.5, { direction: 8 }), ent(32, "infinity-chest", 4.5, 5.5, { infinity: { filters: [filter("iron-ore")], remove_unfiltered_items: false } })];
+            ent(33, "stack-inserter", 4.5, 4.5, { direction: 8 }), infinityChest(32, 4.5, 5.5, "iron-ore")];
         const flows = flowsFor(loop, { answers: ORE });
-        expect(flows.lanes.filter((l) => l.line === 8).flatMap((l) => l.items)).toContainEqual({ name: "iron-ore", quality: "normal" });
+        expect(flows.lanes.filter((l) => l.line === 8).flatMap((l) => l.items)).toContainEqual(fixtureItem("iron-ore"));
         expect(furnace(flows)?.recipe).toBeNull();
     });
 
     it("leaves a taker's whitelist to choose where two belt items reach it", () => {
-        const flows = flowsFor([...build({ taker: only("iron-ore") }), ...second_arm], { answers: { ...ORE, "lane-item:8:1": { name: "copper-ore", quality: "normal" }, "lane-item:8:2": { name: "copper-ore", quality: "normal" } } });
-        expect(furnace(flows)).toMatchObject({ recipe: "iron-plate", via: { name: "iron-ore", quality: "normal" } });
-        expect(flows.chests.find((c) => c.entity_number === 4)).toBeUndefined();
+        const flows = flowsFor([...build({ taker: only("iron-ore") }), ...second_arm], { answers: { ...ORE, ...COPPER_LANE_8 } });
+        expect(furnace(flows)).toMatchObject({ recipe: "iron-plate", via: fixtureItem("iron-ore") });
+        expect(chest4(flows)).toBeUndefined();
     });
 
     it("gives no recipe through a taker that whitelists another item than the belt brings", () => {
         const flows = flowsFor(build({ taker: only("copper-ore") }), { answers: ORE });
-        expect(flows.chests.find((c) => c.entity_number === 4)?.items).toEqual([{ name: "iron-ore", quality: "normal" }]);
+        expect(chest4(flows)?.items).toEqual([fixtureItem("iron-ore")]);
         expect(furnace(flows)?.recipe).toBeNull();
     });
 
@@ -1463,55 +1384,46 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
         // inserter 21 takes furnace 6's plates into copper cable machine 22, which only copper plate fits
         const out = [ent(21, "stack-inserter", 6.5, 0.5, { direction: 12 }), ent(22, "assembling-machine-3", 8.5, 0.5, { recipe: "copper-cable" })];
         const flows = flowsFor([...build(), ...out], { answers: ORE });
-        expect(flows.chests.find((c) => c.entity_number === 4)?.items).toEqual([{ name: "iron-ore", quality: "normal" }]);
+        expect(chest4(flows)?.items).toEqual([fixtureItem("iron-ore")]);
         expect(furnace(flows)).toMatchObject({ recipe: "iron-plate", how: "input" });
     });
 
     it("gives nothing where the belt arm's filters leave no item, though another inserter brings one", () => {
         // arm 3 blacklists the belt's copper ore; inserter 7 brings iron ore from infinity chest 32 into the chest
-        const other = [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8 }),
-            ent(32, "infinity-chest", 2.5, 2.5, { infinity: { filters: [filter("iron-ore")], remove_unfiltered_items: false } })];
-        const flows = flowsFor([...build({ arm: only("copper-ore", "blacklist") }), ...other], { answers: { "lane-item:1:1": { name: "copper-ore", quality: "normal" }, "lane-item:1:2": { name: "copper-ore", quality: "normal" } } });
-        expect(flows.chests.find((c) => c.entity_number === 4)).toBeUndefined();
+        const flows = flowsFor([...build({ arm: only("copper-ore", "blacklist") }), ...chestFeed(infinityChest(32, 2.5, 2.5, "iron-ore"))], { answers: { "lane-item:1:1": fixtureItem("copper-ore"), "lane-item:1:2": fixtureItem("copper-ore") } });
+        expect(chest4(flows)).toBeUndefined();
         expect(furnace(flows)?.recipe).toBeNull();
     });
 
     it("gives nothing while a lane of the belt is still asked", () => {
         // arm 7 takes copper ore or stone off belt 1 into steel chest 8, so the lane beside the answered one is asked
         const asker = [ent(7, "stack-inserter", -0.5, 1.5, { direction: 4, use_filters: true, filters: [filter("copper-ore"), filter("stone")] }), ent(8, "steel-chest", -1.5, 1.5)];
-        const flows = flowsFor([...build(), ...asker], { answers: { "lane-item:1:1": { name: "iron-ore", quality: "normal" } } });
+        const flows = flowsFor([...build(), ...asker], { answers: { "lane-item:1:1": fixtureItem("iron-ore") } });
         expect(flows.questions.map((q) => q.key)).toContain("lane-item:1:2");
-        expect(flows.chests.find((c) => c.entity_number === 4)).toBeUndefined();
+        expect(chest4(flows)).toBeUndefined();
         expect(furnace(flows)?.recipe).toBeNull();
     });
 
-    it("gives nothing where another inserter brings it another item", () => {
-        const other = [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8 }),
-            ent(32, "infinity-chest", 2.5, 2.5, { infinity: { filters: [filter("copper-ore")], remove_unfiltered_items: false } })];
+    it.each<[string, BlueprintEntityRead[]]>([
+        ["another inserter brings it another item", chestFeed(infinityChest(32, 2.5, 2.5, "copper-ore"))],
+        ["another inserter brings items that are not known", chestFeed(ent(32, "steel-chest", 2.5, 2.5))],
+        ["another inserter whitelists the belt's item out of a chest whose items are not known", chestFeed(ent(32, "steel-chest", 2.5, 2.5), only("iron-ore"))],
+    ])("gives nothing where %s", (_, other) => {
         const flows = flowsFor([...build(), ...other], { answers: ORE });
-        expect(flows.chests.find((c) => c.entity_number === 4)).toBeUndefined();
+        expect(chest4(flows)).toBeUndefined();
         expect(furnace(flows)?.recipe).toBeNull();
     });
 
     it("gives the belt's item where another inserter brings the same item", () => {
-        const other = [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8 }),
-            ent(32, "infinity-chest", 2.5, 2.5, { infinity: { filters: [filter("iron-ore")], remove_unfiltered_items: false } })];
-        expect(furnace(flowsFor([...build(), ...other], { answers: ORE }))).toMatchObject({ recipe: "iron-plate", via: { name: "iron-ore", quality: "normal" } });
-    });
-
-    it("gives nothing where another inserter brings items that are not known", () => {
-        const other = [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8 }), ent(32, "steel-chest", 2.5, 2.5)];
-        const flows = flowsFor([...build(), ...other], { answers: ORE });
-        expect(flows.chests.find((c) => c.entity_number === 4)).toBeUndefined();
-        expect(furnace(flows)?.recipe).toBeNull();
+        expect(furnace(flowsFor([...build(), ...chestFeed(infinityChest(32, 2.5, 2.5, "iron-ore"))], { answers: ORE }))).toMatchObject({ recipe: "iron-plate", via: fixtureItem("iron-ore") });
     });
 
     it("gives nothing where an inserter brings it what a wired circuit sets a machine to make", () => {
         // inserter 7 takes from assembling machine 30, whose recipe a wired circuit sets, into the chest
-        const wired = [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8 }), ent(30, "assembling-machine-3", 2.5, 3.5, { control_behavior: { set_recipe: true }, wired: true })];
+        const wired = chestFeed(ent(30, "assembling-machine-3", 2.5, 3.5, { control_behavior: { set_recipe: true }, wired: true }));
         const flows = flowsFor([...build(), ...wired], { answers: ORE });
         expect(flows.circuit_set).toEqual([{ entity_number: 30, sets: "recipe", wired: true }]);
-        expect(flows.chests.find((c) => c.entity_number === 4)).toBeUndefined();
+        expect(chest4(flows)).toBeUndefined();
         expect(furnace(flows)?.recipe).toBeNull();
     });
 
@@ -1526,38 +1438,28 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
 
         it("gives nothing where that lane has no answer", () => {
             expect(lanesOf([...build(), ...feed])).toEqual([1]);
-            const flows = flowsFor([...build(), ...feed], { answers: { "lane-item:1:2": { name: "iron-ore", quality: "normal" } } });
+            const flows = flowsFor([...build(), ...feed], { answers: { "lane-item:1:2": fixtureItem("iron-ore") } });
             expect(flows.questions.map((q) => q.key)).not.toContain("lane-item:1:1");
-            expect(flows.chests.find((c) => c.entity_number === 4)).toBeUndefined();
+            expect(chest4(flows)).toBeUndefined();
             expect(furnace(flows)?.recipe).toBeNull();
         });
 
         it("gives the belt's item where both lanes are answered", () => {
-            expect(furnace(flowsFor([...build(), ...feed], { answers: ORE }))).toMatchObject({ recipe: "iron-plate", via: { name: "iron-ore", quality: "normal" } });
+            expect(furnace(flowsFor([...build(), ...feed], { answers: ORE }))).toMatchObject({ recipe: "iron-plate", via: fixtureItem("iron-ore") });
         });
     });
 
     it("infers a recipe through a taker's stored circuit-set filter", () => {
         const flows = flowsFor(build({ taker: { ...only("iron-ore"), control_behavior: { circuit_set_filters: true } } }), { answers: ORE });
-        expect(flows.chests.find((c) => c.entity_number === 4)?.items).toEqual([{ name: "iron-ore", quality: "normal" }]);
+        expect(chest4(flows)?.items).toEqual([fixtureItem("iron-ore")]);
         expect(furnace(flows)?.recipe).toBe("iron-plate");
-    });
-
-    it("gives nothing where another inserter whitelists the belt's item out of a chest whose items are not known", () => {
-        // inserter 7 takes from steel chest 32, which nothing fills, into the chest, and whitelists iron ore
-        const other = [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8, ...only("iron-ore") }), ent(32, "steel-chest", 2.5, 2.5)];
-        const flows = flowsFor([...build(), ...other], { answers: ORE });
-        expect(flows.chests.find((c) => c.entity_number === 4)).toBeUndefined();
-        expect(furnace(flows)?.recipe).toBeNull();
     });
 
     it("gives the belt's item where another inserter's blacklist holds back the other item it would bring", () => {
         // inserter 7 would bring copper ore from infinity chest 32 into the chest, but blacklists it
-        const other = [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8, ...only("copper-ore", "blacklist") }),
-            ent(32, "infinity-chest", 2.5, 2.5, { infinity: { filters: [filter("copper-ore")], remove_unfiltered_items: false } })];
-        const flows = flowsFor([...build(), ...other], { answers: ORE });
-        expect(flows.chests.find((c) => c.entity_number === 4)?.items).toEqual([{ name: "iron-ore", quality: "normal" }]);
-        expect(furnace(flows)).toMatchObject({ recipe: "iron-plate", via: { name: "iron-ore", quality: "normal" } });
+        const flows = flowsFor([...build(), ...chestFeed(infinityChest(32, 2.5, 2.5, "copper-ore"), only("copper-ore", "blacklist"))], { answers: ORE });
+        expect(chest4(flows)?.items).toEqual([fixtureItem("iron-ore")]);
+        expect(furnace(flows)).toMatchObject({ recipe: "iron-plate", via: fixtureItem("iron-ore") });
     });
 
     describe("where electric mining drill 31 puts its ore straight into the chest", () => {
@@ -1567,29 +1469,29 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
             const entities = [...build(), ...drill];
             const world = worldOf(entities, WORLD_DATA);
             const geometry = geometryOf(world, entities, GEOMETRY_DATA);
-            const flows = flowsOf(world, geometry, entities, { answers: { "lane-item:1:1": { name: "iron-ore", quality: "normal" }, "lane-item:1:2": { name: "copper-ore", quality: "normal" } }, setpoint: { item: { name: "copper-ore", quality: "normal" } } }, DATA);
+            const flows = flowsOf(world, geometry, entities, { answers: { "lane-item:1:1": fixtureItem("iron-ore"), "lane-item:1:2": fixtureItem("copper-ore") }, setpoint: { item: fixtureItem("copper-ore") } }, DATA);
             expect(flows.drills.map((d) => [d.target, d.ore?.item])).toEqual([[{ kind: "chest", entity_number: 4 }, fixtureItem('copper-ore')]]);
-            expect(flows.chests.find((c) => c.entity_number === 4)).toBeUndefined();
-            expect(cutLaneRoles(geometry, flows, entities, RAW as unknown as FactorioData, new Set([3]))).toEqual([{ line: 1, lane: 1, role: "takes", item: { name: "iron-ore", quality: "normal" } }]);
+            expect(chest4(flows)).toBeUndefined();
+            expect(cutLaneRoles(geometry, flows, entities, RAW, new Set([3]))).toEqual([{ line: 1, lane: 1, role: "takes", item: fixtureItem("iron-ore") }]);
         });
 
         it("gives nothing where the drill's ore is another item than the belt's", () => {
-            const flows = flowsFor([...build(), ...drill], { answers: ORE, setpoint: { item: { name: "copper-ore", quality: "normal" } } });
-            expect(flows.chests.find((c) => c.entity_number === 4)).toBeUndefined();
+            const flows = flowsFor([...build(), ...drill], { answers: ORE, setpoint: { item: fixtureItem("copper-ore") } });
+            expect(chest4(flows)).toBeUndefined();
             expect(furnace(flows)?.recipe).toBeNull();
         });
 
         it("gives nothing while the drill's ore is still asked", () => {
             const flows = flowsFor([...build(), ...drill], { answers: ORE });
             expect(flows.questions.map((q) => q.key)).toContain("drill-ore:31");
-            expect(flows.chests.find((c) => c.entity_number === 4)).toBeUndefined();
+            expect(chest4(flows)).toBeUndefined();
             expect(furnace(flows)?.recipe).toBeNull();
         });
 
         it("gives the belt's item where the drill's ore is the same item", () => {
-            const flows = flowsFor([...build(), ...drill], { answers: ORE, setpoint: { item: { name: "iron-ore", quality: "normal" } } });
-            expect(flows.chests.find((c) => c.entity_number === 4)?.items).toEqual([{ name: "iron-ore", quality: "normal" }]);
-            expect(furnace(flows)).toMatchObject({ recipe: "iron-plate", via: { name: "iron-ore", quality: "normal" } });
+            const flows = flowsFor([...build(), ...drill], { answers: ORE, setpoint: { item: fixtureItem("iron-ore") } });
+            expect(chest4(flows)?.items).toEqual([fixtureItem("iron-ore")]);
+            expect(furnace(flows)).toMatchObject({ recipe: "iron-plate", via: fixtureItem("iron-ore") });
         });
     });
 
@@ -1678,7 +1580,7 @@ describe("the lane a pickup into a chest takes in a cut", () => {
         const world = worldOf(entities, WORLD_DATA);
         const geometry = geometryOf(world, entities, GEOMETRY_DATA);
         const flows = flowsOf(world, geometry, entities, { answers }, DATA);
-        return { flows, roles: cutLaneRoles(geometry, flows, entities, RAW as unknown as FactorioData, new Set(selected)) };
+        return { flows, roles: cutLaneRoles(geometry, flows, entities, RAW, new Set(selected)) };
     };
     const rolesOf = (entities: BlueprintEntityRead[], answers: FlowsInputs['answers'], selected: number[] = [3]) => cutOf(entities, answers, selected).roles;
     const FAR_IRON = { "lane-item:1:1": fixtureItem("copper-plate"), "lane-item:1:2": fixtureItem("iron-plate") };
@@ -1691,27 +1593,17 @@ describe("the lane a pickup into a chest takes in a cut", () => {
         expect(rolesOf(build("steel-chest", iron, {}, copper_arm), { "lane-item:1:1": { name: "iron-plate", quality: "normal" }, "lane-item:1:2": { name: "copper-plate", quality: "normal" } })).toEqual([{ line: 1, lane: 1, role: "takes", item: { name: "iron-plate", quality: "normal" } }]);
     });
 
-    it("keeps the near lane for a selected arm whose blacklist holds the chest's item", () => {
-        // arm 7 takes from belt 8, iron on its far lane (lane 1), into the chest, and blacklists iron; arm 3 gives the chest its iron
-        const more = [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8, use_filters: true, filters: [filter("iron-plate")], filter_mode: "blacklist" }),
+    it.each<[string, Partial<BlueprintEntityRead>, ReturnType<typeof rolesOf>]>([
+        ["keeps the near lane for a selected arm whose blacklist holds the chest's item", { use_filters: true, filters: [filter("iron-plate")], filter_mode: "blacklist" }, []],
+        ["takes the chest's item on the far lane with an empty circuit-set filter", { control_behavior: { circuit_set_filters: true } }, [{ line: 8, lane: 1, role: "takes", item: fixtureItem("iron-plate") }]],
+    ])("%s", (_, arm_7_extra, expected_roles) => {
+        const more = [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8, ...arm_7_extra }),
             ent(8, "turbo-transport-belt", 2.5, 2.5, { direction: 12 }), ent(9, "turbo-transport-belt", 1.5, 2.5, { direction: 12 })];
         const answers = { "lane-item:1:1": fixtureItem("iron-plate"), "lane-item:1:2": fixtureItem("iron-plate"), "lane-item:8:1": fixtureItem("iron-plate") };
         const { flows, roles } = cutOf(build("steel-chest", {}, {}, more), answers, [7]);
-        expect(flows.lanes.find((l) => l.line === 8 && l.lane === 1)?.items).toEqual([{ name: "iron-plate", quality: "normal" }]);
-        expect(flows.chests.find((c) => c.entity_number === 4)?.items).toEqual([{ name: "iron-plate", quality: "normal" }]);
-        expect(roles.filter((r) => r.line === 8 && r.role === "takes" && sameItem(r.item, fixtureItem('iron-plate')))).toEqual([]);
-    });
-
-    it("takes the chest's item on the far lane with an empty circuit-set filter", () => {
-        const more = [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8, control_behavior: { circuit_set_filters: true } }),
-            ent(8, "turbo-transport-belt", 2.5, 2.5, { direction: 12 }), ent(9, "turbo-transport-belt", 1.5, 2.5, { direction: 12 })];
-        const answers = { "lane-item:1:1": fixtureItem("iron-plate"), "lane-item:1:2": fixtureItem("iron-plate"), "lane-item:8:1": fixtureItem("iron-plate") };
-        const { flows, roles } = cutOf(build("steel-chest", {}, {}, more), answers, [7]);
-        expect(flows.lanes.find((l) => l.line === 8 && l.lane === 1)?.items).toEqual([{ name: "iron-plate", quality: "normal" }]);
-        expect(flows.chests.find((c) => c.entity_number === 4)?.items).toEqual([{ name: "iron-plate", quality: "normal" }]);
-        expect(roles.filter((r) => r.line === 8 && r.role === "takes" && sameItem(r.item, fixtureItem('iron-plate')))).toEqual([
-            { line: 8, lane: 1, role: "takes", item: { name: "iron-plate", quality: "normal" } },
-        ]);
+        expect(flows.lanes.find((l) => l.line === 8 && l.lane === 1)?.items).toEqual([fixtureItem("iron-plate")]);
+        expect(flows.chests.find((c) => c.entity_number === 4)?.items).toEqual([fixtureItem("iron-plate")]);
+        expect(roles.filter((r) => r.line === 8 && r.role === "takes" && sameItem(r.item, fixtureItem("iron-plate")))).toEqual(expected_roles);
     });
 });
 

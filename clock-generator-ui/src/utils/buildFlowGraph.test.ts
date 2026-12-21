@@ -96,6 +96,10 @@ const FIXTURES: Record<string, () => ConfigFormData> = {
     'three machine cycle': () => form({ machines: 3, belts: 1 }, [
         inserter(1, machine(1), machine(2)), inserter(2, machine(2), machine(3)), inserter(3, machine(3), machine(1)), inserter(4, belt(1), machine(2)),
     ]),
+    'two loops with a one-way connection': () => form({ machines: 4 }, [
+        inserter(1, machine(1), machine(2)), inserter(2, machine(2), machine(1)), inserter(3, machine(2), machine(3)),
+        inserter(4, machine(3), machine(4)), inserter(5, machine(4), machine(3)),
+    ]),
     'self loop': () => form({ machines: 1 }, [inserter(1, machine(1), machine(1))]),
 };
 
@@ -271,6 +275,9 @@ describe('buildFlowGraph', () => {
     it('keeps the vertical placement of a machine loop', () => {
         const { nodes, edges } = graph(FIXTURES['a machine loop']());
         expect(nodes.filter(it => it.id === 'inserter-1' || it.id === 'inserter-2').map(it => it.data.vertical).sort()).toEqual(['down', 'up']);
+        const bridge = graph(FIXTURES['two loops with a one-way connection']()).nodes;
+        expect(bridge.find(it => it.id === 'inserter-3')!.data.vertical).toBeUndefined();
+        expect(x(bridge, 'machine-2')).toBeLessThan(x(bridge, 'machine-3'));
         const handles = edges.filter(it => it.sourceHandle).flatMap(it => [it.sourceHandle, it.targetHandle]);
         for (const side of ['top-', 'bottom-']) expect(handles.some(it => it?.startsWith(side)), side).toBe(true);
     });

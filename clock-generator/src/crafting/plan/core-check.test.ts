@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadConfigFromFile } from '../../config/loader';
 import { config_paths } from '../../config/config-paths';
-import { ADDON_FILE, loadCore, openCoreJob } from '../../core-node';
-import { installRunBackend } from './run-backend';
-import { prepareOnlyCounts, SimulatorExecutionError } from './core-check';
+import { ADDON_FILE, loadCore, openCoreJob } from '../../node';
+import { installRunBackend, SimulatorExecutionError } from './run-backend';
+import { prepareOnlyCounts } from './core-check';
 import { validateConfig } from './validate-config';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

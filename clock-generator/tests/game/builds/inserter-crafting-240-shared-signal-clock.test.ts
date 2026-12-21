@@ -1,6 +1,7 @@
 import {afterEach, expect, test, vi} from "vitest";
 import {recipeRef} from "../../../src/data/item-ref";
-import {HarnessOptions, HarnessSession} from "../../../src/harness/factorio-harness";
+import { HarnessSession } from "../../../src/harness/factorio-harness";
+import { HarnessOptions } from "../../../src/harness/factorio-harness-checks";
 import {parseRecording, type Recording} from "../../../src/verification/recording";
 import {
     assertOneCopyHardware,

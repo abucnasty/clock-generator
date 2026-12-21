@@ -4,9 +4,11 @@ import type { Config } from "../config/schema";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { exportShortfallOfBins, exportShortfallsOfWindowCycle, exportShortfallsOfRun, exportedItemsOf } from "./export-delivery";
 import { OpenRange } from "../data-types";
-import { buildAsBuiltConfig } from "./trial";
-import { runBuild } from "./plan/unclocked-run";
-import { clockFromWindows, generateClockForConfig, type SerializableClockWindows } from "./generate-blueprint";
+import { buildAsBuiltConfig } from "./trial-core";
+import { clockFromWindows } from "./plan/unclocked-run";
+import { runBuild } from "./plan/unclocked-run-build";
+import { generateClockForConfig } from "./generate-clock";
+import { type SerializableClockWindows } from "./clock";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 // Gears are the target; a second machine makes copper cable, which two inserters put on belt 2, an export belt of two

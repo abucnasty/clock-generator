@@ -1,12 +1,12 @@
-import { isItemQuality, itemLabel as defaultItemLabel, type ItemRef } from "clock-generator/light";
+import { isItemQuality, itemLabel as defaultItemLabel, type ItemRef, entityLabel, laneStack } from "clock-generator/light";
 import type { ImportBuild, ImportEntity, ImportNote, ImportProblem, ImportQuestion, ImportSpeed, NoteCode, OutputEndAnswer, ResearchBonuses } from 'clock-generator/browser';
-import { beltLaneLabel, entityLabel, entityLabelIn, nameInSentence } from './entityLabel';
+import { beltLaneLabel, entityLabelIn, nameInSentence } from './entityLabel';
 import { asksCopyOffset, copyOffsetShown } from './copyOffset';
 import { FLOW_DIRECTIONS } from './laneFacts';
 import { formatNumberText } from './numberText';
-import { inserterHand, laneStack } from './researchProfiles';
+import { inserterHand } from './researchProfiles';
 import type { PastePrompt } from './wayIn';
-import type { PasteCategory } from './pastePreview';
+import type { ImportList } from 'clock-generator/light';
 import type { GroundInserterNote } from './configForm/formData';
 import type { PastedBlueprint } from '../worker/types';
 
@@ -352,7 +352,7 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
 };
 
 /** The category row of the dialog whose read parts a note leaves out of the lists: each read part it leaves out has one such note */
-const LEFT_OUT_CATEGORY: Partial<Record<NoteCode, PasteCategory>> = {
+const LEFT_OUT_CATEGORY: Partial<Record<NoteCode, ImportList>> = {
     'inserter-left-out:ground-drop': 'inserters', 'inserter-left-out:ground-pickup': 'inserters', 'inserter-left-out:ground-both': 'inserters',
     'inserter-left-out:pickup': 'inserters', 'inserter-left-out:drop': 'inserters', 'inserter-left-out:throttle': 'inserters',
     'inserter-left-out:unused-supply': 'inserters', 'inserter-left-out:splitter-supply': 'inserters',
@@ -365,7 +365,7 @@ const LEFT_OUT_CATEGORY: Partial<Record<NoteCode, PasteCategory>> = {
 };
 
 /** The kinds `read` counts for each category row: the chests row lists chests, cars, wagons and rocket silos */
-const READ_KINDS_OF: Record<PasteCategory, readonly string[]> = {
+const READ_KINDS_OF: Record<ImportList, readonly string[]> = {
     machines: ['machine'], drills: ['drill'], inserters: ['inserter'], belts: ['belt'], chests: ['chest', 'vehicle', 'rocket-silo'],
 };
 
@@ -374,7 +374,7 @@ const READ_KINDS_OF: Record<PasteCategory, readonly string[]> = {
  * all of it: "2 of the 4 read are not imported: 1 wait for an answer, 1 left out: it drops into nothing the site reads.".
  * Read and the lists are of the import's own answer, so a split or a category left unticked is never counted here.
  */
-export function leftOutLine(category: PasteCategory, pasted: Pick<PastedBlueprint, 'read' | 'notes' | 'entities' | 'layout' | 'questions' | PasteCategory>): string | null {
+export function leftOutLine(category: ImportList, pasted: Pick<PastedBlueprint, 'read' | 'notes' | 'entities' | 'layout' | 'questions' | ImportList>): string | null {
     const read = pasted.read.filter(row => READ_KINDS_OF[category].includes(row.name)).reduce((sum, row) => sum + row.count, 0);
     const missing = read - pasted[category].length;
     if (missing <= 0) return null;

@@ -2,7 +2,9 @@ import { observeVerification, type VerificationEvent } from "./search/verificati
 import { createRequire } from "module";
 import path from "path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { generateClockAlternatives, planClockAlternatives, type ClockAlternativeContext, type ClockAlternativesResult } from "./generate-blueprint";
+import { generateClockAlternatives } from "./alternatives";
+import { planClockAlternatives } from "./alternatives-plan";
+import { type ClockAlternativeContext, type ClockAlternativesResult } from "./alternatives-types";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
@@ -27,7 +29,7 @@ const regions = createRequire(__filename)(path.join(__dirname, "..", "..", "dist
 const crafting = (...file: string[]) => createRequire(__filename)(path.join(__dirname, "..", "..", "dist", "crafting", ...file));
 const copies = crafting("copies-verdict.js");
 const hashing = crafting("judged-config-hash.js");
-const { windowKey } = crafting("window-key.js");
+const { windowKey } = crafting("installation", "index.js");
 const { RunMemo } = crafting("plan", "run-memo.js");
 
 /** One check of the copies a site made: its clock, and the hash `judgedConfigHashOf` gives of the inputs it passed */

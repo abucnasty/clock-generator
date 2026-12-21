@@ -3,7 +3,7 @@ import type { Config } from "../../config";
 import type { SerializableClockWindows } from "../clock";
 import { regionOrbitsOfConfig, type FoundOrbit, type RegionOrbit } from "../graph/regions";
 import { currentBuildRegions } from "../graph/build-regions";
-import { costKey } from "../rank";
+import { costKey } from "../search";
 import { recoveryWorse, type InputJointStage, type InputWindowJudge } from "./metered-input-windows";
 import { enabledTicks, rangesOf, shiftedWindows } from "./staggered-input-windows";
 

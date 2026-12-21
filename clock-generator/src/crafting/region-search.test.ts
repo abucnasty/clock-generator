@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { regionSearchIsNeeded, type ClockRanking } from './rank';
+import { regionSearchIsNeeded, type ClockRanking } from './search';
 import { outputSwingRanking, type OutputSwingPass } from './output-swing-pass';
 
 const stable: ClockRanking = {

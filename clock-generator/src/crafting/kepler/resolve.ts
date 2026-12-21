@@ -1,4 +1,5 @@
-import type { Config, InserterConfig } from "../../config/schema";
+import type { Config } from "../../config/schema";
+import type { InserterConfig } from "../../config";
 import { FactorioDataService as data } from "../../data";
 import { itemRef, sameItem } from "../../data/item-ref";
 import { configuredHandSize, fullResearchHandSize, inserterSpecFor } from "../../entities/inserter/metadata/inserter-spec";

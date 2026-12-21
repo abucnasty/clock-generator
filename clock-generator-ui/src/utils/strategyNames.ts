@@ -2,7 +2,7 @@ import { catalogRowOf, routerRowOf, settingChipsOf, SHORT_PERIOD_CLOCK_ID, strat
 import type {
     ClockAssessment, ClockStrategy, Selection, SettingChip, StrategyCatalogRow, StrategyRef, TuningMethod,
 } from 'clock-generator/browser';
-import type { ClockModelAssumptions } from '../worker/types';
+import type { ClockModelAssumptions } from '../worker/resultTypes';
 import { swingCountText } from './swingCounts';
 
 /**

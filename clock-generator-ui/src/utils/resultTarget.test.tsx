@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
-import data from '../../../clock-generator/resources/data-filtered.json?raw';
+import data from 'clock-generator/resources/data-filtered.json?raw';
 import { act, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ConfigSchema, FactorioDataService } from 'clock-generator/browser';
-import exact from '../../../clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-exact-speed.json';
+import exact from 'clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-exact-speed.json';
 import { show } from '../test/fixtures';
 import { configToFormData } from './configForm/configMapping';
-import { patchMachine, removeChest } from './configForm/edits';
+import { removeChest } from './configForm/edits';
+import { patchMachine } from '@/features/configuration/editor';
 import { itemRef as fixtureItem } from 'clock-generator/light';
 import type { ConfigFormData, MachineFormData } from './configForm/formData';
 import { focusProblemTarget } from './firstProblem';

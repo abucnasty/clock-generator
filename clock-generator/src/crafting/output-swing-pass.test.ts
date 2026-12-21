@@ -3,7 +3,7 @@ import { isPlainData } from "../common/plain-data";
 import type { Config } from "../config";
 import { internalTerminalSwingCount, maximumOutputWait, nextOutputSwingPass, outputSwingLimitInsights, qualifiesAtOutputWait, swingCountAllowed,
     withInternalTerminalSwingCount, withoutInternalTerminalSwingCount, type OutputSwingPass } from "./output-swing-pass";
-import { swingCountsListed } from "./planner/window-cycles";
+import { swingCountsListed } from "./plan/allocation";
 import type { OutputLinesEvidence } from "./plan/core-result";
 
 const pass: OutputSwingPass = {

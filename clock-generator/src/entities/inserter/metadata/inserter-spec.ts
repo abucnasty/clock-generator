@@ -1,6 +1,6 @@
 import { Duration } from "../../../data-types";
 import { FactorioDataService } from "../../../data";
-import { BeltSpeed } from "../../belt/belt";
+import { BeltSpeed } from "../../belt/belt-speed";
 import { DEFAULT_INSERTER_QUALITY, InserterType } from "./inserter-type";
 
 export interface InserterSpec {

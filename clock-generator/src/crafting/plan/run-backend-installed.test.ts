@@ -1,12 +1,10 @@
 import { expect, test, vi } from "vitest";
 import { sample } from "../../../tests/configs/kepler-chest";
 import { parseConfigFromObject } from "../../config/config-browser";
-import { openNativeSession, useNativeSimulator } from "../../core-node";
+import { openNativeSession, useNativeSimulator } from "../../node";
 import { withTickLedger } from "../tick-ledger";
-import { currentRunMemo, withQuietSampledStarts, withRunMemo } from "./run-memo";
-import { assertBackendCanOpen, assertBackendUnbound, backendTaskActive, backendOwner, beginPrefetchedRuns, currentRunBackend, freshRunBackend,
-    installRunBackend, registerRunBackend, replaceOwnedRunBackend, runBackendCounts, runObservation,
-    withInstalledTask, withRunBackend, type RunBackend, type TaskCounts } from "./run-backend";
+import { withQuietSampledStarts, withRunMemo } from "./run-memo";
+import { assertBackendCanOpen, assertBackendUnbound, backendTaskActive, backendOwner, beginPrefetchedRuns, currentRunBackend, freshRunBackend, installRunBackend, registerRunBackend, replaceOwnedRunBackend, runBackendCounts, runObservation, withInstalledTask, withRunBackend, type RunBackend, type TaskCounts, currentRunMemo } from "./run-backend";
 
 const accepted = '{"ok":true,"probe":2,"loops":{"span":7}}';
 const refused = '{"ok":false,"refused":"limit"}';

@@ -4,8 +4,6 @@ import { stockSeriesOf, type StockRecording } from './machine-stock';
 import { ON_OTHER, ON_SINK, ON_SOURCE, TICKS_PER_MINUTE, WATCHED_NONE, WATCHED_SINK, WATCHED_SOURCE, watchedClassOf } from './wake-ups-types';
 import type { BeltLineTakers, KeptListsAlarms, PreparedInserter, WakeUps, WatchedEnd, WatchedMachine, WatchingInserter } from './wake-ups-types';
 
-export { WATCHED_END, armAwayOf, returnTicksOf } from './wake-ups-types';
-export type { BeltLineTakers, InserterWakeUps, UncountedWake, WakeUps, WatchedEnd, WatchedMachine, WatchingInserter } from './wake-ups-types';
 
 /** What the rule reads of an inserter tick by tick (`PreparedInserter`), worked out at its first count of the call */
 function preparedOf(inserter: WatchingInserter, alarms: KeptListsAlarms): PreparedInserter {

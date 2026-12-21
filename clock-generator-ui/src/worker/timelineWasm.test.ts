@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ConfigSchema } from 'clock-generator/browser';
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
-import stoneBrick from '../../../clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-120-drill-direct-insert.json?raw';
+import factorioData from 'clock-generator/resources/data-filtered.json?raw';
+import stoneBrick from 'clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-120-drill-direct-insert.json?raw';
 import { core_module } from '../test/coreWasm';
 import { openCoreJob } from './coreSession';
 

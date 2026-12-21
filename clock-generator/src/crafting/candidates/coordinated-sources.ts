@@ -2,12 +2,12 @@ import { compactCapture } from "../search/verification/record";
 import { itemLabel } from '../../data/item-ref';
 import type { Config } from '../../config';
 import { default_logger } from '../../common/logger';
-import { OpenRange } from '../../data-types';
 import { Entity } from '../../entities';
 import type { AlwaysOnReason } from '../enable-control-router';
 import type { SerializableClockWindows } from '../clock';
 import { sharedItemDeadlockRisks } from '../deadlock-risk';
-import { BlueprintGenerationResult, completedClockCheck, GenerateClockOptions } from '../plan/unclocked-run';
+import { completedClockCheck } from '../plan/unclocked-run';
+import { BlueprintGenerationResult, GenerateClockOptions } from '../plan/unclocked-run-types';
 import { disturbanceTrialVerdictOf } from '../trial';
 import type { DisturbanceTrialVerdict } from '../disturbance-trial';
 import { finishedClock, marginFailureOf, marginReasonOf, marginText, type MarginFailure } from './round-robin-polling';
@@ -15,6 +15,7 @@ import { partEvent, partKey, sourceObservations, type CoordinatedSourcesInput, t
 import { localChoiceStarts, localChoiceWithCopies, type LocalChoiceJudge } from '../search/ordinary/coordinated-sources';
 import { emitMakerLog, makerLogOn, reasonOf, type MakerReason } from '../maker-log';
 import { noteMakerCopiesVerdict, verdictWithCopies, type VerdictWithCopies } from '../copies-verdict';
+import { copiesFailureCause } from '../assessment';
 import { withLaneCheckScope } from '../lane-check-observer';
 import { meteredOutputWindows } from './metered-output-windows';
 import { chooseInputWindows, meteredInputWindows, type InputJointStage, type InputWindowJudge, type InputWindowProposal } from './metered-input-windows';
@@ -23,11 +24,8 @@ import { chooseRegionCopies, regionCopies } from './region-copies';
 import { currentRegionScope, regionJudgeOf } from './region-lift';
 import { sourceAssembly, notAdmittedNote, notHeldFields, notHeldOf, partGroups, partName, quiet, refuse, sharedPlan, sourceControlsOf, tiledWindows } from './coordinated-sources-groups';
 import type { GroupedInserter, NotAdmittedPart, Trial } from './coordinated-sources-groups';
+import { windowMap } from "../installation";
 
-export { localChoiceFromStarts, localChoiceStarts, localChoiceWithCopies, onWindowCycles, SEARCH_FROM_EVERY_START_VARIABLE,
-    type LocalChoiceJudge, type LocalChoiceStart } from '../search/ordinary/coordinated-sources';
-export { COORDINATED_SOURCES_MAX_PASSES, CoordinatedSourcesNotApplicable, partGroups, sourceControlsOf, tiledWindows, upstreamOrder, withNotAdmitted } from './coordinated-sources-groups';
-export type { GroupChoice, GroupedInserter, NotAdmittedPart, PartGroup } from './coordinated-sources-groups';
 
 /** The per-branch clock of a build from its parts (see CoordinatedSourcesNotApplicable above) */
 export function coordinatedSourcesClock(
@@ -54,7 +52,7 @@ export function coordinatedSourcesClock(
     const lean: GenerateClockOptions = { logger: quiet, verify_as_built: true, loop_windows: false, modulo_blueprint: false, fuel_consumption_view: false };
 
     const trials = sourceObservations(shared_ticks, (windows, left_open): Trial => {
-        const map = new Map(Object.entries(windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
+        const map = windowMap(windows);
         let check_to_long_run: Trial["check_to_long_run"];
         const result = finishedClock(made, map, [], lean, left_open, undefined, { through: "long-run", onAsBuilt: run => { check_to_long_run = compactCapture(run); } });
         const as_built = result.stability_check.as_built;
@@ -185,8 +183,7 @@ export function coordinatedSourcesClock(
     };
     const marginOf = (trial: Trial): MarginFailure | null => {
         if (trial.margin === undefined) {
-            trial.margin = marginFailureOf(made, new Map(Object.entries(trial.windows).map(([id, ranges]) =>
-                [id, ranges.map(range => OpenRange.from(range.start, range.end))] as const)), shared_ticks);
+            trial.margin = marginFailureOf(made, windowMap(trial.windows), shared_ticks);
         }
         return trial.margin;
     };
@@ -231,7 +228,7 @@ export function coordinatedSourcesClock(
     };
     const holdsWithCopies = (trial: Trial): boolean => copiesVerdictOf(trial)?.holds === true;
     const copiesReasonOf = (trial: Trial): MakerReason => reasonOf("does_not_hold_with_copies",
-        { check: (copiesVerdictOf(trial)?.lane_check.losses.length ?? 0) > 0 ? "shared_lanes" : "loss_trials" });
+        { check: copiesFailureCause(copiesVerdictOf(trial)) === "shared_lane_loss" ? "shared_lanes" : "loss_trials" });
 
     // the judge of the local choice; with the copies, a composition is taken, or kept as the current choice, only where it also holds with
     // the copies, and a clock that does not is no result. A composition whose loss trial on one copy fails is passed as before, unjudged.
@@ -294,7 +291,7 @@ export function coordinatedSourcesClock(
     };
     const { start, choice: current } = localChoiceWithCopies(groups, starts, { one_copy: judgeOf(false), with_copies: judgeOf(true) }, endHolds, logger);
     const { windows, left_open } = compose(current);
-    const map = new Map(Object.entries(windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
+    const map = windowMap(windows);
     logger.log(`Coordinated Sources: ${starts.length > 1 ? `from ${partName(start.part)}, ` : ""}`
         + `${groups.map(group => `${group.source} from ${partName(group.choices[current.get(group.source)!].parts[0])}`).join(", ")}; `
         + `${trials.size} clocks simulated`);
@@ -403,7 +400,7 @@ export function coordinatedSourcesClock(
         const bounded = Object.entries(result.metered_input_windows).filter(([, decision]) => decision.kind === "already_bounded").map(([id]) => id);
         if (bounded.length > 0) {
             const opened: SerializableClockWindows = { ...left, ...Object.fromEntries(bounded.map(id => [id, [{ start: 0, end: made.run.duration.ticks - 1 }]])) };
-            const opened_map = new Map(Object.entries(opened).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
+            const opened_map = windowMap(opened);
             let seen: ReturnType<typeof meteredInputWindows> | undefined;
             finishedClock(made, opened_map, [], finish, left_open, undefined, { onAsBuilt: run => { seen = meteredInputWindows(made, opened, metered, run); } });
             const main = seen?.proposals.find(proposal => proposal.form === "main_cluster");

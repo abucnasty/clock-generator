@@ -1,3 +1,4 @@
+import type { ImportSelections, ImportList } from 'clock-generator/light';
 import { itemRef as fixtureItem, type ItemRef } from "clock-generator/light";
 import { describe, expect, it } from 'vitest';
 import { sideLoadedDrops } from 'clock-generator/browser';
@@ -7,7 +8,7 @@ import type { PastedEntities } from '../worker/types';
 import { buildValidationIssues } from './buildValidation';
 import { formDataToConfig } from './configForm/configMapping';
 import { createDefaultConfig, type ConfigFormData } from './configForm/formData';
-import { applyPaste, pastePreview, type ImportSelections, type PasteCategory } from './pastePreview';
+import { applyPaste, pastePreview } from './pastePreview';
 import { pasteBlockers, type PasteState } from './pasteBlockers';
 import { maximumTargetNote, NO_TARGET_NOTE, replacesTargetNote, targetRowCaption, targetRowLabel, targetToFill } from './pasteTarget';
 
@@ -108,7 +109,7 @@ describe('atomic selective Paste', () => {
         expect(form.chests[0].id).toBe(75);
     });
 
-    const categories: PasteCategory[] = ['machines', 'drills', 'inserters', 'belts', 'chests'];
+    const categories: ImportList[] = ['machines', 'drills', 'inserters', 'belts', 'chests'];
     const populated = (): PastedEntities => ({
         ...empty(),
         machines: [{ ...machine(7), fuel: fixtureItem("coal") }],
@@ -118,7 +119,7 @@ describe('atomic selective Paste', () => {
         belts: [{ id: 9, type: 'fast-transport-belt', strategy: 'export', lanes: [{ ingredient: fixtureItem("iron-plate"), stack_size: 4, consumption_per_second: 2 }, { ingredient: fixtureItem("iron-plate"), stack_size: 4 }] }],
         chests: [{ id: 10, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
     });
-    const rows = (form: ConfigFormData, category: PasteCategory) => category === 'drills' ? form.drills?.configs ?? [] : form[category];
+    const rows = (form: ConfigFormData, category: ImportList) => category === 'drills' ? form.drills?.configs ?? [] : form[category];
 
     it('matches the preview replacement policy for every category selection without mutating the raw destination', () => {
         const incoming = populated(), form: ConfigFormData = {

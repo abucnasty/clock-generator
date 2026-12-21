@@ -1,4 +1,4 @@
-import * as witnesses from "../return-witness";
+import * as witnesses from "../assessment";
 import { expect, test, vi } from "vitest";
 import { alternativeIdOf, strategyListedAs, strategyOf } from "../clock-strategy";
 import { STRATEGY_STATUS } from "../explore";

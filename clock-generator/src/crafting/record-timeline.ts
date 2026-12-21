@@ -4,8 +4,11 @@ import { EntityId } from "../entities";
 import { OpenRange } from "../data-types";
 import { Logger } from "../common/logger";
 import { SerializableClockWindows } from "./clock";
-import { SIMULATION_BUDGET_TICKS, runBuild, SerializableInserterClock } from "./plan/unclocked-run";
-import { runClockOnBuild } from "./trial";
+import { windowMap } from "./installation";
+import { SIMULATION_BUDGET_TICKS } from "./plan/clock-window-cycle-limit";
+import { runBuild } from "./plan/unclocked-run-build";
+import { SerializableInserterClock } from "./plan/unclocked-run-types";
+import { runClockOnBuild } from "./trial-core";
 import { TimelineRecording } from "./timeline-recording";
 import { InserterClock } from "./sequence/unplanned-inserter-clock";
 
@@ -47,7 +50,7 @@ export function recordSimulationTimeline(request: RecordTimelineRequest): Timeli
     const settling = request.mode !== "clock" ? {} : request.settle_ticks !== undefined ? {settle_ticks: request.settle_ticks}
         : request.settle_window_cycles !== undefined && request.settle_window_cycles > 0 ? {settle_window_cycles: Math.floor(request.settle_window_cycles)} : {};
     const options = { logger, timeline_recording: { window_cycle_ticks: request.window_cycle_ticks, ...settling }, factorio_states: false };
-    const windows = new Map(Object.entries(request.windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
+    const windows = windowMap(request.windows);
     const fuel_clocks = new Map<string, InserterClock>(Object.entries(request.inserter_clocks ?? {}).map(([id, clock]) => [id, {
         ...clock, inserter_id: EntityId.forInserter(Number(id.split(":")[1])), window: OpenRange.from(clock.window.start, clock.window.end),
     }]));

@@ -4,7 +4,7 @@ import { Config, ConfigSchema } from './schema';
 import { findRepeatedUnits } from './copies-validator';
 import { planRepeatedUnitConversion, repeatedUnitStructure, type RepeatedUnitSource } from './repeated-unit-conversion';
 import { validateConfig } from '../crafting/plan/validate-config';
-import { FeasibilityError } from './errors';
+import { FeasibilityError } from './feasibility-errors';
 import type { OutputLines, OutputLinesGraph } from './output-lines';
 
 /**

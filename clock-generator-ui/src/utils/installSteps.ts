@@ -1,12 +1,12 @@
-import { entityLabel, entityListLabel } from './entityLabel';
+import { entityListLabel } from './entityLabel';
+import { entityLabel, type LabelKind, isItemRef, ItemSet, type ItemRef } from 'clock-generator/light';
 /**
  * The steps that put a generated clock into the game, as the page shows them. Every word is a named constant here, so
  * that a change of wording is one edit; each claim is from the code that builds the blueprint (2.5 spec, its checkpoint
  * on the install and wiring steps).
  */
 
-import { isItemRef, ItemSet, type ItemRef } from 'clock-generator/light';
-import type { CombinatorLetter } from 'clock-generator/browser';
+import type { CombinatorLetter, CompactEntityStateTransitions } from 'clock-generator/browser';
 import { richTextParts } from './richText';
 
 interface InstallInput {
@@ -35,7 +35,6 @@ const LETTER_SENTENCE = ' The first line of the combinator\'s description has it
 
 /** Every player-facing string of the install steps */
 export const INSTALL_COPY = {
-    heading: 'Put it in your game',
     stale: 'Generate again for a new clock and its steps.',
     wiringCaption: 'Combinator → what to wire to its output',
     oneCombinator: 'one combinator for all of these',
@@ -156,6 +155,57 @@ export interface WiringMoves {
     route: string;
     from?: WiringEnd;
     to?: WiringEnd;
+}
+
+const LABEL_KINDS: Record<string, LabelKind> = {
+    machine: 'machine',
+    furnace: 'machine',
+    inserter: 'inserter',
+    belt: 'belt',
+    drill: 'drill',
+};
+
+/** "Belt 1" from "belt:1", the name every view gives an entity; the engine's label when the id is not one of those */
+function endLabel(end: { entity_id: string; label: string } | undefined): string | null {
+    if (!end) {
+        return null;
+    }
+    const match = /^([a-z]+):(\d+)$/.exec(end.entity_id);
+    const kind = match ? LABEL_KINDS[match[1]] : undefined;
+    return match && kind ? entityLabel(kind, Number(match[2])) : end.label;
+}
+
+/** The end as the wiring reference names it: its name from its id, and for a sink the recipe the engine's label carries, "Machine 2 (iron-gear-wheel)" */
+function rowEnd(end: { entity_id: string; label: string } | undefined, with_recipe: boolean): WiringEnd | undefined {
+    const label = endLabel(end);
+    if (label === null) {
+        return undefined;
+    }
+    const recipe = with_recipe ? /^Machine \d+ \((.+)\)$/.exec(end?.label ?? '')?.[1] : undefined;
+    return { label, ...(recipe !== undefined ? { recipe } : {}) };
+}
+
+function rowRouteText(source: string | null, sink: string | null): string {
+    // each end's word and number stay together when the row wraps
+    const [from, to] = [source, sink].map(end => end?.replace(' ', '\u00a0') ?? null);
+    return from && to ? `${from} to ${to}` : to ? `into ${to}` : from ? `from ${from}` : '';
+}
+
+/** Wiring needs only the recorded endpoints and items. A switch absent from the history has no route to show. */
+export function wiringMoves(entities: readonly Pick<CompactEntityStateTransitions, 'entity_id' | 'entity_type' | 'source' | 'sink' | 'items'>[]) {
+    const moves = new Map<string, WiringMoves>();
+    for (const entity of entities) {
+        if (entity.entity_type !== 'inserter' && entity.entity_type !== 'drill') continue;
+        const from = entity.entity_type === 'inserter' ? rowEnd(entity.source, false) : undefined;
+        const to = rowEnd(entity.sink, true);
+        moves.set(entity.entity_id, {
+            items: [...entity.items],
+            route: rowRouteText(from?.label ?? null, to?.label ?? null),
+            ...(from && { from }),
+            ...(to && { to }),
+        });
+    }
+    return (id: string): WiringMoves => moves.get(id) ?? { items: [], route: '' };
 }
 
 /** One inserter or drill to wire to a combinator's output */

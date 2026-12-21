@@ -1,5 +1,5 @@
 import { itemRef } from 'clock-generator/light';
-import data from '../../../clock-generator/resources/data-filtered.json?raw';
+import data from 'clock-generator/resources/data-filtered.json?raw';
 import { describe, expect, it } from 'vitest';
 import { ConfigSchema, FactorioDataService, type Config } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';

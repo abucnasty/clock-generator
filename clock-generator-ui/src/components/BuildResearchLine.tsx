@@ -2,13 +2,14 @@ import { Box, Button, Typography } from '@mui/material';
 import { useEffect, useMemo, useState } from 'react';
 import type { ResearchBuild, ResearchDifferences, ResearchEdit } from 'clock-generator/browser';
 import { DEFAULT_DIRECT_MACHINE_STOP_MARGIN } from 'clock-generator/light';
-import { formDataToConfig } from '../utils/configForm/configMapping';
-import type { ConfigFormData } from '../utils/configForm/formData';
-import type { StorageLike } from '../utils/buildLibrary';
-import { editText, outsideText, page_storage, RESEARCH_LINE, researchChoiceOf, yoursText } from '../utils/researchLine';
-import { openProfileStore } from '../utils/researchProfiles';
-import { askEngine } from '../worker/engineClient';
-import { AppDialog } from './AppDialog';
+import { formDataToConfig } from '@/utils/configForm/configMapping';
+import type { ConfigFormData } from '@/utils/configForm/formData';
+import type { StorageLike } from '@/utils/buildLibrary';
+import { page_local } from '@/hooks/browserStorage';
+import { editText, outsideText, RESEARCH_LINE, researchChoiceOf, yoursText } from '@/utils/researchLine';
+import { openProfileStore } from '@/utils/researchProfiles';
+import { askEngine } from '@/worker/engineClient';
+import { AppDialog } from '@/controls/AppDialog';
 import { ResearchProfileSelect } from './ResearchProfileSelect';
 
 /** The parts of the form research gives a value to, as the engine reads them */
@@ -77,7 +78,7 @@ interface BuildResearchLineProps {
  * numbers on the build from the block's base; where a value was changed by hand it asks first. A build with no block
  * says so, with no chooser. Nothing is written into the profiles but the choice of one.
  */
-export function BuildResearchLine({ form, onApply, storage = page_storage, compact = false }: BuildResearchLineProps) {
+export function BuildResearchLine({ form, onApply, storage = page_local, compact = false }: BuildResearchLineProps) {
     const [store] = useState(() => openProfileStore(storage));
     const block = form.research;
     // only a build with a block is read: a build typed by hand never goes through the engine's shape here

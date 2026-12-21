@@ -21,63 +21,48 @@ function observed(recording: LaneRecording, scenario: LaneScenarioInfo) {
     const rows = rowsOf(recording, scenario.name);
     const lanes = new Set<number>();
     const groups = new Set<number>();
+    let left = rows[0]?.left ?? 0;
+    let right = rows[0]?.right ?? 0;
     for (let k = 1; k < rows.length; k++) {
-        if (rows[k].left > rows[k - 1].left) { lanes.add(1); groups.add(rows[k].left - rows[k - 1].left); }
-        if (rows[k].right > rows[k - 1].right) { lanes.add(2); groups.add(rows[k].right - rows[k - 1].right); }
+        const prev = rows[k - 1];
+        const curr = rows[k];
+        if (curr.left > prev.left) { lanes.add(1); groups.add(curr.left - prev.left); }
+        if (curr.right > prev.right) { lanes.add(2); groups.add(curr.right - prev.right); }
+        if (curr.left > left) left = curr.left;
+        if (curr.right > right) right = curr.right;
     }
-    return {lanes: [...lanes], groups: [...groups].sort((a, b) => a - b), left: Math.max(...rows.map(row => row.left)), right: Math.max(...rows.map(row => row.right))};
+    return {lanes: [...lanes], groups: [...groups].sort((a, b) => a - b), left, right};
 }
 
 describe.each(RUNS)("%s run", run => {
     const recording = recordings[run];
     const scenarios = recording.info.scenarios;
 
-    test("every inserter took from its chest and dropped on the belt, and no drop position can be named", () => {
-        expect(scenarios.length).toBe(LANE_RUNS.find(it => it.name === run)!.scenarios.length);
-        for (const scenario of scenarios) {
-            expect(scenario.pickup, scenario.name).toBe("steel-chest");
-            expect(scenario.drop_target, scenario.name).toBe("transport-belt");
-            expect(scenario.allow_custom_vectors, scenario.name).toBe(false);
-        }
+    test("recorded every expected direction, side, inserter, and item combination", () => {
+        const expected = LANE_RUNS.find(it => it.name === run)!.scenarios;
+        const actual = scenarios.map(({ name, direction, side, inserter, item }) => ({ name, direction, side, inserter, item }));
+        const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+        expect(actual.sort(byName)).toEqual([...expected].sort(byName));
     });
 
-    test("the drop position is a fifth of a tile past the middle of the belt on its far side, and on the middle line for a drop along the belt", () => {
-        for (const scenario of scenarios) {
-            const {u, v} = scenario.drop;
-            if (scenario.side === "left" || scenario.side === "right") {
-                expect([u, v], scenario.name).toEqual([3, scenario.side === "left" ? 0.2 : -0.2].map(value => expect.closeTo(value, 2)));
-            } else {
-                // along the belt: on the middle line, a fifth of a tile past the inserter's own tile edge
-                expect(v, scenario.name).toBeCloseTo(0, 6);
-                expect(u, scenario.name).toBeCloseTo(scenario.side === "back" ? 0.2 : 4.8, 2);
-            }
-        }
-    });
+    test.each(scenarios)("$name: position, lane and group size of the drop", scenario => {
+        const { name } = scenario;
+        expect.soft(scenario.pickup, `${name}: pickup`).toBe("steel-chest");
+        expect.soft(scenario.drop_target, `${name}: drop_target`).toBe("transport-belt");
+        expect.soft(scenario.allow_custom_vectors, `${name}: allow_custom_vectors`).toBe(false);
 
-    test.each(scenarios.map(scenario => scenario.name))("%s: all the items stand on one lane, the one the side of the inserter decides", name => {
-        const scenario = scenarios.find(it => it.name === name)!;
+        const {u, v} = scenario.drop;
+        if (scenario.side === "left" || scenario.side === "right") {
+            expect.soft([u, v], `${name}: drop position`).toEqual([3, scenario.side === "left" ? 0.2 : -0.2].map(value => expect.closeTo(value, 2)));
+        } else {
+            // along the belt: on the middle line, a fifth of a tile past the inserter's own tile edge
+            expect.soft(v, `${name}: drop v`).toBeCloseTo(0, 6);
+            expect.soft(u, `${name}: drop u`).toBeCloseTo(scenario.side === "back" ? 0.2 : 4.8, 2);
+        }
+
         const seen = observed(recording, scenario);
-        expect(seen.lanes, "lanes used").toEqual([GAME_LANE[scenario.side]]);
-        expect(seen.left === 0 || seen.right === 0).toBe(true);
-    });
-
-    test("the lane depends on neither the direction the belt runs, nor the inserter, nor the item", () => {
-        const lanes = new Map<string, Set<number>>();
-        for (const scenario of scenarios) {
-            const lane = observed(recording, scenario).lanes[0];
-            lanes.set(scenario.side, (lanes.get(scenario.side) ?? new Set<number>()).add(lane));
-        }
-        for (const side of ["left", "right", "back", "front"] as const) expect([...lanes.get(side)!], side).toEqual([GAME_LANE[side]]);
-        // each combination of direction and inserter was recorded with two items
-        for (const direction of ["north", "east", "south", "west"]) {
-            expect(scenarios.filter(scenario => scenario.direction === direction).length).toBe(16);
-        }
-    });
-
-    test("a stack inserter puts a belt stack at a time and a basic inserter one item at a time", () => {
-        for (const scenario of scenarios) {
-            const {groups} = observed(recording, scenario);
-            expect(groups, scenario.name).toEqual(scenario.inserter === "stack-inserter" ? [BELT_STACK[run]] : [1]);
-        }
+        expect.soft(seen.lanes, `${name}: lanes used`).toEqual([GAME_LANE[scenario.side]]);
+        expect.soft(seen.left === 0 || seen.right === 0, `${name}: only one lane occupied (left=${seen.left}, right=${seen.right})`).toBe(true);
+        expect.soft(seen.groups, `${name}: drop group sizes`).toEqual(scenario.inserter === "stack-inserter" ? [BELT_STACK[run]] : [1]);
     });
 });

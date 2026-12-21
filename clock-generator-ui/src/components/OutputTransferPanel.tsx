@@ -1,16 +1,14 @@
-import { sameItem, type ItemRef } from "clock-generator/light";
+import { sameItem, type ItemRef, infinityBeltVerdict, entityLabel } from "clock-generator/light";
 import { ArrowForward, ExpandLess, ExpandMore } from '@mui/icons-material';
 import { Alert, Box, Button, Typography } from '@mui/material';
 import { useId, useState, type ReactNode } from 'react';
 import type { MachineTargetRate, OutputTransferGenerationIssue, OutputTransferSummary, SerializableMachineFacts } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
-import { infinityBeltVerdict } from 'clock-generator/light';
-import { isInfinityChest, type ChestFormData } from '../hooks/useConfigForm';
-import type { BeltBufferBuild } from '../utils/configForm/formData';
-import { entityLabel, entityLabelIn } from '../utils/entityLabel';
+import { isInfinityChest, type ChestFormData, type BeltBufferBuild } from '@/utils/configForm/formData';
+import { entityLabelIn } from '../utils/entityLabel';
 import { formatNumberText, formatRateText } from '../utils/numberText';
-import { GameName } from './GameName';
-import { ItemIcon } from './ItemIcon';
+import { GameName } from '@/controls/GameName';
+import { ItemIcon } from '@/controls/FactorioIcon';
 import { PanelSection } from './Panel';
 
 /** List rows disclose route detail on demand while the physical target and problems remain visible. */

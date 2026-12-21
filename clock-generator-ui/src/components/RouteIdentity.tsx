@@ -1,10 +1,9 @@
 import { isItemRef } from 'clock-generator/light';
-import { ItemIcon } from './ItemIcon';
+import { FactorioIcon, ItemIcon } from '@/controls/FactorioIcon';
 import { Box, Typography } from '@mui/material';
 import type { EntitySelectorOption } from '../utils/entitySelector';
 import { EntityBadge } from './EntityBadge';
-import { FactorioIcon } from './FactorioIcon';
-import { WithQuality } from './QualityBadge';
+import { WithQuality } from '@/controls/QualityBadge';
 import { BeltLanePreview } from './BeltLanePreview';
 
 /** Shared visual identity for route fields and suggested connections. */

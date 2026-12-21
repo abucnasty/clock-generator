@@ -10,7 +10,7 @@ import { uncalibratedBeltPickups } from "./pickup-calibration";
 import { withoutOutsideSupply } from "./outside-supply";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { copyNumberOf } from "../crafting/sequence/build-copies";
-import { chestFeedWindowsOf } from "../crafting/candidates/time-study-windows";
+import { chestFeedWindowsOf } from "../crafting/candidates/time-study-derive";
 import { validateConfig } from "../crafting/plan/validate-config";
 import { Chest, Entity, EntityId } from "../entities";
 import { itemsPutInto } from "../entities/chest/items-put-into";

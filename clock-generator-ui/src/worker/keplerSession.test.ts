@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import * as generator from 'clock-generator/browser';
-import sample from '../../../clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-front-straight-end.json?raw';
+import sample from 'clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-front-straight-end.json?raw';
 import type { Config } from 'clock-generator/browser';
 import { verifyComparison, type KeplerOpen } from './keplerSession';
 import type { WorkerClockGenerator } from './workerViews';

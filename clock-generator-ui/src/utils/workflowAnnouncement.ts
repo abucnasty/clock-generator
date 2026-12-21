@@ -1,5 +1,5 @@
 import type { CheckStatus } from './checkThenGenerate';
-import { pickGoneNote, type RunStop } from './resultsCache';
+import type { RunStop } from '@/features/results/storage/keptResults';
 
 /** What a screen reader is told as the workflow moves on; one place for the glossary pass (1.12) */
 export const ANNOUNCEMENTS = {
@@ -18,7 +18,8 @@ export const ANNOUNCEMENTS = {
     clocksBack: (selected_label: string) => `Your clocks for this build are back. Selected clock: ${selected_label}.`,
     /** After "Opened build: …" when the build's kept clocks come back with it */
     itsClocksBack: 'Its clocks are back.',
-    pickGone: pickGoneNote,
+    /** Also under Results after a run that did not make the clock the player had picked */
+    pickGone: (label: string) => `${label}, the clock you picked, wasn't made this time, so the recommended clock is selected.`,
     copiedCurrentBest: (selected_label: string) => `Copied the best clock so far: ${selected_label}. It stays selected.`,
     developerToolsOn: 'Developer logs on. They are at the end of Results.',
     developerToolsOff: 'Developer logs off.',

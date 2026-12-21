@@ -1,4 +1,5 @@
-import type { Config, SplitterFeed } from "./schema";
+import type { Config } from "./schema";
+import type { SplitterFeed } from "./schema-entities";
 
 export function splitterRouteNoteOf(config: Pick<Config, "inserters">): string | undefined {
     if (!config.inserters.some(({ source }) => source.type === "belt" && (source.splitter_feeds?.length ?? 0) > 0)) return undefined;

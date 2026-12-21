@@ -1,7 +1,9 @@
+// Source of truth for ordinary search order and outstanding tickets. Both hosts execute the work
+// issued here. Change admission in ./gates and pass progression in ./stages.
 import type { PreferenceModel } from "../models/ordinary";
 import type { ClockAlternative, ClockAlternativeRun, ClockAlternativeTask, SmallerTimeStudyAllowanceState } from "../../alternatives-types";
-import { canRecommendClock, combineWithModel, findContextOf, openOrdinaryModel, regionSearchIsNeededWithModel, SHORT_PERIOD_CLOCK_ID,
-    SMALLER_TIME_STUDY_MAKER, type StableClockOnOffer } from "../../rank";
+import { combineWithModel, findContextOf, openOrdinaryModel, regionSearchIsNeededWithModel, SMALLER_TIME_STUDY_MAKER, eachRun, type StableClockOnOffer } from "../rank";
+import { canRecommendClock, SHORT_PERIOD_CLOCK_ID } from "../verification/eligibility";
 import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "../../output-swing-pass";
 import { mergedWindowReplacementOf, replaceAlternativeInRuns, tightenSelectedTaskOf, TIGHTEN_SELECTED_MAKER,
     type TightenSelectedInput, type WindowMergeCost } from "../../tighten-selected-task";
@@ -9,7 +11,6 @@ import { TAKT_WITNESS_MAKER } from "../../takt-witness-task";
 import { gate, groupOf, scheduledTask, startsShort, type Group } from "./gates";
 import { nextPass, type Stage } from "./stages";
 
-export type Task = ClockAlternativeTask;
 export type Row = Pick<ClockAlternative, "id" | "label" | "ranking" | "qualification" | "verdict" | "judged_output_wait"> & NonNullable<Parameters<typeof tightenSelectedTaskOf>[0]> & Partial<Record<"outputSwingQualified", boolean>> & {
     assessment: { holds: boolean };
     origin: string;
@@ -32,7 +33,7 @@ export interface Request extends Scope {
     data: string;
     model: string;
     stop?: "check" | "refusal";
-    tasks: Task[];
+    tasks: ClockAlternativeTask[];
     cycle: number;
     initial?: string[];
     primary_signature?: string;
@@ -42,7 +43,7 @@ export interface Request extends Scope {
     nested?: boolean;
     resume?: boolean;
     reused_plan?: boolean;
-    witness?: Task;
+    witness?: ClockAlternativeTask;
     output?: OutputSwingPass;
     seen?: number[];
     skipped?: number[];
@@ -99,7 +100,7 @@ export type Event = HostFailure | Reply | { kind: "preview"; ticket: Ticket } | 
 
 const phases = ["initial", "lower", "search", "fallback", "uncounted", "composition", "region",
     "witness", "tighten", "finish"] as const;
-export type Slot = Task & { slot: number; group: Group };
+export type Slot = ClockAlternativeTask & { slot: number; group: Group };
 export const ORDINARY_MODEL_VERSION = openOrdinaryModel().version;
 
 // Object spread retains this local binding during speculative browser replay.
@@ -111,6 +112,12 @@ export interface State {
     request: Request;
     status: "running" | "check" | "refusal" | "cancelled" | "failed" | "complete" | "next-pass" | "advanced";
     slots: Slot[];
+    // Ordered admissions and the explanation for skipped slots in staged history.
+    batches: {
+        group: Group;
+        admitted: Slot[];
+        skipped: { id: string; label: string; status: "attempted" | "deferred"; reason: string | null; made?: false }[];
+    }[];
     smaller: number;
     runs: (Run | null)[];
     names: string[];
@@ -164,7 +171,7 @@ export function open(input: Request, model: PreferenceModel = openOrdinaryModel(
     const names = ["primary", ...tasks.map(t => t.id)];
     names.splice(smaller, 0, SMALLER_TIME_STUDY_MAKER);
     const s: State = { [preference]: model, request, slots, names, smaller, runs: names.map(() => null), status: request.stop ?? "running",
-        phase: 0, pending: [], queue: [], omissions: [], receipts: [], work: 0, unknown: false,
+        phase: 0, pending: [], queue: [], omissions: [], batches: [], receipts: [], work: 0, unknown: false,
         short: request.nested || request.exhaustive ? undefined : request.short, short_pass: request.short_pass ?? request.pass,
         allowance: request.nested ? undefined : request.allowance };
     if (!request.stop) {
@@ -241,8 +248,7 @@ export function listing(s: State, merged = true): Listing {
 
 function omit(s: State, id: string, reason: string) {
     const status = reason === "no-input" || reason === "no-cut" || reason === "nested" || reason === "ineligible"
-        ? "inapplicable" : reason === "stage" ? "excluded"
-        : reason === "lower" && !findingStage(s.request) ? "attempted" : "deferred";
+        ? "inapplicable" : reason === "stage" ? "excluded" : "deferred";
     s.omissions.push({ id, reason, status });
 }
 
@@ -252,12 +258,27 @@ function enqueue(s: State, group: Exclude<Group, "composition" | "region">) {
     if (!tasks.length) return;
     const { initial = [], cycle, exhaustive, stage } = s.request;
     const decision = gate(modelOf(s), group, tasks, s.runs, ranking(s), cycle, exhaustive);
-    for (const t of tasks) if (!decision.tasks.includes(t)) omit(s, t.id, group);
+    const skipped = tasks.filter(t => !decision.tasks.includes(t));
     const place = (task: Slot) => initial.includes(task.id) ? initial.indexOf(task.id) : initial.length;
-    if ((stage === "find" && !s.request.nested) || (group === "initial" && !s.request.resume && initial.length)) {
+    if (s.request.host === "browser" && !serial(s)) {
+        // Offer one swing early, then overlap slower tasks. Ties keep display order.
+        const priority = (t: Slot) => t.id === "swings-1" ? 0
+            : ["full-hand", "uneven-output", "derived", "fractional"].includes(t.id) ? 1 : 2;
+        decision.tasks.sort((a, b) => priority(a) - priority(b));
+    } else if ((stage === "find" && !s.request.nested) || (group === "initial" && !s.request.resume && initial.length)) {
         decision.tasks.sort((a, b) => place(a) - place(b));
     }
+    // Outside Find, staged history records lower swings as attempted with no clock made.
+    const history = group === "lower" && !findingStage(s.request)
+        ? { status: "attempted", reason: null, made: false } as const
+        : { status: "deferred", reason: decision.reason } as const;
+    for (const { id } of skipped) s.omissions.push({ id, reason: group, status: history.status });
+    s.batches.push({ group, admitted: decision.tasks, skipped: skipped.map(({ id, label }) => ({ id, label, ...history })) });
     for (const t of decision.tasks) {
+        if (findingStage(s.request) && s.found) {
+            omit(s, t.id, "found");
+            continue;
+        }
         const ticket = { ...job(s, t.id, t.slot), incumbent: s.request.nested ? undefined : decision.incumbent };
         (serial(s) ? s.queue : s.pending).push(ticket);
     }
@@ -266,7 +287,9 @@ function enqueue(s: State, group: Exclude<Group, "composition" | "region">) {
 function startShort(s: State) {
     if (!s.request.nested && !s.request.exhaustive && s.short === undefined
         && !s.pending.some(t => t.id === SHORT_PERIOD_CLOCK_ID)) {
-        s.pending.push(job(s, SHORT_PERIOD_CLOCK_ID, -1));
+        const ticket = job(s, SHORT_PERIOD_CLOCK_ID, -1);
+        if (s.request.host === "browser") s.pending.unshift(ticket);
+        else s.pending.push(ticket);
     }
 }
 
@@ -344,7 +367,7 @@ function drive(s: State) {
             const task = tightenSelectedTaskOf(selected, merged?.window_merge_cost);
             if (!task) omit(s, TIGHTEN_SELECTED_MAKER, "no-input");
             else s.pending.push({ ...job(s, task.id, -2), input: { ...task.input, output_swing_wait: q.output?.wait } });
-        } else if (stopped) {
+        } else if (stopped && q.host !== "node") {
             s.phase++;
             for (const t of s.slots) if (t.group === phase) omit(s, t.id, "found");
         } else enqueue(s, phase);
@@ -462,16 +485,17 @@ export function advance(s: State, event: Event): boolean {
     return true;
 }
 
-function signatures(run: Run): string[] {
-    return [run.signature, ...(run.also ?? []).flatMap(signatures)];
+export function signaturesOf(runs: readonly (ClockAlternativeRun<unknown> | null)[]): string[] {
+    return [...eachRun(runs)].map(run => run.signature);
 }
 
 function listedIds(run: Run): string[] {
-    return [...run.alternatives.map(row => row.id), ...(run.also ?? []).flatMap(listedIds)];
+    return [...eachRun([run])].flatMap(node => node.alternatives.map(row => row.id));
 }
 
 function allStable(run: Run): boolean {
-    return run.alternatives.every(row => row.verdict === "stable") && (run.also ?? []).every(allStable);
+    for (const node of eachRun([run])) if (node.alternatives.some(row => row.verdict !== "stable")) return false;
+    return true;
 }
 
 /** Resolve dependencies at actual dispatch, after any earlier replies. */
@@ -491,8 +515,10 @@ export function dispatchInput(s: State, ticket: Ticket): {
     const before = finding ? s.runs : s.runs.slice(0, t.slot);
     const unique = (values: string[]) => [...new Set(values)];
     const initial = s.request.primary_signature;
-    const assessed_signatures = unique([...(initial === undefined ? [] : [initial]),
-        ...before.flatMap(run => !run ? [] : recursive ? signatures(run) : run.alternatives.length ? [run.signature] : [])]);
+    const realized = recursive ? signaturesOf(before) : before.flatMap(run => run?.alternatives.length ? [run.signature] : []);
+    // Native whole-build makers consume completed runs in order, including repeated signatures.
+    const assessed_signatures = recursive && s.request.host === "node" ? realized
+        : unique(initial === undefined ? realized : [initial, ...realized]);
     const listed_ids_before = !s.request.nested && t.id === "derived" ? unique(before.flatMap(run => run ? listedIds(run) : [])) : [];
     const stable = () => unique(before.flatMap(run => run && run.alternatives.length && allStable(run) ? [run.signature] : []));
     return { assessed_signatures,

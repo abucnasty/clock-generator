@@ -1,4 +1,4 @@
-import type { BlueprintGenerationResult } from "./plan/unclocked-run";
+import type { BlueprintGenerationResult } from "./plan/unclocked-run-types";
 import { fixedTuningMethodOf, type ClockRouting, type ClockSettings, type OutputCountSetting, type TuningMethod, type WindowCycleSetting } from "./strategy-catalog";
 
 /**

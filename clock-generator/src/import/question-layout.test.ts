@@ -10,7 +10,7 @@ import path from "path";
 import { describe, expect, it } from "vitest";
 import { itemRef, type ItemRef } from "../data/item-ref";
 import type { FactorioData } from "../data/factorio-data-types";
-import { geometryDataOf, worldDataOf } from "./assemble";
+import { geometryDataOf, worldDataOf } from "./assemble-data";
 import { decodeBlueprint } from "./decode";
 import { geometryOf } from "./geometry";
 import { importBlueprint, type ImportBuild, type ImportInputs, type ImportOutcome } from "./index";

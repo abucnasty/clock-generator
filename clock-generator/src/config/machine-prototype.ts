@@ -3,7 +3,8 @@ import { FactorioDataService } from "../data/factorio-data-service";
 import type { FactorioData } from "../data/factorio-data-types";
 import { machineCanMake, machineRuleOfPrototype, placesResultsItself } from "../entities/machine/machine-rule";
 import { MachineType } from "../entities/machine/machine-type";
-import type { Config, MachineConfiguration } from "./schema";
+import type { Config } from "./schema";
+import type { MachineConfiguration } from "./schema-entities";
 import { textWords } from "../crafting/entity-name";
 
 /**

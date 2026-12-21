@@ -1,23 +1,20 @@
 import { Check, ContentCopy, Warning } from '@mui/icons-material';
 import { Box, Button, ButtonBase, Chip, CircularProgress, LinearProgress, ToggleButton, ToggleButtonGroup, Toolbar, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { useAnnounce } from '../hooks/useMessages';
-import type { GenerationProgressStore } from '../hooks/useSimulationWorker';
-import { CHECK_TEXT, type CheckStatus } from '../utils/checkThenGenerate';
-import { ELEMENT_IDS, type Problem } from '../utils/firstProblem';
-import { validationCountLabel } from '../utils/buildValidation';
-import { STALE_COPY_TOOLTIP, type GeneratedFor } from '../utils/resultsStaleness';
-import { COPY_CURRENT_BEST_TOOLTIP } from '../utils/rateWarning';
-import type { RunStop } from '../utils/resultsCache';
-import { workflowAnnouncement, type WorkflowSnapshot } from '../utils/workflowAnnouncement';
-import type { NextStep } from '../utils/nextStep';
-import { GenerationProgressStatus } from './BlueprintOutput';
+import { useAnnounce } from '@/hooks/useMessages';
+import { useGenerationActions, useGenerationProgress, useGenerationState, type GenerationProgressStore } from '@/features/generation';
+import { CHECK_TEXT } from '@/utils/checkThenGenerate';
+import { ELEMENT_IDS } from '@/utils/firstProblem';
+import { validationCountLabel } from '@/utils/buildValidation';
+import { STALE_COPY_TOOLTIP } from '@/utils/resultsStaleness';
+import { COPY_CURRENT_BEST_TOOLTIP } from '@/utils/rateWarning';
+import { workflowAnnouncement, type WorkflowSnapshot } from '@/utils/workflowAnnouncement';
+import { PROGRESS_NAMES } from '@/utils/a11yLabels';
 
 export type WorkflowView = 'configure' | 'results';
 
 /** Before the selected clock's name in the bar */
 const SELECTED_CLOCK_PREFIX = 'Selected clock: ';
-/** The note's line in the bar: its button (23px) and the 8px under it */
 
 interface WorkflowBarProps {
     identity?: ReactNode;
@@ -27,117 +24,21 @@ interface WorkflowBarProps {
     hide_start_note?: boolean;
     view: WorkflowView;
     onViewChange: (view: WorkflowView) => void;
-    is_loading: boolean;
-    /** The last generation stopped on an error */
-    generation_failed: boolean;
-    progress_store: GenerationProgressStore;
-    /** Checks the build, then generates; or goes to what stops it */
-    onGenerate: () => void;
-    /** Checks the build without generating and without moving the page */
-    onCheckOnly: () => void;
-    invalid_rate?: boolean;
-    /** The filled action; null when a current recovery offers the next step outside this toolbar. */
-    primary_action: NextStep | null;
-    /** A check or a generation is running: both buttons are off */
-    busy: boolean;
-    /** Which button's check is running, for its label; null when none is */
-    checking: 'generate' | 'check-only' | null;
-    /** Where the check stands for the build as it is now, for the announcements */
-    check_status: CheckStatus;
-    /** The running or last check was started by Generate, which leads on to the clocks or to the reason it failed */
-    checked_for_generate: boolean;
-    /** The result of the last check for this build, as a chip; null when there is none to show */
-    chip: { label: string; color: 'success' | 'error' } | null;
-    /** Blueprint the workflow bar copies */
-    blueprint_string: string | null;
-    /** Show the current-best action disabled while only a short clock is available */
-    copy_disabled?: boolean;
-    /** Name of the selected clock, its strategy and its chips ("Takt Batches · 2 output swings each output cycle") */
-    selected_label: string | null;
-    /** Where the strategy's name comes from, in a few words; shown when the name is pointed at */
-    selected_line: string | null;
-    /** Id of the selected clock, which tells apart two of the same name */
-    selected_id: string | null;
-    /** The selection last changed by the card's Back to recommended, whose focus on the name reads it: not announced */
-    selection_quiet: boolean;
-    /** Said when the blueprint is copied: the selected clock does not hold the target rate. Null when it does */
-    rate_warning: string | null;
-    /** What the Copy button says when it has not just been used: "Copy blueprint", "… below target", or "Copy old clock…" */
-    copy_label: string;
-    /** What the clocks were made for, while the build has changed since; copying then asks first. Null when not */
-    stale_for: GeneratedFor | null;
-    /** Every Copy button says "Copied" for a moment after any of them copied */
-    copied: boolean;
-    /** Copies the blueprint, or asks first for the clock of an earlier build (the copy every Copy button shares) */
-    onCopy: () => void;
-    /** Blocking validation errors, shared with the Build check panel. */
-    problems: Problem[];
-    /** The engine refused the build as it stands now: Generate is off until the build changes */
-    refused: boolean;
-    /** Guidance for an empty build; validation details stay in the panel. */
-    note: Problem | null;
-    /** Nothing has been entered yet: the note is the next step, not a problem, and there is no count */
-    start_here: boolean;
-    /** Shows and focuses where a problem is fixed */
-    onGoToProblem: (problem: Problem) => void;
-    /** A generation, or the check Generate starts first, is running: the progress row shows Cancel */
-    running: boolean;
-    /** Stops the generation, or Generate's check, at once */
-    onCancel: () => void;
-    /** The last Cancel, announced once */
-    last_stop: RunStop | null;
-    /** Bumped when kept clocks come back on an empty Results, announced */
-    restored_id: number;
-    /** The name of the picked clock the last run did not make; null when it did, or there was no pick */
-    pick_gone: string | null;
 }
 
 /**
  * The second row of the app bar, so it stays in view with it: switches between configuring the build and its results,
  * and keeps the steps of the workflow (check, generate, copy the blueprint) one click away from either.
+ * The workflow's state and actions come from the GenerationProvider around it.
  */
-export function WorkflowBar({
-    identity,
-    entry_action,
-    menu,
-    setpoint_summary,
-    hide_start_note = false,
-    view,
-    onViewChange,
-    is_loading,
-    generation_failed,
-    progress_store,
-    onGenerate,
-    onCheckOnly,
-    invalid_rate = false,
-    primary_action,
-    busy,
-    checking,
-    check_status,
-    checked_for_generate,
-    chip,
-    blueprint_string,
-    copy_disabled = false,
-    selected_label,
-    selected_line,
-    selected_id,
-    selection_quiet,
-    rate_warning,
-    copy_label,
-    stale_for,
-    copied,
-    onCopy,
-    problems,
-    refused,
-    note,
-    start_here,
-    onGoToProblem,
-    running,
-    onCancel,
-    last_stop,
-    restored_id,
-    pick_gone,
-}: WorkflowBarProps) {
+export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hide_start_note = false, view, onViewChange }: WorkflowBarProps) {
+    const {
+        is_loading, generation_failed, progress_store, invalid_rate = false, primary_action, busy, checking, check_status,
+        checked_for_generate, chip, blueprint_string, copy_disabled = false, selected_label, selected_line, selected_id,
+        selection_quiet, rate_warning, copy_label, stale_for, copied, problems, refused, note, start_here, running,
+        last_stop, restored_id, pick_gone,
+    } = useGenerationState();
+    const { generate: onGenerate, checkOnly: onCheckOnly, copy: onCopy, goToProblem: onGoToProblem, cancel: onCancel } = useGenerationActions();
     const announce = useAnnounce();
     // Check only is off while its check runs, which takes the keyboard focus from it: it gets the focus back after
     // (unless the player has put it somewhere since), only for a check this button started: one from the swing plan in
@@ -495,6 +396,29 @@ export function WorkflowBar({
                 <Box sx={{ px: { xs: 2, sm: 3 }, pb: 1 }}>
                     {progress_node}
                 </Box>
+            )}
+        </Box>
+    );
+}
+
+function GenerationProgressStatus({ store }: { store: GenerationProgressStore }) {
+    const progress = useGenerationProgress(store);
+    return (
+        <Box>
+            <LinearProgress
+                aria-label={PROGRESS_NAMES.generating}
+                variant={progress?.total ? 'determinate' : 'indeterminate'}
+                value={progress?.total ? (progress.completed / progress.total) * 100 : undefined}
+            />
+            <Typography variant="body2" sx={{ mt: 1 }}>
+                {progress
+                    ? `${progress.total ? `${progress.completed} of ${progress.total} clocks done, running: ` : ''}${progress.step}`
+                    : 'Starting the simulator...'}
+            </Typography>
+            {progress?.detail && (
+                <Typography variant="caption" color="text.secondary">
+                    {progress.detail}
+                </Typography>
             )}
         </Box>
     );

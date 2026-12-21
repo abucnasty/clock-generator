@@ -4,14 +4,14 @@ import type { Config } from "../config";
 import { rateDecimal } from "../config/setpoint-rate";
 import type { OpenRange } from "../data-types";
 import { EntityId } from "../entities/entity-id";
-import type { ClockAlternative, ClockAlternativeRun } from "./alternatives";
-import { shiftRangesForCircuitLatency, type SerializableClockWindows } from "./clock";
+import type { ClockAlternative, ClockAlternativeRun } from "./alternatives-types";
+import type { SerializableClockWindows } from "./clock";
 import { findTopologyOf } from "./find-topology";
 import type { OutputSwingPass } from "./output-swing-pass";
-import { canRecommendClock, findFailedClause, TARGET_RATE_TOLERANCE, type FindFailedClause, type FindTopology } from "./rank";
+import { canRecommendClock, findFailedClause, TARGET_RATE_TOLERANCE, type FindFailedClause, type FindTopology } from "./search";
 import { ticksSoFar } from "./tick-ledger";
-import { windowKey } from "./window-key";
-import type { AsBuiltStabilityCheck } from "./trial";
+import { shiftRangesForCircuitLatency, windowKey, windowRecords } from "./installation";
+import type { AsBuiltStabilityCheck } from "./assessment";
 
 import { type FindConfirmation, type FindPreviewEvent, type FindPreviewIssued, type FindWithdrawal } from "./find-preview-events";
 
@@ -123,8 +123,7 @@ export function observeFindProduction(
     })) return;
     const maker = scope.maker;
     const task = scope.observer.task ?? maker;
-    const controls = Object.fromEntries(Array.from(windows, ([entity, ranges]) => [entity,
-        ranges.map(range => ({ start: range.start_inclusive, end: range.end_inclusive }))]));
+    const controls = windowRecords(windows);
     const id = { run: scope.observer.run, pass: scope.pass, task, attempt: ++scope.next, windows: windowKey(controls, cycle) };
     withdrawFindPreview(scope.previews.get(maker), "replaced");
     const event: FindPreviewIssued = { type: "issued", id, copies, items_per_second: rate, ticks: ticksSoFar() };

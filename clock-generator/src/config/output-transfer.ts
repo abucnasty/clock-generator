@@ -1,6 +1,7 @@
 import { sameItem } from "../data/item-ref";
 import { type ItemRef } from "../data/item-ref";
-import type { ChestConfig, Config, InserterConfig } from './schema';
+import type { ChestConfig, Config } from './schema';
+import type { InserterConfig } from "./schema-entities";
 import { FactorioDataService } from '../data/factorio-data-service';
 import { itemRef, type RecipeRef } from '../data/item-ref';
 import { expectedAmount, recipeWithItemQuality } from '../entities/machine/recipe/recipe-metadata';
@@ -9,7 +10,7 @@ import { filtersExclude } from './inserter-filters';
 import { machineFuelOf } from './supplied-fuel';
 import { filterRowsOf } from './belt-buffer';
 import { chestAsModelled } from './modelled-chest';
-import { dropSpotLaneOf } from '../entities/inserter/inserter';
+import { dropSpotLaneOf } from '../common/belt-drop-spot';
 
 export interface OutputTransferTarget { type: 'machine' | 'belt' | 'chest'; id: number }
 export interface OutputTransferResult {
@@ -26,8 +27,6 @@ export interface OutputTransferSummary {
     status: 'known' | 'unavailable';
     results: OutputTransferResult[];
 }
-
-export { filtersExclude };
 
 /** The recipe's item identities for source and sink coverage. */
 export function recipeForItemTransfers(recipe: RecipeRef) {

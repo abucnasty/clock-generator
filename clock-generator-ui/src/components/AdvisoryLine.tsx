@@ -1,13 +1,12 @@
 import { UNMAPPED_SIDE_LOAD_ADVICE, UNMAPPED_SIDE_LOAD_WHY, entityLabel, unmappedSideLoadCopies } from 'clock-generator/light';
-import type { GroundInserterNote } from '../utils/configForm/formData';
+import type { GroundInserterNote, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
 import { alpha, Box, Typography, useTheme } from '@mui/material';
 import { useId, type ReactNode } from 'react';
-import type { InserterFormData, MachineFormData } from '../hooks/useConfigForm';
 import { useGameNames } from '../hooks/useGameNames';
 import { ADVISORY_COPY, advisoryInserters, advisoryLine, advisoryMachines, dropsByTiles, idLines, outputDropFact, pickupFact, pickupNotTestedWhy, type Advisory } from '../utils/advisory';
 import { groundInserterLine } from '../utils/blueprintPaste';
-import { FactorioIcon } from './FactorioIcon';
-import { WithQuality } from './QualityBadge';
+import { FactorioIcon } from '@/controls/FactorioIcon';
+import { WithQuality } from '@/controls/QualityBadge';
 import { InserterIcon } from './InserterIcon';
 import { MachineIcon } from './MachineIcon';
 import { InserterChipIcon, NoteChips, NoteLine, NoteFacts as Facts } from './NoteLine';

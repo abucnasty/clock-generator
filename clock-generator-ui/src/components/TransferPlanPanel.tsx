@@ -15,12 +15,12 @@ import {
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import type { SerializableTransferPlan } from 'clock-generator/browser';
-import { entityLabel } from '../utils/entityLabel';
-import { ItemIcon } from './ItemIcon';
-import { GameName } from './GameName';
+import { entityLabel } from 'clock-generator/light';
+import { ItemIcon } from '@/controls/FactorioIcon';
+import { GameName } from '@/controls/GameName';
 import { ScrollX } from './ScrollX';
 import { SCROLL_REGION_NAMES } from '../utils/a11yLabels';
-import { useBuildSection } from '../hooks/useBuildViewContext';
+import { useBuildSection } from '@/hooks/useBuildSection';
 import { keyedItems } from '../utils/keyedItems';
 
 interface TransferPlanPanelProps {

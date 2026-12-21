@@ -1,12 +1,12 @@
 import { expect, it } from "vitest";
-import { openNativeSession } from "../core-node";
+import { openNativeSession } from "../node";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { generateClockAlternatives } from "../index";
 import { generateQuietClockAlternatives } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { withMakerLog, type MakerLogEvent } from "./maker-log";
-import type { GenerateClockOptions, GenerationProgress } from "./plan/unclocked-run";
+import type { GenerateClockOptions, GenerationProgress } from "./plan/unclocked-run-types";
 import { observeFills, type FillReport } from "./fill-report";
 import { withTickLedger, type TickLedgerCount } from "./tick-ledger";
 

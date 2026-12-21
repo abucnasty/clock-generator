@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ConfigSchema } from "./schema";
 import { Config } from "./index";
 import { lanesExactlyFullInsights, outputLinesInsights, sideLoadedDropInsights } from "../crafting/insights";
-import { generateClockAlternatives } from "../crafting/generate-blueprint";
+import { generateClockAlternatives } from "../crafting/alternatives";
 import { describeSideLoadedDrop, sideLoadedDropNote, sideLoadedDrops, sideLoadedDropWarning } from "./side-loaded-drop";
 
 /** A gear assembler filled from a chest by inserter 1 and emptied onto a belt by inserter 2, which may be marked */

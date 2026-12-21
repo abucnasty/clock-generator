@@ -3,7 +3,7 @@ import { ItemSet, compareItems } from '../data/item-ref';
 import type { ClockGeneratorTags } from '../blueprints/components';
 import { encodeBlueprintFile } from '../blueprints/serde';
 import type { Config } from '../config';
-import type { ClockSchedule } from '../crafting/blueprint';
+import type { ClockSchedule } from '../crafting/installation';
 import { sharedLaneRunsOf } from '../crafting/shared-lane-verdict';
 import { EntityId } from '../entities/entity-id';
 import { matchCopies } from '../verification/entity-copies';
@@ -13,7 +13,7 @@ import { parseRecording, Recording } from '../verification/recording';
 import { recipesMaking } from './recording-output';
 import { DRILLS_TAG, INSERTERS_TAG, decodeBlueprintString } from './factorio-harness-checks';
 import type { GeneratedClock } from './factorio-harness-checks';
-import type { BuildOptions } from './factorio-harness';
+import type { BuildOptions } from './factorio-harness-server';
 
 /**
  * A generated clock given only as a blueprint string, as `npm run record -- --clock=` takes it, with its schedule read

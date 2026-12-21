@@ -3,15 +3,15 @@ import { didParseJsonConfiguration } from "../../config/json-configuration";
 import { ConfigSchema, type Config } from "../../config/schema";
 import { CollectingLogger } from "../../common/logger";
 import { OpenRange } from "../../data-types";
-import { openNativeSession } from "../../core-node";
+import { openNativeSession } from "../../node";
 import { generateQuietClockAlternatives } from "../alternatives";
 import { withMakerLog, type MakerLogEvent } from "../maker-log";
 import { withTickLedger } from "../tick-ledger";
-import { clockSeamInputs } from "../trial";
-import { currentRunBackend } from "./run-backend";
-import { currentReusableShortStarts, currentRunMemo, withQuietSampledStarts } from "./run-memo";
+import { clockSeamInputs } from "../trial-core";
+import { currentRunBackend, currentRunMemo } from "./run-backend";
+import { currentReusableShortStarts, withQuietSampledStarts } from "./run-memo";
 import { ShortStartMemo } from "./short-start-memo";
-import { measureSampledStart, measureShortStart, trialRunOf } from "./unclocked-run";
+import { measureSampledStart, measureShortStart, trialRunOf } from "./unclocked-run-build";
 
 /**
  * The maker log reads a generation and changes none of it: the start-phase checks a quiet generation keeps and hands out

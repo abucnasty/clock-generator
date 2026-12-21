@@ -34,6 +34,13 @@ pub enum Operation {
 }
 
 impl Request {
+    /// A malformed request takes precedence over a missing job in every binding.
+    pub fn read_for_job<J>(text: &str, handle: u32, job: impl FnOnce() -> Option<J>) -> Result<(Self, J), String> {
+        let request = Self::read(text)?;
+        let job = job().ok_or_else(|| no_job(handle))?;
+        Ok((request, job))
+    }
+
     pub fn read(text: &str) -> Result<Self, String> {
         // Parse every JSON value before selecting any fields, including values in unknown members.
         let input: OrderedJsonValue = serde_json::from_str(text).map_err(|e| format!("request: {e}"))?;
@@ -83,6 +90,11 @@ impl Request {
             operation,
         })
     }
+}
+
+/// The refusal reason for a handle with no open job, in a request's answer and in `jobSizes`' answer
+pub(crate) fn no_job(handle: u32) -> String {
+    format!("no job {handle}")
 }
 
 /// The members of a run's result a caller asks for beyond the fields (the generator's callers read them; each is filled

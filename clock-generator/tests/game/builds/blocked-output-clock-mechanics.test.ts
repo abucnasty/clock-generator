@@ -1,7 +1,7 @@
 import { rateDecimal } from "../../../src/config/setpoint-rate";
 import {describe, expect, test} from "vitest";
 import {SerializableClockWindows} from "../../../src/crafting/clock";
-import {disturbanceTrialOf} from "../../../src/crafting/trial";
+import { disturbanceTrialOf } from "../../../src/crafting/trial-long-run";
 import {BELT_SPEEDS} from "../helpers/belt-speed-fixtures";
 import {game_fixture_paths} from "../helpers/fixture-paths";
 import {expectRunIsConsistent, readFixtureFigures} from "../helpers/fixture-mechanics";

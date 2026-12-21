@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "vitest";
 import { ConfigSchema } from "../config/schema";
-import { generateClockAlternatives } from "./generate-blueprint";
+import { generateClockAlternatives } from "./alternatives";
 import { runBackendCounts } from "./plan/run-backend";
 import { prepareOnlyCounts } from "./plan/core-check";
 

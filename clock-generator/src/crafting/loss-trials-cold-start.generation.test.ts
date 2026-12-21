@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { automationRow } from "../../tests/configs/automation-row";
-import { generateClockAlternatives, type ClockAlternativesResult } from "./alternatives";
+import { automationRow } from "../test-data/automation-row";
+import { generateClockAlternatives } from "./alternatives";
+import { type ClockAlternativesResult } from "./alternatives-types";
 import { generateClockForConfig } from "./generate-clock";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { movingPickupPhaseStarts } from "./moving-pickup-phase-starts";

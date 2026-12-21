@@ -1,14 +1,16 @@
+import type { RefObject } from 'react';
 import { Box, Typography } from '@mui/material';
 import type { ItemRef } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
 import { usesAutomaticFilters } from '../utils/inserterFilters';
-import { FilterItemPicker } from './FilterItemPicker';
-import { FilterSlotTrigger } from './FilterSlotTrigger';
+import { FilterItemPicker } from '@/controls/FilterItemPicker';
+import { FilterSlotTrigger } from '@/controls/FilterSlotTrigger';
 import { useFilterSlotPicker } from '../hooks/useFilterSlotPicker';
-import { ItemIcon } from './ItemIcon';
-import { AUTO_BADGE_SX } from './insetSlot';
+import { ItemIcon } from '@/controls/FactorioIcon';
+import { AUTO_BADGE_SX } from '@/controls/insetSlot';
 
 interface FilterSlotSelectorProps {
+    first_ref?: RefObject<HTMLButtonElement | null>;
     label?: string;
     /** Use smaller slots in compact rows. */
     compact?: boolean;
@@ -28,7 +30,7 @@ interface FilterSlotSelectorProps {
 }
 
 
-export function FilterSlotSelector({ priority, filters, compact,
+export function FilterSlotSelector({ first_ref, priority, filters, compact,
     inferred_filters = [], item_names, onFilterChange, onRemoveFilter, max_slots = 5,
 }: FilterSlotSelectorProps) {
     const { itemLabel, plainItemLabel } = useGameNames();
@@ -43,7 +45,10 @@ export function FilterSlotSelector({ priority, filters, compact,
             {Array.from({ length: slot_count }, (_, index) => {
                 const item = displayed[index];
                 const auto = automatic && Boolean(item);
-                return <FilterSlotTrigger key={index} ref={element => { buttons.current[index] = element; }} auto={auto} open={picker?.slot === index}
+                return <FilterSlotTrigger key={index} ref={element => {
+                    buttons.current[index] = element;
+                    if (index === 0 && first_ref) first_ref.current = element;
+                }} auto={auto} open={picker?.slot === index}
                     tooltip={item ? `${itemLabel(item)}${auto ? ' (automatic)' : ''}. Right-click to clear.${displayed.length === 1 ? ' Clearing the last filter returns to Automatic.' : ''}` : 'Choose an item'}
                     aria-label={item ? `Filter ${index + 1}: ${itemLabel(item)}${auto ? ' (auto)' : ''}` : `Add filter ${index + 1}`}
                     onOpen={anchor => open(index, anchor)} onClear={item ? () => remove(index) : undefined}
