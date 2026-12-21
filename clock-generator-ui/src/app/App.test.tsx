@@ -24,6 +24,9 @@ import { parseFormConfig } from '@/utils/configForm/formConfig';
 import type { EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from '@/worker/types';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 
+// These tests mount the full page and can switch builds and generate several times on a shared CI runner.
+vi.setConfig({ testTimeout: 20_000 });
+
 /** The plan of the check the worker passes */
 const VALIDATION: ConfigValidation = { counts: 'made', output_swings_per_cycle: 2, cycle_ticks: 60, used_lcm: 1, window_cycle_ticks: 60, transfer_plan: { entities: [], computed_lcm: 1 } };
 
@@ -258,7 +261,7 @@ async function switchBuild(label: string) {
     await click(within(openMenu()).getByText(label));
 }
 
-it.each(['Delete', 'Open shared'])('brings back the clock set aside for %s when the store has no record', { timeout: 20_000 }, async action => {
+it.each(['Delete', 'Open shared'])('brings back the clock set aside for %s when the store has no record', async action => {
     const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
     await generated({ ...clock(false), blueprintString: 'uncached-clock' });
     if (action === 'Delete') {
@@ -559,7 +562,7 @@ const assetOf = (kind: string, grade: string) => [`${kind}, ${grade[0].toUpperCa
 const keysOf = (row: SavedInserter) => ({ prototype: 'prototype' in row, quality: 'quality' in row });
 
 // each case drives the whole page; under the full suite's load one takes several seconds
-describe('a build file whose inserters omit kind and quality', { timeout: 20_000 }, () => {
+describe('a build file whose inserters omit kind and quality', () => {
     beforeEach(captureDownloads);
 
     it('saves them omitted after an unrelated edit', async () => {
@@ -606,7 +609,7 @@ describe('a build file whose inserters omit kind and quality', { timeout: 20_000
     });
 });
 
-describe('the Build check after an inserter edit', { timeout: 20_000 }, () => {
+describe('the Build check after an inserter edit', () => {
     beforeEach(() => {
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         validate = validateBuild;
@@ -729,7 +732,7 @@ it.each([
     expect(await panel.findByRole('group', { name: `Item: ${message}` })).toBeDefined();
 });
 
-describe('qualified items', { timeout: 20_000 }, () => {
+describe('qualified items', () => {
     const normal = { name: 'iron-plate', quality: 'normal' } as const;
     const uncommon = { name: 'iron-plate', quality: 'uncommon' } as const;
     const co_product = { name: 'jellynut-seed', quality: 'uncommon' } as const;
