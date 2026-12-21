@@ -267,7 +267,8 @@ it.each(['Delete', 'Open shared'])('brings back the clock set aside for %s when 
         const link = await encodeShareLink({ name: 'Shared', config: ConfigSchema.parse(FILE) }, '');
         window.history.replaceState(null, '', link);
         await act(async () => { window.dispatchEvent(new Event('hashchange')); });
-        await click(await screen.findByRole('button', { name: 'Open build' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Open a shared build?' }, { timeout: 5000 });
+        await click(within(dialog).getByRole('button', { name: 'Open build' }));
     }
     expect(activeBuild()).not.toBe('default');
     await undo();
