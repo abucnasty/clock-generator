@@ -241,18 +241,27 @@ describe('the layout view of the import dialog', () => {
         expect(row(container, 'lane-item:14:2')!.getAttribute('data-answered')).toBeNull();
     });
 
-    it('does not unlock or change a filled lane through stale questions asked under another selection', () => {
+    it('keeps an answered lane and the lane it filled changeable after the section changes, and answers neither', () => {
         const under = (units: number[], pasted: PastedBlueprint): PastedBlueprint => ({ ...pasted, selection: { units, parts: [1], lanes: [] } } as PastedBlueprint);
         const { container, onAnswer, again } = draw(under([1], pastedOf({ questions: [laneQuestion(14, 1, 1), laneQuestion(14, 1, 2)] })));
         const filled = under([2], pastedOf({ written: true, questions: [laneQuestion(38, 2, 1)] }));
         filled.layout.lines[0] = { ...filled.layout.lines[0], filled_lanes: [2] };
         again(filled, { 'lane-item:14:1': fixtureItem('inserter') });
         pickOnDrawing(container, 'Belt 1');
-        expect(row(container, 'lane-item:14:2')).toBeNull();
-        const lane2 = within(question()).getByRole('group', { name: /lane 2, screen left/ });
-        expect(lane2.getAttribute('aria-label')).toBe('Belt 1, south, lane 2, screen left, transport-belt, fixed');
-        expect(within(lane2).queryByRole('button')).toBeNull();
+        expect(row(container, 'lane-item:14:1')!.getAttribute('data-answered')).toBe('');
+        const lane2 = row(container, 'lane-item:14:2')!;
+        expect(lane2.getAttribute('data-answered')).toBeNull();
+        expect(within(lane2).getAllByRole('button').length).toBeGreaterThan(0);
         expect(onAnswer).not.toHaveBeenCalled();
+    });
+
+    it('keeps a lane fixed after the section changes where the import did not fill it from an answer', () => {
+        const under = (units: number[], pasted: PastedBlueprint): PastedBlueprint => ({ ...pasted, selection: { units, parts: [1], lanes: [] } } as PastedBlueprint);
+        const { container, again } = draw(under([1], pastedOf({ questions: [laneQuestion(14, 1, 1), laneQuestion(14, 1, 2)] })));
+        again(under([2], pastedOf({ written: true, questions: [laneQuestion(38, 2, 1)] })), { 'lane-item:14:1': fixtureItem('inserter') });
+        pickOnDrawing(container, 'Belt 1');
+        expect(row(container, 'lane-item:14:2')).toBeNull();
+        expect(within(question()).getByRole('group', { name: /lane 2, screen left/ }).getAttribute('aria-label')).toBe('Belt 1, south, lane 2, screen left, transport-belt, fixed');
     });
 
     it('keeps a fixed (never-asked or drop-fed) lane read-only with no row', () => {

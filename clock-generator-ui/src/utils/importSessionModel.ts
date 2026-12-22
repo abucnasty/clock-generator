@@ -277,6 +277,38 @@ export function reconcileSeen(seen: ReadonlyMap<string, ImportQuestion>, source:
     return { seen: kept, stale: [...new Set(stale)] };
 }
 
+/** Whether the import read this lane's answer: a belt row that holds another item, or none, shows that it did not */
+function usesLaneAnswer(source: SessionSource, question: ImportQuestion, answers: Answers): boolean {
+    const answer = answers[question.key];
+    const { entity_number: first, lane } = question.subject;
+    const line = source.layout.lines.find(candidate => candidate.first === first);
+    if (answer === undefined || lane === undefined || line === undefined || line.belt === null) return true;
+    const item = laneItemAt(source, first, lane);
+    return isItemRef(answer) ? item !== null && sameItem(item, answer) : item === null;
+}
+
+/**
+ * The shown questions of a selection, with the lane items asked under another selection of the paste (`others`) for a belt
+ * this selection has too: the user can still change what they answered there, and the lane that answer filled. The current
+ * result decides, as in `reconcileSeen`, and an answer it does not use (a lane the whole paste leaves empty) is not added. For the table only: they are not kept as shown here, so none of their answers is
+ * dropped with this selection. Gives `seen` itself where there is none to add.
+ */
+export function withLanesSeenElsewhere(seen: ReadonlyMap<string, ImportQuestion>, others: Iterable<ReadonlyMap<string, ImportQuestion>>,
+    source: SessionSource, answers: Answers): ReadonlyMap<string, ImportQuestion> {
+    const added = new Map<string, ImportQuestion>();
+    const asked = new Set(source.questions.map(question => question.key));
+    // a belt with a lane still asked has no belt row yet, but the selection has it
+    const on_belt = new Set([...source.layout.lines.filter(line => line.belt !== null).map(line => line.first),
+        ...source.questions.filter(question => question.kind === 'lane-item').map(question => question.subject.entity_number)]);
+    for (const other of others) {
+        for (const [key, question] of other) {
+            if (question.kind === 'lane-item' && !seen.has(key) && !added.has(key) && !asked.has(key) && on_belt.has(question.subject.entity_number)
+                && stillApplies(source, question, answers, Number.POSITIVE_INFINITY) && usesLaneAnswer(source, question, answers)) added.set(key, question);
+        }
+    }
+    return added.size === 0 ? seen : new Map([...seen, ...added]);
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Stops and Next
 
