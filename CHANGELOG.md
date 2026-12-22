@@ -15,7 +15,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting reads requester chests, output belts, ground drops, quality filters, spoil priority and furnace recipes
 - ui: pasting asks the product and lane items, and lets you set circuit-controlled recipes and filters
 - ui: pasting draws machines it cannot clock, with the reason, and counts the parts left out
-- ui: one item picker with quality chips; choose recipe quality and inserter type, shown on icons
+- ui: one item picker with quality chips; choose qualities of recipes and inserters, and inserter types
 - ui: scrub Flow replay by tick, compare two clocks on shared timelines, edit beside the layout
 - ui: while clocks are checked, preview one on target, marked pending and withdrawn if it fails
 - ui: stable clocks say if they are proved to repeat or sampled, with Stats for nerds
@@ -33,21 +33,20 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting asks if an output belt ending in an underground entrance goes on; default drains
 - ui: the paste dialog takes fractional rates and copies; enable windows can be tick 0 alone
 - ui: saved builds keep item quality, output belts, fluid connections and storage from the paste
-- ui: refusals and Check name the faulty part and fix; pasting says what stops it
+- ui: refusals and Check name what is at fault and the fix; pasting what stops it
 - ui: Check covers both output lanes; output belts report waits, missed swings and lane limits
 - ui: shorter introduction, always-visible Changelog link, slate dark mode, Diagram out of beta
 
 ### Fixed
 - generation: more builds find a stable clock that holds the setpoint, exact fractional rates included
 - generation: refuse clocks that move nothing or exceed the target, and targets the outputs cannot carry
-- generation: plans splitter-fed ingredients and flags splitter transfers as unchecked
+- generation: plan splitter-fed ingredients and flag splitter transfers as unchecked
 - generation: check whether a partial copy recovers from a loss, at its share of the output
 - simulation: mining drills, single-item drops and inserters woken by two machines follow the game more closely
 - blueprint: subtick clocks open only on scheduled ticks, and fluid clocks drop unused combinators
 
 ### Removed
-- ui: builds, configuration files and share links from before 0.34.0 no longer open
-- ui: saved builds that no longer open stay in Your configurations to download or remove
+- ui: builds, files and links from before 0.34.0 no longer open; download or remove saved ones
 - generation: LCM Override and Exclude from LCM are gone; the generator always chooses the window cycle
 - ui: item fields no longer take typed names, and drills no longer offer fluids
 
