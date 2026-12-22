@@ -24,6 +24,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Changed
 - generation: the search stops at the first qualifying clock; Search deeper looks further, without tightening
+- generation: many builds take longer to generate than in 0.33.0
 - generation: clocks on more builds wake inserters less often, and some inserters share a decider
 - generation: clocks with enable windows rank first; one without reads No clock, with no blueprint
 - generation: belts show two lanes; an output belt with one lane filled uses only that lane
