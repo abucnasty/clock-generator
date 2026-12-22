@@ -241,7 +241,7 @@ function steppedCapture(tail: (k: number, t: number) => number, tail_low = 1) {
 }
 const record_clock = {...identity, clock: ROW2_STOCK_STEP.clock};
 
-it("accepts the recorded stock step of this record's clock (Q449, as backlog-01-037)", () => {
+it("accepts the recorded stock step of this record's clock as a known difference", () => {
     expect(judgeRow2(steppedCapture(() => 3), record_clock)).toMatchObject({holds: true, knownDifferences: {stock_guard: ROW2_STOCK_STEP.stock_guard}});
 });
 
