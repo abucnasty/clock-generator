@@ -46,13 +46,12 @@ export function useImportSession({ pasted, answers, selection_key, paste_key, st
         picture: { layout: picture.layout, belts: picture.belts },
     };
     const [seen_by, setSeenBy] = useState<ReadonlyMap<string, ReadonlyMap<string, ImportQuestion>>>(new Map());
-    const own = seen_by.get(selection_key) ?? NO_ROWS;
-    const seen = withLanesSeenElsewhere(own, seen_by.values(), source, answers);
+    const seen = seen_by.get(selection_key) ?? NO_ROWS;
     const [supplies_by, setSuppliesBy] = useState<ReadonlyMap<string, readonly string[]>>(new Map());
     const supplies = supplies_by.get(selection_key) ?? NO_KEYS;
     const { seen: reconciled, stale } = reconcileSeen(seen, source, answers, supplies, copies);
-    const kept = sameRows(reconciled, own) ? own : reconciled;
-    if (kept !== own) setSeenBy(new Map(seen_by).set(selection_key, kept));
+    const kept = sameRows(reconciled, seen) ? seen : reconciled;
+    if (kept !== seen) setSeenBy(new Map(seen_by).set(selection_key, kept));
     const supplies_now = (source.selection?.lanes ?? []).flatMap(lane => lane.supply_key === undefined ? [] : [lane.supply_key]);
     if (supplies_now.join() !== supplies.join()) setSuppliesBy(new Map(supplies_by).set(selection_key, supplies_now));
     // the stale keys are found in the one render that reconciles the rows; each list of them is passed on once, after it
@@ -69,7 +68,7 @@ export function useImportSession({ pasted, answers, selection_key, paste_key, st
         passed.current = dropping;
         onStaleAnswers?.(dropping);
     }, [dropping, onStaleAnswers]);
-    const rows = sessionRows(source, kept, answers);
+    const rows = sessionRows(source, withLanesSeenElsewhere(kept, seen_by.values(), source, answers), answers);
 
     const [drafts, setDrafts] = useState<DraftStore>(new Map());
     const context = useMemo(() => ({ paste: paste_key, scope: selection_key }), [paste_key, selection_key]);

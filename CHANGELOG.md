@@ -82,7 +82,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: the paste dialog keeps Import off, saying why, for a bad setpoint rate or copies
 
 ### Fixed
-- ui: a lane item guessed in a pasted section can be changed, same item on both lanes included
+- ui: pasting part of a blueprint lets you change the item guessed for a belt lane
 - ui: armor and vehicles can be picked as the setpoint
 - ui: an enable window can be tick 0 alone
 - ui: the link to a paste problem keeps the focus while the dialog finishes opening

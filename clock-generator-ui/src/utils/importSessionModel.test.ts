@@ -359,6 +359,12 @@ describe('lanes asked under another selection', () => {
         expect([...withLanesSeenElsewhere(new Map(), others, on({ filled_lanes: [2] }), answers).keys()]).toEqual(['lane-item:10:1', 'lane-item:10:2']);
     });
 
+    it('adds the answered lane of a belt whose other lane is still asked, though it has no belt row yet', () => {
+        const open = source([question('lane-item:10:2')], { layout: layout({ lines: [line(10, 1, [straight(10, 0.5, 0.5, 4)]), line(20, 2, [straight(20, 0.5, 2.5, 12)])] }) });
+        const rows = sessionRows(open, withLanesSeenElsewhere(seenOf(question('lane-item:10:2')), others, open, answers), answers);
+        expect(rows.map(row => [row.key, row.source, row.editable])).toEqual([['lane-item:10:2', 'open', true], ['lane-item:10:1', 'answered', true]]);
+    });
+
     it('leaves a lane out that the import did not fill or that a drop feeds, and gives the same map with nothing to add', () => {
         expect([...withLanesSeenElsewhere(new Map(), others, on(), answers).keys()]).toEqual(['lane-item:10:1']);
         const seen = seenOf(question('lane-sharing:10'));

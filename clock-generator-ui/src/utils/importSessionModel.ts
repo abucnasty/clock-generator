@@ -280,14 +280,16 @@ export function reconcileSeen(seen: ReadonlyMap<string, ImportQuestion>, source:
 /**
  * The shown questions of a selection, with the lane items asked under another selection of the paste (`others`) for a belt
  * this selection has too: the user can still change what they answered there, and the lane that answer filled. The current
- * result decides, as in `reconcileSeen`; one that does not apply is left out, so its answer is not dropped. Gives `seen`
- * itself where there is none to add.
+ * result decides, as in `reconcileSeen`. For the table only: they are not kept as shown here, so none of their answers is
+ * dropped with this selection. Gives `seen` itself where there is none to add.
  */
 export function withLanesSeenElsewhere(seen: ReadonlyMap<string, ImportQuestion>, others: Iterable<ReadonlyMap<string, ImportQuestion>>,
     source: SessionSource, answers: Answers): ReadonlyMap<string, ImportQuestion> {
     const added = new Map<string, ImportQuestion>();
     const asked = new Set(source.questions.map(question => question.key));
-    const on_belt = new Set(source.layout.lines.filter(line => line.belt !== null).map(line => line.first));
+    // a belt with a lane still asked has no belt row yet, but the selection has it
+    const on_belt = new Set([...source.layout.lines.filter(line => line.belt !== null).map(line => line.first),
+        ...source.questions.filter(question => question.kind === 'lane-item').map(question => question.subject.entity_number)]);
     for (const other of others) {
         for (const [key, question] of other) {
             if (question.kind === 'lane-item' && !seen.has(key) && !added.has(key) && !asked.has(key) && on_belt.has(question.subject.entity_number)
