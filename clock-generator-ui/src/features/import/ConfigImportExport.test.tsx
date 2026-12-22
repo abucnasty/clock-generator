@@ -391,13 +391,17 @@ describe('a pasted blueprint', () => {
             await user.click(picker.getByRole('button', { name: 'Apply' }));
             await vi.waitFor(() => expect(screen.queryByText('Reading the blueprint again…')).toBeNull());
         };
+        const notClocked = () => [...dialog.querySelectorAll('[data-not-clocked]')].map(row => row.getAttribute('data-not-clocked'));
         expect(apply().disabled).toBe(true);
+        expect(notClocked()).toEqual(['1', '2']);
         await choose(1);
+        await vi.waitFor(() => expect(notClocked()).toEqual(['2']));
         expect(dialog.textContent).toContain('Machine 2 gets its recipe from the circuit network');
         expect(dialog.textContent).not.toContain('Machine 1 gets its recipe from the circuit network');
         expect(apply().disabled).toBe(true);
         await choose(2);
         await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        expect(notClocked()).toEqual([]);
         await act(async () => { fireEvent.contextMenu(field(1)); });
         await vi.waitFor(() => expect(dialog.textContent).toContain('Machine 1 gets its recipe from the circuit network'));
         expect(apply().disabled).toBe(true);
