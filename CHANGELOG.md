@@ -42,6 +42,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: refuse clocks that move nothing or exceed the target, and targets the outputs cannot carry
 - generation: plan splitter-fed ingredients and flag splitter transfers as unchecked
 - generation: check whether a partial copy recovers from a loss, at its share of the output
+- ui: pasting part of a blueprint lets you change the item guessed for a belt lane
 - simulation: mining drills, single-item drops and inserters woken by two machines follow the game more closely
 - blueprint: subtick clocks open only on scheduled ticks, and fluid clocks drop unused combinators
 

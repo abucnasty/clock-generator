@@ -304,6 +304,33 @@ describe("the rows the questions hold back", () => {
         expect(filled.layout.lines.map((l) => [l.filled_lanes, l.drop_fed_lanes])).toEqual([[[2], undefined]]);
     });
 
+    it("a lane filled from its sibling's answer stays listed as filled in a selected section, until it is answered itself", () => {
+        const { blueprint } = JSON.parse(pako.inflate(Buffer.from(twoLanesAsked().slice(1), "base64"), { to: "string" })) as { blueprint: { entities: { entity_number: number; position: Point }[] } };
+        // with an output, and the same build again apart from it, so that a section is less than the paste
+        const row = [...blueprint.entities,
+            { entity_number: 9, name: "stack-inserter", position: { x: 5.5, y: 0.5 }, direction: 12 },
+            { entity_number: 10, name: "transport-belt", position: { x: 6.5, y: 0.5 }, direction: 8 }];
+        const again = row.map((e) => ({ ...e, entity_number: e.entity_number + 20, position: { x: e.position.x + 20, y: e.position.y } }));
+        const text = pack({ blueprint: { ...blueprint, entities: [...row, ...again] } });
+        const inserter: ItemRef = { name: "inserter", quality: "normal" };
+        const cutOf = (answers: Answers) => buildOf(importBlueprint(text, { ...byHand(answers), selection: [6] }, DATA), "a section");
+        const first = (build: ImportBuild) => build.layout.lines.find((l) => l.first === 1)!;
+
+        const asked = cutOf({});
+        expect(asked.selection!.units.length).toBeLessThan(asked.units!.length);
+        expect(asked.questions.map((q) => q.key)).toEqual(expect.arrayContaining(["lane-item:1:1", "lane-item:1:2"]));
+        expect(first(asked).filled_lanes).toBeUndefined();
+
+        const one = cutOf({ "lane-item:1:1": inserter });
+        expect(one.questions.map((q) => q.key)).not.toContain("lane-item:1:2");
+        expect(first(one).filled_lanes).toEqual([2]);
+
+        // the user's own answer wins over the filled item, the same item on both lanes included
+        const both = cutOf({ "lane-item:1:1": inserter, "lane-item:1:2": inserter });
+        expect(first(both).filled_lanes).toBeUndefined();
+        expect(both.belts.find((b) => b.id === first(both).belt)!.lanes.map((l) => l.ingredient)).toEqual([inserter, inserter]);
+    });
+
     it("a lane that a drop feeds is listed as drop-fed, and not as filled", () => {
         const lines = ROUNDS.flatMap(({ outcome }) => outcome.layout.lines).filter((l) => (l.drop_fed_lanes ?? []).length > 0);
         expect(lines.length).toBeGreaterThan(0);

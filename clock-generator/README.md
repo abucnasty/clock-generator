@@ -189,9 +189,10 @@ itself is still whole, with identical units, no inserter between them and shared
 fraction, so it must be a whole number or a short decimal (a reduced denominator of at most 1000); 0.3333333333333333 is
 refused.
 
-A configuration starts with the key `"format": 1`. Every writer of a configuration puts it first: the site's saved builds,
-build files and share links, and the files of this repository. A configuration without it was made before 0.33.0 and is
-refused. A configuration with a `format` above 1 was made by a newer version and is refused too. The command line's file
+A configuration starts with the key `"format": 2`. Every writer of a configuration puts it first: the site's saved builds,
+build files and share links, and the files of this repository. A configuration without it, or with a
+lower number, was made before 0.34.0 and is refused. A configuration with a higher number was made by a newer version
+and is refused too. The command line's file
 reader and the site's doors for a file, a share link and a saved build make the check (`configFormatProblem` in
 `src/config/format.ts` gives `old` or `newer`). The schema does not declare `format`, so a parsed configuration carries
 none. A later breaking change to the configuration raises the number.
@@ -204,21 +205,21 @@ without its blueprint. Generation does not read it. Its fields are in
 
 ### Configuration Example (JSON)
 
-Here is a complete configuration for a utility science pack build. Recipe names are Factorio recipe names; a machine's crafting speed comes from hovering it in Factorio and running `/c game.print(game.player.selected.crafting_speed)`.
+Here is a complete configuration for a utility science pack build. An item and a recipe are objects with a `name` and an optional `quality`, normal when left out. Recipe names are Factorio recipe names; a machine's crafting speed comes from hovering it in Factorio and running `/c game.print(game.player.selected.crafting_speed)`.
 
 ```json
 {
-  "format": 1,
+  "format": 2,
   "belts": [
     {
       "id": 1,
       "lanes": [
         {
-          "ingredient": "low-density-structure",
+          "ingredient": { "name": "low-density-structure" },
           "stack_size": 4
         },
         {
-          "ingredient": "processing-unit",
+          "ingredient": { "name": "processing-unit" },
           "stack_size": 4
         }
       ],
@@ -228,11 +229,11 @@ Here is a complete configuration for a utility science pack build. Recipe names 
       "id": 2,
       "lanes": [
         {
-          "ingredient": "low-density-structure",
+          "ingredient": { "name": "low-density-structure" },
           "stack_size": 4
         },
         {
-          "ingredient": "flying-robot-frame",
+          "ingredient": { "name": "flying-robot-frame" },
           "stack_size": 4
         }
       ],
@@ -242,8 +243,8 @@ Here is a complete configuration for a utility science pack build. Recipe names 
   "inserters": [
     {
       "filters": [
-        "low-density-structure",
-        "processing-unit"
+        { "name": "low-density-structure" },
+        { "name": "processing-unit" }
       ],
       "sink": {
         "id": 1,
@@ -257,8 +258,8 @@ Here is a complete configuration for a utility science pack build. Recipe names 
     },
     {
       "filters": [
-        "low-density-structure",
-        "flying-robot-frame"
+        { "name": "low-density-structure" },
+        { "name": "flying-robot-frame" }
       ],
       "sink": {
         "id": 1,
@@ -272,7 +273,7 @@ Here is a complete configuration for a utility science pack build. Recipe names 
     },
     {
       "filters": [
-        "utility-science-pack"
+        { "name": "utility-science-pack" }
       ],
       "sink": {
         "id": 1,
@@ -290,13 +291,13 @@ Here is a complete configuration for a utility science pack build. Recipe names 
       "crafting_speed": 68.90625,
       "id": 1,
       "productivity": 100,
-      "recipe": "utility-science-pack"
+      "recipe": { "name": "utility-science-pack" }
     }
   ],
   "setpoint": {
     "copies": 7,
     "items_per_second": 120,
-    "item": "utility-science-pack"
+    "item": { "name": "utility-science-pack" }
   }
 }
 ```
@@ -383,7 +384,7 @@ and its `productivity`, in percent (its mining productivity research and its pro
     {
       "id": 1,
       "type": "electric-mining-drill",
-      "mined_item_name": "stone",
+      "mined_item_name": { "name": "stone" },
       "speed_bonus": 2.5,
       "productivity": 500,
       "target": { "type": "machine", "id": 1 }
@@ -402,7 +403,7 @@ A buffer chest has a number of inventory slots (`storage_size`) and the one item
 
 ```json
 "chests": [
-  { "type": "buffer-chest", "id": 1, "storage_size": 1, "item_filter": "iron-ore" }
+  { "type": "buffer-chest", "id": 1, "storage_size": 1, "item_filter": { "name": "iron-ore" } }
 ]
 ```
 
@@ -593,7 +594,7 @@ Both overrides are optional; `window_cycle_ticks` defaults to the output cycle d
     {
       "id": 1,
       "type": "electric-mining-drill",
-      "mined_item_name": "iron-ore",
+      "mined_item_name": { "name": "iron-ore" },
       "speed_bonus": 0.5,
       "productivity": 500,
       "target": { "type": "machine", "id": 1 },
@@ -622,7 +623,6 @@ timing; a dead end on each input lane (`lane_end`) selects supply with backpress
 ### Configuration Overrides
 
 - `terminal_swing_count`: force the output swings per cycle, instead of the count the plan works out
-- `lcm`: override the LCM calculation for the cycle length
 - `search_for_fewer_wake_ups`: run the four searches for every build (default false)
 - `check_start_dependence`: try every clock from other starts than the cold start too, and name the clocks that reach their target from some starts only (default false; see [docs/stability.md](docs/stability.md), "Start dependence")
 - `judged_start`: the start every clock is judged from, `"backpressure"` (the part of the build that no clock controls is filled until it settles, then the clock starts) or `"cold"` (machines, buffers and hands empty); default `"backpressure"` (see [docs/stability.md](docs/stability.md), "How a clock is started")
@@ -633,7 +633,6 @@ timing; a dead end on each input lane (`lane_end`) selects supply with backpress
 ```json
 "overrides": {
   "terminal_swing_count": 4,
-  "lcm": 12,
   "search_for_fewer_wake_ups": true
 }
 ```

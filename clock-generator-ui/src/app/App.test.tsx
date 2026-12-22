@@ -196,7 +196,8 @@ const click = (element: Element) => act(async () => { fireEvent.click(element); 
 const openMenu = () => document.querySelector<HTMLElement>('[role="menu"]')!;
 const generate = () => click(header().getByText('Generate', { selector: 'button' }));
 const showResults = () => click(screen.getByRole('button', { name: 'Results' }));
-const undo = async () => click(await screen.findByRole('button', { name: 'Undo' }));
+// a dialog that closes hides the page from the query until its transition ends, which can take over a second on a busy runner
+const undo = async () => click(await screen.findByRole('button', { name: 'Undo' }, { timeout: 5000 }));
 /** The build this tab has open, and that build as saved */
 const activeBuild = () => sessionStorage.getItem(TAB_BUILD_KEY);
 const savedBuild = () => JSON.parse(localStorage.getItem(buildKey(activeBuild()!))!);
