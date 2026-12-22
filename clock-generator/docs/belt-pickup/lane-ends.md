@@ -43,7 +43,7 @@ The generator finds the role of each lane from the inserters, item by item
 | Buffer | Inserters drop the item of the lane on it and take it from it. | Dead end |
 | Output | An inserter drops the item of the lane on it. No inserter takes that item from it. | Infinite end |
 
-A lane with no item (`"ingredient": null`, or no `ingredient`) has the role and the end of the other lane of its belt. A lane that no
+A lane with no item (`"ingredient": null`, or no `ingredient`) has the role and the lane end of the other lane of its belt. A lane that no
 inserter takes from or drops on has no role, and its end is an infinite end. The generator never gives an unknown end.
 
 Thus a build that states no lane end has dead ends on its input lanes: the generator makes
