@@ -365,6 +365,15 @@ describe('lanes asked under another selection', () => {
         expect(rows.map(row => [row.key, row.source, row.editable])).toEqual([['lane-item:10:2', 'open', true], ['lane-item:10:1', 'answered', true]]);
     });
 
+    it('leaves an answer out that this selection does not use, and keeps an answer of no item for an empty lane', () => {
+        const empty = [{ id: 5, lanes: [{ ingredient: null }, { ingredient: copper }] }];
+        const line_10 = layout({ lines: [line(10, 1, [straight(10, 0.5, 0.5, 4)], { belt: 5 })] });
+        const seen = new Map();
+        expect(withLanesSeenElsewhere(seen, others, source([], { belts: empty, layout: line_10 }), answers)).toBe(seen);
+        expect(withLanesSeenElsewhere(seen, others, on(), { 'lane-item:10:1': coal })).toBe(seen);
+        expect([...withLanesSeenElsewhere(seen, others, source([], { belts: empty, layout: line_10 }), { 'lane-item:10:1': null }).keys()]).toEqual(['lane-item:10:1']);
+    });
+
     it('leaves a lane out that the import did not fill or that a drop feeds, and gives the same map with nothing to add', () => {
         expect([...withLanesSeenElsewhere(new Map(), others, on(), answers).keys()]).toEqual(['lane-item:10:1']);
         const seen = seenOf(question('lane-sharing:10'));
