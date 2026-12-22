@@ -1,5 +1,5 @@
 /** The types of the import's one interface, and the codes of its questions and notes */
-import type { ItemRef } from "../data/item-ref";
+import type { ItemRef, RecipeRef } from "../data/item-ref";
 import type { BeltConfig, ChestConfig } from "../config/schema";
 import type { InserterConfig, MachineConfiguration, MiningDrillConfig } from "../config";
 import type { ResearchBlock } from "../config/research-block";
@@ -21,6 +21,8 @@ export interface ImportInputs {
     research: ImportResearch;
     /** The answers so far, by question key; an answer to a key that is not asked is ignored */
     answers: Readonly<Record<string, string | ItemRef | null>>;
+    /** Fixed recipes chosen for wired machines without a stored recipe, by blueprint entity number. */
+    circuit_recipes?: Readonly<Record<number, RecipeRef | null>>;
     /** Edits to circuit-set filters by blueprint entity number. An empty list uses automatic filtering. */
     inserterFilters?: Readonly<Record<number, readonly ItemRef[]>>;
     /** The dialog's own setpoint fields: a drill's ore can settle through the item; the sharing of a belt is asked when copies is above 1 */
@@ -389,7 +391,9 @@ export type MixedLaneCause = {
     pieces: number[];
 };
 
-type PasteCause = QualityModuleCause | PasteFilterCause | MixedLaneCause;
+type UnknownRecipeCause = Omit<QualityModuleCause, "code"> & { code: "unknown-recipe"; recipe: string };
+
+type PasteCause = UnknownRecipeCause | QualityModuleCause | PasteFilterCause | MixedLaneCause;
 
 /** An inserter left out because its pickup or drop reaches empty ground. */
 export interface GroundInserter {
@@ -435,6 +439,8 @@ export interface ImportBuild {
     paste_causes: PasteCause[];
     /** Blueprint entity numbers of wired recipe-setting machines with no stored recipe, across the whole paste. */
     missing_circuit_recipes?: number[];
+    /** Whole-paste choices stay editable after an answer or a change of section. */
+    circuit_recipe_choices?: { entity_number: number; options: string[] }[];
     /** Requester chests whose affected routes cannot be modelled in this selection. */
     requester_blockers?: RequesterBlocker[];
     /** The five lists, in the configuration's own types, each sorted by id */

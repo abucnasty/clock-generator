@@ -238,6 +238,8 @@ const item_categories = new Set([
     "tool",
     "ammo",
     "capsule",
+    "armor",
+    "item-with-entity-data",
 ]);
 
 function argValue(name) {

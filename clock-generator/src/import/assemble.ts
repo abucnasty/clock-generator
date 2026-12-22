@@ -8,7 +8,8 @@
  * no `pickup_warnings` (a refused pickup is its unsupported capture and a note), and no `sink.drop` or `output_belt`.
  * `writeOutputLines` writes the `output_lines` section from the output lines that a walk of the belts gives; no step calls it yet.
  */
-import { sameItem, type ItemRef } from '../data/item-ref';
+import { machineCanMake } from "../entities/machine/machine-rule";
+import { isRecipeRef, sameItem, type ItemRef } from '../data/item-ref';
 import type { FactorioData } from '../data/factorio-data-types';
 import { decodeBlueprint } from './decode';
 import { resolveInserterFilters } from './flows-helpers';
@@ -26,7 +27,29 @@ import { assemble } from './assemble-build';
 export function assembleImport(text: string, inputs: ImportInputs, data: FactorioData): ImportOutcome {
     const decoded = decodeBlueprint(text);
     if (decoded.kind === "problem") return { kind: "problem", problem: decoded.problem };
-    const { entities, invalid, duplicates } = admitWorldEntities(decoded.entities);
+    const { entities: admitted, invalid, duplicates } = admitWorldEntities(decoded.entities);
+    const recipe_choices: NonNullable<ImportBuild["circuit_recipe_choices"]> = [];
+    const options_by_machine = new Map<string, string[]>();
+    // Model only the explicit choice. Never read a live circuit value as a fixed recipe.
+    const entities = admitted.map(entity => {
+        if (!entity.wired || entity.control_behavior?.set_recipe !== true || entity.recipe) return entity;
+        const machine = data.crafting_machine[entity.name];
+        if (machine?.type !== "assembling-machine") return entity;
+        let options = options_by_machine.get(entity.name);
+        if (!options) {
+            options = Object.values(data.recipe)
+                .filter(recipe => !recipe.hidden && (!machine.fixed_recipe || machine.fixed_recipe === recipe.name)
+                    && Array.isArray(recipe.categories) && machineCanMake(machine, recipe.categories))
+                .map(recipe => recipe.name);
+            options_by_machine.set(entity.name, options);
+        }
+        recipe_choices.push({ entity_number: entity.entity_number, options });
+        const chosen = inputs.circuit_recipes?.[entity.entity_number];
+        if (!isRecipeRef(chosen) || !options.includes(chosen.name)
+            || (chosen.quality !== "normal" && data.recipe[chosen.name].allow_quality === false)) return entity;
+        return { ...entity, recipe: chosen.name, recipe_quality: chosen.quality,
+            control_behavior: { ...entity.control_behavior, set_recipe: false } };
+    });
     const world_data = worldDataOf(data);
     const world = worldOf(entities, world_data);
     // the whole paste, before any cut: a selection cannot avoid the refusal
@@ -39,6 +62,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     const assembled = assemble(entities, inputs, data, world, paste_notes, inserter_filters, decoded);
     if ("kind" in assembled) return assembled;
     const { build: whole, all_units, products, outside_feed_keys, geometry } = assembled;
+    if (recipe_choices.length) whole.circuit_recipe_choices = recipe_choices;
     const scope = inputs.product === undefined ? selectedUnits(whole, inputs.selection) : [];
     if (inputs.product === undefined && scope.length === 0) return whole;
     const answers: Record<string, ItemRef> = {};
@@ -76,6 +100,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
         ...cut,
         paste_causes: whole.paste_causes,
         units: whole.units, parts: whole.parts, products: choices,
+        ...(whole.circuit_recipe_choices && { circuit_recipe_choices: whole.circuit_recipe_choices }),
         ...(whole.missing_circuit_recipes && { missing_circuit_recipes: whole.missing_circuit_recipes }),
         selection: {
             ...(product !== undefined && { product }),

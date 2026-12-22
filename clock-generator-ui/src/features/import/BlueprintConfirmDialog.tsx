@@ -1,7 +1,8 @@
-import { Box, useMediaQuery } from '@mui/material';
+import { Alert, Box, useMediaQuery } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
 import { focusSubject } from '@/utils/subjectFocus';
 import { AppDialog } from '@/controls/AppDialog';
+import { ItemPickerField } from '@/controls/ItemPickerField';
 import { BlueprintImportPanel, BlueprintNotes } from './questions/BlueprintImportPanel';
 import { ImportProvider } from './questions/ImportProvider';
 import { withoutAnswer, withoutAnswers } from './questions/answers';
@@ -62,6 +63,16 @@ export function BlueprintConfirmDialog({
             cancel="Cancel" actions={<ImportActions state={state} handleConfirmImport={handleConfirmImport} first_blocker={first_blocker}
                 slot={<Box component="span" ref={setFooter} data-import-moves="" sx={{ display: 'contents' }} />} />}>
             <Box sx={{ flex: '0 0 auto', maxHeight: '30%', overflowY: 'auto', '& > .MuiAlert-root:last-of-type': { mb: 1 } }}>
+                {session?.pasted.circuit_recipe_choices && <Alert severity="warning" sx={{ mb: 1 }}>
+                    The model uses a fixed recipe for each machine below. The circuit may change the recipe in game.
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1.5 }}>
+                        {session.pasted.circuit_recipe_choices.map(({ entity_number, options }) =>
+                            <ItemPickerField key={entity_number} kind="recipe" label={`Machine ${entity_number} recipe`}
+                                input_aria_label={`Machine ${entity_number} recipe`} options={options} sx={{ width: 260, maxWidth: '100%' }}
+                                value={session.circuit_recipes?.[entity_number] ?? null}
+                                onChange={recipe => changeBlueprint({ circuit_recipes: { ...session.circuit_recipes, [entity_number]: recipe } })} />)}
+                    </Box>
+                </Alert>}
                 <PasteAlerts state={state} onRetry={retryBlueprint} dense={short} />
                 <PasteGuidance state={state} sx={{ mb: 1 }} />
             </Box>

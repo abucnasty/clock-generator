@@ -8,6 +8,8 @@ import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ConfigImportExport } from './ConfigImportExport';
 import type { BuildEntryHandle } from './configImportExportHelpers';
+import { SUBJECT_HEADING } from './questions/importPicture';
+import * as dialogs from '@/controls/AppDialog';
 import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
 import { REFUSED_CONFIG_ERRORS, type EngineAnswers, type EngineQuery, type PastedEntities, type WorkerRequest, type WorkerResponse } from '@/worker/types';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
@@ -35,6 +37,7 @@ import { configurationActions, configured } from '@/test/configured';
 import { build } from '@/test/fixtures';
 import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
 import { GameNamesContext } from '@/hooks/useGameNames';
+import { selectedPasteCauses } from '@/utils/pasteBlockers';
 import { workerAnswerOf } from '@/test/madeBuild';
 import { MessageActionsContext } from '@/hooks/useMessages';
 
@@ -344,6 +347,73 @@ describe('a pasted blueprint', () => {
         props.item_names = ['iron-ore', 'iron-plate', 'copper-ore', 'stone'];
     }
     beforeEach(resetPastePreview);
+    it('retains an unknown recipe on a dependent cut and clears it for an independent cut', () => {
+        const entities = [
+            { entity_number: 11, name: 'foundry', position: { x: 0.5, y: 0.5 }, recipe: 'molten-copper' },
+            { entity_number: 21, name: 'foundry', position: { x: 7.5, y: 0.5 }, recipe: 'casting-copper' },
+            { entity_number: 31, name: 'assembling-machine-3', position: { x: 20.5, y: 0.5 }, recipe: 'iron-gear-wheel' },
+        ];
+        const text = encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities } } as never);
+        const causes = (unit: number) => selectedPasteCauses(workerAnswerOf(text, { selection: [unit] }), null);
+        expect(causes(21)).toMatchObject([{ code: 'unknown-recipe', entity_number: 11 }]);
+        expect(causes(31)).toEqual([]);
+    });
+
+    it.each(['iron', 'copper'])('blocks the unknown molten-%s recipe and names its original machine', async metal => {
+        const entities = [
+            { entity_number: 11, name: 'foundry', position: { x: 0.5, y: 0.5 }, recipe: 'molten-' + metal },
+            { entity_number: 21, name: 'foundry', position: { x: 7.5, y: 0.5 }, recipe: 'casting-' + metal },
+        ];
+        Render(data.names);
+        await pasteText(encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities } } as never));
+        const dialog = await dialogOpen();
+        const alert = within(dialog).getByRole('alert', { name: 'This paste cannot be imported yet:' });
+        expect(alert.textContent).toContain(`Machine 11 uses recipe “molten-${metal}”`);
+        expect(apply().disabled).toBe(true);
+        tryApply();
+        expect(props.onApplyPaste).not.toHaveBeenCalled();
+    });
+
+    it('keeps wired machines blocked until each fixed recipe is chosen and reloads the model', { timeout: 20_000 }, async () => {
+        const { user } = Render(data.names);
+        const entities = [1, 2, 3].map(entity_number => ({
+            entity_number, name: 'foundry', position: { x: entity_number * 6 + 0.5, y: 0.5 },
+            ...(entity_number === 3 ? { recipe: 'casting-steel' } : { control_behavior: { set_recipe: true } }),
+        }));
+        await pasteText(encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities, wires: [[1, 1, 2, 1]] } } as never));
+        const dialog = await dialogOpen();
+        const field = (n: number) => within(dialog).getByRole('button', { name: `Machine ${n} recipe` });
+        const choose = async (n: number) => {
+            await user.click(field(n));
+            const picker = within(screen.getByRole('dialog', { name: /^Choose a recipe for/ }));
+            await user.type(picker.getByRole('textbox', { name: 'Search recipes' }), 'casting steel');
+            await user.click(picker.getByRole('button', { name: 'Casting steel' }));
+            await user.click(picker.getByRole('button', { name: 'Apply' }));
+            await vi.waitFor(() => expect(screen.queryByText('Reading the blueprint again…')).toBeNull());
+        };
+        const notClocked = () => [...dialog.querySelectorAll('[data-not-clocked]')].map(row => row.getAttribute('data-not-clocked'));
+        expect(apply().disabled).toBe(true);
+        expect(notClocked()).toEqual(['1', '2']);
+        await choose(1);
+        await vi.waitFor(() => expect(notClocked()).toEqual(['2']));
+        expect(dialog.textContent).toContain('Machine 2 gets its recipe from the circuit network');
+        expect(dialog.textContent).not.toContain('Machine 1 gets its recipe from the circuit network');
+        expect(apply().disabled).toBe(true);
+        await choose(2);
+        await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        expect(notClocked()).toEqual([]);
+        await act(async () => { fireEvent.contextMenu(field(1)); });
+        await vi.waitFor(() => expect(dialog.textContent).toContain('Machine 1 gets its recipe from the circuit network'));
+        expect(apply().disabled).toBe(true);
+        await choose(1);
+        await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        expect(dialog.textContent).toContain('The model uses a fixed recipe for each machine below. The circuit may change the recipe in game.');
+        fireEvent.click(apply());
+        const config = formDataToConfig(vi.mocked(props.onApplyPaste).mock.calls[0][0]);
+        const reloaded = parseConfigFromJson(JSON.stringify(withConfigFormat(config)));
+        expect(reloaded.machines.map(machine => machine.recipe.name)).toEqual(['casting-steel', 'casting-steel', 'casting-steel']);
+    });
+
     const dialogOpen = () => screen.findByRole('dialog', { name: 'Confirm Import from Factorio' });
     const pastePrompt = () => screen.findByRole('dialog', { name: 'Paste from Factorio' });
 
@@ -469,7 +539,7 @@ describe('a pasted blueprint', () => {
         const reading = 'Reading the blueprint again…';
         const settled = () => vi.waitFor(() => expect(screen.queryAllByText(reading)).toHaveLength(0));
         const circuitAnswer = reuseBlueprintAnswers(blueprintAnswer);
-        const missing_recipe = 'Machine 40 gets its recipe from the circuit network. Turn off Set recipe, choose a recipe in Factorio, and paste again.';
+        const missing_recipe = 'Machine 40 gets its recipe from the circuit network. Choose a fixed recipe for the model before importing.';
 
         function beltBlacklist(filter: { name: string; quality?: string; comparator?: string }, mode = 'blacklist', slot = 1) {
             const stock = (name: string) => ({ infinity_settings: { filters: [{ index: 1, name, count: 100, mode: 'at-least' }] } });
@@ -3013,14 +3083,31 @@ describe('a pasted blueprint', () => {
                 expect(document.activeElement).toBe(heading);
             });
 
-            it('links a cause that is not a question to the list of causes, and is no longer Ready to import', async () => {
+            it.each(['before', 'after'] as const)('links a cause that is not a question to the list of causes %s entry completes', async order => {
+                // Drive the real entry callback independently of the transition timer.
+                const AppDialog = dialogs.AppDialog;
+                let entered!: () => void;
+                const spy = vi.spyOn(dialogs, 'AppDialog').mockImplementation(props => {
+                    if (props.title !== 'Confirm Import from Factorio') return <AppDialog {...props} />;
+                    entered = props.onEntered!;
+                    return <AppDialog {...props} onEntered={undefined} />;
+                });
+                onTestFinished(() => spy.mockRestore());
                 const { dialog, user } = await pasteReady(two_units);
                 expect(within(dialog).getByRole('heading', { name: 'Ready to import' })).toBeDefined();
+                if (order === 'after') {
+                    act(() => entered());
+                    expect(document.activeElement).toBe(document.getElementById(SUBJECT_HEADING));
+                }
                 wrapWorker(async (query: EngineQuery, real) => query.kind === 'pasted-blueprint' ? Promise.reject(new Error('lost')) : real(query));
                 typeCopies(dialog, '3');
                 await vi.waitFor(() => expect(importAlert()).not.toBeNull());
                 await user.click(within(dialog).getByRole('button', { name: BLUEPRINT_FAILED_PROMPT.text }));
                 expect(document.activeElement).toBe(within(importAlert()!).getByRole('list'));
+                if (order === 'before') {
+                    act(() => entered());
+                    expect(document.activeElement).toBe(within(importAlert()!).getByRole('list'));
+                }
                 expect(within(dialog).queryByRole('heading', { name: 'Ready to import' })).toBeNull();
                 expect(within(dialog).getByRole('heading', { name: 'Import settings' })).toBeDefined();
             });

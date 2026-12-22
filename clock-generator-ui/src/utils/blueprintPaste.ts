@@ -405,6 +405,8 @@ export const CLOCK_CAUSES_HEADING = 'After import, the clock generator refuses t
 export const IMPORT_CAUSE_WORDS = {
     paste: (cause: ImportBuild['paste_causes'][number], itemLabel: (item: ItemRef | string) => string): string => {
         switch (cause.code) {
+            case 'unknown-recipe':
+                return `${entityLabel('machine', cause.entity_number)} uses recipe “${cause.recipe}”, which is missing from the recipe catalog. Choose a supported recipe in Factorio and paste again.`;
             case 'quality-module':
                 return `Remove the quality modules from ${entityLabel('machine', cause.entity_number)} in Factorio, then paste again.`;
             case 'mixed-quality-lane': {
@@ -430,7 +432,7 @@ export const IMPORT_CAUSE_WORDS = {
         return `${prefix} ${reasons[blocker.reason]}.`;
     },
     missingCircuitRecipe: (number: number) =>
-        `${entityLabel('machine', number)} gets its recipe from the circuit network. Turn off Set recipe, choose a recipe in Factorio, and paste again.`,
+        `${entityLabel('machine', number)} gets its recipe from the circuit network. Choose a fixed recipe for the model before importing.`,
     product: 'This blueprint has more than one product. Choose one as the setpoint.',
     sectionProduct: 'This section has more than one product. Choose one as the setpoint.',
     questions: (count: number) => `Answer the ${count} open question${count === 1 ? '' : 's'}.`,

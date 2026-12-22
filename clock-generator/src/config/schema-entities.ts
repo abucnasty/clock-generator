@@ -188,8 +188,11 @@ export type TargetProductionRateConfig = z.infer<typeof TargetProductionRateConf
  * Range for clocked enable control.
  */
 export const EnableControlRangeSchema = z.object({
-    start: z.number().int().min(0).describe("The tick of the window cycle at which the enable window starts."),
-    end: z.number().int().positive().describe("The tick of the window cycle at which the enable window ends.")
+    start: z.number().int().min(0).describe("First enabled tick in the window cycle, counting from 0."),
+    end: z.number().int().min(0).describe("Last enabled tick, inclusive. An end of 0 requires a start of 0. Older format 2 readers reject this one-tick window.")
+}).refine(({ start, end }) => end !== 0 || start === 0, {
+    // Keep previously accepted positive ends unchanged, including reversed pairs.
+    path: ["end"], message: "A window ending at tick 0 must start at tick 0.",
 });
 
 

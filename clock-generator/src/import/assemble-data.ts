@@ -386,10 +386,17 @@ export function labsRefused(world: BuildWorld, entities: readonly BlueprintEntit
 export const wholeEdgesOfPaste = (world: BuildWorld) => ({ whole_edges: wayOnEdges(world), whole_dead_ends: deadEndEdges(world) });
 
 
+/** The recipes missing from the game data, by the blueprint entity number of the machine */
+export function unknownRecipesOf(machines: ImportBuild["machines"], number_of: ReadonlyMap<number, number>, data: FactorioData): Map<number, string> {
+    return new Map(machines.filter(machine => own(data.recipe, machine.recipe.name) === undefined)
+        .map(machine => [number_of.get(machine.id)!, machine.recipe.name]));
+}
+
+
 /** Follow the existing whole-paste routes, including physical endpoints which never get config rows. */
-export function qualityModuleCauses(owners: readonly number[], world: BuildWorld, geometry: BuildGeometry, flows: BuildFlows,
+export function machinePasteCauses(quality: readonly number[], unknown: ReadonlyMap<number, string>, world: BuildWorld, geometry: BuildGeometry, flows: BuildFlows,
     data: FlowsData, fluid: ImportBuild["fluid_topology"], paste_notes: readonly ImportNote[]): ImportBuild["paste_causes"] {
-    if (owners.length === 0) return [];
+    if (quality.length === 0 && unknown.size === 0) return [];
     const next = new Map<number, Set<number>>();
     const link = (from: number, to: number) => {
         const ends = next.get(from) ?? new Set<number>();
@@ -449,8 +456,13 @@ export function qualityModuleCauses(owners: readonly number[], world: BuildWorld
         if (diagnostic.reason !== "missing-geometry" && diagnostic.reason !== "ambiguous-port") continue;
         if (diagnostic.entity_number !== undefined) uncertain.add(diagnostic.entity_number);
     }
-    return owners.map(entity_number => {
+    const scope = (entity_number: number, missing_recipe: boolean) => {
         const seen = new Set([entity_number]);
+        // An unknown recipe has no trustworthy fluid ports. A missing edge cannot
+        // prove a cut independent of it. Include possible consumers for blocking only.
+        if (missing_recipe) for (const consumers of fluid_consumers.values()) {
+            for (const consumer of consumers) seen.add(consumer);
+        }
         const unresolved = new Set(uncertain);
         for (const number of seen) {
             const prototype = world.entity(number)?.prototype;
@@ -458,8 +470,12 @@ export function qualityModuleCauses(owners: readonly number[], world: BuildWorld
             for (const receiving of next.get(number) ?? []) seen.add(receiving);
         }
         seen.delete(entity_number);
-        return { code: "quality-module", entity_number, dependencies: [...seen].sort(byNumber), unresolved: [...unresolved].sort(byNumber) };
-    });
+        return { entity_number, dependencies: [...seen].sort(byNumber), unresolved: [...unresolved].sort(byNumber) };
+    };
+    return [
+        ...quality.map(n => ({ code: "quality-module" as const, ...scope(n, false) })),
+        ...[...unknown].map(([n, recipe]) => ({ code: "unknown-recipe" as const, recipe, ...scope(n, true) })),
+    ];
 }
 
 

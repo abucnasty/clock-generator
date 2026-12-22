@@ -241,6 +241,9 @@ function readEntity(raw: unknown): BlueprintEntityRead {
         requests: optional(entity, "items", readRequests) ?? [],
         ...(request_filters !== undefined && { request_filters }),
         filters: optional(entity, "filters", readFilters) ?? [],
+        ...(entity.name === "ee-infinity-loader" && Array.isArray(entity.filters)
+            && entity.filters.every(row => field(requireRecord(row), "quality") !== undefined)
+            && { explicit_filter_qualities: true as const }),
         use_filters: optional(entity, "use_filters", requireBoolean) ?? false,
         ...(filter_mode !== undefined ? { filter_mode } : {}),
         ...(override_stack_size !== undefined ? { override_stack_size } : {}),

@@ -333,6 +333,7 @@ function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint'
         notes: outcome.notes,
         paste_causes: outcome.paste_causes,
         ...(outcome.requester_blockers && { requester_blockers: outcome.requester_blockers }),
+        ...(outcome.circuit_recipe_choices && { circuit_recipe_choices: outcome.circuit_recipe_choices }),
         ...(outcome.missing_circuit_recipes && { missing_circuit_recipes: outcome.missing_circuit_recipes }),
         read: outcome.read,
         ignored: outcome.ignored,

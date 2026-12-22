@@ -438,6 +438,52 @@ describe("loadConfigFromFile and the format key", () => {
         }
     };
 
+    function clockedFile(ranges: object[], window_cycle_ticks?: number) {
+        const overrides = { enable_control: { mode: "CLOCKED", ranges, window_cycle_ticks } };
+        const ore = { name: "iron-ore", quality: "normal" };
+        return JSON.stringify({ format: 2, ...build,
+            chests: [{ id: 1, type: "buffer-chest", storage_size: 48, item_filter: ore }],
+            drills: { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: ore, speed_bonus: 0, productivity: 0,
+                target: { type: "chest", id: 1 }, overrides }] },
+            inserters: [{ source: { id: 1, type: "chest" }, sink: { id: 1, type: "machine" }, stack_size: 4, overrides }],
+        });
+    }
+
+    it.each([
+        [{ start: 0, end: 0 }],
+        [{ start: 4, end: 4 }],
+        [{ start: 0, end: 1 }],
+        [{ start: 3, end: 2 }], // already accepted by format 2, preserved as written
+    ])("preserves a CLOCKED range %j without an explicit period", range =>
+        withFile(clockedFile([range]), async file => {
+            const config = await loadConfigFromFile(file);
+            const expected = { mode: "CLOCKED", ranges: [range] };
+            expect(config.inserters[0].overrides?.enable_control).toEqual(expected);
+            expect(config.drills?.configs[0].overrides?.enable_control).toEqual(expected);
+        }));
+
+    it.each([
+        { period: 1, ranges: [{ start: 0, end: 0 }] },
+        { period: 8, ranges: [{ start: 6, end: 7 }, { start: 0, end: 0 }] },
+    ])("keeps tick zero in a $period-tick CLOCKED cycle", async ({ period, ranges }) => {
+        await withFile(clockedFile(ranges, period), async file => {
+            const config = await loadConfigFromFile(file);
+            const expected = { mode: "CLOCKED", ranges, window_cycle_ticks: period };
+            expect(config.inserters[0].overrides?.enable_control).toEqual(expected);
+            expect(config.drills?.configs[0].overrides?.enable_control).toEqual(expected);
+        });
+    });
+
+    it("rejects invalid CLOCKED bounds even alongside a valid window", async () => {
+        const valid = { start: 1, end: 1 };
+        for (const range of [{ start: 1, end: 0 }, { start: -1, end: 1 }, { start: 0, end: -1 },
+            { start: 0.5, end: 1 }, { start: 0, end: 0.5 }, { start: 0 }, { end: 0 }, { start: 0, end: "0" }]) {
+            await expect(parseConfig(clockedFile([valid, range]))).rejects.toBeInstanceOf(ConfigValidationError);
+        }
+        await expect(parseConfig(clockedFile([]))).rejects.toBeInstanceOf(ConfigValidationError);
+        await expect(parseConfig(clockedFile([valid], 0))).rejects.toBeInstanceOf(ConfigValidationError);
+    });
+
     it("loads a file of this format, and the parsed configuration has no key", () => withFile(JSON.stringify({ format: 2, ...build }), async file => {
         const config = await loadConfigFromFile(file);
         expect(config.setpoint.item).toEqual(gear);
