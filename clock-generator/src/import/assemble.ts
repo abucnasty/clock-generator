@@ -96,8 +96,20 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
             ...wholeEdgesOfPaste(world),
         });
     };
+    // The cut is given the whole paste's lane items as answers, so a lane the import filled reads as answered there. It is
+    // marked as filled again, or the page would lock an item the user never chose.
+    const filled_in_whole = new Map(whole.layout.lines.map(line => [line.first, line.filled_lanes ?? []]));
+    const withFilledLanes = (layout: ImportBuild["layout"]): ImportBuild["layout"] => ({
+        ...layout,
+        lines: layout.lines.map(line => {
+            const filled_lanes = ([1, 2] as const).filter(lane => line.filled_lanes?.includes(lane) === true
+                || (line.belt !== null && filled_in_whole.get(line.first)?.includes(lane) === true));
+            return filled_lanes.length === 0 ? line : { ...line, filled_lanes };
+        }),
+    });
     const cutReply = (cut: ImportBuild, kept: ImportUnit[], choices: ImportBuild["products"], product?: ItemRef): ImportBuild => ({
         ...cut,
+        layout: withFilledLanes(cut.layout),
         paste_causes: whole.paste_causes,
         units: whole.units, parts: whole.parts, products: choices,
         ...(whole.circuit_recipe_choices && { circuit_recipe_choices: whole.circuit_recipe_choices }),

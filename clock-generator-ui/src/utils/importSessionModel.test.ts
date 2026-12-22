@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
     advance, beltPair, blockingDraftKeys, canGoBack, draftKey, goBack, jump, laneOrder, nextStop, openVisit,
     reconcileSeen, referenceOf, sessionRows, stopsOf, unresolvedCount, updateVisit,
-    withDraft, withoutDraft, type DraftStore, type SessionLayout, type SessionSource, type Stop,
+    withDraft, withLanesSeenElsewhere, withoutDraft, type DraftStore, type SessionLayout, type SessionSource, type Stop,
 } from './importSessionModel';
 import { pasteBlockers } from './pasteBlockers';
 
@@ -346,6 +346,38 @@ describe('answers of another selection', () => {
         const answers = { 'lane-item:40:1': copper, 'lane-supply:20:1': '3', 'lane-item:10:1': iron };
         const { stale } = reconcileSeen(seenOf(question('lane-item:10:1')), source([question('lane-item:10:1')]), answers);
         expect(stale).toEqual([]);
+    });
+});
+
+describe('lanes asked under another selection', () => {
+    const belts = [{ id: 5, lanes: [{ ingredient: iron }, { ingredient: copper }] }];
+    const on = (extra: object = {}) => source([], { belts, layout: layout({ lines: [line(10, 1, [straight(10, 0.5, 0.5, 4)], { belt: 5, ...extra })] }) });
+    const others = [seenOf(question('lane-item:10:1'), question('lane-item:10:2'), question('lane-item:20:1'), drain(99))];
+    const answers = { 'lane-item:10:1': iron, 'lane-item:20:1': coal };
+
+    it('adds the answered lane and the lane it filled, and no belt outside the selection', () => {
+        expect([...withLanesSeenElsewhere(new Map(), others, on({ filled_lanes: [2] }), answers).keys()]).toEqual(['lane-item:10:1', 'lane-item:10:2']);
+    });
+
+    it('adds the answered lane of a belt whose other lane is still asked, though it has no belt row yet', () => {
+        const open = source([question('lane-item:10:2')], { layout: layout({ lines: [line(10, 1, [straight(10, 0.5, 0.5, 4)]), line(20, 2, [straight(20, 0.5, 2.5, 12)])] }) });
+        const rows = sessionRows(open, withLanesSeenElsewhere(seenOf(question('lane-item:10:2')), others, open, answers), answers);
+        expect(rows.map(row => [row.key, row.source, row.editable])).toEqual([['lane-item:10:2', 'open', true], ['lane-item:10:1', 'answered', true]]);
+    });
+
+    it('leaves an answer out that this selection does not use, and keeps an answer of no item for an empty lane', () => {
+        const empty = [{ id: 5, lanes: [{ ingredient: null }, { ingredient: copper }] }];
+        const line_10 = layout({ lines: [line(10, 1, [straight(10, 0.5, 0.5, 4)], { belt: 5 })] });
+        const seen = new Map();
+        expect(withLanesSeenElsewhere(seen, others, source([], { belts: empty, layout: line_10 }), answers)).toBe(seen);
+        expect(withLanesSeenElsewhere(seen, others, on(), { 'lane-item:10:1': coal })).toBe(seen);
+        expect([...withLanesSeenElsewhere(seen, others, source([], { belts: empty, layout: line_10 }), { 'lane-item:10:1': null }).keys()]).toEqual(['lane-item:10:1']);
+    });
+
+    it('leaves a lane out that the import did not fill or that a drop feeds, and gives the same map with nothing to add', () => {
+        expect([...withLanesSeenElsewhere(new Map(), others, on(), answers).keys()]).toEqual(['lane-item:10:1']);
+        const seen = seenOf(question('lane-sharing:10'));
+        expect(withLanesSeenElsewhere(seen, others, on({ drop_fed_lanes: [1] }), answers)).toBe(seen);
     });
 });
 
