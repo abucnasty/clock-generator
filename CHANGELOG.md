@@ -12,6 +12,8 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ## [Unreleased]
 
 ### Added
+- ui: choose a fixed recipe while pasting for a machine whose recipe a circuit sets
+- ui: pasting reads a lane's item from an Editor Extensions loader with two identical filters
 - ui: compare and export a second clock for supported 2/s electronic circuit builds when Kepler is enabled
 - ui: list the lanes each copy feeds itself as not modelled, under the shared lanes
 - ui: mark shared-lane rows checked at a copy spacing the configuration does not give
@@ -80,6 +82,10 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: the paste dialog keeps Import off, saying why, for a bad setpoint rate or copies
 
 ### Fixed
+- ui: armor and vehicles can be picked as the setpoint
+- ui: an enable window can be tick 0 alone
+- ui: the link to a paste problem keeps the focus while the dialog finishes opening
+- ui: pasting names a machine with an unknown recipe and stops imports that depend on it
 - ui: help commands show how to copy manually when clipboard access fails
 - generation: Run remaining clock searches when available clocks fail recovery, rate or lane checks
 - generation: other clocks remain available when Time Study misses an inserter window

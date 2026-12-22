@@ -31,7 +31,7 @@ const wired = (wires: number[][], file = mock()): Mock => ({ blueprint: { ...fil
 /** The mock without some entities */
 const without = (numbers: number[], file = mock()): Mock => ({ blueprint: { ...file.blueprint, entities: file.blueprint.entities.filter(e => !numbers.includes(e.entity_number)) } });
 
-const run = (file: Mock, inputs: Pick<Partial<ImportInputs>, "selection" | "answers" | "circuitRecipes"> = {}): ImportBuild => {
+const run = (file: Mock, inputs: Pick<Partial<ImportInputs>, "selection" | "answers" | "circuit_recipes"> = {}): ImportBuild => {
     const text = encodeBlueprintFileBrowser(file as unknown as FactorioBlueprintFile);
     const build = importBlueprint(text, { research: RESEARCH, answers: {}, ...inputs }, DATA);
     if (build.kind !== "build") throw new Error(build.problem);
@@ -139,16 +139,16 @@ it("uses only explicit compatible recipes for wired foundries without saved reci
         if (entity.entity_number <= 2 && "recipe" in entity) delete entity.recipe;
     }
     const steel = recipeRef("casting-steel");
-    const partial = run(file, { circuitRecipes: { 1: steel, 2: recipeRef("iron-gear-wheel") } });
+    const partial = run(file, { circuit_recipes: { 1: steel, 2: recipeRef("iron-gear-wheel") } });
     expect(partial.missing_circuit_recipes).toEqual([2]);
     expect(partial.circuit_recipe_choices?.map(row => row.entity_number)).toEqual([1, 2]);
     expect(partial.circuit_recipe_choices?.[0].options).toContain("casting-steel");
     expect(partial.circuit_recipe_choices?.[0].options).not.toContain("iron-gear-wheel");
     expect(partial.machines.find(m => m.id === rowOf(partial, 1)?.id)?.recipe).toEqual(steel);
-    const cut = run(file, { selection: [31], circuitRecipes: { 1: steel } });
+    const cut = run(file, { selection: [31], circuit_recipes: { 1: steel } });
     expect(cut.missing_circuit_recipes).toEqual([2]);
     expect(cut.circuit_recipe_choices).toEqual(partial.circuit_recipe_choices);
-    const complete = run(file, { circuitRecipes: { 1: steel, 2: steel } });
+    const complete = run(file, { circuit_recipes: { 1: steel, 2: steel } });
     expect(complete.missing_circuit_recipes).toBeUndefined();
     expect(complete.machines.filter(m => m.recipe.name === steel.name)).toHaveLength(2);
     expect(run(file).missing_circuit_recipes).toEqual([1, 2]);

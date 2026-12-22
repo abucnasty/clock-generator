@@ -386,6 +386,13 @@ export function labsRefused(world: BuildWorld, entities: readonly BlueprintEntit
 export const wholeEdgesOfPaste = (world: BuildWorld) => ({ whole_edges: wayOnEdges(world), whole_dead_ends: deadEndEdges(world) });
 
 
+/** The recipes missing from the game data, by the blueprint entity number of the machine */
+export function unknownRecipesOf(machines: ImportBuild["machines"], number_of: ReadonlyMap<number, number>, data: FactorioData): Map<number, string> {
+    return new Map(machines.filter(machine => own(data.recipe, machine.recipe.name) === undefined)
+        .map(machine => [number_of.get(machine.id)!, machine.recipe.name]));
+}
+
+
 /** Follow the existing whole-paste routes, including physical endpoints which never get config rows. */
 export function machinePasteCauses(quality: readonly number[], unknown: ReadonlyMap<number, string>, world: BuildWorld, geometry: BuildGeometry, flows: BuildFlows,
     data: FlowsData, fluid: ImportBuild["fluid_topology"], paste_notes: readonly ImportNote[]): ImportBuild["paste_causes"] {

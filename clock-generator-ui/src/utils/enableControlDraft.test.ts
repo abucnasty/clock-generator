@@ -258,8 +258,8 @@ describe('plannedWindowsOf', () => {
         const zero = { start: 0, end: 0 };
         const ore = fixtureItem('iron-ore');
         for (const ranges of [[zero], [zero, { start: 250, end: 263 }]]) {
-            const resultsTiming = { ...timing, windows: { [key]: [...ranges].reverse() } };
-            const copied = plannedWindowsOf(resultsTiming, key);
+            const results_timing = { ...timing, windows: { [key]: [...ranges].reverse() } };
+            const copied = plannedWindowsOf(results_timing, key);
             expect(copied).toEqual(ranges);
             const typed = ranges.map(({ start, end }) => ({ start: String(start), end: String(end) }));
             for (const draft of [

@@ -223,7 +223,7 @@ export function ConfigImportExport({
                 ...(item !== null && !(session.selection.length > 0 && session.product !== undefined) && { item }),
                 copies: session.setpoint.copies,
             },
-            ...(session.circuit_recipes && { circuitRecipes: session.circuit_recipes }),
+            ...(session.circuit_recipes && { circuit_recipes: session.circuit_recipes }),
             ...(Object.keys(session.inserter_filters).length > 0 && { inserterFilters: session.inserter_filters }),
             // the pieces of this text are kept from its first reply: they are not sent again for each answer
             ...(session.route_pieces !== undefined && { omitRouteGeometry: true as const }),

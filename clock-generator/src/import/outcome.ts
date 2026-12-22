@@ -22,7 +22,7 @@ export interface ImportInputs {
     /** The answers so far, by question key; an answer to a key that is not asked is ignored */
     answers: Readonly<Record<string, string | ItemRef | null>>;
     /** Fixed recipes chosen for wired machines without a stored recipe, by blueprint entity number. */
-    circuitRecipes?: Readonly<Record<number, RecipeRef | null>>;
+    circuit_recipes?: Readonly<Record<number, RecipeRef | null>>;
     /** Edits to circuit-set filters by blueprint entity number. An empty list uses automatic filtering. */
     inserterFilters?: Readonly<Record<number, readonly ItemRef[]>>;
     /** The dialog's own setpoint fields: a drill's ore can settle through the item; the sharing of a belt is asked when copies is above 1 */

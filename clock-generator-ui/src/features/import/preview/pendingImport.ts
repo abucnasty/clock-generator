@@ -36,7 +36,7 @@ export const sameUnits = (a: readonly number[], b: readonly number[]): boolean =
 export interface BlueprintSession {
     text: string;
     answers: ImportInputs["answers"];
-    circuit_recipes?: ImportInputs['circuitRecipes'];
+    circuit_recipes?: ImportInputs['circuit_recipes'];
     inserter_filters: NonNullable<ImportInputs['inserterFilters']>;
     profile_id: string;
     setpoint: TargetValues;

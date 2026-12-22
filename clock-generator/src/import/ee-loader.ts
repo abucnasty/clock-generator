@@ -1,9 +1,9 @@
 import type { BlueprintEntityRead } from "./blueprint-entities";
-import type { BeltLine, BuildGeometry } from "./geometry";
+import type { BeltLine, BuildGeometry } from "./geometry-paths";
 import { tileOf, turnedVector, type BuildWorld, type PlacedEntity } from "./world";
 
 /**
- * Editor Extensions 2.5.2–2.7.1 uses a one-tile loader with two per-lane filters
+ * Editor Extensions uses a one-tile loader with two per-lane filters
  * mirrored into a hidden chest. Only the common item is evidence here. Keep the
  * loader out of the physical graph, which models a separate chest and belt end.
  */

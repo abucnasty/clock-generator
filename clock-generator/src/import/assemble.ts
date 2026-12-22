@@ -44,7 +44,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
             options_by_machine.set(entity.name, options);
         }
         recipe_choices.push({ entity_number: entity.entity_number, options });
-        const chosen = inputs.circuitRecipes?.[entity.entity_number];
+        const chosen = inputs.circuit_recipes?.[entity.entity_number];
         if (!isRecipeRef(chosen) || !options.includes(chosen.name)
             || (chosen.quality !== "normal" && data.recipe[chosen.name].allow_quality === false)) return entity;
         return { ...entity, recipe: chosen.name, recipe_quality: chosen.quality,
