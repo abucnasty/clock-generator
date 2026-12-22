@@ -9,137 +9,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 From 0.6.0 on, it lists only what people generating clocks will notice. Changes that only matter to working on the generator, such as the recorder, the harness and the tests, are in the git history.
 Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#changelogs).
 
-## [Unreleased]
+## [0.34.0] - 2026-12-22
 
 ### Added
-- ui: choose a fixed recipe while pasting for a machine whose recipe a circuit sets
-- ui: pasting reads a lane's item from an Editor Extensions loader with two identical filters
-- ui: compare and export a second clock for supported 2/s electronic circuit builds when Kepler is enabled
-- ui: list the lanes each copy feeds itself as not modelled, under the shared lanes
-- ui: mark shared-lane rows checked at a copy spacing the configuration does not give
-- generation: Search deeper checks the selected clock for a repeat when its proof line is sampled
-- ui: show whether stable clocks are proved to repeat or held for sampled window cycles
-- generation: offer short-period clocks checked in the simulator for some builds
-- ui: copy configuration files from More options
-- ui: choose a recipe’s quality in the picker and see its pip on the icon
-- ui: scrub Flow replay by tick, compare two clocks on shared timelines, edit beside the layout
-- generation: set a fluid or molten metal rate, or a lava foundry's stone, as the setpoint
-- generation: offer clocks with timed outputs and supply inserters when other clocks fall short
-- generation: clock more belt pickups: every inserter type and quality, blacklist filters, chests, rocket silos
-- ui: choose an inserter's type and quality, shown on its icon; pickers name item qualities
-- ui: examples of bulk, fast and long-handed inserters taking from and dropping onto belts
-- ui: pasting reads requester chests, output belts, ground drops, spoil priority, quality filters and furnace recipes
-- ui: pasting asks the product to clock and lane items, and lets you edit circuit-set filters
+- ui: pasting reads requester chests, output belts, ground drops, quality filters, spoil priority and furnace recipes
+- ui: pasting asks the product and lane items, and lets you set circuit-controlled recipes and filters
 - ui: pasting draws machines it cannot clock, with the reason, and counts the parts left out
-- ui: Stats for nerds in each clock's details: simulated ticks, time and updates per second
-- ui: while clocks are checked, show an early production preview of a clock on target, marked pending, and withdraw it if a check fails
+- ui: one item picker with quality chips; choose recipe quality and inserter type, shown on icons
+- ui: scrub Flow replay by tick, compare two clocks on shared timelines, edit beside the layout
+- ui: while clocks are checked, preview one on target, marked pending and withdrawn if it fails
+- ui: stable clocks say if they are proved to repeat or sampled, with Stats for nerds
+- generation: clock more belt pickups: every inserter type and quality, blacklist filters, chests, rocket silos
+- generation: offer timed-output clocks when others fall short, and simulator-checked short-period clocks on some builds
 
 ### Changed
-- generation: Stop at the first qualifying clock and skip tightening when searching deeper
-- ui: answer paste questions belt by belt below a layout of the whole paste
-- generation: builds with many output swing counts list fewer clocks on the site; Search deeper adds the rest
-- generation: try one smaller Time Study clock after the first hold to reduce wake-ups
-- generation: builds with repeated machine groups list clocks sooner; Search deeper adds the rest
-- generation: Search deeper’s repeat check simulates less
-- generation: clocks appear sooner for some builds where inserters share a machine
-- generation: quiet command-line clock listings return the same results faster
-- generation: clocks on more builds wake inserters less often
-- generation: clocks appear sooner for some builds with a drill feeding a belt
-- generation: the final tightening of a clock finishes sooner for some builds where inserters share a machine
-- ui: show generation stats under the clock list and each clock’s stats in its details
-- blueprint: some inserters share a decider without increasing wake-ups
-- generation: clocks appear sooner for builds with long loss trials
-- generation: clocks appear sooner when output belts are under backpressure
-- ui: configuration files store each machine recipe as a name and quality
-- ui: the Setpoint research selector says Research profile without repeating its numbers
-- generation: builds with several inserters feeding output belts generate clocks faster
-- ui: build files store each item as a name and quality
-- ui: saved builds with either stay in Your configurations to download or remove
-- ui: inserters that Exclude from LCM set to Always on stay Always on until changed
-- generation: the window cycle is always chosen by the generator, never set by hand
-- generation: fewer inserter wake-ups on more builds, and clocks with timed outputs generate faster
-- ui: pasting asks fewer checks on spacing, lane sharing, belt edges, side loads and modules
-- ui: saved builds keep item quality, output belts, fluid connections and storage from the paste
-- ui: pasted output belts report waits, missed swings and lane limits
-- ui: shorter introduction, always-visible Changelog link, slate dark mode, barrel pictures, Diagram out of beta
-- ui: refusals and Check name the inserter, machine or lane at fault and the fix
-- ui: the paste dialog first names in red what stops it, such as quality modules
+- generation: the search stops at the first qualifying clock; Search deeper looks further, without tightening
+- generation: clocks appear sooner for some builds with shared machines, output belts, drills or loss trials
+- generation: clocks on more builds wake inserters less often, and some inserters share a decider
 - generation: clocks with enable windows rank first; one without reads No clock, with no blueprint
-- ui: belts always show two lanes; a lane with no item is empty
-- generation: an output belt with its item on one lane carries only that lane's items
-- ui: Check lists both output lanes and checks drops together when they carry the same item
-- ui: Check shows Rate fits when copies overfill one matching output lane, replacing Not checked
-- ui: Build check drops side warnings for output belts carrying the same item on both lanes
-- ui: pasting puts an item seen only on a belt's right lane on lane 2
-- ui: one item picker with quality chips for belts, filters, chests, drills and the setpoint
-- ui: the setpoint picks an item or fluid, with what the build makes first
-- ui: drills and the paste's drill question offer only solid resources, at normal quality
-- ui: a belt row names its strategy only when it is not Normal
-- ui: item fields show the full item name after its quality pip
-- ui: long setpoint item names fit on one line
-- ui: the paste dialog's setpoint rate takes 2, 2.5 or 16/7 and keeps the fraction
-- ui: the paste dialog's copies take partial builds such as 0.5 and 2.25
-- ui: the paste dialog keeps Import off, saying why, for a bad setpoint rate or copies
+- generation: belts show two lanes; an output belt with one lane filled uses only that lane
+- ui: the setpoint is an item or fluid, not a recipe; armor and vehicles work too
+- ui: answer paste questions belt by belt below the layout, with fewer checks
+- ui: pasting asks if an output belt ending in an underground entrance goes on; default drains
+- ui: the paste dialog takes fractional rates and copies; enable windows can be tick 0 alone
+- ui: saved builds keep item quality, output belts, fluid connections and storage from the paste
+- ui: refusals and Check name the faulty part and fix; pasting says what stops it
+- ui: Check covers both output lanes; output belts report waits, missed swings and lane limits
+- ui: shorter introduction, always-visible Changelog link, slate dark mode, Diagram out of beta
 
 ### Fixed
-- ui: armor and vehicles can be picked as the setpoint
-- ui: an enable window can be tick 0 alone
-- ui: the link to a paste problem keeps the focus while the dialog finishes opening
-- ui: pasting names a machine with an unknown recipe and stops imports that depend on it
-- ui: help commands show how to copy manually when clipboard access fails
-- generation: Run remaining clock searches when available clocks fail recovery, rate or lane checks
-- generation: other clocks remain available when Time Study misses an inserter window
-- generation: keep stable clocks on builds with export belts instead of reporting false export shortfalls
-- generation: keep stable clocks that repeat over several window cycles instead of refusing them
-- ui: both belt lanes can use the same item during blueprint import
-- ui: pasting asks whether an output belt that ends in an underground entrance goes on past the blueprint, and drains it by default
-- simulation: inserters two machines wake in one tick are now updated in the game's order
-- generation: check whether a partial copy recovers from a loss, at its share of the output
-- ui: warn when the simulator leaves out an output belt side load
-- ui: pasted sections explain supply omissions caused by unused items or unsupported splitters
-- ui: keep the timeline controls in place during playback
-- ui: keep side loads and offer only the whole build when copies share an infinite end
-- ui: show item quality pips in entity selectors, build views, and clock results
-- simulation: group output belt swing notes by reason and name inserters whose joins are full
-- ui: belt lane rates accept fractions, and a rate of 0 is refused as in the setpoint instead of clearing the field
-- ui: show quality pips on the nearest lane and beside pasted machine values
-- ui: step numbers consistently and flag fractional values where a whole count is required
-- ui: show consistent rate units and entity names, and open swing details with the keyboard
-- ui: swing counts show their span and explain enable-window spacing
-- ui: Build check and Generate group output belt notes and flag blocked lanes
-- generation: plans splitter-fed ingredients and flags splitter transfers as unchecked
-- ui: import notes show values you can check or change
-- ui: clock previews open on mouse hover and stay closed when browsing with arrow keys
-- ui: the paste picker labels groups and defaults matching sections to a checked copies split
-- ui: selected timeline views and Build sections use a single orange highlight
-- ui: the wiring reference leads with larger diagrams and folds long inserter lists away
-- ui: the Layout legend summarises what each combinator group moves
-- blueprint: combinator descriptions for large groups keep wiring instructions ahead of numbered details
-- ui: Check accepts builds that have an empty belt lane and a rocket silo or vehicle
-- ui: an item the game data lacks is named in the error, with its quality
-- ui: the paste dialog notes every dropped circuit condition in one line, with the inserter count
-- ui: the Results view fits a phone screen again: one column that scrolls
 - generation: more builds find a stable clock that holds the setpoint, exact fractional rates included
-- generation: timed inserters keep every ingredient delivered on mixed belts and after disruptions
 - generation: refuse clocks that move nothing or exceed the target, and targets the outputs cannot carry
-- simulation: mining drills match the game on waiting for space, research limits and feeding machines
-- simulation: non-stack inserters drop single items at the belt's ticks; empty pickups pass Check
+- generation: plans splitter-fed ingredients and flags splitter transfers as unchecked
+- generation: check whether a partial copy recovers from a loss, at its share of the output
+- simulation: mining drills, single-item drops and inserters woken by two machines follow the game more closely
 - blueprint: subtick clocks open only on scheduled ticks, and fluid clocks drop unused combinators
-- ui: layout icons and numbers stay aligned with their boxes on Safari and mobile browsers
-- ui: the paste dialog's setpoint, splits and belt lane items follow the pasted blueprint
-- ui: pasted belts read the items that reach each lane after a side load
-- ui: explain why oil processing cannot supply a clock setpoint
 
 ### Removed
-- ui: old saved builds and share links no longer load
-- ui: config files, saved builds and share links with one-lane belts no longer load
-- ui: the setpoint no longer picks a recipe or its output; pick the item instead
-- ui: recipe setpoints must be replaced with an item or fluid
-- ui: build files, saved builds and share links from before 0.34.0 no longer load
-- ui: the LCM Override field and the Exclude from LCM column are removed
-- ui: files, links and saved builds with either do not open and name the setting
-- ui: item fields no longer take typed names; search in the picker instead
-- ui: drills no longer offer crude oil, lithium brine, fluorine vents or sulfuric acid geysers
+- ui: builds, configuration files and share links from before 0.34.0 no longer open
+- ui: saved builds that no longer open stay in Your configurations to download or remove
+- generation: LCM Override and Exclude from LCM are gone; the generator always chooses the window cycle
+- ui: item fields no longer take typed names, and drills no longer offer fluids
 
 ## [0.33.0] - 2026-12-09
 
