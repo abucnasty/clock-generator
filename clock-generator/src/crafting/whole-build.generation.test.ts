@@ -20,10 +20,10 @@ import { judgeSharedLanes } from "./shared-lane-verdict";
 // no file holds more than one long generation.
 // The row at 9 tiles runs its output line in every run of a clock (src/crafting/output-belt-run.ts). There the 216-tick Takt Batches
 // clock 8191de109ece falls short: assemblers 4 and 8 make 80 to 92 a window cycle, as in the game (no steady state
-// in 36,000 ticks, from ruling 60's start and from a warm-up), so the primary clock does not hold. Pitch Pickups still backs its
+// in 36,000 ticks, from the backpressure start and from a warm-up), so the primary clock does not hold. Pitch Pickups still backs its
 // swings off from the plan's count and times a full hand in each output window; Coordinated Sources takes those windows for every
-// output but the seventh assembler's (2,367.6 wakeups a minute; 2,852.2 without them). In the game that clock holds from ruling
-// 60's start (13,824 of 13,824 over 16 window cycles). The whole generation of the row takes about six times as long as Pitch
+// output but the seventh assembler's (2,367.6 wakeups a minute; 2,852.2 without them). In the game that clock holds from the
+// backpressure start (13,824 of 13,824 over 16 window cycles). The whole generation of the row takes about six times as long as Pitch
 // Pickups' alone (Coordinated Sources composes more clocks from the full-hand windows), so only Pitch Pickups is made here, and the
 // clock Coordinated Sources composes of its windows is checked as given.
 /** Pitch Pickups' outputs at 9 tiles: one hand in each of two windows of 4 ticks, 36 ticks apart */

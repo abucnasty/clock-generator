@@ -1,5 +1,5 @@
 // Small integer codes for what a component keeps in a tick, one to one with the strings of state/entity-status.ts.
-// Histories, the UI, the recorder comparison and the digest keep the strings (P4 decision D3): a code maps to its string
+// Histories, the UI, the recorder comparison and the digest keep the strings: a code maps to its string
 // where an observer records it. The codes of a recorded history are another table (state/status-codes.ts).
 
 /** A machine's crafting status, named after `defines.entity_status` of the game's runtime API */

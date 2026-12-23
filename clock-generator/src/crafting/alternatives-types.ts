@@ -653,7 +653,7 @@ export function withOutputSwings(definition: Pick<AlternativeDefinition, "label"
 }
 
 
-/** The id of the per-branch clock (DESIGN D7) */
+/** The id of the per-branch clock */
 export const COORDINATED_SOURCES_MAKER = "per-branch";
 
 /** The maker the log counts the planning of the primary clock to: it is made before any maker runs, and is not a clock's `maker` */

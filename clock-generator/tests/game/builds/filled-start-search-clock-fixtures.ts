@@ -10,7 +10,7 @@ import {processingUnitCircuitExportClockScenario} from "./processing-unit-80-cir
 
 /**
  * The picks of the search from every stable clock (CLOCK_SEARCH_FROM_EVERY_START=1, off by default, so the record does not select them) that
- * a build's own probe and protocol record, each from ruling 60's start (the harness's backpressure start, `staged_start.backpressure`), with
+ * a build's own probe and protocol record, each from the backpressure start (`staged_start.backpressure`), with
  * the build's own losses. The picks that the generic protocol records are cases of missing-recordings-clock-fixtures.ts (`from_every_start`);
  * the entries of both are in SEARCH_CONTROLS_FILE, and the generation test of the picks ties each to the clock the switch makes.
  */
@@ -28,7 +28,7 @@ export interface SearchFamilyCase {
     alternative: string;
     /** The default record defers the region search that produces this pick. */
     region_deferred?: true;
-    /** The scenario of the family's own fixtures, which this case runs on ruling 60's start with the switch on */
+    /** The scenario of the family's own fixtures, which this case runs on the backpressure start with the switch on */
     scenario: () => Promise<PickupClockScenario> | PickupClockScenario;
 }
 
@@ -55,7 +55,7 @@ export const SEARCH_FAMILY_CASES: SearchFamilyCase[] = [
     {
         // the pick's window cycle is 4,320 ticks, longer than the minute of the protocol's baseline: the baseline is two whole clock cycles
         name: "lithium-silo-from-every-start", job: "config-LITHIUM_PLATE_80_SILO_CHEST", config: "LITHIUM_PLATE_80_SILO_CHEST", alternative: ALTERNATIVE,
-        fell_short: "from ruling 60's start (2026-11-18, Factorio 2.1.24, master 755eb93e): steady state at 9,262 ticks, the three losses recovered, the stock guard holds, "
+        fell_short: "from the backpressure start (2026-11-18, Factorio 2.1.24, master 755eb93e): steady state at 9,262 ticks, the three losses recovered, the stock guard holds, "
             + "but the baseline's two whole clock cycles (8,640 ticks) make 11,456 net of the 11,520 the target asks (99.4%): the fifth furnace ends each cycle 24 to 48 "
             + "plates short of its 960 (the record's 2,160-tick pick made its 2,880 of 2,880 in the same protocol)",
         scenario: () => ({
@@ -73,7 +73,7 @@ export function searchPicks(): Pick<SearchFamilyCase, "name" | "job" | "config" 
     return [...MISSING_RECORDING_CASES.filter(it => it.from_every_start && it.no_staged_start === undefined), ...SEARCH_FAMILY_CASES.filter(it => it.fell_short === undefined)];
 }
 
-/** The family's scenario for a case: on ruling 60's start, with the switch on, compared with the case's entry in SEARCH_CONTROLS_FILE */
+/** The family's scenario for a case: on the backpressure start, with the switch on, compared with the case's entry in SEARCH_CONTROLS_FILE */
 export async function searchScenarioOf(item: SearchFamilyCase): Promise<PickupClockScenario> {
     return {
         ...await item.scenario(), name: item.name, alternative: item.alternative, controls: path.join(__dirname, SEARCH_CONTROLS_FILE),

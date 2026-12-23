@@ -35,7 +35,7 @@ export interface SteelWagonCase {
     hub?: true;
     /** Recorded from the harness's staged start, not from a warm-up and a settle */
     staged?: true;
-    /** The staged start is ruling 60's start (the harness's backpressure start, `staged_start.backpressure`) */
+    /** The staged start is the backpressure start (`staged_start.backpressure`) */
     backpressure?: true;
     order: "as-built" | "fill-last";
     /** The capture's window cycle of the alternative recorded, in ticks: its subtick clock's (13 window cycles of 886.15 ticks) */

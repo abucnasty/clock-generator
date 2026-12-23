@@ -2,9 +2,9 @@
 
 For each job of the record (`clock-generator/record/<job>.json`) it lists the game recordings that the controls files
 (`tests/game/builds/*-controls.json`) pin at the job's selected clock, and says what each lacks of a recording that
-counts. A recording counts ("holds from ruling 60's start") when it:
+counts. A recording counts ("holds from the backpressure start") when it:
   - is at the job's selected clock hash;
-  - starts from ruling 60's start (the backpressure start: every entity that needs no clocked entity is full, the clock
+  - starts from the backpressure start (every entity that needs no clocked entity is full, the clock
     starts at the first tick its lock is off): `start: "backpressure"` in the missing-recordings fixtures, or
     `staged: true, backpressure: true` in the code that builds a family's scenario (the pickup speed coverage); in the
     other fixtures `staged: true` is a plain staged start, which is not the judged start, and the rest is a free warm-up;
@@ -34,8 +34,8 @@ CG = "clock-generator/"
 BUILDS = CG + "tests/game/builds/"
 RECORD = CG + "record/"
 
-STATUS_HOLDS = "holds from ruling 60's start"
-STATUS_PARTIAL = "recorded but not from ruling 60's start or not per copy"
+STATUS_HOLDS = "holds from the backpressure start"
+STATUS_PARTIAL = "recorded but not from the backpressure start or not per copy"
 STATUS_PIN = "only a scaffold pin (no stored result)"
 STATUS_OTHER = "recorded at another clock"
 STATUS_NONE = "none"
@@ -135,7 +135,7 @@ def start_of_controls(repo, name, sources):
     # a staged start runs no warm-up (`warmup_ticks: 0`): only a warm-up of ticks is a free warm-up
     free = sorted(f for f in chain if re.search(r"warmup_ticks:\s*[1-9]\d*", code_only(texts[f])))
     if staged and not free:
-        # `staged_start: {backpressure: ...}` is ruling 60's start, `staged_start: {...}` another staged start
+        # `staged_start: {backpressure: ...}` is the backpressure start, `staged_start: {...}` another staged start
         return ("backpressure" if any(re.search(r"staged_start:\s*\{\s*backpressure\b", code_only(texts[f])) for f in staged) else "staged"), staged
     if free and not staged:
         return "free warm-up", free
@@ -145,7 +145,7 @@ def start_of_controls(repo, name, sources):
 def staged_case_names(repo, sources):
     """The start of a family's fixtures, read from their text: (case name -> "staged" or "backpressure", the start of every case of a file whose scenario sets `staged: true, backpressure: true` itself)
 
-    A case literal (`{name: "...", ..., staged: true}`) marks that case a plain staged start, and one that also says `backpressure: true` ruling 60's start (the family's scenario passes both on).
+    A case literal (`{name: "...", ..., staged: true}`) marks that case a plain staged start, and one that also says `backpressure: true` the backpressure start (the family's scenario passes both on).
     A fixtures file whose scenario function says `staged: true, backpressure: true` on a line of its own starts every case it builds that way (cases named by a template, like the over-the-hood ones)."""
     names = {}
     family = None
@@ -161,7 +161,7 @@ def staged_case_names(repo, sources):
 
 def capture_scenario_start(repo, sources):
     """The start every case of a family gets from the file that builds its capture scenario (not a fixtures file with a literal per case):
-    `staged: true, backpressure: true` in its code is ruling 60's start (the pickup speed coverage); None where no source says so"""
+    `staged: true, backpressure: true` in its code is the backpressure start (the pickup speed coverage); None where no source says so"""
     for b in sources:
         if b.endswith(".test.ts") or b == "pickup-clock-capture.ts":
             continue
@@ -171,7 +171,7 @@ def capture_scenario_start(repo, sources):
 
 
 def missing_cases(repo):
-    """The missing-recordings fixtures: case name to (copies the scaffold holds, ruling 60's start asked)"""
+    """The missing-recordings fixtures: case name to (copies the scaffold holds, the backpressure start asked)"""
     text = code_only(repo.show(BUILDS + MISSING_FIXTURES))
     region = text.split("export const MISSING_RECORDING_CASES", 1)[1]
     out = {}
@@ -360,7 +360,7 @@ def main(commit, out_path):
             if r["start"] is None:
                 gaps.append("start not known")
             elif not ok_start:
-                gaps.append(r["start"] if r["start"] == "free warm-up" else "plain staged start, not ruling 60's")
+                gaps.append(r["start"] if r["start"] == "free warm-up" else "plain staged start, not the backpressure start")
             if not per_copy:
                 gaps.append(f"{r['copies']:g} of {n_copies:g} copies built")
             if not ran_losses:
@@ -382,7 +382,7 @@ def main(commit, out_path):
         reason = ""
         if status in (STATUS_PARTIAL, STATUS_UNKNOWN, STATUS_PIN):
             parts = []
-            for label, pick in (("ruling 60's start", lambda x: x["rec"]["start"] == "backpressure"), ("other start", lambda x: x["rec"]["start"] != "backpressure")):
+            for label, pick in (("backpressure start", lambda x: x["rec"]["start"] == "backpressure"), ("other start", lambda x: x["rec"]["start"] != "backpressure")):
                 group = [x for x in for_job if pick(x)]
                 if group:
                     best = min(group, key=lambda x: (len(x["gaps"]), x["rec"]["file"], x["rec"]["case"]))
@@ -414,8 +414,8 @@ def main(commit, out_path):
         w(f"| {s} | {counts[s]} |")
     w(f"| all | {len(rows)} |")
     w("")
-    w("Status rules (only ruling 60's start, the backpressure start, is the judged start; a plain staged start is not). "
-      "A recording counts when a file pins the job's selected clock hash. It is 'holds from ruling 60's start' when one such recording starts from the backpressure start, "
+    w("Status rules (only the backpressure start is the judged start; a plain staged start is not). "
+      "A recording counts when a file pins the job's selected clock hash. It is 'holds from the backpressure start' when one such recording starts from it, "
       "builds at least the job's copies (so every copy is judged), ran at least one loss, and holds (`runHolds` over the stored run, a stock-guard waiver honoured). "
       "'recorded but not ...' is every other controls-file recording at the hash: the reason column names what is missing. "
       "'only a scaffold pin': the job's only recordings at the hash are scaffold pins, which store no result (the test asserts the pin in every window cycle), so none can count as held. "

@@ -71,7 +71,7 @@ const allLanes = (build: ImportBuild) => [...build.belts, ...build.layout.held_b
 const supplyKeys = (build: ImportBuild) => (build.selection?.lanes ?? []).flatMap(l => (l.supply_key === undefined ? [] : [l.supply_key]));
 const supplied = (build: ImportBuild) => allLanes(build).filter(l => "supply_rate" in l).map(l => [l.ingredient, l.supply_rate]);
 
-describe("ruling 1: a selected pickup's supply field and rate", () => {
+describe("a selected pickup's supply field and rate", () => {
     /** Inserter 41 drops copper plate from infinity chest 42 onto lane 2 of belt 1, the near lane of pickup 68; lane 1 is asked */
     const COPPER_NEAR = [arm(41, 1.5, 0.5, 4), infinity(42, 2.5, 0.5, stock("copper-plate"))];
     const near_lane = [...LINE, ...WIRED, ...IN_CHEST, ...COPPER_NEAR];
@@ -254,7 +254,7 @@ describe("a known drop shares a lane with another feed", () => {
     });
 });
 
-describe("ruling 2: an inserter with a known empty hand is no feed", () => {
+describe("an inserter with a known empty hand is no feed", () => {
     /** Inserter 45 whitelists iron ore and takes off belt 46, onto which inserter 47 drops copper ore from infinity chest 48 */
     const BELT_FEED = [arm(45, -0.5, 0.5, 12, only("iron-ore")), belt(46, -1.5, 0.5), arm(47, -2.5, 0.5, 12), infinity(48, -3.5, 0.5, stock("copper-ore"))];
 
@@ -295,7 +295,7 @@ describe("ruling 2: an inserter with a known empty hand is no feed", () => {
     });
 });
 
-describe("ruling 3: a circuit-set inserter uses its imported filter to supply a lane", () => {
+describe("a circuit-set inserter uses its imported filter to supply a lane", () => {
     /** Inserter 45, whose filters constant combinator 50 sets by wire, drops onto lane 1 of belt 2 from infinity chest 46 of iron ore */
     const circuit = (filter: object = {}) => [
         arm(45, -0.5, 1.5, 12, { ...filter, control_behavior: { circuit_set_filters: true } }),
@@ -328,7 +328,7 @@ describe("ruling 3: a circuit-set inserter uses its imported filter to supply a 
     });
 });
 
-describe("ruling 4: the export rate of a throttled lane", () => {
+describe("the export rate of a throttled lane", () => {
     /** Inserter 44 drops from assembling machine 43, whose recipe constant combinator 50 sets by wire, onto lane 1 of belt 1 */
     const LOCAL = [{ entity_number: 43, name: "assembling-machine-3", position: { x: -4.5, y: 1.5 }, control_behavior: { set_recipe: true } },
         { entity_number: 44, name: "long-handed-inserter", position: { x: -1.5, y: 0.5 }, direction: 12 }];
@@ -391,7 +391,7 @@ describe("ruling 4: the export rate of a throttled lane", () => {
     });
 });
 
-describe("ruling 5: a lane reached through a splitter waits for the drills upstream of it", () => {
+describe("a lane reached through a splitter waits for the drills upstream of it", () => {
     /** Electric mining drill 31 puts its ore into steel chest 32; inserter 33 drops from it onto belt 25, a line that runs through splitter 20 onto belt 1 */
     const SAME_LANE = [
         { entity_number: 31, name: "electric-mining-drill", position: { x: -1.5, y: -3.5 } },

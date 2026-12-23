@@ -39,7 +39,7 @@ export interface ProcessingUnitCircuitExportClockCase {
     backed: boolean;
     /** The id of the alternative the case records */
     alternative: string;
-    /** The run starts from ruling 60's start (the harness's backpressure start, `staged_start.backpressure`), not from a free warm-up */
+    /** The run starts from the backpressure start (`staged_start.backpressure`), not from a free warm-up */
     staged?: boolean;
     backpressure?: boolean;
 }

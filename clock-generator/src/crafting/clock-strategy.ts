@@ -7,7 +7,7 @@ import { fixedTuningMethodOf, type ClockRouting, type ClockSettings, type Output
  * ids into names and definitions.
  */
 
-/** An Enable Control Strategy, named for the practice it takes after; its words are in the strategy catalog (CATALOG.md) */
+/** An Enable Control Strategy, named for the practice it takes after; its words are in the strategy catalog (strategy-catalog.ts) */
 export type StrategyId =
     | "takt_batches"
     | "round_robin_polling"
