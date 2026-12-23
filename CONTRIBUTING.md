@@ -389,7 +389,7 @@ steadier than one).
 
 The jobs `Unit`, `Gen`, `Rec` and `UI samples` load the Rust core's Node add-on. They take it from a cache when nothing it is
 built from has changed, and else from `Core build`. They do not wait for the Rust tests, so only `Rust core` tells that one
-failed: it has to be a required check in both rulesets. It saves a new add-on in the cache after its tests passed. The three UI
+failed: it has to be a required check in the ruleset. It saves a new add-on in the cache after its tests passed. The three UI
 jobs take the WebAssembly module from a cache of its own, or from `Wasm build`; `UI build` saves it after its tests passed.
 None of the required checks skips when `Core build` or `Wasm build` fails.
 
