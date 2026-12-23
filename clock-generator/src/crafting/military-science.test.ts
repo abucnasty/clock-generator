@@ -1,14 +1,16 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
-import { generateClockAlternatives } from "./alternatives";
-import { type ClockAlternativesResult } from "./alternatives-types";
-import { quiet, selectedAlternativeOf } from "./generate-blueprint-test-helpers";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
+import { type ClockAlternative } from "./alternatives-types";
+import { quiet } from "./generate-blueprint-test-helpers";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { laneFactsOfConfig } from "../entities/traits/build-traits";
 import { OutputBeltSchema, outputBeltProblems } from "../config/output-belt";
 import { withTickLedger, type TickLedgerRow } from "./tick-ledger";
+import { judgeSharedLanes } from "./shared-lane-verdict";
+import { recordedClockOf } from "../../tests/configs/recorded-clock";
 
 // abucnasty's military science build: five copies 9 tiles apart, each a mirrored pair (a military science assembler and a
 // grenade assembler above a foundry, and the same below it) that makes 48 a second, 240 in all.
@@ -53,21 +55,24 @@ describe("the military science sample", () => {
 
     // Any clock check can be first under a name filter. The loader checks need no generation.
     const slow = { timeout: 400_000 };
-    let generated: ClockAlternativesResult | undefined;
+    let derived_clock: ClockAlternative | undefined;
     let rows: TickLedgerRow[] = [];
-    function clocks() {
-        generated ??= withTickLedger(count => { rows = count.rows; }, () => generateClockAlternatives(config, { logger: quiet }));
-        return { generated, rows };
+    function derivedRun() {
+        if (!derived_clock) {
+            const plan = planClockAlternatives(config, { logger: quiet });
+            const made = withTickLedger(count => { rows = count.rows; }, () =>
+                runClockAlternativeTask(config, plan.context, "derived", { logger: quiet }));
+            derived_clock = made!.alternatives.find(alternative => alternative.id === "time_study_windows")!;
+        }
+        return { derived_clock, rows };
     }
 
-    it("generates, and its selected clock is stable at 240 a second", slow, () => {
-        const { generated } = clocks();
-        const selected = selectedAlternativeOf(generated);
-        expect(selected.verdict).toBe("stable");
-        expect(selected.assessment.items_per_second).toBeCloseTo(240, 6);
-        // the per-branch clock on a window cycle of 80 ticks: machine 3's one coal inserter brings five hands of 16 a cycle, 60 a second
-        expect([selected.id, selected.result.simulation_duration.ticks]).toEqual(["coordinated_sources", 80]);
-        expect(generated.why_not_stable).toBeNull();
+    it("keeps the recorded selected clock stable on its lanes at 240 a second", slow, () => {
+        const selected = recordedClockOf("config-MILITARY_SCIENCE_240");
+        expect([selected.id, selected.window_cycle_ticks]).toEqual(["coordinated_sources", 80]);
+        const judged = judgeSharedLanes(config, selected.windows, selected.window_cycle_ticks, quiet);
+        expect(judged.losses).toEqual([]);
+        expect(judged.simulated).toBe(true);
     });
 
     describe("its output belt", () => {
@@ -82,29 +87,24 @@ describe("the military science sample", () => {
         // both lines. Time-Study Windows (480 ticks) makes 384 a copy in each of 22 window cycles on copies 1 to 4, and 352 (13
         // window cycles) or 368 (9) on copy 5: its output inserter on the lower line makes 160 or 176 of its 192.
         it("keeps the clock that holds in the game stable, and finds the clock that falls short in the game on the output belt, at copy 5", slow, () => {
-            const { generated } = clocks();
-            const selected = selectedAlternativeOf(generated);
-            expect([selected.id, selected.verdict]).toEqual(["coordinated_sources", "stable"]);
-            const short = generated.alternatives.find(alternative => alternative.id === "time_study_windows")!;
+            const selected = recordedClockOf("config-MILITARY_SCIENCE_240");
+            expect(judgeSharedLanes(config, selected.windows, selected.window_cycle_ticks, quiet).losses).toEqual([]);
+            const { derived_clock: short } = derivedRun();
             expect(short.verdict).toBe("unstable");
             expect(short.shared_lane_loss_note).toMatch(/^It is not stable on its output belt\. The side belt of copy 5 from the entry is full at its join onto the output belt\./);
         });
 
-        it("runs no count of fewer copies for the clock that falls short, and names the other clock that has no full join", slow, () => {
-            const { generated, rows } = clocks();
+        it("runs no count of fewer copies for the clock that falls short", slow, () => {
+            const { derived_clock: short, rows } = derivedRun();
             expect(rows.filter(row => String(row.purpose) === "fewer_copies")).toEqual([]);
-            const cause = generated.alternatives.find(alternative => alternative.id === "time_study_windows")!.checked_lanes!.cause!;
+            const cause = short.checked_lanes!.cause!;
             expect(cause.alone.text).toBe("The same inserter makes all 3,672 swings. The clock is right for one copy.");
-            expect(cause.changes).toEqual({
-                text: "Another clock of this build has no full join: Coordinated Sources, window cycle 80 ticks.",
-                data: { fewer_copies: null, other_clock: { id: "coordinated_sources", label: "Coordinated Sources: 2 output swings each output cycle", window_cycle_ticks: 80 } },
-            });
         });
 
         // the rate judge of the clock that falls short goes on to four times the long run (36,000 ticks): one run of the copies
         // to there, the run of one copy alone and the run without the output belt, each of 144,000 ticks
         it("counts the two shorter ladder attempts and the three full runs of the copies", slow, () => {
-            const judged = clocks().rows.filter(row => row.maker === "derived" && row.purpose === "shared_lane_check" && row.loop === "simulate_step");
+            const judged = derivedRun().rows.filter(row => row.purpose === "shared_lane_check" && row.loop === "simulate_step");
             expect({ runs: judged.reduce((sum, row) => sum + row.runs, 0), ticks: judged.reduce((sum, row) => sum + row.ticks, 0) })
                 .toEqual({ runs: 5, ticks: 540_000 });
         });

@@ -8,7 +8,7 @@
 import { ConfigSchema, type Config } from '../../src/config';
 import { itemLabel, sameItem, type ItemRef } from '../../src/data/item-ref';
 import { encodeCorpus } from '../../src/crafting/plan/run-corpus';
-import { callCorePart } from './core-backend';
+import { callCorePartParsed } from './core-backend';
 
 /** A step of a part request, with its answer: see part.rs */
 export type PartStep =
@@ -142,6 +142,19 @@ export function askCorePart(config: unknown, steps: PartStep[], options: PartOpt
     return askPartsOfConfig(config === null ? null : ConfigSchema.parse(config) as Config, steps, options);
 }
 
+/** A part of an already-encoded config text and pre-serialized JSON array of steps. */
+export function askPartsOfEncodedSteps(config_text: string, steps_json: string, options: PartOptions = {}): PartAnswer {
+    const request = `{"kind":"part","config":${JSON.stringify(config_text)},"options":${JSON.stringify(JSON.stringify(options))},"steps":${steps_json}}`;
+    const answer = callCorePartParsed(request);
+    if (answer?.ok !== true || answer.kind !== 'part') throw new Error(`the core refused the part request: ${String(answer?.refused ?? 'no answer')}`);
+    return { build: answer.build as PartBuild, answers: answer.answers as unknown[] };
+}
+
+/** A part of an already-encoded config text. */
+export function askPartsOfEncodedConfig(config_text: string, steps: PartStep[], options: PartOptions = {}): PartAnswer {
+    return askPartsOfEncodedSteps(config_text, JSON.stringify(steps), options);
+}
+
 /** A part of an already-built input; callers that construct an entity directly do not run setpoint validation. */
 export function askPartsOfConfig(config: Config | null, steps: PartStep[], options: PartOptions = {}): PartAnswer {
     let config_text = 'null';
@@ -150,9 +163,7 @@ export function askPartsOfConfig(config: Config | null, steps: PartStep[], optio
         if (made.live.length > 0) throw new Error(`a config with live members: ${made.live.join(', ')}`);
         config_text = made.text;
     }
-    const answer = JSON.parse(callCorePart(JSON.stringify({ kind: 'part', config: config_text, options: JSON.stringify(options), steps })));
-    if (answer?.ok !== true || answer.kind !== 'part') throw new Error(`the core refused the part request: ${String(answer?.refused ?? 'no answer')}`);
-    return { build: answer.build as PartBuild, answers: answer.answers as unknown[] };
+    return askPartsOfEncodedConfig(config_text, steps, options);
 }
 
 /** A machine's limit of an input item, from the build the core made */

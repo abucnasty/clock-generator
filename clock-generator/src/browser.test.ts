@@ -24,6 +24,16 @@ function resolveSource(from: string, specifier: string): string {
     return candidate;
 }
 
+const file_imports = new Map<string, string[]>();
+function importsOfFile(file: string): string[] {
+    let list = file_imports.get(file);
+    if (!list) {
+        list = importsOf(fs.readFileSync(file, "utf-8"));
+        file_imports.set(file, list);
+    }
+    return list;
+}
+
 /** Every import in the module graph of the entry, with the file that makes it; the relative ones are followed */
 function importsReachedFrom(entry: string): { file: string, specifier: string }[] {
     const seen = new Set<string>();
@@ -31,7 +41,7 @@ function importsReachedFrom(entry: string): { file: string, specifier: string }[
     const visit = (file: string) => {
         if (seen.has(file)) return;
         seen.add(file);
-        for (const specifier of importsOf(fs.readFileSync(file, "utf-8"))) {
+        for (const specifier of importsOfFile(file)) {
             found.push({ file: path.relative(__dirname, file), specifier });
             // a JSON file (the engine's package.json, for its version) imports nothing
             if (specifier.startsWith(".") && !specifier.endsWith(".json")) {
