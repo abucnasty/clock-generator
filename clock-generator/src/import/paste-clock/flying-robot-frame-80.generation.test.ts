@@ -9,7 +9,8 @@ import type { FactorioData } from "../../data/factorio-data-types";
 import { clockFromWindows } from "../../crafting/plan/unclocked-run";
 import { judgeSharedLanes } from "../../crafting/shared-lane-verdict";
 import { importBlueprint, type ImportInputs } from "../index";
-import { pasteConfigOf, type RecordedClock } from "../../../tests/import/paste-clock/paste-clock-helpers";
+import { recordedClockOf } from "../../../tests/configs/recorded-clock";
+import { pasteConfigOf } from "../../../tests/import/paste-clock/paste-clock-helpers";
 
 const engine = path.resolve(__dirname, "../../..");
 const read = (relative: string) => fs.readFileSync(path.join(engine, relative), "utf8");
@@ -44,14 +45,12 @@ describe("a pasted flying robot frame build", () => {
     });
 
     it("holds the recorded clock's windows on all twelve machines", () => {
-        const record = JSON.parse(read("record/config-FLYING_ROBOT_FRAME_80.json")) as RecordedClock;
-        const windowsOf = (inserter: number) => record.selected_windows[`inserter:${inserter}`].split(",").map(range => {
-            const [start, end] = range.split("-").map(Number);
-            return { start, end };
-        });
-        const windows = Object.fromEntries(config.inserters.map(({ id, source }) => [`inserter:${id}`, windowsOf(source.type === "machine" ? 1 : source.id === 2 ? 2 : 3)]));
+        const recorded = recordedClockOf("config-FLYING_ROBOT_FRAME_80");
+        const windows = Object.fromEntries(config.inserters.map(({ id, source }) => [
+            `inserter:${id}`, recorded.windows[`inserter:${source.type === "machine" ? 1 : source.id === 2 ? 2 : 3}`],
+        ]));
         expect(Object.keys(windows)).toHaveLength(36);
-        expect(record.alternatives.find(({ id }) => id === record.selected)).toMatchObject({ verdict: "stable", rate: 80, window_cycle_ticks: cycle });
+        expect(recorded.window_cycle_ticks).toBe(cycle);
         expect(clockFromWindows(config, windows, cycle, quiet).stability_check).toMatchObject({ actual_output_items: 384, expected_output_items: 384, holds: true });
         expect(judgeSharedLanes(config, windows, cycle, quiet).losses).toHaveLength(0);
     });

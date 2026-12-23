@@ -8,5 +8,5 @@ const UNITS = 1;
 const LEFT_OUT: LeftOut = {};
 
 describe("a pasted blueprint of the stone brick 120 sample", () => {
-    tierSuite({ build: BUILD, record: RECORD, units: UNITS, left_out: LEFT_OUT, paired: { moved: false } });
+    tierSuite({ build: BUILD, record: RECORD, units: UNITS, left_out: LEFT_OUT });
 });

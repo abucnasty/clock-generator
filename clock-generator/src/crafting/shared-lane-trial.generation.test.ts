@@ -3,6 +3,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { Config } from "../config/schema";
 import { generateClockAlternatives } from "./alternatives";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { copiesDisturbanceTrial } from "./shared-lane-trial";
 import { judgeSharedLanes, sharedLaneRunsOf } from "./shared-lane-verdict";
@@ -112,8 +113,9 @@ describe("a build whose copies share no lane", () => {
 describe("the verdict of a clock the trials on the copies break", () => {
     it("is stable with the trials on the copies switched off", async () => {
         const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
-        const off = generateClockAlternatives({ ...config, overrides: { ...config.overrides, disturbance_trials_on_copies: false } }, { logger: quiet });
-        const alone = off.alternatives.find(it => it.id === "euclidean_swings")!;
+        const off = { ...config, overrides: { ...config.overrides, disturbance_trials_on_copies: false } };
+        const { context } = planClockAlternatives(off, { logger: quiet });
+        const alone = runClockAlternativeTask(off, context, "fractional", { logger: quiet })!.alternatives.find(it => it.id === "euclidean_swings")!;
         expect(alone.verdict).toBe("stable");
         expect(alone.assessment.disturbance_trial?.on_copies).toBeUndefined();
     });

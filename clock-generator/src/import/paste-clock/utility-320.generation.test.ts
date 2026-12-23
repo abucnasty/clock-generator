@@ -1,36 +1,32 @@
+import * as fs from "fs";
+import * as path from "path";
 import { describe, expect, it } from "vitest";
-import { parseConfig } from "../../config/loader";
-import { resumeStaged } from "../../crafting/staged";
-import { quiet } from "../../crafting/generate-blueprint-test-helpers";
-import { pasteConfigOf, summaryOf, type LeftOut } from "../../../tests/import/paste-clock/paste-clock-helpers";
-import { tierSuite } from "../../../tests/paste-suites";
+import { pastedConfigOf } from "../../../tests/paste-suites";
 
-const BUILD = "utility-320";
-const RECORD = "config-UTILITY_SCIENCE_320_METERED_TAKERS";
-const UNITS = 1;
-const LEFT_OUT: LeftOut = {};
+const SAVED = path.join(__dirname, "..", "..", "crafting", "graph", "fixtures", "utility-320-paste.json");
 
+type Saved = { machines: { direction?: number; mirror?: boolean }[]; chests: { id: number }[]; inserters: { source: { type: string; id: number }; sink: { type: string; id: number } }[];
+    output_lines?: { fallbacks: { cause: string }[] } };
+
+/** What a clock is made of: not the way a machine faces, nor a chest that no inserter uses, nor output lines (asserted apart) */
+function clocked({ machines, chests, output_lines: _output_lines, ...config }: Saved) {
+    const used = new Set(config.inserters.flatMap(({ source, sink }) => [source, sink]).filter(end => end.type === "chest").map(end => end.id));
+    return { ...config, machines: machines.map(({ direction: _direction, mirror: _mirror, ...machine }) => machine), chests: chests.filter(chest => used.has(chest.id)) };
+}
+
+// The paste's two groups of machines drop onto the same two output lanes. The groups of this saved configuration, and the cut of one, are
+// tested in src/crafting/graph/regions.test.ts and src/crafting/region-layer.test.ts, and one group's clock on every group, with its
+// tightening, on a small build in src/crafting/region-layer.generation.test.ts: here the paste gives the saved configuration.
 describe("a pasted blueprint of the utility science 320 sample", () => {
-    const run = tierSuite({ build: BUILD, record: RECORD, units: UNITS, left_out: LEFT_OUT, search_deeper: true });
-
-    // The paste's two groups of machines drop onto the same two output lanes. Planned as one group, its clock had 1,173.143
-    // wakeups a minute (coordinated_sources). The groups now share the lanes: one group's clock is lifted onto both (an id that
-    // ends in _region, made only by the region step) and holds every check. Tightening the selected clock drops the paste
-    // from 527.083 to 460.417 wakeups a minute.
-    it("selects a stable repeated-group clock at 320 a second with Search deeper", () => {
-        expect(run().summary?.id).toMatch(/_region$/);
-        expect(run().summary?.verdict).toBe("stable");
-        expect(run().summary?.rate).toBe(320);
-        expect(run().summary?.wake_ups).not.toBeNull();
-        expect(run().summary!.wake_ups!).toBeLessThan(1173.143);
-        expect(run().summary?.wake_ups).toBe(527.083);
-    });
-
-    it("tightens the repeated-group clock in the full run", async () => {
-        const { settled, setpoint } = run();
-        const config = await parseConfig(JSON.stringify(pasteConfigOf(settled.outcome, setpoint!)));
-        const full = summaryOf(resumeStaged(config, "optimize", { logger: quiet }).legacy);
-        expect(full?.id).toBe(run().summary?.id);
-        expect(full?.wake_ups).toBe(460.417);
+    it("gives the saved configuration, with every question answered by the file", () => {
+        const { settled, config } = pastedConfigOf("utility-320", 1);
+        expect(settled.unanswered).toEqual([]);
+        const pasted = JSON.parse(JSON.stringify(config)) as Saved;
+        const saved = JSON.parse(fs.readFileSync(SAVED, "utf8")) as Saved;
+        expect(clocked(pasted)).toEqual(clocked(saved));
+        expect(clocked(pasted).chests).toHaveLength(8);
+        // the blueprint holds one copy and the setpoint asks for three: no output line runs, so every output is a drop on its own tile
+        expect(pasted.output_lines).toEqual({ fallbacks: pasted.output_lines!.fallbacks });
+        expect(new Set(pasted.output_lines!.fallbacks.map(({ cause }) => cause))).toEqual(new Set(["copies-mismatch"]));
     });
 });

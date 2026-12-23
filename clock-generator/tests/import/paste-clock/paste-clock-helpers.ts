@@ -12,7 +12,6 @@ import { withConfigFormat } from "../../../src/config/format";
 import { parseConfig } from "../../../src/config/loader";
 import { clockIdentity } from "../../../src/crafting/clock-identity";
 import { generateClockAlternatives } from "../../../src/crafting/alternatives";
-import { withSearches } from "../../../src/crafting/generate-blueprint-test-helpers";
 import { createHash } from "crypto";
 import { geometryDataOf, worldDataOf } from "../../../src/import/assemble-data";
 import { decodeBlueprint } from "../../../src/import/decode";
@@ -498,7 +497,6 @@ export type PasteClockInput = {
     left_out?: LeftOut;
     /** The positioned file's entities that the import leaves out on purpose (pairing by position only) */
     dropped?: Dropped;
-    search_deeper?: boolean;
     /** The record job of the sample */
     record: RecordedClock;
 };
@@ -537,7 +535,7 @@ export async function pasteClock(input: PasteClockInput): Promise<PasteClockRun>
     const started = Date.now();
     try {
         const config = await parseConfig(JSON.stringify(pasteConfigOf(settled.outcome, run.setpoint)));
-        run.summary = summaryOf(generateClockAlternatives(input.search_deeper ? withSearches(config) : config, { logger: quiet }));
+        run.summary = summaryOf(generateClockAlternatives(config, { logger: quiet }));
     } catch (error) {
         run.error = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
     }

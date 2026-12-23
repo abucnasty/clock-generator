@@ -18,7 +18,7 @@ import { PRIMARY_PLANNING_MAKER } from '../../../src/crafting/alternatives-types
 
 /** The kinds of event a job gives only where its copies share a lane */
 const LANE_KINDS = ['job_lanes', 'lane_facts'];
-/** The kinds of event a job gives only where it has repeated groups of machines (asserted on the utility science 320 sample, region-layer.generation.test.ts) */
+/** The kinds of event a job gives only where it has repeated groups of machines (asserted on two groups of a foundry and two assemblers, region-layer.generation.test.ts) */
 const REGION_KINDS = ['region_stagger'];
 /** The kinds of event a job gives only where a whole-tick Takt Batches call runs the window room step, which depends on the build */
 const STEP_KINDS = ['takt_step'];

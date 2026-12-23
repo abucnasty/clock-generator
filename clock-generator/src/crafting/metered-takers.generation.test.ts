@@ -1,5 +1,6 @@
 import { type PlanningOverrides, withPlanningPeriod } from "../config/planning-period";
 import { createHash } from "crypto";
+import { createRequire } from "module";
 import path from "path";
 import { OpenRange } from "../data-types";
 import { itemRef } from "../data/item-ref";
@@ -9,20 +10,19 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
 import { type ClockAlternativesResult, type ClockAlternativeRun } from "./alternatives-types";
 import { loadConfigFromFile } from "../config/loader";
-import { config_paths } from "../config/config-paths";
 import { ConfigSchema, type Config } from "../config/schema";
 import { generateClockAlternatives } from "./alternatives";
 import { meteredTakersClock } from "./candidates/metered-takers";
-import type { MakerLogEvent } from "./maker-log";
 import { quiet } from "./generate-blueprint-test-helpers";
+import { oneFoundry } from "../../tests/configs/foundry-takers";
 import { combineClockAlternativeRuns } from "./search";
 import { coordinatedSourcesInputOf } from "./candidates/coordinated-sources-parts";
 import { runCoordinatedSourcesTask } from "./alternatives-tasks";
 import { type BlueprintGenerationResult } from "./plan/unclocked-run-types";
 import { CircuitReplay } from "./circuit-replay";
 
-/** The six science outputs, which 's output windows clock */
-const SCIENCE_OUTPUTS = [1, 4, 11, 13, 18, 19];
+/** The science outputs of the assemblers, which the output step clocks */
+const SCIENCE_OUTPUTS = [1, 4, 13];
 
 /** Replay both exported circuits from the wires of their blueprints and compare what each enable combinator puts out, tick
  * by tick over one window cycle once the counter runs, with the command the clock was planned to give its inserters. The
@@ -75,23 +75,20 @@ function checkScienceExport(config: Config, clock: BlueprintGenerationResult, id
     }
 }
 
-// A utility science build at 320 a second with 3 copies: two foundries each hand low density structure to three of the six
-// assemblers, and no clock made before Round-Robin Polling with metered takers is stable. The record job UTILITY_SCIENCE_320_METERED_TAKERS is
-// the same build with the directions of its shared belts stated: the record pins the verdicts, rates and window cycles of its clocks and the
-// selected clock, and its per-job checks (tests/game/builds/job-checks/samples.ts) the metered clock's maker, strategy and output swings. The
-// tests here are of the mechanism, on the fixture.
+// A utility science build at 320 a second with 3 copies: two foundries each hand low density structure to three of the six assemblers.
+// The maker is called as the generation calls it. The record job UTILITY_SCIENCE_320_METERED_TAKERS is the same build with the directions
+// of its shared belts stated: the record pins the verdicts, rates and window cycles of its clocks and the selected clock, and its per-job
+// checks (tests/game/builds/job-checks/samples.ts) the metered clock's maker, strategy and output swings.
 describe("Round-Robin Polling with metered takers on a build whose foundries each feed three assemblers", () => {
     let configuration: Config;
-    let generated: ClockAlternativesResult;
+    let metered: BlueprintGenerationResult;
     beforeAll(async () => {
         configuration = await loadConfigFromFile(path.join(__dirname, "fixtures", "utility-science-320-metered-takers.json"));
-        generated = generateClockAlternatives(configuration, { logger: quiet });
+        metered = meteredTakersClock(configuration, quiet);
     });
-    const alternative = (id: string) => generated.alternatives.find(it => it.id === id);
 
     it("clocks only the takers of the foundries, with the full pickup and the following swing entry both enabled, in turn; every other inserter is always enabled", () => {
-        const metered = alternative("round_robin_polling_metered_takers")!;
-        const enable_windows = metered.result.clock_windows;
+        const enable_windows = metered.clock_windows;
         const source = (id: string) => configuration.inserters.find(inserter => `inserter:${inserter.id}` === id)!.source;
         const takers = Object.keys(enable_windows).filter(id => id.startsWith("inserter:") && !(enable_windows[id].length === 1 && enable_windows[id][0].start === 0 && enable_windows[id][0].end === 323));
         expect(takers.sort()).toEqual(["inserter:14", "inserter:16", "inserter:17", "inserter:5", "inserter:6", "inserter:9"]);
@@ -111,8 +108,7 @@ describe("Round-Robin Polling with metered takers on a build whose foundries eac
 
     // Use the same six turn placements together from the cold start. Only the width differs.
     function coldTurns(width: number) {
-        const { result } = alternative("round_robin_polling_metered_takers")!;
-        const enable_windows = new Map(Object.entries(result.clock_windows).map(([id, ranges]) => [id,
+        const enable_windows = new Map(Object.entries(metered.clock_windows).map(([id, ranges]) => [id,
             ranges.map(range => OpenRange.from(range.start, ranges.length === 3 ? range.start + width - 1 : range.end))]));
         const config = {...configuration, overrides: {...configuration.overrides, judged_start: "cold" as const}};
         const run = runClockOnBuild(config, enable_windows, 324, quiet, { warmup_window_cycles: 0, observation_ticks: 136,
@@ -151,8 +147,34 @@ describe("Round-Robin Polling with metered takers on a build whose foundries eac
         expect(turn.arm(14, 136)).toMatchObject({picked:16, dropped:16});
     });
 
+});
+
+const SERVICE_TICKS = 120;
+/** The belt-fed inputs of the three assemblers (processing units and flying robot frames), and the taker that feeds each one's assembler */
+const BELT_INPUTS = [2, 3, 10];
+const TAKER_OF: Record<number, number> = { 2: 5, 3: 6, 10: 9 };
+type Ranges = { start: number; end: number }[];
+const ticksOf = (ranges: Ranges) => new Set(ranges.flatMap(range => Array.from({ length: range.end - range.start + 1 }, (_, i) => range.start + i)));
+
+// One foundry of that build with its three assemblers (tests/configs/foundry-takers.ts), 48 packs a second. No clock made before Round-Robin
+// Polling with metered takers is stable. The worker's runs before the composition are made once, and each case composes them again.
+describe("the clocks made after Round-Robin Polling with metered takers, on one foundry that feeds three assemblers", () => {
+    let configuration: Config;
+    let generated: ClockAlternativesResult;
+    let worker: { runs: (ClockAlternativeRun | null)[]; input: ReturnType<typeof coordinatedSourcesInputOf> };
+    beforeAll(async () => {
+        configuration = await oneFoundry();
+        generated = generateClockAlternatives(configuration, { logger: quiet });
+        const plan = planClockAlternatives(configuration, { logger: quiet });
+        const runs = [plan.primary, ...plan.tasks.filter(task => !task.coordinated_sources && !task.explored)
+            .map(task => runClockAlternativeTask(configuration, plan.context, task.id, { logger: quiet }))];
+        const before = combineClockAlternativeRuns(runs, alternative => alternative.ranking);
+        worker = { runs, input: coordinatedSourcesInputOf(runs, before.order.map(index => before.alternatives[index].id)) };
+    });
+    const selectedOf = (result: Pick<ClockAlternativesResult, "alternatives" | "selected_index">) => result.alternatives[result.selected_index];
+
     it("uses the compatible requested count and LCM even with a different primary count", () => {
-        const context = { swings: 6, primary_stable: false, window_cycle_ticks: 324,
+        const context = { swings: 6, primary_stable: false, window_cycle_ticks: 360,
             secondary_planning: { source: "primitive-primary" as const, terminal_swing_count: 1 } };
         const result = runClockAlternativeTask({ ...configuration, overrides: { ...configuration.overrides, terminal_swing_count: 6, lcm: 1 } as PlanningOverrides },
             context, "metered-takers", { logger: quiet });
@@ -161,243 +183,170 @@ describe("Round-Robin Polling with metered takers on a build whose foundries eac
     });
 
     it("recommends a clock with a proper enable window on each science output", () => {
-        const clock = generated.alternatives[generated.selected_index].result;
-        const period = clock.simulation_duration.ticks;
-        for (const id of [1, 4, 11, 13, 18, 19]) {
-            const ranges = clock.clock_windows[`inserter:${id}`];
-            const width = Array.from({ length: period }, (_, tick) =>
-                ranges?.some(range => range.start <= tick && tick <= range.end)).filter(Boolean).length;
+        const selected = selectedOf(generated);
+        const clock = selected.result;
+        expect([selected.id, selected.verdict, selected.assessment.items_per_second.toFixed(2), clock.simulation_duration.ticks])
+            .toEqual(["coordinated_sources", "stable", "48.00", 360]);
+        for (const id of SCIENCE_OUTPUTS) {
+            const width = ticksOf(clock.clock_windows[`inserter:${id}`]).size;
             expect(width, `inserter ${id}`).toBeGreaterThan(0);
-            expect(width, `inserter ${id}`).toBeLessThan(period);
+            expect(width, `inserter ${id}`).toBeLessThan(360);
         }
-        checkScienceExport(configuration, clock, SCIENCE_OUTPUTS);
+        checkScienceExport(configuration, clock, [...SCIENCE_OUTPUTS, ...BELT_INPUTS]);
     });
 
-    // The worker's runs before the composition, made once for the tests below
-    let worker: { runs: (ClockAlternativeRun | null)[]; input: ReturnType<typeof coordinatedSourcesInputOf> } | undefined;
-    function workerRuns(): NonNullable<typeof worker> {
-        if (worker === undefined) {
-            const plan = planClockAlternatives(configuration, { logger: quiet });
-            const runs = [plan.primary, ...plan.tasks.filter(task => !task.coordinated_sources && !task.explored)
-                .map(task => runClockAlternativeTask(configuration, plan.context, task.id, { logger: quiet }))];
-            const before = combineClockAlternativeRuns(runs, alternative => alternative.ranking);
-            const ids = before.order.map(index => before.alternatives[index].id);
-            worker = { runs, input: coordinatedSourcesInputOf(runs, ids) };
+    type Proposed = { proposals: { form: string; changes: Record<string, Ranges> }[] };
+    type StaggerProposals = { groups: { belt: string; proposals: { reference: string; changes: Record<string, Ranges> }[] }[] };
+    type OutputProposals = { changes: Record<string, Ranges> };
+    /** What a case makes of the proposals of the three steps, and whether the belt-fed inputs come to the composition always enabled */
+    interface Case { outputs?: (it: OutputProposals) => OutputProposals; inputs?: (it: Proposed) => Proposed; staggers?: (it: StaggerProposals) => StaggerProposals; open_inputs?: boolean }
+    /** The composition from the worker's runs, with the proposals of its steps altered where the composition reads them (in dist/, as the engine runs) */
+    function compose({ outputs, inputs, staggers, open_inputs = false }: Case = {}) {
+        const step = (file: string) => createRequire(__filename)(path.join(__dirname, "..", "..", "dist", "crafting", "candidates", file));
+        const proposed = { outputs: [] as OutputProposals[], inputs: [] as Proposed[], staggers: [] as StaggerProposals[] };
+        const altered = <T>(file: string, name: string, seen: T[], alter: (it: T) => T = it => it) => {
+            const owner = step(file);
+            const propose = owner[name];
+            return vi.spyOn(owner, name).mockImplementation((...args: unknown[]) => {
+                const made = propose(...args) as T;
+                seen.push(made);
+                return alter(made);
+            });
+        };
+        const spies = [altered("metered-output-windows.js", "meteredOutputWindows", proposed.outputs, outputs),
+            altered("metered-input-windows.js", "meteredInputWindows", proposed.inputs, inputs),
+            altered("staggered-input-windows.js", "staggeredInputWindows", proposed.staggers, staggers)];
+        const input = structuredClone(worker.input);
+        if (open_inputs) {
+            for (const part of input.parts) for (const id of BELT_INPUTS) part.windows[`inserter:${id}`] = [{ start: 0, end: part.window_cycle_ticks - 1 }];
         }
-        return worker;
-    }
-    function compose() {
-        const { runs, input } = workerRuns();
-        const composed = runCoordinatedSourcesTask(configuration, structuredClone(input), { logger: quiet });
-        const final = combineClockAlternativeRuns([...runs, composed], alternative => alternative.ranking);
-        return final.alternatives[final.selected_index];
-    }
-
-    // The copy step after the stagger, silenced (its candidates emptied) where a case tests the refusals of an earlier step. The
-    // generation project loads the CommonJS build: replace the copy step's proposal where the composition reads it.
-    function composeWithoutCopies() {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const owner: typeof import("./candidates/region-copies") = require("../../dist/crafting/candidates/region-copies");
-        const propose = owner.regionCopies;
-        const spy = vi.spyOn(owner, "regionCopies").mockImplementation((...args) => {
-            const proposed = propose(...args);
-            return proposed && { orbits: proposed.orbits.map(orbit => ({ ...orbit, proposals: { ...orbit.proposals, candidates: [], unmade: [] } })) };
-        });
         try {
-            return compose();
+            const composed = runCoordinatedSourcesTask(configuration, input, { logger: quiet });
+            return { selected: selectedOf(combineClockAlternativeRuns([...worker.runs, composed], alternative => alternative.ranking)), proposed };
         } finally {
-            spy.mockRestore();
+            for (const spy of spies) spy.mockRestore();
         }
+    }
+    const noStagger = (it: StaggerProposals) => ({ ...it, groups: it.groups.map(group => ({ ...group, proposals: [] })) });
+    const exportedOf = (clock: BlueprintGenerationResult) => createHash("sha256")
+        .update(JSON.stringify([clock.clock_windows, clock.blueprint, clock.schedule, clock.modulo_blueprint, clock.modulo_schedule])).digest("hex");
+    const wakeUpsOf = (clock: BlueprintGenerationResult) => clock.stability_check.as_built!.wake_ups!.wake_ups_per_minute;
+
+    /** The clock a refusal leaves is the clock made where the step proposed nothing, in its windows and its two exports */
+    function expectKept(refused: Case, nothing: Case, ids: number[], field: "metered_output_windows" | "metered_input_windows" | "staggered_input_windows", decision: object) {
+        const { selected: kept, proposed } = compose(refused);
+        const unchanged = compose(nothing).selected;
+        expect([kept.id, kept.verdict, kept.assessment.items_per_second.toFixed(2)]).toEqual([unchanged.id, "stable", "48.00"]);
+        expect(kept.result.clock_windows).toEqual(unchanged.result.clock_windows);
+        expect(exportedOf(kept.result)).toBe(exportedOf(unchanged.result));
+        for (const id of ids) expect(kept.result[field]?.[`inserter:${id}`], `inserter ${id}`).toEqual(decision);
+        return { kept: kept.result, proposed };
     }
 
     it("carries the metered turns through the worker tasks to the selected clock and its two exports", () => {
-        expect(workerRuns().input.parts.some(part => part.metered_takers?.length === 6)).toBe(true);
-        const selected = compose();
-        expect([selected.id, selected.verdict, selected.assessment.items_per_second.toFixed(2)]).toEqual(["coordinated_sources", "stable", "320.00"]);
-        expect(selected.result.clock_windows).toEqual(generated.alternatives[generated.selected_index].result.clock_windows);
+        expect(worker.input.parts.some(part => part.metered_takers?.length === 3)).toBe(true);
+        const { selected } = compose();
+        expect([selected.id, selected.verdict, selected.assessment.items_per_second.toFixed(2)]).toEqual(["coordinated_sources", "stable", "48.00"]);
+        for (const [id, first] of [[5, 0], [6, 40], [9, 80]]) {
+            expect(selected.result.clock_windows[`inserter:${id}`]).toEqual([0, 120, 240].map(turn => ({ start: first + turn, end: first + turn + 1 })));
+        }
+        // the tightening of a generation moves the starts and ends of these windows, not the turns
+        const whole = selectedOf(generated).result;
+        for (const id of [5, 6, 9, ...SCIENCE_OUTPUTS]) expect(whole.clock_windows[`inserter:${id}`]).toEqual(selected.result.clock_windows[`inserter:${id}`]);
         checkScienceExport(configuration, selected.result, SCIENCE_OUTPUTS);
     });
 
     it("keeps the selected and exported controls when the whole clock refuses a proposed output window", () => {
-        // The generation project loads the CommonJS build: replace the maker's proposal where the composition reads it.
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const owner: typeof import("./candidates/metered-output-windows") = require("../../dist/crafting/candidates/metered-output-windows");
-        const propose = owner.meteredOutputWindows;
-        // the three science outputs whose clock covers the whole window cycle without the proposal; the other three have windows already
-        const outputs = [1, 4, 13].map(id => `inserter:${id}`);
-        // Alter only what the maker proposes: nothing for the reference, and for the refusal one tick of each turn, which no output can be served in.
-        // The stagger step after it is silenced (its proposals emptied) on both runs: it tests its own refusals below.
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const stagger: typeof import("./candidates/staggered-input-windows") = require("../../dist/crafting/candidates/staggered-input-windows");
-        const staggers = stagger.staggeredInputWindows;
-        const composeWith = (alter: (proposed: ReturnType<typeof propose>) => ReturnType<typeof propose>) => {
-            const proposals: string[][] = [];
-            const spy = vi.spyOn(owner, "meteredOutputWindows").mockImplementation((...args) => {
-                const proposed = propose(...args);
-                proposals.push(Object.keys(proposed.changes));
-                return alter(proposed);
-            });
-            const silenced = vi.spyOn(stagger, "staggeredInputWindows").mockImplementation((...args) => {
-                const proposed = staggers(...args);
-                return proposed && { ...proposed, groups: proposed.groups.map(group => ({ ...group, proposals: [] })) };
-            });
-            try {
-                return { selected: composeWithoutCopies(), proposals };
-            } finally {
-                spy.mockRestore();
-                silenced.mockRestore();
-            }
-        };
-        const reference = composeWith(proposed => ({ ...proposed, changes: {} }));
-        const refused = composeWith(proposed => ({ ...proposed, changes: Object.fromEntries(Object.entries(proposed.changes)
-            .map(([id, ranges]) => [id, ranges.map(range => ({ start: range.start, end: range.start }))])) }));
-        // the real composition made its proposal for all three outputs on both runs, and the refusal tried the narrowed windows
-        for (const { proposals } of [reference, refused]) expect(proposals.some(ids => outputs.every(id => ids.includes(id)))).toBe(true);
-
-        const exported = (clock: BlueprintGenerationResult) => createHash("sha256")
-            .update(JSON.stringify([clock.clock_windows, clock.blueprint, clock.schedule, clock.modulo_blueprint, clock.modulo_schedule])).digest("hex");
-        const [kept, unchanged] = [refused.selected, reference.selected];
-        expect([kept.id, kept.verdict, kept.assessment.items_per_second.toFixed(2)]).toEqual([unchanged.id, unchanged.verdict, "320.00"]);
-        expect(kept.result.clock_windows).toEqual(unchanged.result.clock_windows);
-        expect(exported(kept.result)).toBe(exported(unchanged.result));
-        for (const id of outputs) {
-            const ticks = new Set(kept.result.clock_windows[id].flatMap(range => Array.from({ length: range.end - range.start + 1 }, (_, i) => range.start + i)));
-            expect(ticks.size, id).toBe(kept.result.simulation_duration.ticks);
+        // one tick of each turn, which no output can be served in; the stagger step after it is silenced on both runs
+        const { kept, proposed } = expectKept({ staggers: noStagger, outputs: it => ({ ...it, changes: Object.fromEntries(Object.entries(it.changes)
+            .map(([id, ranges]) => [id, ranges.map(range => ({ start: range.start, end: range.start }))])) }) },
+        { staggers: noStagger, outputs: it => ({ ...it, changes: {} }) }, SCIENCE_OUTPUTS, "metered_output_windows", { kind: "retained", reason: "joint_check_failed" });
+        expect(proposed.outputs.some(it => SCIENCE_OUTPUTS.every(id => `inserter:${id}` in it.changes))).toBe(true);
+        // the controls kept are the all-cycle ones, not the windows the unaltered step proposes and the clock accepts
+        for (const id of SCIENCE_OUTPUTS) expect(ticksOf(kept.clock_windows[`inserter:${id}`]).size, `inserter ${id}`).toBe(360);
+        const accepted = compose({ staggers: noStagger }).selected.result;
+        for (const id of SCIENCE_OUTPUTS) {
+            expect(accepted.metered_output_windows?.[`inserter:${id}`]?.kind).toBe("bounded");
+            expect(ticksOf(accepted.clock_windows[`inserter:${id}`]).size, `inserter ${id}`).toBeLessThan(360);
         }
-        const decisions = kept.result.metered_output_windows!;
-        expect(Object.values(decisions).filter(decision => decision.kind === "bounded")).toEqual([]);
-        for (const id of outputs) expect(decisions[id], id).toEqual({ kind: "retained", reason: "joint_check_failed" });
-        // the unchanged controls are the all-cycle ones, not the bounded windows the unaltered maker proposes and the clock accepts
-        expect(unchanged.result.clock_windows).not.toEqual(generated.alternatives[generated.selected_index].result.clock_windows);
     });
 
-    // The belt-fed inputs of the assemblers the second foundry's takers feed: PU and FRF from turbo belt 2
-    const BELT_INPUTS = [12, 20, 21];
-    // The modeled wake-ups of the selected clock on master (1,620.45 a minute a copy), and the most the screen of the
-    // padded one-window form held at's windows (964.77)
-    const BEFORE_WAKE_UPS = 1620.45;
-    const SCREENED_WAKE_UPS = 964.77;
-    const SERVICE_TICKS = 108;
+    /** The ticks of one service interval an arm is enabled at, after checking each interval is the same */
+    function intervalOf(clock: BlueprintGenerationResult, id: number): boolean[] {
+        const on = ticksOf(clock.clock_windows[`inserter:${id}`]);
+        const interval = (from: number) => Array.from({ length: SERVICE_TICKS }, (_, tick) => on.has(from + tick));
+        for (let from = 0; from < 360; from += SERVICE_TICKS) expect(interval(from), `inserter ${id} from ${from}`).toEqual(interval(0));
+        return interval(0);
+    }
+    /** How many windows an interval has, one over its wrap counted once */
+    const openingsOf = (interval: boolean[]) => interval.filter((enabled, tick) => enabled && !interval[(tick + SERVICE_TICKS - 1) % SERVICE_TICKS]).length;
+    /** The interval moved back by the turn of the arm's taker */
+    const fromTurn = (clock: BlueprintGenerationResult, id: number) => {
+        const turn = clock.clock_windows[`inserter:${TAKER_OF[id]}`][0].start % SERVICE_TICKS;
+        const interval = intervalOf(clock, id);
+        return interval.map((_, tick) => interval[(tick + turn) % SERVICE_TICKS]);
+    };
 
     it("keeps the belt-fed inputs of metered assemblers in one window each service interval", () => {
-        const selected = generated.alternatives[generated.selected_index];
-        const clock = selected.result;
-        expect([selected.id, selected.verdict, selected.assessment.items_per_second.toFixed(2), clock.simulation_duration.ticks])
-            .toEqual(["coordinated_sources", "stable", "320.00", 324]);
+        // the parts of this build window these inputs already: here they come always enabled, for the input step to window
+        const clock = compose({ open_inputs: true }).selected.result;
         for (const id of BELT_INPUTS) {
-            const ranges = clock.clock_windows[`inserter:${id}`];
-            const on = Array.from({ length: clock.simulation_duration.ticks }, (_, tick) => ranges.some(range => range.start <= tick && tick <= range.end));
-            for (let from = 0; from < on.length; from += SERVICE_TICKS) {
-                const interval = on.slice(from, from + SERVICE_TICKS);
-                // one circular window: the ticks it is on open once, the wrap of the interval counted
-                const openings = interval.filter((enabled, tick) => enabled && !interval[(tick - 1 + SERVICE_TICKS) % SERVICE_TICKS]).length;
-                expect(openings, `inserter ${id} from ${from}`).toBe(1);
-                expect(interval.filter(Boolean).length, `inserter ${id} from ${from}`).toBeLessThan(SERVICE_TICKS);
-            }
+            const interval = intervalOf(clock, id);
+            expect(openingsOf(interval), `inserter ${id}`).toBe(1);
+            expect(interval.filter(Boolean).length, `inserter ${id}`).toBe(18);
+            expect(clock.metered_input_windows?.[`inserter:${id}`]?.kind, `inserter ${id}`).toBe("bounded");
         }
-        const decisions = (clock as { metered_input_windows?: Record<string, { kind: string }> }).metered_input_windows;
-        for (const id of BELT_INPUTS) expect(decisions?.[`inserter:${id}`]?.kind, `inserter ${id}`).toBe("bounded");
-        const wake_ups = clock.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
-        expect(wake_ups).toBeDefined();
-        expect(Number(wake_ups!.toFixed(2))).toBeLessThan(BEFORE_WAKE_UPS);
-        expect(Number(wake_ups!.toFixed(2))).toBeLessThanOrEqual(SCREENED_WAKE_UPS);
+        expect(wakeUpsOf(clock)).toBe(690);
+        expect(wakeUpsOf(compose({ open_inputs: true, inputs: it => ({ ...it, proposals: [] }) }).selected.result)).toBe(1380);
         checkScienceExport(configuration, clock, [...SCIENCE_OUTPUTS, ...BELT_INPUTS]);
     });
 
-    // The belt-fed inputs of the assemblers the first foundry's takers feed (PU and FRF from belt 5), the outputs of those
-    // assemblers, and for each arm the metered taker of its assembler; output 11 and its taker are of the second foundry
-    const SHARED_INPUTS = [2, 3, 10];
-    const STAGGERED_OUTPUTS = [1, 4, 13];
-    const TAKER_OF: Record<number, number> = { 2: 5, 3: 6, 10: 9, 1: 5, 4: 6, 13: 9, 11: 14 };
-    // the wake-ups of the clock with the stagger and the output windows, as its screen gave them before the step was built
-    const STAGGERED_WAKE_UPS = 566.67;
-
-    /** The ticks of one service interval an arm is enabled at, after checking each interval is the same and opens once */
-    function intervalOf(clock: BlueprintGenerationResult, id: number): boolean[] {
-        const ranges = clock.clock_windows[`inserter:${id}`];
-        const on = Array.from({ length: clock.simulation_duration.ticks }, (_, tick) => ranges.some(range => range.start <= tick && tick <= range.end));
-        const first = on.slice(0, SERVICE_TICKS);
-        for (let from = 0; from < on.length; from += SERVICE_TICKS) {
-            const interval = on.slice(from, from + SERVICE_TICKS);
-            expect(interval, `inserter ${id} from ${from}`).toEqual(first);
+    it("staggers a shared belt-input window to each assembler's turn", () => {
+        const clock = compose().selected.result;
+        // not all at the same ticks, and the same once each is moved back by its taker's turn
+        const inputs = BELT_INPUTS.map(id => intervalOf(clock, id));
+        expect(inputs[1]).not.toEqual(inputs[0]);
+        for (const id of BELT_INPUTS) {
+            expect(fromTurn(clock, id), `inserter ${id}`).toEqual(fromTurn(clock, 2));
+            expect(clock.staggered_input_windows?.[`inserter:${id}`], `inserter ${id}`).toMatchObject({ kind: "staggered", role: "input", reference: "inserter:10" });
         }
-        const openings = first.filter((enabled, tick) => enabled && !first[(tick - 1 + SERVICE_TICKS) % SERVICE_TICKS]).length;
-        expect(openings, `inserter ${id}`).toBe(1);
-        expect(first.filter(Boolean).length, `inserter ${id}`).toBeLessThan(SERVICE_TICKS);
-        return first;
-    }
-    const turnOf = (clock: BlueprintGenerationResult, id: number) => clock.clock_windows[`inserter:${TAKER_OF[id]}`][0].start % SERVICE_TICKS;
-    /** The interval moved back by `ticks`: tick t of the result is tick t + ticks of the interval */
-    const movedBack = (interval: boolean[], ticks: number) => interval.map((_, tick) => interval[(tick + ticks) % SERVICE_TICKS]);
-
-    it("staggers a shared belt-input window to each assembler's turn and windows its outputs", () => {
-        const selected = generated.alternatives[generated.selected_index];
-        const clock = selected.result;
-        expect([selected.id, selected.verdict, selected.assessment.items_per_second.toFixed(2), clock.simulation_duration.ticks])
-            .toEqual(["coordinated_sources", "stable", "320.00", 324]);
-        // the inputs: one window each service interval, not all at the same ticks, the same once each is moved back by its taker's turn
-        const inputs = SHARED_INPUTS.map(id => intervalOf(clock, id));
-        expect(inputs.every(interval => JSON.stringify(interval) === JSON.stringify(inputs[0]))).toBe(false);
-        const relative = SHARED_INPUTS.map((id, i) => movedBack(inputs[i], turnOf(clock, id)));
-        for (const [i, id] of SHARED_INPUTS.entries()) expect(relative[i], `inserter ${id}`).toEqual(relative[0]);
-        // the outputs: one window each service interval, output 11's moved by the difference of their takers' turns
-        const sibling = movedBack(intervalOf(clock, 11), turnOf(clock, 11));
-        for (const id of STAGGERED_OUTPUTS) expect(movedBack(intervalOf(clock, id), turnOf(clock, id)), `inserter ${id}`).toEqual(sibling);
-        // which field governs: the output step's decision stays as it made it; the new step's windows are the clock's
-        const fields = clock as { metered_output_windows?: Record<string, { kind: string }>;
-            staggered_input_windows?: Record<string, { kind: string; role?: string; reference?: string }> };
-        for (const id of STAGGERED_OUTPUTS) {
-            expect(fields.metered_output_windows?.[`inserter:${id}`]?.kind, `inserter ${id}`).toBe("bounded");
-            expect(fields.staggered_input_windows?.[`inserter:${id}`], `inserter ${id}`).toMatchObject({ kind: "staggered", role: "output" });
-        }
-        for (const id of SHARED_INPUTS) {
-            expect(fields.staggered_input_windows?.[`inserter:${id}`], `inserter ${id}`)
-                .toMatchObject({ kind: "staggered", role: "input", reference: "inserter:2" });
-        }
-        const wake_ups = clock.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
-        expect(wake_ups).toBeDefined();
-        expect(Number(wake_ups!.toFixed(2))).toBeLessThan(SCREENED_WAKE_UPS);
-        expect(Number(wake_ups!.toFixed(2))).toBeLessThanOrEqual(STAGGERED_WAKE_UPS);
-        checkScienceExport(configuration, clock, [...SCIENCE_OUTPUTS, ...SHARED_INPUTS, ...BELT_INPUTS]);
+        expect(wakeUpsOf(clock)).toBe(860);
+        const shared = compose({ staggers: noStagger }).selected.result;
+        for (const id of BELT_INPUTS) expect(intervalOf(shared, id), `inserter ${id}`).toEqual(intervalOf(shared, 2));
+        expect(wakeUpsOf(shared)).toBe(910);
     });
 
-    // The two halves of the build about the cryogenic plant: assemblers 1, 2, 5 with foundry 3, and 6, 8, 9 with foundry 7. Each arm of the
-    // first half and its turn partner in the second
-    const REGION_ARMS: [number, number][] = [[1, 11], [2, 12], [3, 20], [4, 18], [5, 14], [6, 16], [9, 17], [10, 21], [13, 19]];
-
-    it("gives copied regions one clock at the same turns only where it recovers no slower", () => {
-        // On this fixture the second half's windows, moved to the first half's turns and copied onto it, hold every check at fewer
-        // wake-ups and deciders, but recover in 16 window cycles on one copy and 20 on the copies, against 19 and 19: the copy step
-        // judges recovery by the worse of the two readings and keeps the clock as it is
-        const selected = generated.alternatives[generated.selected_index];
-        const clock = selected.result;
-        expect([selected.id, selected.verdict, selected.assessment.items_per_second.toFixed(2), clock.simulation_duration.ticks])
-            .toEqual(["coordinated_sources", "stable", "320.00", 324]);
-        expect(Number(clock.stability_check.as_built?.wake_ups?.wake_ups_per_minute?.toFixed(2))).toBe(STAGGERED_WAKE_UPS);
-        expect(selected.deciders).toBe(clock.schedule.inserter_combinators.length);
-        expect(selected.deciders).toBe(20);
-        const decisions = (clock as { region_copies?: Record<string, unknown> }).region_copies;
-        for (const [a, b] of REGION_ARMS) {
-            for (const id of [a, b]) expect(decisions?.[`inserter:${id}`], `inserter ${id}`).toEqual({ kind: "retained", reason: "recovery_worse" });
-        }
-        for (const id of [7, 8, 15]) expect(decisions?.[`inserter:${id}`], `inserter ${id}`).toEqual({ kind: "retained", reason: "no_orbit" });
+    const inputs = (alter: (ranges: Ranges) => Ranges) => (it: Proposed) => ({ ...it, proposals: it.proposals.slice(0, 1).map(proposal => ({ ...proposal,
+        changes: Object.fromEntries(Object.entries(proposal.changes).map(([id, ranges]) => [id, alter(ranges)])) })) });
+    // An assembler takes 48 items a window cycle by its belt-fed input, three hands of 16.
+    it.each([
+        // two windows of 13 ticks: a second hand's pick does not fit in either, and the clock falls short in its first window cycle
+        { name: "windows too short for its hands", alter: (it: Ranges) => it.slice(0, 2).map(({ start }) => ({ start, end: start + 12 })),
+            decision: { kind: "retained", reason: "joint_check_failed", stage: "first_window_cycle" } },
+        // three windows of 4 ticks: a hand fits in each and it holds, with no tick to spare
+        { name: "windows with no tick to spare", alter: (it: Ranges) => it.map(({ start }) => ({ start: start + 1, end: start + 4 })),
+            decision: { kind: "retained", reason: "joint_check_failed", stage: "margin" } },
+    ])("keeps the selected and exported controls when the clock refuses input $name", ({ alter, decision }) => {
+        const { kept, proposed } = expectKept({ open_inputs: true, staggers: noStagger, inputs: inputs(alter) },
+            { open_inputs: true, staggers: noStagger, inputs: it => ({ ...it, proposals: [] }) }, BELT_INPUTS, "metered_input_windows", decision);
+        expect(proposed.inputs.some(it => it.proposals.some(({ changes }) => BELT_INPUTS.every(id => `inserter:${id}` in changes)))).toBe(true);
+        for (const id of BELT_INPUTS) expect(kept.clock_windows[`inserter:${id}`], `inserter ${id}`).toEqual([{ start: 0, end: 359 }]);
     });
-});
 
-// ADVANCED_CIRCUIT_240, a job of the record: a machine there hands an ingredient to two or more of the machines that make the
-// target, and the clock made before the fallbacks is stable, so the metered takers clock is planned and never made
-describe("Round-Robin Polling with metered takers where a clock made before it is stable", () => {
-    it("is planned as a fallback and not made", async () => {
-        const configuration = await loadConfigFromFile(config_paths.ADVANCED_CIRCUIT_240);
-        const fallbacks = planClockAlternatives(configuration, { logger: quiet }).tasks.filter(task => task.fallback === true).map(task => task.id);
-        expect(fallbacks).toContain("metered-takers");
-        const events: MakerLogEvent[] = [];
-        const generated = generateClockAlternatives(configuration, { logger: quiet, makerLog: event => { events.push(event); } });
-        expect(generated.alternatives[generated.selected_index].verdict).toBe("stable");
-        expect(generated.alternatives.filter(it => it.maker === "metered-takers")).toEqual([]);
-        expect(generated.not_made.filter(it => it.id === "metered-takers")).toEqual([]);
-        const seconds = events.find(event => event.event === "seconds")!;
-        expect(Object.keys(seconds.makers as Record<string, number>)).not.toContain("metered-takers");
+    const staggers = (alter: (proposals: StaggerProposals["groups"][number]["proposals"]) => StaggerProposals["groups"][number]["proposals"]) =>
+        (it: StaggerProposals) => ({ ...it, groups: it.groups.map(group => ({ ...group, proposals: alter(group.proposals) })) });
+    it.each([
+        // the windows moved to the turns and cut to a tick: no hand is filled in the first window cycle
+        { name: "leaves no time to fill a hand", decision: { kind: "retained", reason: "joint_check_failed", stage: "first_window_cycle" },
+            alter: staggers(it => it.slice(0, 1).map(proposal => ({ ...proposal, changes: Object.fromEntries(Object.entries(proposal.changes)
+                .map(([id, ranges]) => [id, ranges.map(({ start }) => ({ start, end: start }))])) }))) },
+        // inserter 3 keeps the shared window: it holds, and wakes the inserters as often as the shared window does
+        { name: "saves no wake-up", decision: { kind: "retained", reason: "no_fewer_wake_ups" }, alter: staggers(it => it.filter(({ reference }) => reference === "inserter:3")) },
+    ])("keeps the selected and exported controls when the clock refuses a stagger that $name", ({ alter, decision }) => {
+        const { kept, proposed } = expectKept({ staggers: alter }, { staggers: noStagger }, BELT_INPUTS, "staggered_input_windows", decision);
+        // the real step proposed each of the three inputs as the one that keeps the shared window
+        expect(proposed.staggers.flatMap(it => it.groups.flatMap(group => group.proposals.map(({ reference }) => reference)))).toEqual(["inserter:2", "inserter:10", "inserter:3"]);
+        for (const id of BELT_INPUTS) expect(kept.clock_windows[`inserter:${id}`], `inserter ${id}`).toEqual(kept.clock_windows["inserter:2"]);
     });
 });
 

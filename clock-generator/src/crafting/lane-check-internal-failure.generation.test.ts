@@ -2,13 +2,12 @@ import { createRequire } from "module";
 import path from "path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { generateClockAlternatives } from "./alternatives";
-import { loadConfigFromFile } from "../config/loader";
-import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import type { SerializableClockWindows } from "./clock";
 import type { WindowCycle } from "../common/subtick-window-cycle";
 import type { Logger } from "../common/logger";
 import { quiet, withSearches } from "./generate-blueprint-test-helpers";
+import { twoFoundries } from "../../tests/configs/foundry-takers";
 import type { LaneCheckEvent } from "./lane-check-observer";
 import type { ClockOnCopies, CopiesChecks } from "./copies-verdict";
 import type { SharedLaneJudgement, SharedLaneLoss } from "./shared-lane-verdict-types";
@@ -48,13 +47,13 @@ const TRIAL_FAILS: CopiesChecks = {
         broken_by: "a loss in this test" }),
 };
 
-// utility science 320 with Search deeper (its region clocks): Coordinated Sources' own check of its candidates (internal) finds a loss
+// two copies of two groups of a foundry and two assemblers with Search deeper (its region clocks): Coordinated Sources' own check of its candidates (internal) finds a loss
 // on a shared lane, and the lift of the group's clock onto the whole build (region_lift) finds a trial of the copies that fails
 describe("a check of the copies that fails inside a maker", () => {
     const events: LaneCheckEvent[] = [];
     const sites: { label: string; clock_id: string }[] = [];
     beforeAll(async () => {
-        const utility = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS);
+        const build = await twoFoundries({ copies: 2 });
         const verdict = copies.verdictWithCopies;
         const checks = vi.spyOn(copies, "verdictWithCopies").mockImplementation((...args: unknown[]) => {
             const [clock, oneCopySurvives, trials_on_copies, label, logger] = args as [ClockOnCopies, () => boolean, boolean, string, Logger];
@@ -65,7 +64,7 @@ describe("a check of the copies that fails inside a maker", () => {
             return sites.filter(site => site.label === label).length === 1 ? verdict(clock, oneCopySurvives, trials_on_copies, label, logger, WITH_A_LOSS) : verdict(...args);
         });
         try {
-            generateClockAlternatives(withSearches(utility), { logger: quiet, onLaneCheck: event => { events.push(event); } });
+            generateClockAlternatives(withSearches(build), { logger: quiet, onLaneCheck: event => { events.push(event); } });
         } finally {
             checks.mockRestore();
         }
