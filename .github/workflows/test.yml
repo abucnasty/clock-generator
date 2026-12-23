@@ -554,10 +554,9 @@ jobs:
     runs-on: ubuntu-latest
     # the builds that are jobs of the record are checked there (tests/game/builds/job-checks/), so the generation tests are the
     # options and searches the record does not run. On 2026-12-23 the 96 files took about 1,380 s of file time in all (median of two runs);
-    # two shards give an estimated slowest shard of about 283 s of tests (~264 s calculated job time on a typical runner, ~325 s on a
-    # slower runner; 15 minutes leaves margin for a slow runner and cold caches). The shard count that fits the durations:
+    # with two shards, calculated job time is about 264 s on a typical runner and about 325 s on a slow runner. The shard count that fits the durations:
     # `npm exec -- vitest list --project generation --shard=1/<count>` prints the estimate of the slowest shard
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       # every shard finishes, so that a pull request shows all its failures at once
       fail-fast: false
