@@ -9,9 +9,12 @@ import { sessionValueText, STATE_TEXT } from './importPanelWords';
 const FILTERS: readonly { value: ReviewFilter; label: string }[] = [
     { value: 'open', label: 'Open' }, { value: 'inferred', label: 'Inferred' }, { value: 'defaults', label: 'Defaults' }, { value: 'all', label: 'All' },
 ];
-/** Each row is this tall, so only the rows in sight are mounted; on a phone the name and Edit stand above the values */
-const ROW_PX = 64;
-const NARROW_ROW_PX = 104;
+/**
+ * Each row is this tall, so only the rows in sight are mounted; on a phone the name and Edit stand above the values. A belt's
+ * two items and two supplies fit, each on a line of its own and the longest item names with a quality on two
+ */
+const ROW_PX = 144;
+const NARROW_ROW_PX = 216;
 /** Rows mounted above and below those in sight */
 const OVERSCAN = 6;
 /** The rows mounted before the list has a height (it is not laid out yet) */
@@ -80,14 +83,38 @@ interface ImportReviewPanelProps {
     narrow?: boolean;
 }
 
-/** The fixed lanes of a belt: each lane's item from the blueprint, marked Fixed */
-function FixedLanes({ belt, itemLabel }: { belt: FixedBelt; itemLabel: (item: ItemRef) => string }) {
-    return belt.lanes.map(({ lane, item }) => <Box key={lane} component="span" data-review-key={`fixed:${belt.first}:${lane}`} sx={{ display: 'inline-flex', gap: 0.75, alignItems: 'center' }}
+/** A fixed lane of a belt: its item from the blueprint, marked Fixed */
+function FixedLane({ first, lane, item, itemLabel }: FixedBelt['lanes'][number] & { first: number; itemLabel: (item: ItemRef) => string }) {
+    return <Box component="span" data-review-key={`fixed:${first}:${lane}`} sx={{ display: 'inline-flex', gap: 0.75, alignItems: 'center' }}
         aria-label={[`Item lane ${lane}`, itemLabel(item), STATE_TEXT.fixed.text].join(', ')}>
         <Typography variant="caption" color="text.secondary">Item {lane}</Typography>
         <Typography variant="body2" component="span">{itemLabel(item)}</Typography>
         <StateMark state="fixed" />
-    </Box>);
+    </Box>;
+}
+
+/** What a row of the table holds: its field, its value and how it stands */
+function KeyValue({ row, itemLabel }: { row: SessionRow; itemLabel: (item: ItemRef) => string }) {
+    const value = sessionValueText(row, itemLabel);
+    return <Box component="span" data-review-key={row.key} data-answered={row.source === 'answered' ? '' : undefined} sx={{ display: 'inline-flex', gap: 0.75, alignItems: 'center' }}
+        aria-label={[PART_TEXT[row.kind] + (row.lane === undefined ? '' : ` lane ${row.lane}`), value, STATE_TEXT[row.source].text].filter(Boolean).join(', ')}>
+        <Typography variant="caption" color="text.secondary">{PART_TEXT[row.kind]}{row.lane !== undefined && ` ${row.lane}`}</Typography>
+        <Typography variant="body2" component="span">{value}</Typography>
+        <StateMark state={row.source} />
+    </Box>;
+}
+
+/** A belt's items and supplies, each lane from a line of its own. A fixed item shows under All, and beside its supply always. */
+function BeltLanes({ rows, fixed, all, itemLabel }: { rows: readonly SessionRow[]; fixed: FixedBelt | undefined; all: boolean; itemLabel: (item: ItemRef) => string }) {
+    return ([1, 2] as const).map(lane => {
+        const own = rows.filter(row => row.lane === lane);
+        const known = all || own.some(row => row.kind === 'lane-supply') ? fixed?.lanes.find(it => it.lane === lane) : undefined;
+        if (own.length === 0 && known === undefined) return null;
+        return <Box key={lane} sx={{ flexBasis: '100%', display: 'flex', flexWrap: 'wrap', columnGap: 2, rowGap: 0.25 }}>
+            {fixed !== undefined && known !== undefined && <FixedLane first={fixed.first} {...known} itemLabel={itemLabel} />}
+            {own.map(row => <KeyValue key={row.key} row={row} itemLabel={itemLabel} />)}
+        </Box>;
+    });
 }
 
 /**
@@ -102,7 +129,7 @@ export function ImportReviewPanel({ stops, rows, blocking_drafts, filter, onFilt
     const by_key = new Map(rows.map(row => [row.key, row]));
     const fixed_lanes = fixed.reduce((sum, belt) => sum + belt.lanes.length, 0);
     const count = (which: ReviewFilter) => rows.filter(row => matches(row, which, drafts)).length + (which === 'all' ? fixed_lanes : 0);
-    // a fixed lane of a belt with an asked lane goes in that belt's row; a belt with no asked lane has a row of its own
+    // a fixed lane of a belt with an asked lane or a supply goes in that belt's row; any other belt has a row of its own
     const asked_places = new Set(stops.flatMap(state => state.stop.kind === 'belt' && state.stop.part === 'items' ? [state.stop.place] : []));
     const fixed_with = new Map(fixed.filter(belt => asked_places.has(belt.place)).map(belt => [belt.place, belt]));
     const own_rows = fixed.filter(belt => !asked_places.has(belt.place));
@@ -127,7 +154,6 @@ export function ImportReviewPanel({ stops, rows, blocking_drafts, filter, onFilt
     const in_sight = height === null ? UNMEASURED_ROWS : Math.ceil(height / row_px);
     const first = Math.max(0, Math.floor(top / row_px) - OVERSCAN);
     const last = Math.min(shown.length, first + in_sight + 2 * OVERSCAN);
-    const valueText = (row: SessionRow) => sessionValueText(row, itemLabel);
     return <Box role="region" aria-label="Review all" sx={{ display: 'flex', flexDirection: 'column', gap: 1, minHeight: 0, flex: '1 1 auto' }}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
             <RadioGroup row aria-label="Show" value={filter} onChange={(_, value) => onFilterChange(value as ReviewFilter)}>
@@ -158,7 +184,7 @@ export function ImportReviewPanel({ stops, rows, blocking_drafts, filter, onFilt
                         return <Box component="li" key={`fixed:${entry.belt.first}`} data-review-row={name} sx={at}>
                             <Typography variant="body2" sx={name_sx}>{name}</Typography>
                             <Box sx={values}>
-                                <FixedLanes belt={entry.belt} itemLabel={itemLabel} />
+                                {entry.belt.lanes.map(lane => <FixedLane key={lane.lane} first={entry.belt.first} {...lane} itemLabel={itemLabel} />)}
                             </Box>
                         </Box>;
                     }
@@ -168,14 +194,9 @@ export function ImportReviewPanel({ stops, rows, blocking_drafts, filter, onFilt
                     return <Box component="li" key={JSON.stringify(state.stop)} data-review-row={name} sx={at}>
                         <Typography variant="body2" sx={name_sx}>{name}</Typography>
                         <Box sx={values}>
-                            {keys.map(row => <Box key={row.key} component="span" data-review-key={row.key} data-answered={row.source === 'answered' ? '' : undefined} sx={{ display: 'inline-flex', gap: 0.75, alignItems: 'center' }}
-                                aria-label={[PART_TEXT[row.kind] + (row.lane === undefined ? '' : ` lane ${row.lane}`), valueText(row), STATE_TEXT[row.source].text].filter(Boolean).join(', ')}>
-                                <Typography variant="caption" color="text.secondary">{PART_TEXT[row.kind]}{row.lane !== undefined && ` ${row.lane}`}</Typography>
-                                <Typography variant="body2" component="span">{valueText(row)}</Typography>
-                                <StateMark state={row.source} />
-                            </Box>)}
-                            {filter === 'all' && state.stop.kind === 'belt' && state.stop.part === 'items' && fixed_with.has(state.stop.place)
-                                && <FixedLanes belt={fixed_with.get(state.stop.place)!} itemLabel={itemLabel} />}
+                            {state.stop.kind === 'belt' && state.stop.part === 'items'
+                                ? <BeltLanes rows={keys} fixed={fixed_with.get(state.stop.place)} all={filter === 'all'} itemLabel={itemLabel} />
+                                : keys.map(row => <KeyValue key={row.key} row={row} itemLabel={itemLabel} />)}
                         </Box>
                         <Button size="small" aria-label={`Edit ${name}`} onClick={() => onEdit(state.stop)} sx={narrow ? { gridColumn: 2, gridRow: 1 } : undefined}>Edit</Button>
                     </Box>;
