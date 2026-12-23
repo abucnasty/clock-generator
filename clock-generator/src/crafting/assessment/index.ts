@@ -12,6 +12,9 @@ export {
     type ReturnWitnessPartialCopy, type ReturnWitnessPartialCopyPart, type ReturnWitnessScope,
 } from "./return-witness";
 export {
+    attachRecoveryFailure, recoveryFailuresOf, rememberFailureState, type RecoveryFailure,
+} from "./recovery-failure";
+export {
     LONG_RUN_MAX_TICKS, LONG_RUN_SETTLE_SHARE, judgeCounterSpan, judgeLongRun, judgeProvenCycle,
     longRunWindowCycles, outputReasonOf, wholeOutputRepeats,
     type BinOutput, type LongRunVerdict, type OscillationFacts, type OutputReason, type WindowCycleRepeat,
