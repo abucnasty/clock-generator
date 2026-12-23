@@ -16,7 +16,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use crate::hash::FxHashMap;
 
-use super::repeat_certificate::{MarginTracking, PairObservations, RepeatEvidence};
+use super::repeat_certificate::{ThresholdMargins, PairObservations, RepeatEvidence};
 use super::repeat_ledger::{check_fork_step, ForkReason, RepeatProof};
 
 #[path = "loss_continuation.rs"]
@@ -1442,10 +1442,11 @@ pub(super) fn loss_trials_with_jump(
     };
     let observed_bin = |world: &mut World, series: &mut Option<Vec<TickSums>>, r: &mut Recovery,
         observations: &mut PairObservations, fork: bool| {
-        let tracking = MarginTracking::start(world.machines.len());
-        let event = MarginTracking::indexed(world, |world| run_bin(world, series, r, fork))?;
-        observations.push_margin(tracking.take());
-        drop(tracking);
+        ThresholdMargins::start(world);
+        let event = run_bin(world, series, r, fork);
+        let margins = ThresholdMargins::take(world);
+        let event = event?;
+        observations.push_margin(margins);
         Ok::<_, String>(event)
     };
     let finish_fork = |fork_world: &mut World, fork: &mut Recovery, obs: &mut PairObservations, cap: usize| {

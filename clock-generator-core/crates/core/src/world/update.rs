@@ -563,9 +563,10 @@ impl World {
                 continue;
             }
             if self.machines[m].status == MachineStatus::Working {
-                // a working machine whose inventories and target's were not written since its last visit, which ended
-                // working: a craft going on through the tick takes the lean step
-                if self.wakes.crafting[m] == Some(self.seal_of(m)) && self.machines[m].window_opening_take_decider.is_none() {
+                // a working machine that places nothing: it has no result target, or neither its inventories nor its
+                // target's were written since its last visit, which ended working. A craft going on through the tick
+                // takes the lean step
+                if self.machines[m].target.is_none() || self.wakes.crafting[m] == Some(self.seal_of(m)) {
                     #[cfg(not(feature = "wakecheck"))]
                     if self.machines[m].lean_step() {
                         #[cfg(feature = "wakecount")]
@@ -680,7 +681,8 @@ impl World {
     /// A copy of the machine and of its result target (measuring and checking builds: whether a visit wrote anything)
     #[cfg(any(feature = "wakecount", feature = "wakecheck"))]
     fn machine_and_target(&self, m: usize) -> (Machine, Option<Machine>, Option<Container>) {
-        let machine = self.machines[m].clone();
+        // without its margins: a visit made only to check a sleeping machine notes the bar again
+        let machine = Machine { bonus_margin: None, ..self.machines[m].clone() };
         match &machine.target {
             Some(Target::Machine { machine: t, .. }) => (machine.clone(), Some(self.machines[*t].clone()), None),
             Some(Target::Container { container }) => (machine.clone(), None, Some(self.containers[*container].clone())),
