@@ -7,6 +7,7 @@ import type { BuildRun, RunOptions } from "./unclocked-run-types";
 import type { LossOutcome } from "../disturbance-trial";
 import { encodeCorpus } from "./run-corpus";
 import { activeOutputSwingPass, internalTerminalSwingCount, NoAllowedOutputSwingCount } from "../output-swing-pass";
+import { withTickPurpose } from "../tick-ledger";
 import { aloneReadOf, builtRunOf, copiesTakesOf, feedTheFills, feedTheLoops, feedTheShadow, madeAtEndsOf, outputBeltOf } from "./core-result";
 import { answerRefusalOf, budgetInputsOf, lossOutcomeOf, membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, type BudgetInputs, type RunDerivations } from "./core-result-stock";
 import { emitMakerLog } from "../maker-log";
@@ -472,9 +473,13 @@ export function backendRun(config: Config, options: RunOptions, derive: RunDeriv
     unread_scope = false;
     const first = requestOf(config, options, membersAsked(options, unread, to.periodic_stock));
     if (first.live.length) throw new SimulatorExecutionError(`Cannot send ${first.live.join(", ")} to the simulator.`);
-    // what the refusal mapping reads, taken at this ask: a caller may change the config in place before a history is read
-    const asked_options: RunOptions = unread ? { ...options } : options;
-    const budget = unread ? budgetInputsOf(config, options) : undefined;
+    const section = config.output_lines;
+    // the lines of several copies run with the copies alone: a run of one copy has none to ask for
+    const lines_left_out = options.without_output_lines === true && section !== undefined && !("copies" in section && section.copies > 1);
+    // what a later ask reads, taken at this one: a caller may change the config in place before a history or the lines are read
+    const asked_later = unread || lines_left_out;
+    const asked_options: RunOptions = asked_later ? { ...options } : options;
+    const budget = asked_later ? budgetInputsOf(config, options) : undefined;
     const inputs = () => budget ?? budgetInputsOf(config, options);
     // the whole request of this ask: its texts with the histories asked, sent if a history is read
     const whole = () => JSON.stringify({ config: first.config_text, options: first.options_text, members: membersAsked(asked_options, false, to.periodic_stock) });
@@ -513,7 +518,16 @@ export function backendRun(config: Config, options: RunOptions, derive: RunDeriv
         }
         return complete;
     };
-    const result = readAnswer(() => builtRunOf(config, options, answer, derive, historyAnswer));
+    // The same run with its output lines, for the one caller that reads them. Like a history it asks the job that made the run.
+    const linesAnswer = () => {
+        if (installs !== installed) throw new SimulatorExecutionError("The simulator job that made this run is gone.");
+        const lined = withTickPurpose("first_span", () => ask(currentRunBackend()!, counted, JSON.stringify({
+            config: first.config_text, options: first.options_text, members: { shadow: true, output_lines: true } })));
+        requireAnswer(lined, inputs);
+        counted.answered.seam++;
+        return lined.output_lines;
+    };
+    const result = readAnswer(() => builtRunOf(config, options, answer, derive, historyAnswer, lines_left_out ? linesAnswer : undefined));
     if (result.repeat_proof !== undefined && currentRunMemo()?.record_proof !== false) rememberProofRequest(result.repeat_proof, answered_request);
     if (result.disturbance_trial !== undefined) rememberLossProofRequests(result.disturbance_trial, answered_request);
     if (options.orbit_judging === true && answer.fills?.some((report: { fill?: { end?: string } }) => report.fill?.end === "cap")) {
@@ -545,8 +559,8 @@ function spanPartsOf(answer: any): { made: ReturnType<typeof madeAtEndsOf>; last
 
 function hookRun<T>(kind: "copies" | "alone" | "span" | "takes", input: CopiesSeamInput | AloneSeamInput, read: (answer: any, request: string) => T): T {
     const { to, counted } = session();
-    const request = "ids" in input ? requestOf(input.config, input.options, { drops: true, shadow: true })
-        : copiesRequestOf(input, kind === "copies" ? { shadow: true } : { copies: true, shadow: true });
+    const request = "ids" in input ? requestOf(input.config, input.options, { drops: true, shadow: true, output_lines: false })
+        : copiesRequestOf(input, kind === "copies" ? { shadow: true, output_lines: false } : { copies: true, shadow: true });
     if (request.live.length) throw new SimulatorExecutionError(`Cannot send ${request.live.join(", ")} to the simulator.`);
     const answer = ask(to, counted, request.text);
     requireAnswer(answer, () => budgetInputsOf(input.config, input.options));
