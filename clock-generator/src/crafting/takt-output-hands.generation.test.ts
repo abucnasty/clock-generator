@@ -2,6 +2,7 @@ import { itemRef as fixtureItem } from '../data/item-ref';
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { oneFoundry } from "../../tests/configs/foundry-takers";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile, parseConfig } from "../config/loader";
 import { OpenRange } from "../data-types";
@@ -104,11 +105,9 @@ describe("Takt generation checks the final export ranges", () => {
     }, 300_000);
 });
 
-it.each(["kept", "refused"] as const)("screens the lower-swing Takt draft before lane room confirmation (%s)", async outcome => {
-    const config = await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250);
-    const { context, tasks } = planClockAlternatives(config, { logger: quiet });
-    expect(tasks).toContainEqual(expect.objectContaining({ id: "swings-2" }));
-
+it.each(["kept", "refused"] as const)("screens the Takt draft before lane room confirmation (%s)", async outcome => {
+    // the planning run of the primary clock puts out one hand of 16 packs too many on each of the two assemblers
+    const config = await oneFoundry({ takers: 2, foundry_speed: 100, assembler_speed: 100 });
     const events: string[] = [];
     const not_made: NotMadeClock[] = [];
     let in_draft_confirmation = false;
@@ -139,7 +138,7 @@ it.each(["kept", "refused"] as const)("screens the lower-swing Takt draft before
     const physical = vi.spyOn(trialCore, "runClockOnBuild").mockImplementation((...args) => {
         const [, , ticks, , options] = args;
         const recording = replay(...args);
-        if (ticks !== 960 || options?.timeline_recording?.max_ticks !== 0 || options.main_clock_shift !== undefined) return recording;
+        if (ticks !== 360 || options?.timeline_recording?.max_ticks !== 0 || options.main_clock_shift !== undefined) return recording;
         if (options.simulate_window_cycles === 2) {
             events.push("two-bin replay");
             if (outcome === "refused") return { ...recording, stability_check: { ...recording.stability_check,
@@ -147,9 +146,9 @@ it.each(["kept", "refused"] as const)("screens the lower-swing Takt draft before
         }
         return recording;
     });
-    let run: ReturnType<typeof runClockAlternativeTask>;
+    let primary: ReturnType<typeof planClockAlternatives>["primary"];
     try {
-        run = runClockAlternativeTask(config, context, "swings-2", { logger: quiet, onNotMade: reason => not_made.push(reason) });
+        primary = planClockAlternatives(config, { logger: quiet, onNotMade: reason => not_made.push(reason) }).primary;
     } finally {
         physical.mockRestore();
         confirmation.mockRestore();
@@ -160,18 +159,18 @@ it.each(["kept", "refused"] as const)("screens the lower-swing Takt draft before
     expect(events[0], events.join(", ")).toBe("two-bin replay");
     if (outcome === "kept") {
         expect(events).toEqual(expect.arrayContaining(["long_run", "start_phase"]));
-        expect(run?.alternatives).toContainEqual(expect.objectContaining({
+        expect(primary?.alternatives).toContainEqual(expect.objectContaining({
             verdict: "stable",
-            result: expect.objectContaining({ stability_check: expect.objectContaining({ actual_output_items: 816,
-                as_built: expect.objectContaining({ actual_output_items: 800, start_phases_checked: 12, holds: true }) }) }),
+            result: expect.objectContaining({ stability_check: expect.objectContaining({ actual_output_items: 224,
+                as_built: expect.objectContaining({ actual_output_items: 192, start_phases_checked: 12, holds: true }) }) }),
         }));
     } else {
         expect([...new Set(events)]).toEqual(["two-bin replay"]);
-        expect(run).toBeNull();
-        expect(not_made).toContainEqual(expect.objectContaining({ id: "swings-2",
-            reason: expect.stringContaining("planning cycle 0 (960 ticks): agricultural-science-pack output dropped 816 against 800 items") }));
+        expect(primary).toBeNull();
+        expect(not_made).toContainEqual(expect.objectContaining({ id: "planned-belt-slack",
+            reason: expect.stringContaining("planning cycle 0 (360 ticks): utility-science-pack output dropped 224 against 192 items") }));
     }
-}, 180_000);
+}, 60_000);
 
 it("refuses a Pitch Pickups alias of the same over-allowance Takt plan", async () => {
     const sample = await loadConfigFromFile(path.join(__dirname, "fixtures/takt-output-block.json"));

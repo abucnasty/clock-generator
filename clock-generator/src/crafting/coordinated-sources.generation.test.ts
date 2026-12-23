@@ -10,6 +10,8 @@ import { type ClockAlternativeRun } from "./alternatives-types";
 import { combineClockAlternativeRuns } from "./search";
 import { coordinatedSourcesInputOf, type CoordinatedSourcesInput, type CoordinatedSourcesPart } from "./candidates/coordinated-sources-parts";
 import type { NotMadeClock } from "./why-not-stable";
+import { oneFoundry } from "../../tests/configs/foundry-takers";
+import { withCopies } from "../../tests/configs/small-builds";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { withRunMemo } from "./plan/run-memo";
 import { currentRunMemo } from "./plan/run-backend";
@@ -17,6 +19,10 @@ import { disturbanceTrialKey } from "./trial";
 import type { MakerLogEvent, MakerReason } from "./maker-log";
 
 const options = { logger: quiet };
+/** Two copies of a foundry with two assemblers. Its clocks have the same window cycle, and the copies share the lanes of their belts. */
+const twoCopies = () => oneFoundry({ takers: 2, copies: 2, foundry_speed: 300, assembler_speed: 200 });
+/** What a maker log says of one composition of the per-branch clock */
+type Composition = MakerLogEvent & { parts: Record<string, string>; wake_ups: number | null };
 /** The strategy of a part that is not a listed clock, as the input gives a way of the grouped hands construction */
 const WAY = { id: "round_robin_polling", tuning_method: "calculated" } as const;
 
@@ -24,8 +30,7 @@ const WAY = { id: "round_robin_polling", tuning_method: "calculated" } as const;
  * The input of the per-branch clock as a generation makes it, from the clocks made before it (the searches and the clocks for
  * another belt left out), and the signatures of those clocks
  */
-async function inputOf(key: keyof typeof config_paths): Promise<{ config: Config; input: CoordinatedSourcesInput; signatures: string[] }> {
-    const config = await loadConfigFromFile(config_paths[key]);
+function inputOf(config: Config): { config: Config; input: CoordinatedSourcesInput; signatures: string[] } {
     let primary = "";
     const plan = planClockAlternatives(config, options, (_context, _tasks, signature) => { primary = signature ?? ""; });
     const runs = [plan.primary, ...plan.tasks.filter(task => !task.only_when_needed && task.coordinated_sources !== true && task.explored !== true)
@@ -37,6 +42,23 @@ async function inputOf(key: keyof typeof config_paths): Promise<{ config: Config
     return { config, input: coordinatedSourcesInputOf(runs, combined.order.map(index => combined.alternatives[index].id)), signatures };
 }
 
+/** A part over two of its window cycles: the same clock with each window twice, as another listed clock */
+function twice(part: CoordinatedSourcesPart): CoordinatedSourcesPart {
+    const ticks = part.window_cycle_ticks;
+    const windows = Object.fromEntries(Object.entries(part.windows).map(([id, ranges]) => {
+        const joined: { start: number; end: number }[] = [];
+        for (const range of [...ranges, ...ranges.map(({ start, end }) => ({ start: start + ticks, end: end + ticks }))]) {
+            const last = joined.at(-1);
+            // a window that is open over the end of the window cycle is one window here
+            if (last !== undefined && last.end + 1 === range.start) last.end = range.end;
+            else joined.push({ ...range });
+        }
+        return [id, joined];
+    }));
+    return { ...part, name: `${part.name} twice`, alternative_id: part.alternative_id && `${part.alternative_id}_twice`, window_cycle_ticks: 2 * ticks, windows,
+        plan: part.plan && { ...part.plan, lcm: 2 * (part.plan.lcm ?? 1) } };
+}
+
 /** The per-branch clock made from an input, and what it wrote to not_made */
 function composed(config: Config, input: CoordinatedSourcesInput, signatures: readonly string[]) {
     const not_made: NotMadeClock[] = [];
@@ -44,11 +66,11 @@ function composed(config: Config, input: CoordinatedSourcesInput, signatures: re
     return { run, not_made };
 }
 
-// ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: the recycler's inserters are outside the plan, and the recommended clock is planned on
+// One copy of ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: the recycler's inserters are outside the plan, and the recommended clock is planned on
 // cycles of its own (`overrides.lcm`), which set their clocks
 describe("the per-branch clock of a build with inserters outside the shared plan", () => {
     it("is tried on one copy under one key by the maker and the listing: the listing's trials of the clock made are the maker's", async () => {
-        const made = await inputOf("ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED");
+        const made = inputOf(withCopies(await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED), 1));
         const recommended = made.input.parts.find(part => part.alternative_id === made.input.recommended_id)!;
         expect(recommended.plan?.lcm).toBeDefined();
         let hits = 0;
@@ -70,33 +92,35 @@ describe("the per-branch clock of a build with inserters outside the shared plan
     });
 });
 
-// AUTOMATION_SCIENCE_240: on one copy the local choice ends on a clock of 0 wakeups a minute, whose copies lose swings on the lanes they
-// share; with the copies it ends on another clock, which holds with them
-describe("the per-branch clock of the automation science build", () => {
-    it("is never the clock of 0 wakeups that loses swings with the copies, but the one that holds with them", async () => {
-        const events: MakerLogEvent[] = [];
-        const generated = generateClockAlternatives(await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240),
-            { logger: quiet, makerLog: event => { events.push(event); } });
-        const compositions = events.filter(event => event.event === "composition");
-        // the local choice on one copy ends on the clock of 0 wakeups; with the copies it is dropped, and never made
-        const zero = compositions.filter(event => event.wake_ups === 0);
-        expect(zero.map(event => [event.outcome, (event.reason as MakerReason | null)?.code ?? null])).toContainEqual(["dropped", "does_not_hold_with_copies"]);
-        expect(zero.filter(event => event.outcome === "listed")).toEqual([]);
+// The local choice for one copy ends on a clock of 20 wakeups a minute. There inserters 2 and 3 take from the lanes of belt 5 with the windows of
+// takt_batches_swings_1, and with every inserter on these lanes each gets every second hand only. With the lanes it ends on another clock,
+// which takes the windows for the belt from euclidean_swings and holds
+describe("the per-branch clock of a build whose inserters share lanes", () => {
+    it("is never the clock with fewest wakeups that loses swings on the lanes, but the one that holds with them", async () => {
+        const compositions: Composition[] = [];
+        const generated = generateClockAlternatives(await twoCopies(),
+            { logger: quiet, makerLog: event => { if (event.event === "composition") compositions.push(event as Composition); } });
+        const read = (event: Composition) => [event.outcome, event.wake_ups, event.parts["belt:5"], (event.reason as MakerReason | null)?.code ?? null];
+        // the clock that the choice for one copy ends on is dropped, and never listed
+        const fewest = compositions.filter(event => event.wake_ups === 20).map(read);
+        expect(fewest).toEqual([["taken", 20, "takt_batches_swings_1", null], ["dropped", 20, "takt_batches_swings_1", "does_not_hold_with_copies"]]);
+        expect(compositions.filter(event => event.outcome === "listed").map(read)).toEqual([["listed", 40, "euclidean_swings", null]]);
+        const donor = generated.alternatives.find(it => it.id === "takt_batches_swings_1")!;
+        expect(donor.checked_lanes!.rows.filter(row => row.belt_id === 5).map(row => row.status)).toEqual(["failed", "failed"]);
         const selected = generated.alternatives[generated.selected_index];
         expect([selected.id, selected.verdict]).toEqual(["coordinated_sources", "stable"]);
-        // 72 ticks with the waits at the lanes' underground entrances; 70.065 on a 216-tick clock before them
-        expect(selected.ranking.wake_ups_per_minute).toBeCloseTo(70, 3);
-        expect(selected.result.coordinated_sources!.parts).toEqual({ "belt:1": "takt_batches_observed_swings_2", "machine:1": "euclidean_swings" });
-    });
+        expect(selected.result.coordinated_sources!.parts["belt:5"]).toBe("euclidean_swings");
+        expect(selected.checked_lanes!.rows.filter(row => row.belt_id === 5).map(row => row.status)).toEqual(["holds", "holds"]);
+    }, 60_000);
 });
 
 // The per-branch clock of the lithium plate build (LITHIUM_PLATE_80_SILO_CHEST) is a check of that job in the record
 // (tests/game/builds/job-checks/samples.ts): the record's generation is the same one
 
-// ELECTROMAGNETIC_SCIENCE_330: the local choice keeps the recommended clock, which the maker judges with the copies before it refuses
+// Two copies of the utility science 120 build: the local choice keeps the recommended clock, which the maker judges with the copies before it refuses
 describe("the per-branch clock of a build where the local choice keeps the recommended clock", () => {
     it("judges the recommended clock with the copies under the listing's keys: the listing's judgement is a hit", async () => {
-        const config = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_330);
+        const config = withCopies(await loadConfigFromFile(config_paths.UTILITY_SCIENCE_120), 2);
         const hits = withRunMemo(() => {
             generateClockAlternatives(config, { logger: quiet });
             const memo = currentRunMemo()!;
@@ -106,13 +130,18 @@ describe("the per-branch clock of a build where the local choice keeps the recom
     });
 });
 
-// MILITARY_SCIENCE_240: the per-branch clock is made from the clocks before it and listed
-describe("the per-branch clock of the military science build", () => {
+// The per-branch clock is made from the clocks before it and listed
+describe("the per-branch clock made from given parts", () => {
     let made: Awaited<ReturnType<typeof inputOf>>;
     let recommended: CoordinatedSourcesPart;
+    /** The input with the parts of a second window cycle: the same clocks over two of their window cycles */
+    let two_cycles: CoordinatedSourcesInput;
     beforeAll(async () => {
-        made = await inputOf("MILITARY_SCIENCE_240");
+        made = inputOf(await twoCopies());
         recommended = made.input.parts.find(part => part.alternative_id === made.input.recommended_id)!;
+        expect(made.input.window_cycle_ids).toBeUndefined();
+        two_cycles = { ...made.input, parts: [...made.input.parts, ...made.input.parts.map(twice)],
+            window_cycle_ids: [made.input.recommended_id, twice(recommended).alternative_id!] };
     });
 
     it("is listed where it is another clock than those made before it", () => {
@@ -122,27 +151,25 @@ describe("the per-branch clock of the military science build", () => {
     });
 
     it("is judged with the copies once a window cycle: the listing's judgement of the clock made is the maker's", () => {
-        expect(made.input.window_cycle_ids?.length).toBe(2);
         const hitsOf = (input: CoordinatedSourcesInput) => withRunMemo(() => {
             const { run } = composed(made.config, input, made.signatures);
             expect(run?.alternatives.map(it => it.id)).toEqual(["coordinated_sources"]);
             const memo = currentRunMemo()!;
             return [memo.shared_lane_check_hits, memo.copies_trial_hits];
         });
-        expect(hitsOf({ ...made.input, window_cycle_ids: undefined })).toEqual([1, 1]);
+        expect(hitsOf(made.input)).toEqual([1, 1]);
         // a clock made on each of the two window cycles, each judged by the maker and then by the listing
-        expect(hitsOf(made.input)).toEqual([2, 2]);
+        expect(hitsOf(two_cycles)).toEqual([2, 2]);
     });
 
     it("is in not_made where it is the same clock as one made before it", () => {
-        const one_cycle = { ...made.input, window_cycle_ids: undefined };
-        const first = composed(made.config, one_cycle, made.signatures).run!;
-        const { run, not_made } = composed(made.config, one_cycle, [...made.signatures, first.signature]);
+        const first = composed(made.config, made.input, made.signatures).run!;
+        const { run, not_made } = composed(made.config, made.input, [...made.signatures, first.signature]);
         expect(run).toBeNull();
         expect(not_made.map(it => [it.id, it.label])).toEqual([["per-branch", "Coordinated Sources"]]);
         expect(not_made[0].reason).toMatch(/^Made, and the same clock as one made before it, which is listed\./);
         // on every window cycle, the clock of another window cycle is listed in its place, and nothing is in not_made
-        const others = composed(made.config, made.input, [...made.signatures, first.signature]);
+        const others = composed(made.config, two_cycles, [...made.signatures, first.signature]);
         expect(others.run!.alternatives[0].result.simulation_duration.ticks).not.toBe(first.alternatives[0].result.simulation_duration.ticks);
         expect(others.not_made).toEqual([]);
     });

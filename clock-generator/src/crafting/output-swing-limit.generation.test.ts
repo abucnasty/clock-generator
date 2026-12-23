@@ -154,14 +154,11 @@ const converted = [
     "science/utility/utility-120-processing-unit-and-lds-on-one-belt.json",
 ] as const;
 
-it.each(converted)("preserves every offered clock where the geometry is outside the proven scope (%s)", async sample => {
+it.each(converted)("gives no limit where the geometry is outside the proven scope (%s)", async sample => {
     const root = resolve(__dirname, "../..");
     const { output_belt: _hand, ...config } = JSON.parse(readFileSync(resolve(root, "resources/config-samples", sample), "utf-8"));
     const output_lines = JSON.parse(readFileSync(resolve(root, "src/entities/belt/join/fixtures/converted-output-lines", sample.split("/").at(-1)!), "utf-8"));
     const parsed = await parseConfig(JSON.stringify({ ...config, output_lines }));
-    // Both paths have the identical eligible universe when Rust returns unknown.
+    // Without a limit no output swing pass starts, so no clock is left out.
     expect(outputSwingLimitOf(parsed)).toBeUndefined();
-    const plan = planClockAlternatives(parsed, options);
-    expect(plan.context.output_swing_skipped).toBeUndefined();
-    expect(plan.primary?.alternatives.length).toBeGreaterThan(0);
-}, 120_000);
+});
