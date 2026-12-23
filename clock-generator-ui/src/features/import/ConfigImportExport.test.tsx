@@ -28,6 +28,7 @@ import { NO_TARGET_NOTE, targetToFill } from '@/utils/pasteTarget';
 import { openProfileStore, PROFILES_KEY } from '@/utils/researchProfiles';
 import { researchChoiceOf } from '@/utils/researchLine';
 import { PASTE_PROMPTS } from '@/utils/wayIn';
+import { SHARE_FALLBACK_TEXT, shareLinkNotice } from '@/utils/shareLink';
 import molten from 'clock-generator/test-data/import/fluid-setpoint-mock.json';
 import ironFluidChain from 'clock-generator/test-data/import/fluid-rate/iron.json';
 import copperFluidChain from 'clock-generator/test-data/import/fluid-rate/copper.json';
@@ -307,6 +308,59 @@ it('shows a plain error when copying the configuration fails', async () => {
     } finally {
         writeText.mockRestore();
     }
+});
+
+describe('copying a share link', () => {
+    /** Letters that do not compress, so a name of them sets the length of the link */
+    const incompressible = (length: number) => {
+        let state = 1;
+        return Array.from({ length }, () => String.fromCharCode(97 + (state = state * 48271 % 2147483647) % 26)).join('');
+    };
+    /** Picks Copy share link for a build of that name, with the browser's answer to the copy; gives the link and what was notified */
+    async function copyShareLink(build_name: string, answer: () => Promise<void>) {
+        const user = userEvent.setup();
+        const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(answer);
+        onTestFinished(() => writeText.mockRestore());
+        const notify = vi.fn(() => 1);
+        props = { ...props, build_name, config: { setpoint: { item: fixtureItem('iron-plate'), items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [], chests: [] } };
+        render(<MessageActionsContext.Provider value={{ notify, dismiss: vi.fn(), announceMessage: vi.fn(), announce: vi.fn() }}>
+            <ConfigImportExport {...props} />
+        </MessageActionsContext.Provider>);
+        await user.click(screen.getByRole('button', { name: 'More options' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Copy share link' }));
+        await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+        return { link: writeText.mock.calls[0][0], notify };
+    }
+    const refuse = () => Promise.reject(new Error('denied'));
+
+    it('warns about a long link in the dialog, between the text and the field, when the browser refuses to copy', async () => {
+        const { link, notify } = await copyShareLink(incompressible(4_000), refuse);
+        expect(shareLinkNotice(link.length)).toBe('long');
+        const dialog = await screen.findByRole('dialog', { name: 'Share link' });
+        const field = within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Share link' });
+        expect(field.value).toBe(link);
+        const warning = within(dialog).getByRole('alert');
+        expect(warning.textContent).toBe(`The link is ${link.length.toLocaleString('en-US')} characters long, too long for some chats (Discord allows 2,000). Save configuration file is the safer way to share it.`);
+        expect(warning.className).toContain('Warning');
+        const text = within(dialog).getByText(SHARE_FALLBACK_TEXT);
+        expect(text.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(warning.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(notify).not.toHaveBeenCalled();
+    });
+
+    it('shows no warning in the dialog for a link that is not long', async () => {
+        const { link } = await copyShareLink('Plates', refuse);
+        expect(shareLinkNotice(link.length)).toBe('ok');
+        const dialog = await screen.findByRole('dialog', { name: 'Share link' });
+        expect(within(dialog).queryByRole('alert')).toBeNull();
+    });
+
+    it('keeps the message after a long link is copied, and opens no dialog', async () => {
+        const { link, notify } = await copyShareLink(incompressible(4_000), () => Promise.resolve());
+        await waitFor(() => expect(notify).toHaveBeenCalledExactlyOnceWith({ severity: 'warning',
+            text: `Share link copied. It is ${link.length.toLocaleString('en-US')} characters long, too long for some chats (Discord allows 2,000). Save configuration file is the safer way to share it.` }));
+        expect(screen.queryByRole('dialog')).toBeNull();
+    });
 });
 
 // ---------------------------------------------------------------- a pasted blueprint
