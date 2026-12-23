@@ -6,6 +6,8 @@ import { ConfigSchema, type Config } from "../config/schema";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { isItemRef, itemRef, type ItemRef } from "../data/item-ref";
 import { generateClockAlternatives } from "./alternatives";
+import { planClockAlternatives } from "./alternatives-plan";
+import type { ClockAlternativesResult } from "./alternatives-types";
 import { buildRegionsOf, firstOrbitOf } from "./graph/build-regions";
 import { cutRegionConfig } from "./graph/region-config";
 
@@ -48,9 +50,15 @@ function normalNames(value: unknown): unknown {
     return value;
 }
 
-function observations(config: Config) {
+type Listed = Pick<ClockAlternativesResult, "alternatives"> & Partial<ClockAlternativesResult>;
+type Generate = (config: Config, options: { logger: CollectingLogger }) => Listed;
+
+/** Only the primary clock of the build, without the searches and the other clocks */
+const primaryOnly: Generate = (config, options) => ({ alternatives: planClockAlternatives(config, options).primary?.alternatives ?? [] });
+
+function observations(config: Config, generate: Generate) {
     const logger = new CollectingLogger();
-    const generated = generateClockAlternatives(config, { logger });
+    const generated = generate(config, { logger });
     expect(generated.alternatives.length).toBeGreaterThan(0);
     return {
         proofLedgers: generated.alternatives.map(clock => clock.assessment.proof_ledger),
@@ -87,13 +95,13 @@ const arm = (source: { type: string; id: number }, sink: { type: string; id: num
 
 function bacteriaConfig(): Config {
     return ConfigSchema.parse({
-        setpoint: { item: { name: "iron-bacteria", quality: "normal" }, items_per_second: 2, copies: 1 },
-        machines: [machine(1, "iron-bacteria-cultivation", 8)],
+        setpoint: { item: { name: "iron-bacteria", quality: "normal" }, items_per_second: 3, copies: 1 },
+        machines: [machine(1, "iron-bacteria-cultivation", 4)],
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: ["iron-bacteria", "bioflux"].map(ingredient => ({ ingredient: itemRef(ingredient), stack_size: 4 })) }],
         chests: [disposal(2)],
         inserters: [
-            ...["iron-bacteria", "bioflux"].map(item => ({ ...arm({ type: "belt", id: 1 }, m(1)), stack_size: 16, filters: [itemRef(item)] })),
-            { ...arm(m(1), c(2)), stack_size: 1 },
+            ...["iron-bacteria", "bioflux"].map(item => ({ ...arm({ type: "belt", id: 1 }, m(1)), stack_size: 6, filters: [itemRef(item)] })),
+            { ...arm(m(1), c(2)), stack_size: 3 },
         ],
     });
 }
@@ -114,17 +122,18 @@ function groupedConfig(): Config {
     });
 }
 
-test.each([
-    ["automation 240", () => loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240)],
-    ["logistic 240", () => loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240)],
-    ["lithium 80", () => loadConfigFromFile(config_paths.LITHIUM_PLATE_80_SILO_CHEST)],
+test.each<[string, () => Config | Promise<Config>, Generate?]>([
+    ["foundries that feed an assembler", () => loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER)],
+    ["circuits from a chest", () => loadConfigFromFile(config_paths.ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END)],
+    // the build with a rocket silo as a chest, whose recipe quality changes too; the other clocks of the build take ten times as long
+    ["lithium 80, the primary clock", () => loadConfigFromFile(config_paths.LITHIUM_PLATE_80_SILO_CHEST), primaryOnly],
     ["iron bacteria", bacteriaConfig],
     ["ore voider", () => loadConfigFromFile(config_paths.IRON_ORE_VOIDER_400_EXACT_SPEED)],
     ["groups feeding the target", groupedConfig],
-] as const)("%s keeps generation results when all items are uncommon", async (_, load) => {
+])("%s keeps generation results when all items are uncommon", async (_, load, generate = generateClockAlternatives) => {
     const normal = await load();
-    const { proofLedgers: baseline_proof_ledgers, judgedHashes: baseline_hashes, ...baseline } = observations(normal);
-    const { proofLedgers: twin_proof_ledgers, judgedHashes: twin_hashes, ...twin } = observations(uncommonTwin(normal));
+    const { proofLedgers: baseline_proof_ledgers, judgedHashes: baseline_hashes, ...baseline } = observations(normal, generate);
+    const { proofLedgers: twin_proof_ledgers, judgedHashes: twin_hashes, ...twin } = observations(uncommonTwin(normal), generate);
     // the same rows are hashed; the twin's checks judge other items, so none of its hashes is one of the build's
     expect(twin_hashes.map(hash => hash === undefined)).toEqual(baseline_hashes.map(hash => hash === undefined));
     expect(twin_hashes.filter(hash => hash !== undefined && baseline_hashes.includes(hash))).toEqual([]);

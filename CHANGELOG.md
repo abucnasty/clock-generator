@@ -13,9 +13,11 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Changed
 - generation: large builds use less memory while their clocks are generated
+- generation: builds whose copies share a belt with underground entrances generate clocks faster
 - generation: generation tries fewer clocks; a few builds get another selected clock, some with more wake-ups
 - generation: inserters that share a machine are checked in one order, no longer in several
 - generation: clocks are generated a little faster
+- generation: finding a clock with fewer inserter wake-ups takes less time on many builds
 
 ### Removed
 - generation: short-period clocks, Takt Batches repeats, and other clocks with 3 or 5 output swings
