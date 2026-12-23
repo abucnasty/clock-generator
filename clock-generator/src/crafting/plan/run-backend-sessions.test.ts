@@ -205,6 +205,41 @@ test("caught scalar errors retain envelope counts and original error order", () 
         malformed: 3, missing_replies: 0, answered: { observation: 1 } });
 });
 
+test("a task reads each simulator reply once", () => {
+    const config = parseConfigFromObject(sample());
+    const replies = [accepted, refused, "{", '{"ok":0}'];
+    const run = vi.fn();
+    replies.forEach(reply => run.mockReturnValueOnce(reply));
+    const parse = vi.spyOn(JSON, "parse");
+    try {
+        withRunBackend({ core: { run } }, () => {
+            expect(runObservation(config, {}, "probe", true)).toBe(2);
+            for (let i = 1; i < replies.length; i++) expect(() => runObservation(config, {}, "probe", true)).toThrow();
+        });
+        const read = parse.mock.calls.map(([text]) => text);
+        expect(replies.map(reply => read.filter(text => text === reply).length)).toEqual([1, 1, 1, 1]);
+    } finally {
+        parse.mockRestore();
+    }
+});
+
+test("replies that are no JSON text keep their errors and counts", () => {
+    const config = parseConfigFromObject(sample());
+    const report = vi.fn();
+    const run = vi.fn().mockReturnValueOnce(undefined).mockReturnValueOnce(null)
+        .mockReturnValueOnce(Promise.resolve(accepted)).mockReturnValueOnce({ toString: () => accepted })
+        .mockImplementationOnce(() => { throw Error("lost"); });
+    withRunBackend({ core: { run } }, () => {
+        const ask = () => runObservation(config, {}, "probe", true);
+        expect(ask).toThrow('Simulator request failed: "undefined" is not valid JSON');
+        expect(ask).toThrow("Malformed simulator response: expected an ok flag.");
+        expect(ask).toThrow(/Simulator request failed: .*not valid JSON/);
+        expect(ask()).toBe(2);
+        expect(ask).toThrow("Simulator request failed: lost");
+    }, report);
+    expect(report.mock.calls[0][0]).toMatchObject({ dispatches: 5, refused: 0, malformed: 2, missing_replies: 3 });
+});
+
 function fake(value: number): RunBackend {
     return { core: { run: () => JSON.stringify({ ok: true, probe: value }) } };
 }

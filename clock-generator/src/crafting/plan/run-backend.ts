@@ -1,4 +1,4 @@
-import { countedCore, deliver, emptyDispatchCounts, requireSynchronous, synchronousResult, type DispatchCounts } from "./dispatch-counts";
+import { countedCore, deliver, emptyDispatchCounts, readReply, requireSynchronous, synchronousResult, type DispatchCounts } from "./dispatch-counts";
 /** Simulator job binding, wire requests and result adapters shared by Node and browser workers. */
 import { withoutOutsideSupply } from "../../config/outside-supply";
 import { configForSimulator } from "./core-config";
@@ -25,6 +25,8 @@ export class SimulatorExecutionError extends Error {
 /** The core, as its installer binds it: a request text in, a result text out (never a throw for a refusal) */
 export interface CoreCall {
     run(request: string): string;
+    /** The same request, answered with the parsed value of its reply: a counted core has parsed it already. */
+    read?(request: string): unknown;
 }
 
 export interface ProofCacheCounts {
@@ -395,7 +397,7 @@ function ask(to: RunBackend, counted: RunCounts, request: string): any {
     let answer;
     const started = now();
     try {
-        answer = JSON.parse(to.core.run(request));
+        answer = readReply(to.core, request);
     } catch (error) {
         throw new SimulatorExecutionError(`Simulator request failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
