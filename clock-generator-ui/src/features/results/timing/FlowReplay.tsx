@@ -1,6 +1,7 @@
 import { isItemRef, type ItemRef, entityLabel } from 'clock-generator/light';
 import { Box, Button, LinearProgress, Typography } from '@mui/material';
-import { SkipNext, SkipPrevious } from '@mui/icons-material';
+import SkipNext from '@mui/icons-material/SkipNext';
+import SkipPrevious from '@mui/icons-material/SkipPrevious';
 import { useTheme } from '@mui/material/styles';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Controls, ReactFlow, ReactFlowProvider, useStore, type Node, type NodeProps, type EdgeMarker } from '@xyflow/react';

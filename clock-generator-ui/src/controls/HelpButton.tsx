@@ -1,4 +1,5 @@
-import { Close, HelpOutline } from '@mui/icons-material';
+import Close from '@mui/icons-material/Close';
+import HelpOutline from '@mui/icons-material/HelpOutline';
 import { Box, Button, IconButton, Popover, Typography } from '@mui/material';
 import { useState, type ReactNode } from 'react';
 import { POPOVER_MS } from '@/theme/tokens';

@@ -1,4 +1,4 @@
-import { Add } from '@mui/icons-material';
+import Add from '@mui/icons-material/Add';
 import { Box, Button, Menu, MenuItem, type ButtonProps } from '@mui/material';
 import { cloneElement, type ReactElement, type ReactNode } from 'react';
 import { useMenuAnchor } from '@/hooks/useMenuAnchor';

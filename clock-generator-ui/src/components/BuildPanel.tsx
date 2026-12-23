@@ -1,4 +1,6 @@
-import { AccountTree, GridView, List } from '@mui/icons-material';
+import AccountTree from '@mui/icons-material/AccountTree';
+import GridView from '@mui/icons-material/GridView';
+import List from '@mui/icons-material/List';
 import { Box, Paper, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';

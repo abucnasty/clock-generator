@@ -1,4 +1,4 @@
-import { ArrowDropDown } from '@mui/icons-material';
+import ArrowDropDown from '@mui/icons-material/ArrowDropDown';
 import { Box, Button, FormControl, FormHelperText, IconButton, InputAdornment, InputLabel, OutlinedInput, Tooltip, Typography } from '@mui/material';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { useContext, useId, useState, type ReactNode } from 'react';

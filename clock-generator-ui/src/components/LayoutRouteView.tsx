@@ -1,7 +1,10 @@
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Box, IconButton, Typography } from '@mui/material';
-import { Add, CenterFocusStrong, HighlightAlt, Remove } from '@mui/icons-material';
+import Add from '@mui/icons-material/Add';
+import CenterFocusStrong from '@mui/icons-material/CenterFocusStrong';
+import HighlightAlt from '@mui/icons-material/HighlightAlt';
+import Remove from '@mui/icons-material/Remove';
 import { escapeIsAbove } from '../utils/escapeOrder';
 import { referenceOf } from '../utils/importSessionModel';
 import { LAYOUT_TILE_PX } from '../utils/layoutBounds';

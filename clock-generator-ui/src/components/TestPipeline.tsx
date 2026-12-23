@@ -1,4 +1,7 @@
-import { Cancel, CheckCircle, ErrorOutline, RemoveCircleOutline } from '@mui/icons-material';
+import Cancel from '@mui/icons-material/Cancel';
+import CheckCircle from '@mui/icons-material/CheckCircle';
+import ErrorOutline from '@mui/icons-material/ErrorOutline';
+import RemoveCircleOutline from '@mui/icons-material/RemoveCircleOutline';
 import { Box, Typography } from '@mui/material';
 import type { ReactNode } from 'react';
 import { useGameNames } from '../hooks/useGameNames';

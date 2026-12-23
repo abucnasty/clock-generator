@@ -16,12 +16,6 @@ import {withJellyHandsOf15} from "../../configs/rocket-fuel-hands";
  * ingredient from fluids or from machines has no ingredient to cut, and its loss is the output block alone.
  */
 export const CONTROLS_FILE = "missing-recordings-clock-controls.json";
-/**
- * The controls file of the picks the search from every stable clock makes (CLOCK_SEARCH_FROM_EVERY_START=1, off by default: the record does not
- * select them), recorded here and under the families' own probes (filled-start-search-clock.game.test.ts)
- */
-export const SEARCH_CONTROLS_FILE = "filled-start-search-clock-controls.json";
-
 export type Loss = {kind: "cut"; item: string} | {kind: "block"} | {kind: "stop"; recipe: string};
 
 export interface MissingRecordingCase {
@@ -29,11 +23,6 @@ export interface MissingRecordingCase {
     name: string;
     /** The record job */
     job: string;
-    /**
-     * The case records the pick the generator makes with CLOCK_SEARCH_FROM_EVERY_START on (tests/game/helpers/search-switch.ts), not the
-     * record's: the test asserts it is another clock than the record's selection, and its entry is in SEARCH_CONTROLS_FILE
-     */
-    from_every_start?: true;
     config: keyof typeof config_paths;
     /** The scaffold's file name where it is not the config's own with ".scaffold" for ".json" (the advanced circuit samples share one) */
     scaffold?: string;
@@ -63,12 +52,6 @@ export interface MissingRecordingCase {
      */
     random_output?: string;
     /**
-     * Why the staged start is not the judged start of the build: its belts are filled only by inserters that the staged start places with
-     * the clock, or the pick leaves inserters without a window. The case is not run; the limit is named in the README until the
-     * harness can give the build the backpressure start
-     */
-    no_staged_start?: string;
-    /**
      * The job's judged start is the backpressure start, because its pick leaves inserters without a window (the unclocked part runs and fills first, the
      * windowed inserters are held off by the clock's lock, and the lock opens at the clock's first tick): the harness's backpressure start
      */
@@ -90,8 +73,6 @@ export interface MissingRecordingCase {
      */
     late_recording?: string;
 }
-
-export const controlsFileOf = (item: MissingRecordingCase) => item.from_every_start ? SEARCH_CONTROLS_FILE : CONTROLS_FILE;
 
 const scaffoldOf = (key: keyof typeof config_paths) => config_paths[key].replace(/\.json$/, ".scaffold");
 export const scaffoldFile = (item: MissingRecordingCase) => item.scaffold ? path.join(path.dirname(config_paths[item.config]), item.scaffold) : scaffoldOf(item.config);
@@ -337,18 +318,6 @@ export const MISSING_RECORDING_CASES: MissingRecordingCase[] = [
         name: "iron-bacteria-380-nutrients", job: "config-IRON_BACTERIA_380_CULTIVATION", config: "IRON_BACTERIA_380_CULTIVATION", copies: 1,
         losses: [{kind: "cut", item: "nutrients"}],
         start: "backpressure",
-    },
-    // the picks of the search from every stable clock (CLOCK_SEARCH_FROM_EVERY_START=1) that the generic protocol records, each from the
-    // backpressure start with the losses of the job's own case above
-    {
-        // the electric furnaces and the productivity modules come on one belt from two infinity chests; the stone comes from a drill, which has no cut
-        name: "production-science-120-two-belts-from-every-start", job: "config-PRODUCTION_SCIENCE_120_TWO_BELTS", config: "PRODUCTION_SCIENCE_120_TWO_BELTS", copies: 1,
-        from_every_start: true, start: "backpressure",
-        losses: [{kind: "cut", item: "electric-furnace"}, {kind: "block"}, {kind: "cut", item: "productivity-module"}],
-        limit: "the scaffold holds one copy of the job's seven",
-        no_staged_start: "the backpressure start refuses the build: a drill drops stone straight into the rail assembler, so a machine that only windowed inserters feed "
-            + "holds items at the opening (\"Machines that only windowed inserters fill hold items at the opening: assembling-machine-3 (unit 376): 164 in, 0 out, "
-            + "0 made\", 2026-11-18, Factorio 2.1.24, master 755eb93e and before). The pick is not recorded in the game",
     },
     // The scaffold builds of the science packs, recorded from the backpressure start (the judged start) on every copy the harness can build: the
     // sample's scaffold holds one copy of utility science 120, production science 120 and its shared pickup variant (the job has seven), two of

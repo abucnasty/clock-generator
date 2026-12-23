@@ -2,7 +2,8 @@ import { Panel } from '@/components/Panel';
 import { useResultsActions, useResultsLog } from './useResults';
 import { useTheme } from '@mui/material/styles';
 import { themeTokens } from '@/theme/runtimeTokens';
-import { Clear, ExpandMore } from '@mui/icons-material';
+import Clear from '@mui/icons-material/Clear';
+import ExpandMore from '@mui/icons-material/ExpandMore';
 import {
     Accordion,
     AccordionDetails,

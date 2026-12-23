@@ -1,4 +1,6 @@
-import { Check, ContentCopy, Warning } from '@mui/icons-material';
+import Check from '@mui/icons-material/Check';
+import ContentCopy from '@mui/icons-material/ContentCopy';
+import Warning from '@mui/icons-material/Warning';
 import { Box, Button, ButtonBase, Chip, CircularProgress, LinearProgress, ToggleButton, ToggleButtonGroup, Toolbar, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useAnnounce } from '@/hooks/useMessages';

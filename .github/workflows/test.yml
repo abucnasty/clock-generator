@@ -44,6 +44,8 @@ permissions:
 env:
   # the version of clock-generator-core/rust-toolchain.toml
   RUST_VERSION: 1.100.1
+  # `npm ci` only prints what the audit finds, and it can take most of a minute
+  npm_config_audit: 'false'
 
 # A new run of a pull request replaces the one before it. Any other run is a group of its own: a called run has the
 # github context of its caller (its event, ref and run id), and grouped by ref the tests of a release for a push
@@ -869,25 +871,44 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: |
-            clock-generator/package-lock.json
-            clock-generator-ui/package-lock.json
 
-      # as for the engine, for the UI's own node_modules. `npm run build` below still runs `npm ci` in clock-generator (its
-      # `build:deps` script), so this job keeps the npm cache above for that install
-      - name: Restore node_modules
+      # as in UI samples: `npm ci` runs only on a miss, in each of the two packages
+      - name: Restore node_modules of the engine
+        id: engine-modules
+        uses: actions/cache/restore@v4
+        with:
+          path: clock-generator/node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+
+      - name: Install the engine
+        if: steps.engine-modules.outputs.cache-hit != 'true'
+        working-directory: clock-generator
+        run: npm ci
+
+      - name: Save node_modules of the engine
+        if: steps.engine-modules.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: clock-generator/node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+
+      # the UI links to the built engine
+      - name: Build the engine
+        working-directory: clock-generator
+        run: npm run build
+
+      - name: Restore node_modules of the UI
         id: modules
         uses: actions/cache/restore@v4
         with:
           path: clock-generator-ui/node_modules
           key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
 
-      - name: Install
+      - name: Install the UI
         if: steps.modules.outputs.cache-hit != 'true'
         run: npm ci
 
-      - name: Save node_modules
+      - name: Save node_modules of the UI
         if: steps.modules.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
@@ -919,11 +940,7 @@ jobs:
           key: cargo-wasm-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
           restore-keys: cargo-wasm-${{ runner.os }}-
 
-      # `npm run build` in its parts, for the module from the cache: it installs and builds clock-generator, then the Rust core's
-      # module, then type-checks and bundles the UI
-      - name: Build the engine
-        run: npm run build:deps
-
+      # the parts of `npm run build`, for the packages and the module from the caches
       - name: Build the Rust core's module
         if: steps.wasm.outputs.cache-hit != 'true'
         run: npm run build:core
@@ -941,6 +958,14 @@ jobs:
       # public/icons holds the icons the page always draws, and no file it never asks for
       - name: Icons
         run: npm run check:icons
+
+      # as for the engine's unit tests: vitest starts the files that took longest in the run before
+      - name: Durations of the last unit tests
+        uses: actions/cache@v4
+        with:
+          path: clock-generator-ui/node_modules/.vite/vitest
+          key: ui-unit-durations-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ui-unit-durations-
 
       # all but the tests that generate the clock of every sample, which are the job after this one
       - name: Unit tests
@@ -1074,6 +1099,13 @@ jobs:
           name: linux-core-addon
           path: clock-generator-core/target
 
+      - name: Durations of the last sample tests
+        uses: actions/cache@v4
+        with:
+          path: clock-generator-ui/node_modules/.vite/vitest
+          key: ui-samples-durations-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ui-samples-durations-
+
       - name: Sample tests
         working-directory: clock-generator-ui
         run: npm run test:samples -- --reporter=default
@@ -1107,25 +1139,44 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: |
-            clock-generator/package-lock.json
-            clock-generator-ui/package-lock.json
 
-      # as for the engine, for the UI's own node_modules. `npm run build` below still runs `npm ci` in clock-generator (its
-      # `build:deps` script), so this job keeps the npm cache above for that install
-      - name: Restore node_modules
+      # as in UI samples: `npm ci` runs only on a miss, in each of the two packages
+      - name: Restore node_modules of the engine
+        id: engine-modules
+        uses: actions/cache/restore@v4
+        with:
+          path: clock-generator/node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+
+      - name: Install the engine
+        if: steps.engine-modules.outputs.cache-hit != 'true'
+        working-directory: clock-generator
+        run: npm ci
+
+      - name: Save node_modules of the engine
+        if: steps.engine-modules.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: clock-generator/node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+
+      # the UI links to the built engine
+      - name: Build the engine
+        working-directory: clock-generator
+        run: npm run build
+
+      - name: Restore node_modules of the UI
         id: modules
         uses: actions/cache/restore@v4
         with:
           path: clock-generator-ui/node_modules
           key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
 
-      - name: Install
+      - name: Install the UI
         if: steps.modules.outputs.cache-hit != 'true'
         run: npm ci
 
-      - name: Save node_modules
+      - name: Save node_modules of the UI
         if: steps.modules.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
@@ -1161,17 +1212,14 @@ jobs:
           key: cargo-wasm-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
           restore-keys: cargo-wasm-${{ runner.os }}-
 
-      # `npm run build` in its parts, for the module from the cache: it installs and builds clock-generator, then the Rust core's
-      # module, then copies the game data and the examples into public/ and bundles the UI
-      - name: Build the engine
-        run: npm run build:deps
-
+      # the parts of `npm run build`, for the packages and the module from the caches
       - name: Build the Rust core's module
         if: steps.wasm.outputs.cache-hit != 'true'
         run: npm run build:core
 
+      # copies the game data and the examples into public/ and bundles the UI. UI build type-checks the same commit
       - name: Build the UI
-        run: npx --no-install tsc -b && npx --no-install vite build
+        run: npx --no-install vite build
 
       - name: Generate in a browser
         run: npm run test:browser

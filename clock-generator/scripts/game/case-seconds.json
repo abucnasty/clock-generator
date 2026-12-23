@@ -95,9 +95,7 @@
 "tests/game/builds/missing-recordings-clock.game.test.ts": {
 "the selected clock of a record job from the staged start, with its losses accumulator-320: config-ACCUMULATOR_320": 76,
 "the selected clock of a record job from the staged start, with its losses advanced-circuit-230: config-ADVANCED_CIRCUIT_230": 155,
-"the selected clock of a record job from the staged start, with its losses advanced-circuit-240-backed-up-from-every-start: variants-ADVANCED_CIRCUIT_240_BACKED_UP": 96,
 "the selected clock of a record job from the staged start, with its losses advanced-circuit-240-backed-up: variants-ADVANCED_CIRCUIT_240_BACKED_UP": 66,
-"the selected clock of a record job from the staged start, with its losses advanced-circuit-240-from-every-start: config-ADVANCED_CIRCUIT_240": 88,
 "the selected clock of a record job from the staged start, with its losses advanced-circuit-240: config-ADVANCED_CIRCUIT_240": 64,
 "the selected clock of a record job from the staged start, with its losses agricultural-science-250-backed-up: config-AGRICULTURAL_SCIENCE_250": 721,
 "the selected clock of a record job from the staged start, with its losses agricultural-science-250: config-AGRICULTURAL_SCIENCE_250": 722,

@@ -1,4 +1,5 @@
-import { InfoOutlined, WarningAmber } from '@mui/icons-material';
+import InfoOutlined from '@mui/icons-material/InfoOutlined';
+import WarningAmber from '@mui/icons-material/WarningAmber';
 import { Box, Button, ButtonBase, Tooltip, Typography, type DialogProps } from '@mui/material';
 import { useState, type ReactNode } from 'react';
 import { entityLabel, type LabelKind } from 'clock-generator/light';

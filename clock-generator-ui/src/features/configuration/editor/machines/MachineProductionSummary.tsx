@@ -1,5 +1,6 @@
 import { sameItem, type ItemRef } from "clock-generator/light";
-import { ArrowForward, LocalFireDepartmentOutlined } from '@mui/icons-material';
+import ArrowForward from '@mui/icons-material/ArrowForward';
+import LocalFireDepartmentOutlined from '@mui/icons-material/LocalFireDepartmentOutlined';
 import { Box, Tooltip, Typography } from '@mui/material';
 import type { MachineTargetRate, SerializableMachineFacts } from 'clock-generator/browser';
 import { useGameNames } from '@/hooks/useGameNames';

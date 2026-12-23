@@ -2,7 +2,8 @@ import { EditingDialog } from '@/controls/AppDialog';
 import type { SelectorEntityType } from '@/utils/entitySelector';
 import { FactorioIcon, ItemIcon } from '@/controls/FactorioIcon';
 import { sameItem, sameRecipe, entityLabel } from "clock-generator/light";
-import { Close, DeleteOutline } from '@mui/icons-material';
+import Close from '@mui/icons-material/Close';
+import DeleteOutline from '@mui/icons-material/DeleteOutline';
 import {
     Alert,
     Box,

@@ -1,4 +1,12 @@
-import { Check, ContentCopy, Download, Link, MenuBook, RestartAlt, Science, Tune, Upload } from '@mui/icons-material';
+import Check from '@mui/icons-material/Check';
+import ContentCopy from '@mui/icons-material/ContentCopy';
+import Download from '@mui/icons-material/Download';
+import Link from '@mui/icons-material/Link';
+import MenuBook from '@mui/icons-material/MenuBook';
+import RestartAlt from '@mui/icons-material/RestartAlt';
+import Science from '@mui/icons-material/Science';
+import Tune from '@mui/icons-material/Tune';
+import Upload from '@mui/icons-material/Upload';
 import { Divider, ListItemIcon, ListItemText, Menu, MenuItem } from '@mui/material';
 import type { RefObject } from 'react';
 import type { Config } from 'clock-generator/browser';
