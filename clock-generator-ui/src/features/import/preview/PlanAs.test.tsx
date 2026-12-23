@@ -143,6 +143,25 @@ it('keeps internal capitals in the Sidecar simplification refusal', async () => 
     expect(screen.queryByText(/Plan as/)).toBeNull();
 });
 
+it('waits 200 ms before asking the engine to plan, and cancels the wait when the config changes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+        ask.mockResolvedValue({ kind: 'unavailable', stage: 'proof', repeatedGroups: 1,
+            reason: { code: 'not-repeated', message: 'No complete repeated modeled copy was found.' } });
+        const view = render(<Checked config={source} />);
+        await act(async () => { await vi.advanceTimersByTimeAsync(199); });
+        expect(ask).not.toHaveBeenCalled();
+        view.rerender(<Checked config={{ ...source, setpoint: { ...source.setpoint, copies: 2 } }} />);
+        await act(async () => { await vi.advanceTimersByTimeAsync(199); });
+        expect(ask).not.toHaveBeenCalled();
+        await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+        expect(ask).toHaveBeenCalledTimes(1);
+        expect(ask.mock.calls[0][0]).toMatchObject({ kind: 'repeated-unit-conversion', config: { setpoint: { copies: 2 } } });
+    } finally {
+        vi.useRealTimers();
+    }
+});
+
 it('ignores a late worker reply after the exact preview changes', async () => {
     const plan = planAt(4), validation = validateConfig(plan.candidate);
     let release: ((answer: CheckedRepeatedUnitConversion) => void) | undefined;

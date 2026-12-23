@@ -10,7 +10,8 @@ import { ConfigSchema } from "../../../src/config/schema";
 import type { Config } from "../../../src/config";
 import { game_fixture_paths } from "../../game/helpers/fixture-paths";
 import { readCommittedJson } from "../../committed-data.cjs";
-import { askPartsOfConfig, type PartHand, type PartStep } from "../core-part";
+import { encodeCorpus } from "../../../src/crafting/plan/run-corpus";
+import { askPartsOfEncodedSteps, type PartHand } from "../core-part";
 
 export const KIND_SETS = ["matrix", "underground", "one-lane", "window", "start-phase", "sparse"] as const;
 export type KindSet = typeof KIND_SETS[number];
@@ -85,6 +86,32 @@ export interface Difference { sample: number; what: "lane stock" | "held count" 
 export interface Replayed { first: Difference | null; held: number[]; swings: (number | null)[]; reach: number[] }
 
 const INSERTER = "inserter:1", CHEST = "chest:1";
+const EMPTY_CHEST_JSON = JSON.stringify({ container_set: { container: CHEST, item: IRON, quantity: 0 } });
+const TICK_AND_READ_JSON = `${EMPTY_CHEST_JSON},{"tick":{}},{"hand":{"inserter":"${INSERTER}","swing":true}},{"line":{"inserter":"${INSERTER}","lane":0}},{"line":{"inserter":"${INSERTER}","lane":1}}`;
+const TICK_AND_HAND_JSON = `${EMPTY_CHEST_JSON},{"tick":{}},{"hand":{"inserter":"${INSERTER}"}}`;
+const CONTROL_OPEN_JSON = JSON.stringify({ control: { inserter: INSERTER, enabled: true, looks_ahead: false, game_clock: true } });
+const CONTROL_CLOSED_JSON = JSON.stringify({ control: { inserter: INSERTER, enabled: false, looks_ahead: false, game_clock: true } });
+
+const encoded_configs = new Map<string, string>();
+function encodedConfigOfKey(key: KindKey, near: 0 | 1): string {
+    const id = `${near}:${keyText(key)}`;
+    let text = encoded_configs.get(id);
+    if (text === undefined) {
+        const made = encodeCorpus(configOfKey(key, near));
+        if (made.live.length > 0) throw new Error(`a config with live members: ${made.live.join(", ")}`);
+        text = made.text;
+        encoded_configs.set(id, text);
+    }
+    return text;
+}
+
+function sameLine(core: [number, number][], game: number[]): boolean {
+    if (core.length * 2 !== game.length) return false;
+    for (let i = 0; i < core.length; i++) {
+        if (core[i]![0] !== game[2 * i] || core[i]![1] !== game[2 * i + 1]) return false;
+    }
+    return true;
+}
 
 /** The departure the samples of a trace expect: of sample s, the swing entry of the hand that is in its swing to the sink */
 export function expectedSwings(trace: KindTrace): (number | null | undefined)[] {
@@ -101,27 +128,40 @@ export function replayKindTrace(
     options: Record<string, unknown> = {},
     observe?: (sample: { feed: unknown[]; held: number; lanes: unknown[]; swing?: number | null }) => void,
 ): Replayed {
-    const steps: PartStep[] = [];
+    const chunks: string[] = [];
+    let step_count = 0;
     const dead_end = trace.key.supply === "backed";
     const pairs = (flat: number[]) => Array.from({ length: flat.length / 2 }, (_, k) => [flat[2 * k], flat[2 * k + 1]]);
-    trace.lines[0].forEach((flat, lane) => steps.push({ seed_fed: { inserter: INSERTER, lane, dead_end, stacks: pairs(flat) } }));
+    trace.lines[0].forEach((flat, lane) => {
+        chunks.push(JSON.stringify({ seed_fed: { inserter: INSERTER, lane, dead_end, stacks: pairs(flat) } }));
+        step_count++;
+    });
     const feeds_of = new Map<number, KindTrace["feeds"]>();
-    for (const feed of trace.feeds) feeds_of.set(feed[0], [...(feeds_of.get(feed[0]) ?? []), feed]);
+    for (const feed of trace.feeds) {
+        let list = feeds_of.get(feed[0]);
+        if (!list) { list = []; feeds_of.set(feed[0], list); }
+        list.push(feed);
+    }
     const at: number[] = [], fed_at: number[][] = [];
     for (let u = 0; u < trace.last; u++) {
         if (trace.open && (u === 0 || trace.open[u] !== trace.open[u - 1])) {
-            steps.push({ control: { inserter: INSERTER, enabled: trace.open[u] === 1, looks_ahead: false, game_clock: true } });
+            chunks.push(trace.open[u] === 1 ? CONTROL_OPEN_JSON : CONTROL_CLOSED_JSON);
+            step_count++;
         }
-        fed_at.push([]);
-        for (const [, lane, position, count] of feeds_of.get(u) ?? []) {
-            fed_at[u].push(steps.length);
-            steps.push({ feed: { inserter: INSERTER, lane, position, count } });
+        const f_at: number[] = [];
+        fed_at.push(f_at);
+        const feeds = feeds_of.get(u);
+        if (feeds) {
+            for (const [, lane, position, count] of feeds) {
+                f_at.push(step_count++);
+                chunks.push(`{"feed":{"inserter":"${INSERTER}","lane":${lane},"position":${position},"count":${count}}}`);
+            }
         }
-        steps.push({ container_set: { container: CHEST, item: IRON, quantity: 0 } }, { tick: {} });
-        at.push(steps.length);
-        steps.push({ hand: { inserter: INSERTER, swing: true } }, { line: { inserter: INSERTER, lane: 0 } }, { line: { inserter: INSERTER, lane: 1 } });
+        chunks.push(TICK_AND_READ_JSON);
+        at.push(step_count + 2);
+        step_count += 5;
     }
-    const { build, answers } = askPartsOfConfig(configOfKey(trace.key, trace.near), steps, { any_belt_pickup: true, ...options });
+    const { build, answers } = askPartsOfEncodedSteps(encodedConfigOfKey(trace.key, trace.near), `[${chunks.join(",")}]`, { any_belt_pickup: true, ...options });
     const expected = expectedSwings(trace);
     let first: Difference | null = null;
     const held: number[] = [0], swings: (number | null)[] = [null];
@@ -129,7 +169,7 @@ export function replayKindTrace(
         const hand = answers[at[u]] as PartHand & { swing_entered: number | null };
         held.push(hand.quantity); swings.push(hand.swing_entered);
         const sample = u + 1;
-        observe?.({
+        if (observe) observe({
             feed: fed_at[u].map(k => answers[k]),
             held: hand.quantity,
             lanes: [answers[at[u] + 1], answers[at[u] + 2]],
@@ -140,8 +180,12 @@ export function replayKindTrace(
         else if (hand.quantity !== trace.held[sample]) first = { sample, what: "held count", core: String(hand.quantity), game: String(trace.held[sample]) };
         else {
             for (const lane of [0, 1]) {
-                const core = (answers[at[u] + 1 + lane] as [number, number][]).flat().join(" "), game = trace.lines[sample][lane].join(" ");
-                if (core !== game) { first = { sample, what: "lane stock", core: `lane ${lane}: ${core}`, game: `lane ${lane}: ${game}` }; break; }
+                const core_line = answers[at[u] + 1 + lane] as [number, number][];
+                const game_line = trace.lines[sample][lane];
+                if (!sameLine(core_line, game_line)) {
+                    first = { sample, what: "lane stock", core: `lane ${lane}: ${core_line.flat().join(" ")}`, game: `lane ${lane}: ${game_line.join(" ")}` };
+                    break;
+                }
             }
             if (first === null && expected[sample] !== undefined && hand.swing_entered !== expected[sample]) {
                 first = { sample, what: "departure", core: `swing entered ${hand.swing_entered}`, game: `swing entered ${expected[sample]}` };
@@ -173,14 +217,39 @@ export function deliveredHands(held: number[]): DeliveredHand[] {
  * the fed lane of the replay: the lanes of the build as a run makes them, the sink chest emptied before each tick. `phases`: the stream phase of
  * each lane, 0 to 7 (a moving lane), as a run tries them.
  */
+const product_steps_cache = new Map<string, { json: string; hand_at: number[] }>();
+function productStepsOf(ticks: number, phases: [number, number] | null): { json: string; hand_at: number[] } {
+    const key = phases ? `${ticks}:${phases[0]},${phases[1]}` : `${ticks}:none`;
+    let cached = product_steps_cache.get(key);
+    if (!cached) {
+        const chunks: string[] = [];
+        const hand_at: number[] = [];
+        let step_count = 0;
+        if (phases) {
+            for (const lane of [0, 1]) {
+                chunks.push(`{"seed_phase":{"inserter":"${INSERTER}","lane":${lane},"phase":${phases[lane]}}}`);
+                step_count++;
+            }
+        }
+        for (let tick = 0; tick < ticks; tick++) {
+            chunks.push(TICK_AND_HAND_JSON);
+            hand_at.push(step_count + 2);
+            step_count += 3;
+        }
+        cached = { json: `[${chunks.join(",")}]`, hand_at };
+        product_steps_cache.set(key, cached);
+    }
+    return cached;
+}
+
 function heldOnProductLanes(trace: KindTrace, ticks: number, phases: [number, number] | null): number[] {
-    const steps: PartStep[] = [];
-    if (phases) for (const lane of [0, 1]) steps.push({ seed_phase: { inserter: INSERTER, lane, phase: phases[lane] } });
-    const first = steps.length;
-    for (let tick = 0; tick < ticks; tick++) steps.push({ container_set: { container: CHEST, item: IRON, quantity: 0 } }, { tick: {} }, { hand: { inserter: INSERTER } });
+    const { json, hand_at } = productStepsOf(ticks, phases);
     // the build with no pickup refused, so that a key that is not admitted can be shown to differ here too
-    const { answers } = askPartsOfConfig(configOfKey(trace.key, trace.near), steps, { any_belt_pickup: true });
-    return [0, ...answers.slice(first).filter((_, k) => k % 3 === 2).map(answer => (answer as PartHand).quantity)];
+    const { answers } = askPartsOfEncodedSteps(encodedConfigOfKey(trace.key, trace.near), json, { any_belt_pickup: true });
+    const out = new Array<number>(ticks + 1);
+    out[0] = 0;
+    for (let i = 0; i < ticks; i++) out[i + 1] = (answers[hand_at[i]!] as PartHand).quantity;
+    return out;
 }
 
 /** The stream phase of each lane at a moving trace's first sample: where its first stack stands in its 64/256 tile of spacing, in steps of 8; an empty lane has the other's */
@@ -206,7 +275,11 @@ export function productLaneDifference(trace: KindTrace): string | null {
     }
     const game = deliveredHands(trace.held).slice(2).map(hand => hand.join("/"));
     if (game.length < 2) return trace.id;
-    const core = deliveredHands(heldOnProductLanes(trace, 3000, null)).slice(2).map(hand => hand.join("/"));
-    for (let from = 0; from + game.length <= core.length; from++) if (game.every((hand, k) => core[from + k] === hand)) return null;
+    const matchesWithin = (ticks: number): boolean => {
+        const core = deliveredHands(heldOnProductLanes(trace, ticks, null)).slice(2).map(hand => hand.join("/"));
+        for (let from = 0; from + game.length <= core.length; from++) if (game.every((hand, k) => core[from + k] === hand)) return true;
+        return false;
+    };
+    if (matchesWithin(720) || matchesWithin(3000)) return null;
     return trace.id;
 }

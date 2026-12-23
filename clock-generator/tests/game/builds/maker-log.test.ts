@@ -2,7 +2,7 @@ import { itemRef as fixtureItem, type ItemRef } from '../../../src/data/item-ref
 import { timetable_recorders } from '../../../src/crafting/timetable';
 import fs from 'fs'; import path from 'path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { loadConfigFromFile } from '../../../src/config/loader';
+import { loadConfigFromFile, parseConfig } from '../../../src/config/loader';
 import { config_paths } from '../../../src/config/config-paths';
 import { withPlanningPeriod } from '../../../src/config/planning-period';
 import { MAKER_LOG_EVENTS, MAKER_LOG_FORMAT, MAKER_REASON_CODES, type MakerLogEvent, type MakerLogSink } from '../../../src/crafting/maker-log';
@@ -42,9 +42,27 @@ const SCRATCH = path.resolve(__dirname, '../../../.scratch/maker-log-test');
 
 /** The generation of a job as the blast makes it, with the log a run with BLAST_LOG=1 writes, or without */
 function generated(name: keyof typeof config_paths, env: Record<string, string>, out: string) {
-    return loadConfigFromFile(config_paths[name]).then(config => generatedWithMakerLog(env, out, { key: `config-${name}`, group: 'config', name },
-        (sink, repeat_check) => generateClockAlternatives(config, { logger: quiet, ...(sink && { makerLog: sink }), ...(repeat_check && { maker_log_repeat_check: true }) })));
+    return loadConfigFromFile(config_paths[name]).then(config => generatedConfig(`config-${name}`, name, config, env, out));
 }
+
+function generatedConfig(key: string, name: string, config: Awaited<ReturnType<typeof loadConfigFromFile>>, env: Record<string, string>, out: string) {
+    return generatedWithMakerLog(env, out, { key, group: 'config', name },
+        (sink, repeat_check) => generateClockAlternatives(config, { logger: quiet, ...(sink && { makerLog: sink }), ...(repeat_check && { maker_log_repeat_check: true }) }));
+}
+
+const smallSharedLaneGears = () => parseConfig(JSON.stringify({
+    setpoint: { item: { name: 'iron-gear-wheel', quality: 'normal' }, items_per_second: 60, copies: 3, copy_offset: { x: 3, y: 0 } },
+    machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' }, prototype: 'assembling-machine-3', quality: 'legendary', crafting_speed: 18.75, productivity: 0, position: { x: 2.5, y: 1.5 } }],
+    belts: [{ id: 1, type: 'turbo-transport-belt', flow_direction: 4, lanes: [
+        { ingredient: { name: 'iron-plate', quality: 'normal' }, stack_size: 4, lane_end: { kind: 'dead_end' }, sharing: 'shared' },
+        { ingredient: null, stack_size: 4 },
+    ] }],
+    inserters: [
+        { id: 1, source: { type: 'belt', id: 1, near_lane: 2 }, sink: { type: 'machine', id: 1 }, prototype: 'stack-inserter', quality: 'legendary', stack_size: 16, position: { x: 2.5, y: -0.5 }, direction: 0 },
+        { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, prototype: 'stack-inserter', quality: 'legendary', stack_size: 16, position: { x: 2.5, y: 3.5 }, direction: 0 },
+    ],
+    chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true, position: { x: 2.5, y: 4.5 } }],
+}));
 
 const readLog = (out: string, key: string): MakerLogEvent[] =>
     fs.readFileSync(path.join(makerLogFolder(out), `${key}.jsonl`), 'utf8').trim().split('\n').map(line => JSON.parse(line));
@@ -254,12 +272,13 @@ describe('the switch of the maker log', () => {
         const timetables = timetable_recorders.made;
         const off = path.join(SCRATCH, 'off');
         const on = path.join(SCRATCH, 'switched-on');
+        const shared_config = await smallSharedLaneGears();
         // with the log off, no recorder of the four conditions goes into any run
         // nor any recorder of the timetable
-        const without = await generated('FLYING_ROBOT_FRAME_80', {}, off);
+        const without = await generatedConfig('config-SMALL_SHARED_LANE_GEARS', 'SMALL_SHARED_LANE_GEARS', shared_config, {}, off);
         expect(timetable_recorders.made).toBe(timetables);
         expect(fs.existsSync(off)).toBe(false);
-        const with_log = await generated('FLYING_ROBOT_FRAME_80', { BLAST_LOG: '1' }, on);
+        const with_log = await generatedConfig('config-SMALL_SHARED_LANE_GEARS', 'SMALL_SHARED_LANE_GEARS', shared_config, { BLAST_LOG: '1' }, on);
         expect(timetable_recorders.made).toBeGreaterThan(timetables);
         expect(fs.existsSync(makerLogFolder(on))).toBe(true);
         // the results the record holds a digest of are the same with and without the log
@@ -273,11 +292,10 @@ describe('the switch of the maker log', () => {
         expect(with_log.alternatives.map(it => [it.checked_lanes, it.shared_lane_loss_note])).toEqual(without.alternatives.map(it => [it.checked_lanes, it.shared_lane_loss_note]));
         expect(without.alternatives.some(it => it.shared_lane_loss_note !== undefined)).toBe(true);
         // and a clock that loses swings on a lane its copies share says which lane, which item, which copies and how many swings
-        const events = readLog(on, 'config-FLYING_ROBOT_FRAME_80');
+        const events = readLog(on, 'config-SMALL_SHARED_LANE_GEARS');
         const lost = events.filter(it => it.event === 'clock').flatMap(it => it.shared_lane_losses as { belt_id: number; lane: number; item: ItemRef; copies: number[]; swings_lost: number }[]);
-        // from the backpressure start, the default: its fill of one window cycle is counted by the check of the shared lanes (186 from the cold start)
-        expect(lost).toContainEqual({ belt_id: 5, lane: 1, item: fixtureItem('electronic-circuit'), copies: [4, 5, 6], takers_losing: 3, swings_lost: 729 });
-        expect(events.find(it => it.event === 'job')!.shared_lanes).toContainEqual({ belt_id: 5, lane: 1, item: fixtureItem('electronic-circuit') });
+        expect(lost).toContainEqual({ belt_id: 1, lane: 1, item: fixtureItem('iron-plate'), copies: [2, 3], takers_losing: 2, swings_lost: 968 });
+        expect(events.find(it => it.event === 'job')!.shared_lanes).toContainEqual({ belt_id: 1, lane: 1, item: fixtureItem('iron-plate') });
         // the events of the first format keep their fields
         for (const [kind, fields] of Object.entries(FIRST_FORMAT_FIELDS)) {
             for (const event of events.filter(it => it.event === kind)) expect(Object.keys(event).sort()).toEqual(fields);
@@ -306,8 +324,9 @@ describe('the switch of the maker log', () => {
 });
 
 it('times a listed unstable clock and the first holding clock before Done', async () => {
-    // the planner's period of five cycles, which the sample pinned before the pin was retired: its first clock is unstable
-    const config = withPlanningPeriod(await loadConfigFromFile(config_paths.METALLURGIC_SCIENCE_45), 5);
+    const sample = await loadConfigFromFile(config_paths.PROCESSING_UNIT_15_CHEST_FED);
+    // fractional window cycle (480/7 ticks per hand) so the generation lists subtick clocks, unstable first and one holding later
+    const config = withPlanningPeriod({ ...sample, setpoint: { ...sample.setpoint, items_per_second: 14 } }, 3);
     const events: MakerLogEvent[] = [];
     let started = 0;
     let done = Infinity;
@@ -320,7 +339,9 @@ it('times a listed unstable clock and the first holding clock before Done', asyn
     const first = result.alternatives[0];
     const holding = result.alternatives.find(clock => clock.assessment.holds && clock.verdict !== 'unstable')!;
     expect(first.verdict).toBe('unstable');
+    expect(first.result.subtick).toBeDefined();
     expect(holding).toBeDefined();
+    expect(holding.result.subtick).toBeDefined();
     const times = events.at(-1)!.clocks as { id: string; holds: boolean; seconds: number }[];
     const first_time = times.find(clock => clock.id === first.id)!;
     const holding_time = times.find(clock => clock.id === holding.id)!;

@@ -39,8 +39,8 @@ describe("committed data", () => {
     }));
 
     it("compresses a text of a few MB as one frame that decodes whole", () => {
-        const rows = Array.from({ length: 200_000 }, (_, tick) => [tick, tick % 7, (tick * 31) % 256, [[tick % 3, tick, 64]]]);
-        const text = JSON.stringify({ rows });
+        const chunk = JSON.stringify(Array.from({ length: 5_000 }, (_, tick) => [tick, tick % 7, (tick * 31) % 256, [[tick % 3, tick, 64]]]));
+        const text = `{"rows":[${Array.from({ length: 40 }, () => chunk).join(",")}]}`;
         expect(text.length).toBeGreaterThan(4_000_000);
         const bytes = compressed(text);
         expect(bytes.length).toBeLessThan(text.length);

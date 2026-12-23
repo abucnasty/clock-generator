@@ -57,9 +57,10 @@ concurrency:
 jobs:
   # The unit tests, in shards like the generation tests (below): the sequencer of clock-generator/ci/duration-sequencer.ts
   # deals the files out by their measured seconds (ci/unit-durations.json, from the log of a run), so that the job's wall time
-  # is that of the slowest shard. One runner took 7 to 9 minutes for all of them on 2026-11-17 (the limit was 10), and the
-  # longest file takes two minutes of that, so more shards than four would not shorten it. The code checks (knip, type check,
-  # build, lint) run once, beside the shards. The check that is named "Unit tests" is the job after them.
+  # is that of the slowest shard. On 2026-12-23 the 512 test-file runs took about 588 s of file time (plus 192 s of Vitest
+  # setup/transform/import overhead) on an EPYC 9V74; with two shards (164 and 348 files), the calculated job end time of
+  # the slower shard is about 153 s on a fast runner, 191 s on a typical runner and 276 s on a slow runner. The code checks
+  # (knip, type check, build, lint) run once, beside the shards. The check that is named "Unit tests" is the job after them.
   unit-shards:
     name: Unit ${{ matrix.shard }}/${{ strategy.job-total }}
     needs: [changes, core-build]
@@ -71,7 +72,7 @@ jobs:
       # every shard finishes, so that a pull request shows all its failures at once
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2]
     defaults:
       run:
         working-directory: clock-generator
@@ -199,6 +200,39 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+      # the UI's static checks run here beside the unit shards instead of ahead of the UI unit tests; the engine is built above
+      - name: Restore node_modules of the UI
+        id: ui-modules
+        uses: actions/cache/restore@v4
+        with:
+          path: clock-generator-ui/node_modules
+          key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
+
+      - name: Install the UI
+        if: steps.ui-modules.outputs.cache-hit != 'true'
+        working-directory: clock-generator-ui
+        run: npm ci
+
+      - name: Save node_modules of the UI
+        if: steps.ui-modules.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: clock-generator-ui/node_modules
+          key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
+
+      - name: Type-check the UI
+        working-directory: clock-generator-ui
+        run: npx --no-install tsc -b
+
+      - name: UI lint
+        working-directory: clock-generator-ui
+        run: npm run lint
+
+      # public/icons holds the icons the page always draws, and no file it never asks for
+      - name: UI icons
+        working-directory: clock-generator-ui
+        run: npm run check:icons
 
       - name: Peak memory and processor time
         if: always()
@@ -940,24 +974,14 @@ jobs:
           key: cargo-wasm-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
           restore-keys: cargo-wasm-${{ runner.os }}-
 
-      # the parts of `npm run build`, for the packages and the module from the caches
+      # the Rust core's module, which knip (via vite.config.ts) and the unit tests load; Code checks type-checks and lints the UI, and UI browser bundles it
       - name: Build the Rust core's module
         if: steps.wasm.outputs.cache-hit != 'true'
         run: npm run build:core
 
-      - name: Build the UI
-        run: npx --no-install tsc -b && npx --no-install vite build
-
-      # after the build, which knip needs to see the engine as the dependency it is
+      # after the engine build and the Rust core's module, which vite.config.ts reads when knip loads it
       - name: Unused files, exports and dependencies
         run: npm run knip
-
-      - name: Lint
-        run: npm run lint
-
-      # public/icons holds the icons the page always draws, and no file it never asks for
-      - name: Icons
-        run: npm run check:icons
 
       # as for the engine's unit tests: vitest starts the files that took longest in the run before
       - name: Durations of the last unit tests
@@ -1217,7 +1241,7 @@ jobs:
         if: steps.wasm.outputs.cache-hit != 'true'
         run: npm run build:core
 
-      # copies the game data and the examples into public/ and bundles the UI. UI build type-checks the same commit
+      # copies the game data and the examples into public/ and bundles the UI. Code checks type-checks the same commit
       - name: Build the UI
         run: npx --no-install vite build
 

@@ -74,6 +74,18 @@ export function askingMembers<T>(
 }
 
 /**
+ * Sends a part request (`{"kind": "part", ...}`, the core's part.rs) to the open job and gives its parsed answer; counted as
+ * the core's answer. Throws where no job is open (the setup file skips every test then).
+ */
+export function callCorePartParsed(request: string): Record<string, unknown> {
+    const call = openCall ?? currentRunBackend()?.core.run;
+    if (call === undefined) throw new Error('a part request needs an open native simulator job');
+    const answer = JSON.parse(call(request)) as Record<string, unknown>;
+    if (answer?.ok === true) part_answered++;
+    return answer;
+}
+
+/**
  * Sends a part request (`{"kind": "part", ...}`, the core's part.rs) to the open job and gives its answer text; counted as
  * the core's answer. Throws where no job is open (the setup file skips every test then).
  */

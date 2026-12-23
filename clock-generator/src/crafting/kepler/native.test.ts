@@ -27,6 +27,17 @@ function request(config: ReturnType<typeof parseConfigFromObject>) {
 }
 afterEach(() => { vi.restoreAllMocks(); });
 
+const ordinary_cache = new Map<string, ReturnType<typeof generateClockAlternatives>>();
+function ordinaryOf(config: ReturnType<typeof parseConfigFromObject>) {
+    const key = JSON.stringify(config);
+    let made = ordinary_cache.get(key);
+    if (!made) {
+        made = generateClockAlternatives(config, { logger: new CollectingLogger() });
+        ordinary_cache.set(key, made);
+    }
+    return made;
+}
+
 const native_variants: typeof variants = [...variants, ["UI mapped", () => {}, { iron: 1, cable: 3, product: 4 }]];
 test.each(native_variants)("native comparison and exact plain export for %s", (name, edit, arms) => {
     const raw = sample();
@@ -37,7 +48,7 @@ test.each(native_variants)("native comparison and exact plain export for %s", (n
         Object.assign(config.machines[0], { energy_consumption_bonus: undefined });
     }
     const before = structuredClone(config);
-    const ordinary = generateClockAlternatives(config, { logger: new CollectingLogger() });
+    const ordinary = ordinaryOf(config);
     const winner = ordinary.alternatives[ordinary.selected_index];
     const snapshot = JSON.stringify(ordinary);
     const binding = request(config);
@@ -109,7 +120,7 @@ test("loaded misses make zero native calls", async () => {
 
 test("native failures, incomplete coverage and altered exports never publish", () => {
     const config = parseConfigFromObject(sample());
-    const ordinary = generateClockAlternatives(config, { logger: new CollectingLogger() });
+    const ordinary = ordinaryOf(config);
     const winner = ordinary.alternatives[ordinary.selected_index];
     const before = JSON.stringify(ordinary);
     const binding = request(config);

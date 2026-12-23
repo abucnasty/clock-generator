@@ -47,6 +47,12 @@ import type { ClockAlternativeView } from './resultTypes';
 let posted: WorkerResponse[];
 /** Hands the worker a request and gives the last response it posted */
 let send: (data: WorkerRequest) => Promise<WorkerResponse>;
+/** Hands the current test's worker a request and gives every response it posted, cloned as across a thread boundary */
+async function sendAll(data: WorkerRequest): Promise<WorkerResponse[]> {
+    const from = posted.length;
+    await send(structuredClone(data));
+    return posted.slice(from).map(response => structuredClone(response));
+}
 const SHARED_PLAN = 'the five-copy military plan';
 
 function ticketFor(run: number, id = 'primary', slot = 0, pass = 0) {
@@ -78,7 +84,7 @@ it.each([true, false])('admits the prepared plan before construction (supported 
     const limit = vi.spyOn(engine, 'outputSwingLimitOf');
     const choose = vi.spyOn(engine, 'admitBrowser');
     const construct = vi.spyOn(engine, 'planClockAlternatives');
-    const config = sampleConfig(automationSample);
+    const config = sampleConfig(steelChestSample);
     const ticket = { ...ticketFor(71), dispatch: 1 };
     try {
         const result = await send({ type: 'plan', config, runId: 71, ticket, streamLogs: false,
@@ -116,7 +122,7 @@ it.each([true, false])('admits the prepared plan before construction (supported 
 }, 60_000);
 
 it('scopes plan, streams, counts and completion to an unrestricted pass', async () => {
-    const config = sampleConfig(automationSample);
+    const config = sampleConfig(steelChestSample);
     const ticket = { ...ticketFor(67, 'primary', 0, 2), dispatch: 1 };
     const offset = posted.length;
     await withCoreSession(send, async () => {
@@ -149,7 +155,7 @@ it('echoes each request on a fresh worker whose initialization failed', async ()
 });
 
 it('forwards simulator fill reports only for requests with a subscriber', async () => {
-    const config = sampleConfig(automationSample);
+    const config = sampleConfig(steelChestSample);
     await withCoreSession(send, async () => {
         const planned = await send({ type: 'plan', config, runId: 58, streamLogs: false, streamFills: true });
         expect(planned.type).toBe('primary-completed');
@@ -532,6 +538,8 @@ it('keeps unpriced proof recipes from a real default run for Search deeper', asy
     });
 }, 60_000);
 
+const mergeable_clocks = new Map<boolean, Promise<[ReturnType<ReturnType<typeof engineSeams>['plan']['clockFromWindows']>, ReturnType<ReturnType<typeof engineSeams>['plan']['clockFromWindows']>]>>();
+
 it.each([
     { searchDeeper: false, keepProofReplay: false },
     { searchDeeper: false, keepProofReplay: true },
@@ -541,9 +549,16 @@ it.each([
     const { trial, plan, generator, tightener, proof, checks } = engineSeams();
     const config = searchDeeper ? withDeeperSearch(mergeable_automation_row) : mergeable_automation_row;
     const quiet = { log() {}, warn() {}, error() {}, debug() {} };
-    const [original, edited] = await withCoreBackend(() => import('clock-generator/browser'), () =>
-        [mergeableAutomationWindows(2), separatedAutomationWindows()].map(windows =>
-            plan.clockFromWindows(config, windows, mergeable_automation_period, quiet)));
+    let pair = mergeable_clocks.get(searchDeeper);
+    if (!pair) {
+        pair = withCoreBackend(() => import('clock-generator/browser'), () =>
+            [mergeableAutomationWindows(2), separatedAutomationWindows()].map(windows =>
+                plan.clockFromWindows(config, windows, mergeable_automation_period, quiet)) as [
+                ReturnType<typeof plan.clockFromWindows>, ReturnType<typeof plan.clockFromWindows>,
+            ]);
+        mergeable_clocks.set(searchDeeper, pair);
+    }
+    const [original, edited] = await pair;
     const baseline = original.stability_check.as_built!;
     const wake_ups = baseline.wake_ups!;
     const tightened = { ...edited, stability_check: { ...edited.stability_check, as_built: {
@@ -664,7 +679,7 @@ it('carries "copy membership assumed" on the copies verdict of the worker view',
     // takers follow the config's array order (FIO-6)
     const row = automationRow({ machines: 2, pitch: 9, copies: 1.5, copy_offset: { x: 18, y: 0 }, items_per_second: 80 });
     const config = { ...row, inserters: row.inserters.map((inserter, index) => ({ id: index + 1, ...inserter, position: undefined })) };
-    const { results: [generation] } = await generate(config, core_assets);
+    const { results: [generation] } = await generate(config, core_assets, 1, undefined, undefined, sendAll);
     const clocks = generatedClocks(generation);
     const on_copies = clocks.flatMap(clock => clock.assessment.disturbance_trial?.on_copies ?? []);
     expect(on_copies.length).toBeGreaterThan(0);
@@ -1226,7 +1241,7 @@ describe('a belt pickup into a chest moves one item', () => {
         });
 
         async function selectedClock(config: Config) {
-            const { results: [messages] } = await generate(config, core_assets);
+            const { results: [messages] } = await generate(config, core_assets, 1, undefined, undefined, sendAll);
             const selection = messages.at(-1) as { selected: string | null } | undefined;
             const clock = generatedClocks(messages).reverse().find(alternative => alternative.id === selection?.selected);
             if (clock === undefined) throw new Error('No selected clock');

@@ -10,9 +10,9 @@ import { config_paths } from '../../src/config/config-paths';
 
 const root = path.resolve(__dirname, '../..');
 const script = (name: string) => path.join(root, 'scripts', name);
-const config = JSON.parse(fs.readFileSync(config_paths.AUTOMATION_SCIENCE_240, 'utf-8'));
+const config = JSON.parse(fs.readFileSync(config_paths.PROCESSING_UNIT_15_CHEST_FED, 'utf-8'));
 const scaffold = JSON.parse(zlib.inflateSync(Buffer.from(
-    fs.readFileSync(config_paths.AUTOMATION_SCIENCE_240.replace(/\.json$/, '.scaffold'), 'utf-8').trim().slice(1), 'base64')).toString('utf-8')).blueprint;
+    fs.readFileSync(config_paths.PROCESSING_UNIT_15_CHEST_FED.replace(/\.json$/, '.scaffold'), 'utf-8').trim().slice(1), 'base64')).toString('utf-8')).blueprint;
 const decode = (text: string) => JSON.parse(zlib.inflateSync(Buffer.from(text.slice(1), 'base64')).toString('utf-8')).blueprint;
 const read = (...parts: string[]) => JSON.parse(fs.readFileSync(path.join(...parts), 'utf-8'));
 const tagOf = (entity: { tags?: Record<string, number[]> }) => entity.tags?.clock_generator_inserters;
@@ -21,8 +21,7 @@ let out: string;
 let run: ReturnType<typeof spawnSync>;
 beforeAll(() => {
     out = fs.mkdtempSync(path.join(os.tmpdir(), 'export-clock-'));
-    run = spawnSync('node', [script('export-clock.js'), 'AUTOMATION_SCIENCE_240', `--out=${out}`, '--alternative=selected', '--always-on'], { cwd: root, encoding: 'utf-8' });
-    // its lanes run in lines at their underground entrances, which takes the generation longer
+    run = spawnSync('node', [script('export-clock.js'), 'PROCESSING_UNIT_15_CHEST_FED', `--out=${out}`, '--alternative=selected', '--always-on'], { cwd: root, encoding: 'utf-8' });
 }, 240_000);
 /**
  * The clock the generator selects for the sample: the one folder the export writes besides the always-on arm. The export is
@@ -36,14 +35,14 @@ const selectedFolder = (): string => {
 };
 afterAll(() => fs.rmSync(out, { recursive: true, force: true }));
 
-describe('export-clock.js on automation science', () => {
+describe('export-clock.js on a small sample', () => {
     it('writes the selected clock where place-clocks reads it, with the tag on each schedule combinator', () => {
         expect(run.status, String(run.stderr)).toBe(0);
         const selected = selectedFolder();
         const arm = read(out, selected, 'arm.json');
-        expect(arm).toMatchObject({ alternative: { id: selected }, selected: true, always_on: false, verdict: 'stable', holds: true, recovers: true, config: 'AUTOMATION_SCIENCE_240' });
+        expect(arm).toMatchObject({ alternative: { id: selected }, selected: true, always_on: false, verdict: 'stable', holds: true, recovers: true, config: 'PROCESSING_UNIT_15_CHEST_FED' });
         expect(arm.wake_ups_per_minute).toBeGreaterThan(0);
-        const clock = read(out, selected, 'automation-240.json');
+        const clock = read(out, selected, 'processing-unit-15-chest-fed.json');
         expect(clock.selected).toMatchObject({ id: selected, verdict: 'stable' });
         expect(clock.window_cycle_ticks).toBe(arm.window_cycle_ticks);
         expect(clock.counted_ticks).toBeGreaterThan(0);
@@ -60,8 +59,8 @@ describe('export-clock.js on automation science', () => {
     });
 
     it('writes the always-on arm as one combinator wired to the same inserters', () => {
-        const clock = read(out, selectedFolder(), 'automation-240.json');
-        const on = read(out, 'always-on', 'automation-240.json');
+        const clock = read(out, selectedFolder(), 'processing-unit-15-chest-fed.json');
+        const on = read(out, 'always-on', 'processing-unit-15-chest-fed.json');
         const ids = clock.schedule.inserter_combinators.flatMap((it: { inserter_ids: number[] }) => it.inserter_ids).sort();
         expect(on.schedule.inserter_combinators).toHaveLength(1);
         expect([...on.schedule.inserter_combinators[0].inserter_ids].sort()).toEqual(ids);
@@ -76,8 +75,7 @@ describe('export-clock.js on automation science', () => {
         const { cells } = read(out, 'cells.json');
         expect(cells).toHaveLength(1);
         const [cell] = cells;
-        expect(cell).toMatchObject({ name: 'automation-240', config: 'automation-240.json', problems: [], instances: [[0, 0]] });
-        // the clocked inserters, the copy's own: the sample's feeders (outside supply, after them) get no cell id
+        expect(cell).toMatchObject({ name: 'processing-unit-15-chest-fed', config: 'processing-unit-15-chest-fed.json', problems: [], instances: [[0, 0]] });
         expect(Object.keys(cell.inserters).map(Number).sort()).toEqual([1, 2]);
         const at = new Set<string>();
         for (const [id, inserter] of Object.entries<{ name: string; offset: number[]; wired: boolean; has_wire: boolean }>(cell.inserters)) {
@@ -89,6 +87,23 @@ describe('export-clock.js on automation science', () => {
             expect(inserter).toMatchObject({ wired: false, has_wire: false });
         }
         expect(at.size).toBe(2);
+    });
+
+    it('matches automation science scaffold inserters while skipping outside-supply feeders', () => {
+        const auto_out = path.join(out, 'automation-cells');
+        const windows_file = path.join(out, 'automation-windows.json');
+        const full = [{ start: 1, end: 144 }];
+        fs.writeFileSync(windows_file, JSON.stringify({ period: 144, output_swings: 2, windows: {
+            'inserter:1': [{ start: 28, end: 51 }], 'inserter:2': [{ start: 1, end: 12 }, { start: 37, end: 48 }],
+            'inserter:3': full, 'inserter:4': full, 'inserter:5': full, 'inserter:6': full,
+        } }));
+        const auto_run = spawnSync('node', [script('export-clock.js'), 'AUTOMATION_SCIENCE_240', `--out=${auto_out}`, `--windows=${windows_file}`], { cwd: root, encoding: 'utf-8' });
+        expect(auto_run.status, String(auto_run.stderr)).toBe(0);
+        const { cells } = read(auto_out, 'cells.json');
+        expect(cells).toHaveLength(1);
+        const [cell] = cells;
+        expect(cell).toMatchObject({ name: 'automation-240', config: 'automation-240.json', problems: [], instances: [[0, 0]] });
+        expect(Object.keys(cell.inserters).map(Number).sort()).toEqual([1, 2]);
     });
 
     // The refusal does not depend on the build, so it is tested on a small one: a second generation of automation science would be slow.

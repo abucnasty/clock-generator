@@ -3,7 +3,7 @@
 // enable windows, and no clock with windows is marked so.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Config } from "../config/schema";
-import { test_config_paths } from "../../tests/configs/paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { generateClockAlternatives } from "./alternatives";
 import { planClockAlternatives } from "./alternatives-plan";
@@ -48,10 +48,7 @@ function emptied(result: BlueprintGenerationResult): BlueprintGenerationResult {
 /** The primary clock's maker */
 const PRIMARY = "planned-belt-slack";
 
-const military = async () => {
-    const sample = await loadConfigFromFile(test_config_paths.MILITARY_SCIENCE_120_COAL_LANE_PER_COPY);
-    return { ...sample, overrides: { ...sample.overrides, judged_start: "cold" as const } };
-};
+const sampleBuild = () => loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
 
 /** The setup: the stub's call was the first, its clock switches nothing and its planning run moved items */
 function expectPrimaryEmptied() {
@@ -64,7 +61,7 @@ function expectPrimaryEmptied() {
 describe("the ranking of a clock with no enable windows", () => {
     it("says so for the primary clock with its controls taken out, in the plan", async () => {
         stub.empty = true;
-        const plan = planClockAlternatives(await military(), { logger: quiet });
+        const plan = planClockAlternatives(await sampleBuild(), { logger: quiet });
         expectPrimaryEmptied();
         expect(plan.primary).not.toBeNull();
         const listed = plan.primary!.alternatives.filter(it => it.maker === PRIMARY);
@@ -75,7 +72,7 @@ describe("the ranking of a clock with no enable windows", () => {
 
     it("says so for it in the generation, and for no clock with enable windows", async () => {
         stub.empty = true;
-        const { alternatives } = generateClockAlternatives(await military(), { logger: quiet });
+        const { alternatives } = generateClockAlternatives(await sampleBuild(), { logger: quiet });
         expectPrimaryEmptied();
         const listed = alternatives.filter(it => it.maker === PRIMARY && switchesNothing(it.result));
         expect(listed.length).toBeGreaterThan(0);
@@ -87,7 +84,7 @@ describe("the ranking of a clock with no enable windows", () => {
 
     // control: no stub
     it("is not marked on any clock of the build as it is made", async () => {
-        const { alternatives } = generateClockAlternatives(await military(), { logger: quiet });
+        const { alternatives } = generateClockAlternatives(await sampleBuild(), { logger: quiet });
         expect(alternatives.length).toBeGreaterThan(0);
         expect(alternatives.filter(it => "no_enable_windows" in it.ranking).map(it => it.id)).toEqual([]);
     }, 300_000);

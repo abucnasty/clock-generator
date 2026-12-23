@@ -1,3 +1,4 @@
+import { withCopies } from "../../tests/configs/small-builds";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
@@ -42,6 +43,12 @@ function firstDefinitionsFor(config: Config, swings: number, window_cycle_ticks:
 
 describe("shortest swing counts first", () => {
     const stone = async () => withoutOutsideSupply(await loadConfigFromFile(config_paths.STONE_BRICK_HALF_DRILL_BELT));
+
+    let cached_stone_plan: ReturnType<typeof planClockAlternatives> | undefined;
+    const stonePlan = async () => {
+        cached_stone_plan ??= planClockAlternatives(await stone(), options);
+        return cached_stone_plan;
+    };
 
     afterEach(() => {
         vi.unstubAllEnvs();
@@ -192,8 +199,7 @@ describe("shortest swing counts first", () => {
         ];
 
         it("marks the 53 non-initial lower counts deferred in display order on a long default list", async () => {
-            const config = await stone();
-            const tasks = planClockAlternatives(config, options).tasks;
+            const tasks = (await stonePlan()).tasks;
             const swing_tasks = tasks.filter(task => /^swings-\d+$/.test(task.id));
             expect(swing_tasks.map(task => Number(task.id.slice(7)))).toEqual(other_counts);
 
@@ -242,7 +248,7 @@ describe("shortest swing counts first", () => {
         });
 
         it("leaves a short lower-count list (Military 240) equal by value with no deferral", async () => {
-            const military = withoutOutsideSupply(await loadConfigFromFile(config_paths.MILITARY_SCIENCE_240));
+            const military = withCopies(withoutOutsideSupply(await loadConfigFromFile(config_paths.MILITARY_SCIENCE_240)), 1);
             const tasks = planClockAlternatives(military, options).tasks;
             expect(tasks).toEqual(military_tasks);
             expect(tasks.filter(task => task.deferred_lower_swings === true)).toEqual([]);
@@ -284,7 +290,7 @@ describe("shortest swing counts first", () => {
         it("fires fallback in generateClockAlternatives when no initial clock is counted stable, running deferred counts descending before later stages", async () => {
             const config = await stone();
             const originalForConfig = generation.generateClockForConfig;
-            const stone_plan = planClockAlternatives(config, options);
+            const stone_plan = await stonePlan();
             expect(stone_plan.primary).not.toBeNull();
             const primary_result = stone_plan.primary!.alternatives[0].result;
             const unstable_primary = {

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ConfigSchema } from "../config/schema";
 import { generateClockAlternatives } from "./alternatives";
+import { selectedAlternativeOf } from "./generate-blueprint-test-helpers";
 import { timeStudyWindowsClock } from "./candidates/time-study-windows";
 import { unclockedRun } from "./plan/unclocked-run-build";
 import type { SimulationStabilityCheck } from "./plan/unclocked-run-types";
@@ -101,11 +102,20 @@ function itemsPerWindowCycle(check: SimulationStabilityCheck): number {
         : check.actual_output_items;
 }
 
+const cached_slot_clocks = new Map<number, ReturnType<typeof generateClockAlternatives>>();
+const generateSlotClock = (storage_size: number) => {
+    let result = cached_slot_clocks.get(storage_size);
+    if (!result) {
+        result = generateClockAlternatives(beltThroughChest(storage_size), { logger: quiet });
+        cached_slot_clocks.set(storage_size, result);
+    }
+    return result;
+};
+
 describe("a belt that feeds a machine through a steel chest with a slot limit of 4", () => {
     // red today: the selected clock is the unstable 0.75 a second clock
     it("clocks: the selected clock is stable at 2 a second", () => {
-        const result = generateClockAlternatives(beltThroughChest(4), { logger: quiet });
-        const selected = result.alternatives[result.selected_index];
+        const selected = selectedAlternativeOf(generateSlotClock(4));
         expect({ verdict: selected.verdict, items_per_second: selected.assessment.items_per_second })
             .toEqual({ verdict: "stable", items_per_second: 2 });
     });
@@ -128,8 +138,7 @@ describe("a belt that feeds a machine through a steel chest with a slot limit of
 describe("a belt that feeds a machine through a steel chest, at every slot limit", () => {
     // red today at 1 to 32 slots: the selected clock is the unstable 0.75 a second clock
     it.each([1, 4, 8, 16, 32, 36, 48])("clocks a chest of %i slots: the selected clock is stable at 2 a second", storage_size => {
-        const result = generateClockAlternatives(beltThroughChest(storage_size), { logger: quiet });
-        const selected = result.alternatives[result.selected_index];
+        const selected = selectedAlternativeOf(generateSlotClock(storage_size));
         expect({ verdict: selected.verdict, items_per_second: selected.assessment.items_per_second })
             .toEqual({ verdict: "stable", items_per_second: 2 });
     });
