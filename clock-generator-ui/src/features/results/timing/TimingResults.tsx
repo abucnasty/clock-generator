@@ -1,7 +1,16 @@
 import type { EntitySelection } from '@/utils/entitySelector';
 import { Box, Button, ButtonBase, Chip, IconButton, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { NumberField } from '@/controls/NumberField';
-import { Cancel, CheckCircle, Close, ExpandLess, ExpandMore, Pause, PlayArrow, RemoveCircleOutline, SkipNext, SkipPrevious } from '@mui/icons-material';
+import Cancel from '@mui/icons-material/Cancel';
+import CheckCircle from '@mui/icons-material/CheckCircle';
+import Close from '@mui/icons-material/Close';
+import ExpandLess from '@mui/icons-material/ExpandLess';
+import ExpandMore from '@mui/icons-material/ExpandMore';
+import Pause from '@mui/icons-material/Pause';
+import PlayArrow from '@mui/icons-material/PlayArrow';
+import RemoveCircleOutline from '@mui/icons-material/RemoveCircleOutline';
+import SkipNext from '@mui/icons-material/SkipNext';
+import SkipPrevious from '@mui/icons-material/SkipPrevious';
 import { HANDS_TEXT } from '@/utils/targetCounts';
 import { useClockTable } from '../table/useClockTable';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';

@@ -1,4 +1,7 @@
-import { Cancel, CheckCircle, RemoveCircleOutline, Warning } from '@mui/icons-material';
+import Cancel from '@mui/icons-material/Cancel';
+import CheckCircle from '@mui/icons-material/CheckCircle';
+import RemoveCircleOutline from '@mui/icons-material/RemoveCircleOutline';
+import Warning from '@mui/icons-material/Warning';
 import { Box, Table, TableBody, TableCell, TableHead, TableRow, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useId, type ReactNode } from 'react';
 import type { BuildLane, CheckedLaneRow, CheckedLanes, LocalFeedEntry, SharedLaneCause } from 'clock-generator/browser';

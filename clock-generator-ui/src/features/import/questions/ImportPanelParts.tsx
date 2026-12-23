@@ -1,5 +1,7 @@
 import { Box, Button, IconButton, Typography } from '@mui/material';
-import { Close, ExpandLess, ExpandMore } from '@mui/icons-material';
+import Close from '@mui/icons-material/Close';
+import ExpandLess from '@mui/icons-material/ExpandLess';
+import ExpandMore from '@mui/icons-material/ExpandMore';
 import type { ImportInputs } from 'clock-generator/browser';
 import type { ItemRef } from 'clock-generator/light';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';

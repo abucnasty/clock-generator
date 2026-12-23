@@ -1,5 +1,6 @@
 import type { ItemRef } from "clock-generator/light";
-import { Add, AddCircleOutline } from '@mui/icons-material';
+import Add from '@mui/icons-material/Add';
+import AddCircleOutline from '@mui/icons-material/AddCircleOutline';
 import { Box, Button, Paper, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { 
     RuleOperator, 

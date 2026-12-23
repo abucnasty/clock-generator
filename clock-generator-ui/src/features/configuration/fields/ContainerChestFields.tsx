@@ -1,5 +1,6 @@
 import { CraftingSpeedField, ProductivityField } from '@/controls/CraftingNumberFields';
-import { Add, Delete } from '@mui/icons-material';
+import Add from '@mui/icons-material/Add';
+import Delete from '@mui/icons-material/Delete';
 import { Box, Button, IconButton, Typography } from '@mui/material';
 import { formatNumberText } from '@/utils/numberText';
 import { ChestType } from 'clock-generator/light';

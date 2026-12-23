@@ -1,6 +1,6 @@
 import { isItemRef, type ItemRef } from 'clock-generator/light';
 import { Box } from '@mui/material';
-import { Block } from '@mui/icons-material';
+import Block from '@mui/icons-material/Block';
 import { useState } from 'react';
 import { useGameNames } from '@/hooks/useGameNames';
 import { factorioIconPath } from '@/utils/factorioIcon';

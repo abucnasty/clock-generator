@@ -1,4 +1,6 @@
-import { ContentCopy, Check, Warning } from '@mui/icons-material';
+import ContentCopy from '@mui/icons-material/ContentCopy';
+import Check from '@mui/icons-material/Check';
+import Warning from '@mui/icons-material/Warning';
 import {
     Alert,
     Box,
