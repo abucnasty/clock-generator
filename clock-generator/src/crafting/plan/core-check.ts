@@ -1,4 +1,5 @@
 import { configForSimulator } from "./core-config";
+import { readReply } from "./dispatch-counts";
 import type { Config } from "../../config";
 import { encodeCorpus } from "./run-corpus";
 import { backendOwner, currentRunBackend, SimulatorExecutionError, type RunBackend } from "./run-backend";
@@ -79,7 +80,7 @@ function preparedAnswer(config: Config, every_lane_dead_end: boolean, plan: bool
     const started = now();
     let answer: unknown;
     try {
-        answer = JSON.parse(to.core.run(request.text));
+        answer = readReply(to.core, request.text);
     } catch (error) {
         throw new SimulatorExecutionError(`The simulator prepare failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {

@@ -2,6 +2,7 @@ import { timedMaker } from "./maker-log";
 import { feedTheLoops } from "./plan/core-result";
 import { lossOutcomeOf, verifiedStockOf } from "./plan/core-result-stock";
 import { wire_priced_span } from "./plan/core-run-wire";
+import { readReply } from "./plan/dispatch-counts";
 import { currentRunBackend } from "./plan/run-backend";
 import type { RepeatCertificate } from "./plan/unclocked-run-build";
 import {
@@ -64,7 +65,7 @@ function priceProof(ledger: readonly ProofLedgerRow[], pilot: RecoveryProof): Pr
         const options = JSON.parse(request.options);
         if (loss) options.disturbance_trial.recover_to_certificate = pricing;
         else Object.assign(options, pricing);
-        const answer: CoreAnswer = JSON.parse(backend.core.run(JSON.stringify({ ...request, options: JSON.stringify(options) })));
+        const answer: CoreAnswer = readReply(backend.core, JSON.stringify({ ...request, options: JSON.stringify(options) }));
         if (!answer.ok) return undefined;
         const credited = answer.loop_ledger?.loss?.continuation_credited ?? 0;
         feedTheLoops(answer.loops, answer.loop_ledger, credited);
