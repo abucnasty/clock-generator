@@ -323,6 +323,8 @@ export interface TrialRun {
     fuel_levels?: FuelLevelSeries[];
     /** With the machine_stock option: what every machine and inserter held after each tick of the run */
     machine_stock?: StockRecording;
+    /** With the record_next_repeat option (`BuildRun.next_repeat_stock`) */
+    next_repeat_stock?: StockRecording;
     /** With the disturbance_trial option: what the build made after each trial of the loss */
     disturbance_trial?: LossOutcome;
     /** With the detect_repeat option: the repeat that ended the recorded run early, when one was found */
@@ -363,6 +365,7 @@ export function trialRunOf(run: BuildRun): TrialRun {
         machine_facts: machineFactsOfRegistry(run.entity_registry),
         fuel_levels: run.fuel_levels,
         machine_stock: run.machine_stock,
+        ...(run.next_repeat_stock && { next_repeat_stock: run.next_repeat_stock }),
         ...(run.timetable && { timetable: run.timetable }),
         disturbance_trial: run.disturbance_trial,
     }, run);

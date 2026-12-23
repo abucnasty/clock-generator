@@ -202,7 +202,7 @@ function executeAsBuiltCheck(
             if (long_run && stock) {
                 const rates = long_run.rateObservation();
                 const counted = wakeUpsAndCountersOfStock(rates.stock, config, rates.from_tick, rates.to_tick);
-                for_log?.keep(counted.wake_ups, { ...rates.stock, ticks: rates.to_tick }, rates.from_tick);
+                for_log?.keep(counted.wake_ups, rates.stock, rates.from_tick, rates.to_tick);
                 if (trace) trace.interval = rateInterval(rates.from_tick, rates.to_tick, rates.stock.ticks);
                 check.wake_ups = counted.wake_ups;
                 check.counters = counted.counters;

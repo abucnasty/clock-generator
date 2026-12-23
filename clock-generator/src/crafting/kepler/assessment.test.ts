@@ -35,7 +35,7 @@ test("an isolated proposal earns its own proof and plain replay without an ordin
         expect(result.kind).toBe("verified");
         if (result.kind !== "verified") throw Error(result.reason);
         const { plan, clock, routes, bytes } = result;
-        expect(costs).toMatchObject([{ dispatches: 20, unknown: 0, outcome: "verified" }]);
+        expect(costs).toMatchObject([{ dispatches: 19, unknown: 0, outcome: "verified" }]);
         expect(plan.shifts).toEqual([0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440]);
         const wire = checkDispatches(clock, run.mock.calls, run.mock.results.map(r => r.value));
         expect(wire.shifts.sort((a, b) => a - b)).toEqual(plan.shifts);
@@ -91,7 +91,7 @@ test("an isolated proposal earns its own proof and plain replay without an ordin
             reject(proposal, owner);
         }
         reject(proposal, altered);
-        expect(run).toHaveBeenCalledTimes(20);
+        expect(run).toHaveBeenCalledTimes(19);
     } finally {
         run.mockRestore();
         close();
@@ -181,7 +181,7 @@ test.each(["before", "during", "throw", "corrupt", "unknown", "mutation", "encod
             const failed = mode === "corrupt" || mode === "unknown";
             expect(result).toEqual(failed ? { kind: "error", reason: "engine" }
                 : { kind: "rejected", reason: "stale" });
-            const calls = mode === "before" ? 0 : (mode.endsWith("encode") || mode === "unknown") ? 20 : 1;
+            const calls = mode === "before" ? 0 : (mode.endsWith("encode") || mode === "unknown") ? 19 : 1;
             expect(run).toHaveBeenCalledTimes(calls);
             expect(reports).toMatchObject([{ attempts: calls, dispatches: calls,
                 unknown: ["throw", "mutation", "corrupt", "unknown"].includes(mode) ? 1 : 0,
@@ -268,7 +268,7 @@ test("an environment-requested exhaustive comparison cannot publish a sampled pr
             owner => verifyComparison(config, request, proposal, owner, () => false, encodeBlueprintFileBrowser));
         expect(result).toEqual({ kind: "error", reason: "engine" });
         expect(reports).toHaveLength(1);
-        expect(reports[0].dispatches).toBe(490);
+        expect(reports[0].dispatches).toBe(489);
         expect(reports[0].unknown).toBe(480);
     } finally {
         vi.unstubAllEnvs();
@@ -379,7 +379,7 @@ test("a build edited during plain replay cannot return evidence", () => {
                 return encodeBlueprintFileBrowser(file);
             }));
         expect(result).toEqual({ kind: "rejected", reason: "stale" });
-        expect(report).toHaveBeenCalledWith(expect.objectContaining({ dispatches: 20, unknown: 0 }));
+        expect(report).toHaveBeenCalledWith(expect.objectContaining({ dispatches: 19, unknown: 0 }));
     } finally {
         replay.mockRestore();
         close();

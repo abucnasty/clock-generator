@@ -170,7 +170,7 @@ test("native failures, incomplete coverage and altered exports never publish", (
     const routing = { kind: "rejected", reason: "routing" };
     const rejectReplay = (encoded: string, problem: string) => {
         expect.soft(replaysPlain(encoded, candidate, proposal), problem).toBe(false);
-        check(compare(() => encoded), costs, routing, 20);
+        check(compare(() => encoded), costs, routing, 19);
     };
     rejectReplay(book, "book");
     for (const problem of ["extra arm", "missing description", "delay", "missing nested tags"]) {
@@ -193,9 +193,9 @@ test("native failures, incomplete coverage and altered exports never publish", (
             return run;
         });
         check(compare(), costs, name === "exception" ? { kind: "error", reason: "engine" }
-            : name === "route" ? routing : { kind: "rejected", reason: "incomplete" }, 20);
+            : name === "route" ? routing : { kind: "rejected", reason: "incomplete" }, 19);
     }
-    check(compare(() => encodeBlueprintFile({ blueprint: winner.result.blueprint })), costs, routing, 20);
+    check(compare(() => encodeBlueprintFile({ blueprint: winner.result.blueprint })), costs, routing, 19);
     const error = { kind: "error", reason: "engine" };
     const stale = { kind: "rejected", reason: "stale" };
     function check(result: ReturnType<typeof compare>, reports: ComparisonCost[], expected: { kind: string; reason: string },
@@ -215,7 +215,7 @@ test("native failures, incomplete coverage and altered exports never publish", (
     const unpriced: ComparisonCost[] = [];
     const rejected = compareKepler(binding, versions, winner, cost => unpriced.push(cost));
     corrupt.mockRestore();
-    expect(unpriced[0]).toMatchObject({ unknown: 1, refused: 0, dispatches: 20 });
+    expect(unpriced[0]).toMatchObject({ unknown: 1, refused: 0, dispatches: 19 });
     expect(rejected.reply.outcome).toEqual(error);
     expect(rejected.resolve(binding, ref, key)).toBeUndefined();
     for (const at of [1, 18]) {

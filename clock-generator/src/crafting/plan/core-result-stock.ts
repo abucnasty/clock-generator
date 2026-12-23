@@ -3,7 +3,7 @@ import { isItemRef, itemLabel, itemRefOf, itemRefOrNullOf, type ItemRef } from '
 import type { Config } from '../../config';
 import { FactorioDataService } from '../../data/factorio-data-service';
 import type { RawTransferRecord } from './unclocked-run-build';
-import type { RunOptions } from './unclocked-run-types';
+import type { BuildRun, RunOptions } from './unclocked-run-types';
 import { decodeCorpusValue } from './run-corpus';
 import { rememberFailureState, rememberWireWitness } from '../assessment';
 import { wire_item, wire_loss_outcome, wire_transitions } from './core-run-wire';
@@ -503,6 +503,37 @@ export function verifiedStockOf(value: unknown): StockRecording {
         return inserter;
     };
     return { ticks, ...(detail !== undefined && { detail }), machines: machines.map(machineOf), inserters: inserters.map(inserterOf) };
+}
+
+
+/** The first `ticks` ticks of a stock, as a run that ended there gives it. Each series is still made at its first read. */
+function stockThrough(stock: StockRecording, ticks: number): StockRecording {
+    /** The entity with every member as it is, but its series cut */
+    const cut = <T extends object>(entity: T): T => {
+        const out = {} as T;
+        for (const key of Object.getOwnPropertyNames(entity) as (keyof T & string)[]) {
+            madeAtFirstRead(out, key, () => {
+                const value: unknown = entity[key];
+                if (!Array.isArray(value)) return value;
+                return key === "inputs" || key === "outputs" ? value.map(cut<ItemStockSeries>) : value.slice(0, ticks);
+            }, Object.prototype.propertyIsEnumerable.call(entity, key));
+        }
+        return out;
+    };
+    return { ...stock, ticks, machines: stock.machines.map(cut), inserters: stock.inserters.map(cut) };
+}
+
+
+/**
+ * The stock of the run's span, and with `record_next_repeat` the recording that goes on past it. Only a repeat and one tick more
+ * past the span is that: the stock of a span that ends within a tick is longer than the span as well.
+ */
+export function stocksOf(options: RunOptions, stock: unknown, span_ticks: number, repeat: BuildRun["state_repeat"]): Pick<BuildRun, "machine_stock" | "next_repeat_stock"> {
+    if (options.machine_stock !== true) return { machine_stock: undefined };
+    const recorded = verifiedStockOf(stock);
+    const goes_on = options.record_next_repeat === true && repeat !== undefined
+        && recorded.ticks === span_ticks + repeat.cycle_bins * repeat.bin_ticks + 1;
+    return goes_on ? { machine_stock: stockThrough(recorded, span_ticks), next_repeat_stock: recorded } : { machine_stock: recorded };
 }
 
 

@@ -714,6 +714,8 @@ export interface RunOptions {
      * `provenRepeatBin`); any other run is never cut short.
      */
     detect_repeat?: boolean;
+    /** With `detect_repeat` and `machine_stock`: also record the repeat after the one that ends the run, on a copy of its state (`BuildRun.next_repeat_stock`) */
+    record_next_repeat?: true;
     observe_repeat_proof?: true;
     /**
      * Sample the run at the listed window-cycle boundaries in increasing order. A stop index ends the
@@ -771,6 +773,8 @@ export interface BuildRun extends RunOutputCycle, TransferPlan {
     state_transition_history: CompactStateTransitionHistory;
     fuel_levels: FuelLevelSeries[] | undefined;
     machine_stock: StockRecording | undefined;
+    /** With `record_next_repeat`, on a run that ended at its repeat: `machine_stock` with the repeat after it and one tick more */
+    next_repeat_stock?: StockRecording;
     /** With raw_transfers: each inserter's transfer records as the core logged them, by entity id, in the order they were made */
     raw_transfers?: ReadonlyMap<string, RawTransferRecord[]>;
     /** With machine_stock, the target items dropped on the recording's first executed tick. */
