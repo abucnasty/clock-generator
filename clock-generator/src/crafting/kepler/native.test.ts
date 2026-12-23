@@ -54,7 +54,7 @@ test.each(native_variants)("native comparison and exact plain export for %s", (n
         const [cost] = costs;
         expect(costs).toHaveLength(1);
         expect(cost).toMatchObject({ attempts: core.mock.calls.length, dispatches: core.mock.calls.length,
-            batch_members: 0, refused: 0, unknown: 0, outcome: "verified" });
+            refused: 0, unknown: 0, outcome: "verified" });
         expect(cost.ledger!.rows.reduce((sum, row) => sum + row.ticks, 0)).toBe(wire.stepped);
         core.mockRestore();
         console.log(JSON.stringify({ name, cost, wire }));
@@ -93,7 +93,6 @@ test("loaded misses make zero native calls", async () => {
     const capped = await isolatedPair();
     const backend = currentRunBackend()!;
     const run = vi.spyOn(backend.core, "run");
-    const batch = vi.spyOn(backend.core, "batch");
     function abstains(config: typeof capped, reason: string) {
         const report = vi.fn();
         expect(compareKepler(request(config), versions, undefined, report).reply.outcome).toEqual({ kind: "abstain", reason });
@@ -106,7 +105,6 @@ test("loaded misses make zero native calls", async () => {
     }
     abstains(capped, "unsupported");
     expect(run).not.toHaveBeenCalled();
-    expect(batch).not.toHaveBeenCalled();
 });
 
 test("native failures, incomplete coverage and altered exports never publish", () => {
@@ -205,7 +203,7 @@ test("native failures, incomplete coverage and altered exports never publish", (
         expect.soft(result.resolve(binding, ref, key), expected.reason).toBeUndefined();
         expect.soft(result.reply.outcome).toEqual(expected);
         expect.soft(reports).toHaveLength(1);
-        expect.soft(reports[0]).toMatchObject({ attempts: calls, dispatches: calls, batch_members: 0,
+        expect.soft(reports[0]).toMatchObject({ attempts: calls, dispatches: calls,
             outcome: cancelled ? "cancelled" : expected.kind, reason: expected.reason,
             refused: failure === "refusal" ? 1 : 0, unknown: failure ? 1 : 0, ...(failure && { failure }) });
     }

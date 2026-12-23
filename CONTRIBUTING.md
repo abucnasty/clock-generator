@@ -153,7 +153,7 @@ so browser consumers can use its values without pulling in Node.
 Search for `Source of truth` at the decision itself. Keep the rule there and point callers to it.
 
 - **Which error wins for a closed job?** [Request::read_for_job](clock-generator-core/crates/core/src/contracts/request.rs)
-  rejects malformed input before looking up the job. The [batch test](clock-generator-core/crates/batch/tests/batch_equals_singles.rs)
+  rejects malformed input before looking up the job. The [single call test](clock-generator-core/crates/job/tests/single_calls.rs)
   checks that the lookup never runs for those inputs.
 - **Can this preview show a worker answer?** [usePlanAnswer](clock-generator-ui/src/features/import/preview/planAsState.ts)
   checks the query and revision. Exercise a delayed answer in [Plan As](clock-generator-ui/src/features/import/preview/PlanAs.test.tsx).

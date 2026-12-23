@@ -62,8 +62,8 @@ ENV_CLEARED = ['CLOCK_PROOF_PHASES']
 ENV_IGNORED = ['CLOCK_RECORDING_CACHE', 'CLOCK_RECORDING_CACHE_DIR', 'CLOCK_RECORDING_CACHE_LOG', 'CLOCK_GENERATOR_ROOT',
                'CLOCK_CORE_REQUIRED', 'CLOCK_CORE_TESTS_OUT', 'CLOCK_FROZEN_LINES', 'CLOCK_FIND_PREVIEW']
 
-# The add-on reads the batch thread count. Test-only inputs do not reach a blast.
-CORE_KEYED = ['CORE_BATCH_THREADS']
+# The add-on reads no setting of this kind. Test-only inputs do not reach a blast.
+CORE_KEYED: list[str] = []
 CORE_IGNORED = ['CORE_TEST_ADDON', 'CORE_TEST_DUMP', 'CORE_TEST_JOB', 'CORE_TEST_MORE', 'CORE_TEST_OUT']
 CORE_TREE = 'clock-generator-core'
 CORE_ADDON = 'clock-generator-core/target/engine-node.node'

@@ -50,7 +50,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "engine-batch"
+name = "engine-job"
 version = "0.3.0"
 dependencies = [
  "engine",
@@ -62,7 +62,7 @@ name = "engine-node"
 version = "0.3.0"
 dependencies = [
  "engine",
- "engine-batch",
+ "engine-job",
  "napi",
  "napi-derive",
  "serde_json",

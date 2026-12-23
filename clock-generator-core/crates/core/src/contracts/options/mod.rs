@@ -69,9 +69,6 @@ pub struct RunOptions {
     pub observe_repeat_proof: Option<bool>,
     /// Certify the span from its ordinary end, up to this many window cycles from its origin.
     pub prove_repeat_cycles: Option<f64>,
-    /// Look for a bounded repeat certificate within the requested span.
-    #[serde(skip)]
-    pub certify_repeat: Option<bool>,
     /// Judge whole repeats, stop warm-up on the matching boundary, and size loss holds by the undisturbed orbit.
     pub orbit_judging: Option<bool>,
     /// Skip whole, exact repeats in an unobserved loss cut (default true).
@@ -165,16 +162,12 @@ impl RunOptions {
     /// The options' codec text: the undefined marker is an absent member, any other marker is refused
     pub fn parse(text: &str) -> Res<RunOptions> {
         let mut value = OrderedJsonValue::options(text)?;
-        let mut certify_repeat = None;
         if let OrderedJsonValue::Object(o) = &mut value {
             if o.remove("on_context").is_some_and(|v| !matches!(v,OrderedJsonValue::Scalar(Value::Null))) {
                 o.insert("align_fill",OrderedJsonValue::Scalar(Value::Bool(true)));
             }
-            certify_repeat = o.remove("certify_repeat").map(|value| value.decode::<Option<bool>>()).transpose()?.flatten();
         }
-        let mut options: Self = value.decode().map_err(|e| format!("run option: {}", e.split(", expected").next().unwrap_or_default()))?;
-        options.certify_repeat = certify_repeat;
-        Ok(options)
+        value.decode().map_err(|e| format!("run option: {}", e.split(", expected").next().unwrap_or_default()))
     }
 }
 

@@ -2,7 +2,7 @@ import type { Config, ConfigOverrides } from "./schema";
 
 /**
  * The planner's own period: the number of output cycles in one window cycle, where one of the generator's searches sets
- * it (the `lcm-N` repeat, Coordinated Sources, Round-Robin's shorter replan, primitive verification, the selected clock's
+ * it (Time Study's smaller clock, Coordinated Sources, Round-Robin's shorter replan, primitive verification, the selected clock's
  * tightening, Region Lift). It is no setting of the user's configuration: the schema refuses
  * `overrides.lcm` with the retirement message (config/format.ts), so only the generator writes it.
  *

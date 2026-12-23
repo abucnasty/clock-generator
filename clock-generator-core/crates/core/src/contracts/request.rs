@@ -1,4 +1,4 @@
-//! The text contract shared by single, batch and WebAssembly jobs.
+//! The text contract shared by native and WebAssembly jobs.
 use crate::serialization::OrderedJsonValue;
 use serde::{Deserialize, Deserializer};
 

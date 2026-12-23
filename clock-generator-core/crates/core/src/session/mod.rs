@@ -260,7 +260,6 @@ impl Session {
     /// `run_unkept` with reuse of completed answers. The request, game data and pickup geometry determine the result.
     /// The loop ledger records the work of this call, so a cache hit reuses the result with an empty work count.
     /// Check mode runs the request again and compares the result of the two calls. A refusal is not kept.
-    /// A batch (`admit` and `run_admitted`) neither reads nor keeps texts.
     pub fn run(&mut self, config_text: &str, options_text: &str, copies_text: Option<&str>, members: Members) -> Result<String, String> {
         let key = AnswerKey {
             config: config_text.to_string(),
@@ -297,8 +296,7 @@ impl Session {
 
     /// The first half of `run`, the only one that changes the session: the copies made, the config parsed (kept), the
     /// options parsed, and the planned build prepared where none is kept for its world and options (with what the config
-    /// and the options refuse before that). A batch admits its runs one after another, then ticks them (`run_admitted`)
-    /// against the session shared read-only.
+    /// and the options refuse before that).
     pub fn admit(&mut self, config_text: &str, options_text: &str, copies_text: Option<&str>, members: Members) -> Result<Admitted, String> {
         if members.loss_feeds && copies_text.is_some() {
             return Err(loss_feeds::ON_COPIES.into());
@@ -336,8 +334,7 @@ impl Session {
         Ok(Admitted { build, options: opts, key, prepared_here, members, copies })
     }
 
-    /// The second half of `run`: the run's ticks and its answer, reading the session only (so several admitted runs can
-    /// tick at once on threads of their own, each run on one thread)
+    /// The second half of `run`: the run's ticks and its answer, reading the session only
     pub fn run_admitted(&self, admitted: &Admitted) -> Result<String, String> {
         self.run_admitted_counted(admitted).map(|(text, _)| text)
     }

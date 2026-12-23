@@ -53,18 +53,19 @@ it("settles the original crash once after restoration and keeps a separate close
     expect(close).toHaveBeenCalledTimes(1);
 });
 
-it("counts a refused batch member once and keeps failed trials distinct from crashes", () => {
-    const { session } = fixture({ run: vi.fn(), batch: () => ({ answers: ['{"ok":true}', '{"ok":false,"refused":"limit"}'], memberMs: [0, 0] }) });
+it("counts a refused request once and keeps failed trials distinct from crashes", () => {
+    const { session } = fixture({ run: vi.fn().mockReturnValueOnce('{"ok":true}').mockReturnValueOnce('{"ok":false,"refused":"limit"}') });
     try {
         const reply = session.execute(ticket, () => {
-            currentRunBackend()!.core.batch!(["a", "b"]);
+            currentRunBackend()!.core.run("a");
+            currentRunBackend()!.core.run("b");
             return { kind: "failed", reason: "limit" };
         }, () => ({ steps: 7, unknown: false }));
         expect(reply.outcome).toEqual({ kind: "failed", reason: "limit" });
         expect(reply.counts?.refused).toBe(1);
-        expect(reply.work).toEqual({ ...zero, calls: 1, members: 2, steps: 7 });
+        expect(reply.work).toEqual({ ...zero, calls: 2, members: 2, steps: 7 });
         expect(taskWork(reply.counts, { rows: [{ credited_ticks: 5 }, {}], memo_hits: [{ hits: 3 }] }))
-            .toEqual({ ...zero, calls: 1, members: 2, credits: 5, hits: 3, unknown: true });
+            .toEqual({ ...zero, calls: 2, members: 2, credits: 5, hits: 3, unknown: true });
     } finally {
         session.close();
     }

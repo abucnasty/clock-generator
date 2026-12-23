@@ -24,10 +24,6 @@ export class SimulatorExecutionError extends Error {
 /** The core, as its installer binds it: a request text in, a result text out (never a throw for a refusal) */
 export interface CoreCall {
     run(request: string): string;
-    /**
-     * The Node binding can evaluate independent requests together and returns each answer in request order.
-     */
-    batch?(requests: string[]): { answers: string[]; memberMs: number[] };
 }
 
 export interface ProofCacheCounts {
@@ -179,7 +175,7 @@ export function assertBackendCanOpen(): void {
 
 /**
  * Borrow the caller's synchronous job without opening it, changing memo or
- * proof epochs, or acquiring its pending batch. Only the dispatch view is
+ * proof epochs. Only the dispatch view is
  * temporary. The owner's cumulative counters remain live across fresh().
  */
 export function withInstalledTask<T>(work: () => T, report?: (counts: TaskCounts) => void): T {

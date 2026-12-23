@@ -101,8 +101,9 @@ pub(crate) fn output_swing_limit(config: &Config, build: &PlanBuild, setpoint: &
     let last_free_put = 4;
     let wait = service - last_free_put;
     // All listed variants use an integral number of these hand intervals.
-    // Restrict to the existing 2,400-tick observed-window horizon, allowing
-    // for the configured or natural LCM and up to three times it.
+    // Restrict to the existing 2,400-tick observed-window horizon. Divide by
+    // three because Time Study and Coordinated Sources can set a longer repeat
+    // than the configured or natural LCM read here. A lower count only skips less.
     let through_count = 2400 / hand_ticks / repeats / 3;
     (through_count > 0).then_some(OutputSwingLimit {
         through_count: through_count as u64,

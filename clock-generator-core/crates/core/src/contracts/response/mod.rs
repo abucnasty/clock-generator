@@ -299,9 +299,6 @@ pub fn fields_as_codec(f: &Fields) -> Value {
     if let Some(witness) = &f.return_witness {
         value["return_witness"] = json!(witness);
     }
-    if let Some(observation) = f.repeat_certificate_observation {
-        value["repeat_certificate_observation"] = json!(observation);
-    }
     value
 }
 
@@ -380,7 +377,7 @@ pub fn shadow_as_value(s: &crate::shadow::Shadow) -> Value {
     })
 }
 
-/// Additional answer kinds carried by the same single, batch and WASM contract.
+/// Additional answer kinds carried by the same native and WASM contract.
 #[derive(serde::Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum KindAnswer {

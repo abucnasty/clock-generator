@@ -389,10 +389,10 @@ The runs of the rows of one `maker` and `purpose` add up to the `runs` of its `w
 | `runs` | the warm-up runs with these values |
 
 ```json
-{"job":"config-ACCUMULATOR_320","event":"shadow","rows":[{"maker":"derived","purpose":"planning","outcome":"found","cycle":3,"stays":false,"ran":10,"asked":10,"runs":1},{"maker":"derived","purpose":"first_span","outcome":"found","cycle":5,"stays":false,"ran":7,"asked":10,"runs":1},{"maker":"derived","purpose":"taker_order","outcome":"found","cycle":6,"stays":true,"ran":10,"asked":10,"runs":14},{"maker":"fractional","purpose":"planning","outcome":"none","cycle":null,"stays":false,"ran":10,"asked":10,"runs":2}]}
+{"job":"config-ACCUMULATOR_320","event":"shadow","rows":[{"maker":"derived","purpose":"planning","outcome":"found","cycle":3,"stays":false,"ran":10,"asked":10,"runs":1},{"maker":"derived","purpose":"first_span","outcome":"found","cycle":5,"stays":false,"ran":7,"asked":10,"runs":1},{"maker":"fractional","purpose":"planning","outcome":"none","cycle":null,"stays":false,"ran":10,"asked":10,"runs":2}]}
 ```
 
-The example is shortened: four rows.
+The example is shortened: three rows.
 
 ### `seconds`: the seconds of the job
 
@@ -406,7 +406,7 @@ When both sides of a comparison were made with `--log`, `blast.sh compare` repor
 A check that makers share is counted where it was first made. The figures are wall-clock seconds. The example shows three clock rows.
 
 ```json
-{"job":"config-ACCUMULATOR_320","event":"seconds","clocks":[{"id":"round_robin_polling","holds":true,"seconds":0.696},{"id":"round_robin_polling_per_hand","holds":true,"seconds":0.842},{"id":"time_division_windows","holds":true,"seconds":2.047}],"makers":{"primary-planning":0.658,"planned-belt-slack":0.472,"fractional":0.521,"even-hands":0.364,"swings-2":0.094,"swings-3":0.035,"swings-4":0.065,"lcm-18":0.012,"lcm-27":0.018,"derived":0.678,"shifted-swings":0.27,"per-branch":4.568,"tighten-selected":11.318},"shared_lane_check_seconds":0.001,"copies_trial_seconds":0,"loss_trials_one_copy_seconds":0.296,"timetable_seconds":0.833,"repeat_check_seconds":1.077}
+{"job":"config-ACCUMULATOR_320","event":"seconds","clocks":[{"id":"round_robin_polling","holds":true,"seconds":0.696},{"id":"round_robin_polling_per_hand","holds":true,"seconds":0.842},{"id":"time_division_windows","holds":true,"seconds":2.047}],"makers":{"primary-planning":0.658,"planned-belt-slack":0.472,"fractional":0.521,"even-hands":0.364,"swings-2":0.094,"swings-4":0.065,"derived":0.678,"shifted-swings":0.27,"per-branch":4.568,"tighten-selected":11.318},"shared_lane_check_seconds":0.001,"copies_trial_seconds":0,"loss_trials_one_copy_seconds":0.296,"timetable_seconds":0.833,"repeat_check_seconds":1.077}
 ```
 
 The example is of a run with the repeat check.

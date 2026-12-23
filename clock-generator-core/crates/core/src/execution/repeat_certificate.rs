@@ -352,8 +352,6 @@ pub struct RepeatEvidence {
 pub(super) struct RepeatObservations {
     boundaries: HashMap<StateKey, Vec<(i64, Vec<f64>)>>,
     margins: Vec<ThresholdMargins>,
-    pub best: Option<RepeatEvidence>,
-    pub first_match: Option<RepeatEvidence>,
 }
 
 impl RepeatObservations {
@@ -384,27 +382,6 @@ impl RepeatObservations {
             same_structure.binary_search_by_key(&at, |(bin, _)| *bin).ok().map(|index| same_structure[index].1.as_slice())
         };
         let margins_since = |start: i64| &self.margins[(start + 1) as usize..=boundary as usize];
-        if self.first_match.is_none() {
-            for (earlier, previous) in same_structure.iter().rev() {
-                let mut drift = 0.0_f64;
-                let close = values.len() == previous.len()
-                    && values.iter().zip(previous).all(|(current, previous)| {
-                        let delta = (current - previous).abs();
-                        drift = drift.max(delta);
-                        delta <= REPEAT_EPSILON
-                    });
-                if close {
-                    self.first_match = Some(RepeatEvidence {
-                        first_bin: *earlier, closing_bin: boundary, repeat_ticks: (boundary - earlier) * bin_ticks,
-                        observed_repeats: 1,
-                        certificate: RepeatCertificate {
-                            drift_per_repeat: drift, ..exact_certificate()
-                        },
-                    });
-                    break;
-                }
-            }
-        }
         for (last, c) in same_structure.iter().rev() {
             let period = boundary - last;
             let first = boundary - 3 * period;
@@ -418,14 +395,9 @@ impl RepeatObservations {
             let Some(certificate) = measure([a, b, c, &values], margins_since(first), period as usize, repeat_ticks) else {
                 continue;
             };
-            let evidence = RepeatEvidence { first_bin: first, closing_bin: boundary, repeat_ticks, observed_repeats: 3, certificate };
             if certificate.covers() {
+                let evidence = RepeatEvidence { first_bin: first, closing_bin: boundary, repeat_ticks, observed_repeats: 3, certificate };
                 return Some((evidence, key, values));
-            }
-            if self.best.is_none_or(|best| {
-                certificate.safe_ticks.unwrap_or(0.0) > best.certificate.safe_ticks.unwrap_or(0.0)
-            }) {
-                self.best = Some(evidence);
             }
         }
         same_structure.push((boundary, values));

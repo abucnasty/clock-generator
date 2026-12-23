@@ -42,7 +42,7 @@ function gearBuild() {
 test.skipIf(coreMissing() !== undefined)("verdict trials skip output hands and the primary clock still reports them", async () => {
     const config = await parseConfig(JSON.stringify(gearBuild()));
     const core = currentRunBackend()!.core;
-    const run = core.run, batch = core.batch;
+    const run = core.run;
     const omitted = new Map<string, string>();
     const check = (request: string, response: string) => {
         const parsed = JSON.parse(request) as Request;
@@ -53,13 +53,6 @@ test.skipIf(coreMissing() !== undefined)("verdict trials skip output hands and t
         check(request, response);
         return response;
     };
-    if (batch !== undefined) {
-        core.batch = requests => {
-            const response = batch(requests);
-            requests.forEach((request, index) => check(request, response.answers[index]));
-            return response;
-        };
-    }
     try {
         const { primary } = planClockAlternatives(config, { logger: quiet });
         const clock_run = primary?.alternatives[0]?.result.clock_only_run;
@@ -85,6 +78,5 @@ test.skipIf(coreMissing() !== undefined)("verdict trials skip output hands and t
         expect(recorded_hands).toBeGreaterThan(0);
     } finally {
         core.run = run;
-        core.batch = batch;
     }
 });

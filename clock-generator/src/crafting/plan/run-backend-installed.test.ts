@@ -40,7 +40,6 @@ test("quiet proof and direct requests use the frozen job while reporting only th
                 expect(currentRunMemo()).toBe(memo);
                 const view = currentRunBackend()!;
                 expect(backendOwner(view)).toBe(owner);
-                expect(view.core.batch).toBeUndefined();
                 expect(view.core.run("limit")).toBe(refused);
                 expect(view.core.run("proof")).toBe(accepted);
                 return ask();
@@ -138,11 +137,14 @@ test("the real registered native opener can install once under quiet ownership",
     });
 });
 
-test("batch loss, panic and cleanup errors keep the original failure and restore before delivery", () => {
-    const primary = Error("batch");
+test("a thrown request, panic and cleanup errors keep the original failure and restore before delivery", () => {
+    const primary = Error("request");
     const cleanup = Error("end");
     const delivery = Error("delivery");
-    const owner = { core: { run: () => '{"ok":true,"panic":true,"probe":2}', batch() { throw primary; } },
+    const owner = { core: { run: (request: string) => {
+        if (request === "lost") throw primary;
+        return '{"ok":true,"panic":true,"probe":2}';
+    } },
         proof_cache: { begin: vi.fn(), end: vi.fn(), counts: vi.fn() } };
     installed(owner, () => {
         const build = config();
@@ -152,9 +154,9 @@ test("batch loss, panic and cleanup errors keep the original failure and restore
         try {
             withInstalledTask(() => withRunMemo(() => {
                 runObservation(build, {}, "probe", true);
-                currentRunBackend()!.core.batch!(["a", "b"]);
+                currentRunBackend()!.core.run("lost");
             }), counts => {
-                expect(counts).toMatchObject({ dispatches: 2, members: 3, missing_replies: 2, panics: 1 });
+                expect(counts).toMatchObject({ dispatches: 2, members: 2, missing_replies: 1, panics: 1 });
                 expect(currentRunBackend()).toBe(owner);
                 expect(withInstalledTask(() => 9)).toBe(9);
                 throw delivery;

@@ -103,11 +103,6 @@ export function watchNativeTicks() {
     }
     backend.core = {
         run: request => read(original.run(request)),
-        ...(original.batch && {batch(requests: string[]) {
-            const batch = original.batch!(requests);
-            batch.answers.forEach(read);
-            return batch;
-        }}),
     };
     return {ticks: () => total, close: () => { backend.core = original; }};
 }

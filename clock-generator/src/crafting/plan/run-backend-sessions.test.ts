@@ -70,7 +70,6 @@ test("a frozen owner never exposes a reusable task binding", () => {
     });
     expect(owner.core).toBe(core);
     expect(() => stale.core.run("{}")).toThrow(/closed/);
-    expect(() => stale.core.batch!(["{}"])).toThrow(/closed/);
     expect(() => stale.fresh!()).toThrow(/closed/);
     withRunBackend(owner, () => {
         expect(() => stale.core.run("{}")).toThrow(/closed/);
@@ -207,8 +206,7 @@ test("caught scalar errors retain envelope counts and original error order", () 
 });
 
 function fake(value: number): RunBackend {
-    const run = () => JSON.stringify({ ok: true, probe: value });
-    return { core: { run, batch: requests => ({ answers: requests.map(run), memberMs: [] }) } };
+    return { core: { run: () => JSON.stringify({ ok: true, probe: value }) } };
 }
 
 test("restore the previous job and counters on success and failure", () => {
@@ -233,7 +231,7 @@ test("restore the previous job and counters on success and failure", () => {
             else expect(execute()).toBe(42);
             expect(report).toHaveBeenCalledTimes(1);
             expect(report.mock.calls[0][0]).toMatchObject({ answered: { observation: 1 },
-                dispatches: 1, members: 1, batch_members: 0, unused: 0, missing_replies: 0 });
+                dispatches: 1, members: 1, missing_replies: 0 });
             expect(currentRunBackend()).toBe(outer);
             expect(runBackendCounts()).toEqual(before);
         }

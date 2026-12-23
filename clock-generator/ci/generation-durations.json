@@ -40,7 +40,7 @@
  "src/crafting/priced-proof-gate.generation.test.ts": 8.8,
  "src/crafting/proof-continuation.generation.test.ts": 494.8,
  "src/crafting/proof-recording.generation.test.ts": 193.8,
- "src/crafting/public-default-generation-data.generation.test.ts": 79.1,
+ "src/crafting/public-default-generation-data.generation.test.ts": 0.1,
  "src/crafting/region-layer-fallback.generation.test.ts": 340.3,
  "src/crafting/region-layer-shared-export.generation.test.ts": 0.6,
  "src/crafting/region-layer.generation.test.ts": 208.8,

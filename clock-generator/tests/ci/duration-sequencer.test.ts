@@ -1,20 +1,14 @@
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TestSpecification } from 'vitest/node';
 import { readWorkflow } from './workflow';
 import DurationSequencer, {
     TAKT_80_WITNESS_KEY,
-    applyCoreBatchThreads,
     assignShards,
     estimatedSeconds,
     planShards,
-    resolveCoreBatchThreads,
     secondsOf,
-    type BatchThreadsContext,
-    type BatchThreadsDecision,
     type ShardItem,
 } from '../../ci/duration-sequencer';
 
@@ -219,37 +213,19 @@ describe('Takt 80 reserved Gen 1 placement and coverage', () => {
         ], 6, new Set(['generation']))).toThrow();
     });
 
-    it('keeps placement independent of github.event_name and CORE_BATCH_THREADS', async () => {
+    it('keeps placement independent of github.event_name', async () => {
         vi.spyOn(console, 'log').mockImplementation(() => {});
-        const saved_event = process.env.GITHUB_EVENT_NAME;
-        const saved_gate = process.env.CI_GENERATION_BATCH_THREADS_PR;
-        const saved_threads = process.env.CORE_BATCH_THREADS;
         try {
             const runs: string[][][] = [];
-            for (const env_case of [
-                { GITHUB_EVENT_NAME: 'pull_request', CI_GENERATION_BATCH_THREADS_PR: 'true', CORE_BATCH_THREADS: undefined },
-                { GITHUB_EVENT_NAME: 'workflow_dispatch', CI_GENERATION_BATCH_THREADS_PR: 'false', CORE_BATCH_THREADS: undefined },
-                { GITHUB_EVENT_NAME: 'push', CI_GENERATION_BATCH_THREADS_PR: 'false', CORE_BATCH_THREADS: '1' },
-            ]) {
-                if (env_case.GITHUB_EVENT_NAME === undefined) delete process.env.GITHUB_EVENT_NAME;
-                else process.env.GITHUB_EVENT_NAME = env_case.GITHUB_EVENT_NAME;
-                if (env_case.CI_GENERATION_BATCH_THREADS_PR === undefined) delete process.env.CI_GENERATION_BATCH_THREADS_PR;
-                else process.env.CI_GENERATION_BATCH_THREADS_PR = env_case.CI_GENERATION_BATCH_THREADS_PR;
-                if (env_case.CORE_BATCH_THREADS === undefined) delete process.env.CORE_BATCH_THREADS;
-                else process.env.CORE_BATCH_THREADS = env_case.CORE_BATCH_THREADS;
-
+            for (const event of ['pull_request', 'workflow_dispatch', 'push']) {
+                vi.stubEnv('GITHUB_EVENT_NAME', event);
                 const shards = await runAllShards(discovered_specs, 6);
                 runs.push(shards.map(shard => shard.map(spec => specKey(spec))));
             }
             expect(runs[1]).toEqual(runs[0]);
             expect(runs[2]).toEqual(runs[0]);
         } finally {
-            if (saved_event === undefined) delete process.env.GITHUB_EVENT_NAME;
-            else process.env.GITHUB_EVENT_NAME = saved_event;
-            if (saved_gate === undefined) delete process.env.CI_GENERATION_BATCH_THREADS_PR;
-            else process.env.CI_GENERATION_BATCH_THREADS_PR = saved_gate;
-            if (saved_threads === undefined) delete process.env.CORE_BATCH_THREADS;
-            else process.env.CORE_BATCH_THREADS = saved_threads;
+            vi.unstubAllEnvs();
         }
     });
 
@@ -331,293 +307,11 @@ describe('Takt 80 reserved Gen 1 placement and coverage', () => {
     });
 });
 
-describe('CORE_BATCH_THREADS selection and worker propagation', () => {
-    const takt_item: ShardItem = { key: TAKT_80_KEY, seconds: 998.2 };
-    const other_item: ShardItem = { key: 'generation:src/crafting/proof-continuation.generation.test.ts', seconds: 494.8 };
-
-    it('sets CORE_BATCH_THREADS=4 only for the Takt 80 singleton on a PR run with >= 4 usable CPUs', () => {
-        const env: NodeJS.ProcessEnv = {
-            CI_GENERATION_BATCH_THREADS_PR: 'true',
-            GITHUB_EVENT_NAME: 'pull_request',
-        };
-        const decision: BatchThreadsDecision = applyCoreBatchThreads([takt_item], env, 4);
-        expect(decision.override).toBe('4');
-        expect(decision.effective).toBe('4');
-        expect(decision.log_label).toContain('CORE_BATCH_THREADS=4');
-        expect(env.CORE_BATCH_THREADS).toBe('4');
-
-        // Also eligible at higher CPU counts
-        const ctx16: BatchThreadsContext = {
-            selected: [takt_item],
-            env: {
-                CI_GENERATION_BATCH_THREADS_PR: 'true',
-                GITHUB_EVENT_NAME: 'pull_request',
-            },
-            available_parallelism: 16,
-        };
-        expect(resolveCoreBatchThreads(ctx16).override).toBe('4');
-    });
-
-    it('leaves an already-set CORE_BATCH_THREADS untouched', () => {
-        for (const preset of ['1', '2', '8']) {
-            const env: NodeJS.ProcessEnv = {
-                CI_GENERATION_BATCH_THREADS_PR: 'true',
-                GITHUB_EVENT_NAME: 'pull_request',
-                CORE_BATCH_THREADS: preset,
-            };
-            const decision = applyCoreBatchThreads([takt_item], env, 4);
-            expect(decision.override).toBeUndefined();
-            expect(decision.effective).toBe(preset);
-            expect(env.CORE_BATCH_THREADS).toBe(preset);
-        }
-    });
-
-    it('leaves CORE_BATCH_THREADS unset for mixed assignments, other singletons, missing target, < 4 CPUs, and non-PR events', () => {
-        const cases: Array<{ name: string; selected: ShardItem[]; env: NodeJS.ProcessEnv; cpus: number }> = [
-            {
-                name: 'mixed assignment containing Takt 80',
-                selected: [takt_item, other_item],
-                env: { CI_GENERATION_BATCH_THREADS_PR: 'true', GITHUB_EVENT_NAME: 'pull_request' },
-                cpus: 4,
-            },
-            {
-                name: 'another singleton',
-                selected: [other_item],
-                env: { CI_GENERATION_BATCH_THREADS_PR: 'true', GITHUB_EVENT_NAME: 'pull_request' },
-                cpus: 4,
-            },
-            {
-                name: 'missing target (empty shard)',
-                selected: [],
-                env: { CI_GENERATION_BATCH_THREADS_PR: 'true', GITHUB_EVENT_NAME: 'pull_request' },
-                cpus: 4,
-            },
-            {
-                name: 'fewer than 4 CPUs (3)',
-                selected: [takt_item],
-                env: { CI_GENERATION_BATCH_THREADS_PR: 'true', GITHUB_EVENT_NAME: 'pull_request' },
-                cpus: 3,
-            },
-            {
-                name: 'fewer than 4 CPUs (1)',
-                selected: [takt_item],
-                env: { CI_GENERATION_BATCH_THREADS_PR: 'true', GITHUB_EVENT_NAME: 'pull_request' },
-                cpus: 1,
-            },
-            {
-                name: 'workflow_dispatch event (gate false)',
-                selected: [takt_item],
-                env: { CI_GENERATION_BATCH_THREADS_PR: 'false', GITHUB_EVENT_NAME: 'workflow_dispatch' },
-                cpus: 4,
-            },
-            {
-                name: 'workflow_dispatch event (even if gate true)',
-                selected: [takt_item],
-                env: { CI_GENERATION_BATCH_THREADS_PR: 'true', GITHUB_EVENT_NAME: 'workflow_dispatch' },
-                cpus: 4,
-            },
-            {
-                name: 'push event (gate false)',
-                selected: [takt_item],
-                env: { CI_GENERATION_BATCH_THREADS_PR: 'false', GITHUB_EVENT_NAME: 'push' },
-                cpus: 4,
-            },
-            {
-                name: 'push event (even if gate true)',
-                selected: [takt_item],
-                env: { CI_GENERATION_BATCH_THREADS_PR: 'true', GITHUB_EVENT_NAME: 'push' },
-                cpus: 4,
-            },
-            {
-                name: 'pull_request without step gate',
-                selected: [takt_item],
-                env: { GITHUB_EVENT_NAME: 'pull_request' },
-                cpus: 4,
-            },
-            {
-                name: 'clean local environment',
-                selected: [takt_item],
-                env: {},
-                cpus: 4,
-            },
-        ];
-
-        for (const test_case of cases) {
-            const env: NodeJS.ProcessEnv = { ...test_case.env };
-            const decision = applyCoreBatchThreads(test_case.selected, env, test_case.cpus);
-            expect(decision.override, test_case.name).toBeUndefined();
-            expect(decision.effective, test_case.name).toBeUndefined();
-            expect(env.CORE_BATCH_THREADS, test_case.name).toBeUndefined();
-        }
-    });
-
-    it.skipIf(os.availableParallelism() < 4)('propagates CORE_BATCH_THREADS=4 into a real spawned Vitest worker only when eligible', () => {
-
-        const scratch_base = path.join(package_root, '.scratch');
-        fs.mkdirSync(scratch_base, { recursive: true });
-        const probe_dir = fs.mkdtempSync(path.join(scratch_base, 'duration-sequencer-probe-'));
-
-        try {
-            const crafting_dir = path.join(probe_dir, 'src/crafting');
-            fs.mkdirSync(crafting_dir, { recursive: true });
-
-            const sequencer_import_path = path.relative(probe_dir, path.join(package_root, 'ci/duration-sequencer')).split(path.sep).join('/');
-            const config_path = path.join(probe_dir, 'vitest.probe.config.ts');
-            fs.writeFileSync(
-                config_path,
-                [
-                    "import { defineConfig } from 'vitest/config';",
-                    `import DurationSequencer from '${sequencer_import_path}';`,
-                    'export default defineConfig({',
-                    '  test: {',
-                    '    silent: true,',
-                    '    maxWorkers: 1,',
-                    '    sequence: { sequencer: DurationSequencer },',
-                    '    projects: [{',
-                    '      test: {',
-                    "        name: 'generation',",
-                    "        include: ['src/**/*.generation.test.ts'],",
-                    '      },',
-                    '    }],',
-                    '  },',
-                    '});',
-                    '',
-                ].join('\n'),
-                'utf8',
-            );
-
-            // 7 files so Gen 1 gets Takt 80 alone and Gen 2 gets a multi-file shard
-            const probe_files = [
-                'takt-output-witness-80.generation.test.ts',
-                'probe-b.generation.test.ts',
-                'probe-c.generation.test.ts',
-                'probe-d.generation.test.ts',
-                'probe-e.generation.test.ts',
-                'probe-f.generation.test.ts',
-                'probe-g.generation.test.ts',
-            ];
-
-            for (const file_name of probe_files) {
-                fs.writeFileSync(
-                    path.join(crafting_dir, file_name),
-                    [
-                        "import fs from 'node:fs';",
-                        "import { expect, it } from 'vitest';",
-                        `it('records CORE_BATCH_THREADS for ${file_name}', () => {`,
-                        '  const outPath = process.env.PROBE_OUT_FILE!;',
-                        '  const record = { file: ' + JSON.stringify(file_name) + ', core_batch_threads: process.env.CORE_BATCH_THREADS ?? null };',
-                        "  fs.appendFileSync(outPath, JSON.stringify(record) + '\\n', 'utf8');",
-                        '  expect(true).toBe(true);',
-                        '});',
-                        '',
-                    ].join('\n'),
-                    'utf8',
-                );
-            }
-
-            const vitest_bin = path.join(package_root, 'node_modules/vitest/vitest.mjs');
-            const cleanBaseEnv = (): NodeJS.ProcessEnv => {
-                const env: NodeJS.ProcessEnv = { ...process.env };
-                for (const key of Object.keys(env)) {
-                    if (
-                        key.startsWith('VITEST') ||
-                        key === 'CORE_BATCH_THREADS' ||
-                        key === 'CI_GENERATION_BATCH_THREADS_PR' ||
-                        key === 'GITHUB_EVENT_NAME' ||
-                        key === 'FACTORIO_PATH' ||
-                        key === 'FACTORIO_HARNESS_SAVE' ||
-                        key === 'FACTORIO_DATA_DIR' ||
-                        key === 'BELT_CLOCK_REPLAY_DIR'
-                    ) {
-                        delete env[key];
-                    }
-                }
-                return env;
-            };
-
-            const runProbe = (label: string, shard_arg: string, extra_env: NodeJS.ProcessEnv) => {
-                const out_file = path.join(probe_dir, `${label}.jsonl`);
-                if (fs.existsSync(out_file)) fs.unlinkSync(out_file);
-                const run = spawnSync(
-                    process.execPath,
-                    [vitest_bin, 'run', '--config', config_path, `--shard=${shard_arg}`],
-                    {
-                        cwd: probe_dir,
-                        env: { ...cleanBaseEnv(), ...extra_env, PROBE_OUT_FILE: out_file },
-                        encoding: 'utf8',
-                        timeout: 45_000,
-                    },
-                );
-                expect(run.status, `${label} failed:\nstdout:\n${run.stdout}\nstderr:\n${run.stderr}`).toBe(0);
-                const records = fs.readFileSync(out_file, 'utf8')
-                    .trim()
-                    .split('\n')
-                    .filter(Boolean)
-                    .map(line => JSON.parse(line) as { file: string; core_batch_threads: string | null });
-                return { records, stdout: run.stdout, stderr: run.stderr };
-            };
-
-            // 1. Eligible PR run on Gen 1/6 -> Takt 80 alone gets CORE_BATCH_THREADS=4 inside worker
-            const eligible = runProbe('pr-gen1', '1/6', {
-                CI_GENERATION_BATCH_THREADS_PR: 'true',
-                GITHUB_EVENT_NAME: 'pull_request',
-            });
-            expect(eligible.records).toEqual([
-                { file: 'takt-output-witness-80.generation.test.ts', core_batch_threads: '4' },
-            ]);
-            expect(eligible.stdout).toContain('1 of 7 test files');
-            expect(eligible.stdout).toContain('takt-output-witness-80');
-            expect(eligible.stdout).toContain('CORE_BATCH_THREADS=4');
-
-            // 2. PR run on Gen 2/6 -> multi-file shard sees CORE_BATCH_THREADS unset
-            const other_shard = runProbe('pr-gen2', '2/6', {
-                CI_GENERATION_BATCH_THREADS_PR: 'true',
-                GITHUB_EVENT_NAME: 'pull_request',
-            });
-            expect(other_shard.records.length).toBeGreaterThanOrEqual(1);
-            expect(other_shard.records.every(r => r.file !== 'takt-output-witness-80.generation.test.ts')).toBe(true);
-            expect(other_shard.records.every(r => r.core_batch_threads === null)).toBe(true);
-            expect(other_shard.stdout).toContain('CORE_BATCH_THREADS=unset');
-
-            // 3. Non-PR workflow_dispatch on Gen 1/6 -> Takt 80 still runs alone, sees CORE_BATCH_THREADS unset
-            const non_pr = runProbe('dispatch-gen1', '1/6', {
-                CI_GENERATION_BATCH_THREADS_PR: 'false',
-                GITHUB_EVENT_NAME: 'workflow_dispatch',
-            });
-            expect(non_pr.records).toEqual([
-                { file: 'takt-output-witness-80.generation.test.ts', core_batch_threads: null },
-            ]);
-            expect(non_pr.stdout).toContain('CORE_BATCH_THREADS=unset');
-
-            // 4. Pre-set CORE_BATCH_THREADS=2 on eligible PR Gen 1/6 -> left untouched
-            const preset = runProbe('pr-gen1-preset', '1/6', {
-                CI_GENERATION_BATCH_THREADS_PR: 'true',
-                GITHUB_EVENT_NAME: 'pull_request',
-                CORE_BATCH_THREADS: '2',
-            });
-            expect(preset.records).toEqual([
-                { file: 'takt-output-witness-80.generation.test.ts', core_batch_threads: '2' },
-            ]);
-        } finally {
-            fs.rmSync(probe_dir, { recursive: true, force: true });
-        }
-    });
-});
-
 describe('.github/workflows/test.yml generation-shards wiring', () => {
     const workflow_text = fs.readFileSync(test_yml_path, 'utf8');
     const workflow = readWorkflow(workflow_text);
     const generation = workflow.step('generation-shards', 'Generation tests');
     const upload = workflow.step('generation-shards', 'Generation timing report');
-
-    it('never sets CORE_BATCH_THREADS at workflow, job, or non-generation-shards level', () => {
-        expect(workflow_text).not.toContain('CORE_BATCH_THREADS');
-    });
-
-    it('gates the batch-thread override on pull_request exclusively in the Generation tests step', () => {
-        expect(generation.env?.CI_GENERATION_BATCH_THREADS_PR).toMatch(/^\$\{\{\s*github\.event_name\s*==\s*'pull_request'\s*\}\}$/);
-        expect(workflow.source('generation-shards', 'Generation tests').outside).not.toContain('CI_GENERATION_BATCH_THREADS_PR');
-    });
 
     it('preserves shard flag, all reporters, output files, and artifact upload', () => {
         expect(generation.run).toContain('--shard=${{ matrix.shard }}/${{ strategy.job-total }}');
