@@ -42,29 +42,19 @@ function inputOf(config: Config): { config: Config; input: CoordinatedSourcesInp
     return { config, input: coordinatedSourcesInputOf(runs, combined.order.map(index => combined.alternatives[index].id)), signatures };
 }
 
-/** A part over two of its window cycles: the same clock with each window twice, as another listed clock */
-function twice(part: CoordinatedSourcesPart): CoordinatedSourcesPart {
-    const ticks = part.window_cycle_ticks;
-    const windows = Object.fromEntries(Object.entries(part.windows).map(([id, ranges]) => {
-        const joined: { start: number; end: number }[] = [];
-        for (const range of [...ranges, ...ranges.map(({ start, end }) => ({ start: start + ticks, end: end + ticks }))]) {
-            const last = joined.at(-1);
-            // a window that is open over the end of the window cycle is one window here
-            if (last !== undefined && last.end + 1 === range.start) last.end = range.end;
-            else joined.push({ ...range });
-        }
-        return [id, joined];
-    }));
-    return { ...part, name: `${part.name} twice`, alternative_id: part.alternative_id && `${part.alternative_id}_twice`, window_cycle_ticks: 2 * ticks, windows,
-        plan: part.plan && { ...part.plan, lcm: 2 * (part.plan.lcm ?? 1) } };
-}
-
 /** The per-branch clock made from an input, and what it wrote to not_made */
 function composed(config: Config, input: CoordinatedSourcesInput, signatures: readonly string[]) {
     const not_made: NotMadeClock[] = [];
     const run = runCoordinatedSourcesTask(config, input, { ...options, onNotMade: clock => { not_made.push(clock); } }, signatures);
     return { run, not_made };
 }
+
+/** The same, and how often a judgement with the copies was read again: of the shared lanes, and of the losses on the copies */
+const composedWithHits = (...args: Parameters<typeof composed>) => withRunMemo(() => {
+    const made = composed(...args);
+    const memo = currentRunMemo()!;
+    return { ...made, hits: [memo.shared_lane_check_hits, memo.copies_trial_hits] };
+});
 
 // One copy of ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: the recycler's inserters are outside the plan, and the recommended clock is planned on
 // cycles of its own (`overrides.lcm`), which set their clocks
@@ -130,18 +120,35 @@ describe("the per-branch clock of a build where the local choice keeps the recom
     });
 });
 
+// MILITARY_SCIENCE_240: the recommended clock and the best clock of one output swing have different window cycles, and a per-branch clock is
+// made on each. No smaller build is known where both are made
+describe("the per-branch clock of a build whose clocks have two window cycles", () => {
+    it("is judged with the copies once a window cycle, and the clock of the other window cycle is listed where the first was made before", async () => {
+        const { config, input, signatures } = inputOf(await loadConfigFromFile(config_paths.MILITARY_SCIENCE_240));
+        const window_cycles = input.window_cycle_ids!.map(id => input.parts.find(part => part.alternative_id === id)!.window_cycle_ticks);
+        expect(new Set(window_cycles).size).toBe(2);
+        const ticksOf = (run: ClockAlternativeRun | null) => run?.alternatives.map(it => [it.id, it.result.simulation_duration.ticks]);
+
+        // a clock made on each of the two window cycles, each judged by the maker and then by the listing
+        const both = composedWithHits(config, input, signatures);
+        expect(ticksOf(both.run)).toEqual([["coordinated_sources", window_cycles[0]]]);
+        expect(both.hits).toEqual([2, 2]);
+
+        // the clock of the other window cycle is listed in its place, and nothing is in not_made
+        const other = composed(config, input, [...signatures, both.run!.signature]);
+        expect(ticksOf(other.run)).toEqual([["coordinated_sources", window_cycles[1]]]);
+        expect(other.not_made).toEqual([]);
+    }, 60_000);
+});
+
 // The per-branch clock is made from the clocks before it and listed
 describe("the per-branch clock made from given parts", () => {
     let made: Awaited<ReturnType<typeof inputOf>>;
     let recommended: CoordinatedSourcesPart;
-    /** The input with the parts of a second window cycle: the same clocks over two of their window cycles */
-    let two_cycles: CoordinatedSourcesInput;
     beforeAll(async () => {
         made = inputOf(await twoCopies());
         recommended = made.input.parts.find(part => part.alternative_id === made.input.recommended_id)!;
         expect(made.input.window_cycle_ids).toBeUndefined();
-        two_cycles = { ...made.input, parts: [...made.input.parts, ...made.input.parts.map(twice)],
-            window_cycle_ids: [made.input.recommended_id, twice(recommended).alternative_id!] };
     });
 
     it("is listed where it is another clock than those made before it", () => {
@@ -150,16 +157,10 @@ describe("the per-branch clock made from given parts", () => {
         expect(not_made).toEqual([]);
     });
 
-    it("is judged with the copies once a window cycle: the listing's judgement of the clock made is the maker's", () => {
-        const hitsOf = (input: CoordinatedSourcesInput) => withRunMemo(() => {
-            const { run } = composed(made.config, input, made.signatures);
-            expect(run?.alternatives.map(it => it.id)).toEqual(["coordinated_sources"]);
-            const memo = currentRunMemo()!;
-            return [memo.shared_lane_check_hits, memo.copies_trial_hits];
-        });
-        expect(hitsOf(made.input)).toEqual([1, 1]);
-        // a clock made on each of the two window cycles, each judged by the maker and then by the listing
-        expect(hitsOf(two_cycles)).toEqual([2, 2]);
+    it("is judged with the copies once: the listing's judgement of the clock made is the maker's", () => {
+        const { run, hits } = composedWithHits(made.config, made.input, made.signatures);
+        expect(run?.alternatives.map(it => it.id)).toEqual(["coordinated_sources"]);
+        expect(hits).toEqual([1, 1]);
     });
 
     it("is in not_made where it is the same clock as one made before it", () => {
@@ -168,10 +169,6 @@ describe("the per-branch clock made from given parts", () => {
         expect(run).toBeNull();
         expect(not_made.map(it => [it.id, it.label])).toEqual([["per-branch", "Coordinated Sources"]]);
         expect(not_made[0].reason).toMatch(/^Made, and the same clock as one made before it, which is listed\./);
-        // on every window cycle, the clock of another window cycle is listed in its place, and nothing is in not_made
-        const others = composed(made.config, two_cycles, [...made.signatures, first.signature]);
-        expect(others.run!.alternatives[0].result.simulation_duration.ticks).not.toBe(first.alternatives[0].result.simulation_duration.ticks);
-        expect(others.not_made).toEqual([]);
     });
 
     it("is in not_made where it is refused, with the parts it takes no windows from and why", () => {

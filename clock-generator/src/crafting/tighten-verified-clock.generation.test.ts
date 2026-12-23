@@ -8,8 +8,10 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
 import { generateClockAlternatives } from "./alternatives";
-import { runTightenSelectedTask } from "./alternatives-tasks";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
+import { runCoordinatedSourcesTask, runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives-tasks";
 import type { ClockAlternative, ClockAlternativesResult } from "./alternatives-types";
+import { coordinatedSourcesInputOf } from "./candidates/coordinated-sources-parts";
 import { quiet } from "./generate-blueprint-test-helpers";
 import type { TightenSelectedInput } from "./tighten-selected-task";
 import { MAX_TIGHTEN_CONFIRMS } from "./tighten-verified-clock-proposals";
@@ -18,6 +20,7 @@ import type { AsBuiltRun } from "./trial-as-built";
 // The built engine calls these modules through the CommonJS exports that Node caches.
 const requireBuilt = createRequire(__filename);
 const pricing = requireBuilt("../../dist/crafting/priced-proof.js") as typeof import("./priced-proof");
+const proposals = requireBuilt("../../dist/crafting/tighten-verified-clock-proposals.js") as typeof import("./tighten-verified-clock-proposals");
 const routing = requireBuilt("../../dist/crafting/enable-control-router.js") as typeof import("./enable-control-router");
 const trials = requireBuilt("../../dist/crafting/trial.js") as typeof import("./trial");
 const trial_core = requireBuilt("../../dist/crafting/trial-core.js") as typeof import("./trial-core");
@@ -119,6 +122,39 @@ it("matches stateless worker inputs to the CLI on a clock tightened to no wake-u
     expectNarrowed(untightened, selected);
     expect(selected.assessment.wake_ups_per_minute).toBe(0);
     expect(selected.description).toBe(untightened.description);
+}, 60_000);
+
+// ACCUMULATOR_320: the one build known where the first pass leaves wake-ups and the second leaves none. Its selected clock is the per-branch clock
+// from Round-Robin Polling and the time division windows, so only these two are made before it
+it("reaches no wake-ups on the accumulator build only with the second pass", async () => {
+    const config = await loadConfigFromFile(config_paths.ACCUMULATOR_320);
+    const { primary, context } = planClockAlternatives(config, options);
+    const time_division = runClockAlternativeTask(config, context, "even-hands", options);
+    const composed = runCoordinatedSourcesTask(config, coordinatedSourcesInputOf([primary, time_division], ["time_division_windows"]), options)!;
+    const input = tightenSelectedInputOf(composed.alternatives[0])!;
+    expect(input.wake_ups).toBeGreaterThan(0);
+    const wakeUpsOf = (run: ReturnType<typeof runTightenSelectedTask>) => run!.alternatives[0].assessment.wake_ups_per_minute;
+
+    // the first pass alone: nothing is proposed from a clock it narrowed
+    const propose = proposals.proposeTightenedWindows;
+    const selected = JSON.stringify(input.clock_windows);
+    let later_passes = 0;
+    const firstOnly = vi.spyOn(proposals, "proposeTightenedWindows").mockImplementation((...args) => {
+        if (JSON.stringify(args[0].selected.clock_windows) === selected) return propose(...args);
+        later_passes++;
+        return [];
+    });
+    try {
+        const first_pass = wakeUpsOf(runTightenSelectedTask(config, input, options));
+        expect(first_pass).toBeGreaterThan(0);
+        expect(first_pass).toBeLessThan(input.wake_ups);
+        expect(later_passes).toBeGreaterThan(0);
+    } finally {
+        firstOnly.mockRestore();
+    }
+
+    const both = runTightenSelectedTask(config, input, options)!.alternatives[0];
+    expect([both.verdict, both.assessment.wake_ups_per_minute]).toEqual(["stable", 0]);
 }, 60_000);
 
 it("narrows windows by a per-window opening delay and keeps the deciders and signals", async () => {
