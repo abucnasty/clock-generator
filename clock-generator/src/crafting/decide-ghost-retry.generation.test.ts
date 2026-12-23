@@ -49,7 +49,10 @@ it("keeps the better ghost wakeup retry without repeating the losing trial's shi
     // the windows of one of the two shaped inserters are kept, those of the other wake no fewer
     expect(unobserved.result.ghost_wakeup_windows?.map(it => it.inserter_id)).toEqual(["inserter:2", "inserter:2"]);
     expect(unobserved.result).toEqual(observed.result);
-    expect(unobserved.events).toEqual(observed.events);
+    // but for the seconds, which no two runs share
+    const untimed = (events: MakerLogEvent[]) => events.filter(event => event.event !== "seconds");
+    expect(untimed(unobserved.events).length).toBeGreaterThan(0);
+    expect(untimed(unobserved.events)).toEqual(untimed(observed.events));
     expect(unobserved.memo_hits).toEqual(observed.memo_hits);
     expect(observed.work).toEqual([
         { loop: "prepare_step", runs: 48, ticks: 736 },

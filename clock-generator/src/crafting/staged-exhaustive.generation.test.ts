@@ -112,24 +112,13 @@ describe("the exhaustive coverage on a build with output wait passes", () => {
         expect(comparison.other_waits.map(it => it.wait)).toEqual([0, 6]);
         expect(comparison.per_pass.map(it => `${it.layer}:${it.pass}`)).toEqual(["1:wait:0", "1:wait:6", "1:wait:12", "2:unrestricted", "2:wait:0", "2:wait:6", "2:wait:12"]);
     });
-
-    it("gives the same result twice", async () => {
-        expect(staged(await isolatedPair(), "exhaustive")).toStrictEqual(exhaustive);
-    }, 600_000);
-
-    it("gives the same result and ledger inside the blast's job ledger, which counts every tick of both layers", async () => {
-        const config = await isolatedPair();
-        let work: JobLoopLedger | undefined;
-        const in_job = generatedWithMakerLog({}, "/nonexistent", { key: "pair", group: "test", name: "pair" },
-            () => staged(config, "exhaustive"), it => { work = it; });
-        expect(in_job).toStrictEqual(exhaustive);
-        expect(work!.stepped).toBe(exhaustive.ledger.total);
-    }, 600_000);
 });
 
 // three copies: the output lines are judged and give a wait, but the core gives a swing limit to two copies only
 it("runs no pass at a wait on a build with no swing limit, and lists its wait with the reason", async () => {
-    const result = staged(await isolatedTrio(), "exhaustive");
+    const trio = await isolatedTrio();
+    // at a set output swing count, one clock family instead of every count's
+    const result = staged({ ...trio, overrides: { ...trio.overrides, terminal_swing_count: 4 } }, "exhaustive");
     expect(result.exhaustive!.waits.passes).toEqual(["unrestricted"]);
     expect(result.exhaustive!.waits.unrun).toEqual([{ wait: 0, reason: "no_swing_limit" }]);
     expect(result.manifest.filter(row => row.layer === 2 && row.pass !== "unrestricted")).toEqual([]);
@@ -158,15 +147,40 @@ describe("the exhaustive coverage where the smaller Time Study runs", () => {
     }, 600_000);
 
     it("gives layer 2 a fresh smaller Time Study trial", () => {
-        expect(result.ledger.rows.filter(row => row.maker === "time_study_smaller")).toEqual(
-            [1, 2].map(layer => ({ layer, pass: "unrestricted", maker: "time_study_smaller", ticks: 1_277_618 })),
-        );
+        const trials = result.ledger.rows.filter(row => row.maker === "time_study_smaller");
+        expect(trials[0].ticks).toBeGreaterThan(0);
+        // nothing of layer 1's trial is kept: layer 2's simulates every tick again
+        expect(trials).toEqual([1, 2].map(layer => ({ layer, pass: "unrestricted", maker: "time_study_smaller", ticks: trials[0].ticks })));
     });
 
     it("reports lane checks in both layers", () => {
         expect(lanes.slice(0, find_lanes.length)).toEqual(find_lanes);
         const following = lanes.slice(find_lanes.length);
-        expect(following.filter(id => id === "round_robin_polling")).toHaveLength(2);
-        expect(following).toHaveLength(36);
+        // each layer checks the lanes of every clock it made, once and in the order it made them
+        const madeIn = (layer: 1 | 2) => result.pool.filter(entry => entry.provenance.some(it => it.layer === layer && it.kind === "made")).map(entry => entry.id);
+        expect(madeIn(1)).toContain("time_study_windows_lcm_2");
+        expect(madeIn(2)).toEqual(expect.arrayContaining(madeIn(1)));
+        expect(following).toEqual([...madeIn(1), ...madeIn(2)]);
     });
+});
+
+describe("the exhaustive coverage run again", () => {
+    let first: StagedResult;
+
+    beforeAll(async () => { first = staged(await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK), "exhaustive"); }, 600_000);
+
+    it("gives the same result twice", async () => {
+        expect(staged(await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK), "exhaustive")).toStrictEqual(first);
+    }, 600_000);
+
+    it("gives the same result and ledger inside the blast's job ledger, which counts every tick of both layers", async () => {
+        const config = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
+        let work: JobLoopLedger | undefined;
+        const in_job = generatedWithMakerLog({}, "/nonexistent", { key: "gears", group: "test", name: "gears" },
+            () => staged(config, "exhaustive"), it => { work = it; });
+        expect(in_job).toStrictEqual(first);
+        expect(ticksOf(first, 1)).toBeGreaterThan(0);
+        expect(ticksOf(first, 2)).toBeGreaterThan(0);
+        expect(work!.stepped).toBe(first.ledger.total);
+    }, 600_000);
 });

@@ -231,7 +231,7 @@ describe("the smaller Time Study allowance", () => {
     it("skips the smaller pair when the wider run already tried it", () => {
         expect(eligible_extra.map(call => call.requested)).toEqual([[2, 5]]);
         observe = (made, call) => call.wider ? force(made, 2, 5) :
-            { ...force(made, 4, 25), derived_clock_windows: { ...made.derived_clock_windows!, hand_room_inside: true } };
+            { ...force(made, 4, 25), derived_clock_windows: { ...made.derived_clock_windows!, hand_room_inside: true as const } };
         makeExtra = (_args, call) => copyIncumbent(call.requested[0]!, call.requested[1]!);
         generateClockAlternatives(cable_config, options);
         expect(observed.some(call => call.wider && call.used?.[0] === 2 && call.used?.[1] === 5)).toBe(true);
@@ -247,15 +247,15 @@ describe("the smaller Time Study allowance", () => {
         const next = passes.nextOutputSwingPass;
         vi.spyOn(passes, "nextOutputSwingPass").mockImplementation((...args) => { pass++; return next(...args); });
         const allowed = vi.spyOn(passes, "swingCountAllowed");
-        const wider_tries = (swings: number) => (made: BlueprintGenerationResult, call: Call) => {
+        const widerTries = (swings: number) => (made: BlueprintGenerationResult, call: Call) => {
             if (pass > 0) return force(made, 14, 25);
             return call.wider ? force(made, swings, 5, false)
-                : { ...force(made, 14, 25, false), derived_clock_windows: { ...made.derived_clock_windows!, hand_room_inside: true } };
+                : { ...force(made, 14, 25, false), derived_clock_windows: { ...made.derived_clock_windows!, hand_room_inside: true as const } };
         };
         makeExtra = (_args, call) => copyIncumbent(call.requested[0]!, call.requested[1]!);
         const asked = () => allowed.mock.calls.some(([of, swings]) => of?.wait === 1 && swings === 7);
 
-        observe = wider_tries(7);
+        observe = widerTries(7);
         generateClockAlternatives(cable_config, { ...options, search_stage: "full" });
         expect(observed.some(call => call.wider && call.used?.[0] === 7 && call.used?.[1] === 5)).toBe(true);
         expect(observed.some(call => !call.wider && call.pass === 1 && call.holds)).toBe(true);
@@ -264,7 +264,7 @@ describe("the smaller Time Study allowance", () => {
 
         // the same passes with another pair tried in the first: the second makes the trial
         pass = 0;
-        observe = wider_tries(5);
+        observe = widerTries(5);
         generateClockAlternatives(cable_config, { ...options, search_stage: "full" });
         expect(extra.map(call => call.requested)).toEqual([[7, 5]]);
         expect(asked()).toBe(true);
@@ -341,7 +341,7 @@ describe("the smaller Time Study allowance", () => {
         // A pass whose wider run tried (2, 5) without an ordinary hold carries that tried set into the next pass.
         extra.length = 0;
         observe = (made, call) => call.wider ? force(made, 2, 5, false)
-            : { ...force(made, 4, 25, false), derived_clock_windows: { ...made.derived_clock_windows!, hand_room_inside: true } };
+            : { ...force(made, 4, 25, false), derived_clock_windows: { ...made.derived_clock_windows!, hand_room_inside: true as const } };
         const open_pass = runClockAlternativeTaskWithParts(cable_config, plan.context, "derived", options);
         expect(open_pass.smaller_time_study_allowance?.decided).toBe(false);
         expect(open_pass.smaller_time_study_allowance?.tried).toContain("2×5");

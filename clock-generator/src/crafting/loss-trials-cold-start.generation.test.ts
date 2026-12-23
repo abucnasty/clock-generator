@@ -37,9 +37,7 @@ describe("the loss trials of a build with moving lane phases", () => {
     });
 });
 
-describe("the loss trials of a build whose 505 starts planned more than 200,000,000 ticks", () => {
-    // 8 assemblers: each loss was run from the cold start and 504 lane-phase starts, 633,472,000 ticks planned, and the
-    // trials were left out
+describe("the loss trials of a whole generation with moving lane phases", () => {
     let result: ClockAlternativesResult;
     beforeAll(() => {
         result = generateClockAlternatives(row(2), { logger: quiet });
