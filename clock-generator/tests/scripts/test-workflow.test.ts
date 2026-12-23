@@ -251,6 +251,8 @@ describe('the compiled Rust core in test.yml', () => {
 
     it('fails Rust core and UI samples, and does not skip them, when there is no add-on', () => {
         for (const id of ['core', 'ui-samples']) {
+            const names = workflow.steps(id).map(step => step.name);
+            expect.soft(names.indexOf('The add-on was built or is in the cache'), id).toBeGreaterThan(names.indexOf('Runner'));
             const step = workflow.step(id, 'The add-on was built or is in the cache');
             const status = (context: Context) => {
                 expect(jobRuns(id, { ...due, ...context })).toBe(true);
@@ -267,6 +269,8 @@ describe('the compiled Rust core in test.yml', () => {
 
     it('fails the UI jobs, and does not skip them, when there is no WebAssembly module', () => {
         for (const id of wasm_jobs) {
+            const names = workflow.steps(id).map(step => step.name);
+            expect.soft(names.indexOf('The module was built or is in the cache'), id).toBeGreaterThan(names.indexOf('Runner'));
             const step = workflow.step(id, 'The module was built or is in the cache');
             const status = (context: Context) => {
                 expect(jobRuns(id, { ...due, ...context })).toBe(true);
@@ -398,10 +402,12 @@ describe('the compiled Rust core in test.yml', () => {
     it('gives Core build its own cargo-addon cache, separate from cargo-test, and saves it on success', () => {
         const addon_cache = workflow.step('core-build', 'Cargo registry and target folder');
         const test_cache = workflow.step('core', 'Cargo registry and target folder');
+        const paths = String(addon_cache.with!.path).trim().split('\n').map(line => line.trim());
         expect(addon_cache.uses).toBe('actions/cache@v4');
-        expect(addon_cache.with!.key).toMatch(/^cargo-addon-/);
-        expect(addon_cache.with!['restore-keys']).toBe('cargo-addon-${{ runner.os }}-');
-        expect(String(addon_cache.with!.path)).toContain('!clock-generator-core/target/engine-node.node');
+        expect(addon_cache.with!.key).toMatch(/^cargo-addon-v2-/);
+        expect(addon_cache.with!['restore-keys']).toBe('cargo-addon-v2-${{ runner.os }}-');
+        expect(paths).toContain('clock-generator-core/target/addon');
+        expect(paths).not.toContain('clock-generator-core/target');
         expect(test_cache.with!.key).toMatch(/^cargo-test-/);
     });
 

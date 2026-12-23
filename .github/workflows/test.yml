@@ -298,7 +298,7 @@ jobs:
       - name: Select Rust
         run: rustup default "$RUST_VERSION" && rustup override set "$RUST_VERSION" --path clock-generator-core
 
-      # excludes engine-node.node so only Cargo dependencies and build intermediates are cached here; the verified add-on is saved by `core`
+      # caches target/addon rather than target/ so engine-node.node stays out of cargo-addon; the verified add-on is saved by `core`
       - name: Cargo registry and target folder
         uses: actions/cache@v4
         with:
@@ -306,10 +306,9 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-            clock-generator-core/target
-            !clock-generator-core/target/engine-node.node
-          key: cargo-addon-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
-          restore-keys: cargo-addon-${{ runner.os }}-
+            clock-generator-core/target/addon
+          key: cargo-addon-v2-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
+          restore-keys: cargo-addon-v2-${{ runner.os }}-
 
       - name: Build the Rust core add-on
         working-directory: clock-generator
@@ -1067,6 +1066,11 @@ jobs:
       run:
         working-directory: clock-generator-ui
     steps:
+      - uses: actions/checkout@v4
+
+      - name: Runner
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
+
       - name: The module was built or is in the cache
         working-directory: .
         env:
@@ -1078,11 +1082,6 @@ jobs:
           if [ "$BUILD" = "skipped" ] && [ "$CACHED" = "true" ]; then exit 0; fi
           echo "::error::There is no Rust core module to test with: Wasm build ended $BUILD."
           exit 1
-
-      - uses: actions/checkout@v4
-
-      - name: Runner
-        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
 
       - uses: actions/setup-node@v4
         with:
@@ -1185,6 +1184,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v4
+
+      - name: Runner
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
+
       - name: The add-on was built or is in the cache
         env:
           BUILD: ${{ needs.core-build.result }}
@@ -1206,11 +1210,6 @@ jobs:
           if [ "$BUILD" = "skipped" ] && [ "$CACHED" = "true" ]; then exit 0; fi
           echo "::error::There is no Rust core module to test with: Wasm build ended $BUILD."
           exit 1
-
-      - uses: actions/checkout@v4
-
-      - name: Runner
-        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
 
       - uses: actions/setup-node@v4
         with:
@@ -1324,6 +1323,11 @@ jobs:
       run:
         working-directory: clock-generator-ui
     steps:
+      - uses: actions/checkout@v4
+
+      - name: Runner
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
+
       - name: The module was built or is in the cache
         working-directory: .
         env:
@@ -1335,11 +1339,6 @@ jobs:
           if [ "$BUILD" = "skipped" ] && [ "$CACHED" = "true" ]; then exit 0; fi
           echo "::error::There is no Rust core module to test with: Wasm build ended $BUILD."
           exit 1
-
-      - uses: actions/checkout@v4
-
-      - name: Runner
-        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
 
       - uses: actions/setup-node@v4
         with:
