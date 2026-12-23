@@ -127,7 +127,7 @@ export function clockBuildInputs(
     const named_start = run_options.keep_output_buffers === true || run_options.start_stock !== undefined;
     // a clock of whole ticks is counted by its own window cycle, also where the plan's is not whole (a clock rounded down)
     return [buildAsBuiltConfig(configuration, enable_windows, window_cycle_ticks, fuel_clocks, run_options.decider_order, main_clock_shift),
-        { logger: quietLogger(logger), cold_start: !named_start, output_belt: true, ...(Number.isInteger(window_cycle_ticks) && { window_cycle_ticks }), ...run_options }];
+        { logger: quietLogger(logger), cold_start: !named_start, output_belt: true, without_output_lines: true, ...(Number.isInteger(window_cycle_ticks) && { window_cycle_ticks }), ...run_options }];
 }
 
 /**

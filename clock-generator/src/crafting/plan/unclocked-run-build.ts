@@ -1,7 +1,7 @@
 import { FactorioDataService } from '../../data/factorio-data-service';
 import { ItemSet, compareItems } from '../../data/item-ref';
 import type { ItemRef } from '../../data/item-ref';
-import { outputLinesOfRun, withOutputLinesOfRun } from './core-result';
+import { withOutputLinesFrom } from './core-result';
 import type { InserterTimetableRecord } from '../timetable';
 import { assertOutputTransferGenerationSupported } from '../../config/output-transfer-generation';
 import { backendRun, orbitJudgingOn, currentRunMemo } from './run-backend';
@@ -126,7 +126,7 @@ const RUN_DERIVATIONS = {
 
 
 
-const sampled_options = new Set(["cold_start", "fill_start", "output_belt", "window_cycle_ticks", "factorio_states", "fractional_swings", "orbit_judging"]);
+const sampled_options = new Set(["cold_start", "without_output_lines", "fill_start", "output_belt", "window_cycle_ticks", "factorio_states", "fractional_swings", "orbit_judging"]);
 
 
 
@@ -346,7 +346,7 @@ export function machineFactsOfRegistry(registry: EntityRegistry): MachineFactsEn
 
 export function trialRunOf(run: BuildRun): TrialRun {
     let serialized: SerializableTransferHistory | undefined;
-    return withOutputLinesOfRun({
+    return withOutputLinesFrom({
         ...(run.clock_tick_at_start !== undefined && { clock_tick_at_start: run.clock_tick_at_start }),
         ...(run.every_clock_runs_through !== undefined && { every_clock_runs_through: run.every_clock_runs_through }),
         ...(run.first_cycle_stability !== undefined && { first_cycle_stability: run.first_cycle_stability }),
@@ -365,7 +365,7 @@ export function trialRunOf(run: BuildRun): TrialRun {
         machine_stock: run.machine_stock,
         ...(run.timetable && { timetable: run.timetable }),
         disturbance_trial: run.disturbance_trial,
-    }, outputLinesOfRun(run));
+    }, run);
 }
 
 
