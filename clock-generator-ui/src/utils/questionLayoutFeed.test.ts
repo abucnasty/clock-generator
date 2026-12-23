@@ -46,6 +46,7 @@ const paste = (): FeedSource => ({
             drills: [drill(1, '')],
         },
         not_clocked: [],
+        left_out_drills: [],
     } as unknown as FeedSource['layout'],
 });
 

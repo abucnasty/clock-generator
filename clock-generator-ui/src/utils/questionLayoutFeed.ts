@@ -10,14 +10,14 @@ import {
     type MachineFormData,
 } from '@/utils/configForm/formData';
 import type { PastedBlueprint, PastedWhole } from '../worker/types';
-import { notClockedText } from './blueprintPaste';
+import { leftOutDrillText, notClockedText } from './blueprintPaste';
 import type { NotClockedRow } from './layoutOf';
 import { applyPaste } from './pastePreview';
 
 /** What the picture is drawn from: the whole paste's lists and layout, whatever the selection is. */
 export const pictureOf = (pasted: PastedBlueprint): PastedWhole => pasted.whole ?? pasted;
 
-/** The five lists that the layout view draws, and the machines it marks as not clocked */
+/** The five lists that the layout view draws, and the machines and drills it marks as not clocked and as left out */
 interface LayoutFeed {
     machines: MachineFormData[];
     inserters: InserterFormData[];
@@ -25,6 +25,7 @@ interface LayoutFeed {
     chests: ChestFormData[];
     drills: DrillFormData[];
     not_clocked: NotClockedRow[];
+    left_out_drills: NotClockedRow[];
 }
 
 /** What the feed reads of a pasted blueprint */
@@ -68,7 +69,8 @@ export function questionLayoutFeed(pasted: FeedSource): LayoutFeed {
         suggested_target: O.none,
     }, EVERY_LIST);
     const not_clocked = pasted.layout.not_clocked.map(row => ({ ...row, words: notClockedText(row.code) }));
-    return { machines: made.machines, inserters: made.inserters, belts: made.belts, chests: made.chests, drills: [...made.drills?.configs ?? [], ...held_back.drills.map(drill => ({ ...drill, _uuid: crypto.randomUUID() }))], not_clocked };
+    const left_out_drills = pasted.layout.left_out_drills.map(row => ({ ...row, words: leftOutDrillText(row.code) }));
+    return { machines: made.machines, inserters: made.inserters, belts: made.belts, chests: made.chests, drills: [...made.drills?.configs ?? [], ...held_back.drills.map(drill => ({ ...drill, _uuid: crypto.randomUUID() }))], not_clocked, left_out_drills };
 }
 
 /** What the lanes read of a question */

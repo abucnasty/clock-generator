@@ -642,6 +642,27 @@ describe('a machine that is not clocked', () => {
     });
 });
 
+describe('a drill that is left out', () => {
+    it('is drawn as the box of a machine that is not clocked, with its own words, and a click on it selects nothing', () => {
+        const onSelectionChange = vi.fn();
+        const row = { entity_number: 7, position: { x: 5.5, y: 1.5 }, direction: 0 };
+        const draw = (props: Partial<Parameters<typeof LayoutView>[0]>) => show(<LayoutView machines={[]} inserters={[]} belts={[]} chests={[]} drills={[]} orbits={null} selection={null}
+            onSelectionChange={onSelectionChange} {...props} />).container;
+        const container = draw({ left_out_drills: [{ ...row, name: 'electric-mining-drill', words: 'left out: it drops into nothing the site reads.' }] });
+        const label = 'Drill 7, left out: it drops into nothing the site reads.';
+        const mark = within(container).getByRole('img', { name: label });
+        expect(mark.querySelector('title')?.textContent).toBe(label);
+        expect([...mark.querySelectorAll('tspan')].map(line => line.textContent)).toEqual(['Drill 7', 'left out']);
+        const machine = within(draw({ not_clocked: [{ ...row, name: 'assembling-machine-2', words: 'w' }] })).getByRole('img', { name: 'Machine 7, w' });
+        const look = (of: Element) => [...of.querySelectorAll('rect, path, text')].map(shape =>
+            shape.getAttributeNames().filter(name => name !== 'fill' || shape.tagName !== 'rect').map(name => [name, shape.getAttribute(name)]));
+        expect(look(mark)).toEqual(look(machine));
+        expect(within(container).queryAllByRole('button', { name: /^Drill/ })).toEqual([]);
+        fireEvent.click(mark);
+        expect(onSelectionChange).not.toHaveBeenCalled();
+    });
+});
+
 it('treats touching label boxes as clear of each other', () => {
     const box = { x: 0, y: 0, width: 10, height: 10 };
     expect(overlap(box, { ...box, x: 10 })).toBe(0);

@@ -27,7 +27,7 @@ interface PictureGeometry {
 /**
  * What the canvas is built from, kept per paste text: the whole paste's lists, lines, drills and route pieces keep their
  * identity across answers and rechecks, so an answer repaints the overlay and never rebuilds the spatial index. Only an
- * answer that changes which machines are clocked or what they make (a fixed recipe) builds it again. The entrances
+ * answer that changes which machines are clocked, which drills are left out or what the machines make (a fixed recipe) builds it again. The entrances
  * follow the selected result, by value.
  */
 export function useImportPicture(pasted: PastedBlueprint, paste_key: string): PictureGeometry {
@@ -35,13 +35,13 @@ export function useImportPicture(pasted: PastedBlueprint, paste_key: string): Pi
     const layout = picture.layout as SessionLayout;
     const entrances = (pasted.layout as SessionLayout).unpaired_output_entrances ?? layout.unpaired_output_entrances;
     const entrances_key = JSON.stringify(entrances ?? null);
-    const clocked_key = JSON.stringify([layout.not_clocked, picture.machines.map(machine => machine.recipe)]);
+    const clocked_key = JSON.stringify([layout.not_clocked, layout.left_out_drills, picture.machines.map(machine => machine.recipe)]);
     const fresh = (): PictureGeometry => ({
         key: paste_key, feed: questionLayoutFeed(picture), lines: layout.lines, drills: layout.drills,
         route_pieces: layout.route_pieces as LayoutRouteMode['route_pieces'], clocked_key, entrances_key, entrances,
     });
     const [kept, setKept] = useState(fresh);
-    // another paste, other machines or recipes, or the first reply of this one that brings the route pieces: built again
+    // another paste, other machines, left-out drills or recipes, or the first reply of this one that brings the route pieces: built again
     if (kept.key !== paste_key || kept.clocked_key !== clocked_key || (kept.route_pieces === undefined && layout.route_pieces !== undefined)) {
         const next = fresh();
         setKept(next);

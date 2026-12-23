@@ -1,6 +1,8 @@
+import { entityLabel } from 'clock-generator/light';
 import { TILE_GRID_SHADE } from '../theme/tileGrid';
 import { LAYOUT_TILE_PX } from './layoutBounds';
 import { beltColour, LAYOUT_GROUND, regionColour } from './layoutColours';
+import { NO_ROW_STATUS } from './layoutOf';
 import { visibleTiles, type RouteCamera, type ViewSize } from './layoutRouteCamera';
 import type { GroundInserter } from 'clock-generator/browser';
 import { queryRouteScene, type RoutePiece, type RouteScene, type SceneBox, type SceneItem, type TileRect } from './layoutRouteScene';
@@ -208,7 +210,7 @@ function paintPip(ctx: CanvasRenderingContext2D, quality: string | undefined, x:
     ctx.fill();
 }
 
-/** A machine that is not clocked: a hatched grey box with a dashed rim, and in detail its number and "not clocked" */
+/** A machine that is not clocked or a drill that is left out: a hatched grey box with a dashed rim, and in detail its number and status */
 function paintNotClocked({ ctx, scale, lod, sx, sy }: Painter, box: SceneBox, { left, top, w, h }: { left: number; top: number; w: number; h: number }) {
     ctx.strokeStyle = NOT_CLOCKED_HATCH;
     ctx.lineWidth = Math.max(1, scale * 0.12);
@@ -232,8 +234,9 @@ function paintNotClocked({ ctx, scale, lod, sx, sy }: Painter, box: SceneBox, { 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(`Machine ${box.id}`, left + w / 2, top + h / 2 - size / 2);
-    ctx.fillText('not clocked', left + w / 2, top + h / 2 + size / 2 + 2);
+    const entity = box.no_row ?? 'machine';
+    ctx.fillText(entityLabel(entity, box.id), left + w / 2, top + h / 2 - size / 2);
+    ctx.fillText(NO_ROW_STATUS[entity], left + w / 2, top + h / 2 + size / 2 + 2);
 }
 
 /** An inserter that uses the ground: a dashed grey square with its hand from pickup to drop, and in detail its number */

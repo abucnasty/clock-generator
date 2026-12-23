@@ -17,6 +17,19 @@ export function ImportSettingsButton({ checks, open, onClick }: { checks: number
     </Badge>;
 }
 
+/** A machine or drill of the paste that gets no row, with the words of its reason */
+interface NoRow { entity_number: number; words: string }
+
+/** The machines that are not clocked, or the drills that are left out, each in the words of its box in the drawing */
+function NoRowList({ label, entity, rows }: { label: string; entity: 'machine' | 'drill'; rows: readonly NoRow[] }) {
+    if (rows.length === 0) return null;
+    return <Box component="ul" aria-label={label} sx={{ m: 0, pl: 2.5 }}>
+        {rows.map(row => <Typography key={row.entity_number} component="li" variant="body2" {...(entity === 'machine' && { 'data-not-clocked': row.entity_number })}>
+            {entityLabel(entity, row.entity_number)}, {row.words}
+        </Typography>)}
+    </Box>;
+}
+
 interface ImportSettingsPanelProps {
     pasted: PastedBlueprint;
     filter_edits?: ImportInputs['inserterFilters'];
@@ -25,7 +38,9 @@ interface ImportSettingsPanelProps {
     /** The heading: Import settings, or Ready to import where nothing is left to answer */
     heading: ReactNode;
     /** The machines of the paste that are not clocked, each with its reason, as the drawing marks them */
-    not_clocked?: readonly { entity_number: number; words: string }[];
+    not_clocked?: readonly NoRow[];
+    /** The drills of the paste that the import leaves out, each with its reason, as the drawing marks them */
+    left_out_drills?: readonly NoRow[];
     /** The dialog's own rows: Plan as, the setpoint, the lists and the notes */
     children?: ReactNode;
 }
@@ -35,7 +50,7 @@ interface ImportSettingsPanelProps {
  * (Plan as, the setpoint, each list with its counts, machine values, crossings, details and notes). The controls are the
  * dialog's own, moved here, not copies.
  */
-export function ImportSettingsPanel({ pasted, filter_edits, onFilterEdit, item_names, heading, not_clocked = [], children }: ImportSettingsPanelProps) {
+export function ImportSettingsPanel({ pasted, filter_edits, onFilterEdit, item_names, heading, not_clocked = [], left_out_drills = [], children }: ImportSettingsPanelProps) {
     const { itemLabel } = useGameNames();
     const entity_of = entitiesByNumber(pasted.entities);
     const not_read_names = new Set(pasted.notes.filter(note => note.code === GROUPED_NOTE).map(note => entity_of.get(note.entity_number)?.name).filter(name => name !== undefined));
@@ -51,11 +66,8 @@ export function ImportSettingsPanel({ pasted, filter_edits, onFilterEdit, item_n
                 {not_read_names.size > 0 && ` The site has no data for ${[...not_read_names].map(name => itemLabel(name)).join(', ')}.`}
             </Typography>
         </Box>
-        {not_clocked.length > 0 && <Box component="ul" aria-label="Not clocked" sx={{ m: 0, pl: 2.5 }}>
-            {not_clocked.map(row => <Typography key={row.entity_number} component="li" variant="body2" data-not-clocked={row.entity_number}>
-                {entityLabel('machine', row.entity_number)}, {row.words}
-            </Typography>)}
-        </Box>}
+        <NoRowList label="Not clocked" entity="machine" rows={not_clocked} />
+        <NoRowList label="Left out drills" entity="drill" rows={left_out_drills} />
         {onFilterEdit && filter_rows.map(({ entity, row, items }) => <Box key={entity} role="group" aria-label={circuitFilterLabel(row)}>
             <Typography variant="subtitle2">{circuitFilterLabel(row)}</Typography>
             <Typography variant="body2">

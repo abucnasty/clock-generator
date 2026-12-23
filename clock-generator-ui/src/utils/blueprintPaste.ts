@@ -554,5 +554,11 @@ export function notClockedText(code: NoteCode): string {
     return words.startsWith('not clocked') ? words : `not clocked: ${words.replace(/^not read: /, '')}`;
 }
 
+/** The words of a mining drill that the import leaves out: its note's, and for one that drops onto a belt what its lane is taken for */
+export function leftOutDrillText(code: NoteCode): string {
+    const words = noteText({ code });
+    return code === 'drill:onto-belt' ? `${words} The site assumes this belt lane is full unless you set its supply rate.` : words;
+}
+
 /** The notes the dialog groups in one line: the entities the site has no data for */
 export const GROUPED_NOTE: NoteCode = 'world:unknown-name';

@@ -2,7 +2,7 @@ import { itemRef as fixtureItem, type ItemRef, RESEARCH_TEMPLATES as TEMPLATES }
 import { describe, expect, it } from 'vitest';
 import { NOTE_CODES, type ImportNote, type ImportProblem, type NoteCode, type ImportQuestion, type ImportSpeed } from 'clock-generator/browser';
 import {
-    BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, IMPORT_CAUSE_WORDS, entityName, isJsonText, leftOutRows, notClockedText, noteText, notReadText, numbersUsedText, OUTPUT_END_ANSWER_TEXT, productivityText,
+    BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, IMPORT_CAUSE_WORDS, entityName, isJsonText, leftOutDrillText, leftOutRows, notClockedText, noteText, notReadText, numbersUsedText, OUTPUT_END_ANSWER_TEXT, productivityText,
     questionText, readText, SHARING_ANSWER_TEXT, speedText, type BlueprintNoteValues,
 } from './blueprintPaste';
 import { idsText } from './pasteText';
@@ -108,6 +108,15 @@ describe('the blueprint paste\'s words', () => {
 
     it('uses a not-clocked prefix for a machine left out by the clock', () => {
         expect(notClockedText('circuit:wired-recipe')).toBe('not clocked: a circuit wire sets its recipe, so the site cannot tell what it makes.');
+    });
+
+    it('gives a left out drill the words of its note, and says what a belt it drops onto is taken for', () => {
+        expect(leftOutDrillText('drill:no-target')).toBe('left out: it drops into nothing the site reads.');
+        expect(leftOutDrillText('drill-left-out:target-has-no-id')).toBe('left out: what it drops into is left out.');
+        expect(leftOutDrillText('drill:onto-belt')).toBe('left out: it drops onto a belt, which the site does not take from a mining drill. '
+            + 'The site assumes this belt lane is full unless you set its supply rate.');
+        // the notes themselves keep their words
+        expect(noteText({ code: 'drill:onto-belt' })).toBe('left out: it drops onto a belt, which the site does not take from a mining drill.');
     });
 
     it('names in what is not read a recycler that is not clocked by its recycler note, and not one that has a row', () => {

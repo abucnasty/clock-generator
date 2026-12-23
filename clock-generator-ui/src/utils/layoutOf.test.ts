@@ -121,6 +121,28 @@ describe('the machines that are not clocked', () => {
     });
 });
 
+describe('the drills that are left out', () => {
+    const lists = {
+        machines: [], drills: [], inserters: [], belts: [], chests: [],
+        left_out_drills: [
+            { entity_number: 5, name: 'electric-mining-drill', position: { x: 21.5, y: -8.5 }, direction: 4, words: 'left out: w' },
+            { entity_number: 6, name: 'unknown-drill', position: { x: 25.5, y: -8.5 }, direction: 0, words: 'w' },
+        ],
+    };
+
+    it('are drawn at their place and size, and are no box, drill or missing entity of the build', () => {
+        const layout = layoutOf(lists, tileSizeOf);
+        expect(layout).toMatchObject({ boxes: [], left_out: [], not_clocked: [], left_out_drills: [
+            { entity_number: 5, x: 21.5, y: -8.5, width: 3, height: 3, unsized: false, words: 'left out: w' },
+            { entity_number: 6, x: 25.5, y: -8.5, width: 1, height: 1, unsized: true },
+        ] });
+    });
+
+    it('are inside the bounds of the view', () => {
+        expect(boundsOf(layoutOf(lists, tileSizeOf), 0)).toEqual({ min_x: 20, min_y: -10, max_x: 26, max_y: -7 });
+    });
+});
+
 /** The lighter square of the Layout view's ground: the shared checker's shade over the dark square, as an opaque colour */
 function lighterSquare(): string {
     const shade = parseColor(TILE_GRID_SHADE);

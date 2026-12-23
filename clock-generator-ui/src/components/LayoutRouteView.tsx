@@ -55,7 +55,7 @@ export interface LayoutRouteMode {
 
 interface LayoutRouteViewProps {
     route: LayoutRouteMode;
-    layout: Pick<Layout, 'boxes' | 'inserters' | 'not_clocked' | 'ground_inserters'>;
+    layout: Pick<Layout, 'boxes' | 'inserters' | 'not_clocked' | 'ground_inserters'> & Partial<Pick<Layout, 'left_out_drills'>>;
     /** The section or region that fills each entity, by its picture key */
     fill: ReadonlyMap<string, number> | null;
     /** The paste's units with their frames (Plan as), where there are frames */
