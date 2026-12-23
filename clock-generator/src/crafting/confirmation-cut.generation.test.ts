@@ -131,11 +131,13 @@ describe("a search task sent the stable clock on offer when the searches start",
 
 describe("Node's generation of a build whose searches start with no stable clock on offer", () => {
     it("cuts no search against a clock another search of the same stage made", async () => {
-        // the bulk gear wheel sample with hands of 16 and 5
+        // the bulk gear wheel sample with hands of 7 plates and 4 gears: no clock is stable before the searches. Time-Study Windows, the
+        // first, makes a stable clock with 19.3 wake-ups a minute, and the moved output swing one with 21.4: it would be cut against it
         const cuts: ConfirmationCutEvent[] = [];
-        const { alternatives } = generateClockAlternatives(await withHands("IRON_GEAR_WHEEL_BULK", 5, 16), { ...options, onConfirmationCut: event => { cuts.push(event); } });
-        expect(alternatives.filter(it => it.verdict === "stable").map(it => [it.maker, it.assessment.wake_ups_per_minute]).sort())
-            .toEqual([["derived", 3], ["shifted-swings", 15]]);
+        const { alternatives } = generateClockAlternatives(await withHands("IRON_GEAR_WHEEL_BULK", 4, 7), { ...options, onConfirmationCut: event => { cuts.push(event); } });
+        const stable = new Map(alternatives.filter(it => it.verdict === "stable").map(it => [it.maker, it.assessment.wake_ups_per_minute!]));
+        expect([...stable.keys()].sort()).toEqual(["derived", "uneven-output"]);
+        expect(stable.get("uneven-output")).toBeGreaterThan(stable.get("derived")!);
         expect(cuts).toEqual([]);
         expect(alternatives.filter(it => it.result.stability_check.as_built?.confirmation_cut !== undefined)).toEqual([]);
     });
