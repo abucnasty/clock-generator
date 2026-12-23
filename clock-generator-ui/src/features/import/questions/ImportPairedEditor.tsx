@@ -1,6 +1,5 @@
 import { Box, Link, Typography } from '@mui/material';
 import type { ImportCutLane, ImportInputs } from 'clock-generator/browser';
-import type { PastedBlueprint } from '@/worker/types';
 import { isItemRef, OUTPUT_END_ANSWERS, sameItem, type ItemRef, type OutputEndAnswer } from 'clock-generator/light';
 import type { ReactNode } from 'react';
 import { useGameNames } from '@/hooks/useGameNames';
@@ -15,7 +14,7 @@ import { GameName } from '@/controls/GameName';
 import { ItemPickerField, ItemPickerSuggestions } from '@/controls/ItemPickerField';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { ConfirmationChoiceField, LaneRateField, LaneSharingField } from '@/components/LaneFactFields';
-import { CutLanes } from './PartPicker';
+import { SupplyField } from './PartPicker';
 
 type Answer = ImportInputs['answers'][string];
 
@@ -113,6 +112,12 @@ function settledLane(cut: readonly ImportCutLane[], first: number, lane: 1 | 2, 
     return cut.some(it => it.line === first && it.lane === lane && it.awaits_drill_ore === true) ? 'pending' : 'empty';
 }
 
+/** The pair of a belt the picture does not have, from its rows: its lanes by number, with no side or way */
+function pairOfRows(rows: readonly SessionRow[]): PairLayout | null {
+    const subject = rows[0]?.subject;
+    return subject === undefined || subject.place === null ? null : { place: subject.place, first: subject.first, order: [1, 2], sides: null, heading: null, axis: null };
+}
+
 /** The pair's box: a fieldset named by the belt and its way, rows stacked for an east or west stretch, side by side for north or south */
 function Pair({ pair, narrow, children }: { pair: PairLayout; narrow: boolean; children: ReactNode }) {
     return <Box component="fieldset" sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}>
@@ -123,14 +128,13 @@ function Pair({ pair, narrow, children }: { pair: PairLayout; narrow: boolean; c
 }
 
 interface ImportPairedEditorProps extends EditorProps {
-    /** What the stop shows: both lanes' items, both lanes' rates, or one subject (sharing, ends, supply, a drill or a key with no place) */
-    part: 'items' | 'rates' | 'sharing' | 'end' | 'supply' | 'drill' | 'key';
+    /** What the stop shows: both lanes' items with their supplies, both lanes' rates, or one subject (sharing, ends, a drill or a key with no place) */
+    part: 'items' | 'rates' | 'sharing' | 'end' | 'drill' | 'key';
     rows: readonly SessionRow[];
     pair: PairLayout | null;
     /** The item of a lane the import gives (no question): fixed */
     laneItem: (first: number, lane: 1 | 2) => ItemRef | null;
     cut_lanes: readonly ImportCutLane[];
-    questions: PastedBlueprint['questions'];
     /** Phone width: north and south lanes stack, screen left first */
     narrow?: boolean;
     onOpenDrill?: (line: number) => void;
@@ -138,41 +142,48 @@ interface ImportPairedEditorProps extends EditorProps {
 
 /**
  * The editor below the picture: one subject at a time. A belt's items or rates are a pair, in the order of the stretch the
- * drawing shows, each lane with its own state and its own answer; sharing, output ends, supply and drills are one field each.
+ * drawing shows, each lane with its own state and its own answer, and its supply below its item; sharing, output ends and
+ * drills are one field each.
  * Every control is the shared one; nothing is answered here that the user did not choose.
  */
-export function ImportPairedEditor({ part, rows, pair, laneItem, cut_lanes, questions, narrow = false, answers, onAnswer, onClearAnswer, item_names, mined_item_names, drafts, onFocusLane, onOpenDrill }: ImportPairedEditorProps) {
+export function ImportPairedEditor({ part, rows, pair, laneItem, cut_lanes, narrow = false, answers, onAnswer, onClearAnswer, item_names, mined_item_names, drafts, onFocusLane, onOpenDrill }: ImportPairedEditorProps) {
     const { itemLabel } = useGameNames();
     const choice = { answers, onAnswer, item_names, mined_item_names };
-    if ((part === 'items' || part === 'rates') && pair !== null) {
+    const lanes_of = pair ?? (part === 'items' ? pairOfRows(rows) : null);
+    if ((part === 'items' || part === 'rates') && lanes_of !== null) {
         const kind = part === 'items' ? 'lane-item' : 'lane-export';
-        const lane_rows = pair.order.map(lane => ({ lane, row: rows.find(row => row.kind === kind && row.lane === lane) }));
+        const lane_rows = lanes_of.order.map(lane => {
+            const supply_row = part === 'items' ? rows.find(row => row.kind === 'lane-supply' && row.lane === lane) : undefined;
+            const cut = supply_row && cut_lanes.find(it => it.supply_key === supply_row.key);
+            const supply = supply_row && cut && <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', mt: 0.5 }}>
+                <SupplyField lane={{ ...cut, supply_key: supply_row.key }} answer={answers[supply_row.key]} onAnswer={onAnswer} onClearAnswer={onClearAnswer} drafts={drafts} />
+            </Box>;
+            return { lane, supply, row: rows.find(row => row.kind === kind && row.lane === lane), known: laneItem(lanes_of.first, lane) ?? supply_row?.item ?? null };
+        // where the picture has no such belt, nothing says what its other lane holds
+        }).filter(({ row, supply, known }) => pair !== null || row !== undefined || supply !== undefined || known !== null);
         // the suggestions of both lanes line up in one set of columns
         const columns = lane_rows.flatMap(({ row }) => row?.question?.candidates.filter(isItemRef) ?? [])
             .filter((item, index, all) => all.findIndex(other => sameItem(other, item)) === index);
-        return <Pair pair={pair} narrow={narrow}>
-            {lane_rows.map(({ lane, row }) => {
+        return <Pair pair={lanes_of} narrow={narrow}>
+            {lane_rows.map(({ lane, row, supply, known: item }) => {
                 if (row === undefined) {
-                    const item = laneItem(pair.first, lane);
-                    const state = part === 'items' ? settledLane(cut_lanes, pair.first, lane, item) : (item === null ? 'empty' : 'fixed');
-                    return <LaneRow key={lane} pair={pair} lane={lane} state={state} item={item} onFocusLane={onFocusLane}>
+                    const state = part === 'items' ? settledLane(cut_lanes, lanes_of.first, lane, item) : (item === null ? 'empty' : 'fixed');
+                    return <LaneRow key={lane} pair={lanes_of} lane={lane} state={state} item={item} onFocusLane={onFocusLane}>
                         {state === 'pending' && onOpenDrill && <Typography variant="body2">
-                            Waiting for drill: <Link component="button" type="button" variant="body2" onClick={() => onOpenDrill(pair.first)}>choose what the drill mines</Link>
+                            Waiting for drill: <Link component="button" type="button" variant="body2" onClick={() => onOpenDrill(lanes_of.first)}>choose what the drill mines</Link>
                         </Typography>}
                         {part === 'rates' && <Typography variant="body2" color="text.secondary">No export rate is asked for this lane.</Typography>}
+                        {supply}
                     </LaneRow>;
                 }
-                const item = part === 'items' ? (isItemRef(row.value) ? row.value : null) : row.item ?? null;
-                return <LaneRow key={lane} pair={pair} lane={lane} state={row.source} item={item} question_key={row.key} onFocusLane={onFocusLane}>
+                const row_item = part === 'items' ? (isItemRef(row.value) ? row.value : null) : row.item ?? null;
+                return <LaneRow key={lane} pair={lanes_of} lane={lane} state={row.source} item={row_item} question_key={row.key} onFocusLane={onFocusLane}>
                     {part === 'items' ? <ItemChoice row={row} columns={columns} {...choice} />
                         : <RateChoice row={row} drafts={drafts} onAnswer={onAnswer} />}
+                    {supply}
                 </LaneRow>;
             })}
         </Pair>;
-    }
-    if (part === 'supply') {
-        const lanes = cut_lanes.filter(lane => lane.supply_key !== undefined && rows.some(row => row.key === lane.supply_key));
-        return <CutLanes lanes={lanes} questions={questions} answers={answers} onAnswer={onAnswer} onClearAnswer={onClearAnswer} drafts={drafts} />;
     }
     return <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         {rows.map(row => {

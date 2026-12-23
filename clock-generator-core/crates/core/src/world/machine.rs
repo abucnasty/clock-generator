@@ -383,8 +383,10 @@ impl Machine {
         }
     }
 
+    /// Asked only while products are held. No side is then NaN and at most one is zero, so the plain minimum is the IEEE one.
     #[inline]
     fn next_held_amount(&self) -> f64 {
+        debug_assert!(self.pending_output > 0.0 && self.output_amount >= 0.0);
         self.pending_output.min(self.output_amount)
     }
 
