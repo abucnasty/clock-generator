@@ -3,7 +3,7 @@ import type { Config } from "../../config";
 import type { ClockAlternative } from "../alternatives-types";
 import { EntityRouteError } from "../enable-control-router";
 import { currentRunBackend } from "../plan/run-backend";
-import { byRank, canRecommendClock } from "../search";
+import { byRank } from "../search";
 import { withComparisonLedger, type ComparisonCost, type ComparisonWork } from "./ledger";
 import { comparisonStore, inputKeyOf, type Binding, type Ref, type Versions } from "./occurrence";
 import { proposeChest, type Proposal } from "./propose";
@@ -33,7 +33,7 @@ export function compareKepler(request: ComparisonRequest, versions: Versions, or
         const proposal = proposeChest(config);
         if (proposal.kind === "abstain") return proposal;
         if (!ordinary?.qualification?.qualifies || ordinary.qualification.failed_clause !== undefined ||
-            !canRecommendClock(ordinary.id) || ordinary.id === proposal.rule || ordinary.verdict !== "stable" ||
+            ordinary.id === proposal.rule || ordinary.verdict !== "stable" ||
             !ordinary.ranking.meets_target_rate || ordinary.ranking.recovery_untried || ordinary.ranking.runs_fast !== undefined) {
             return { kind: "abstain", reason: "unsupported" };
         }

@@ -4,8 +4,7 @@ import { loadConfigFromFile } from "../../../config/loader";
 import { planClockAlternatives } from "../../alternatives-plan";
 import { quiet } from "../../generate-blueprint-test-helpers";
 import type { Config } from "../../../config";
-import { SHORT_PERIOD_CLOCK_ID } from "./eligibility";
-import { observeVerification, shortVerification, verificationRequest } from "./record";
+import { observeVerification, verificationRequest } from "./record";
 import { ordinaryOutputControls } from "./worker-controls";
 import { workerProtocolFor } from "./worker-protocol";
 
@@ -31,7 +30,7 @@ test("the real worker primary resolves both requests within one observation", as
     observeVerification(() => {}, () => verificationRequest(config, options, () => {
         const { primary, context } = planClockAlternatives(config, options);
         const clock = primary!.alternatives[0];
-        const input = { config, context, task: "primary", stage: "default", short: false,
+        const input = { config, context, task: "primary", stage: "default",
             signatures: [], finding: false, unrestricted: false, model: "ordinary-v1", deeper: false } as const;
         const next = { ...input, stage: "improve", config: target, deeper: true } as const;
         const saved = resolve(input)!;
@@ -56,7 +55,7 @@ test("the real worker primary resolves both requests within one observation", as
 test("empty slots still compare dispatch, proof and wait before any listing", async () => {
     const config = await load();
     const context = { swings: 1, window_cycle_ticks: 60, primary_stable: false };
-    const input = { config, context, task: "derived", stage: "find", short: false,
+    const input = { config, context, task: "derived", stage: "find",
         signatures: ["one"], finding: true, unrestricted: false, model: "ordinary-v1", deeper: false } as const;
     const next = { ...input, stage: "improve", finding: false, deeper: true,
         config: { ...config, overrides: { ...config.overrides, search_for_fewer_wake_ups: true } } } as const;
@@ -71,19 +70,6 @@ test("empty slots still compare dispatch, proof and wait before any listing", as
     }));
 });
 
-test("a short slot is build-wide and cannot borrow an ordinary scope", async () => {
-    const config = await load();
-    const input = { config, task: SHORT_PERIOD_CLOCK_ID, stage: "default", signatures: [],
-        short: true, finding: false, unrestricted: false, model: "ordinary-v1", deeper: false } as const;
-    observeVerification(() => {}, () => verificationRequest(config, options, () => {
-        expect(resolve(input)).toBeUndefined();
-        shortVerification(() => {
-            expect(resolve(input)?.wait).toBeNull();
-            expect(resolve({ ...input, task: "primary" })).toBeUndefined();
-        });
-    }));
-});
-
 test("a prepared wait binds its full limit and listing on Improve", async () => {
     const sample = await load();
     const config = { ...sample, overrides: {}, output_lines: [] } as unknown as Config;
@@ -92,7 +78,7 @@ test("a prepared wait binds its full limit and listing on Improve", async () => 
         placement: { belt: 1, tiles: 1, sender: "a", receiver: "b", copy: 1, upstream_copy: 2 } } };
     const context = { ...listing, primary_stable: true, output_swing_pass: pass };
     const input = { config, task: "primary", stage: "default", signatures: [], context, pass, listing,
-        short: false, finding: false, unrestricted: false, model: "ordinary-v1", deeper: false } as const;
+        finding: false, unrestricted: false, model: "ordinary-v1", deeper: false } as const;
     observeVerification(() => {}, () => verificationRequest(config, options, () => {
         const next = { ...input, config: { ...config, overrides: { ...config.overrides, search_for_fewer_wake_ups: true } },
             deeper: true, stage: "improve" } as const;

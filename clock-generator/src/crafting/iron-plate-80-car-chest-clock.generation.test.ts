@@ -8,8 +8,8 @@ import {loadConfigFromFile} from "../config/loader";
 import type {Config} from "../config/schema";
 
 const quiet = {log() {}, info() {}, warn() {}, error() {}, debug() {}};
-// the clock the generator selects for the build (record job config-IRON_PLATE_80_CAR_CHEST) is pinned there. swings-2 (144 ticks) was the selected clock before the observed windows were searched past a stable clock, and swings-3
-// (72 ticks) before the generator counted a wake-up only while the inserter's arm is at home; their recordings stay. The pin of each
+// the clock the generator selects for the build (record job config-IRON_PLATE_80_CAR_CHEST) is pinned there. swings-2 (144 ticks) was the selected clock before the observed windows were searched past a stable clock; its
+// recording stays. The pin of each
 // recorded clock (hash, window cycle, verdict, selection), and that the generator still makes it, is checked against the record
 // (tests/game/builds/clock-controls.test.ts), with the game's run against the verdict and the holds of the alternative
 
@@ -18,15 +18,18 @@ const quiet = {log() {}, info() {}, warn() {}, error() {}, debug() {}};
 describe("the car paste at 80.78/s", () => {
     let paste_config: Config;
     let paste: ClockAlternativesResult;
+    // the same build with 5 output swings forced: the generator makes no other clock at that count
+    let forced: ClockAlternativesResult;
     beforeAll(async () => {
         paste_config = await loadConfigFromFile(path.join(__dirname, "fixtures", "car-paste-80.78.json"));
         paste = generateClockAlternatives(paste_config, {logger: quiet});
+        forced = generateClockAlternatives({...paste_config, overrides: {...paste_config.overrides, terminal_swing_count: 5}}, {logger: quiet});
     });
 
     // 5 swings is 356.524 ticks: no subtick clock (a scale above 1000), so its blueprint counts 356 ticks and takes 416
     // plates of them
-    test("lists the clock of 356.524 ticks as the clock rounded to 356 it is, at its own rate, and does not select it", () => {
-        const five = paste.alternatives.find(alternative => alternative.maker === "swings-5")!;
+    test("lists the clock of 356.524 ticks as the clock rounded to 356 it is, at its own rate, and offers it only where 5 swings are forced", () => {
+        const five = forced.alternatives.find(alternative => alternative.maker === "planned-belt-slack")!;
         expect(five.result.simulation_duration.ticks).toBeCloseTo(356.524, 3);
         expect(five.result.subtick).toBeUndefined();
         // 0.15% fast: more than the 0.1% a rounded clock may run, so it is not tried on its own window cycle
@@ -35,8 +38,8 @@ describe("the car paste at 80.78/s", () => {
         expect(five.rounded).toMatchObject({window_cycle_ticks: 356, tried_on_its_window_cycle: false});
         expect(five.ranking).toMatchObject({meets_target_rate: false, recovery_untried: false});
         expect(five.ranking.runs_fast).toBeUndefined();
-        expect(paste.alternatives.filter(alternative => alternative.maker.startsWith("swings-5"))).toHaveLength(1);
-        expect(paste.alternatives[paste.selected_index].id).not.toBe("swings-5");
+        expect(forced.alternatives.filter(alternative => alternative.maker.startsWith("planned-belt-slack"))).toHaveLength(1);
+        expect(paste.alternatives.map(alternative => alternative.maker)).not.toContain("swings-5");
     });
 
     // the batched clock's 285.19 ticks have a subtick clock, so it is listed as that alone: rounded down to 285 ticks it
@@ -52,7 +55,7 @@ describe("the car paste at 80.78/s", () => {
     });
 
     test("says why the recovery of a clock of 356.524 ticks cannot be tried, and the selected clock meets the target rate", () => {
-        const five = paste.alternatives.find(alternative => alternative.maker === "swings-5")!;
+        const five = forced.alternatives.find(alternative => alternative.maker === "planned-belt-slack")!;
         expect(disturbanceTrialVerdictOf(paste_config, five.result, quiet)).toEqual({
             disturbance_trial: null,
             disturbance_trial_not_tried: "A clock of 356.524 ticks does not repeat in whole ticks, so its output cannot be counted by the window cycle",

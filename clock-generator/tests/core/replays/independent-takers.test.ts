@@ -1,14 +1,13 @@
 import { expect, test } from "vitest";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import { config_paths } from "../../../src/config/config-paths";
-import { otherTakerOrdersOf } from "../../../src/crafting/trial-core";
-import { DEFAULT_TAKER_ORDER } from "../../../src/crafting/taker-order";
+import { DEFAULT_TAKER_ORDER, type TakerOrder } from "../../../src/crafting/taker-order";
 import { game_fixture_paths } from "../../game/helpers/fixture-paths";
 import { askCorePart, type PartHand, type PartStep } from "../core-part";
 import { readCommittedJson } from "../../committed-data.cjs";
 
 /**
- * src/simulation/independent-takers.test.ts asked of the core: the build in each taker order the robustness check tries
+ * src/simulation/independent-takers.test.ts asked of the core: the build in the default taker order and in others
  * (the part request's `competing_takers_order`, built by `config::world_of_in` as a run builds it), the machines' measured
  * inventories and bars written (`set`, `progress`), then one `pickup` of each measured hand in the world's update order.
  * The core's allocation in one of the orders is the game's.
@@ -23,7 +22,9 @@ const native = readCommittedJson<NativeAllocation>(game_fixture_paths.INDEPENDEN
 
 test("Mechanics: the core's taker orders cover the independently mixed native shared-source allocation", async () => {
     const config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN);
-    const orders = [DEFAULT_TAKER_ORDER, ...otherTakerOrdersOf(config, new Map(), native.period)];
+    // the default, and one source at a time the other way round or with its takers turned by one or two places
+    const orders: TakerOrder[] = [DEFAULT_TAKER_ORDER, ...[...new Set(native.observed_source_allocations.map(it => `machine:${it.source}`))]
+        .flatMap(id => (["ascending", { rotation: 1 }, { rotation: 2 }] as const).map(order => ({ source_orders: { [id]: order } })))];
     const hands = native.hands_before.map(it => it.id).sort((a, b) => a - b);
     expect(native.hands_before.every(it => it.held === 0)).toBe(true);
     const expected = hands.map(id => native.observed_source_allocations.find(it => String(id) in it.takes)!.takes[id]);

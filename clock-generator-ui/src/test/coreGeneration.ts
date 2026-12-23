@@ -19,7 +19,7 @@ export async function runPlannedTasks(config: Config, plan: PlannedResponse, pla
         tasks: plan.tasks, cycle: plan.context.window_cycle_ticks, primary_signature: plan.primarySignature ?? undefined,
         output: plan.context.output_swing_pass, skipped: plan.context.output_swing_skipped, initial: plan.context.initial_task_ids,
         deeper, exhaustive: false,
-        witness: taktWitnessTaskOf(config, []) ?? undefined, short: null,
+        witness: taktWitnessTaskOf(config, []) ?? undefined,
     });
     const arrivals = planning.filter(it => it.type === 'planned' || it.type === 'primary-completed');
     const [planned, primary] = arrivals;

@@ -28,7 +28,7 @@ export const TICK_PURPOSES = [
     // the planning run of a clock: the crafting cycle and the windows are read off it
     "planning",
     // the checks of a clock made of its windows alone (`runAsBuiltCheck`)
-    "first_span", "long_run", "taker_order", "start_phase",
+    "first_span", "long_run", "start_phase",
     // a clock-only check of a search that makes no long run
     "quick_trial",
     // what a clock is tried on after its check

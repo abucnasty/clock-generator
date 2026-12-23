@@ -57,9 +57,9 @@ export { StatusCategory, statusToCategory } from "../state/status-category";
 
 export { clockProofOf, proofRequested, type ClockProof } from "../crafting/assessment/proof-ledger";
 export {
-    canRecommendClock, combineClockAlternativeRuns, legacyRecoveryKey, nearerWithoutWindows, isListedOrdinaryClock,
+    combineClockAlternativeRuns, legacyRecoveryKey, nearerWithoutWindows, isListedOrdinaryClock,
     periodKey, recoveryKey, regionSearchIsNeeded, nothingQualifies, findContextOf, confirmationIncumbent, recommendationOf,
-    searchesToRun, SHORT_PERIOD_CLOCK_ID, SMALLER_TIME_STUDY_MAKER, signalsKey, stableClockOnOffer, type StableClockOnOffer,
+    searchesToRun, SMALLER_TIME_STUDY_MAKER, signalsKey, stableClockOnOffer, type StableClockOnOffer,
     open as openOrdinary, advance as advanceOrdinary, dispatchInput as ordinaryDispatchInput,
     listing as ordinaryListing, continuePass as continueOrdinaryPass, ORDINARY_MODEL_VERSION,
     type State as OrdinaryState, type Ticket as OrdinaryTicket,

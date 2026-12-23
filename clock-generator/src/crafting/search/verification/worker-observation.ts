@@ -14,7 +14,7 @@ interface Observation {
     period: Json;
     counter: Json;
     offsets: Json;
-    proof: { short: boolean }[];
+    proof: Json;
     cuts: Json;
     recovery: Json;
     copies: Json;
@@ -57,7 +57,7 @@ export function workerObservation(source: OrdinaryObservation, recovery: Recover
         offsets: plans.map((p, i) => ({ requested: p.offsets, judged_offsets: chain[i].trace.judged_offsets,
             pickups: chain[i].trace.pickups, effective: chain[i].trace.effective_phases })),
         proof: plans.map((p, i) => ({ phases: p.phases, ticks: p.ticks, strict: p.strict,
-            pickup_phase_cycles: p.proposal.pickup_phase_cycles, short: !!p.proposal.short_period,
+            pickup_phase_cycles: p.proposal.pickup_phase_cycles,
             prove_start_phases: p.request.prove_start_phases, observed: chain[i].run.check[clock_run_proof] ?? null })),
         cuts: plans.map((p, i) => ({ enabled: p.can_cut, observed: chain[i].run.check.confirmation_cut ?? null })),
         recovery: groups.filter(group => group.copies_run === undefined),

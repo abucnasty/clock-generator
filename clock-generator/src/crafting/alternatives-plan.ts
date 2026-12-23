@@ -1,7 +1,7 @@
 import { openOrdinaryModel, smallerAfterParent, listedForFind, clockCost, costKey, hasListedIdCollision, eachRun, type PreferenceModel, type ListedClockRun, SMALLER_TIME_STUDY_MAKER } from "./search";
 import { activeOutputSwingPass, skippedOutputSwingCounts, swingCountAllowed, withInternalTerminalSwingCount, withOutputSwingPass, type OutputSwingPass } from './output-swing-pass';
 import assert from '../common/assert';
-import { planningPeriodOf, withPlanningPeriod, type PlanningConfig } from '../config/planning-period';
+import { planningPeriodOf, withPlanningPeriod } from '../config/planning-period';
 import type { Config } from '../config';
 import { withoutOutsideSupply } from '../config/outside-supply';
 import { warnUncalibratedBeltPickups } from '../config/pickup-calibration';
@@ -20,7 +20,6 @@ import { verificationPlanningConfigOf } from './round-robin-polling-primitive-po
 import { isFluidSetpoint } from '../config/setpoint-check';
 import { collectingParts, type CheckedGroupedPart, type CoordinatedSourcesPart } from './candidates/coordinated-sources-parts';
 import { BlueprintGenerationResult, GenerateClockOptions, fractionalStartOf, fractionalSwingsOf } from './plan/unclocked-run-types';
-import { plannedTerminalSwingCount, plannedWithFractionalSwings } from './sequence/cycle/output-cycle';
 import { EntityTransferCountMap } from './sequence/cycle/swing-counts';
 import { withRunMemo } from './plan/run-memo';
 import { CodedError, emitMakerLog, heldMakerLog, reasonOf, timedMaker } from './maker-log';
@@ -37,7 +36,7 @@ import { inFindMaker, publishFindRun } from './find-production-preview';
 import { inStagedSlot, noteStagedSlot, stagedCaptureOn } from './staged-capture';
 import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, PER_HAND_WINDOWS_NOTE, PRIMARY_PLANNING_MAKER, SHARED_WINDOWS_NOTE, SMALLER_TIME_STUDY_DESCRIPTION, TIME_STUDY_WINDOWS_MAKER, active_smaller_time_study_allowance, holds, observedWindowCycleExceedsLimit, onlyWhenNeeded, quietOptions, runnable, shouldRecordProof, smallerTimeStudyCauseOf, smallerTimeStudyRefusalError, withSmallerTimeStudyAllowance } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativeTask, ClockAlternativeTaskResult, ClockAlternativesPlan, SmallerTimeStudyAllowanceState, SmallerTimeStudyTaskOptions } from './alternatives-types';
-import { SkippedWindowVariant, alternativeDefinitions, primaryDefinition, primaryTaktDefinition, repeatWindowsOf, splitLowerSwingDefinitions, takesFuelOffABelt, uncheckedRepeatWindows, withChestDrillFallbacks } from './alternatives-definitions';
+import { SkippedWindowVariant, alternativeDefinitions, primaryDefinition, primaryTaktDefinition, splitLowerSwingDefinitions, takesFuelOffABelt, withChestDrillFallbacks } from './alternatives-definitions';
 import type { HandRoomComparison, VerificationAssessment } from './alternatives-definitions';
 import { runAlternativeOfWithModel } from './alternatives-run-one';
 
@@ -432,32 +431,7 @@ function planPrimaryAndTasks(
         withoutLoopWindows: () => primaryDefinition(config, { ...options, loop_windows: false }, options.onProgressDetail),
         withoutInLoopWindows: () => primaryDefinition(config, { ...options, loop_windows: "out-of-loop" }, options.onProgressDetail),
     };
-    const terminal_swing_count = result === null ? undefined : plannedTerminalSwingCount(result.output_cycle_plan);
-    const { ticks, exact_ticks } = result?.simulation_duration ?? { ticks: 0 };
-    const can_repeat = result !== null && !refused
-        && terminal_swing_count !== undefined && Number.isInteger(terminal_swing_count) && terminal_swing_count > 0
-        && Number.isInteger(ticks) && ticks > 0 && (exact_ticks === undefined || exact_ticks.denominator === 1)
-        && !observedWindowCycleExceedsLimit(ticks * 2)
-        && !plannedWithFractionalSwings(result.output_cycle_plan) && !isFluidSetpoint(config)
-        && config.setpoint.counts !== "destroyed" && result.exhaust === undefined && result.primitive_round_robin_polling === undefined
-        && planningPeriodOf(config) === undefined && config.overrides?.terminal_swing_count === undefined;
-    const primary_plan = can_repeat && options.shared_windows !== true ? timedMaker(PRIMARY_PLANNING_MAKER, () => {
-        try {
-            const repeated: PlanningConfig = { ...config, overrides: { ...config.overrides, derive_clock_windows: false,
-                terminal_swing_count, lcm: result.used_lcm } };
-            const planned = uncheckedRepeatWindows(repeated,
-            { ...options, fuel_hand_room: Object.keys(result.fuel_hand_room_ticks).length > 0 });
-            return planned.simulation_duration.ticks === ticks ? repeatWindowsOf(planned) : undefined;
-        } catch (error) {
-            if (isInternalError(error)) throw error;
-            return undefined;
-        }
-    }) : undefined;
     const context: ClockAlternativeContext = {
-        ...(can_repeat && { lcm_repeat: {
-            terminal_swing_count, computed_lcm: result.computed_lcm,
-            primary: repeatWindowsOf(result), primary_plan,
-        } }),
         ...(result?.primitive_round_robin_polling === undefined ? {} : { secondary_planning: {
             source: "primitive-primary" as const, terminal_swing_count: result.primitive_round_robin_polling.terminal_swing_count } }),
         swings: result === null ? hand_refusal.terminal_swing_count : terminalCountForAlternativePlanning(result),

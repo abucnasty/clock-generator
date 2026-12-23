@@ -31,12 +31,6 @@ describe('strategyNameOf and familyCopyOf', () => {
         expect(familyCopyOf(coordinated)?.line).toContain('own enable windows');
     });
 
-    it('shows the simulator-only label for a short-period clock with a strategy', () => {
-        const label = 'Short-period clock (simulator only)';
-        const short = { ...clock({ label }), id: 'short_period' };
-        expect(strategyNameOf(short)).toBe(label);
-    });
-
     it('shows no Direct chip on a clock that follows one strategy', () => {
         expect(labels(clock())).not.toContain('Direct');
     });

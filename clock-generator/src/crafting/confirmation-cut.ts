@@ -11,8 +11,8 @@ import { hasStockTheClockDoesNotSet } from "./wake-ups-from-starts";
  * clock (tier 0) is on offer, a search's clock whose long run counts strictly more wake-ups a minute than that clock ranks
  * below it: the tier, the distance from the setpoint and holding the output come before the wake-ups (`byRank`), and the
  * stable clock has the best of each. Such a check is cut, at the moment its long run is counted, to the dozen start phases
- * every clock made without a search is checked from: the unshifted run, the pickup phase starts, the long run and the other
- * taker orders run as before. Only on a build ranked by its long-run figure (none with a stock the clock does not set,
+ * every clock made without a search is checked from: the unshifted run, the pickup phase starts and the long run
+ * run as before. Only on a build ranked by its long-run figure (none with a stock the clock does not set,
  * whose ranking is the mean over starts), never inside a region group's own generation, and never on explored runs.
  * The stable clock is the one on offer when the stage of searches starts (`stableClockOnOffer`), never one a search of the same
  * stage made: Node's generation runs the stage's searches one after another, the site's coordinator sends them to its workers

@@ -41,8 +41,6 @@ export const MAKER_REASON_CODES = {
     observed_window_cycle_limit: ["window_cycle_ticks", "limit_ticks"],
     time_study_missing_window: ["inserter", "lcm", "window_cycle_ticks"],
     time_study_smaller_refused: ["terminal_swing_count", "lcm", "cause"],
-    lcm_repeat_plan_changed: ["expected_ticks", "planned_ticks", "expected_swings", "planned_swings",
-        "expected_computed_lcm", "planned_computed_lcm"],
     takt_output_hands: ["stage", "cycle", "terminal_swing_count", "window_cycle_ticks", "inserter", "item",
         "allowed_hands", "allowed_items", "started", "picked", "dropped", "first_excess_tick"],
     takt_witness_unproved: ["cause", "inserter", "shift"],

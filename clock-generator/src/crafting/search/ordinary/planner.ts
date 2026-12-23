@@ -3,12 +3,11 @@
 import type { PreferenceModel } from "../models/ordinary";
 import type { ClockAlternative, ClockAlternativeRun, ClockAlternativeTask, SmallerTimeStudyAllowanceState } from "../../alternatives-types";
 import { combineWithModel, findContextOf, openOrdinaryModel, regionSearchIsNeededWithModel, SMALLER_TIME_STUDY_MAKER, eachRun, type StableClockOnOffer } from "../rank";
-import { canRecommendClock, SHORT_PERIOD_CLOCK_ID } from "../verification/eligibility";
 import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "../../output-swing-pass";
 import { mergedWindowReplacementOf, replaceAlternativeInRuns, tightenSelectedTaskOf, TIGHTEN_SELECTED_MAKER,
     type TightenSelectedInput, type WindowMergeCost } from "../../tighten-selected-task";
 import { TAKT_WITNESS_MAKER } from "../../takt-witness-task";
-import { gate, groupOf, scheduledTask, startsShort, type Group } from "./gates";
+import { gate, groupOf, scheduledTask, type Group } from "./gates";
 import { nextPass, type Stage } from "./stages";
 
 export type Row = Pick<ClockAlternative, "id" | "label" | "ranking" | "qualification" | "verdict" | "judged_output_wait"> & NonNullable<Parameters<typeof tightenSelectedTaskOf>[0]> & Partial<Record<"outputSwingQualified", boolean>> & {
@@ -48,8 +47,6 @@ export interface Request extends Scope {
     seen?: number[];
     skipped?: number[];
     allowance?: SmallerTimeStudyAllowanceState;
-    short?: Run | null;
-    short_pass?: number;
     // Node judges a completed, tightened pass. Worker pools check before tightening.
     wait_before_tightening?: boolean;
 }
@@ -75,7 +72,7 @@ export interface Listing {
     occurrences: Occurrence[];
     order: number[];
     table_order: number[];
-    // Adjacent comparisons. Appended short rows have no engine comparison.
+    // Adjacent comparisons.
     reasons: string[];
     table_reasons: string[];
     display: number | null;
@@ -121,8 +118,6 @@ export interface State {
     smaller: number;
     runs: (Run | null)[];
     names: string[];
-    short?: Run | null;
-    short_pass?: number;
     allowance?: SmallerTimeStudyAllowanceState;
     phase: number;
     pending: Ticket[];
@@ -172,7 +167,6 @@ export function open(input: Request, model: PreferenceModel = openOrdinaryModel(
     names.splice(smaller, 0, SMALLER_TIME_STUDY_MAKER);
     const s: State = { [preference]: model, request, slots, names, smaller, runs: names.map(() => null), status: request.stop ?? "running",
         phase: 0, pending: [], queue: [], omissions: [], batches: [], receipts: [], work: 0, unknown: false,
-        short: request.nested || request.exhaustive ? undefined : request.short, short_pass: request.short_pass ?? request.pass,
         allowance: request.nested ? undefined : request.allowance };
     if (!request.stop) {
         s.pending.push(job(s, "primary", 0));
@@ -202,9 +196,8 @@ function ranked(s: State, merged: boolean, runs = s.runs) {
 /** Browser pick from the already computed order. No comparison or sorting here. */
 export function preferredIndex(alternatives: readonly Partial<Pick<Row, "id" | "outputSwingQualified" | "judged_output_wait" | "verdict">>[],
     order: readonly number[], wait?: number | null): number | null {
-    const eligible = order.filter(i => canRecommendClock(alternatives[i].id));
-    return eligible.find(i => typeof wait === "number"
-        ? qualifiesAtOutputWait(alternatives[i], wait) : alternatives[i].outputSwingQualified === true) ?? eligible[0] ?? null;
+    return order.find(i => typeof wait === "number"
+        ? qualifiesAtOutputWait(alternatives[i], wait) : alternatives[i].outputSwingQualified === true) ?? order[0] ?? null;
 }
 
 /** Each input row gets a distinct wrapper, even when two proofs share an object.
@@ -215,8 +208,7 @@ export function listing(s: State, merged = true): Listing {
         let offset = 0;
         const tag = (row: Row, ordinal: number, path: string[]) => {
             const copy = { ...row };
-            rows.set(copy, { ...scope(s.request), slot, task: slot === -1 ? SHORT_PERIOD_CLOCK_ID : s.names[slot],
-                pass: slot === -1 ? s.short_pass ?? s.request.pass : s.request.pass,
+            rows.set(copy, { ...scope(s.request), slot, task: s.names[slot],
                 origin: row.origin, lineage: [JSON.stringify(path), ...row.lineage], proof: row.proof, ordinal, offset: offset++ });
             return copy;
         };
@@ -234,10 +226,6 @@ export function listing(s: State, merged = true): Listing {
     const display = combined.alternatives.length ? combined.selected_index : null;
     const alternatives = [...combined.alternatives];
     const order = [...combined.order];
-    if (s.short) for (const row of wrap(s.short, -1).alternatives) {
-        order.push(alternatives.length);
-        alternatives.push(row);
-    }
     const { order: table_order, reasons: table_reasons } = combineWithModel(modelOf(s),
         [{ signature: "table", alternatives }], row => row.ranking);
     const wait = s.output?.report?.wait;
@@ -284,15 +272,6 @@ function enqueue(s: State, group: Exclude<Group, "composition" | "region">) {
     }
 }
 
-function startShort(s: State) {
-    if (!s.request.nested && !s.request.exhaustive && s.short === undefined
-        && !s.pending.some(t => t.id === SHORT_PERIOD_CLOCK_ID)) {
-        const ticket = job(s, SHORT_PERIOD_CLOCK_ID, -1);
-        if (s.request.host === "browser") s.pending.unshift(ticket);
-        else s.pending.push(ticket);
-    }
-}
-
 function judge(s: State, rows: Row[]) {
     const { output, seen = [], skipped = [] } = s.request;
     if (output && !s.output) s.output = nextPass(output, rows, seen, skipped);
@@ -303,8 +282,7 @@ function drive(s: State) {
     const q = s.request;
     while (s.status === "running") {
         const stopped = findingStage(q) && !!s.found;
-        if (s.pending.some(t => t.id !== SHORT_PERIOD_CLOCK_ID)) return;
-        if (s.pending.length && (!findingStage(q) || q.resume)) return;
+        if (s.pending.length) return;
         if (stopped) {
             for (const t of s.queue) omit(s, t.id, "found");
             s.queue = [];
@@ -316,9 +294,7 @@ function drive(s: State) {
         const phase = phases[s.phase];
         if (phase === "finish") {
             const result = listing(s, !q.nested);
-            const retry = !q.exhaustive && judge(s, result.alternatives.slice(0, result.alternatives.length - (s.short?.alternatives.length ?? 0)));
-            if (!retry) startShort(s);
-            if (s.pending.length) return;
+            const retry = !q.exhaustive && judge(s, result.alternatives);
             s.status = retry ? "next-pass" : "complete";
             if (!retry) {
                 result.preferred = preferredIndex(result.alternatives, result.table_order, s.output?.report?.wait);
@@ -377,7 +353,6 @@ function drive(s: State) {
 function arrive(s: State, slot: number) {
     const run = s.runs[slot];
     if (!run) return;
-    if (startsShort(run)) startShort(s);
     if (s.found || s.request.nested) return;
     const result = listing(s);
     const index = result.recommendation;
@@ -462,10 +437,7 @@ export function advance(s: State, event: Event): boolean {
         delete redo.incumbent;
         s.pending.splice(at, 0, redo);
     } else if (event.kind === "reply") {
-        if (t.id === SHORT_PERIOD_CLOCK_ID) {
-            s.short = event.run;
-            s.short_pass = t.pass;
-        } else if (t.id === TIGHTEN_SELECTED_MAKER) {
+        if (t.id === TIGHTEN_SELECTED_MAKER) {
             const result = ranked(s, false);
             if (event.run) s.runs = replaceAlternativeInRuns(s.runs, event.run, result.alternatives[result.selected_index]);
         } else {
@@ -529,7 +501,7 @@ export function dispatchInput(s: State, ticket: Ticket): {
 }
 
 /** Resume the loop after the executor prepares the requested wait. A fresh
- * primary gets a new pass identity. The short attempt belongs to the build. */
+ * primary gets a new pass identity. */
 export type PassPlan = Pick<Request, "tasks" | "cycle" | "output" | "initial" |
     "primary_signature" | "skipped" | "reused_plan" | "witness">;
 
@@ -546,7 +518,7 @@ export function continuePass(s: State, plan: PassPlan): State {
         : plan.tasks.find(t => t.id === TAKT_WITNESS_MAKER && !t.explored) ?? q.witness;
     const next = open({ ...q, pass: q.pass + 1, tasks: plan.tasks, cycle: plan.cycle, output: plan.output,
         initial: plan.initial, primary_signature: plan.primary_signature, witness, reused_plan: plan.reused_plan,
-        seen: decision.seen, skipped: [...(q.skipped ?? []), ...(plan.skipped ?? [])], short: s.short, short_pass: s.short_pass, allowance: s.allowance }, modelOf(s));
+        seen: decision.seen, skipped: [...(q.skipped ?? []), ...(plan.skipped ?? [])], allowance: s.allowance }, modelOf(s));
     if (decision.next === null) next.output = { seen: decision.seen, report: decision.report };
     next.work = s.work;
     next.unknown = s.unknown;

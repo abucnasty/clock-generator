@@ -1,7 +1,7 @@
 import type { ItemRef } from '../data/item-ref';
-import { activeOutputSwingPass, swingCountAllowed, userForcedTerminalSwingCount, withInternalTerminalSwingCount } from './output-swing-pass';
+import { activeOutputSwingPass, userForcedTerminalSwingCount, withInternalTerminalSwingCount } from './output-swing-pass';
 import { composedPeriod } from '../config/setpoint-rate';
-import { planningPeriodOf, type PlanningConfig } from '../config/planning-period';
+import { planningPeriodOf } from '../config/planning-period';
 import { fraction } from '../data-types/fraction';
 import type { Config } from '../config';
 import { EntityId } from '../entities';
@@ -10,8 +10,7 @@ import { default_logger } from '../common/logger';
 import { needsSampledCounterRecovery, withSampledCounterRecovery, type AsBuiltStabilityCheck, type ClockAssessment } from './assessment';
 import { type DisturbanceTrialVerdict } from './disturbance-trial';
 import { chestDrillFallbackConfig, hasPlannedChestDrill } from './chest-drill-windows';
-import { delayedHandRoomTicks, fuelRoomTicks, type SerializableClockWindows } from './clock';
-import { OpenRange } from '../data-types';
+import { delayedHandRoomTicks, fuelRoomTicks } from './clock';
 import { timeDivisionWindowsClock } from './candidates/time-division-windows';
 import { pitchPickupsClock } from './candidates/pitch-pickups';
 import { canRoundRobinPollingShorten } from './candidates/round-robin-polling';
@@ -21,11 +20,11 @@ import { generateClockForConfig, generateClockWithSwingBackoff } from './generat
 import { primitiveRoundRobinPollingOptionsSupported, verifiedPrimitiveRoundRobinPollingClock } from './candidates/round-robin-polling-primitive-verified';
 import { meteredTakersClock } from './candidates/metered-takers';
 import { primitiveRoundRobinPollingConfigSupported } from './candidates/round-robin-polling-primitive';
-import { swingCountsListed } from './plan/allocation';
+import { otherSwingCountsOffered } from './plan/allocation';
 import { secondaryPlanningCountOf, withSecondaryPlanningProvenance } from './round-robin-polling-primitive-policy';
 import { isFluidSetpoint } from '../config/setpoint-check';
 import type { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run-types';
-import { OutputCyclePlan, plannedTerminalSwingCount, usesMachineOutputShares } from './sequence/cycle/output-cycle';
+import { OutputCyclePlan, usesMachineOutputShares } from './sequence/cycle/output-cycle';
 import { ignoredLcmItemsOf } from './plan/allocation';
 import { EntityTransferCountMap } from './sequence/cycle/swing-counts';
 import { CodedError, reasonOf } from './maker-log';
@@ -260,111 +259,7 @@ const EVEN_HANDS_DESCRIPTION = "One enable window for each hand an inserter move
 
 
 
-/** Try longer repeats at the same planner swing count, before any of them reaches simulation. */
-export type RepeatWindows = Pick<BlueprintGenerationResult, "clock_windows" | "unplanned_inserter_clocks">;
-
-
-
-export const TILED_LCM_REPEAT = Symbol("tiled LCM repeat");
-
-
 export class SkippedWindowVariant extends Error {}
-
-
-
-/** Compare enable windows and separate fuel clocks. Ignore only the specified entity windows. */
-function tilesPrimary(primary: RepeatWindows, repeat: RepeatWindows, ticks: number, multiplier: number,
-    ignored_windows?: ReadonlySet<string>): boolean {
-    const ownClocks = (clock: RepeatWindows) => Object.entries(clock.unplanned_inserter_clocks ?? {})
-        .filter(([, control]) => control.own_clock);
-    const primary_own = ownClocks(primary);
-    const repeat_own = ownClocks(repeat);
-    if (primary_own.length !== repeat_own.length || primary_own.some(([id, control]) => {
-        const other = repeat.unplanned_inserter_clocks?.[id];
-        return other?.own_clock !== true || other.modulus !== control.modulus
-            || other.window.start !== control.window.start || other.window.end !== control.window.end;
-    })) return false;
-
-    const reduce = (ranges: SerializableClockWindows[string]) =>
-        OpenRange.reduceRanges(ranges.map(({ start, end }) => OpenRange.from(start, end)));
-    const usedWindows = (clock: RepeatWindows) => Object.entries(clock.clock_windows)
-        .filter(([id, ranges]) => !ignored_windows?.has(id) && ranges.length > 0);
-    const primary_windows = usedWindows(primary);
-    if (primary_windows.length !== usedWindows(repeat).length) return false;
-    return primary_windows.every(([id, ranges]) => {
-        const tiled = reduce(Array.from({ length: multiplier }, (_, index) => ranges.map(({ start, end }) =>
-            ({ start: start + index * ticks, end: end + index * ticks }))).flat());
-        const actual = reduce(repeat.clock_windows[id] ?? []);
-        return tiled.length === actual.length && tiled.every((range, index) =>
-            range.start_inclusive === actual[index].start_inclusive && range.end_inclusive === actual[index].end_inclusive);
-    });
-}
-
-
-
-export function uncheckedRepeatWindows(config: Config, options: GenerateClockOptions): BlueprintGenerationResult {
-    // Compare the planned clock with room for belt pickups before the starts used to choose that room or shape the windows.
-    return generateClockForConfig(config, { ...options, verify_as_built: false, lane_hand_room: "always",
-        fuel_consumption_view: false, modulo_blueprint: false });
-}
-
-
-
-export function repeatWindowsOf(result: BlueprintGenerationResult): RepeatWindows {
-    return { clock_windows: result.clock_windows, unplanned_inserter_clocks: result.unplanned_inserter_clocks };
-}
-
-
-
-function lcmRepeatDefinitions(config: Config, context: ClockAlternativeContext, quiet: QuietAlternativeOptions): AlternativeDefinition[] {
-    const plan = context.lcm_repeat;
-    if (plan === undefined || planningPeriodOf(config) !== undefined || config.overrides?.terminal_swing_count !== undefined) return [];
-    const { terminal_swing_count, computed_lcm } = plan;
-    if (!swingCountAllowed(context.output_swing_pass, terminal_swing_count)) return [];
-    const container_drills = new Set(config.drills?.configs
-        .filter(drill => drill.target.type === "chest").map(drill => EntityId.forDrill(drill.id).id));
-    return [2, 3].flatMap(multiplier => {
-        const ticks = context.window_cycle_ticks * multiplier;
-        if (observedWindowCycleExceedsLimit(ticks)) return [];
-        const lcm = computed_lcm * multiplier;
-        const repeated: PlanningConfig = { ...config, overrides: { ...config.overrides, derive_clock_windows: false, lcm } };
-        const planned_on = withInternalTerminalSwingCount(repeated, terminal_swing_count);
-        return [{
-            id: `lcm-${lcm}`,
-            label: `${TAKT_BATCHES}, ${multiplier}× repeat`,
-            description: `${TAKT_BATCHES} with a clock that repeats after ${lcm} output cycles, keeping the number of output swings each cycle.`,
-            strategy: "batched_swings",
-            repeat_lcm: lcm,
-            planned_on,
-            run: () => {
-                const requireRepeatPlan = (result: BlueprintGenerationResult) => {
-                    const planned_ticks = result.simulation_duration.ticks;
-                    const planned_swings = plannedTerminalSwingCount(result.output_cycle_plan) ?? null;
-                    if (planned_ticks === ticks && result.computed_lcm === computed_lcm && planned_swings === terminal_swing_count) return;
-                    throw new CodedError("The longer repeat did not preserve the primary output cycle plan.", reasonOf("lcm_repeat_plan_changed", {
-                        expected_ticks: ticks, planned_ticks,
-                        expected_swings: terminal_swing_count, planned_swings,
-                        expected_computed_lcm: computed_lcm, planned_computed_lcm: result.computed_lcm,
-                    }));
-                };
-                if (plan.primary_plan !== undefined && quiet.shared_windows !== true
-                    && quiet.lane_hand_room !== "never" && quiet.lane_hand_room !== "inside") {
-                    const unchecked = uncheckedRepeatWindows(planned_on, quiet);
-                    requireRepeatPlan(unchecked);
-                    if (tilesPrimary(plan.primary_plan, unchecked, context.window_cycle_ticks, multiplier)) throw TILED_LCM_REPEAT;
-                }
-                const result = generateClockForConfig(planned_on, {
-                    ...quiet, takt_window_room: { call: "higher_swings", swings: terminal_swing_count },
-                });
-                requireRepeatPlan(result);
-                // A different drill pulse alone does not justify a longer clock for a container-fed build.
-                if (tilesPrimary(plan.primary, result, context.window_cycle_ticks, multiplier, container_drills)) throw TILED_LCM_REPEAT;
-                return { ...result, used_terminal_swing_count: terminal_swing_count };
-            },
-            no_shared_windows: true,
-        }];
-    });
-}
 
 
 
@@ -477,8 +372,7 @@ function alternativeDefinitionsFor(
         withInternalTerminalSwingCount(base_config, count), extra);
     // a forced count applies to every alternative
     const swings_forced = userForcedTerminalSwingCount(config);
-    // the counts the build plan lists its main-period choices for (plan/allocation/window-cycles.ts)
-    const { lower: lower_counts, higher: higher_counts } = swingCountsListed(swings, context.planned_swings ?? swings, swings_forced, context.window_cycle_ticks, context.output_swing_pass);
+    const { lower: lower_counts, higher: higher_counts } = otherSwingCountsOffered(swings, context.planned_swings ?? swings, swings_forced, context.window_cycle_ticks, context.output_swing_pass);
     // a target that counts an item destroyed is planned by arithmetic: its window cycle and every inserter's hands are worked
     // out, not tried, so no other count or search is offered; even hands moves the same hands
     if (config.setpoint.counts === "destroyed" && context.exhaust === true) {
@@ -602,7 +496,6 @@ function alternativeDefinitionsFor(
             no_shared_windows: true as const,
             ...(isWakeLessSwingsCandidate(config, lower) && { fallback: true, wake_less_fallback: true as const }),
         })),
-        ...lcmRepeatDefinitions(config, context, quiet),
         {
             id: "full-hand",
             label: nameOf("pitch_pickups"),

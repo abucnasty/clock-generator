@@ -24,7 +24,7 @@
 # folder to start over). Each run also records its milliseconds, ticks per second and scavenges (V8's GC profiler); the
 # speed run (the as-built run with nothing recorded) is the one compare.js sets against the base's, as a median ratio.
 # The scripts are this checkout's, whichever worktree they replay: the hashes are made the same way on both sides.
-# What it cannot see: the candidate search, other taker orders, rounded or rotated trials, loop windows, start-dependence
+# What it cannot see: the candidate search, rounded or rotated trials, loop windows, start-dependence
 # runs, insights and descriptions (the blast's and the results digest's).
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd -P)

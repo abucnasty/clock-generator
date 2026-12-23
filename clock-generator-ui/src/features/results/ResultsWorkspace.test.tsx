@@ -112,8 +112,6 @@ describe('the shared timing workspace', () => {
         const sampled = { part: 'recovery', loss: 'none', plan_index: 0, status: 'sampled', window_cycles: 40 } as const;
         const clocks: ClockAlternativeView[] = [
             { ...stable, assessment: { ...stable.assessment, proof_ledger: [long_run, proved] } },
-            { ...stable, id: 'short_period', label: 'Short-period clock (simulator only)',
-                assessment: { ...stable.assessment, proof_ledger: [long_run, proved] } },
             { ...stable, id: 'sampled', assessment: { ...stable.assessment, proof_ledger: [long_run, sampled] } },
             { ...stable, id: 'one-cycle', assessment: { ...stable.assessment, proof_ledger: [long_run, { ...sampled, window_cycles: 1 }] } },
             { ...stable, id: 'from-cache', assessment: { ...stable.assessment, proof_ledger: undefined } },
@@ -122,9 +120,6 @@ describe('the shared timing workspace', () => {
         const { user } = results(clocks, null, 0);
         const header = () => within(document.querySelector<HTMLElement>('[data-clock-header]')!);
         expect(header().getByText('Proved to repeat. Safe for 10 hours and more.')).toBeTruthy();
-        await user.click(rowOf('short_period'));
-        expect(header().getByText('Proved to repeat. Safe for 10 hours and more. (simulator only)')).toBeTruthy();
-        expect(header().getByText('Short-period clock (simulator only)')).toBeTruthy();
         const verdict = () => within(document.querySelector<HTMLElement>('[data-clock-header] [data-fact="verdict"]')!);
         expect(verdict().getByTestId('CheckCircleIcon')).toBeTruthy();
         await user.click(rowOf('sampled'));
@@ -140,7 +135,7 @@ describe('the shared timing workspace', () => {
     it('shows the current generation total once under the clock list, outside clock details', async () => {
         const clocks = [
             { ...views[index], madeBy: [{ ticks: { prepare: 2, warm_up: 40, judged: 370 }, ms: 1000, clocks: 1 }] },
-            { ...views[index], id: 'short_period', label: 'Short-period clock',
+            { ...views[index], id: 'other', label: 'Other clock',
                 madeBy: [{ ticks: { prepare: 0, warm_up: 0, judged: 50 }, ms: 100, clocks: 1 }] },
         ];
         const { user } = results(clocks, 0, 0, null, undefined, {
@@ -150,7 +145,7 @@ describe('the shared timing workspace', () => {
         const rail = screen.getByRole('listbox', { name: 'Clocks' });
         expect(rail.nextElementSibling?.textContent).toBe(line);
 
-        await user.click(rowOf('short_period'));
+        await user.click(rowOf('other'));
         expect(screen.getAllByText(line)).toHaveLength(1);
         const dialog = await diagnostics(user);
         await user.click(within(dialog).getByText('Stats for nerds'));
@@ -243,15 +238,6 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
     const military = viewsOf(MILITARY_240);
     const recommended = MILITARY_240.selected_index;
 
-    it('shows a simulator-only clock with no selection and lets the user open it', async () => {
-        const short = { ...military[0], id: 'short_period', label: 'Short-period clock (simulator only)' };
-        const { user } = results([short], null, -1, null, undefined, { is_running: true });
-        const row = screen.getByRole('option', { name: /Short-period clock \(simulator only\)/ });
-        expect(row.getAttribute('aria-selected')).toBe('false');
-        expect(screen.queryByTitle('Recommended')).toBeNull();
-        await user.click(row);
-        expect(rowOf(short.id).getAttribute('aria-selected')).toBe('true');
-    });
     /** The military clocks with clock `at` made to have `status`, as statusOf reads it */
     const withStatus = (at: number, status: string): ClockAlternativeView[] => military.map((view, index) => {
         if (index !== at) return view;

@@ -79,11 +79,11 @@ it.each([undefined, false, true])('restores the original deeper override (%s) on
     expect(workers[0].requests('plan')[0].config.overrides?.search_for_fewer_wake_ups).toBe(true);
 });
 
-it.each(['unparsed', 'failed clause', 'unstable', 'output wait', 'maker'])('withholds comparison for %s', async reason => {
+it.each(['unparsed', 'failed clause', 'unstable', 'output wait'])('withholds comparison for %s', async reason => {
     vi.stubEnv('VITE_KEPLER_COMPARE', '1');
     await initialize();
     generate();
-    const clock = selectionClock(reason === 'maker' ? 'short_period' : 'winner', 3);
+    const clock = selectionClock('winner', 3);
     if (reason === 'failed clause') clock.qualification = { qualifies: true, failed_clause: 'output_wait', labels: [] };
     if (reason === 'unstable') clock.verdict = 'unstable';
     if (reason === 'output wait') clock.outputSwingQualified = false;

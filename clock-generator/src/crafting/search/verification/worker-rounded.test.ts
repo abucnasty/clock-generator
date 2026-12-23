@@ -35,7 +35,7 @@ test("rounded fallback retains the actual prefix without crediting the listed cl
             () => [{ loss: "none" }, { loss: "none", copies_run: 1, reading: 0, layout_index: 0 }], check);
         expect(events[events.length - 1]).toMatchObject({ kind: "listing", comparison: undefined, facts: { starts: { trace: null } } });
         const protocol = workerProtocolFor("b".repeat(64), "ordinary-v1")({
-            task: "primary", stage: "default", signatures: [], short: false, finding: false,
+            task: "primary", stage: "default", signatures: [], finding: false,
             unrestricted: false, model: "ordinary-v1", deeper: false, config,
             context: { swings: 1, window_cycle_ticks: 24, primary_stable: false },
         })!;

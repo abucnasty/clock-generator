@@ -479,7 +479,7 @@ function repeatedGhostTrialWakeups(plan: UnclockedRun, options: GenerateClockOpt
     const check = all.stability_check.as_built;
     const ticks = plan.run.duration.ticks;
     const first_span_ticks = (DEFAULT_WARMUP_WINDOW_CYCLES + 1) * ticks;
-    if (check?.failed_start_offset === undefined || check.failed_start_offset <= 0 || check.taker_orders_checked !== undefined
+    if (check?.failed_start_offset === undefined || check.failed_start_offset <= 0
         || !Number.isInteger(ticks) || first_span_ticks >= (currentRunMemo()?.min_ticks ?? Infinity)
         || startPhaseProofOn() || (typeof process !== "undefined" && process.env?.CLOCK_PROOF_PHASES === "1")
         || all.chest_drills !== undefined || Object.keys(all.unplanned_inserter_clocks ?? {}).length > 0) return undefined;

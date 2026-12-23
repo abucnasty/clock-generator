@@ -29,7 +29,7 @@ function session(emit: (event: VerificationEvent) => void) {
         outputs: new WeakMap<object, { result: WeakSet<object>; controls: string; ledger: string;
             saved: ReturnType<typeof workerObservation>; deeper: ReturnType<typeof workerObservation> }>(),
         emit, request: undefined as OrdinaryPlan["request"] | undefined, bindings: new WeakMap<object, Binding>(), listings: new WeakMap<object, { plan: OrdinaryPlan; flags: Flags }>(),
-        stage: "default" as OrdinaryPlan["stage"], short: false,
+        stage: "default" as OrdinaryPlan["stage"],
         settings: { confirmation_cut: false, prove_selected_clock: false } as Omit<OrdinaryPlan["request"], "prove_start_phases"> };
 }
 
@@ -58,14 +58,6 @@ export function verificationRequest<T>(config: Config, options: GenerateClockOpt
             search_for_fewer_wake_ups: config.overrides?.search_for_fewer_wake_ups });
         return run();
     });
-}
-
-export function shortVerification<T>(run: () => T): T {
-    const owner = current;
-    if (!owner) return run();
-    const before = owner.short;
-    owner.short = true;
-    try { return run(); } finally { owner.short = before; }
 }
 
 export function sourceOf(run: AsBuiltRun, compact = false): Binding | undefined {

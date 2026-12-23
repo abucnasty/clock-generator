@@ -75,7 +75,7 @@ What the config states of its lanes and its copies, from the config alone. `outp
 | Field | Meaning |
 | --- | --- |
 | `id`, `maker`, `verdict`, `holds`, `window_cycle_ticks` | as in the record |
-| `used_terminal_swing_count` | the number of output swings used by a listed short clock |
+| `used_terminal_swing_count` | the number of output swings the clock was made at |
 | `listed_index`, `selected` | the place in the result, and whether it is the selected clock |
 | `meets_target_rate` | the ranking's goal 1 figure |
 | `wake_ups` | the record's wakeups a minute; null where the clock has none |
@@ -320,7 +320,7 @@ The ticks of all the rows add up to every tick the job simulated. The rows are i
 | Field | Meaning |
 | --- | --- |
 | `maker` | the key of `seconds.makers` of the maker that asked for the run; null where no maker did (the repeat check is one) |
-| `purpose` | why the run was made: `planning`, `first_span`, `long_run`, `taker_order`, `start_phase`, `quick_trial`, `trial_one_copy`, `trial_copies`, `shared_lane_check`, `repeat_check`, `start_dependence`, `wakeups_from_starts`, `margin_check`, `window_derivation`, `pitch_pickups`, `fuel_view`, `config_check`, `job_check`. `job_check` holds every run of the blast's properties and job checks after the generation, with no maker. `no_purpose` is a fault of the log. The blast has none. A check with more than one kind of run (`quick_trial`, `trial_copies`) has all its runs in its own row |
+| `purpose` | why the run was made: `planning`, `first_span`, `long_run`, `start_phase`, `quick_trial`, `trial_one_copy`, `trial_copies`, `shared_lane_check`, `repeat_check`, `start_dependence`, `wakeups_from_starts`, `margin_check`, `window_derivation`, `pitch_pickups`, `fuel_view`, `config_check`, `job_check`. `job_check` holds every run of the blast's properties and job checks after the generation, with no maker. `no_purpose` is a fault of the log. The blast has none. A check with more than one kind of run (`quick_trial`, `trial_copies`) has all its runs in its own row |
 | `stage` | `prepare`, `warm_up` or `judged`: where in the run the ticks fell |
 | `loop` | the tick loop that made them: `prepare_step`, `warmup_step`, `simulate_step`, `loss_trials` or `phase_proof`. The `stage` follows from the `loop`. `judged` also holds `loss_trials` and `phase_proof`. For the ticks of the recorded run alone, take `simulate_step` |
 | `runs`, `ticks` | the loops that were run, and their ticks. A warm-up that stops at its repeat counts the ticks it made, not the ticks asked for |
@@ -343,7 +343,7 @@ Only a staged generation (`blast.sh run --stages full`, `generateStaged` in `src
 
 `stage_ticks` holds the ticks of `ticks` by layer and pass and by maker: a row for each `bucket` and `maker` that simulated, with `runs` and `ticks`.
 A `bucket` is `layer<1|2>:<pass>`. A pass is `wait:<ticks>` (an output-wait pass), `unrestricted` (the pass with no wait, and the one pass of a build with
-no output swing limit), `short_attempt` (the short-period attempt, once a job) or `outside` (the work before and after the passes: the shared preflight and
+no output swing limit) or `outside` (the work before and after the passes: the shared preflight and
 the selected clock's proof). The buckets do not overlap. The ticks of the rows add up to the generation's ticks, both by bucket and by maker: the
 ticks of `ticks` less its `job_check` rows (the blast's checks after the generation, which `stage_ticks` does not count).
 
@@ -429,7 +429,6 @@ The list is `MAKER_REASON_CODES` in `src/crafting/maker-log.ts`. A test checks t
 | `time_study_smaller_refused` | `terminal_swing_count`, `lcm`, `cause` | `not_made`: the smaller Time Study trial could not be made, verified, or listed |
 | `takt_output_hands` | `stage`, `cycle`, `terminal_swing_count`, `window_cycle_ticks`, `inserter`, `item`, `allowed_hands`, `allowed_items`, `started`, `picked`, `dropped`, `first_excess_tick` | `not_made`: Takt physical output exceeded the item target. The tick and inserter identify the drop that crossed the target. The remaining counts describe that arm and its planner allocation for diagnosis. Also used for Pitch Pickups reusing that schedule and for grouped Takt |
 | `takt_output_trace` | `stage`, `cycle`, `terminal_swing_count`, `window_cycle_ticks`, `cause` | The same events when the reference ledger exceeds the setpoint or the observation is incomplete or disagrees with the simulator |
-| `lcm_repeat_plan_changed` | `expected_ticks`, `planned_ticks`, `expected_swings`, `planned_swings`, `expected_computed_lcm`, `planned_computed_lcm` | `not_made`: an LCM repeat plan changed the expected window cycle, output swing count or computed LCM |
 | `window_cycle_not_whole`, `recommended_not_a_part`, `plans_on_other_window_cycle`, `no_source_has_choice`, `keeps_recommended_clock` | `window_cycle_ticks`; none; `planned_ticks`, `recommended_ticks`; none; none | `not_made`: Coordinated Sources had nothing to compose |
 | `no_metered_takers` | `target_machines` (the machines that make the target) | `not_made`: Round-Robin Polling with metered takers needs a machine that hands an ingredient to two or more of the machines that make the target |
 | `metered_window_unproved` | `inserter`, `cause` (control, hand, shared_route, rotation, return, cycle_edge or overlap) | `not_made`: the metered enable window cannot be bounded for this route or turn placement |

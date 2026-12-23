@@ -8,7 +8,7 @@ import type { ClockAlternative, ClockAlternativeRun } from "./alternatives-types
 import type { SerializableClockWindows } from "./clock";
 import { findTopologyOf } from "./find-topology";
 import type { OutputSwingPass } from "./output-swing-pass";
-import { canRecommendClock, findFailedClause, TARGET_RATE_TOLERANCE, type FindFailedClause, type FindTopology } from "./search";
+import { findFailedClause, TARGET_RATE_TOLERANCE, type FindFailedClause, type FindTopology } from "./search";
 import { ticksSoFar } from "./tick-ledger";
 import { shiftRangesForCircuitLatency, windowKey, windowRecords } from "./installation";
 import type { AsBuiltStabilityCheck } from "./assessment";
@@ -105,7 +105,7 @@ export function observeFindProduction(
     measured: { keeps_up: boolean; output_items_per_window_cycle: number; built: Config } | null,
 ): void {
     if (scope?.observer.onPreview === undefined || !scope.trial || scope.find_done || scope.maker === undefined
-        || !canRecommendClock(scope.maker) || measured?.keeps_up !== true) return;
+        || measured?.keeps_up !== true) return;
     const copies = config.setpoint.copies ?? 1;
     const rate = measured.output_items_per_window_cycle * 60 / windowCycleTicks(cycle);
     if (!(Math.abs(rate * copies - rateDecimal(config.setpoint.items_per_second)) <= TARGET_RATE_TOLERANCE)) return;

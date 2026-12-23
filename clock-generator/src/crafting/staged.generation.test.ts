@@ -16,7 +16,7 @@ import * as phaseShiftedBatch from "./candidates/phase-shifted-batch";
 import { quiet } from "./generate-blueprint-test-helpers";
 import * as study from "./candidates/time-study-windows";
 import { CodedError, reasonOf, type MakerLogEvent } from "./maker-log";
-import { swingCountsListed } from "./plan/allocation";
+import { otherSwingCountsOffered } from "./plan/allocation";
 import { withStagedCapture, type StagedCapture, type StagedSlotRow } from "./staged-capture";
 import { generateStaged, resumeStaged, valueKeyOf, type StagedResult } from "./staged";
 import type { GenerateClockOptions } from "./plan/unclocked-run-types";
@@ -259,7 +259,7 @@ describe("the manifest, where the smaller Time Study runs", () => {
 
 describe("the manifest, where long lower output swing lists defer counts", () => {
     const stoneLowerCounts = (config: Config) => {
-        const { lower } = swingCountsListed(101, 101, false, 1200);
+        const { lower } = otherSwingCountsOffered(101, 101, false, 1200);
         const eligible = lower
             .filter(count => !isWakeLessSwingsCandidate(config, count))
             .map(count => ({ id: `swings-${count}`, lower_swing_count: count }));
@@ -270,8 +270,8 @@ describe("the manifest, where long lower output swing lists defer counts", () =>
     it("notes each deferred lower count that never runs as attempted with nothing made, without shifting later slots", async () => {
         const config = withoutOutsideSupply(await loadConfigFromFile(config_paths.STONE_BRICK_HALF_DRILL_BELT));
         const { initial_ids, deferred_ids } = stoneLowerCounts(config);
-        expect(initial_ids.length).toBe(9);
-        expect(deferred_ids.length).toBe(54);
+        expect(initial_ids.length).toBe(8);
+        expect(deferred_ids.length).toBe(53);
 
         const captures: StagedCapture[] = [];
         const manifest: StagedSlotRow[] = [];

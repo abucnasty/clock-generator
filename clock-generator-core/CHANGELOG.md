@@ -7,7 +7,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 ### Added
 
 - contracts: publish a decoded `return_witness` on each proved repeat in long runs, loss trials and priced proofs
-- contracts: report short-period transfer plans and repeat evidence with `short_period` and `certify_repeat`
+- contracts: report repeat evidence with `certify_repeat`
 - contracts: run answers report executed, omitted and credited loop ticks and loss cut outcomes
 - contracts: the run option `log_timetable` marks the maker log's timetable; a session counts that answer toward its bounds as the same run without it
 - simulation: the drill warm-up replay also runs where a run records its timetable, and records the cycles it leaves out
@@ -91,5 +91,6 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Removed
 
+- contracts: the run option `short_period` and the short transfer plan it asked for
 - contracts: a config's `overrides.ignored_lcm_ingredients` is refused; `overrides.lcm` only sets how many output cycles the planner puts in a window cycle
 - contracts: remove the unsent run options `planning_key_counts`, `growing_control_key` and `read_tick_span`

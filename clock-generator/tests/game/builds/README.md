@@ -622,21 +622,19 @@ BELT_SPEED_CAPTURE_DIR=.scratch/container-new BELT_CLOCK_CALIBRATE=1 \
 
 ## A rocket silo between two machines and six
 
-`lithium-plate-80-silo-chest-clock.game.test.ts` enumerates 4 controls ([lithium-plate-80-silo-chest-clock-fixtures.ts](lithium-plate-80-silo-chest-clock-fixtures.ts))
+`lithium-plate-80-silo-chest-clock.game.test.ts` enumerates 3 controls ([lithium-plate-80-silo-chest-clock-fixtures.ts](lithium-plate-80-silo-chest-clock-fixtures.ts))
 on the lithium plate build (`LITHIUM_PLATE_80_SILO_CHEST`, its README in the sample's folder): two cryogenic plants put
-lithium into a rocket silo, six furnaces take it out, 80 plates a second. The clock with 3 output swings (1080 ticks),
-which the generator still makes, is recorded as built and with the two inserters that fill the silo built after
-the six that empty it; the clock with 1 output swing is a second check, and the clock with 7 output swings (7560 ticks)
-is the known limit below. The record selects Coordinated Sources for this build (2160 ticks), and no control records
-that clock. The
+lithium into a rocket silo, six furnaces take it out, 80 plates a second. The clock with 1 output swing
+is one check, and the clock with 7 output swings (7560 ticks) is the known limit below. The clock the record selects for this
+build, Coordinated Sources (2160 ticks), is recorded from the backpressure start. The
 probe ([lithium-plate-80-silo-chest-clock-probe.lua](lithium-plate-80-silo-chest-clock-probe.lua)) counts the drops of the six output inserters per
 window cycle. The protocol is the standard one: the holmium plates cut for 2 window cycles, the output blocked for 4, the holmium plates
 cut again. The silo holds at most 250 lithium, so each cut empties it. The warm-up of 3600 ticks without a clock fills the
 silo before the clock starts, though the config exports it empty.
 
-[lithium-plate-80-silo-chest-clock-controls.json](lithium-plate-80-silo-chest-clock-controls.json) holds the 4 native summaries, trailing-minute runs
-recorded on Factorio 2.1.24 on engine `57c76634`. **The clock with 3 output swings, in both build orders, and the clock with 1
-output swing hold their target over the baseline and recover after each disturbance, and the output stock guard holds.** The clock
+[lithium-plate-80-silo-chest-clock-controls.json](lithium-plate-80-silo-chest-clock-controls.json) holds the 3 native summaries: the staged run and two
+trailing-minute runs recorded on Factorio 2.1.24. **The clock with 1 output swing holds its target over the baseline and recovers after each
+disturbance, and the output stock guard holds.** The clock
 with 7 output swings (recorded again on #837, as the generation moved it) reaches no steady state within 36,000 ticks in the game, and the simulator, which runs the output belt in the run of one copy, does not hold it either:
 the output inserters of two furnaces drop onto underground entrances whose exits
 side-load onto the shared output belt, which the config describes as one belt with room for every drop
@@ -645,17 +643,17 @@ against its native summary.
 
 ```bash
 BELT_SPEED_CAPTURE_DIR=.scratch/lithium-silo-new BELT_CLOCK_CALIBRATE=1 \
-  npm run test:game -- tests/game/builds/lithium-plate-80-silo-chest-clock.game.test.ts -t '^lithium silo clock: lithium-silo-swings-3$'
+  npm run test:game -- tests/game/builds/lithium-plate-80-silo-chest-clock.game.test.ts -t '^lithium silo clock: lithium-silo-swings-1$'
 ```
 
 ## A car between a mining drill and two furnaces
 
-`iron-plate-80-car-chest-clock.game.test.ts` enumerates 7 controls ([iron-plate-80-car-chest-clock-fixtures.ts](iron-plate-80-car-chest-clock-fixtures.ts)) on the iron plate
+`iron-plate-80-car-chest-clock.game.test.ts` enumerates 6 controls ([iron-plate-80-car-chest-clock-fixtures.ts](iron-plate-80-car-chest-clock-fixtures.ts)) on the iron plate
 build (`IRON_PLATE_80_CAR_CHEST`, its README in the sample's folder): a big mining drill drops iron ore into a car, two furnaces take
-it out, 80 plates a second. The harness puts the ore under the drill. The clock with 3 output swings (72 ticks),
-which the generator still makes, is recorded as built and with the two inserters that take from the car built after the
-output inserters; the clocks with 1 and with 2 output swings (72 and 144 ticks) and the time-study windows (288 ticks) are
-the other controls. The record selects Coordinated Sources for this build (144 ticks), and no control records that clock. Each clock enables the drill one tick a window cycle, the tick before the two inserters that take
+it out, 80 plates a second. The harness puts the ore under the drill. The clock with 2 output swings (144 ticks)
+and the time-study windows (288 ticks) are recorded as built and with the two inserters that take from the car built after the
+output inserters; the clock with 1 output swing (72 ticks) is a further check. The clock the record selects for this build,
+Coordinated Sources (144 ticks), is recorded from the backpressure start. Each clock enables the drill one tick a window cycle, the tick before the two inserters that take
 from the car; the harness wires it with its resource reading off. The probe ([iron-plate-80-car-chest-clock-probe.lua](iron-plate-80-car-chest-clock-probe.lua)) counts the drops of the two output
 inserters per window cycle. The car holds 4,000 ore, so the cuts are those of the container family: the drill is stopped
 (disabled by script) until the car has run dry (71 window cycles), the output blocked for 4, the drill stopped again, each
@@ -663,8 +661,8 @@ followed for 40 window cycles, the first 6 after a release not judged. A drill i
 checks; here it is stopped as the supply cut. Do not compare these recordings window cycle for window cycle with the 2-window-cycle
 families.
 
-[iron-plate-80-car-chest-clock-controls.json](iron-plate-80-car-chest-clock-controls.json) holds the 7 native summaries, 7 trailing-minute runs
-recorded on Factorio 2.1.24. In all 7 the net output is exact and the machines reach a steady state; the three recoveries are recorded (the
+[iron-plate-80-car-chest-clock-controls.json](iron-plate-80-car-chest-clock-controls.json) holds the 6 native summaries: the staged run and 5
+trailing-minute runs recorded on Factorio 2.1.24. In all 5 the net output is exact and the machines reach a steady state; the three recoveries are recorded (the
 second and the third disturbance last one tick each: the trailing minute is still below the baseline's lowest when they start), and in the
 288-tick control the trailing minute falls to 4,722 against 4,800 at tick 15,300, 480 ticks after the last recorded recovery, while the stock is lowest, and is no lower than 4,796 from tick 22,000 (a window of 3,600 ticks is not a whole number of 288-tick cycles). The
 run goes on for 14,400 ticks after its last recovery (the `tail` of `helpers/lua/steady.lua`) and the output stock guard reads the stock
@@ -674,7 +672,7 @@ afterwards is not what the run showed at the tick of the recovery: it falls firs
 **The 4 controls of the clocks of 288 and 144 ticks hold the guard**: the stock falls to 0 (288 ticks) or 50 (144 ticks) at its lowest tick after the
 recovery, and settles at 128 and at 194 (122 and 152 at the lowest tick) after about 9,200 and 7,900 ticks, against baseline lowest stocks of 88 and 90.
 The half of the tail the guard reads can start before the stock has settled (the 288-tick clock is still climbing at its start, and its lowest tick
-there is 100): the guard asks only that the stock is never below the baseline's lowest and does not fall. **The 3 controls of the clocks of 72 ticks keep it as a
+there is 100): the guard asks only that the stock is never below the baseline's lowest and does not fall. **The control of the clock of 72 ticks keeps it as a
 `known_differences` entry**: the stock is at 48 (43 at its lowest tick) at every whole window cycle from the recovery on, for the 14,400 ticks of the
 tail, against 80 (70 at its lowest tick) in the baseline. It is a lower, steady level, not a drain; why the level is lower is not found.
 `iron-plate-80-car-chest-clock.generation.test.ts` pins each clock and checks it against its native summary.
@@ -686,7 +684,7 @@ before, the two agreed. The 0.83 crafts (0.4%) are named and not explained here:
 
 ```bash
 BELT_SPEED_CAPTURE_DIR=.scratch/car-new BELT_CLOCK_CALIBRATE=1 \
-  npm run test:game -- tests/game/builds/iron-plate-80-car-chest-clock.game.test.ts -t '^car clock: car-swings-3$'
+  npm run test:game -- tests/game/builds/iron-plate-80-car-chest-clock.game.test.ts -t '^car clock: car-swings-2$'
 ```
 
 A test-only option keeps the series that the summary drops (`CAR_SERIES=1`, off by default; [iron-plate-80-car-chest-series-prelude.lua](iron-plate-80-car-chest-series-prelude.lua),

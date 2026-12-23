@@ -42,7 +42,7 @@ pub fn world_key(config: &Value) -> String {
 /// (`prepared_with`), so an "entry" run never takes a "take" run's build
 pub fn prepared_key(world_key: &str, opts: &RunOptions) -> String {
     format!(
-        "{}|fractional_swings={:?}|equal_output_shares={:?}|competing_takers_order={:?}|moving_pickup_phases={:?}|pickup_leads={:?}|output_swing_wait={:?}|internal_terminal_swing_count={:?}|short_period={:?}",
+        "{}|fractional_swings={:?}|equal_output_shares={:?}|competing_takers_order={:?}|moving_pickup_phases={:?}|pickup_leads={:?}|output_swing_wait={:?}|internal_terminal_swing_count={:?}",
         world_key,
         opts.fractional_swings,
         opts.equal_output_shares,
@@ -50,8 +50,7 @@ pub fn prepared_key(world_key: &str, opts: &RunOptions) -> String {
         opts.moving_pickup_phases,
         opts.pickup_leads().ok(),
         opts.output_swing_wait,
-        opts.internal_terminal_swing_count,
-        opts.short_period
+        opts.internal_terminal_swing_count
     )
 }
 
@@ -61,32 +60,18 @@ pub fn prepared_key(world_key: &str, opts: &RunOptions) -> String {
 /// where the plan refuses. A refusal of the prepare is the request's.
 #[allow(clippy::type_complexity)]
 pub fn plan_facts(cfg: &Config, data: &config::FactorioGameData, radius: &RadiusTable, fractional_swings: bool) -> Result<(Option<(u64, Vec<(String, i64)>)>, Value), String> {
-    plan_facts_with_short_period(cfg, data, radius, fractional_swings, false)
-}
-
-#[allow(clippy::type_complexity)]
-fn plan_facts_with_short_period(cfg: &Config, data: &config::FactorioGameData, radius: &RadiusTable, fractional_swings: bool, short_period: bool) -> Result<(Option<(u64, Vec<(String, i64)>)>, Value), String> {
     let (setpoint, overrides) = crate::plan::targets_of(&cfg.setpoint, cfg.overrides.as_ref())?;
     let build = config::build_of(cfg, data)?;
     let b = build.plan_build();
     let facts_of = |plan: &crate::plan::Plan| -> Result<Value, String> {
         let transfer_plan = transfer_plan_as_value(&run::TransferPlan::of(plan, Ok(vec![]), vec![]));
-        let mut facts = json!({
+        let facts = json!({
             "transfer_plan": transfer_plan["serializable_transfer_plan"],
             "used_lcm": codec_number(plan.recipe_lcm),
             "output_swings_per_cycle": codec_number(plan.output_swings_per_cycle(&b)),
             "cycle_ticks": codec_number(plan.total_duration_ticks.to_decimal()),
             "window_cycle_ticks": codec_number(plan.window_cycle_ticks()?),
         });
-        if short_period && !setpoint.destroyed && b.fluid_layout.is_none() && !fractional_swings
-            && overrides.lcm.is_none()
-        {
-            let short = crate::planning::plan::output_shares::ShortPeriod { build: &b, output: &plan.all_output_inserters, exact: setpoint.exact };
-            facts["short_period"] = json!({
-                "swings": plan.swings.to_decimal(),
-                "divisor": short.smallest(&plan.transfers)?,
-            });
-        }
         Ok(facts)
     };
     if let Some(layout) = &b.fluid_layout {
@@ -405,7 +390,7 @@ impl Session {
             if dead_end {
                 return Err("prepare_only: plan with every_lane_dead_end (the plan is of the config as it is)".into());
             }
-            let (prepared, plan) = plan_facts_with_short_period(cfg, data, radius, opts.fractional_swings == Some(true), opts.short_period == Some(true))?;
+            let (prepared, plan) = plan_facts(cfg, data, radius, opts.fractional_swings == Some(true))?;
             (prepared, Some(plan))
         } else {
             (Some(run::prepare_only(cfg, data, radius, dead_end)?), None)

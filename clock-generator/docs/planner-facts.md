@@ -77,7 +77,7 @@ pass after the feasibility pass and before any simulation, over the facts, the g
   share no node; a loop is one member, by its key. Every sample is one group.
 - **Main window cycle time choices** per group: the output swing counts today's alternatives are listed for (the planned count, the
   counts it backs off through, the main one, the counts above and below it and fractional swings;
-  `swingCountsListed` makes the lists for both), each with its cycle's ticks and the group's cycles, kept or pruned. Only
+  `swingCountsListed` makes the lists for both, and the alternatives leave out 3 and 5, `otherSwingCountsOffered`), each with its cycle's ticks and the group's cycles, kept or pruned. Only
   P-limit prunes: a window cycle time of 500,000 ticks or more. A count whose cycle the cycle plan refuses is listed with the
   plan's reason (`cycle-refused`), as today its run fails. The planned count is the planning run's (its prepare step);
   a count the simulator later finds unstable is not known here.

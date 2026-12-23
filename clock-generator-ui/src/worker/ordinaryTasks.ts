@@ -19,7 +19,7 @@ export function taskAssessmentOf(input: ReturnType<typeof ordinaryDispatchInput>
 }
 
 /**
- * Engine listing of the current prefix. The short clock participates only in table presentation.
+ * Engine listing of the current prefix.
  */
 function ordinaryRun(run: ClockAlternativeRunView | null, lineage: string[] = []): OrdinaryState['runs'][number] {
     if (!run) return null;

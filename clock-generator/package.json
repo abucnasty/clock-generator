@@ -23,7 +23,6 @@
     "./resources/data-filtered.json": "./resources/data-filtered.json",
     "./resources/config-samples/*": "./resources/config-samples/*",
     "./test-data/import/*": "./src/import/fixtures/*",
-    "./test-data/crafting/short-period-circuit-chain.json": "./src/crafting/fixtures/short-period-circuit-chain.json",
     "./test-data/belt-join/converted-output-lines/iron-plate-80-car-chest.json": "./src/entities/belt/join/fixtures/converted-output-lines/iron-plate-80-car-chest.json",
     "./test-data/record/config-AUTOMATION_SCIENCE_240.json": "./record/config-AUTOMATION_SCIENCE_240.json",
     "./test-data/record/containers-container-wagon-legendary.json": "./record/containers-container-wagon-legendary.json",

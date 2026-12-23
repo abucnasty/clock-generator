@@ -1,4 +1,4 @@
-import { catalogRowOf, routerRowOf, settingChipsOf, SHORT_PERIOD_CLOCK_ID, strategyRowOf } from 'clock-generator/light';
+import { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf } from 'clock-generator/light';
 import type {
     ClockAssessment, ClockStrategy, Selection, SettingChip, StrategyCatalogRow, StrategyRef, TuningMethod,
 } from 'clock-generator/browser';
@@ -62,9 +62,8 @@ function settingChip(chip: SettingChip): ClockChip {
     return { id, label: chip.label, line: SETTING_LINES[id] ?? '' };
 }
 
-/** The engine label carries the simulator-only qualification for a short clock. */
 export function strategyNameOf(clock: NamedClock): string {
-    return clock.strategy && clock.id !== SHORT_PERIOD_CLOCK_ID ? strategyRowOf(clock.strategy).name : clock.label;
+    return clock.strategy ? strategyRowOf(clock.strategy).name : clock.label;
 }
 
 /** The catalog row of the clock's strategy (name, line, definition, practice); null for a clock kept before the strategy was carried */

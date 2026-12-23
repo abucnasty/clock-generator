@@ -59,7 +59,7 @@ export const SEARCH_FAMILY_CASES: SearchFamilyCase[] = [
             + "but the baseline's two whole clock cycles (8,640 ticks) make 11,456 net of the 11,520 the target asks (99.4%): the fifth furnace ends each cycle 24 to 48 "
             + "plates short of its 960 (the record's 2,160-tick pick made its 2,880 of 2,880 in the same protocol)",
         scenario: () => ({
-            ...lithiumSiloScenario({name: "lithium-silo-from-every-start", alternative: ALTERNATIVE, order: "as-built", staged: true}),
+            ...lithiumSiloScenario({name: "lithium-silo-from-every-start", alternative: ALTERNATIVE, staged: true}),
             baseline: {ticks: 8640, reason: "the clock's window cycle is 4,320 ticks, longer than a minute: the baseline is two whole clock cycles"},
         }),
     },
