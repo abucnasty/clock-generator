@@ -9,7 +9,7 @@ const ROOT = path.resolve(__dirname, '../../..');
 
 /** What may stand between the word and its number: a space or hyphen, or a line break with a comment marker after it */
 const GAP = String.raw`(?:-|[ \t]+|[ \t]*\r?\n[ \t]*(?:\/\/|\*|--|#)?[ \t]*)`;
-/** "ruling 12", "decisions 3-5", "question (7)", "decision D3", "ruling-12", or a Q with three digits or more */
+/** "ruling N", "decisions N", "question (N)", "decision DN" and "ruling-N", where N is a number, or a Q with three digits or more */
 const NUMBERED = new RegExp(String.raw`\b(?:ruling|decision|question)s?${GAP}\(?#?[A-Z]?\d+\b|\bQ\d{3,}\b`, 'gi');
 /** Long lines of data, such as a blueprint string */
 const DATA_LINE = /[A-Za-z0-9+/=]{200,}/g;
