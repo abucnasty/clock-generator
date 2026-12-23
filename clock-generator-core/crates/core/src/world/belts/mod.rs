@@ -154,7 +154,6 @@ struct Standing<'a> {
     length: f64,
     last_take_tick: &'a mut f64,
     refill: Option<f64>,
-    head_offset: Option<f64>,
 }
 
 impl Stock {
@@ -266,31 +265,52 @@ impl Stock {
         }
     }
 
+    fn advance_with(&mut self, tick: i64, shared: &mut [SharedLane]) {
+        let now = tick as f64;
+        match self {
+            Stock::Moving { remaining, speed, phase, .. } => {
+                let first = ((now * *speed - *phase) / 64.0).ceil();
+                remaining.retain(|e| e.0 >= first);
+            }
+            // SharedLaneReach.stateKey: the lane brought up to the tick; its words are keyed once by `lanes_key_into`
+            Stock::Reach { lane, .. } => {
+                shared[*lane].advance_to(tick);
+            }
+            Stock::Backpressure { .. } | Stock::Fed { .. } => {
+                self.advance_to(tick);
+            }
+        }
+    }
+
     /// `stateKey(tick)` (backpressure-pickup-lane.ts 58-61, belt-pickup-lane.ts 78-83): a backpressure stock brought up
     /// to the tick, a moving one rid of the stacks that have passed (`forgetPassed`), then their words
+    #[cfg(test)]
     fn key_into(&mut self, tick: i64, shared: &mut [SharedLane], out: &mut Vec<u64>, word: fn(f64) -> u64) -> Result<(), String> {
+        self.advance_with(tick, shared);
+        self.key_into_advanced(tick, out, word)
+    }
+
+    fn key_into_advanced(&self, tick: i64, out: &mut Vec<u64>, word: fn(f64) -> u64) -> Result<(), String> {
         let now = tick as f64;
         match self {
             Stock::Moving { remaining, speed, phase, last_take_tick, .. } => {
                 let first = ((now * *speed - *phase) / 64.0).ceil();
-                remaining.retain(|e| e.0 >= first);
-                let mut holes = remaining.clone();
+                let mut holes: Vec<_> = remaining.iter().copied().filter(|e| e.0 >= first).collect();
                 holes.sort_by(|a, b| a.0.partial_cmp(&b.0).expect("a stack id is NaN"));
                 out.extend([word(((now * *speed - *phase) % 64.0 + 64.0) % 64.0), (*last_take_tick == now) as u64, holes.len() as u64]);
                 out.extend(holes.iter().flat_map(|h| [word(h.0 - first), word(h.1)]));
             }
-            // SharedLaneReach.stateKey (shared-lane.ts 499-503): the lane brought up to the tick, the reach's own take;
-            // the lane's words are keyed once, by the lane (`Belts::lanes_key_into`)
-            Stock::Reach { lane, last_take_tick, .. } => {
-                shared[*lane].advance_to(tick);
+            Stock::Reach { last_take_tick, .. } => {
                 out.push((*last_take_tick == now) as u64);
             }
-            Stock::Backpressure { .. } | Stock::Fed { .. } => {
-                self.advance_to(tick);
-                let standing = self.standing_mut();
-                out.extend(standing.head_offset.map(word));
-                out.extend([(*standing.last_take_tick == now) as u64, standing.stacks.len() as u64]);
-                out.extend(standing.stacks.iter().flat_map(|s| [word(s.0), word(s.1)]));
+            Stock::Backpressure { stock, head_offset, last_take_tick, .. } => {
+                out.push(word(*head_offset));
+                out.extend([(*last_take_tick == now) as u64, stock.len() as u64]);
+                out.extend(stock.iter().flat_map(|s| [word(s.0), word(s.1)]));
+            }
+            Stock::Fed { stacks, last_take_tick, .. } => {
+                out.extend([(*last_take_tick == now) as u64, stacks.len() as u64]);
+                out.extend(stacks.iter().flat_map(|s| [word(s.0), word(s.1)]));
             }
         }
         Ok(())
@@ -299,10 +319,10 @@ impl Stock {
     /// The standing stacks of a backpressure or a fed stock, as they stand (no move to a tick)
     fn standing_mut(&mut self) -> Standing<'_> {
         match self {
-            Stock::Backpressure { stock, length, stack_size, head_offset, last_take_tick, .. } => {
-                Standing { stacks: stock, length: *length, last_take_tick, refill: Some(*stack_size), head_offset: Some(*head_offset) }
+            Stock::Backpressure { stock, length, stack_size, last_take_tick, .. } => {
+                Standing { stacks: stock, length: *length, last_take_tick, refill: Some(*stack_size) }
             }
-            Stock::Fed { stacks, length, last_take_tick, .. } => Standing { stacks, length: *length, last_take_tick, refill: None, head_offset: None },
+            Stock::Fed { stacks, length, last_take_tick, .. } => Standing { stacks, length: *length, last_take_tick, refill: None },
             Stock::Moving { .. } | Stock::Reach { .. } => unreachable!("only a backpressure or a fed stock has standing stacks"),
         }
     }
@@ -598,7 +618,61 @@ impl Belts {
         self.key_into_with(tick, out, word, json_word)
     }
 
+    pub(crate) fn advance_to(&mut self, tick: i64) {
+        for t in &mut self.traffics {
+            if t.output_drop.is_some() {
+                self.output_belt.as_mut().expect("an output belt drop without its run").advance_to(tick);
+                break;
+            }
+        }
+        for t in &mut self.traffics {
+            if t.output_drop.is_none() {
+                t.advance_to(tick);
+            }
+        }
+        for s in &mut self.stocks {
+            s.advance_with(tick, &mut self.shared_lanes);
+        }
+        for l in &mut self.lanes {
+            if l.motion.tracked {
+                l.motion.advance_to(tick);
+            }
+        }
+    }
+
+    pub(crate) fn advance_lanes_to(&mut self, tick: i64) {
+        for lane in &mut self.shared_lanes {
+            lane.advance_to(tick);
+        }
+    }
+
+    pub(crate) fn is_advanced_to(&self, tick: i64, lanes_too: bool) -> bool {
+        let now = tick as f64;
+        let traffics_ok = self.traffics.iter().all(|t| match t.output_drop {
+            Some(_) => self.output_belt.as_ref().is_some_and(|b| b.done == tick),
+            None => t.tick == tick,
+        });
+        let stocks_ok = self.stocks.iter().all(|s| match s {
+            Stock::Backpressure { tick: at, .. } | Stock::Fed { tick: at, .. } => *at == tick,
+            Stock::Reach { lane, .. } => self.shared_lanes[*lane].tick == tick,
+            Stock::Moving { remaining, speed, phase, .. } => {
+                let first = ((now * *speed - *phase) / 64.0).ceil();
+                remaining.iter().all(|e| e.0 >= first)
+            }
+        });
+        let motion_ok = self.lanes.iter().all(|l| !l.motion.tracked || l.motion.at == tick);
+        let lanes_ok = !lanes_too || self.shared_lanes.iter().all(|l| l.tick == tick);
+        traffics_ok && stocks_ok && motion_ok && lanes_ok
+    }
+
     pub(crate) fn key_into_with(&mut self, tick: i64, out: &mut Vec<u64>, word: fn(f64) -> u64, inventory_word: fn(f64) -> u64) -> Result<(), String> {
+        self.advance_to(tick);
+        self.key_into_advanced(tick, out, word, inventory_word)
+    }
+
+    /// Caller must have already called `Belts::advance_to(tick)` so every belt part and reach lane stands at `tick`.
+    pub(crate) fn key_into_advanced(&self, tick: i64, out: &mut Vec<u64>, word: fn(f64) -> u64, inventory_word: fn(f64) -> u64) -> Result<(), String> {
+        debug_assert!(self.is_advanced_to(tick, false), "Belts::key_into_advanced called before advancing belts to tick {tick}");
         for b in &self.belts {
             inventory_words_with(&b.inventory, out, inventory_word);
             out.extend(b.withheld.iter().chain(&b.refused).map(|&x| x as u64));
@@ -606,28 +680,26 @@ impl Belts {
         // an OutputBeltDrop's key is the run's on one drop and "" on the others: the run's
         // words once, at the first drop traffic, and no words of the drop traffics' own
         let mut run_keyed = false;
-        for t in &mut self.traffics {
+        for t in &self.traffics {
             if t.output_drop.is_some() {
                 if !run_keyed {
                     run_keyed = true;
-                    self.output_belt.as_mut().expect("an output belt drop without its run").key_into(tick, out);
+                    self.output_belt.as_ref().expect("an output belt drop without its run").key_into_advanced(out);
                 }
                 continue;
             }
             // LaneTraffic.stateKey: 1 - position / speed, ascending
-            t.advance_to(tick);
             let mut values: Vec<f64> = t.positions.iter().map(|p| 1.0 - p / t.speed).collect();
             values.sort_by(|a, b| a.partial_cmp(b).expect("a lane position is NaN"));
             out.push(values.len() as u64);
             out.extend(values.into_iter().map(word));
         }
-        for s in &mut self.stocks {
-            s.key_into(tick, &mut self.shared_lanes, out, word)?;
+        for s in &self.stocks {
+            s.key_into_advanced(tick, out, word)?;
         }
-        for l in &mut self.lanes {
+        for l in &self.lanes {
             // The next pickup adds to the gap in belt units, before rounding it to ticks.
             if l.motion.tracked {
-                l.motion.advance_to(tick);
                 out.extend([word(l.motion.gap), u64::from(l.motion.moving)]);
             }
         }
@@ -664,9 +736,16 @@ impl Belts {
     }
 
     pub(crate) fn lanes_key_into_with(&mut self, tick: i64, out: &mut Vec<u64>, word: fn(f64) -> u64) {
+        self.advance_lanes_to(tick);
+        self.lanes_key_into_advanced(tick, out, word);
+    }
+
+    /// Caller must have already called `Belts::advance_lanes_to(tick)` so every shared lane stands at `tick`.
+    pub(crate) fn lanes_key_into_advanced(&self, tick: i64, out: &mut Vec<u64>, word: fn(f64) -> u64) {
+        debug_assert!(self.is_advanced_to(tick, true), "Belts::lanes_key_into_advanced called before advancing shared lanes to tick {tick}");
         out.push(self.shared_lanes.len() as u64);
-        for lane in &mut self.shared_lanes {
-            lane.key_into_with(tick, out, word);
+        for lane in &self.shared_lanes {
+            lane.key_into_advanced(out, word);
         }
     }
 

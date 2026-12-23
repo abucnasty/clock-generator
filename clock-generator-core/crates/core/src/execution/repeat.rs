@@ -3,7 +3,7 @@
 use crate::config::{self, Config};
 use crate::{keys, planning};
 use crate::world::{Control, ControlKind, World};
-use std::collections::HashMap;
+use crate::hash::FxHashMap;
 use super::run::SIMULATION_BUDGET_TICKS;
 
 type Res<T> = Result<T, String>;
@@ -88,7 +88,7 @@ pub(super) fn warm_up_bin<'a>(controls: impl Iterator<Item = &'a Control>, whole
 
 #[derive(Default)]
 pub(super) struct WarmupBoundaries {
-    seen: HashMap<keys::StateKey, i64>,
+    seen: FxHashMap<keys::StateKey, i64>,
     pub(super) repeat: Option<i64>,
     pub(super) stop_at: Option<i64>,
 }
@@ -142,7 +142,7 @@ struct CutRepeat {
 /// The loss wait can omit a repeat inside the cut. Recovery keeps its original repeat test.
 #[derive(Default)]
 pub(super) struct CutBoundaries {
-    seen: HashMap<keys::StateKey, CutSample>,
+    seen: FxHashMap<keys::StateKey, CutSample>,
     repeat: Option<CutRepeat>,
     inexact: bool,
     last_quiet: Option<i64>,

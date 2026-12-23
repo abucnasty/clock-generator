@@ -686,7 +686,7 @@ jobs:
   # are generated the way `blast.sh run` does (a process for each job, four at a time on a runner's 4 vCPUs), in shards: the
   # jobs are dealt out by the seconds each took on a runner (ci/record-durations.json, longest first onto the shard that is then
   # estimated to finish first; scripts/blast/shard.py), so that the shards finish together, and the pull request waits for the
-  # slowest, which is never faster than its slowest job (the productivity module chest chain). Refresh the durations with
+  # slowest, which is never faster than its slowest job. Refresh the durations with
   # clock-generator/scripts/ci/update-record-durations.js from the `record-jobs-<n>` artifacts of a run. The check named
   # "Rec summary" is the job after the shards.
   record-shards:
@@ -694,7 +694,7 @@ jobs:
     needs: [changes, core-build]
     if: ${{ !cancelled() && (needs.core-build.result == 'success' || (needs.core-build.result == 'skipped' && needs.changes.outputs.addon-cached == 'true')) && github.event_name == 'pull_request' && needs.changes.outputs.generation == 'true' }}
     runs-on: ubuntu-latest
-    # one runner took 24 minutes for all 86 jobs on 2026-11-05; a shard has about half of them
+    # one runner took 24 minutes for all 86 jobs on 2026-11-05; each of two shards holds about half the work
     timeout-minutes: 25
     strategy:
       # every shard finishes, so that a pull request shows all its failures at once
@@ -702,9 +702,10 @@ jobs:
       matrix:
         # the smallest count whose estimated slowest shard is the slowest job. The estimate is that of the dealing, four jobs at a
         # time (`python3 scripts/blast/shard.py plan <_jobs.json> ci/record-durations.json <count>`, the last line); with the durations
-        # of 2026-12-15 two shards give 342.9 s and three give 297.7 s, the slowest job (config-ELECTROMAGNETIC_SCIENCE_480).
+        # of 2026-12-23 (2,420.0 job-s across 105 jobs) one shard gives 605.2 s, and two and three both give 313.6 s, the slowest job
+        # (variants-SUPERCAPACITOR_960_11_WITNESS).
         # `update-record-durations.js` prints a larger count because it adds the seconds of a shard one after another
-        shard: [1, 2, 3]
+        shard: [1, 2]
     defaults:
       run:
         working-directory: clock-generator
