@@ -1,11 +1,11 @@
 /// <reference types="vitest/config" />
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { compilerOptions } from './tsconfig.app.json'
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, searchForWorkspaceRoot, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { gameDataPlugin } from './scripts/game-data-plugin.ts'
 import { uiBoundaries } from './scripts/ui-boundaries.ts'
@@ -17,9 +17,10 @@ const changelog = repositoryText('CHANGELOG.md')
 // The preview of `master` sets `PREVIEW_COMMIT` to the short commit and shows it in a bar; any other value, or none,
 // gives no bar
 const preview_commit = /^[0-9a-f]{7,40}$/.test(process.env.PREVIEW_COMMIT ?? '') ? process.env.PREVIEW_COMMIT : ''
+const shipped_wasm = fileURLToPath(new URL('./src/worker/core/engine_wasm_session.wasm', import.meta.url))
 
 // Bind comparison workers to the generator and planning code used by this build.
-function revision(path: string, enabled: boolean) {
+function revision(path: string, enabled: boolean, wasm_file: string) {
   if (!enabled) return 'disabled'
   const entry = createRequire(import.meta.url).resolve('clock-generator')
   const root = new URL('./' + path, pathToFileURL(entry))
@@ -27,8 +28,22 @@ function revision(path: string, enabled: boolean) {
   for (const file of readdirSync(root, { recursive: true, encoding: 'utf8' }).sort()) {
     if (file.endsWith('.js')) hash.update(JSON.stringify([file, createHash('sha256').update(readFileSync(new URL(file, root))).digest('hex')]))
   }
-  if (!path) hash.update(readFileSync(new URL('./src/worker/core/engine_wasm_session.wasm', import.meta.url)))
+  if (!path) hash.update(readFileSync(wasm_file))
   return hash.digest('hex')
+}
+
+function localCoreWasm(wasm_file: string): Plugin {
+  return {
+    name: 'local-core-wasm',
+    enforce: 'pre',
+    apply: 'serve',
+    resolveId(source, importer) {
+      if (source === './core/engine_wasm_session.wasm?url' && importer?.replaceAll('\\', '/').endsWith('/src/worker/coreModule.ts')) {
+        return `${wasm_file}?url`
+      }
+      return null
+    },
+  }
 }
 
 // Vitest inherits these paths too. A feature entry matches only its exact name.
@@ -38,15 +53,25 @@ const aliases = Object.entries(compilerOptions.paths).map(([name, [target]]) => 
 }))
 
 // https://vite.dev/config/
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const enabled = loadEnv(mode, process.cwd()).VITE_KEPLER_COMPARE === '1'
+  const local_wasm_env = process.env.CLOCK_CORE_WASM
+  if (local_wasm_env && command === 'build') {
+    throw new Error('CLOCK_CORE_WASM cannot be used with a production build. Unset it and run npm run build:core.')
+  }
+  const wasm_file = local_wasm_env ? resolve(process.cwd(), local_wasm_env) : shipped_wasm
+  if (local_wasm_env && !existsSync(wasm_file)) {
+    throw new Error(`CLOCK_CORE_WASM points to a missing file: ${wasm_file}. Build it with npm run build:core:local.`)
+  }
+  const plugins = [...(local_wasm_env ? [localCoreWasm(wasm_file)] : []), react(), gameDataPlugin(), uiBoundaries()]
   return {
-  plugins: [react(), gameDataPlugin(), uiBoundaries()],
+  plugins,
   resolve: { alias: aliases },
+  ...(local_wasm_env ? { server: { fs: { allow: [searchForWorkspaceRoot(process.cwd()), dirname(wasm_file)] } } } : {}),
   define: {
-    ORDINARY_ENGINE_REVISION: JSON.stringify(revision('', true)),
-    KEPLER_ENGINE: JSON.stringify(revision('', enabled)),
-    KEPLER_PLANNING: JSON.stringify(revision('crafting/plan/', enabled)),
+    ORDINARY_ENGINE_REVISION: JSON.stringify(revision('', true, wasm_file)),
+    KEPLER_ENGINE: JSON.stringify(revision('', enabled, wasm_file)),
+    KEPLER_PLANNING: JSON.stringify(revision('crafting/plan/', enabled, wasm_file)),
     APP_VERSION: JSON.stringify(package_json.version),
     CHANGELOG_TEXT: JSON.stringify(changelog),
     PREVIEW_COMMIT: JSON.stringify(preview_commit),

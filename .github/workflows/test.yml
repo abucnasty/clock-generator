@@ -401,8 +401,9 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             clock-generator-core/target
-          key: cargo-test-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
-          restore-keys: cargo-test-${{ runner.os }}-
+          # bump the cargo-test-vN- prefix when [profile.dev] changes: this key does not hash Cargo.toml
+          key: cargo-test-v2-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
+          restore-keys: cargo-test-v2-${{ runner.os }}-
 
       - name: Tests
         working-directory: clock-generator-core

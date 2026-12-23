@@ -103,11 +103,20 @@ The UI tests require the built WebAssembly module.
 
 ## Build
 
-From `clock-generator-ui`, `npm run build` builds the module in
-`clock-generator-ui/src/worker/core/`. For local development run `npm run build:core` before `npm run dev`.
+Use the shipped build for measurements, blasts, CI and releases. Use the quick local build only while iterating on Rust
+code.
 
-From `clock-generator`, run `npm run build:core-addon` to produce `clock-generator-core/target/engine-node.node`.
-The Node package and record jobs use this file by default. `CLOCK_CORE_ADDON` can name another build of the add-on.
+| Build | Command | Output | Use for |
+| --- | --- | --- | --- |
+| Shipped add-on | `npm run build:core-addon` (in `clock-generator`) | `clock-generator-core/target/engine-node.node` | Measurements, blasts, CI, releases |
+| Shipped module | `npm run build:core` or `npm run build` (in `clock-generator-ui`) | `clock-generator-ui/src/worker/core/engine_wasm_session.wasm` | Measurements, UI builds, CI, releases |
+| Quick local add-on | `npm run build:core-addon:local` (in `clock-generator`) | `clock-generator-core/target/local/engine-node.node` | Local Rust edits (`CLOCK_CORE_ADDON=../clock-generator-core/target/local/engine-node.node`) |
+| Quick local module | `npm run build:core:local` (in `clock-generator-ui`) | `clock-generator-core/target/local/engine_wasm_session.wasm` | Local Rust edits in UI dev/tests (`CLOCK_CORE_WASM=../clock-generator-core/target/local/engine_wasm_session.wasm`) |
+
+The quick local builds use separate incremental Cargo profiles (`local` and `local-addon`) and write into
+`clock-generator-core/target/local/`, so they never overwrite the shipped files. `vite build` refuses `CLOCK_CORE_WASM`,
+so a production UI build always bundles the shipped module. On macOS, `scripts/build.mjs` adds the add-on linker flags
+itself, so no `RUSTFLAGS` setting is needed.
 
 The module has no path of the build machine in it. The build writes the cargo home as `cargo` in the panic locations,
 and `crates/wasm-session/build.rs` removes the custom sections.
@@ -127,6 +136,8 @@ From this folder:
 ```bash
 cargo test --locked --workspace
 ```
+
+Outside dependencies compile at `opt-level = 2` with `debug = "line-tables-only"` in `[profile.dev]`.
 
 The test `fraction::tests::ts_fraction_vectors` compares the core's fractions with vectors of the TypeScript's
 `Fraction`. The vectors are not in the repository. Set `CLOCK_GENERATOR_CORE_FRACTION_VECTORS` to a list of `.jsonl`

@@ -60,6 +60,7 @@
   "scripts": {
     "build": "tsc && node scripts/engine-boundaries.js",
     "build:core-addon": "node ../clock-generator-core/scripts/build.mjs addon",
+    "build:core-addon:local": "node ../clock-generator-core/scripts/build.mjs addon --local",
     "verify": "tsc && node dist/verify-recording.js",
     "record": "tsc && node dist/record-in-factorio.js",
     "calls": "tsc && node dist/rule-calls.js",
