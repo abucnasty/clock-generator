@@ -4,7 +4,7 @@ import type { Config } from '../../config';
 import { FactorioDataService } from '../../data/factorio-data-service';
 import type { RawTransferRecord } from './unclocked-run-build';
 import type { RunOptions } from './unclocked-run-types';
-import { decodeCorpus } from './run-corpus';
+import { decodeCorpusValue } from './run-corpus';
 import { rememberWireWitness } from '../assessment';
 import { wire_item, wire_loss_outcome, wire_transitions } from './core-run-wire';
 import { OpenRange } from '../../data-types';
@@ -175,15 +175,18 @@ export function freshIdOf(registry: EntityRegistry, id: string): EntityId {
 }
 
 
-/** A value of the answer in the codec, its markers read (-0, NaN, the infinities, undefined) */
-export const decoded = (value: unknown): unknown => value === undefined ? undefined : decodeCorpus(JSON.stringify(value));
+/**
+ * A value of the answer in the codec, its markers read (-0, NaN, the infinities, undefined). A part without a marker is the
+ * answer's own object, which every other reader gets too: only read it, never write to it (`decodeCorpusValue`)
+ */
+export const decoded = (value: unknown): unknown => decodeCorpusValue(value);
 
 
 /** One value of a compact stock series, its codec marker read (`{"~": "-0"}` and the like to its number, as `decoded` reads
  * it); a series holds numbers, strings and booleans only, so an object that is no number's marker is refused */
 function stockValueOf(value: unknown): unknown {
     if (value === null || typeof value !== "object" || isItemRef(value)) return value;
-    const made = decodeCorpus(JSON.stringify(value));
+    const made = decodeCorpusValue(value);
     if (made !== null && typeof made === "object") throw new Error(`the core's stock: a series value ${JSON.stringify(value)}`);
     return made;
 }
@@ -209,14 +212,16 @@ function seriesOfRuns(runs: unknown, at: string): unknown[] {
 }
 
 
-export function recordOf(value: unknown): Record<string, unknown> {
-    return value === null || typeof value !== "object" || Array.isArray(value) ? {} : Object.fromEntries(Object.entries(value));
+/** The members of an object of the answer, itself and not a copy: read only. No object has none */
+export function recordOf(value: unknown): Readonly<Record<string, unknown>> {
+    return value === null || typeof value !== "object" || Array.isArray(value) ? {} : value as Record<string, unknown>;
 }
 
 
-function stockRecordOf(value: unknown, at: string): Record<string, unknown> {
+/** An object of the stock, itself and not a copy: a copy would make every series that is made at its first read (`madeAtFirstRead`) */
+function stockRecordOf(value: unknown, at: string): Readonly<Record<string, unknown>> {
     if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error(`the core's stock: ${at} is not an object`);
-    return Object.fromEntries(Object.entries(value));
+    return value as Record<string, unknown>;
 }
 
 
