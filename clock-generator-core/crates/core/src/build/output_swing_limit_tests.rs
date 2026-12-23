@@ -329,7 +329,7 @@ fn automation_witness_holds_the_third_swing_of_copies_four_and_eight() {
             assert!(refused_put <= judged, "cutoff {end}: {hand:?}");
         }
     }
-    let member = lines_member(&[], window, &records, 0, &ids, &config);
+    let member = serde_json::to_value(lines_member(&[], window, &records, 0, &ids, &config)).unwrap();
     let hand = member["hands"]
         .as_array()
         .unwrap()

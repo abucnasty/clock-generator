@@ -2,12 +2,12 @@
 
 use crate::config::{self, Config, RadiusTable};
 use crate::{keys, planning};
-use crate::serialization::OrderedJsonValue;
+use crate::serialization::{written::written, OrderedJsonValue};
 use crate::plan;
 use crate::world::{Control, ControlKind, Leads, Transfers, World};
 use crate::contracts::options::{GoOnAt, RunOptions};
 use crate::contracts::request::Members;
-use serde_json::Value;
+use serde_json::{value::RawValue, Value};
 use std::collections::HashMap;
 use crate::world::inserter::use_control;
 use super::prepare::{
@@ -1123,7 +1123,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         }
     };
     let mut next_end = 0;
-    let mut copies_at_ends: Option<Vec<Value>> = go_on.as_ref().map(|_| Vec::new());
+    let mut copies_at_ends: Option<Vec<Box<RawValue>>> = go_on.as_ref().map(|_| Vec::new());
     if let Some(s) = shadow.as_mut() {
         s.judged_starts(&world);
     }
@@ -1254,10 +1254,10 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         // what the copies made so far and the tick; the answer the request gives
         if let Some((ends, stop)) = &go_on {
             if next_end < ends.len() && world.tick as f64 >= ends[next_end] {
-                let made = world.copies_record.as_ref().map_or(Value::Null, |r| r.made_flat());
+                let made = world.copies_record.as_ref().map(|r| r.made_flat());
                 let count = o.go_on_at.as_ref().map_or(0.0, |g| g.window_cycles[next_end]);
                 if let Some(at) = copies_at_ends.as_mut() {
-                    at.push(serde_json::json!({"count": count, "made": made, "last_tick": world.tick}));
+                    at.push(written(MadeAtEnd { count, last_tick: world.tick, made }));
                 }
                 let goes_on = *stop != Some(next_end);
                 next_end += 1;
@@ -1316,7 +1316,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
                         #[cfg(test)]
                         super::repeat_ledger::FORK_HANDS_AT_NEXT_BOUNDARY.with_borrow_mut(|first| {
                             if let Some(first) = first.as_mut().filter(|hands| hands.is_empty()) {
-                                first.extend(stock.inserters.iter().map(|inserter| inserter.held.clone()));
+                                first.extend(stock.inserters.iter().map(|inserter| inserter.held.ticks().collect()));
                             }
                         });
                         obs.push_margin(tracking.take());
@@ -1613,23 +1613,20 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         };
         let window = crate::output_belt_config::judged_window(last, w);
         let records = world.belts.output_belt.as_mut().map(|b| b.hand_records(b.done.max(world.tick))).unwrap_or_default();
-        crate::output_belt_config::lines_member(statuses, window, &records, origin, &labels.output_belt_lines, lines_config)
+        written(crate::output_belt_config::lines_member(statuses, window, &records, origin, &labels.output_belt_lines, lines_config))
     });
     // the copies record goes in for `go_on_at` too; the member only where asked
-    let mut copies_made = world.copies_record.as_ref().filter(|_| input.members.copies).map(|r| r.value(&world.items));
-    if let (Some(Value::Object(member)), Some(belt)) = (copies_made.as_mut(), world.belts.output_belt.as_ref()) {
-        member.insert("output_belt".into(), belt.hands.value());
-    }
-    if let (Some(Value::Object(member)), Some(_)) = (copies_made.as_mut(), copies.filter(|c| c.read_output_key)) {
+    let mut beside = crate::copies_record::Beside::default();
+    if input.members.copies && world.copies_record.is_some() && copies.is_some_and(|c| c.read_output_key) {
         let belt = world.belts.output_belt.as_mut().ok_or("output key requested without an output belt")?;
         let mut belt_key = vec![];
         belt.key_into(world.tick, &mut belt_key);
         let stacks: usize = belt.lines.iter().map(|line| line.stacks.len()).sum();
         let key = keys::observed_words(&mut world, true)?;
         let occurrences = key.windows(belt_key.len()).filter(|&words| words == belt_key).count();
-        member.insert("output_key".into(), serde_json::json!({"stacks":stacks, "occurrences":occurrences}));
+        beside.output_key = Some(serde_json::json!({"stacks":stacks, "occurrences":occurrences}));
     }
-    if let (Some(Value::Object(member)), Some(_)) = (copies_made.as_mut(), copies.and_then(|c| c.lane_observation.as_ref())) {
+    if input.members.copies && world.copies_record.is_some() && copies.is_some_and(|c| c.lane_observation.is_some()) {
         let end = world.tick;
         let lanes: Vec<_> = world.belts.shared_lanes.iter_mut().map(|lane| {
             lane.advance_to(end);
@@ -1638,14 +1635,23 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
             serde_json::json!({"key": key.iter().map(u64::to_string).collect::<Vec<_>>(), "cuts": lane.cuts,
                 "initial": lane.initial, "supplied": lane.supplied, "items": lane.items()})
         }).collect();
-        member.insert("lanes".into(), serde_json::json!(lanes));
+        beside.lanes = Some(serde_json::json!(lanes));
     }
-    let drops = world.drops_record.take().map(|r| r.value(&world));
+    let drops = world.drops_record.take().map(|r| written(r.member(&world)));
     // Freeze the ordinary answer at the run boundary before continuing a recorded game probe.
-    if let (Some(Value::Object(member)), Some(c)) = (copies_made.as_mut(), copies.filter(|c| c.trace.is_some())) {
+    let traced = copies.filter(|c| c.trace.is_some() && input.members.copies && world.copies_record.is_some());
+    let mut copies_made = None;
+    if let Some(c) = traced {
+        // the trace runs the world on, so the record is read as it stands here
+        let record = world.copies_record.clone().expect("a traced run's record");
+        let (items, belt) = (world.items.clone(), world.belts.output_belt.as_ref().map(|belt| belt.hands.clone()));
         let lanes = crate::copies::trial_lanes(&c.rows, c.install_config(input.config))?;
-        let trace = crate::copies_trace::Trace::finish(&mut world, &labels, &cold_plan_build, &lanes)?;
-        member.insert("trace".into(), trace);
+        beside.trace = Some(crate::copies_trace::Trace::finish(&mut world, &labels, &cold_plan_build, &lanes)?);
+        beside.output_belt = belt.as_ref();
+        copies_made = Some(written(record.member(&items, beside)));
+    } else if let Some(record) = world.copies_record.as_ref().filter(|_| input.members.copies) {
+        beside.output_belt = world.belts.output_belt.as_ref().map(|belt| &belt.hands);
+        copies_made = Some(written(record.member(&world.items, beside)));
     }
     let output_block_rows = o.output_block_trace.as_ref().map(|request|
         crate::output_block_trace::record(&mut world.clone(), &labels, &cold_plan_build, request)).transpose()?;
@@ -1666,6 +1672,14 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         drops,
         copies_at_ends,
         output_lines: lines_member }))
+}
+
+/// What the copies made at an end the run was asked at
+#[derive(serde::Serialize)]
+struct MadeAtEnd<M> {
+    count: f64,
+    last_tick: i64,
+    made: M,
 }
 
 /// Keep this list in sync with the live reads after `loss_trials` in `run_clock`.

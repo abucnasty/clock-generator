@@ -358,8 +358,8 @@ is never loosened because a job fails it.
 | Check name | What it does | Runs |
 | --- | --- | --- |
 | `Unit 1/4` to `Unit 4/4` and `Code checks`, then `Unit tests` | `npm test` (the units, `clock-controls.test.ts` among them) dealt out by `ci/unit-durations.json`; knip, knip:prod, typecheck, build and lint in `Code checks` | every pull request that changes more than documentation |
-| `Gen 1/6` to `Gen 6/6`, then `Gen summary` | the `*.generation.test.ts` files, dealt out by `ci/generation-durations.json` | ready pull requests to `master` or `hotfix/` that change more than documentation, and releases; on a draft the shards do not run and the check fails (below) |
-| `Rec 1/3` to `Rec 3/3`, then `Rec summary` | all blast jobs, joined and compared with `record/`, with the properties, the per-job checks and the never-worse rule | ready pull requests to `master` or `hotfix/` that change more than documentation; on a draft the shards do not run and the check fails (below) |
+| `Gen 1/6` to `Gen 6/6`, then `Gen summary` | the `*.generation.test.ts` files, dealt out by `ci/generation-durations.json` | pull requests to `master` or `hotfix/` that change more than documentation, and releases |
+| `Rec 1/3` to `Rec 3/3`, then `Rec summary` | all blast jobs, joined and compared with `record/`, with the properties, the per-job checks and the never-worse rule | pull requests to `master` or `hotfix/` that change more than documentation |
 | `UI build`, `UI samples`, `UI browser` | the UI, with the Rust core's module compiled from `clock-generator-core` | every pull request that changes more than documentation |
 | `Core build` | builds the Rust core's Node add-on, once for all the jobs that load it | when the cache has no add-on for these sources ([below](#the-compiled-rust-core)) |
 | `Rust core` | `cargo test` of `clock-generator-core`; fails when `Core build` failed | every pull request that changes more than documentation |
@@ -375,12 +375,8 @@ and follow it through completion. If it fails, is cancelled or is missing, tell 
 link if available and the first failing job. Check the latest `master`, fix a confirmed failure promptly in a follow-up
 pull request and check its push run.
 
-**Drafts.** GitHub's free plan runs 20 jobs at once and a pull request starts about 24, so the heavy suites (the generation shards and the
-record shards) do not run on a draft pull request; unit tests, the Rust core's tests, the UI build, the UI samples and the browser job do. On a draft the checks
-"Gen summary" and "Rec summary" run and fail with "not run on a draft: mark the pull request ready, or run
-`gh workflow run test.yml --ref <branch>`": a skipped required check counts as passing, so they never skip or pass there. Marking the pull
-request ready (`ready_for_review`) runs everything, as does a push to a ready pull request, a run by hand (`gh workflow run test.yml --ref <branch>`)
-and a release run that calls the workflow.
+**Drafts.** A draft pull request runs the same checks as an open one, and marking it ready starts no second run. GitHub's
+free plan runs 20 jobs at once and a pull request starts about 24, so some jobs wait for a free runner.
 
 The rulesets "Protect Master Branch" (`master`) and "Hotfix branches: PR and CI before merge" (`hotfix/*`) list `Rec summary` among their
 required checks, so a record that moved without a file, a property problem or an unnamed worse selected clock stops a merge into either. After a change to the jobs, refresh `ci/record-durations.json` (above); after a change to the generation tests,

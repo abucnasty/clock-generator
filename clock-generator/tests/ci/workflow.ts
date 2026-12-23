@@ -14,6 +14,7 @@ interface Job {
     if?: string;
     env?: Record<string, string>;
     outputs?: Record<string, string>;
+    strategy?: { matrix?: Record<string, unknown[]> };
     steps?: Step[];
 }
 

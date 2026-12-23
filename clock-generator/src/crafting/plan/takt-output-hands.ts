@@ -79,7 +79,7 @@ function allowancesOf(plan: UnclockedRun): (OutputArm & Allowance)[] {
 
 /** Record the hand at tick zero, with no fill alignment. Stock starts after the first executed tick. */
 function handRecordingOptions(ticks: number, { keepOutputLines = false } = {}) {
-    return { machine_stock: true, stock_detail: "loop-windows" as const, factorio_states: false,
+    return { machine_stock: true, stock_detail: "hand-items" as const, factorio_states: false,
         ...(!keepOutputLines && { without_output_lines: true as const }),
         timeline_recording: { window_cycle_ticks: ticks, max_ticks: 0 } };
 }

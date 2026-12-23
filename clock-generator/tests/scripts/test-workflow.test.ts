@@ -55,7 +55,7 @@ function evaluate(expression: string, context: Context): string | boolean {
 const render = (text: string, context: Context) => text.replace(/\$\{\{\s*(.*?)\s*\}\}/g, (_, expression: string) => String(evaluate(expression, context)));
 
 function jobRuns(id: string, context: Context): boolean {
-    const condition = workflow.jobs[id].if!.replace(/^\$\{\{\s*|\s*\}\}$/g, '');
+    const condition = (workflow.jobs[id].if ?? 'true').replace(/^\$\{\{\s*|\s*\}\}$/g, '');
     return Boolean(evaluate(condition, context));
 }
 
@@ -81,25 +81,55 @@ describe('test.yml on master pushes', () => {
         for (const context of [push, release, manual, pr]) {
             expect(jobRuns('generation-shards', { ...context, ...generation_due })).toBe(true);
         }
-        const draft = { ...pr, 'github.event.pull_request.draft': true, ...generation_due };
-        expect(jobRuns('generation-shards', draft)).toBe(false);
-        expect(jobRuns('generation', draft)).toBe(true);
-        expect(jobRuns('record-shards', draft)).toBe(false);
-        expect(jobRuns('record', draft)).toBe(true);
         expect(jobRuns('record-shards', { ...push, ...generation_due })).toBe(false);
         expect(jobRuns('record-shards', { ...pr, ...generation_due })).toBe(true);
     });
 
-    it('push-check-names', () => {
-        const required_checks = {
-            unit: 'Unit tests',
-            core: 'Rust core',
-            generation: 'Gen summary',
-            ui: 'UI build',
-            browser: 'UI browser',
-            'ui-samples': 'UI samples',
-            record: 'Rec summary',
+    it('draft-same-jobs', () => {
+        // No job or step reads the draft state, and marking a draft ready does not start a second run.
+        expect(JSON.stringify(workflow.jobs)).not.toMatch(/draft/i);
+        expect(workflow.on).toMatchObject({ pull_request: { types: ['opened', 'synchronize', 'reopened'] } });
+
+        const due = {
+            'needs.changes.result': 'success',
+            'needs.changes.outputs.generation': 'true',
+            ...built,
         };
+        const draft = { ...pr, 'github.event.pull_request.draft': true };
+        for (const id of Object.keys(workflow.jobs).filter(job => job !== 'docs-only')) {
+            expect.soft(jobRuns(id, { ...pr, ...due }), `${id} on an open pull request`).toBe(true);
+            expect.soft(jobRuns(id, { ...draft, ...due }), `${id} on a draft`).toBe(true);
+        }
+    });
+
+    const required_checks = {
+        unit: 'Unit tests',
+        core: 'Rust core',
+        generation: 'Gen summary',
+        ui: 'UI build',
+        browser: 'UI browser',
+        'ui-samples': 'UI samples',
+        record: 'Rec summary',
+    };
+
+    it('docs-only-check-names', () => {
+        // GitHub shows a skipped job under its name expression, so every required name must come from a job that runs.
+        const names = (context: Context) => {
+            const own = Object.entries(required_checks).filter(([id]) => jobRuns(id, context)).map(([, name]) => name);
+            const stand_ins = jobRuns('docs-only', context) ? workflow.jobs['docs-only'].strategy!.matrix!.check : [];
+            return [...own, ...stand_ins].sort();
+        };
+        const all = Object.values(required_checks).sort();
+        expect(workflow.jobs['docs-only'].name).toBe('${{ matrix.check }}');
+        expect(names({ ...pr, ...cached, 'needs.changes.outputs.generation': 'false' })).toEqual(all);
+        expect(names({ ...pr, ...cached, 'needs.changes.outputs.generation': 'true' })).toEqual(all);
+        expect(jobRuns('docs-only', { ...pr, 'needs.changes.outputs.generation': '' })).toBe(false);
+        for (const context of [push, release, manual]) {
+            expect(jobRuns('docs-only', { ...context, 'needs.changes.outputs.generation': 'true' })).toBe(false);
+        }
+    });
+
+    it('push-check-names', () => {
         // Include the Rec summary name even when the job is skipped.
         for (const [id, name] of Object.entries(required_checks)) {
             const display_name = workflow.jobs[id].name ?? '';
