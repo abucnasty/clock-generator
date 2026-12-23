@@ -136,7 +136,7 @@ jobs:
       - name: Unit tests
         env:
           CLOCK_CORE_REQUIRED: '1'
-        run: npx --no-install vitest run --project unit --project unit-source --project core-replay --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
+        run: npx --no-install vitest run --project unit --project unit-source --project core-replay --project core-replay-source --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
 
       - name: Peak memory and processor time
         if: always()

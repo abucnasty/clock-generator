@@ -64,7 +64,7 @@
     "verify": "tsc && node dist/verify-recording.js",
     "record": "tsc && node dist/record-in-factorio.js",
     "calls": "tsc && node dist/rule-calls.js",
-    "test": "tsc && vitest run --project unit --project unit-source --project core-replay",
+    "test": "tsc && vitest run --project unit --project unit-source --project core-replay --project core-replay-source",
     "test:generation": "tsc && vitest run --project generation",
     "test:all": "tsc && vitest run",
     "test:game": "vitest run --config vitest.game.config.ts",

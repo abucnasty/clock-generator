@@ -57,6 +57,13 @@ const on_build = {
     server: { deps: { external: [new RegExp(`^${dist.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`)] } },
 };
 const on_source = Object.keys(source_tests);
+const ofCore = (file: string) => file.startsWith('tests/core/');
+/** What a project of the core's tests has, on the build or on the source: they skip or fail when the add-on is missing */
+const on_core = {
+    setupFiles: [...setup_files, 'tests/core/on-core.setup.ts'],
+    testTimeout: 120_000,
+    hookTimeout: 120_000,
+};
 
 /**
  * The projects: `npm test` runs the unit tests, which take under a minute (`unit`, and `unit-source` for the few that
@@ -66,6 +73,7 @@ const on_source = Object.keys(source_tests);
  * Pull requests run the unit tests; pull requests to master (unless they change documentation only) and releases run
  * the generation tests too, in shards (.github/workflows/test.yml). `core-replay` runs in `npm test` beside the unit
  * tests: the replays that run on the Rust core's add-on (tests/core/README.md). CI requires the add-on for them.
+ * `core-replay-source` holds those of them that cannot run the build.
  */
 export default defineConfig({
     plugins: [],
@@ -105,7 +113,7 @@ export default defineConfig({
                 // the few that need the TypeScript of src/ (ci/source-tests.ts)
                 test: {
                     name: 'unit-source',
-                    include: on_source,
+                    include: on_source.filter(file => !ofCore(file)),
                     exclude,
                     setupFiles: setup_files,
                     testTimeout: 60_000,
@@ -120,10 +128,17 @@ export default defineConfig({
                     name: 'core-replay',
                     include: [...core_replays, 'tests/core/**/*.test.ts'],
                     exclude: [...exclude, ...on_source],
-                    setupFiles: [...setup_files, 'tests/core/on-core.setup.ts'],
+                    ...on_core,
                     ...on_build,
-                    testTimeout: 120_000,
-                    hookTimeout: 120_000,
+                },
+            },
+            {
+                // the tests of the core that need the TypeScript of src/ (ci/source-tests.ts)
+                test: {
+                    name: 'core-replay-source',
+                    include: on_source.filter(ofCore),
+                    exclude,
+                    ...on_core,
                 },
             },
         ],

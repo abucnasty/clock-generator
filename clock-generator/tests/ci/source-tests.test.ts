@@ -2,12 +2,25 @@
 // and could pass without the engine ever seeing it: ci/source-tests.ts has to list it.
 import fs from 'node:fs';
 import path from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { source_tests } from '../../ci/source-tests';
 
 const root = path.resolve(__dirname, '../..');
-const call = (...names: string[]) => new RegExp(`^\\s*(?:await )?vi\\.(?:${names.join('|')})\\(`, 'm');
-const needs_source = call('mock', 'doMock', 'resetModules');
+/**
+ * The calls that do not reach the files Node loads from dist/. `vi.importActual` and `vi.importMock` give the test a module and
+ * work on the build; `vi.unmock` and `vi.doUnmock` only take back a `vi.mock` or `vi.doMock`, which is found itself.
+ */
+const needing_source = new Set(['mock', 'doMock', 'resetModules']);
+
+/** Whether the code calls one of them, wherever the call stands; the same words in a text or a comment are no call */
+function needsSource(code: string): boolean {
+    if (![...needing_source].some(name => code.includes(name))) return false;
+    const calls = (node: ts.Node): boolean => (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
+        && ts.isIdentifier(node.expression.expression) && ['vi', 'vitest'].includes(node.expression.expression.text)
+        && needing_source.has(node.expression.name.text)) || (ts.forEachChild(node, calls) ?? false);
+    return calls(ts.createSourceFile('a.test.ts', code, ts.ScriptTarget.Latest));
+}
 
 function testFiles(dir: string): string[] {
     return fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(entry => {
@@ -19,14 +32,25 @@ function testFiles(dir: string): string[] {
 
 describe('ci/source-tests.ts', () => {
     it('lists the unit tests that replace a module or load the engine anew, and no other', () => {
-        const needed = ['src', 'tests'].flatMap(testFiles).filter(file => needs_source.test(fs.readFileSync(path.join(root, file), 'utf8')));
+        const needed = ['src', 'tests'].flatMap(testFiles).filter(file => needsSource(fs.readFileSync(path.join(root, file), 'utf8')));
         expect(needed.sort()).toEqual(Object.keys(source_tests).sort());
     });
 
-    it('sees the calls at the start of a line, and not the ones in a text', () => {
-        expect(needs_source.test('vi.mock("./x", () => ({}));')).toBe(true);
-        expect(needs_source.test('    vi.resetModules();')).toBe(true);
-        expect(needs_source.test("            'vi.mock(\"../../out/mocked\");',")).toBe(false);
-        expect(needs_source.test('vi.spyOn(owner, "run");')).toBe(false);
-    });
+    it.each([
+        'vi.mock("./x", () => ({}));',
+        '    vi.resetModules();',
+        'beforeEach(() => vi.resetModules());',
+        'if (fresh) { vi.doMock("./x"); }',
+        'vi\n    .mock("./x");',
+        'vi.mock<typeof import("./x")>("./x");',
+    ])('finds the call in %j', code => expect(needsSource(code)).toBe(true));
+
+    it.each([
+        '\'vi.mock("./x");\';',
+        '// vi.mock("./x");',
+        'vi.spyOn(owner, "run");',
+        'const actual = await vi.importActual("./x");',
+        'const mocked = await vi.importMock("./x");',
+        'vi.unmock("./x"); vi.doUnmock("./x");',
+    ])('leaves %j on the build', code => expect(needsSource(code)).toBe(false));
 });
