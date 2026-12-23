@@ -9,7 +9,7 @@ import { quiet } from "./generate-blueprint-test-helpers";
 import { materializeReturnWitnesses } from "./assessment";
 
 // The witnesses of whole samples with several copies, and of clocks that share a cached recovery, are checked on the jobs of the record
-// (AUTOMATION_SCIENCE_240 and CHEMICAL_SCIENCE_240_SHARED_FOUNDRY in tests/game/builds/job-checks/samples.ts).
+// (AUTOMATION_SCIENCE_240 and LDS_240 in tests/game/builds/job-checks/samples.ts).
 describe("return witnesses on proven repeats", () => {
     it("single-copy witnesses match proved rows, entity ids, exact flag and neutral digest", async () => {
         const config = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);

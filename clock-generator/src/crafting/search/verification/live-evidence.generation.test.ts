@@ -11,20 +11,21 @@ import { recoveryLayoutOf } from "../../assessment";
 import { observeVerification, type VerificationEvent } from "./record";
 
 /** The two-belt circuit sample on two copies that share its belts */
-const twoCopies = async (): Promise<Config> => {
+const twoCopies = async (items_per_second: number): Promise<Config> => {
     const sample = await loadConfigFromFile(config_paths.ELECTRONIC_CIRCUIT_2_BELT_CHEST);
-    return { ...sample, setpoint: { ...sample.setpoint, copies: 2, items_per_second: 4 } };
+    return { ...sample, setpoint: { ...sample.setpoint, copies: 2, items_per_second } };
 };
 const evidence_builds: Record<"loop" | "skip" | "stop" | "copy", () => Promise<Config>> = {
     // the ore that the recycler gives back goes round again, so the wake-ups depend on the start
     loop: () => loadConfigFromFile(config_paths.IRON_ORE_VOIDER_400_OVERBEACONED),
     skip: async () => {
-        const config = await twoCopies();
+        const config = await twoCopies(4);
         return { ...config, overrides: { ...config.overrides, disturbance_trials_on_copies: false } };
     },
     // no smaller build is known whose selected clock does not get back from a loss
     stop: () => loadConfigFromFile(config_paths.UTILITY_SCIENCE_120),
-    copy: twoCopies,
+    // at 4 a second every recovery of the selected clock is proved before the pricing, which then replaces none
+    copy: () => twoCopies(3),
 };
 
 test.each(["loop", "skip", "stop", "copy"] as const)("pricing retains the selected %s evidence", async mode => {

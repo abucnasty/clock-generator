@@ -655,6 +655,10 @@ const chemical240: JobCheck[] = [
     // the example is one copy at 480/11 a second, so no lane is shared and no clock has a cause on the shared lanes; at 5.5 copies the
     // places of the takers made the gaps halve (missed 228, with_gap 114) and phase_shifted_batch stable
     reasonsOfClocks({}),
+];
+
+// takt_batches_observed and time_study_windows are the same clock on this build, so they share its cached recoveries
+const lds240: JobCheck[] = [
     {
         // from return-witness.generation.test.ts
         name: "clocks that share a cached recovery each publish its witness in a list of their own, under their own id",
@@ -958,6 +962,7 @@ export const SAMPLE_CHECKS: Record<string, JobCheck[]> = {
     'config-IRON_ORE_VOIDER_400_OVERBEACONED': voider_overbeaconed,
     'config-AUTOMATION_SCIENCE_240': automation240,
     'config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY': chemical240,
+    'config-LDS_240': lds240,
     'config-FLYING_ROBOT_FRAME_80': flying_robot_frame,
     'config-MILITARY_SCIENCE_240': military_science240,
     'config-STONE_BRICK_120_DRILL_DIRECT_INSERT': stone_brick,
