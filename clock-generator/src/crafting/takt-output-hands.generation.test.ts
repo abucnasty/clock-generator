@@ -2,6 +2,7 @@ import { itemRef as fixtureItem } from '../data/item-ref';
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { oneFoundry } from "../../tests/configs/foundry-takers";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile, parseConfig } from "../config/loader";
 import { OpenRange } from "../data-types";
@@ -104,11 +105,11 @@ describe("Takt generation checks the final export ranges", () => {
     }, 300_000);
 });
 
-it.each(["kept", "refused"] as const)("screens the lower-swing Takt draft before lane room confirmation (%s)", async outcome => {
-    const config = await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250);
-    const { context, tasks } = planClockAlternatives(config, { logger: quiet });
-    expect(tasks).toContainEqual(expect.objectContaining({ id: "swings-2" }));
-
+/**
+ * What the draft of a Takt clock with this window cycle goes through while `make` makes the clock: its replay over two window cycles, then
+ * the long run and the start phases. `falsify` takes one item from the output of each such replay, which refuses the draft
+ */
+function screeningOf<T>(window_cycle_ticks: number, make: (onNotMade: (clock: NotMadeClock) => void) => T, falsify = false) {
     const events: string[] = [];
     const not_made: NotMadeClock[] = [];
     let in_draft_confirmation = false;
@@ -139,39 +140,70 @@ it.each(["kept", "refused"] as const)("screens the lower-swing Takt draft before
     const physical = vi.spyOn(trialCore, "runClockOnBuild").mockImplementation((...args) => {
         const [, , ticks, , options] = args;
         const recording = replay(...args);
-        if (ticks !== 960 || options?.timeline_recording?.max_ticks !== 0 || options.main_clock_shift !== undefined) return recording;
+        if (ticks !== window_cycle_ticks || options?.timeline_recording?.max_ticks !== 0 || options.main_clock_shift !== undefined) return recording;
         if (options.simulate_window_cycles === 2) {
             events.push("two-bin replay");
-            if (outcome === "refused") return { ...recording, stability_check: { ...recording.stability_check,
+            if (falsify) return { ...recording, stability_check: { ...recording.stability_check,
                 actual_output_items: recording.stability_check.actual_output_items - 1 } };
         }
         return recording;
     });
-    let run: ReturnType<typeof runClockAlternativeTask>;
     try {
-        run = runClockAlternativeTask(config, context, "swings-2", { logger: quiet, onNotMade: reason => not_made.push(reason) });
+        return { made: make(clock => not_made.push(clock)), events, not_made };
     } finally {
         physical.mockRestore();
         confirmation.mockRestore();
         draft.mockRestore();
         room.mockRestore();
     }
+}
+
+it.each(["kept", "refused"] as const)("screens the Takt draft before lane room confirmation (%s)", async outcome => {
+    // the planning run of the primary clock puts out one hand of 16 packs too many on each of the two assemblers
+    const config = await oneFoundry({ takers: 2, foundry_speed: 100, assembler_speed: 100 });
+    const { made: primary, events, not_made } = screeningOf(360,
+        onNotMade => planClockAlternatives(config, { logger: quiet, onNotMade }).primary, outcome === "refused");
+
+    expect(events[0], events.join(", ")).toBe("two-bin replay");
+    if (outcome === "kept") {
+        expect(events).toEqual(expect.arrayContaining(["long_run", "start_phase"]));
+        expect(primary?.alternatives).toContainEqual(expect.objectContaining({
+            verdict: "stable",
+            result: expect.objectContaining({ stability_check: expect.objectContaining({ actual_output_items: 224,
+                as_built: expect.objectContaining({ actual_output_items: 192, start_phases_checked: 12, holds: true }) }) }),
+        }));
+    } else {
+        expect([...new Set(events)]).toEqual(["two-bin replay"]);
+        expect(primary).toBeNull();
+        expect(not_made).toContainEqual(expect.objectContaining({ id: "planned-belt-slack",
+            reason: expect.stringContaining("planning cycle 0 (360 ticks): utility-science-pack output dropped 224 against 192 items") }));
+    }
+}, 60_000);
+
+// Both swing counts plan one hand of 16 packs too many on each of the two assemblers. The draft of two output swings puts out all 192 packs a
+// window cycle. With one, inserter 5 opens for its first hand before inserter 8 has filled the foundry, so assembler 1 is short of low density
+// structure and inserter 1 puts out three hands of its six: 144 packs
+it.each([["swings-2", "kept"], ["swings-1", "refused"]] as const)("screens the Takt draft of the clock with a set swing count before lane room confirmation (%s, %s)", async (id, outcome) => {
+    const config = await oneFoundry({ takers: 2, foundry_speed: 150, assembler_speed: 70 });
+    const { context, tasks } = planClockAlternatives(config, { logger: quiet });
+    expect(tasks).toContainEqual(expect.objectContaining({ id }));
+    const { made: run, events, not_made } = screeningOf(360, onNotMade => runClockAlternativeTask(config, context, id, { logger: quiet, onNotMade }));
 
     expect(events[0], events.join(", ")).toBe("two-bin replay");
     if (outcome === "kept") {
         expect(events).toEqual(expect.arrayContaining(["long_run", "start_phase"]));
         expect(run?.alternatives).toContainEqual(expect.objectContaining({
             verdict: "stable",
-            result: expect.objectContaining({ stability_check: expect.objectContaining({ actual_output_items: 816,
-                as_built: expect.objectContaining({ actual_output_items: 800, start_phases_checked: 12, holds: true }) }) }),
+            result: expect.objectContaining({ stability_check: expect.objectContaining({ actual_output_items: 224,
+                as_built: expect.objectContaining({ actual_output_items: 192, start_phases_checked: 12, holds: true }) }) }),
         }));
     } else {
         expect([...new Set(events)]).toEqual(["two-bin replay"]);
         expect(run).toBeNull();
-        expect(not_made).toContainEqual(expect.objectContaining({ id: "swings-2",
-            reason: expect.stringContaining("planning cycle 0 (960 ticks): agricultural-science-pack output dropped 816 against 800 items") }));
+        expect(not_made).toContainEqual(expect.objectContaining({ id,
+            reason: expect.stringContaining("planning cycle 0 (360 ticks): utility-science-pack output dropped 224 against 192 items") }));
     }
-}, 180_000);
+}, 60_000);
 
 it("refuses a Pitch Pickups alias of the same over-allowance Takt plan", async () => {
     const sample = await loadConfigFromFile(path.join(__dirname, "fixtures/takt-output-block.json"));

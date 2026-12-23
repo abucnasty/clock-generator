@@ -7,7 +7,6 @@ import { withoutOutsideSupply } from "../config/outside-supply";
 import type { Config } from "../config/schema";
 import type { Logger } from "../common/logger";
 import { Duration, OpenRange } from "../data-types";
-import { generateClockAlternatives } from "./alternatives";
 import { planClockAlternatives } from "./alternatives-plan";
 import { runAlternativeOf } from "./alternatives-run-one";
 import { type AlternativeDefinition } from "./alternatives-types";
@@ -199,11 +198,14 @@ describe("a Takt clock whose output hands fill after their windows", () => {
     }, 300_000);
 
     it("lists the Takt alternative holding as built, with the step's note on the listed result", () => {
-        const events: MakerLogEvent[] = [];
-        const listing = generateClockAlternatives({ ...mock, overrides: { ...mock.overrides, derive_clock_windows: undefined } },
-            { logger: quiet, makerLog: event => events.push(event) });
-        const takt = listing.alternatives.find(alternative => alternative.id === "takt_batches_observed")!;
-        expect(takt.result.stability_check.as_built?.holds).toBe(true);
+        const config = { ...mock, overrides: { ...mock.overrides, derive_clock_windows: undefined } };
+        // the plan lists the primary clock; the log's events of a listing are made from it as a generation makes them (resultEvents)
+        const events = withMakerLog(() => { }, () => {
+            const { alternatives } = planClockAlternatives(config, { logger: quiet }).primary!;
+            const takt = alternatives.find(alternative => alternative.id === "takt_batches_observed")!;
+            expect(takt.result.stability_check.as_built?.holds).toBe(true);
+            return resultEvents(config, { alternatives, selected_index: 0 }, quiet);
+        });
         const listed = events.filter(event => event.event === "takt_listed" && event.id === "takt_batches_observed");
         expect(listed).toHaveLength(1);
         expect(listed[0].note).toMatchObject({ attempt: { call: "primary" }, count: COUNT, steady_cycle: k });

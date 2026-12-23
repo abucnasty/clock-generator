@@ -1,13 +1,12 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { generateClockForConfig } from "./generate-clock";
-import { generateClockAlternatives } from "./alternatives";
 import { planClockAlternatives } from "./alternatives-plan";
 import { validateConfig, type ConfigValidation } from "./plan/validate-config";
 import { type ClockAlternative } from "./alternatives-types";
 import { type SerializableClockWindows } from "./clock";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
-import { entityRouteProblems, entityRouteProblemsOf, quiet, withSearches } from "./generate-blueprint-test-helpers";
+import { clocksOfTasks, entityRouteProblems, entityRouteProblemsOf, quiet, withSearches } from "./generate-blueprint-test-helpers";
 
 // The samples of generate-blueprint.test.ts whose generation takes longest: the clock alternatives of iron bacteria
 // and a build whose single generation runs the long checks.
@@ -32,17 +31,17 @@ describe("generateClockForConfig", () => {
         const config = await loadConfigFromFile(config_paths.IRON_BACTERIA_380_CULTIVATION);
         let validation: ConfigValidation;
         let alternatives: ClockAlternative[];
-        let selected: ClockAlternative;
+        let observed: ClockAlternative;
         let windows: SerializableClockWindows;
         let six: ClockAlternative;
 
         beforeAll(() => {
             validation = validateConfig(config);
-            // with the searches, for the observed windows
-            const generated = generateClockAlternatives(withSearches(config), { logger: quiet });
-            alternatives = generated.alternatives;
-            selected = alternatives[generated.selected_index];
-            windows = selected.result.clock_windows;
+            // the plan at 2 output swings, 3 output swings (fractional), the observed windows and 1 output swing. The record has every clock
+            // of the build and which one is selected: the observed windows (record/config-IRON_BACTERIA_380_CULTIVATION.json)
+            alternatives = clocksOfTasks(withSearches(config), ["fractional", "derived", "swings-1"]);
+            observed = alternatives.find(a => a.maker === "derived-subtick")!;
+            windows = observed.result.clock_windows;
             // the plan starts at 3 output swings and holds at 2, so 6 is 4 above the main clock's count and not offered beside
             // it (swingCountsListed): the clock with 6 is made with the count forced
             const forced = planClockAlternatives({ ...config, overrides: { ...config.overrides, terminal_swing_count: 6 } }, { logger: quiet });
@@ -60,9 +59,9 @@ describe("generateClockForConfig", () => {
         });
 
         it("holds the target of 380 a second with 3 hands an inserter a cycle", () => {
-            // since the observed windows give the loop's inserters windows too, they wake fewest and are selected
-            expect(selected.label).toBe("Time-Study Windows: 2 output swings each output cycle, subtick clock");
-            for (const clock of [selected, six]) {
+            // the observed windows give the loop's inserters windows too, so they wake fewest
+            expect(observed.label).toBe("Time-Study Windows: 2 output swings each output cycle, subtick clock");
+            for (const clock of [observed, six]) {
                 expect(clock.verdict).toBe("stable");
                 expect(clock.assessment.items_per_second).toBeCloseTo(380, 6);
             }
@@ -72,7 +71,7 @@ describe("generateClockForConfig", () => {
 
         it("does not call a clock stable whose swings do not come out whole for each output inserter", () => {
             const odd = alternatives.filter(a => /(: | )?[135] output swings? each output cycle/.test(a.label));
-            expect(odd.length).toBeGreaterThan(0);
+            expect(odd).toHaveLength(2);
             expect(odd.every(a => a.verdict !== "stable")).toBe(true);
         });
 
@@ -85,8 +84,7 @@ describe("generateClockForConfig", () => {
                 expect(windows[id]).toEqual([{ start: 5, end: 13 }, { start: 50, end: 58 }]);
             }
             expect(six.result.loop_windows?.in_loop_ids?.slice().sort()).toEqual(["inserter:7", "inserter:8"]);
-            expect(selected.maker).toBe("derived-subtick");
-            expect(selected.result.loop_windows?.in_loop_ids?.slice().sort()).toEqual(["inserter:7", "inserter:8"]);
+            expect(observed.result.loop_windows?.in_loop_ids?.slice().sort()).toEqual(["inserter:7", "inserter:8"]);
         });
 
         // the belt a clock is made for follows the config's lanes, whatever its window cycle: these lanes are not dead ends
