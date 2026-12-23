@@ -6,7 +6,7 @@ import { config_paths } from "../config/config-paths";
 import { test_config_paths } from "../../tests/configs/paths";
 import { quiet } from "./generate-blueprint-test-helpers";
 
-// The clock alternatives of the rocket fuel samples, which take a minute to generate, are in rocket-fuel.generation.test.ts
+// The clock alternatives of the rocket fuel samples are in rocket-fuel.generation.test.ts
 describe("generateClockForConfig", () => {
 
     // Different suites read the same verified clock. Generate each sample only on its first use.

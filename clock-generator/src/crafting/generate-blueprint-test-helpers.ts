@@ -102,7 +102,6 @@ export function swingSumsOf(result: ClockAlternativesResult): Record<string, str
 
 export const SEARCH_MAKERS =["derived", "uneven-output", "shifted-swings", "full-hand"];
 export const SEARCH_LABELS = ["Time-Study Windows", "Moved Output Swing", "Phase-Shifted Batch", "Pitch Pickups"];
-export const alternativeMakersOf = (generated: ClockAlternativesResult) => generated.alternatives.map(alternative => alternative.maker);
 export const selectedAlternativeOf = (generated: ClockAlternativesResult) => generated.alternatives[generated.selected_index];
 
 /**
