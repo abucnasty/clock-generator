@@ -279,7 +279,7 @@ function judgeBaselineOfFinals(run, target, indices) {
  * for each whole clock cycle from the tick of the last recovery on, products and output stock of every final machine): the
  * products of the copy's final machines less the stock they gained, in each whole clock cycle of the last `ticks` of the tail (at
  * least two rows: one cycle), against the copy's target. A cycle that falls short is listed. Judged over a whole number of the run's
- * repeat (decision 1057): see below.
+ * repeat: see below.
  * @param {{worth: number}[]} finals every final machine of the run
  * @param {SeriesRow[]} tail the rows of the tail, the oldest first
  * @param {number[]} indices the copy's final machines, as places in `finals`
@@ -299,7 +299,7 @@ function judgeAfterLoss(finals, tail, indices, target, ticks = 3600) {
         const span = rows[i].t - rows[i - 1].t;
         cycles.push({t: rows[i - 1].t, ticks: span, net: net(rows[i - 1], rows[i]), expected: perTick * span});
     }
-    // a whole number of the run's repeat (decision 1057, as the baseline's, wholeRepeats): where what each final machine of the copy puts out
+    // a whole number of the run's repeat (as the baseline's, wholeRepeats): where what each final machine of the copy puts out
     // in a clock cycle repeats every r > 1 cycles, seen twice in these cycles, a hand that ends a cycle early reads short in one cycle of the
     // repeat and long in the next, so the repeat is judged as a whole against r cycles of target. The last whole repeats are judged: the
     // cycles before them, where the copy may still be settling, are left. No repeat seen twice (or one cycle long): each cycle, as before

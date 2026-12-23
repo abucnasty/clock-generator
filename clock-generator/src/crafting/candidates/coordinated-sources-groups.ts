@@ -15,7 +15,7 @@ import { CodedError, reasonOf, type MakerReason } from '../maker-log';
 import type { VerdictWithCopies } from '../copies-verdict';
 
 /**
- * The per-branch clock (DESIGN D7): each part of the build gets the windows of the clock that fits it, all on one shared
+ * The per-branch clock: each part of the build gets the windows of the clock that fits it, all on one shared
  * window cycle, the window cycle of today's recommended clock. Below, "the recommended clock" is the clock it is composed around:
  * it is composed so on the window cycles of the best two clocks (`onWindowCycles`, `windowCycleClocksOf`), each time around that cycle's clock.
  *

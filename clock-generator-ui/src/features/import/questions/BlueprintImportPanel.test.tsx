@@ -686,7 +686,7 @@ it('commits a paste lane rate with Enter (13)', async () => {
     expect(onAnswer).toHaveBeenLastCalledWith(question.key, '2.5');
 });
 
-it('names the confirmation choices for the lane sharing question (15)', async () => {
+it('names the confirmation choices for the lane sharing question', async () => {
     const question = sharingQuestion(38, 2);
     const onAnswer = vi.fn();
     const { user, container } = draw(pastedOf({ questions: [question] }), { onAnswer });

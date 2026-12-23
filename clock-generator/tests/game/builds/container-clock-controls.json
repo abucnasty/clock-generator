@@ -6,7 +6,7 @@
         "pr": 860,
         "commit": "50bdc018",
         "frozen_head": "50bdc018",
-        "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24; a second run gave the same summary",
+        "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; a second run gave the same summary",
         "clock_sha256": "3834ac13326977058cfa7ae2da7d7f1c65a44325322f701af4ad33a3e36828a2",
         "clock_basis": "capture"
       },
@@ -84,7 +84,7 @@
         "pr": 860,
         "commit": "50bdc018",
         "frozen_head": "50bdc018",
-        "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24; a second run gave the same summary",
+        "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; a second run gave the same summary",
         "clock_sha256": "3834ac13326977058cfa7ae2da7d7f1c65a44325322f701af4ad33a3e36828a2",
         "clock_basis": "capture"
       },
@@ -162,7 +162,7 @@
         "pr": 860,
         "commit": "50bdc018",
         "frozen_head": "50bdc018",
-        "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24; a second run gave the same summary",
+        "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; a second run gave the same summary",
         "clock_sha256": "8f2876cb937d8d4c656c02744984034dc96392929fedd7740832c108d5bb0b14",
         "clock_basis": "capture"
       },
@@ -245,7 +245,7 @@
         "pr": 860,
         "commit": "50bdc018",
         "frozen_head": "50bdc018",
-        "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24; a second run gave the same summary",
+        "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; a second run gave the same summary",
         "clock_sha256": "8f2876cb937d8d4c656c02744984034dc96392929fedd7740832c108d5bb0b14",
         "clock_basis": "capture"
       },
@@ -328,7 +328,7 @@
         "pr": 860,
         "commit": "50bdc018",
         "frozen_head": "50bdc018",
-        "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24; a second run gave the same summary",
+        "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; a second run gave the same summary",
         "clock_sha256": "3834ac13326977058cfa7ae2da7d7f1c65a44325322f701af4ad33a3e36828a2",
         "clock_basis": "capture"
       },
@@ -406,7 +406,7 @@
         "pr": 860,
         "commit": "50bdc018",
         "frozen_head": "50bdc018",
-        "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24; a second run gave the same summary",
+        "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; a second run gave the same summary",
         "clock_sha256": "8f2876cb937d8d4c656c02744984034dc96392929fedd7740832c108d5bb0b14",
         "clock_basis": "capture"
       },

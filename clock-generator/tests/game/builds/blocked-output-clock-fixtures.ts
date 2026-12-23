@@ -18,7 +18,7 @@ import {PickupClockScenario} from "./pickup-clock-capture";
  */
 export interface BlockedOutputClockCase {
     name: string; speed: FixtureBeltSpeed; stackSize: 1 | 2 | 3 | 4;
-    /** The run starts from ruling 60's start (the harness's backpressure start, `staged_start.backpressure`), not from a free warm-up */
+    /** The run starts from the backpressure start (`staged_start.backpressure`), not from a free warm-up */
     staged?: true; backpressure?: true;
 }
 

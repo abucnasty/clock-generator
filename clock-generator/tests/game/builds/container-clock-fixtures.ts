@@ -156,7 +156,7 @@ export function assertContainerHardware(recording: Recording, config: Config, va
 export function containerClockScenario(variant: ContainerClockCase): PickupClockScenario {
     return {
         name: variant.name, speed: CLOCK_TEST_SPEEDS[0], backed: false,
-        // ruling 60's start: the harness's backpressure start
+        // the backpressure start
         staged: true, backpressure: true,
         config: () => containerClockConfig(variant), scaffold: () => containerClockScaffold(variant),
         probe_file: path.join(__dirname, "container-clock-probe.lua"),

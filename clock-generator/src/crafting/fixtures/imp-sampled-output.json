@@ -1,6 +1,6 @@
 {
   "provenance": {
-    "report": "packages/release-investigations/01-partial-hands-productivity/REPORT.md",
+    "report": "the 0.26.0 investigation of partial hands and productivity",
     "config_sha256": "3739ef88c902009fb451c031d2e162947cdd91e0fe6052aebf71c9226810026f",
     "archived_clock_sha256": "ed46ebec2996b8b1a180de92cc05152ed7be3e223e8f3c8b00f88f695447c973",
     "recovered_generator_commit": "0914f21d",

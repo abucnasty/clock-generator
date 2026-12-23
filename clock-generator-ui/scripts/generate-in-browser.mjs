@@ -1294,10 +1294,10 @@ async function desktopResultsAt(browser, url) {
                     railRight: rail.right, railTop: rail.top, columnLeft: column.left, columnTop: column.top,
                 };
             });
-            if (facts.tracks !== tracks) errors.push(`D3@${width}: Results has ${facts.tracks} columns, not ${tracks}`);
-            if (facts.wide) errors.push(`D3@${width}: the page is wider than the screen`);
-            if (width === 900 && (facts.railRight > facts.columnLeft || Math.abs(facts.railTop - facts.columnTop) > 1)) errors.push('D3@900: the clock list does not stand beside the selected clock');
-            if (width === 1440 && !(await page.getByText('Shift-click compare').isVisible())) errors.push('D3@1440: "Shift-click compare" does not show for a mouse');
+            if (facts.tracks !== tracks) errors.push(`Results@${width}: Results has ${facts.tracks} columns, not ${tracks}`);
+            if (facts.wide) errors.push(`Results@${width}: the page is wider than the screen`);
+            if (width === 900 && (facts.railRight > facts.columnLeft || Math.abs(facts.railTop - facts.columnTop) > 1)) errors.push('Results@900: the clock list does not stand beside the selected clock');
+            if (width === 1440 && !(await page.getByText('Shift-click compare').isVisible())) errors.push('Results@1440: "Shift-click compare" does not show for a mouse');
         }
         errors.push(...await timelineTransportAtWrap(page));
     } catch (error) {

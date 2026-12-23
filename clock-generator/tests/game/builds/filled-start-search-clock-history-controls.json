@@ -7,7 +7,7 @@
           "pr": 834,
           "commit": "ef68712b",
           "frozen_head": "ef68712b",
-          "note": "recorded from ruling 60's start (staged_start.backpressure) on the pick of CLOCK_SEARCH_FROM_EVERY_START=1, under the protocol in game ticks, in Factorio 2.1.24",
+          "note": "recorded from the backpressure start (staged_start.backpressure) on the pick of CLOCK_SEARCH_FROM_EVERY_START=1, under the protocol in game ticks, in Factorio 2.1.24",
           "clock_sha256": "0bdd8324da86613ce29163c96da05b612f7d46c70c1205cad88ebd5405c24af2",
           "clock_basis": "capture"
         },
@@ -78,7 +78,7 @@
           "pr": 934,
           "commit": "d6d25688",
           "frozen_head": "d6d25688",
-          "note": "recorded from ruling 60's start (staged_start.backpressure) on the pick of CLOCK_SEARCH_FROM_EVERY_START=1, under the protocol in game ticks, in Factorio 2.1.24",
+          "note": "recorded from the backpressure start (staged_start.backpressure) on the pick of CLOCK_SEARCH_FROM_EVERY_START=1, under the protocol in game ticks, in Factorio 2.1.24",
           "clock_sha256": "5409a6f594d7510d25a9b04cee8dc0e7d34fc9cdc86434103c1becf7a7be8eb9",
           "clock_basis": "capture"
         },
@@ -151,7 +151,7 @@
           "pr": 834,
           "commit": "ef68712b",
           "frozen_head": "ef68712b",
-          "note": "recorded from ruling 60's start (staged_start.backpressure) on the pick of CLOCK_SEARCH_FROM_EVERY_START=1, under the protocol in game ticks, in Factorio 2.1.24",
+          "note": "recorded from the backpressure start (staged_start.backpressure) on the pick of CLOCK_SEARCH_FROM_EVERY_START=1, under the protocol in game ticks, in Factorio 2.1.24",
           "clock_sha256": "0bdd8324da86613ce29163c96da05b612f7d46c70c1205cad88ebd5405c24af2",
           "clock_basis": "capture"
         },
@@ -222,7 +222,7 @@
           "pr": 934,
           "commit": "d6d25688",
           "frozen_head": "d6d25688",
-          "note": "recorded from ruling 60's start (staged_start.backpressure) on the pick of CLOCK_SEARCH_FROM_EVERY_START=1, under the protocol in game ticks, in Factorio 2.1.24",
+          "note": "recorded from the backpressure start (staged_start.backpressure) on the pick of CLOCK_SEARCH_FROM_EVERY_START=1, under the protocol in game ticks, in Factorio 2.1.24",
           "clock_sha256": "5409a6f594d7510d25a9b04cee8dc0e7d34fc9cdc86434103c1becf7a7be8eb9",
           "clock_basis": "capture"
         },

@@ -630,7 +630,7 @@ describe("a clock the build came with", () => {
             expect(firstStageJob(options, undefined).blueprint).toBe(options.blueprint);
         });
 
-        it("holds the drill the clock gives a window to still from its build in ruling 60's start, and no drill in another staged start", () => {
+        it("holds the drill the clock gives a window to still from its build in the backpressure start, and no drill in another staged start", () => {
             // production science 120: the drill drops stone into the rail assembler, and the clock has a window for it
             const drills = { "1": [{ x: 12.5, y: -3.5 }] };
             const backpressure = staged({ clock: swapped, staged_start: { build_order: "ascending" as const, backpressure: {} } });
@@ -822,7 +822,7 @@ describe("a backpressure start in a staged start", () => {
 });
 
 describe("the opening of a backpressure start, with a mining drill that drops into a machine", () => {
-    // the production science build of ruling 60's start: a big mining drill drops stone straight into the rail assembler, which two
+    // the production science build of the backpressure start: a big mining drill drops stone straight into the rail assembler, which two
     // windowed stack inserters also fill. The drill has no window, so it is full at the opening like every entity no clock holds
     const rail_assembler = { unit_number: 376, name: "assembling-machine-3", recipe: "rail", fed_by: "windowed" as const, input: 164, output: 0, products_finished: 0, windows: [0, 0] };
     const opening = {

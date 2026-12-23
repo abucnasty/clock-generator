@@ -94,7 +94,7 @@ export interface PickupClockScenario {
      * (`options.staged`, `options.finals`): its final machines are found once they have a recipe (steady.after_finals).
      */
     staged?: boolean;
-    /** The staged start is ruling 60's start (`staged_start.backpressure`): the part of the build no clock controls fills first, and the lock opens at the clock's first tick */
+    /** The staged start is the backpressure start (`staged_start.backpressure`): the part of the build no clock controls fills first, and the lock opens at the clock's first tick */
     backpressure?: boolean;
     /** The clock is the one the generator makes with CLOCK_SEARCH_FROM_EVERY_START on (tests/game/helpers/search-switch.ts); the record, made with it off, does not select it */
     from_every_start?: boolean;

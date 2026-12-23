@@ -105,7 +105,7 @@ const fastPercent = (share: number): string => share * 100 < 0.005 ? "under 0.01
 
 /**
  * The chip words of the settings of a clock, in the order of the fields. A clock with the whole window cycle and no other setting has
- * the output count only. The words are CATALOG.md's "Clock settings".
+ * the output count only.
  */
 export function settingChipsOf(settings: ClockSettings): SettingChip[] {
     const chips: SettingChip[] = [];

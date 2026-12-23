@@ -4,8 +4,8 @@ import type { SetpointRate } from "../../../config/setpoint-rate";
  * simulation, a build no clock could carry. It checks necessary conditions only, from true maxima and exact fractions,
  * and refuses only where a need is strictly above its bound; the simulator stays the judge of everything else.
  *
- * It runs right after the output transfer, coverage and copies guards (D10), so every config those refuse keeps its
- * error. What is not a feasibility question stays where it is (D3): a config whose facts or graph cannot be built,
+ * It runs right after the output transfer, coverage and copies guards, so every config those refuse keeps its
+ * error. What is not a feasibility question stays where it is: a config whose facts or graph cannot be built,
  * whatever the error, passes here unchecked and is refused where it is today, with its text. A scope refusal that the
  * facts do not hit (the several placed sources of `createEntityRegistryFromConfig`, simulation-context.ts) is not
  * checked first: a config it refuses that is also over its target now gets this pass's refusal instead.

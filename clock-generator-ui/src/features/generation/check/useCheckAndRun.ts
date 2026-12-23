@@ -303,7 +303,7 @@ export function useCheckAndRun({
         const current = captureBuildMutation();
         if (!isConversionCurrent(conversion.token) || !sameBuild(current, conversion.owner)
             || configKeyOf(engine_config) !== conversion.key) return;
-        setCheckedForGenerate(true); // D10 owns the single deferred announcement and focus.
+        setCheckedForGenerate(true); // The conversion gives the one announcement itself, when its check ends below.
         // The accepted action has disappeared; move focus only while this committed owner is current.
         cancelRestore();
         focusProblemTarget({ kind: 'target-rate' });

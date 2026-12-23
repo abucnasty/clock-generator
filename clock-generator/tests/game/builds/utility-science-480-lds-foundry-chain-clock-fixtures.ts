@@ -21,7 +21,7 @@ const FOLDER = path.dirname(config_paths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN);
 /** The id of the alternative the generated clock is: the per-branch clock of 168 ticks, which takes the coal inserter's windows from a part one source at a time */
 export const GENERATED_ALTERNATIVE = "coordinated_sources";
 
-/** The case the build records: the generated clock on the scaffold of one copy, from ruling 60's start (the harness's backpressure start, `staged_start.backpressure`) */
+/** The case the build records: the generated clock on the scaffold of one copy, from the backpressure start (`staged_start.backpressure`) */
 export const UTILITY_SCIENCE_480_CASES = [
     {name: "generated-one-copy", staged: true, backpressure: true},
 ];

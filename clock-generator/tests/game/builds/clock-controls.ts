@@ -101,7 +101,7 @@ export interface NativeBaseline {
      * the stock gained: what left them), against the target over those ticks; absent where no cycle fits in the baseline. A
      * build judged by a count has no stock, and its net output is the count. Where what each final machine puts out in a cycle
      * repeats every `repeat_cycles` cycles and the baseline holds no whole number of them, the span is cut to a whole number of
-     * repeats (helpers/run-judgement.js wholeRepeats, decision 988); the field is absent where nothing was cut
+     * repeats (helpers/run-judgement.js wholeRepeats); the field is absent where nothing was cut
      */
     measured?: {ticks: number; items: number; expected: number; stock_start?: number; stock_end?: number; net: number; repeat_cycles?: number};
     /** The baseline holds (abucnasty): the net output of its whole clock cycles makes the target, 100% or more */

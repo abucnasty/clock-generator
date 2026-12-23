@@ -33,7 +33,7 @@ function trace(ticks = 3 * period, stone = 16): Row2Tick[] {
 }
 
 describe("the drill-belt capture's clock checks", () => {
-    // capture-05 ticks 16,184-16,199: held through the block at the full chest, dropped at release, then the return
+    // the game recording's ticks 16,184-16,199: held through the block at the full chest, dropped at release, then the return
     const heldThroughBlock = (dropped: boolean) => {
         const rows = trace();
         for (const row of rows.slice(330, 342)) row.brick = {...row.brick, held: 1, drop: 0};
@@ -42,10 +42,10 @@ describe("the drill-belt capture's clock checks", () => {
         for (const [k, row] of rows.slice(342, 347).entries()) row.brick = {...row.brick, held: 0, x: 1.2 + 0.2 * k};
         return rows;
     };
-    it("lets the brick arm return after the drop it held through the block (capture-05 ticks 16,184-16,199)", () => {
+    it("lets the brick arm return after the drop it held through the block (the game recording's ticks 16,184-16,199)", () => {
         expect(judgeArmTrace(heldThroughBlock(true), "brick", windows.brick, period)).toMatchObject({disabledStarts: [], holds: true});
     });
-    it("still rejects a partial hand that dropped some and starts while disabled (result check 2, S2)", () => {
+    it("still rejects a partial hand that dropped some and starts while disabled", () => {
         const rows = trace();
         for (const row of rows.slice(330, 342)) row.brick = {...row.brick, held: 2, drop: 0};
         rows[341].brick = {...rows[341].brick, held: 1, drop: 1};
@@ -228,7 +228,7 @@ it("finds the repeat when only the drill and its lane drift", () => {
     expect(judgeRow2(report, identity)).toMatchObject({holds: true});
 });
 
-// The block leaves a flat step in the output stock: the baseline's lowest is 6, the tail settles at a lowest of 1 (capture-05)
+// The block leaves a flat step in the output stock: the baseline's lowest is 6, the tail settles at a lowest of 1, as in the game recording
 function steppedCapture(tail: (k: number, t: number) => number, tail_low = 1) {
     const report = capture();
     const {cycles} = report.protocol.series!;
@@ -249,13 +249,13 @@ it("still rejects the same stock step on a clock with no exception", () => {
     expect(judgeRow2(steppedCapture(() => 3), identity)).toMatchObject({holds: false, summary: {stock: {holds: false}}});
 });
 
-it("still rejects a tail that falls before its second half under the exception (result check 2, M1)", () => {
+it("still rejects a tail that falls before its second half under the exception", () => {
     // at the record's period the second half of the tail holds one reading, so its own fall test compares that reading with itself
     const {from, ticks} = capture().protocol.tail!;
     expect(judgeRow2(steppedCapture((_, t) => t < from + ticks / 2 ? 5 : 3), record_clock)).toMatchObject({holds: false});
 });
 
-it("still rejects a settled stock of 0 under the exception (result check 2, S1)", () => {
+it("still rejects a settled stock of 0 under the exception", () => {
     expect(judgeRow2(steppedCapture(() => 3, 0), record_clock)).toMatchObject({holds: false});
 });
 

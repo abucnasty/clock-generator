@@ -641,7 +641,7 @@ export function howFarBehind(run: RunOfCopies, rates: TargetRates): BehindTarget
 
 
 
-/** The grain of the rate judge: one craft of a machine, one hand of an output inserter (ruling 258's unit, not set on any clock) */
+/** The grain of the rate judge: one craft of a machine, one hand of an output inserter (a unit of the judge, not set on any clock) */
 export const RATE_GRAIN = 1 + ROUNDING;
 
 

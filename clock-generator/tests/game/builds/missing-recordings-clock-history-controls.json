@@ -7,7 +7,7 @@
           "pr": 834,
           "commit": "ef68712b",
           "frozen_head": "ef68712b",
-          "note": "recorded from ruling 60's start (staged_start.backpressure) on the pick of CLOCK_SEARCH_FROM_EVERY_START=1, under the protocol in game ticks, in Factorio 2.1.24",
+          "note": "recorded from the backpressure start (staged_start.backpressure) on the pick of CLOCK_SEARCH_FROM_EVERY_START=1, under the protocol in game ticks, in Factorio 2.1.24",
           "clock_sha256": "11c668b41e9d2f834c7209661c119487e299fbaec1f94508adfb1d3b0010fcf3",
           "clock_basis": "capture"
         },
@@ -85,7 +85,7 @@
           "pr": 850,
           "commit": "214bd7ad",
           "frozen_head": "214bd7ad",
-          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24; pr is set when the PR is opened",
+          "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
           "clock_sha256": "e45bff6b92a3689f5168704cfc6bb006986a96046d1bd386ee2f44a5483e430c",
           "clock_basis": "capture"
         },
@@ -165,7 +165,7 @@
           "pr": 834,
           "commit": "ef68712b",
           "frozen_head": "ef68712b",
-          "note": "recorded from ruling 60's start (staged_start.backpressure) on the pick of CLOCK_SEARCH_FROM_EVERY_START=1, under the protocol in game ticks, in Factorio 2.1.24",
+          "note": "recorded from the backpressure start (staged_start.backpressure) on the pick of CLOCK_SEARCH_FROM_EVERY_START=1, under the protocol in game ticks, in Factorio 2.1.24",
           "clock_sha256": "11c668b41e9d2f834c7209661c119487e299fbaec1f94508adfb1d3b0010fcf3",
           "clock_basis": "capture"
         },
@@ -243,7 +243,7 @@
           "pr": 850,
           "commit": "214bd7ad",
           "frozen_head": "214bd7ad",
-          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24; pr is set when the PR is opened",
+          "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
           "clock_sha256": "e45bff6b92a3689f5168704cfc6bb006986a96046d1bd386ee2f44a5483e430c",
           "clock_basis": "capture"
         },
@@ -703,7 +703,7 @@
           "pr": 0,
           "commit": "ad2a637e",
           "frozen_head": "ad2a637e",
-          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), Factorio 2.1.24, the steel chest at 4 slots; the second run gave the same summary; pr is set when the PR is opened",
+          "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24, the steel chest at 4 slots; the second run gave the same summary; pr is set when the PR is opened",
           "clock_sha256": "bcbbac7e20a7795b2e4a52a5d8a0d38dc6d2b1230c236cf020e2423f0ac6d9ab",
           "clock_basis": "capture"
         },
@@ -939,7 +939,7 @@
           "pr": 852,
           "commit": "214bd7ad",
           "frozen_head": "214bd7ad",
-          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24",
+          "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
           "clock_sha256": "539e717d128ba51e5e67b1b6dd1d300f9a06538a88ca9c1324000ff3e67d52d7",
           "clock_basis": "capture"
         },
@@ -1083,7 +1083,7 @@
           "pr": 0,
           "commit": "aa0eb4c8",
           "frozen_head": "aa0eb4c8",
-          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start); pr is set when the PR is opened",
+          "note": "recorded under the protocol in game ticks from the backpressure start; pr is set when the PR is opened",
           "clock_sha256": "6bab541d51f7e1051beb1194f86842e4c8f30c1724b4564851302d19e4dcf808",
           "clock_basis": "capture"
         },
@@ -1163,7 +1163,7 @@
           "pr": 864,
           "commit": "3528ce23",
           "frozen_head": "3528ce23",
-          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), Factorio 2.1.24, on the stamped scaffold of the job's copies; the second run gave the same summary",
+          "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24, on the stamped scaffold of the job's copies; the second run gave the same summary",
           "clock_sha256": "fdadf1208da4052e7de2e474352e3d5ac85118d67e9042890a803fd46a0bacb8",
           "clock_basis": "capture"
         },
@@ -1243,7 +1243,7 @@
           "pr": 864,
           "commit": "3528ce23",
           "frozen_head": "3528ce23",
-          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), Factorio 2.1.24, on the stamped scaffold of the job's copies; the second run gave the same summary",
+          "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24, on the stamped scaffold of the job's copies; the second run gave the same summary",
           "clock_sha256": "fdadf1208da4052e7de2e474352e3d5ac85118d67e9042890a803fd46a0bacb8",
           "clock_basis": "capture"
         },
@@ -1323,7 +1323,7 @@
           "pr": 864,
           "commit": "3528ce23",
           "frozen_head": "3528ce23",
-          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), Factorio 2.1.24, on the stamped scaffold of the job's copies; the second run gave the same summary",
+          "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24, on the stamped scaffold of the job's copies; the second run gave the same summary",
           "clock_sha256": "4d76e23812f7488a2b89e06cc1931527d215c6ec13e69a90d3c7ada3d8c73fcb",
           "clock_basis": "capture"
         },
@@ -1481,7 +1481,7 @@
           "pr": 864,
           "commit": "3528ce23",
           "frozen_head": "3528ce23",
-          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), Factorio 2.1.24, on the stamped scaffold of the job's copies; the second run gave the same summary",
+          "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24, on the stamped scaffold of the job's copies; the second run gave the same summary",
           "clock_sha256": "4d76e23812f7488a2b89e06cc1931527d215c6ec13e69a90d3c7ada3d8c73fcb",
           "clock_basis": "capture"
         },
@@ -1611,7 +1611,7 @@
           "pr": 0,
           "commit": "aa0eb4c8",
           "frozen_head": "aa0eb4c8",
-          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start); pr is set when the PR is opened",
+          "note": "recorded under the protocol in game ticks from the backpressure start; pr is set when the PR is opened",
           "clock_sha256": "b43dfd7b1bc71bb06bacc17e15795544004cf07d9b2bfd78870a59f57acb0197",
           "clock_basis": "capture"
         },
@@ -1805,7 +1805,7 @@
           "pr": 0,
           "commit": "5bc872b4",
           "frozen_head": "5bc872b4",
-          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), Factorio 2.1.24, every copy the scaffold holds; pr is set when the PR is opened",
+          "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24, every copy the scaffold holds; pr is set when the PR is opened",
           "clock_sha256": "c3b310dfca640fc0e4b8fa39dffacaf22f061eb094908129e29e66b5c4895d72",
           "clock_basis": "capture"
         },
@@ -2041,7 +2041,7 @@
           "pr": 850,
           "commit": "214bd7ad",
           "frozen_head": "214bd7ad",
-          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24; pr is set when the PR is opened",
+          "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
           "clock_sha256": "f857f0f459dfc1bdc292f360461924a62a035e217a2fd75d40dba5e5da94376b",
           "clock_basis": "capture"
         },
@@ -2256,7 +2256,7 @@
           "pr": 851,
           "commit": "239eb857",
           "frozen_head": "239eb857",
-          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), Factorio 2.1.24; the second run gave the same summary",
+          "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24; the second run gave the same summary",
           "clock_sha256": "4c0ccc46218a3e48c6950439233703e31316535ec7b607e2f7e4725d54bbb665",
           "clock_basis": "capture"
         },
@@ -2414,7 +2414,7 @@
           "pr": 0,
           "commit": "aa0eb4c8",
           "frozen_head": "aa0eb4c8",
-          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start); pr is set when the PR is opened",
+          "note": "recorded under the protocol in game ticks from the backpressure start; pr is set when the PR is opened",
           "clock_sha256": "99e946cc4272d195913824d1ec2629fbc38c9382d68cfa496f4d5f030b179beb",
           "clock_basis": "capture"
         },
@@ -2572,7 +2572,7 @@
           "pr": 864,
           "commit": "3528ce23",
           "frozen_head": "3528ce23",
-          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), Factorio 2.1.24, on the stamped scaffold of the job's copies; the second run gave the same summary",
+          "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24, on the stamped scaffold of the job's copies; the second run gave the same summary",
           "clock_sha256": "8c6d44c1bf947b06ff0a6348abfa9543c3b3c8c358b68bc84db4338deec2977c",
           "clock_basis": "capture"
         },
@@ -2730,7 +2730,7 @@
           "pr": 864,
           "commit": "3528ce23",
           "frozen_head": "3528ce23",
-          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), Factorio 2.1.24, on the stamped scaffold of the job's copies; the second run gave the same summary",
+          "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24, on the stamped scaffold of the job's copies; the second run gave the same summary",
           "clock_sha256": "3202663f1c6103642687e14b4a5e1c27b3d5f6276bc557ba3294c350441302c8",
           "clock_basis": "capture"
         },
@@ -2888,7 +2888,7 @@
           "pr": 864,
           "commit": "3528ce23",
           "frozen_head": "3528ce23",
-          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), Factorio 2.1.24, on the stamped scaffold of the job's copies; the second run gave the same summary",
+          "note": "recorded under the protocol in game ticks from the backpressure start, Factorio 2.1.24, on the stamped scaffold of the job's copies; the second run gave the same summary",
           "clock_sha256": "3202663f1c6103642687e14b4a5e1c27b3d5f6276bc557ba3294c350441302c8",
           "clock_basis": "capture"
         },
@@ -3018,7 +3018,7 @@
           "pr": 0,
           "commit": "bc127323",
           "frozen_head": "bc127323",
-          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start); pr is set when the PR is opened",
+          "note": "recorded under the protocol in game ticks from the backpressure start; pr is set when the PR is opened",
           "clock_sha256": "482a944834180a775b06031de711688bb82638302a8537197df94b3eba051279",
           "clock_basis": "capture"
         },
@@ -3176,7 +3176,7 @@
           "pr": 0,
           "commit": "bc127323",
           "frozen_head": "bc127323",
-          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start); pr is set when the PR is opened",
+          "note": "recorded under the protocol in game ticks from the backpressure start; pr is set when the PR is opened",
           "clock_sha256": "d978b5fdb3de3cc4f093acf6fa384275f440c3256e974a7fc50aa1f24cb81985",
           "clock_basis": "capture"
         },
@@ -3256,7 +3256,7 @@
           "pr": 0,
           "commit": "bc127323",
           "frozen_head": "bc127323",
-          "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start); pr is set when the PR is opened",
+          "note": "recorded under the protocol in game ticks from the backpressure start; pr is set when the PR is opened",
           "clock_sha256": "d978b5fdb3de3cc4f093acf6fa384275f440c3256e974a7fc50aa1f24cb81985",
           "clock_basis": "capture"
         },

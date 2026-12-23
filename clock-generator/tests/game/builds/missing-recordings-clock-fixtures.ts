@@ -46,7 +46,7 @@ export interface MissingRecordingCase {
     tail_ticks?: number;
     /**
      * How much of the tail's end is judged after the losses where it is not the protocol's minute (RECOVERY_CYCLES_TICKS): a copy whose output
-     * repeats every r clock cycles is judged over a whole number of the repeat (helpers/run-judgement.js judgeAfterLoss, decision 1057), and a
+     * repeats every r clock cycles is judged over a whole number of the repeat (helpers/run-judgement.js judgeAfterLoss), and a
      * repeat is seen only where the judged part holds it twice
      */
     tail_judged_ticks?: number;
@@ -64,12 +64,12 @@ export interface MissingRecordingCase {
     random_output?: string;
     /**
      * Why the staged start is not the judged start of the build: its belts are filled only by inserters that the staged start places with
-     * the clock, or the pick leaves inserters without a window. The case is not run; the limit is named in the README until a start
-     * from ruling 60's state exists (the ruling-60 harness)
+     * the clock, or the pick leaves inserters without a window. The case is not run; the limit is named in the README until the
+     * harness can give the build the backpressure start
      */
     no_staged_start?: string;
     /**
-     * The job's judged start is ruling 60's state, because its pick leaves inserters without a window (the unclocked part runs and fills first, the
+     * The job's judged start is the backpressure start, because its pick leaves inserters without a window (the unclocked part runs and fills first, the
      * windowed inserters are held off by the clock's lock, and the lock opens at the clock's first tick): the harness's backpressure start
      */
     start?: "backpressure";
@@ -101,7 +101,7 @@ export const MISSING_RECORDING_CASES: MissingRecordingCase[] = [
         name: "stone-brick-half-drill-belt", job: "config-STONE_BRICK_HALF_DRILL_BELT", config: "STONE_BRICK_HALF_DRILL_BELT", copies: 1,
         losses: [{kind: "cut", item: "stone"}, {kind: "block"}], start: "backpressure",
     },
-    // the multi-copy scaffold builds and the loop builds, each from ruling 60's start (the judged start), every copy the scaffold holds
+    // the multi-copy scaffold builds and the loop builds, each from the backpressure start (the judged start), every copy the scaffold holds
     {
         // nine copies on one input belt (gear wheels on one lane, copper plates on the other, both dead ends); the one loader of the scaffold takes the packs
         // off the output line, so the output block removes it
@@ -318,7 +318,7 @@ export const MISSING_RECORDING_CASES: MissingRecordingCase[] = [
         start: "backpressure",
         late_recording: "the final machine is a furnace with no recipe at the placement",
     },
-    // the build is recorded from ruling 60's start, the judged start. The three losses in a row do not each bite: the
+    // the build is recorded from the backpressure start, the judged start. The three losses in a row do not each bite: the
     // build makes 111 % of its target, the output is back over the target (the run's test of recovery) before it is back over the baseline's
     // lowest minute (its test of a fall), so the loss after a recovered one falls and recovers within a tick or two. Each loss that follows another
     // therefore has a case of its own, run from the baseline.
@@ -338,19 +338,19 @@ export const MISSING_RECORDING_CASES: MissingRecordingCase[] = [
         losses: [{kind: "cut", item: "nutrients"}],
         start: "backpressure",
     },
-    // the picks of the search from every stable clock (CLOCK_SEARCH_FROM_EVERY_START=1) that the generic protocol records, each from ruling 60's
-    // start with the losses of the job's own case above
+    // the picks of the search from every stable clock (CLOCK_SEARCH_FROM_EVERY_START=1) that the generic protocol records, each from the
+    // backpressure start with the losses of the job's own case above
     {
         // the electric furnaces and the productivity modules come on one belt from two infinity chests; the stone comes from a drill, which has no cut
         name: "production-science-120-two-belts-from-every-start", job: "config-PRODUCTION_SCIENCE_120_TWO_BELTS", config: "PRODUCTION_SCIENCE_120_TWO_BELTS", copies: 1,
         from_every_start: true, start: "backpressure",
         losses: [{kind: "cut", item: "electric-furnace"}, {kind: "block"}, {kind: "cut", item: "productivity-module"}],
         limit: "the scaffold holds one copy of the job's seven",
-        no_staged_start: "ruling 60's start refuses the build: a drill drops stone straight into the rail assembler, so a machine that only windowed inserters feed "
+        no_staged_start: "the backpressure start refuses the build: a drill drops stone straight into the rail assembler, so a machine that only windowed inserters feed "
             + "holds items at the opening (\"Machines that only windowed inserters fill hold items at the opening: assembling-machine-3 (unit 376): 164 in, 0 out, "
             + "0 made\", 2026-11-18, Factorio 2.1.24, master 755eb93e and before). The pick is not recorded in the game",
     },
-    // The scaffold builds of the science packs, recorded from ruling 60's start (the judged start) on every copy the harness can build: the
+    // The scaffold builds of the science packs, recorded from the backpressure start (the judged start) on every copy the harness can build: the
     // sample's scaffold holds one copy of utility science 120, production science 120 and its shared pickup variant (the job has seven), two of
     // utility science 120 with processing units and low density structures on one belt (seven), and five of military science 240 (the job's five);
     // chemical science 240 with a shared foundry on the sample's one block (the job is one copy at 480/11 a second). The
@@ -396,7 +396,7 @@ export const MISSING_RECORDING_CASES: MissingRecordingCase[] = [
     {
         name: "chemical-science-240-shared-foundry", job: "config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY", config: "CHEMICAL_SCIENCE_240_SHARED_FOUNDRY", copies: 1,
         losses: [{kind: "cut", item: "sulfur"}, {kind: "block"}, {kind: "cut", item: "advanced-circuit"}],
-        limit: "the sample's scaffold holds one block, the job's one copy; abucnasty's whole build (5.5 copies of it, 240 a second) is not built from ruling 60's start: its staged start "
+        limit: "the sample's scaffold holds one block, the job's one copy; abucnasty's whole build (5.5 copies of it, 240 a second) is not built from the backpressure start: its staged start "
             + "refuses the build (\"The clock names inserters 2, 4, 6, 8, 10, 12, 14, 16, 18, 20 of the config, which match no inserter of the build in copy 6 of 6\": the partial copy "
             + "holds some of the config's inserters, and the staged start's wiring check does not take that into account)",
         start: "backpressure",
@@ -405,7 +405,7 @@ export const MISSING_RECORDING_CASES: MissingRecordingCase[] = [
         name: "chemical-science-240-shared-foundry-backed-up", job: "variants-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP", config: "CHEMICAL_SCIENCE_240_SHARED_FOUNDRY", copies: 1,
         variant: config => withUnstatedLaneEnds(config, "dead_end"),
         losses: [{kind: "cut", item: "sulfur"}, {kind: "block"}, {kind: "cut", item: "advanced-circuit"}],
-        limit: "the sample's scaffold holds one block, the job's one copy; abucnasty's whole build (5.5 copies of it, 240 a second) is not built from ruling 60's start: its staged start "
+        limit: "the sample's scaffold holds one block, the job's one copy; abucnasty's whole build (5.5 copies of it, 240 a second) is not built from the backpressure start: its staged start "
             + "refuses the build (\"The clock names inserters 2, 4, 6, 8, 10, 12, 14, 16, 18, 20 of the config, which match no inserter of the build in copy 6 of 6\": the partial copy "
             + "holds some of the config's inserters, and the staged start's wiring check does not take that into account)",
         start: "backpressure",

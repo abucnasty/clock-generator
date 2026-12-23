@@ -167,7 +167,7 @@ describe.sequential("the selected clock of a record job from the staged start, w
                 }
                 const short = cycles.filter(cycle => cycle.net < cycle.expected - 1e-6);
                 // after the losses: the whole clock cycles of the last minute of the tail (the run goes on TAIL_TICKS after its last
-                // loss is recovered, or after it fails), over a whole number of the run's repeat (helpers/run-judgement.js, decision 1057)
+                // loss is recovered, or after it fails), over a whole number of the run's repeat (helpers/run-judgement.js)
                 const after_the_losses = judgeAfterLoss(finals, (report.tail?.rows ?? []) as Row[], indices, per_copy, item.tail_judged_ticks ?? RECOVERY_CYCLES_TICKS);
                 const after = after_the_losses.cycles, after_short = after_the_losses.short;
                 const total = (list: {net: number; expected: number}[]) => ({net: list.reduce((sum, it) => sum + it.net, 0), expected: list.reduce((sum, it) => sum + it.expected, 0)});

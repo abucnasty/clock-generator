@@ -71,7 +71,7 @@ export const ROW2_STOCK_STEP = {
     stock_guard: "Accepted as a known difference: the output block leaves a permanent step of -5 bricks in the furnace's output stock. "
         + "The clock brings exactly 48 stone a cycle (no stone headroom). The step is the 3 bricks the stuck output arm did not take, less the 8 bricks of stone "
         + "(16 stone) the stone arm did not take while the furnace stood full, and the stock never reaches 0, so nothing rebuilds it. The simulator predicts the "
-        + "same level tick for tick (diagnosis-1). After the step the stock's lowest is 1 against the baseline's 6: a second block "
+        + "same level tick for tick. After the step the stock's lowest is 1 against the baseline's 6: a second block "
         + "could starve the output. Net output, steady state and every recovery hold",
 } as const;
 
