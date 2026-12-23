@@ -9,6 +9,7 @@
     "build": "npm run build:deps && npm run build:core && tsc -b && vite build",
     "build:deps": "cd ../clock-generator && npm ci && npm run build",
     "build:core": "node ../clock-generator-core/scripts/build.mjs wasm",
+    "build:core:local": "node ../clock-generator-core/scripts/build.mjs wasm --local",
     "lint": "node scripts/lint.mjs",
     "lint:fix": "eslint . --fix",
     "check:icons": "node scripts/check-icons.mjs",

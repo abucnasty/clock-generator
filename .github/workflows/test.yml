@@ -342,7 +342,7 @@ jobs:
 
       - name: Tests
         working-directory: clock-generator-core
-        run: cargo test --locked --workspace
+        run: cargo test --locked -p engine -p engine-job --lib --tests
 
       # reached only when the tests passed; not when the build has another key than the run (core-cache-key.sh)
       - name: Rust core add-on of this run

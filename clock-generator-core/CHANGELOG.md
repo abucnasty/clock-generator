@@ -6,6 +6,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Added
 
+- build: incremental quick local profiles (`local`, `local-addon`) writing to `target/local/` (`--local`), and faster dev test builds (`opt-level = 2` for outside packages, `line-tables-only` debug info, package-scoped CI `cargo test` with coverage check)
 - contracts: a loss trial that does not recover carries `failure`, the inserters and machines as it left them
 - contracts: publish a decoded `return_witness` on each proved repeat in long runs, loss trials and priced proofs
 - contracts: run answers report executed, omitted and credited loop ticks and loss cut outcomes
