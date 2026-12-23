@@ -77,3 +77,11 @@ export function expectAliasesUnassessed(staged: StagedResult) {
         expect(entry.provenance.every(it => it.kind === "alias" && made.has(it.aliases!))).toBe(true);
     }
 }
+
+/** One staged generation of every stage at a coverage, in a native session of its own */
+export function stagedWith(config: Config, coverage: "deeper-as-today" | "exhaustive"): StagedResult {
+    return inOwnSession(() => generateStaged(config, { stages: "full", coverage, policy: POLICY, logger: quiet }));
+}
+
+export const layerTicksOf = (result: StagedResult, layer: 1 | 2, pass?: string) => result.ledger.by_pass
+    .filter(row => row.layer === layer && (pass === undefined || row.pass === pass)).reduce((sum, row) => sum + row.ticks, 0);

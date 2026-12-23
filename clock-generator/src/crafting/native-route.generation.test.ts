@@ -3,6 +3,7 @@ import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
+import { isolatedPair } from "../../tests/configs/isolated-output-swing-pair";
 import { openNativeSession } from "../node";
 import { generateClockAlternatives, generateQuietClockAlternatives } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
@@ -15,8 +16,13 @@ const sessions: typeof import("./search/task-session") = compiled("task-session"
 
 afterEach(() => { vi.restoreAllMocks(); });
 
-it("settles one ordinary receipt across Find, fresh jobs and exhaustive passes", async () => {
-    const config = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
+const builds = [
+    ["a gear wheel assembler", () => loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK)],
+    ["two copies with output wait passes", isolatedPair],
+] as const;
+
+it.each(builds)("settles one ordinary receipt across Find, fresh jobs and exhaustive passes, on %s", async (_name, make) => {
+    const config = await make();
     const route = vi.spyOn(router, "routeSearch");
     const session = vi.spyOn(sessions, "openTaskSession");
     const close = openNativeSession();
@@ -43,8 +49,8 @@ it("settles one ordinary receipt across Find, fresh jobs and exhaustive passes",
     }
 }, 600_000);
 
-it("preserves the quiet listing and installed counters on a direct replay", async () => {
-    const config = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
+it.each(builds)("preserves the quiet listing and installed counters on a direct replay, on %s", async (_name, make) => {
+    const config = await make();
     const route = vi.spyOn(router, "routeSearch");
     const generate = () => {
         const close = openNativeSession();
@@ -65,7 +71,7 @@ it("preserves the quiet listing and installed counters on a direct replay", asyn
 }, 600_000);
 
 it("retires a thrown callback and admits a fresh request on the same job", async () => {
-    const config = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
+    const config = await isolatedPair();
     const route = vi.spyOn(router, "routeSearch");
     const failure = new Error("arrival");
     const close = openNativeSession();

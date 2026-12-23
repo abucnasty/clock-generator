@@ -289,6 +289,23 @@ describe("the smaller Time Study allowance", () => {
         expect(extra.map(call => [call.requested, call.region])).toEqual([[[3, 5], false]]);
     });
 
+    it("excludes the Time Study of a real Region Lift", async () => {
+        const build = withSearches(await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY));
+        // in the generation only the group's Time Study holds, at 4 × 25. After it, on the same allowance, the build's holds at 6 × 25
+        let generated = false;
+        observe = (made, call) => call.region ? force(made, 4, 25) : generated ? force(made, 6, 25) : force(made, 4, 25, false);
+        makeExtra = (_args, call) => copyIncumbent(call.requested[0]!, call.requested[1]!);
+        withSmallerTimeStudyAllowance(build, () => {
+            generateClockAlternatives(build, { ...options, search_stage: "improve" });
+            expect(observed.some(call => call.region && call.holds)).toBe(true);
+            expect(observed.some(call => !call.region && call.holds)).toBe(false);
+            expect(extra).toEqual([]);
+            generated = true;
+            runClockAlternativeTaskWithParts(build, planClockAlternatives(build, options).context, "derived", options);
+        });
+        expect(extra.map(call => [call.requested, call.region])).toEqual([[[3, 5], false]]);
+    });
+
     it("keeps refused smaller Time Study composition parts aligned with runs", () => {
         expect(eligible_extra.map(call => call.requested)).toEqual([[2, 5]]);
         const compositionInput = vi.spyOn(coordinatedSourcesParts, "coordinatedSourcesInputOfWithModel");

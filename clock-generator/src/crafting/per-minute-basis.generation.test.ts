@@ -6,6 +6,7 @@ import { game_fixture_paths } from "../../tests/game/helpers/fixture-paths";
 import { rotateRanges, type SerializableClockWindows } from "./clock";
 import { signalsPerMinuteOf } from "./clock-signals";
 import { generateClockAlternatives } from "./alternatives";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
 import { simulateClockOnly, wakeUpsFromStartsOf } from "./trial-long-run";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { inserterEnds } from "./inserter-counters";
@@ -98,6 +99,10 @@ test("counts the settled whole-bin samples at every start of an iron-bacteria lo
         "inserter:1": outputs, "inserter:3": outputs, "inserter:4": outputs, "inserter:6": outputs,
         "inserter:7": loop_inserters, "inserter:8": loop_inserters, "inserter:9": belt_feeders, "inserter:10": belt_feeders,
     };
+    const { context } = planClockAlternatives(config, { logger: quiet });
+    const made = runClockAlternativeTask(config, context, "derived", { logger: quiet })!.alternatives.find(clock => clock.id === "time_study_windows")!;
+    expect(made.result.simulation_duration.ticks).toBe(96);
+    expect(made.result.clock_windows).toEqual(windows);
     const from_starts = wakeUpsFromStartsOf(config, windows, 96, 576, 7200, quiet);
     expect(from_starts?.places).toEqual([0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88]);
     expect(from_starts?.wake_ups_per_minute).toEqual([462, 462, 466.5, 534, 525, 525, 525, 525, 525, 525, 463.5, 462]);
