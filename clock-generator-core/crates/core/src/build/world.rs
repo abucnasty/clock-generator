@@ -680,8 +680,11 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                     slots.push(Slot::Fuel);
                 }
             }
+            let place = |records: &[(usize, f64)], it: usize| records.iter().position(|&(i, _)| i == it).unwrap_or(0);
+            let near: Vec<usize> = r.ingredients.iter().map(|(i, _)| place(if is_self(i) { &self_records } else { &inventory }, item(i))).collect();
+            let output_near = out.map_or(0, |out| place(&inventory, out));
             machine_states.push(MachineState {
-                bonus_margin_index: None,
+                bonus_margin: None,
                 inventory: Inventory { records: inventory, constant: false, writes: 0 },
                 fuel_inventory,
                 self_inventory: Inventory { records: self_records, constant: false, writes: 0 },
@@ -701,6 +704,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 bonus_progress: 0.0,
                 carry: vec![-1.0; carry_names.len()],
                 output_item: out,
+                output_near,
                 output_amount: main.amount + if main.extra > 0.0 { 1.0 } else { 0.0 },
                 output_stack_size: main.stack.unwrap_or_default(),
                 amount_per_bonus: (if expected_is_amount { main.amount } else { main.expected }) - main.ignored,
@@ -715,7 +719,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 fluid_byproduct: r.fluid_byproduct.as_ref().map(|o| crate::world::FluidByproduct {
                     normal: o.amount, bonus: o.amount - o.ignored, produced: 0.0,
                 }),
-                inputs: r.ingredients.iter().zip(&m.limits).map(|((i, _), l)| InputView { item: item(i), limit: *l, self_kept: is_self(i) }).collect(),
+                inputs: r.ingredients.iter().zip(&m.limits).zip(near).map(|(((i, _), l), near)| InputView { item: item(i), limit: *l, self_kept: is_self(i), near }).collect(),
                 // Ingress (ingress.ts 137): a machine that places its results views every output at its stack, any other
                 // only its main product, which blocks by its rule
                 output_views: if m.places_results {
