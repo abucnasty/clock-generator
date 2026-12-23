@@ -2,6 +2,7 @@
 //! A repeated name replaces its value at the original position, as in the host's JSON objects.
 
 pub(crate) mod json_numbers;
+pub(crate) mod written;
 
 use serde::de::value::{MapAccessDeserializer, MapDeserializer, SeqDeserializer};
 use serde::de::{self, DeserializeOwned, IntoDeserializer, MapAccess, SeqAccess, Visitor};

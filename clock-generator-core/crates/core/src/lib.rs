@@ -80,9 +80,10 @@ pub mod output_belt {
     };
 }
 pub mod output_belt_config {
+    pub(crate) use crate::build::output_belt::lines_member;
     pub use crate::build::output_belt::{
         DropStatus, DropTile, Installed, Outcome, Point, Section, SideBelt, SideBeltOf, SideLoadConfig, SplitterConfig, Status,
-        Stretch, graph_copies_refused, install_copies, install_one_copy, judged_window, lines_member, preflight, preflight_text, rule_word, section_of,
+        Stretch, graph_copies_refused, install_copies, install_one_copy, judged_window, preflight, preflight_text, rule_word, section_of,
     };
 }
 pub mod output_belt_hands {
