@@ -32,6 +32,7 @@ manual runs and Release calls.
 | `Unit 1/2` and `Unit 2/2` | `npm test` in `clock-generator`, in two shards | Each run. Not when Changed files finds only documentation. |
 | Code checks | knip, knip --production (`knip:prod`), type check, `npm run build` and lint in `clock-generator`; type check (`tsc -b`), lint and icons in `clock-generator-ui` | Each run. Not when Changed files finds only documentation. |
 | Core build | Builds the Node add-on of the Rust core for the jobs `Unit`, `Gen`, `Rec` and `UI samples` | When the cache does not have the add-on for the same sources. Not when Changed files finds only documentation. |
+| Wasm build | Builds the WebAssembly module of the Rust core for the jobs `UI build`, `UI samples` and `UI browser` | When the cache does not have the module for the same sources. Not when Changed files finds only documentation. |
 | Rust core | `cargo test` in `clock-generator-core`. Fails if Core build fails. | Each run. Not when Changed files finds only documentation. |
 | Unit tests | The result of the Unit shards and Code checks | Each run. Not when Changed files finds only documentation. |
 | Docs checks | The configuration file fields topic agrees with its source. The bold labels of the user topics are correct. On a pull request, the Markdown lines it adds use none of the glossary Avoid words. | Each run |
