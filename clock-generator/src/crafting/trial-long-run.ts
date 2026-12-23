@@ -102,7 +102,7 @@ function orbitHorizon(config: Config, window_cycle_ticks: number, repeat: Subtic
 
 type LongRunStart = FractionalSwings & Pick<ClockTrialOptions, "competing_takers_order" | "decider_order" | "main_clock_shift">;
 
-/** Build the same request whether the clock runs directly or through the Node batch. */
+/** Build the request of the long run of a clock. */
 export function longRunInputsOf(config: Config, windows: Map<string, OpenRange[]>, window_cycle_ticks: number, logger: Logger,
     check_ticks: number, start: LongRunStart, stock_detail: StockDetail, record_timetable: boolean = false) {
     const repeat = subtickClockForWindowCycle(window_cycle_ticks, start.exact_window_cycle);
