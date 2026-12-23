@@ -10,8 +10,8 @@ import { type ClockAlternative } from "./alternatives-types";
 import { deciderGroupsOf } from "./installation";
 
 // The worker-parity cases of the tightening of the selected clock that tighten-verified-clock.generation.test.ts does not run: a file of
-// its own so that the two files take about the same time. The Region Layer case (Utility science 320 metered takers, with searches)
-// shares the generation in region-layer.generation.test.ts rather than generating that config again here.
+// its own so that the two files take about the same time. The Region Layer case (two groups of a foundry and two assemblers, with
+// searches) shares the generation in region-layer.generation.test.ts rather than generating that config again here.
 const blocked = blockedOutputClockCases().find(it => it.name === "blocked-output-turbo-stack-3")!;
 const cases = [
     ["planned whole tick", () => loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20)],
@@ -44,10 +44,10 @@ const narrowing: Partial<Record<(typeof cases)[number][0], (parity: WorkerParity
 
 it("checks Region Layer worker parity on the shared generation in region-layer.generation.test.ts", () => {
     const source = fs.readFileSync(path.join(__dirname, "region-layer.generation.test.ts"), "utf8");
-    expect(source).toContain("utility = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS);");
-    expect(source).toMatch(/captureTightenSelectedInput\(\(\) =>\s+generateClockAlternatives\(withSearches\(utility\),/);
+    expect(source).toContain("build = await twoFoundries();");
+    expect(source).toMatch(/captureTightenSelectedInput\(\(\) =>\s+generateClockAlternatives\(withSearches\(build\),/);
     // the test as a plain it(): a skipped or commented-out test fails here too
-    expect(source).toMatch(/\n {4}it\("matches stateless worker inputs to the CLI on Region Layer", \(\) => \{\n {8}expectWorkerParityOn\("Region Layer", withSearches\(utility\), generated, tighten_input\);/);
+    expect(source).toMatch(/\n {4}it\("matches stateless worker inputs to the CLI on Region Layer", \(\) => \{\n {8}expectWorkerParityOn\("Region Layer", withSearches\(build\), generated, tighten_input\);/);
 });
 
 // late opening, the slowest case, takes 37 s on a desktop and up to 65 s on a loaded one; a GitHub runner takes 2.4 to 3.9 times as

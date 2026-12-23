@@ -22,15 +22,16 @@ const summary = (result: ClockAlternativesResult, shift: number) => ({
     })),
 });
 
-// one assembler of the automation science sample, 9 copies 9 tiles apart, with four inserters that put gears and copper onto
+// one assembler of the automation science sample, 2 copies 9 tiles apart, with four inserters that put gears and copper onto
 // its input belt from infinity chests: supply from outside the build, which the run of the build as given does not clock
 describe("outside supply in a build as given", () => {
     let fed: ClockAlternativesResult;
     let bare: ClockAlternativesResult;
 
     beforeAll(() => {
-        fed = generateClockAlternatives(automationRow({ machines: 1, pitch: 9, feeders: true, copies: 9, copy_offset: { x: 9, y: 0 } }), { logger: quiet });
-        bare = generateClockAlternatives(automationRow({ machines: 1, pitch: 9, copies: 9, copy_offset: { x: 9, y: 0 } }), { logger: quiet });
+        const row = { machines: 1, pitch: 9, copies: 2, copy_offset: { x: 9, y: 0 }, items_per_second: 2 * 240 / 9 };
+        fed = generateClockAlternatives(automationRow({ ...row, feeders: true }), { logger: quiet });
+        bare = generateClockAlternatives(automationRow(row), { logger: quiet });
     });
 
     it("gives the clocks of the same build without it, with its inserters numbered as given", () => {

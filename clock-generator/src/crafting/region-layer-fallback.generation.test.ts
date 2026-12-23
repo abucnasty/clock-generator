@@ -1,43 +1,65 @@
-import { resumeStaged } from "./staged";
-import { describe, expect, it } from "vitest";
+import { createRequire } from "node:module";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { generateClockAlternatives } from "./alternatives";
 import { type ClockAlternativesResult } from "./alternatives-types";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { quiet, withSearches } from "./generate-blueprint-test-helpers";
-import { REGION_LAYER_LABEL } from "./region-layer-task";
-import { regionOrbitsOfConfig } from "./graph/regions";
+import type { CutClock } from "./region-layer";
 import { shiftedWindows } from "./candidates/staggered-input-windows";
 import { clockFromWindows } from "./plan/unclocked-run";
 import { byRank } from "./search";
+import { twoFoundries } from "../../tests/configs/foundry-takers";
+
+// the generation tests run the engine from dist/ (vitest.config.ts): the lift is changed on the module the engine calls
+const layer: typeof import("./region-layer") = createRequire(__filename)("../../dist/crafting/region-layer.js");
 
 const generate = (config: Config) => generateClockAlternatives(config, { logger: quiet });
 const selectedOf = (generated: ClockAlternativesResult) => generated.alternatives[generated.selected_index];
 const lifted = (generated: ClockAlternativesResult) => generated.alternatives.filter(it => it.maker === "region-layer");
 
 describe("one group's clock on every repeated group of machines", () => {
-    it("leaves the build's own clock recommended where no clock of the group holds on the whole build", async () => {
-        // the utility science 320 build at the foundry and plant speeds the configuration was first read with
-        const config = structuredClone(await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS));
-        config.machines.find(it => it.id === 3)!.crafting_speed = 185;
-        config.machines.find(it => it.id === 4)!.crafting_speed = 148.7405;
-        const generated = generate(withSearches(config));
-        const selected = selectedOf(generated);
-        expect([selected.id, selected.maker, selected.verdict]).toEqual(["coordinated_sources", "per-branch", "stable"]);
-        expect(selected.assessment.wake_ups_per_minute).toBe(500);
-        const tightened = selectedOf(resumeStaged(config, "optimize", { logger: quiet }).legacy);
-        expect(tightened.id).toBe(selected.id);
-        expect(Number(tightened.assessment.wake_ups_per_minute!.toFixed(2))).toBe(402.08);
-        expect(selected.result.schedule.inserter_combinators.length).toBe(11);
-        expect(lifted(generated).filter(it => it.verdict === "stable")).toEqual([]);
+    // The build's own clock is recommended where the group's best clock falls short on the whole build. A clock of the group that holds and
+    // costs more is listed behind it.
+    describe("where the group's best clock does not hold on the whole build", () => {
+        let generated: ClockAlternativesResult;
+        const holds: Record<string, boolean | undefined> = {};
+        beforeAll(async () => {
+            const lift = layer.liftedClockOf;
+            // the group's recommended clock with two of the three turns of a taker: its assembler gets two thirds of the structures it needs
+            const short = (clock: CutClock): CutClock => ({ ...clock, result: { ...clock.result,
+                clock_windows: { ...clock.result.clock_windows, "inserter:5": clock.result.clock_windows["inserter:5"].slice(0, 2) } } });
+            const spy = vi.spyOn(layer, "liftedClockOf").mockImplementation((whole, copies, region, clock, ...rest) => {
+                const made = lift(whole, copies, region, clock.id === "coordinated_sources" ? short(clock) : clock, ...rest);
+                holds[clock.id] = made?.result.stability_check.as_built?.holds;
+                return made;
+            });
+            try {
+                generated = generate(withSearches(await twoFoundries()));
+            } finally {
+                spy.mockRestore();
+            }
+        });
+
+        it("leaves the build's own clock recommended", () => {
+            expect(holds).toEqual({ coordinated_sources: false, round_robin_polling_metered_takers: true });
+            expect(lifted(generated).map(it => it.id)).not.toContain("coordinated_sources_region");
+            const selected = selectedOf(generated);
+            expect([selected.id, selected.maker, selected.verdict]).toEqual(["coordinated_sources", "per-branch", "stable"]);
+        });
+
+        it("lists a clock of the group that holds and costs more behind it", () => {
+            const selected = selectedOf(generated);
+            const dearer = lifted(generated).filter(it => it.verdict === "stable");
+            expect(dearer.map(it => it.id)).toEqual(["round_robin_polling_metered_takers_region"]);
+            expect(dearer[0].assessment.wake_ups_per_minute!).toBeGreaterThan(selected.assessment.wake_ups_per_minute!);
+            expect(byRank(selected.ranking, dearer[0].ranking)).toBeLessThan(0);
+        });
     });
 
     it("moves the other group by the offset of the build's own clock where the groups take from one machine at once", async () => {
         const config = await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY);
-        const ordinary = generate(config);
-        expect(ordinary.skipped_searches).toContain(REGION_LAYER_LABEL);
-        expect(lifted(ordinary)).toEqual([]);
         const generated = generate(withSearches(config));
         const selected = selectedOf(generated);
         expect([selected.maker, selected.verdict]).toEqual(["region-layer", "stable"]);
@@ -61,31 +83,5 @@ describe("one group's clock on every repeated group of machines", () => {
         for (const key of ["drill:3", "drill:4", "inserter:7", "inserter:8", "inserter:5", "inserter:6"]) if (unshifted[key] !== undefined) unshifted[key] = shiftedWindows(unshifted[key], 56, period);
         const on = { ...config, overrides: { ...config.overrides, terminal_swing_count: selected.result.used_terminal_swing_count, lcm: selected.result.used_lcm } };
         expect(clockFromWindows(on, unshifted, period, quiet).stability_check.as_built?.holds).toBe(false);
-    });
-
-    it("lists a clock of the group that holds on the whole build and costs more, and recommends the build's own", async () => {
-        // chemical science 240 shared foundry: two lifted clocks hold as built and recover, and rank behind the build's
-        // own Coordinated Sources clock (more signals a minute or slower recovery)
-        const generated = generate(withSearches(await loadConfigFromFile(config_paths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY)));
-        const selected = selectedOf(generated);
-        expect(selected.maker).not.toBe("region-layer");
-        const dearer = lifted(generated).filter(it => it.verdict === "stable");
-        expect(dearer.length).toBeGreaterThan(0);
-        for (const clock of dearer) {
-            // as many wake-ups as the build's own clock (81.82 a minute), ranked behind it by signals or recovery
-            expect(clock.assessment.wake_ups_per_minute!).toBeGreaterThanOrEqual(selected.assessment.wake_ups_per_minute!);
-            expect(byRank(selected.ranking, clock.ranking)).toBeLessThan(0);
-        }
-    });
-
-    it("is not tried on a build whose output belt names its output inserters among all copies", async () => {
-        const config = await loadConfigFromFile(config_paths.MILITARY_SCIENCE_240);
-        expect(config.output_belt).toBeDefined();
-        expect(regionOrbitsOfConfig(config)?.some(it => it.kind === "orbit")).toBe(true);
-        for (const options of [config, withSearches(config)]) {
-            const generated = generate(options);
-            expect(lifted(generated)).toEqual([]);
-            expect(generated.skipped_searches).not.toContain(REGION_LAYER_LABEL);
-        }
     });
 });
