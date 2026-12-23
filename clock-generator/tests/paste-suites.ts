@@ -9,7 +9,7 @@ import { beforeAll, expect, it } from "vitest";
 import type { FactorioData } from "../src/data/factorio-data-types";
 import type { ImportInputs } from "../src/import/index";
 import {
-    pasteClock, type Dropped, type IdMap, type LeftOut, type PasteClockRun, type Point, type ReadFile, type RecordedClock, type SampleFile,
+    pasteClock, pasteConfigOf, pasteSetpointOf, settleAnswers, type Dropped, type IdMap, type LeftOut, type PasteClockRun, type Point, type ReadFile, type RecordedClock, type SampleFile,
 } from "./import/paste-clock/paste-clock-helpers";
 
 const ENGINE = path.resolve(__dirname, "..");
@@ -27,7 +27,6 @@ export type TierSuite = {
     units: number;
     left_out: LeftOut;
     dropped?: Dropped;
-    search_deeper?: boolean;
     /**
      * Pairs the paste with the sample one to one and holds its clock to the record's (moved: false, equal) or to another clock
      * (moved: true). Without it, the suite asks only for a clock for the whole build.
@@ -35,26 +34,31 @@ export type TierSuite = {
     paired?: { moved: boolean };
 };
 
+/** The files of a build of fixtures/assemble/tier1.json: its scaffold, its sample and the reads that answer and place it */
+function tierBuildOf(name: string) {
+    const build = (JSON.parse(read(path.join(FIXTURES, "tier1.json"))) as { builds: Tier1Build[] }).builds.find((b) => b.name === name)!;
+    const sample = JSON.parse(read(path.join(ENGINE, build.blueprint.replace(/\.scaffold$/, ".json"))));
+    const positioned = JSON.parse(read(path.join(FIXTURES, build.read))) as ReadFile;
+    return { name, text: read(path.join(ENGINE, build.blueprint)).trim(), data: data(), source: build.read_kind === "config" ? (sample as ReadFile) : positioned,
+        positioned, translation: build.frame.translation, research: build.research, sample: sample as SampleFile };
+}
+
+/** The configuration a build of fixtures/assemble/tier1.json gives when it is pasted, with no clock made */
+export function pastedConfigOf(name: string, units: number) {
+    const { sample, ...build } = tierBuildOf(name);
+    const settled = settleAnswers({ ...build, setpoint: { item: sample.setpoint.item, copies: units === 1 ? sample.setpoint.copies : 1 } });
+    return { settled, config: pasteConfigOf(settled.outcome, pasteSetpointOf(sample.setpoint, units)) };
+}
+
 /** A build of fixtures/assemble/tier1.json, pasted and paired with its sample by position. Returns the run, set in `beforeAll`. */
 export function tierSuite(suite: TierSuite): () => PasteClockRun {
-    const build = (JSON.parse(read(path.join(FIXTURES, "tier1.json"))) as { builds: Tier1Build[] }).builds.find((b) => b.name === suite.build)!;
     let run: PasteClockRun;
 
     beforeAll(async () => {
-        const sample_file = path.join(ENGINE, build.blueprint.replace(/\.scaffold$/, ".json"));
-        const positioned = JSON.parse(read(path.join(FIXTURES, build.read))) as ReadFile;
         run = await pasteClock({
-            name: suite.build,
-            text: read(path.join(ENGINE, build.blueprint)).trim(),
-            data: data(),
-            source: build.read_kind === "config" ? (JSON.parse(read(sample_file)) as ReadFile) : positioned,
-            positioned,
-            translation: build.frame.translation,
-            research: build.research,
-            sample: JSON.parse(read(sample_file)) as SampleFile,
+            ...tierBuildOf(suite.build),
             units: suite.units,
             left_out: suite.left_out,
-            search_deeper: suite.search_deeper,
             ...(suite.dropped !== undefined && { dropped: suite.dropped }),
             record: recordOf(suite.record),
         });

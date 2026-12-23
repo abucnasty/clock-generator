@@ -25,7 +25,7 @@ interface Recorded { name: string; holds_in_game: boolean; config: Config; windo
 
 const byRate = (it: Pick<Recorded, "config" | "windows" | "window_cycle_ticks">) => judgeSharedLanes(it.config, it.windows, it.window_cycle_ticks, quiet, { by_rate: true });
 
-// The two tests of shared-lane-rate-judge.test.ts that take over 70 s each on CI: the clock takt_batches_swings_6 recorded in
+// The slow case of shared-lane-rate-judge.test.ts, judged once at the full length: the clock takt_batches_swings_6 recorded in
 // the game on the inserter build of three copies on ore lanes into loaders, where copy 3 made about 4,000 of 4,800 a minute.
 describe("the rate judge on the clock recorded in the game on copies that share lanes (#733), the slow one", async () => {
     const recorded: Recorded[] = [];
@@ -35,14 +35,9 @@ describe("the rate judge on the clock recorded in the game on copies that share 
         recorded.push({ name: `inserter build, ore lanes into loaders: ${id}`, holds_in_game: false, config: d1, ...clock });
     }
 
-    it.each(recorded)("$name: judged by the rate, as the game", it => {
+    it.each(recorded)("$name: judged by the rate, as the game: a loss only after four times the run, its machine further behind at each doubling", it => {
         const judged = byRate(it);
-        expect(judged.by_rate).toMatchObject({ spans: expect.any(Array) });
         expect(judged.losses.length === 0).toBe(it.holds_in_game);
-    });
-
-    it.each(recorded)("$name: a loss only after four times the run, its machine further behind at each doubling", it => {
-        const judged = byRate(it);
         expect(judged.by_rate!.spans).toHaveLength(3);
         const behind = judged.losses[0].behind!;
         expect(behind.kind).toBe("machine");
@@ -57,11 +52,9 @@ describe("the rate judge on the clock recorded in the game on copies that share 
 describe("the rate judge's one run of the copies, read at each end as a run made for that many window cycles", async () => {
     interface Clock { name: string; config: Config; windows: SerializableClockWindows; window_cycle_ticks: number; for_log: boolean }
     const clocks: Clock[] = [];
-    // the clocks of shared-lane-rate-judge.test.ts: of its part copy the judge runs no ladder, and takt_batches_swings_6 is left out
-    // for its time (its judging tests above judge it)
+    // the clocks of shared-lane-rate-judge.test.ts, but its part copy, of which the judge runs no ladder
     const d1 = withFacts(await loadConfigFromFile(path.join(FIXTURES, "inserter-crafting-240-3-copies-ore-lines.json")), { "2/1": dead_end, "2/2": dead_end });
     for (const [id, clock] of Object.entries(clocksOf("inserter-crafting-240-recorded-clocks.json"))) {
-        if (id === "takt_batches_swings_6") continue;
         clocks.push({ name: `inserter build, ore lanes into loaders: ${id}`, config: d1, ...clock, for_log: false });
     }
     const sample = await loadConfigFromFile(config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK);
@@ -98,9 +91,11 @@ describe("the rate judge's one run of the copies, read at each end as a run made
         expect(read.run, what).toStrictEqual(made.run);
     };
 
+    // a tenth of the long run the judge makes: what is compared, a reading against a run made to its length, does not depend on the length
+    const window_cycles = 12;
     it.each(clocks)("$name", ({ config, windows: clock_windows, window_cycle_ticks, for_log }) => {
         withTickLedger(() => {}, () => {
-            const { lanes, windows, window_cycles, ends, output_ids } = ladderInputsOf(config, clock_windows, window_cycle_ticks);
+            const { lanes, windows, ends, output_ids } = ladderInputsOf(config, clock_windows, window_cycle_ticks);
             for (const [reading, { under, layouts }] of sharedLaneRunsOf(config).readings.entries()) {
                 const taker_ids = [...new Set(layouts[0].rows.flatMap(row => row.takers.map(taker => taker.inserter_id)))];
                 const alone = runAlone(under, taker_ids, windows, window_cycle_ticks, 4 * window_cycles, quiet, output_ids);
@@ -113,6 +108,7 @@ describe("the rate judge's one run of the copies, read at each end as a run made
                     const asked: number[] = [];
                     const read = ladderRunOf(under, lanes, layout, windows, window_cycle_ticks, window_cycles, quiet, ends, for_log ? { reading, errors: read_errors } : null,
                         (_, multiple) => { asked.push(multiple); return true; }, () => alone);
+                    expect(made_four.run.made.length, `${what}: crafts judged`).toBeGreaterThan(0);
                     expect(asked, what).toEqual([1, 2]);
                     read.spans.forEach((span, index) => expectSame(span, made[index], `${what}, ${index + 1} times the long run`));
                     expect(read.four, what).toBeDefined();
