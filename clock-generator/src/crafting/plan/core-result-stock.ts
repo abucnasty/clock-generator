@@ -490,6 +490,11 @@ export function verifiedStockOf(value: unknown): StockRecording {
             if (Object.prototype.hasOwnProperty.call(row, key)) madeAtFirstRead(inserter, key, () => flagSeries(row[key], `${inserter_id}.${key}`));
         }
         memoizeStockGetters(inserter, ["held", "held_item", "status", "factorio_state"], row);
+        // Not left empty or undefined: a reader of a series this detail leaves out asked its run for too little, and must not
+        // take that for a hand that never waited. The error is of the reader, not of the core's answer.
+        if (detail === "hand-items") for (const key of ["status", "factorio_state", "at_pickup", "drop_room"]) {
+            madeAtFirstRead(inserter, key, () => { throw new Error(`the core's stock: ${inserter_id}.${key} is not recorded in "hand-items" (ask for a wider stock_detail)`); }, false);
+        }
         return inserter;
     };
     return { ticks, ...(detail !== undefined && { detail }), machines: machines.map(machineOf), inserters: inserters.map(inserterOf) };
