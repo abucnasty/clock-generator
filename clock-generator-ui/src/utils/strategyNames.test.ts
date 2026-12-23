@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { settingChipsOf } from 'clock-generator/light';
 import type { ClockRouting, ClockSettings, ClockStrategy, StrategyId, TuningMethod } from 'clock-generator/browser';
-import { CHIP_SEPARATOR, clockChipsOf, familyCopyOf, fullClockName, pendingClockName, strategyNameOf, type NamedClock } from './strategyNames';
+import { CHIP_SEPARATOR, clockChipsOf, distinctionsOf, familyCopyOf, fullClockName, pendingClockName, strategyNameOf, type NamedClock } from './strategyNames';
 
 const STRATEGIES: StrategyId[] = ['takt_batches', 'round_robin_polling', 'euclidean_swings', 'time_division_windows', 'time_study_windows', 'moved_output_swing',
     'phase_shifted_batch', 'pitch_pickups', 'exhaust'];
@@ -124,6 +124,46 @@ describe('fullClockName', () => {
     it('joins the name and the chips', () => {
         const shared = clock({ strategy: strategy('round_robin_polling', 'calculated', { ...plain(), shared_windows: 'shared_enable_windows' }) });
         expect(fullClockName(shared)).toBe(['Round-Robin Polling', 'calculated', 'best of several versions', swingsChip(), 'shared enable windows'].join(CHIP_SEPARATOR));
+    });
+});
+
+describe('distinctionsOf', () => {
+    type Listed = Parameters<typeof distinctionsOf>[0][number];
+    const listed = (settings: Partial<ClockSettings> = {}, count = 2, id: StrategyId = 'takt_batches', tuning_method: TuningMethod = 'calculated'): Listed =>
+        ({ ...clock({ strategy: strategy(id, tuning_method, { ...plain(count), ...settings }) }), terminalSwingCount: count, cycleTicks: 60, assessment: {} });
+
+    it('gives nothing to a clock whose name is unique in the list', () => {
+        expect(distinctionsOf([])).toEqual([]);
+        expect(distinctionsOf([listed({ shared_windows: 'shared_enable_windows' }), listed({}, 2, 'exhaust')])).toEqual([null, null]);
+    });
+
+    it('gives the chips that not every clock of the name has, in their order', () => {
+        const rounded = (window_cycle_ticks: number): Partial<ClockSettings> => ({ window_cycle: [{ kind: 'harmonic_window_cycle' }, { kind: 'rounded_clock', window_cycle_ticks, runs_fast: 0.0002 }] });
+        expect(distinctionsOf([
+            listed({ ...rounded(600), shared_windows: 'shared_enable_windows' }), listed(rounded(300), 2, 'takt_batches', 'observed'),
+            listed({ window_cycle: [{ kind: 'harmonic_window_cycle' }] }), listed({ shared_windows: 'shared_enable_windows' }, 2, 'exhaust'),
+        ])).toEqual(['calculated · rounded to 600 ticks, 0.02% fast · shared enable windows', 'observed · rounded to 300 ticks, 0.02% fast', 'calculated', null]);
+    });
+
+    it('leaves out the output count, which sets clocks apart without a version', () => {
+        const hands = { ...listed({ output_count: { kind: 'hands_brought_in', count: 2 } }), counts: 'destroyed' as const };
+        expect(distinctionsOf([listed({}, 2), listed({}, 3), hands])).toEqual([null, null, null]);
+    });
+
+    it('numbers the clocks of one name, output count and chips in the order given', () => {
+        const shared = { shared_windows: 'shared_enable_windows' } as const;
+        expect(distinctionsOf([listed(shared), listed(), listed({}, 3), listed(shared), listed(), listed()]))
+            .toEqual(['shared enable windows · version 1', 'version 1', null, 'shared enable windows · version 2', 'version 2', 'version 3']);
+    });
+
+    it('numbers fluid clocks that differ only in an output count the card does not show', () => {
+        const fluid = (count: number): Listed => ({ ...listed({}, count), assessment: { product_kind: 'fluid' } });
+        expect(distinctionsOf([fluid(0), fluid(1)])).toEqual(['version 1', 'version 2']);
+    });
+
+    it('numbers clocks kept without a strategy that have one label', () => {
+        const kept: Listed = { ...listed(), strategy: undefined };
+        expect(distinctionsOf([kept, kept, { ...kept, label: 'Other label' }])).toEqual(['version 1', 'version 2', null]);
     });
 });
 

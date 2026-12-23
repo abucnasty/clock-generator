@@ -95,7 +95,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
     };
 
     const card = (clock: ClockTableRow) => {
-        const { alternative, index, rank, key, status } = clock;
+        const { alternative, index, rank, key, status, distinction, listed_name } = clock;
         const selected = index === selected_index;
         const other = index === compare_index;
         const rate = makesText(alternative, alternative.copies).value.replace(/^Makes /, '');
@@ -107,7 +107,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
         const rows = previews.get(key) ?? [];
         const closeSwingTooltip = () => setSwingTooltip(open => open === key ? null : open);
         return <Box key={key} data-rail-key={key} role="option" aria-selected={selected} tabIndex={selected ? 0 : -1} data-rail-clock={alternative.id}
-            aria-label={`Rank ${rank}: ${[strategyNameOf(alternative), swing_detail].filter(Boolean).join(', ')}; ${status.text}; makes ${rate}; ${show_wakeups ? `${wakeups} wakeups and ` : ''}${signals} signals a minute${other ? '; shown as the other clock' : ''}`}
+            aria-label={`Rank ${rank}: ${[listed_name, swing_detail].filter(Boolean).join(', ')}; ${status.text}; makes ${rate}; ${show_wakeups ? `${wakeups} wakeups and ` : ''}${signals} signals a minute${other ? '; shown as the other clock' : ''}`}
             onClick={event => { setBig(null); if (event.shiftKey && onCompare) onCompare(index === selected_index ? null : index); else onSelect(index); }}
             onPointerMove={event => {
                 // Keyboard scrolling can move a card under the mouse without moving the pointer.
@@ -151,7 +151,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
                     </Typography>
                 </Tooltip> : <Box sx={{ ml: 'auto' }} />}
                 {!selected && onCompare && <Tooltip title={other ? 'Stop comparing (Esc)' : 'Compare with the selected clock (or Shift-click)'} placement="left" disableInteractive>
-                    <IconButton size="small" aria-label={other ? `Stop comparing ${strategyNameOf(alternative)}` : `Compare ${strategyNameOf(alternative)} with the selected clock`} data-rail-compare=""
+                    <IconButton size="small" aria-label={other ? `Stop comparing ${listed_name}` : `Compare ${listed_name} with the selected clock`} data-rail-compare=""
                         onClick={event => { event.stopPropagation(); setBig(null); onCompare(other ? null : index); }}
                         sx={{
                             p: 0.2, ml: 0.1, flexShrink: 0, borderRadius: '3px',
@@ -163,6 +163,12 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
                     </IconButton>
                 </Tooltip>}
             </Box>
+
+            {/* What sets it apart from the other clocks of its name, aligned with the name */}
+            {distinction !== null && <Typography component="div" title={distinction} data-rail-distinction=""
+                sx={{ pl: '24px', mt: compact ? 0 : 0.15, fontSize: compact ? 11 : 12, lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--studio-label)' }}>
+                {distinction}
+            </Typography>}
 
             {/* Status and rate on left, wakeups and signals on right */}
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.5, mt: compact ? 0.2 : 0.35, minWidth: 0 }} data-rail-facts="">
@@ -228,8 +234,8 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
         <Popper open={big !== null} anchorEl={big?.anchor} placement="right-start" sx={{ zIndex: 1300, pointerEvents: 'none', [down]: { display: 'none' } }} modifiers={[{ name: 'offset', options: { offset: [0, 10] } }]}>
             {big && <Box sx={{ width: 392, p: 1.25, bgcolor: 'var(--studio-rail)', border: '1px solid var(--studio-strong-edge)', borderTop: `2px solid ${big.clock.index === compare_index ? OTHER : HOVER}`, borderRadius: '6px', boxShadow: '0 14px 36px color-mix(in srgb, var(--studio-shadow) 72%, transparent)' }} data-rail-preview="">
                 <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1 }}>
-                    <Typography variant="body2" sx={{ fontWeight: 700, color: 'var(--studio-title)' }}>#{big.clock.rank} · {strategyNameOf(big.clock.alternative)}</Typography>
-                    <Typography variant="caption" sx={{ fontFamily: MONO, color: 'var(--studio-quiet)' }}>
+                    <Typography variant="body2" sx={{ fontWeight: 700, color: 'var(--studio-title)' }}>#{big.clock.rank} · {big.clock.listed_name}</Typography>
+                    <Typography variant="caption" sx={{ fontFamily: MONO, color: 'var(--studio-quiet)', whiteSpace: 'nowrap', flexShrink: 0 }}>
                         {[outputSwingText(big.clock.alternative), `${formatNumberText(windowCycleTicksOf(big.clock.alternative))} ticks`].filter(Boolean).join(' · ')}
                     </Typography>
                 </Box>
