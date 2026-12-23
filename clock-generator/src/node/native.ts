@@ -159,7 +159,7 @@ function nativeJob(options: NativeSessionOptions, detached: boolean) {
         return job ??= open();
     };
     const proof_cache = proofCacheOf(binding, budget, current);
-    const owner: RunBackend = { core: {
+    const owner: RunBackend = { periodic_stock: true, core: {
         run: proof_cache === undefined ? request => current().call.run(request) : request => proof_cache.run(current(), request),
         batch: requests => current().call.batch!(requests),
     }, ...(proof_cache !== undefined && { proof_cache }),

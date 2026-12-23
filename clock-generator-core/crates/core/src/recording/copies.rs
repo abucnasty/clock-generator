@@ -2,10 +2,13 @@
 //! `DropRecorder` 302-335): recorders ticked after the inserters' update and before the machines, put in at tick 0. Off
 //! (None in `World`) for every run that does not ask for them.
 
-use serde_json::{json, Value};
+use serde::Serialize;
+use serde_json::Value;
 
 use crate::config::{Config, Labels};
 use crate::copies::{LaneRow, COPY_NUMBER_STRIDE};
+use crate::serialization::written::list;
+use crate::ItemRef;
 use crate::world::{Drop, Inserter, Item, Pickup, World, InserterPhase};
 
 /// A hand put down or picked up: (tick, item, items); the item None where the hand held none before (`""`)
@@ -204,20 +207,21 @@ impl CopiesRecord {
     /// `made` as it stands, each entry's counts as one flat list `[tick, amount, tick, amount, ...]` in place of
     /// `{tick, amount}` objects (the member `copies_at_ends`, whose ends hold up to 300,000 counts,
     /// too many to write as objects)
-    pub fn made_flat(&self) -> Value {
-        let mut made: Vec<Value> = self
-            .machines
-            .iter()
-            .map(|(copy, id, _, _, counts)| {
-                let flat: Vec<Value> = counts.iter().flat_map(|&(tick, n)| [json!(tick), json!(n)]).collect();
-                json!({"copy": copy, "kind": "machine", "id": id, "counts": flat})
-            })
-            .collect();
-        for (copy, id, d) in &self.outputs {
-            let flat: Vec<Value> = d.hands.iter().filter(|h| h.1.is_some() && h.1 == self.target).flat_map(|&(tick, _, n)| [json!(tick), json!(n)]).collect();
-            made.push(json!({"copy": copy, "kind": "output_inserter", "id": id, "counts": flat}));
-        }
-        Value::Array(made)
+    pub(crate) fn made_flat(&self) -> impl Serialize + '_ {
+        self.made(|counts| list(counts.flat_map(|(tick, amount)| [Count::Tick(tick), amount])))
+    }
+
+    /// What each machine crafted and each output inserter dropped of the target, the counts as `counts` writes them
+    fn made<'a, C: Serialize + 'a>(&'a self, counts: impl Fn(Box<dyn Iterator<Item = (i64, Count)> + 'a>) -> C + Copy + 'a) -> impl Serialize + 'a {
+        let machines = self.machines.iter().map(move |(copy, id, _, _, crafts)| Made {
+            copy: *copy, id: *id, kind: "machine",
+            counts: counts(Box::new(crafts.iter().map(|&(tick, n)| (tick, Count::Crafts(n))))),
+        });
+        let outputs = self.outputs.iter().map(move |(copy, id, d)| Made {
+            copy: *copy, id: *id, kind: "output_inserter",
+            counts: counts(Box::new(d.hands.iter().filter(|h| h.1.is_some() && h.1 == self.target).map(|&(tick, _, n)| (tick, Count::Items(n))))),
+        });
+        list(machines.chain(outputs))
     }
 
     /// The last tick recorded (`run_last_tick`)
@@ -269,42 +273,126 @@ impl CopiesRecord {
     }
 
     /// What `copyLaneTakes` returns, in its shape (no `output_belt`: a config that states one is refused before a run),
-    /// and last `run_last_tick`, which `copiesRunOf` reads in place of `last_tick`
-    pub fn value(&self, items: &[crate::ItemRef]) -> Value {
-        let name = |i: Option<Item>| i.map(|i| &items[i]);
-        let hands = |h: &[Hand]| Value::Array(h.iter().map(|&(tick, item, n)| json!({"tick": tick, "item": name(item), "items": n})).collect());
-        let mut last_tick = 0;
-        let mut takes = Vec::new();
-        for ((belt_id, lane, item), of_row) in &self.rows {
-            for &at in of_row.iter().flatten() {
-                let (copy, inserter_id, d) = &self.takers[at];
-                last_tick = last_tick.max(d.last_tick);
-                let of_item: Vec<Hand> = d.hands.iter().copied().filter(|h| name(h.1) == Some(item)).collect();
-                takes.push(json!({"belt_id": belt_id, "lane": lane, "item": item, "copy": copy, "inserter_id": inserter_id, "hands": hands(&of_item)}));
-            }
+    /// and last `run_last_tick`, which `copiesRunOf` reads in place of `last_tick`; with the members in `beside`
+    pub(crate) fn member<'a>(&'a self, items: &'a [ItemRef], beside: Beside<'a>) -> impl Serialize + 'a {
+        let rows = move || self.rows.iter().flat_map(move |(row, takers)| takers.iter().flatten().map(move |&at| (row, &self.takers[at])));
+        CopiesMember {
+            last_tick: rows().map(|(_, (_, _, d))| d.last_tick).fold(0, i64::max),
+            made: self.made(|counts| list(counts.map(|(tick, amount)| Amount { amount, tick }))),
+            run_last_tick: self.run_last_tick,
+            stops: list(self.stops.iter().map(move |s| Stopped {
+                copy: s.copy, inserter_id: &s.inserter_id,
+                pickups: list(s.pickups.iter().map(move |(item, ticks)| (&items[*item], ticks))),
+                stopped: list(s.stopped.iter().map(move |&(tick, item, stop)| Stop { item: &items[item], stop, tick })),
+            })),
+            taker_hands: list(self.takers.iter().map(move |(copy, id, d)| (format!("{copy}|{id}"), hands_of(&d.hands, items)))),
+            takes: list(rows().map(move |((belt_id, lane, item), (copy, inserter_id, d))| Take {
+                belt_id: *belt_id, copy: *copy, inserter_id, item, lane: *lane,
+                hands: list(d.hands.iter().filter(move |h| h.1.map(|i| &items[i]) == Some(item)).map(move |&h| hand_of(h, items))),
+            })),
+            beside,
         }
-        let mut made: Vec<Value> = self
-            .machines
-            .iter()
-            .map(|(copy, id, _, _, counts)| {
-                let counts: Vec<Value> = counts.iter().map(|&(tick, n)| json!({"tick": tick, "amount": n})).collect();
-                json!({"copy": copy, "kind": "machine", "id": id, "counts": counts})
-            })
-            .collect();
-        for (copy, id, d) in &self.outputs {
-            let counts: Vec<Value> = d.hands.iter().filter(|h| h.1.is_some() && h.1 == self.target).map(|&(tick, _, n)| json!({"tick": tick, "amount": n})).collect();
-            made.push(json!({"copy": copy, "kind": "output_inserter", "id": id, "counts": counts}));
-        }
-        let stops: Vec<Value> = self
-            .stops
-            .iter()
-            .map(|s| {
-                let stopped: Vec<Value> = s.stopped.iter().map(|&(tick, item, stop)| json!({"tick": tick, "item": items[item], "stop": stop})).collect();
-                let pickups: Vec<Value> = s.pickups.iter().map(|(item, ticks)| json!([items[*item], ticks])).collect();
-                json!({"copy": s.copy, "inserter_id": s.inserter_id, "stopped": stopped, "pickups": pickups})
-            })
-            .collect();
-        let taker_hands: Vec<Value> = self.takers.iter().map(|(copy, id, d)| json!([format!("{copy}|{id}"), hands(&d.hands)])).collect();
-        json!({"takes": takes, "made": made, "last_tick": last_tick, "stops": stops, "taker_hands": taker_hands, "run_last_tick": self.run_last_tick})
     }
+}
+
+/// The members a run of the copies adds to its record
+#[derive(Default)]
+pub(crate) struct Beside<'a> {
+    pub(crate) lanes: Option<Value>,
+    pub(crate) output_belt: Option<&'a crate::output_belt_hands::Hands>,
+    pub(crate) output_key: Option<Value>,
+    pub(crate) trace: Option<Value>,
+}
+
+struct CopiesMember<'a, M, S, H, T> {
+    last_tick: i64,
+    made: M,
+    run_last_tick: i64,
+    stops: S,
+    taker_hands: H,
+    takes: T,
+    beside: Beside<'a>,
+}
+
+impl<M: Serialize, S: Serialize, H: Serialize, T: Serialize> Serialize for CopiesMember<'_, M, S, H, T> {
+    fn serialize<W: serde::Serializer>(&self, serializer: W) -> Result<W::Ok, W::Error> {
+        use serde::ser::SerializeMap;
+        let mut member = serializer.serialize_map(None)?;
+        let Beside { lanes, output_belt, output_key, trace } = &self.beside;
+        if let Some(lanes) = lanes { member.serialize_entry("lanes", lanes)?; }
+        member.serialize_entry("last_tick", &self.last_tick)?;
+        member.serialize_entry("made", &self.made)?;
+        if let Some(belt) = output_belt { member.serialize_entry("output_belt", &belt.member())?; }
+        if let Some(key) = output_key { member.serialize_entry("output_key", key)?; }
+        member.serialize_entry("run_last_tick", &self.run_last_tick)?;
+        member.serialize_entry("stops", &self.stops)?;
+        member.serialize_entry("taker_hands", &self.taker_hands)?;
+        member.serialize_entry("takes", &self.takes)?;
+        if let Some(trace) = trace { member.serialize_entry("trace", trace)?; }
+        member.end()
+    }
+}
+
+#[derive(Serialize)]
+struct Made<C> {
+    copy: u64,
+    counts: C,
+    id: u64,
+    kind: &'static str,
+}
+
+/// A count of `made`: a machine's crafts are whole, an inserter's items a double
+#[derive(Clone, Copy, Serialize)]
+#[serde(untagged)]
+enum Count {
+    Tick(i64),
+    Crafts(i64),
+    Items(f64),
+}
+
+#[derive(Serialize)]
+struct Amount {
+    amount: Count,
+    tick: i64,
+}
+
+#[derive(Serialize)]
+struct Take<'a, H> {
+    belt_id: u64,
+    copy: u64,
+    hands: H,
+    inserter_id: &'a str,
+    item: &'a ItemRef,
+    lane: u8,
+}
+
+#[derive(Serialize)]
+struct Stopped<'a, P, S> {
+    copy: u64,
+    inserter_id: &'a str,
+    pickups: P,
+    stopped: S,
+}
+
+#[derive(Serialize)]
+struct Stop<'a> {
+    item: &'a ItemRef,
+    stop: &'static str,
+    tick: i64,
+}
+
+/// A hand as the lane check reads it: `{item, items, tick}`
+#[derive(Serialize)]
+pub(crate) struct HandMember<'a> {
+    item: Option<&'a ItemRef>,
+    items: f64,
+    tick: i64,
+}
+
+fn hand_of((tick, item, n): Hand, items: &[ItemRef]) -> HandMember<'_> {
+    HandMember { item: item.map(|i| &items[i]), items: n, tick }
+}
+
+pub(crate) fn hands_of<'a>(hands: &'a [Hand], items: &'a [ItemRef]) -> impl Serialize + 'a {
+    list(hands.iter().map(move |&hand| hand_of(hand, items)))
 }

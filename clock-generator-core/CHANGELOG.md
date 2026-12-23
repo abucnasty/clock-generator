@@ -45,6 +45,9 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - belts: reuse stack storage and compute output belt shifts between movement events
 - contracts: verdict-only runs can omit the output-line hand trace
 
+- recording: keep series as runs of equal values and write answers straight from the records
+- contracts: a session keeps its 64 most recently used parsed configs; `jobSizes` counts a dropped config that is parsed again
+
 - contracts: store machine recipes as a name and quality and qualify their item ingredients and products
 
 - contracts: item names and qualities travel together in config, stock, run options and timeline responses

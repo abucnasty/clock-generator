@@ -76,7 +76,8 @@ export interface InserterHandSeries {
  *   every inserter's hand and what every machine's output held;
  *   These three details also record belt drop room and fuel transfers.
  * - "hands": what the verdict of a long run reads alone: the hands of every inserter;
- * - "hand-items": inserter hand counts and items;
+ * - "hand-items": inserter hand counts and items, and no machines. Reading another series of an inserter is an error
+ *   (`verifiedStockOf`); in the other details a series that is not recorded reads as empty;
  * - "hand-inputs": inserter hand counts and items, plus machine inputs.
  * "wake-ups" and "hands" also record, for a machine that places its results where inserters take them, what its output
  * held, which the verdict of a target that counts an item destroyed reads (`resultsTakenOf`); the other machines are
