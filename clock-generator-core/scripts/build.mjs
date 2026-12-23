@@ -97,7 +97,13 @@ if (kind === 'wasm') {
 } else {
     // the profile `addon` (and `local-addon`) unwinds a panic, so that the add-on returns it as a refusal
     const profile = local ? 'local-addon' : 'addon';
-    run(['build', '--profile', profile, '--locked', '-p', 'engine-node', '--manifest-path', manifest], process.env);
+    let env = process.env;
+    if (process.platform === 'darwin' && !process.env.RUSTFLAGS?.includes('dynamic_lookup')) {
+        const darwinFlags = '-C link-arg=-undefined -C link-arg=dynamic_lookup';
+        const existing = process.env.RUSTFLAGS?.trim();
+        env = { ...process.env, RUSTFLAGS: existing ? `${existing} ${darwinFlags}` : darwinFlags };
+    }
+    run(['build', '--profile', profile, '--locked', '-p', 'engine-node', '--manifest-path', manifest], env);
     const library = { linux: 'libengine_node.so', darwin: 'libengine_node.dylib', win32: 'engine_node.dll' }[process.platform];
     if (!library) {
         console.error(`clock-generator-core: no add-on file name for ${process.platform}`);

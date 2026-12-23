@@ -115,7 +115,8 @@ code.
 
 The quick local builds use separate incremental Cargo profiles (`local` and `local-addon`) and write into
 `clock-generator-core/target/local/`, so they never overwrite the shipped files. `vite build` refuses `CLOCK_CORE_WASM`,
-so a production UI build always bundles the shipped module.
+so a production UI build always bundles the shipped module. On macOS, `scripts/build.mjs` adds the add-on linker flags
+itself, so no `RUSTFLAGS` setting is needed.
 
 The module has no path of the build machine in it. The build writes the cargo home as `cargo` in the panic locations,
 and `crates/wasm-session/build.rs` removes the custom sections.
