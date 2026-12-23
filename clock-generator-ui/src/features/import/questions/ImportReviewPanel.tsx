@@ -1,5 +1,5 @@
-import { Box, Button, FormControlLabel, Radio, RadioGroup, Typography } from '@mui/material';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { Box, Button, FormControlLabel, Radio, RadioGroup, Typography, useMediaQuery } from '@mui/material';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useGameNames } from '@/hooks/useGameNames';
 import type { ItemRef } from 'clock-generator/light';
 import type { ReviewFilter, SessionRow, Stop, StopState } from '@/utils/importSessionModel';
@@ -15,6 +15,13 @@ const FILTERS: readonly { value: ReviewFilter; label: string }[] = [
  */
 const ROW_PX = 144;
 const NARROW_ROW_PX = 216;
+/** The height in a window of `WIDE` or more, where each lane's item and supply share one line */
+const WIDE_ROW_PX = 64;
+/**
+ * Measured in Chromium: both lanes with the longest item name and a quality ("Uncommon electric energy interface equipment")
+ * take two lines, 50 pixels, from a window of 1015 pixels; the rest is room for a wider scroll bar and longer supplies
+ */
+const WIDE = '(min-width: 1060px)';
 /** Rows mounted above and below those in sight */
 const OVERSCAN = 6;
 /** The rows mounted before the list has a height (it is not laid out yet) */
@@ -135,11 +142,12 @@ export function ImportReviewPanel({ stops, rows, blocking_drafts, filter, onFilt
     const own_rows = fixed.filter(belt => !asked_places.has(belt.place));
     const shown = entriesOf(stops, filter === 'all' ? own_rows : []).filter(entry => entry.kind === 'fixed'
         || entry.state.keys.some(key => { const row = by_key.get(key); return row !== undefined && matches(row, filter, drafts); }));
-    const row_px = narrow ? NARROW_ROW_PX : ROW_PX;
+    const wide = useMediaQuery(WIDE);
+    const row_px = narrow ? NARROW_ROW_PX : wide ? WIDE_ROW_PX : ROW_PX;
     const list = useRef<HTMLDivElement>(null);
     // the summaries scroll with the rows, above them: the rows in sight are counted from below them
-    const lead = useRef<HTMLDListElement>(null);
-    const rowsTop = (scroll_top: number) => Math.max(0, scroll_top - (lead.current?.offsetHeight ?? 0));
+    const subjects = useRef<HTMLUListElement>(null);
+    const rowsTop = (scroll_top: number) => Math.max(0, scroll_top - (subjects.current?.offsetTop ?? 0));
     const [height, setHeight] = useState<number | null>(null);
     const [top, setTop] = useState(scroll);
     useLayoutEffect(() => {
@@ -151,6 +159,28 @@ export function ImportReviewPanel({ stops, rows, blocking_drafts, filter, onFilt
         // the scroll a Back to review brings back is the one the list opened with
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+    // a window that changes its size with the list open: the list has another height, and at another height of the rows the
+    // first row in sight stays the first one
+    useEffect(() => {
+        const element = list.current;
+        if (element === null || typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(() => { if (element.clientHeight > 0) setHeight(element.clientHeight); });
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, []);
+    const placed_px = useRef(row_px);
+    useLayoutEffect(() => {
+        const element = list.current, before = placed_px.current;
+        placed_px.current = row_px;
+        // above the rows (the summaries in sight) nothing moves
+        if (element === null || before === row_px || top === 0) return;
+        const rows_top = top / before * row_px;
+        element.scrollTop = rows_top + (subjects.current?.offsetTop ?? 0);
+        setTop(rows_top);
+        onScrollChange(element.scrollTop);
+        // only a new row height moves the list; a scroll sets `top` itself
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [row_px]);
     const in_sight = height === null ? UNMEASURED_ROWS : Math.ceil(height / row_px);
     const first = Math.max(0, Math.floor(top / row_px) - OVERSCAN);
     const last = Math.min(shown.length, first + in_sight + 2 * OVERSCAN);
@@ -164,7 +194,7 @@ export function ImportReviewPanel({ stops, rows, blocking_drafts, filter, onFilt
         </Box>
         <Box ref={list} data-review-list="" tabIndex={-1} onScroll={event => { const at = event.currentTarget.scrollTop; setTop(rowsTop(at)); onScrollChange(at); }}
             sx={{ overflowY: 'auto', flex: '1 1 auto', minHeight: 120, position: 'relative' }}>
-            {summaries.length > 0 && <Box component="dl" ref={lead} aria-label="Import as it stands" sx={{ m: 0, mb: 1, display: 'grid', gridTemplateColumns: 'minmax(0, max-content) minmax(0, 1fr) auto', columnGap: 1, rowGap: 0.25, alignItems: 'center' }}>
+            {summaries.length > 0 && <Box component="dl" aria-label="Import as it stands" sx={{ m: 0, mb: 1, display: 'grid', gridTemplateColumns: 'minmax(0, max-content) minmax(0, 1fr) auto', columnGap: 1, rowGap: 0.25, alignItems: 'center' }}>
                 {summaries.map(summary => <Box key={summary.name} data-review-summary={summary.name} sx={{ display: 'contents' }}>
                     <Typography component="dt" variant="body2" sx={{ fontWeight: 500 }}>{summary.name}</Typography>
                     <Typography component="dd" variant="body2" sx={{ m: 0, minWidth: 0, overflowWrap: 'anywhere' }}>{summary.text}</Typography>
@@ -172,7 +202,7 @@ export function ImportReviewPanel({ stops, rows, blocking_drafts, filter, onFilt
                 </Box>)}
             </Box>}
             {shown.length === 0 && <Typography variant="body2" color="text.secondary">Nothing here.</Typography>}
-            <Box component="ul" aria-label="Subjects" sx={{ listStyle: 'none', m: 0, p: 0, height: shown.length * row_px, position: 'relative' }}>
+            <Box component="ul" ref={subjects} aria-label="Subjects" sx={{ listStyle: 'none', m: 0, p: 0, height: shown.length * row_px, position: 'relative' }}>
                 {shown.slice(first, last).map((entry, index) => {
                     const at = { position: 'absolute', top: (first + index) * row_px, left: 0, right: 0, height: row_px, borderBottom: '1px solid', borderColor: 'divider', px: 0.5,
                         ...(narrow ? { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', alignContent: 'center', columnGap: 1 } : { display: 'flex', gap: 1, alignItems: 'center' }) } as const;

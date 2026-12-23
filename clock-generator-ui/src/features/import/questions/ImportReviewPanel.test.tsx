@@ -2,8 +2,8 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import { itemRef } from 'clock-generator/light';
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
-import { show } from '@/test/fixtures';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { pageWidth, show } from '@/test/fixtures';
 import { stopsOf, type ReviewFilter, type SessionRow } from '@/utils/importSessionModel';
 import { ImportReviewPanel, type FixedBelt } from './ImportReviewPanel';
 
@@ -59,26 +59,56 @@ describe('the row of a belt in Review all', () => {
         expect(onEdit).toHaveBeenCalledExactlyOnceWith({ kind: 'belt', place: 2, part: 'items' });
     });
 
-    // measured in a browser: the longest item names with a quality, each wrapped, take 133 pixels at a width of 700 and
-    // 173 at 320, below a name line of 40
-    it.each([['desktop', false, 133 + 8], ['phone', true, 173 + 40]] as const)('has room for two items and two supplies at %s width, and keeps the row at the scroll position', (_name, narrow, needed) => {
-        const places = Array.from({ length: 200 }, (_, index) => index + 1);
+    const places = Array.from({ length: 200 }, (_, index) => index + 1);
+    const heightOf = (element: Element) => parseFloat(getComputedStyle(element).height);
+    const listOf = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-review-list]')!;
+    const scrollTo = (container: HTMLElement, top: number) => { listOf(container).scrollTop = top; fireEvent.scroll(listOf(container)); };
+    /** The belts drawn from the top of the list as it is scrolled down, by where each row stands */
+    const inSight = (container: HTMLElement, list_px: number) => reviewRows(container).filter(row => {
+        const top = parseFloat(getComputedStyle(row).top), scrolled = listOf(container).scrollTop;
+        return top + heightOf(row) > scrolled && top < scrolled + list_px;
+    }).map(row => row.getAttribute('data-review-row'));
+    const LIST_PX = 640;
+    const atWidth = (width: number) => {
+        vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(LIST_PX);
+        pageWidth(width);
+    };
+    afterEach(() => { vi.restoreAllMocks(); pageWidth(1024); });
+
+    // the heights are measured in a browser: the longest item names with a quality take 50 pixels on two lines, 133
+    // where each wraps at a width of 700, and 173 at 320, below a name line of 40
+    it.each([
+        ['a wide', 1400, false, 64, 22], ['a middle', 800, false, 144, 17], ['a phone\'s', 320, true, 216, 15],
+    ] as const)('has room for two items and two supplies at %s width, draws the rows in sight, and comes back to them', (_name, width, narrow, row_px, drawn) => {
+        atWidth(width);
         const { container, unmount, onScrollChange } = draw(beltRows(places), { narrow });
-        const row_px = parseFloat(getComputedStyle(reviewRows(container)[0]).height);
-        expect(row_px).toBeGreaterThanOrEqual(needed);
-        expect(parseFloat(getComputedStyle(screen.getByRole('list', { name: 'Subjects' })).height)).toBe(200 * row_px);
-        const list = container.querySelector<HTMLElement>('[data-review-list]')!;
-        const inSight = () => reviewRows(container).filter(row => parseFloat(getComputedStyle(row).top) === 150 * row_px).map(row => row.getAttribute('data-review-row'));
-        expect(inSight()).toEqual([]);
-        list.scrollTop = 150 * row_px;
-        fireEvent.scroll(list);
+        expect(reviewRows(container).map(heightOf)).toEqual(reviewRows(container).map(() => row_px));
+        expect(heightOf(screen.getByRole('list', { name: 'Subjects' }))).toBe(200 * row_px);
+        scrollTo(container, 150 * row_px);
         expect(onScrollChange).toHaveBeenLastCalledWith(150 * row_px);
-        expect(inSight()).toEqual(['Belt 151']);
-        expect(reviewRows(container).length).toBeLessThan(50);
+        expect(inSight(container, LIST_PX)).toHaveLength(Math.ceil(LIST_PX / row_px));
+        expect(inSight(container, LIST_PX)[0]).toBe('Belt 151');
+        expect(reviewRows(container)).toHaveLength(drawn);
         unmount();
         // Back brings the position back
         const again = draw(beltRows(places), { narrow, scroll: 150 * row_px });
-        expect(again.container.querySelector<HTMLElement>('[data-review-list]')!.scrollTop).toBe(150 * row_px);
-        expect(reviewRows(again.container).map(row => row.getAttribute('data-review-row'))).toContain('Belt 151');
+        expect(listOf(again.container).scrollTop).toBe(150 * row_px);
+        expect(inSight(again.container, LIST_PX)[0]).toBe('Belt 151');
+    });
+
+    it('keeps the first row in sight when the window changes its width across the limit', () => {
+        // from below the limit: happy-dom reports no change of a query that matched when it was first listened to
+        atWidth(800);
+        const { container, onScrollChange } = draw(beltRows(places));
+        // a quarter of the row of Belt 151 is scrolled away
+        scrollTo(container, 150.25 * 144);
+        for (const [width, row_px] of [[1400, 64], [800, 144]] as const) {
+            pageWidth(width);
+            expect(heightOf(reviewRows(container)[0])).toBe(row_px);
+            expect(listOf(container).scrollTop).toBe(150.25 * row_px);
+            expect(onScrollChange).toHaveBeenLastCalledWith(150.25 * row_px);
+            expect(inSight(container, LIST_PX)[0]).toBe('Belt 151');
+            expect(inSight(container, LIST_PX).length).toBeGreaterThanOrEqual(Math.ceil(LIST_PX / row_px));
+        }
     });
 });

@@ -1162,6 +1162,14 @@ describe('the paired editor below the picture', () => {
         for (const lane of [1, 2] as const) expect(laneBox(lane).contains(supplyField(lane, 9))).toBe(true);
     });
 
+    it('keeps a lane with a supply and no known item where the picture has no such belt', async () => {
+        const { user } = drawWith(cutAt(pastedOf(), [{ lane: 1, item: 'inserter', place: 9, first: 99 }, { lane: 2, item: null, supply: true, place: 9, first: 99 }]));
+        await user.click(screen.getByRole('button', { name: 'Review all' }));
+        await user.click(screen.getByRole('button', { name: 'Edit Belt 9' }));
+        expect(laneGroups().map(group => group.getAttribute('aria-label'))).toEqual(['Belt 9, lane 1, inserter, fixed', 'Belt 9, lane 2, no item']);
+        expect(laneBox(2).contains(supplyField(2, 9))).toBe(true);
+    });
+
     it('keeps the focus on the chosen item when the supply field appears after the recheck', async () => {
         const { user, again } = drawWith(cutAt(pastedOf({ questions: LANES() }), []));
         const choice = within(laneBox(1)).getByRole('button', { name: 'inserter' });

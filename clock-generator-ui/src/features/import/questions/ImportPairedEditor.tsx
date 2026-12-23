@@ -160,7 +160,7 @@ export function ImportPairedEditor({ part, rows, pair, laneItem, cut_lanes, narr
             </Box>;
             return { lane, supply, row: rows.find(row => row.kind === kind && row.lane === lane), known: laneItem(lanes_of.first, lane) ?? supply_row?.item ?? null };
         // where the picture has no such belt, nothing says what its other lane holds
-        }).filter(({ row, known }) => pair !== null || row !== undefined || known !== null);
+        }).filter(({ row, supply, known }) => pair !== null || row !== undefined || supply !== undefined || known !== null);
         // the suggestions of both lanes line up in one set of columns
         const columns = lane_rows.flatMap(({ row }) => row?.question?.candidates.filter(isItemRef) ?? [])
             .filter((item, index, all) => all.findIndex(other => sameItem(other, item)) === index);
