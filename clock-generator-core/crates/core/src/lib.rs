@@ -1,7 +1,6 @@
 //! The clock generator's tick engine in Rust: one `World` (flat arrays, `Clone`) stepped tick by tick, checked against
 //! the TypeScript engine by the per-tick state record. No unsafe code.
 #![forbid(unsafe_code)]
-// temporary CI timing probe (pass 2)
 
 pub mod answer_text {
     pub use crate::contracts::response::outcome_text;

@@ -411,31 +411,14 @@ describe('the compiled Rust core in test.yml', () => {
         expect(test_cache.with!.key).toMatch(/^cargo-test-/);
     });
 
-    it('omits wasm32-unknown-unknown from native Rust jobs, overrides rust-toolchain.toml, and caches verified toolchains by exact key', () => {
+    it('omits wasm32-unknown-unknown from native Rust jobs and overrides rust-toolchain.toml', () => {
         for (const id of ['core-build', 'core']) {
-            const install = workflow.step(id, 'Install Rust');
-            const select = workflow.step(id, 'Select Rust');
-            const restore = workflow.step(id, 'Restore Rust toolchain');
-            const save = workflow.step(id, 'Save Rust toolchain');
-            expect.soft(install.run, id).not.toContain('wasm32-unknown-unknown');
-            expect.soft(install.run, id).toContain('rustc "+$RUST_VERSION" --version');
-            expect.soft(select.run, id).toContain('rustup override set "$RUST_VERSION" --path clock-generator-core');
-            expect.soft(restore.with!.key, id).toMatch(/-minimal$/);
-            expect.soft(restore.with, id).not.toHaveProperty('restore-keys');
-            expect.soft(save.with!.key, id).toBe(restore.with!.key);
-            expect.soft(save.if, id).toBe("steps.rust-toolchain.outputs.cache-hit != 'true'");
-            const names = workflow.steps(id).map(step => step.name);
-            expect.soft(names.indexOf('Save Rust toolchain'), id).toBeGreaterThan(names.indexOf('Install Rust'));
+            const rust = workflow.step(id, 'Rust');
+            expect.soft(rust.run, id).not.toContain('wasm32-unknown-unknown');
+            expect.soft(rust.run, id).toContain('rustup override set "$RUST_VERSION" --path clock-generator-core');
         }
-        const wasm_install = workflow.step('wasm-build', 'Install Rust');
-        const wasm_restore = workflow.step('wasm-build', 'Restore Rust toolchain');
-        const wasm_save = workflow.step('wasm-build', 'Save Rust toolchain');
-        expect(wasm_install.run).toContain('--target wasm32-unknown-unknown');
-        expect(wasm_install.run).toContain('rustup target list --toolchain "$RUST_VERSION" --installed | grep -qx wasm32-unknown-unknown');
-        expect(wasm_restore.with!.key).toMatch(/-wasm$/);
-        expect(wasm_restore.with).not.toHaveProperty('restore-keys');
-        expect(wasm_save.with!.key).toBe(wasm_restore.with!.key);
-        expect(wasm_save.if).toBe("steps.rust-toolchain.outputs.cache-hit != 'true'");
+        expect(workflow.step('wasm-build', 'Rust').run).toContain('--target wasm32-unknown-unknown');
+        expect(read('.github/workflows/test.yml')).not.toContain('rust-toolchain-');
     });
 
     it('installs the version of rust-toolchain.toml', () => {
