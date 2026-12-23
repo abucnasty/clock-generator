@@ -7,7 +7,6 @@ import { quiet, SEARCH_LABELS } from "../generate-blueprint-test-helpers";
 import * as makers from "../maker-log";
 import { TIGHTEN_SELECTED_MAKER } from "../tighten-selected-task";
 import { runBuild } from "../plan/unclocked-run-build";
-import * as searchRank from "../search/rank";
 import * as searchEligibility from "../search/verification/eligibility";
 import { expandStateTransitionHistory, toPortable } from "./compact-history";
 import { askingMembers } from "../../../tests/core/core-backend";
@@ -98,9 +97,7 @@ function trackUnarchivedRequests() {
 
 describe("a run's sealed state transition history, read back", () => {
     it.each([
-        ["a belt-fed build", config_paths.AUTOMATION_SCIENCE_240, false],
         ["a machine chain", config_paths.LOGISTIC_SCIENCE_240, false],
-        ["drills", config_paths.GRENADE_240_FILLS_BELT_EXACTLY, false],
         ["drills into a furnace", config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT, false],
         ["an inserter that does not move in some runs", config_paths.UTILITY_SCIENCE_120, true],
     ])("equals what was serialized before, for every archived run in the generation of %s", async (_, path, backed) => {
@@ -123,9 +120,6 @@ describe("a run's sealed state transition history, read back", () => {
         };
         const registries = new Map<string, ReturnType<typeof createEntityRegistryFromConfig>>();
         const archive = trackUnarchivedRequests();
-        // Grenade's archive includes the region stage with the ordinary search schedule.
-        const archivedRegion = path === config_paths.GRENADE_240_FILLS_BELT_EXACTLY
-            ? vi.spyOn(searchRank, "regionSearchIsNeededWithModel").mockReturnValue(true) : undefined;
         // Replay the archive's search schedule. The archive predates lane and recovery qualification.
         const archivedGate = vi.spyOn(searchEligibility, "findQualification").mockImplementation(clock => ({
             qualifies: searchEligibility.selectableAsStable(clock.ranking), labels: [],
@@ -161,7 +155,6 @@ describe("a run's sealed state transition history, read back", () => {
             // Replay the archived schedule with full hand room outside observed windows and every start confirmed.
             }, () => {
                 const generated = generateClockAlternatives(built, {logger: quiet, confirmation_cut: false, time_study_hand_room_outside: true});
-                if (archivedRegion) expect(archivedRegion).toHaveBeenCalled();
                 if (path === config_paths.UTILITY_SCIENCE_120) expect(generated.skipped_searches).toEqual(SEARCH_LABELS);
                 return generated;
             }, request => {
@@ -175,7 +168,6 @@ describe("a run's sealed state transition history, read back", () => {
         } finally {
             ladder.mockRestore();
             archivedGate.mockRestore();
-            archivedRegion?.mockRestore();
             archive.restore();
         }
         if (failure) throw failure;

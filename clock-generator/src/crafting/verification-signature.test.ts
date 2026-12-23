@@ -6,7 +6,9 @@ import {withEveryLaneEnd} from "../entities/traits/lane-ends";
 import type {Config} from "../config";
 import {generateClockForConfig} from "./generate-clock";
 import { generateClockAlternatives } from "./alternatives";
+import type { VerificationAssessment } from "./alternatives-definitions";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
+import { runAlternativeOf } from "./alternatives-run-one";
 import {plannedFractionally, quiet} from "./generate-blueprint-test-helpers";
 import * as trial from "./trial";
 
@@ -82,32 +84,39 @@ describe("candidate verification identity", () => {
 
 describe("request-local duplicate verification", () => {
     it("shares requested sampled-start assessments along with recovery", async () => {
-        const logistic = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
+        const sample = await loadConfigFromFile(config_paths.PROCESSING_UNIT_15_CHEST_FED);
+        const with_starts = {...sample, overrides: {...sample.overrides, check_start_dependence: true}};
         const starts = vi.spyOn(trial, "startDependenceVerdictOf");
-        // the lanes as one line each (no underground entrances): what is shared does not depend on them, and lines cost time
-        const belts = logistic.belts.map(belt => ({...belt, lanes: belt.lanes.map(lane => ({...lane, underground_entrances: undefined}))})) as typeof logistic.belts;
-        const generated = generateClockAlternatives({...logistic, belts,
-            overrides: {...logistic.overrides, check_start_dependence: true}}, {logger: quiet});
+        const generated = generateClockAlternatives(with_starts, {logger: quiet});
         const keys = starts.mock.calls.map(([config, result]) => signature(config, result));
         expect(keys.length).toBeGreaterThan(1);
         expect(new Set(keys).size).toBe(keys.length);
         expect(generated.alternatives.every(clock => clock.assessment.start_dependence !== null)).toBe(true);
+        // a second evaluation of the same clock with a shared verification cache reuses both recovery and sampled-start results
+        starts.mockClear();
+        const recovery = vi.spyOn(trial, "disturbanceTrialVerdictOf");
+        const cache = new Map<string, VerificationAssessment>();
+        const target = generated.alternatives[generated.selected_index];
+        const definition = { id: "duplicate-check", label: target.label, description: "", strategy: "time_study_windows" as const, run: () => target.result };
+        const first = runAlternativeOf(definition, with_starts, quiet, undefined, undefined, cache)!;
+        const second = runAlternativeOf(definition, with_starts, quiet, undefined, undefined, cache)!;
+        expect(starts).toHaveBeenCalledTimes(1);
+        expect(recovery).toHaveBeenCalledTimes(1);
+        expect(second.alternatives[0].assessment.start_dependence).toEqual(first.alternatives[0].assessment.start_dependence);
     });
     it("lets the worker API skip recovery of a matching primary without changing its completed assessment", async () => {
-        // military science: logistic science's primary keeps the belt pickup slack inside its windows, which a run of
-        // fractional swings does not make (alternatives.ts, fractionalMakesThePrimary)
-        const military = await loadConfigFromFile(config_paths.MILITARY_SCIENCE_240);
-        const plan = planClockAlternatives(military, {logger: quiet});
+        const sample = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
+        const plan = planClockAlternatives(sample, {logger: quiet});
         const recovery = vi.spyOn(trial, "disturbanceTrialVerdictOf");
         // the plan leaves the fractional task out here, as one that makes the primary clock again: made anyway, it is that duplicate
-        const duplicate = runClockAlternativeTask(military, {...plan.context, fractional_is_primary: undefined}, "fractional", {logger: quiet}, [plan.primary!.signature]);
+        const duplicate = runClockAlternativeTask(sample, {...plan.context, fractional_is_primary: undefined}, "fractional", {logger: quiet}, [plan.primary!.signature]);
         // it lists nothing, says its own check holds, and still carries the clocks it made as parts of the per-branch clock
         expect({...duplicate, parts: undefined}).toEqual({signature: plan.primary!.signature, alternatives: [], merged_away: {holds: true}, parts: undefined});
         // its run tries the clocks it chooses its windows between (generate-clock.ts), the primary's among them on this
         // build; the assessment of the duplicate is what it skips, so it tries fewer than the same task not told of the primary
         const skipping = recovery.mock.calls.length;
         recovery.mockClear();
-        runClockAlternativeTask(military, {...plan.context, fractional_is_primary: undefined}, "fractional", {logger: quiet}, []);
+        runClockAlternativeTask(sample, {...plan.context, fractional_is_primary: undefined}, "fractional", {logger: quiet}, []);
         expect(skipping).toBeLessThan(recovery.mock.calls.length);
         expect(plan.primary!.alternatives[0].assessment.disturbance_trial).not.toBeNull();
     });

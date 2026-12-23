@@ -219,7 +219,7 @@ describe("a generation with a belt pickup outside the calibration", () => {
     it.each([11, 6])("by a bulk inserter with a hand of %i that was not recorded: a clock, an insight of its own and one warning", stack_size => {
         const { warned, logger } = warnings();
         const both = [{ ingredient: fixtureItem('iron-plate'), stack_size: 4 }, { ingredient: fixtureItem('iron-plate'), stack_size: 4 }];
-        const { alternatives } = generateClockAlternatives(gears({ lanes: both, feeder: { prototype: "bulk-inserter", stack_size } }), { logger });
+        const { alternatives } = generateClockAlternatives(gears({ lanes: both, feeder: { prototype: "bulk-inserter", stack_size }, output: { stack_size } }), { logger });
         expect(alternatives.length).toBeGreaterThan(0);
         for (const alternative of alternatives) {
             expect(alternative.insights.filter(it => it.id.startsWith("belt-pickup-not-"))).toEqual([{

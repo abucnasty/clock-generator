@@ -19,8 +19,21 @@ import * as unclocked from "../plan/unclocked-run";
 import * as generator from "../generate-clock";
 import * as trialLongRun from "../trial-long-run";
 
+const cached_offset_clocks = new Map<string, ReturnType<typeof unclocked.clockFromWindows>>();
 function clockWithOffset(offset: number, edge: "opening" | "closing" = "closing") {
-    return unclocked.clockFromWindows(config, mergeableAutomationWindows(offset, edge), period, quiet);
+    const key = `${offset}:${edge}`;
+    let result = cached_offset_clocks.get(key);
+    if (!result) {
+        result = unclocked.clockFromWindows(config, mergeableAutomationWindows(offset, edge), period, quiet);
+        cached_offset_clocks.set(key, result);
+    }
+    return result;
+}
+
+let cached_separated: ReturnType<typeof unclocked.clockFromWindows> | undefined;
+function separatedClock() {
+    cached_separated ??= unclocked.clockFromWindows(config, separatedAutomationWindows(), period, quiet);
+    return cached_separated;
 }
 
 function listedRun(result: ReturnType<typeof clockWithOffset>, id = "merge-test", keep_merge_cost?: true) {
@@ -130,7 +143,7 @@ describe("merging close enable windows", () => {
         const run = listedRun(original);
         const merged = run.merged_windows?.[0];
         expect(merged?.deciders).toBe(2);
-        const result = unclocked.clockFromWindows(config, separatedAutomationWindows(), period, quiet);
+        const result = separatedClock();
         expect(listedRun(result).merged_windows).toBeUndefined();
 
         const task = tightenTask(run.alternatives[0], original, { merged_baseline: windowMergeCostOf(merged!) });
@@ -145,7 +158,7 @@ describe("merging close enable windows", () => {
 
     it("ships the verified merge when generation refuses a Slice 3 cut that separates its deciders", () => {
         const original = clockWithOffset(2);
-        const edited = unclocked.clockFromWindows(config, separatedAutomationWindows(), period, quiet);
+        const edited = separatedClock();
         const baseline = original.stability_check.as_built!;
         const { wake_ups } = baseline;
         const tightened = { ...edited, stability_check: { ...edited.stability_check, as_built: {
