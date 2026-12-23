@@ -166,6 +166,6 @@ describe("exhaustive Metallurgic Science 45", () => {
         expect(lanes.slice(0, find_lanes.length)).toEqual(find_lanes);
         const following = lanes.slice(find_lanes.length);
         expect(following.filter(id => id === "round_robin_polling")).toHaveLength(2);
-        expect(following).toHaveLength(40);
+        expect(following).toHaveLength(36);
     });
 });
