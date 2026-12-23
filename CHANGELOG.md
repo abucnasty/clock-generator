@@ -18,6 +18,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: generation tries fewer clocks; a few builds get another selected clock, some with more wake-ups
 - generation: inserters that share a machine are checked in one order, no longer in several
 - generation: clocks are generated a little faster
+- generation: large builds, such as supercapacitors at high rates, generate clocks faster
 - generation: finding a clock with fewer inserter wake-ups takes less time on many builds
 
 ### Fixed
