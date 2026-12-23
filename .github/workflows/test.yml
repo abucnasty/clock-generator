@@ -337,12 +337,13 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             clock-generator-core/target
+          # bump the cargo-test-vN- prefix when [profile.dev] changes: this key does not hash Cargo.toml
           key: cargo-test-v2-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
           restore-keys: cargo-test-v2-${{ runner.os }}-
 
       - name: Tests
         working-directory: clock-generator-core
-        run: cargo test --locked -p engine -p engine-job --lib --tests
+        run: cargo test --locked --workspace
 
       # reached only when the tests passed; not when the build has another key than the run (core-cache-key.sh)
       - name: Rust core add-on of this run

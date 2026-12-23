@@ -134,12 +134,10 @@ bash clock-generator/scripts/blast/blast.sh run . <out> --no-store
 From this folder:
 
 ```bash
-cargo test --locked -p engine -p engine-job --lib --tests
+cargo test --locked --workspace
 ```
 
-This runs the same test suite as `cargo test --locked --workspace` without building crates that hold no tests.
-`crates/job/tests/workspace_test_scope.rs` fails if an omitted crate gains a test or a tested crate adds doc-tests or
-binary targets. Outside dependencies compile at `opt-level = 2` with `debug = "line-tables-only"` in `[profile.dev]`.
+Outside dependencies compile at `opt-level = 2` with `debug = "line-tables-only"` in `[profile.dev]`.
 
 The test `fraction::tests::ts_fraction_vectors` compares the core's fractions with vectors of the TypeScript's
 `Fraction`. The vectors are not in the repository. Set `CLOCK_GENERATOR_CORE_FRACTION_VECTORS` to a list of `.jsonl`
