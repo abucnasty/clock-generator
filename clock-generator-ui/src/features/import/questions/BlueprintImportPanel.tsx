@@ -12,7 +12,7 @@ import {
     circuitEnableNote, type BlueprintNoteValues,
 } from '@/utils/blueprintPaste';
 import { sentenceStart } from '@/utils/entityLabel';
-import { beltPair, type ReviewFilter, type SessionLayout, type SessionRow, type Stop } from '@/utils/importSessionModel';
+import { beltPair, openRowsOf, type ReviewFilter, type SessionLayout, type SessionRow, type Stop } from '@/utils/importSessionModel';
 import { pictureOf } from '@/utils/questionLayoutFeed';
 import { FactorioIcon } from '@/controls/FactorioIcon';
 import { WithQuality } from '@/controls/QualityBadge';
@@ -98,7 +98,7 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
         if (!moved.current) return;
         moved.current = false;
         document.getElementById(SUBJECT_HEADING)?.focus();
-        const open = stops.filter(state => state.open).reduce((count, state) => count + state.keys.length, 0);
+        const open = openRowsOf(rows, session.blocking_drafts).length;
         if (live.current) live.current.textContent = `Moved to ${nameOf(current)}, ${open} open ${open === 1 ? 'answer' : 'answers'}`;
     }, [stop_id]); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -343,7 +343,7 @@ impl Control {
             ControlKind::Never => false,
             ControlKind::Latch { .. } | ControlKind::Planned(_) => panic!("a latch or a planner's tree answers no tick ahead (no isEnabledIn)"),
             ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset, dark_until, .. } => {
-                let (on, _) = clock_span(*window_cycle_ticks, *scale, starts, ends, *offset, *dark_until, now + ticks);
+                let (on, _) = clock_span(*window_cycle_ticks, *scale, starts, ends, *offset, *dark_until, now + ticks, &mut 0);
                 #[cfg(feature = "wakecheck")]
                 check_clock_answer(on, *window_cycle_ticks, *scale, starts, ends, *offset, *dark_until, now, ticks);
                 on
@@ -352,6 +352,7 @@ impl Control {
     }
 
     /// `enabled_in`, answered from the clock's kept stretches where one holds `now + ticks`, else worked out and kept
+    #[inline(always)]
     pub fn enabled_kept(&mut self, now: i64, ticks: i64) -> bool {
         match &mut self.kind {
             ControlKind::FloatClock(clock) => clock.enabled(now + ticks),
@@ -359,7 +360,7 @@ impl Control {
             ControlKind::Never => false,
             ControlKind::Latch { .. } | ControlKind::Planned(_) => panic!("a latch or a planner's tree answers no tick ahead (no isEnabledIn)"),
             ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset, dark_until, memo } => {
-                let (on, _) = memo.span_at(now + ticks, *offset, *dark_until, || clock_span(*window_cycle_ticks, *scale, starts, ends, *offset, *dark_until, now + ticks));
+                let (on, _) = memo.span_at(now + ticks, *offset, *dark_until, |near| clock_span(*window_cycle_ticks, *scale, starts, ends, *offset, *dark_until, now + ticks, near));
                 #[cfg(feature = "wakecheck")]
                 check_clock_answer(on, *window_cycle_ticks, *scale, starts, ends, *offset, *dark_until, now, ticks);
                 on
@@ -388,10 +389,10 @@ pub struct ClockMemo(Kept);
 struct Kept {
     offset: i64,
     dark_until: i64,
-    /// Each slot: from, until, the answer; an empty slot has `until <= from`
+    /// Each slot: from, until, the answer, the last worked out first; an empty slot has `until <= from`
     spans: [(i64, i64, bool); 2],
-    /// The slot the next stretch goes in (the older one)
-    next: u8,
+    /// The window the last search found: only where the next one looks first (`window_at`), so any value gives the same answer
+    near: u32,
 }
 
 impl PartialEq for ClockMemo {
@@ -425,7 +426,8 @@ impl std::fmt::Debug for NodeMemo {
 
 impl ClockMemo {
     /// The answer at World tick `t` and the end of its stretch: kept, or from `make` (`clock_span`), then kept
-    fn span_at(&mut self, t: i64, offset: i64, dark_until: i64, make: impl FnOnce() -> (bool, i64)) -> (bool, i64) {
+    #[inline(always)]
+    fn span_at(&mut self, t: i64, offset: i64, dark_until: i64, make: impl FnOnce(&mut u32) -> (bool, i64)) -> (bool, i64) {
         let kept = &mut self.0;
         if kept.offset != offset || kept.dark_until != dark_until {
             *kept = Kept { offset, dark_until, ..Kept::default() };
@@ -435,9 +437,8 @@ impl ClockMemo {
                 return (on, until);
             }
         }
-        let (on, until) = make();
-        kept.spans[kept.next as usize] = (t, until, on);
-        kept.next ^= 1;
+        let (on, until) = make(&mut kept.near);
+        kept.spans = [(t, until, on), kept.spans[0]];
         (on, until)
     }
 }
@@ -445,8 +446,10 @@ impl ClockMemo {
 /// The clock's answer at World tick `t` (`enabled_in`'s: dark in the dark start, else `clock_ask`) and the end of the
 /// stretch from `t` over which it holds, `next_change_after(t)`: one remainder and one search; at scale 1 no multiply or
 /// divide. The windows are sorted, merged and disjoint (`clock_windows`), so the first window that ends at or after the
-/// position holds it exactly where any window does.
-fn clock_span(window_cycle_ticks: i64, scale: i64, starts: &[i64], ends: &[i64], offset: i64, dark_until: i64, t: i64) -> (bool, i64) {
+/// position holds it exactly where any window does. `near` is where the search looks first (`window_at`).
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn clock_span(window_cycle_ticks: i64, scale: i64, starts: &[i64], ends: &[i64], offset: i64, dark_until: i64, t: i64, near: &mut u32) -> (bool, i64) {
     #[cfg(feature = "wakecount")]
     crate::wakecount::clock_ask(scale);
     let c = t + offset;
@@ -461,7 +464,8 @@ fn clock_span(window_cycle_ticks: i64, scale: i64, starts: &[i64], ends: &[i64],
         return (false, i64::MAX);
     }
     let position = if scale == 1 { c % window_cycle_ticks } else { (c * scale) % window_cycle_ticks };
-    let k = ends.partition_point(|&end| end < position);
+    let k = window_at(ends, position, *near as usize);
+    *near = k as u32;
     if k < ends.len() && starts[k] <= position {
         let end = ends[k].min(window_cycle_ticks - 1);
         let until = if scale == 1 { t + (end - position) + 1 } else { t + (end - position) / scale + 1 };
@@ -470,6 +474,19 @@ fn clock_span(window_cycle_ticks: i64, scale: i64, starts: &[i64], ends: &[i64],
     let next = if k < starts.len() { starts[k] } else { window_cycle_ticks };
     let until = if scale == 1 { t + (next - position) } else { t + (next - position + scale - 1) / scale };
     (false, until)
+}
+
+/// The first window that ends at or after the position, `ends.len()` for none. A clock mostly runs on to the same window or
+/// the next one, so `near` and the one after it are tried before the search; each is taken only if it is that window.
+fn window_at(ends: &[i64], position: i64, near: usize) -> usize {
+    let is_it = |k: usize| k <= ends.len() && (k == 0 || ends[k - 1] < position) && (k == ends.len() || position <= ends[k]);
+    if is_it(near) {
+        near
+    } else if is_it(near + 1) {
+        near + 1
+    } else {
+        ends.partition_point(|&end| end < position)
+    }
 }
 
 /// ClockWindows.ask for a whole tick from 0 on: the window the tick's place in the window cycle falls in. A whole-tick
@@ -542,7 +559,7 @@ pub fn next_due(control: &mut Control, now: i64) -> i64 {
     }
     let ControlKind::Clock { window_cycle_ticks, scale, starts, ends, offset, dark_until, memo } = &mut control.kind else { return i64::MAX };
     // the end of the kept stretch of `now`: from any tick of the stretch the bound is the same
-    let (_, e) = memo.span_at(now, *offset, *dark_until, || clock_span(*window_cycle_ticks, *scale, starts, ends, *offset, *dark_until, now));
+    let (_, e) = memo.span_at(now, *offset, *dark_until, |near| clock_span(*window_cycle_ticks, *scale, starts, ends, *offset, *dark_until, now, near));
     #[cfg(feature = "wakecheck")]
     assert_eq!(e, next_change_after(*window_cycle_ticks, *scale, starts, ends, *offset, *dark_until, now), "a kept stretch's end at tick {now}");
     if e == i64::MAX {
@@ -787,6 +804,19 @@ mod tests {
         assert!(same > 50 * earlier && earlier > 0, "same {same}, earlier {earlier}");
     }
 
+    /// Wherever the search looks first, a window far off or past the last one too, it finds the window a plain search finds
+    #[test]
+    fn a_wrong_place_to_look_first_finds_the_same_window() {
+        for ends in [vec![], vec![0], vec![4], vec![1, 2, 3], vec![0, 9, 10, 40, 41, 77]] {
+            for position in 0..80 {
+                let plain = ends.iter().position(|&end| position <= end).unwrap_or(ends.len());
+                for near in 0..ends.len() + 3 {
+                    assert_eq!(window_at(&ends, position, near), plain, "{ends:?} at {position} from {near}");
+                }
+            }
+        }
+    }
+
     /// The kept answer of a clock (`ClockMemo`, `clock_span`) against working it out as `enabled_in` did, over random
     /// clocks (whole and part-tick cycles, wrapped and adjacent windows, a dark start, offsets), asked at ticks in a
     /// random walk forwards and back and ahead by one; and each stretch's end against `next_change_after` from that tick
@@ -828,7 +858,16 @@ mod tests {
                         *d = dark_until;
                     }
                 }
-                now = (now + next(7) - 2).max(reset);
+                // mostly a step, now and then a jump of up to four cycles forwards or back
+                let step = if next(20) == 0 { next(8 * w) - 4 * w } else { next(7) - 2 };
+                now = (now + step).max(reset);
+                // a copy goes its own way with what it kept, and the original must not notice
+                if next(20) == 0 {
+                    let mut copy = control.clone();
+                    let at = reset + next(4 * w);
+                    assert_eq!(copy.enabled_kept(at, 0), control.enabled_in(at, 0), "a copy at {at}: w {w} scale {scale} {starts:?} {ends:?} dark {dark_until} reset {reset}");
+                    if next(2) == 0 { control = copy; }
+                }
                 for ticks in [0, 1] {
                     let tick = now - reset + ticks;
                     let plain = !(tick < dark_until && tick >= 0) && clock_ask(w, scale, &starts, &ends, tick);
@@ -836,7 +875,7 @@ mod tests {
                     assert_eq!(control.enabled_in(now, ticks), plain, "worked out: w {w} scale {scale} {starts:?} {ends:?} dark {dark_until} reset {reset}: {now} + {ticks}");
                     asked += 1;
                 }
-                let (on, until) = clock_span(w, scale, &starts, &ends, -reset, dark_until, now);
+                let (on, until) = clock_span(w, scale, &starts, &ends, -reset, dark_until, now, &mut 0);
                 assert_eq!(until, next_change_after(w, scale, &starts, &ends, -reset, dark_until, now));
                 assert_eq!(on, control.enabled_kept(now, 0));
                 assert_eq!(on, control.enabled_in(now, 0));
