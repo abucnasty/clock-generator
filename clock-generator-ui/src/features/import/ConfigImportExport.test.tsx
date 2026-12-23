@@ -223,7 +223,11 @@ function wrapWorker(wrap: (query: Parameters<EngineWorker>[0], worker: EngineWor
     validate.mockImplementation(query => wrap(query, worker));
     return worker;
 }
+const realSetTimeout = globalThis.setTimeout;
 function resetBuildEntry() {
+    // Shorten the 200ms Plan as debounce in this file (PlanAs.test.tsx tests the debounce itself)
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: TimerHandler, ms?: number, ...args: unknown[]) =>
+        realSetTimeout(fn, ms === 200 ? 0 : ms, ...args)) as typeof globalThis.setTimeout);
     // Happy DOM follows the mocked download links to blob URLs.
     if (window.location.href !== test_page) {
         (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(test_page);
@@ -1348,6 +1352,7 @@ describe('a pasted blueprint', () => {
         });
 
         it.each(['checked', 'pending'] as const)('keeps Whole build and disables a split when Setpoint is cleared during or after Check (%s)', { timeout: 20_000 }, async check => {
+            if (check === 'pending') vi.mocked(globalThis.setTimeout).mockRestore();
             await answerWithRealWorker();
             const worker = validate.getMockImplementation()!;
             answerWithSplits([2]);

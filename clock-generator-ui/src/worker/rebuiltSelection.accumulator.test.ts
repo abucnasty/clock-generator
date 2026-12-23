@@ -1,5 +1,5 @@
 import { itemRef as fixtureItem } from 'clock-generator/light';
-import accumulatorSample from 'clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.json?raw';
+import frontStraightSample from 'clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-front-straight-end.json?raw';
 import { afterEach, it, vi } from 'vitest';
 import { ConfigSchema } from 'clock-generator/browser';
 import { expectRebuiltSelection } from '@/test/simulationWorker';
@@ -8,7 +8,7 @@ import { expectRebuiltSelection } from '@/test/simulationWorker';
 afterEach(() => { vi.unstubAllGlobals(); });
 
 it('rebuilds the CLI selection in a fresh worker for accumulator', async () => {
-    await expectRebuiltSelection(() => import('clock-generator/browser'), ConfigSchema.parse(JSON.parse(accumulatorSample)), 'coordinated_sources', true);
+    await expectRebuiltSelection(() => import('clock-generator/browser'), ConfigSchema.parse(JSON.parse(frontStraightSample)), 'coordinated_sources', true);
 }, 240_000);
 
 it('rebuilds the CLI selection in a fresh worker for phase-shifted batch', async () => {

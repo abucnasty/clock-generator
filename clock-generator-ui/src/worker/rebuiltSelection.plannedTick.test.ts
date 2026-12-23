@@ -1,4 +1,4 @@
-import electricFurnaceSample from 'clock-generator/resources/config-samples/intermediates/electric-furnace/electric-furnace-20.json?raw';
+import plannedTickSample from 'clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-belt-chest.json?raw';
 import { afterEach, it, vi } from 'vitest';
 import { ConfigSchema } from 'clock-generator/browser';
 import { expectRebuiltSelection } from '@/test/simulationWorker';
@@ -7,5 +7,5 @@ import { expectRebuiltSelection } from '@/test/simulationWorker';
 afterEach(() => { vi.unstubAllGlobals(); });
 
 it('rebuilds the CLI selection in a fresh worker for planned whole tick', async () => {
-    await expectRebuiltSelection(() => import('clock-generator/browser'), ConfigSchema.parse(JSON.parse(electricFurnaceSample)), 'takt_batches_observed', true);
+    await expectRebuiltSelection(() => import('clock-generator/browser'), ConfigSchema.parse(JSON.parse(plannedTickSample)), 'takt_batches_observed', true);
 }, 240_000);
