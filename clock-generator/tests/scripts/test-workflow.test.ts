@@ -10,9 +10,19 @@ const workflow = readWorkflow(read('.github/workflows/test.yml'));
 const changes = workflow.step('changes', 'Files the pull request changes');
 
 type Context = Record<string, string | boolean>;
-// what became of the Rust core add-on before the jobs that load it
-const built = { 'needs.core-build.result': 'success', 'needs.changes.outputs.addon-cached': '' };
-const cached = { 'needs.core-build.result': 'skipped', 'needs.changes.outputs.addon-cached': 'true' };
+// what became of the Rust core add-on and module before the jobs that load them
+const built = {
+    'needs.core-build.result': 'success',
+    'needs.changes.outputs.addon-cached': '',
+    'needs.wasm-build.result': 'success',
+    'needs.changes.outputs.wasm-cached': '',
+};
+const cached = {
+    'needs.core-build.result': 'skipped',
+    'needs.changes.outputs.addon-cached': 'true',
+    'needs.wasm-build.result': 'skipped',
+    'needs.changes.outputs.wasm-cached': 'true',
+};
 const push = {
     'github.event_name': 'push',
     'github.ref': 'refs/heads/master',
@@ -211,16 +221,21 @@ describe('the compiled Rust core in test.yml', () => {
         expect(without).toEqual([]);
     });
 
-    it('builds the add-on only when the look-up found no entry, and also when nothing was looked up', () => {
+    it('builds the add-on and module only when the look-up found no entry, and also when nothing was looked up', () => {
         expect(jobRuns('core-build', { ...due, ...cached })).toBe(false);
         expect(jobRuns('core-build', { ...due, ...built })).toBe(true);
         // `changes` was skipped or failed: no output is set
         expect(jobRuns('core-build', { ...pr, ...built, 'needs.changes.outputs.generation': '' })).toBe(true);
         expect(jobRuns('core-build', { ...pr, ...built, 'needs.changes.outputs.generation': 'false' })).toBe(false);
+
+        expect(jobRuns('wasm-build', { ...due, ...cached })).toBe(false);
+        expect(jobRuns('wasm-build', { ...due, ...built })).toBe(true);
+        expect(jobRuns('wasm-build', { ...pr, ...built, 'needs.changes.outputs.generation': '' })).toBe(true);
+        expect(jobRuns('wasm-build', { ...pr, ...built, 'needs.changes.outputs.generation': 'false' })).toBe(false);
     });
 
     it('starts the jobs that load the add-on after a build or with a cache entry, never after the Rust tests or a failed build', () => {
-        for (const id of addon_jobs) {
+        for (const id of ['unit-shards', 'generation-shards', 'record-shards']) {
             expect.soft(needs(id), id).toEqual(['changes', 'core-build']);
             expect.soft(jobRuns(id, { ...due, ...built }), id).toBe(true);
             expect.soft(jobRuns(id, { ...due, ...cached }), id).toBe(true);
@@ -229,21 +244,40 @@ describe('the compiled Rust core in test.yml', () => {
                 expect.soft(jobRuns(id, { ...due, ...built, 'needs.core-build.result': result }), `${id} ${result}`).toBe(false);
             }
         }
-        expect(needs('ui')).toEqual(['changes']);
-        expect(needs('browser')).toEqual(['changes']);
+        expect(needs('ui')).toEqual(['changes', 'wasm-build']);
+        expect(needs('browser')).toEqual(['changes', 'wasm-build']);
+        expect(needs('ui-samples')).toEqual(['changes', 'core-build', 'wasm-build']);
     });
 
-    it('fails Rust core, and does not skip it, when there is no add-on', () => {
-        const step = workflow.step('core', 'The add-on was built or is in the cache');
-        const status = (context: Context) => {
-            expect(jobRuns('core', { ...due, ...context })).toBe(true);
-            const env = Object.fromEntries(Object.entries(step.env!).map(([name, value]) => [name, render(value, context)]));
-            return spawnSync('bash', ['-c', step.run!], { encoding: 'utf8', env: { ...env, PATH: process.env.PATH } }).status;
-        };
-        expect(status(built)).toBe(0);
-        expect(status(cached)).toBe(0);
-        for (const result of ['failure', 'cancelled', 'skipped']) {
-            expect.soft(status({ ...built, 'needs.core-build.result': result }), result).toBe(1);
+    it('fails Rust core and UI samples, and does not skip them, when there is no add-on', () => {
+        for (const id of ['core', 'ui-samples']) {
+            const step = workflow.step(id, 'The add-on was built or is in the cache');
+            const status = (context: Context) => {
+                expect(jobRuns(id, { ...due, ...context })).toBe(true);
+                const env = Object.fromEntries(Object.entries(step.env!).map(([name, value]) => [name, render(value, context)]));
+                return spawnSync('bash', ['-c', step.run!], { encoding: 'utf8', env: { ...env, PATH: process.env.PATH } }).status;
+            };
+            expect.soft(status(built), `${id} built`).toBe(0);
+            expect.soft(status(cached), `${id} cached`).toBe(0);
+            for (const result of ['failure', 'cancelled', 'skipped']) {
+                expect.soft(status({ ...built, 'needs.core-build.result': result }), `${id} ${result}`).toBe(1);
+            }
+        }
+    });
+
+    it('fails the UI jobs, and does not skip them, when there is no WebAssembly module', () => {
+        for (const id of wasm_jobs) {
+            const step = workflow.step(id, 'The module was built or is in the cache');
+            const status = (context: Context) => {
+                expect(jobRuns(id, { ...due, ...context })).toBe(true);
+                const env = Object.fromEntries(Object.entries(step.env!).map(([name, value]) => [name, render(value, context)]));
+                return spawnSync('bash', ['-c', step.run!], { encoding: 'utf8', env: { ...env, PATH: process.env.PATH } }).status;
+            };
+            expect.soft(status(built), `${id} built`).toBe(0);
+            expect.soft(status(cached), `${id} cached`).toBe(0);
+            for (const result of ['failure', 'cancelled', 'skipped']) {
+                expect.soft(status({ ...built, 'needs.wasm-build.result': result }), `${id} ${result}`).toBe(1);
+            }
         }
     });
 
@@ -262,17 +296,22 @@ describe('the compiled Rust core in test.yml', () => {
             expect.soft(evaluate(from_run.if!, built), id).toBe(true);
         }
         for (const id of wasm_jobs) {
-            expect.soft(workflow.step(id, 'Rust core module from the cache').with, id).toEqual({
+            const from_cache = workflow.step(id, 'Rust core module from the cache');
+            expect.soft(from_cache.with, id).toEqual({
                 path: 'clock-generator-ui/src/worker/core/engine_wasm_session.wasm',
                 key: '${{ needs.changes.outputs.wasm-key }}',
+                'fail-on-cache-miss': true,
             });
+            expect.soft(evaluate(from_cache.if!, cached), id).toBe(true);
+            expect.soft(evaluate(from_cache.if!, built), id).toBe(false);
+            const from_run = workflow.step(id, 'Rust core module of this run');
+            expect.soft(from_run.with, id).toEqual({
+                name: 'wasm-core-module',
+                path: 'clock-generator-ui/src/worker/core',
+            });
+            expect.soft(evaluate(from_run.if!, cached), id).toBe(false);
+            expect.soft(evaluate(from_run.if!, built), id).toBe(true);
         }
-    });
-
-    it('takes the add-on of UI samples after the target folder of cargo, whose cache can hold an older one', () => {
-        const names = workflow.steps('ui-samples').map(step => step.name);
-        expect(names.indexOf('Rust core add-on from the cache')).toBeGreaterThan(names.indexOf('Cargo registry and target folder'));
-        expect(names.indexOf('Rust core add-on of this run')).toBeGreaterThan(names.indexOf('Cargo registry and target folder'));
     });
 
     it('saves a build in one job each, after its tests and only under its own key', () => {
@@ -280,7 +319,7 @@ describe('the compiled Rust core in test.yml', () => {
             .filter(step => /^Save the Rust core/.test(step.name ?? '')).map(step => [id, step.name, step.if]));
         expect(saves).toEqual([
             ['core', 'Save the Rust core add-on', "needs.core-build.outputs.same == 'true'"],
-            ['ui', 'Save the Rust core module', "steps.key.outputs.same == 'true'"],
+            ['ui', 'Save the Rust core module', "needs.wasm-build.outputs.same == 'true'"],
         ]);
         // a step without a status function in its `if` does not run after a failed step
         for (const [id, tests, save] of [['core', 'Tests', 'Save the Rust core add-on'], ['ui', 'Unit tests', 'Save the Rust core module']]) {
@@ -296,6 +335,7 @@ describe('the compiled Rust core in test.yml', () => {
         for (const context of [push, manual, pr]) expect(evaluate(keys.if!, { ...context, ...due_files })).toBe(true);
         expect(evaluate(keys.if!, { ...release, ...due_files })).toBe(false);
         expect(workflow.step('changes', 'Look the Rust core add-on up').with!['lookup-only']).toBe(true);
+        expect(workflow.step('changes', 'Look the Rust core module up').with!['lookup-only']).toBe(true);
     });
 
     it('runs every part of the build script of the UI, which a release runs whole', () => {
@@ -303,10 +343,15 @@ describe('the compiled Rust core in test.yml', () => {
         // a release has no caches of these jobs: its one command installs, compiles, type-checks and bundles everything
         expect(scripts.build).toBe('npm run build:deps && npm run build:core && tsc -b && vite build');
         expect(scripts['build:deps']).toBe('cd ../clock-generator && npm ci && npm run build');
+        expect(workflow.step('wasm-build', "Build the Rust core's module")).toMatchObject({
+            run: 'npm run build:core', 'working-directory': 'clock-generator-ui',
+        });
         for (const id of ['ui', 'browser']) {
             expect.soft(workflow.step(id, 'Install the engine'), id).toMatchObject({ run: 'npm ci', 'working-directory': 'clock-generator' });
             expect.soft(workflow.step(id, 'Build the engine'), id).toMatchObject({ run: 'npm run build', 'working-directory': 'clock-generator' });
-            expect.soft(workflow.step(id, "Build the Rust core's module").run, id).toBe('npm run build:core');
+        }
+        for (const id of wasm_jobs) {
+            expect.soft(workflow.steps(id).some(step => step.run === 'npm run build:core'), id).toBe(false);
         }
         // the type check, lint and icon check run once for the commit in Code checks; knip stays in UI build because vite.config.ts reads the WASM module; UI browser bundles it
         expect(workflow.step('unit-checks', 'Type-check the UI')).toMatchObject({
@@ -321,7 +366,8 @@ describe('the compiled Rust core in test.yml', () => {
         expect(workflow.steps('unit-checks').some(step => step.run === 'npm run knip' && step['working-directory'] === 'clock-generator-ui')).toBe(false);
         expect(workflow.step('ui', 'Unused files, exports and dependencies').run).toBe('npm run knip');
         const ui_step_names = workflow.steps('ui').map(step => step.name);
-        expect(ui_step_names.indexOf('Unused files, exports and dependencies')).toBeGreaterThan(ui_step_names.indexOf("Build the Rust core's module"));
+        expect(ui_step_names.indexOf('Unused files, exports and dependencies')).toBeGreaterThan(ui_step_names.indexOf('Rust core module of this run'));
+        expect(ui_step_names.indexOf('Unused files, exports and dependencies')).toBeGreaterThan(ui_step_names.indexOf('Rust core module from the cache'));
         expect(workflow.step('browser', 'Build the UI').run).toBe('npx --no-install vite build');
         expect(workflow.steps('ui').some(step => step.name === 'Build the UI')).toBe(false);
         expect(read('.github/workflows/release.yml').match(/npm run build$/gm)).toHaveLength(2);
