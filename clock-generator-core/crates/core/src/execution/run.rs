@@ -20,7 +20,7 @@ use super::outcome::{
     full_output_chests, late_output_hands_check_of,
 };
 use super::history::TransferHistory;
-use super::repeat_certificate::{MarginTracking, PairObservations, RepeatEvidence};
+use super::repeat_certificate::{ThresholdMargins, PairObservations, RepeatEvidence};
 use super::repeat_ledger::{check_fork_step, ForkReason, RepeatProof};
 use super::repeat::{
     WarmupBoundaries, installed, orbit_seek_ticks, purely_clocked, repeat_bin_on_period, ticks_until, warm_up_bin,
@@ -1011,8 +1011,10 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
             priced_span = Some(PricedSpan::Sampled { reason: ForkReason::ForkFailed, ticks_added: 0 });
         }
     }
-    let priced_tracking = priced_observations.as_ref().map(|_| MarginTracking::start(world.machines.len()));
-    let earlier_indices = priced_tracking.as_ref().map(|_| MarginTracking::index_machines(&mut world));
+    let notes_margins = priced_observations.is_some();
+    if notes_margins {
+        ThresholdMargins::start(&mut world);
+    }
     let priced_cycle = |evidence: RepeatEvidence, witness_key: keys::StateKey, witness_bonus: Vec<f64>,
         stock: crate::stock::Stock, time, world: &World| {
         let (bin, cycles, _) = priced_stop.expect("the paid span has a stop bin");
@@ -1204,7 +1206,8 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         if let Some((_, obs)) = priced_stop.zip(priced_observations.as_mut())
             .filter(|((bin, _, _), _)| ticks % bin == 0)
         {
-            obs.push_margin(priced_tracking.as_ref().expect("paid span margins").take());
+            obs.push_margin(ThresholdMargins::take(&mut world));
+            ThresholdMargins::start(&mut world);
             match obs.capture(&world, false) {
                 Ok(Some((evidence, witness_key, witness_bonus))) => {
                     let stock = recording.as_ref().and_then(|stock| stock.as_ref().ok()).expect("paid span has stock");
@@ -1239,11 +1242,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         }
     }
     drop(boundary_by_key);
-    let partial_margin = priced_tracking.as_ref().map(MarginTracking::take);
-    drop(priced_tracking);
-    if let Some(earlier) = earlier_indices {
-        MarginTracking::restore_indices(&mut world, earlier);
-    }
+    let partial_margin = notes_margins.then(|| ThresholdMargins::take(&mut world));
     // nobody observes after the span
     world.sched.events = None;
     // the last tick of the span, which a run of one copy judges up to
@@ -1269,8 +1268,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         } else {
             let mut fork = world.clone();
             let mut stock = recording.as_ref().and_then(|stock| stock.as_ref().ok()).expect("paid span has stock").clone();
-            let tracking = MarginTracking::resume(partial_margin.expect("paid span has partial margins"));
-            MarginTracking::index_machines(&mut fork);
+            partial_margin.expect("paid span has partial margins").resume(&mut fork);
             let result = (|| -> Res<PricedSpan> {
                 while fork.tick < limit {
                     check_fork_step()?;
@@ -1283,7 +1281,8 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
                                 first.extend(stock.inserters.iter().map(|inserter| inserter.held.ticks().collect()));
                             }
                         });
-                        obs.push_margin(tracking.take());
+                        obs.push_margin(ThresholdMargins::take(&mut fork));
+                        ThresholdMargins::start(&mut fork);
                         if let Some((evidence, witness_key, witness_bonus)) = obs.capture(&fork, false)? {
                             return Ok(priced_cycle(evidence, witness_key, witness_bonus, stock, fork.tick - span_last_tick, &fork));
                         }
