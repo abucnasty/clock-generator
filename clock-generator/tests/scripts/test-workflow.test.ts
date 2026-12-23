@@ -308,14 +308,34 @@ describe('the compiled Rust core in test.yml', () => {
             expect.soft(workflow.step(id, 'Build the engine'), id).toMatchObject({ run: 'npm run build', 'working-directory': 'clock-generator' });
             expect.soft(workflow.step(id, "Build the Rust core's module").run, id).toBe('npm run build:core');
         }
-        // the type check runs once for the commit, in UI build, which a merge requires as it does UI browser
-        expect(workflow.step('ui', 'Build the UI').run).toBe('npx --no-install tsc -b && npx --no-install vite build');
+        // the type check, knip, lint and icon check run once for the commit in Code checks; UI browser bundles it
+        expect(workflow.step('unit-checks', 'Type-check the UI')).toMatchObject({
+            run: 'npx --no-install tsc -b', 'working-directory': 'clock-generator-ui',
+        });
+        expect(workflow.step('unit-checks', 'Unused UI files, exports and dependencies')).toMatchObject({
+            run: 'npm run knip', 'working-directory': 'clock-generator-ui',
+        });
+        expect(workflow.step('unit-checks', 'UI lint')).toMatchObject({
+            run: 'npm run lint', 'working-directory': 'clock-generator-ui',
+        });
+        expect(workflow.step('unit-checks', 'UI icons')).toMatchObject({
+            run: 'npm run check:icons', 'working-directory': 'clock-generator-ui',
+        });
         expect(workflow.step('browser', 'Build the UI').run).toBe('npx --no-install vite build');
+        expect(workflow.steps('ui').some(step => step.name === 'Build the UI')).toBe(false);
         expect(read('.github/workflows/release.yml').match(/npm run build$/gm)).toHaveLength(2);
+        // Code checks and UI browser run under the same conditions as UI build on PR, hotfix PR, master push and release
+        const hotfix_pr = { ...pr, 'github.base_ref': 'hotfix/1.0.0' };
+        for (const context of [pr, hotfix_pr, push, release]) {
+            const due_context = { ...context, 'needs.changes.outputs.generation': 'true' };
+            expect.soft(jobRuns('unit-checks', due_context)).toBe(true);
+            expect.soft(jobRuns('browser', due_context)).toBe(true);
+            expect.soft(jobRuns('ui', due_context)).toBe(true);
+        }
     });
 
     it('installs packages in the UI jobs only when the cache has none for these lock files', () => {
-        for (const id of ['ui', 'ui-samples', 'browser']) {
+        for (const id of ['unit-checks', 'ui', 'ui-samples', 'browser']) {
             const steps = workflow.steps(id);
             const installs = steps.filter(step => /\bnpm (?:ci|install)\b/.test(step.run ?? ''));
             expect(installs, id).toHaveLength(2);

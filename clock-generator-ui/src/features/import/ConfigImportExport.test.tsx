@@ -226,9 +226,9 @@ function wrapWorker(wrap: (query: Parameters<EngineWorker>[0], worker: EngineWor
 }
 const realSetTimeout = globalThis.setTimeout;
 function resetBuildEntry() {
-    // Shorten the 200ms Plan as debounce in this file (PlanAs.test.tsx tests the debounce itself)
+    // Shorten only planAsState.ts's 200ms Plan as debounce; fake-timer tests here and in PlanAs.test.tsx prove the wait itself.
     vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: TimerHandler, ms?: number, ...args: unknown[]) =>
-        realSetTimeout(fn, ms === 200 ? 0 : ms, ...args)) as typeof globalThis.setTimeout);
+        realSetTimeout(fn, ms === 200 && new Error().stack?.includes('planAsState.ts') ? 0 : ms, ...args)) as typeof globalThis.setTimeout);
     // Happy DOM follows the mocked download links to blob URLs.
     if (window.location.href !== test_page) {
         (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(test_page);
@@ -2807,6 +2807,9 @@ describe('a pasted blueprint', () => {
                 .map(query => (query as RepeatQuery).config.machines.length);
             await act(async () => { fireEvent.click(panel.getByLabelText(PART_1, radio_input)); });
             expect(panel.getByText('Section 1 picked: 4 machines')).toBeDefined();
+            // The page waits 200ms before asking Plan as so rapid changes do not flood the worker.
+            await act(async () => { await vi.advanceTimersByTimeAsync(199); });
+            expect(checkedMachineCounts()).toEqual([]);
             await checkPlan();
             // the check is of the cut's four machines, not of the paste's seven
             const split = panel.getByLabelText<HTMLInputElement>(split_label, radio_input);
