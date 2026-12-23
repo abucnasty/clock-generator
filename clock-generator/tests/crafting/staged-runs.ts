@@ -65,3 +65,15 @@ export function expectStagedParts(staged: StagedResult) {
     // both views of the ticks sum to the maker log's total
     expect(staged.ledger.reconciled).toBe(true);
 }
+
+/** Every alias of the pool is an unassessed record, never selectable, that names the clock it is the same as, which a maker made */
+export function expectAliasesUnassessed(staged: StagedResult) {
+    const made = new Set(staged.pool.filter(entry => entry.assessed).map(entry => entry.signature));
+    for (const entry of staged.pool.filter(it => !it.assessed)) {
+        expect(entry).toMatchObject({ selectable: false, ranking: null, proof: null, verdict: null });
+        expect(entry.raw).toBeDefined();
+        expect(entry.clock).toBeUndefined();
+        // its provenance names the clock it is the same as, which a maker made
+        expect(entry.provenance.every(it => it.kind === "alias" && made.has(it.aliases!))).toBe(true);
+    }
+}

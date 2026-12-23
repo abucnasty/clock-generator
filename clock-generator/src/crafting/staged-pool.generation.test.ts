@@ -19,7 +19,7 @@ import { valueKeyOf, type StagedResult } from "./staged";
 import type { BlueprintGenerationResult } from "./plan/unclocked-run-types";
 import { gearsOfThree } from "../../tests/configs/gears-of-three";
 import { blockedOutputClockCases, blockedOutputClockConfig } from "../../tests/game/builds/blocked-output-clock-fixtures";
-import { inOwnSession, deeperRun, stagedRun, expectStagedParts } from "../../tests/crafting/staged-runs";
+import { inOwnSession, deeperRun, stagedRun, expectStagedParts, expectAliasesUnassessed } from "../../tests/crafting/staged-runs";
 
 /**
  * `work` on a build whose Phase-Shifted Batches clock is marked as Round-Robin Polling with guarded takers, which only large builds have:
@@ -92,14 +92,7 @@ describe("the pool", () => {
         expectStagedParts(staged);
         const aliases = staged.pool.filter(entry => !entry.assessed);
         expect(aliases.flatMap(entry => entry.provenance.map(it => it.maker))).toEqual(["shifted-swings-per-hand"]);
-        const made = new Set(staged.pool.filter(entry => entry.assessed).map(entry => entry.signature));
-        for (const entry of aliases) {
-            expect(entry).toMatchObject({ selectable: false, ranking: null, proof: null, verdict: null });
-            expect(entry.raw).toBeDefined();
-            expect(entry.clock).toBeUndefined();
-            // its provenance names the clock it is the same as, which a maker made
-            expect(entry.provenance.every(it => it.kind === "alias" && made.has(it.aliases!))).toBe(true);
-        }
+        expectAliasesUnassessed(staged);
         // nothing was verified for it: the run's ticks are today's
         expect(staged.ledger.total - staged.stage_ticks.find).toBe(today.ticks);
     }, 600_000);

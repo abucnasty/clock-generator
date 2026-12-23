@@ -60,6 +60,8 @@
  "src/crafting/shared-windows.generation.test.ts": 16,
  "src/crafting/stage-memo.generation.test.ts": 94.9,
  "src/crafting/staged-exhaustive.generation.test.ts": 50,
+ "src/crafting/staged-pool-alias.generation.test.ts": 26,
+ "src/crafting/staged-pool-dropped-clock.generation.test.ts": 64,
  "src/crafting/staged-pool.generation.test.ts": 47,
  "src/crafting/staged.generation.test.ts": 48,
  "src/crafting/start-dependence.generation.test.ts": 36.3,
