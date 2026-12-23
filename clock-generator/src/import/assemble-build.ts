@@ -27,7 +27,7 @@ import { splitterFeedsOf } from './splitter-feeds';
 import { throttlesOf } from './throttles';
 import { tileOf, type BuildWorld, type Point } from './world';
 import { walkOutputLines } from './output-walk';
-import { BELT_LEFT_OUT_NOTES, BLOCKING_FILTERS, CHEST_TYPES, CIRCUIT_NOTES, DRILL_TYPES, FLOWS_UNREAD_NOTES, GEOMETRY_NOTES, ID_DIFFERENCE_NOTES, ID_PROBLEM_NOTES, LEFT_OUT_DRILL_ID_NOTES, LEFT_OUT_DRILL_NOTES, LEFT_OUT_INSERTER_NOTES, Notes, PICKUP_NOTES, QUESTION_ORDER, RECYCLER_NOTES, SPEED_PROBLEM_NOTES, SPEED_UNREAD_NOTES, WORLD_NOTES, byNumber, compareText, flowsDataOf, geometryDataOf, hasRemovedDownstreamActorOnEdgeEnd, idsDataOf, itemsOfFilters, mergedOf, notClockedOf, own, position, machinePasteCauses, speedDataOf, unknownRecipesOf, worstOf } from './assemble-data';
+import { BELT_LEFT_OUT_NOTES, BLOCKING_FILTERS, CHEST_TYPES, CIRCUIT_NOTES, DRILL_TYPES, FLOWS_UNREAD_NOTES, GEOMETRY_NOTES, ID_DIFFERENCE_NOTES, ID_PROBLEM_NOTES, LEFT_OUT_INSERTER_NOTES, Notes, PICKUP_NOTES, QUESTION_ORDER, RECYCLER_NOTES, SPEED_PROBLEM_NOTES, SPEED_UNREAD_NOTES, WORLD_NOTES, byNumber, compareText, flowsDataOf, geometryDataOf, hasRemovedDownstreamActorOnEdgeEnd, idsDataOf, itemsOfFilters, mergedOf, leftOutDrillsOf, notClockedOf, own, position, machinePasteCauses, speedDataOf, unknownRecipesOf, worstOf } from './assemble-data';
 import type { Cut, PickupRefusal } from './assemble-data';
 import { buildImportSpeeds, outputLinesOf, readEntityCounts, terminalsAtCut } from './assemble-output-lines';
 
@@ -484,7 +484,6 @@ export function assemble(
     for (const p of geometry.problems) notes.add(GEOMETRY_NOTES[p.code], p.entity_number);
     for (const u of flows.unread) notes.add(FLOWS_UNREAD_NOTES[u.code], u.entity_number, u.lane === undefined ? {} : { lane: u.lane });
     for (const c of flows.circuit_set) notes.add(c.sets === "recipe" && c.wired ? "circuit:wired-recipe" : CIRCUIT_NOTES[c.sets], c.entity_number);
-    for (const d of flows.left_out_drills) notes.add(LEFT_OUT_DRILL_NOTES[d.reason], d.entity_number);
     for (const r of flows.recyclers) if (r.reason !== null) notes.add(RECYCLER_NOTES[r.reason], r.entity_number);
     for (const n of flows.no_product) notes.add("furnace:no-product", n);
     for (const row of speeds.rows) for (const u of row.unread) notes.add(SPEED_UNREAD_NOTES[u.reason], row.entity_number, { field: u.field });
@@ -682,10 +681,8 @@ export function assemble(
         ground_ends.set(i.entity_number, { end, pickup, drop, connected_number });
         leaveOut(`inserter-left-out:ground-${end}`, i.entity_number);
     }
-    for (const d of ids.left_out_drills) {
-        if (d.reason === "no-ore" && ore_asked.has(d.entity_number)) continue;
-        notes.add(LEFT_OUT_DRILL_ID_NOTES[d.reason], d.entity_number);
-    }
+    const left_out_drills = leftOutDrillsOf(world, flows, ids, ore_asked);
+    for (const { entity_number, code } of left_out_drills) notes.add(code, entity_number);
     const unlisted = new Notes();
     const held_back = {
         belts: numbered.held.belts.map((b) => beltRow({ id: b.place, lines: [b.first], first_line: b.first, items: [], lanes: b.items.map((ingredient) => ({ ingredient })), lane_lines: [1, 2] })),
@@ -764,7 +761,7 @@ export function assemble(
         ignored: [...ignored.entries()].sort((a, b) => compareText(a[0], b[0])).map(([name, count]) => ({ name, count })),
         layout: {
             drop_lanes, drop_positions, output_lines, lines: numbered.lines, drills: numbered.drills,
-            inserter_lines: numbered.inserter_lines, held_back, not_clocked,
+            inserter_lines: numbered.inserter_lines, held_back, not_clocked, left_out_drills,
             ...(numbered.route_pieces !== undefined && { route_pieces: numbered.route_pieces }),
             unpaired_output_entrances: lines.unpaired_entrances,
         },

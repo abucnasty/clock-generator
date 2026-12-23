@@ -78,6 +78,15 @@ describe('the import route mode of the Layout view', () => {
         expect(guide.textContent).toMatch(/Arrow keys move between belts/);
     });
 
+    it('draws a drill that is left out from its list, also where nothing else is placed', () => {
+        const { container } = draw({ route_pieces: [], lines: [], unpaired_output_entrances: [] }, build({ machines: [] }), {
+            left_out_drills: [{ entity_number: 7, name: 'electric-mining-drill', position: { x: 5.5, y: 1.5 }, direction: 0, words: 'left out: w' }],
+        });
+        expect(container.querySelector('[data-layout-empty]')).toBeNull();
+        const scene = vi.mocked(routeSceneOf).mock.results.at(-1)!.value as ReturnType<typeof routeSceneOf>;
+        expect(scene.boxes).toMatchObject([{ id: 7, name: 'electric-mining-drill', x: 5.5, y: 1.5, width: 3, height: 3 }]);
+    });
+
     it('shows a visible focus outline on the diagram itself before any subject has the ring', () => {
         const { diagram } = draw();
         act(() => diagram.focus());

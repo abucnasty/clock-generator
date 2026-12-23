@@ -76,6 +76,7 @@ function pastedOf({ places = [1, 2], questions = [], written = false, drill = fa
                 drills: drill ? [{ id: 2, type: 'electric-mining-drill', mined_item_name: null, speed_bonus: 0, productivity: 0, target: { type: 'machine', id: 1 }, position: { x: 20, y: 0 }, direction: 0 }] : [],
             },
             not_clocked: [],
+            left_out_drills: [],
         },
     } as unknown as PastedBlueprint;
 }
@@ -523,6 +524,35 @@ describe('the machines that are not clocked', () => {
         ], [[1, 1, 2, 1]]));
         expect(notClocked(container)).toEqual(['Machine 1, not clocked: a circuit wire sets its recipe, so the site cannot tell what it makes.']);
         expect(notClocked(container).join('')).not.toMatch(/not read/);
+    });
+
+    /** Drill 3 drops onto the belt 5, drill 2 onto the ground, and the ore of drill 6 is asked */
+    const LEFT_OUT_DRILLS = [
+        { entity_number: 1, name: 'assembling-machine-2', position: { x: 40.5, y: 1.5 }, recipe: 'iron-gear-wheel' },
+        { entity_number: 4, name: 'assembling-machine-2', position: { x: 46.5, y: 1.5 } },
+        { entity_number: 3, name: 'electric-mining-drill', position: { x: 1.5, y: 4.5 } },
+        { entity_number: 5, name: 'transport-belt', position: { x: 1.5, y: 2.5 }, direction: 4 },
+        { entity_number: 2, name: 'electric-mining-drill', position: { x: 20.5, y: 4.5 } },
+        { entity_number: 6, name: 'electric-mining-drill', position: { x: 30.5, y: 4.5 } },
+        { entity_number: 7, name: 'electric-furnace', position: { x: 30.5, y: 1.5 } },
+    ];
+
+    it('lists the drills the import leaves out below the machines that are not clocked, each with its reason', () => {
+        const { container } = draw(workerAnswerOfEntities(LEFT_OUT_DRILLS));
+        const list = container.querySelector('[aria-label="Left out drills"]');
+        expect([...list?.querySelectorAll('li') ?? []].map(item => item.textContent)).toEqual([
+            'Drill 2, left out: it drops into nothing the site reads.',
+            'Drill 3, left out: it drops onto a belt, which the site does not take from a mining drill. The site assumes this belt lane is full unless you set its supply rate.',
+        ]);
+        expect(notClocked(container)).toEqual([
+            'Machine 4, not clocked: it has no recipe.', expect.stringMatching(/^Machine 7, not clocked: /),
+        ]);
+        expect(list!.previousElementSibling?.getAttribute('aria-label')).toBe('Not clocked');
+    });
+
+    it('shows no list of left out drills where the import leaves none out', () => {
+        const { container } = draw(workerAnswerOfEntities(NO_RECIPE));
+        expect(container.querySelector('[aria-label="Left out drills"]')).toBeNull();
     });
 
     /** The checker's probe: a chest shares the machine's entity number, and the world keeps the first entity of a number, the machine */

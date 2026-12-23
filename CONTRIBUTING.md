@@ -363,8 +363,9 @@ is never loosened because a job fails it.
 | `Unit 1/2` and `Unit 2/2` and `Code checks`, then `Unit tests` | `npm test` (the units, `clock-controls.test.ts` among them) dealt out by `ci/unit-durations.json`; knip, knip:prod, typecheck, build and lint of `clock-generator`, plus typecheck, lint and icons of `clock-generator-ui`, in `Code checks` | every pull request that changes more than documentation |
 | `Gen 1/2` and `Gen 2/2`, then `Gen summary` | the `*.generation.test.ts` files, dealt out by `ci/generation-durations.json` | pull requests to `master` or `hotfix/` that change more than documentation, and releases |
 | `Rec 1/2` and `Rec 2/2`, then `Rec summary` | all blast jobs, joined and compared with `record/`, with the properties, the per-job checks and the never-worse rule | pull requests to `master` or `hotfix/` that change more than documentation |
-| `UI build`, `UI samples`, `UI browser` | knip and the UI fast tests (`UI build`), sample tests (`UI samples`), and production bundle plus Chromium check (`UI browser`), each with the Rust core's module compiled from `clock-generator-core` | every pull request that changes more than documentation |
+| `UI build`, `UI samples`, `UI browser` | knip and the UI fast tests (`UI build`), sample tests (`UI samples`), and production bundle plus Chromium check (`UI browser`), each loading the Rust core's module from the cache or `Wasm build` | every pull request that changes more than documentation |
 | `Core build` | builds the Rust core's Node add-on, once for all the jobs that load it | when the cache has no add-on for these sources ([below](#the-compiled-rust-core)) |
+| `Wasm build` | builds the Rust core's WebAssembly module, once for the three UI jobs | when the cache has no module for these sources ([below](#the-compiled-rust-core)) |
 | `Rust core` | `cargo test` of `clock-generator-core`; fails when `Core build` failed | every pull request that changes more than documentation |
 | `Docs checks` | The configuration file fields topic is current, the bold labels of the user topics are strings of the site or the game, and each relative link in the Markdown files names a file or folder that exists ([docs/README.md](docs/README.md#checks)) | every pull request |
 
@@ -379,7 +380,7 @@ link if available and the first failing job. Check the latest `master`, fix a co
 pull request and check its push run.
 
 **Drafts.** A draft pull request runs the same checks as an open one, and marking it ready starts no second run. GitHub's
-free plan runs 20 jobs at once and a pull request starts up to 17 (16 when the Rust core add-on is cached).
+free plan runs 20 jobs at once and a pull request starts up to 18 (16 when the Rust core add-on and module are cached).
 
 The rulesets "Protect Master Branch" (`master`) and "Hotfix branches: PR and CI before merge" (`hotfix/*`) list `Rec summary` among their
 required checks, so a record that moved without a file, a property problem or an unnamed worse selected clock stops a merge into either. After a change to the jobs, refresh `ci/record-durations.json` (above); after a change to the generation tests,
@@ -391,7 +392,8 @@ steadier than one).
 The jobs `Unit`, `Gen`, `Rec` and `UI samples` load the Rust core's Node add-on. They take it from a cache when nothing it is
 built from has changed, and else from `Core build`. They do not wait for the Rust tests, so only `Rust core` tells that one
 failed: it has to be a required check in both rulesets. It saves a new add-on in the cache after its tests passed. The three UI
-jobs take the WebAssembly module from a cache of its own, or compile it; `UI build` saves it.
+jobs take the WebAssembly module from a cache of its own, or from `Wasm build`; `UI build` saves it after its tests passed.
+None of the required checks skips when `Core build` or `Wasm build` fails.
 
 [`core-cache-key.sh`](.github/scripts/core-cache-key.sh) makes both keys and lists what is in them. There is no fallback to a
 similar key. A new source folder, build setting or build script of the core belongs in that list; the job that builds fails when

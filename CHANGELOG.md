@@ -11,6 +11,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ## [Unreleased]
 
+### Added
+- ui: pasting draws the mining drills it leaves out, with the reason
+
 ### Changed
 - generation: builds with a recycler loop, and some others, generate clocks faster
 - generation: large builds use less memory while their clocks are generated

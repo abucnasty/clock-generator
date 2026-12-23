@@ -257,7 +257,7 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
             find={find_open ? <FindBelt id="import-find" lines={lines} stops={stops} onPick={place => { openBelt(place); if (narrow) setFindOpen(false); }} onClose={() => setFindOpen(false)} /> : null}
             narrow={narrow}>
             {height => <LayoutView unit_outline={outline} part_tints={part_tints} box={box} taken={taken} machines={feed.machines} inserters={feed.inserters} belts={feed.belts}
-                chests={feed.chests} drills={feed.drills} not_clocked={feed.not_clocked} ground_inserters={ground} orbits={null}
+                chests={feed.chests} drills={feed.drills} not_clocked={feed.not_clocked} left_out_drills={feed.left_out_drills} ground_inserters={ground} orbits={null}
                 selection={null} onSelectionChange={() => {}} height={height} route={route} />}
         </ImportPictureArea>
         <Box id={EDITOR_ID} sx={{ flex: lower_grows ? '1 1 0' : '0 1 auto', minHeight: 0, maxHeight: lower_grows ? undefined : '55%', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 1, pr: 0.5 }}>
@@ -284,7 +284,7 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
             </>}
             {/* mounted while hidden: an entry it holds (a bad setpoint rate) keeps Import off from any subject */}
             <Box hidden={view !== 'settings'}>
-                <ImportSettingsPanel pasted={pasted} filter_edits={filter_edits} onFilterEdit={onFilterEdit} item_names={item_names} not_clocked={feed.not_clocked}
+                <ImportSettingsPanel pasted={pasted} filter_edits={filter_edits} onFilterEdit={onFilterEdit} item_names={item_names} not_clocked={feed.not_clocked} left_out_drills={feed.left_out_drills}
                     heading={<SubjectHeading text={nothing_open && !session.back && !blocked ? 'Ready to import' : 'Import settings'} active={view === 'settings'}
                         back={session.back && current.kind === 'settings' ? () => go(session.back!) : null} />}>
                     {change_scope}

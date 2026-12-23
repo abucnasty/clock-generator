@@ -14,11 +14,13 @@ name: Test
 # a pull request that changes documentation only, `docs-only` reports the names of the jobs that are skipped then.
 #
 # The compiled Rust core comes from a cache when nothing it is built from has changed (.github/scripts/core-cache-key.sh says what
-# that is). `changes` works out the keys, once for the run, and looks the Node add-on up. `core-build` builds the add-on when the
-# entry is missing and is skipped otherwise; the jobs that load the add-on follow it, not the Rust tests. `core` always runs the
-# Rust tests, and saves a new add-on only after they passed. So `core` alone tells that a Rust test failed: it must be a required
-# check. An entry of master serves every pull request, an entry of a pull request only that one. A call of this workflow
-# (a release) and a run without `changes` have no key: they build everything and save nothing.
+# that is). `changes` works out the keys, once for the run, and looks up both the Node add-on and the WebAssembly module.
+# `core-build` builds the add-on and `wasm-build` builds the module when their entries are missing, and each is skipped otherwise;
+# the jobs that load the add-on follow `core-build`, not the Rust tests, and the three UI jobs follow `wasm-build`. Because a
+# skipped required check counts as passing, `core`, `ui`, `ui-samples` and `browser` never skip on a failed or cancelled build:
+# each checks its build step and fails. `core` always runs the Rust tests and saves a new add-on only after they passed; `ui`
+# saves a new module only after its tests passed. An entry of master serves every pull request, an entry of a pull request only
+# that one. A call of this workflow (a release) and a run without `changes` have no key: they build everything and save nothing.
 # To re-run a job that did not find an entry that `changes` had found, re-run all jobs: only that looks it up again.
 on:
   pull_request:
@@ -240,11 +242,72 @@ jobs:
 
   # The Node add-on of the Rust core, once for all the jobs that load it, when the cache has none for these sources. Its result is
   # also that of `core`, which fails when this job failed.
-  # rustup is on the runner image, so no action installs it. The registry and the target folder are those `core` saves.
+  # rustup is on the runner image, so no action installs it. The registry and target folder have their own cache (cargo-addon),
+  # separate from `core`'s debug target (cargo-test), and save on a successful build.
   core-build:
     name: Core build
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' && needs.changes.outputs.addon-cached != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      same: ${{ steps.key.outputs.same }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Runner
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # the version of clock-generator-core/rust-toolchain.toml without wasm32-unknown-unknown (native add-on only);
+      # override clock-generator-core so rustup does not pull wasm32-unknown-unknown from rust-toolchain.toml
+      - name: Rust
+        run: rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update && rustup default "$RUST_VERSION" && rustup override set "$RUST_VERSION" --path clock-generator-core
+
+      # caches target/addon rather than target/ so engine-node.node stays out of cargo-addon; the verified add-on is saved by `core`
+      - name: Cargo registry and target folder
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            clock-generator-core/target/addon
+          key: cargo-addon-v2-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
+          restore-keys: cargo-addon-v2-${{ runner.os }}-
+
+      - name: Build the Rust core add-on
+        working-directory: clock-generator
+        run: npm run build:core-addon
+
+      - name: Check the build against its cache key
+        id: key
+        env:
+          KEY: ${{ needs.changes.outputs.addon-key }}
+        run: .github/scripts/core-cache-key.sh check addon "$KEY"
+
+      - name: Upload the Rust core add-on
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-core-addon
+          path: clock-generator-core/target/engine-node.node
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Peak memory and processor time
+        if: always()
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" report'
+
+  # The WebAssembly module of the Rust core, once for all three UI jobs, when the cache has none for these sources.
+  # The UI jobs are required checks, so none of them skips when this job fails or is cancelled: each checks its result and fails.
+  # rustup is on the runner image, so no action installs it. The registry and target folder use cargo-wasm and save on success.
+  wasm-build:
+    name: Wasm build
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' && needs.changes.outputs.wasm-cached != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -264,31 +327,31 @@ jobs:
         run: rustup toolchain install "$RUST_VERSION" --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default "$RUST_VERSION"
 
       - name: Cargo registry and target folder
-        uses: actions/cache/restore@v4
+        uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             clock-generator-core/target
-          key: cargo-test-v2-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
-          restore-keys: cargo-test-v2-${{ runner.os }}-
+          key: cargo-wasm-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
+          restore-keys: cargo-wasm-${{ runner.os }}-
 
-      - name: Build the Rust core add-on
-        working-directory: clock-generator
-        run: npm run build:core-addon
+      - name: Build the Rust core's module
+        working-directory: clock-generator-ui
+        run: npm run build:core
 
-      - name: Check the build against its cache key
+      - name: Check the module against its cache key
         id: key
         env:
-          KEY: ${{ needs.changes.outputs.addon-key }}
-        run: .github/scripts/core-cache-key.sh check addon "$KEY"
+          KEY: ${{ needs.changes.outputs.wasm-key }}
+        run: .github/scripts/core-cache-key.sh check wasm "$KEY"
 
-      - name: Upload the Rust core add-on
+      - name: Upload the Rust core module
         uses: actions/upload-artifact@v4
         with:
-          name: linux-core-addon
-          path: clock-generator-core/target/engine-node.node
+          name: wasm-core-module
+          path: clock-generator-ui/src/worker/core/engine_wasm_session.wasm
           if-no-files-found: error
           overwrite: true
 
@@ -325,9 +388,10 @@ jobs:
         with:
           node-version: 24
 
-      # the version of clock-generator-core/rust-toolchain.toml, and the WebAssembly target that file names
+      # the version of clock-generator-core/rust-toolchain.toml without wasm32-unknown-unknown (native cargo test only);
+      # override clock-generator-core so rustup does not pull wasm32-unknown-unknown from rust-toolchain.toml
       - name: Rust
-        run: rustup toolchain install "$RUST_VERSION" --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default "$RUST_VERSION"
+        run: rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update && rustup default "$RUST_VERSION" && rustup override set "$RUST_VERSION" --path clock-generator-core
 
       - name: Cargo registry and target folder
         uses: actions/cache@v4
@@ -468,6 +532,7 @@ jobs:
       addon-key: ${{ steps.keys.outputs.addon }}
       addon-cached: ${{ steps.addon.outputs.cache-hit }}
       wasm-key: ${{ steps.keys.outputs.wasm }}
+      wasm-cached: ${{ steps.wasm.outputs.cache-hit }}
     steps:
       # a pull request is checked out as the merge of its head into its base: the first parent of that commit is the base,
       # the second the head, and the two together are what the pull request changes
@@ -535,6 +600,15 @@ jobs:
         with:
           path: clock-generator-core/target/engine-node.node
           key: ${{ steps.keys.outputs.addon }}
+          lookup-only: true
+
+      - name: Look the Rust core module up
+        id: wasm
+        if: steps.keys.outputs.wasm != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: clock-generator-ui/src/worker/core/engine_wasm_session.wasm
+          key: ${{ steps.keys.outputs.wasm }}
           lookup-only: true
 
       # The tree this run tests, for release.yml: when a push to master or to hotfix/ has a tree that a run of this
@@ -890,7 +964,8 @@ jobs:
 
   ui:
     name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI build
-    needs: changes
+    needs: [changes, wasm-build]
+    # not skipped with a failed or cancelled build: a skipped required check counts as passing
     if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -902,6 +977,18 @@ jobs:
 
       - name: Runner
         run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
+
+      - name: The module was built or is in the cache
+        working-directory: .
+        env:
+          BUILD: ${{ needs.wasm-build.result }}
+          CACHED: ${{ needs.changes.outputs.wasm-cached }}
+        run: |
+          set -eu
+          if [ "$BUILD" = "success" ]; then exit 0; fi
+          if [ "$BUILD" = "skipped" ] && [ "$CACHED" = "true" ]; then exit 0; fi
+          echo "::error::There is no Rust core module to test with: Wasm build ended $BUILD."
+          exit 1
 
       - uses: actions/setup-node@v4
         with:
@@ -950,35 +1037,21 @@ jobs:
           path: clock-generator-ui/node_modules
           key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
 
-      # the Rust core's module, compiled only when the cache has none for these sources (exact key: core-cache-key.sh)
+      # the Rust core's module, built once in `wasm-build` or restored from the cache (exact key: core-cache-key.sh)
       - name: Rust core module from the cache
-        id: wasm
-        if: needs.changes.outputs.wasm-key != ''
+        if: needs.wasm-build.result == 'skipped'
         uses: actions/cache/restore@v4
         with:
           path: clock-generator-ui/src/worker/core/engine_wasm_session.wasm
           key: ${{ needs.changes.outputs.wasm-key }}
+          fail-on-cache-miss: true
 
-      - name: Rust
-        if: steps.wasm.outputs.cache-hit != 'true'
-        run: rustup toolchain install "$RUST_VERSION" --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default "$RUST_VERSION"
-
-      - name: Cargo registry and target folder
-        if: steps.wasm.outputs.cache-hit != 'true'
-        uses: actions/cache@v4
+      - name: Rust core module of this run
+        if: needs.wasm-build.result == 'success'
+        uses: actions/download-artifact@v4
         with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            clock-generator-core/target
-          key: cargo-wasm-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
-          restore-keys: cargo-wasm-${{ runner.os }}-
-
-      # the Rust core's module, which knip (via vite.config.ts) and the unit tests load; Code checks type-checks and lints the UI, and UI browser bundles it
-      - name: Build the Rust core's module
-        if: steps.wasm.outputs.cache-hit != 'true'
-        run: npm run build:core
+          name: wasm-core-module
+          path: clock-generator-ui/src/worker/core
 
       # after the engine build and the Rust core's module, which vite.config.ts reads when knip loads it
       - name: Unused files, exports and dependencies
@@ -996,16 +1069,9 @@ jobs:
       - name: Unit tests
         run: npm run test:fast -- --reporter=default
 
-      # this job saves the module for all three UI jobs, after its own tests passed
-      - name: Check the module against its cache key
-        id: key
-        if: steps.wasm.outputs.cache-hit != 'true'
-        env:
-          KEY: ${{ needs.changes.outputs.wasm-key }}
-        run: ../.github/scripts/core-cache-key.sh check wasm "$KEY"
-
+      # this job saves the module for all three UI jobs, after its own tests passed; not when wasm-build had another key than the run
       - name: Save the Rust core module
-        if: steps.key.outputs.same == 'true'
+        if: needs.wasm-build.outputs.same == 'true'
         uses: actions/cache/save@v4
         with:
           path: clock-generator-ui/src/worker/core/engine_wasm_session.wasm
@@ -1019,8 +1085,9 @@ jobs:
   # beside the UI build instead of in it: they need the engine built and the UI's modules, nothing of the UI build.
   ui-samples:
     name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI samples
-    needs: [changes, core-build]
-    if: ${{ !cancelled() && (needs.core-build.result == 'success' || (needs.core-build.result == 'skipped' && needs.changes.outputs.addon-cached == 'true')) && needs.changes.outputs.generation != 'false' }}
+    needs: [changes, core-build, wasm-build]
+    # not skipped with a failed or cancelled build: a skipped required check counts as passing
+    if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -1028,6 +1095,28 @@ jobs:
 
       - name: Runner
         run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
+
+      - name: The add-on was built or is in the cache
+        env:
+          BUILD: ${{ needs.core-build.result }}
+          CACHED: ${{ needs.changes.outputs.addon-cached }}
+        run: |
+          set -eu
+          if [ "$BUILD" = "success" ]; then exit 0; fi
+          if [ "$BUILD" = "skipped" ] && [ "$CACHED" = "true" ]; then exit 0; fi
+          echo "::error::There is no Rust core add-on to test with: Core build ended $BUILD."
+          exit 1
+
+      - name: The module was built or is in the cache
+        env:
+          BUILD: ${{ needs.wasm-build.result }}
+          CACHED: ${{ needs.changes.outputs.wasm-cached }}
+        run: |
+          set -eu
+          if [ "$BUILD" = "success" ]; then exit 0; fi
+          if [ "$BUILD" = "skipped" ] && [ "$CACHED" = "true" ]; then exit 0; fi
+          echo "::error::There is no Rust core module to test with: Wasm build ended $BUILD."
+          exit 1
 
       - uses: actions/setup-node@v4
         with:
@@ -1077,38 +1166,22 @@ jobs:
           path: clock-generator-ui/node_modules
           key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
 
-      # the Rust core's module, compiled only when the cache has none for these sources (exact key: core-cache-key.sh)
+      # the Rust core's module, built once in `wasm-build` or restored from the cache (exact key: core-cache-key.sh)
       - name: Rust core module from the cache
-        id: wasm
-        if: needs.changes.outputs.wasm-key != ''
+        if: needs.wasm-build.result == 'skipped'
         uses: actions/cache/restore@v4
         with:
           path: clock-generator-ui/src/worker/core/engine_wasm_session.wasm
           key: ${{ needs.changes.outputs.wasm-key }}
+          fail-on-cache-miss: true
 
-      - name: Rust
-        if: steps.wasm.outputs.cache-hit != 'true'
-        run: rustup toolchain install "$RUST_VERSION" --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default "$RUST_VERSION"
-
-      - name: Cargo registry and target folder
-        if: steps.wasm.outputs.cache-hit != 'true'
-        uses: actions/cache@v4
+      - name: Rust core module of this run
+        if: needs.wasm-build.result == 'success'
+        uses: actions/download-artifact@v4
         with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            clock-generator-core/target
-          key: cargo-wasm-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
-          restore-keys: cargo-wasm-${{ runner.os }}-
+          name: wasm-core-module
+          path: clock-generator-ui/src/worker/core
 
-      - name: Build the Rust core's module
-        if: steps.wasm.outputs.cache-hit != 'true'
-        working-directory: clock-generator-ui
-        run: npm run build:core
-
-      # after the target folder of cargo, whose cache can hold an older add-on at the same path. The job never builds the add-on
-      # itself, so it needs Rust for the module only
       - name: Rust core add-on from the cache
         if: needs.core-build.result == 'skipped'
         uses: actions/cache/restore@v4
@@ -1148,7 +1221,8 @@ jobs:
   # cold) before it, and margin.
   browser:
     name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI browser
-    needs: changes
+    needs: [changes, wasm-build]
+    # not skipped with a failed or cancelled build: a skipped required check counts as passing
     if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -1160,6 +1234,18 @@ jobs:
 
       - name: Runner
         run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
+
+      - name: The module was built or is in the cache
+        working-directory: .
+        env:
+          BUILD: ${{ needs.wasm-build.result }}
+          CACHED: ${{ needs.changes.outputs.wasm-cached }}
+        run: |
+          set -eu
+          if [ "$BUILD" = "success" ]; then exit 0; fi
+          if [ "$BUILD" = "skipped" ] && [ "$CACHED" = "true" ]; then exit 0; fi
+          echo "::error::There is no Rust core module to test with: Wasm build ended $BUILD."
+          exit 1
 
       - uses: actions/setup-node@v4
         with:
@@ -1212,35 +1298,21 @@ jobs:
       - name: Chromium
         run: npx playwright install --only-shell chromium
 
-      # the Rust core's module, compiled only when the cache has none for these sources (exact key: core-cache-key.sh)
+      # the Rust core's module, built once in `wasm-build` or restored from the cache (exact key: core-cache-key.sh)
       - name: Rust core module from the cache
-        id: wasm
-        if: needs.changes.outputs.wasm-key != ''
+        if: needs.wasm-build.result == 'skipped'
         uses: actions/cache/restore@v4
         with:
           path: clock-generator-ui/src/worker/core/engine_wasm_session.wasm
           key: ${{ needs.changes.outputs.wasm-key }}
+          fail-on-cache-miss: true
 
-      - name: Rust
-        if: steps.wasm.outputs.cache-hit != 'true'
-        run: rustup toolchain install "$RUST_VERSION" --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default "$RUST_VERSION"
-
-      - name: Cargo registry and target folder
-        if: steps.wasm.outputs.cache-hit != 'true'
-        uses: actions/cache@v4
+      - name: Rust core module of this run
+        if: needs.wasm-build.result == 'success'
+        uses: actions/download-artifact@v4
         with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            clock-generator-core/target
-          key: cargo-wasm-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
-          restore-keys: cargo-wasm-${{ runner.os }}-
-
-      # the parts of `npm run build`, for the packages and the module from the caches
-      - name: Build the Rust core's module
-        if: steps.wasm.outputs.cache-hit != 'true'
-        run: npm run build:core
+          name: wasm-core-module
+          path: clock-generator-ui/src/worker/core
 
       # copies the game data and the examples into public/ and bundles the UI. Code checks type-checks the same commit
       - name: Build the UI
