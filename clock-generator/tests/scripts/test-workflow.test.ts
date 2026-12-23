@@ -104,6 +104,8 @@ describe('test.yml on master pushes', () => {
 
     const required_checks = {
         unit: 'Unit tests',
+        'unit-checks': 'Code checks',
+        docs: 'Docs checks',
         core: 'Rust core',
         generation: 'Gen summary',
         ui: 'UI build',

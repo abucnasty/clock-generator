@@ -367,8 +367,8 @@ is never loosened because a job fails it.
 
 **Master pushes.** Each push to `master` gets its own Test run for the pushed commit. Even a documentation change runs
 the `Unit tests`, Rust core, UI, docs and generation checks. Record checks run only on pull requests, so a change that affects
-only the record can pass this run. The prefix `Master push / ` keeps the check names of `Rust core` and the six
-jobs that stop a merge separate from those on pull requests.
+only the record can pass this run. The prefix `Master push / ` keeps the names of the nine checks that stop
+a merge separate from those on pull requests.
 
 After you merge, find the run with `gh run list --workflow test.yml --event push --branch master --commit <sha>`
 and follow it through completion. If it fails, is cancelled or is missing, tell the other maintainers the SHA, the run

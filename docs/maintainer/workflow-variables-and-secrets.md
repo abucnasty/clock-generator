@@ -22,7 +22,7 @@ The check names are the `name` values in `test.yml`.
 
 On each push to `master`, Test checks the pushed commit independently of Release. `Changed files` sets `generation`
 to `true` before it looks at any files. All checks below run except the record checks and the pull request step
-that checks Avoid words. The names of `Unit tests`, `Rust core`, `Gen summary`, `UI build`, `UI browser`, `UI samples` and the skipped
+that checks Avoid words. The names of `Unit tests`, `Code checks`, `Docs checks`, `Rust core`, `Gen summary`, `UI build`, `UI browser`, `UI samples` and the skipped
 `Rec summary` start with `Master push / ` in this run. The table shows the names and conditions for pull requests,
 manual runs and Release calls.
 
@@ -43,7 +43,7 @@ manual runs and Release calls.
 | UI samples | The UI tests that make the clock of each sample | Each run. Not when Changed files finds only documentation. |
 | UI browser | **Generate** in headless Chromium, on the development server and on the production files | Each run. Not when Changed files finds only documentation. |
 
-When a pull request changes only documentation, the jobs of `Unit tests`, `Rust core`, `UI build`, `UI browser` and
+When a pull request changes only documentation, the jobs of `Unit tests`, `Code checks`, `Rust core`, `UI build`, `UI browser` and
 `UI samples` do not start. The job `docs-only` reports these checks as correct.
 
 ### Drafts

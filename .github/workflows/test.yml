@@ -10,7 +10,7 @@ name: Test
 # call when a pull request of this repository already passed this workflow on the same tree: the `changes` job records the
 # tree of each pull request as an artifact for that (see release.yml).
 # A standalone Test run on each push to master tests the pushed SHA, including generation, without the PR record check.
-# Prefix the seven names that would otherwise match required checks. GitHub shows a skipped job under the expression itself, so on
+# Prefix the nine names that would otherwise match required checks. GitHub shows a skipped job under the expression itself, so on
 # a pull request that changes documentation only, `docs-only` reports the names of the jobs that are skipped then.
 #
 # The compiled Rust core comes from a cache when nothing it is built from has changed (.github/scripts/core-cache-key.sh says what
@@ -143,7 +143,7 @@ jobs:
 
   # The code checks of the unit tests job, which the shards do not repeat.
   unit-checks:
-    name: Code checks
+    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}Code checks
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' }}
     runs-on: ubuntu-latest
@@ -358,7 +358,7 @@ jobs:
   # and every call, documentation only or not: a change to a topic, to the schema or to a label can break them. On a
   # pull request, the Markdown lines it adds use none of the glossary's Avoid words.
   docs:
-    name: Docs checks
+    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}Docs checks
     runs-on: ubuntu-latest
     timeout-minutes: 5
     defaults:
@@ -524,7 +524,7 @@ jobs:
 
   # The required checks whose jobs are skipped when a pull request changes documentation only. GitHub does not work out the name
   # of a skipped job, so none of these names would be reported and the pull request would wait for them forever.
-  # "Gen summary" and "Rec summary" run then, and report for themselves.
+  # "Gen summary", "Rec summary" and "Docs checks" run then, and report for themselves.
   docs-only:
     name: ${{ matrix.check }}
     needs: changes
@@ -533,7 +533,7 @@ jobs:
     timeout-minutes: 5
     strategy:
       matrix:
-        check: [Unit tests, Rust core, UI build, UI browser, UI samples]
+        check: [Unit tests, Code checks, Rust core, UI build, UI browser, UI samples]
     steps:
       - run: echo "Not due, the pull request changes documentation only."
 
@@ -551,9 +551,8 @@ jobs:
     runs-on: ubuntu-latest
     # the builds that are jobs of the record are checked there (tests/game/builds/job-checks/), so the generation tests are the
     # options and searches the record does not run: on 2026-11-17 one of two shards took 20 to 25 minutes (the limit) and the
-    # other 5 to 6, and the files took about 3,700 s of file time in all. On 2026-12-17 the files took about 8,700 s; six shards give an
-    # estimated slowest shard of about 800 s against 910 s with five, and the slowest file (takt-output-witness-80, about 700 s) keeps it from
-    # going much lower with more. The shard count that fits the durations:
+    # other 5 to 6, and the files took about 3,700 s of file time in all. On 2026-12-22 the files took about 7,400 s; six shards give an
+    # estimated slowest shard of about 730 s. The shard count that fits the durations:
     # `npm exec -- vitest list --project generation --shard=1/<count>` prints the estimate of the slowest shard
     timeout-minutes: 25
     strategy:
@@ -626,10 +625,7 @@ jobs:
         run: npm run build
 
       # The tests of `npm run test:generation` without its `tsc`: the build above is the same type check.
-      # On pull requests, DurationSequencer gives the sole Takt 80 shard four native batch threads when 4+ CPUs are available
       - name: Generation tests
-        env:
-          CI_GENERATION_BATCH_THREADS_PR: ${{ github.event_name == 'pull_request' }}
         run: >-
           npx --no-install vitest run --project generation --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
           --reporter=json --outputFile.json=.scratch/test-results/generation.json
