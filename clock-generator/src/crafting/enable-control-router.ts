@@ -290,7 +290,7 @@ function windowStrategyOf(strategy: ClockStrategy, beside_sources: StrategyRef |
 
 /**
  * Phase 2: the route of every inserter and drill of an alternative's clock, its windowed entities named by its strategy. Throws
- * where an entity has no route or one that cannot be named; the routes stay internal (question 111).
+ * where an entity has no route or one that cannot be named; the routes stay internal.
  */
 export function entityRoutesOf(
     entity_registry: Pick<ReadableEntityRegistry, "getAll">,
