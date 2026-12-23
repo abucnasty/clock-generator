@@ -1,4 +1,4 @@
-import { combineClockAlternativeRuns, canRecommendClock } from 'clock-generator/light';
+import { combineClockAlternativeRuns } from 'clock-generator/light';
 import type { Config } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 
@@ -45,8 +45,7 @@ function adapt(rows: PickInput[]) {
     const cached = legacy.get(rows);
     if (cached) return cached;
     const { order } = combineClockAlternativeRuns([{ signature: 'legacy', alternatives: rows }], row => row.ranking);
-    const eligible = order.filter(i => canRecommendClock(rows[i].id));
-    const value = { order, preferred: eligible.find(i => rows[i].outputSwingQualified) ?? eligible[0] ?? null };
+    const value = { order, preferred: order.find(i => rows[i].outputSwingQualified) ?? order[0] ?? null };
     legacy.set(rows, value);
     return value;
 }

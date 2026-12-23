@@ -1,5 +1,4 @@
 import { referenceMessage } from '../test/ordinaryReference';
-import { withFindExpectations } from '../test/findExpectations';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import chemicalSample from 'clock-generator/resources/config-samples/science/chemical/chemical-240-shared-foundry.json?raw';
 import electromagneticSample from 'clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.json?raw';
@@ -126,7 +125,7 @@ describe('generation through the WebAssembly simulator', () => {
         const config = example(sample);
         const requests: string[] = [];
         const with_core = await generate(config, core, 1, request => requests.push(request));
-        expect(versionFree(with_core.results[0].map(referenceMessage))).toEqual(versionFree(withFindExpectations(name, generationReference(name))));
+        expect(versionFree(with_core.results[0].map(referenceMessage))).toEqual(versionFree(generationReference(name)));
         const counts = with_core.counts[0];
         const answered_by: Record<string, number> = {};
         for (const it of counts) for (const [where, n] of Object.entries(it.answered_by)) answered_by[where] = (answered_by[where] ?? 0) + n;
@@ -144,11 +143,11 @@ describe('generation through the WebAssembly simulator', () => {
 });
 
 describe('shortest lower swing counts first parity against Node on the same WebAssembly core', () => {
-    const stone_initial_ids = [24, 16, 12, 8, 6, 4, 3, 2, 1].map(count => `swings-${count}`);
+    const stone_initial_ids = [24, 16, 12, 8, 6, 4, 2, 1].map(count => `swings-${count}`);
     const stone_deferred_ids = [
         100, 96, 92, 88, 84, 80, 76, 74, 72, 70, 68, 66, 64, 62, 60, 58, 56, 54,
         52, 50, 48, 46, 44, 42, 40, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 28,
-        27, 26, 25, 23, 22, 21, 20, 19, 18, 17, 15, 14, 13, 11, 10, 9, 7, 5,
+        27, 26, 25, 23, 22, 21, 20, 19, 18, 17, 15, 14, 13, 11, 10, 9, 7,
     ].map(count => `swings-${count}`);
     const stone_expected_listed = [
         'takt_batches_observed',
@@ -158,7 +157,6 @@ describe('shortest lower swing counts first parity against Node on the same WebA
         'takt_batches_observed_swings_8',
         'takt_batches_observed_swings_6',
         'takt_batches_observed_swings_4',
-        'takt_batches_observed_swings_3',
         'takt_batches_observed_swings_2',
         'takt_batches_observed_swings_1',
         'coordinated_sources',

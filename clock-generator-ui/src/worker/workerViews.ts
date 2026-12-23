@@ -13,7 +13,6 @@ export type WorkerClockGenerator = typeof import('clock-generator/worker-engine'
 
 interface RunViewDeps {
     sources?: WeakMap<ClockAlternativeView, ClockAlternativeRun['alternatives'][number]>;
-    short?: boolean;
     clock_generator: WorkerClockGenerator;
     screenText: (text: string) => string;
     insightView: (insight: ClockInsight) => ClockInsight;
@@ -101,7 +100,7 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
     const lanes = clock_generator.buildLanesOf(config);
     const local_feeds = localFeedsOf(clock_generator, config);
     const output_inserter_ids = clock_generator.isFluidSetpoint(config) ? [] : [...clock_generator.outputArmsOf(config)];
-    const price_selected = !deps.short && proofRequested(config, {});
+    const price_selected = proofRequested(config, {});
     const viewOf = (clock: ClockAlternativeRun['alternatives'][number]): ClockAlternativeView => {
         const { result, ...alternative } = clock;
         // Read each actual listing before projecting it to the screen, including replacements.
@@ -189,7 +188,7 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
         };
         deps.sources?.set(view, clock);
         const ledger = alternative.assessment.proof_ledger;
-        if (!deps.short && (price_selected || keep_proof_replay) && ledger !== undefined && clock_generator.hasPricedProof(ledger) && globalThis.crypto?.subtle !== undefined) {
+        if ((price_selected || keep_proof_replay) && ledger !== undefined && clock_generator.hasPricedProof(ledger) && globalThis.crypto?.subtle !== undefined) {
             const input = clock_generator.clockIdentityInput(result.subtick ?? result);
             const identity = JSON.stringify({ blueprint: clock_generator.encodeBlueprintFileBrowser(input.blueprint), schedule: input.schedule });
             proof_identities.set(view, crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity)).then(digest => {

@@ -204,9 +204,9 @@ const RECORD_LINKS: Record<string, RecordLink & {runs?: boolean}> = {
         jobOf: name => name === "ore-voider-exact-speed" ? "config-IRON_ORE_VOIDER_400_EXACT_SPEED" : "config-IRON_ORE_VOIDER_400_OVERBEACONED", runs: true},
     "iron-plate-80-car-chest-clock-controls.json": {
         jobOf: config("IRON_PLATE_80_CAR_CHEST"), runs: true,
-        offered: ["car-derived", "car-derived-takers-last", "car-swings-1", "car-swings-2", "car-swings-2-takers-last", "car-swings-3", "car-swings-3-takers-last"]},
+        offered: ["car-derived", "car-derived-takers-last", "car-swings-1", "car-swings-2", "car-swings-2-takers-last"]},
     "lithium-plate-80-silo-chest-clock-controls.json": {
-        jobOf: config("LITHIUM_PLATE_80_SILO_CHEST"), offered: ["lithium-silo-swings-1", "lithium-silo-swings-3", "lithium-silo-swings-3-fill-last", "lithium-silo-swings-7"]},
+        jobOf: config("LITHIUM_PLATE_80_SILO_CHEST"), offered: ["lithium-silo-swings-1", "lithium-silo-swings-7"]},
     // its game test records fractional swings, selected until (batched swings with the slack inside its windows since)
     "logistic-science-240-direct-insert-clock-controls.json": {jobOf: config("LOGISTIC_SCIENCE_240_DIRECT_INSERT"), offered: ["generated-one-copy"]},
     // the jobs of the missing recordings that were not recorded from the staged start (missing-recordings-clock-fixtures.ts); each entry is the job's selection

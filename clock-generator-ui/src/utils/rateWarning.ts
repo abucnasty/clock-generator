@@ -1,4 +1,3 @@
-import { SHORT_PERIOD_CLOCK_ID } from 'clock-generator/light';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { STALE_COPY_LABEL } from './resultsStaleness';
 import { rateNotChecked, shownRateOf } from './shownRate';
@@ -150,9 +149,6 @@ export function copyBlueprintLabelOf(
 ): string {
     if (stale) {
         return STALE_COPY_LABEL;
-    }
-    if (alternative?.id === SHORT_PERIOD_CLOCK_ID) {
-        return 'Copy blueprint (simulator only)';
     }
     const label = running ? COPY_CURRENT_BEST_LABEL : COPY_BLUEPRINT_LABEL;
     if (alternative && isBelowTarget(alternative)) {

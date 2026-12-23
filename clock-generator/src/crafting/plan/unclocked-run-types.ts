@@ -714,9 +714,7 @@ export interface RunOptions {
      * `provenRepeatBin`); any other run is never cut short.
      */
     detect_repeat?: boolean;
-    certify_repeat?: true;
     observe_repeat_proof?: true;
-    short_period?: true;
     /**
      * Sample the run at the listed window-cycle boundaries in increasing order. A stop index ends the
      * recorded span at that boundary. The stability check then observes the remaining repeat.

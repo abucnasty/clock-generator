@@ -13,10 +13,10 @@ export type StagedLayer = 1 | 2;
 
 /**
  * The pass a capture or a tick belongs to: an output-wait pass (`wait:<ticks>`), the pass with no wait restriction (`unrestricted`, also
- * the one pass of a build with no output swing limit), the short attempt (`short_attempt`, once a generation), or the work around the
+ * the one pass of a build with no output swing limit), or the work around the
  * passes (`outside`: the shared preflight before them and the selected clock's proof after them)
  */
-export type StagedPass = `wait:${number}` | "unrestricted" | "short_attempt" | "outside";
+export type StagedPass = `wait:${number}` | "unrestricted" | "outside";
 
 export type StagedSlotStatus = "attempted" | "inapplicable" | "duplicate" | "deferred" | "excluded";
 

@@ -1,6 +1,6 @@
 import type { PreferenceModel } from "../models/ordinary";
 import type { ClockAlternativeTask, ClockAlternativeRun } from "../../alternatives-types";
-import { openOrdinaryModel, derivedQualifies, isListedOrdinaryClock, eachRun, stableClockOnOfferWithModel, searchesToRunWithModel, nothingQualifiesWithModel, confirmationIncumbentWithModel, type StableClockOnOffer } from "../rank";
+import { openOrdinaryModel, derivedQualifies, stableClockOnOfferWithModel, searchesToRunWithModel, nothingQualifiesWithModel, confirmationIncumbentWithModel, type StableClockOnOffer } from "../rank";
 import { type ClockRanking, type FindQualification } from "../verification/eligibility";
 
 export type Group = "initial" | "lower" | "search" | "fallback" | "uncounted" | "composition" | "region";
@@ -35,11 +35,6 @@ export function gate<T extends { id: string; label: string; qualification?: Find
     if (group === "fallback") return { tasks: nothingQualifiesWithModel(model, runs, ranking) ? tasks : [],
         reason: "a clock made so far qualifies for Find" };
     return { tasks: wakeLessFallbacksToRun(runs, ranking, tasks, model), reason: "longer output swing count" };
-}
-
-export function startsShort<T extends Parameters<typeof isListedOrdinaryClock>[0]>(run: ClockAlternativeRun<T>): boolean {
-    for (const it of eachRun([run])) if (it.alternatives.some(isListedOrdinaryClock)) return true;
-    return false;
 }
 
 export function smallerAfterParent(is_study: boolean, finding: boolean, model: PreferenceModel,

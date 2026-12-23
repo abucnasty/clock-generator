@@ -16,7 +16,6 @@ it("ends Find at the first qualifying arrival and defers unrun counts", async ()
     expect(found.recommendation).not.toBeNull();
     expect(found.find_note?.slot).toEqual({ id: "primary", index: 0 });
     expect(found.manifest.some(row => row.slot.startsWith("swings-") && row.status === "deferred")).toBe(true);
-    expect(found.manifest.filter(row => row.slot === "short_period" && row.status === "attempted")).toHaveLength(1);
     const examined = events.find(event => event.event === "find_examined" && event.qualifies);
     expect(examined).toMatchObject({ slot: found.find_note?.slot, pass: found.find_note?.pass, ticks: found.find_note?.ticks });
     expect(events.find(event => event.event === "find_confirmed")).toMatchObject({ slot: found.find_note?.slot, pass: found.find_note?.pass, ticks: found.find_note?.ticks });

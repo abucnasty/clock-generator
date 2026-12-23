@@ -12,8 +12,6 @@ export interface CoreBinding {
     openBuiltinJob(dataPath: string, dataJson?: string): string;
     openJob(dataPath: string, radiusPath: string, dataJson?: string): string;
     runJob(handle: number, request: string): string;
-    /** The batch call: each answer runJob's, made on CORE_BATCH_THREADS threads */
-    runJobBatch?(handle: number, requests: string[]): { answers: string[]; memberMs: number[] };
     closeJob(handle: number): boolean;
     beginProofCache?(handle: number, epoch: number, budget: number, minimumBin: number): void;
     proofCacheCounts?(handle: number): string;
@@ -38,14 +36,11 @@ export const ADDON_FILE = path.join(CORE_WORKSPACE, 'target/engine-node.node');
 const loadAddon = () => loadCore(process.env.CLOCK_CORE_ADDON ?? ADDON_FILE);
 
 /** A job of the core: its handle, bound as the backend calls it */
-export function openCoreJob(binding: CoreBinding, radius?: string, data: string = DATA_FILE, batch = false, data_json?: string): { handle: number; call: CoreCall; close(): void } {
-    const runJobBatch = binding.runJobBatch;
-    if (batch && runJobBatch === undefined) throw new Error('the native simulator does not provide runJobBatch');
+export function openCoreJob(binding: CoreBinding, radius?: string, data: string = DATA_FILE, data_json?: string): { handle: number; call: CoreCall; close(): void } {
     const opened = JSON.parse(radius === undefined ? binding.openBuiltinJob(data, data_json) : binding.openJob(data, radius, data_json));
     if (opened.ok !== true) throw new Error(`the core refused the job: ${opened.refused}`);
     const handle = opened.handle as number;
-    const call: CoreCall = { run: request => binding.runJob(handle, request),
-        ...(batch && runJobBatch !== undefined && { batch: (requests: string[]) => runJobBatch.call(binding, handle, requests) }) };
+    const call: CoreCall = { run: request => binding.runJob(handle, request) };
     return { handle, call, close: () => { binding.closeJob(handle); } };
 }
 
@@ -148,7 +143,7 @@ function nativeJob(options: NativeSessionOptions, detached: boolean) {
         throw new RangeError("The proof cache budget must be an unsigned 32-bit byte count.");
     }
     const binding = loadAddon();
-    const open = () => openCoreJob(binding, undefined, DATA_FILE, true, JSON.stringify(supplied_data));
+    const open = () => openCoreJob(binding, undefined, DATA_FILE, JSON.stringify(supplied_data));
     let job: ReturnType<typeof open> | undefined = open();
     let closed = false;
     const assertOpen = () => {
@@ -161,7 +156,6 @@ function nativeJob(options: NativeSessionOptions, detached: boolean) {
     const proof_cache = proofCacheOf(binding, budget, current);
     const owner: RunBackend = { periodic_stock: true, core: {
         run: proof_cache === undefined ? request => current().call.run(request) : request => proof_cache.run(current(), request),
-        batch: requests => current().call.batch!(requests),
     }, ...(proof_cache !== undefined && { proof_cache }),
     // a new job at the next request: nothing the old one kept (prepared builds, kept answers) is read again
     fresh() { assertOpen(); releaseJob(); } };

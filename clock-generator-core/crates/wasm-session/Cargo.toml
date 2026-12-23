@@ -6,7 +6,7 @@ publish.workspace = true
 
 # The core's session as WebAssembly (wasm32-unknown-unknown, raw exports, no wasm-bindgen): the Node add-on's interface
 # (crates/node) as texts in and texts out, for a JavaScript loader of a few lines (the site's coreSession.ts) in Node or a
-# browser's worker. One run a call (the add-on's `runJob`); no batch call (no threads in a plain wasm build).
+# browser's worker. One run a call (the add-on's `runJob`).
 #
 # A module with no path of the building machine in it and no custom section: build.rs strips it (no name, producers or
 # target_features section), and the one machine prefix left in a panic location, the cargo home (the registry crates'

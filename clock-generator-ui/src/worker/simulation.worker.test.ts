@@ -6,7 +6,6 @@ import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import automationSample from 'clock-generator/resources/config-samples/science/automation/automation-240.json?raw';
 import grenadeSample from 'clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly.json?raw';
 import advancedCircuitSample from 'clock-generator/resources/config-samples/intermediates/advanced-circuit/advanced-circuit-240.json?raw';
-import shortCircuitChain from 'clock-generator/test-data/crafting/short-period-circuit-chain.json?raw';
 import accumulatorSample from 'clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.json?raw';
 import utilityMeteredSample from 'clock-generator/resources/config-samples/science/utility/utility-320-metered-takers.json?raw';
 import utilityRegionSelection from '@/test/region-layer-tighten-result.json';
@@ -169,31 +168,6 @@ it('forwards simulator fill reports only for requests with a subscriber', async 
         expect(posted.filter(response => response.type === 'fill-report')).toEqual(reports);
     });
 }, 60_000);
-
-it('assesses the short clock on a separate request after the primary', async () => {
-    const sample = sampleConfig(shortCircuitChain);
-    // Start one swing above the certified plan so the worker can reach it within two attempts.
-    const config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count: 2 } };
-    const run_id = 298;
-    expect((await send({ type: 'plan', config, runId: run_id, streamLogs: false })).type).toBe('primary-completed');
-    expect(posted.some(response => response.type === 'short-period-completed')).toBe(false);
-    const ticket = ticketFor(run_id, 'short_period', -1);
-    const priced = vi.spyOn(engineSeams().proof, 'hasPricedProof').mockReturnValue(true);
-    await send({ type: 'short-period', config, runId: run_id, ticket, keepProofReplay: true, streamLogs: false });
-    priced.mockRestore();
-    const arrivals = posted.filter(response => response.type === 'short-period-completed');
-    const primary = posted.findIndex(response => response.type === 'primary-completed');
-    expect(arrivals).toHaveLength(1);
-    expect(arrivals[0]).toMatchObject({ ticket, resumeEvidence: { saved: { wait: null } } });
-    expect(arrivals[0].proofReplays).toBeUndefined();
-    expect(arrivals[0].run?.alternatives[0].proofIdentity).toBeUndefined();
-    expect(arrivals[0].resumeEvidence?.saved.rows).toHaveLength(proofClocksOf(arrivals[0].run).length);
-    expect(arrivals[0].run?.alternatives[0].output_binding).toEqual(expect.any(String));
-    expect(arrivals[0].run?.alternatives[0]).toMatchObject({
-        id: 'short_period', label: expect.stringContaining('(simulator only)'), verdict: 'stable', simulationDurationTicks: 528,
-    });
-    expect(primary).toBeLessThan(posted.indexOf(arrivals[0]));
-});
 
 // The pasted supercapacitor blueprint, split into lines for the source file.
 const supercapacitor_paste =

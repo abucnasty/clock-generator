@@ -11,7 +11,6 @@ export interface ComparisonCost extends Binding {
     reason?: string;
     attempts: number;
     dispatches: number;
-    batch_members: number;
     failure?: "refusal" | "throw" | "timeout" | "malformed";
     refused: number;
     unknown: number;
@@ -34,7 +33,7 @@ export function withComparisonLedger<T extends Outcome>(
 ): T {
     const cost: ComparisonCost = {
         runId, requestId, ordinaryRevision, inputKey, rule: KEPLER_RULE, stage: "comparison",
-        attempts: 0, dispatches: 0, batch_members: 0, refused: 0, unknown: 0,
+        attempts: 0, dispatches: 0, refused: 0, unknown: 0,
         outcome: "error", reason: "engine", before: backend && runBackendCounts(),
     };
     const signals = new Set([cancelled]);
@@ -50,14 +49,14 @@ export function withComparisonLedger<T extends Outcome>(
         }
         return latched;
     }
-    function attempted(count: number) {
+    function attempted() {
         if (stopped() || cost.failure) throw Error("Comparison stopped");
         cost.dispatches++;
-        cost.attempts += count;
-        cost.unknown += count;
+        cost.attempts++;
+        cost.unknown++;
     }
-    function dispatch<R>(count: number, run: () => R): R {
-        attempted(count);
+    function dispatch<R>(run: () => R): R {
+        attempted();
         try {
             return run();
         } catch (error) {
@@ -99,22 +98,12 @@ export function withComparisonLedger<T extends Outcome>(
     try {
         if (tickLedgerOn()) throw Error("Comparison requires an independent tick ledger");
         if (backend && core) {
-            const batch = core.batch?.bind(core);
             backend.core = {
                 run(request) {
-                    const answer = dispatch(1, () => core.run(request));
+                    const answer = dispatch(() => core.run(request));
                     answered(answer);
                     return answer;
                 },
-                ...(batch && { batch(requests: string[]) {
-                    const result = dispatch(requests.length, () => {
-                        cost.batch_members += requests.length;
-                        return batch(requests);
-                    });
-                    result.answers.slice(0, requests.length).forEach(answered);
-                    if (result.answers.length !== requests.length) cost.failure ??= "malformed";
-                    return result;
-                } }),
             };
         }
         const observed = backend?.core;

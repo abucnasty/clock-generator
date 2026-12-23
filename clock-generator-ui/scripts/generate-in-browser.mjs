@@ -11,7 +11,6 @@ import { isDeepStrictEqual } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { referenceMessage } from '../src/test/ordinaryReference.ts';
-import { withFindExpectations } from '../src/test/findExpectations.ts';
 import { chromium } from 'playwright';
 import { createServer, preview } from 'vite';
 import { encodeBlueprintFileBrowser } from 'clock-generator/browser';
@@ -660,7 +659,7 @@ async function onDefaultSimulator(browser, url, sample, example) {
         const results = await page.evaluate(() => window.__generated);
         const reference = readCommittedJson(new URL(`../src/test/worker-reference/${sample}.json.zst`, import.meta.url));
         // The last reference entry is the combination of the posted messages (tested in core.samples.test.ts).
-        const expected = withFindExpectations(sample, reference.slice(0, -1));
+        const expected = reference.slice(0, -1);
         if (results.length !== expected.length) errors.push(`expected ${expected.length} worker results, received ${results.length}`);
         for (let i = 0; i < Math.min(expected.length, results.length); i++) {
             const difference = differingMember(referenceMessage(results[i]), expected[i]);

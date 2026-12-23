@@ -27,7 +27,6 @@ import type { NotMadeClock, WhyNotStable } from './why-not-stable';
 import type { BuildRegions } from './graph/build-regions';
 import { currentRegionScope } from './candidates/region-lift';
 import { BuildLane, CheckedLanes, localFeedsOf, type LocalFeedEntry } from './checked-lanes-types';
-import type { RepeatWindows } from './alternatives-definitions';
 
 export interface ClockAlternative {
     qualification?: FindQualification;
@@ -187,8 +186,6 @@ export interface ClockAlternativeContext {
     primary_stable: boolean;
     /** Clock window cycle of the primary alternative */
     window_cycle_ticks: number;
-    /** The actual whole-swing plan of a primary that can seed longer repeats. */
-    lcm_repeat?: { terminal_swing_count: number; computed_lcm: number; primary: RepeatWindows; primary_plan?: RepeatWindows };
     /** The primary alternative's results come too rarely for whole hands in a window cycle: it is a clock of result windows */
     exhaust?: boolean;
     /** Round-Robin Polling with a shorter window cycle was tried for the primary alternative (its first plan's window cycle too long): it is not offered again */
@@ -298,7 +295,7 @@ export interface AlternativeDefinition {
     beside_sources?: StrategyRef;
     /** It offers another output count than the plan's: its clock's id says which (`_swings_N`) */
     offers_output_count?: true;
-    /** The effective LCM a longer repeat was planned at. */
+    /** The effective LCM the smaller Time-Study clock was planned at. */
     repeat_lcm?: number;
     /** An existing listing being rechecked with tighter windows. */
     tightened_listing?: Pick<TightenSelectedInput, "id" | "label" | "description" | "strategy">;

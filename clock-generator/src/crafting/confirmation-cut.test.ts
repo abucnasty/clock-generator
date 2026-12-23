@@ -11,8 +11,7 @@ import { confirmationCutApplies, confirmationCutOf, madeUnderConfirmationCut, wi
 import { outputSwingRanking, type OutputSwingPass } from "./output-swing-pass";
 import { stableClockOnOffer, type ClockRanking } from "./search";
 
-// Two clocks of the processing unit sample (24 ticks; inserter: windows "start-end"), whose takers of one product compete, so a
-// check runs the other taker orders. On 24 ticks the hundred and twelve phases are every tick, the dozen every other one.
+// Two clocks of the processing unit sample (24 ticks; inserter: windows "start-end"). On 24 ticks the hundred and twelve phases are every tick, the dozen every other one.
 // A clock composed by the per-branch clock (as-built-check-split.test.ts) that holds its long run and fails at a start phase
 const COMPOSED: Record<string, string> = { "16": "0-0", "17": "0-0", "23": "0-0", "24": "0-0", "5": "5-5 13-13 21-21", "6": "6-6 14-14 22-22", "13": "5-5 13-13 21-21", "14": "5-5 13-13 21-21", "15": "5-5 13-13 21-21", "18": "6-6 14-14 22-22", "19": "6-6 14-14 22-22", "20": "6-6 14-14 22-22", "2": "20-23 0-5", "3": "4-4 12-12 20-20", "4": "4-4 12-12 20-20", "7": "4-4 12-12 20-20", "8": "4-4 12-12 20-20", "9": "20-23 0-5", "1": "21-23 0-13", "11": "21-23 0-6", "12": "21-23 0-6", "10": "21-23 0-13", "21": "21-23 0-6", "22": "21-23 0-6" };
 // The sample's selected clock on master b5dc17f3 (its blast job file), stable
@@ -58,10 +57,8 @@ describe("the confirmation cut", () => {
             expect(confirmation_cut).toEqual({ phases_not_run: FULL_CHECK_START_PHASES, incumbent_id: "takt_batches", incumbent_label: "Batched Swings",
                 incumbent_wake_ups_per_minute: wake_ups - 1, wake_ups_per_minute: wake_ups });
             expect(cuts).toEqual([{ ...confirmation_cut, maker: "derived", check: "confirm", window_cycle_ticks: 24 }]);
-            // the long run and the other taker orders ran as without the cut, before the start phases
+            // the long run ran as without the cut, before the start phases
             expect(cut.check.wake_ups!.wake_ups_per_minute).toBe(wake_ups);
-            expect(cut.check.taker_orders_checked).toBe(full.check.taker_orders_checked);
-            expect(cut.check.taker_orders_checked).toBeGreaterThan(1);
         }, 120_000);
 
     it("keeps the planned windows' dozen that held, with their long run, in place of their hundred and twelve phases", async () => {

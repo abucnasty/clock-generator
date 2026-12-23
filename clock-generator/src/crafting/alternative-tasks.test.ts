@@ -105,18 +105,18 @@ describe("output swing counts above the planned one", () => {
 
     // a cycle takes its output swings from a machine that holds the planned count when they start: the count three
     // above it held on no sample or fixture but as a multiple of the planned count (6 at 3)
-    it("are tried up to two above it, and three above only where that is a multiple of it", async () => {
+    it("are tried up to two above it, and three above only where that is a multiple of it, 3 and 5 never", async () => {
         // PROCESSING_UNIT_15_CHEST_FED was the case of a planned 2 until its infinity chest gave the game's item first: 1
         const units = planClockAlternatives(await loadConfigFromFile(config_paths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY), options);
         expect(units.context.planned_swings).toBe(2);
-        expect(swingIds(units)).toEqual(["swings-3", "swings-4", "swings-1"]);
+        expect(swingIds(units)).toEqual(["swings-4", "swings-1"]);
         const utility = planClockAlternatives(await loadConfigFromFile(config_paths.UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT), options);
         expect(utility.context.planned_swings).toBe(3);
-        expect(swingIds(utility)).toEqual(["swings-4", "swings-5", "swings-6", "swings-2", "swings-1"]);
+        expect(swingIds(utility)).toEqual(["swings-4", "swings-6", "swings-2", "swings-1"]);
         // a planned count of 1 is not counted as having multiples: 4 at 1 held nowhere
         const grenade = planClockAlternatives(await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY), options);
         expect(grenade.context.planned_swings).toBe(1);
-        expect(swingIds(grenade)).toEqual(["swings-2", "swings-3"]);
+        expect(swingIds(grenade)).toEqual(["swings-2"]);
         // planning the three builds generates their clocks, which the shaping of the enable windows against ghost wakeups slowed
     }, 120_000);
 });
@@ -427,11 +427,9 @@ describe("swing counts whose counter is too long for the long run to count wake-
         it("waits as a fallback of its own on a build whose primary plans the other counts on an internal count", async () => {
             const config = await recycler();
             const swings = swingTasks(planClockAlternatives(config, options));
-            // 48,400 and 72,600 ticks
-            expect(swings.filter(task => task.wake_less_fallback === true).map(task => task.id).sort()).toEqual(["swings-2", "swings-3"]);
-            for (const id of ["swings-2", "swings-3"]) {
-                expect(swings.find(task => task.id === id)).toMatchObject({only_when_needed: true, fallback: true, wake_less_fallback: true});
-            }
+            // 48,400 ticks
+            expect(swings.filter(task => task.wake_less_fallback === true).map(task => task.id).sort()).toEqual(["swings-2"]);
+            expect(swings.find(task => task.id === "swings-2")).toMatchObject({only_when_needed: true, fallback: true, wake_less_fallback: true});
         });
     });
 

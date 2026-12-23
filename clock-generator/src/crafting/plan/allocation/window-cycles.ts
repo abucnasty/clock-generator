@@ -60,6 +60,19 @@ export function swingCountsListed(swings: number, planned: number, forced: boole
     return { lower: lower.filter(count => swingCountAllowed(pass, count)), higher: higher.filter(count => swingCountAllowed(pass, count)) };
 }
 
+/**
+ * Output swing counts at which no other clock is made. A cost skip, not a proof: a clock planned at one of them, or at
+ * a count the config forces, is made as before, and the build plan still lists them.
+ */
+const SKIPPED_OTHER_SWING_COUNTS: ReadonlySet<number> = new Set([3, 5]);
+
+/** The listed output swing counts (`swingCountsListed`) that get a clock of their own */
+export function otherSwingCountsOffered(...listing: Parameters<typeof swingCountsListed>): ReturnType<typeof swingCountsListed> {
+    const { lower, higher } = swingCountsListed(...listing);
+    const offered = (count: number) => !SKIPPED_OTHER_SWING_COUNTS.has(count);
+    return { lower: lower.filter(offered), higher: higher.filter(offered) };
+}
+
 /** What the window cycles of a build are planned from: today's cycle arithmetic */
 export interface CycleArithmetic {
     readonly config: Config;

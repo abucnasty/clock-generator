@@ -2,7 +2,6 @@ import type { ClockAlternativeTask, SmallerTimeStudyAllowanceState } from "../..
 import type { Stage } from "./stages";
 import { scheduledTask } from "./gates";
 import { hasListedIdCollision, type ListedClockRun, SMALLER_TIME_STUDY_MAKER } from "../rank";
-import { SHORT_PERIOD_CLOCK_ID } from "../verification/eligibility";
 import { TAKT_WITNESS_MAKER } from "../../takt-witness-task";
 import { TIGHTEN_SELECTED_MAKER } from "../../tighten-selected-task";
 
@@ -102,10 +101,9 @@ function allowed(b: Binding) {
         || (b.allowance !== undefined && (!b.allowance || typeof b.allowance.decided !== "boolean"
             || !strings(b.allowance.tried)))) return false;
     const { task, slot, wait } = b;
-    if (task.id === SMALLER_TIME_STUDY_MAKER || ((task.id === "primary" || task.id === SHORT_PERIOD_CLOCK_ID)
+    if (task.id === SMALLER_TIME_STUDY_MAKER || (task.id === "primary"
         && (task.only_when_needed || task.deferred_lower_swings))) return false;
-    if (task.id === SHORT_PERIOD_CLOCK_ID ? slot !== -1 || wait !== null
-        : task.id === "primary" ? slot !== 0 : !Number.isSafeInteger(slot) || slot <= 0) return false;
+    if (task.id === "primary" ? slot !== 0 : !Number.isSafeInteger(slot) || slot <= 0) return false;
     return !b.observed && !b.cut && canCaptureReplay(task) && !task.wake_less_fallback && !task.explored
         && task.id !== TAKT_WITNESS_MAKER
         && task.id !== TIGHTEN_SELECTED_MAKER && text(b.plan) && text(b.model) && text(b.engine) && text(b.data)
@@ -144,8 +142,8 @@ export function rebind(saved: Binding, target: Binding, smaller?: ListedClockRun
         if (target.task.only_when_needed !== promoted.only_when_needed
             || target.task.deferred_lower_swings !== promoted.deferred_lower_swings) return;
     }
-    if (target.task.id !== SHORT_PERIOD_CLOCK_ID && (saved.listing !== target.listing
-        || !equal(saved.signatures, target.signatures) || !equal(saved.allowance, target.allowance))) return;
+    if (saved.listing !== target.listing
+        || !equal(saved.signatures, target.signatures) || !equal(saved.allowance, target.allowance)) return;
     if (saved.wait !== target.wait || !equal(saved.config, target.config) || saved.engine !== target.engine
         || saved.data !== target.data || saved.model !== target.model || saved.plan !== target.plan
         || saved.rows.length !== target.rows.length) return;

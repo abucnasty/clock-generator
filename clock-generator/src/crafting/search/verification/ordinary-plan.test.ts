@@ -162,7 +162,6 @@ it.runIf(present)("distinguishes explicit Improve proof from an implicit overrid
     expect(api.ordinaryPlan(options, "improve", pass, proposal).price_selected).toBe(false);
     expect(api.ordinaryPlan(explicit, "improve", pass, proposal).price_selected).toBe(true);
     expect(api.ordinaryPlan(options, "full", pass, proposal).price_selected).toBe(true);
-    expect(api.ordinaryPlan(explicit, "optimize", pass, { ...proposal, short_period: true }).price_selected).toBe(false);
 });
 
 it.runIf(present)("keeps contradictions visible and incomplete indices unknown", () => {
@@ -260,7 +259,7 @@ it.runIf(present)("stops at the failing pickup and verifies its exact unreused p
     expect(compareStarts(p, row)).toBe("different");
 });
 
-it.runIf(present)("requires the exact sampled failure prefix and recognizes a deferred order reset", () => {
+it.runIf(present)("requires the exact sampled failure prefix", () => {
     const p = assessed();
     const row = failure(p, { judged_offsets: [0,2,4] }, 4);
     expect(compareStarts(p, row)).toBe("failed");
@@ -269,12 +268,6 @@ it.runIf(present)("requires the exact sampled failure prefix and recognizes a de
     row.trace.judged_offsets = [0,2,4];
     row.run.check.failed_start_offset = 2;
     expect(compareStarts(p, row)).toBe("different");
-    const screen = api.ordinaryPlan(request, "find", { kind: "screen", ticks: 36000, phases: 12, defer_orders: true }, proposal);
-    const order = failure(screen, sample, 0);
-    Object.assign(order.run.check, { failed_taker_order: "local", taker_orders_checked: 2, start_phases_checked: 1 });
-    expect(compareStarts(screen, order)).toBe("failed");
-    order.trace.judged_offsets = [0];
-    expect(compareStarts(screen, order)).toBe("different");
 });
 
 it.runIf(present)("validates a counter proof that stopped at the first failing physical tick", () => {
@@ -351,14 +344,10 @@ it.runIf(present)("checks the original offsets through successive retained confi
     expect(compareStarts(kept.plan, kept)).toBe("different");
 });
 
-it.runIf(present)("validates failures in the long run and the first taker-order check before shifted starts", () => {
+it.runIf(present)("validates a failure in the long run before shifted starts", () => {
     const plan = assessed();
     const row = failure(plan, { mode: "initial", judged_offsets: [0], interval: { first_tick: 1, end_tick: 100 } }, 0);
     expect(compareStarts(plan, row)).toBe("failed");
-    Object.assign(row.run.check, { failed_taker_order: "local", taker_orders_checked: 2 });
-    expect(compareStarts(plan, row)).toBe("failed");
-    row.run.check.taker_orders_checked = 1;
-    expect(compareStarts(plan, row)).toBe("different");
 });
 
 it.runIf(present)("a requested proof can still yield only sampled starts", () => {

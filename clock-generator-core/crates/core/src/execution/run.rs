@@ -972,28 +972,14 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         (bin <= cap).then_some((bin, cycles, cap / bin))
     });
     let mut boundary_by_key: HashMap<keys::StateKey, i64> = HashMap::new();
-    let mut repeat_observations = None;
-    let mut exact_boundaries = (o.observe_repeat_proof == Some(true) && o.certify_repeat != Some(true) && stop_bin.is_some())
+    let mut exact_boundaries = (o.observe_repeat_proof == Some(true) && stop_bin.is_some())
         .then(super::repeat_ledger::ExactBoundaries::default);
-    let mut margin_tracking = None;
-    if let Some((bin, _, _)) = stop_bin {
-        if o.certify_repeat == Some(true) {
-            let mut tracker = super::repeat_certificate::RepeatObservations::default();
-            let mut values = Vec::new();
-            keys::certificate_key_into(&mut world, &mut key, &mut values)?;
-            tracker.observe(std::mem::take(&mut key), values, 0, bin, Default::default());
-            repeat_observations = Some(tracker);
-            margin_tracking = Some(super::repeat_certificate::MarginTracking::start(world.machines.len()));
-            for (index, machine) in world.machines.iter_mut().enumerate() {
-                machine.bonus_margin_index = Some(index);
-            }
-        } else {
-            keys::key_into(&mut world, false, &mut key)?;
-            if let Some(exact) = &mut exact_boundaries {
-                exact.capture(&world, 0, false);
-            }
-            boundary_by_key.insert(std::mem::take(&mut key), 0);
+    if stop_bin.is_some() {
+        keys::key_into(&mut world, false, &mut key)?;
+        if let Some(exact) = &mut exact_boundaries {
+            exact.capture(&world, 0, false);
         }
+        boundary_by_key.insert(std::mem::take(&mut key), 0);
     }
     let held = |world: &World| -> Vec<f64> { world.inserters.iter().map(|a| a.held.map_or(0.0, |(_, q)| q)).collect() };
     let mut held_before = held(&world);
@@ -1015,7 +1001,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     tell("simulate_start", &world);
     let span_start = world.tick;
     let priced_stop = stop_bin.zip(o.prove_repeat_cycles).filter(|(_, cap)| {
-        cap.is_finite() && *cap > 0.0 && o.certify_repeat != Some(true) && matches!(recording, Some(Ok(_)))
+        cap.is_finite() && *cap > 0.0 && matches!(recording, Some(Ok(_)))
     }).map(|((bin, cycles, _), cap)| (bin, cycles, (cap / cycles).floor() as i64));
     let mut priced_observations = priced_stop.map(|(bin, _, _)| PairObservations::new(1, bin));
     let mut priced_span = None;
@@ -1193,40 +1179,25 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         observe_first_repeat(&world);
         if let Some((bin, window_cycles, last_bin)) = stop_bin.filter(|&(b, _, last)| ticks % b == 0 && ticks / b <= last) {
             let boundary = ticks / bin;
-            let repeated = if let Some(tracker) = repeat_observations.as_mut() {
-                let mut values = Vec::new();
-                keys::certificate_key_into(&mut world, &mut key, &mut values)?;
-                let margin = margin_tracking.as_ref().expect("certificate tracks the comparisons").take();
-                tracker.observe(std::mem::take(&mut key), values, boundary, bin, margin)
-                    .map(|(evidence, witness_key, witness_bonus)| {
-                        let meta = super::return_witness::WitnessMeta::of(&world, &labels, None);
-                        return_witness = super::return_witness::ReturnWitness::from_key(
-                            &witness_key, &witness_bonus, &meta, evidence, bin,
-                        ).map(Box::new);
-                        (boundary - evidence.repeat_ticks / bin, Some(evidence))
-                    })
-            } else {
-                keys::key_into(&mut world, false, &mut key)?;
-                if let Some(exact) = &mut exact_boundaries {
-                    exact.capture(&world, boundary, false);
+            keys::key_into(&mut world, false, &mut key)?;
+            if let Some(exact) = &mut exact_boundaries {
+                exact.capture(&world, boundary, false);
+            }
+            let earlier = boundary_by_key.get(&key).copied();
+            if earlier.is_none() {
+                if boundary < last_bin {
+                    boundary_by_key.insert(std::mem::take(&mut key), boundary);
+                } else {
+                    boundary_by_key.clear();
                 }
-                let earlier = boundary_by_key.get(&key).copied();
-                if earlier.is_none() {
-                    if boundary < last_bin {
-                        boundary_by_key.insert(std::mem::take(&mut key), boundary);
-                    } else {
-                        boundary_by_key.clear();
-                    }
-                }
-                earlier.map(|earlier| (earlier, None))
-            };
-            if let Some((earlier, certification)) = repeated {
+            }
+            if let Some(earlier) = earlier {
                 state_repeat = Some(StateRepeat {
                     bin_ticks: bin as f64,
                     window_cycles_per_bin: window_cycles,
                     from_bin: earlier as f64,
                     cycle_bins: (boundary - earlier) as f64,
-                    certification,
+                    certification: None,
                 });
             }
         }
@@ -1273,13 +1244,6 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     if let Some(earlier) = earlier_indices {
         MarginTracking::restore_indices(&mut world, earlier);
     }
-    if margin_tracking.is_some() {
-        for machine in &mut world.machines {
-            machine.bonus_margin_index = None;
-        }
-    }
-    drop(margin_tracking);
-    let repeat_certificate_observation = repeat_observations.and_then(|observations| observations.best.or(observations.first_match));
     // nobody observes after the span
     world.sched.events = None;
     // the last tick of the span, which a run of one copy judges up to
@@ -1579,7 +1543,6 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         state_repeat,
         repeat_proof,
         return_witness,
-        repeat_certificate_observation,
         output_dropped_at_first_tick,
         ticks_simulated: warm_up_ticks + recorded,
         recorded_ticks: recorded,
@@ -2029,7 +1992,7 @@ mod tests {
     }
 
     #[test]
-    fn return_witness_wired_for_exact_certified_and_priced_long_runs() {
+    fn return_witness_wired_for_exact_and_priced_long_runs() {
         use super::super::repeat_ledger::FAIL_EXACT_READS;
 
         // S1: IRON_GEAR_WHEEL_BULK with a simple clocked run
@@ -2041,7 +2004,7 @@ mod tests {
         config["inserters"][1]["overrides"] = json!({
             "enable_control": {"mode": "CLOCKED", "window_cycle_ticks": 360, "ranges": [{"start": 0, "end": 59}]}
         });
-        let mut options = json!({
+        let options = json!({
             "cold_start": true,
             "window_cycle_ticks": 360,
             "warmup_window_cycles": 2,
@@ -2069,12 +2032,6 @@ mod tests {
         FAIL_EXACT_READS.set(previous);
         assert_eq!(sampled["fields"]["repeat_proof"]["status"], "sampled");
         assert!(sampled["fields"].get("return_witness").is_none());
-
-        // Certified long run (certify_repeat: true)
-        options["certify_repeat"] = json!(true);
-        let certified = witness_run(&config, &options, false).unwrap();
-        assert!(certified["fields"]["state_repeat"].get("certification").is_some(), "{certified}");
-        assert!(certified["fields"].get("return_witness").is_some(), "certified long run must publish return_witness");
 
         // Priced span (prove_repeat_cycles) on fractional-loss fixture
         let mut request: Value = serde_json::from_str(include_str!("../../tests/fixtures/fractional-loss.json")).unwrap();

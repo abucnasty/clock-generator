@@ -69,8 +69,7 @@ it("reports every shifted start to a callback supplied by the options object", a
         },
     });
     generateClockAlternatives(config, options);
-    // The LCM 18 repeat adds 16 progress reports after the Euclidean Swings checks.
-    expect(reports).toHaveLength(84);
+    expect(reports).toHaveLength(67);
     expect(reports.at(-1)?.step).toBe("Done");
 });
 
@@ -90,7 +89,7 @@ it("reports shifted starts to a progress callback registered during generation",
     } finally {
         stopObserving();
     }
-    expect(reports).toHaveLength(40);
+    expect(reports).toHaveLength(23);
     expect(reports[0]).toMatchObject({ step: "Euclidean Swings", detail: expect.stringContaining("Ghost round 1") });
     expect(reports.filter(report => report.step === "Euclidean Swings"
         // the ghost rounds' checks say which round they belong to before the check's own caption

@@ -183,7 +183,7 @@ type FindLane = { belt_id: number; lane: number };
 export type FindTopology = { modelled: FindLane[]; shared: FindLane[]; copies_trials_enabled: boolean } | "unknown";
 type FindCandidate = Pick<ClockAlternative, "id" | "ranking" | "verdict" | "assessment" | "checked_lanes" | "judged_output_wait">;
 
-export type FindFailedClause = "eligible_maker" | "enable_windows" | "target_rate" | "shared_lane_losses" | "stability"
+export type FindFailedClause = "enable_windows" | "target_rate" | "shared_lane_losses" | "stability"
     | "one_copy_recovery" | "output_wait" | "topology_unknown" | "checked_lane_missing" | "copies_recovery"
     | `checked_lane:${CheckedLaneState["kind"] | LaneNotCheckedReason["code"]}`;
 
@@ -193,13 +193,6 @@ function failedFindLaneRow(rows: CheckedLaneRow[]): FindFailedClause | undefined
     if (state !== undefined) return `checked_lane:${"reason" in state ? state.reason.code : state.kind}`;
 }
 
-export const SHORT_PERIOD_CLOCK_ID = "short_period";
-const RECOMMEND_SHORT_PERIOD_CLOCKS = false;
-
-export function canRecommendClock(id: string | undefined): boolean {
-    return RECOMMEND_SHORT_PERIOD_CLOCKS || id !== SHORT_PERIOD_CLOCK_ID;
-}
-
 /** The first Find check this candidate fails on its judged configuration, or undefined when it qualifies for Find. */
 export function findFailedClause(
     clock: FindCandidate,
@@ -207,7 +200,6 @@ export function findFailedClause(
     pass?: Pick<OutputSwingPass, "wait">,
 ): FindFailedClause | undefined {
     const { ranking, assessment } = clock;
-    if (!canRecommendClock(clock.id)) return "eligible_maker";
     if (ranking.no_enable_windows) return "enable_windows";
     if (!ranking.meets_target_rate || ranking.runs_fast !== undefined) return "target_rate";
     if ((assessment.shared_lane_losses?.length ?? 0) > 0) return "shared_lane_losses";

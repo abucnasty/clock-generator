@@ -1,4 +1,4 @@
-import { openOrdinaryModel, rankWithModel, canRecommendClock, listWithModel, type ClockRanking, type PreferenceModel } from "./search";
+import { openOrdinaryModel, rankWithModel, listWithModel, type ClockRanking, type PreferenceModel } from "./search";
 /**
  * Layer 2 of an exhaustive staged generation (staged.ts): a worklist of output waits after layer 1, today's deeper run, and the comparison
  * of the union's pick with layer 1's.
@@ -157,13 +157,13 @@ function rankingAt(clock: ClockAlternative, wait: number | null, limit: OutputSw
 
 /**
  * The legacy selection rule over `ranked` at `wait`: the final ranking of a pass (`combineClockAlternativeRuns` with the output-wait
- * preference and the merged windows), the short clock only where it can be recommended (`canRecommendClock`). Null where it lists nothing.
+ * preference and the merged windows). Null where it lists nothing.
  */
 function pickOf(model: PreferenceModel, ranked: readonly StagedRanked[], wait: number | null, limit: OutputSwingLimit | undefined): Listed | null {
     const { runs, places } = runsOf(ranked);
     const combined = listWithModel(model, runs, clock => rankingAt(clock, wait, limit), true,
         wait === null ? undefined : clock => qualifiesAtOutputWait(clock, wait));
-    const index = combined.order.find(it => canRecommendClock(combined.alternatives[it].id));
+    const index = combined.order.at(0);
     return index === undefined ? null : { clock: combined.alternatives[index], ...places[index] };
 }
 

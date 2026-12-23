@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ClockAlternative } from "./alternatives-types";
-import { costKey, distanceFromSetpointKey, isListedOrdinaryClock, legacyRecoveryKey, periodKey, recoveryKey, SHORT_PERIOD_CLOCK_ID, signalsKey, type ClockRanking } from "./search";
+import { costKey, distanceFromSetpointKey, isListedOrdinaryClock, legacyRecoveryKey, periodKey, recoveryKey, signalsKey, type ClockRanking } from "./search";
 import { holdsOutputKey, tierKey, windowsKey } from "./search/rank";
 
 /** A clock that meets the target rate exactly and was tried, unless told otherwise */
@@ -19,7 +19,6 @@ describe("whether a clock is a listed ordinary clock", () => {
         ["a holding clock with no recovery", { verdict: "no recovery" }, true],
         ["an unstable clock", { verdict: "unstable", assessment: { holds: false } }, true],
         ["a clock with no enable windows", { ranking: ranking({ no_enable_windows: true }) }, false],
-        ["a short clock", { id: SHORT_PERIOD_CLOCK_ID }, false],
     ];
 
     it.each(cases)("%s", (_name, fields, expected) => {

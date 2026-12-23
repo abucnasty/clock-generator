@@ -8,7 +8,6 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 - contracts: a loss trial that does not recover carries `failure`, the inserters and machines as it left them
 - contracts: publish a decoded `return_witness` on each proved repeat in long runs, loss trials and priced proofs
-- contracts: report short-period transfer plans and repeat evidence with `short_period` and `certify_repeat`
 - contracts: run answers report executed, omitted and credited loop ticks and loss cut outcomes
 - contracts: the run option `log_timetable` marks the maker log's timetable; a session counts that answer toward its bounds as the same run without it
 - simulation: the drill warm-up replay also runs where a run records its timetable, and records the cycles it leaves out
@@ -37,7 +36,6 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - contracts: a config decodes `output_lines`, in full or as fallbacks alone, and is refused beside `output_belt`
 - belts: a test replays the kept belt-join game recordings on the output belt's join model, tick for tick
 - docs: added a contributor guide to host requests, simulator modules and recording order
-- batch: Node’s `runJobBatch` admits requests in order and returns each response in its submitted position [#941](https://github.com/abucnasty/clock-generator/pull/941)
 - bindings: introduced an opt-in Rust simulator with a native Node add-on and browser WebAssembly binding [#940](https://github.com/abucnasty/clock-generator/pull/940)
 
 ### Changed
@@ -92,5 +90,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Removed
 
+- contracts: the run options `short_period`, with the short transfer plan it asked for, and `certify_repeat`
+- bindings: the Node call `runJobBatch` and its setting `CORE_BATCH_THREADS`
 - contracts: a config's `overrides.ignored_lcm_ingredients` is refused; `overrides.lcm` only sets how many output cycles the planner puts in a window cycle
 - contracts: remove the unsent run options `planning_key_counts`, `growing_control_key` and `read_tick_span`

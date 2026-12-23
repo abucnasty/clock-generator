@@ -144,10 +144,6 @@ describe('.github/workflows/test.yml generation-shards wiring', () => {
     const generation = workflow.step('generation-shards', 'Generation tests');
     const upload = workflow.step('generation-shards', 'Generation timing report');
 
-    it('never sets CORE_BATCH_THREADS at workflow, job, or non-generation-shards level', () => {
-        expect(workflow_text).not.toContain('CORE_BATCH_THREADS');
-    });
-
     it('preserves shard flag, all reporters, output files, and artifact upload', () => {
         expect(generation.run).toContain('--shard=${{ matrix.shard }}/${{ strategy.job-total }}');
         expect(generation.run).toContain('--reporter=default');

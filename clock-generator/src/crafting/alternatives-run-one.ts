@@ -1,5 +1,5 @@
 import { bindOutputControls } from "./search/verification/worker-controls";
-import { openOrdinaryModel, findQualification, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, SHORT_PERIOD_CLOCK_ID, type PreferenceModel, SMALLER_TIME_STUDY_MAKER } from "./search";
+import { openOrdinaryModel, findQualification, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, type PreferenceModel, SMALLER_TIME_STUDY_MAKER } from "./search";
 import { recording, recordListing, recordLosses } from "./search/verification/record";
 import { ordinaryLossGroups } from "./search/verification/ordinary-plan";
 import { excessLossOf } from "./random-margins";
@@ -61,7 +61,7 @@ import { carryFindPreview, inFindMaker, noteFindJudgement, withdrawFindCheck, wi
 import { deciderOrderMatches, mergeCloseWindows, windowMap } from './installation';
 import { acceptsWindowMerge, fastPercent, holds, keepsWindowMergeCost, outputCapacityPerSecond, sharedLaneLossNote, windowDeciderCount, windowMergeCostOf, withOutputSwings, withResolvedName, withSmallerTimeStudyMaker } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeRun } from './alternatives-types';
-import { SkippedWindowVariant, TILED_LCM_REPEAT, asBuiltNotes, beltNote, disturbanceTrialNote, itemsPerSecondOverCopies, movedNamed, plannedChestDrillWindows, wakeUpsFromStartsNote, withCopiesTrial } from './alternatives-definitions';
+import { SkippedWindowVariant, asBuiltNotes, beltNote, disturbanceTrialNote, itemsPerSecondOverCopies, movedNamed, plannedChestDrillWindows, wakeUpsFromStartsNote, withCopiesTrial } from './alternatives-definitions';
 import type { HandRoomComparison, VerificationAssessment } from './alternatives-definitions';
 
 /** The refusal of a clock that exports no control because its planning run moved no item (`planningRunMovedNothing`) */
@@ -200,7 +200,7 @@ export function runAlternativeOfWithModel(
     try {
         result = withSmallerTimeStudyMaker(definition.id, () => inFindMaker(definition.id, () => definition.run()));
     } catch (error) {
-        if (error === TILED_LCM_REPEAT || error instanceof NoAllowedOutputSwingCount) {
+        if (error instanceof NoAllowedOutputSwingCount) {
             withdrawFindMaker(definition.id, "skipped");
             return null;
         }
@@ -539,8 +539,7 @@ export function runAlternativeOfWithModel(
             ...loopStockBoundOf(config, row.result, trial.clock_window_cycle) };
         const listed_strategy = definition.tightened_listing?.strategy ?? strategyListedAs(strategy, row.listing ?? {});
         const checked_lanes = lanes_run;
-        const id = definition.id === SHORT_PERIOD_CLOCK_ID ? SHORT_PERIOD_CLOCK_ID
-            : definition.tightened_listing?.id ?? alternativeIdOf(listed_strategy, definition);
+        const id = definition.tightened_listing?.id ?? alternativeIdOf(listed_strategy, definition);
         const return_witnesses = materializeReturnWitnesses(id, proof_ledger);
         const recovery_failures = recoveryFailuresOf(proof_ledger);
         const clock = { id, maker: definition.id === SMALLER_TIME_STUDY_MAKER ? SMALLER_TIME_STUDY_MAKER : row.id, label: row.label, description, result: row.result, ...(row.rounded && { rounded: row.rounded }),
@@ -615,8 +614,7 @@ export function runAlternativeOfWithModel(
     logger.log(`Clock "${label}": windows=${inserter_window_count} verdict=${exact.verdict} stable=${disturbance_trial?.survives ?? "not tried"} as-built=${as_built?.actual_output_items}/${expected_output_items} planned=${actual_output_items} belt=${clockBeltLabel(belt) || "none"}`);
     if (result.simulation_duration.exact_ticks ? result.simulation_duration.exact_ticks.denominator === 1 : Number.isInteger(window_cycle_ticks)) {
         // A separate pass after the maker's own checks. A rejected merge never changes its verification cache or listing.
-        // A short clock is listed with the exported wiring that earned its repeat certificate.
-        if (definition.id === SHORT_PERIOD_CLOCK_ID || merged || currentRegionScope() !== undefined || exact.verdict !== "stable"
+        if (merged || currentRegionScope() !== undefined || exact.verdict !== "stable"
             || exact.assessment.disturbance_trial?.survives !== true) return list(exact);
         const on = used.planned_on ?? config;
         let kept = exact;

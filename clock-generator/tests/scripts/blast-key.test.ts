@@ -194,11 +194,10 @@ describe('the environment in the blast cache key', () => {
         };
 
         it('rejects retired backend switches and unknown core variables', () => {
-            for (const name of ['CORE_ADAPTER', 'CORE_ADAPTER_PROVEN', 'CORE_ADAPTER_SKIP', 'CORE_SOMETHING_NEW']) {
+            for (const name of ['CORE_ADAPTER', 'CORE_ADAPTER_PROVEN', 'CORE_ADAPTER_SKIP', 'CORE_BATCH_THREADS', 'CORE_SOMETHING_NEW']) {
                 expect(key({ [name]: 'core' }).stderr).toContain(name);
                 expect(key({ [name]: 'core' }).status).not.toBe(0);
             }
-            expect(engineOf({ CORE_BATCH_THREADS: '2' }).env).toEqual({ CORE_BATCH_THREADS: '2' });
         });
 
         it('keys the selected add-on and pickup geometry source by content', () => {

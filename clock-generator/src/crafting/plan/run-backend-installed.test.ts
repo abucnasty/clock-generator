@@ -2,9 +2,8 @@ import { expect, test, vi } from "vitest";
 import { sample } from "../../../tests/configs/kepler-chest";
 import { parseConfigFromObject } from "../../config/config-browser";
 import { openNativeSession, useNativeSimulator } from "../../node";
-import { withTickLedger } from "../tick-ledger";
 import { withQuietSampledStarts, withRunMemo } from "./run-memo";
-import { assertBackendCanOpen, assertBackendUnbound, backendTaskActive, backendOwner, beginPrefetchedRuns, currentRunBackend, freshRunBackend, installRunBackend, registerRunBackend, replaceOwnedRunBackend, runBackendCounts, runObservation, withInstalledTask, withRunBackend, type RunBackend, type TaskCounts, currentRunMemo } from "./run-backend";
+import { assertBackendCanOpen, assertBackendUnbound, backendTaskActive, backendOwner, currentRunBackend, freshRunBackend, installRunBackend, registerRunBackend, replaceOwnedRunBackend, runBackendCounts, runObservation, withInstalledTask, withRunBackend, type RunBackend, type TaskCounts, currentRunMemo } from "./run-backend";
 
 const accepted = '{"ok":true,"probe":2,"loops":{"span":7}}';
 const refused = '{"ok":false,"refused":"limit"}';
@@ -41,7 +40,6 @@ test("quiet proof and direct requests use the frozen job while reporting only th
                 expect(currentRunMemo()).toBe(memo);
                 const view = currentRunBackend()!;
                 expect(backendOwner(view)).toBe(owner);
-                expect(view.core.batch).toBeUndefined();
                 expect(view.core.run("limit")).toBe(refused);
                 expect(view.core.run("proof")).toBe(accepted);
                 return ask();
@@ -139,41 +137,14 @@ test("the real registered native opener can install once under quiet ownership",
     });
 });
 
-test("a parent batch survives, local discarded answers reach the existing ledger once", () => {
-    const core = Object.freeze({
-        run: () => accepted,
-        batch(requests: string[]) {
-            expect(this).toBe(core);
-            return { answers: requests.map(() => accepted), memberMs: [] };
-        },
-    });
-    installed({ core }, () => {
-        const build = config();
-        const batch = () => beginPrefetchedRuns(() => [[build, {}]]);
-        const parent = batch()!;
-        const report = vi.fn();
-        withInstalledTask(() => expect(batch()).toBeUndefined(), report);
-        expect(batch()).toBeUndefined();
-        parent.end();
-        let ticks = 0;
-        withTickLedger(ledger => { ticks = ledger.rows.reduce((sum, row) => sum + row.ticks, 0); }, () => {
-            withInstalledTask(() => {
-                const pending = batch()!;
-                pending.end();
-                pending.end();
-            }, report);
-        }, { read_shadows: false });
-        expect(ticks).toBe(7);
-        expect(report.mock.calls[0][0]).toMatchObject({ dispatches: 0, unused: 0 });
-        expect(report.mock.calls[1][0]).toMatchObject({ dispatches: 1, batch_members: 1, unused: 1 });
-    });
-});
-
-test("batch loss, panic and cleanup errors keep the original failure and restore before delivery", () => {
-    const primary = Error("batch");
+test("a thrown request, panic and cleanup errors keep the original failure and restore before delivery", () => {
+    const primary = Error("request");
     const cleanup = Error("end");
     const delivery = Error("delivery");
-    const owner = { core: { run: () => '{"ok":true,"panic":true,"probe":2}', batch() { throw primary; } },
+    const owner = { core: { run: (request: string) => {
+        if (request === "lost") throw primary;
+        return '{"ok":true,"panic":true,"probe":2}';
+    } },
         proof_cache: { begin: vi.fn(), end: vi.fn(), counts: vi.fn() } };
     installed(owner, () => {
         const build = config();
@@ -183,9 +154,9 @@ test("batch loss, panic and cleanup errors keep the original failure and restore
         try {
             withInstalledTask(() => withRunMemo(() => {
                 runObservation(build, {}, "probe", true);
-                currentRunBackend()!.core.batch!(["a", "b"]);
+                currentRunBackend()!.core.run("lost");
             }), counts => {
-                expect(counts).toMatchObject({ dispatches: 2, members: 3, missing_replies: 2, panics: 1 });
+                expect(counts).toMatchObject({ dispatches: 2, members: 2, missing_replies: 1, panics: 1 });
                 expect(currentRunBackend()).toBe(owner);
                 expect(withInstalledTask(() => 9)).toBe(9);
                 throw delivery;

@@ -35,7 +35,7 @@ describe('core-cache-key.sh', () => {
     beforeEach(() => {
         dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'core-cache-key-')));
         repo = path.join(dir, 'repo');
-        for (const name of ['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'scripts/build.mjs', 'README.md', ...['core', 'batch', 'node', 'wasm-session'].map(crate => `crates/${crate}/src/lib.rs`)]) {
+        for (const name of ['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'scripts/build.mjs', 'README.md', ...['core', 'job', 'node', 'wasm-session'].map(crate => `crates/${crate}/src/lib.rs`)]) {
             write(`clock-generator-core/${name}`, `first ${name}`);
         }
         write('.gitignore', 'target/\n');
@@ -71,7 +71,7 @@ describe('core-cache-key.sh', () => {
         ['.cargo/config.toml', ['addon', 'wasm']],
         ['clock-generator-core/crates/core/src/lib.rs', ['addon', 'wasm']],
         ['clock-generator-core/crates/core/src/new.rs', ['addon', 'wasm']],
-        ['clock-generator-core/crates/batch/src/lib.rs', ['addon']],
+        ['clock-generator-core/crates/job/src/lib.rs', ['addon']],
         ['clock-generator-core/crates/node/src/lib.rs', ['addon']],
         ['clock-generator-core/crates/wasm-session/src/lib.rs', ['wasm']],
         ['clock-generator-core/crates/wasm-session/build.rs', ['wasm']],

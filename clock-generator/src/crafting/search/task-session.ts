@@ -14,8 +14,7 @@ type Logical = {
 };
 
 function incomplete(counts: TaskCounts | undefined) {
-    return !counts || counts.missing_replies !== 0 || counts.malformed !== 0
-        || counts.malformed_batches !== 0 || counts.extra_replies !== 0;
+    return !counts || counts.missing_replies !== 0 || counts.malformed !== 0;
 }
 
 // Ledger ticks include logical work. Only a physical receipt can establish steps.

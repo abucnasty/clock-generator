@@ -64,24 +64,6 @@ describe("why the selected clock does not meet goal 1", () => {
             .toContain("reach inserters 2 and 4 in another phase: from such a start it moves 160 of 176 items a window cycle.");
     });
 
-    it("is the taker order of a clock that holds with the takers of one machine served in one order and not in another", () => {
-        const unstable = clock({
-            label: "Takt Batches: 1 output swing each output cycle", verdict: "unstable", meets_target_rate: false,
-            assessment: { holds: false, items_per_second: 7.5, disturbance_trial: null },
-            failed_taker_order: "ascending", competing_takers: [["inserter:6", "inserter:7"]],
-            as_built_output: { items: 160 },
-        });
-        expect(whyNotStable([unstable], 0, moving)).toEqual({
-            cause: "taker order",
-            message: "The recommended clock (Takt Batches: 1 output swing each output cycle) holds the setpoint when inserters 6 and 7 are "
-                + "served in one order, but not in another: then it moves 160 of 176 items a window cycle. The game serves inserters that "
-                + "take from one machine in a fixed order, which the configuration does not tell, so the build can fall short.",
-        });
-        // the takers of several machines are named together
-        expect(whyNotStable([{ ...unstable, competing_takers: [["inserter:5", "inserter:7"], ["inserter:22", "inserter:25"]] }], 0, moving)?.message)
-            .toContain("when inserters 5, 7, 22 and 25 are served in one order");
-    });
-
     it("is no recovery for a clock that holds the target and does not get back after the losses it names", () => {
         expect(whyNotStable([noRecovery(["coal stops arriving"])], 0, moving)).toEqual({
             cause: "no recovery",

@@ -32,7 +32,7 @@ CORE=clock-generator-core
 PATHS=(.cargo "$CORE/.cargo" "$CORE/Cargo.toml" "$CORE/Cargo.lock" "$CORE/rust-toolchain.toml" "$CORE/scripts/build.mjs" "$CORE/crates/core")
 case $KIND in
   addon)
-    PATHS+=("$CORE/crates/batch" "$CORE/crates/node")
+    PATHS+=("$CORE/crates/job" "$CORE/crates/node")
     PROFILE=addon
     PACKAGE=clock-generator/package.json
     SCRIPT=build:core-addon

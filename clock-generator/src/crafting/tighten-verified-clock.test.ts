@@ -32,8 +32,8 @@ import * as trialLongRun from "./trial-long-run";
 import * as unclockedRunBuild from "./plan/unclocked-run-build";
 import * as unclockedRunTypes from "./plan/unclocked-run-types";
 
-const isTighteningScreen = (through: unknown): boolean =>
-    typeof through === "object" && through !== null && "screen" in through && through.screen === "tightening";
+/** The tightening's screen is the check that discards on cost after its long run */
+const isTighteningScreen = (through: unknown): through is (wakeups: number) => boolean => typeof through === "function";
 
 const trace = (held: number[]): InserterHandSeries => ({
     inserter_id: "inserter:1", held, held_item: [], status: [],
@@ -1056,16 +1056,14 @@ describe("tightening retention", () => {
             expect(windowRangesOf(args[1])).toEqual({ [id]: cut });
             expect(args[2]).toBe(period);
             const through: unknown = args[11];
-            if (typeof through === "object" && through !== null && "discardAfterLongRun" in through
-                && typeof through.discardAfterLongRun === "function") {
+            if (isTighteningScreen(through)) {
                 expect(kind).toBe("screen");
-                expect(through).toMatchObject({ screen: "tightening" });
                 expect(args[4]).toBe(period);
-                expect(through.discardAfterLongRun(149)).toBe(false);
-                expect(through.discardAfterLongRun(151)).toBe(true);
-                expect(through.discardAfterLongRun(149.999)).toBe(false);
-                expect(through.discardAfterLongRun(149.9999)).toBe(edits.mock.calls.length === 1);
-                if (through.discardAfterLongRun(150)) {
+                expect(through(149)).toBe(false);
+                expect(through(151)).toBe(true);
+                expect(through(149.999)).toBe(false);
+                expect(through(149.9999)).toBe(edits.mock.calls.length === 1);
+                if (through(150)) {
                     events.push("discard");
                     return null;
                 }
@@ -1110,7 +1108,7 @@ describe("tightening retention", () => {
     });
 });
 
-describe("short-period screening", () => {
+describe("the start phases of a screen", () => {
     it.each([[20, 20], [24, 24], [25, trialCore.AS_BUILT_START_PHASES], [32, trialCore.AS_BUILT_START_PHASES]])(
         "screens a period of %s ticks from %s start phases", async (period, phases) => {
             const { stockFor, checkOf, inputOf, ledger } = await machineInput(period);
