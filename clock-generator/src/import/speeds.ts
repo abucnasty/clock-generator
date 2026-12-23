@@ -14,7 +14,8 @@
  * An effect of modules and beacons is a whole number of 1/10000, rounded three times as the game rounds it:
  * 1. each module: its value x the quality factor (a 32-bit float), to the nearest whole number, halves away from zero;
  * 2. each beacon: the sum of its modules x its efficiency (32-bit floats), cut toward zero;
- * 3. each beacon prototype: the sum of its beacons x the profile entry as the data file holds it, to the nearest again.
+ * 3. each beacon prototype: the sum of its beacons x the profile entry, to the nearest again. The data file writes 14 of
+ *    the 100 entries with float noise (0.44719999999999993 for the game's 0.4472), which `profileEntry` takes off.
  * Speed, consumption and productivity all follow this. With it the speeds of all 73 recorded cells are the game's.
  *
  * All other arithmetic is exact, on numbers read from their shortest decimal string. The numbers that leave this module are fractions.
@@ -227,6 +228,9 @@ const moduleEffect = (value: number, quality_factor: number): number => nearest(
 
 /** What one beacon passes on of the sum of its modules, before the profile */
 const beaconEffect = (modules: number, efficiency: number): number => Math.trunc(Math.fround(Math.fround(modules) * Math.fround(efficiency)));
+
+/** A profile entry without the float noise of the data file: 12 significant digits, more than an entry is written with */
+const profileEntry = (value: number): number => Number(value.toPrecision(12));
 
 /** What all beacons of one prototype give a machine together */
 const prototypeEffect = (beacons: number, profile_entry: number): number => nearest(beacons * profile_entry);
@@ -487,7 +491,7 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
         if (use_beacons) {
             for (const alike of prototypes.values()) {
                 const profile = alike[0].row.profile ?? [1];
-                const entry = profile.length === 0 ? 1 : profile[Math.min(counted.get(counterOf(alike[0])) ?? 1, profile.length) - 1];
+                const entry = profile.length === 0 ? 1 : profileEntry(profile[Math.min(counted.get(counterOf(alike[0])) ?? 1, profile.length) - 1]);
                 for (const effect of EFFECTS) {
                     const given = prototypeEffect(alike.reduce((sum, beacon) => sum + beacon.passed[effect], 0), entry);
                     if (given === 0) continue;

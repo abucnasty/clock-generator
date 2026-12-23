@@ -246,7 +246,8 @@ describe("the three roundings of module and beacon effects", () => {
     // Every expected value is worked out by hand in whole 1/10000. A silo's own speed is 1, so its speed is 1 + effect / 10000.
     // 1. a module: value x quality factor, to the nearest whole number
     // 2. a beacon: the sum of its modules x the beacon's efficiency, both and the product as 32-bit floats, cut toward zero
-    // 3. all beacons of a kind: their sum x the profile entry as the data file holds it, to the nearest whole number
+    // 3. all beacons of a kind: their sum x the profile entry of 4 decimals, to the nearest whole number.
+    // The data file writes some entries with float noise: 0.44719999999999993 for 5 beacons, 0.23569999999999997 for 18, 0.22359999999999997 for 20
     const SPEED_CASES = [
         // An epic beacon's efficiency 2.1 is 2.0999999046 in 32 bits, so a product falls a little short of the whole number.
         // The 32-bit product is that whole number again where it is the nearest float, else the cut takes 1 off.
@@ -257,9 +258,9 @@ describe("the three roundings of module and beacon effects", () => {
         { what: "4 epic beacons, 2 epic speed modules 2", count: 4, quality: "epic", module: "speed-module-2", module_quality: "epic", effect: 47878 },
         // 2 x 12500 = 25000 gives 52499.99762, the nearest float is 52499.99609, cut to 52499. 9 beacons: 9 x 52499 = 472491, x 0.3333 = 157481.25 (exact: 157484.25)
         { what: "9 epic beacons, 2 legendary speed modules 3", count: 9, quality: "epic", module: "speed-module-3", module_quality: "legendary", effect: 157481 },
-        // 2 x 12500 = 25000, x 2.5 = 62500, nothing to cut. 18 x 62500 = 1125000, x 0.2357 = 265162.5, but the entry of 18 beacons
-        // in the data file is 0.23569999999999997: just under the half, so 265162 (exact: 265163)
-        { what: "18 legendary beacons, 2 legendary speed modules 3", count: 18, quality: "legendary", module: "speed-module-3", module_quality: "legendary", effect: 265162 },
+        // 2 x 12500 = 25000, x 2.5 = 62500, nothing to cut. 18 x 62500 = 1125000, x 0.2357 = 265162.5, a half, to 265163
+        // (with the noise of the data file: 265162)
+        { what: "18 legendary beacons, 2 legendary speed modules 3", count: 18, quality: "legendary", module: "speed-module-3", module_quality: "legendary", effect: 265163 },
         // beside it: 17 x 62500 = 1062500, x 0.2425 = 257656.25; 19 x 62500 = 1187500, x 0.2294 = 272412.5, to 272413
         { what: "17 legendary beacons, 2 legendary speed modules 3", count: 17, quality: "legendary", module: "speed-module-3", module_quality: "legendary", effect: 257656 },
         { what: "19 legendary beacons, 2 legendary speed modules 3", count: 19, quality: "legendary", module: "speed-module-3", module_quality: "legendary", effect: 272413 },
@@ -710,9 +711,9 @@ describe("the beacon profile", () => {
         }
     });
 
-    it("takes the entry of 5 beacons as the data file holds it, just under 0.4472", () => {
-        // 5 beacons of one module of speed 0.0625 and an efficiency of 1: the sum is 3125, and 0.4472 of it 1397.5.
-        // The entry in the data file is 0.44719999999999993, which gives 1397.4999999999998, so 1397.
+    it("takes the entry of 5 beacons as 0.4472, without the noise of the data file", () => {
+        // 5 beacons of one module of speed 0.0625 and an efficiency of 1: the sum is 3125, and 0.4472 of it 1397.5, a half, to 1398.
+        // With the 0.44719999999999993 of the data file it is 1397.4999999999998, to 1397.
         const tie: SpeedData = {
             ...reaching,
             beacon: { ...reaching.beacon, beacon: { ...reaching.beacon.beacon, distribution_effectivity: 1 } },
@@ -720,8 +721,26 @@ describe("the beacon profile", () => {
         };
         const row = rowOf(solve([SILO, ...grid(5, "tie-speed-module")], tie), 1);
         expect(row.beacons.length).toBe(5);
-        expect(text(row.crafting_speed)).toBe(fraction(11397, 10000));
+        expect(text(row.crafting_speed)).toBe(fraction(11398, 10000));
         expect(row.unread).toEqual([]);
+        // 5 modules of 0.0125: 625, and 0.4472 of it 279.5, to 280
+        const small: SpeedData = { ...tie, module: { ...tie.module, "tie-speed-module": { category: "speed", effect: { speed: 0.0125 } } } };
+        expect(text(rowOf(solve([SILO, ...grid(5, "tie-speed-module")], small), 1).crafting_speed)).toBe(fraction(10280, 10000));
+    });
+
+    it("takes the entry of 20 beacons as 0.2236, without the noise of the data file", () => {
+        // 20 legendary beacons, one of them with a legendary speed module 2, the others empty: 3000 x 2.5 = 7500, x 2.5 = 18750,
+        // and 0.2236 of it 4192.5, a half, to 4193. With the 0.22359999999999997 of the data file it is under the half, to 4192.
+        const beacons = grid(20).map((beacon, i) => ({ ...beacon, quality: "legendary", requests: i === 0 ? modulesIn(1, [["speed-module-2", "legendary"]]) : [] }));
+        const row = rowOf(solve([SILO, ...beacons], reaching), 1);
+        expect(row.beacons.length).toBe(20);
+        expect(text(row.crafting_speed)).toBe(fraction(14193, 10000));
+    });
+
+    it("keeps a longer entry of a mod's beacon as it is", () => {
+        // one beacon with one module: 2000 x 1.5 = 3000, x 0.12349 = 370.47, to 370; rounded to 4 decimals first, 0.1235 would give 370.5, to 371
+        const longer: SpeedData = { ...reaching, beacon: { beacon: { ...reaching.beacon.beacon, profile: [0.12349] } } };
+        expect(text(rowOf(solve([SILO, ...grid(1)], longer), 1).crafting_speed)).toBe(fraction(10370, 10000));
     });
 
     it("reads the entry of 100 for a count past 100", () => {
