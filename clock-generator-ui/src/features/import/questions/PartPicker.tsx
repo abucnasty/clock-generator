@@ -64,6 +64,33 @@ function Swatch({ part }: { part: number }) {
 export type CutLaneAsk = 'drill' | 'item';
 const ASK_WORDS: Record<CutLaneAsk, string> = { drill: 'Waiting for drill', item: 'Item needed' };
 
+interface SupplyFieldProps {
+    lane: ImportCutLane & { supply_key: string };
+    answer: string | ItemRef | null | undefined;
+    onAnswer: (key: string, value: string) => void;
+    onClearAnswer?: (key: string) => void;
+    drafts?: DraftAccess;
+}
+
+const hasSupply = (lane: ImportCutLane): lane is SupplyFieldProps['lane'] => lane.supply_key !== undefined;
+
+/** The supply the user can state for a lane; until then the lane's capacity, marked to check. The caller lays its pieces out. */
+export function SupplyField({ lane, answer, onAnswer, onClearAnswer, drafts }: SupplyFieldProps) {
+    const typed = answer == null || isItemRef(answer) ? NaN : Number(answer);
+    const stated = answer !== undefined && Number.isFinite(typed) && typed > 0;
+    return <>
+        <LaneRateField label="Supply, items a second" sx={{ width: 190 }} value={stated ? typed : lane.capacity} input_aria_label={`Supply of ${laneText(lane)}`}
+            {...drafts && { draft: drafts.get(lane.supply_key, lane.item), onDraftChange: draft => drafts.set(lane.supply_key, lane.item, draft) }}
+            onChange={value => {
+                if (value !== undefined) onAnswer(lane.supply_key, String(value));
+                else if (onClearAnswer) onClearAnswer(lane.supply_key);
+                else onAnswer(lane.supply_key, '');
+            }} />
+        {!stated && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" />}
+        {!stated && <Typography variant="caption" color="text.secondary">the lane's capacity; what feeds it is not in the selection</Typography>}
+    </>;
+}
+
 /** One lane where the selection is cut: where items come in (with the supply the user can state) or go out */
 function CutLane({ lane, asked, answer, onAnswer, onClearAnswer, onOpen, drafts }: {
     lane: PartCutLane;
@@ -75,9 +102,6 @@ function CutLane({ lane, asked, answer, onAnswer, onClearAnswer, onOpen, drafts 
     onOpen?: (asked: CutLaneAsk) => void;
     drafts?: DraftAccess;
 }) {
-    const typed = answer == null || isItemRef(answer) ? NaN : Number(answer);
-    const stated = answer !== undefined && Number.isFinite(typed) && typed > 0;
-    const shown = stated ? typed : lane.capacity;
     const blank = lane.empty || asked === null ? <Typography variant="body2" color="text.secondary">{lane.empty ? 'empty' : 'item unknown'}</Typography>
         : onOpen ? <Link component="button" type="button" variant="body2" onClick={() => onOpen(asked)}>{ASK_WORDS[asked]}</Link>
         : <Typography variant="body2" color="text.secondary">{ASK_WORDS[asked]}</Typography>;
@@ -86,17 +110,7 @@ function CutLane({ lane, asked, answer, onAnswer, onClearAnswer, onOpen, drafts 
     return <Box data-cut-lane={lane.supply_key ?? `drops:${lane.line}:${lane.lane}`} sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
         <Typography variant="body2" sx={{ minWidth: 190 }}>{lane.role === 'takes' ? 'Takes from' : 'Drops on'} {laneText(lane)}</Typography>
         {item}
-        {lane.role === 'takes' && lane.supply_key !== undefined && <>
-            <LaneRateField label="Supply, items a second" sx={{ width: 190 }} value={shown} input_aria_label={`Supply of ${laneText(lane)}`}
-                {...drafts && { draft: drafts.get(lane.supply_key, lane.item), onDraftChange: draft => drafts.set(lane.supply_key!, lane.item, draft) }}
-                onChange={value => {
-                    if (value !== undefined) onAnswer(lane.supply_key!, String(value));
-                    else if (onClearAnswer) onClearAnswer(lane.supply_key!);
-                    else onAnswer(lane.supply_key!, '');
-                }} />
-            {!stated && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" />}
-            {!stated && <Typography variant="caption" color="text.secondary">the lane's capacity; what feeds it is not in the selection</Typography>}
-        </>}
+        {lane.role === 'takes' && hasSupply(lane) && <SupplyField lane={lane} answer={answer} onAnswer={onAnswer} onClearAnswer={onClearAnswer} drafts={drafts} />}
         {lane.terminal_lanes?.map(terminal => <Typography key={`${terminal.place}/${terminal.lane}`} variant="caption" color="text.secondary">
             {laneText(terminal)} carries {formatNumberText(terminal.capacity)} a second
         </Typography>)}

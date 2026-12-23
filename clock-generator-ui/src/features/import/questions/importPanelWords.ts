@@ -24,8 +24,10 @@ export const HEADING_ARROW: Record<string, string> = { north: '↑', east: '→'
 
 /** The parts of one belt the editor shows one at a time, in the words of their links */
 export const PART_WORDS: Record<Extract<Stop, { kind: 'belt' }>['part'], string> = {
-    items: 'Items', rates: 'Export rates', sharing: 'Sharing', end: 'Output end', supply: 'Supply',
+    items: 'Items', rates: 'Export rates', sharing: 'Sharing', end: 'Output end',
 };
+/** The link to the items of a belt that has a supply field: they are on one screen */
+export const ITEMS_AND_SUPPLY = 'Items and supply';
 
 /** The inserters whose circuit-set filters the import read, each a filter row the user is asked to check */
 export function circuitFilterRows(pasted: PastedBlueprint, filter_edits: ImportInputs['inserterFilters']) {
