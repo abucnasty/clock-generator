@@ -13,7 +13,7 @@ import { SURFACE, tokensFor } from '../theme/tokens';
 import { COMBINATOR_COLOURS, COMBINATOR_INK, combinatorColour } from './combinatorColours';
 import { boundsOf, LAYOUT_TILE_PX } from './layoutBounds';
 import { isBoxDrag, machineIdsInBox, pixelRectIn, tileRectOf } from './layoutBoxHits';
-import { beltColour } from './layoutColours';
+import { BADGE_FILL, beltColour, BOX_COLOURS, LAYOUT_MARKS, NOT_CLOCKED_COLOURS, REGION_COLOURS } from './layoutColours';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import { regionTintsOf } from './layoutRegions';
 import data from 'clock-generator/resources/data-filtered.json';
@@ -194,6 +194,37 @@ describe('the belt colours of the Layout view', () => {
     it('are eight different colours, and repeat after the eighth', () => {
         expect(new Set(Array.from({ length: 8 }, (_, id) => beltColour(id))).size).toBe(8);
         expect(beltColour(8)).toBe(beltColour(0));
+    });
+});
+
+describe('the focus and the selection of the Layout view', () => {
+    /** Every colour that a mark can lie on */
+    const under: [string, string][] = [
+        ['ground', SURFACE.inset], ['lighter ground', lighterSquare()],
+        ...Array.from({ length: 8 }, (_, id): [string, string] => [`belt ${id}`, beltColour(id)]),
+        ...REGION_COLOURS.map((colour, region): [string, string] => [`region ${region}`, colour]),
+        ...Object.entries(BOX_COLOURS), ...Object.entries(NOT_CLOCKED_COLOURS), ...Object.entries(BADGE_FILL),
+        ...COMBINATOR_COLOURS.map((colour, slot): [string, string] => [`combinator ${slot}`, colour]),
+    ];
+
+    for (const [name, { light, dark }] of Object.entries(LAYOUT_MARKS)) {
+        it(`keeps one stroke of the ${name} mark at 3 to 1 on every colour of the picture`, () => {
+            const low = under.map(([place, colour]) => ({ place, colour, best: Math.max(contrastRatio(light, colour), contrastRatio(dark, colour)) }))
+                .filter(({ best }) => best < AA.nonText).map(({ place, colour, best }) => `${place} ${colour}: ${best.toFixed(2)}`);
+            expect(low).toEqual([]);
+        });
+
+        it(`keeps the ${name} mark at 3 to 1 on any grey, so also where a translucent fill mixes two colours, and its strokes apart`, () => {
+            for (let grey = 0; grey <= 255; grey++) {
+                const colour = `rgb(${grey}, ${grey}, ${grey})`;
+                expect(Math.max(contrastRatio(light, colour), contrastRatio(dark, colour)), colour).toBeGreaterThanOrEqual(AA.nonText);
+            }
+            expect(contrastRatio(light, dark)).toBeGreaterThanOrEqual(AA.nonText);
+        });
+    }
+
+    it('gives the two marks different colours', () => {
+        expect(LAYOUT_MARKS.focus.light).not.toBe(LAYOUT_MARKS.selection.light);
     });
 });
 

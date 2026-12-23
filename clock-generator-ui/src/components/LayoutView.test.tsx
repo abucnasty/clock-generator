@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { itemRef as fixtureItem, recipeRef } from 'clock-generator/light';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { FactorioDataService, regionOrbitsOfConfig, type Config, type FoundOrbit } from 'clock-generator/browser';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
@@ -11,7 +11,7 @@ import { configToFormData } from '../utils/configForm/configMapping';
 import { duplicateEntity } from '../utils/configForm/edits';
 import type { ConfigFormData } from '../utils/configForm/formData';
 import { selectBuildEntity } from '@/app/buildViewContext';
-import { beltColour, regionColour } from '../utils/layoutColours';
+import { beltColour, LAYOUT_MARKS, regionColour } from '../utils/layoutColours';
 import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import { overlap } from '../utils/layoutMarks';
 import { EditableLayout, LayoutView } from './LayoutView';
@@ -394,6 +394,111 @@ describe('selecting in the view', () => {
         expect(onSelectionChange).toHaveBeenCalledOnce();
         await user.tab();
         expect(first.hasAttribute('data-focused')).toBe(false);
+    });
+});
+
+describe('the marks of the focus and the selection', () => {
+    const form = build({
+        machines: [machine(1, { prototype: 'assembling-machine-3', position: { x: 3.5, y: 2.5 } })],
+        belts: [belt(1)],
+        inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, position: { x: 1.5, y: 2.5 }, direction: 12 })],
+        drills: { configs: [drill(1, { position: { x: 10.5, y: 2.5 } })] },
+        chests: [bufferChest(1, { position: { x: 15.5, y: 2.5 } })],
+    });
+    const ENTITIES = [['machine', 'Machine 1'], ['belt', 'Belt 1'], ['inserter', 'Inserter 1'], ['drill', 'Drill 1'], ['chest', 'Chest 1']] as const;
+    const marksOf = (container: Element, mark: 'focus' | 'selection') => [...container.querySelectorAll(`[data-layout-mark="${mark}"]`)];
+    const strokesOf = (mark: Element) => [...mark.querySelectorAll('rect')].map(rect => rect.getAttribute('stroke'));
+    /** The edges of a mark, from the outer edge of its widest stroke to the inner one, in picture units */
+    const extentOf = (mark: Element) => {
+        const rects = [...mark.querySelectorAll('rect')].map(rect => {
+            const [x, y, width, height, stroke] = ['x', 'y', 'width', 'height', 'stroke-width'].map(name => Number(rect.getAttribute(name)));
+            return { x, y, width, height, stroke };
+        });
+        const [{ x, y, width, height }] = rects;
+        // both strokes follow one line, and the wider one is under the other
+        for (const rect of rects) expect([rect.x, rect.y, rect.width, rect.height]).toEqual([x, y, width, height]);
+        expect(rects[0].stroke).toBeGreaterThan(rects[1].stroke);
+        const half = rects[0].stroke / 2;
+        return { outer: { left: x - half, top: y - half, right: x + width + half, bottom: y + height + half }, inner: { left: x + half, top: y + half, right: x + width - half, bottom: y + height - half } };
+    };
+    const encloses = (outer: ReturnType<typeof extentOf>['inner'], inner: ReturnType<typeof extentOf>['outer']) =>
+        outer.left <= inner.left && outer.top <= inner.top && outer.right >= inner.right && outer.bottom >= inner.bottom;
+    const focus = (container: HTMLElement, name: string) => {
+        const entity = within(container).getByRole('button', { name });
+        act(() => entity.focus());
+        return entity;
+    };
+
+    it.each(ENTITIES)('draws the focus round a %s with a light and a dark stroke, on top of the entities, and takes it away', (_, name) => {
+        const { container } = draw(form);
+        expect(marksOf(container, 'focus')).toHaveLength(0);
+        const entity = focus(container, name);
+        expect(entity.hasAttribute('data-focused')).toBe(true);
+        expect(entity.style.outlineStyle).toBe('none');
+        const marks = marksOf(container, 'focus');
+        expect(marks).toHaveLength(1);
+        expect(strokesOf(marks[0])).toEqual([LAYOUT_MARKS.focus.dark, LAYOUT_MARKS.focus.light]);
+        // no entity drawn after the focused one covers its ring
+        for (const other of container.querySelectorAll('svg[aria-label="The layout of the build"] [role="button"]')) {
+            expect(other.compareDocumentPosition(marks[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        }
+        act(() => entity.blur());
+        expect(marksOf(container, 'focus')).toHaveLength(0);
+        expect(entity.hasAttribute('data-focused')).toBe(false);
+    });
+
+    it.each(ENTITIES)('draws the selection of a %s with a light and a dark stroke, on its own edge', (kind, name) => {
+        const plain = draw(form);
+        const edge = (kind === 'inserter' ? plain.container.querySelector('[data-inserter-badge]') : within(plain.container).getByRole('button', { name }).querySelector('rect'))!;
+        const place = ['x', 'y', 'width', 'height'].map(attribute => edge.getAttribute(attribute));
+        plain.unmount();
+        const { container } = draw(form, { selection: { kind, id: 1 } });
+        const marks = marksOf(container, 'selection');
+        expect(marks).toHaveLength(1);
+        expect(strokesOf(marks[0])).toEqual([LAYOUT_MARKS.selection.dark, LAYOUT_MARKS.selection.light]);
+        for (const rect of marks[0].querySelectorAll('rect')) expect(['x', 'y', 'width', 'height'].map(attribute => rect.getAttribute(attribute))).toEqual(place);
+    });
+
+    it('draws the selection of a drill or chest with no direction on each of its outlines', () => {
+        const car = build({ chests: [containerChest(1, 'car', { position: { x: 5, y: 5 } })], machines: [], inserters: [] });
+        const { container } = draw(car, { selection: { kind: 'chest', id: 1 } });
+        const marks = marksOf(container, 'selection');
+        expect(marks.length).toBeGreaterThan(1);
+        for (const mark of marks) expect(strokesOf(mark)).toEqual([LAYOUT_MARKS.selection.dark, LAYOUT_MARKS.selection.light]);
+    });
+
+    it('draws the selection of a combinator on each of its tags with a light and a dark stroke', () => {
+        const { container } = draw(utility, { install: installOf(UTILITY_320_WIRING), selection: { kind: 'inserter', id: 6 } });
+        const marked = tagsWithMark(container);
+        expect(marked.length).toBeGreaterThan(0);
+        expect(new Set(marked.map(tag => tag.getAttribute('data-combinator-tag'))).size).toBe(1);
+        for (const tag of marked) expect(strokesOf(marksOf(tag, 'selection')[0])).toEqual([LAYOUT_MARKS.selection.dark, LAYOUT_MARKS.selection.light]);
+    });
+    const tagsWithMark = (container: HTMLElement) => [...container.querySelectorAll('[data-combinator-tag]')].filter(tag => marksOf(tag, 'selection').length > 0);
+
+    it.each(ENTITIES)('keeps the focus clear of the selection on a %s that has both', (kind, name) => {
+        const { container } = draw(form, { selection: { kind, id: 1 } });
+        focus(container, name);
+        const [selection] = marksOf(container, 'selection'), [ring] = marksOf(container, 'focus');
+        // the selection of an inserter is on its badge, not on its tile
+        if (kind !== 'inserter') expect(encloses(extentOf(ring).inner, extentOf(selection).outer)).toBe(true);
+        else expect(extentOf(ring).inner).not.toEqual(extentOf(selection).inner);
+        expect(strokesOf(ring)).not.toEqual(strokesOf(selection));
+    });
+
+    it.each(ENTITIES)('changes nothing but the marks when a %s is focused and selected', (kind, name) => {
+        const pictureOf = (container: HTMLElement) => {
+            const picture = container.querySelector('svg[aria-label="The layout of the build"] > g[transform]')!.cloneNode(true) as Element;
+            for (const mark of picture.querySelectorAll('[data-layout-mark]')) mark.remove();
+            for (const entity of picture.querySelectorAll('[role="button"]')) { entity.removeAttribute('data-focused'); entity.removeAttribute('aria-pressed'); }
+            return picture.innerHTML;
+        };
+        const plain = draw(form);
+        const before = pictureOf(plain.container);
+        plain.unmount();
+        const { container } = draw(form, { selection: { kind, id: 1 } });
+        focus(container, name);
+        expect(pictureOf(container)).toBe(before);
     });
 });
 

@@ -14,6 +14,8 @@ import {
     MAX_LINK_CHARS,
     readShareHash,
     shareLinkNotice,
+    shareLongLinkWarning,
+    shareLongMessage,
     sharedBuildSummary,
 } from './shareLink';
 
@@ -133,6 +135,12 @@ describe('share links: size', () => {
 
     it('says when a link is long for chats, or too long to make', () => {
         expect([2_000, 2_001, 64_000, 64_001].map(shareLinkNotice)).toEqual(['ok', 'long', 'long', 'too-long']);
+    });
+
+    it('warns about the length of a long link, copied or not', () => {
+        const rest = 'characters long, too long for some chats (Discord allows 2,000). Save configuration file is the safer way to share it.';
+        expect(shareLongMessage(12_345)).toBe(`Share link copied. It is 12,345 ${rest}`);
+        expect(shareLongLinkWarning(12_345)).toBe(`The link is 12,345 ${rest}`);
     });
 
     it('refuses a link that inflates past the limit, without inflating it all', async () => {

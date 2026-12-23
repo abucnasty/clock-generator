@@ -616,7 +616,7 @@ Both overrides are optional; `window_cycle_ticks` defaults to the output cycle d
 - `window_cycle_ticks` (optional): The window cycle time in ticks. If not specified, uses the output cycle duration.
 
 For a moving belt input, set `pickup_length` on the inserter's `source`: `1` for the exposed line on a straight
-belt or `0.5` at either underground endpoint. Sidecar 0.9.0 exports this automatically for inserters beside those
+belt or `0.5` at either underground endpoint. Sidecar exports this automatically for inserters beside those
 pieces. Omitted `pickup_length` defaults to `1`, including in older configs. Moving supply uses reachable-stack
 timing; a dead end on each input lane (`lane_end`) selects supply with backpressure independently of the physical geometry. See [pickup timing](docs/simulator.md#picking-up-from-moving-belts-and-underground-endpoints).
 
