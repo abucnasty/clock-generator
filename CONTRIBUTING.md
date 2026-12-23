@@ -251,7 +251,7 @@ hold (a text, a decider's description, the always-on reasons, the fuel view, the
 
 Prioritize reducing repeated generation and simulation work; adding workers is not a substitute, especially
 on CI runners with limited CPU capacity. Preserve every case, phase, clock offset and recovery check.
-CI runs the generation tests in six shards (`Gen 1/6` to `Gen 6/6`: `vitest --shard`, files shared out by their measured CI seconds in
+CI runs the generation tests in two shards (`Gen 1/2` and `Gen 2/2`: `vitest --shard`, files shared out by their measured CI seconds in
 `clock-generator/ci/generation-durations.json`; the count is the `shard` list of the `generation-shards` job in
 `.github/workflows/test.yml`), so a pull request waits for the slowest shard. A file is never split between shards, so the slowest file sets a floor under that time however many
 shards there are.
@@ -361,7 +361,7 @@ is never loosened because a job fails it.
 | Check name | What it does | Runs |
 | --- | --- | --- |
 | `Unit 1/4` to `Unit 4/4` and `Code checks`, then `Unit tests` | `npm test` (the units, `clock-controls.test.ts` among them) dealt out by `ci/unit-durations.json`; knip, knip:prod, typecheck, build and lint in `Code checks` | every pull request that changes more than documentation |
-| `Gen 1/6` to `Gen 6/6`, then `Gen summary` | the `*.generation.test.ts` files, dealt out by `ci/generation-durations.json` | pull requests to `master` or `hotfix/` that change more than documentation, and releases |
+| `Gen 1/2` and `Gen 2/2`, then `Gen summary` | the `*.generation.test.ts` files, dealt out by `ci/generation-durations.json` | pull requests to `master` or `hotfix/` that change more than documentation, and releases |
 | `Rec 1/3` to `Rec 3/3`, then `Rec summary` | all blast jobs, joined and compared with `record/`, with the properties, the per-job checks and the never-worse rule | pull requests to `master` or `hotfix/` that change more than documentation |
 | `UI build`, `UI samples`, `UI browser` | the UI, with the Rust core's module compiled from `clock-generator-core` | every pull request that changes more than documentation |
 | `Core build` | builds the Rust core's Node add-on, once for all the jobs that load it | when the cache has no add-on for these sources ([below](#the-compiled-rust-core)) |
@@ -379,7 +379,7 @@ link if available and the first failing job. Check the latest `master`, fix a co
 pull request and check its push run.
 
 **Drafts.** A draft pull request runs the same checks as an open one, and marking it ready starts no second run. GitHub's
-free plan runs 20 jobs at once and a pull request starts about 24, so some jobs wait for a free runner.
+free plan runs 20 jobs at once and a pull request starts up to 20 (19 when the Rust core add-on is cached).
 
 The rulesets "Protect Master Branch" (`master`) and "Hotfix branches: PR and CI before merge" (`hotfix/*`) list `Rec summary` among their
 required checks, so a record that moved without a file, a property problem or an unnamed worse selected clock stops a merge into either. After a change to the jobs, refresh `ci/record-durations.json` (above); after a change to the generation tests,
