@@ -1,10 +1,9 @@
 //! Drift and threshold evidence for clock repeats. Loss jumps use their own exact comparison.
 
-use std::cell::RefCell;
 use crate::hash::FxHashMap;
 
 use crate::keys::StateKey;
-use crate::world::PROGRESS_EPSILON;
+use crate::world::{World, PROGRESS_EPSILON};
 
 /// Leave nine tenths of the gap from a waiting bonus bar at 1 to its payout threshold.
 const REPEAT_EPSILON: f64 = PROGRESS_EPSILON / 10.0;
@@ -33,8 +32,11 @@ impl RepeatCertificate {
     }
 }
 
+/// How near a machine's bonus bar came to its payout threshold in one bin, from either side, and the rounding its
+/// additions may have carried
 #[derive(Clone, Debug)]
-struct ThresholdSides {
+#[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
+pub(crate) struct ThresholdSides {
     below: f64,
     above: f64,
     ulp: f64,
@@ -46,92 +48,47 @@ impl Default for ThresholdSides {
     }
 }
 
+impl ThresholdSides {
+    pub(crate) fn note(&mut self, distance: f64, above: bool) {
+        if !distance.is_finite() {
+            self.below = 0.0;
+            self.above = 0.0;
+            return;
+        }
+        let margin = if above { &mut self.above } else { &mut self.below };
+        *margin = margin.min(distance.abs());
+    }
+
+    pub(crate) fn note_add(&mut self, value: f64) {
+        let magnitude = value.abs();
+        self.ulp += magnitude.next_up() - magnitude;
+    }
+}
+
+/// One bin's margins, by machine
 #[derive(Default, Clone)]
 pub(super) struct ThresholdMargins {
     bonus: Vec<ThresholdSides>,
 }
 
 impl ThresholdMargins {
-    fn for_machines(count: usize) -> Self {
-        Self { bonus: vec![ThresholdSides::default(); count] }
-    }
-
-    fn note_bonus(&mut self, machine: usize, distance: f64, above: bool) {
-        let sides = &mut self.bonus[machine];
-        if !distance.is_finite() {
-            sides.below = 0.0;
-            sides.above = 0.0;
-            return;
-        }
-        let margin = if above { &mut sides.above } else { &mut sides.below };
-        *margin = margin.min(distance.abs());
-    }
-}
-
-thread_local! {
-    static MARGINS: RefCell<Option<ThresholdMargins>> = const { RefCell::new(None) };
-}
-
-pub(crate) fn note_bonus_add(machine: usize, value: f64) {
-    MARGINS.with(|slot| {
-        if let Some(current) = slot.borrow_mut().as_mut() {
-            let magnitude = value.abs();
-            current.bonus[machine].ulp += magnitude.next_up() - magnitude;
-        }
-    });
-}
-
-pub(crate) fn note_bonus_margin(machine: usize, distance: f64, above: bool) {
-    MARGINS.with(|slot| {
-        if let Some(current) = slot.borrow_mut().as_mut() {
-            current.note_bonus(machine, distance, above);
-        }
-    });
-}
-
-pub(super) struct MarginTracking(Option<ThresholdMargins>);
-
-impl MarginTracking {
-    pub fn start(machines: usize) -> Self {
-        Self::resume(ThresholdMargins::for_machines(machines))
-    }
-
-    pub fn resume(margins: ThresholdMargins) -> Self {
-        Self(MARGINS.with(|slot| slot.replace(Some(margins))))
-    }
-
-    pub fn take(&self) -> ThresholdMargins {
-        MARGINS.with(|slot| {
-            let mut slot = slot.borrow_mut();
-            let current = slot.as_mut().expect("active repeat threshold tracking");
-            let next = ThresholdMargins::for_machines(current.bonus.len());
-            std::mem::replace(current, next)
-        })
-    }
-
-    pub fn index_machines(world: &mut crate::world::World) -> Vec<Option<usize>> {
-        world.machines.iter_mut().enumerate()
-            .map(|(index, machine)| machine.bonus_margin_index.replace(index)).collect()
-    }
-
-    pub fn restore_indices(world: &mut crate::world::World, earlier: Vec<Option<usize>>) {
-        for (machine, index) in world.machines.iter_mut().zip(earlier) {
-            machine.bonus_margin_index = index;
+    /// Every machine of the world notes its margins from here, until `take`
+    pub fn start(world: &mut World) {
+        for machine in &mut world.machines {
+            machine.bonus_margin = Some(ThresholdSides::default());
         }
     }
 
-    /// The indices are an observation detail. Restore them before returning to an ordinary recorder.
-    pub fn indexed<T>(world: &mut crate::world::World, work: impl FnOnce(&mut crate::world::World) -> T) -> T {
-        let earlier = Self::index_machines(world);
-        let result = work(world);
-        Self::restore_indices(world, earlier);
-        result
+    /// Goes on from margins taken part of the way through a bin
+    pub fn resume(self, world: &mut World) {
+        for (machine, sides) in world.machines.iter_mut().zip(self.bonus) {
+            machine.bonus_margin = Some(sides);
+        }
     }
-}
 
-impl Drop for MarginTracking {
-    fn drop(&mut self) {
-        MARGINS.with(|slot| slot.replace(self.0.take()));
+    /// The margins since `start`; the machines note none after it
+    pub fn take(world: &mut World) -> Self {
+        Self { bonus: world.machines.iter_mut().map(|m| m.bonus_margin.take().expect("active repeat threshold tracking")).collect() }
     }
 }
 
@@ -409,6 +366,33 @@ impl RepeatObservations {
 mod tests {
     use super::*;
 
+    fn for_machines(count: usize) -> ThresholdMargins {
+        ThresholdMargins { bonus: vec![ThresholdSides::default(); count] }
+    }
+
+    #[test]
+    fn each_bin_starts_with_no_margin_and_nothing_is_noted_outside_a_bin() {
+        let mut world = crate::world::tests::belt_machine("iron-gear-wheel", 16);
+        let release_at = |world: &mut World, bar: f64| {
+            world.machines[0].bonus_progress = bar;
+            world.machines[0].release(&mut world.sched);
+        };
+        release_at(&mut world, 0.9);
+        ThresholdMargins::start(&mut world);
+        release_at(&mut world, 0.75);
+        let first = ThresholdMargins::take(&mut world);
+        release_at(&mut world, 0.9);
+        ThresholdMargins::start(&mut world);
+        release_at(&mut world, 0.25);
+        let second = ThresholdMargins::take(&mut world);
+        let threshold = 1.0 - PROGRESS_EPSILON;
+        assert_eq!([first.bonus[0].below, second.bonus[0].below], [threshold - 0.75, threshold - 0.25]);
+        first.resume(&mut world);
+        release_at(&mut world, 0.5);
+        assert_eq!(ThresholdMargins::take(&mut world).bonus[0].below, threshold - 0.75);
+        assert!(world.machines[0].bonus_margin.is_none());
+    }
+
     #[test]
     fn pairs_certify_two_stride_boundaries_after_the_first_match() {
         let mut world = crate::world::tests::belt_machine("iron-gear-wheel", 16);
@@ -419,8 +403,8 @@ mod tests {
             world.machines[0].seconds = (boundary % 33) as f64 / 1000.0;
             crate::keys::certificate_key_into(&mut world, &mut key, &mut Vec::new()).unwrap();
             if boundary > 0 {
-                let mut margin = ThresholdMargins::for_machines(1);
-                margin.note_bonus(0, -0.01, false);
+                let mut margin = for_machines(1);
+                margin.bonus[0].note(-0.01, false);
                 readings.push_margin(margin);
             }
             let proof = readings.observe(key, vec![0.5 + (boundary / 33) as f64 * drift]);
@@ -454,9 +438,9 @@ mod tests {
         let positive = &[1.0 + ulp];
         let negative = &[1.0 - ulp];
         assert!(pair_drift([(start, positive), (start, &[1.0 + 8.0 * ulp]), (start, positive)]).is_none());
-        let mut margin = ThresholdMargins::for_machines(1);
-        margin.note_bonus(0, -0.01, false);
-        margin.note_bonus(0, PROGRESS_EPSILON, true);
+        let mut margin = for_machines(1);
+        margin.bonus[0].note(-0.01, false);
+        margin.bonus[0].note(PROGRESS_EPSILON, true);
         let proof = |pairs| measure_drift(pair_drift(pairs).unwrap(), std::slice::from_ref(&margin), 1, 3960, true).unwrap();
         assert_eq!(proof([(start, positive), (start, negative), (start, start)]).margin, Some(PROGRESS_EPSILON));
         assert_eq!(proof([(start, positive), (start, start), (start, positive)]).margin, Some(0.01));
@@ -473,7 +457,7 @@ mod tests {
         assert_eq!(exact.certificate.safe_ticks, None);
 
         let margins = [1.0, 10.0, 10.0, 1.0].map(|ulp| {
-            let mut margins = ThresholdMargins::for_machines(1);
+            let mut margins = for_machines(1);
             margins.bonus[0].ulp = ulp;
             margins
         });
@@ -487,8 +471,8 @@ mod tests {
         let drift = 2f64.powi(-49);
         let phases = [edge - drift, edge, edge + drift, edge + 2.0 * drift];
         let states = phases.map(|phase| [phase]);
-        let mut margins = ThresholdMargins::for_machines(1);
-        margins.note_bonus(0, -0.25, false);
+        let mut margins = for_machines(1);
+        margins.bonus[0].note(-0.25, false);
         let proof = measure(states.each_ref().map(|state| &state[..]), &[margins], 1, 528).unwrap();
         assert_eq!(proof.drift_per_repeat, drift);
         assert!(proof.covers());
@@ -511,21 +495,21 @@ mod tests {
         let values = [1.0, 1.0 + drift, 1.0 + 2.0 * drift, 1.0 + 3.0 * drift];
         let states = values.map(|progress| [progress, 0.25]);
         let states = states.each_ref().map(|state| &state[..]);
-        let mut margins = ThresholdMargins::for_machines(2);
-        margins.note_bonus(0, PROGRESS_EPSILON, true);
-        margins.note_bonus(1, 0.0, false);
+        let mut margins = for_machines(2);
+        margins.bonus[0].note(PROGRESS_EPSILON, true);
+        margins.bonus[1].note(0.0, false);
         let proof = measure(states, std::slice::from_ref(&margins), 1, 3960).unwrap();
         assert_eq!(proof.safe_ticks, None);
         assert!(proof.safe_ticks_two_sided.is_some());
 
-        margins.note_bonus(0, -0.125, false);
+        margins.bonus[0].note(-0.125, false);
         margins.bonus[0].ulp = 1e-10;
         let proof = measure(states, std::slice::from_ref(&margins), 1, 3960).unwrap();
         assert_eq!(proof.margin, Some(0.125));
         assert!(proof.covers());
         assert!(proof.safe_ticks_strict.unwrap() < proof.safe_ticks_two_sided.unwrap());
 
-        margins.note_bonus(0, 0.0, false);
+        margins.bonus[0].note(0.0, false);
         let proof = measure(states, &[margins], 1, 3960).unwrap();
         assert_eq!(proof.safe_repeats, Some(0.0));
         assert!(!proof.covers());
@@ -546,9 +530,9 @@ mod tests {
         let ulp = f64::EPSILON;
         let values = [1.0, 1.0 + 2.0 * ulp, 1.0 + ulp, 1.0 + 3.0 * ulp];
         let states = values.map(|progress| [progress]);
-        let mut margins = ThresholdMargins::for_machines(1);
-        margins.note_bonus(0, -0.01, false);
-        margins.note_bonus(0, PROGRESS_EPSILON, true);
+        let mut margins = for_machines(1);
+        margins.bonus[0].note(-0.01, false);
+        margins.bonus[0].note(PROGRESS_EPSILON, true);
         let proof = measure(states.each_ref().map(|state| &state[..]), &[margins], 1, 528).unwrap();
         assert_eq!(proof.margin, Some(PROGRESS_EPSILON));
         assert_eq!(proof.safe_ticks, proof.safe_ticks_two_sided);
@@ -557,9 +541,9 @@ mod tests {
     #[test]
     fn a_zero_between_same_sign_readings_keeps_the_drift_direction() {
         let step = f64::EPSILON;
-        let mut margins = ThresholdMargins::for_machines(1);
-        margins.note_bonus(0, -0.01, false);
-        margins.note_bonus(0, PROGRESS_EPSILON, true);
+        let mut margins = for_machines(1);
+        margins.bonus[0].note(-0.01, false);
+        margins.bonus[0].note(PROGRESS_EPSILON, true);
         let margins = [margins];
         for (sign, expected) in [(1.0, 0.01), (-1.0, PROGRESS_EPSILON)] {
             let states = [1.0, 1.0 + sign * step, 1.0 + sign * step, 1.0 + sign * 2.0 * step]
@@ -574,8 +558,8 @@ mod tests {
         let drift = 2f64.powi(-49);
         let mut readings = RepeatObservations::default();
         let mut observe = |boundary| {
-            let mut margins = ThresholdMargins::for_machines(1);
-            margins.note_bonus(0, -0.25, false);
+            let mut margins = for_machines(1);
+            margins.bonus[0].note(-0.25, false);
             readings.observe(StateKey::default(), vec![0.5 + boundary as f64 * drift], boundary, 528, margins)
         };
         for boundary in 0..3 {

@@ -262,7 +262,7 @@ fn shared_input_and_output_item_is_listed_under_inputs_only() {
     let (mut world, labels) = load_world(S1_IRON_GEAR_BULK);
     let out_item = world.machines[0].results[0].0;
     // Make the output item also a non-self-kept input on the same machine.
-    world.machines[0].inputs.push(InputView { item: out_item, limit: 10.0, self_kept: false });
+    world.machines[0].inputs.push(InputView { item: out_item, limit: 10.0, self_kept: false, near: 0 });
     world.machines[0].inventory.set(out_item, 7.0);
 
     let meta = WitnessMeta::of(&world, &labels, None);
