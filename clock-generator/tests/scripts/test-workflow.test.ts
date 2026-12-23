@@ -50,18 +50,9 @@ function evaluate(expression: string, context: Context): string | boolean {
 const render = (text: string, context: Context) => text.replace(/\$\{\{\s*(.*?)\s*\}\}/g, (_, expression: string) => String(evaluate(expression, context)));
 
 function jobRuns(id: string, context: Context): boolean {
-    const condition = (workflow.jobs[id].if ?? 'true').replace(/^\$\{\{\s*|\s*\}\}$/g, '');
+    const condition = workflow.jobs[id].if!.replace(/^\$\{\{\s*|\s*\}\}$/g, '');
     return Boolean(evaluate(condition, context));
 }
-
-const required_checks = {
-    unit: 'Unit tests',
-    generation: 'Gen summary',
-    ui: 'UI build',
-    browser: 'UI browser',
-    'ui-samples': 'UI samples',
-    record: 'Rec summary',
-};
 
 describe('test.yml on master pushes', () => {
     it('push-routing', () => {
@@ -89,28 +80,27 @@ describe('test.yml on master pushes', () => {
         expect(jobRuns('record-shards', { ...pr, ...generation_due })).toBe(true);
     });
 
-    it('draft-no-jobs', () => {
-        // Marking a draft ready starts the run that counts.
-        expect(workflow.on).toMatchObject({ pull_request: { types: ['opened', 'synchronize', 'reopened', 'ready_for_review'] } });
+    it('draft-same-jobs', () => {
+        // No job or step reads the draft state, and marking a draft ready does not start a second run.
+        expect(JSON.stringify(workflow.jobs)).not.toMatch(/draft/i);
+        expect(workflow.on).toMatchObject({ pull_request: { types: ['opened', 'synchronize', 'reopened'] } });
 
-        // With every needed job passed, only the draft state can stop a job.
-        const due = {
-            'needs.changes.result': 'success',
-            'needs.changes.outputs.generation': 'true',
-            'needs.core.result': 'success',
-        };
-        const draft = { ...pr, 'github.event.pull_request.draft': true };
-        for (const id of Object.keys(workflow.jobs)) {
-            expect.soft(jobRuns(id, { ...pr, ...due }), `${id} on an open pull request`).toBe(true);
-            expect.soft(jobRuns(id, { ...draft, ...due }), `${id} on a draft`).toBe(false);
-        }
-        // A skipped required check counts as passed, so a draft reports none of the required names.
-        for (const [id, name] of Object.entries(required_checks)) {
-            expect.soft(render(workflow.jobs[id].name ?? '', draft), id).toBe(`Draft / ${name}`);
+        const due = { 'needs.core.result': 'success', 'needs.changes.outputs.generation': 'true' };
+        const draft = { ...pr, 'github.event.pull_request.draft': true, ...due };
+        for (const id of ['changes', 'generation-shards', 'generation', 'record-shards', 'record']) {
+            expect.soft(jobRuns(id, draft), id).toBe(true);
         }
     });
 
     it('push-check-names', () => {
+        const required_checks = {
+            unit: 'Unit tests',
+            generation: 'Gen summary',
+            ui: 'UI build',
+            browser: 'UI browser',
+            'ui-samples': 'UI samples',
+            record: 'Rec summary',
+        };
         // Include the Rec summary name even when the job is skipped.
         for (const [id, name] of Object.entries(required_checks)) {
             const display_name = workflow.jobs[id].name ?? '';
