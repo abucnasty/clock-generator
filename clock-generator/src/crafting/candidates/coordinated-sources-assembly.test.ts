@@ -136,7 +136,6 @@ it("uses the ordinary exports directly and feeds each accepted move into the nex
     expect(ordinary.localChoiceFromStarts).toBe(coordinatedSources.localChoiceFromStarts);
     expect(ordinary.localChoiceWithCopies).toBe(coordinatedSources.localChoiceWithCopies);
     expect(ordinary.onWindowCycles).toBe(coordinatedSources.onWindowCycles);
-    expect(ordinary.SEARCH_FROM_EVERY_START_VARIABLE).toBe(coordinatedSources.SEARCH_FROM_EVERY_START_VARIABLE);
     const alias = { ...clocks[1], alternative_id: "alias" };
     const groups = partGroups(chain, [...clocks, alias], 20);
     expect(groups.map(group => group.source)).toEqual(["press", "belt"]);

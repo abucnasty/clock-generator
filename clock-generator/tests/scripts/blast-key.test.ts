@@ -62,13 +62,6 @@ describe('the environment in the blast cache key', () => {
         }
     });
 
-    it('keys the search from every start by name and value, so a run with it on never shares an entry with one with it off', () => {
-        const unset = engineOf();
-        const on = engineOf({ CLOCK_SEARCH_FROM_EVERY_START: '1' });
-        expect(on.env).toEqual({ CLOCK_SEARCH_FROM_EVERY_START: '1' });
-        expect(on.engine).not.toBe(unset.engine);
-    });
-
     it('keys orbit judging separately from the default', () => {
         const on = engineOf({ CLOCK_ORBIT_JUDGING: '1' });
         expect(on.env).toEqual({ CLOCK_ORBIT_JUDGING: '1' });

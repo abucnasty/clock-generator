@@ -11,8 +11,7 @@ counts. A recording counts ("holds from the backpressure start") when it:
   - builds at least the job's copies, so every copy is judged;
   - ran at least one loss;
   - holds: the stored run holds its baseline and recovers from every loss (`runHolds`, a stock-guard waiver honoured).
-A scaffold pin (`scaffold-recordings-clock-pins.json`) stores no result, so it never counts. The picks of the search from
-every stable clock (`filled-start-search-clock-controls.json`) are other picks than the record's and are left out.
+A scaffold pin (`scaffold-recordings-clock-pins.json`) stores no result, so it never counts.
 
 Reads only the repository's files at one commit (git show and git ls-tree), no game and no simulator. The repository is
 the one this file is in. Run it twice and the output is the same: nothing here depends on the clock, the host or the order
@@ -42,7 +41,6 @@ STATUS_NONE = "none"
 STATUS_UNKNOWN = "start not known"
 STATUSES = [STATUS_HOLDS, STATUS_PARTIAL, STATUS_PIN, STATUS_UNKNOWN, STATUS_OTHER, STATUS_NONE]
 
-SEARCH_FILE = "filled-start-search-clock-controls.json"  # the picks of the search from every stable clock: other picks than the record's, never counted
 MISSING_FILE = "missing-recordings-clock-controls.json"
 MISSING_FIXTURES = "missing-recordings-clock-fixtures.ts"
 
@@ -178,8 +176,7 @@ def missing_cases(repo):
     for block in re.split(r"\n    \{\n", region)[1:]:
         m = re.search(r'name: "([^"]+)"', block)
         c = re.search(r"\bcopies: ([\d.]+),", block)
-        out[m.group(1)] = (float(c.group(1)), re.search(r'^\s+(?:from_every_start: true, )?start: "backpressure"', block, re.M) is not None
-                           and "from_every_start: true" not in block)
+        out[m.group(1)] = (float(c.group(1)), re.search(r'^\s+start: "backpressure"', block, re.M) is not None)
     return out
 
 
@@ -226,7 +223,7 @@ def main(commit, out_path):
     history_with_hash = 0
     for f in controls_files:
         data = repo.json(BUILDS + f)
-        if f == "scaffold-recordings-clock-pins.json" or f == "lane-phase-controls.json" or f == SEARCH_FILE:
+        if f == "scaffold-recordings-clock-pins.json" or f == "lane-phase-controls.json":
             continue
         if f == "pickup-clock-start-controls.json":
             continue
@@ -421,8 +418,7 @@ def main(commit, out_path):
       "'only a scaffold pin': the job's only recordings at the hash are scaffold pins, which store no result (the test asserts the pin in every window cycle), so none can count as held. "
       "'recorded at another clock': a file names the job's build but no file pins the selected hash. 'none': no file names the job. "
       "'start not known': the start of the only recordings cannot be read. "
-      "The cases of `filled-start-search-clock-controls.json` (the picks of the search from every stable clock) are other picks than the record's and are left out. "
-      "The start is read per case: the missing-recordings fixtures say `start: \"backpressure\"` or not; in the other fixtures `staged: true` is a plain staged start and the rest a free warm-up; `backpressure` is set only by the search cases.")
+      "The start is read per case: the missing-recordings fixtures say `start: \"backpressure\"` or not; in the other fixtures `staged: true, backpressure: true` is the backpressure start, `staged: true` alone a plain staged start and the rest a free warm-up.")
     w("")
     w("What the partial recordings lack (best recording of each job):")
     w("")
