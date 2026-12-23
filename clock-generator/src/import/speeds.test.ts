@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import Fraction from "../data-types/fraction";
 import type { BlueprintEntityRead, RequestRead } from "./blueprint-entities";
 import { decodeBlueprint } from "./decode";
-import { COUNT_EMPTY_BEACONS, COUNT_NO_SPEED_BEACONS, ROUNDING, profileEntry, speedsOf } from "./speeds";
+import { COUNT_EMPTY_BEACONS, COUNT_NO_SPEED_BEACONS, speedsOf } from "./speeds";
 import type { SpeedData, SpeedResult, SpeedRow } from "./speeds";
 import { worldOf } from "./world";
 import type { WorldData } from "./world";
@@ -134,11 +134,10 @@ describe("the 40 rows of the repository's scaffolds that a game read holds", () 
     });
 });
 
-describe("the rows that rounding down misses", () => {
+describe("the rows that rounding the whole multiplier down misses", () => {
     const missed = READS.filter(row => row.cut_misses);
 
-    it("uses half-up rounding for the five recorded exceptions to rounding down", () => {
-        expect(ROUNDING).toEqual({ decimals: 4, tie: "half-up" });
+    it("are five", () => {
         expect(missed.map(label).sort()).toEqual([
             "electromagnetic-240-recycler-belt-fed, recycler 68 (read 14.7805)",
             "lithium-plate-80-silo-chest, cryogenic-plant 12 (read 53.122)",
@@ -177,7 +176,6 @@ type Cell = {
     beacons: { quality: string; modules: [string, string][]; center: [number, number] }[];
     read: number;
     beacons_count: number;
-    value_compared: boolean;
     expected_unread: string[];
 };
 const CELLS = (JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "speeds", "beacon-mix-cells.json"), "utf8")) as { cells: Cell[] }).cells;
@@ -193,31 +191,40 @@ function cellEntities(cell: Cell): BlueprintEntityRead[] {
     ];
 }
 
+/** The factor of a machine's quality on its own speed */
+const MACHINE_FACTOR: Record<string, number> = { normal: 1, uncommon: 1.3, rare: 1.6, epic: 1.9, legendary: 2.5 };
+
+/** The speed effect of a row in whole 1/10000, from its exact crafting speed */
+function speedEffect(row: SpeedRow, machine: string, quality = "normal"): number {
+    const speed = row.crafting_speed as Fraction;
+    const own = FILE.crafting_machine[machine].crafting_speed as number;
+    // own speeds have at most 2 decimals and factors 1, so the divisor is a whole number of 1/1000
+    const divisor = Math.round(own * MACHINE_FACTOR[quality] * 1000);
+    const scaled = speed.multiply(new Fraction(10_000_000, divisor));
+    expect(Number.isInteger(scaled.toDecimal()), "the effect is a whole 1/10000").toBe(true);
+    return scaled.toDecimal() - 10_000;
+}
+
 describe("the 73 cells of a recording of beacon mixes and qualities", () => {
-    it("are 73, 71 of them compared in value", () => {
+    it("are 73", () => {
         expect(CELLS.length).toBe(73);
-        expect(CELLS.filter(cell => cell.value_compared).length).toBe(71);
     });
 
     it.each(CELLS.map(cell => [`${cell.id}: ${cell.note}`, cell] as const))("%s", (_, cell) => {
         const row = rowOf(solve(cellEntities(cell)), 1);
         expect(row.beacons.length).toBe(cell.beacons_count);
-        const value = (row.crafting_speed as Fraction).toDecimal();
-        if (cell.value_compared) expect(Math.abs(value - cell.read)).toBeLessThanOrEqual(1e-9 * cell.read);
+        // the effect as the game multiplies it onto the machine's own speed gives the recorded double, bit for bit
+        const { name, quality } = cell.machine;
+        const own = (FILE.crafting_machine[name].crafting_speed as number) * MACHINE_FACTOR[quality];
+        expect((speedEffect(row, name, quality) / 10_000 + 1) * own).toBe(cell.read);
         expect(row.unread.filter(entry => entry.field === "crafting_speed").map(entry => entry.reason)).toEqual(cell.expected_unread);
-    });
-
-    it("T21 has an even tie and Q15 an epic beacon with legendary modules: marked, and not compared", () => {
-        expect(CELLS.find(cell => cell.id === "T21")).toMatchObject({ value_compared: false, expected_unread: ["rounding-tie"] });
-        expect(CELLS.find(cell => cell.id === "Q15")).toMatchObject({ value_compared: false, expected_unread: ["quality"] });
     });
 });
 
 describe("the rules written once", () => {
-    it("count every beacon in reach, an empty one and one with efficiency modules included, and round half up to 4 decimals", () => {
+    it("count every beacon in reach, an empty one and one with efficiency modules included", () => {
         expect(COUNT_EMPTY_BEACONS).toBe(true);
         expect(COUNT_NO_SPEED_BEACONS).toBe(true);
-        expect(ROUNDING).toEqual({ decimals: 4, tie: "half-up" });
     });
 });
 
@@ -227,23 +234,108 @@ describe("the rules written once", () => {
 const AT_MACHINE = { x: 1.5, y: 1.5 };
 const beaconAt = (n: number, x: number, y: number, extra: Partial<BlueprintEntityRead> = {}) => entity(n, "beacon", x, y, extra);
 
-describe("rounding-tie", () => {
-    it("marks an even tie: 3 normal beacons with 2 normal speed modules 3 on an assembling machine 3 (raw multiplier 3.59785)", () => {
-        const beacons = [0, 1, 2].map(i => beaconAt(2 + i, 6.5, 1.5 + (i - 1) * 3, { requests: modulesIn(1, times(2, ["speed-module-3"])) }));
-        const result = solve([entity(1, "assembling-machine-3", AT_MACHINE.x, AT_MACHINE.y), ...beacons]);
-        const row = rowOf(result, 1);
-        expect(row.beacons).toEqual([2, 3, 4]);
-        // half up: 3.5979, and 1.25 times that
-        expect(text(row.crafting_speed)).toBe(fraction(4497375, 1000000));
-        expect(marks(row)).toEqual(["crafting_speed:rounding-tie"]);
+/** Beacons above and below a row of tiles, at most 36, all in reach of a rocket silo at (0.5, 0.5) when their reach is 15 tiles */
+const WIDE: SpeedData = structuredClone(DATA);
+WIDE.beacon.beacon.supply_area_distance = 15;
+WIDE.beacon.beacon.quality_affects_supply_area_distance = false;
+function beaconRow(count: number, quality: string, modules: [string, string?][]): BlueprintEntityRead[] {
+    return Array.from({ length: count }, (_, i) => beaconAt(2 + i, ((i % 9) - 4) * 3 + 0.5, [-8.5, 9.5, -11.5, 12.5][Math.floor(i / 9)], { quality, requests: modulesIn(1, modules) }));
+}
+
+describe("the three roundings of module and beacon effects", () => {
+    // Every expected value is worked out by hand in whole 1/10000. A silo's own speed is 1, so its speed is 1 + effect / 10000.
+    // 1. a module: value x quality factor, to the nearest whole number
+    // 2. a beacon: the sum of its modules x the beacon's efficiency, both and the product as 32-bit floats, cut toward zero
+    // 3. all beacons of a kind: their sum x the profile entry as the data file holds it, to the nearest whole number
+    const SPEED_CASES = [
+        // An epic beacon's efficiency 2.1 is 2.0999999046 in 32 bits, so a product falls a little short of the whole number.
+        // The 32-bit product is that whole number again where it is the nearest float, else the cut takes 1 off.
+        // 2 x 9500 = 19000 gives 39899.99819; floats are 1/256 apart there, and 39900 is the nearest: nothing is lost
+        { what: "1 epic beacon, 2 epic speed modules 3", count: 1, quality: "epic", module: "speed-module-3", module_quality: "epic", effect: 39900 },
+        // 2 x 5700 = 11400 gives 23939.99891; floats are 1/512 apart, the nearest is 23939.99805, cut to 23939.
+        // 4 beacons: 4 x 23939 = 95756, x 0.5 = 47878 (one rounding of the exact sum: 47880)
+        { what: "4 epic beacons, 2 epic speed modules 2", count: 4, quality: "epic", module: "speed-module-2", module_quality: "epic", effect: 47878 },
+        // 2 x 12500 = 25000 gives 52499.99762, the nearest float is 52499.99609, cut to 52499. 9 beacons: 9 x 52499 = 472491, x 0.3333 = 157481.25 (exact: 157484.25)
+        { what: "9 epic beacons, 2 legendary speed modules 3", count: 9, quality: "epic", module: "speed-module-3", module_quality: "legendary", effect: 157481 },
+        // 2 x 12500 = 25000, x 2.5 = 62500, nothing to cut. 18 x 62500 = 1125000, x 0.2357 = 265162.5, but the entry of 18 beacons
+        // in the data file is 0.23569999999999997: just under the half, so 265162 (exact: 265163)
+        { what: "18 legendary beacons, 2 legendary speed modules 3", count: 18, quality: "legendary", module: "speed-module-3", module_quality: "legendary", effect: 265162 },
+        // beside it: 17 x 62500 = 1062500, x 0.2425 = 257656.25; 19 x 62500 = 1187500, x 0.2294 = 272412.5, to 272413
+        { what: "17 legendary beacons, 2 legendary speed modules 3", count: 17, quality: "legendary", module: "speed-module-3", module_quality: "legendary", effect: 257656 },
+        { what: "19 legendary beacons, 2 legendary speed modules 3", count: 19, quality: "legendary", module: "speed-module-3", module_quality: "legendary", effect: 272413 },
+    ];
+
+    it.each(SPEED_CASES)("$what: a speed effect of $effect / 10000", ({ count, quality, module, module_quality, effect }) => {
+        const row = rowOf(solve([entity(1, "rocket-silo", 0.5, 0.5), ...beaconRow(count, quality, times(2, [module, module_quality]))], WIDE), 1);
+        expect(row.beacons.length).toBe(count);
+        expect(text(row.crafting_speed)).toBe(fraction(10000 + effect, 10000));
     });
 
-    it("does not mark an odd tie: 9.23875 is read as 92.388", () => {
-        const row = READS.find(candidate => candidate.scaffold.includes("productivity-module-80") && candidate.entity_number === 54);
-        expect(row).toBeDefined();
-        const result = rowOf(solveScaffold((row as ReadRow).scaffold), 54);
-        expect(text(result.crafting_speed)).toBe(fractionOf((row as ReadRow).derived));
-        expect(result.unread).toEqual([]);
+    it("cuts a speed penalty toward zero: an epic beacon with a normal productivity module 3 takes 3149 / 10000, not 3150", () => {
+        // -1500 x 2.0999999046 = -3149.99986; floats are 1/4096 apart, the nearest is -3149.99976, cut toward zero to -3149
+        const row = rowOf(solve([entity(1, "rocket-silo", 0.5, 0.5), ...beaconRow(1, "epic", [["productivity-module-3"]])], WIDE), 1);
+        expect(text(row.crafting_speed)).toBe(fraction(10000 - 3149, 10000));
+    });
+
+    it("rounds a half away from zero below zero too: 2 normal beacons with a normal quality module take 1061 / 10000", () => {
+        // -500 x 1.5 = -750; 2 x -750 = -1500, x 0.7071 = -1060.65, to -1061
+        const nearest = rowOf(solve([entity(1, "rocket-silo", 0.5, 0.5), ...beaconRow(2, "normal", [["quality-module"]])], WIDE), 1);
+        expect(text(nearest.crafting_speed)).toBe(fraction(10000 - 1061, 10000));
+        // a profile entry of 0.5 and an efficiency of 1.5: a module of -0.0002 gives -3 in a beacon, and -1.5 to -2 (one rounding, half up: -1)
+        const half: SpeedData = {
+            ...WIDE,
+            beacon: { beacon: { ...WIDE.beacon.beacon, profile: [0.5] } },
+            module: { ...WIDE.module, slow: { category: "speed", effect: { speed: -0.0002 } } },
+        };
+        const row = rowOf(solve([entity(1, "rocket-silo", 0.5, 0.5), ...beaconRow(1, "normal", [["slow"]])], half), 1);
+        expect(text(row.crafting_speed)).toBe(fraction(9998, 10000));
+    });
+
+    it("rounds each module, not the sum: 2 legendary modules of 0.0005 give 26 / 10000, not 25", () => {
+        // 5 x 2.5 = 12.5, a half: 13 for each module
+        const tiny: SpeedData = { ...WIDE, module: { ...WIDE.module, tiny: { category: "speed", effect: { speed: 0.0005 } } } };
+        const row = rowOf(solve([entity(1, "rocket-silo", 0.5, 0.5, { requests: modulesIn(4, times(2, ["tiny", "legendary"] as [string, string])) })], tiny), 1);
+        expect(text(row.crafting_speed)).toBe(fraction(10026, 10000));
+    });
+
+    it("rounds the consumption the same way: a biochamber beside epic beacons", () => {
+        const consumption = (modules: [string, string?][]) =>
+            text(rowOf(solve([entity(1, "biochamber", 1.5, 1.5), beaconAt(2, 6.5, 1.5, { quality: "epic", requests: modulesIn(1, modules) })]), 1).energy_consumption_bonus);
+        // one speed module 3: 7000 x 2.0999999046 = 14699.99933; floats are 1/1024 apart, the nearest is 14699.99902, cut to 14699: +146.99%
+        expect(consumption([["speed-module-3"]])).toBe(fraction(14699, 100));
+        // one efficiency module: -3000 x 2.0999999046 = -6299.99971; floats are 1/2048 apart, the nearest is -6299.99951, cut toward zero to -6299: -62.99%
+        expect(consumption([["efficiency-module"]])).toBe(fraction(-6299, 100));
+    });
+
+    it("rounds the productivity the same way: uncommon productivity modules, and a beacon that lets productivity through", () => {
+        // 4 modules of 0.04 at uncommon: 400 x 1.3 = 520 each, 2080 together: 20.8%
+        const own = rowOf(solve([entity(1, "rocket-silo", 0.5, 0.5, { requests: modulesIn(4, times(4, ["productivity-module", "uncommon"] as [string, string])) })]), 1);
+        expect(own.productivity.toString()).toBe(fraction(208, 10));
+        // the vanilla beacon passes none. One that does, epic, with a normal productivity module: 400 x 2.0999999046 = 839.99996;
+        // floats are 1/16384 apart, the nearest is 839.99994, cut to 839: 8.39%
+        const passing: SpeedData = { ...WIDE, beacon: { beacon: { ...WIDE.beacon.beacon, allowed_effects: ["consumption", "speed", "productivity"] } } };
+        const row = rowOf(solve([entity(1, "rocket-silo", 0.5, 0.5), ...beaconRow(1, "epic", [["productivity-module"]])], passing), 1);
+        expect(row.productivity.toString()).toBe(fraction(839, 100));
+    });
+
+    it("rounds the speed bonus of a drill the same way", () => {
+        // an epic beacon with 2 legendary speed modules 3: 52499, as above
+        const row = rowOf(solve([entity(1, "electric-mining-drill", 1.5, 1.5), beaconAt(2, 6.5, 1.5, { quality: "epic", requests: modulesIn(1, times(2, SPEED3)) })]), 1);
+        expect(text(row.speed_bonus)).toBe(fraction(52499, 10000));
+    });
+
+    it("rounds the sum of each kind of beacon by itself", () => {
+        // two kinds that count apart, each one beacon with a profile entry of 0.5 and a sum of 3: 1.5 to 2 each, 4 together (rounding once: 3)
+        const row = WIDE.beacon.beacon;
+        const kinds: SpeedData = {
+            ...WIDE,
+            beacon: { beacon: { ...row, profile: [0.5] }, "other-beacon": { ...row, profile: [0.5] } },
+            module: { ...WIDE.module, tiny: { category: "speed", effect: { speed: 0.0002 } } },
+        };
+        const world: WorldData = { ...WORLD_DATA, "other-beacon": { type: "beacon", tile_width: 3, tile_height: 3 } };
+        const requests = modulesIn(1, [["tiny"]]);
+        const result = solve([entity(1, "rocket-silo", 0.5, 0.5), beaconAt(2, 0.5, 9.5, { requests }), entity(3, "other-beacon", 0.5, -8.5, { requests })], kinds, world);
+        expect(text(rowOf(result, 1).crafting_speed)).toBe(fraction(10004, 10000));
     });
 });
 
@@ -380,9 +472,9 @@ describe("quality", () => {
         expect(rowOf(solve([entity(1, "assembling-machine-3", 1.5, 1.5), normalBeacon("epic")]), 1).unread).toEqual([]);
     });
 
-    it("marks an epic beacon that holds legendary modules", () => {
+    it("does not mark epic beacons with legendary modules around a legendary machine, which the game was read with", () => {
         const result = solve([entity(1, "assembling-machine-3", 1.5, 1.5, { quality: "legendary" }), beaconAt(2, 6.5, 1.5, { quality: "epic", requests: modulesIn(1, times(2, SPEED3)) })]);
-        expect(marks(rowOf(result, 1))).toEqual(["crafting_speed:quality"]);
+        expect(marks(rowOf(result, 1))).toEqual([]);
     });
 
     it("marks the productivity too where an own productivity module is part of the unread combination", () => {
@@ -618,19 +710,9 @@ describe("the beacon profile", () => {
         }
     });
 
-    it("reads each of the 100 entries of the data file as its 4-decimal fraction, float noise snapped", () => {
-        const profile = FILE.beacon.beacon.profile ?? [];
-        expect(profile.length).toBe(100);
-        profile.forEach((value, index) => {
-            const read = profileEntry(value);
-            // read.n / read.d equals entryOf(n) / 10000, for example 7071/10000 and 4472/10000, not 0.44719999999999993
-            expect(read.n * 10000n, `entry ${index + 1}`).toBe(entryOf(index + 1) * read.d);
-        });
-    });
-
-    it("rounds a beacon sum that lands on an exact tie only when the noisy entry of 5 beacons is snapped to 4 decimals", () => {
-        // 5 beacons of one module of speed 0.0625 and an effectivity of 1: the sum is 0.3125, and 0.4472 x 0.3125 = 0.13975 is a tie at the fifth decimal.
-        // The entry in the data file is 0.44719999999999993, which gives 0.139749999999999978 and the rounded value 1.1397 where the cut gives 1.1398.
+    it("takes the entry of 5 beacons as the data file holds it, just under 0.4472", () => {
+        // 5 beacons of one module of speed 0.0625 and an efficiency of 1: the sum is 3125, and 0.4472 of it 1397.5.
+        // The entry in the data file is 0.44719999999999993, which gives 1397.4999999999998, so 1397.
         const tie: SpeedData = {
             ...reaching,
             beacon: { ...reaching.beacon, beacon: { ...reaching.beacon.beacon, distribution_effectivity: 1 } },
@@ -638,7 +720,7 @@ describe("the beacon profile", () => {
         };
         const row = rowOf(solve([SILO, ...grid(5, "tie-speed-module")], tie), 1);
         expect(row.beacons.length).toBe(5);
-        expect(text(row.crafting_speed)).toBe(fraction(11398, 10000));
+        expect(text(row.crafting_speed)).toBe(fraction(11397, 10000));
         expect(row.unread).toEqual([]);
     });
 
