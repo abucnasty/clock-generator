@@ -5,6 +5,7 @@ import type { Config } from "../config";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { generateStaged, type StagedResult } from "./staged";
 import { openNativeSession } from "../node";
+import { gearsOfThree } from "../../tests/configs/gears-of-three";
 import { isolatedPair, isolatedTrio } from "../../tests/configs/isolated-output-swing-pair";
 import { generatedWithMakerLog, type JobLoopLedger } from "../../tests/game/builds/blast-log";
 
@@ -136,13 +137,13 @@ it("runs no pass at a wait on a build with no swing limit, and lists its wait wi
     expect(result.exhaustive!.comparison.passes).toBe(true);
 }, 600_000);
 
-describe("exhaustive Metallurgic Science 45", () => {
+describe("the exhaustive coverage where the smaller Time Study runs", () => {
     let result: StagedResult;
     const lanes: string[] = [];
     const find_lanes: string[] = [];
 
     beforeAll(async () => {
-        const config = await loadConfigFromFile(config_paths.METALLURGIC_SCIENCE_45);
+        const config = await gearsOfThree();
         const close = openNativeSession();
         try {
             generateStaged(config, { stages: "find", policy: POLICY, logger: quiet,

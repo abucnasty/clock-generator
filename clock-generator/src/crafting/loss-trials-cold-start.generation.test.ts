@@ -42,7 +42,7 @@ describe("the loss trials of a build whose 505 starts planned more than 200,000,
     // trials were left out
     let result: ClockAlternativesResult;
     beforeAll(() => {
-        result = generateClockAlternatives(row(8), { logger: quiet });
+        result = generateClockAlternatives(row(2), { logger: quiet });
     });
 
     it("are run on every clock that holds: each has its verdict, and none ranks as a clock the trials could not be run on", () => {

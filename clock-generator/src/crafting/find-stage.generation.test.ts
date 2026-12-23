@@ -50,7 +50,7 @@ it("maps both default entries with the deeper switch to untightened Improve", as
 }, 600000);
 
 it("charges attempts with no export to repeated Find", async () => {
-    const config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_120);
+    const config = await loadConfigFromFile(config_paths.COPPER_CABLE_FAST);
     const run = generateStaged(config, { ...options, stages: "full" });
     expect(run.find_manifest.some(row => row.slot === "per-branch" && row.made === false)).toBe(true);
     expect(run.stage_ticks.new_improve).toBe(0);

@@ -21,7 +21,7 @@ describe("the clocks the Find gate examined, in the maker log", () => {
     const outer = process.env.CLOCK_FIND_PREVIEW;
     const log: MakerLogEvent[] = [];
     beforeAll(async () => {
-        config = await loadConfigFromFile(config_paths.FLYING_ROBOT_FRAME_80);
+        config = await loadConfigFromFile(config_paths.COPPER_CABLE_FAST);
         process.env.CLOCK_FIND_PREVIEW = "0";
         generateClockAlternatives(config, { logger: quiet, makerLog: event => { log.push(event); } });
     });

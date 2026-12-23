@@ -22,6 +22,7 @@ import { generateStaged, resumeStaged, valueKeyOf, type StagedResult } from "./s
 import type { GenerateClockOptions } from "./plan/unclocked-run-types";
 import { openNativeSession } from "../node";
 import { automationRow } from "../test-data/automation-row";
+import { gearsOfThree } from "../../tests/configs/gears-of-three";
 import { isolatedPair } from "../../tests/configs/isolated-output-swing-pair";
 import { blockedOutputClockCases, blockedOutputClockConfig } from "../../tests/game/builds/blocked-output-clock-fixtures";
 import { variantJobs } from "../../tests/game/builds/variant-jobs";
@@ -113,7 +114,7 @@ interface Condition {
 const CONDITIONS: Record<string, Condition> = {
     "the start-dependence summaries (start_dependence_checked, start_dependence_note)": {
         config: async () => {
-            const sample = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
+            const sample = await loadConfigFromFile(config_paths.COPPER_CABLE_FAST);
             return { ...sample, overrides: { ...sample.overrides, check_start_dependence: true } };
         },
         reached: result => {
@@ -122,14 +123,14 @@ const CONDITIONS: Record<string, Condition> = {
         },
     },
     "the lane data (checked_lanes, lanes)": {
-        config: () => automationRow({ machines: 9, pitch: 9, distinct: true }),
+        config: () => automationRow({ machines: 2, pitch: 9, distinct: true, items_per_second: 53 }),
         reached: result => {
             expect(result.lanes?.length).toBeGreaterThan(0);
             expect(result.alternatives.some(clock => (clock.checked_lanes?.rows.length ?? 0) > 0)).toBe(true);
         },
     },
     "the explored results (explored)": {
-        config: () => loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST),
+        config: () => loadConfigFromFile(config_paths.COPPER_CABLE_FAST),
         options: { explore_strategies: true },
         reached: result => expect(result.explored).toBeDefined(),
     },
@@ -204,7 +205,7 @@ describe("the pool", () => {
     }, 600_000);
 
     it("holds an early alias as an unassessed record, which adds no tick and is never selectable", async () => {
-        const config = await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY);
+        const config = await loadConfigFromFile(config_paths.ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END);
         const today = deeperRun(config);
         const { staged } = stagedRun(config);
         expectStagedParts(staged);
@@ -224,9 +225,8 @@ describe("the pool", () => {
 });
 
 describe("the manifest, where the smaller Time Study runs", () => {
-    // Metallurgic Science 45 makes the smaller Time Study trial (2 swings, a repeat of 5), then Coordinated Sources after it
     it("gives the smaller Time Study a row of its own, and every step after it its own slot", async () => {
-        const { staged } = stagedRun(await loadConfigFromFile(config_paths.METALLURGIC_SCIENCE_45));
+        const { staged } = stagedRun(await gearsOfThree());
         expectStagedParts(staged);
         expect(staged.manifest).toContainEqual(expect.objectContaining({ pass: "unrestricted", slot: "time_study_smaller", status: "attempted", made: true }));
         for (const row of staged.manifest) expect(typeof row.slot, `the slot of a ${row.status} row`).toBe("string");
@@ -239,13 +239,13 @@ describe("the manifest, where the smaller Time Study runs", () => {
 
     it("lists a refused smaller Time Study as attempted, with nothing made", async () => {
         const make = study.timeStudyWindowsClock;
-        // the trial's run (a repeat of 5 output cycles) fails; every other Time Study is made as it is
+        // the trial's run (a repeat of 2 output cycles) fails; every other Time Study is made as it is
         vi.spyOn(study, "timeStudyWindowsClock").mockImplementation((...args) => {
-            if (args[2] === "always" && planningPeriodOf(args[0]) === 5) throw new Error("an injected refusal");
+            if (args[2] === "always" && planningPeriodOf(args[0]) === 2) throw new Error("an injected refusal");
             return make(...args);
         });
         try {
-            const { staged } = stagedRun(await loadConfigFromFile(config_paths.METALLURGIC_SCIENCE_45));
+            const { staged } = stagedRun(await gearsOfThree());
             expectStagedParts(staged);
             expect(staged.legacy.not_made.filter(row => row.id === "time_study_smaller")).toHaveLength(1);
             expect(staged.manifest.filter(row => row.slot === "time_study_smaller"))

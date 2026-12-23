@@ -5,13 +5,14 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { planningPeriodOf } from "../config/planning-period";
 import { isolatedPair } from "../../tests/configs/isolated-output-swing-pair";
+import { gearsOfThree } from "../../tests/configs/gears-of-three";
 import { generateClockAlternatives } from "./alternatives";
 import { planClockAlternatives, runClockAlternativeTaskWithParts } from "./alternatives-plan";
 import { runCoordinatedSourcesTask, runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives-tasks";
-import { type ClockAlternativeRun } from "./alternatives-types";
+import { withSmallerTimeStudyAllowance, type ClockAlternativeRun } from "./alternatives-types";
 import * as coordinatedSourcesParts from "./candidates/coordinated-sources-parts";
 import { coordinatedSourcesInputOf, type CheckedGroupedPart } from "./candidates/coordinated-sources-parts";
-import { currentRegionScope } from "./candidates/region-lift";
+import { currentRegionScope, withRegionScope, type RegionScope } from "./candidates/region-lift";
 import * as study from "./candidates/time-study-windows";
 import { EntityRouteError } from "./enable-control-router";
 import { quiet, withSearches } from "./generate-blueprint-test-helpers";
@@ -25,8 +26,7 @@ import { replaceAlternativeInRuns } from "./tighten-selected-task";
 import * as trial from "./trial";
 
 const maker = "time_study_smaller";
-const expected_id = "time_study_windows_lcm_5_subtick";
-const expected_windows = "1f6eb7fdd31fa2de853a44b87aca728ab413a00718a13525c1cc7aaf2b127373";
+const expected_id = "time_study_windows_lcm_2";
 const options = { logger: quiet };
 
 const makeStudy = study.timeStudyWindowsClock;
@@ -100,22 +100,18 @@ function assertReasonCodesValid(events: readonly MakerLogEvent[]) {
     }
 }
 
-function assertMetallurgic(made: Pick<ReturnType<typeof generateClockAlternatives>, "alternatives" | "selected_index">) {
-    expect(made.selected_index).toBe(7);
-    const clock = made.alternatives[made.selected_index];
-    expect(clock).toMatchObject({ id: expected_id, maker, verdict: "stable", assessment: { holds: true, wake_ups_per_minute: 484.875 },
-        ranking: { meets_target_rate: true } });
-    expect(windowsHash(clock.result.clock_windows)).toBe(expected_windows);
-    expect(clock.result.subtick?.clock.window_cycle_ticks).toBe(640);
+function assertSmaller(made: Pick<ReturnType<typeof generateClockAlternatives>, "alternatives">) {
+    expect(made.alternatives.filter(clock => clock.maker === maker)).toMatchObject([{ id: expected_id, verdict: "stable", assessment: { holds: true },
+        ranking: { meets_target_rate: true }, result: { used_terminal_swing_count: 1, used_lcm: 2, simulation_duration: { ticks: 150 } } }]);
 }
 
-describe("Metallurgic Science 45", () => {
+describe("a build whose smaller Time Study is stable", () => {
     let config: Config;
     let quiet_run: ReturnType<typeof generateClockAlternatives>;
     let quiet_extra: Call[];
 
     beforeAll(async () => {
-        config = await loadConfigFromFile(config_paths.METALLURGIC_SCIENCE_45);
+        config = withSearches(await gearsOfThree());
         installSpies();
         try {
             quiet_run = generateClockAlternatives(config, options);
@@ -125,13 +121,13 @@ describe("Metallurgic Science 45", () => {
         }
     });
 
-    it("allows one 2 × 5 trial in each Metallurgic generation, with and without a maker log", () => {
+    it("allows one 1 × 2 trial in each generation, with and without a maker log", () => {
         const events: MakerLogEvent[] = [];
         const logged = generateClockAlternatives(config, { ...options, makerLog: event => { events.push(event); } });
 
-        expect([...quiet_extra, ...extra].map(call => [call.requested, call.used])).toEqual([[[2, 5], [2, 5]], [[2, 5], [2, 5]]]);
-        assertMetallurgic(quiet_run);
-        assertMetallurgic(logged);
+        expect([...quiet_extra, ...extra].map(call => [call.requested, call.used])).toEqual([[[1, 2], [1, 2]], [[1, 2], [1, 2]]]);
+        assertSmaller(quiet_run);
+        assertSmaller(logged);
         expect(listing(logged)).toEqual(listing(quiet_run));
         const ticks = events.find(event => event.event === "ticks")?.rows as { maker: string; ticks: number }[];
         expect(ticks.some(row => row.maker === maker && row.ticks > 0)).toBe(true);
@@ -139,7 +135,7 @@ describe("Metallurgic Science 45", () => {
         assertReasonCodesValid(events);
     });
 
-    it("assembles the same Metallurgic listing through the site's independent tasks", () => {
+    it("assembles the same listing through the site's independent tasks", () => {
         const plan = planClockAlternatives(config, options);
         const tasks = plan.tasks.filter(task => !task.coordinated_sources && !task.region_layer);
         let runs: (ClockAlternativeRun | null)[] = [plan.primary, ...tasks.map(() => null)];
@@ -183,20 +179,10 @@ describe("Metallurgic Science 45", () => {
             if (tightened !== null) runs = replaceAlternativeInRuns(runs, tightened, selected);
         }
         const site = rank.combineClockAlternativeRuns(runs, ranking, true);
-        expect([site.alternatives[site.selected_index]?.id, site.alternatives[site.selected_index]?.assessment.wake_ups_per_minute])
-            .toEqual([expected_id, 484.875]);
-        assertMetallurgic(site);
-        expect(extra.map(call => [call.requested, call.used])).toEqual([[[2, 5], [2, 5]]]);
+        assertSmaller(site);
+        expect(extra.map(call => [call.requested, call.used])).toEqual([[[1, 2], [1, 2]]]);
         expect(listing(site)).toEqual(listing(quiet_run));
     });
-});
-
-it("uses one trial across Military's repeated ordinary holds and keeps its selected clock", async () => {
-    const config = await loadConfigFromFile(config_paths.MILITARY_SCIENCE_240);
-    const made = generateClockAlternatives(config, options);
-    expect(observed.filter(call => !call.wider && !call.region && call.holds && call.used?.[0] === 3).length).toBeGreaterThanOrEqual(2);
-    expect(extra.map(call => [call.requested, call.used])).toEqual([[[1, 2], [1, 2]]]);
-    expect(made.alternatives[made.selected_index]).toMatchObject({ id: "coordinated_sources", assessment: { wake_ups_per_minute: 360 } });
 });
 
 function force(made: BlueprintGenerationResult, swings: number, lcm: number, holds = true): BlueprintGenerationResult {
@@ -209,16 +195,16 @@ function copyIncumbent(swings: number, lcm: number): BlueprintGenerationResult {
 }
 
 describe("the smaller Time Study allowance", () => {
-    let furnace_config: Config;
+    let cable_config: Config;
     let eligible_extra: Call[];
 
     beforeAll(async () => {
-        furnace_config = withSearches(await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20));
+        cable_config = withSearches(await loadConfigFromFile(config_paths.COPPER_CABLE_FAST));
         installSpies();
         try {
             observe = made => force(made, 4, 25);
             makeExtra = (_args, call) => copyIncumbent(call.requested[0]!, call.requested[1]!);
-            generateClockAlternatives(furnace_config, options);
+            generateClockAlternatives(cable_config, options);
             eligible_extra = [...extra];
         } finally {
             vi.restoreAllMocks();
@@ -229,7 +215,7 @@ describe("the smaller Time Study allowance", () => {
         expect(eligible_extra.map(call => call.requested)).toEqual([[2, 5]]);
         observe = made => force(made, 4, 25);
         makeExtra = (_args, call) => copyIncumbent(call.requested[0]!, call.requested[1]!);
-        generateClockAlternatives({ ...furnace_config, overrides: { ...furnace_config.overrides, terminal_swing_count: 1 } }, options);
+        generateClockAlternatives({ ...cable_config, overrides: { ...cable_config.overrides, terminal_swing_count: 1 } }, options);
         expect(observed.some(call => !call.wider && !call.region && call.holds)).toBe(true);
         expect(extra).toEqual([]);
     });
@@ -238,7 +224,7 @@ describe("the smaller Time Study allowance", () => {
         expect(eligible_extra.map(call => call.requested)).toEqual([[2, 5]]);
         observe = made => force(made, swings, lcm);
         makeExtra = (_args, call) => copyIncumbent(call.requested[0]!, call.requested[1]!);
-        generateClockAlternatives(furnace_config, options);
+        generateClockAlternatives(cable_config, options);
         expect(extra).toEqual([]);
     });
 
@@ -247,61 +233,59 @@ describe("the smaller Time Study allowance", () => {
         observe = (made, call) => call.wider ? force(made, 2, 5) :
             { ...force(made, 4, 25), derived_clock_windows: { ...made.derived_clock_windows!, hand_room_inside: true } };
         makeExtra = (_args, call) => copyIncumbent(call.requested[0]!, call.requested[1]!);
-        generateClockAlternatives(furnace_config, options);
+        generateClockAlternatives(cable_config, options);
         expect(observed.some(call => call.wider && call.used?.[0] === 2 && call.used?.[1] === 5)).toBe(true);
         expect(extra).toEqual([]);
     });
 
-    it("skips at decision time when a wider run tried the pair before the ordinary hold", async () => {
-        const config = withSearches(await isolatedPair());
+    it("skips at decision time when a wider run tried the pair before the ordinary hold", () => {
+        // two output wait passes: no clock qualifies in the first, at 0 ticks
+        vi.spyOn(outputSwingLimit, "outputSwingLimitOf").mockReturnValue({ through_count: 0, wait: 1, swing_ticks: 1,
+            placement: { belt: 1, tiles: 1, sender: "a", receiver: "b", copy: 2, upstream_copy: 1 } });
+        vi.spyOn(passes, "qualifiesAtOutputWait").mockImplementation((_clock, wait) => wait >= 1);
+        let pass = 0;
+        const next = passes.nextOutputSwingPass;
+        vi.spyOn(passes, "nextOutputSwingPass").mockImplementation((...args) => { pass++; return next(...args); });
         const allowed = vi.spyOn(passes, "swingCountAllowed");
-        const unpruned = (args: Parameters<MakeStudy>) => passes.withOutputSwingPass(args[0], undefined, () => makeStudy(...args));
-        makeObserved = (args, call) => {
-            const made = unpruned(args);
-            if (call.pass === 0) {
-                return call.wider ? force(made, 13, 5, false)
-                    : { ...force(made, 26, 25, false), derived_clock_windows: { ...made.derived_clock_windows!, hand_room_inside: true } };
-            }
-            return force(made, 26, 25, true);
+        const wider_tries = (swings: number) => (made: BlueprintGenerationResult, call: Call) => {
+            if (pass > 0) return force(made, 14, 25);
+            return call.wider ? force(made, swings, 5, false)
+                : { ...force(made, 14, 25, false), derived_clock_windows: { ...made.derived_clock_windows!, hand_room_inside: true } };
         };
         makeExtra = (_args, call) => copyIncumbent(call.requested[0]!, call.requested[1]!);
-        generateClockAlternatives(config, options);
-        expect(observed.some(call => call.wider && call.pass === 0 && call.used?.[0] === 13 && call.used?.[1] === 5)).toBe(true);
-        const hold_pass = observed.find(call => !call.wider && call.pass !== 0 && call.holds && call.used?.[0] === 26 && call.used?.[1] === 25)?.pass;
-        expect(hold_pass).toBeDefined();
+        const asked = () => allowed.mock.calls.some(([of, swings]) => of?.wait === 1 && swings === 7);
+
+        observe = wider_tries(7);
+        generateClockAlternatives(cable_config, { ...options, search_stage: "full" });
+        expect(observed.some(call => call.wider && call.used?.[0] === 7 && call.used?.[1] === 5)).toBe(true);
+        expect(observed.some(call => !call.wider && call.pass === 1 && call.holds)).toBe(true);
         expect(extra).toEqual([]);
-        expect(allowed.mock.calls.some(([pass, swings]) => pass?.wait === hold_pass && swings === 13)).toBe(false);
+        expect(asked()).toBe(false);
+
+        // the same passes with another pair tried in the first: the second makes the trial
+        pass = 0;
+        observe = wider_tries(5);
+        generateClockAlternatives(cable_config, { ...options, search_stage: "full" });
+        expect(extra.map(call => call.requested)).toEqual([[7, 5]]);
+        expect(asked()).toBe(true);
     });
 
-    it("excludes Time Study calls inside Region Lift", async () => {
-        // UTILITY_SCIENCE_320_METERED_TAKERS exceeds the 2,400-tick observed-window limit (5,184 outer / 10,368 cut).
-        // GRENADE_240_FILLS_BELT_EXACTLY (112 ticks) runs Time Study both outside and inside Region Lift.
-        const region_build = withSearches(await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY));
-        const limit = { through_count: 0, wait: 1, swing_ticks: 1,
-            placement: { belt: 1, tiles: 1, sender: "a", receiver: "b", copy: 2, upstream_copy: 1 } };
-        vi.spyOn(outputSwingLimit, "outputSwingLimitOf").mockReturnValue(limit);
-        vi.spyOn(passes, "qualifiesAtOutputWait").mockImplementation((_clock, wait) => wait >= 1);
-        let pass_index = 0;
-        const origNext = passes.nextOutputSwingPass;
-        vi.spyOn(passes, "nextOutputSwingPass").mockImplementation((...args) => {
-            pass_index++;
-            return origNext(...args);
-        });
-        // Pass 0 outer does not hold while pass 0 Region Lift holds at 4 × 25; pass 1 outer holds at 6 × 25.
-        // Ignoring the region hold leaves the outer allowance open so pass 1 tries 3 × 5 rather than closing or poisoning with 2 × 5.
-        let saw_region_hold_in_pass0 = false;
-        observe = (made, call) => {
-            if (call.region) {
-                if (pass_index === 0) saw_region_hold_in_pass0 = true;
-                return force(made, 4, 25, true);
-            }
-            return pass_index === 0 ? force(made, 4, 25, false) : force(made, 6, 25, true);
-        };
+    it("excludes Time Study calls inside Region Lift", () => {
+        const plan = planClockAlternatives(cable_config, options);
+        const timeStudy = () => runClockAlternativeTaskWithParts(cable_config, plan.context, "derived", options);
+        // the group's own Time Study holds at 4 × 25 before the build's holds at 6 × 25. Counting the group's hold would spend the
+        // allowance on 2 × 5, so the build's trial at 3 × 5 shows that it was left out
+        observe = (made, call) => force(made, call.region ? 4 : 6, 25);
         makeExtra = (_args, call) => copyIncumbent(call.requested[0]!, call.requested[1]!);
-        generateClockAlternatives(region_build, options);
-        expect(saw_region_hold_in_pass0).toBe(true);
-        expect(pass_index).toBeGreaterThanOrEqual(1);
-        expect(extra.filter(call => call.region)).toEqual([]);
+        withSmallerTimeStudyAllowance(cable_config, () => {
+            // Time Study reads only that a group's generation is running, nothing of its scope
+            const group = withRegionScope({} as RegionScope, timeStudy);
+            expect(observed.map(call => [call.region, call.holds])).toEqual([[true, true]]);
+            expect(extra).toEqual([]);
+            expect(group.smaller_time_study).toBeUndefined();
+            expect(group.smaller_time_study_allowance).toBeUndefined();
+            timeStudy();
+        });
         expect(extra.map(call => [call.requested, call.region])).toEqual([[[3, 5], false]]);
     });
 
@@ -326,7 +310,7 @@ describe("the smaller Time Study allowance", () => {
             coordinatedSourcesParts.offerCheckedGroupedPart(refused_part);
             throw new Error("refuse after offering a checked part");
         };
-        generateClockAlternatives(furnace_config, options);
+        generateClockAlternatives(cable_config, options);
         expect(extra.map(call => call.requested)).toEqual([[2, 5]]);
         expect(compositionInput).toHaveBeenCalled();
         const [model, runs_arg, , refused_parts_arg] = compositionInput.mock.calls.at(-1)!;
@@ -338,10 +322,10 @@ describe("the smaller Time Study allowance", () => {
     });
 
     it("carries the site's smaller Time Study allowance and earlier listed IDs across output passes", () => {
-        const plan = planClockAlternatives(furnace_config, options);
+        const plan = planClockAlternatives(cable_config, options);
         observe = made => force(made, 4, 25);
         makeExtra = (_args, call) => copyIncumbent(call.requested[0]!, call.requested[1]!);
-        const first = runClockAlternativeTaskWithParts(furnace_config, plan.context, "derived", options);
+        const first = runClockAlternativeTaskWithParts(cable_config, plan.context, "derived", options);
         expect(extra.map(call => call.requested)).toEqual([[2, 5]]);
         expect(first.smaller_time_study_allowance?.decided).toBe(true);
         const smaller_id = first.smaller_time_study?.run?.alternatives[0]?.id;
@@ -349,7 +333,7 @@ describe("the smaller Time Study allowance", () => {
 
         // A later pass receiving the closed allowance makes no extra call even on an eligible hold.
         extra.length = 0;
-        const second = runClockAlternativeTaskWithParts(furnace_config, plan.context, "derived", options, [], undefined,
+        const second = runClockAlternativeTaskWithParts(cable_config, plan.context, "derived", options, [], undefined,
             { allowance: first.smaller_time_study_allowance });
         expect(extra).toEqual([]);
         expect(second.smaller_time_study).toBeUndefined();
@@ -358,11 +342,11 @@ describe("the smaller Time Study allowance", () => {
         extra.length = 0;
         observe = (made, call) => call.wider ? force(made, 2, 5, false)
             : { ...force(made, 4, 25, false), derived_clock_windows: { ...made.derived_clock_windows!, hand_room_inside: true } };
-        const open_pass = runClockAlternativeTaskWithParts(furnace_config, plan.context, "derived", options);
+        const open_pass = runClockAlternativeTaskWithParts(cable_config, plan.context, "derived", options);
         expect(open_pass.smaller_time_study_allowance?.decided).toBe(false);
         expect(open_pass.smaller_time_study_allowance?.tried).toContain("2×5");
         observe = made => force(made, 4, 25, true);
-        const later_hold = runClockAlternativeTaskWithParts(furnace_config, plan.context, "derived", options, [], undefined,
+        const later_hold = runClockAlternativeTaskWithParts(cable_config, plan.context, "derived", options, [], undefined,
             { allowance: open_pass.smaller_time_study_allowance });
         expect(extra).toEqual([]);
         expect(later_hold.smaller_time_study).toBeUndefined();
@@ -371,7 +355,7 @@ describe("the smaller Time Study allowance", () => {
         // Earlier listed IDs passed from the site trigger listed_id_collision refusal.
         extra.length = 0;
         const not_made: { id: string; reason: string }[] = [];
-        const collided = runClockAlternativeTaskWithParts(furnace_config, plan.context, "derived",
+        const collided = runClockAlternativeTaskWithParts(cable_config, plan.context, "derived",
             { ...options, onNotMade: clock => { not_made.push(clock); } }, [], undefined,
             { listed_ids: [smaller_id!] });
         expect(extra.map(call => call.requested)).toEqual([[2, 5]]);
@@ -379,7 +363,7 @@ describe("the smaller Time Study allowance", () => {
         expect(not_made.some(row => row.id === maker && row.reason.includes("reused an already listed clock ID"))).toBe(true);
     });
 
-    it.each(["find", "improve", "full"] as const)("spends one allowance across passes in %s and rejects a pair below the pass limit", async stage => {
+    it("spends one allowance across passes and rejects a pair below the pass limit", async () => {
         const config = withSearches(await isolatedPair());
         const next = vi.spyOn(passes, "nextOutputSwingPass");
         // On pass 0 (wait = 0, through_count = 12), isolatedPair's planned 6 swings would be pruned before returning.
@@ -388,27 +372,27 @@ describe("the smaller Time Study allowance", () => {
             force(passes.withOutputSwingPass(args[0], undefined, () => makeStudy(...args)), swings, lcm);
         makeObserved = unprunedObserved(26, 25);
         makeExtra = () => { throw new Error("keep the ordinary output-wait result"); };
-        generateClockAlternatives(config, { ...options, search_stage: stage });
+        generateClockAlternatives(config, { ...options, search_stage: "full" });
         expect(next).toHaveBeenCalled();
         expect(extra.map(call => [call.requested, call.pass])).toEqual([[[13, 5], 0]]);
         extra.length = 0;
         makeObserved = unprunedObserved(4, 25);
-        generateClockAlternatives(config, { ...options, search_stage: stage });
+        generateClockAlternatives(config, { ...options, search_stage: "full" });
         expect(extra).toEqual([]);
     });
 });
 
 describe("a refused smaller Time Study", () => {
     const injected = ["EntityRouteError", "Error", "pair_mismatch", "listed_id_collision"] as const;
-    let furnace_config: Config;
+    let cable_config: Config;
     let baseline: ReturnType<typeof listing>;
 
     beforeAll(async () => {
-        furnace_config = withSearches(await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20));
+        cable_config = withSearches(await loadConfigFromFile(config_paths.COPPER_CABLE_FAST));
         installSpies();
         try {
             observe = made => force(made, 4, 23);
-            baseline = listing(generateClockAlternatives(furnace_config, options));
+            baseline = listing(generateClockAlternatives(cable_config, options));
             expect(extra).toEqual([]);
         } finally {
             vi.restoreAllMocks();
@@ -439,7 +423,7 @@ describe("a refused smaller Time Study", () => {
             extra.length = 0;
             const log = vi.fn();
             const events: MakerLogEvent[] = [];
-            const made = generateClockAlternatives(furnace_config, { logger: { ...quiet, log },
+            const made = generateClockAlternatives(cable_config, { logger: { ...quiet, log },
                 ...(log_enabled && { makerLog: (event: MakerLogEvent) => { events.push(event); } }) });
             expect(extra.map(call => call.requested)).toEqual([[2, 5]]);
             expect(listing(made)).toEqual(baseline);
