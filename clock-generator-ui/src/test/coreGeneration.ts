@@ -148,8 +148,9 @@ export async function planCoreRequests(config: Config, core: CoreAssets): Promis
  * counts of each plan and task. The callbacks observe the core and worker requests respectively.
  */
 export async function generate(config: Config, given?: CoreAssets, generations = 1, onRequest?: (request: string) => void,
-    onTask?: (request: Extract<WorkerRequest, { type: 'task' }>) => void) {
-    const send = await startWorker(given, onRequest);
+    onTask?: (request: Extract<WorkerRequest, { type: 'task' }>) => void,
+    worker?: (data: WorkerRequest) => Promise<WorkerResponse[]>) {
+    const send = worker ?? await startWorker(given, onRequest);
     const results: unknown[][] = [];
     const counts: CoreTaskCounts[][] = [];
     const listed: string[][] = [];
