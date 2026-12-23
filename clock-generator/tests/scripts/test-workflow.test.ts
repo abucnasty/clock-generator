@@ -210,7 +210,7 @@ describe('test.yml on master pushes', () => {
 });
 
 describe('the compiled Rust core in test.yml', () => {
-    const addon_jobs = ['unit-shards', 'generation-shards', 'record-shards', 'ui'];
+    const addon_jobs = ['unit-shards', 'generation-shards', 'record-shards', 'ui-samples'];
     const wasm_jobs = ['ui', 'ui-samples', 'browser'];
     const jobs_of_steps = Object.keys(workflow.jobs);
     const due = { ...pr, 'needs.changes.outputs.generation': 'true' };
@@ -244,15 +244,13 @@ describe('the compiled Rust core in test.yml', () => {
                 expect.soft(jobRuns(id, { ...due, ...built, 'needs.core-build.result': result }), `${id} ${result}`).toBe(false);
             }
         }
-        expect(needs('ui')).toEqual(['changes', 'core-build', 'wasm-build']);
+        expect(needs('ui')).toEqual(['changes', 'wasm-build']);
         expect(needs('browser')).toEqual(['changes', 'wasm-build']);
-        expect(needs('ui-samples')).toEqual(['changes', 'wasm-build']);
-        expect(workflow.step('ui', 'Unit tests').env).toMatchObject({ CLOCK_CORE_REQUIRED: '1' });
-        expect(workflow.steps('ui-samples').some(step => /add-on/i.test(step.name ?? ''))).toBe(false);
+        expect(needs('ui-samples')).toEqual(['changes', 'core-build', 'wasm-build']);
     });
 
-    it('fails Rust core and UI build, and does not skip them, when there is no add-on', () => {
-        for (const id of ['core', 'ui']) {
+    it('fails Rust core and UI samples, and does not skip them, when there is no add-on', () => {
+        for (const id of ['core', 'ui-samples']) {
             const step = workflow.step(id, 'The add-on was built or is in the cache');
             const status = (context: Context) => {
                 expect(jobRuns(id, { ...due, ...context })).toBe(true);

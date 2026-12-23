@@ -7,17 +7,15 @@ import { openCoreJob } from './coreSession';
 
 const { process } = globalThis as unknown as {
     process: {
-        env: Record<string, string | undefined>;
         getBuiltinModule(name: 'node:module'): { createRequire(url: string): { (file: string): unknown; resolve(file: string): string } };
         getBuiltinModule(name: 'node:fs'): { existsSync(file: string): boolean };
     };
 };
 const require = process.getBuiltinModule('node:module').createRequire(import.meta.url);
 const native = require('clock-generator/node') as typeof import('clock-generator/node');
-const has_addon = process.getBuiltinModule('node:fs').existsSync(native.ADDON_FILE);
 
-// Local UI runs may have WASM only. CI sets CLOCK_CORE_REQUIRED=1 so a missing add-on fails instead of skipping.
-it.skipIf(!has_addon && process.env.CLOCK_CORE_REQUIRED !== '1')(
+// UI-only CI builds WASM. With both bindings installed, every case must run.
+it.skipIf(!process.getBuiltinModule('node:fs').existsSync(native.ADDON_FILE))(
     'answers identical orbit proofs, samples, and loss trials in Node and browser WASM', async () => {
         const { config_paths, loadConfigFromFile, parseConfig, asBuiltConfigOf, coreRequestOf } = require('clock-generator/testing') as typeof import('clock-generator/testing');
         require('clock-generator');

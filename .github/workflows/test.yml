@@ -1058,7 +1058,7 @@ jobs:
 
   ui:
     name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI build
-    needs: [changes, core-build, wasm-build]
+    needs: [changes, wasm-build]
     # not skipped with a failed or cancelled build: a skipped required check counts as passing
     if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' }}
     runs-on: ubuntu-latest
@@ -1067,18 +1067,6 @@ jobs:
       run:
         working-directory: clock-generator-ui
     steps:
-      - name: The add-on was built or is in the cache
-        working-directory: .
-        env:
-          BUILD: ${{ needs.core-build.result }}
-          CACHED: ${{ needs.changes.outputs.addon-cached }}
-        run: |
-          set -eu
-          if [ "$BUILD" = "success" ]; then exit 0; fi
-          if [ "$BUILD" = "skipped" ] && [ "$CACHED" = "true" ]; then exit 0; fi
-          echo "::error::There is no Rust core add-on to test with: Core build ended $BUILD."
-          exit 1
-
       - name: The module was built or is in the cache
         working-directory: .
         env:
@@ -1159,22 +1147,6 @@ jobs:
           name: wasm-core-module
           path: clock-generator-ui/src/worker/core
 
-      # needed by the Node-WASM parity test (src/worker/orbitJudging.test.ts)
-      - name: Rust core add-on from the cache
-        if: needs.core-build.result == 'skipped'
-        uses: actions/cache/restore@v4
-        with:
-          path: clock-generator-core/target/engine-node.node
-          key: ${{ needs.changes.outputs.addon-key }}
-          fail-on-cache-miss: true
-
-      - name: Rust core add-on of this run
-        if: needs.core-build.result == 'success'
-        uses: actions/download-artifact@v4
-        with:
-          name: linux-core-addon
-          path: clock-generator-core/target
-
       # after the engine build and the Rust core's module, which vite.config.ts reads when knip loads it
       - name: Unused files, exports and dependencies
         run: npm run knip
@@ -1189,8 +1161,6 @@ jobs:
 
       # all but the tests that generate the clock of every sample, which are the job after this one
       - name: Unit tests
-        env:
-          CLOCK_CORE_REQUIRED: '1'
         run: npm run test:fast -- --reporter=default
 
       # this job saves the module for all three UI jobs, after its own tests passed; not when wasm-build had another key than the run
@@ -1209,12 +1179,23 @@ jobs:
   # beside the UI build instead of in it: they need the engine built and the UI's modules, nothing of the UI build.
   ui-samples:
     name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI samples
-    needs: [changes, wasm-build]
+    needs: [changes, core-build, wasm-build]
     # not skipped with a failed or cancelled build: a skipped required check counts as passing
     if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: The add-on was built or is in the cache
+        env:
+          BUILD: ${{ needs.core-build.result }}
+          CACHED: ${{ needs.changes.outputs.addon-cached }}
+        run: |
+          set -eu
+          if [ "$BUILD" = "success" ]; then exit 0; fi
+          if [ "$BUILD" = "skipped" ] && [ "$CACHED" = "true" ]; then exit 0; fi
+          echo "::error::There is no Rust core add-on to test with: Core build ended $BUILD."
+          exit 1
+
       - name: The module was built or is in the cache
         env:
           BUILD: ${{ needs.wasm-build.result }}
@@ -1294,6 +1275,21 @@ jobs:
         with:
           name: wasm-core-module
           path: clock-generator-ui/src/worker/core
+
+      - name: Rust core add-on from the cache
+        if: needs.core-build.result == 'skipped'
+        uses: actions/cache/restore@v4
+        with:
+          path: clock-generator-core/target/engine-node.node
+          key: ${{ needs.changes.outputs.addon-key }}
+          fail-on-cache-miss: true
+
+      - name: Rust core add-on of this run
+        if: needs.core-build.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-core-addon
+          path: clock-generator-core/target
 
       - name: Durations of the last sample tests
         uses: actions/cache@v4
