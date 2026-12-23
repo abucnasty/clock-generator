@@ -67,7 +67,7 @@ describe("the military science sample", () => {
         return { derived_clock, rows };
     }
 
-    it("keeps the recorded selected clock stable on its lanes at 240 a second", slow, () => {
+    it("keeps the recorded selected clock stable on its lanes", slow, () => {
         const selected = recordedClockOf("config-MILITARY_SCIENCE_240");
         expect([selected.id, selected.window_cycle_ticks]).toEqual(["coordinated_sources", 80]);
         const judged = judgeSharedLanes(config, selected.windows, selected.window_cycle_ticks, quiet);

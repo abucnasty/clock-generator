@@ -324,8 +324,9 @@ describe('the switch of the maker log', () => {
 });
 
 it('times a listed unstable clock and the first holding clock before Done', async () => {
-    const base = withPlanningPeriod(await loadConfigFromFile(config_paths.PROCESSING_UNIT_15_CHEST_FED), 3);
-    const config = { ...base, overrides: { ...base.overrides, search_for_fewer_wake_ups: true } };
+    const sample = await loadConfigFromFile(config_paths.PROCESSING_UNIT_15_CHEST_FED);
+    // fractional window cycle (480/7 ticks per hand) so the generation lists subtick clocks, unstable first and one holding later
+    const config = withPlanningPeriod({ ...sample, setpoint: { ...sample.setpoint, items_per_second: 14 } }, 3);
     const events: MakerLogEvent[] = [];
     let started = 0;
     let done = Infinity;
@@ -338,7 +339,9 @@ it('times a listed unstable clock and the first holding clock before Done', asyn
     const first = result.alternatives[0];
     const holding = result.alternatives.find(clock => clock.assessment.holds && clock.verdict !== 'unstable')!;
     expect(first.verdict).toBe('unstable');
+    expect(first.result.subtick).toBeDefined();
     expect(holding).toBeDefined();
+    expect(holding.result.subtick).toBeDefined();
     const times = events.at(-1)!.clocks as { id: string; holds: boolean; seconds: number }[];
     const first_time = times.find(clock => clock.id === first.id)!;
     const holding_time = times.find(clock => clock.id === holding.id)!;

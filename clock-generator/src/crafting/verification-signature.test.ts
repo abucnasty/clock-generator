@@ -6,7 +6,9 @@ import {withEveryLaneEnd} from "../entities/traits/lane-ends";
 import type {Config} from "../config";
 import {generateClockForConfig} from "./generate-clock";
 import { generateClockAlternatives } from "./alternatives";
+import type { VerificationAssessment } from "./alternatives-definitions";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
+import { runAlternativeOf } from "./alternatives-run-one";
 import {plannedFractionally, quiet} from "./generate-blueprint-test-helpers";
 import * as trial from "./trial";
 
@@ -83,13 +85,24 @@ describe("candidate verification identity", () => {
 describe("request-local duplicate verification", () => {
     it("shares requested sampled-start assessments along with recovery", async () => {
         const sample = await loadConfigFromFile(config_paths.PROCESSING_UNIT_15_CHEST_FED);
+        const with_starts = {...sample, overrides: {...sample.overrides, check_start_dependence: true}};
         const starts = vi.spyOn(trial, "startDependenceVerdictOf");
-        const generated = generateClockAlternatives({...sample,
-            overrides: {...sample.overrides, check_start_dependence: true}}, {logger: quiet});
+        const generated = generateClockAlternatives(with_starts, {logger: quiet});
         const keys = starts.mock.calls.map(([config, result]) => signature(config, result));
         expect(keys.length).toBeGreaterThan(1);
         expect(new Set(keys).size).toBe(keys.length);
         expect(generated.alternatives.every(clock => clock.assessment.start_dependence !== null)).toBe(true);
+        // a second evaluation of the same clock with a shared verification cache reuses both recovery and sampled-start results
+        starts.mockClear();
+        const recovery = vi.spyOn(trial, "disturbanceTrialVerdictOf");
+        const cache = new Map<string, VerificationAssessment>();
+        const target = generated.alternatives[generated.selected_index];
+        const definition = { id: "duplicate-check", label: target.label, description: "", strategy: "time_study_windows" as const, run: () => target.result };
+        const first = runAlternativeOf(definition, with_starts, quiet, undefined, undefined, cache)!;
+        const second = runAlternativeOf(definition, with_starts, quiet, undefined, undefined, cache)!;
+        expect(starts).toHaveBeenCalledTimes(1);
+        expect(recovery).toHaveBeenCalledTimes(1);
+        expect(second.alternatives[0].assessment.start_dependence).toEqual(first.alternatives[0].assessment.start_dependence);
     });
     it("lets the worker API skip recovery of a matching primary without changing its completed assessment", async () => {
         const sample = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
