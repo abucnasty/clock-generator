@@ -444,8 +444,8 @@ export function withOutputLinesFrom<T extends object>(result: T, run: LinedRun):
 
 /**
  * The output lines of a run of one copy (`builtRunOf`): the core's member read over its own window, with the config's lines
- * routing the hands; undefined where the config states none, or those of several copies. The first read of a run made `without_output_lines` simulates
- * that run once more, with them.
+ * routing the hands; undefined where the config states none, or those of several copies. The first read of a run made
+ * `without_output_lines` simulates that run once more, with them.
  */
 export function outputLinesOfRun(run: LinedRun): OutputLinesEvidence | undefined {
     const lines = run[RUN_LINES];

@@ -25,7 +25,6 @@ export const storage = {
 let prepared_wait: number | null = null;
 class WorkerTransport {
     messages: WorkerRequest[] = [];
-    private short_period_replies = new Set<number>();
     onmessage: ((event: MessageEvent<WorkerResponse>) => void) | null = null;
     onerror: ((event: ErrorEvent) => void) | null = null;
     terminate = vi.fn();
@@ -46,13 +45,13 @@ class WorkerTransport {
             const sent = [...this.messages].reverse().find(m => 'runId' in m && m.runId === run_id && 'ticket' in m);
             if (sent && 'ticket' in sent) data = Object.assign({}, data, { ticket: sent.ticket });
         }
-        if ((data.type === 'primary-completed' || data.type === 'task-completed' || data.type === 'short-period-completed')
+        if ((data.type === 'primary-completed' || data.type === 'task-completed')
             && !('resumeEvidence' in data)) {
             const runs = data.type === 'primary-completed' ? [data.primary] :
                 [data.run, data.type === 'task-completed' ? data.smallerTimeStudy?.run ?? null : null];
             const rows = runs.flatMap(proofClocksOf);
             const replays = data.proofReplays;
-            const saved = { wait: data.type === 'short-period-completed' ? null : prepared_wait, engine: ORDINARY_ENGINE_REVISION, model: 'ordinary-v1', plan: 'full',
+            const saved = { wait: prepared_wait, engine: ORDINARY_ENGINE_REVISION, model: 'ordinary-v1', plan: 'full',
                 rows: rows.map((clock, ordinal) => ({ controls: JSON.stringify(clock.clockWindows ?? {}),
                     plan: 'full', required: !!clock.assessment.proof_ledger, priceable: !!replays?.[ordinal],
                     proof: clock.assessment.proof_ledger === undefined ? null : canonicalVerificationJson(replays?.[ordinal]
@@ -60,13 +59,7 @@ class WorkerTransport {
                     origin: clock.id, lineage: [clock.id], ordinal })) };
             data = Object.assign({}, data, { resumeEvidence: { saved, deeper: structuredClone(saved) } });
         }
-        if (data.type === 'short-period-completed') this.short_period_replies.add(data.runId);
         act(() => { this.onmessage?.({ data } as MessageEvent<WorkerResponse>); });
-        if (auto_finish_short_period) workers.forEach(worker => worker.finishEmptyShortPeriod());
-    }
-    finishEmptyShortPeriod() {
-        const pending = this.requests('short-period').find(request => !this.short_period_replies.has(request.runId));
-        if (pending !== undefined) this.send({ type: 'short-period-completed', runId: pending.runId, run: null });
     }
     crash() { act(() => { this.onerror?.({ message: 'module script failed to load' } as ErrorEvent); }); }
     requests<T extends WorkerRequest['type']>(type: T) { return this.messages.filter((m): m is Extract<WorkerRequest, { type: T }> => m.type === type); }
@@ -78,13 +71,11 @@ const dispatched: { worker: WorkerTransport; message: Extract<WorkerRequest, { t
 export function taskRequests(run_id: number) {
     return dispatched.filter(entry => entry.message.runId === run_id).map(entry => entry.message);
 }
-let auto_finish_short_period: boolean;
 const cores = (count: number) => vi.spyOn(navigator, 'hardwareConcurrency', 'get').mockReturnValue(count);
 beforeEach(() => {
     prepared_wait = null;
     workers.length = 0;
     dispatched.length = 0;
-    auto_finish_short_period = true;
     createWorker.mockImplementation(() => {
         const worker = new WorkerTransport(); workers.push(worker); return worker as unknown as Worker;
     });
@@ -105,9 +96,6 @@ const generate = (next = config, search_deeper?: boolean) => call(hook => hook.r
 const flush = () => act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
 function mount(find = false) {
     rendered = renderHook(() => useSimulationWorker(storage, find));
-}
-function setAutoFinish(enabled: boolean) {
-    auto_finish_short_period = enabled;
 }
 async function initialize(find = false) {
     mount(find);
@@ -143,4 +131,4 @@ function selectionClock(id: string, wake_ups: number): ClockAlternativeView {
     } as unknown as ClockAlternativeView;
 }
 
-export { answerPlan, call, config, cores, finishTask, flush, generate, initialize, latest, loadData, mount, selectionClock, setAutoFinish, workers, WorkerTransport };
+export { answerPlan, call, config, cores, finishTask, flush, generate, initialize, latest, loadData, mount, selectionClock, workers, WorkerTransport };

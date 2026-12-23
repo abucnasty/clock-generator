@@ -5,7 +5,7 @@ import { FactorioDataService } from '../../data/factorio-data-service';
 import type { RawTransferRecord } from './unclocked-run-build';
 import type { RunOptions } from './unclocked-run-types';
 import { decodeCorpusValue } from './run-corpus';
-import { rememberWireWitness } from '../assessment';
+import { rememberFailureState, rememberWireWitness } from '../assessment';
 import { wire_item, wire_loss_outcome, wire_transitions } from './core-run-wire';
 import { OpenRange } from '../../data-types';
 import { EntityId, EntityType, type EntityRegistry } from '../../entities';
@@ -582,6 +582,7 @@ export function rememberLossWireWitnesses(raw: unknown, outcome: LossOutcome): v
         const record = raw_trial as Record<string, unknown>;
         const parsed_trial = outcome.trials[i];
         rememberWireWitness(parsed_trial, record.return_witness);
+        rememberFailureState(parsed_trial, record.failure);
         if (parsed_trial.priced_repeat !== undefined && typeof record.priced_repeat === "object" && record.priced_repeat !== null) {
             rememberWireWitness(parsed_trial.priced_repeat, (record.priced_repeat as Record<string, unknown>).return_witness);
         }

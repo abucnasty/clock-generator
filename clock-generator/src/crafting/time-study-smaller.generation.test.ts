@@ -101,7 +101,7 @@ function assertReasonCodesValid(events: readonly MakerLogEvent[]) {
 }
 
 function assertMetallurgic(made: Pick<ReturnType<typeof generateClockAlternatives>, "alternatives" | "selected_index">) {
-    expect(made.selected_index).toBe(8);
+    expect(made.selected_index).toBe(7);
     const clock = made.alternatives[made.selected_index];
     expect(clock).toMatchObject({ id: expected_id, maker, verdict: "stable", assessment: { holds: true, wake_ups_per_minute: 484.875 },
         ranking: { meets_target_rate: true } });

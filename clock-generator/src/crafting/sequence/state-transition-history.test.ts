@@ -1,17 +1,14 @@
-import { planningPeriodOf } from "../../config/planning-period";
 import { describe, expect, it, vi } from "vitest";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { withUnstatedLaneEnds } from "../../entities/traits/lane-ends";
 import { generateClockAlternatives } from "../alternatives";
-import * as generation from "../generate-clock";
 import { quiet, SEARCH_LABELS } from "../generate-blueprint-test-helpers";
 import * as makers from "../maker-log";
 import { TIGHTEN_SELECTED_MAKER } from "../tighten-selected-task";
 import { runBuild } from "../plan/unclocked-run-build";
 import * as searchRank from "../search/rank";
 import * as searchEligibility from "../search/verification/eligibility";
-import * as regionLayer from "../region-layer";
 import { expandStateTransitionHistory, toPortable } from "./compact-history";
 import { askingMembers } from "../../../tests/core/core-backend";
 import * as backend from "../plan/run-backend";
@@ -89,26 +86,11 @@ function trackUnarchivedRequests() {
 
     const timedMaker = makers.timedMaker;
     const task = vi.spyOn(makers, "timedMaker").mockImplementation(<T>(id: string, work: () => T) =>
-        (/^lcm-\d+$/.test(id) || id === TIGHTEN_SELECTED_MAKER) ? outsideArchive(() => timedMaker(id, work)) : timedMaker(id, work));
+        id === TIGHTEN_SELECTED_MAKER ? outsideArchive(() => timedMaker(id, work)) : timedMaker(id, work));
 
-    const generate = generation.generateClockForConfig;
-    const precheck = vi.spyOn(generation, "generateClockForConfig").mockImplementation((config, options) => {
-        // The primary's tiling precheck runs before the repeat tasks, with its own pinned plan.
-        const overrides = config.overrides;
-        const tiling = planningPeriodOf(config) !== undefined && overrides?.terminal_swing_count !== undefined
-            && overrides?.derive_clock_windows === false && options?.verify_as_built === false
-            && options.lane_hand_room === "always" && options.fuel_consumption_view === false && options.modulo_blueprint === false;
-        return tiling ? outsideArchive(() => generate(config, options)) : generate(config, options);
-    });
-
-    const liftedClockOf = regionLayer.liftedClockOf;
-    const lift = vi.spyOn(regionLayer, "liftedClockOf").mockImplementation((...args) =>
-        /_lcm_\d+$/.test(args[3].id) ? outsideArchive(() => liftedClockOf(...args)) : liftedClockOf(...args));
     return {
         active: () => unarchived,
         restore() {
-            lift.mockRestore();
-            precheck.mockRestore();
             task.mockRestore();
         },
     };

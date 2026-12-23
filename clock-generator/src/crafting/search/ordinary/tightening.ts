@@ -8,10 +8,7 @@ export type KeepTightening = (candidate: number, incumbent: number) => boolean;
 export const ordinaryTightening: KeepTightening = (candidate, incumbent) => !(candidate >= incumbent);
 
 export function tighteningScreen(below: number, keep: KeepTightening) {
-    return {
-        screen: "tightening" as const,
-        discardAfterLongRun: (wakeups: number) => !keep(costKey({ wake_ups_per_minute: wakeups }), below),
-    };
+    return (wakeups: number) => !keep(costKey({ wake_ups_per_minute: wakeups }), below);
 }
 
 /**

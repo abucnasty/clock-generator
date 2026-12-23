@@ -685,7 +685,7 @@ function longRunTicksOf(plan: UnclockedRun): number {
 }
 
 /**
- * The clock-only check of `checkedClock` with `through` "long-run", finished: the other taker orders and the start phases,
+ * The clock-only check of `checkedClock` with `through` "long-run", finished: the start phases,
  * on the same plan and windows (those `checkedClock` was given, the loop's windows left out). The check is the one a check
  * run through gives.
  */

@@ -204,7 +204,7 @@ export function sourceControlsOf(
 
 /**
  * What a composed clock was found to do: its clock, whether it holds as built, its wakeups a minute. Its check is made up to the
- * long run, which counts the wakeups; the other taker orders and the start phases, which only find that it does not hold, are
+ * long run, which counts the wakeups; the start phases, which only find that it does not hold, are
  * made where the local choice reads whether it holds (`holdsOf`).
  */
 export interface Trial {

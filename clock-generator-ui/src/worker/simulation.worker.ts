@@ -103,8 +103,8 @@ async function handleInitialize(factorio_data: string, assets: CoreAssets | unde
 }
 
 function toRunView(run: ClockAlternativeRun | null, config: Config, run_id: number, keep_proof_replay = false,
-    sources?: WeakMap<ClockAlternativeView, ClockAlternativeRun['alternatives'][number]>, short = false): ClockAlternativeRunView | null {
-    return buildRunView({ sources, short,
+    sources?: WeakMap<ClockAlternativeView, ClockAlternativeRun['alternatives'][number]>): ClockAlternativeRunView | null {
+    return buildRunView({ sources,
         clock_generator,
         screenText,
         insightView,
@@ -166,7 +166,7 @@ async function runStreaming(
             stopFills?.();
         }
         flushLogs();
-        if (response.type === 'primary-completed' || response.type === 'task-completed' || response.type === 'short-period-completed') {
+        if (response.type === 'primary-completed' || response.type === 'task-completed') {
             await completeProofs(clock_generator, response, proof_identities, keepProofReplay, request.config);
         }
         postResponse(Object.assign(response, ticket));
@@ -564,21 +564,6 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
     }, 'primary');
 }
 
-function handleShortPeriod(request: Extract<WorkerRequest, { type: 'short-period' }>): Promise<void> {
-    const { runId } = request;
-    return runStreaming(request, (options, given) => {
-        const config = clock_generator.withoutOutsideSupply(given);
-        return withEvidence(clock_generator, request, config, options, capture => {
-            let arrival: ClockAlternativeRunView | null = null;
-            clock_generator.runShortPeriodClock(config, {
-                ...options,
-                onClockArrival: run => { arrival = toRunView(run, config, runId, request.keepProofReplay, capture?.sources, !!request.ticket); },
-            });
-            return { type: 'short-period-completed', runId, run: arrival };
-        });
-    });
-}
-
 function handleTask(request: TaskRequest): Promise<void> {
     const { runId, context, taskId, assessedSignatures = [], coordinatedSources, regionLayer, confirmationCut, smallerTimeStudyAllowance, listedIds, findContext: find_context, reportCuts } = request;
     return runStreaming(request, (options, given) => {
@@ -666,7 +651,6 @@ function failedRequest(request: Exclude<WorkerRequest, { type: 'initialize' } | 
         case 'priced-proof':
             return { type: 'priced-proof-completed', runId: request.runId, identity: request.identity };
         case 'plan':
-        case 'short-period':
         case 'task':
         case 'tighten-selected':
         case 'takt-witness':
@@ -739,9 +723,6 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest | KeplerOpen | KeplerRe
             break;
         case 'plan':
             await handlePlan(request);
-            break;
-        case 'short-period':
-            await handleShortPeriod(request);
             break;
         case 'task':
             await handleTask(request);

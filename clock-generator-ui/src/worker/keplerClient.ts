@@ -46,11 +46,10 @@ function count(n: number) {
 }
 
 function verifiedCost(cost: KeplerCost) {
-    const { attempts, dispatches, batch_members, ledger, before, after } = cost;
+    const { attempts, dispatches, ledger, before, after } = cost;
     if (cost.outcome !== 'verified' || cost.failure !== undefined || cost.reason !== undefined
-        || cost.unknown !== 0 || cost.refused !== 0 || !count(attempts) || !count(dispatches) || !count(batch_members)
-        || !dispatches || dispatches > attempts || batch_members > attempts
-        || (batch_members === 0 ? attempts !== dispatches : attempts - batch_members >= dispatches)
+        || cost.unknown !== 0 || cost.refused !== 0 || !count(attempts) || !count(dispatches)
+        || !dispatches || attempts !== dispatches
         || !before || !after || before.panics !== 0 || after.panics !== 0) return false;
     const answers = Object.values(after.answered);
     if (!Object.values(before.answered).every(value => value === 0) || !answers.every(count)

@@ -29,9 +29,9 @@ export {
     type StableClockOnOffer,
     type ListedClockRun,
 } from "./rank";
-export { TARGET_RATE_TOLERANCE, ROUNDED_CLOCK_MAX_FAST, SHORT_PERIOD_CLOCK_ID, roundedRateAllowed, rankingOf, selectableAsStable, canRecommendClock, findFailedClause, findQualification, type ClockRanking, type RoundedClock, type FindTopology, type FindFailedClause, type FindQualification } from "./verification/eligibility";
+export { TARGET_RATE_TOLERANCE, ROUNDED_CLOCK_MAX_FAST, roundedRateAllowed, rankingOf, selectableAsStable, findFailedClause, findQualification, type ClockRanking, type RoundedClock, type FindTopology, type FindFailedClause, type FindQualification } from "./verification/eligibility";
 export { type PreferenceModel } from "./models/ordinary";
-export { wakeLessFallbacksToRun, smallerAfterParent, startsShort } from "./ordinary/gates";
+export { wakeLessFallbacksToRun, smallerAfterParent } from "./ordinary/gates";
 export { stagesFor } from "./ordinary/stages";
 export {
     open, advance, dispatchInput, listing, continuePass, signaturesOf, ORDINARY_MODEL_VERSION,

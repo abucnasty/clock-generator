@@ -16,7 +16,7 @@ first.
 | `crates/core` | The simulator: a config and the game data to a world, the ticks, the run, and the run's answer as text. No platform code. |
 | `crates/wasm-session` | The WebAssembly binding used by the site's generation, check and timeline workers. |
 | `crates/node` | The native add-on used by the Node package, command-line tools and blast jobs. |
-| `crates/batch` | Several runs of one job in one call, on threads (the add-on's `runJobBatch`). Each answer is the same as one call gives. Native builds only. |
+| `crates/job` | One request of a job for the add-on (`runJob`), with its panics caught. Native builds only. |
 | `scripts/build.mjs` | The build of the module for the site and of the add-on for the blast. |
 | `scripts/answers_equal.py` | Whether two answers are the same value, as the generator reads them (doubles bit for bit, objects by key in any order). Its examples run in `answers_equal_test.py`. |
 
@@ -32,13 +32,11 @@ The first Rust import retained the TypeScript model’s binary64 results. A test
 
 1. [`requestOf` in the TypeScript run backend][backend] encodes the config, options and requested answer fields.
    `CoreCall.run` sends the text through one of two bindings. [Node][node-host] calls the [native add-on][node],
-   which delegates a single request to [`run_at`][batch]. A [browser worker][worker-host] writes the text into the
+   which delegates a single request to [`run_at`][job]. A [browser worker][worker-host] writes the text into the
    [WebAssembly session][wasm] and calls `run_job`.
 2. Both paths call [`Request::read`][request]. [`Request::run`][session] dispatches ordinary runs, prepare-only
    requests and [part commands][part]. For an ordinary run, the session first checks for a saved answer. On a miss,
    `Session::admit` reuses the parsed config and, when available, the world and plan prepared for the same inputs.
-   The native-only [`run_batch`][batch] admits ordinary runs in request order, executes admitted runs on worker
-   threads when available, and returns replies in submission order.
 3. On the preparation path, the [build][build] resolves the config against the job's [game data][game-data].
    [Preparation][prepare] constructs the world and supplies the craft counts for the [plan][plan].
    `Session::run_admitted` passes the admitted input to [`clock_run`][run]. Follow that function for the
@@ -61,12 +59,12 @@ The first Rust import retained the TypeScript model’s binary64 results. A test
 | Response field | Follow the [completed outcome and plan snapshots][outcome] into the [answer writer][response], its [plan](crates/core/src/contracts/response/plan.rs) or [stock](crates/core/src/contracts/response/stock.rs) projection, then the [TypeScript reader][result]. |
 | Recording or final history | Tick recorders collect [transitions](crates/core/src/recording/states.rs), [transfers](crates/core/src/recording/transfers.rs) and the [timeline](crates/core/src/recording/timeline.rs). [Final history](crates/core/src/execution/history.rs) maps recorded transfers onto plan windows. See the [timeline reader](../clock-generator/src/crafting/plan/core-timeline.ts) for the host view. |
 | Loss trial or shared lane | [Loss trials](crates/core/src/execution/loss.rs) set gates and judge recovery. [Copies installation](crates/core/src/build/copies.rs) connects the lanes. [Shared-lane motion](crates/core/src/world/belts/shared_lane.rs) advances their contents. |
-| Host integration | Start at [`CoreCall`][backend]. Follow [Node][node-host] to the [add-on][node] and [batch implementation][batch], or the [worker session][worker-host] to the [WebAssembly exports][wasm]. |
+| Host integration | Start at [`CoreCall`][backend]. Follow [Node][node-host] to the [add-on][node] and its [request call][job], or the [worker session][worker-host] to the [WebAssembly exports][wasm]. |
 
 [backend]: ../clock-generator/src/crafting/plan/run-backend.ts
 [node-host]: ../clock-generator/src/node/native.ts
 [node]: crates/node/src/lib.rs
-[batch]: crates/batch/src/lib.rs
+[job]: crates/job/src/lib.rs
 [worker-host]: ../clock-generator-ui/src/worker/coreSession.ts
 [wasm]: crates/wasm-session/src/lib.rs
 [request]: crates/core/src/contracts/request.rs

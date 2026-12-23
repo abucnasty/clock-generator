@@ -1,9 +1,8 @@
-import { openOrdinaryModel, clockCost, listWithModel, costKey, SHORT_PERIOD_CLOCK_ID, type PreferenceModel } from './search';
+import { openOrdinaryModel, clockCost, listWithModel, costKey, type PreferenceModel } from './search';
 import { copiesRecoveryCoverage, aggregateRecoveryCoverage } from './assessment';
 import { NoAllowedOutputSwingCount, qualifiesAtOutputWait, withOutputWaitEvidence } from './output-swing-pass';
 import { rateDecimal, rateText } from '../config/setpoint-rate';
 import { judgedStartOf } from '../config/schema';
-import { planningPeriodOf, type PlanningConfig } from '../config/planning-period';
 import { InserterCoverageError, LaneCapacityError } from '../config/errors';
 import { FeasibilityError, type Config } from '../config';
 import { withoutOutsideSupply } from '../config/outside-supply';
@@ -11,14 +10,13 @@ import { primaryBlueprintInExport } from './installation';
 import type { InserterCounters } from './inserter-counters';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { default_logger } from '../common/logger';
-import { generateClockForConfig } from './generate-clock';
 import { isFluidSetpoint } from '../config/setpoint-check';
 import type { CoordinatedSourcesInput } from './candidates/coordinated-sources-parts';
 import { coordinatedSourcesClock } from './candidates/coordinated-sources';
 import { onWindowCycles } from './search/ordinary/coordinated-sources';
 import { withNotAdmitted, type NotAdmittedPart } from './candidates/coordinated-sources-groups';
 import { BlueprintGenerationResult, GenerateClockOptions, fractionalSwingsOf } from './plan/unclocked-run-types';
-import { checkShortPeriodPreflight, unclockedRun, withShortPeriodPlan } from './plan/unclocked-run-build';
+import { unclockedRun } from './plan/unclocked-run-build';
 import { withoutShortStartMemo, withRunMemo } from './plan/run-memo';
 import { CodedError, emitMakerLog, heldMakerLog, noteTaktStep, reasonOf, taktStepOf, timedMaker, type MakerLogEvent } from './maker-log';
 import { ClockWindowCycleLimitError } from './plan/clock-window-cycle-limit';
@@ -28,14 +26,11 @@ import { canTightenSelected, TIGHTEN_SELECTED_MAKER, type TightenSelectedInput }
 import { tightenInPasses } from './tighten-verified-clock';
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible } from './takt-witness-task';
 import { madeCompositionEvent, notMadeEvent } from './maker-log-events';
-import { withRepeatCertificate } from './trial-long-run';
 import { hasStockTheClockDoesNotSet } from './wake-ups-from-starts';
 import { startDependenceNotChecked } from './start-dependence';
 import { NotMadeClock, WhyNotStable, whyNotStable, whyNotStableClockOf } from './why-not-stable';
-import { currentLaneFeeders, isInternalError, withBuildFeeders } from './copies-verdict';
+import { withBuildFeeders } from './copies-verdict';
 import { withLaneCheckObserver, withLaneCheckScope } from './lane-check-observer';
-import { withTickPurpose } from './tick-ledger';
-import { coreShortPeriodPlan } from './plan/core-check';
 import { buildRegionsOf, currentBuildRegions, withBuildRegions, type BuildRegions } from './graph/build-regions';
 import { currentRegionScope } from './candidates/region-lift';
 import { EntityRouteError } from './enable-control-router';
@@ -44,9 +39,9 @@ import { beltBufferChestIdsOf } from '../config/belt-buffer';
 import { modelLanesOf } from './shared-lane-lanes';
 import { inFindMaker, withdrawFindMaker } from './find-production-preview';
 import { COORDINATED_SOURCES_DESCRIPTION, COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, keepsDecidersOf, keepsExportCount, keepsWindowMergeCost, quietOptions, sharedLaneLossNote, shouldRecordProof, windowMergeCostOf } from './alternatives-types';
-import type { AlternativeDefinition, ClockAlternative, ClockAlternativeRun, ClockAlternativesResult } from './alternatives-types';
+import type { ClockAlternative, ClockAlternativeRun, ClockAlternativesResult } from './alternatives-types';
 import { runAlternativeOfWithModel } from './alternatives-run-one';
-import { regressesAgainst, reportClockArrival } from './alternatives-plan';
+import { regressesAgainst } from './alternatives-plan';
 
 /**
  * Makes the per-branch clock (candidates/coordinated-sources.ts) from the parts of the runs before it and the clock they recommend
@@ -461,97 +456,6 @@ export function startDependenceSummary(config: Config, alternatives: readonly Pi
                     + (unavailable > 0 ? ` Results are unavailable for ${unavailable} clock${unavailable === 1 ? "" : "s"}.` : ""),
     };
 }
-
-
-
-
-
-
-// Try the initial count and at most one backoff.
-const SHORT_PERIOD_SWING_ATTEMPTS = 2;
-
-
-
-
-
-
-
-
-
-
-
-
-
-export function runShortPeriodClock(given: Config, options: GenerateClockOptions = {}): ClockAlternativeRun | null {
-    return runShortPeriodClockWithModel(openOrdinaryModel(), given, options);
-}
-
-export function runShortPeriodClockWithModel(model: PreferenceModel, given: Config, options: GenerateClockOptions = {}): ClockAlternativeRun | null {
-    const short = withRunMemo(() => currentLaneFeeders() === undefined
-        ? withBuildFeeders(given, () => shortPeriodClockOf(model, given, options)) : shortPeriodClockOf(model, given, options),
-        undefined, undefined, shouldRecordProof(given, options));
-    reportClockArrival(short, options.onClockArrival);
-    return short;
-}
-
-
-
-
-
-
-function shortPeriodClockOf(model: PreferenceModel, given: Config, options: GenerateClockOptions): ClockAlternativeRun | null {
-    if (given.setpoint.counts === "destroyed" || isFluidSetpoint(given) || options.fractional_swings === true
-        || planningPeriodOf(given) !== undefined
-        || currentRegionScope() !== undefined) return null;
-    const config = withoutOutsideSupply(given);
-    const logger = options.logger ?? default_logger;
-    checkShortPeriodPreflight(config, logger);
-    const selectPlan = (build: Config) => {
-        try {
-            return withTickPurpose("planning", () => coreShortPeriodPlan(build));
-        } catch (error) {
-            if (isInternalError(error)) throw error;
-            return null;
-        }
-    };
-    const initial = selectPlan(config);
-    if (initial === null) return null;
-    const last_swings = Math.max(1, initial.swings - SHORT_PERIOD_SWING_ATTEMPTS + 1);
-    for (let swings = initial.swings; swings >= last_swings; swings--) {
-        const at_count = { ...config, overrides: { ...config.overrides, terminal_swing_count: swings } };
-        const plan = swings === initial.swings ? initial : selectPlan(at_count);
-        const divisor = plan?.divisor;
-        if (divisor === undefined || divisor === null) continue;
-        const candidate: PlanningConfig = { ...at_count, overrides: { ...at_count.overrides, lcm: divisor, derive_clock_windows: false } };
-        const short = withShortPeriodPlan(() => withRepeatCertificate(() => {
-            const definition: AlternativeDefinition = {
-                id: SHORT_PERIOD_CLOCK_ID,
-                label: "Short-period clock (simulator only)",
-                description: "This clock has a shorter window cycle.",
-                strategy: "batched_swings",
-                planned_on: candidate,
-                run: () => {
-                    const result = generateClockForConfig(candidate, { logger, verify_as_built: true,
-                        lane_hand_room: "always", prove_start_phases: options.prove_start_phases });
-                    if (result.stability_check.as_built?.repeat_certification === undefined) {
-                        throw new Error("The short window cycle did not earn a repeat certificate.");
-                    }
-                    return result;
-                },
-            };
-            return runAlternativeOfWithModel(model, definition, candidate, logger);
-        }));
-        const clock = short?.alternatives[0];
-        if (clock?.assessment.holds && clock.verdict === "stable" && aggregateRecoveryCoverage(clock.assessment) === "complete"
-            && clock.result.stability_check.as_built?.repeat_certification !== undefined) return short;
-    }
-    return null;
-}
-
-
-
-
-
 
 
 

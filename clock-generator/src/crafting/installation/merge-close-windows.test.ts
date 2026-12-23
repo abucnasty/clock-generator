@@ -5,7 +5,7 @@ import { generateClockAlternatives } from "../alternatives";
 import { runAlternativeOf } from "../alternatives-run-one";
 import { runTightenSelectedTask, tightenSelectedInputOf } from "../alternatives-tasks";
 import { windowDeciderCount, windowMergeCostOf } from "../alternatives-types";
-import { combineClockAlternativeRuns, SHORT_PERIOD_CLOCK_ID } from "../search";
+import { combineClockAlternativeRuns } from "../search";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { withMakerLog, type MakerLogEvent } from "../maker-log";
 import * as signals from "../clock-signals";
@@ -86,17 +86,6 @@ describe("merging close enable windows", () => {
         expect(merged.assessment.items_per_second).toBe(160);
         expect(merged.assessment.disturbance_trial?.on_copies).toMatchObject({ survives: true });
         expect(merged.assessment.wake_ups_per_minute).toBeLessThanOrEqual(baseline.stability_check.as_built!.wake_ups!.wake_ups_per_minute);
-    });
-
-    it("keeps the assessed blueprint when a short clock has mergeable windows", () => {
-        const baseline = clockWithOffset(2);
-        expect(listedRun(baseline).merged_windows?.[0].deciders).toBe(2);
-
-        const short = listedRun(baseline, SHORT_PERIOD_CLOCK_ID);
-
-        expect(short.merged_windows).toBeUndefined();
-        expect(short.alternatives[0]).toMatchObject({ id: SHORT_PERIOD_CLOCK_ID, verdict: "stable" });
-        expect(short.alternatives[0].result.blueprint).toBe(baseline.blueprint);
     });
 
     it("intersects windows whose opening edges are two ticks apart", () => {

@@ -105,7 +105,7 @@ export type { StrategyCatalogRow, TuningMethod, Selection, EnableControlStrategy
 export { generateClockForConfig, generateClockWithSwingBackoff } from '../crafting/generate-clock';
 export { validateConfig, ConfigValidation } from '../crafting/plan/validate-config';
 export { planClockAlternatives, runClockAlternativeTask, runClockAlternativeTaskWithParts } from '../crafting/alternatives-plan';
-export { runCoordinatedSourcesTask, runTaktWitnessTask, runTightenSelectedTask, tightenSelectedInputOf, runShortPeriodClock } from '../crafting/alternatives-tasks';
+export { runCoordinatedSourcesTask, runTaktWitnessTask, runTightenSelectedTask, tightenSelectedInputOf } from '../crafting/alternatives-tasks';
 export { COORDINATED_SOURCES_MAKER, windowMergeCostOf, ClockAlternative, ClockAlternativesResult, ClockAlternativeRun, ClockAlternativeContext, ClockAlternativeTask, ClockAlternativesPlan } from '../crafting/alternatives-types';
 export { TIGHTEN_SELECTED_MAKER } from '../crafting/tighten-selected-task';
 export { TAKT_WITNESS_MAKER } from '../crafting/takt-witness-task';
@@ -393,6 +393,7 @@ export { outputArmsOf } from "../crafting/sequence/cycle/target-ends";
 export type { JudgedOutputWait, OutputSwingListing, OutputSwingPass, OutputSwingReport } from "../crafting/output-swing-pass";
 export { clockProofReplayOf, restoreClockProofReplay, type ClockProofReplay, ClockAssessment, ClockVerdict, clockVerdictOf, ClockProof, clockProofOf, AsBuiltStabilityCheck } from "../crafting/assessment";
 export type {
+    RecoveryFailure,
     ReturnWitness,
     ReturnWitnessHand,
     ReturnWitnessItemCount,

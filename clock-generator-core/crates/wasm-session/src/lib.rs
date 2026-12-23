@@ -11,7 +11,7 @@
 //! - `open_builtin_job(handle)`: the input holds only the game data. The job computes its pickup distances.
 //! - `open_job(data_len, handle)`: the input holds the game data text (`data_len` bytes) and then the pickup radius table
 //!   text; the answer `{"ok":true,"handle":n}` or a refusal. The host reads the files (the add-on takes their paths).
-//! - `run_job(handle)`: the input holds the request text (the add-on's `runJob`: `engine_batch::run_at`); the answer text. A
+//! - `run_job(handle)`: the input holds the request text (the add-on's `runJob`: `engine_job::run_at`); the answer text. A
 //!   request with `"kind": "prepare_only"` asks for the prepare step alone (`Session::prepare_only`), one with `"kind":
 //!   "part"` the steps of one part of the build (`Session::part`).
 //! - `close_job(handle)` 1 or 0, `job_sizes(handle)` (answer text), `panic_for_test()`.

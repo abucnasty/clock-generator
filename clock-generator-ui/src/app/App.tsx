@@ -387,7 +387,7 @@ function App() {
         build_id: library.current_id, input_key: context_form_key, alternatives, selected_alternative_index, recommended_index,
         is_running, blueprint_string, generated_for, stale_for, validation, check_status, selectAlternative,
     });
-    const { clocks_are_for_this_build, layout_install, selected_clock, selected_name, copy_label, copied, workflow_blueprint, show_disabled_best, workflow_rate_warning,
+    const { clocks_are_for_this_build, layout_install, selected_clock, selected_name, copy_label, copied, workflow_blueprint, workflow_rate_warning,
         workflow_label, workflow_copied, checked_plan, rule_timing, copy, workflow_copy } = clock_copy;
 
     // ⋮ > Terms and ⋮ > Developer tools; the setting is kept for the next visit, and said, as the section it adds is at
@@ -576,7 +576,7 @@ function App() {
                                         is_loading: is_running, generation_failed: error !== null, progress_store,
                                         primary_action: conversion_is_next_step ? null : primary_action, invalid_rate, busy, checking, check_status, checked_for_generate,
                                         chip: checkChipOf({ check_status, clocks_are_for_this_build }),
-                                        blueprint_string: workflow_blueprint, copy_disabled: show_disabled_best, selected_label: selected_name,
+                                        blueprint_string: workflow_blueprint, selected_label: selected_name,
                                         selected_line: selected_clock ? familyCopyOf(selected_clock)?.line ?? null : null, selected_id: selected_clock?.id ?? null,
                                         selection_quiet: false, rate_warning: workflow_rate_warning, copy_label: workflow_label,
                                         stale_for, copied: workflow_copied, problems, refused, note,

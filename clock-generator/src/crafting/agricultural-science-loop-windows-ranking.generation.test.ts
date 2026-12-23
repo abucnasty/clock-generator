@@ -50,16 +50,12 @@ describe("generateClockForConfig", () => {
             expect(five_swings.inserter_window_count).toBe(100);
             expect(five_swings.ranking_window_count).toBe(100);
             expect(five_swings.result.simulation_duration.ticks).toBe(480);
-            // Count the three-swing draft on its own. The listing refuses it after checking physical output.
+            // Count the three-swing draft on its own: the listing offers no clock at that count.
             const three_swings = generateClockForConfig({ ...config,
                 overrides: { ...config.overrides, derive_clock_windows: false, terminal_swing_count: 3 } },
                 { logger: quiet, verify_as_built: true, lane_hand_room: "always" });
             const windows = Object.values(three_swings.clock_windows).reduce((sum, ranges) => sum + ranges.length, 0);
             expect(rankingWindowCount(windows, three_swings.clock_windows, three_swings.loop_windows)).toBe(336);
-            expect(alternatives.some(it => it.maker === "swings-3")).toBe(false);
-            expect(events).toContainEqual(expect.objectContaining({ event: "not_made", id: "swings-3",
-                reason: expect.objectContaining({ code: "takt_output_hands", stage: "planning", cycle: 0,
-                    terminal_swing_count: 3, window_cycle_ticks: 1440, allowed_items: 1200, dropped: 1216 }) }));
             expect(events).toContainEqual(expect.objectContaining({ event: "not_made", id: "swings-1",
                 reason: expect.objectContaining({ code: "takt_output_hands", stage: "planning", allowed_items: 400, dropped: 416 }) }));
             expect(alternatives.filter(it => it.verdict === "stable").map(it => it.maker).sort()).toEqual(["swings-2"]);

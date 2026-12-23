@@ -28,7 +28,7 @@ export async function verifyComparison(engine: WorkerClockGenerator, session: Ke
         if (!parsed.success || proposal.kind === 'abstain') {
             const reason = proposal.kind === 'abstain' ? proposal.reason : 'unsupported';
             cost = { ...expected, stage: 'comparison', rule: 'kepler_chest_v1', outcome: 'abstain', reason,
-                dispatches: 0, attempts: 0, batch_members: 0, refused: 0, unknown: 0 };
+                dispatches: 0, attempts: 0, refused: 0, unknown: 0 };
             return { ...expected, type: 'kepler-result', outcome: { kind: 'abstain', reason } };
         }
         const input = { ...raw, config: parsed.data };

@@ -15,7 +15,6 @@ export type WorkerRequest =
     | InitializeRequest
     | ValidateRequest
     | PlanRequest
-    | ShortPeriodRequest
     | TaskRequest
     | TightenSelectedRequest
     | TaktWitnessRequest
@@ -138,11 +137,6 @@ export interface PlanRequest extends GenerationRequest, FindObservationRequest {
 }
 
 
-export interface ShortPeriodRequest extends GenerationRequest {
-    type: 'short-period';
-}
-
-
 /** The final whole-build task, sent after the ordinary tasks have settled without a hold. */
 export interface TightenSelectedRequest extends GenerationRequest {
     type: 'tighten-selected';
@@ -196,7 +190,6 @@ export type WorkerResponse =
     | FillReportResponse
     | PlannedResponse
     | PrimaryCompletedResponse
-    | ShortPeriodCompletedResponse
     | TaskCompletedResponse
     | PricedProofCompletedResponse
     | AnswerResponse
@@ -299,14 +292,6 @@ export interface PrimaryCompletedResponse extends Completion {
     compositionParts?: CheckedGroupedPart[];
     /** The primary alternative, when it could not be made, with the generator's reason; none when absent */
     notMade?: NotMadeClock[];
-}
-
-
-export interface ShortPeriodCompletedResponse extends Completion {
-    proofReplays?: ProofReplays;
-    type: 'short-period-completed';
-    runId: number;
-    run: ClockAlternativeRunView | null;
 }
 
 

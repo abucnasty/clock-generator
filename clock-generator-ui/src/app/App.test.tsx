@@ -36,8 +36,6 @@ let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 let answerQuery: ((query: EngineQuery) => Promise<unknown>) | undefined;
 let validate: (request: Validate) => WorkerResponse | Promise<WorkerResponse>;
 let planned_view: ClockAlternativeView | undefined;
-let planned_short_view: ClockAlternativeView | undefined;
-let publishOrdinary: (() => void) | undefined;
 const saveClock = vi.hoisted(() => vi.fn());
 let failPlan: (() => void) | undefined;
 let finishProof: (() => void) | undefined;
@@ -78,23 +76,9 @@ vi.mock('@/worker/engineClient', () => ({
                 if (message.type === 'priced-proof') {
                     finishProof = () => send({ type: 'priced-proof-completed', runId: message.runId, identity: message.identity, proof });
                 }
-                if (message.type === 'short-period') {
-                    send({ type: 'short-period-completed', runId: message.runId,
-                        run: planned_short_view ? { signature: 'short', alternatives: [planned_short_view] } : null });
-                }
                 if (message.type === 'plan') {
                     planBuild(message);
                     failPlan = () => send({ type: 'error', runId: message.runId, message: 'Held plan failed' });
-                    if (planned_short_view) {
-                        publishOrdinary = () => {
-                            const ordinary = { ...clock(false), id: 'ordinary', blueprintString: 'ordinary-blueprint' };
-                            send({ type: 'planned', runId: message.runId, comparisonConfig: message.config, primarySignature: 'primary',
-                                context: { swings: 2, primary_stable: true, window_cycle_ticks: 60 },
-                                assumptions: { startDependenceRequested: false },
-                                tasks: [{ id: 'pending', label: 'Pending clock', only_when_needed: false }] });
-                            send({ type: 'primary-completed', runId: message.runId, primary: { signature: 'primary', alternatives: [ordinary] } });
-                        };
-                    }
                     if (planned_view) {
                         send({ type: 'planned', runId: message.runId, comparisonConfig: message.config, primarySignature: 'primary',
                             context: { swings: 2, primary_stable: true, window_cycle_ticks: 60 },
@@ -150,8 +134,6 @@ beforeEach(() => {
     sessionStorage.clear();
     answerQuery = undefined;
     planned_view = undefined;
-    planned_short_view = undefined;
-    publishOrdinary = undefined;
     validate = request => ({ type: 'validated', requestId: request.requestId, validation: VALIDATION });
     validateBuild.mockClear();
     planBuild.mockClear();
@@ -239,22 +221,6 @@ describe('the page\'s blueprint of a selected clock with no enable windows', () 
         await generated(clock(false));
         expect({ installGuide: installGuide() !== null, copy: copyAction().length > 0 }).toEqual({ installGuide: true, copy: true });
     });
-});
-
-it('copies the best ordinary clock from the bar while the short clock is open', async () => {
-    saveGearBuild();
-    planned_short_view = { ...clock(false), id: 'short_period', label: 'Short-period clock (simulator only)', blueprintString: 'short-blueprint' };
-    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
-    await mountApp();
-    await generate();
-    const best = () => header().getByRole<HTMLButtonElement>('button', { name: 'Copy current best' });
-    expect(screen.queryByRole('option', { name: /Short-period clock/ })).toBeNull();
-
-    await act(async () => { publishOrdinary?.(); });
-    await click(screen.getByRole('option', { name: /Short-period clock/ }));
-    expect(best().disabled).toBe(false);
-    await click(best());
-    expect(write).toHaveBeenCalledExactlyOnceWith('ordinary-blueprint');
 });
 
 async function switchBuild(label: string) {

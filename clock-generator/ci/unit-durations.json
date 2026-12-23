@@ -171,7 +171,6 @@
  "src/crafting/start-hands.test.ts": 0.7,
  "src/crafting/strategy-catalog.test.ts": 0.1,
  "src/crafting/subtick-observation-domain.test.ts": 10.5,
- "src/crafting/taker-orders.test.ts": 0.1,
  "src/crafting/target-production-phase-proof.test.ts": 0.8,
  "src/crafting/target-production-verdict.test.ts": 4.2,
  "src/crafting/assessment/target-production.test.ts": 0.1,

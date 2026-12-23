@@ -68,13 +68,6 @@ function asked<T>(work: () => T): Asked<T> {
     };
     backend.core = {
         run: request => { requests.push(request); memos.add(memosOpen()); return read(original.run(request)); },
-        ...(original.batch && { batch(texts: string[]) {
-            requests.push(...texts);
-            memos.add(memosOpen());
-            const batch = original.batch!(texts);
-            batch.answers.forEach(read);
-            return batch;
-        } }),
     };
     try {
         return { result: work(), requests, stepped, memos };

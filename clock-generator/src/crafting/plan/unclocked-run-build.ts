@@ -60,14 +60,6 @@ export function runBuild(config: Config, asked: RunOptions): BuildRun {
 
 
 
-/** Check the short attempt independently of the ordinary run. */
-export function checkShortPeriodPreflight(config: Config, logger: Logger): void {
-    assertTheRunChecks(config, { logger });
-}
-
-
-
-
 function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
     const memo = currentRunMemo();
     // A memo hit returns the saved run before dispatching another native request.
@@ -235,27 +227,9 @@ function withTheStartOf(config: Config, options: RunOptions): RunOptions {
 
 
 
-/** Apply run policy before memoization, including for callers that prefetch at the seam. */
-let short_period_plan = false;
-
-
-
-
-export function withShortPeriodPlan<T>(run: () => T): T {
-    const prior = short_period_plan;
-    short_period_plan = true;
-    try {
-        return run();
-    } finally {
-        short_period_plan = prior;
-    }
-}
-
-
-
-
+/** Apply run policy before memoization. */
 export function seamOptionsOf(config: Config, asked: RunOptions): RunOptions {
-    const options = withTheStartOf(config, short_period_plan ? { ...asked, short_period: true } : asked);
+    const options = withTheStartOf(config, asked);
     if (!(options.orbit_judging ?? orbitJudgingOn())) return options;
     return { ...options, orbit_judging: true, ...(runsThatMakeWindows(true) && { warmup_window_cycles: DEFAULT_WARMUP_WINDOW_CYCLES }) };
 }

@@ -201,20 +201,21 @@ describe("the checks of a build of one copy, watched", () => {
 });
 
 // the iron plate car build at the 80.78/s its Sidecar export suggests (iron-plate-80-car-chest-clock.generation.test.ts), its output belt
-// written as output lines: the clock of 5 swings is 356.524 ticks, listed rounded to 356 and not tried on its own window cycle, so its
+// written as output lines and 5 output swings forced: the clock is 356.524 ticks, listed rounded to 356 and not tried on its own window cycle, so its
 // output lines are not judged and it has no checked lanes (alternatives.ts, `judged_listing`)
 describe("a rounded clock whose output lines are not judged, watched", () => {
     it("gives an event that it has no row, for that reason, with the hash of what its check would have been given", async () => {
         const sample = JSON.parse(readFileSync(config_paths.IRON_PLATE_80_CAR_CHEST, "utf8"));
         const lines = JSON.parse(readFileSync(path.join(__dirname, "..", "entities", "belt", "join", "fixtures", "converted-output-lines", "iron-plate-80-car-chest.json"), "utf8"));
         const { output_belt: _output_belt, ...without } = sample;
-        const config = await parseConfig(JSON.stringify({ ...without, setpoint: { ...sample.setpoint, items_per_second: 80.78 }, output_lines: lines }));
+        const config = await parseConfig(JSON.stringify({ ...without, setpoint: { ...sample.setpoint, items_per_second: 80.78 }, output_lines: lines,
+            overrides: { ...sample.overrides, terminal_swing_count: 5 } }));
         const watched = observed(config);
-        const five = watched.generated.alternatives.find(alternative => alternative.maker === "swings-5")!;
+        const five = watched.generated.alternatives.find(alternative => alternative.maker === "planned-belt-slack")!;
         expect(five.rounded).toMatchObject({ window_cycle_ticks: 356, tried_on_its_window_cycle: false });
         expect(five.checked_lanes).toBeUndefined();
-        const events = watched.events.filter(event => event.null_reason === "unjudged_rounded_output_lines");
-        expect(events.map(event => [event.scope, event.clock_id, event.maker, event.outcome, event.rows])).toEqual([["main", five.id, "swings-5", "null", []]]);
+        const events = watched.events.filter(event => event.null_reason === "unjudged_rounded_output_lines" && event.clock_id === five.id);
+        expect(events.map(event => [event.scope, event.clock_id, event.maker, event.outcome, event.rows])).toEqual([["main", five.id, "planned-belt-slack", "null", []]]);
         // what its check would have been given: the clock's windows, the config with its own output swings, on the exact window cycle
         const made = watched.hashes.filter(call => JSON.stringify(call.input.windows) === JSON.stringify(five.result.clock_windows));
         expect(made.length).toBeGreaterThan(0);

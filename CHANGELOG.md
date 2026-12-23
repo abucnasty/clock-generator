@@ -13,6 +13,11 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Changed
 - generation: large builds use less memory while their clocks are generated
+- generation: generation tries fewer clocks; a few builds get another selected clock, some with more wake-ups
+- generation: inserters that share a machine are checked in one order, no longer in several
+
+### Removed
+- generation: short-period clocks, Takt Batches repeats, and other clocks with 3 or 5 output swings
 
 ## [0.34.0] - 2026-12-22
 

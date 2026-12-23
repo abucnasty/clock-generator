@@ -119,7 +119,7 @@ export function strategyListedAs(strategy: ClockStrategy, listing: ListingSettin
 /**
  * The id of an alternative, derived from the strategy and the settings of its clock (the maker that made it is `ClockAlternative.maker`):
  * the router's id for Coordinated Sources, else the strategy's, with `_observed` for the Takt Batches of the observed tuning method; then
- * `_swings_N` for another output count, `_lcm_N` for a longer repeat, then `_shorter_window_cycle`, `_shared` or `_per_hand`, and
+ * `_swings_N` for another output count, `_lcm_N` for the smaller Time-Study clock's repeat, then `_shorter_window_cycle`, `_shared` or `_per_hand`, and
  * `_subtick` for the subtick clock. Two clocks of one build with the same id are an error of the makers, found by `assertDistinctIds`.
  */
 export function alternativeIdOf(strategy: ClockStrategy, maker: { offers_output_count?: boolean; repeat_lcm?: number }): string {

@@ -20,7 +20,7 @@ export interface Request {
 
 // One actual invocation. Specialized callers keep their existing argument calculations.
 export type OrdinaryPass = { readonly wait?: number; readonly suppress_cut?: boolean;
-    readonly discard_after_long_run?: boolean; readonly defer_orders?: boolean } & (
+    readonly discard_after_long_run?: boolean } & (
     | { readonly kind: "quick" | "planned" | "confirm" }
     | { readonly kind: "screen" | "loop" | "merge" | "continue" | "capture" | "check";
         readonly phases: number; readonly ticks: number }
@@ -31,7 +31,6 @@ export interface Proposal {
     readonly cycle: WindowCycle;
     readonly exact_window_cycle?: Ratio;
     readonly pickup_phase_cycles: boolean;
-    readonly short_period?: boolean;
     readonly recovery?: () => Iterable<LossGroup>;
     readonly pickups?: () => Iterable<MovingPickupPhases>;
 }
@@ -51,7 +50,7 @@ export function ordinaryPlan(request: Request, stage: Stage, pass: OrdinaryPass,
     const phases = "phases" in pass ? pass.phases : pass.kind === "confirm" ? FULL_CHECK_START_PHASES : AS_BUILT_START_PHASES;
     const ticks = "ticks" in pass ? pass.ticks : pass.kind === "quick" ? 0 : FREE_RUNNING_CHECK_TICKS;
     // withSelectedProof applies to the selected occurrence with a ledger only.
-    const price_selected = stage !== "find" && !proposal.short_period
+    const price_selected = stage !== "find"
         && (request.prove_selected_clock || (stage !== "improve" && request.search_for_fewer_wake_ups === true));
     return {
         request, stage, pass, proposal, period, counter, phases, ticks, prior, price_selected,
@@ -143,13 +142,11 @@ function observedStarts(plan: OrdinaryPlan, observation: OrdinaryObservation | D
 
     const first = check.first_check_failed === true;
     const pickup = check.failed_pickup_phases;
-    const order = check.failed_taker_order !== undefined;
     const early = first || !!pickup;
     const reuse = !early && prior?.plan.ticks === ticks;
     if (trace.reused_long_run !== reuse || (first && (prior || trace.pickups.length || pickup))
-        || (early && (order || reduced || trace.interval || trace.mode !== "initial"))
-        || (order && (!plan.strict || (check.taker_orders_checked ?? 0) < 2 || (reuse && !continuing)))
-        || (check.holds && (early || order || check.failed_start_offset !== undefined))) return "different";
+        || (early && (reduced || trace.interval || trace.mode !== "initial"))
+        || (check.holds && (early || check.failed_start_offset !== undefined))) return "different";
     if (trace.mode !== "exhaustive" && trace.mode !== "retained"
         && (trace.exhaustive || check.start_phases_proven !== undefined || check.unresolved_start_phases !== undefined)) return "different";
 
@@ -159,7 +156,7 @@ function observedStarts(plan: OrdinaryPlan, observation: OrdinaryObservation | D
         const pickups = comparePickups(plan, trace);
         return pickups === "matched" ? "long_run_only" : pickups;
     }
-    if (pass.kind === "capture" && (check.holds || trace.mode !== "initial" || order)) return "different";
+    if (pass.kind === "capture" && (check.holds || trace.mode !== "initial")) return "different";
     if (trace.effective_phases !== (reduced ? AS_BUILT_START_PHASES : phases)) return "different";
     const expected = reduced ? sampledOffsetsOf(period, counter, AS_BUILT_START_PHASES) : plan.offsets;
     const should_retain = reduced && prior?.plan.ticks === ticks && prior.run.check.start_phases_checked === expected.length;
@@ -168,7 +165,7 @@ function observedStarts(plan: OrdinaryPlan, observation: OrdinaryObservation | D
     // Even a failed capture enters afterTheLongRun. Only a holding capture returns before it.
     if (trace.mode === "initial") {
         if (check.holds || !same(trace.judged_offsets, [0]) || check.failed_start_offset !== 0
-            || check.start_phases_checked !== 1 || (!early && !order && (!plan.strict || reuse || reduced))) return "different";
+            || check.start_phases_checked !== 1 || (!early && (!plan.strict || reuse || reduced))) return "different";
         if (first) return "failed";
     }
     const pickups = comparePickups(plan, trace, pickup);
@@ -185,10 +182,6 @@ function observedStarts(plan: OrdinaryPlan, observation: OrdinaryObservation | D
     }
     const offsets = trace.judged_offsets;
     const n = offsets.length;
-    // A deferred local order can fail after all shifted judgments and reset only the reported count.
-    if (order) return pass.defer_orders && !plan.request.prove_start_phases && trace.mode === "sampled"
-        && check.failed_start_offset === 0 && check.start_phases_checked === 1 && same(offsets, expected)
-        ? "failed" : "different";
     if (!n || check.start_phases_checked !== n || (!check.holds && check.failed_start_offset !== offsets[n - 1])) return "different";
     if (trace.mode === "exhaustive") {
         const length = counter?.window_cycle_ticks ?? period;

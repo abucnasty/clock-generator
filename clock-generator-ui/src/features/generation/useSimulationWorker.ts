@@ -164,8 +164,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
             ...(typeof wait === "number" && { outputSwingQualified: qualifiesAtOutputWait(clock, wait) }),
             ...(index === combined.selected_index && insight.length > 0 && { insights: [...clock.insights, ...insight] }),
         }));
-        const legacy = withOtherClocksOf(alternatives, combined.selected_index);
-        const raw = [...legacy, ...combined.extra];
+        const raw = withOtherClocksOf(alternatives, combined.selected_index);
         const preferred = combined.preferred;
         const listed = raw.map((clock, index) => {
             const occurrence = combined.occurrences[index];
