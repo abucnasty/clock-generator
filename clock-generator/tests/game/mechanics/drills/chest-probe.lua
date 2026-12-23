@@ -25,7 +25,7 @@ for bonus, value in pairs(kept) do force[bonus] = value end
 drill.mining_progress = 0
 drill.bonus_mining_progress = 0
 local inventory = chest.get_inventory(defines.inventory.chest)
-local item = "iron-ore"
+local item = options.item or "iron-ore"
 local room = #inventory * prototypes.item[item].stack_size
 if options.mode == "gated" then inventory.insert({name = item, count = room}) end
 local info = {level = technologies["mining-productivity-3"].level, bonus = force.mining_drill_productivity_bonus,

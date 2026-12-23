@@ -75,8 +75,9 @@ fn work_steps(before: f64, after: f64, ore: f64, step: f64, time: f64, period: u
             return Some(n);
         }
         let previous = progress;
-        if advance_bar(&mut progress, step, time) {
-            mined += 1.0;
+        let items = advance_bar(&mut progress, step, time);
+        if items > 0.0 {
+            mined += items;
         } else if progress <= previous {
             return None;
         }
@@ -224,6 +225,28 @@ mod tests {
         }
         assert_eq!(replay(start, observed, step, time, 24), Some(expected));
         assert_eq!(replay(0.0, start, step, time, 24), None);
+    }
+
+    /// Items a second at a mining time of 0.5: just under, at and well over one item a tick
+    #[test]
+    fn the_replay_counts_the_ore_of_a_fast_drill_as_stepping_does() {
+        for (rate, ore) in [(59.5, 24.0), (60.0, 24.0), (92.5, 37.0), (505.0, 202.0)] {
+            let (step, time) = (rate / 120.0, 0.5);
+            let start = 0.125;
+            let mut observed = start;
+            let mut mined = 0.0;
+            for _ in 0..24 {
+                mined += advance_bar(&mut observed, step, time);
+            }
+            assert_eq!(mined, ore, "{rate} a second");
+            assert_eq!(work_steps(start, observed, ore, step, time, 24), Some(24), "{rate} a second");
+            // the same ore on every tick replays to the bar that stepping gives
+            let mut expected = start;
+            for _ in 0..24 { advance_bar(&mut expected, step, time); }
+            assert_eq!(replay(start, start, step, time, 24), Some(expected), "{rate} a second");
+        }
+        // 92.5 a second mines one or two items a tick, in another order from another bar
+        assert_eq!(replay(0.0, 0.25, 92.5 / 120.0, 0.5, 24), None);
     }
 
     #[test]

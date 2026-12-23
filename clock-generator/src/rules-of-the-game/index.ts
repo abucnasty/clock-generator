@@ -146,7 +146,8 @@ export { wakeUps, wakeUpsOfStock } from "../crafting/wake-ups";
  * holds (into a machine up to its limit, 3; into a chest by 16); while it still holds anything it waits, its bars
  * still; else it mines: its mining bar moves by its crafting rate a tick, its bonus bar by that times its mining
  * productivity (its own: the research, 10% a level, and its productivity modules together, as the game's
- * `productivity_bonus`), a wrap of either is an item, and what it mines is dropped in the next tick.
+ * `productivity_bonus`), each whole mining time in either is an item (several in a tick from a drill over 60 items a
+ * second), and what it mines is dropped in the next tick.
  * The sink is not checked before mining. A drill disabled by its circuit keeps what it holds and both bars. The bars
  * are doubles summed tick by tick, as in the game, in the game's units (0 to the resource's mining time). Near a whole
  * item the bonus bar has the game's tolerance (`bonusBarTick`): within 0.0001 below it makes the item, and after an
