@@ -66,6 +66,10 @@ take them. `paths.ts` names the ones unit tests load by sample-style keys (`Test
   takers (`src/crafting/metered-takers.generation.test.ts`); two such groups about one plant are the build whose selected clock is one
   group's clock on both (`src/crafting/region-layer.generation.test.ts`). The speeds and rates are chosen for that, not taken from a
   build in the game.
+- `gears-of-three.ts` (`gearsOfThree`): the bulk gear wheel sample at 2.4 gears a second with a hand of 16 plates and an output hand of 3
+  gears. Its whole generation takes a second or two and has a stable smaller Time Study, a stable Phase-Shifted Batches clock and enable
+  windows shaped against ghost wakeups. `time-study-smaller`, `decide-ghost-retry`, `staged` and `staged-exhaustive` (all
+  `src/crafting/*.generation.test.ts`) take it.
 - `recorded-clock.ts` (`recordedClockOf`): the selected clock of a job of the record, for a test that checks a given clock and
   generates none.
 - `isolated-output-swing-pair.ts` (`isolatedPair`): two copies of one copper cable assembler, each dropping onto a buffer line

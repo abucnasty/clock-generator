@@ -15,13 +15,13 @@ const preview = createRequire(__filename)(path.join(__dirname, "..", "..", "dist
 interface Examined { event: "find_examined"; id: string; qualifies: boolean; windows: string }
 interface Confirmed { event: "find_confirmed"; clock: string; windows: string }
 
-// the flying robot frame build (MAKER-LOG.md's example of the line): its clocks pass the Find gate
+// the copper cable sample: its clocks pass the Find gate
 describe("the clocks the Find gate examined, in the maker log", () => {
     let config: Config;
     const outer = process.env.CLOCK_FIND_PREVIEW;
     const log: MakerLogEvent[] = [];
     beforeAll(async () => {
-        config = await loadConfigFromFile(config_paths.FLYING_ROBOT_FRAME_80);
+        config = await loadConfigFromFile(config_paths.COPPER_CABLE_FAST);
         process.env.CLOCK_FIND_PREVIEW = "0";
         generateClockAlternatives(config, { logger: quiet, makerLog: event => { log.push(event); } });
     });

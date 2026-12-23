@@ -1,10 +1,11 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { withPlanningPeriod } from "../config/planning-period";
 import { withoutOutsideSupply } from "../config/outside-supply";
 import type { Config } from "../config/schema";
 import { generateClockAlternatives } from "./alternatives";
+import * as verdict from "./assessment/verdict";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
 import { runAlternativeOf } from "./alternatives-run-one";
 import { type AlternativeDefinition, type ClockAlternativeRun, type ClockAlternativesPlan } from "./alternatives-types";
@@ -21,8 +22,7 @@ const options = { logger: quiet };
  * A build's search tasks as the site's coordinator sends them: the plan, the tasks that run on every build, then each search
  * with the stable clock on offer when the searches start and the assessed signatures of the runs before it
  */
-async function searchStage(key: keyof typeof config_paths) {
-    const config: Config = await loadConfigFromFile(config_paths[key]);
+function searchStage(config: Config) {
     let primary = "";
     const plan: ClockAlternativesPlan = planClockAlternatives(config, options, (_context, _tasks, signature) => { primary = signature ?? ""; });
     const runs: (ClockAlternativeRun | null)[] = [plan.primary];
@@ -44,18 +44,68 @@ async function searchStage(key: keyof typeof config_paths) {
     return { incumbent, search };
 }
 
+/** A sample with other hands: `outputs` for the inserters that take from a machine, `inputs` for the others */
+async function withHands(key: keyof typeof config_paths, outputs: number, inputs: number): Promise<Config> {
+    const config = structuredClone(await loadConfigFromFile(config_paths[key]));
+    for (const inserter of config.inserters) inserter.stack_size = inserter.source.type === "machine" ? outputs : inputs;
+    return config;
+}
+
 const listedCuts = (run: ClockAlternativeRun | null) => [run, ...(run?.also ?? [])]
     .flatMap(it => it?.alternatives ?? []).filter(it => it.result.stability_check.as_built?.confirmation_cut !== undefined);
 
-describe("a search task sent the stable clock on offer when the searches start (rocket fuel 60)", () => {
-    let stage: Awaited<ReturnType<typeof searchStage>>;
-    beforeAll(async () => { stage = await searchStage("ROCKET_FUEL_60"); }, 600_000);
+/** Time-Study Windows' cut confirmation is made again in full where its recovery was cached, and where the clock was assessed before */
+function expectRedoneWhereKnown(given: Config, incumbent: NonNullable<ReturnType<typeof stableClockOnOffer>>) {
+    const config = withoutOutsideSupply(given);
+    const definition: AlternativeDefinition = {
+        id: "derived", label: "Time-Study Windows", description: "", strategy: "time_study_windows",
+        run: () => timeStudyWindowsClock({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, options, "always"),
+    };
+    const context = { maker: definition.id, incumbent: incumbent };
+    withBuildFeeders(given, () => {
+        const cache = new Map();
+        const shortened = withConfirmationCut(context, () =>
+            runAlternativeOf(definition, config, quiet, undefined, undefined, cache))!;
+        expect(listedCuts(shortened)).toHaveLength(1);
+        expect(shortened.alternatives[0]?.verdict).toBe("stable");
+        expect(cache.has(shortened.signature)).toBe(true);
+
+        for (const assessed of [undefined, new Set([shortened.signature])]) {
+            const cuts: ConfirmationCutEvent[] = [];
+            const runs: (ClockAlternativeRun | null)[] = [];
+            const result = madeUnderConfirmationCut({ ...context, onCut: event => { cuts.push(event); } }, () => {
+                const run = runAlternativeOf(definition, config, quiet, undefined, assessed, assessed === undefined ? cache : undefined);
+                runs.push(run);
+                return { run, keep: () => {} };
+            }, assessed);
+            expect(runs[0]?.signature).toBe(shortened.signature);
+            if (assessed !== undefined) expect(runs[0]?.merged_away).toEqual({ holds: true });
+            expect(cuts).toContainEqual(expect.objectContaining({ redone: true }));
+            expect(result?.alternatives[0]?.result.stability_check.as_built?.start_phases_checked).toBe(112);
+        }
+    });
+}
+
+// an electronic circuit assembler with hands of 12 and 6: Time-Study Windows and Phase-Shifted Batch are stable, with more wake-ups than Euclidean Swings
+describe("a search task sent the stable clock on offer when the searches start", () => {
+    let given: Config;
+    let stage: ReturnType<typeof searchStage>;
+    beforeAll(async () => {
+        given = await withHands("ELECTRONIC_CIRCUIT_LONG_HANDED", 6, 12);
+        stage = searchStage(given);
+    }, 600_000);
+    afterEach(() => { vi.restoreAllMocks(); });
+    /**
+     * Every clock that gets back from its losses counts as one that did so on sampled counter bins. The record job of rocket fuel 60 has the
+     * clock that really does (tests/game/builds/job-checks/samples.ts).
+     */
+    const sampleEveryRecovery = () => vi.spyOn(verdict, "needsSampledCounterRecovery").mockImplementation(it => it != null);
 
     it("cuts its confirmations against it and lists the clock with the cut, where every clock it lists is stable", () => {
-        expect(stage.incumbent).toMatchObject({ id: "takt_batches_observed" });
+        expect(stage.incumbent).toMatchObject({ id: "euclidean_swings" });
         const cut = stage.search("shifted-swings", true);
         expect(cut.cuts.length).toBeGreaterThan(0);
-        expect(cut.cuts.every(it => it.maker === "shifted-swings" && it.incumbent_id === "takt_batches_observed" && it.redone === undefined)).toBe(true);
+        expect(cut.cuts.every(it => it.maker === "shifted-swings" && it.incumbent_id === "euclidean_swings" && it.redone === undefined)).toBe(true);
         expect(listedCuts(cut.run).length).toBeGreaterThan(0);
         // with none sent, nothing is cut
         const uncut = stage.search("shifted-swings", false);
@@ -64,6 +114,11 @@ describe("a search task sent the stable clock on offer when the searches start (
     }, 600_000);
 
     it("runs Time-Study Windows again when a shortened confirmation needs sampled recovery", () => {
+        // without that need the cut is kept
+        const kept = stage.search("derived", true);
+        expect(kept.cuts.some(it => it.redone === true)).toBe(false);
+        expect(listedCuts(kept.run)).toHaveLength(1);
+        sampleEveryRecovery();
         const cut = stage.search("derived", true);
         expect(cut.cuts.length).toBeGreaterThan(0);
         expect(cut.cuts.every(it => it.redone === true)).toBe(true);
@@ -73,37 +128,32 @@ describe("a search task sent the stable clock on offer when the searches start (
         expect(listedCuts(cut.run)).toEqual([]);
     }, 600_000);
 
-    it("redoes shortened confirmation when recovery was cached or the clock is already assessed", async () => {
-        const given = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
-        const config = withoutOutsideSupply(given);
-        const definition: AlternativeDefinition = {
-            id: "derived", label: "Time-Study Windows", description: "", strategy: "time_study_windows",
-            run: () => timeStudyWindowsClock({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, options, "always"),
-        };
-        const context = { maker: definition.id, incumbent: stage.incumbent! };
-        withBuildFeeders(given, () => {
-            const cache = new Map();
-            const shortened = withConfirmationCut(context, () =>
-                runAlternativeOf(definition, config, quiet, undefined, undefined, cache))!;
-            expect(listedCuts(shortened)).toHaveLength(1);
-            expect(shortened.alternatives[0]?.verdict).toBe("stable");
-            expect(cache.has(shortened.signature)).toBe(true);
-
-            for (const assessed of [undefined, new Set([shortened.signature])]) {
-                const cuts: ConfirmationCutEvent[] = [];
-                const runs: (ClockAlternativeRun | null)[] = [];
-                const result = madeUnderConfirmationCut({ ...context, onCut: event => { cuts.push(event); } }, () => {
-                    const run = runAlternativeOf(definition, config, quiet, undefined, assessed, assessed === undefined ? cache : undefined);
-                    runs.push(run);
-                    return { run, keep: () => {} };
-                }, assessed);
-                expect(runs[0]?.signature).toBe(shortened.signature);
-                if (assessed !== undefined) expect(runs[0]?.merged_away).toEqual({ holds: true });
-                expect(cuts).toContainEqual(expect.objectContaining({ redone: true }));
-                expect(result?.alternatives[0]?.result.stability_check.as_built?.start_phases_checked).toBe(112);
-            }
-        });
+    it("redoes shortened confirmation when recovery was cached or the clock is already assessed", () => {
+        sampleEveryRecovery();
+        expectRedoneWhereKnown(given, stage.incumbent!);
     }, 600_000);
+});
+
+it("redoes them on rocket fuel 60, whose clock really needs sampled recovery", async () => {
+    const given = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
+    const { primary } = planClockAlternatives(given, options);
+    const incumbent = stableClockOnOffer([primary], it => it.ranking);
+    expect(incumbent).toMatchObject({ id: "takt_batches_observed" });
+    expectRedoneWhereKnown(given, incumbent!);
+}, 600_000);
+
+describe("Node's generation of a build whose searches start with no stable clock on offer", () => {
+    it("cuts no search against a clock another search of the same stage made", async () => {
+        // the bulk gear wheel sample with hands of 7 plates and 4 gears: no clock is stable before the searches. Time-Study Windows, the
+        // first, makes a stable clock with 19.3 wake-ups a minute, and the moved output swing one with 21.4: it would be cut against it
+        const cuts: ConfirmationCutEvent[] = [];
+        const { alternatives } = generateClockAlternatives(await withHands("IRON_GEAR_WHEEL_BULK", 4, 7), { ...options, onConfirmationCut: event => { cuts.push(event); } });
+        const stable = new Map(alternatives.filter(it => it.verdict === "stable").map(it => [it.maker, it.assessment.wake_ups_per_minute!]));
+        expect([...stable.keys()].sort()).toEqual(["derived", "uneven-output"]);
+        expect(stable.get("uneven-output")).toBeGreaterThan(stable.get("derived")!);
+        expect(cuts).toEqual([]);
+        expect(alternatives.filter(it => it.result.stability_check.as_built?.confirmation_cut !== undefined)).toEqual([]);
+    });
 });
 
 describe("Node's generation of a build whose searches start with no stable clock on offer (metallurgic science 45)", () => {
