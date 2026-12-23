@@ -5,6 +5,7 @@ import { type ClockAlternative, outputCapacityPerSecond } from "./alternatives-t
 import {disturbanceTrialVerdictOf} from "./trial";
 import { clocksOfTasks, quiet } from "./generate-blueprint-test-helpers";
 import { planClockAlternatives } from "./alternatives-plan";
+import { combineClockAlternativeRuns } from "./search";
 import {loadConfigFromFile} from "../config/loader";
 import type {Config} from "../config/schema";
 
@@ -22,7 +23,8 @@ describe("the car paste at 80.78/s", () => {
     let forced: ClockAlternative[];
     beforeAll(async () => {
         paste_config = await loadConfigFromFile(path.join(__dirname, "fixtures", "car-paste-80.78.json"));
-        paste = clocksOfTasks(paste_config);
+        // with the other two stable clocks of the build, of 2 and 1 output swings
+        paste = clocksOfTasks(paste_config, ["swings-2", "swings-1"]);
         forced = clocksOfTasks({...paste_config, overrides: {...paste_config.overrides, terminal_swing_count: 5}});
     });
 
@@ -54,14 +56,16 @@ describe("the car paste at 80.78/s", () => {
         expect(rounded_rate).toBeGreaterThan(outputCapacityPerSecond(paste_config));
     });
 
-    test("says why the recovery of a clock of 356.524 ticks cannot be tried, and the batched clock meets the target rate", () => {
+    test("says why the recovery of a clock of 356.524 ticks cannot be tried, and the selected clock meets the target rate", () => {
         const five = forced.find(alternative => alternative.maker === "planned-belt-slack")!;
         expect(disturbanceTrialVerdictOf(paste_config, five.result, quiet)).toEqual({
             disturbance_trial: null,
             disturbance_trial_not_tried: "A clock of 356.524 ticks does not repeat in whole ticks, so its output cannot be counted by the window cycle",
         });
-        const [batched] = paste;
-        expect(batched.assessment.items_per_second).toBeCloseTo(80.78, 6);
-        expect(batched.assessment.disturbance_trial).not.toBeNull();
+        expect(paste.map(alternative => [alternative.maker, alternative.verdict])).toEqual([["planned-belt-slack-subtick", "stable"], ["swings-2-subtick", "stable"], ["swings-1-subtick", "stable"]]);
+        const selected = paste[combineClockAlternativeRuns([{signature: "", alternatives: paste}], it => it.ranking).selected_index];
+        expect(selected.maker).toBe("planned-belt-slack-subtick");
+        expect(selected.assessment.items_per_second).toBeCloseTo(80.78, 6);
+        expect(selected.assessment.disturbance_trial).not.toBeNull();
     });
 });

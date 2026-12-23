@@ -18,14 +18,15 @@ const clocksOnEarlierSpeeds = async () => {
     const config = await loadConfigFromFile(test_config_paths.MILITARY_SCIENCE_120_COAL_LANE_PER_COPY);
     // from the cold start, which this selection was read from (from the backpressure start takt_batches_observed is selected)
     return clocksOfTasks({ ...config, overrides: { ...config.overrides, judged_start: "cold" },
-        machines: config.machines.map(machine => ({ ...machine, crafting_speed: EARLIER_SPEEDS[machine.id] })) });
+        machines: config.machines.map(machine => ({ ...machine, crafting_speed: EARLIER_SPEEDS[machine.id] })) }, ["swings-1"]);
 };
 
 describe("military science: the shared windows keep the rate and recover where the separate ones do not", () => {
     test("on the speeds before the build's own the shared clock is selected with 4 deciders over the separate one", async () => {
-        // the plan's clock and its shared variant: the clocks of the other tasks are not what this test is about
+        // the plan's clock, its shared variant and the other stable clocks of the build, which are those of one output swing
         const made = await clocksOnEarlierSpeeds();
-        expect(made.map(it => it.maker)).toEqual(["planned-belt-slack", "planned-belt-slack-shared"]);
+        expect(made.map(it => it.maker)).toEqual(["planned-belt-slack", "planned-belt-slack-shared", "swings-1", "swings-1-per-hand"]);
+        expect(made.slice(2).map(it => it.verdict)).toEqual(["stable", "stable"]);
         const selected = made[combineClockAlternativeRuns([{ signature: "", alternatives: made }], it => it.ranking).selected_index];
         expect(selected.id).toBe("round_robin_polling_shared");
         expect(selected.maker).toBe("planned-belt-slack-shared");

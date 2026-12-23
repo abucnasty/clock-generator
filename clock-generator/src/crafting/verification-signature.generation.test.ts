@@ -4,6 +4,7 @@ import {loadConfigFromFile} from "../config/loader";
 import {generateClockAlternatives} from "./alternatives";
 import {quiet} from "./generate-blueprint-test-helpers";
 import * as trial from "./trial";
+import * as planning from "./plan/unclocked-run";
 import {combineClockAlternativeRuns} from "./search";
 import {windowCycleClocksOf} from "./candidates/coordinated-sources-parts";
 
@@ -54,5 +55,31 @@ describe("request-local duplicate verification", () => {
         const first_count = recovery.mock.calls.length;
         generateClockAlternatives(config, {logger: quiet});
         expect(recovery.mock.calls.length).toBe(first_count * 2);
+    });
+
+    // the two small builds repeat no clock with the room for one more hand inside its windows, and select none that recovers slower for fewer wake-ups
+    it("assesses a clock of logistic science with the room inside its windows only once, and keeps the selection by wake-ups", async () => {
+        const config = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
+        const recovery = vi.spyOn(trial, "disturbanceTrialVerdictOf");
+        const planned = vi.spyOn(planning, "clockOfPlan");
+        const generated = generateClockAlternatives(config, {logger: quiet});
+        // laneHandRoomTicks gives each belt pickup of the sample the room, so the windows of the planning run are tried with the room
+        // inside them (clockOfPlan, lane_hand_room "inside") while the primary windows are chosen, and again as the alternative
+        const inside = new Set(planned.mock.calls.flatMap(([, room], index) => {
+            if (room?.lane_hand_room !== "inside") return [];
+            const made: planning.PlannedClock = planned.mock.results[index].value;
+            return [windowsKey(Object.fromEntries(Array.from(made.windows, ([id, ranges]) =>
+                [id, ranges.map(range => ({start: range.start_inclusive, end: range.end_inclusive}))])))];
+        }));
+        const asked = recovery.mock.calls.map(([build, result]) => ({ key: signature(build, result), inside: inside.has(windowsKey(result.clock_windows)) }));
+        const repeated = asked.filter(({ key }, index) => asked.findIndex(it => it.key === key) !== index);
+        expect(repeated).toHaveLength(4);
+        expect(repeated.some(it => it.inside)).toBe(true);
+        // batched swings is selected on its fewer wake-ups although swings-1 recovers in 2 window cycles rather than 3
+        const other = generated.alternatives.find(clock => clock.maker === "swings-1")!;
+        const selected = generated.alternatives[generated.selected_index];
+        expect([selected.maker, selected.verdict, other.verdict]).toEqual(["planned-belt-slack", "stable", "unstable"]);
+        expect([selected.ranking.recovery_window_cycles, other.ranking.recovery_window_cycles]).toEqual([3, 2]);
+        expect(selected.ranking.wake_ups_per_minute).toBeLessThan(other.ranking.wake_ups_per_minute!);
     });
 });

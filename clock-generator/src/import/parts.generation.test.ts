@@ -4,7 +4,6 @@ import pako from "pako";
 import { expect, it } from "vitest";
 import { parseConfig } from "../config/loader";
 import { generateClockAlternatives } from "../crafting/alternatives";
-import { clocksOfTasks } from "../crafting/generate-blueprint-test-helpers";
 import { FactorioDataService } from "../data/factorio-data-service";
 import type { FactorioData } from "../data/factorio-data-types";
 import { itemRef } from "../data/item-ref";
@@ -134,9 +133,9 @@ it.each([
         expect(cut.questions).toEqual([]);
         const config = await parseConfig(JSON.stringify(pasteConfigOf(cut, { item: product, copies: 1, items_per_second: rate })));
         expect(config.setpoint.item).toEqual(product);
-        const plan = () => clocksOfTasks(config);
-        if (refused) expect(plan).toThrow("A clock for several sources of an item placed directly into a machine is not planned yet.");
-        else expect(plan()[0]).toBeDefined();
+        const generate = () => generateClockAlternatives(config, { logger: quiet });
+        if (refused) expect(generate).toThrow("A clock for several sources of an item placed directly into a machine is not planned yet.");
+        else expect(summaryOf(generate())).not.toBeNull();
     } finally {
         if (data !== undefined) FactorioDataService.initialize(DATA);
     }

@@ -5,6 +5,8 @@ import { test_config_paths } from "../../tests/configs/paths";
 import { config_paths } from "../config/config-paths";
 import { runClockAlternativeTask } from "./alternatives-plan";
 import { rankingWindowCount } from "./search";
+import { checkTaktPlanningHands } from "./plan/takt-output-hands";
+import { unclockedRun } from "./plan/unclocked-run-build";
 import type { Config } from "../config/schema";
 import { clocksOfTasks, quiet } from "./generate-blueprint-test-helpers";
 
@@ -26,7 +28,7 @@ describe("generateClockForConfig", () => {
             //
             // The batched 5-swing clock (480 ticks) reads 100 windows with and without the feeders'. It holds but does not get back
             // after nutrients stops arriving on the copies that share a lane (docs/stability.md): two copies show it as the five of
-            // the sample do. The planning runs of the 1- and 3-swing clocks drop an extra output hand.
+            // the sample do. The 1- and 3-swing plans drop an extra output hand.
             const config: Config = {
                 ...sample,
                 setpoint: { ...sample.setpoint, copies: 2, items_per_second: 100 },
@@ -43,13 +45,16 @@ describe("generateClockForConfig", () => {
             expect(five_swings.inserter_window_count).toBe(100);
             expect(five_swings.ranking_window_count).toBe(100);
             expect(five_swings.result.simulation_duration.ticks).toBe(480);
-            const withSwings = (count: number) => ({ ...config, overrides: { ...config.overrides, derive_clock_windows: false, terminal_swing_count: count } });
             // Count the three-swing draft on its own: the listing offers no clock at that count.
-            const three_swings = generateClockForConfig(withSwings(3), { logger: quiet, verify_as_built: true, lane_hand_room: "always" });
+            const three_swings = generateClockForConfig({ ...config,
+                overrides: { ...config.overrides, derive_clock_windows: false, terminal_swing_count: 3 } },
+                { logger: quiet, verify_as_built: true, lane_hand_room: "always" });
             const windows = Object.values(three_swings.clock_windows).reduce((sum, ranges) => sum + ranges.length, 0);
             expect(rankingWindowCount(windows, three_swings.clock_windows, three_swings.loop_windows)).toBe(336);
-            const one_swing = generateClockForConfig(withSwings(1), { logger: quiet });
-            expect(one_swing.stability_check).toMatchObject({ actual_output_items: 416, expected_output_items: 400 });
+            // the plan of one output swing drops a hand too many and is refused: no clock is made for it
+            const one_swing = unclockedRun({ ...config, overrides: { ...config.overrides, terminal_swing_count: 1 } }, { logger: quiet });
+            expect(() => checkTaktPlanningHands(one_swing)).toThrow(expect.objectContaining({
+                reason: expect.objectContaining({ code: "takt_output_hands", stage: "planning", allowed_items: 400, dropped: 416 }) }));
         });
     });
 
