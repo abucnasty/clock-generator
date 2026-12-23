@@ -15,6 +15,7 @@ interface Job {
     name?: string;
     needs?: string | string[];
     if?: string;
+    environment?: string | { name: string };
     env?: Record<string, string>;
     outputs?: Record<string, string>;
     strategy?: { matrix?: Record<string, unknown[]> };
