@@ -19,7 +19,7 @@ import type { TightenSelectedInput, WindowMergeCost } from './tighten-selected-t
 import { deciderGroupsOf, keepsDeciderGroups, primaryExportBlueprint, windowDecidersOf } from './installation';
 import { inserterSignalsOf } from './tighten-verified-clock';
 import { TargetProductionRate } from './target-production-rate';
-import { isNotChecked, aggregateRecoveryCoverage, proofRequested, type ClockAssessment, type ClockSharedLaneLoss, type ClockVerdict, type ReturnWitness } from './assessment';
+import { isNotChecked, aggregateRecoveryCoverage, proofRequested, type ClockAssessment, type ClockSharedLaneLoss, type ClockVerdict, type RecoveryFailure, type ReturnWitness } from './assessment';
 import type { ClockStrategy, DefinitionSettings, DefinitionStrategyId, ListedStrategyId, StrategyRef } from './clock-strategy';
 import { catalogRowOf, fixedTuningMethodOf, routerRowOf, settingChipsOf, strategyRowOf } from './strategy-catalog';
 import { type ExploredClocks, isExplored } from './explore';
@@ -72,6 +72,8 @@ export interface ClockAlternative {
     checked_lanes?: CheckedLanes;
     /** Decoded return witnesses for each proved row of `assessment.proof_ledger`, keyed by `clock` and `ledger_index`. */
     return_witnesses?: ReturnWitness[];
+    /** For each loss it does not recover from, the state of its inserters and machines in the first trial that failed; absent where it recovers. No verdict, page or record reads it. */
+    recovery_failures?: RecoveryFailure[];
     /**
      * The sentences of the description on a loss on the lanes its copies share, word for word as the description has them
      * after a space ("It is not stable on a lane its copies share. ..."), so that a page that shows the parts of the cause

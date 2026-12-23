@@ -21,6 +21,8 @@ use super::repeat_ledger::{check_fork_step, ForkReason, RepeatProof};
 
 #[path = "loss_continuation.rs"]
 pub mod continuation;
+#[path = "loss_failure.rs"]
+mod failure;
 
 type Res<T> = Result<T, String>;
 
@@ -295,6 +297,9 @@ pub struct Trial {
     /// `judgedWithExports`: the watched exports short in the judged bins (then `recovers` false); empty: absent
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub export_shortfalls: Vec<crate::export::Shortfall>,
+    /// What the build held where the trial does not recover; absent in a run that only counts or prices trials
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure: Option<Box<failure::Failure>>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -1512,6 +1517,9 @@ pub(super) fn loss_trials_with_jump(
         }
         let plan = plans[index];
         let (mut loss_ticks, mut output_during_loss, mut stopped_after_ticks, mut ended_at_limit) = (0.0, 0.0, None, false);
+        // one state for each loss: not again in the runs that count the trials after it (`withEveryTrialCounted`) or price them
+        let keeps_failure = opts.skipped_trials.is_empty() && opts.recover_to_certificate.is_none();
+        let mut at_cut = None;
         if let Loss::Excess { .. } = opts.loss {
             run_until_phase(world, &mut series, plan.cut_at as i64)?;
             // placeExcess (disturbance-trial.ts 771-789)
@@ -1532,6 +1540,7 @@ pub(super) fn loss_trials_with_jump(
         } else if let Some(item) = item {
             run_until_phase(world, &mut series, plan.cut_at as i64)?;
             set_gates(world, &gates, item, true);
+            at_cut = keeps_failure.then(|| world.clone());
             tell("cut", world);
             let cut_tick = world.tick;
             let dropped_at_cut = dropped(world);
@@ -1583,6 +1592,8 @@ pub(super) fn loss_trials_with_jump(
             tell("restore", world);
         }
         let restore_at = ((world.tick - start_tick) % bin) as f64;
+        let restored_tick = world.tick;
+        let replayed_from = at_cut.or_else(|| keeps_failure.then(|| world.clone()));
 
         let first_observed_tick = world.tick + 1;
         let mut counter_order = Vec::new();
@@ -1692,6 +1703,16 @@ pub(super) fn loss_trials_with_jump(
         } else if let Some(mut obs) = observation {
             priced_repeat = Some(finish_fork(&mut world.clone(), &mut r.fork(), &mut obs, cap));
         }
+        let failure = replayed_from.filter(|_| !recovers).map(|from| {
+            // a trial that fails on its exports or as an excess has every copy at its rate: any of them may tell
+            let any = each.iter().all(|judged| judged.recovers);
+            let short = each.iter().zip(&groups).zip(&r.copies).zip(&group_rates)
+                .filter(|(((judged, _), _), _)| any || !judged.recovers)
+                .filter_map(|(((_, group), copy), rates)| failure::Short::of(group.0, copy, rates))
+                .min_by_key(|short| short.bin);
+            let restore = |world: &mut World| if let Some(item) = item { set_gates(world, &gates, item, false) };
+            failure::failure_of(from, labels, restored_tick, restore, (bin, r.output_per_bin.len()), short).map(Box::new)
+        }).transpose()?;
         trials.push(Trial {
             plan_index: index as f64,
             cut_at: plan.cut_at,
@@ -1711,6 +1732,7 @@ pub(super) fn loss_trials_with_jump(
             copies_not_judged: copies_not_judged.clone(),
             copies_not_judged_reasons: not_judged.clone(),
             export_shortfalls,
+            failure,
         });
         if !recovers {
             break;
