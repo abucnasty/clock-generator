@@ -1,5 +1,8 @@
 import type { ItemRef } from "clock-generator/light";
-import { ExpandMore, Input, Output, Schedule } from '@mui/icons-material';
+import ExpandMore from '@mui/icons-material/ExpandMore';
+import Input from '@mui/icons-material/Input';
+import Output from '@mui/icons-material/Output';
+import Schedule from '@mui/icons-material/Schedule';
 import {
     Accordion,
     AccordionDetails,

@@ -1,5 +1,7 @@
 import { sameItem, type ItemRef, infinityBeltVerdict, entityLabel } from "clock-generator/light";
-import { ArrowForward, ExpandLess, ExpandMore } from '@mui/icons-material';
+import ArrowForward from '@mui/icons-material/ArrowForward';
+import ExpandLess from '@mui/icons-material/ExpandLess';
+import ExpandMore from '@mui/icons-material/ExpandMore';
 import { Alert, Box, Button, Typography } from '@mui/material';
 import { useId, useState, type ReactNode } from 'react';
 import type { MachineTargetRate, OutputTransferGenerationIssue, OutputTransferSummary, SerializableMachineFacts } from 'clock-generator/browser';

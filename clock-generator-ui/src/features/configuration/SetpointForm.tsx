@@ -1,5 +1,8 @@
 import { Box, ButtonBase, Paper, Typography } from '@mui/material';
-import { ExpandLess, ExpandMore, InfoOutlined, WarningAmber } from '@mui/icons-material';
+import ExpandLess from '@mui/icons-material/ExpandLess';
+import ExpandMore from '@mui/icons-material/ExpandMore';
+import InfoOutlined from '@mui/icons-material/InfoOutlined';
+import WarningAmber from '@mui/icons-material/WarningAmber';
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { modeledFluidProducts, sameItem } from 'clock-generator/light';
 import { CopiesField } from '@/controls/CopiesField';

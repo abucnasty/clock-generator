@@ -1,7 +1,8 @@
 import { ruleCopySources, useInserterRule } from './useInserterRule';
 import { useKeyedSnapshot } from '@/hooks/useConfigSnapshot';
 import { sameItem, entityLabel } from 'clock-generator/light';
-import { ArrowDownward, ArrowUpward } from '@mui/icons-material';
+import ArrowDownward from '@mui/icons-material/ArrowDownward';
+import ArrowUpward from '@mui/icons-material/ArrowUpward';
 import {
     Box,
     Button,

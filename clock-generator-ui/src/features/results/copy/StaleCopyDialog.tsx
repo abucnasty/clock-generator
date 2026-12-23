@@ -1,4 +1,4 @@
-import { Warning } from '@mui/icons-material';
+import Warning from '@mui/icons-material/Warning';
 import { Button } from '@mui/material';
 import { AppDialog } from '@/controls/AppDialog';
 import { useGameNames } from '@/hooks/useGameNames';
