@@ -389,7 +389,7 @@ steadier than one).
 
 #### The compiled Rust core
 
-The unit, generation, record and UI sample jobs load the Rust core's Node add-on. They take it from a cache when nothing it is
+The jobs `Unit`, `Gen`, `Rec` and `UI samples` load the Rust core's Node add-on. They take it from a cache when nothing it is
 built from has changed, and else from `Core build`. They do not wait for the Rust tests, so only `Rust core` tells that one
 failed: it has to be a required check in both rulesets. It saves a new add-on in the cache after its tests passed. The three UI
 jobs take the WebAssembly module from a cache of its own, or compile it; `UI build` saves it.
@@ -399,7 +399,7 @@ similar key. A new source folder, build setting or build script of the core belo
 cargo read a file that the key does not hold. A pull request reads the entries of `master` and its own. A release has no key and
 builds its own. When a job fails because its cache entry is gone, re-run all jobs, not only the failed ones.
 
-Each job prints its processor at the start, and its peak memory and processor time at the end
+Each job prints its processor in its first steps, and its peak memory and processor time in its last
 ([`runner-usage.sh`](.github/scripts/runner-usage.sh)).
 
 ## The UI's worker references
