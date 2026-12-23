@@ -11,10 +11,11 @@ interface FailedInserter {
     hand: ItemCounts;
     /** The items that fill the hand */
     hand_size: number;
-    /** What its source and target hold of the items it carries; absent for a belt it drops on */
+    /** What its source and target hold of the items it carries; a machine's ingredients and fuel together; absent for a belt it drops on */
     source: { id: string; holds?: ItemCounts };
     target: { id: string; holds?: ItemCounts };
-    waits_for?: "source_items" | "target_room" | "window";
+    /** `target_output`: its machine takes no ingredient until some of what it made is taken away */
+    waits_for?: "source_items" | "target_room" | "target_output" | "window";
     /** The last tick it picked up or dropped an item since the loss began */
     last_moved_tick: number | null;
 }
@@ -50,13 +51,16 @@ interface RecoveryFailureState {
     last_full_tick: number | null;
     /** The inserter or machine of that copy that stopped for good first, during the loss or after it; null where the copy still puts out */
     stopped_first: string | null;
+    /** The inserters and machines of that copy that did nothing at all since the loss began: they stopped before `stopped_first` */
+    idle_since_cut?: string[];
     /** The start of the first short bin after the last with full output */
     first_short?: FailureSnapshot;
     /**
      * What each hand of that copy did in the bin before `first_short` and in the bin that fell short: `[tick, item, count]` for
-     * each pickup (count above 0) and drop (below 0), and `[tick, items in the hand]` for each tick its window closed
+     * each pickup (count above 0) and drop (below 0), and `[tick, items in the hand]` for each tick its window closed, with the
+     * state of the hand (`last_moved_tick` tells when) where the window closed on it part-full
      */
-    hands?: { id: string; moves: [number, string, number][]; window_closed: [number, number][] }[];
+    hands?: { id: string; moves: [number, string, number][]; window_closed: [number, number][]; closed_part_full?: FailedInserter[] }[];
     end: FailureSnapshot;
 }
 

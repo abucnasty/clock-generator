@@ -31,6 +31,9 @@ pub struct Failure {
     pub last_full_tick: Option<f64>,
     /// The entity of that copy that stopped for good first, during the loss or after it; null where the copy still puts out
     pub stopped_first: Option<String>,
+    /// The entities of that copy that did nothing at all since the loss began: they stopped before it, so before `stopped_first`
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub idle_since_cut: Vec<String>,
     /// The start of the first short bin after the last with full output
     #[serde(skip_serializing_if = "Option::is_none")]
     pub first_short: Option<State>,
@@ -56,6 +59,9 @@ pub struct HandLog {
     pub moves: Vec<(i64, String, i64)>,
     /// Each tick its window closed, with the items in the hand
     pub window_closed: Vec<(i64, i64)>,
+    /// The hand each time its window closed on it part-full: what it still waited for, and what its source and target held
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub closed_part_full: Vec<InserterState>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -92,7 +98,8 @@ pub struct Swing {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct End {
     pub id: String,
-    /// On a belt, the items in reach of the pickup; absent for a belt the inserter drops on
+    /// On a belt, the items in reach of the pickup; in a machine it drops into, ingredients and fuel together; absent for a
+    /// belt the inserter drops on
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "serialize_optional_items")]
     pub holds: Option<Items>,
 }
@@ -101,10 +108,11 @@ fn serialize_optional_items<S: Serializer>(items: &Option<Items>, serializer: S)
     serialize_items(items.as_ref().expect("skipped where absent"), serializer)
 }
 
-/// What keeps a hand from moving; a shut window only where nothing else does
+/// What keeps a hand from moving; a shut window only where nothing else does. `TargetOutput`: its machine takes no
+/// ingredient until some of what it made is taken away.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum InserterWait { SourceItems, TargetRoom, Window }
+pub enum InserterWait { SourceItems, TargetRoom, TargetOutput, Window }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct MachineState {
@@ -144,8 +152,10 @@ impl Short {
     }
 }
 
-/// The last bin a copy fell off its rate in after one it kept it (or its first bin, where it began off it). A branch that
-/// may trail by a hand is off its rate once the bins since the last such place add up to more than that.
+/// The start of the copy's last run of short bins: a bin it is off its rate in right after one it is at it, or the first
+/// bin of the trial. The bins are read from the first on, and again from the bin after each short one: a bin is short where,
+/// with it, the bins read since then leave a branch off its rate (`Rate::holds`: behind by more than its hand, or ahead by
+/// more than it may be).
 fn first_short_bin(copy: &CopyBins, rates: &[Rate]) -> Option<usize> {
     let (mut from, mut short) = (0, None);
     for bin in 0..copy.bins.len() {
@@ -210,7 +220,7 @@ pub(super) fn failure_of(world: World, labels: &Labels, restored_tick: i64, rest
     }
     restore(&mut replay.world);
     let of_copy: Vec<usize> = short.map_or(vec![], |Short { copy, .. }| (0..labels.inserters.len()).filter(|&k| copy_of(&labels.inserters[k].0) == Some(copy)).collect());
-    let mut hands: Vec<HandLog> = of_copy.iter().map(|&k| HandLog { id: labels.inserters[k].0.clone(), moves: vec![], window_closed: vec![] }).collect();
+    let mut hands: Vec<HandLog> = of_copy.iter().map(|&k| HandLog { id: labels.inserters[k].0.clone(), moves: vec![], window_closed: vec![], closed_part_full: vec![] }).collect();
     let mut first_short = None;
     for bin in 0..bins {
         if short.is_some_and(|short| short.bin == bin) {
@@ -229,6 +239,7 @@ pub(super) fn failure_of(world: World, labels: &Labels, restored_tick: i64, rest
         restored_tick: restored_tick as f64,
         copy: short.map(|short| short.copy as f64 + 1.0),
         last_full_tick: short.filter(|short| short.bin > 0).map(|short| (restored_tick + short.bin as i64 * bin_ticks) as f64),
+        idle_since_cut: short.map_or(vec![], |short| replay.idle_since_cut(short.copy)),
         stopped_first: short.filter(|short| short.stopped).and_then(|short| replay.stopped_first(short.copy, bin_ticks)),
         first_short,
         hands,
@@ -241,7 +252,7 @@ fn copy_of(id: &str) -> Option<u64> {
 }
 
 impl Replay<'_> {
-    fn log(&self, before: &Inserter, k: usize, log: &mut HandLog) {
+    fn log(&mut self, before: &Inserter, k: usize, log: &mut HandLog) {
         let now = &self.world.inserters[k];
         let tick = self.world.tick;
         let (took, put) = (now.items_picked_up - before.items_picked_up, now.items_dropped - before.items_dropped);
@@ -251,7 +262,11 @@ impl Replay<'_> {
             }
         }
         if before.enabled && !now.enabled {
-            log.window_closed.push((tick, now.held.map_or(0, |(_, count)| count as i64)));
+            let count = now.held.map_or(0.0, |(_, count)| count);
+            log.window_closed.push((tick, count as i64));
+            if now.held.is_some_and(|(item, count)| count > 0.0 && count < now.hand_size_of[item]) {
+                log.closed_part_full.push(self.inserter(k));
+            }
         }
     }
 
@@ -267,12 +282,19 @@ impl Replay<'_> {
         Ok(())
     }
 
+    fn activities(&self, copy: u64) -> impl Iterator<Item = (&String, &Activity)> {
+        let ids = self.labels.inserters.iter().map(|(id, _)| id).chain(&self.labels.machines);
+        ids.zip(self.inserters.iter().chain(&self.machines)).filter(move |(id, _)| copy_of(id) == Some(copy))
+    }
+
+    fn idle_since_cut(&self, copy: u64) -> Vec<String> {
+        self.activities(copy).filter(|(_, activity)| activity.last.is_none()).map(|(id, _)| id.clone()).collect()
+    }
+
     /// Of the copy's entities that have waited longer than ever before since the item was back, and for a whole bin, the one that
     /// moved last the longest ago
     fn stopped_first(&self, copy: u64, bin_ticks: i64) -> Option<String> {
-        let ids = self.labels.inserters.iter().map(|(id, _)| id).chain(&self.labels.machines);
-        ids.zip(self.inserters.iter().chain(&self.machines))
-            .filter(|(id, _)| copy_of(id) == Some(copy))
+        self.activities(copy)
             .filter_map(|(id, activity)| activity.last.map(|last| (last, activity.longest_wait, id)))
             .filter(|&(last, longest_wait, _)| self.world.tick - last > longest_wait.max(bin_ticks))
             .min_by_key(|&(last, ..)| last)
@@ -322,18 +344,22 @@ impl Replay<'_> {
             &Drop::Machine { machine, .. } => {
                 let state = &world.machines[machine];
                 (&self.labels.machines[machine],
-                    Some(inserter.items.iter().map(|&item| (item, input_held(state, item))).collect()),
+                    Some(inserter.items.iter().map(|&item| (item, input_held(state, item) + state.fuel_inventory.get(item))).collect()),
                     wanted.iter().map(|&item| !state.blocked_at(state.slot_of(item))).collect())
             }
             Drop::Belt { belt, .. } => (&self.labels.belts[*belt], None, vec![true; wanted.len()]),
+        };
+        let full = match &inserter.drop {
+            &Drop::Machine { machine, .. } if world.machines[machine].output_blocked() => InserterWait::TargetOutput,
+            _ => InserterWait::TargetRoom,
         };
         let hand_size = inserter.held.map(|h| h.0).or_else(|| inserter.items.first().copied()).map_or(0.0, |item| inserter.hand_size_of[item]);
         let has = |item: Item| offered.iter().any(|&(it, count)| it == item && count >= 1.0);
         let waits_for = match inserter.phase {
             InserterPhase::Swing => None,
-            InserterPhase::Drop | InserterPhase::TargetFull => inserter.held.map(|_| InserterWait::TargetRoom),
+            InserterPhase::Drop | InserterPhase::TargetFull => inserter.held.map(|_| full),
             _ if inserter.held.is_some_and(|(_, count)| count >= hand_size) => None,
-            _ if !takes.contains(&true) => Some(InserterWait::TargetRoom),
+            _ if !takes.contains(&true) => Some(full),
             _ if !wanted.iter().zip(&takes).any(|(&item, &takes)| takes && has(item)) => Some(InserterWait::SourceItems),
             _ => (!inserter.enabled).then_some(InserterWait::Window),
         };
