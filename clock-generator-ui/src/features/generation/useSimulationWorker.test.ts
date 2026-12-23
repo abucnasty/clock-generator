@@ -652,6 +652,47 @@ describe('a pick that is no longer in the list', () => {
         expect(latest().selected_alternative_index).toBe(latest().recommended_index);
     });
 
+    it('is not named when the end of the run lists the merged version of the picked clock', async () => {
+        await startGeneration();
+        const run_id = answerPlan(two_tasks);
+        const merged = { ...selectionClock('picked', 4), blueprintString: 'merged blueprint', windowMergeCost: { deciders: 1, plain_count: 8, export_count: 9,
+            groups: [['inserter:1', 'inserter:2']], wake_ups_per_minute: 4, signals_per_minute: 50, inserter_signals_per_minute: 50 } };
+        finishTask(run_id, 'one', { signature: 'first', alternatives: [selectionClock('picked', 5)], merged_windows: { 0: merged } });
+        call(hook => hook.selectAlternative(0));
+        const { occurrence } = latest().alternatives[0] as { occurrence?: string };
+        finishTask(run_id, 'two', null);
+        expect(latest().is_running).toBe(false);
+        expect(shownIds()).toEqual(['picked']);
+        expect(latest().alternatives[0].blueprintString).toBe('merged blueprint');
+        expect((latest().alternatives[0] as { occurrence?: string }).occurrence).not.toBe(occurrence);
+        expect(latest().selected_alternative_index).toBe(0);
+        expect(latest().pick_gone).toBeNull();
+    });
+
+    it('is not named when the picked clock is tightened', async () => {
+        await startGeneration();
+        const clock = { ...selectionClock('picked', 10), tightenInput: { id: 'picked', period: 72, wake_ups: 10,
+            as_built_holds: true } as NonNullable<ClockAlternativeView['tightenInput']> };
+        const run_id = planSelection([clock]);
+        const owner = workers.find(worker => worker.requests('tighten-selected').length > 0)!;
+        call(hook => hook.selectAlternative(0));
+        expect(latest().is_running).toBe(true);
+        finishTightening(owner, run_id, { signature: 'tightened', alternatives: [{ ...selectionClock('picked', 4), blueprintString: 'tightened blueprint' }] });
+        expect(shownIds()).toEqual(['picked']);
+        expect(latest().alternatives[0].blueprintString).toBe('tightened blueprint');
+        expect(latest().selected_alternative_index).toBe(0);
+        expect(latest().pick_gone).toBeNull();
+    });
+
+    it('stays named when a clock picked by nobody is changed later in the run', async () => {
+        const run_id = await losePickDuringRun();
+        const merged = { ...selectionClock('later', 1), blueprintString: 'merged blueprint' };
+        finishTask(run_id, remaining.id, { signature: 'later', alternatives: [selectionClock('later', 2)], merged_windows: { 0: merged } });
+        expect(latest().is_running).toBe(false);
+        expect(latest().alternatives.map(clock => clock.blueprintString)).toContain('merged blueprint');
+        expect(latest().pick_gone).toEqual({ label: 'picked' });
+    });
+
     it('is still named after a stop that keeps the clocks made so far', async () => {
         await losePickDuringRun();
         call(hook => hook.cancel());

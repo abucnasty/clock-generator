@@ -180,8 +180,9 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
         const recommended = combined.display ?? preferred;
         const pick = user_selection_ref.current;
         const selection = selectionAfterRun(listed, pick, recommended);
-        const lost = selection.pick_gone ? pick : null;
-        if (lost) user_selection_ref.current = null;
+        if (selection.pick_gone) user_selection_ref.current = null;
+        // Merging or tightening its windows changes a clock's output and occurrence, but the clock stays in the list.
+        const lost = selection.pick_gone && pick && !listed.some(clock => clock.id === pick.id) ? pick : null;
         const not_started = [...generation.waiting, ...generation.skipped];
         updateResults({
             run_stats,
