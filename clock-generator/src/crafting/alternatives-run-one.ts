@@ -30,7 +30,7 @@ import { CodedError, emitMakerLog, makerLogOn, noteClockCompletion, noteClockLan
 import { notMadeEvent } from './maker-log-events';
 import { loopStockBoundOf } from './candidates/loop-stock-bound';
 import {
-    clockRunProofOf, clockVerdictOf, isNotChecked, materializeReturnWitnesses,
+    clockRunProofOf, clockVerdictOf, isNotChecked, materializeReturnWitnesses, recoveryFailuresOf,
     recoveredOnSampledCounter, recoveryTrialPasses, sharedLaneCheckRead, withSampledCounterRecovery,
     type ClockAssessment, type ClockSharedLaneLoss, type ProofLedgerRow, type RecoveryProof, type SharedLaneCheck,
 } from './assessment';
@@ -541,8 +541,9 @@ export function runAlternativeOfWithModel(
         const checked_lanes = lanes_run;
         const id = definition.tightened_listing?.id ?? alternativeIdOf(listed_strategy, definition);
         const return_witnesses = materializeReturnWitnesses(id, proof_ledger);
+        const recovery_failures = recoveryFailuresOf(proof_ledger);
         const clock = { id, maker: definition.id === SMALLER_TIME_STUDY_MAKER ? SMALLER_TIME_STUDY_MAKER : row.id, label: row.label, description, result: row.result, ...(row.rounded && { rounded: row.rounded }),
-            ...(checked_lanes !== null && { checked_lanes }), ...(return_witnesses !== undefined && { return_witnesses }), ...(loss_note !== "" && { shared_lane_loss_note: loss_note.trimStart() }),
+            ...(checked_lanes !== null && { checked_lanes }), ...(return_witnesses !== undefined && { return_witnesses }), ...(recovery_failures !== undefined && { recovery_failures }), ...(loss_note !== "" && { shared_lane_loss_note: loss_note.trimStart() }),
             inserter_window_count, deciders: windowDeciderCount(row.result.blueprint), ranking_window_count, assessment, verdict: clockVerdictOf(assessment), ...(judged_output_wait !== undefined && { judged_output_wait }), deadlock_risks, belt, insights,
             strategy: listed_strategy, ...(definition.beside_sources !== undefined && { beside_sources: definition.beside_sources }) };
         // for the observer of the lane checks only (lane-check-observer.ts): the rows this listing made, or why it made none

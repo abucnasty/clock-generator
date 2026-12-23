@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeCorpus, encodeCorpus, sameCodecValue } from "./run-corpus";
+import { decodeCorpus, decodeCorpusValue, encodeCorpus, sameCodecValue } from "./run-corpus";
 
 const same = (a: string, b: string) => sameCodecValue(decodeCorpus(a), decodeCorpus(b));
 
@@ -28,5 +28,25 @@ describe("sameCodecValue", () => {
     it("finds a value equal to its codec text decoded again", () => {
         const value = { b: [1, -0, NaN, undefined, "x"], a: { d: new Set([2, 1]), c: Infinity } };
         expect(sameCodecValue(decodeCorpus(encodeCorpus(value).text), value)).toBe(true);
+    });
+});
+
+describe("decodeCorpusValue", () => {
+    it("reads the markers of a parsed value and leaves the value itself as it is", () => {
+        const text = '{"a":[1,{"~":"-0"}],"b":{"c":{"~":"u"}},"d":{"~map":[[1,{"~":"NaN"}]]},"e":{"~set":[{"~":"+Inf"}]}}';
+        const parsed: unknown = JSON.parse(text);
+        const expected = { a: [1, -0], b: { c: undefined }, d: new Map([[1, NaN]]), e: new Set([Infinity]) };
+        // twice: the first reading has not changed what the second one reads
+        for (let reading = 0; reading < 2; reading++) expect(sameCodecValue(decodeCorpusValue(parsed), expected)).toBe(true);
+        expect(JSON.stringify(parsed)).toBe(text);
+    });
+
+    it("gives back a part without a marker itself, and copies only what holds one", () => {
+        const parsed = { plain: { list: [1, [2]] }, marked: [{ a: 1 }, { "~": "NaN" }] };
+        const read = decodeCorpusValue(parsed) as typeof parsed;
+        expect(read.plain).toBe(parsed.plain);
+        expect(read.marked).not.toBe(parsed.marked);
+        expect(read.marked[0]).toBe(parsed.marked[0]);
+        expect(decodeCorpusValue(parsed.plain)).toBe(parsed.plain);
     });
 });
