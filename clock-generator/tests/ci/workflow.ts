@@ -5,7 +5,7 @@ interface Step {
     if?: string;
     run?: string;
     env?: Record<string, string>;
-    with?: Record<string, string>;
+    with?: Record<string, string | boolean>;
 }
 
 interface Job {
@@ -23,6 +23,7 @@ export function readWorkflow(text: string) {
     const data: {
         name: string;
         on: { push: unknown };
+        env: Record<string, string>;
         concurrency: { group: string; 'cancel-in-progress': boolean };
         jobs: Record<string, Job>;
     } = doc.toJS();

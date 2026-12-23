@@ -22,15 +22,17 @@ The check names are the `name` values in `test.yml`.
 
 On each push to `master`, Test checks the pushed commit independently of Release. `Changed files` sets `generation`
 to `true` before it looks at any files. All checks below run except the record checks and the pull request step
-that checks Avoid words. The names of `Unit tests`, `Gen summary`, `UI build`, `UI browser`, `UI samples` and the skipped
+that checks Avoid words. The names of `Unit tests`, `Rust core`, `Gen summary`, `UI build`, `UI browser`, `UI samples` and the skipped
 `Rec summary` start with `Master push / ` in this run. The table shows the names and conditions for pull requests,
 manual runs and Release calls.
 
 | Check | Tests | When it starts |
 | --- | --- | --- |
-| Changed files | Finds if a pull request changes only documentation: Markdown files, `docs/` and `clock-generator/docs/` | Pull requests to `master` or `hotfix/`, and runs with `generation` set to `true` |
+| Changed files | Finds if a pull request changes only documentation: Markdown files, `docs/` and `clock-generator/docs/`. Finds if the cache has the compiled Rust core. | Pull requests to `master` or `hotfix/`, and runs with `generation` set to `true` |
 | Unit 1/4 to Unit 4/4 | `npm test` in `clock-generator`, in four shards | Each run. Not when Changed files finds only documentation. |
 | Code checks | knip, knip --production (`knip:prod`), type check, `npm run build` and lint in `clock-generator` | Each run. Not when Changed files finds only documentation. |
+| Core build | Builds the Node add-on of the Rust core for the Unit, Gen, Rec and UI samples jobs | When the cache does not have the add-on for the same sources. Not when Changed files finds only documentation. |
+| Rust core | `cargo test` in `clock-generator-core`. Fails if Core build fails. | Each run. Not when Changed files finds only documentation. |
 | Unit tests | The result of the Unit shards and Code checks | Each run. Not when Changed files finds only documentation. |
 | Docs checks | The configuration file fields topic agrees with its source. The bold labels of the user topics are correct. On a pull request, the Markdown lines it adds use none of the glossary Avoid words. | Each run |
 | Gen 1/6 to Gen 6/6 | The generation tests, in six shards | When Changed files finds changes that are not documentation, and the pull request is not a draft |
