@@ -1148,7 +1148,7 @@
     "pr": 1251,
     "commit": "6555fd5efacaae752f8fee132c62cedd45cdf32a",
     "frozen_head": "6555fd5efacaae752f8fee132c62cedd45cdf32a",
-    "note": "Recorded from the backpressure start under the trailing-minute protocol in Factorio 2.1.24, with four slots in the steel chest. Set pr when the pull request opens.",
+    "note": "Recorded from the backpressure start under the trailing-minute protocol in Factorio 2.1.24, with four slots in the steel chest.",
     "clock_sha256": "6f2188b53014c4ef0b04b51f45def91bfc199c9297866277a6973154e4f67e01",
     "clock_basis": "capture"
    },
@@ -1645,7 +1645,7 @@
     "pr": 1251,
     "commit": "6555fd5efacaae752f8fee132c62cedd45cdf32a",
     "frozen_head": "6555fd5efacaae752f8fee132c62cedd45cdf32a",
-    "note": "Recorded from the backpressure start under the trailing-minute protocol in Factorio 2.1.24, on one of the six copies. Set pr when the pull request opens.",
+    "note": "Recorded from the backpressure start under the trailing-minute protocol in Factorio 2.1.24, on one of the six copies.",
     "clock_sha256": "f545ec036de16482bc1d2bc879f1707b8565c1dd019bd97d4e49af14c9337ec3",
     "clock_basis": "capture"
    },
