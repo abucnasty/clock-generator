@@ -163,7 +163,7 @@ export const RECYCLER_NOTES: Record<NonNullable<BuildFlows["recyclers"][number][
 };
 
 export const SPEED_UNREAD_NOTES: Record<SpeedUnreadReason, NoteCode> = {
-    "beacon-mix": "speeds:beacon-mix", quality: "speeds:quality", "rounding-tie": "speeds:rounding-tie", "effect-limit": "speeds:effect-limit",
+    "beacon-mix": "speeds:beacon-mix", quality: "speeds:quality", "effect-limit": "speeds:effect-limit",
     "receiver-flags": "speeds:receiver-flags", "allowed-effects": "speeds:allowed-effects", "module-request": "speeds:module-request",
     "consumption-not-read": "speeds:consumption-not-read",
 };

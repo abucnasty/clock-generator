@@ -304,7 +304,6 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'machine:no-clock': 'not clocked: the site makes no clock for this machine.',
     'speeds:beacon-mix': 'beacons of different kinds reach it: its speed is not checked in the game yet.',
     'speeds:quality': 'a quality between normal and legendary: its value is not checked in the game yet.',
-    'speeds:rounding-tie': 'its speed is on a rounding step: the last digit can differ from the game\'s.',
     'speeds:effect-limit': 'its effects reach a limit of the game: the value is not checked in the game yet.',
     'speeds:receiver-flags': 'its data says it takes no effect from modules or beacons: the value is not checked in the game yet.',
     'speeds:allowed-effects': 'a module gives an effect it does not take: the value is not checked in the game yet.',

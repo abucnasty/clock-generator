@@ -108,7 +108,7 @@ export const NOTE_CODES = [
     // a crafting machine that gets no row: it has no recipe, or the numbering rule leaves it out (other than the crusher)
     "machine:no-recipe", "machine:no-clock",
     // the speeds: values with no game read, and its problems
-    "speeds:beacon-mix", "speeds:quality", "speeds:rounding-tie", "speeds:effect-limit", "speeds:receiver-flags", "speeds:allowed-effects",
+    "speeds:beacon-mix", "speeds:quality", "speeds:effect-limit", "speeds:receiver-flags", "speeds:allowed-effects",
     "speeds:module-request", "speeds:consumption-not-read",
     "speeds-problem:not-placed", "speeds-problem:no-data", "speeds-problem:beacon-not-square", "speeds-problem:unknown-quality",
     // the ids: where the import differs from the Sidecar's export, what is left out, and its problems

@@ -11,9 +11,14 @@
  * not user text; the words are the paste dialog's. The function is pure and total: the same input gives the same output,
  * rows are sorted by entity number, and what it cannot compute is a listed problem, not a throw.
  *
- * All arithmetic is exact. Every number of the game data is read from its shortest decimal string, never from a float
- * product, with one exception: the entries of the beacon profile are snapped to their nearest 4-decimal value first, because the data file
- * carries float noise on some of them. The numbers that leave this module are fractions.
+ * An effect of modules and beacons is a whole number of 1/10000, rounded three times as the game rounds it:
+ * 1. each module: its value x the quality factor (a 32-bit float), to the nearest whole number, halves away from zero;
+ * 2. each beacon: the sum of its modules x its efficiency (32-bit floats), cut toward zero;
+ * 3. each beacon prototype: the sum of its beacons x the profile entry, to the nearest again. The data file writes 14 of
+ *    the 100 entries with float noise (0.44719999999999993 for the game's 0.4472), which `profileEntry` takes off.
+ * Speed, consumption and productivity all follow this. With it the speeds of all 73 recorded cells are the game's.
+ *
+ * All other arithmetic is exact, on numbers read from their shortest decimal string. The numbers that leave this module are fractions.
  */
 import Fraction, { gcdBig } from "../data-types/fraction";
 import { MiningDrillType } from "../common/entity-types";
@@ -92,7 +97,6 @@ type SpeedField = "crafting_speed" | "speed_bonus" | "productivity" | "energy_co
  * Why a value has no game read.
  * - beacon-mix: beacons of different kinds or contents reach the machine
  * - quality: a combination of qualities that no read of the game holds
- * - rounding-tie: the multiplier is a tie at the fifth decimal with an even fourth digit
  * - effect-limit: the total of an effect hit the lowest value the game allows
  * - receiver-flags: the machine ignores the modules or the beacons it has
  * - allowed-effects: a list of allowed effects dropped an effect of a module or a beacon
@@ -102,7 +106,6 @@ type SpeedField = "crafting_speed" | "speed_bonus" | "productivity" | "energy_co
 type UnreadReason =
     | "beacon-mix"
     | "quality"
-    | "rounding-tie"
     | "effect-limit"
     | "receiver-flags"
     | "allowed-effects"
@@ -112,7 +115,6 @@ type UnreadReason =
 const REASONS: readonly UnreadReason[] = [
     "beacon-mix",
     "quality",
-    "rounding-tie",
     "effect-limit",
     "receiver-flags",
     "allowed-effects",
@@ -156,8 +158,8 @@ export type SpeedResult = { rows: SpeedRow[]; problems: SpeedProblem[]; quality_
 
 // ---------------------------------------------------------------- the rules that are written down once
 
-/** How the total of an effect becomes the multiplier the game shows: half up to 4 decimals */
-export const ROUNDING = { decimals: 4, tie: "half-up" } as const;
+/** Effects are whole numbers of 1 / EFFECT_SCALE */
+const EFFECT_SCALE = 10_000;
 
 /** A beacon with no module in it counts in the number of beacons that reach a machine */
 export const COUNT_EMPTY_BEACONS = true;
@@ -165,15 +167,11 @@ export const COUNT_EMPTY_BEACONS = true;
 /** A beacon with modules that give no speed (efficiency modules) counts in the number of beacons that reach a machine */
 export const COUNT_NO_SPEED_BEACONS = true;
 
-/** The lowest total of the speed and the consumption effect */
-const EFFECT_LOW = "-4/5";
+/** The lowest total of the speed and the consumption effect: -80% */
+const EFFECT_LOW = -8_000;
 
-/** The factor of a quality level on a machine's own speed: 1 + 0.3 for each level */
-const MACHINE_QUALITY_STEP = "3/10";
-
-/** The beacon profile is the game's 1/sqrt(n) cut to 4 decimals; the data file carries float noise on some entries */
-const PROFILE_DECIMALS = 4;
-const PROFILE_NOISE = 1e-9;
+/** The factor of a quality level on a machine's own speed and on a module's benefit: 1 + 0.3 for each level */
+const QUALITY_STEP = 0.3;
 
 /** The modules a request of a machine, a beacon and a drill puts in the module inventory */
 const MODULE_INVENTORY = { machine: 4, beacon: 1, drill: 2 } as const;
@@ -194,25 +192,7 @@ function ratio(n: bigint, d: bigint = 1n): Ratio {
 const ZERO = ratio(0n);
 const ONE = ratio(1n);
 const add = (a: Ratio, b: Ratio): Ratio => ratio(a.n * b.d + b.n * a.d, a.d * b.d);
-const subtract = (a: Ratio, b: Ratio): Ratio => ratio(a.n * b.d - b.n * a.d, a.d * b.d);
 const multiply = (a: Ratio, b: Ratio): Ratio => ratio(a.n * b.n, a.d * b.d);
-const compare = (a: Ratio, b: Ratio): number => {
-    const left = a.n * b.d;
-    const right = b.n * a.d;
-    return left < right ? -1 : left > right ? 1 : 0;
-};
-const isZero = (a: Ratio): boolean => a.n === 0n;
-
-function floorOf(a: Ratio): bigint {
-    const quotient = a.n / a.d;
-    return a.n < 0n && a.n % a.d !== 0n ? quotient - 1n : quotient;
-}
-
-/** A fraction written as "n/d" or as a whole number */
-function written(text: string): Ratio {
-    const [n, d] = text.split("/");
-    return ratio(BigInt(n), d === undefined ? 1n : BigInt(d));
-}
 
 /** A number of the game data, from its shortest decimal string; a number that is not finite is 0 */
 function decimal(value: number): Ratio {
@@ -226,30 +206,34 @@ function decimal(value: number): Ratio {
     return scale >= 0 ? ratio(signed, 10n ** BigInt(scale)) : ratio(signed * 10n ** BigInt(-scale));
 }
 
-/** A profile entry: the value snapped to its nearest 4-decimal value, where it is within float noise of one */
-export function profileEntry(value: number): Ratio {
-    const snapped = Math.round(value * 10 ** PROFILE_DECIMALS) / 10 ** PROFILE_DECIMALS;
-    return decimal(Math.abs(value - snapped) < PROFILE_NOISE ? snapped : value);
-}
-
-const SCALE = 10n ** BigInt(ROUNDING.decimals);
-
-/** The multiplier as the game shows it: half up to the decimals of `ROUNDING` */
-function rounded(value: Ratio): Ratio {
-    return ratio(floorOf(add(multiply(value, ratio(SCALE)), ratio(1n, 2n))), SCALE);
-}
-
-/** True where the value is a tie at the digit after the last decimal, and the last decimal is even */
-function isTieWithEvenDigit(value: Ratio): boolean {
-    const scaled = multiply(value, ratio(SCALE));
-    const whole = floorOf(scaled);
-    return compare(subtract(scaled, ratio(whole)), ratio(1n, 2n)) === 0 && whole % 2n === 0n;
-}
+/** A whole number of `1 / scale` */
+const share = (whole: number, scale: number): Ratio => ratio(BigInt(whole), BigInt(scale));
 
 function toFraction(value: Ratio): Fraction {
     const safe = (x: bigint) => x >= BigInt(Number.MIN_SAFE_INTEGER) && x <= BigInt(Number.MAX_SAFE_INTEGER);
     return safe(value.n) && safe(value.d) ? new Fraction(Number(value.n), Number(value.d)) : new Fraction(Number(value.n) / Number(value.d));
 }
+
+// ---------------------------------------------------------------- the game's rounding of effects
+
+/** The nearest whole number, halves away from zero; a number that is not finite is 0 */
+function nearest(value: number): number {
+    if (!Number.isFinite(value)) return 0;
+    const whole = Math.trunc(value);
+    return Math.abs(value - whole) >= 0.5 ? whole + Math.sign(value) : whole;
+}
+
+/** What one module gives at a quality, in whole 1/10000 */
+const moduleEffect = (value: number, quality_factor: number): number => nearest(nearest(value * EFFECT_SCALE) * Math.fround(quality_factor));
+
+/** What one beacon passes on of the sum of its modules, before the profile */
+const beaconEffect = (modules: number, efficiency: number): number => Math.trunc(Math.fround(Math.fround(modules) * Math.fround(efficiency)));
+
+/** A profile entry without the float noise of the data file: 12 significant digits, more than an entry is written with */
+const profileEntry = (value: number): number => Number(value.toPrecision(12));
+
+/** What all beacons of one prototype give a machine together */
+const prototypeEffect = (beacons: number, profile_entry: number): number => nearest(beacons * profile_entry);
 
 // ---------------------------------------------------------------- reading the data and the entities
 
@@ -263,7 +247,8 @@ type QualityInfo = { name: string; row: QualityRow | undefined; level: number; k
 
 type Modules = { items: { item: string; quality: string }[]; bad: boolean };
 
-type Effects = Record<SpeedEffect, Ratio>;
+/** Each effect in whole 1/10000 */
+type Effects = Record<SpeedEffect, number>;
 
 type BeaconInfo = {
     entity: PlacedEntity;
@@ -273,7 +258,7 @@ type BeaconInfo = {
     speed_module_of_pair: Modules["items"][number] | undefined;
     /** A module of this beacon has an effect that the beacon's own list of allowed effects drops (not a negative quality or pollution effect) */
     drops_an_effect: boolean;
-    /** The effects of this beacon's modules that it lets through, each at the beacon's effectivity */
+    /** The effects of this beacon's modules that it lets through, each at the beacon's efficiency */
     passed: Effects;
     area: Tile[];
     counter: string;
@@ -285,7 +270,7 @@ type BeaconInfo = {
     has_speed: boolean;
 };
 
-const zeroEffects = (): Effects => ({ consumption: ZERO, speed: ZERO, productivity: ZERO, pollution: ZERO, quality: ZERO });
+const zeroEffects = (): Effects => ({ consumption: 0, speed: 0, productivity: 0, pollution: 0, quality: 0 });
 
 function benefit(effect: SpeedEffect, value: number): boolean {
     return effect === "consumption" || effect === "pollution" ? value < 0 : value > 0;
@@ -304,7 +289,7 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
         return { name, row, level: row ? row.level : 0, known: row !== undefined };
     };
 
-    /** A module's effects at a quality, each as the game data gives it, times 1 + (the quality's multiplier - 1) x the share the module takes */
+    /** A module's effects at a quality, each times 1 + (the quality's multiplier - 1) x the share the module takes */
     const effectsOfModule = (item: string, quality: QualityInfo): Effects => {
         const module_row = rowOf(data.module, item);
         const effects = zeroEffects();
@@ -312,12 +297,9 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
         for (const effect of EFFECTS) {
             const value = module_row.effect[effect] ?? 0;
             if (value === 0) continue;
-            const share = module_row[`${effect}_quality_multiplier`];
-            const taken = share === undefined ? (benefit(effect, value) ? ONE : ZERO) : decimal(share);
-            const given = quality.row?.[`module_${effect}_multiplier`];
-            const levelled = add(ONE, multiply(written(MACHINE_QUALITY_STEP), ratio(BigInt(quality.level))));
-            const multiplier = given !== undefined ? decimal(given) : quality.row?.default_multiplier !== undefined ? decimal(quality.row.default_multiplier) : levelled;
-            effects[effect] = multiply(decimal(value), add(ONE, multiply(subtract(multiplier, ONE), taken)));
+            const taken = module_row[`${effect}_quality_multiplier`] ?? (benefit(effect, value) ? 1 : 0);
+            const multiplier = quality.row?.[`module_${effect}_multiplier`] ?? quality.row?.default_multiplier ?? 1 + QUALITY_STEP * quality.level;
+            effects[effect] = moduleEffect(value, 1 + (multiplier - 1) * taken);
         }
         return effects;
     };
@@ -373,21 +355,19 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
         const modules = modulesOf(read, slots, MODULE_INVENTORY.beacon);
         // A beacon prototype with no allowed_effects allows no effect (BeaconPrototype's default, api-015-005)
         const allowed = row.allowed_effects ?? [];
-        const effectivity = add(
-            decimal(row.distribution_effectivity),
-            multiply(decimal(row.distribution_effectivity_bonus_per_quality_level ?? 0), ratio(BigInt(quality.level))),
-        );
+        const efficiency = row.distribution_effectivity + (row.distribution_effectivity_bonus_per_quality_level ?? 0) * quality.level;
         const passed = zeroEffects();
         let drops_an_effect = false;
         for (const held of modules.items) {
             const module_quality = qualityOf(entity.entity_number, held.quality);
             const effects = effectsOfModule(held.item, module_quality);
             for (const effect of EFFECTS) {
-                if (isZero(effects[effect])) continue;
-                if (allowed.includes(effect)) passed[effect] = add(passed[effect], multiply(effectivity, effects[effect]));
-                else if (!((effect === "quality" || effect === "pollution") && effects[effect].n < 0n)) drops_an_effect = true;
+                if (effects[effect] === 0) continue;
+                if (allowed.includes(effect)) passed[effect] += effects[effect];
+                else if (!((effect === "quality" || effect === "pollution") && effects[effect] < 0)) drops_an_effect = true;
             }
         }
+        for (const effect of EFFECTS) passed[effect] = beaconEffect(passed[effect], efficiency);
         const distance = row.supply_area_distance + (row.quality_affects_supply_area_distance ? (quality.row?.beacon_supply_area_distance_bonus ?? Math.min(64, Math.max(0, quality.level))) : 0);
         const left = Math.min(...entity.tiles.map(tile => tile.x));
         const top = Math.min(...entity.tiles.map(tile => tile.y));
@@ -472,7 +452,7 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
         // the beacons in reach that count
         const in_reach = (reached_by.get(entity.entity_number) ?? []).filter(beacon => {
             const empty = beacon.modules.items.length === 0;
-            const no_speed = !empty && beacon.modules.items.every(held => isZero(effectsOfModule(held.item, beacon.quality)["speed"]));
+            const no_speed = !empty && beacon.modules.items.every(held => effectsOfModule(held.item, beacon.quality).speed === 0);
             return !(empty && !COUNT_EMPTY_BEACONS) && !(no_speed && !COUNT_NO_SPEED_BEACONS);
         });
         in_reach.sort((a, b) => a.entity.entity_number - b.entity.entity_number);
@@ -486,36 +466,36 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
 
         // the effects: the base, the own modules, and the beacons
         const base = zeroEffects();
-        for (const effect of EFFECTS) base[effect] = decimal(flags.base_effect?.[effect] ?? 0);
+        for (const effect of EFFECTS) base[effect] = nearest((flags.base_effect?.[effect] ?? 0) * EFFECT_SCALE);
         const from_own = zeroEffects();
         if (use_modules) {
             own.items.forEach((_, i) => {
                 const effects = own_effects[i];
-                const dropped = EFFECTS.filter(effect => !isZero(effects[effect]) && !allowed.includes(effect));
+                const dropped = EFFECTS.filter(effect => effects[effect] !== 0 && !allowed.includes(effect));
                 for (const effect of EFFECTS) {
-                    if (isZero(effects[effect])) continue;
-                    if (allowed.includes(effect)) from_own[effect] = add(from_own[effect], effects[effect]);
+                    if (effects[effect] === 0) continue;
+                    if (allowed.includes(effect)) from_own[effect] += effects[effect];
                     if (dropped.length > 0) markEffect(effect, "allowed-effects");
                 }
             });
         }
         const from_beacons = zeroEffects();
-        const groups = new Map<string, BeaconInfo[]>();
+        // a beacon counts with those of its own prototype, or with all that count together
+        const counted = new Map<string, number>();
+        const prototypes = new Map<string, BeaconInfo[]>();
+        const counterOf = (beacon: BeaconInfo) => (beacon.counter === "same_type" ? beacon.entity.name : "");
         for (const beacon of in_reach) {
-            const key = beacon.counter === "same_type" ? beacon.entity.name : "";
-            groups.set(key, [...(groups.get(key) ?? []), beacon]);
+            counted.set(counterOf(beacon), (counted.get(counterOf(beacon)) ?? 0) + 1);
+            prototypes.set(beacon.entity.name, [...(prototypes.get(beacon.entity.name) ?? []), beacon]);
         }
         if (use_beacons) {
-            for (const group of groups.values()) {
+            for (const alike of prototypes.values()) {
+                const profile = alike[0].row.profile ?? [1];
+                const entry = profile.length === 0 ? 1 : profileEntry(profile[Math.min(counted.get(counterOf(alike[0])) ?? 1, profile.length) - 1]);
                 for (const effect of EFFECTS) {
-                    let sum = ZERO;
-                    for (const beacon of group) {
-                        const profile = beacon.row.profile ?? [1];
-                        const entry = profile.length === 0 ? ONE : profileEntry(profile[Math.min(group.length, profile.length) - 1]);
-                        sum = add(sum, multiply(beacon.passed[effect], entry));
-                    }
-                    if (isZero(sum)) continue;
-                    if (allowed.includes(effect)) from_beacons[effect] = add(from_beacons[effect], sum);
+                    const given = prototypeEffect(alike.reduce((sum, beacon) => sum + beacon.passed[effect], 0), entry);
+                    if (given === 0) continue;
+                    if (allowed.includes(effect)) from_beacons[effect] += given;
                     else markEffect(effect, "allowed-effects");
                 }
             }
@@ -525,36 +505,28 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
                 mark(has_consumption_field ? "energy_consumption_bonus" : undefined, "allowed-effects");
             }
         }
-        const total = (effect: SpeedEffect) => add(add(base[effect], from_own[effect]), from_beacons[effect]);
+        const total = (effect: SpeedEffect) => base[effect] + from_own[effect] + from_beacons[effect];
 
-        // the multipliers: the limit, then the rounding
-        const low = written(EFFECT_LOW);
-        const multiplierOf = (effect: "speed" | "consumption", field: SpeedField | undefined): Ratio => {
+        const limited = (effect: "speed" | "consumption", field: SpeedField): number => {
             const effect_total = total(effect);
-            const clamped = compare(effect_total, low) < 0;
-            const multiplier = add(ONE, clamped ? low : effect_total);
-            if (clamped) {
-                if (effect !== "consumption" || !has_verified_consumption) mark(field, "effect-limit");
-            } else if (isTieWithEvenDigit(multiplier)) {
-                mark(field, "rounding-tie");
-            }
-            return rounded(multiplier);
+            if (effect_total < EFFECT_LOW && (effect !== "consumption" || !has_verified_consumption)) mark(field, "effect-limit");
+            return Math.max(EFFECT_LOW, effect_total);
         };
-        const speed_multiplier = multiplierOf("speed", speed_field);
+        const speed_effect = limited("speed", speed_field);
         const result: SpeedRow = {
             entity_number: entity.entity_number,
             beacons: in_reach.map(beacon => beacon.entity.entity_number),
-            productivity: toFraction(multiply(total("productivity"), ratio(100n))),
+            productivity: toFraction(share(total("productivity"), EFFECT_SCALE / 100)),
             unread: [],
         };
         if (kind === "drill") {
-            result.speed_bonus = toFraction(subtract(speed_multiplier, ONE));
+            result.speed_bonus = toFraction(share(speed_effect, EFFECT_SCALE));
         } else {
-            const machine_factor = add(ONE, multiply(written(MACHINE_QUALITY_STEP), ratio(BigInt(quality.level))));
-            result.crafting_speed = toFraction(multiply(multiply(decimal(row.crafting_speed ?? 0), machine_factor), speed_multiplier));
+            const machine_factor = add(ONE, multiply(decimal(QUALITY_STEP), ratio(BigInt(quality.level))));
+            result.crafting_speed = toFraction(multiply(multiply(decimal(row.crafting_speed ?? 0), machine_factor), share(EFFECT_SCALE + speed_effect, EFFECT_SCALE)));
         }
         if (has_consumption_field) {
-            result.energy_consumption_bonus = toFraction(multiply(subtract(multiplierOf("consumption", "energy_consumption_bonus"), ONE), ratio(100n)));
+            result.energy_consumption_bonus = toFraction(share(limited("consumption", "energy_consumption_bonus"), EFFECT_SCALE / 100));
         }
 
         // the beacons that differ
@@ -567,23 +539,17 @@ export function speedsOf(entities: readonly SpeedEntity[], world: BuildWorld, da
         // the qualities
         const beacon_module_qualities = in_reach.flatMap(beacon => beacon.modules.items.map(held => held.quality));
         const unknown = !quality.known || own_qualities.some(q => !q.known) || in_reach.some(beacon => !beacon.quality.known || beacon.modules.items.some(held => !rowOf(data.quality, held.quality)));
-        const own_productivity = own_effects.some(effects => !isZero(effects.productivity));
+        const own_productivity = own_effects.some(effects => effects.productivity !== 0);
         let pattern_fails = unknown;
-        let touches_beacons_only = false;
         if (kind === "drill") {
             const others = [...own_qualities.map(q => q.name), ...in_reach.map(beacon => beacon.quality.name), ...beacon_module_qualities];
             pattern_fails = pattern_fails || others.some(name => name !== "legendary");
         } else {
             pattern_fails = pattern_fails || !qualitiesFit(quality.name, in_reach.map(beacon => beacon.quality.name), [...own_qualities.map(q => q.name), ...beacon_module_qualities]);
-            touches_beacons_only = in_reach.some(beacon => beacon.quality.name === "epic" && beacon.modules.items.some(held => held.quality !== "normal"));
         }
         if (pattern_fails) {
             mark(speed_field, "quality");
             if (own_productivity) mark("productivity", "quality");
-            mark(has_consumption_field ? "energy_consumption_bonus" : undefined, "quality");
-        }
-        if (touches_beacons_only) {
-            mark(speed_field, "quality");
             mark(has_consumption_field ? "energy_consumption_bonus" : undefined, "quality");
         }
 
