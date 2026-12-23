@@ -77,6 +77,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- simulation: a machine pays its bonus from 1e-6 seconds of recipe time below a full bar, and the bar keeps what it lacked; before, from 1e-9 of a craft
 - execution: record export-belt filler transfers when `record_histories` is false so `export_shortfalls` matches histories-on runs
 - execution: count output transfers for non-orbit repeat stability checks when `record_histories` is false
 - simulation: the machine pass holds its notices and delivers input notices last-visited machine first, then output notices first-visited machine first, preserving each machine's notice order

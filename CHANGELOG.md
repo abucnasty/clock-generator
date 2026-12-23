@@ -26,6 +26,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting asks for a belt lane's item and supply on one screen
 
 ### Fixed
+- simulation: a productivity bonus now pays from 1 microsecond of recipe time before its bar is full
 - ui: typing in another field right after the item picker opens stays in that field
 - ui: Results says when the clock you picked is gone from the list
 - ui: clocks with the same name in the list show what sets them apart
