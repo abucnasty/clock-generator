@@ -15,4 +15,4 @@ factorio: {what ran, or not run}
 
 **Blast:** {zero-change | N jobs moved, listed | selective: jobs | not run: reason}
 **Changelog:** {CHANGELOG.md}: {the exact entry}, or none: no user impact
-**Version:** {generator version | none}
+**Version:** none

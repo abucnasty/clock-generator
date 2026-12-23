@@ -57,23 +57,16 @@ If other merges changed the tree, Release runs its own tests alongside Test. A m
 
 ## Which merges release
 
-Only two merges release the clock generator and deploy the site to production:
+Only the merge of a **release pull request** releases the clock generator and deploys the site to production. This pull
+request goes into `master`, from a branch `release/<slug>`, with the title type `release:`. A fix that cannot wait also
+goes into `master` and ships with a patch release.
 
-- A **release pull request**: into `master`, from a branch `release/<slug>`, with the title type `release:`.
-- A **hotfix pull request**: into a branch `hotfix/<version>`, from a branch of the repository, with the title type
-  `hotfix:`. A hotfix ships one fix on the commit that was last deployed, without the changes that `master` has since
-  then.
-
-`release.yml` also runs for each push to a branch `hotfix/<version>`. After the tests, the `release` job starts the gate
+After the tests, the `release` job starts the gate
 `.github/scripts/release-gate.sh`. The gate finds the pull request behind the pushed commit. It must be merged, and its
 merge commit must be the pushed commit. Its branch must be in the repository, and its base must be the pushed branch. If
-the pull request is not a release or hotfix pull request, the gate shows `no release` and the workflow ends with success.
+the pull request is not a release pull request, the gate shows `no release` and the workflow ends with success.
 Thus a plain merge to `master` has a preview deployment and no release. A pull request that is open, a name of a branch
 and a title that someone edits do not release. Only a merge releases.
-
-The base of the pull request must be the pushed branch. When you make the branch `hotfix/<version>` from a tag, GitHub
-pushes the commit of the tag. The pull request of that commit is the release pull request into `master`. The gate
-does not use it.
 
 ## A new version
 
@@ -81,7 +74,7 @@ The clock generator and its UI have one version, in `clock-generator/package.jso
 `clock-generator-ui/package.json`. The two files must show the same version. If they do not, the `release` job stops
 with an error.
 
-When the gate shows a release or a hotfix, and the version has no GitHub release, `release.yml` does these steps:
+When the gate shows a release, and the version has no GitHub release, `release.yml` does these steps:
 
 1. The `release` job makes the GitHub release `v<version>` and its tag, at the commit of the push. The release notes
    are the section of the version in `CHANGELOG.md`. If that section is not there, the `release` job stops with an error.
@@ -123,7 +116,6 @@ previous version. Users get a change only in a new version.
 ## Related information
 
 - [Release a version](release-a-version.md)
-- [Ship a hotfix](ship-a-hotfix.md)
 - [Redeploy the site by hand](redeploy-the-site-by-hand.md)
 - [Move the site to Cloudflare](move-the-site-to-cloudflare.md)
 - [Workflow variables and secrets](workflow-variables-and-secrets.md)

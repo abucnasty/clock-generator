@@ -2,20 +2,18 @@ name: Release
 
 # A release of the clock generator and its UI, and the deployment of the site.
 #
-# Only two merges release and deploy:
-# - a release pull request: into master, from a branch release/<slug>, titled `release: ...`;
-# - a hotfix pull request: into a branch hotfix/<version> (made from the latest tag), from any branch of this
-#   repository, titled `hotfix: ...`.
+# Only one merge releases and deploys: that of a release pull request, into master, from a branch release/<slug>,
+# titled `release: ...`. An urgent fix ships the same way, in a patch release.
 # Every other push releases nothing. A push to master is still deployed as a preview, with an address of its own in the
 # run's summary, to try what is on master before it is released.
 #
-# The workflow runs on every push to master and to hotfix/**. First the `lookup` job asks whether a pull request of this
+# The workflow runs on every push to master. First the `lookup` job asks whether a pull request of this
 # repository already passed test.yml on the very tree that was pushed (.github/scripts/tested-tree.sh; the `changes` job
 # of test.yml records the tree of each pull request as an artifact, and the artifact lasts 14 days). If so, the `tests` job
 # is skipped and the run goes on with the gate. Else the tests run, as before. After the tests, the gate (.github/scripts/release-gate.sh)
-# looks up the pull request behind the pushed commit, and the rest of the `release` job runs only for a release or a
-# hotfix merge. Opening a pull request, naming a branch or editing a title releases nothing: only a merge makes the push.
-# On a release or a hotfix merge:
+# looks up the pull request behind the pushed commit, and the rest of the `release` job runs only for a release
+# merge. Opening a pull request, naming a branch or editing a title releases nothing: only a merge makes the push.
+# On a release merge:
 # - A generator version with no tag gets a tag at the pushed commit and a GitHub release from CHANGELOG.md. The site
 #   users use is deployed from that tag, after the release exists.
 # - A merge where the generator version is not new fails: a release that releases nothing is a mistake.
@@ -36,14 +34,13 @@ name: Release
 #
 # The deployments need two secrets: CLOUDFLARE_API_TOKEN (a Cloudflare API token that can edit Workers scripts and the
 # routes and DNS of the abucnasty.dev zone) and CLOUDFLARE_ACCOUNT_ID. They are secrets of the environment `cloudflare`,
-# which limits them to master and the hotfix branches. Only a job with `environment: cloudflare` can read them, so they
+# which limits them to runs from master. Only a job with `environment: cloudflare` can read them, so they
 # stand in the `env` of the jobs `production` and `preview`: at the level of the workflow they would be empty.
 # See docs/maintainer/workflow-variables-and-secrets.md.
 on:
   push:
     branches:
       - master
-      - hotfix/**
   workflow_dispatch:
 
 # one at a time, so two merges close together cannot release or deploy out of order
@@ -106,7 +103,7 @@ jobs:
       - uses: actions/checkout@v4
 
       # a run by hand has no merge behind it: it releases nothing
-      - name: Gate, is this a release or a hotfix merge?
+      - name: Gate, is this a release merge?
         id: gate
         if: github.event_name == 'push'
         env:
@@ -157,7 +154,7 @@ jobs:
           echo "released=true" >> "$GITHUB_OUTPUT"
 
   production:
-    # The site users use: the tag of a release or a hotfix, after its release exists; or, on a run by hand, the latest
+    # The site users use: the tag of a release, after its GitHub release exists; or, on a run by hand, the latest
     # released tag again
     name: Deploy to production
     needs: release

@@ -1,18 +1,17 @@
 #!/usr/bin/env bash
 # release-gate.sh <repo> <sha> <branch>
 #
-# Tells whether a commit pushed to <branch> is a release or a hotfix merge, the only two merges that release.
+# Tells whether a commit pushed to <branch> is a release merge, the only merge that releases.
 #
 # It looks up the pull requests of the commit (gh api repos/<repo>/commits/<sha>/pulls) and keeps the one that is
 #   - merged, and whose merge commit is <sha>;
 #   - from a branch of <repo> (a pull request from a fork never releases);
-#   - into <branch>, the branch that was pushed. Without this, creating hotfix/0.28.2 from the tag v0.28.1 would push the
-#     commit of the tag, whose pull request is the release pull request into master, and take the release path.
+#   - into <branch>, the branch that was pushed. Without this, a branch made from a release tag would push the commit of
+#     the tag, whose pull request is the release pull request into master, and take the release path.
 # The merge is a release when the pull request is into master, from a branch release/<slug>, titled `release: ...`.
-# It is a hotfix when the pull request is into a branch hotfix/<version> and titled `hotfix: ...`.
 #
-# It prints one line, `release: ...`, `hotfix: ...` or `no release: <reason>`, and succeeds. When GITHUB_OUTPUT is set it
-# also writes `release=true|false`, `kind=release|hotfix|none` and `pr=<number>`. It fails only when GitHub cannot be read.
+# It prints one line, `release: ...` or `no release: <reason>`, and succeeds. When GITHUB_OUTPUT is set it
+# also writes `release=true|false`, `kind=release|none` and `pr=<number>`. It fails only when GitHub cannot be read.
 # <sha> may be short. Needs gh, with GH_TOKEN or a gh login, and jq. Run it by hand, for example:
 #
 #   .github/scripts/release-gate.sh abucnasty/clock-generator 60cb513a master
@@ -43,10 +42,8 @@ else
   TITLE=$(jq -r .title <<< "$PR")
   if [[ $BASE == master && $HEAD == release/* && $TITLE =~ ^release: ]]; then
     KIND=release
-  elif [[ $BASE == hotfix/* && $TITLE =~ ^hotfix: ]]; then
-    KIND=hotfix
   else
-    REASON="#$NUMBER \"$TITLE\" (into $BASE, from $HEAD) is neither a release nor a hotfix pull request"
+    REASON="#$NUMBER \"$TITLE\" (into $BASE, from $HEAD) is not a release pull request"
   fi
 fi
 

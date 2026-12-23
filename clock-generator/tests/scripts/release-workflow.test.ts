@@ -18,7 +18,7 @@ function withoutStatusFunction(jobs: ReturnType<typeof readWorkflow>['jobs']) {
 
 describe('release.yml', () => {
     const text = fs.readFileSync(release_yml, 'utf8');
-    const { env, jobs, steps, step, source } = readWorkflow(text);
+    const { on, env, jobs, steps, step, source } = readWorkflow(text);
     const scripts = (id: string) => steps(id).map(item => item.run).join('\n');
     const condition = (id: string) => jobs[id].if ?? '';
 
@@ -42,6 +42,11 @@ describe('release.yml', () => {
         ].join('\n');
         const parsed = readWorkflow(`jobs:\n  production:\n${before}\n`);
         expect(withoutStatusFunction(parsed.jobs)).toEqual(['production']);
+    });
+
+    it('runs only for a push to master or by hand, so only master can release and deploy', () => {
+        expect(on).toEqual({ push: { branches: ['master'] }, workflow_dispatch: null });
+        expect(condition('production')).toContain("github.ref == 'refs/heads/master'");
     });
 
     describe('a release of the generator alone', () => {
@@ -70,7 +75,7 @@ describe('release.yml', () => {
             expect(step('release', 'Check versions are in sync').run).toContain('versions differ: clock-generator $GENERATOR, clock-generator-ui $UI');
         });
 
-        it('stays behind the gate of release and hotfix merges', () => {
+        it('stays behind the gate of release merges', () => {
             expect(scripts('release')).toContain('.github/scripts/release-gate.sh');
             for (const name of ['Check versions are in sync', 'Find what is new']) {
                 expect(step('release', name).if, name).toBe("steps.gate.outputs.release == 'true'");

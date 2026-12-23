@@ -21,8 +21,8 @@ on Vercel to `https://clock.abucnasty.dev`.
 1. In the Cloudflare dashboard, create an API token from the template **Edit Cloudflare Workers**. Give it access to the
    account and to the zone `abucnasty.dev` only.
 
-2. In the settings of the repository on GitHub, create the environment `cloudflare`. Let only the branches `master`,
-   `hotfix/*` and `hotfix/**/*` use it. Then set the token and the account ID as secrets of this environment.
+2. In the settings of the repository on GitHub, create the environment `cloudflare`. Let only the branch `master`
+   use it. Then set the token and the account ID as secrets of this environment.
 
    ```bash
    gh secret set CLOUDFLARE_API_TOKEN --env cloudflare

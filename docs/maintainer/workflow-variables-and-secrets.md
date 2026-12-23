@@ -17,7 +17,7 @@ The variables, secrets and inputs that the workflows in `.github/workflows/` rea
 | `generation` | Input of `test.yml`: `true` or `false` | `test.yml`: `changes` (Changed files), `generation` (Gen summary) | `true`: the generation tests start, also when the changes are only documentation. `release.yml` gives `true`. | A start of `test.yml` by hand: `true`. A start from a different workflow: `false`. A pull request has no input: see the checks. |
 
 `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are secrets of the GitHub environment `cloudflare`, not of the
-repository. Only runs from `master`, `hotfix/*` and `hotfix/**/*` can use this environment. A job reads the secrets only
+repository. Only runs from `master` can use this environment. A job reads the secrets only
 when it has `environment: cloudflare`. To set a value, use `gh secret set <name> --env cloudflare`.
 
 ## CI checks
@@ -32,7 +32,7 @@ manual runs and Release calls.
 
 | Check | Tests | When it starts |
 | --- | --- | --- |
-| Changed files | Finds if a pull request changes only documentation: Markdown files, `docs/` and `clock-generator/docs/`. Finds if the cache has the compiled Rust core. | Pull requests to `master` or `hotfix/`, and runs with `generation` set to `true` |
+| Changed files | Finds if a pull request changes only documentation: Markdown files, `docs/` and `clock-generator/docs/`. Finds if the cache has the compiled Rust core. | Pull requests to `master`, and runs with `generation` set to `true` |
 | `Unit 1/2` and `Unit 2/2` | `npm test` in `clock-generator`, in two shards | Each run. Not when Changed files finds only documentation. |
 | Code checks | knip, knip --production (`knip:prod`), type check, `npm run build` and lint in `clock-generator`; type check (`tsc -b`), lint and icons in `clock-generator-ui` | Each run. Not when Changed files finds only documentation. |
 | Core build | Builds the Node add-on of the Rust core for the jobs `Unit`, `Gen`, `Rec` and `UI samples` | When the cache does not have the add-on for the same sources. Not when Changed files finds only documentation. |
@@ -41,9 +41,9 @@ manual runs and Release calls.
 | Unit tests | The result of the Unit shards and Code checks | Each run. Not when Changed files finds only documentation. |
 | Docs checks | The configuration file fields topic agrees with its source. The bold labels of the user topics are correct. On a pull request, the Markdown lines it adds use none of the glossary Avoid words. | Each run |
 | Gen 1/2 and Gen 2/2 | The generation tests, in two shards | When Changed files finds changes that are not documentation |
-| Gen summary | The result of the Gen shards | Pull requests to `master` or `hotfix/`, and runs with `generation` set to `true`. Correct when the changes are only documentation. |
+| Gen summary | The result of the Gen shards | Pull requests to `master`, and runs with `generation` set to `true`. Correct when the changes are only documentation. |
 | Rec 1/2 and Rec 2/2 | The samples and fixtures of the blast, in two shards | Pull requests only, when Changed files finds changes that are not documentation |
-| Rec summary | Compares the results with the record in `clock-generator/record/` | Pull requests to `master` or `hotfix/` only. Correct when the changes are only documentation. |
+| Rec summary | Compares the results with the record in `clock-generator/record/` | Pull requests to `master` only. Correct when the changes are only documentation. |
 | UI build | knip, fast tests of the UI (`npm run test:fast`) and saves the Rust core module when built | Each run. Not when Changed files finds only documentation. |
 | UI samples | The UI tests that make the clock of each sample | Each run. Not when Changed files finds only documentation. |
 | UI browser | Production bundle (`vite build`) and **Generate** in headless Chromium, on the development server and on the production files | Each run. Not when Changed files finds only documentation. |
