@@ -57,9 +57,10 @@ concurrency:
 jobs:
   # The unit tests, in shards like the generation tests (below): the sequencer of clock-generator/ci/duration-sequencer.ts
   # deals the files out by their measured seconds (ci/unit-durations.json, from the log of a run), so that the job's wall time
-  # is that of the slowest shard. One runner took 7 to 9 minutes for all of them on 2026-11-17 (the limit was 10), and the
-  # longest file takes two minutes of that, so more shards than four would not shorten it. The code checks (knip, type check,
-  # build, lint) run once, beside the shards. The check that is named "Unit tests" is the job after them.
+  # is that of the slowest shard. On 2026-12-23 the 512 test-file runs took about 588 s of file time (plus 192 s of Vitest
+  # setup/transform/import overhead) on an EPYC 9V74; with two shards (164 and 348 files), the calculated job end time of
+  # the slower shard is about 153 s on a fast runner, 191 s on a typical runner and 276 s on a slow runner. The code checks
+  # (knip, type check, build, lint) run once, beside the shards. The check that is named "Unit tests" is the job after them.
   unit-shards:
     name: Unit ${{ matrix.shard }}/${{ strategy.job-total }}
     needs: [changes, core-build]
@@ -71,7 +72,7 @@ jobs:
       # every shard finishes, so that a pull request shows all its failures at once
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2]
     defaults:
       run:
         working-directory: clock-generator

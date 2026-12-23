@@ -29,7 +29,7 @@ manual runs and Release calls.
 | Check | Tests | When it starts |
 | --- | --- | --- |
 | Changed files | Finds if a pull request changes only documentation: Markdown files, `docs/` and `clock-generator/docs/`. Finds if the cache has the compiled Rust core. | Pull requests to `master` or `hotfix/`, and runs with `generation` set to `true` |
-| Unit 1/4 to Unit 4/4 | `npm test` in `clock-generator`, in four shards | Each run. Not when Changed files finds only documentation. |
+| `Unit 1/2` and `Unit 2/2` | `npm test` in `clock-generator`, in two shards | Each run. Not when Changed files finds only documentation. |
 | Code checks | knip, knip --production (`knip:prod`), type check, `npm run build` and lint in `clock-generator`; type check (`tsc -b`), lint and icons in `clock-generator-ui` | Each run. Not when Changed files finds only documentation. |
 | Core build | Builds the Node add-on of the Rust core for the jobs `Unit`, `Gen`, `Rec` and `UI samples` | When the cache does not have the add-on for the same sources. Not when Changed files finds only documentation. |
 | Rust core | `cargo test` in `clock-generator-core`. Fails if Core build fails. | Each run. Not when Changed files finds only documentation. |
