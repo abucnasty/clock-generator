@@ -19,12 +19,13 @@ import * as tightening from "./tighten-verified-clock";
 import * as checks from "./trial-as-built";
 import * as trials from "./trial";
 import * as wakeLedger from "./wake-ledger";
+import * as wakeUpsFromStarts from "./wake-ups-from-starts";
 import type { InserterHandSeries, StockRecording } from "./machine-stock";
 import type { InserterCounters } from "./inserter-counters";
 import { clockWindowsOf, rangesOfWindowPart, windowRangesOf } from "./timetable";
 import * as unclocked from "./plan/unclocked-run";
 import { editedGroupsHoldMargin, marginOf, tightenInPasses, tightenVerifiedClock } from "./tighten-verified-clock";
-import { canCloseWindow, hasLateOpenings, withLateOpenings, proposeTightenedWindows, repeatClassesOf, MAX_TIGHTEN_PASSES } from "./tighten-verified-clock-proposals";
+import { canCloseWindow, hasLateOpenings, withLateOpenings, proposeTightenedWindows, repeatClassesOf } from "./tighten-verified-clock-proposals";
 import { screenTightening } from "./search/ordinary/tightening";
 import { replaceAlternativeInRuns, type TightenSelectedInput } from "./tighten-selected-task";
 import * as trialCore from "./trial-core";
@@ -33,7 +34,7 @@ import * as unclockedRunBuild from "./plan/unclocked-run-build";
 import * as unclockedRunTypes from "./plan/unclocked-run-types";
 
 /** The tightening's screen is the check that discards on cost after its long run */
-const isTighteningScreen = (through: unknown): through is (wakeups: number) => boolean => typeof through === "function";
+const isTighteningScreen = (through: unknown): through is (wakeups: number, run: checks.AsBuiltRun) => boolean => typeof through === "function";
 
 const trace = (held: number[]): InserterHandSeries => ({
     inserter_id: "inserter:1", held, held_item: [], status: [],
@@ -900,7 +901,15 @@ async function machineInput(period: number, opening_sleep = 2) {
 
 const enabledOf = (ranges: readonly { start: number; end: number }[]) => ranges.reduce((sum, it) => sum + it.end - it.start + 1, 0);
 
-it.each([true, false])("refuses an added modulo combinator on pass two through the worker task (blueprint sent: %s)", sends_blueprint => {
+/**
+ * Two passes through the worker task: from `baseline` the first pass finds `first`, and from that one the second finds `second`.
+ * `switch_ons` are the switch-ons a minute of the first inserter in each of the three.
+ */
+function throughWorker(sends_blueprint: boolean, switch_ons: readonly [number, number, number], work: (fixture: {
+    tighten: (from?: Partial<TightenSelectedInput>) => ClockAlternative | undefined;
+    baseline: SerializableClockWindows; first: SerializableClockWindows; second: SerializableClockWindows;
+    exported: () => SerializableClockWindows[]; ids: string[];
+}) => void): void {
     const period = 32;
     const [a, b, c] = ["inserter:1", "inserter:2", "inserter:3"];
     const config = ConfigSchema.parse({
@@ -958,8 +967,8 @@ it.each([true, false])("refuses an added modulo combinator on pass two through t
         }
         return { ticks: series.held.length, machines: [], inserters: [series] };
     };
-    const counters = { ticks: period, wired_inserters: 3, unwired_inserters: 0, copies: 1, deciders: null,
-        inserters: [a, b, c].map(inserter_id => ({ inserter_id, switch_ons_per_minute: 100 })) } as InserterCounters;
+    const countersOf = (stage: number) => ({ ticks: period, wired_inserters: 3, unwired_inserters: 0, copies: 1, deciders: null,
+        inserters: [a, b, c].map(inserter_id => ({ inserter_id, switch_ons_per_minute: inserter_id === a ? switch_ons[stage] : 100 })) }) as InserterCounters;
     const makePlan = vi.spyOn(unclockedRunBuild, "unclockedRun").mockReturnValue(plan);
     const planClock = vi.spyOn(unclocked, "clockOfPlan").mockReturnValue(clock);
     const exporter = vi.spyOn(unclocked, "exportClock");
@@ -974,19 +983,46 @@ it.each([true, false])("refuses an added modulo combinator on pass two through t
         const windows = windowRangesOf(candidate);
         const stage = by_windows.get(JSON.stringify(windows));
         return { result: original, check: { holds: stage !== undefined, actual_output_items: original.stability_check.expected_output_items,
-            start_phases_checked: 1, first_judged_tick: period, long_run_cycle_window_cycles: stage === 0 ? 2 : 1, counters,
+            start_phases_checked: 1, first_judged_tick: period, long_run_cycle_window_cycles: stage === 0 ? 2 : 1, counters: countersOf(stage ?? 0),
             wake_ups: wakeUpsOf(period, 30 - 10 * (stage ?? 0)) },
         stock: stockOf(stage === 0 ? a : b, windows) };
     });
     try {
-        const tightened = runTightenSelectedTask(config, selected, options)?.alternatives[0];
-        expect(exporter.mock.results.map(it => it.value.clock_windows)).toEqual([first, second]);
-        expect(tightened?.result.clock_windows).toEqual(first);
-        const base_only = runTightenSelectedTask(config, { ...selected, clock_windows: first, wake_ups: 20 }, options)?.alternatives[0];
-        expect(base_only?.result.clock_windows).toEqual(second);
+        work({ baseline, first, second, ids: [a, b, c],
+            tighten: from => runTightenSelectedTask(config, { ...selected, ...from }, options)?.alternatives[0],
+            exported: () => exporter.mock.results.map(it => it.value.clock_windows) });
     } finally {
         for (const spy of [replay, ledger, shifts, recovery, exporter, planClock, makePlan]) spy.mockRestore();
     }
+}
+
+it.each([true, false])("refuses an added modulo combinator on pass two through the worker task (blueprint sent: %s)", sends_blueprint => {
+    throughWorker(sends_blueprint, [100, 100, 100], ({ tighten, exported, first, second }) => {
+        const tightened = tighten();
+        // the last clock is tried first; its first pass's edit still subjects it to the gate, so the first pass's clock is taken
+        expect(exported()).toEqual([second, first]);
+        expect(tightened?.result.clock_windows).toEqual(first);
+        expect(tighten({ clock_windows: first, wake_ups: 20 })?.result.clock_windows).toEqual(second);
+    });
+});
+
+it.each([
+    { outcome: "refuses a last clock that sends as many signals as the first pass's but more than the untightened one", switch_ons: [100, 125, 125], taken: undefined },
+    { outcome: "falls back to the first pass's clock when only the last one sends more signals", switch_ons: [100, 100, 125], taken: "first" },
+    { outcome: "takes a last clock without more signals though the first pass's clock sends more", switch_ons: [100, 125, 100], taken: "second" },
+] as const)("$outcome", ({ switch_ons, taken }) => {
+    throughWorker(true, switch_ons, ({ tighten, ids: [a, b], ...windows }) => {
+        const { first, second } = windows;
+        // ordinary edits, so the count of combinators does not decide
+        const edits = vi.spyOn(proposals, "proposeTightenedWindows").mockImplementation(({ selected }) =>
+            JSON.stringify(selected.clock_windows) === JSON.stringify(first)
+                ? [{ ids: [b], cands: [second[b]] }] : [{ ids: [a], cands: [first[a]] }]);
+        try {
+            expect(tighten()?.result.clock_windows).toEqual(taken && windows[taken]);
+        } finally {
+            edits.mockRestore();
+        }
+    });
 });
 
 describe("tightening retention", () => {
@@ -1059,11 +1095,13 @@ describe("tightening retention", () => {
             if (isTighteningScreen(through)) {
                 expect(kind).toBe("screen");
                 expect(args[4]).toBe(period);
-                expect(through(149)).toBe(false);
-                expect(through(151)).toBe(true);
-                expect(through(149.999)).toBe(false);
-                expect(through(149.9999)).toBe(edits.mock.calls.length === 1);
-                if (through(150)) {
+                const long_run = { result: {} as checks.AsBuiltRun["result"], check: checkOf(150), stock: stockFor(cut) };
+                expect(through(149, long_run)).toBe(false);
+                expect(through(151, long_run)).toBe(true);
+                expect(through(149.999, long_run)).toBe(false);
+                expect(through(149.9999, long_run)).toBe(edits.mock.calls.length === 1);
+                events.length = 0;
+                if (through(150, long_run)) {
                     events.push("discard");
                     return null;
                 }
@@ -1094,12 +1132,12 @@ describe("tightening retention", () => {
             const allowTie = (cost: number, incumbent: number) => cost <= incumbent;
             events.length = 0;
             expect(tightening.tightenWithRetention(input, allowTie)).toBeNull();
-            expect(events).toEqual(["screen", "shift", "shift", "confirm"]);
+            expect(events).toEqual(["shift", "shift", "screen", "confirm"]);
             expect(plan).not.toHaveBeenCalled();
             confirmed = true;
             events.length = 0;
             expect(tightening.tightenWithRetention(input, allowTie)?.clock_windows).toEqual({ [id]: cut });
-            expect(events).toEqual(["screen", "shift", "shift", "confirm"]);
+            expect(events).toEqual(["shift", "shift", "screen", "confirm"]);
             expect(exporter).toHaveBeenCalledTimes(1);
             expect(edits).toHaveBeenCalledTimes(3);
         } finally {
@@ -1148,75 +1186,130 @@ describe("second stock pass", () => {
     const period = 32;
     const original = [{ start: 1, end: 12 }, { start: 17, end: 28 }];
     // one inserter: no late openings on two groups, so the passes run once, without them
-    const run = async (accepts: (selected: TightenSelectedInput, pass: number) => boolean, next_wake_ups?: number,
-        decisions: Partial<TightenSelectedInput> = {}) => {
+    const run = async (accepts: (pass: number, offer: number) => boolean, { decisions = {}, zero = false }: {
+        decisions?: Partial<TightenSelectedInput>; zero?: boolean } = {}) => {
         const fixture = await machineInput(period, 0);
         const { config, id, inserter_id, stockFor, checkOf, selectedOf, ledger } = fixture;
-        const costOf = (ranges: readonly { start: number; end: number }[]) => 5 * enabledOf(ranges);
+        const costOf = (ranges: readonly { start: number; end: number }[]) =>
+            zero && enabledOf(ranges) < enabledOf(original) ? 0 : 5 * enabledOf(ranges);
         const confirmed: StockRecording[] = [];
+        const screened: StockRecording[] = [];
         const replay = vi.spyOn(checks, "verifiedCheck").mockImplementation((_kind, _config, windows, ...rest) => {
             const ranges = windowRangesOf(windows)[id];
             const stock = stockFor(ranges);
             if (rest[2] === trialCore.FULL_CHECK_START_PHASES) confirmed.push(stock);
-            // the first pass holds down to two thirds of the windows, and the stock it confirms shows room for the second
+            else screened.push(stock);
+            // the first pass holds down to two thirds of the windows, and its stock shows room for the second
             const holds = ledger.mock.calls.length > 1 || 3 * enabledOf(ranges) >= 2 * enabledOf(original);
             return { result: {} as checks.AsBuiltRun["result"], check: checkOf(costOf(ranges), holds), stock };
         });
         const margin = holdingShifts();
         const stubs = stubExport(period, [[inserter_id]]);
         const first = { ...selectedOf(original, costOf(original)), ...decisions };
+        // what each clock was held to, in the order the passes offered their clocks
         const passes: TightenSelectedInput[] = [];
+        const offered: { pass: number; clock_windows: SerializableClockWindows }[] = [];
         const accepted: { clock_windows: SerializableClockWindows; selected: TightenSelectedInput; made: unclockedRunTypes.BlueprintGenerationResult }[] = [];
         const nextOf = vi.fn((accepted: { clock_windows: SerializableClockWindows }) => {
             const ranges = accepted.clock_windows[id];
-            return selectedOf(ranges, next_wake_ups ?? costOf(ranges));
+            return selectedOf(ranges, costOf(ranges));
         });
         try {
             const result = tightenInPasses({ config, selected: first, options: {}, logger: quiet }, (made, selected) => {
                 if (!passes.includes(selected)) passes.push(selected);
-                if (!accepts(selected, passes.indexOf(selected))) return null;
+                offered.push({ pass: passes.indexOf(selected), clock_windows: made.clock_windows });
+                if (!accepts(passes.indexOf(selected), offered.length - 1)) return null;
                 accepted.push({ clock_windows: made.clock_windows, selected, made });
                 return accepted.at(-1)!;
             }, nextOf);
-            return { result, first, passes, nextOf, confirmed, replay: replay.mock.calls, stocks: ledger.mock.calls.map(it => it[0]), id, accepted };
+            return { result, first, passes, offered, nextOf, confirmed, screened, replay: replay.mock.calls, stocks: ledger.mock.calls.map(it => it[0]), id, accepted };
         } finally {
             for (const spy of [replay, margin, ...stubs, ledger]) spy.mockRestore();
         }
     };
     const captures = (calls: unknown[][]) => calls.filter(args => args.at(-1) === "long-run");
 
-    it("tightens again from the confirmed stock of the first pass with no second capture", async () => {
-        expect(MAX_TIGHTEN_PASSES).toBe(2);
-        const { result, first, passes, nextOf, confirmed, replay, stocks, id } = await run(() => true);
+    it("tightens again from the screened stock of the first pass and confirms only the last clock", async () => {
+        const { result, first, passes, nextOf, confirmed, screened, replay, stocks, id } = await run(() => true);
         expect(captures(replay)).toHaveLength(1);
-        expect(nextOf).toHaveBeenCalledTimes(1);
-        expect(passes).toEqual([first, nextOf.mock.results[0].value]);
+        expect(confirmed).toHaveLength(1);
         expect(stocks).toHaveLength(2);
-        expect(stocks[1]).toBe(confirmed[0]);
-        expect(result?.selected).toBe(passes[1]);
-        expect(enabledOf(result!.clock_windows[id])).toBeLessThan(enabledOf(passes[1].clock_windows[id]));
+        expect(screened).toContain(stocks[1]);
+        expect(stocks[1]).not.toBe(stocks[0]);
+        // held to the selected clock on every count but the wake-ups, which are those of the first pass's clock
+        expect(passes).toEqual([{ ...first, wake_ups: passes[0].wake_ups }]);
+        expect(passes[0].wake_ups).toBeLessThan(first.wake_ups);
+        expect(5 * enabledOf(result!.clock_windows[id])).toBeLessThan(passes[0].wake_ups);
+        expect(nextOf).not.toHaveBeenCalled();
     });
 
-    it("runs no second pass when the first accepts nothing", async () => {
-        const { result, nextOf, replay, stocks } = await run(() => false);
+    it("gives no clock when none of either pass is accepted", async () => {
+        const { result, offered, nextOf, replay, stocks } = await run(() => false);
         expect(result).toBeNull();
+        expect(offered.map(it => it.pass)).toEqual([...offered.map(it => it.pass)].sort());
+        expect(new Set(offered.map(it => it.pass))).toEqual(new Set([0, 1]));
         expect(nextOf).not.toHaveBeenCalled();
         expect(captures(replay)).toHaveLength(1);
-        expect(stocks).toHaveLength(1);
+        expect(stocks).toHaveLength(2);
     });
 
     it("runs no second pass once the first reaches zero wake-ups", async () => {
-        const { result, first, nextOf, stocks } = await run(() => true, 0);
-        expect(nextOf).toHaveBeenCalledTimes(1);
+        const { result, first, confirmed, stocks } = await run(() => true, { zero: true });
+        expect(confirmed).toHaveLength(1);
         expect(stocks).toHaveLength(1);
         expect(result?.selected).toBe(first);
     });
 
-    it("keeps the first pass's clock when the second accepts nothing", async () => {
-        const { result, first, passes, stocks } = await run((_selected, pass) => pass === 0);
+    it("goes back to the first pass's clock when none of the second is accepted", async () => {
+        const { result, first, passes, offered, nextOf, stocks, id } = await run(pass => pass === 1);
         expect(passes).toHaveLength(2);
         expect(stocks).toHaveLength(2);
         expect(result?.selected).toBe(first);
+        // the clock the second pass started from: nothing is left to tighten
+        expect(5 * enabledOf(result!.clock_windows[id])).toBe(passes[0].wake_ups);
+        expect(offered.filter(it => it.pass === 1)).toHaveLength(1);
+        expect(nextOf).not.toHaveBeenCalled();
+    });
+
+    it.each([true, false])("tightens again from another clock of the first pass when its cheapest is refused (accepted: %s)", async again => {
+        // each pass closes every window one tick earlier, then two
+        const stocks: StockRecording[] = [];
+        const edits = vi.spyOn(proposals, "proposeTightenedWindows").mockImplementation(({ selected, stock }) => {
+            stocks.push(stock);
+            return Object.entries(selected.clock_windows).map(([id, ranges]) =>
+                ({ ids: [id], cands: [1, 2].map(ticks => ranges.map(it => ({ start: it.start, end: it.end - ticks }))) }));
+        });
+        try {
+            let first_pass = 0;
+            const { result, first, passes, offered, confirmed, nextOf, accepted } = await run(pass =>
+                pass === 1 ? ++first_pass === 2 : pass === 2 && again);
+            expect(nextOf).toHaveBeenCalledTimes(1);
+            const next = nextOf.mock.results[0].value as TightenSelectedInput;
+            expect(passes).toEqual([{ ...first, wake_ups: passes[0].wake_ups }, first, next]);
+            expect(next.wake_ups).toBeGreaterThan(passes[0].wake_ups);
+            expect(stocks).toHaveLength(3);
+            // the clock taken from the first pass is the second one it offered: its confirmation gives the stock to go on from
+            expect(stocks[2]).toBe(confirmed[offered.findIndex(it => it.pass === 1) + 1]);
+            expect(result?.selected).toBe(again ? next : first);
+            expect(result).toBe(accepted.at(-1));
+        } finally {
+            edits.mockRestore();
+        }
+    });
+
+    it("confirms the first pass's clock before the second pass where wake-ups are counted from several starts", async () => {
+        const several = vi.spyOn(wakeUpsFromStarts, "hasStockTheClockDoesNotSet").mockReturnValue(true);
+        try {
+            const { result, first, passes, nextOf, confirmed, stocks, id } = await run(() => true);
+            expect(nextOf).toHaveBeenCalledTimes(1);
+            expect(passes).toEqual([first, nextOf.mock.results[0].value]);
+            expect(stocks).toHaveLength(2);
+            expect(stocks[1]).toBe(confirmed[0]);
+            expect(result?.selected).toBe(passes[1]);
+            expect(enabledOf(result!.clock_windows[id])).toBeLessThan(enabledOf(passes[1].clock_windows[id]));
+        } finally {
+            several.mockRestore();
+        }
     });
 
     it("keeps the decisions of the steps that made the windows on the tightened clock", async () => {
@@ -1226,7 +1319,7 @@ describe("second stock pass", () => {
             staggered_input_windows: { "inserter:9": { kind: "retained", reason: "no_fewer_wake_ups" } },
             region_copies: { "inserter:9": { kind: "retained", reason: "recovery_worse" } },
         } as unknown as Partial<TightenSelectedInput>;
-        const { accepted } = await run(() => true, undefined, decisions);
+        const { accepted } = await run(() => true, { decisions });
         expect(accepted.length).toBeGreaterThan(0);
         expect(accepted[0].made).toMatchObject(decisions);
         // a clock without them gets none

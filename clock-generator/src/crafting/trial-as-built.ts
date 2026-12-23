@@ -49,7 +49,8 @@ type AsBuiltCheckInputs = [config: Config, decider_windows: Map<string, OpenRang
     start_phases?: number, report?: (checked: number, total: number) => void, long_run_ticks?: number,
     passed?: { run: AsBuiltRun; long_run_ticks: number }, pickup_phase_cycles?: boolean, stock_detail?: StockDetail, swings?: FractionalSwings];
 
-type LongRunDiscard = (wakeups: number) => boolean;
+/** Told of the wake-ups and the run once the long run holds, before any start phase: true ends the check there */
+type LongRunDiscard = (wakeups: number, run: AsBuiltRun) => boolean;
 
 type CheckThrough = "long-run" | "starts" | LongRunDiscard;
 
@@ -237,7 +238,7 @@ function executeAsBuiltCheck(
     const wakeups = check.wake_ups?.wake_ups_per_minute;
     const discard = typeof through === "function" ? through : undefined;
     if (discard !== undefined && passed === undefined && check.holds && stock !== undefined
-        && wakeups !== undefined && Number.isFinite(wakeups) && discard(wakeups)) {
+        && wakeups !== undefined && Number.isFinite(wakeups) && discard(wakeups, { result, check, stock })) {
         if (trace) trace.mode = "discarded";
         withdrawFindCheck(check, "dropped");
         return null;
