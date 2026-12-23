@@ -308,12 +308,9 @@ describe('the compiled Rust core in test.yml', () => {
             expect.soft(workflow.step(id, 'Build the engine'), id).toMatchObject({ run: 'npm run build', 'working-directory': 'clock-generator' });
             expect.soft(workflow.step(id, "Build the Rust core's module").run, id).toBe('npm run build:core');
         }
-        // the type check, knip, lint and icon check run once for the commit in Code checks; UI browser bundles it
+        // the type check, lint and icon check run once for the commit in Code checks; knip stays in UI build because vite.config.ts reads the WASM module; UI browser bundles it
         expect(workflow.step('unit-checks', 'Type-check the UI')).toMatchObject({
             run: 'npx --no-install tsc -b', 'working-directory': 'clock-generator-ui',
-        });
-        expect(workflow.step('unit-checks', 'Unused UI files, exports and dependencies')).toMatchObject({
-            run: 'npm run knip', 'working-directory': 'clock-generator-ui',
         });
         expect(workflow.step('unit-checks', 'UI lint')).toMatchObject({
             run: 'npm run lint', 'working-directory': 'clock-generator-ui',
@@ -321,6 +318,10 @@ describe('the compiled Rust core in test.yml', () => {
         expect(workflow.step('unit-checks', 'UI icons')).toMatchObject({
             run: 'npm run check:icons', 'working-directory': 'clock-generator-ui',
         });
+        expect(workflow.steps('unit-checks').some(step => step.run === 'npm run knip' && step['working-directory'] === 'clock-generator-ui')).toBe(false);
+        expect(workflow.step('ui', 'Unused files, exports and dependencies').run).toBe('npm run knip');
+        const ui_step_names = workflow.steps('ui').map(step => step.name);
+        expect(ui_step_names.indexOf('Unused files, exports and dependencies')).toBeGreaterThan(ui_step_names.indexOf("Build the Rust core's module"));
         expect(workflow.step('browser', 'Build the UI').run).toBe('npx --no-install vite build');
         expect(workflow.steps('ui').some(step => step.name === 'Build the UI')).toBe(false);
         expect(read('.github/workflows/release.yml').match(/npm run build$/gm)).toHaveLength(2);

@@ -30,7 +30,7 @@ manual runs and Release calls.
 | --- | --- | --- |
 | Changed files | Finds if a pull request changes only documentation: Markdown files, `docs/` and `clock-generator/docs/`. Finds if the cache has the compiled Rust core. | Pull requests to `master` or `hotfix/`, and runs with `generation` set to `true` |
 | Unit 1/4 to Unit 4/4 | `npm test` in `clock-generator`, in four shards | Each run. Not when Changed files finds only documentation. |
-| Code checks | knip, knip --production (`knip:prod`), type check, `npm run build` and lint in `clock-generator`; type check (`tsc -b`), knip, lint and icons in `clock-generator-ui` | Each run. Not when Changed files finds only documentation. |
+| Code checks | knip, knip --production (`knip:prod`), type check, `npm run build` and lint in `clock-generator`; type check (`tsc -b`), lint and icons in `clock-generator-ui` | Each run. Not when Changed files finds only documentation. |
 | Core build | Builds the Node add-on of the Rust core for the jobs `Unit`, `Gen`, `Rec` and `UI samples` | When the cache does not have the add-on for the same sources. Not when Changed files finds only documentation. |
 | Rust core | `cargo test` in `clock-generator-core`. Fails if Core build fails. | Each run. Not when Changed files finds only documentation. |
 | Unit tests | The result of the Unit shards and Code checks | Each run. Not when Changed files finds only documentation. |
@@ -39,7 +39,7 @@ manual runs and Release calls.
 | Gen summary | The result of the Gen shards | Pull requests to `master` or `hotfix/`, and runs with `generation` set to `true`. Correct when the changes are only documentation. |
 | Rec 1/2 and Rec 2/2 | The samples and fixtures of the blast, in two shards | Pull requests only, when Changed files finds changes that are not documentation |
 | Rec summary | Compares the results with the record in `clock-generator/record/` | Pull requests to `master` or `hotfix/` only. Correct when the changes are only documentation. |
-| UI build | Fast tests of the UI (`npm run test:fast`) and saves the Rust core module when built | Each run. Not when Changed files finds only documentation. |
+| UI build | knip, fast tests of the UI (`npm run test:fast`) and saves the Rust core module when built | Each run. Not when Changed files finds only documentation. |
 | UI samples | The UI tests that make the clock of each sample | Each run. Not when Changed files finds only documentation. |
 | UI browser | Production bundle (`vite build`) and **Generate** in headless Chromium, on the development server and on the production files | Each run. Not when Changed files finds only documentation. |
 

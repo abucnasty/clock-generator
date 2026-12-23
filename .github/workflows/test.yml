@@ -224,11 +224,6 @@ jobs:
         working-directory: clock-generator-ui
         run: npx --no-install tsc -b
 
-      # after the engine build, which knip needs to see the engine as the dependency it is
-      - name: Unused UI files, exports and dependencies
-        working-directory: clock-generator-ui
-        run: npm run knip
-
       - name: UI lint
         working-directory: clock-generator-ui
         run: npm run lint
@@ -978,10 +973,14 @@ jobs:
           key: cargo-wasm-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
           restore-keys: cargo-wasm-${{ runner.os }}-
 
-      # the Rust core's module, which the unit tests load; Code checks type-checks and lints the UI, and UI browser bundles it
+      # the Rust core's module, which knip (via vite.config.ts) and the unit tests load; Code checks type-checks and lints the UI, and UI browser bundles it
       - name: Build the Rust core's module
         if: steps.wasm.outputs.cache-hit != 'true'
         run: npm run build:core
+
+      # after the engine build and the Rust core's module, which vite.config.ts reads when knip loads it
+      - name: Unused files, exports and dependencies
+        run: npm run knip
 
       # as for the engine's unit tests: vitest starts the files that took longest in the run before
       - name: Durations of the last unit tests
