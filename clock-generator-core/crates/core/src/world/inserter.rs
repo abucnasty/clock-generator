@@ -373,9 +373,9 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
         }
         matching_lane = true;
         let stock = &mut all_stocks[stocks[index]];
+        let Some(stack) = stock.reached(tick, shared_lanes) else { continue };
         if let Some(arm) = ins.arm.as_mut() {
-            let Some((position, _)) = stock.peek_with(tick, shared_lanes) else { continue };
-            if !arm.try_collect(tick, radius.target(index, position), ins.held.is_none()) {
+            if !arm.try_collect(tick, radius.target(index, stack.position), ins.held.is_none()) {
                 // the trace's `arm_travel` wait, where a part request watches the arms
                 if let Some(waits) = arm_waits.as_mut() {
                     waits.push((ins.index, tick));
@@ -383,14 +383,14 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
                 return 0.0;
             }
         }
-        if env.casting.is_some() && ins.held.is_none() && stock.peek_with(tick, shared_lanes).is_some()
+        if env.casting.is_some() && ins.held.is_none()
             && fluid_pickup_denied(true, &ins.drop, &mut env.casting)
         {
             return 0.0;
         }
         let lane = &mut lanes[belt_lanes[index]];
         let limit = libm::fminimum(lane.stack_size, capacity);
-        let quantity = lane.take(stock, shared_lanes, tick, limit);
+        let quantity = lane.take(stock, shared_lanes, tick, stack, limit);
         if quantity > 0.0 {
             return quantity;
         }
