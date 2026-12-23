@@ -62,7 +62,7 @@ export const ResultsWorkspace = memo(function ResultsWorkspace() {
                 </Alert>
             )}
 
-            {!props.is_running && has_results && <RunNotes stopped_early={props.stopped_early} pick_gone={props.pick_gone} />}
+            {!props.is_running && has_results && <RunNotes stopped_early={props.stopped_early} pick_gone={props.pick_gone} clock_selected={selected !== undefined} />}
             {!has_results && props.generation_assumptions && <Typography variant="body2" data-start-assumption>{startCheckSummary([], props.generation_assumptions)}</Typography>}
 
             {!has_results && !has_previews && !props.is_running && !props.error && (

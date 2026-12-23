@@ -122,7 +122,10 @@ export interface UseSimulationWorkerResult {
     last_stop: RunStop | null;
     /** The results on screen are of a run the player stopped */
     stopped_early: boolean;
-    /** The clock the player picked, which the last run did not make; null when it did, or there was no pick */
+    /**
+     * The clock the player picked, once a change of the list during a run or the return of kept results left it out. Kept
+     * after the run ends, until the next pick, Select recommended, run or clear; null when no pick was lost
+     */
     pick_gone: { label: string } | null;
     /** Bumped each time kept results come back on an empty Results (not on load) */
     restored_id: number;

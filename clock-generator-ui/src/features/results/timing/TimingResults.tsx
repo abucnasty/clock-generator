@@ -672,7 +672,7 @@ function CompareMenu({ rows, selected_index, onPick }: { rows: ClockTableRow[]; 
             {rows.filter(clock => clock.index !== selected_index).map(clock => <ButtonBase key={clock.key} role="menuitem" onClick={() => { onPick(clock.index); setOpenMenu(false); }}
                 sx={{ display: 'flex', width: '100%', justifyContent: 'flex-start', alignItems: 'center', gap: 1, px: 1.15, py: 0.65, borderBottom: '1px solid var(--studio-rule)', '&:focus-visible': { outlineOffset: '-3px' }, '&:hover, &:focus-visible': { bgcolor: 'color-mix(in srgb, var(--studio-other) 12%, transparent)' } }}>
                 <Typography variant="body2" sx={{ fontFamily: MONO, fontWeight: 700, minWidth: 20, color: 'var(--studio-quiet)' }}>#{clock.rank}</Typography>
-                <Typography variant="body2" sx={{ fontSize: 12.5, color: 'var(--studio-title)' }}>{strategyNameOf(clock.alternative)}{outputSwingText(clock.alternative) && <span style={{ color: 'var(--studio-quiet)' }}> · {outputSwingText(clock.alternative)}</span>}</Typography>
+                <Typography variant="body2" sx={{ fontSize: 12.5, textAlign: 'left', color: 'var(--studio-title)' }}>{clock.listed_name}{outputSwingText(clock.alternative) && <span style={{ color: 'var(--studio-quiet)' }}> · {outputSwingText(clock.alternative)}</span>}</Typography>
             </ButtonBase>)}
         </Box>}
     </Box>;
