@@ -18,11 +18,15 @@ pub const ITEM_INGREDIENT_SHORTAGE: u8 = MachineStatus::ItemIngredientShortage a
 pub const FULL_OUTPUT: u8 = MachineStatus::FullOutput as u8;
 pub const NO_FUEL: u8 = MachineStatus::NoFuel as u8;
 
-/// yield.ts PROGRESS_EPSILON
-pub(crate) const PROGRESS_EPSILON: f64 = 1e-9;
+/// Lets fractions of an item carried from craft to craft add up to a whole one despite rounding
+const CARRY_EPSILON: f64 = 1e-9;
 
-/// The bonus bar pays from here
-const BONUS_THRESHOLD: f64 = 1.0 - PROGRESS_EPSILON;
+/// A bonus pays from this many seconds of recipe time below a full bar. A craft itself has no such tolerance.
+const BONUS_TOLERANCE_SECONDS: f64 = 1e-6;
+
+/// A bar short of full by less than this, in crafts, is a full one after rounding: its payout leaves 0, so that rounding
+/// does not add up from payout to payout and a repeated state can be bit-equal
+const BONUS_ROUNDING: f64 = 1e-9;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum InvKind {
@@ -348,7 +352,7 @@ impl Machine {
         }
         self.by_products.iter().all(|b| {
             let quantity = self.inventory.get(b.item);
-            let next = (self.carried(b.carry_slot) + b.amount_per_craft + PROGRESS_EPSILON).floor();
+            let next = (self.carried(b.carry_slot) + b.amount_per_craft + CARRY_EPSILON).floor();
             !(quantity >= b.max_stack_size || quantity + next > b.max_stack_size)
         })
     }
@@ -356,7 +360,7 @@ impl Machine {
     /// Whole items of the main product where it comes by chance, the fraction carried on
     fn whole_of_main_product(&mut self, expected: f64) -> f64 {
         let total = self.carried(0) + expected;
-        let whole = (total + PROGRESS_EPSILON).floor();
+        let whole = (total + CARRY_EPSILON).floor();
         self.carry[0] = libm::fmaximum(0.0, total - whole);
         whole
     }
@@ -373,7 +377,7 @@ impl Machine {
         for k in 0..self.by_products.len() {
             let ByProduct { item, amount_per_craft, carry_slot, .. } = self.by_products[k];
             let total = self.carried(carry_slot) + amount_per_craft;
-            let whole = (total + PROGRESS_EPSILON).floor();
+            let whole = (total + CARRY_EPSILON).floor();
             if whole > 0.0 {
                 self.inventory.add(item, whole);
                 self.notify_outputs(sched);
@@ -399,16 +403,23 @@ impl Machine {
         self.bonus_ready() && !self.has_output_space_for(self.output_amount)
     }
 
+    /// How far the bonus bar is past the point it pays from, in seconds of recipe time
+    #[inline]
+    fn bonus_past_payout(&self) -> f64 {
+        self.bonus_progress * self.recipe_seconds + BONUS_TOLERANCE_SECONDS - self.recipe_seconds
+    }
+
     fn bonus_ready(&self) -> bool {
-        self.bonus_progress >= BONUS_THRESHOLD
+        self.bonus_past_payout() >= 0.0
     }
 
     /// `bonus_ready`, its distance to the threshold noted. `release` and `lean_step` ask here: between them they ask at
     /// every value the bar has in a visit, so every other ask would note a distance already noted
     fn bonus_ready_noted(&mut self) -> bool {
-        let ready = self.bonus_ready();
+        let past = self.bonus_past_payout();
+        let ready = past >= 0.0;
         if let Some(margin) = &mut self.bonus_margin {
-            margin.note(self.bonus_progress - BONUS_THRESHOLD, ready);
+            margin.note(past / self.recipe_seconds, ready);
         }
         ready
     }
@@ -473,7 +484,9 @@ impl Machine {
             if let Some(timeline) = sched.fluid_timeline.as_mut() {
                 timeline.craft(EventKind::BonusPayout);
             }
-            self.bonus_progress = libm::fmaximum(0.0, self.bonus_progress - 1.0);
+            let rest = self.bonus_progress - 1.0;
+            // below 0 where the bar paid early: what it lacked is owed
+            self.bonus_progress = if rest < 0.0 && rest > -BONUS_ROUNDING { 0.0 } else { rest };
             self.put_held_products_in_output(sched);
         }
         self.put_held_products_in_output(sched);
@@ -1114,6 +1127,36 @@ mod tests {
         assert_eq!(m.products_finished, 4);
         assert_eq!(m.inventory.get(1), 4.0);
         assert!((m.bonus_progress - 0.5).abs() < 5e-13);
+    }
+
+    /// The bar pays from 1e-6 s of recipe time below a full one, so the share of a craft it may lack depends on the recipe
+    #[test]
+    fn a_bar_pays_within_a_microsecond_of_recipe_time() {
+        for recipe_seconds in [0.0125, 0.5, 90.0] {
+            for (short_by, pays) in [(0.0, 1), (0.9e-6, 1), (1.1e-6, 0), (1e-3, 0)] {
+                let mut m = gear_machine(1.0, 50.0);
+                m.recipe_seconds = recipe_seconds;
+                m.bonus_progress = 1.0 - short_by / recipe_seconds;
+                assert!(!m.bar_waits());
+                m.release(&mut no_scheduling());
+                assert_eq!(m.products_finished, pays, "{recipe_seconds} s recipe, {short_by} s short");
+            }
+        }
+    }
+
+    /// A payout takes a whole craft off the bar, so what it lacked is owed: the bar never gains from paying early
+    #[test]
+    fn a_bar_that_pays_early_owes_what_it_lacked() {
+        let mut m = gear_machine(1.0, 50.0);
+        m.bonus_progress = 1.0 - 2f64.powi(-20);
+        m.release(&mut no_scheduling());
+        assert_eq!((m.products_finished, m.bonus_progress), (1, -2f64.powi(-20)));
+        m.advance_bonus(2.0);
+        m.release(&mut no_scheduling());
+        assert_eq!((m.products_finished, m.bonus_progress), (2, -2f64.powi(-20)));
+        m.bonus_progress = 1.0 - f64::EPSILON;
+        m.release(&mut no_scheduling());
+        assert_eq!((m.products_finished, m.bonus_progress), (3, 0.0));
     }
 
     #[test]

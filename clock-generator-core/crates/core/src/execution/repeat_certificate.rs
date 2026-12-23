@@ -3,10 +3,11 @@
 use crate::hash::FxHashMap;
 
 use crate::keys::StateKey;
-use crate::world::{World, PROGRESS_EPSILON};
+use crate::world::World;
 
-/// Leave nine tenths of the gap from a waiting bonus bar at 1 to its payout threshold.
-const REPEAT_EPSILON: f64 = PROGRESS_EPSILON / 10.0;
+/// The most a bonus bar may differ between two states taken as one, in crafts. A bar waiting at 1 lies 1e-6 s of recipe
+/// time past its payout threshold, which is over ten times this for a recipe of up to 1,000 s (the longest takes 90 s).
+const REPEAT_EPSILON: f64 = 1e-10;
 const LINEAR_DRIFT_BAND: f64 = 1.0 / ((1_u64 << 50) as f64);
 const SAFE_TICKS: f64 = 2_160_000.0;
 
@@ -366,6 +367,9 @@ impl RepeatObservations {
 mod tests {
     use super::*;
 
+    /// A distance past the payout threshold, far smaller than the distance below it in the same test
+    const JUST_ABOVE: f64 = 1e-9;
+
     fn for_machines(count: usize) -> ThresholdMargins {
         ThresholdMargins { bonus: vec![ThresholdSides::default(); count] }
     }
@@ -385,11 +389,12 @@ mod tests {
         ThresholdMargins::start(&mut world);
         release_at(&mut world, 0.25);
         let second = ThresholdMargins::take(&mut world);
-        let threshold = 1.0 - PROGRESS_EPSILON;
-        assert_eq!([first.bonus[0].below, second.bonus[0].below], [threshold - 0.75, threshold - 0.25]);
+        let threshold = 1.0 - 1e-6 / world.machines[0].recipe_seconds;
+        let near = |below: f64, bar: f64| (below - (threshold - bar)).abs() < 1e-15;
+        assert!(near(first.bonus[0].below, 0.75) && near(second.bonus[0].below, 0.25));
         first.resume(&mut world);
         release_at(&mut world, 0.5);
-        assert_eq!(ThresholdMargins::take(&mut world).bonus[0].below, threshold - 0.75);
+        assert!(near(ThresholdMargins::take(&mut world).bonus[0].below, 0.75));
         assert!(world.machines[0].bonus_margin.is_none());
     }
 
@@ -440,9 +445,9 @@ mod tests {
         assert!(pair_drift([(start, positive), (start, &[1.0 + 8.0 * ulp]), (start, positive)]).is_none());
         let mut margin = for_machines(1);
         margin.bonus[0].note(-0.01, false);
-        margin.bonus[0].note(PROGRESS_EPSILON, true);
+        margin.bonus[0].note(JUST_ABOVE, true);
         let proof = |pairs| measure_drift(pair_drift(pairs).unwrap(), std::slice::from_ref(&margin), 1, 3960, true).unwrap();
-        assert_eq!(proof([(start, positive), (start, negative), (start, start)]).margin, Some(PROGRESS_EPSILON));
+        assert_eq!(proof([(start, positive), (start, negative), (start, start)]).margin, Some(JUST_ABOVE));
         assert_eq!(proof([(start, positive), (start, start), (start, positive)]).margin, Some(0.01));
     }
 
@@ -496,7 +501,7 @@ mod tests {
         let states = values.map(|progress| [progress, 0.25]);
         let states = states.each_ref().map(|state| &state[..]);
         let mut margins = for_machines(2);
-        margins.bonus[0].note(PROGRESS_EPSILON, true);
+        margins.bonus[0].note(JUST_ABOVE, true);
         margins.bonus[1].note(0.0, false);
         let proof = measure(states, std::slice::from_ref(&margins), 1, 3960).unwrap();
         assert_eq!(proof.safe_ticks, None);
@@ -532,9 +537,9 @@ mod tests {
         let states = values.map(|progress| [progress]);
         let mut margins = for_machines(1);
         margins.bonus[0].note(-0.01, false);
-        margins.bonus[0].note(PROGRESS_EPSILON, true);
+        margins.bonus[0].note(JUST_ABOVE, true);
         let proof = measure(states.each_ref().map(|state| &state[..]), &[margins], 1, 528).unwrap();
-        assert_eq!(proof.margin, Some(PROGRESS_EPSILON));
+        assert_eq!(proof.margin, Some(JUST_ABOVE));
         assert_eq!(proof.safe_ticks, proof.safe_ticks_two_sided);
     }
 
@@ -543,9 +548,9 @@ mod tests {
         let step = f64::EPSILON;
         let mut margins = for_machines(1);
         margins.bonus[0].note(-0.01, false);
-        margins.bonus[0].note(PROGRESS_EPSILON, true);
+        margins.bonus[0].note(JUST_ABOVE, true);
         let margins = [margins];
-        for (sign, expected) in [(1.0, 0.01), (-1.0, PROGRESS_EPSILON)] {
+        for (sign, expected) in [(1.0, 0.01), (-1.0, JUST_ABOVE)] {
             let states = [1.0, 1.0 + sign * step, 1.0 + sign * step, 1.0 + sign * 2.0 * step]
                 .map(|progress| [progress]);
             let proof = measure(states.each_ref().map(|state| &state[..]), &margins, 1, 528).unwrap();
