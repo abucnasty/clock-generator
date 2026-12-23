@@ -670,6 +670,7 @@ impl Belts {
         self.key_into_advanced(tick, out, word, inventory_word)
     }
 
+    /// Caller must have already called `Belts::advance_to(tick)` so every belt part and reach lane stands at `tick`.
     pub(crate) fn key_into_advanced(&self, tick: i64, out: &mut Vec<u64>, word: fn(f64) -> u64, inventory_word: fn(f64) -> u64) -> Result<(), String> {
         debug_assert!(self.is_advanced_to(tick, false), "Belts::key_into_advanced called before advancing belts to tick {tick}");
         for b in &self.belts {
@@ -739,6 +740,7 @@ impl Belts {
         self.lanes_key_into_advanced(tick, out, word);
     }
 
+    /// Caller must have already called `Belts::advance_lanes_to(tick)` so every shared lane stands at `tick`.
     pub(crate) fn lanes_key_into_advanced(&self, tick: i64, out: &mut Vec<u64>, word: fn(f64) -> u64) {
         debug_assert!(self.is_advanced_to(tick, true), "Belts::lanes_key_into_advanced called before advancing shared lanes to tick {tick}");
         out.push(self.shared_lanes.len() as u64);

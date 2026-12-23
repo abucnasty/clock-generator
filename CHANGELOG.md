@@ -12,7 +12,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ## [Unreleased]
 
 ### Changed
-- generation: builds generate clocks faster when checking for repeating states
+- generation: builds with a recycler loop, and some others, generate clocks faster
 - generation: large builds use less memory while their clocks are generated
 - generation: builds whose copies share a belt with underground entrances generate clocks faster
 - generation: generation tries fewer clocks; a few builds get another selected clock, some with more wake-ups

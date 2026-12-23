@@ -45,13 +45,14 @@ pub(super) struct ExactBoundaries {
 }
 
 impl ExactBoundaries {
-    /// The rounded projection has already advanced the live belts. Read the exact projection
-    /// directly from `&World` without cloning `world`.
+    /// The rounded projection has already advanced all belts and shared lanes to `world.tick`.
+    /// Read the exact projection directly from `&World` without cloning `world`.
     #[cfg(test)]
     pub fn capture(&mut self, world: &World, bin: i64, loss: bool) {
         self.capture_from_rounded(world, bin, loss, None);
     }
 
+    /// Caller must have already advanced all belts and shared lanes to `world.tick` (e.g., via `key_into` or `loss_key_into`).
     pub fn capture_from_rounded(&mut self, world: &World, bin: i64, loss: bool, rounded: Option<&keys::StateKey>) {
         if self.failed {
             return;
@@ -69,21 +70,6 @@ impl ExactBoundaries {
         } else {
             self.failed = true;
             self.by_bin.clear();
-        }
-    }
-
-    #[cfg(test)]
-    fn capture_with(&mut self, world: &World, bin: i64,
-        read: impl FnOnce(&mut World, &mut keys::StateKey, &mut Vec<f64>) -> Result<(), String>) {
-        if !self.failed {
-            let mut key = keys::StateKey::default();
-            let mut bonus = Vec::new();
-            if read(&mut world.clone(), &mut key, &mut bonus).is_ok() {
-                self.by_bin.insert(bin, (key, bonus));
-            } else {
-                self.failed = true;
-                self.by_bin.clear();
-            }
         }
     }
 
@@ -198,13 +184,13 @@ mod proof_ledger_tests {
         let original = belt_machine("iron-gear-wheel", 16);
         let mut exact = ExactBoundaries::default();
         let mut observed = original.clone();
-        keys::loss_key_into(&mut observed, &mut keys::StateKey::default()).unwrap();
-        exact.capture(&observed, 0, true);
+        let mut rounded = keys::StateKey::default();
+        keys::loss_key_into(&mut observed, &mut rounded).unwrap();
+        exact.capture_from_rounded(&observed, 0, true, Some(&rounded));
         let before = format!("{observed:?}");
-        exact.capture_with(&observed, 1, |probe, _, _| {
-            probe.run_tick()?;
-            Err("forced exact read failure".to_owned())
-        });
+        let previous = FAIL_EXACT_READS.replace(true);
+        exact.capture_from_rounded(&observed, 1, true, Some(&rounded));
+        FAIL_EXACT_READS.set(previous);
         assert_eq!(before, format!("{observed:?}"));
         assert_eq!(exact.proof(Some(0), 1, 120, 1.0), RepeatProof::Sampled {
             window_cycles: 1.0, reason: Some(SampleReason::ExactKeyFailed),
@@ -223,6 +209,7 @@ mod proof_ledger_tests {
                 safe_ticks: None, safe_ticks_two_sided: None, safe_ticks_strict: None,
             },
         };
+        assert!(exact.witness(0, 120, dummy, &meta).is_none());
         assert!(exact.witness(1, 120, dummy, &meta).is_none());
     }
 }

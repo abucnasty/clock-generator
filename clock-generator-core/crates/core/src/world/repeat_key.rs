@@ -184,8 +184,8 @@ pub(crate) fn loss_certificate_key_into(world: &mut World, key: &mut StateKey, b
     project_loss(world, key, &mut ProgressProjection::ShortClock { bonus, tolerate_bonus })
 }
 
-/// Read bonus bars separately from a world whose belts are already advanced to `world.tick`,
-/// without cloning `world`.
+/// Read bonus bars separately without cloning `world`.
+/// Caller must have already advanced all belts and shared lanes to `world.tick` (e.g., via `key_into` or `loss_key_into`).
 pub(crate) fn certificate_key_from_advanced(
     world: &World,
     loss: bool,
@@ -277,6 +277,7 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, ra
     project_advanced(world, fill, controls, key, raw, None)
 }
 
+/// Caller must have already advanced belts (and shared lanes when `controls` is true) to `world.tick`.
 fn project_advanced(
     world: &World,
     fill: bool,
