@@ -97,7 +97,7 @@ export function cycleExportShortfalls(plan: UnclockedRun, exported: readonly Exp
         const first: RecordedSpan = { window_cycles: 1, raw: new Map(), final: through.final_history };
         return { shortfalls: exportShortfallsOfWindowCycle(exported, (filler, item) => finalAmountOf(first, filler, item), T, LCM_STABILITY_TOLERANCE) };
     }
-    const before = runBuild(plan.config, { ...plan.planning_inputs, logger: silent, simulate_window_cycles: k, machine_stock: true, stock_detail: "hand-items", raw_transfers: true, without_transitions: true });
+    const before = runBuild(plan.config, { ...plan.planning_inputs, logger: silent, simulate_window_cycles: k, machine_stock: true, stock_detail: "hand-items", raw_transfers: true, without_transitions: true, without_output_lines: true });
     if (!sameCyclesBefore(before)) return { shortfalls: [], refused: `the run of ${k} window cycles parts from the recording` };
     const span = (run: BuildRun, n: number): RecordedSpan | null => run.raw_transfers === undefined ? null : { window_cycles: n, raw: run.raw_transfers, final: run.final_history };
     const shorter = span(before, k), longer = span(through, k + 1);

@@ -429,24 +429,31 @@ export function outputLinesEvidenceOf(value: unknown, window: [number, number], 
 
 
 /**
- * The output lines of a one-copy run read by `builtRunOf`, where the answer gave them: a property of the run that no
- * enumeration sees (the run's copies, `withOwnStabilityCheck`, keep it with its other descriptors)
+ * The output lines of a one-copy run read by `builtRunOf`, or how to ask for them where the run was made without: a property
+ * of the run that no enumeration sees (the run's copies, `withOwnStabilityCheck`, keep it with its other descriptors). The run
+ * and its copies share one object, so what one of them asks for all of them have.
  */
-const BUILT_LINES = Symbol("output_lines");
+interface RunLines { recorded?: OutputLinesEvidence; ask?: () => OutputLinesEvidence | undefined }
+const RUN_LINES = Symbol("output_lines");
+type LinedRun = (BuildRun | TrialRun | ClockOnlyRun) & { [RUN_LINES]?: RunLines };
 
-
-export function withOutputLinesOfRun<T extends object>(run: T, lines: OutputLinesEvidence | undefined): T {
-    if (lines !== undefined) Object.defineProperty(run, BUILT_LINES, { value: lines });
-    return run;
+/** Gives a result made from a run (`trialRunOf`, `clockOnlyRunOf`) the run's output lines, read or still to be asked for */
+export function withOutputLinesFrom<T extends object>(result: T, run: LinedRun): T {
+    return Object.defineProperty(result, RUN_LINES, { value: run[RUN_LINES] });
 }
-
 
 /**
  * The output lines of a run of one copy (`builtRunOf`): the core's member read over its own window, with the config's lines
- * routing the hands; undefined where the answer gave none.
+ * routing the hands; undefined where the config states none, or those of several copies. The first read of a run made `without_output_lines` simulates
+ * that run once more, with them.
  */
-export function outputLinesOfRun(run: BuildRun | TrialRun | ClockOnlyRun): OutputLinesEvidence | undefined {
-    return (run as unknown as { [BUILT_LINES]?: OutputLinesEvidence })[BUILT_LINES];
+export function outputLinesOfRun(run: LinedRun): OutputLinesEvidence | undefined {
+    const lines = run[RUN_LINES];
+    if (lines?.ask !== undefined) {
+        lines.recorded = lines.ask();
+        lines.ask = undefined;
+    }
+    return lines?.recorded;
 }
 
 
@@ -541,7 +548,9 @@ function parseRunFields(value: unknown) {
 }
 
 /** Rebuild the plan with registry-owned entity IDs and retain the native start and duration of this run. */
-export function builtRunOf(config: Config, options: RunOptions, value: unknown, derive: RunDerivations, historyAnswer: () => unknown): BuildRun {
+export function builtRunOf(config: Config, options: RunOptions, value: unknown, derive: RunDerivations, historyAnswer: () => unknown,
+    /** The `output_lines` member, from the same run made with it: given where the config states lines and this run left them out */
+    linesAnswer?: () => unknown): BuildRun {
     const answer = recordOf(value);
     const drops = answer.final_hand_drops;
     if (options.final_hand_drops && (typeof drops !== "number" || !Number.isSafeInteger(drops) || drops < 0)) {
@@ -699,14 +708,22 @@ export function builtRunOf(config: Config, options: RunOptions, value: unknown, 
         ...(late !== undefined && { late_output_hands_check: late }),
     };
     const built = run;
-    if (answer.output_lines !== undefined && answer.output_lines !== null) {
-        const member = recordOf(answer.output_lines);
-        const window = z.tuple([wire_number, wire_number]).parse(member.window);
+    const given = answer.output_lines ?? undefined;
+    if (given !== undefined || linesAnswer !== undefined) {
         const section = (config as { output_lines?: OutputLinesRouting }).output_lines;
         const rateOf = plannedRatesOf(config, entries, total_duration_ticks, new Set(plan_member.all_output_inserters));
         const clocked = options.cold_start === true || config.inserters.some(row => row.overrides?.enable_control?.mode === "CLOCKED");
-        withOutputLinesOfRun(built, outputLinesEvidenceOf(member, window,
-            section !== undefined && Array.isArray(section.lines) ? { section, rateOf, infer_misses_from_waits: clocked && !built.stability_check.holds } : {}));
+        // settled now: a caller can write to the run's stability check before the lines are read
+        const reading = section !== undefined && Array.isArray(section.lines) ? { section, rateOf, infer_misses_from_waits: clocked && !built.stability_check.holds } : {};
+        const evidenceOf = (value: unknown) => {
+            const member = recordOf(value);
+            return outputLinesEvidenceOf(member, z.tuple([wire_number, wire_number]).parse(member.window), reading);
+        };
+        const lines: RunLines = given !== undefined ? { recorded: evidenceOf(given) } : { ask: () => {
+            const value = linesAnswer!();
+            return value === undefined ? undefined : evidenceOf(value);
+        } };
+        Object.defineProperty(built, RUN_LINES, { value: lines });
     }
     return built;
 }
