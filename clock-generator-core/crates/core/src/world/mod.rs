@@ -182,7 +182,7 @@ pub(crate) mod tests {
                 stock.record(world);
             }
         };
-        let fluid = |stock: &crate::stock::Stock| *stock.machines[0].fluid_produced.as_ref().unwrap().last().unwrap();
+        let fluid = |stock: &crate::stock::Stock| stock.machines[0].fluid_produced.as_ref().unwrap().last().unwrap();
         advance(&mut world, &mut stock, 8_000);
         let machine = &world.machines[0];
         assert!(machine.output_blocked());
@@ -325,7 +325,8 @@ pub(crate) mod tests {
         for _ in 0..7 {
             world.run_tick().unwrap();
         }
-        let value = world.copies_record.take().unwrap().value(&world.items);
+        let record = world.copies_record.take().unwrap();
+        let value = serde_json::to_value(record.member(&world.items, Default::default())).unwrap();
         assert_eq!((value["last_tick"].as_i64(), value["run_last_tick"].as_i64()), (Some(0), Some(7)));
         assert_eq!(world.tick, 7);
     }

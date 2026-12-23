@@ -4,7 +4,7 @@
 //! single calls made in another order on a session that has already seen other runs (the session's caches change no
 //! answer); and asked again of the same session, answered from the texts it kept.
 //!
-//! The sample is not in the repository: the test reads the file CLOCK_GENERATOR_CORE_BATCH_SAMPLE names (JSON lines: one
+//! The sample is not in the repository: that test reads the file CLOCK_GENERATOR_CORE_BATCH_SAMPLE names (JSON lines: one
 //! request text a line, as a JSON string), with the generator's game data and built-in pickup geometry, and checks
 //! nothing when the variable is unset.
 
@@ -103,4 +103,37 @@ fn a_batch_equals_single_calls() {
     let mut fresh = session();
     again = run_batch(&mut fresh, &reversed, 8).answers.into_iter().rev().collect();
     assert_eq!(first_difference(&again, &singles), None, "a batch backwards on a fresh session");
+}
+
+/// A gear build whose plan takes `100 + 2 * i` ticks a cycle, so that no two builds have the same answer
+fn gears(i: usize) -> String {
+    let mut config: Value = serde_json::from_str(include_str!("../../core/tests/fixtures/near-whole-gears.json")).expect("gears");
+    // 120 / (50 + i) items a second, as a reduced fraction
+    let common = (1..=120).rev().find(|n| 120 % n == 0 && (50 + i) % n == 0).expect("1 divides both");
+    config["setpoint"]["items_per_second"] = serde_json::json!({"numerator": 120 / common, "denominator": (50 + i) / common});
+    config.to_string()
+}
+
+#[test]
+fn a_batch_of_more_builds_than_a_session_keeps_equals_single_calls() {
+    let request = |i: usize| serde_json::json!({"config": gears(i), "options": "{}"}).to_string();
+    let requests: Vec<String> = (0..70).map(request).collect();
+    // each on a session of its own: no build is dropped before its run
+    let singles: Vec<String> = requests.iter().map(|r| {
+        let mut own = session();
+        run_at(7, r, || Some(&mut own))
+    }).collect();
+    let refused: Vec<(usize, &String)> = singles.iter().enumerate().filter(|(_, a)| !serde_json::from_str::<Value>(a).is_ok_and(|v| v["ok"] == Value::Bool(true))).collect();
+    assert!(refused.is_empty(), "every build runs: {refused:?}");
+    assert!(singles.windows(2).all(|pair| !same_answer(&pair[0], &pair[1])), "the builds differ in their answers");
+    for threads in [1, 8] {
+        let mut s = session();
+        assert_eq!(first_difference(&run_batch(&mut s, &requests, threads).answers, &singles), None, "at {threads} threads");
+        assert_eq!(s.sizes(), (70, 70));
+        // the build asked last is still kept; the one asked first was dropped and is read again, its prepared world is not made again
+        assert!(same_answer(&run_at(7, &requests[69], || Some(&mut s)), &run_batch(&mut s, &requests[69..], 1).answers[0]));
+        assert_eq!(s.sizes(), (70, 70));
+        assert!(same_answer(&run_at(7, &requests[0], || Some(&mut s)), &run_batch(&mut s, &requests[..1], 1).answers[0]));
+        assert_eq!(s.sizes(), (71, 70));
+    }
 }
