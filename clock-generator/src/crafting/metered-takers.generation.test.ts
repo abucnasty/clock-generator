@@ -7,7 +7,8 @@ import { stockSeriesOf } from "./machine-stock";
 import { buildAsBuiltConfig, runClockOnBuild } from "./trial-core";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
-import { type ClockAlternativesResult, type ClockAlternativeRun } from "./alternatives-types";
+import { type ClockAlternative, type ClockAlternativesResult, type ClockAlternativeRun } from "./alternatives-types";
+import { captureTightenSelectedInput } from "../../tests/crafting/tighten-worker-parity";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { ConfigSchema, type Config } from "../config/schema";
@@ -83,9 +84,13 @@ function checkScienceExport(config: Config, clock: BlueprintGenerationResult, id
 describe("Round-Robin Polling with metered takers on a build whose foundries each feed three assemblers", () => {
     let configuration: Config;
     let generated: ClockAlternativesResult;
+    /** The selected clock as the composition made it, before its windows are tightened: what the tests of the steps read */
+    let composed: ClockAlternative;
     beforeAll(async () => {
         configuration = await loadConfigFromFile(path.join(__dirname, "fixtures", "utility-science-320-metered-takers.json"));
-        generated = generateClockAlternatives(configuration, { logger: quiet });
+        const { result, untightened } = captureTightenSelectedInput(() => generateClockAlternatives(configuration, { logger: quiet }));
+        generated = result;
+        composed = untightened!;
     });
     const alternative = (id: string) => generated.alternatives.find(it => it.id === id);
 
@@ -188,8 +193,8 @@ describe("Round-Robin Polling with metered takers on a build whose foundries eac
     }
     function compose() {
         const { runs, input } = workerRuns();
-        const composed = runCoordinatedSourcesTask(configuration, structuredClone(input), { logger: quiet });
-        const final = combineClockAlternativeRuns([...runs, composed], alternative => alternative.ranking);
+        const composition = runCoordinatedSourcesTask(configuration, structuredClone(input), { logger: quiet });
+        const final = combineClockAlternativeRuns([...runs, composition], alternative => alternative.ranking);
         return final.alternatives[final.selected_index];
     }
 
@@ -214,7 +219,7 @@ describe("Round-Robin Polling with metered takers on a build whose foundries eac
         expect(workerRuns().input.parts.some(part => part.metered_takers?.length === 6)).toBe(true);
         const selected = compose();
         expect([selected.id, selected.verdict, selected.assessment.items_per_second.toFixed(2)]).toEqual(["coordinated_sources", "stable", "320.00"]);
-        expect(selected.result.clock_windows).toEqual(generated.alternatives[generated.selected_index].result.clock_windows);
+        expect(selected.result.clock_windows).toEqual(composed.result.clock_windows);
         checkScienceExport(configuration, selected.result, SCIENCE_OUTPUTS);
     });
 
@@ -268,7 +273,7 @@ describe("Round-Robin Polling with metered takers on a build whose foundries eac
         expect(Object.values(decisions).filter(decision => decision.kind === "bounded")).toEqual([]);
         for (const id of outputs) expect(decisions[id], id).toEqual({ kind: "retained", reason: "joint_check_failed" });
         // the unchanged controls are the all-cycle ones, not the bounded windows the unaltered maker proposes and the clock accepts
-        expect(unchanged.result.clock_windows).not.toEqual(generated.alternatives[generated.selected_index].result.clock_windows);
+        expect(unchanged.result.clock_windows).not.toEqual(composed.result.clock_windows);
     });
 
     // The belt-fed inputs of the assemblers the second foundry's takers feed: PU and FRF from turbo belt 2
@@ -280,7 +285,7 @@ describe("Round-Robin Polling with metered takers on a build whose foundries eac
     const SERVICE_TICKS = 108;
 
     it("keeps the belt-fed inputs of metered assemblers in one window each service interval", () => {
-        const selected = generated.alternatives[generated.selected_index];
+        const selected = composed;
         const clock = selected.result;
         expect([selected.id, selected.verdict, selected.assessment.items_per_second.toFixed(2), clock.simulation_duration.ticks])
             .toEqual(["coordinated_sources", "stable", "320.00", 324]);
@@ -331,7 +336,7 @@ describe("Round-Robin Polling with metered takers on a build whose foundries eac
     const movedBack = (interval: boolean[], ticks: number) => interval.map((_, tick) => interval[(tick + ticks) % SERVICE_TICKS]);
 
     it("staggers a shared belt-input window to each assembler's turn and windows its outputs", () => {
-        const selected = generated.alternatives[generated.selected_index];
+        const selected = composed;
         const clock = selected.result;
         expect([selected.id, selected.verdict, selected.assessment.items_per_second.toFixed(2), clock.simulation_duration.ticks])
             .toEqual(["coordinated_sources", "stable", "320.00", 324]);
@@ -369,7 +374,7 @@ describe("Round-Robin Polling with metered takers on a build whose foundries eac
         // On this fixture the second half's windows, moved to the first half's turns and copied onto it, hold every check at fewer
         // wake-ups and deciders, but recover in 16 window cycles on one copy and 20 on the copies, against 19 and 19: the copy step
         // judges recovery by the worse of the two readings and keeps the clock as it is
-        const selected = generated.alternatives[generated.selected_index];
+        const selected = composed;
         const clock = selected.result;
         expect([selected.id, selected.verdict, selected.assessment.items_per_second.toFixed(2), clock.simulation_duration.ticks])
             .toEqual(["coordinated_sources", "stable", "320.00", 324]);
@@ -381,6 +386,17 @@ describe("Round-Robin Polling with metered takers on a build whose foundries eac
             for (const id of [a, b]) expect(decisions?.[`inserter:${id}`], `inserter ${id}`).toEqual({ kind: "retained", reason: "recovery_worse" });
         }
         for (const id of [7, 8, 15]) expect(decisions?.[`inserter:${id}`], `inserter ${id}`).toEqual({ kind: "retained", reason: "no_orbit" });
+    });
+
+    it("tightens the selected clock from 566.67 to 324.31 wake-ups with the same deciders and signals and no slower recovery on the copies", () => {
+        const selected = generated.alternatives[generated.selected_index];
+        expect([selected.id, selected.verdict, selected.assessment.items_per_second.toFixed(2)]).toEqual(["coordinated_sources", "stable", "320.00"]);
+        expect(composed.assessment.wake_ups_per_minute).toBeCloseTo(STAGGERED_WAKE_UPS, 2);
+        expect(selected.assessment.wake_ups_per_minute).toBeCloseTo(324.31, 2);
+        expect(selected.deciders).toBe(composed.deciders);
+        expect(selected.assessment.signals_per_minute).toBe(composed.assessment.signals_per_minute);
+        const recoveryOf = (clock: ClockAlternative) => clock.assessment.disturbance_trial?.on_copies?.recovered_after_window_cycles;
+        expect(recoveryOf(selected)).toBeLessThanOrEqual(recoveryOf(composed)!);
     });
 });
 
