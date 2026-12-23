@@ -50,7 +50,10 @@ it("maps both default entries with the deeper switch to untightened Improve", as
 }, 600000);
 
 it("charges attempts with no export to repeated Find", async () => {
-    const config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_120);
+    // two gears a second with hands of 9 gears and 8 plates: the per-branch step has nothing to make a clock from
+    const config = structuredClone(await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK));
+    config.setpoint = { ...config.setpoint, items_per_second: 2 };
+    for (const inserter of config.inserters) inserter.stack_size = inserter.source.type === "machine" ? 9 : 8;
     const run = generateStaged(config, { ...options, stages: "full" });
     expect(run.find_manifest.some(row => row.slot === "per-branch" && row.made === false)).toBe(true);
     expect(run.stage_ticks.new_improve).toBe(0);
