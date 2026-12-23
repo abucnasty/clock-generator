@@ -114,6 +114,8 @@ export function longRunInputsOf(config: Config, windows: Map<string, OpenRange[]
     if (orbit !== undefined && orbit.bin.ticks > orbit.end) return null;
     const optionsOf = (simulate_window_cycles: number, observation_ticks?: number, detect_repeat = observation_ticks === undefined): RunOptions =>
         ({ ...clock_options, simulate_window_cycles, machine_stock: true, factorio_states: false, detect_repeat,
+            // the wake-ups are counted over the repeat after the one that ends the run (`rateObservationOf`); "hands" counts none
+            ...(detect_repeat && stock_detail !== "hands" && { record_next_repeat: true }),
             ...(observation_ticks !== undefined && { observation_ticks }),
             stock_detail, record_histories: false, without_output_lines: true,
             // the one-copy log's timetable (`keepTimetable`): the core counts the run as the same run without it
@@ -347,7 +349,7 @@ export function longRunOfFreeRunningBuild(
         span_items: verdict.total - verdict.expected_total,
         stock,
         rateObservation: sample_bin_ticks => rateObservationOf(stock, run.state_repeat,
-            ticks => runOf(optionsOf(simulated_window_cycles, ticks)).run.machine_stock!, sample_bin_ticks,
+            ticks => run.next_repeat_stock ?? runOf(optionsOf(simulated_window_cycles, ticks)).run.machine_stock!, sample_bin_ticks,
             orbit === undefined ? undefined : verdict.first_judged_tick),
         proven,
         proof: row,
@@ -374,6 +376,7 @@ interface RateObservation {
 export function rateObservationOf(
     stock: StockRecording,
     state_repeat: TrialRun["state_repeat"],
+    /** The run recorded for this many ticks, past the repeat that ended it */
     replayThrough: (observation_ticks: number) => StockRecording,
     sample_bin_ticks: number | null = null,
     trailing_from?: number,

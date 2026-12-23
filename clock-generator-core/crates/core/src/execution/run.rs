@@ -1296,6 +1296,14 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
             }));
         }
     }
+    let next_repeat = match (&state_repeat, recording.as_mut()) {
+        (Some(repeat), Some(Ok(stock))) if o.record_next_repeat == Some(true) && priced_stop.is_none() => {
+            let ticks = (repeat.cycle_bins * repeat.bin_ticks) as i64 + 1;
+            Some((ticks as u64, super::next_repeat::record(&mut world, ticks, stock)?))
+        }
+        _ => None,
+    };
+    let (next_repeat_ticks, next_repeat_table) = next_repeat.unwrap_or_default();
     // the recording: of the ticks recorded, after the warm-up's ticks where it settles (unclocked-run.ts 925-926, 1637-1638)
     let timeline_recording = timeline_recorder.map(|t| {
         let before = if timeline.as_ref().is_some_and(|o| o.settles()) { warm_up_ticks } else { ticks_before_run as f64 };
@@ -1530,7 +1538,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         warm_up: LoopWork { stepped: warm_up_ran - drill_warmup_skipped,
             left_out: if repeat_ticks.is_some() { (full as u64).saturating_sub(warm_up_ran) } else { drill_warmup_skipped },
             proved: repeat_ticks.is_some() || drill_warmup_skipped > 0, ..LoopWork::default() },
-        span: LoopWork { stepped: span_ran, left_out: if state_repeat.is_some() { (ticks_until(span_start as f64, span_end) as u64).saturating_sub(span_ran) } else { 0 },
+        span: LoopWork { stepped: span_ran + next_repeat_ticks, left_out: if state_repeat.is_some() { (ticks_until(span_start as f64, span_end) as u64).saturating_sub(span_ran) } else { 0 },
             proved: state_repeat.is_some(), ..LoopWork::default() },
         extra_span: extra_span.map(LoopWork::stepped),
         loss: loss_ticks.map(|ticks| LoopWork { stepped: ticks - cut_work.left_out as u64 - continued, left_out: cut_work.left_out as u64,
@@ -1558,7 +1566,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         backpressure_prepare: prep.backpressure_ticks,
         fill: fill_ticks,
         warm_up: warm_up_ran,
-        span: span_ran,
+        span: span_ran + next_repeat_ticks,
         extra_span,
         loss: loss_ticks,
     };
@@ -1620,7 +1628,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         crate::output_block_trace::record(&mut world.clone(), &labels, &cold_plan_build, request)).transpose()?;
     let final_hand_drops = o.final_hand_drops.as_ref().map(|name| labels.inserters.iter().position(|(id, _)| id == name)
         .map(|index| world.inserters[index].items_dropped).ok_or_else(|| format!("no final hand named {name}"))).transpose()?;
-    Ok(ClockResult::Run(RunOutcome { final_hand_drops, timetable: span_table.or_else(|| world.timetable.take()), first_cycle_stability, output_block_rows, fields, loops, loop_ledger, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))), priced_span,
+    Ok(ClockResult::Run(RunOutcome { final_hand_drops, timetable: next_repeat_table.or(span_table).or_else(|| world.timetable.take()), first_cycle_stability, output_block_rows, fields, loops, loop_ledger, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))), priced_span,
         fuel_levels: fuel_levels.map(|f| f.series(&labels.machines)), timeline_recording, shadow, wake_activations,
         copies: copies_made,
         transfer_plan: input.members.transfer_plan.then(|| TransferPlan {

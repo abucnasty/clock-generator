@@ -98,6 +98,7 @@ pub struct Loops {
     pub backpressure_prepare: Option<u64>,
     pub fill: Option<u64>,
     pub warm_up: u64,
+    /// The recorded span, with the ticks of `record_next_repeat` after it
     pub span: u64,
     pub extra_span: Option<u64>,
     /// The loss trials (`beginTickLoop("loss_trials")`), where the run asked for them
