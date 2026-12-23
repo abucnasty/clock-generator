@@ -8,36 +8,49 @@ export interface DispatchCounts {
     missing_replies: number;
 }
 
-/** Inspect only the wire envelope. The normal reader still decides when to raise an error. */
-function observeReply(totals: DispatchCounts, text: unknown): void {
-    if (text === undefined || text === null) return;
-    totals.missing_replies--;
-    if (typeof text === "string") {
-        try {
-            const answer = JSON.parse(text);
-            if (answer?.ok === true) return;
-            if (answer?.ok === false && typeof answer.refused === "string") {
-                totals.refused++;
-                return;
-            }
-        } catch {
-            // A malformed unused answer must not interrupt an earlier candidate.
+/** Count a reply by its wire envelope and return its value. Text that is no JSON is counted, then throws as `JSON.parse` does. */
+function readCounted(totals: DispatchCounts, text: unknown): unknown {
+    const missing = text === undefined || text === null;
+    if (!missing) totals.missing_replies--;
+    let known = missing;
+    try {
+        const answer = JSON.parse(text as string);
+        if (typeof text === "string") {
+            const refused = answer?.ok === false && typeof answer.refused === "string";
+            if (refused) totals.refused++;
+            known = refused || answer?.ok === true;
         }
+        return answer;
+    } finally {
+        if (!known) totals.malformed++;
     }
-    totals.malformed++;
+}
+
+/** The value of one reply, parsed once also where a task counts the replies. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function readReply(core: CoreCall, request: string): any {
+    return core.read ? core.read(request) : JSON.parse(core.run(request));
 }
 
 export function countedCore(check: () => void, core: CoreCall, totals: DispatchCounts): CoreCall {
+    function dispatch(request: string): string {
+        check();
+        totals.dispatches++;
+        totals.members++;
+        totals.missing_replies++;
+        return core.run(request);
+    }
     return {
         run(request) {
-            check();
-            totals.dispatches++;
-            totals.members++;
-            totals.missing_replies++;
-            const text = core.run(request);
-            observeReply(totals, text);
+            const text = dispatch(request);
+            try {
+                readCounted(totals, text);
+            } catch {
+                // A malformed unused answer must not interrupt an earlier candidate.
+            }
             return text;
         },
+        read: request => readCounted(totals, dispatch(request)),
     };
 }
 
