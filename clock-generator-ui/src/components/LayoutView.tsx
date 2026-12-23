@@ -4,7 +4,10 @@ import { escapeIsAbove } from '../utils/escapeOrder';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Box, IconButton, Tooltip, Typography } from '@mui/material';
-import { Add, CenterFocusStrong, HighlightAlt, Remove } from '@mui/icons-material';
+import Add from '@mui/icons-material/Add';
+import CenterFocusStrong from '@mui/icons-material/CenterFocusStrong';
+import HighlightAlt from '@mui/icons-material/HighlightAlt';
+import Remove from '@mui/icons-material/Remove';
 import type { FoundOrbit } from 'clock-generator/browser';
 import { useGameNames } from '../hooks/useGameNames';
 import {

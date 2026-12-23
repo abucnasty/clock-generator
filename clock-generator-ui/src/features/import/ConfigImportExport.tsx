@@ -1,4 +1,5 @@
-import { ContentPaste, MoreVert } from '@mui/icons-material';
+import ContentPaste from '@mui/icons-material/ContentPaste';
+import MoreVert from '@mui/icons-material/MoreVert';
 import { Box, Button, Tooltip, Typography, IconButton, TextField, useMediaQuery, useTheme } from '@mui/material';
 import { configFormatProblem, isItemRef, Option, retiredPeriodSettingsProblem, sameItem, type ItemRef } from 'clock-generator/light';
 import { useRef, useState, useCallback, useImperativeHandle, useLayoutEffect } from 'react';

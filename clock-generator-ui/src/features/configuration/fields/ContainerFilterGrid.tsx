@@ -1,5 +1,7 @@
 import { itemRef, type ItemRef, BLOCKED_SLOT_MARKERS } from "clock-generator/light";
-import { Block, ContentCopy, DeleteOutline } from '@mui/icons-material';
+import Block from '@mui/icons-material/Block';
+import ContentCopy from '@mui/icons-material/ContentCopy';
+import DeleteOutline from '@mui/icons-material/DeleteOutline';
 import { Box, Button, Typography, alpha } from '@mui/material';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useGameNames } from '@/hooks/useGameNames';

@@ -1,5 +1,5 @@
 import { Box, Button, Typography } from '@mui/material';
-import { ArrowForward } from '@mui/icons-material';
+import ArrowForward from '@mui/icons-material/ArrowForward';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';
 import type { ConfigurationTarget } from '../../useConfigurationFocus';
 import { memo, useMemo, useRef, type ReactNode } from 'react';

@@ -1,6 +1,7 @@
 import { useGameNames } from '@/hooks/useGameNames';
 import { Box, ButtonBase, Tooltip, Typography, useTheme } from '@mui/material';
-import { ChevronRight, ExpandMore } from '@mui/icons-material';
+import ChevronRight from '@mui/icons-material/ChevronRight';
+import ExpandMore from '@mui/icons-material/ExpandMore';
 import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { timingPaint, UNRECORDED_PAINT } from '@/theme/timingPaint';
 import { ChangeButtons, EnableProfile, type Overview } from './EnableOverview';

@@ -300,11 +300,32 @@ describe('the compiled Rust core in test.yml', () => {
 
     it('runs every part of the build script of the UI, which a release runs whole', () => {
         const { scripts } = JSON.parse(read('clock-generator-ui/package.json')) as { scripts: Record<string, string> };
+        // a release has no caches of these jobs: its one command installs, compiles, type-checks and bundles everything
+        expect(scripts.build).toBe('npm run build:deps && npm run build:core && tsc -b && vite build');
+        expect(scripts['build:deps']).toBe('cd ../clock-generator && npm ci && npm run build');
         for (const id of ['ui', 'browser']) {
-            const parts = ['Build the engine', "Build the Rust core's module", 'Build the UI'].map(name => workflow.step(id, name).run!);
-            expect.soft(parts.join(' && ').replace(/npx --no-install /g, ''), id).toBe(scripts.build);
+            expect.soft(workflow.step(id, 'Install the engine'), id).toMatchObject({ run: 'npm ci', 'working-directory': 'clock-generator' });
+            expect.soft(workflow.step(id, 'Build the engine'), id).toMatchObject({ run: 'npm run build', 'working-directory': 'clock-generator' });
+            expect.soft(workflow.step(id, "Build the Rust core's module").run, id).toBe('npm run build:core');
         }
+        // the type check runs once for the commit, in UI build, which a merge requires as it does UI browser
+        expect(workflow.step('ui', 'Build the UI').run).toBe('npx --no-install tsc -b && npx --no-install vite build');
+        expect(workflow.step('browser', 'Build the UI').run).toBe('npx --no-install vite build');
         expect(read('.github/workflows/release.yml').match(/npm run build$/gm)).toHaveLength(2);
+    });
+
+    it('installs packages in the UI jobs only when the cache has none for these lock files', () => {
+        for (const id of ['ui', 'ui-samples', 'browser']) {
+            const steps = workflow.steps(id);
+            const installs = steps.filter(step => /\bnpm (?:ci|install)\b/.test(step.run ?? ''));
+            expect(installs, id).toHaveLength(2);
+            for (const install of installs) {
+                const [, modules] = /^steps\.([\w-]+)\.outputs\.cache-hit != 'true'$/.exec(install.if!)!;
+                const restore = steps.find(step => step.id === modules)!;
+                expect.soft(restore.with!.key, id).toContain('package-lock.json');
+                expect.soft(restore.with, id).not.toHaveProperty('restore-keys');
+            }
+        }
     });
 
     it('installs the version of rust-toolchain.toml', () => {

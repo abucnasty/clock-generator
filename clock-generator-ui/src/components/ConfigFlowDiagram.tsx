@@ -16,7 +16,8 @@ import {
     type ReactFlowState,
 } from '@xyflow/react';
 import { Alert, Box, Button, IconButton, Menu, MenuItem, ToggleButton, Typography } from '@mui/material';
-import { Add, Fullscreen } from '@mui/icons-material';
+import Add from '@mui/icons-material/Add';
+import Fullscreen from '@mui/icons-material/Fullscreen';
 import { themeTokens } from '../theme/runtimeTokens';
 import { decorateFlowEdge } from '../utils/decorateFlowEdge';
 import { useTheme, type Theme } from '@mui/material/styles';

@@ -1,7 +1,9 @@
 import { isMap, parseDocument } from 'yaml';
 
 interface Step {
+    id?: string;
     name?: string;
+    'working-directory'?: string;
     if?: string;
     run?: string;
     env?: Record<string, string>;

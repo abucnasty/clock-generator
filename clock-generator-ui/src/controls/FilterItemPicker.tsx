@@ -1,6 +1,9 @@
 import { decimalInputToken } from '@/utils/numberText';
 import { NumberField } from './NumberField';
-import { Check, Close, DeleteOutline, Search } from '@mui/icons-material';
+import Check from '@mui/icons-material/Check';
+import Close from '@mui/icons-material/Close';
+import DeleteOutline from '@mui/icons-material/DeleteOutline';
+import Search from '@mui/icons-material/Search';
 import { Box, Typography, Popover, TextField, Button, ButtonBase, IconButton, InputAdornment, Tab, Tabs, Tooltip } from '@mui/material';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useGameNames } from '@/hooks/useGameNames';

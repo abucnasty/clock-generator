@@ -1,5 +1,5 @@
 import { ItemMap, ItemSet, sameItem, type ItemRef, entityLabel } from "clock-generator/light";
-import { ArrowForward } from '@mui/icons-material';
+import ArrowForward from '@mui/icons-material/ArrowForward';
 import { Box, Button, Typography } from '@mui/material';
 import type { OutputTransferSummary } from 'clock-generator/browser';
 import type { RecipeLookup } from '../worker/types';

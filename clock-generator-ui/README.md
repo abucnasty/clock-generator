@@ -16,7 +16,7 @@ WebAssembly simulator built (`npm run build:core`) first.
 - `npm run build` runs `build:deps` (installs and builds `../clock-generator`), `build:core` (compiles the WebAssembly
   simulator from `../clock-generator-core`), `tsc -b` and `vite build` (including
   [the UI boundary check](scripts/ui-boundaries.ts)) into `dist/`.
-- `npm run lint` runs ESLint ([eslint.config.js](eslint.config.js)),
+- `npm run lint` ([scripts/lint.mjs](scripts/lint.mjs)) runs, side by side, ESLint ([eslint.config.js](eslint.config.js)),
   [the item-ref guard](../clock-generator/scripts/item-ref-guard.js) and the package guard
   ([engine-boundaries.js](../clock-generator/scripts/engine-boundaries.js)) on `tsconfig.app.json`; `npm run lint:fix`
   runs ESLint with `--fix`.
