@@ -217,6 +217,9 @@ Run commands from the package they belong to. Engine commands below run from `cl
 | UI | UI lint/type checks and affected UI tests. Build when imports or package integration change. After a change to what the worker posts, [refresh the worker references](#the-uis-worker-references). | not needed |
 
 Use `npm test -- <file>` for unit/helper tests and `npm run test:generation -- <file>` for generation tests.
+Both build the engine first and run the build in `dist/`; Vitest started directly stops when that build is older than `src/`.
+A test of `npm test` that replaces a module (`vi.mock`) or loads the engine again (`vi.resetModules`) runs the source instead: list it in
+[`ci/source-tests.ts`](clock-generator/ci/source-tests.ts).
 Start with checks that cover the change; broaden them when failures or changes across several components justify it.
 Broad sample sweeps, the full game suite and repeated full test runs can be expensive and often add little to a scoped change.
 

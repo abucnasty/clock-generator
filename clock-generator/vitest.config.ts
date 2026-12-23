@@ -3,6 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { configDefaults, defineConfig, type Plugin } from 'vitest/config'
 import DurationSequencer from './ci/duration-sequencer';
+import { builtFileOf } from './ci/fresh-build';
+import { source_tests } from './ci/source-tests';
 
 const exclude = [
     ...configDefaults.exclude,
@@ -29,56 +31,49 @@ const max_workers = Number.parseInt(process.env.VITEST_MAX_WORKERS ?? '', 10) ||
 const src = path.resolve(__dirname, 'src');
 const dist = path.resolve(__dirname, 'dist');
 
-/** Where tsc puts the build of a source file of the engine */
-const builtFileOf = (source: string) => path.join(dist, path.relative(src, source)).replace(/\.ts$/, '.js');
-
-/** The source files of the engine whose build is missing or older than they are */
-function staleBuilds(dir = src): string[] {
-    return fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
-        const file = path.join(dir, entry.name);
-        if (entry.isDirectory()) return staleBuilds(file);
-        if (!file.endsWith('.ts') || file.endsWith('.test.ts') || file.endsWith('.d.ts')) return [];
-        const built = builtFileOf(file);
-        return !fs.existsSync(built) || fs.statSync(built).mtimeMs < fs.statSync(file).mtimeMs ? [path.relative(__dirname, file)] : [];
-    });
-}
-
 /**
- * The generation tests run the engine as tsc builds it (dist/, which Node loads by itself), not the TypeScript of src/
- * as Vite transforms it for the tests: transformed, every name a module imports is read through a getter, and two
- * getters for a name that comes through an `export *` index file, which the simulation does in every tick. The
- * generation tests took 1.8 times as long that way (346 s against 186 s with 3 workers). The tests themselves
- * are still transformed; what they import from src/ comes from dist/, and so does everything that imports.
+ * The tests run the engine as tsc builds it (dist/, which Node loads by itself), not the TypeScript of src/ as Vite
+ * transforms it for the tests: transformed, every name a module imports is read through a getter, and two getters for a
+ * name that comes through an `export *` index file, which the simulation does in every tick. The generation tests took
+ * 1.8 times as long that way (346 s against 186 s with 3 workers), and each unit test file loads in about a fifth of the
+ * time from dist/. The tests themselves are still transformed; what they import from src/ comes from dist/, and so does
+ * everything that imports. ci/fresh-build.ts stops the run when dist/ is missing or older than src/.
  */
 function engineFromBuild(): Plugin {
-    let checked = false;
     return {
         name: 'engine-from-build',
         enforce: 'pre',
         async resolveId(source, importer, options) {
             // the test files and the setup file come without an importer
             const id = importer ? (await this.resolve(source, importer, { ...options, skipSelf: true }))?.id : source;
-            if (!id || !id.startsWith(src + path.sep) || id.endsWith('.test.ts')) return null;
-            if (!checked) {
-                const stale = staleBuilds();
-                if (stale.length > 0) {
-                    throw new Error(`The generation tests run the build in dist/, which is missing or older than ${stale.length} source files `
-                        + `(${stale.slice(0, 3).join(', ')}${stale.length > 3 ? ', ...' : ''}): run \`npm run build\` first`);
-                }
-                checked = true;
-            }
-            return builtFileOf(id);
+            return id && id.startsWith(src + path.sep) && id.endsWith('.ts') && !id.endsWith('.test.ts') ? builtFileOf(id) : null;
         },
     };
 }
 
+/** What a project that runs the build has beside its tests: dist/ is loaded by Node, not by Vite */
+const on_build = {
+    globalSetup: ['ci/fresh-build.ts'],
+    server: { deps: { external: [new RegExp(`^${dist.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`)] } },
+};
+const on_source = Object.keys(source_tests);
+const ofCore = (file: string) => file.startsWith('tests/core/');
+/** What a project of the core's tests has, on the build or on the source: they skip or fail when the add-on is missing */
+const on_core = {
+    setupFiles: [...setup_files, 'tests/core/on-core.setup.ts'],
+    testTimeout: 120_000,
+    hookTimeout: 120_000,
+};
+
 /**
- * Two projects: `npm test` runs the unit tests, which take under a minute; `npm run test:generation` the generation
+ * The projects: `npm test` runs the unit tests, which take under a minute (`unit`, and `unit-source` for the few that
+ * cannot run the build); `npm run test:generation` the generation
  * tests, which generate the clock alternatives of whole samples and take as long as the slowest of them (a few minutes,
  * most of it one test); `npm run test:all` runs both. The generation tests are the files named `*.generation.test.ts`.
  * Pull requests run the unit tests; pull requests to master (unless they change documentation only) and releases run
- * the generation tests too, in shards (.github/workflows/test.yml). A third, `core-replay`, runs in `npm test` beside the unit
+ * the generation tests too, in shards (.github/workflows/test.yml). `core-replay` runs in `npm test` beside the unit
  * tests: the replays that run on the Rust core's add-on (tests/core/README.md). CI requires the add-on for them.
+ * `core-replay-source` holds those of them that cannot run the build.
  */
 export default defineConfig({
     plugins: [],
@@ -95,20 +90,32 @@ export default defineConfig({
                     include: ['src/**/*.generation.test.ts'],
                     exclude,
                     setupFiles: [...setup_files, 'tests/native-session.setup.ts'],
-                    // dist/ is loaded by Node, not by Vite
-                    server: { deps: { external: [new RegExp(`^${dist.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`)] } },
+                    ...on_build,
                     // one sample takes three minutes on a desktop, and the GitHub runner is two to three times slower
                     testTimeout: 900_000,
                     hookTimeout: 900_000,
                 },
             },
             {
+                plugins: [engineFromBuild()],
                 test: {
                     name: 'unit',
                     include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
-                    exclude: [...exclude, '**/*.generation.test.ts', 'tests/core/**'],
+                    exclude: [...exclude, '**/*.generation.test.ts', 'tests/core/**', ...on_source],
                     setupFiles: setup_files,
+                    ...on_build,
                     // a few tests simulate a build for seconds, longer on the GitHub runner with every core busy
+                    testTimeout: 60_000,
+                    hookTimeout: 60_000,
+                },
+            },
+            {
+                // the few that need the TypeScript of src/ (ci/source-tests.ts)
+                test: {
+                    name: 'unit-source',
+                    include: on_source.filter(file => !ofCore(file)),
+                    exclude,
+                    setupFiles: setup_files,
                     testTimeout: 60_000,
                     hookTimeout: 60_000,
                 },
@@ -116,13 +123,22 @@ export default defineConfig({
             {
                 // `npm test` runs it too: the replays of the kept game recordings that run on the Rust core, and the frozen answers
                 // (tests/core/README.md); local tests skip with a reason if the add-on is missing in optional mode
+                plugins: [engineFromBuild()],
                 test: {
                     name: 'core-replay',
                     include: [...core_replays, 'tests/core/**/*.test.ts'],
+                    exclude: [...exclude, ...on_source],
+                    ...on_core,
+                    ...on_build,
+                },
+            },
+            {
+                // the tests of the core that need the TypeScript of src/ (ci/source-tests.ts)
+                test: {
+                    name: 'core-replay-source',
+                    include: on_source.filter(ofCore),
                     exclude,
-                    setupFiles: [...setup_files, 'tests/core/on-core.setup.ts'],
-                    testTimeout: 120_000,
-                    hookTimeout: 120_000,
+                    ...on_core,
                 },
             },
         ],
