@@ -241,6 +241,15 @@ export type NotClockedCode = (typeof NOT_CLOCKED_CODES)[number];
  */
 export type LayoutNotClocked = { entity_number: number; name: string; position: { x: number; y: number }; direction: number; code: NotClockedCode };
 
+/** The codes of the one reason a mining drill gets no row */
+export type LeftOutDrillCode = Extract<NoteCode, `drill:${string}` | `drill-left-out:${string}`>;
+
+/**
+ * A mining drill of the blueprint that the import leaves out: as the blueprint places it, with the code of the one note that
+ * gives the reason. A drill whose ore is still asked is not left out.
+ */
+export type LayoutLeftOutDrill = { entity_number: number; name: string; position: { x: number; y: number }; direction: number; code: LeftOutDrillCode };
+
 /** What the layout view can draw; nothing of it is written into the configuration */
 export interface ImportLayout {
     /** By inserter */
@@ -258,6 +267,8 @@ export interface ImportLayout {
     held_back: LayoutHeldBack;
     /** By entity number: every crafting machine that gets no row */
     not_clocked: LayoutNotClocked[];
+    /** By entity number: every mining drill that is left out */
+    left_out_drills: LayoutLeftOutDrill[];
     /** All placed belt-network pieces of the whole paste, sorted by entity_number. Display-only. */
     route_pieces?: LayoutRoutePiece[];
     /** Sorted entity numbers of unpaired underground entrances ending walked output lines (from `output-walk.ts`, before `outputEndAnswers` filtering). */

@@ -25,7 +25,7 @@ export function boundsOf(layout: Layout, margin = 1.5, ground_badges: readonly B
     for (const { position: { x, y } } of layout.ground_inserters) take(x - 0.5, y - 0.5, x + 0.5, y + 0.5);
     for (const { x, y, width, height } of ground_badges) take(x / LAYOUT_TILE_PX, y / LAYOUT_TILE_PX, (x + width) / LAYOUT_TILE_PX, (y + height) / LAYOUT_TILE_PX);
     for (const tile of layout.belt_tiles) take(tile.x - 0.5, tile.y - 0.5, tile.x + 0.5, tile.y + 0.5);
-    for (const box of layout.not_clocked) take(box.x - box.width / 2, box.y - box.height / 2, box.x + box.width / 2, box.y + box.height / 2);
+    for (const box of [...layout.not_clocked, ...layout.left_out_drills]) take(box.x - box.width / 2, box.y - box.height / 2, box.x + box.width / 2, box.y + box.height / 2);
     if (min_x === Infinity) return null;
     return { min_x: min_x - margin, max_x: max_x + margin, min_y: min_y - margin, max_y: max_y + margin };
 }

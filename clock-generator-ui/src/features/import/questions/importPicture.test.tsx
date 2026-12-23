@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { renderHook } from '@testing-library/react';
 import { encodeBlueprintFileBrowser } from 'clock-generator/browser';
-import { recipeRef, type RecipeRef } from 'clock-generator/light';
+import { itemRef, recipeRef, type RecipeRef } from 'clock-generator/light';
 import { expect, it } from 'vitest';
 import { workerAnswerOf } from '@/test/madeBuild';
 import { useImportPicture } from './importPicture';
@@ -22,4 +22,15 @@ it('draws a machine again when its fixed recipe is chosen or changed, and keeps 
     const kept = result.current;
     rerender({ pasted: answer(recipeRef('casting-iron')) });
     expect(result.current).toBe(kept);
+});
+
+it('draws a drill as left out once the answer to its ore leaves it out', () => {
+    const drill = { entity_number: 1, name: 'electric-mining-drill', position: { x: 1.5, y: 4.5 } };
+    const target = { entity_number: 2, name: 'assembling-machine-2', position: { x: 1.5, y: 1.5 } };
+    const clocked = { entity_number: 3, name: 'assembling-machine-2', position: { x: 11.5, y: 1.5 }, recipe: 'iron-gear-wheel' };
+    const text = encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities: [drill, target, clocked] } } as never);
+    const { result, rerender } = renderHook(({ pasted }) => useImportPicture(pasted, text), { initialProps: { pasted: workerAnswerOf(text) } });
+    expect(result.current.feed.left_out_drills).toEqual([]);
+    rerender({ pasted: workerAnswerOf(text, { answers: { 'drill-ore:1': itemRef('iron-ore') } }) });
+    expect(result.current.feed.left_out_drills).toMatchObject([{ entity_number: 1, words: 'left out: what it drops into is left out.' }]);
 });

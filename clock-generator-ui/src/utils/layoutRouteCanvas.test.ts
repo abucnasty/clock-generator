@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { inserterAt, largeRouteScene, layoutWith, machineBox, piece, recordingContext, strokedSegments } from '../test/routeScenes';
 import { LAYOUT_TILE_PX } from './layoutBounds';
-import { ROUTE_GRID_TILES, queryRouteScene, routeSceneOf, stretchOf, undergroundLinksOf, unitExtentsOf } from './layoutRouteScene';
+import { ROUTE_GRID_TILES, queryRouteScene, routeSceneOf, stretchOf, undergroundLinksOf, unitExtentsOf, type RouteSceneInput } from './layoutRouteScene';
 import { laneTracksOf, paintRouteScene, pieceTrackOf, routeLocatorOf, routeLodOf, locatorViewportOf } from './layoutRouteCanvas';
 import { frameStretchOf, lanePickable, laneOfPick, nextSubjectOf, panToShow, placeCallouts, routeFitOf, routeSubjectsOf } from './layoutRouteCamera';
 
@@ -188,6 +188,38 @@ describe('the marks of boxes and inserters', () => {
     it('reads no cell outside the build, however far the view reaches', () => {
         expect(queryRouteScene(scene, { min_x: -5000, min_y: -5000, max_x: 5000, max_y: 5000 }).cells).toBe(1);
         expect(queryRouteScene(scene, { min_x: 100, min_y: 100, max_x: 200, max_y: 200 })).toEqual({ items: [], cells: 0 });
+    });
+});
+
+describe('the mark of a drill that is left out', () => {
+    const left_out_drills = [{ entity_number: 40, name: 'electric-mining-drill', x: 6.5, y: 1.5, width: 3, height: 3, unsized: false, words: 'left out: w' }];
+    const machine = { ...left_out_drills[0], name: 'assembling-machine-2' };
+    const sceneWith = (layout: Partial<NonNullable<RouteSceneInput['layout']>>) =>
+        routeSceneOf({ lines: [], layout: { boxes: [], inserters: [], not_clocked: [], ...layout }, tints: new Map([['drill:40', 2]]) });
+    const paint = (scene: ReturnType<typeof routeSceneOf>, zoom: number) => {
+        const context = recordingContext();
+        paintRouteScene(context, scene, { camera: at(zoom), ...VIEW }, {});
+        return context.calls;
+    };
+    const scene = sceneWith({ left_out_drills });
+
+    it('is the hatched box of a machine that is not clocked, with its own words', () => {
+        const texts = (calls: ReturnType<typeof paint>) => calls.filter(([name]) => name === 'fillText').map(([, args]) => args[0]);
+        const shapes = (calls: ReturnType<typeof paint>) => calls.filter(([name]) => name !== 'fillText');
+        expect(texts(paint(scene, 1))).toEqual(['Drill 40', 'left out']);
+        const not_clocked = sceneWith({ not_clocked: [machine] });
+        for (const zoom of [0.2, 0.5, 1]) expect(shapes(paint(scene, zoom))).toEqual(shapes(paint(not_clocked, zoom)));
+    });
+
+    it('is in the bounds of the scene, and is no subject and in no unit', () => {
+        expect(scene.bounds).toEqual({ min_x: 5, min_y: 0, max_x: 8, max_y: 3 });
+        expect([...routeSubjectsOf(scene, 'questions'), ...routeSubjectsOf(scene, 'scope')]).toEqual([]);
+        expect(unitExtentsOf(scene, () => 1).size).toBe(0);
+    });
+
+    it('stands beside a machine that is not clocked with a key of its own', () => {
+        const keys = sceneWith({ not_clocked: [machine], left_out_drills }).boxes.map(box => box.key);
+        expect(new Set(keys).size).toBe(2);
     });
 });
 
