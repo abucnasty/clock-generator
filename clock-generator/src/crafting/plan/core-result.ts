@@ -694,7 +694,7 @@ export function builtRunOf(config: Config, options: RunOptions, value: unknown, 
         get state_transition_history() { return transitions ??= transitionsOf(registry, recordOf(historyAnswer()).transitions); },
         fuel_levels: options.fuel_levels === true ? wire_fuel.parse(decoded(answer.fuel_levels)) : undefined,
         // `simulateClockOnly`'s run from a named start records its stock, as `builtRunOf` takes it
-        ...stocksOf(options, answer.stock, fields["recorded_duration.ticks"], fields.state_repeat),
+        ...stocksOf(options, answer.stock, fields.state_repeat),
         ...(fields.output_dropped_at_first_tick !== undefined && { output_dropped_at_first_tick: fields.output_dropped_at_first_tick }),
         ...(options.raw_transfers === true && { raw_transfers: rawTransfersOf(answer.transfers) }),
         timeline_recording: options.timeline_recording === undefined ? undefined

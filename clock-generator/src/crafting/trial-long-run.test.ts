@@ -73,6 +73,31 @@ describe("the rates and wake-ups of a long run that repeats", () => {
         expect(run.machine_stock).toEqual(runBuild(built, without).machine_stock);
     });
 
+    // a repeat that closes on the span's last tick, where the window cycle times the count is just under that whole tick
+    it.each<[keyof typeof config_paths, number, number, number, number, number, number]>([
+        ["AUTOMATION_SCIENCE_240", 363, 5, 45, 3267, 2904, 1280],
+        ["INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK", 495, 7, 28, 1980, 1485, 1344],
+    ])("judge every tick of the span where its length rounds down: %s, %i/%i ticks", async (name, numerator, denominator, window_cycles, closing, repeat, items) => {
+        const config = await loadConfigFromFile(config_paths[name]);
+        const { windows } = recordedClock(name);
+        const period = numerator / denominator;
+        expect(period * window_cycles).toBeLessThan(closing);
+        // the plan's window cycle is another one: the run is told this one
+        const start = { window_cycle_ticks: period };
+        const long_run = longRunOfFreeRunningBuild(config, windows, period, 1, quiet, period * window_cycles - 1, start, "wake-ups")!;
+        expect(long_run.proven).toBe(true);
+        const { built, first } = longRunInputsOf(config, windows, period, quiet, period * window_cycles - 1, start, "wake-ups")!;
+        expect(first.simulate_window_cycles).toBe(window_cycles);
+        expect.soft(long_run.stock.ticks).toBe(closing);
+        expect.soft(long_run.stock.inserters.map(it => it.held.length)).toEqual(long_run.stock.inserters.map(() => closing));
+        expect.soft(long_run.judged.reduce((sum, count) => sum + count, 0)).toBe(items);
+        const { record_next_repeat, ...without } = first;
+        expect(record_next_repeat).toBe(true);
+        expect.soft(long_run.stock).toEqual(runBuild(built, without).machine_stock);
+        const observed = long_run.rateObservation();
+        expect([observed.from_tick, observed.to_tick, observed.stock.ticks]).toEqual([closing, closing + repeat, closing + repeat + 1]);
+    });
+
     it("are not recorded where the caller counts none", async () => {
         const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const { windows, period } = recordedClock("AUTOMATION_SCIENCE_240");

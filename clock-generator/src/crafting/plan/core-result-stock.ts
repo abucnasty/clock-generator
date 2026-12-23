@@ -525,15 +525,16 @@ function stockThrough(stock: StockRecording, ticks: number): StockRecording {
 
 
 /**
- * The stock of the run's span, and with `record_next_repeat` the recording that goes on past it. Only a repeat and one tick more
- * past the span is that: the stock of a span that ends within a tick is longer than the span as well.
+ * The stock of the run's span, and with `record_next_repeat` the recording that goes on past it. The span ends where the repeat
+ * closes, a whole tick: the recorded duration can be just under it, a fractional window cycle times a count.
  */
-export function stocksOf(options: RunOptions, stock: unknown, span_ticks: number, repeat: BuildRun["state_repeat"]): Pick<BuildRun, "machine_stock" | "next_repeat_stock"> {
+export function stocksOf(options: RunOptions, stock: unknown, repeat: BuildRun["state_repeat"]): Pick<BuildRun, "machine_stock" | "next_repeat_stock"> {
     if (options.machine_stock !== true) return { machine_stock: undefined };
     const recorded = verifiedStockOf(stock);
-    const goes_on = options.record_next_repeat === true && repeat !== undefined
-        && recorded.ticks === span_ticks + repeat.cycle_bins * repeat.bin_ticks + 1;
-    return goes_on ? { machine_stock: stockThrough(recorded, span_ticks), next_repeat_stock: recorded } : { machine_stock: recorded };
+    if (options.record_next_repeat !== true || repeat === undefined) return { machine_stock: recorded };
+    const closing_tick = (repeat.from_bin + repeat.cycle_bins) * repeat.bin_ticks;
+    // a run that prices its repeat records its span alone
+    return recorded.ticks > closing_tick ? { machine_stock: stockThrough(recorded, closing_tick), next_repeat_stock: recorded } : { machine_stock: recorded };
 }
 
 
