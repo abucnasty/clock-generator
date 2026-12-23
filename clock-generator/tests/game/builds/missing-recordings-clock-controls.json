@@ -1145,7 +1145,7 @@
   },
   "electronic-circuit-2-belt-chest": {
    "recorded": {
-    "pr": 0,
+    "pr": 1251,
     "commit": "6555fd5efacaae752f8fee132c62cedd45cdf32a",
     "frozen_head": "6555fd5efacaae752f8fee132c62cedd45cdf32a",
     "note": "Recorded from the backpressure start under the trailing-minute protocol in Factorio 2.1.24, with four slots in the steel chest. Set pr when the pull request opens.",
@@ -1642,7 +1642,7 @@
   },
   "logistic-science-240-direct-insert": {
    "recorded": {
-    "pr": 0,
+    "pr": 1251,
     "commit": "6555fd5efacaae752f8fee132c62cedd45cdf32a",
     "frozen_head": "6555fd5efacaae752f8fee132c62cedd45cdf32a",
     "note": "Recorded from the backpressure start under the trailing-minute protocol in Factorio 2.1.24, on one of the six copies. Set pr when the pull request opens.",

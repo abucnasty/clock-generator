@@ -8,7 +8,7 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
-## feature: stop trying clocks that builds do not select
+## feature: stop trying clocks that builds do not select (#1251)
 
 The generator makes no simulator-only short-period clock, no clock that repeats after 2 or 3 times the primary's output cycles, and no other clock at 3 or 5 output swings. It also checks a clock with the takers of one machine in the default order alone, which moves no record.
 
