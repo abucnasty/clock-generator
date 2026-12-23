@@ -355,6 +355,7 @@
  "src/import/output-walk-edges.test.ts": 0.0,
  "src/import/output-walk.test.ts": 0.6,
  "src/import/parts.test.ts": 2.1,
+ "src/import/paste-clock/configurations.test.ts": 0.3,
  "src/import/question-layout.test.ts": 0.7,
  "src/import/row61-silo-cargo.test.ts": 0.1,
  "src/import/row69-bend-paste.test.ts": 0.1,

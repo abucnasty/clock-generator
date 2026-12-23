@@ -4,7 +4,8 @@ import { EntityId } from "../entities";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { routesOfResult } from "./enable-control-router";
 import { clockedByConfig } from "./plan/unclocked-run-helpers";
-import { generateClockAlternatives } from "./alternatives";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
+import type { GenerateClockOptions } from "./plan/unclocked-run-types";
 import { type BlueprintGenerationResult } from "./plan/unclocked-run-types";
 import { type ClockAlternative, type ClockAlternativesResult } from "./alternatives-types";
 import { OutputCyclePlan } from "./sequence/cycle/output-cycle";
@@ -12,7 +13,7 @@ import { TargetProductionRate } from "./target-production-rate";
 import { fraction } from "../data-types/fraction";
 import { checkedLanesOf } from "./checked-lanes";
 import { findTopologyOf } from "./find-topology";
-import { findFailedClause, type FindFailedClause } from "./search";
+import { eachRun, findFailedClause, type FindFailedClause } from "./search";
 import type { CopiesTrialVerdict } from "./shared-lane-trial";
 
 /** A logger for the generations whose log the test does not read */
@@ -101,7 +102,6 @@ export function swingSumsOf(result: ClockAlternativesResult): Record<string, str
 
 export const SEARCH_MAKERS =["derived", "uneven-output", "shifted-swings", "full-hand"];
 export const SEARCH_LABELS = ["Time-Study Windows", "Moved Output Swing", "Phase-Shifted Batch", "Pitch Pickups"];
-export const alternativeMakersOf = (generated: ClockAlternativesResult) => generated.alternatives.map(alternative => alternative.maker);
 export const selectedAlternativeOf = (generated: ClockAlternativesResult) => generated.alternatives[generated.selected_index];
 
 /**
@@ -161,6 +161,15 @@ export const productionScienceSharedPickup = (config: Config): Config => {
     };
 };
 
+/**
+ * The clocks of the build's plan and of the tasks named, each checked as a generation checks it, with none ranked or selected: for a
+ * test of what a clock is, where the choice between the clocks is not the case
+ */
+export function clocksOfTasks(config: Config, task_ids: readonly string[] = [], options: GenerateClockOptions = { logger: quiet }): ClockAlternative[] {
+    const { primary, context } = planClockAlternatives(config, options);
+    return [...eachRun([primary, ...task_ids.map(id => runClockAlternativeTask(config, context, id, options))])].flatMap(run => run.alternatives);
+}
+
 export interface RocketFuelSample {
     config: Config;
     alternatives: ClockAlternative[];
@@ -175,12 +184,11 @@ export interface RocketFuelSample {
 }
 
 /** What the rocket fuel samples have in common: two rocket fuel biochambers fed jelly by one jellynut biochamber */
-export const rocketFuelSample = async (source: string | Config): Promise<RocketFuelSample> => {
+export const rocketFuelSample = async (source: string | Config, task_ids: readonly string[]): Promise<RocketFuelSample> => {
     const config = typeof source === "string" ? await loadConfigFromFile(source) : source;
     const ids = (matches: (inserter: Config["inserters"][number]) => boolean) =>
         config.inserters.filter(matches).map(inserter => EntityId.forInserter(inserter.id!).id);
-    // with the searches, whose clocks the tests of these samples read as well: batched swings is stable on both
-    const { alternatives } = generateClockAlternatives(withSearches(config));
+    const alternatives = clocksOfTasks(config, task_ids);
     const alternative = (id: string) => alternatives.find(a => a.maker === id)!;
     const moved = (inserter_id: string): number => alternative("planned-belt-slack").result.serializable_transfer_history.entities
         .find(entity => entity.entity_id === inserter_id)!.transfers.reduce((sum, t) => sum + t.amount, 0);

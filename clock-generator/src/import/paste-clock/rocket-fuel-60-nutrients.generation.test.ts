@@ -3,18 +3,17 @@ import path from "node:path";
 import pako from "pako";
 import { beforeAll, describe, expect, it } from "vitest";
 import { parseConfig } from "../../config/loader";
-import { generateClockAlternatives } from "../../crafting/alternatives";
+import { clocksOfTasks } from "../../crafting/generate-blueprint-test-helpers";
 import type { FactorioData } from "../../data/factorio-data-types";
 import { itemRef } from "../../data/item-ref";
 import { importBlueprint, type ImportBuild, type ImportInputs } from "../index";
-import { pasteConfigOf, summaryOf, type ClockSummary, type PasteAnswers, type Raw } from "../../../tests/import/paste-clock/paste-clock-helpers";
+import { pasteConfigOf, type PasteAnswers, type Raw } from "../../../tests/import/paste-clock/paste-clock-helpers";
 
 const ENGINE = path.resolve(__dirname, "../../..");
 const SAMPLE = path.join(ENGINE, "resources", "config-samples", "gleba", "rocket-fuel");
 const read = (file: string) => fs.readFileSync(file, "utf8");
 const DATA = JSON.parse(read(path.join(ENGINE, "resources", "data-filtered.json"))) as FactorioData;
 const RESEARCH = JSON.parse(read(path.join(ENGINE, "src", "import", "fixtures", "parts", "all-research.json"))) as ImportInputs["research"];
-const quiet = { log() {}, info() {}, warn() {}, error() {}, debug() {} };
 type Entity = Raw & { name: string; position: { x: number; y: number } };
 
 /**
@@ -67,27 +66,8 @@ describe("a pasted rocket fuel build whose nutrients row only the seeds drop ont
     });
 
     it("generates a clock at 60 rocket fuel a second, with no refusal", async () => {
-        let clock: ClockSummary | null = null;
-        let refusal: string | null = null;
-        let not_checked: string[] = [];
-        try {
-            const config = await parseConfig(JSON.stringify(pasteConfigOf(build, { item: { name: "rocket-fuel", quality: "normal" }, copies: 1, items_per_second: 60 })));
-            const generated = generateClockAlternatives(config, { logger: quiet });
-            clock = summaryOf(generated);
-            const selected = generated.alternatives[generated.selected_index] as { assessment: { shared_lane_losses?: { kind: string; reason?: string }[] } } | undefined;
-            not_checked = (selected?.assessment.shared_lane_losses ?? []).filter((loss) => loss.kind === "not_checked").map((loss) => loss.reason ?? "");
-        } catch (error) {
-            refusal = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-        }
-        // the verdict and any lane check not made are reported, not held, in the witness folder where one is named: the
-        // copies' run of an inserter on the planner's control is not ported yet
-        const witness = process.env.IMPORT_WITNESS_DIRECTORY;
-        if (witness) {
-            const selected = clock === null ? null : { id: clock.id, verdict: clock.verdict, rate: clock.rate };
-            fs.mkdirSync(witness, { recursive: true });
-            fs.writeFileSync(path.join(witness, "rocket-fuel-60-nutrients.json"), JSON.stringify({ selected, not_checked, refusal }, null, 1) + "\n");
-        }
-        expect(refusal).toBeNull();
-        expect(clock).not.toBeNull();
+        const config = await parseConfig(JSON.stringify(pasteConfigOf(build, { item: { name: "rocket-fuel", quality: "normal" }, copies: 1, items_per_second: 60 })));
+        const [clock] = clocksOfTasks(config);
+        expect(clock.assessment.items_per_second).toBe(60);
     });
 });

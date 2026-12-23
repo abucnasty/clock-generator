@@ -14,8 +14,13 @@ describe("generateClockForConfig", () => {
         let alternative: RocketFuelSample["alternative"];
 
         beforeAll(async () => {
-            sample = await rocketFuelSample(config_paths.ROCKET_FUEL_60);
+            sample = await rocketFuelSample(config_paths.ROCKET_FUEL_60, ["fractional", "derived", "shifted-swings", "swings-2"]);
             ({ alternative } = sample);
+        });
+
+        // every clock the record lists for the build (ROCKET_FUEL_60), which holds the choice between them
+        it("makes each of its clocks", () => {
+            expect(sample.alternatives.map(it => it.maker)).toEqual(["planned-belt-slack", "fractional", "derived", "shifted-swings", "swings-2"]);
         });
 
         it("names why every inserter and drill a clock leaves always on is", () => {
