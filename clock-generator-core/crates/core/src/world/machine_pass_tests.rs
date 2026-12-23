@@ -203,6 +203,54 @@ fn metallurgic_science_45_split_controls_match_lone_and_fresh_payouts() {
     }
 }
 
+/// An empty hand between two machines whose sink refuses its item but takes another: with nothing at the source it waits
+/// there alone, with something at the source on both. A sink that takes nothing at all is waited for alone
+#[test]
+fn a_refused_empty_hand_waits_where_its_next_item_comes_from() {
+    let (cable, circuit) = (item("copper-cable"), item("electronic-circuit"));
+    for (at_source, output_blocked, waits_at_source, waits_at_sink) in [(0.0, false, true, false), (4.0, false, true, true), (4.0, true, false, true)] {
+        let (mut world, labels) = world_of_config(json!({
+            "setpoint": {"item": circuit, "items_per_second": 1, "copies": 1},
+            "machines": [
+                {"id": 1, "recipe": cable, "crafting_speed": 1, "productivity": 0},
+                {"id": 2, "recipe": circuit, "crafting_speed": 1, "productivity": 0}
+            ],
+            "chests": [
+                {"id": 1, "type": "infinity-chest", "item_filter": [{"item_name": item("copper-plate"), "request_count": 100}]},
+                {"id": 2, "type": "infinity-chest", "item_filter": [{"item_name": item("iron-plate"), "request_count": 100}]},
+                {"id": 3, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true}
+            ],
+            "inserters": [
+                {"id": 1, "source": {"type": "machine", "id": 1}, "sink": {"type": "machine", "id": 2}, "stack_size": 4, "filters": [cable]},
+                {"id": 2, "source": {"type": "chest", "id": 1}, "sink": {"type": "machine", "id": 1}, "stack_size": 1, "filters": [item("copper-plate")]},
+                {"id": 3, "source": {"type": "chest", "id": 2}, "sink": {"type": "machine", "id": 2}, "stack_size": 1, "filters": [item("iron-plate")]},
+                {"id": 4, "source": {"type": "machine", "id": 2}, "sink": {"type": "chest", "id": 3}, "stack_size": 1, "filters": [circuit]}
+            ],
+            "belts": []
+        }));
+        for control in world.inserters.iter_mut().filter(|ins| ins.index != inserter(&labels, "1")).map(|ins| &mut ins.control) {
+            *control = Control::never();
+        }
+        let (source, sink) = (machine(&labels, "1"), machine(&labels, "2"));
+        let cables = item_by_name(&world, "copper-cable");
+        let limit = world.machines[sink].inputs.iter().find(|v| v.item == cables).expect("the cable input").limit;
+        world.machines[source].inventory.set(cables, at_source);
+        world.machines[sink].inventory.set(cables, limit);
+        if output_blocked {
+            let circuits = item_by_name(&world, "electronic-circuit");
+            let blocked_at = world.machines[sink].ingredients_blocked_at;
+            world.machines[sink].inventory.set(circuits, blocked_at);
+        }
+        for _ in 0..3 {
+            world.run_tick().unwrap();
+        }
+        let member = world.sched.member_of[inserter(&labels, "1")];
+        let waits = |channel: Option<usize>| world.sched.waiters(channel.expect("a machine's channel")).contains(&member);
+        let m = &world.sched.members[member];
+        assert_eq!((waits(m.machine_source), waits(m.machine_sink)), (waits_at_source, waits_at_sink), "{at_source} at the source, output blocked {output_blocked}");
+    }
+}
+
 /// One machine wakes two waiters: the order is the channel's, as before (the last waiter told is first on the list)
 #[test]
 fn one_machine_waking_two_waiters_keeps_the_channels_order() {

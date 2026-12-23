@@ -69,10 +69,13 @@ pub struct Member {
     pub machine_source: Option<usize>,
     pub machine_sink: Option<usize>,
     pub polling_sink: bool,
-    pub waits_for_source: Vec<usize>,
-    pub waits_for_both: Vec<usize>,
-    pub waits_for_sink: Vec<usize>,
+    waits_for_source: Vec<usize>,
+    waits_for_both: Vec<usize>,
+    waits_for_sink: Vec<usize>,
     pub leaving: bool,
+    /// Its links on the channels of the three lists above (`WaitList` the index), a channel named twice once. Made with the
+    /// scheduling; neither the lists nor a link's channel changes after
+    list_links: [Vec<usize>; 3],
     /// Its links on the channels it waits on, in the order registered
     links: Vec<usize>,
     /// Every link it ever had, one a channel
@@ -83,19 +86,11 @@ impl Member {
     pub fn new(inserter: usize, machine_source: Option<usize>, machine_sink: Option<usize>, polling_sink: bool,
         waits_for_source: Vec<usize>, waits_for_both: Vec<usize>, waits_for_sink: Vec<usize>) -> Member {
         Member { inserter, machine_source, machine_sink, polling_sink, waits_for_source, waits_for_both, waits_for_sink,
-            leaving: false, links: Vec::new(), made: Vec::new() }
+            leaving: false, list_links: Default::default(), links: Vec::new(), made: Vec::new() }
     }
 
     pub fn waits_on_anything(&self) -> bool {
         !self.links.is_empty()
-    }
-
-    fn list_mut(&mut self, list: WaitList) -> &mut Vec<usize> {
-        match list {
-            WaitList::Source => &mut self.waits_for_source,
-            WaitList::Both => &mut self.waits_for_both,
-            WaitList::Sink => &mut self.waits_for_sink,
-        }
     }
 }
 
@@ -126,10 +121,10 @@ pub struct Scheduling {
     pub(crate) fluid_timeline: Option<Box<crate::fluid::timeline::Timeline>>,
     /// While the machine pass runs, its notices are held, not delivered (`hold_machine_pass`)
     holding: bool,
-    /// The held input notices' channels, in the order raised
-    held_inputs: Vec<usize>,
-    /// Where each visited machine's input notices start in `held_inputs`, one batch a visit, in visit order
-    held_input_batches: Vec<usize>,
+    /// The machine visits of this pass so far
+    visits: usize,
+    /// The held input notices, each its visit and its channel, in the order raised
+    held_inputs: Vec<(usize, usize)>,
     /// The held output notices' channels, in visit order and within each visit in the order raised
     held_outputs: Vec<usize>,
 }
@@ -153,10 +148,10 @@ impl Scheduling {
         slice_bytes(&self.nodes) + slice_bytes(&self.walk) + slice_bytes(&self.channels)
             + slice_bytes(&self.links) + slice_bytes(&self.members) + slice_bytes(&self.member_of)
             + slice_bytes(&self.notified) + slice_bytes(&self.held_inputs)
-            + slice_bytes(&self.held_input_batches) + slice_bytes(&self.held_outputs)
+            + slice_bytes(&self.held_outputs)
             + self.events.as_deref().map_or(0, slice_bytes)
             + self.members.iter().map(|m| slice_bytes(&m.waits_for_source) + slice_bytes(&m.waits_for_both)
-                + slice_bytes(&m.waits_for_sink) + slice_bytes(&m.links) + slice_bytes(&m.made)).sum::<usize>()
+                + slice_bytes(&m.waits_for_sink) + m.list_links.iter().map(|links| slice_bytes(links)).sum::<usize>() + slice_bytes(&m.links) + slice_bytes(&m.made)).sum::<usize>()
     }
 
     /// `InserterScheduling.listingOf`: on the update list, asleep on its source machine's channel, or elsewhere
@@ -188,9 +183,22 @@ impl Scheduling {
             nodes, front: None, walk: Vec::new(), cursor: 0, open: false, phase, same_tick,
             channels: vec![Channel::default(); channel_count], links: Vec::new(), members, member_of,
             updating: None, updating_pickups_before: 0.0, leaves_next_update, notified: Vec::new(), events: None,
-            fluid_timeline: None, holding: false, held_inputs: Vec::new(),
-            held_input_batches: Vec::new(), held_outputs: Vec::new(),
+            fluid_timeline: None, holding: false, visits: 0, held_inputs: Vec::new(), held_outputs: Vec::new(),
         };
+        for member in 0..scheduling.members.len() {
+            let m = &scheduling.members[member];
+            let lists = [m.waits_for_source.clone(), m.waits_for_both.clone(), m.waits_for_sink.clone()];
+            scheduling.members[member].list_links = lists.map(|channels| {
+                let mut links = Vec::new();
+                for channel in channels {
+                    let link = scheduling.link_of(member, channel);
+                    if !links.contains(&link) {
+                        links.push(link);
+                    }
+                }
+                links
+            });
+        }
         for &member in active_order.iter().rev() {
             assert!(!scheduling.nodes[member].active, "Duplicate active member");
             scheduling.attach(member);
@@ -359,27 +367,33 @@ impl Scheduling {
                 continue;
             }
             let link = self.link_of(member, channel);
-            let first = self.channels[channel].first;
-            self.links[link].previous = None;
-            self.links[link].next = first;
-            match first {
-                None => self.channels[channel].last = Some(link),
-                Some(f) => self.links[f].previous = Some(link),
-            }
-            self.channels[channel].first = Some(link);
-            self.channels[channel].size += 1;
-            self.members[member].links.push(link);
+            self.wait_on(member, link);
         }
     }
 
-    /// `register_entry` on one of the member's own channel lists, lent for the call: the registration reads the links,
-    /// the channels and the member's links, never its channel lists
+    /// The member's link put first in its channel's list
+    fn wait_on(&mut self, member: usize, link: usize) {
+        let channel = &mut self.channels[self.links[link].channel];
+        let first = channel.first.replace(link);
+        channel.size += 1;
+        match first {
+            None => channel.last = Some(link),
+            Some(f) => self.links[f].previous = Some(link),
+        }
+        self.links[link].previous = None;
+        self.links[link].next = first;
+        self.members[member].links.push(link);
+    }
+
+    /// `register_entry` on one of the member's own channel lists, whose links are known
     pub fn register_entry_of(&mut self, member: usize, list: WaitList) {
         #[cfg(feature = "wakecount")]
         crate::wakecount::sleep_registered();
-        let channels = std::mem::take(self.members[member].list_mut(list));
-        self.register_entry(member, &channels);
-        *self.members[member].list_mut(list) = channels;
+        self.clear_entry(member);
+        for k in 0..self.members[member].list_links[list as usize].len() {
+            let link = self.members[member].list_links[list as usize][k];
+            self.wait_on(member, link);
+        }
     }
 
     /// Collecting one channel unlinks the collected members from every channel before dispatch
@@ -434,7 +448,7 @@ impl Scheduling {
         if self.holding {
             // no waiter joins a channel during the machine pass (inserters register in their own walk), so a channel with
             // no waiter now has none at delivery either
-            self.held_inputs.push(channel);
+            self.held_inputs.push((self.visits, channel));
             return;
         }
         self.notify(channel);
@@ -492,14 +506,14 @@ impl Scheduling {
         assert!(!self.holding, "The machine pass's notices are already held");
         self.holding = true;
         self.held_inputs.clear();
-        self.held_input_batches.clear();
+        self.visits = 0;
         self.held_outputs.clear();
     }
 
     /// The next machine's visit begins: its input notices form a batch of their own
     pub fn hold_machine_visit(&mut self) {
         debug_assert!(self.holding, "No machine pass holds notices");
-        self.held_input_batches.push(self.held_inputs.len());
+        self.visits += 1;
     }
 
     /// The machine pass ends: deliver held input notices (last visit first, each visit in order raised), then held
@@ -509,23 +523,22 @@ impl Scheduling {
             return;
         }
         self.holding = false;
+        debug_assert!(self.held_inputs.iter().all(|&(visit, _)| visit > 0), "An input notice held outside a machine's visit");
+        debug_assert!(self.visits > 0 || self.held_outputs.is_empty(), "An output notice held outside a machine's visit");
+        if self.held_inputs.is_empty() && self.held_outputs.is_empty() {
+            return;
+        }
         let held_inputs = std::mem::take(&mut self.held_inputs);
-        let batches = std::mem::take(&mut self.held_input_batches);
         let held_outputs = std::mem::take(&mut self.held_outputs);
-        let mut end = held_inputs.len();
-        for &start in batches.iter().rev() {
-            for &channel in &held_inputs[start..end] {
+        for visit in held_inputs.chunk_by(|a, b| a.0 == b.0).rev() {
+            for &(_, channel) in visit {
                 self.notify(channel);
             }
-            end = start;
         }
-        debug_assert_eq!(end, 0, "An input notice held outside a machine's visit");
-        debug_assert!(!batches.is_empty() || held_outputs.is_empty(), "An output notice held outside a machine's visit");
         for &channel in &held_outputs {
             self.notify(channel);
         }
         self.held_inputs = held_inputs;
-        self.held_input_batches = batches;
         self.held_outputs = held_outputs;
     }
 
@@ -622,6 +635,26 @@ mod tests {
         assert_eq!(s.waiters(0), vec![1]);
         assert_eq!(s.waiters(1), vec![2]);
         assert!(s.nodes[0].active);
+    }
+
+    /// A member put to sleep on one of its lists waits as one registered on that list's channels
+    #[test]
+    fn a_members_own_lists_register_as_their_channels() {
+        let lists = [vec![0], vec![1, 0], vec![2, 1, 2]];
+        let of_lists = |i| Member::new(i, None, None, false, lists[0].clone(), lists[1].clone(), lists[2].clone());
+        let mut own = Scheduling::new((0..3).map(of_lists).collect(), 3, 3, &[], 0, false, false);
+        let mut named = scheduler(3, &[]);
+        // each member on each list in turn, so a sleep also replaces an earlier one
+        for step in 0..12 {
+            let (member, k) = (step % 3, step / 3 % 3);
+            own.register_entry_of(member, [WaitList::Source, WaitList::Both, WaitList::Sink][k]);
+            named.register_entry(member, &lists[k]);
+            for channel in 0..3 {
+                // the size first: a link entered twice closes its list into a ring
+                assert_eq!(own.channels[channel].size, named.channels[channel].size, "step {step} channel {channel}");
+                assert_eq!(own.waiters(channel), named.waiters(channel), "step {step} channel {channel}");
+            }
+        }
     }
 
     #[test]

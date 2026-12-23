@@ -42,6 +42,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 ### Changed
 - simulation: a machine's tick releases products once, finds its records by place and skips more settled asks
 - simulation: a clock looks for its next window beside the last one, and a hand's update asks less of its machines
+- simulation: a hand finds its belt stack once a pickup, and the channels a hand waits on are looked up once a run
 - simulation: replay recurring warm-up windows for eligible single belt drills
 - belts: reuse stack storage and compute output belt shifts between movement events
 - contracts: verdict-only runs can omit the output-line hand trace
