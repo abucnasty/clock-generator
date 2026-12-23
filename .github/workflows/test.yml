@@ -240,7 +240,8 @@ jobs:
 
   # The Node add-on of the Rust core, once for all the jobs that load it, when the cache has none for these sources. Its result is
   # also that of `core`, which fails when this job failed.
-  # rustup is on the runner image, so no action installs it. The registry and the target folder are those `core` saves.
+  # rustup is on the runner image, so no action installs it. The registry and target folder have their own cache (cargo-addon),
+  # separate from `core`'s debug target (cargo-test), and save on a successful build.
   core-build:
     name: Core build
     needs: changes
@@ -263,16 +264,18 @@ jobs:
       - name: Rust
         run: rustup toolchain install "$RUST_VERSION" --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default "$RUST_VERSION"
 
+      # excludes engine-node.node so only Cargo dependencies and build intermediates are cached here; the verified add-on is saved by `core`
       - name: Cargo registry and target folder
-        uses: actions/cache/restore@v4
+        uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             clock-generator-core/target
-          key: cargo-test-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
-          restore-keys: cargo-test-${{ runner.os }}-
+            !clock-generator-core/target/engine-node.node
+          key: cargo-addon-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
+          restore-keys: cargo-addon-${{ runner.os }}-
 
       - name: Build the Rust core add-on
         working-directory: clock-generator

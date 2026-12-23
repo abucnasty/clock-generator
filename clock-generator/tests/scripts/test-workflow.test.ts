@@ -349,6 +349,16 @@ describe('the compiled Rust core in test.yml', () => {
         }
     });
 
+    it('gives Core build its own cargo-addon cache, separate from cargo-test, and saves it on success', () => {
+        const addon_cache = workflow.step('core-build', 'Cargo registry and target folder');
+        const test_cache = workflow.step('core', 'Cargo registry and target folder');
+        expect(addon_cache.uses).toBe('actions/cache@v4');
+        expect(addon_cache.with!.key).toMatch(/^cargo-addon-/);
+        expect(addon_cache.with!['restore-keys']).toBe('cargo-addon-${{ runner.os }}-');
+        expect(String(addon_cache.with!.path)).toContain('!clock-generator-core/target/engine-node.node');
+        expect(test_cache.with!.key).toMatch(/^cargo-test-/);
+    });
+
     it('installs the version of rust-toolchain.toml', () => {
         expect(read('clock-generator-core/rust-toolchain.toml')).toContain(`channel = "${workflow.env.RUST_VERSION}"`);
     });
