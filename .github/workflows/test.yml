@@ -6,9 +6,6 @@ name: Test
 # Those pull requests run none of the test jobs when they change documentation only (see the `changes` job), except the
 # docs checks, which run on every pull request (the `docs` job). "Run workflow" (or
 # `gh workflow run test.yml --ref <branch>`) runs them all on any branch (the record check runs on pull requests only).
-# The two heavy suites, the generation shards and the record shards, do not run on a draft pull request (GitHub's free plan runs
-# 20 jobs at once, and a pull request starts about 24): the checks "Gen summary" and "Rec summary" run and fail there, with the
-# way to run them, rather than pass or skip, which a required check counts as passing. Marking the pull request ready runs everything.
 # release.yml calls this workflow and does nothing unless it passes; a release runs the generation tests too. It skips the
 # call when a pull request of this repository already passed this workflow on the same tree: the `changes` job records the
 # tree of each pull request as an artifact for that (see release.yml).
@@ -16,7 +13,7 @@ name: Test
 # Prefix the six names that would otherwise match required checks, even for the skipped Rec summary.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened]
   push:
     branches: [master]
   workflow_dispatch:
@@ -390,7 +387,7 @@ jobs:
   generation-shards:
     name: Gen ${{ matrix.shard }}/${{ strategy.job-total }}
     needs: [changes, core]
-    if: needs.core.result == 'success' && needs.changes.outputs.generation == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
+    if: needs.core.result == 'success' && needs.changes.outputs.generation == 'true'
     runs-on: ubuntu-latest
     # the builds that are jobs of the record are checked there (tests/game/builds/job-checks/), so the generation tests are the
     # options and searches the record does not run: on 2026-11-17 one of two shards took 20 to 25 minutes (the limit) and the
@@ -489,13 +486,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Not run on a draft
-        if: github.event_name == 'pull_request' && github.event.pull_request.draft == true
-        run: |
-          echo "::error::Not run on a draft: mark the pull request ready, or run \`gh workflow run test.yml --ref <branch>\`."
-          echo 'not run on a draft: mark the pull request ready, or run `gh workflow run test.yml --ref <branch>`' >> "$GITHUB_STEP_SUMMARY"
-          exit 1
-
       - name: Result of the generation tests
         env:
           CHANGES: ${{ needs.changes.result }}
@@ -531,7 +521,7 @@ jobs:
   record-shards:
     name: Rec ${{ matrix.shard }}/${{ strategy.job-total }}
     needs: [changes, core]
-    if: ${{ needs.core.result == 'success' && github.event_name == 'pull_request' && github.event.pull_request.draft != true && needs.changes.outputs.generation == 'true' }}
+    if: ${{ needs.core.result == 'success' && github.event_name == 'pull_request' && needs.changes.outputs.generation == 'true' }}
     runs-on: ubuntu-latest
     # one runner took 24 minutes for all 86 jobs on 2026-11-05; a shard has about half of them
     timeout-minutes: 25
@@ -618,14 +608,6 @@ jobs:
       run:
         working-directory: clock-generator
     steps:
-      - name: Not run on a draft
-        if: github.event.pull_request.draft == true
-        working-directory: .
-        run: |
-          echo "::error::Not run on a draft: mark the pull request ready, or run \`gh workflow run test.yml --ref <branch>\`."
-          echo 'not run on a draft: mark the pull request ready, or run `gh workflow run test.yml --ref <branch>`' >> "$GITHUB_STEP_SUMMARY"
-          exit 1
-
       - name: Whether the record check is due
         id: due
         working-directory: .

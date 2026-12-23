@@ -76,13 +76,20 @@ describe('test.yml on master pushes', () => {
         for (const context of [push, release, manual, pr]) {
             expect(jobRuns('generation-shards', { ...context, ...generation_due })).toBe(true);
         }
-        const draft = { ...pr, 'github.event.pull_request.draft': true, ...generation_due };
-        expect(jobRuns('generation-shards', draft)).toBe(false);
-        expect(jobRuns('generation', draft)).toBe(true);
-        expect(jobRuns('record-shards', draft)).toBe(false);
-        expect(jobRuns('record', draft)).toBe(true);
         expect(jobRuns('record-shards', { ...push, ...generation_due })).toBe(false);
         expect(jobRuns('record-shards', { ...pr, ...generation_due })).toBe(true);
+    });
+
+    it('draft-same-jobs', () => {
+        // No job or step reads the draft state, and marking a draft ready does not start a second run.
+        expect(JSON.stringify(workflow.jobs)).not.toMatch(/draft/i);
+        expect(workflow.on).toMatchObject({ pull_request: { types: ['opened', 'synchronize', 'reopened'] } });
+
+        const due = { 'needs.core.result': 'success', 'needs.changes.outputs.generation': 'true' };
+        const draft = { ...pr, 'github.event.pull_request.draft': true, ...due };
+        for (const id of ['changes', 'generation-shards', 'generation', 'record-shards', 'record']) {
+            expect.soft(jobRuns(id, draft), id).toBe(true);
+        }
     });
 
     it('push-check-names', () => {
