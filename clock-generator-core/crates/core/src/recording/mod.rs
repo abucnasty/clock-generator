@@ -2,6 +2,7 @@ pub mod copies;
 pub mod copies_trace;
 pub mod drops;
 pub mod fuel;
+pub mod series;
 pub mod shadow;
 pub mod state_record;
 pub mod states;

@@ -50,7 +50,7 @@ function evaluate(expression: string, context: Context): string | boolean {
 const render = (text: string, context: Context) => text.replace(/\$\{\{\s*(.*?)\s*\}\}/g, (_, expression: string) => String(evaluate(expression, context)));
 
 function jobRuns(id: string, context: Context): boolean {
-    const condition = workflow.jobs[id].if!.replace(/^\$\{\{\s*|\s*\}\}$/g, '');
+    const condition = (workflow.jobs[id].if ?? 'true').replace(/^\$\{\{\s*|\s*\}\}$/g, '');
     return Boolean(evaluate(condition, context));
 }
 
@@ -76,13 +76,25 @@ describe('test.yml on master pushes', () => {
         for (const context of [push, release, manual, pr]) {
             expect(jobRuns('generation-shards', { ...context, ...generation_due })).toBe(true);
         }
-        const draft = { ...pr, 'github.event.pull_request.draft': true, ...generation_due };
-        expect(jobRuns('generation-shards', draft)).toBe(false);
-        expect(jobRuns('generation', draft)).toBe(true);
-        expect(jobRuns('record-shards', draft)).toBe(false);
-        expect(jobRuns('record', draft)).toBe(true);
         expect(jobRuns('record-shards', { ...push, ...generation_due })).toBe(false);
         expect(jobRuns('record-shards', { ...pr, ...generation_due })).toBe(true);
+    });
+
+    it('draft-same-jobs', () => {
+        // No job or step reads the draft state, and marking a draft ready does not start a second run.
+        expect(JSON.stringify(workflow.jobs)).not.toMatch(/draft/i);
+        expect(workflow.on).toMatchObject({ pull_request: { types: ['opened', 'synchronize', 'reopened'] } });
+
+        const due = {
+            'needs.changes.result': 'success',
+            'needs.changes.outputs.generation': 'true',
+            'needs.core.result': 'success',
+        };
+        const draft = { ...pr, 'github.event.pull_request.draft': true };
+        for (const id of Object.keys(workflow.jobs)) {
+            expect.soft(jobRuns(id, { ...pr, ...due }), `${id} on an open pull request`).toBe(true);
+            expect.soft(jobRuns(id, { ...draft, ...due }), `${id} on a draft`).toBe(true);
+        }
     });
 
     it('push-check-names', () => {

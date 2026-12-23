@@ -272,7 +272,7 @@ export function cycleVerdictOf(plan: UnclockedRun, discovery: BuildRun, arms: Ar
     const actual = outputOfCycle(stock, arms.outputs, arms.window_cycle, k, discovery.output_dropped_at_first_tick ?? 0);
     // the chests are read where a run of exactly k + 1 window cycles ends; its raw records give the exports their amounts
     const through = withTickPurpose("planning", () => runBuild(plan.config, {
-        ...plan.planning_inputs, logger: silent, simulate_window_cycles: k + 1, machine_stock: true, without_transitions: true,
+        ...plan.planning_inputs, logger: silent, simulate_window_cycles: k + 1, machine_stock: true, stock_detail: "hand-items", without_transitions: true,
         ...(exported.length > 0 && k > 0 && { raw_transfers: true as const }),
     }));
     if (through.stability_check.repeat_window_cycles !== undefined) return refused(`the run of ${k + 1} window cycles has a repeat`);
@@ -385,7 +385,7 @@ function reportOutcome(plan: UnclockedRun, attempt: TaktStepAttempt, outcome: Ta
 /** The planning run made again with the plan's own inputs over the first window cycles (0 to 9), each tick's stock recorded */
 export function discoveryRunOf(plan: UnclockedRun): BuildRun {
     return withTickPurpose("planning", () => runBuild(plan.config, {
-        ...plan.planning_inputs, logger: silent, simulate_window_cycles: DISCOVERY_WINDOW_CYCLES, machine_stock: true, without_transitions: true,
+        ...plan.planning_inputs, logger: silent, simulate_window_cycles: DISCOVERY_WINDOW_CYCLES, machine_stock: true, stock_detail: "hand-items", without_transitions: true,
     }));
 }
 

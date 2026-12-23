@@ -1,6 +1,7 @@
 //! Borrowed full and run-length stock views, periodic encoding and their expanders.
 use super::{inserter_status_name, machine_status_name};
 use crate::serialization::json_numbers::{codec_number, Number};
+use crate::recording::series::{Runs, SameValue};
 use crate::states;
 use crate::ItemRef;
 use serde::ser::SerializeSeq;
@@ -9,41 +10,37 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 enum Samples<'a> {
-    Numbers(&'a [f64]),
-    Names(&'a [u8], fn(u8) -> &'static str),
-    Items(&'a [Option<usize>], &'a [ItemRef]),
-    Flags(&'a [bool]),
+    Numbers(&'a Runs<f64>),
+    Names(&'a Runs<u8>, fn(u8) -> &'static str),
+    Items(&'a Runs<Option<usize>>, &'a [ItemRef]),
+    Flags(&'a Runs<bool>),
 }
 
 struct Series<'a, const RUNS: bool>(Samples<'a>);
 
 impl<const RUNS: bool> Serialize for Series<'_, RUNS> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        fn write<S: Serializer, T: Copy, V: Serialize>(
+        fn write<S: Serializer, T: SameValue, V: Serialize>(
             serializer: S,
-            values: &[T],
+            values: &Runs<T>,
             runs: bool,
-            equal: impl Fn(T, T) -> bool,
             encode: impl Fn(T) -> V,
         ) -> Result<S::Ok, S::Error> {
             if !runs {
-                return serializer.collect_seq(values.iter().copied().map(encode));
+                return serializer.collect_seq(values.ticks().map(encode));
             }
             let mut list = serializer.serialize_seq(None)?;
-            let mut remaining = values;
-            while let Some((&first, tail)) = remaining.split_first() {
-                let count = 1 + tail.iter().take_while(|&&v| equal(first, v)).count();
-                list.serialize_element(&encode(first))?;
+            for (value, count) in values.iter() {
+                list.serialize_element(&encode(value))?;
                 list.serialize_element(&count)?;
-                remaining = &remaining[count..];
             }
             list.end()
         }
         match self.0 {
-            Samples::Numbers(v) => write(serializer, v, RUNS, |a, b| a.to_bits() == b.to_bits(), Number::from),
-            Samples::Names(v, name) => write(serializer, v, RUNS, |a, b| a == b, name),
-            Samples::Items(v, items) => write(serializer, v, RUNS, |a, b| a == b, |i| i.map(|k| &items[k])),
-            Samples::Flags(v) => write(serializer, v, RUNS, |a, b| a == b, |flag| flag),
+            Samples::Numbers(v) => write(serializer, v, RUNS, Number::from),
+            Samples::Names(v, name) => write(serializer, v, RUNS, name),
+            Samples::Items(v, items) => write(serializer, v, RUNS, |i| i.map(|k| &items[k])),
+            Samples::Flags(v) => write(serializer, v, RUNS, |flag| flag),
         }
     }
 }
@@ -104,7 +101,7 @@ pub(crate) struct Stock<'a, const RUNS: bool> {
 
 impl<'a, const RUNS: bool> From<&'a crate::stock::Stock> for Stock<'a, RUNS> {
     fn from(st: &'a crate::stock::Stock) -> Self {
-        let numbers = |values: &'a Vec<f64>| Series(Samples::Numbers(values));
+        let numbers = |values: &'a Runs<f64>| Series(Samples::Numbers(values));
         let machines = st
             .machines
             .iter()
@@ -251,27 +248,8 @@ fn compact_number(x: f64) -> Value {
 }
 
 /// A series as (value, ticks in a row) pairs, equal neighbours joined
-fn pairs_of(values: impl Iterator<Item = Val>) -> Vec<(Val, u64)> {
-    let mut out: Vec<(Val, u64)> = Vec::new();
-    for v in values {
-        match out.last_mut() {
-            Some((last, n)) if last.bits() == v.bits() => *n += 1,
-            _ => out.push((v, 1)),
-        }
-    }
-    out
-}
-
-/// Recorded values as (value, ticks in a row) pairs, equal neighbours joined
-fn runs_by<T: Copy + PartialEq>(values: &[T]) -> Vec<(T, u64)> {
-    let mut out: Vec<(T, u64)> = Vec::new();
-    for &v in values {
-        match out.last_mut() {
-            Some((last, n)) if *last == v => *n += 1,
-            _ => out.push((v, 1)),
-        }
-    }
-    out
+fn pairs_of<T: SameValue>(values: &Runs<T>, of: impl Fn(T) -> Val) -> Vec<(Val, u64)> {
+    values.iter().map(|(v, n)| (of(v), n as u64)).collect()
 }
 
 /// The cheapest `(cost, s, p, r)` in pairs (prelude + period + tail) where `keys[s..e]` repeats a period of p at least
@@ -380,7 +358,7 @@ pub fn stock_as_periods(s: &crate::stock::Stock) -> Value {
     use serde_json::Map;
     let items = &s.items;
     let mut names = Names::default();
-    let numbers = |v: &[f64]| periodic_series(&pairs_of(v.iter().map(|&x| Val::Num(x))));
+    let numbers = |v: &Runs<f64>| periodic_series(&pairs_of(v, Val::Num));
     let mut machines: Vec<Value> = Vec::with_capacity(s.machines.len());
     for (m, (id, recipe)) in s.machines.iter().zip(&s.machine_names) {
         let mut o = Map::new();
@@ -397,8 +375,7 @@ pub fn stock_as_periods(s: &crate::stock::Stock) -> Value {
             }
             None => {}
         }
-        // runs of the recorded values first, then a name's code a run (not a tick)
-        let status: Vec<(Val, u64)> = runs_by(&m.status).into_iter().map(|(x, n)| (names.code(machine_status_name(x)), n)).collect();
+        let status: Vec<(Val, u64)> = m.status.iter().map(|(x, n)| (names.code(machine_status_name(x)), n as u64)).collect();
         o.insert("status".into(), periodic_series(&status));
         if s.detail != "hand-inputs" {
             o.insert("products_finished".into(), numbers(&m.products_finished));
@@ -423,15 +400,15 @@ pub fn stock_as_periods(s: &crate::stock::Stock) -> Value {
         let mut o = Map::new();
         o.insert("inserter_id".into(), json!(s.inserter_ids[k]));
         o.insert("held".into(), numbers(&a.held));
-        let held_item: Vec<(Val, u64)> = runs_by(&a.held_item).into_iter().map(|(i, n)| (Val::Code(i.map_or(0, |i| i as u32 + 1)), n)).collect();
+        let held_item = pairs_of(&a.held_item, |i| Val::Code(i.map_or(0, |i| i as u32 + 1)));
         o.insert("held_item".into(), periodic_series(&held_item));
-        let status: Vec<(Val, u64)> = runs_by(&a.status).into_iter().map(|(x, n)| (names.code(inserter_status_name(x)), n)).collect();
+        let status: Vec<(Val, u64)> = a.status.iter().map(|(x, n)| (names.code(inserter_status_name(x)), n as u64)).collect();
         o.insert("status".into(), periodic_series(&status));
-        let state: Vec<(Val, u64)> = runs_by(&a.factorio_state).into_iter().map(|(x, n)| (names.code(FACTORIO_STATE_NAMES[x as usize]), n)).collect();
+        let state: Vec<(Val, u64)> = a.factorio_state.iter().map(|(x, n)| (names.code(FACTORIO_STATE_NAMES[x as usize]), n as u64)).collect();
         o.insert("factorio_state".into(), periodic_series(&state));
-        o.insert("at_pickup".into(), periodic_series(&pairs_of(a.at_pickup.iter().map(|&b| Val::Bool(b)))));
+        o.insert("at_pickup".into(), periodic_series(&pairs_of(&a.at_pickup, Val::Bool)));
         if let Some(v) = &a.drop_room {
-            o.insert("drop_room".into(), periodic_series(&pairs_of(v.iter().map(|&b| Val::Bool(b)))));
+            o.insert("drop_room".into(), periodic_series(&pairs_of(v, Val::Bool)));
         }
         inserters.push(Value::Object(o));
     }
@@ -531,17 +508,17 @@ mod tests {
             detail: "full",
             machines: vec![MachineSeries {
                 machine: 0,
-                inputs: vec![(0, false, vec![4.0, 4.0])],
+                inputs: vec![(0, false, vec![4.0, 4.0].into())],
                 outputs: vec![],
                 fuel_items: None,
-                status: vec![],
-                products_finished: vec![],
-                crafts_started: vec![],
+                status: vec![].into(),
+                products_finished: vec![].into(),
+                crafts_started: vec![].into(),
                 fluid_produced: None,
                 results_placed: None,
                 fuel: None,
-                crafting_progress: vec![],
-                bonus_progress: vec![],
+                crafting_progress: vec![].into(),
+                bonus_progress: vec![].into(),
             }],
             inserters: vec![],
             machine_names: vec![("machine:1".into(), "iron-gear-wheel".into())],
@@ -565,23 +542,23 @@ mod tests {
             machines: vec![MachineSeries {
                 machine: 0,
                 inputs: vec![],
-                outputs: vec![(1, vec![0.0, 0.0, -0.0, 3.0, 3.0, 3.0])],
+                outputs: vec![(1, vec![0.0, 0.0, -0.0, 3.0, 3.0, 3.0].into())],
                 fuel_items: None,
-                status: vec![],
-                products_finished: vec![],
-                crafts_started: vec![1.5; 6],
+                status: vec![].into(),
+                products_finished: vec![].into(),
+                crafts_started: vec![1.5; 6].into(),
                 fluid_produced: None,
                 results_placed: None,
                 fuel: None,
-                crafting_progress: vec![],
-                bonus_progress: vec![],
+                crafting_progress: vec![].into(),
+                bonus_progress: vec![].into(),
             }],
             inserters: vec![InserterSeries {
-                held: vec![0.0; 6],
-                held_item: vec![None, None, Some(0), Some(0), None, None],
-                status: vec![],
-                factorio_state: vec![0; 6],
-                at_pickup: vec![false, false, false, false, true, true],
+                held: vec![0.0; 6].into(),
+                held_item: vec![None, None, Some(0), Some(0), None, None].into(),
+                status: vec![].into(),
+                factorio_state: vec![0; 6].into(),
+                at_pickup: vec![false, false, false, false, true, true].into(),
                 drop_room: None,
             }],
             machine_names: vec![("machine:1".into(), "gear".into())],
@@ -598,7 +575,7 @@ mod tests {
     }
 
     fn numbers(xs: &[f64]) -> Value {
-        periodic_series(&pairs_of(xs.iter().map(|&x| Val::Num(x))))
+        periodic_series(&pairs_of(&xs.iter().copied().collect(), Val::Num))
     }
 
     #[test]
@@ -634,22 +611,22 @@ mod tests {
                 inputs: vec![],
                 outputs: vec![(1, (0..40).map(|t| (t % 4) as f64).collect())],
                 fuel_items: None,
-                status: vec![],
+                status: vec![].into(),
                 products_finished: (0..40).map(|t| (t / 4) as f64).collect(),
-                crafts_started: vec![-0.0; 40],
+                crafts_started: vec![-0.0; 40].into(),
                 fluid_produced: None,
                 results_placed: None,
-                fuel: Some(((0..40).map(|t| 0.5 * t as f64).collect(), vec![f64::NAN; 40])),
-                crafting_progress: vec![],
-                bonus_progress: vec![],
+                fuel: Some(((0..40).map(|t| 0.5 * t as f64).collect(), vec![f64::NAN; 40].into())),
+                crafting_progress: vec![].into(),
+                bonus_progress: vec![].into(),
             }],
             inserters: vec![InserterSeries {
                 held_item: held.iter().map(|&h| (h > 0.0).then_some(0)).collect(),
-                status: vec![],
+                status: vec![].into(),
                 factorio_state: (0..40).map(|t| (t % 3) as u8).collect(),
                 at_pickup: (0..40).map(|t| t % 5 == 0).collect(),
-                drop_room: Some(vec![true; 40]),
-                held,
+                drop_room: Some(vec![true; 40].into()),
+                held: held.into(),
             }],
             machine_names: vec![("machine:1".into(), "gear".into())],
             inserter_ids: vec!["inserter:1".into()],
@@ -676,24 +653,24 @@ mod tests {
             detail: "full",
             machines: vec![MachineSeries {
                 machine: 0,
-                inputs: vec![(0, false, vec![2.0, 2.0, 1.0, 1.0]), (2, true, vec![0.0, -0.0, 0.0, 0.0])],
-                outputs: vec![(1, vec![0.0, 0.0, 1.0, 1.0])],
-                fuel_items: Some((3, vec![5.0, 5.0, 4.0, 4.0])),
-                status: vec![1, 0, 0, 2],
-                products_finished: vec![0.0, 0.0, 1.0, 1.0],
-                crafts_started: vec![1.0; 4],
+                inputs: vec![(0, false, vec![2.0, 2.0, 1.0, 1.0].into()), (2, true, vec![0.0, -0.0, 0.0, 0.0].into())],
+                outputs: vec![(1, vec![0.0, 0.0, 1.0, 1.0].into())],
+                fuel_items: Some((3, vec![5.0, 5.0, 4.0, 4.0].into())),
+                status: vec![1, 0, 0, 2].into(),
+                products_finished: vec![0.0, 0.0, 1.0, 1.0].into(),
+                crafts_started: vec![1.0; 4].into(),
                 fluid_produced: None,
                 results_placed: None,
-                fuel: Some((vec![0.0; 4], vec![0.0; 4])),
-                crafting_progress: vec![0.0, 0.5, 0.0, 0.0],
-                bonus_progress: vec![0.0, 0.0, 0.1, 0.1],
+                fuel: Some((vec![0.0; 4].into(), vec![0.0; 4].into())),
+                crafting_progress: vec![0.0, 0.5, 0.0, 0.0].into(),
+                bonus_progress: vec![0.0, 0.0, 0.1, 0.1].into(),
             }],
             inserters: vec![InserterSeries {
-                held: vec![0.0, 1.0, 1.0, 0.0],
-                held_item: vec![None, Some(0), Some(0), None],
-                status: vec![0, 1, 2, 6],
-                factorio_state: vec![1, 0, 0, 4],
-                at_pickup: vec![false, true, false, false],
+                held: vec![0.0, 1.0, 1.0, 0.0].into(),
+                held_item: vec![None, Some(0), Some(0), None].into(),
+                status: vec![0, 1, 2, 6].into(),
+                factorio_state: vec![1, 0, 0, 4].into(),
+                at_pickup: vec![false, true, false, false].into(),
                 drop_room: None,
             }],
             machine_names: vec![("machine:1".into(), "gear".into())],

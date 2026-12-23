@@ -4,7 +4,8 @@
 //! list. Read by no key, record or visit.
 #![forbid(unsafe_code)]
 
-use serde_json::{json, Value};
+use crate::serialization::written::list;
+use serde::Serialize;
 
 /// One drop traffic's hand (`OutputBeltDrop`'s private fields)
 #[derive(Debug, Clone)]
@@ -20,7 +21,7 @@ pub struct DropHand {
 }
 
 /// `OutputHand`: the tick of a hand's first try, of its last stack, and its stacks
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct OutputHand {
     pub arrival: i64,
     pub last: i64,
@@ -208,13 +209,12 @@ impl Hands {
     }
 
     /// The copies member's `output_belt`: `{hands: [[copy, [{arrival, last, stacks}, ...]], ...]}`
-    pub fn value(&self) -> Value {
-        let hands: Vec<Value> = self
-            .done
-            .iter()
-            .map(|(copy, hands)| json!([copy, hands.iter().map(|h| json!({"arrival": h.arrival, "last": h.last, "stacks": h.stacks})).collect::<Vec<_>>()]))
-            .collect();
-        json!({ "hands": hands })
+    pub(crate) fn member(&self) -> impl Serialize + '_ {
+        #[derive(Serialize)]
+        struct Member<H> {
+            hands: H,
+        }
+        Member { hands: list(self.done.iter().map(|(copy, hands)| (copy, hands))) }
     }
 }
 
