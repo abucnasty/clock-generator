@@ -11,10 +11,11 @@ import type { BuildEntryHandle } from './configImportExportHelpers';
 import { SUBJECT_HEADING } from './questions/importPicture';
 import * as dialogs from '@/controls/AppDialog';
 import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
+import { preflightOf } from '@/worker/coreSession';
 import { REFUSED_CONFIG_ERRORS, type EngineAnswers, type EngineQuery, type PastedEntities, type WorkerRequest, type WorkerResponse } from '@/worker/types';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import ironScaffold from 'clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
-import { applyResearch, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, parseConfigFromJson, pasteRefusals, planRepeatedUnitConversion, withConfigFormat, recipeWithItemQuality, setpointOutputOfRecipe, type FactorioData, type ImportInputs } from 'clock-generator/browser';
+import { applyResearch, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, parseConfigFromJson, pasteRefusals, planRepeatedUnitConversion, withConfigFormat, recipeWithItemQuality, registerOutputLinesPreflight, setpointOutputOfRecipe, type FactorioData, type ImportInputs } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 // two units of one machine each: the split flows paste this. Its dialog is a sixth of the accumulator's, whose 54 machine rows
 // make every render and query of a case slow
@@ -3690,6 +3691,8 @@ describe('non-blocking output-end question on paste', () => {
 
     const setupPaste = () => {
         FactorioDataService.initialize(GAME);
+        // as the worker loads it: without the core's preflight the suggested rate does not read the output lines
+        registerOutputLinesPreflight(preflightOf(core_assets.module));
         window.localStorage.clear();
         window.localStorage.setItem(PROFILES_KEY, JSON.stringify({ version: 1, profiles: [], lastUsed: 'no-research' }));
         props.current_form = createDefaultConfig();

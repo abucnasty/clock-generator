@@ -19,6 +19,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: clocks are generated a little faster
 - generation: finding a clock with fewer inserter wake-ups takes less time on many builds
 
+### Fixed
+- ui: typing in another field right after the item picker opens stays in that field
+
 ### Removed
 - generation: short-period clocks, Takt Batches repeats, and other clocks with 3 or 5 output swings
 
