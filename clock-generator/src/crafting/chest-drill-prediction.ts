@@ -92,7 +92,7 @@ export class ChestDrillPrediction {
             return;
         }
         this.progress += this.step;
-        if (this.progress >= this.mining_time) {
+        while (this.progress >= this.mining_time) {
             this.progress -= this.mining_time;
             this.held++;
         }

@@ -12,7 +12,8 @@ import {composeProbeSource} from "../../helpers/probe-source";
 /**
  * A big mining drill into a legendary steel chest, one build a research level, from 0.425 to 25,000 items a tick, against
  * the simulator tick by tick (chest-probe.lua): the chest filled from empty by the drill always enabled, and refilled
- * from full after takes by the drill enabled 1, 2 or 3 ticks at a time. See README.md, "A drill into a chest".
+ * from full after takes by the drill enabled 1, 2 or 3 ticks at a time. The scrap cases mine 0.98, 1 and 1.54 items a tick
+ * with the mining bar alone. See README.md, "A drill into a chest".
  */
 interface ChestCase {
     name: string;
@@ -22,12 +23,24 @@ interface ChestCase {
     ticks: number;
     drill_last?: boolean;
     position?: {x: number; y: number};
+    /** Mines scrap beside 4 legendary beacons, which take its mining bar to about an item a tick or over */
+    scrap?: ScrapSpeed;
 }
+/** The items a second of the mining bar on scrap, and the 8 modules of the beacons as [name, quality, count] */
+interface ScrapSpeed {rate: number; modules: [string, string, number][]}
 
+/** 4 legendary beacons give half of 2.5 times their modules' bonus: +575%, +600% and +1250% on the drill's own +500% */
+const SCRAP: ScrapSpeed[] = [
+    {rate: 58.75, modules: [["speed-module-3", "rare", 5], ["speed-module-2", "normal", 2]]},
+    {rate: 60, modules: [["speed-module-3", "rare", 5], ["speed-module-2", "normal", 2], ["speed-module", "normal", 1]]},
+    {rate: 92.5, modules: [["speed-module-3", "legendary", 8]]},
+];
+/** The lowest level the probe can set: its bonus bar makes an item every few ticks */
+const SCRAP_LEVEL = 3;
 const LEVELS = [8, 45, 400, 4000, 7999, 40000, 100000, 1000000];
 /** The drill's items a tick: 4 legendary speed modules 3 move its bar 0.25 a tick */
-const rateOf = (level: number) => 0.25 * (1 + (level - 1) * 0.1);
-const fillTicks = (level: number) => Math.min(18000, Math.ceil(6000 / rateOf(level)) + 60);
+const rateOf = (level: number, scrap?: ScrapSpeed) => (scrap ? scrap.rate / 60 : 0.25) * (1 + (level - 1) * 0.1);
+const fillTicks = (level: number, scrap?: ScrapSpeed) => Math.min(18000, Math.ceil(6000 / rateOf(level, scrap)) + 60);
 /** Every 30 ticks a take of all, 1,000, 100 or 10 ore, and from tick 5 a window of 1, 2 or 3 ticks: 24 of each kind */
 const GATED = {period: 30, takes: [-1, 1000, 100, 10], open: 5, windows: [1, 2, 3]};
 const GATED_TICKS = 24 * GATED.period;
@@ -40,7 +53,18 @@ export function chestCases(): ChestCase[] {
         {name: "fill-l40000-drill-last", level: 40000, mode: "fill", ticks: fillTicks(40000), drill_last: true},
         {name: "gated-l100000-drill-last", level: 100000, mode: "gated", ticks: GATED_TICKS, drill_last: true},
         {name: "gated-l100000-moved", level: 100000, mode: "gated", ticks: GATED_TICKS, position: {x: 203, y: -141}},
+        ...SCRAP.flatMap((scrap): ChestCase[] => [
+            {name: `fill-scrap-${scrap.rate}`, level: SCRAP_LEVEL, mode: "fill", ticks: fillTicks(SCRAP_LEVEL, scrap), scrap},
+            {name: `gated-scrap-${scrap.rate}`, level: SCRAP_LEVEL, mode: "gated", ticks: GATED_TICKS, scrap},
+        ]),
     ];
+}
+
+/** 4 legendary beacons in a row above the drill, each with the next two modules */
+function beaconsOf(scrap: ScrapSpeed) {
+    const modules = scrap.modules.flatMap(([name, quality, count]) => Array.from({length: count}, () => ({name, quality})));
+    return [-3.5, -0.5, 2.5, 5.5].map((x, beacon) => ({name: "beacon", quality: "legendary", position: {x, y: -3.5},
+        items: modules.slice(2 * beacon, 2 * beacon + 2).map((id, stack) => ({id, items: {in_inventory: [{inventory: 1, stack}]}}))}));
 }
 
 function chestBlueprint(variant: ChestCase): string {
@@ -49,18 +73,19 @@ function chestBlueprint(variant: ChestCase): string {
     const chest = {name: "steel-chest", quality: "legendary", position: {x: 3.5, y: 0.5}};
     // the recorder starts only with a machine or an inserter in the build: an idle assembler away from the drill
     const idle = {name: "assembling-machine-1", position: {x: 0.5, y: 9.5}, recipe: "rail"};
-    const entities = variant.drill_last ? [chest, idle, drill] : [drill, chest, idle];
+    const entities = [...(variant.drill_last ? [chest, idle, drill] : [drill, chest, idle]), ...(variant.scrap ? beaconsOf(variant.scrap) : [])];
     return encodeBlueprintFile({blueprint: {item: "blueprint", label: `Drill chest ${variant.name}`, version: 562949955649536,
         entities: entities.map((entity, index) => ({entity_number: index + 1, ...entity}))}} as unknown as FactorioBlueprintFile);
 }
 
-/** The build as a config: the steel chest as a buffer chest of iron ore with its slots, the drill as the game has it */
-export function chestConfig(slots: number, productivity: number, speed_bonus: number): Config {
+/** The build as a config: the steel chest as a buffer chest of the ore with its slots, the drill as the game has it */
+export function chestConfig(slots: number, productivity: number, speed_bonus: number, ore = "iron-ore"): Config {
+    const item = {name: ore, quality: "normal"};
     return ConfigSchema.parse({
         setpoint: {item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1}, belts: [], inserters: [],
         machines: [{id: 1, recipe: { name: "iron-plate", quality: 'normal' as const }, crafting_speed: 1, productivity: 0, prototype: "electric-furnace"}],
-        drills: {configs: [{id: 1, type: "big-mining-drill", mined_item_name: { name: "iron-ore", quality: "normal" }, speed_bonus, productivity, target: {type: "chest", id: 1}}]},
-        chests: [{id: 1, type: "buffer-chest", storage_size: slots, item_filter: { name: "iron-ore", quality: "normal" }}],
+        drills: {configs: [{id: 1, type: "big-mining-drill", mined_item_name: item, speed_bonus, productivity, target: {type: "chest", id: 1}}]},
+        chests: [{id: 1, type: "buffer-chest", storage_size: slots, item_filter: item}],
     });
 }
 
@@ -73,7 +98,7 @@ interface Tick {n: number; p: number; b: number; hold: number; enabled: boolean;
  * was not disabled in row k - 1. Game row k is the simulator's k-th tick.
  */
 export function replayChest(config: Config, log: Row[], room: number): Tick[] {
-    const drill = "drill:1", container = "chest:1", item = { name: "iron-ore", quality: "normal" as const };
+    const drill = "drill:1", container = "chest:1", item = config.drills!.configs[0].mined_item_name;
     const steps: PartStep[] = [];
     if (log[0].n > 0) steps.push({container_add: {container, item, quantity: log[0].n}});
     const reads = log.slice(1).map((_, i) => {
@@ -100,23 +125,24 @@ for (const variant of chestCases()) test(`drill into a chest: ${variant.name}`, 
     const scratch = retained ? path.resolve(retained, variant.name) : fs.mkdtempSync(path.join(os.tmpdir(), "drills-"));
     if (retained && fs.existsSync(scratch) && fs.readdirSync(scratch).length) throw new Error("Choose a new empty DRILLS_CAPTURE_DIR");
     fs.mkdirSync(scratch, {recursive: true});
+    const ore = variant.scrap ? "scrap" : "iron-ore";
     try {
         const blueprint = chestBlueprint(variant);
         const lua = composeProbeSource(path.join(__dirname, "chest-probe.lua"),
-            {mode: variant.mode, level: variant.level, ticks: variant.ticks, ...(variant.mode === "gated" && GATED)});
+            {mode: variant.mode, item: ore, level: variant.level, ticks: variant.ticks, ...(variant.mode === "gated" && GATED)});
         fs.writeFileSync(path.join(scratch, "blueprint.txt"), blueprint + "\n");
         await recordInFactorio({factorio: factorio!, save: save!, blueprint, lua, out: path.join(scratch, "recording.json"),
-            work_dir: path.join(scratch, "game"), drill_resource: "iron-ore", ...(variant.position && {position: variant.position}),
+            work_dir: path.join(scratch, "game"), drill_resource: ore, ...(variant.position && {position: variant.position}),
             ticks: variant.ticks + 30, warmup_ticks: 1, settle_ticks: 0, seed: [], unclocked: true, game_speed: 1000, watch: false,
             timeout_seconds: 600, log() {}});
         const report = JSON.parse(fs.readFileSync(path.join(scratch, "game/script-output/chest-probe.json"), "utf8"));
         const log = Object.values(report.log) as Row[];
         const {room, slots, productivity_bonus, speed_bonus, mining_speed} = report.info;
-        expect(room, "a legendary steel chest's room for iron ore").toBe(6000);
-        const rate = mining_speed * (1 + speed_bonus) / 60 * (1 + productivity_bonus);
-        expect(rate, "the drill's items a tick").toBeCloseTo(rateOf(variant.level), 6);
+        expect(room, "a legendary steel chest's room for the ore").toBe(6000);
+        const rate = mining_speed * (1 + speed_bonus) / 60 / (variant.scrap ? 0.5 : 1) * (1 + productivity_bonus);
+        expect(rate, "the drill's items a tick").toBeCloseTo(rateOf(variant.level, variant.scrap), 6);
 
-        const replay = replayChest(chestConfig(slots, productivity_bonus * 100, speed_bonus), log, room);
+        const replay = replayChest(chestConfig(slots, productivity_bonus * 100, speed_bonus, ore), log, room);
         fs.writeFileSync(path.join(scratch, "comparison.json"), JSON.stringify({info: report.info, game: log, replay}) + "\n");
         for (let k = 1; k < log.length; k++) {
             expect(replay[k].n, `the chest's count at tick ${k}`).toBe(log[k].n);
