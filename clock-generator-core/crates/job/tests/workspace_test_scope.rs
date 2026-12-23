@@ -324,7 +324,8 @@ fn contains_test_attribute(src: &str) -> bool {
                 if depth == 0 {
                     let attr = &code[start..k - 1];
                     let compact: String = attr.chars().filter(|c| !c.is_whitespace()).collect();
-                    if compact == "test" || compact.ends_with("::test") {
+                    let attr_name = compact.split('(').next().unwrap_or(&compact);
+                    if attr_name == "test" || attr_name.ends_with("::test") {
                         return true;
                     }
                     if let Some(cfg_inner) = compact.strip_prefix("cfg(").and_then(|s| s.strip_suffix(')')) {
@@ -430,6 +431,13 @@ fn ci_cargo_test_covers_every_crate_with_tests() {
                     let rel = file.strip_prefix(&ws_root).unwrap_or(file);
                     problems.push(format!(
                         "omitted package `{name}` has test code in `{}`; add `-p {name}` to `.github/workflows/test.yml`",
+                        rel.display()
+                    ));
+                }
+                if contains_doctest_fence(&src) {
+                    let rel = file.strip_prefix(&ws_root).unwrap_or(file);
+                    problems.push(format!(
+                        "omitted package `{name}` has doc code fences in `{}`; add `-p {name}` and `--doc` to `.github/workflows/test.yml`",
                         rel.display()
                     ));
                 }

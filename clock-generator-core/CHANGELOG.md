@@ -6,7 +6,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Added
 
-- build: incremental quick local profiles (`local`, `local-addon`) writing to `target/local/` (`--local`), and faster dev test builds (`opt-level = 2` for outside packages, `line-tables-only` debug info, package-scoped CI `cargo test` with coverage check)
+- build: opt-in incremental local profiles (`local`, `local-addon`) writing to `target/local/`
 - contracts: a loss trial that does not recover carries `failure`, the inserters and machines as it left them
 - contracts: publish a decoded `return_witness` on each proved repeat in long runs, loss trials and priced proofs
 - contracts: run answers report executed, omitted and credited loop ticks and loss cut outcomes
@@ -41,6 +41,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - bindings: introduced an opt-in Rust simulator with a native Node add-on and browser WebAssembly binding [#940](https://github.com/abucnasty/clock-generator/pull/940)
 
 ### Changed
+- build: dev test builds optimize outside dependencies (`opt-level = 2`) with line-table debug info
 - simulation: a machine's tick releases products once, finds its records by place and skips more settled asks
 - simulation: replay recurring warm-up windows for eligible single belt drills
 - belts: reuse stack storage and compute output belt shifts between movement events
