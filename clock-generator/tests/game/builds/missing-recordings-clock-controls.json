@@ -1146,58 +1146,58 @@
   "electronic-circuit-2-belt-chest": {
    "recorded": {
     "pr": 0,
-    "commit": "0f8eff7e10c919854754e440f433b02b4df124b8",
-    "frozen_head": "0f8eff7e10c919854754e440f433b02b4df124b8",
-    "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
-    "clock_sha256": "29b64e0c2f74a3e19571ddf561a5e598be27747f5be8540c6200755f42e8f9e8",
+    "commit": "6555fd5efacaae752f8fee132c62cedd45cdf32a",
+    "frozen_head": "6555fd5efacaae752f8fee132c62cedd45cdf32a",
+    "note": "Recorded from the backpressure start under the trailing-minute protocol in Factorio 2.1.24, with four slots in the steel chest. Set pr when the pull request opens.",
+    "clock_sha256": "6f2188b53014c4ef0b04b51f45def91bfc199c9297866277a6973154e4f67e01",
     "clock_basis": "capture"
    },
    "native": {
     "protocol": "trailing-minute",
     "generationVerdict": "stable",
     "target": 2,
-    "period": 960,
+    "period": 480,
     "window": 3600,
     "expected": 120,
-    "steady": 6480,
+    "steady": 6960,
     "baseline": {
      "ticks": 3600,
      "total": 119,
      "expected": 120,
      "min": 118,
-     "max": 124,
+     "max": 122,
      "held": false,
      "meets": true,
      "measured": {
-      "ticks": 2880,
-      "items": 96,
-      "expected": 96,
-      "stock_start": 4,
-      "stock_end": 4,
-      "net": 96
+      "ticks": 3360,
+      "items": 112,
+      "expected": 112,
+      "stock_start": 1,
+      "stock_end": 1,
+      "net": 112
      }
     },
     "disturbances": [
      {
       "kind": "cut iron-plate",
-      "start": 10080,
-      "drop": 13003,
-      "release": 13003,
-      "recovered": 17531
+      "start": 10560,
+      "drop": 11083,
+      "release": 11083,
+      "recovered": 15571
      },
      {
       "kind": "block output",
-      "start": 17531,
-      "drop": 17803,
-      "release": 17803,
-      "recovered": 21811
+      "start": 15571,
+      "drop": 15883,
+      "release": 15883,
+      "recovered": 19891
      },
      {
       "kind": "cut copper-cable",
-      "start": 21811,
-      "drop": 21979,
-      "release": 21979,
-      "recovered": 26171
+      "start": 19891,
+      "drop": 20107,
+      "release": 20107,
+      "recovered": 24691
      }
     ],
     "stock": {
@@ -1206,19 +1206,19 @@
      "holds": true
     },
     "result": "holds",
-    "ended": 26171
+    "ended": 24691
    },
    "generation": {
-    "period": 960,
-    "expected": 32,
+    "period": 480,
+    "expected": 16,
     "verdict": "stable",
     "selection": {
-     "id": "coordinated_sources",
+     "id": "takt_batches_observed",
      "holds": true,
      "rate": 2,
      "supply": "backed_up"
     },
-    "clock_sha256": "29b64e0c2f74a3e19571ddf561a5e598be27747f5be8540c6200755f42e8f9e8"
+    "clock_sha256": "6f2188b53014c4ef0b04b51f45def91bfc199c9297866277a6973154e4f67e01"
    }
   },
   "flying-robot-frame-80": {
@@ -1643,17 +1643,17 @@
   "logistic-science-240-direct-insert": {
    "recorded": {
     "pr": 0,
-    "commit": "0f8eff7e10c919854754e440f433b02b4df124b8",
-    "frozen_head": "0f8eff7e10c919854754e440f433b02b4df124b8",
-    "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
-    "clock_sha256": "98995bfbfc80fde5908a6da3ac2bb3e7761c5eda32dbcc2a63bc121bc1431dc2",
+    "commit": "6555fd5efacaae752f8fee132c62cedd45cdf32a",
+    "frozen_head": "6555fd5efacaae752f8fee132c62cedd45cdf32a",
+    "note": "Recorded from the backpressure start under the trailing-minute protocol in Factorio 2.1.24, on one of the six copies. Set pr when the pull request opens.",
+    "clock_sha256": "f545ec036de16482bc1d2bc879f1707b8565c1dd019bd97d4e49af14c9337ec3",
     "clock_basis": "capture"
    },
    "native": {
     "protocol": "trailing-minute",
     "generationVerdict": "stable",
     "target": 40,
-    "period": 1152,
+    "period": 576,
     "window": 3600,
     "expected": 2400,
     "steady": 7056,
@@ -1699,8 +1699,8 @@
     "ended": 19015
    },
    "generation": {
-    "period": 1152,
-    "expected": 768,
+    "period": 576,
+    "expected": 384,
     "verdict": "stable",
     "selection": {
      "id": "coordinated_sources",
@@ -1708,7 +1708,7 @@
      "rate": 240,
      "supply": "backed_up"
     },
-    "clock_sha256": "98995bfbfc80fde5908a6da3ac2bb3e7761c5eda32dbcc2a63bc121bc1431dc2"
+    "clock_sha256": "f545ec036de16482bc1d2bc879f1707b8565c1dd019bd97d4e49af14c9337ec3"
    }
   },
   "metallurgic-science-45": {
