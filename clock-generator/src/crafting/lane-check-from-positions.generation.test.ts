@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { automationRow } from "../test-data/automation-row";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
 import { quiet } from "./generate-blueprint-test-helpers";
@@ -18,8 +18,12 @@ function twoSwingsAt(pitch: number) {
 // positions. In the game the 9-tile row falls short on this clock: the second input finds the gap the first one's pickup
 // made 72 ticks earlier (9 tiles of a turbo belt); the 6-tile row holds.
 describe("the input-lane check from the positions of one copy's inserters", () => {
-    const nine = twoSwingsAt(9);
-    const six = twoSwingsAt(6);
+    let nine: ReturnType<typeof twoSwingsAt>;
+    let six: ReturnType<typeof twoSwingsAt>;
+    beforeAll(() => {
+        nine = twoSwingsAt(9);
+        six = twoSwingsAt(6);
+    });
     const lanes = (clock: typeof nine) => clock.checked_lanes?.rows.map(row => `${row.belt_id}/${row.lane} ${row.state.kind}`);
 
     it("finds the second input short at 9 tiles on the 72-tick clock, which is unstable", () => {
