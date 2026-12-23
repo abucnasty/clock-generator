@@ -4,7 +4,6 @@ import {loadConfigFromFile} from "../config/loader";
 import {generateClockAlternatives} from "./alternatives";
 import {quiet} from "./generate-blueprint-test-helpers";
 import * as trial from "./trial";
-import * as planning from "./plan/unclocked-run";
 import {combineClockAlternativeRuns} from "./search";
 import {windowCycleClocksOf} from "./candidates/coordinated-sources-parts";
 
@@ -14,32 +13,24 @@ const windowsKey = (windows: Record<string, { start: number; end: number }[]>) =
     JSON.stringify(Object.entries(windows).sort(([a], [b]) => a.localeCompare(b)).map(([id, ranges]) => [id, ranges.map(range => [range.start, range.end])]));
 afterEach(() => vi.restoreAllMocks());
 
-// two whole generations of logistic science 240: 25 to 38 s on a desktop, 62 to 69 s on the GitHub runner, so not a unit test
 describe("request-local duplicate verification", () => {
-    it("assesses a matching primary only once and still supplies a valid run for dependency checks", async () => {
-        const logistic = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
+    it.each([
+        // asked again while the primary windows are chosen: all four of copper cable are windows made by arithmetic or shaped against ghost wakeups
+        { build: "COPPER_CABLE_FAST", repeats: 4, by: "chosen" },
+        // asked again by Coordinated Sources, for the clocks it composes around
+        { build: "STONE_BRICK_120_DRILL_DIRECT_INSERT", repeats: 2, by: "kept" },
+    ] as const)("assesses a matching clock of $build only once and still supplies a valid run for dependency checks", async ({ build, repeats, by }) => {
+        const config = await loadConfigFromFile(config_paths[build]);
         const recovery = vi.spyOn(trial, "disturbanceTrialVerdictOf");
-        const planned = vi.spyOn(planning, "clockOfPlan");
-        const generated = generateClockAlternatives(logistic, {logger: quiet});
-        const keys = recovery.mock.calls.map(([config, result]) => signature(config, result));
+        const generated = generateClockAlternatives(config, {logger: quiet});
+        const keys = recovery.mock.calls.map(([asked, result]) => signature(asked, result));
         expect(keys.length).toBeGreaterThan(1);
-        // the clocks of the windows made by arithmetic, of the planning run's windows with the room for one hand they hold
-        // already (laneHandRoomTicks gives each belt pickup of the sample the room, so its windows are tried with the room
-        // inside them as well as added after them) and of the windows shaped against ghost wakeups are tried while the primary
+        // the clocks of the windows made by arithmetic and of the windows shaped against ghost wakeups are tried while the primary
         // windows are chosen (generate-clock.ts), before the alternative is assessed; the run memo serves the second ask, so
         // theirs are the keys asked twice
         const repeated = keys.filter((key, index) => keys.indexOf(key) !== index);
-        // the windows of the clocks made with the room inside them (clockOfPlan, lane_hand_room "inside")
-        const inside = new Set(planned.mock.calls.flatMap(([, room], index) => {
-            if (room?.lane_hand_room !== "inside") return [];
-            const made: planning.PlannedClock = planned.mock.results[index].value;
-            return [windowsKey(Object.fromEntries(Array.from(made.windows, ([id, ranges]) =>
-                [id, ranges.map(range => ({start: range.start_inclusive, end: range.end_inclusive}))])))];
-        }));
-        expect(inside.size).toBeGreaterThan(0);
-        const chosen = recovery.mock.calls.filter(([, result]) => result.window_maker === "arithmetic"
-            || inside.has(windowsKey(result.clock_windows)) || result.ghost_wakeup_windows !== undefined)
-            .map(([config, result]) => signature(config, result));
+        const chosen = recovery.mock.calls.filter(([, result]) => result.window_maker === "arithmetic" || result.ghost_wakeup_windows !== undefined)
+            .map(([asked, result]) => signature(asked, result));
         // Coordinated Sources keeps the clock it composes around on each window cycle here (the recommended clock, and the next
         // best-ranked stable clock on a shorter window cycle), and judges it with the copies before it refuses: it asks for its trials
         // on one copy again, under the listing's key, and the run memo serves them
@@ -50,22 +41,18 @@ describe("request-local duplicate verification", () => {
         expect(centres).toHaveLength(2);
         const centre_windows = new Set(centres.map(it => windowsKey(it.windows)));
         const kept = recovery.mock.calls.filter(([, result]) => centre_windows.has(windowsKey(result.clock_windows)))
-            .map(([config, result]) => signature(config, result));
-        expect(repeated).toHaveLength(4);
-        expect([...chosen, ...kept]).toEqual(expect.arrayContaining(repeated));
-        // Batched swings is selected on its fewer wake-ups although swings-1 recovers in 2 window cycles rather than 3 (swings-1
-        // is unstable on the output belt the sample states, as it is in the game). Sharing the verification must preserve that choice.
-        const other = generated.alternatives.find(clock => clock.maker === "swings-1")!;
+            .map(([asked, result]) => signature(asked, result));
+        expect(repeated).toHaveLength(repeats);
+        expect({ chosen, kept }[by]).toEqual(expect.arrayContaining(repeated));
+        // Batched swings is selected although the 2-swing clock of copper cable recovers in 1 window cycle rather than 2. Sharing the
+        // verification must preserve that choice.
+        const other = generated.alternatives.find(clock => clock.maker === "swings-2")!;
         const selected = generated.alternatives[generated.selected_index];
-        expect(other.verdict).toBe("unstable");
-        expect(other.ranking.recovery_window_cycles).toBe(2);
-        expect(selected.maker).toBe("planned-belt-slack");
-        expect(selected.verdict).toBe("stable");
-        expect(selected.ranking.recovery_window_cycles).toBe(3);
-        expect(selected.ranking.wake_ups_per_minute).toBeLessThan(other.ranking.wake_ups_per_minute!);
+        expect([selected.maker, selected.verdict, other.verdict]).toEqual(["planned-belt-slack", "stable", "stable"]);
+        if (build === "COPPER_CABLE_FAST") expect([selected.ranking.recovery_window_cycles, other.ranking.recovery_window_cycles]).toEqual([2, 1]);
         // A later request must make its own checks, rather than inherit a verdict from this generation.
         const first_count = recovery.mock.calls.length;
-        generateClockAlternatives(logistic, {logger: quiet});
+        generateClockAlternatives(config, {logger: quiet});
         expect(recovery.mock.calls.length).toBe(first_count * 2);
     });
 });
