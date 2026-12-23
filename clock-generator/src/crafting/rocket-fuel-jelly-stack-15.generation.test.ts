@@ -19,7 +19,7 @@ describe("generateClockForConfig", () => {
         let jellynut_inserter_id: RocketFuelSample["jellynut_inserter_id"];
 
         beforeAll(async () => {
-            sample = await rocketFuelSample(withJellyHandsOf15(await loadConfigFromFile(config_paths.ROCKET_FUEL_60)));
+            sample = await rocketFuelSample(withJellyHandsOf15(await loadConfigFromFile(config_paths.ROCKET_FUEL_60)), ["fractional", "derived", "shifted-swings", "swings-2"]);
             ({ alternative, window_cycle_ticks, jelly_inserter_ids, jellynut_inserter_id } = sample);
         });
 

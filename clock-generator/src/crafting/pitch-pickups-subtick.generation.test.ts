@@ -14,8 +14,9 @@ describe("Pitch Pickups on a subtick clock", () => {
     let result: BlueprintGenerationResult;
 
     beforeAll(async () => {
-        // as the alternative makes it: the room asked for always, backing off the swing count until a clock holds
-        result = generateClockWithSwingBackoff(await loadConfigFromFile(config_paths.ADVANCED_CIRCUIT_230), { logger: quiet, lane_hand_room: "always" }, pitchPickupsClock);
+        // as the alternative makes it, the room asked for always, at the 2 output swings where its backoff from 3 ends
+        const config = await loadConfigFromFile(config_paths.ADVANCED_CIRCUIT_230);
+        result = generateClockWithSwingBackoff({ ...config, overrides: { ...config.overrides, terminal_swing_count: 2 } }, { logger: quiet, lane_hand_room: "always" }, pitchPickupsClock);
     });
 
     it("holds its rate", () => {

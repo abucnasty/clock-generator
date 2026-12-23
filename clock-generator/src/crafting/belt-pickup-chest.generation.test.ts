@@ -2,9 +2,8 @@ import { describe, expect, test } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigSchema, type ChestConfig } from "../config/schema";
-import { generateClockAlternatives } from "./alternatives";
+import { clocksOfTasks } from "./generate-blueprint-test-helpers";
 
-const quiet = { log() {}, info() {}, warn() {}, error() {}, debug() {} };
 /** The chest without its item_filter member, as a config that was not parsed may leave it */
 const withoutFilterRows = (chest: ChestConfig): ChestConfig => {
     const { item_filter: _rows, ...rest } = chest as ChestConfig & { item_filter?: unknown };
@@ -23,9 +22,8 @@ describe("the belt-to-chest circuit sample through a wooden chest", () => {
                 : chest),
         });
         expect(config.chests!.find(chest => chest.id === 1)).toMatchObject({ type: "buffer-chest", prototype: "wooden-chest", storage_size: 16 });
-        const result = generateClockAlternatives(config, { logger: quiet });
-        expect(result.alternatives.length).toBeGreaterThan(0);
-        expect(result.alternatives[result.selected_index]).toBeDefined();
+        const [clock] = clocksOfTasks(config);
+        expect(clock.verdict).toBe("stable");
     });
 });
 
@@ -41,8 +39,8 @@ describe("the belt-to-chest circuit sample through an infinity chest that keeps 
                 : chest),
         });
         expect(config.chests!.find(chest => chest.id === 1)).toMatchObject({ type: "infinity-chest", item_filter: [], remove_unfiltered_items: false });
-        const result = generateClockAlternatives(config, { logger: quiet });
-        expect(result.alternatives[result.selected_index]).toBeDefined();
+        const [clock] = clocksOfTasks(config);
+        expect(clock.verdict).toBe("stable");
     });
 });
 
@@ -56,7 +54,7 @@ describe("the belt-to-chest circuit sample through an infinity chest with no fil
             ? { type: "infinity-chest", id: 1, remove_unfiltered_items: false, ...(chest.position && { position: chest.position }) } as unknown as ChestConfig
             : chest.type === "infinity-chest" && chest.remove_unfiltered_items === true ? withoutFilterRows(chest) : chest) };
         expect(config.chests.filter(chest => !("item_filter" in chest)).length).toBe(2);
-        const result = generateClockAlternatives(config, { logger: quiet });
-        expect(result.alternatives[result.selected_index]).toBeDefined();
+        const [clock] = clocksOfTasks(config);
+        expect(clock.verdict).toBe("stable");
     });
 });
