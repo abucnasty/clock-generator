@@ -6,14 +6,17 @@ name: Test
 # Those pull requests run none of the test jobs when they change documentation only (see the `changes` job), except the
 # docs checks, which run on every pull request (the `docs` job). "Run workflow" (or
 # `gh workflow run test.yml --ref <branch>`) runs them all on any branch (the record check runs on pull requests only).
+# A draft pull request runs no job: GitHub does not merge a draft, and marking it ready runs everything. Every job has the
+# draft condition, because one with !cancelled() runs even when the job it needs was skipped.
 # release.yml calls this workflow and does nothing unless it passes; a release runs the generation tests too. It skips the
 # call when a pull request of this repository already passed this workflow on the same tree: the `changes` job records the
 # tree of each pull request as an artifact for that (see release.yml).
 # A standalone Test run on each push to master tests the pushed SHA, including generation, without the PR record check.
-# Prefix the six names that would otherwise match required checks, even for the skipped Rec summary.
+# Prefix the six names that would otherwise match required checks, even for the skipped Rec summary. A draft has a prefix
+# too: a skipped required check counts as passed, also for the run that starts on the same commit when the draft is ready.
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [master]
   workflow_dispatch:
@@ -49,7 +52,7 @@ jobs:
     name: Unit ${{ matrix.shard }}/${{ strategy.job-total }}
     needs: [changes, core]
     # skip documentation-only changes and require the add-on even when `changes` did not run or failed
-    if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' && needs.core.result == 'success' }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.outputs.generation != 'false' && needs.core.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -115,7 +118,7 @@ jobs:
   unit-checks:
     name: Code checks
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.outputs.generation != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -169,7 +172,7 @@ jobs:
   core:
     name: Rust core
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.outputs.generation != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -216,10 +219,10 @@ jobs:
   # a required check, when the pull request changes documentation only (the shards are skipped then), and fails when a shard or the
   # code checks failed.
   unit:
-    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}Unit tests
+    name: ${{ github.event.pull_request.draft && 'Draft / ' || github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}Unit tests
     needs: [changes, unit-shards, unit-checks]
     # not skipped with the shards by their failure: it is the job that tells what became of them
-    if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.outputs.generation != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -245,6 +248,7 @@ jobs:
   # pull request, the Markdown lines it adds use none of the glossary's Avoid words.
   docs:
     name: Docs checks
+    if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     defaults:
@@ -301,7 +305,7 @@ jobs:
   changes:
     name: Changed files
     # A called run inherits its caller's event, ref and workflow name. Release calls opt in with the input.
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test') || inputs.generation || github.base_ref == 'master' || startsWith(github.base_ref, 'hotfix/') }}
+    if: ${{ github.event.pull_request.draft != true && ((github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test') || inputs.generation || github.base_ref == 'master' || startsWith(github.base_ref, 'hotfix/')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -387,7 +391,7 @@ jobs:
   generation-shards:
     name: Gen ${{ matrix.shard }}/${{ strategy.job-total }}
     needs: [changes, core]
-    if: needs.core.result == 'success' && needs.changes.outputs.generation == 'true'
+    if: ${{ github.event.pull_request.draft != true && needs.core.result == 'success' && needs.changes.outputs.generation == 'true' }}
     runs-on: ubuntu-latest
     # the builds that are jobs of the record are checked there (tests/game/builds/job-checks/), so the generation tests are the
     # options and searches the record does not run: on 2026-11-17 one of two shards took 20 to 25 minutes (the limit) and the
@@ -479,10 +483,10 @@ jobs:
   # request changes documentation only (the shards are skipped then), and fails when the changed files could not be read or a
   # shard failed. It is skipped, as the generation tests always were, where they are not asked for.
   generation:
-    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}Gen summary
+    name: ${{ github.event.pull_request.draft && 'Draft / ' || github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}Gen summary
     needs: [changes, generation-shards]
     # not skipped with the shards: it is the job that tells what became of them
-    if: ${{ !cancelled() && ((github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test') || inputs.generation || github.base_ref == 'master' || startsWith(github.base_ref, 'hotfix/')) }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && ((github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test') || inputs.generation || github.base_ref == 'master' || startsWith(github.base_ref, 'hotfix/')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -521,7 +525,7 @@ jobs:
   record-shards:
     name: Rec ${{ matrix.shard }}/${{ strategy.job-total }}
     needs: [changes, core]
-    if: ${{ needs.core.result == 'success' && github.event_name == 'pull_request' && needs.changes.outputs.generation == 'true' }}
+    if: ${{ github.event.pull_request.draft != true && needs.core.result == 'success' && github.event_name == 'pull_request' && needs.changes.outputs.generation == 'true' }}
     runs-on: ubuntu-latest
     # one runner took 24 minutes for all 86 jobs on 2026-11-05; a shard has about half of them
     timeout-minutes: 25
@@ -598,10 +602,10 @@ jobs:
   # It runs on pull requests to master and to hotfix/ branches, as the shards do, and not on a release (which calls this workflow
   # and does nothing unless it passes). Its name is stable, so that it can be a required check.
   record:
-    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}Rec summary
+    name: ${{ github.event.pull_request.draft && 'Draft / ' || github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}Rec summary
     needs: [changes, record-shards]
     # not skipped with the shards: it is the job that tells what became of them
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.base_ref == 'master' || startsWith(github.base_ref, 'hotfix/')) }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && github.event_name == 'pull_request' && (github.base_ref == 'master' || startsWith(github.base_ref, 'hotfix/')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -670,9 +674,9 @@ jobs:
           python3 scripts/blast/record.py worse --base "$base/clock-generator/record" --moves "$RUNNER_TEMP/moves-added.txt" --summary "$GITHUB_STEP_SUMMARY"
 
   ui:
-    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI build
+    name: ${{ github.event.pull_request.draft && 'Draft / ' || github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI build
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.outputs.generation != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -746,9 +750,9 @@ jobs:
   # The UI tests that generate the clock of every sample (about a minute for the original pink science sample alone),
   # beside the UI build instead of in it: they need the engine built and the UI's modules, nothing of the UI build.
   ui-samples:
-    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI samples
+    name: ${{ github.event.pull_request.draft && 'Draft / ' || github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI samples
     needs: [changes, core]
-    if: ${{ !cancelled() && needs.core.result == 'success' && needs.changes.outputs.generation != 'false' }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.core.result == 'success' && needs.changes.outputs.generation != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -839,9 +843,9 @@ jobs:
   # limit allows twice that on the runner's 4 vCPUs, with the install, the Chromium and the build (the Rust core's module
   # cold) before it, and margin.
   browser:
-    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI browser
+    name: ${{ github.event.pull_request.draft && 'Draft / ' || github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI browser
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.outputs.generation != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:

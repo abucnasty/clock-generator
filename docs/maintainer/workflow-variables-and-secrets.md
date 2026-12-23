@@ -43,7 +43,9 @@ manual runs and Release calls.
 
 ### Drafts
 
-A draft pull request starts the same checks as an open pull request. When you mark a draft as ready, no new run starts.
+A draft pull request starts no checks. When you mark it as ready, all the checks start. They start again on each push to
+the open pull request. A draft does not report the names of the six required checks, because GitHub counts a
+skipped required check as passed.
 
 ## Related information
 

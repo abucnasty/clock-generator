@@ -374,8 +374,9 @@ and follow it through completion. If it fails, is cancelled or is missing, tell 
 link if available and the first failing job. Check the latest `master`, fix a confirmed failure promptly in a follow-up
 pull request and check its push run.
 
-**Drafts.** A draft pull request runs the same checks as an open one, and marking it ready starts no second run. GitHub's
-free plan runs 20 jobs at once and a pull request starts about 24, so some jobs wait for a free runner.
+**Drafts.** A draft pull request runs no checks. Marking it ready runs all of them, as does each later push. A draft
+reports none of the six required names, because a skipped required check counts as passed. GitHub's free plan runs 20 jobs
+at once and a pull request starts about 24, so some jobs wait for a free runner.
 
 The rulesets "Protect Master Branch" (`master`) and "Hotfix branches: PR and CI before merge" (`hotfix/*`) list `Rec summary` among their
 required checks, so a record that moved without a file, a property problem or an unnamed worse selected clock stops a merge into either. After a change to the jobs, refresh `ci/record-durations.json` (above); after a change to the generation tests,
