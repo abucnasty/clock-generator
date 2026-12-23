@@ -1,13 +1,17 @@
 // Per-job checks of the variant jobs (group `variants`): a sample with the options a test or a game recording sets on it. What the generation
 // test of each build checked on the result that the record does not hold (see samples.ts for what the record does hold).
+import { createHash } from 'crypto';
 import { expect } from 'vitest';
+import { oracle, programFor } from '../../../crafting/witness-feed-gates-oracle';
+import { CIRCUIT_LATENCY_TICKS } from '../../../../src/common/rule-constants';
+import { validWitnessWires, witnessCircuitParity } from '../../../../src/crafting/installation';
 import type { JobCheck } from '../record-job-checks';
 import { disturbanceTrialOf } from '../../../../src/crafting/trial-long-run';
 import { COORDINATED_SOURCES_MAKER, type ClockAlternative, type ClockAlternativesResult } from '../../../../src/crafting/alternatives-types';
 import { selectableAsStable } from '../../../../src/crafting/search';
 import { lossId, verdictOf, type DisturbanceTrial, type DisturbanceTrialReport } from '../../../../src/crafting/disturbance-trial';
 import { startDependenceNotChecked } from '../../../../src/crafting/start-dependence';
-import { SEARCH_MAKERS } from '../../../../src/crafting/generate-blueprint-test-helpers';
+import { entityRouteProblems, SEARCH_MAKERS } from '../../../../src/crafting/generate-blueprint-test-helpers';
 import { judgedStartOf, type Config } from '../../../../src/config/schema';
 import { withoutOutsideSupply } from '../../../../src/config/outside-supply';
 import { judgeSharedLanes } from '../../../../src/crafting/shared-lane-verdict';
@@ -295,7 +299,7 @@ export const PART_COPY_220_ON_COPIES: Record<string, object> = {
     coordinated_sources: { survives: true, lanes: PART_COPY_220_LANES, expected_output_items: 64, recovered_after_window_cycles: 27 },
 };
 
-// The Super Capacitor build at 960/11 items a second (SUPERCAPACITOR_960_11_WITNESS, takt-output-witness.generation.test.ts): the selected clock
+// The Super Capacitor build at 960/11 items a second (SUPERCAPACITOR_960_11_WITNESS): the selected clock
 // is the takt output witness, which times the 20 inserters inside the build (inserter:6 to inserter:25) through its feed gates and holds
 const super_capacitor_witness: JobCheck[] = [{
     name: 'the takt output witness is selected, gates the 20 inside inserters through its feed gates and holds',
@@ -306,6 +310,66 @@ const super_capacitor_witness: JobCheck[] = [{
         expect(selected.result.output_witness?.feed_gates).toBeDefined();
         expect(selected.result.stability_check.as_built?.holds).toBe(true);
         expect(Object.keys(selected.result.clock_windows).sort()).toEqual(Array.from({ length: 20 }, (_, i) => `inserter:${i + 6}`).sort());
+    },
+}, {
+    name: 'the witness puts out 15,488 items in each of 12 settled bins and from 12 starts, and recovers from all 240 losses',
+    run: ({ config, generated }) => {
+        const selected = selectedOf(generated);
+        const { result, assessment } = selected;
+        expect(generated.alternatives.filter(clock => clock.maker !== 'takt-witness')).toHaveLength(3);
+        expect(result.simulation_duration.ticks).toBe(10648);
+        expect(result.stability_check).toMatchObject({ actual_output_items: 15488, expected_output_items: 15488,
+            as_built: { holds: true, start_phases_checked: 12 } });
+        const hands = { 'inserter:7': 248, 'inserter:11': 236, 'inserter:21': 236, 'inserter:24': 248 };
+        expect(result.output_witness).toMatchObject({ settled_bins: 12, start_shifts: Array.from({ length: 12 }, (_, i) => i * 887) });
+        expect(Object.fromEntries(result.output_witness!.terminal.map(row => [row.inserter, row.hands]))).toEqual(hands);
+        expect(Object.fromEntries(result.output_witness!.terminal.map(row => [row.inserter, row.items / 16]))).toEqual(hands);
+        expect(entityRouteProblems(withoutOutsideSupply(config), result, selected.id)).toEqual([]);
+
+        expect(assessment.disturbance_trial).toMatchObject({ survives: true, on_copies: { survives: true } });
+        const cuts = (assessment.proof_ledger ?? []).flatMap(row => row.part === 'recovery' && row.status !== 'not_tried' && row.loss !== 'none' ? [row] : []);
+        expect(cuts.filter(row => row.status === 'contradicted')).toEqual([]);
+        expect({ one_copy: cuts.filter(row => row.copies_run === undefined).length, on_copies: cuts.filter(row => row.copies_run !== undefined).length })
+            .toEqual({ one_copy: 80, on_copies: 160 });
+        // every loss is tried at each of its 16 places
+        const places = new Map<string, number[]>();
+        for (const row of cuts) places.set(`${row.loss}/${row.copies_run}`, [...places.get(`${row.loss}/${row.copies_run}`) ?? [], row.plan_index]);
+        for (const [loss, tried] of places) expect(tried.sort((a, b) => a - b), loss).toEqual(Array.from({ length: 16 }, (_, i) => i));
+    },
+}, {
+    // the saved masks were witnessed apart from the generator (src/crafting/fixtures/witness-feed-gates.json.zst)
+    name: 'the exported clock switches all 20 inserters with the independently witnessed masks',
+    run: ({ generated }) => {
+        const selected = selectedOf(generated);
+        const { result } = selected;
+        expect(Object.values(result.always_on_reasons ?? {}).filter(reason => reason.kind === 'output-witness')).toEqual([]);
+        expect(result.schedule?.counted_ticks).toBe(oracle.period);
+        expect(result.schedule?.inserter_combinators.flatMap(gate => gate.inserter_ids)).toEqual(oracle.masks.map(mask => Number(mask.arm.split(':')[1])));
+        expect(result).not.toHaveProperty('subtick');
+        const wakes = 28066 * 3600 / (2 * oracle.period);
+        expect(result.output_witness?.feed_gates).toEqual({ wake_ups_per_minute: wakes, reference_wake_ups_per_minute: 50374 * 3600 / (2 * oracle.period) });
+        expect(selected.assessment.wake_ups_per_minute).toBe(wakes);
+        expect(selected.description).toContain('verified supply inserters together');
+
+        const { blueprint } = result;
+        expect(blueprint.entities).toHaveLength(29);
+        expect(blueprint.entities.reduce((n, entity) => n + (entity.control_behavior?.decider_conditions?.conditions?.length ?? 0), 0)).toBe(168);
+        expect(validWitnessWires(blueprint)).toBe(true);
+        const arithmetic = blueprint.entities.flatMap(entity => entity.control_behavior?.arithmetic_conditions ?? []);
+        expect(arithmetic.flatMap((mult, i) => i % 2 ? [] : [{ q: mult.second_constant, p: arithmetic[i + 1].second_constant }])).toEqual(oracle.buses);
+        const wire_lengths = blueprint.wires.map(([from, , to]) => {
+            const a = blueprint.entities[from - 1].position, b = blueprint.entities[to - 1].position;
+            return Math.hypot(a.x - b.x, a.y - b.y);
+        });
+        expect(Math.max(...wire_lengths)).toBeLessThanOrEqual(9);
+        expect(witnessCircuitParity(blueprint, programFor(oracle.masks), result.schedule!)).toBe(true);
+        for (const { arm, sha256 } of oracle.masks) {
+            const enabled = new Uint8Array(oracle.period);
+            for (const { start, end } of result.clock_windows[arm]) {
+                for (let tick = start; tick <= end; tick++) enabled[(tick + CIRCUIT_LATENCY_TICKS) % oracle.period] = 1;
+            }
+            expect(createHash('sha256').update(enabled).digest('hex'), arm).toBe(sha256);
+        }
     },
 }];
 

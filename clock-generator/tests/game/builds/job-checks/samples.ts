@@ -26,7 +26,9 @@ import { runOnSharedLanes } from '../../../../src/crafting/shared-lane-model';
 import { OpenRange } from '../../../../src/data-types';
 import { judgedStartOf, type Config } from '../../../../src/config/schema';
 import { lithiumSiloCases } from '../lithium-plate-80-silo-chest-clock-fixtures';
+import type { ProofLedgerRow } from '../../../../src/crafting/assessment';
 import { agricultural_backed_up } from './variants';
+import { assertWitnesses } from './return-witnesses';
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 const selectedOf = (generated: ClockAlternativesResult): ClockAlternative => generated.alternatives[generated.selected_index];
@@ -653,6 +655,26 @@ const chemical240: JobCheck[] = [
     // the example is one copy at 480/11 a second, so no lane is shared and no clock has a cause on the shared lanes; at 5.5 copies the
     // places of the takers made the gaps halve (missed 228, with_gap 114) and phase_shifted_batch stable
     reasonsOfClocks({}),
+    {
+        // from return-witness.generation.test.ts
+        name: "clocks that share a cached recovery each publish its witness in a list of their own, under their own id",
+        run: ({ config, generated }) => {
+            const owners = new Map<ProofLedgerRow, ClockAlternative[]>();
+            for (const clock of generated.alternatives) {
+                assertWitnesses(clock, config);
+                for (const row of clock.assessment.proof_ledger ?? []) {
+                    if (row.status === "proved" && row.part === "recovery") owners.set(row, [...owners.get(row) ?? [], clock]);
+                }
+            }
+            const [shared_row, [first, second]] = [...owners].find(([, clocks]) => new Set(clocks).size > 1) ?? [undefined, []];
+            expect(shared_row, "a proved recovery that two clocks share").toBeDefined();
+            expect(first.return_witnesses).not.toBe(second.return_witnesses);
+            for (const clock of [first, second]) {
+                const index = clock.assessment.proof_ledger!.indexOf(shared_row!);
+                expect(clock.return_witnesses!.find(witness => witness.ledger_index === index)?.clock).toBe(clock.id);
+            }
+        },
+    },
 ];
 
 const flying_robot_frame: JobCheck[] = [
@@ -728,6 +750,16 @@ const stone_brick: JobCheck[] = [{
 // those swings, never in items or crafts) and shared-lane-trial.generation.test.ts (the last: the selected clock of the pitch pickups, 72 ticks, gets
 // back from every loss on one copy, and on the copies a copper plate stop leaves copy 2 short)
 const automation240: JobCheck[] = [
+    {
+        // from return-witness.generation.test.ts
+        name: "each proven recovery on the copies has a witness whose lanes are those of the checked lanes",
+        run: ({ config, generated }) => {
+            const found = generated.alternatives.map(clock => assertWitnesses(clock, config));
+            expect(found.some(it => it.copies > 0), "a witness on the copies").toBe(true);
+            expect(found.some(it => it.single_copy > 0), "a witness of one copy").toBe(true);
+            expect(generated.alternatives.some(clock => clock.assessment.proof_ledger?.some(row => row.status !== "proved"))).toBe(true);
+        },
+    },
     {
         name: "lists every lane of the build once, with the end the role gives the output lane",
         run: ({ generated }) => {

@@ -2,18 +2,33 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { beforeAll, expect, it, vi } from "vitest";
 import { decompressed } from "../../tests/committed-data.cjs";
-import { parseConfig } from "../config/loader";
+import { config_paths } from "../config/config-paths";
+import { loadConfigFromFile, parseConfig } from "../config/loader";
 import type { Config } from "../config/schema";
 import { clockIdentity } from "./clock-identity";
 import { generateClockAlternatives } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
 import * as witness from "./plan/takt-output-witness";
+import { taktWitnessEligible } from "./takt-witness-task";
 
 let config: Config;
 
 beforeAll(async () => {
     const fixture = await parseConfig(decompressed(path.join(__dirname, "fixtures", "takt-output-only.json.zst")));
     config = { ...fixture, setpoint: { ...fixture.setpoint, items_per_second: 80 } };
+});
+
+it("attempts no witness for a build whose ordinary clock holds", async () => {
+    const gears = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
+    expect(taktWitnessEligible(gears)).toBe(true);
+    const maker = vi.spyOn(witness, "outputWitnessClock");
+    try {
+        const generated = generateClockAlternatives(gears, { logger: quiet });
+        expect(generated.alternatives[generated.selected_index]).toMatchObject({ id: "takt_batches_observed", assessment: { holds: true } });
+        expect(maker).not.toHaveBeenCalled();
+    } finally {
+        maker.mockRestore();
+    }
 });
 
 // The full 80/s generation includes the second tightening pass and can take about 17 minutes on a hosted runner.

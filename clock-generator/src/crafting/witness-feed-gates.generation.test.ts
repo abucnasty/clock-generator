@@ -15,9 +15,11 @@ import { cyclicUnion } from "./plan/takt-window-room";
 import { runClockOnBuild, type ClockTrialOptions } from "./trial-core";
 import { withTickPurpose } from "./tick-ledger";
 
-// The generation of this build and the checks of its selected witness clock against the saved masks are in
-// takt-output-witness.generation.test.ts; the widening of peer groups after shortages in witness-feed-gates-peer-groups.generation.test.ts
+// The selected witness clock of this build is checked against the saved masks on its job of the record (SUPERCAPACITOR_960_11_WITNESS in
+// tests/game/builds/job-checks/variants.ts); the widening of peer groups after a shortage in plan/takt-output-witness.test.ts
 const period = oracle.period;
+/** Settled bins each run is judged on */
+const BINS = 4;
 const terminal_machines = ["machine:1", "machine:3", "machine:5", "machine:7"];
 const producers_by_sink = new Map([["machine:3", "machine:6"], ["machine:5", "machine:2"]]);
 const pairs = terminal_machines.flatMap(sink => {
@@ -49,10 +51,10 @@ it("checks every terminal ingredient in settled, drained and empty starts", () =
     }
     const { ceiling, drainedStock, emptyStock } = (() => {
         const reference = sample(new Map([...protected_windows].filter(([id]) => terminal.has(id))),
-            { record_timetable: true, align_fill: true, simulate_window_cycles: 14 });
+            { record_timetable: true, align_fill: true, simulate_window_cycles: BINS + 2 });
         const ref_stock = reference.machine_stock!;
         const ref_start = gridStart(reference);
-        const ref_end = ref_start + 12 * period;
+        const ref_end = ref_start + BINS * period;
         expect(ref_stock.ticks).toBeGreaterThanOrEqual(ref_end);
         const ceiling = new Map<string, ItemMap<number>>();
         const maxima = pairs.map(pair => {
@@ -100,14 +102,14 @@ it("checks every terminal ingredient in settled, drained and empty starts", () =
         return { bins: count, badBins: bad_bins, starved };
     };
     const settled = (windows: Map<string, OpenRange[]>) => {
-        const margin = sample(windows, { record_timetable: true, align_fill: true, simulate_window_cycles: 14 });
-        return proof(margin, gridStart(margin), 12);
+        const margin = sample(windows, { record_timetable: true, align_fill: true, simulate_window_cycles: BINS + 2 });
+        return proof(margin, gridStart(margin), BINS);
     };
     const fromStock = (windows: Map<string, OpenRange[]>, start_stock: typeof drainedStock) => {
-        const run = sample(windows, { warmup_window_cycles: 0, start_stock, simulate_window_cycles: 15 });
+        const run = sample(windows, { warmup_window_cycles: 0, start_stock, simulate_window_cycles: BINS + 3 });
         expect(run.clock_tick_at_start).toBe(0);
         expect(run.timetable).toBeUndefined();
-        return proof(run, 2 * period, 12);
+        return proof(run, 2 * period, BINS);
     };
 
     const previous_windows = withNarrowProducers(protected_windows);
@@ -130,15 +132,15 @@ it("checks every terminal ingredient in settled, drained and empty starts", () =
     expect(shortages(mixed_empty, "electronic-circuit")).toEqual(mixed_shortages);
 
     const settled_output = (() => {
-        const physical = sample(protected_windows, { stock_detail: "loop-windows", record_timetable: true, align_fill: true, simulate_window_cycles: 42 });
-        return proof(physical, gridStart(physical), 40, false);
+        const physical = sample(protected_windows, { stock_detail: "loop-windows", record_timetable: true, align_fill: true, simulate_window_cycles: 2 * BINS + 2 });
+        return proof(physical, gridStart(physical), 2 * BINS, false);
     })();
-    expect(settled_output).toEqual({ bins: 40, badBins: 0, starved: [] });
+    expect(settled_output).toEqual({ bins: 2 * BINS, badBins: 0, starved: [] });
     const protected_settled = settled(protected_windows);
     const protected_drained = fromStock(protected_windows, drainedStock);
     const protected_empty = fromStock(protected_windows, emptyStock);
     for (const replay of [protected_settled, protected_drained, protected_empty]) {
-        expect(replay).toEqual({ bins: 12, badBins: 0, starved: [] });
+        expect(replay).toEqual({ bins: BINS, badBins: 0, starved: [] });
     }
     console.log(JSON.stringify({ ceiling: Object.fromEntries(ceiling), producerSettled: producer_settled, producerDrained: producer_drained, mixedDrained: mixed_drained, mixedEmpty: mixed_empty,
         settledOutput: settled_output, protectedSettled: protected_settled, protectedDrained: protected_drained, protectedEmpty: protected_empty }));

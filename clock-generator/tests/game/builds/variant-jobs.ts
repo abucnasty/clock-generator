@@ -50,7 +50,7 @@ const partCopyOnInfiniteEnds = (config: Config): Config => {
 };
 
 /**
- * The Super Capacitor build of the takt output witness (takt-output-witness.generation.test.ts) at 960/11 items a second, the setpoint
+ * The Super Capacitor build of the takt output witness at 960/11 items a second, the setpoint
  * whose selected clock is the witness: one decider per clocked arm, fed through the witness's feed gates
  */
 const superCapacitorWitness = async (): Promise<Config> => {
@@ -93,6 +93,6 @@ export function variantJobs(): VariantJob[] {
         { name: 'ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN', config: circuitPlantChain,
             qualifies: 'per-job checks (job-checks/variants.ts): a full-period clock that holds on a window cycle of 121 output cycles, and a supply cut that runs to the cap while part of the build works on' },
         { name: 'SUPERCAPACITOR_960_11_WITNESS', config: superCapacitorWitness,
-            qualifies: 'per-job checks (job-checks/variants.ts) and takt-output-witness.generation.test.ts: the takt output witness and its feed gates, selected and holding' },
+            qualifies: 'per-job checks (job-checks/variants.ts): the takt output witness and its feed gates, selected and holding' },
     ];
 }

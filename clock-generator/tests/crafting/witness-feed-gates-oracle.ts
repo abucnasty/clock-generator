@@ -1,6 +1,6 @@
 // The saved witness of the Super Capacitor build at 960/11 a second (src/crafting/fixtures/witness-feed-gates.json.zst): the bus of each
-// feed gate and the mask of each arm, witnessed apart from the generator. Read by takt-output-witness, witness-feed-gates and
-// witness-feed-gates-peer-groups (*.generation.test.ts).
+// feed gate and the mask of each arm, witnessed apart from the generator. Read by witness-feed-gates.generation.test.ts
+// and by the checks of the record's job of this build (tests/game/builds/job-checks/variants.ts).
 import path from "node:path";
 import { decompressed } from "../committed-data.cjs";
 import { OpenRange } from "../../src/data-types";
