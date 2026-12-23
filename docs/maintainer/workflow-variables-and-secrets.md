@@ -37,7 +37,7 @@ manual runs and Release calls.
 | Docs checks | The configuration file fields topic agrees with its source. The bold labels of the user topics are correct. On a pull request, the Markdown lines it adds use none of the glossary Avoid words. | Each run |
 | Gen 1/2 and Gen 2/2 | The generation tests, in two shards | When Changed files finds changes that are not documentation |
 | Gen summary | The result of the Gen shards | Pull requests to `master` or `hotfix/`, and runs with `generation` set to `true`. Correct when the changes are only documentation. |
-| Rec 1/3 to Rec 3/3 | The samples and fixtures of the blast, in three shards | Pull requests only, when Changed files finds changes that are not documentation |
+| Rec 1/2 and Rec 2/2 | The samples and fixtures of the blast, in two shards | Pull requests only, when Changed files finds changes that are not documentation |
 | Rec summary | Compares the results with the record in `clock-generator/record/` | Pull requests to `master` or `hotfix/` only. Correct when the changes are only documentation. |
 | UI build | Build, knip, lint, icons and the unit tests of the UI | Each run. Not when Changed files finds only documentation. |
 | UI samples | The UI tests that make the clock of each sample | Each run. Not when Changed files finds only documentation. |

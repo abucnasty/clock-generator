@@ -451,6 +451,10 @@ impl OutputBelt {
     /// ascending. Equal words where the TypeScript's text is equal: each part is a fixed function of the same state.
     pub fn key_into(&mut self, tick: i64, out: &mut Vec<u64>) {
         self.advance_to(tick);
+        self.key_into_advanced(out);
+    }
+
+    pub(crate) fn key_into_advanced(&self, out: &mut Vec<u64>) {
         // the end words: each infinite-end line's `endKey` (its end, then its pending changes), then the cuts'
         // ends (the text names no line of a cut)
         for &line in &self.ends.loaders {

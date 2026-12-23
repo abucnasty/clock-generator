@@ -338,6 +338,13 @@ pub(crate) struct CastingPool {
     allowance: f64,
 }
 
+#[cfg(test)]
+impl CastingPool {
+    pub(crate) fn test_pool(available: f64, paid: f64) -> Self {
+        Self { available, paid, boundary_flow: 0.0, downstream: 0.0, allowance: 0.0 }
+    }
+}
+
 impl CastingStock {
     pub fn denies_pickup(&mut self, machine: usize) -> bool {
         let Some(CastingPort::Producer { pool, limit }) = self.ports[machine] else { return false };

@@ -662,6 +662,10 @@ impl SharedLane {
 
     pub(crate) fn key_into_with(&mut self, tick: i64, out: &mut Vec<u64>, word: fn(f64) -> u64) {
         self.advance_to(tick);
+        self.key_into_advanced(out, word);
+    }
+
+    pub(crate) fn key_into_advanced(&self, out: &mut Vec<u64>, word: fn(f64) -> u64) {
         out.push(self.entry_closed as u64);
         out.push(self.feeders.len() as u64);
         out.extend(self.feeders.iter().flat_map(|f| [word(f.hand), word(f.away)]));

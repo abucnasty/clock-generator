@@ -51,6 +51,7 @@ pub mod fraction;
 pub mod fluid;
 pub use recording::fuel;
 mod game_data;
+pub(crate) mod hash;
 /// Planned windows derived from recorded inserter transfers. [`final_history`](crate::history::final_history) maps
 /// those transfers onto the plan in `clock-generator-core/crates/core/src/execution/history.rs`.
 /// The TypeScript transfer and range operations are in `clock-generator/src/crafting/sequence/inventory-transfer-history.ts`.

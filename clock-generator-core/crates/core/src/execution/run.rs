@@ -8,7 +8,7 @@ use crate::world::{Control, ControlKind, Leads, Transfers, World};
 use crate::contracts::options::{GoOnAt, RunOptions};
 use crate::contracts::request::Members;
 use serde_json::{value::RawValue, Value};
-use std::collections::HashMap;
+use crate::hash::FxHashMap;
 use crate::world::inserter::use_control;
 use super::prepare::{
     Prepared, fill, held_off, kick_start, kick_start_allowed, kick_start_items,
@@ -412,7 +412,7 @@ fn settled_fluid(
     };
     let start = world.tick;
     let denied = |world: &World| world.casting.as_ref().map_or(0, |stock| stock.denied_pickups);
-    let mut seen: HashMap<_, (i64, Vec<_>, u64)> = HashMap::new();
+    let mut seen: FxHashMap<_, (i64, Vec<_>, u64)> = FxHashMap::default();
     let mut key = keys::StateKey::default();
     world.states = None;
     world.transfers = None;
@@ -971,13 +971,13 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         };
         (bin <= cap).then_some((bin, cycles, cap / bin))
     });
-    let mut boundary_by_key: HashMap<keys::StateKey, i64> = HashMap::new();
+    let mut boundary_by_key: FxHashMap<keys::StateKey, i64> = FxHashMap::default();
     let mut exact_boundaries = (o.observe_repeat_proof == Some(true) && stop_bin.is_some())
         .then(super::repeat_ledger::ExactBoundaries::default);
     if stop_bin.is_some() {
         keys::key_into(&mut world, false, &mut key)?;
         if let Some(exact) = &mut exact_boundaries {
-            exact.capture(&world, 0, false);
+            exact.capture_from_rounded(&world, 0, false, Some(&key));
         }
         boundary_by_key.insert(std::mem::take(&mut key), 0);
     }
@@ -1181,7 +1181,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
             let boundary = ticks / bin;
             keys::key_into(&mut world, false, &mut key)?;
             if let Some(exact) = &mut exact_boundaries {
-                exact.capture(&world, boundary, false);
+                exact.capture_from_rounded(&world, boundary, false, Some(&key));
             }
             let earlier = boundary_by_key.get(&key).copied();
             if earlier.is_none() {

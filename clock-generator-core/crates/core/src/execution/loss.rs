@@ -14,7 +14,7 @@ use crate::plan::{InserterClock, Plan, PlanBuild, PlanInserter};
 use crate::world::{ContainerKind, ControlKind, Target, World};
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::HashMap;
+use crate::hash::FxHashMap;
 
 use super::repeat_certificate::{MarginTracking, PairObservations, RepeatEvidence};
 use super::repeat_ledger::{check_fork_step, ForkReason, RepeatProof};
@@ -896,7 +896,7 @@ fn scout_loss_hold(world: &World, args: &Args) -> Res<(f64, i64)> {
         return Ok((RECOVERY_HOLD_WINDOW_CYCLES, 0));
     }
     let mut world = world.clone();
-    let mut seen = HashMap::new();
+    let mut seen = FxHashMap::default();
     let mut key = keys::StateKey::default();
     let start = world.tick;
     keys::loss_key_into(&mut world, &mut key)?;
@@ -928,7 +928,7 @@ fn whole_window_cycles_after(elapsed: f64, bin_ticks: f64, window_cycles: f64) -
 struct Recovery {
     output_per_bin: Vec<f64>,
     copies: Vec<CopyBins>,
-    by_state: HashMap<keys::StateKey, usize>,
+    by_state: FxHashMap<keys::StateKey, usize>,
     repeats_from: Option<usize>,
     exact: Option<super::repeat_ledger::ExactBoundaries>,
     key: keys::StateKey,
@@ -952,7 +952,7 @@ impl Recovery {
         Self {
             output_per_bin: self.output_per_bin.clone(),
             copies: self.copies.clone(),
-            by_state: HashMap::new(),
+            by_state: FxHashMap::default(),
             repeats_from: None,
             exact: None,
             key: Default::default(),
@@ -1354,10 +1354,10 @@ pub(super) fn loss_trials_with_jump(
                 keys::loss_key_into(world, &mut r.key)?;
                 r.repeats_from = r.by_state.get(&r.key).copied();
                 if let Some(exact) = &mut r.exact {
-                    exact.capture(world, len as i64, true);
+                    exact.capture_from_rounded(world, len as i64, true, Some(&r.key));
                 }
                 let event = if r.repeats_from.is_some() { "key_repeat" } else { "key" };
-                r.by_state.insert(r.key.clone(), len);
+                r.by_state.insert(std::mem::take(&mut r.key), len);
                 return Ok(Some(event));
             }
         }
@@ -1609,7 +1609,7 @@ pub(super) fn loss_trials_with_jump(
         let mut r = Recovery {
             output_per_bin: vec![],
             copies: copy_bins,
-            by_state: HashMap::new(),
+            by_state: FxHashMap::default(),
             repeats_from: None,
             exact: (opts.observe_repeat_proof == Some(true)).then(super::repeat_ledger::ExactBoundaries::default),
             key: keys::StateKey::default(),
@@ -1627,7 +1627,7 @@ pub(super) fn loss_trials_with_jump(
         if args.proof_stride.is_some() {
             keys::loss_key_into(world, &mut r.key)?;
             if let Some(exact) = &mut r.exact {
-                exact.capture(world, 0, true);
+                exact.capture_from_rounded(world, 0, true, Some(&r.key));
             }
             tell("recovery_start", world);
             r.by_state.insert(std::mem::take(&mut r.key), 0);

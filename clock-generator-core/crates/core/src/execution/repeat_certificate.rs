@@ -1,7 +1,7 @@
 //! Drift and threshold evidence for clock repeats. Loss jumps use their own exact comparison.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use crate::hash::FxHashMap;
 
 use crate::keys::StateKey;
 use crate::world::PROGRESS_EPSILON;
@@ -240,7 +240,7 @@ pub(super) struct PairObservations {
     stride: usize,
     bin_ticks: i64,
     margins: Vec<ThresholdMargins>,
-    keys: HashMap<StateKey, usize>,
+    keys: FxHashMap<StateKey, usize>,
     groups: Vec<Vec<usize>>,
     boundaries: Vec<(usize, Vec<f64>)>,
 }
@@ -261,14 +261,14 @@ impl PairObservations {
     }
 
     pub(super) fn continuation_clone(&self) -> Self {
-        let mut keys = HashMap::with_capacity(self.keys.len());
+        let mut keys = FxHashMap::with_capacity_and_hasher(self.keys.len(), Default::default());
         keys.extend(self.keys.iter().map(|(key, group)| (key.clone(), *group)));
         Self { stride: self.stride, bin_ticks: self.bin_ticks, margins: self.margins.clone(), keys,
             groups: self.groups.clone(), boundaries: self.boundaries.clone() }
     }
 
     pub fn new(stride: usize, bin_ticks: i64) -> Self {
-        Self { stride, bin_ticks, margins: vec![], keys: HashMap::new(), groups: vec![], boundaries: vec![] }
+        Self { stride, bin_ticks, margins: vec![], keys: FxHashMap::default(), groups: vec![], boundaries: vec![] }
     }
 
     pub fn push_margin(&mut self, margin: ThresholdMargins) {
@@ -350,7 +350,7 @@ pub struct RepeatEvidence {
 
 #[derive(Default)]
 pub(super) struct RepeatObservations {
-    boundaries: HashMap<StateKey, Vec<(i64, Vec<f64>)>>,
+    boundaries: FxHashMap<StateKey, Vec<(i64, Vec<f64>)>>,
     margins: Vec<ThresholdMargins>,
 }
 
