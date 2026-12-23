@@ -387,7 +387,7 @@ function tightenSelectedOn(model: PreferenceModel, config: Config, selected: Tig
         const export_baseline = { combinators: export_count };
         let baseline_blueprint = selected.baseline_blueprint;
         try {
-            // each pass is held to the clock it started from, so the second is no worse than the first on any count
+            // the last clock is held to the selected one, or to the clock its pass started from where that was accepted before (passesOf)
             const legacy_export = export_count === undefined && baseline_blueprint === undefined ? export_baseline : undefined;
             return tightenInPasses({ config, selected, options, logger, legacy_export }, (result, from, counted_before, uses_slice_three) => {
                 const run = runAlternativeOfWithModel(model, {

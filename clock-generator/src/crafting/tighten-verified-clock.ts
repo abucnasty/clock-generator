@@ -19,7 +19,8 @@ import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, runClockOnBuild } from 
 import { FREE_RUNNING_CHECK_TICKS } from './trial-long-run';
 import { EntityRouteError } from './enable-control-router';
 import { deciderGroupsOf, keepsDeciderGroups, windowMap } from './installation';
-import { MAX_TIGHTEN_PASSES, beltInputs, canCloseWindow, closingOccurrences, endsAt, hasLateOpenings, mod, proposeTightenedWindows, rangesOf, withLateOpenings } from './tighten-verified-clock-proposals';
+import { beltInputs, canCloseWindow, closingOccurrences, endsAt, hasLateOpenings, mod, proposeTightenedWindows, rangesOf, withLateOpenings } from './tighten-verified-clock-proposals';
+import { hasStockTheClockDoesNotSet } from './wake-ups-from-starts';
 import { ordinaryTightening, screenTightening, tighteningScreen, type KeepTightening } from './search/ordinary/tightening';
 
 
@@ -43,6 +44,10 @@ interface TightenVerifiedClockInput {
     onLateOpenings?: () => void;
     /** Told of the run of the clock as built that this pass captured, when it captured one */
     onCapture?: (captured: RecordedCapture) => void;
+    /** The clock this pass starts from holds a Slice 3 edit, so every clock of the pass counts as holding one */
+    inherits_slice_three?: boolean;
+    /** Keep the run of the cheapest screened clock, for a pass that starts from it */
+    keeps_best_run?: boolean;
 }
 
 
@@ -57,6 +62,24 @@ export function inserterSignalsOf(groups: readonly (readonly string[])[], counte
 export interface RecordedCapture {
     stock: StockRecording;
     check: AsBuiltRun["check"];
+}
+
+
+/** A clock of a pass that was confirmed and taken */
+interface ConfirmedClock {
+    result: BlueprintGenerationResult;
+    windows: SerializableClockWindows;
+}
+
+
+/** What a pass found with its screens. None of its clocks may be shown before `confirm` took it. */
+interface ScreenedPass {
+    /** The clock with the fewest wake-ups and the run of its screen, where the pass keeps it */
+    best?: { windows: SerializableClockWindows; run: RecordedCapture; uses_slice_three: boolean };
+    /** The counters of the clock the pass started from */
+    counted_before: InserterCounters | undefined;
+    /** Confirms the clocks in order, fewest wake-ups first, and gives the first that `accept` takes */
+    confirm: (accept: TightenVerifiedClockInput["accept"]) => ConfirmedClock | null;
 }
 
 
@@ -122,8 +145,13 @@ export function tightenVerifiedClock(input: TightenVerifiedClockInput): Blueprin
 }
 
 /** Retention can decline work early but cannot waive any trial, margin or export check. */
-export function tightenWithRetention({ config, selected, options, logger, recorded, original, legacy_export, accept, late_openings = true, onLateOpenings,
-    onCapture }: TightenVerifiedClockInput, keep: KeepTightening): BlueprintGenerationResult | null {
+export function tightenWithRetention(input: TightenVerifiedClockInput, keep: KeepTightening): BlueprintGenerationResult | null {
+    return screenPass(input, keep)?.confirm(input.accept)?.result ?? null;
+}
+
+/** Screens the narrower clocks of one pass and confirms none of them; null where no narrower clock screens well. */
+function screenPass({ config, selected, options, logger, recorded, original, legacy_export, late_openings = true, onLateOpenings,
+    onCapture, inherits_slice_three = false, keeps_best_run = false }: Omit<TightenVerifiedClockInput, "accept">, keep: KeepTightening): ScreenedPass | null {
     const { period, clock_windows } = selected;
     const proven = original ?? clock_windows;
     const screen_phases = screenPhasesOf(period);
@@ -162,18 +190,7 @@ export function tightenWithRetention({ config, selected, options, logger, record
                     && (!belt_input || canCloseWindow(it.series, it.open, it.off, true, room.get(id) ?? 0))));
         });
     };
-    const checkpoints = screenTightening(clock_windows, groups, baseline_cost, (candidate, below) => {
-        if (!keepsDeciderGroups(deciders, deciderGroupsOf(candidate, selected.wired_inserters, selected.unplanned_inserter_clocks))) return null;
-        const run = verifiedCheck("screen", ...input(candidate, screen_phases), tighteningScreen(below, keep));
-        if (!run?.check.holds || run.check.wake_ups === undefined) return null;
-        const cost = costKey(run.check.wake_ups);
-        if (!keep(cost, below) || !edgeIsSafe(candidate, run, cost === 0)) return null;
-        if (cost === 0) {
-            const margin = marginOf(proven, candidate, period);
-            if (margin === null) return null;
-            const proof = verifiedCheck("screen", ...input(margin, screen_phases));
-            if (!proof.check.holds || proof.check.wake_ups?.wake_ups_per_minute !== 0 || !edgeIsSafe(margin, proof, false)) return null;
-        }
+    const holdsMargin = (candidate: SerializableClockWindows): boolean => {
         const by_ranges = new Map<string, string[]>();
         for (const { id } of changedWindows(proven, candidate, period)) {
             const key = JSON.stringify(candidate[id]);
@@ -181,62 +198,98 @@ export function tightenWithRetention({ config, selected, options, logger, record
             ids.push(id);
             by_ranges.set(key, ids);
         }
-        return editedGroupsHoldMargin(build, candidate, [...by_ranges.values()], period, logger, swings) ? cost : null;
+        return editedGroupsHoldMargin(build, candidate, [...by_ranges.values()], period, logger, swings);
+    };
+    /** The refusals that cost little and need only the long run */
+    const passesCheapChecks = (candidate: SerializableClockWindows, run: AsBuiltRun, cost: number): boolean =>
+        edgeIsSafe(candidate, run, cost === 0) && (cost !== 0 || marginOf(proven, candidate, period) !== null) && holdsMargin(candidate);
+    // the runs of the cheapest screened clocks: more than one only on a tie
+    const best_runs = new Map<SerializableClockWindows, { cost: number; run: RecordedCapture }>();
+    const checkpoints = screenTightening(clock_windows, groups, baseline_cost, (candidate, below) => {
+        if (!keepsDeciderGroups(deciders, deciderGroupsOf(candidate, selected.wired_inserters, selected.unplanned_inserter_clocks))) return null;
+        const discardOnCost = tighteningScreen(below, keep);
+        let passed_cheap_checks = false;
+        const run = verifiedCheck("screen", ...input(candidate, screen_phases), (wakeups, long_run) => {
+            if (discardOnCost(wakeups)) return true;
+            passed_cheap_checks = passesCheapChecks(candidate, long_run, costKey({ wake_ups_per_minute: wakeups }));
+            return !passed_cheap_checks;
+        });
+        if (!run?.check.holds || run.check.wake_ups === undefined) return null;
+        const cost = costKey(run.check.wake_ups);
+        if (!keep(cost, below) || !(passed_cheap_checks || passesCheapChecks(candidate, run, cost))) return null;
+        if (cost === 0) {
+            const margin = marginOf(proven, candidate, period);
+            if (margin === null) return null;
+            const proof = verifiedCheck("screen", ...input(margin, screen_phases));
+            if (!proof.check.holds || proof.check.wake_ups?.wake_ups_per_minute !== 0 || !edgeIsSafe(margin, proof, false)) return null;
+        }
+        if (keeps_best_run && run.stock !== undefined && [...best_runs.values()].every(it => cost <= it.cost)) {
+            for (const [windows, it] of best_runs) if (cost < it.cost) best_runs.delete(windows);
+            best_runs.set(candidate, { cost, run: { stock: run.stock, check: run.check } });
+        }
+        return cost;
     }, keep);
     if (checkpoints.length === 0) return null;
 
+    const usesSliceThree = (windows: SerializableClockWindows): boolean => inherits_slice_three
+        || Object.values(windows).some(ranges => ranges.some(range => slice_three.has(range)));
     let plan: ReturnType<typeof unclockedRun> | undefined;
-    for (const windows of checkpoints) {
-        const confirmation = verifiedCheck("confirm", ...input(windows, FULL_CHECK_START_PHASES));
-        const { check } = confirmation;
-        if (!check.holds || check.confirmation_cut !== undefined || check.wake_ups === undefined
-            || (capture.check.long_run_proven === true && check.long_run_proven !== true)
-            || !keep(costKey(check.wake_ups), baseline_cost) || !edgeIsSafe(windows, confirmation, costKey(check.wake_ups) === 0)) continue;
-        plan ??= unclockedRun(planned, { ...options, ...swings, logger });
-        if (plan.run.duration.ticks !== period) return null;
+    const confirm = (accept: TightenVerifiedClockInput["accept"]): ConfirmedClock | null => {
+        for (const windows of checkpoints) {
+            const confirmation = verifiedCheck("confirm", ...input(windows, FULL_CHECK_START_PHASES));
+            const { check } = confirmation;
+            if (!check.holds || check.confirmation_cut !== undefined || check.wake_ups === undefined
+                || (capture.check.long_run_proven === true && check.long_run_proven !== true)
+                || !keep(costKey(check.wake_ups), baseline_cost) || !edgeIsSafe(windows, confirmation, costKey(check.wake_ups) === 0)) continue;
+            plan ??= unclockedRun(planned, { ...options, ...swings, logger });
+            if (plan.run.duration.ticks !== period) return null;
 
-        try {
-            const clock = clockOfPlan(plan, { lane_hand_room: "never" });
-            const verified = { ...plan, run: { ...plan.run, stability_check: {
-                ...plan.run.stability_check, as_built: check, holds: check.holds,
-            } } };
-            const uses_slice_three = accept !== undefined
-                && Object.values(windows).some(ranges => ranges.some(range => slice_three.has(range)));
-            let countBaseline: (() => number) | undefined;
-            const made = exportClock(verified, clock, windowMap(windows), options, {
-                histories: confirmation.result,
-                left_open: new Map(Object.entries(selected.always_on_reasons ?? {})),
-                fuel_hand_room_ticks: selected.fuel_hand_room_ticks,
-                search: selected.search,
-                derived_clock_windows: selected.derived_clock_windows,
-                ...(uses_slice_three && legacy_export !== undefined && legacy_export.combinators === undefined && {
-                    count_baseline: { windows: () => windowMap(proven), receive: count => { countBaseline = count; } },
-                }),
-            });
-            const exported_wiring = new Set(made.schedule.inserter_combinators.flatMap(it => it.inserter_ids));
-            if (JSON.stringify(made.chest_drills ?? []) !== JSON.stringify(selected.chest_drills ?? [])
-                || JSON.stringify(made.unplanned_inserter_clocks ?? {}) !== JSON.stringify(selected.unplanned_inserter_clocks ?? {})
-                || Object.keys(windows).length !== Object.keys(made.clock_windows).length
-                || Object.entries(windows).some(([id, ranges]) => JSON.stringify(ranges) !== JSON.stringify(made.clock_windows[id]))
-                || exported_wiring.size !== wired.size || selected.wired_inserters.some(id => !exported_wiring.has(id))) continue;
-            const result = { ...made, used_terminal_swing_count: selected.used_terminal_swing_count, belt: selected.belt,
-                coordinated_sources: selected.coordinated_sources, region_layer: selected.region_layer,
-                metered_takers: selected.metered_takers, round_robin_polling: selected.round_robin_polling,
-                window_maker: selected.window_maker, pickups_from_entry: selected.pickups_from_entry,
-                chest_drills: selected.chest_drills, always_on_reasons: selected.always_on_reasons,
-                // the decisions of the steps that made the windows: the tightened clock keeps their shape (see `repeatClassesOf`)
-                ...(selected.metered_input_windows && { metered_input_windows: selected.metered_input_windows }),
-                ...(selected.metered_output_windows && { metered_output_windows: selected.metered_output_windows }),
-                ...(selected.staggered_input_windows && { staggered_input_windows: selected.staggered_input_windows }),
-                ...(selected.region_copies && { region_copies: selected.region_copies }) };
-            const confirmed = confirmation.stock === undefined ? undefined : { stock: confirmation.stock, check };
-            if (legacy_export !== undefined && countBaseline !== undefined) legacy_export.combinators = countBaseline();
-            if (accept?.(result, confirmed, capture.check.counters, uses_slice_three) !== false) return result;
-        } catch (error) {
-            if (!(error instanceof EntityRouteError)) throw error;
+            try {
+                const clock = clockOfPlan(plan, { lane_hand_room: "never" });
+                const verified = { ...plan, run: { ...plan.run, stability_check: {
+                    ...plan.run.stability_check, as_built: check, holds: check.holds,
+                } } };
+                const uses_slice_three = accept !== undefined && usesSliceThree(windows);
+                let countBaseline: (() => number) | undefined;
+                const made = exportClock(verified, clock, windowMap(windows), options, {
+                    histories: confirmation.result,
+                    left_open: new Map(Object.entries(selected.always_on_reasons ?? {})),
+                    fuel_hand_room_ticks: selected.fuel_hand_room_ticks,
+                    search: selected.search,
+                    derived_clock_windows: selected.derived_clock_windows,
+                    ...(uses_slice_three && legacy_export !== undefined && legacy_export.combinators === undefined && {
+                        count_baseline: { windows: () => windowMap(proven), receive: count => { countBaseline = count; } },
+                    }),
+                });
+                const exported_wiring = new Set(made.schedule.inserter_combinators.flatMap(it => it.inserter_ids));
+                if (JSON.stringify(made.chest_drills ?? []) !== JSON.stringify(selected.chest_drills ?? [])
+                    || JSON.stringify(made.unplanned_inserter_clocks ?? {}) !== JSON.stringify(selected.unplanned_inserter_clocks ?? {})
+                    || Object.keys(windows).length !== Object.keys(made.clock_windows).length
+                    || Object.entries(windows).some(([id, ranges]) => JSON.stringify(ranges) !== JSON.stringify(made.clock_windows[id]))
+                    || exported_wiring.size !== wired.size || selected.wired_inserters.some(id => !exported_wiring.has(id))) continue;
+                const result = { ...made, used_terminal_swing_count: selected.used_terminal_swing_count, belt: selected.belt,
+                    coordinated_sources: selected.coordinated_sources, region_layer: selected.region_layer,
+                    metered_takers: selected.metered_takers, round_robin_polling: selected.round_robin_polling,
+                    window_maker: selected.window_maker, pickups_from_entry: selected.pickups_from_entry,
+                    chest_drills: selected.chest_drills, always_on_reasons: selected.always_on_reasons,
+                    // the decisions of the steps that made the windows: the tightened clock keeps their shape (see `repeatClassesOf`)
+                    ...(selected.metered_input_windows && { metered_input_windows: selected.metered_input_windows }),
+                    ...(selected.metered_output_windows && { metered_output_windows: selected.metered_output_windows }),
+                    ...(selected.staggered_input_windows && { staggered_input_windows: selected.staggered_input_windows }),
+                    ...(selected.region_copies && { region_copies: selected.region_copies }) };
+                const confirmed = confirmation.stock === undefined ? undefined : { stock: confirmation.stock, check };
+                if (legacy_export !== undefined && countBaseline !== undefined) legacy_export.combinators = countBaseline();
+                if (accept?.(result, confirmed, capture.check.counters, uses_slice_three) !== false) return { result, windows };
+            } catch (error) {
+                if (!(error instanceof EntityRouteError)) throw error;
+            }
         }
-    }
-    return null;
+        return null;
+    };
+    const [cheapest] = checkpoints;
+    const best = best_runs.get(cheapest);
+    return { counted_before: capture.check.counters, confirm,
+        ...(best !== undefined && { best: { windows: cheapest, run: best.run, uses_slice_three: usesSliceThree(cheapest) } }) };
 }
 
 
@@ -245,9 +298,8 @@ type AcceptTightening<T> = (result: BlueprintGenerationResult, selected: Tighten
 
 
 /**
- * Tightens the selected clock, then once more from the clock the first pass accepted, reading the stock its confirmation
- * recorded. `acceptOf` takes or refuses each confirmed clock against the clock that pass started from; `nextOf` gives the
- * input of the next pass from an accepted clock (undefined: none). A pass that finds nothing keeps the clock before it.
+ * Tightens the selected clock in two passes (see `passesOf`). `acceptOf` takes or refuses each confirmed clock against the clock it is
+ * given; `nextOf` gives the input of a pass that starts from an accepted clock (undefined: none).
  *
  * Late openings can win a first pass that the second can then only narrow, ending above the clock the passes reach without
  * them. So the passes run without late openings first; where some pass proposed late openings, they run again with them, from
@@ -274,38 +326,64 @@ export function tightenInPasses<T>(input: Omit<TightenVerifiedClockInput, "recor
 }
 
 
-/** The passes of `tightenInPasses` with these late-opening settings: the clock accepted last and its confirmed wake-ups */
+/**
+ * The passes of `tightenInPasses` with these late-opening settings: the clock accepted last and its confirmed wake-ups.
+ *
+ * The second pass starts from the cheapest clock the first one screened, so that only the last clock is confirmed and tried. That
+ * clock is held to the selected clock on every count, since nothing else compared the first pass's clock with it, and it needs fewer
+ * wake-ups than the first pass's clock. Where the second pass gives none, the clocks of the first are confirmed. If another of them
+ * than the cheapest is taken, the second pass starts again from that one.
+ */
 function passesOf<T>(input: Omit<TightenVerifiedClockInput, "recorded" | "original" | "accept">,
     acceptOf: AcceptTightening<T>,
     nextOf: (accepted: T) => TightenSelectedInput | undefined,
     late: Pick<TightenVerifiedClockInput, "late_openings" | "onLateOpenings" | "onCapture">,
-    first?: RecordedCapture): { value: T; wake_ups?: number } | null {
-    const original = input.selected.clock_windows;
-    let selected = input.selected;
-    let recorded = first;
-    let inherited_origin = false;
-    let accepted: { value: T; wake_ups?: number } | null = null;
-    for (let pass = 0; pass < MAX_TIGHTEN_PASSES; pass++) {
-        let found: { value: T; confirmed?: RecordedCapture } | undefined;
-        const from = selected;
+    recorded?: RecordedCapture): { value: T; wake_ups?: number } | null {
+    const { selected } = input;
+    const screen = (from: TightenSelectedInput, run: RecordedCapture | undefined,
+        settings: Pick<TightenVerifiedClockInput, "inherits_slice_three" | "keeps_best_run">) =>
+        screenPass({ ...input, ...late, selected: from, recorded: run, original: selected.clock_windows, ...settings }, ordinaryTightening);
+    const take = (pass: ScreenedPass, from: TightenSelectedInput, counted_before = pass.counted_before) => {
+        let found: { value: T; wake_ups?: number; confirmed?: RecordedCapture; uses_slice_three: boolean } | undefined;
+        const taken = pass.confirm((result, confirmed, _counted, uses_slice_three) => {
+            const value = acceptOf(result, from, counted_before, uses_slice_three);
+            if (value === null) return false;
+            found = { value, wake_ups: confirmed?.check.wake_ups?.wake_ups_per_minute, confirmed, uses_slice_three };
+            return true;
+        });
+        return taken === null || found === undefined ? null : { ...found, windows: taken.windows };
+    };
+    const orNoRoute = <R>(work: () => R): R | null => {
         try {
-            tightenVerifiedClock({ ...input, ...late, selected: from, recorded, original, accept: (result, confirmed, counted_before, uses_slice_three) => {
-                const value = acceptOf(result, from, counted_before, inherited_origin || uses_slice_three);
-                if (value === null) return false;
-                inherited_origin ||= uses_slice_three;
-                found = { value, confirmed };
-                return true;
-            } });
+            return work();
         } catch (error) {
-            if (pass === 0 || !(error instanceof EntityRouteError)) throw error;
+            if (!(error instanceof EntityRouteError)) throw error;
+            return null;
         }
-        if (found === undefined) break;
-        accepted = { value: found.value, wake_ups: found.confirmed?.check.wake_ups?.wake_ups_per_minute };
-        if (pass + 1 >= MAX_TIGHTEN_PASSES || found.confirmed === undefined) break;
-        const next = nextOf(found.value);
-        if (next === undefined) break;
-        selected = next;
-        recorded = found.confirmed;
+    };
+
+    // A clock whose wake-ups are the mean of several starts has no such count from its screen, so there the first pass is confirmed first.
+    const keeps_best_run = !hasStockTheClockDoesNotSet(createEntityRegistryFromConfig(input.config));
+    const first = screen(selected, recorded, { keeps_best_run });
+    if (first === null) return null;
+    const { best } = first;
+    const wake_ups = best?.run.check.wake_ups?.wake_ups_per_minute ?? 0;
+    if (best !== undefined && wake_ups > 0) {
+        const last = orNoRoute(() => {
+            const second = screen({ ...selected, clock_windows: best.windows, wake_ups }, best.run, { inherits_slice_three: best.uses_slice_three });
+            return second && take(second, { ...selected, wake_ups }, first.counted_before);
+        });
+        if (last !== null) return { value: last.value, wake_ups: last.wake_ups };
     }
-    return accepted;
+    const taken = take(first, selected);
+    if (taken === null) return null;
+    const accepted = { value: taken.value, wake_ups: taken.wake_ups };
+    if (taken.confirmed === undefined || taken.windows === best?.windows) return accepted;
+    const next = nextOf(taken.value);
+    if (next === undefined) return accepted;
+    const last = orNoRoute(() => {
+        const second = screen(next, taken.confirmed, { inherits_slice_three: taken.uses_slice_three });
+        return second && take(second, next);
+    });
+    return last === null ? accepted : { value: last.value, wake_ups: last.wake_ups };
 }
