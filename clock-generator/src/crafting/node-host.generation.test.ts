@@ -1,9 +1,8 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
+import { twoFoundries } from "../../tests/configs/foundry-takers";
 import { isolatedPair } from "../../tests/configs/isolated-output-swing-pair";
-import { config_paths } from "../config/config-paths";
-import { loadConfigFromFile } from "../config/loader";
 import { openNativeSession } from "../node";
 import { generateClockAlternatives } from "./alternatives";
 import { quiet, withSearches } from "./generate-blueprint-test-helpers";
@@ -116,7 +115,7 @@ it("uses fresh Find and Full plans, continues waits and opens each exhaustive pa
 }, 600_000);
 
 it("dispatches the region cut as a nested plan and replaces the selected occurrence in its source slot", async () => {
-    const config = withSearches(await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS));
+    const config = withSearches(await twoFoundries());
     const observed = trace();
     const close = openNativeSession();
     try {
