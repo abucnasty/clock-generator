@@ -76,14 +76,16 @@ fn move_bonus_bar(bar: &mut f64, step: f64, mining_time: f64) -> f64 {
     items
 }
 
-/// The ordinary mining bar advances by one paid working tick.
-pub(crate) fn advance_bar(progress: &mut f64, step: f64, mining_time: f64) -> bool {
+/// The ordinary mining bar advances by one paid working tick; returns the items it made. The game takes one mining time
+/// off after another, so a drill faster than an item a tick makes several, whatever room its target has.
+pub(crate) fn advance_bar(progress: &mut f64, step: f64, mining_time: f64) -> f64 {
     *progress += step;
-    if *progress >= mining_time {
+    let mut items = 0.0;
+    while *progress >= mining_time {
         *progress -= mining_time;
-        return true;
+        items += 1.0;
     }
-    false
+    items
 }
 
 impl Drill {
@@ -154,7 +156,7 @@ impl Drill {
             None => 1.0,
             Some(e) => libm::fminimum(1.0, e.buffer / e.per_tick),
         };
-        let mut mined = if advance_bar(&mut self.progress, self.step * share, self.mining_time) { 1.0 } else { 0.0 };
+        let mut mined = advance_bar(&mut self.progress, self.step * share, self.mining_time);
         mined += move_bonus_bar(&mut self.bonus, self.bonus_step * share, self.mining_time);
         // spend(true, this): a tick of work draws a tick of energy; a drill keeps working, so the buffer is topped up
         if let Some(e) = self.energy.as_mut() {
@@ -179,6 +181,21 @@ impl Drill {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Items of each tick from an empty bar at a mining time of 1, just under, at and well over one item a tick
+    #[test]
+    fn the_mining_bar_makes_every_whole_mining_time_it_holds() {
+        for (step, items, left) in [
+            (0.9375, [0.0, 1.0, 1.0, 1.0], 0.75),
+            (1.0, [1.0, 1.0, 1.0, 1.0], 0.0),
+            (1.5625, [1.0, 2.0, 1.0, 2.0], 0.25),
+            (8.25, [8.0, 8.0, 8.0, 9.0], 0.0),
+        ] {
+            let mut bar = 0.0;
+            assert_eq!([(); 4].map(|()| advance_bar(&mut bar, step, 1.0)), items, "{step} a tick");
+            assert_eq!(bar, left, "{step} a tick");
+        }
+    }
 
     /// Raw bar, step, mining time, resulting bar and items recorded in the drill remainder probes.
     #[test]
