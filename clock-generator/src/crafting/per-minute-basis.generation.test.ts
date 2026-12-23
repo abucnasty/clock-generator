@@ -6,6 +6,7 @@ import { game_fixture_paths } from "../../tests/game/helpers/fixture-paths";
 import { rotateRanges, type SerializableClockWindows } from "./clock";
 import { signalsPerMinuteOf } from "./clock-signals";
 import { generateClockAlternatives } from "./alternatives";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
 import { simulateClockOnly, wakeUpsFromStartsOf } from "./trial-long-run";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { inserterEnds } from "./inserter-counters";
@@ -89,10 +90,20 @@ describe("same-item straight belt pickup", () => {
 test("counts the settled whole-bin samples at every start of an iron-bacteria loop", async () => {
     const sample = await loadConfigFromFile(config_paths.IRON_BACTERIA_380_CULTIVATION);
     const config = { ...sample, setpoint: { ...sample.setpoint, items_per_second: 360 } };
-    const { alternatives } = generateClockAlternatives(config, { logger: quiet });
-    const { result } = alternatives.find(clock => clock.id === "time_study_windows")!;
-    expect(result.simulation_duration.ticks).toBe(96);
-    const from_starts = wakeUpsFromStartsOf(config, result.clock_windows, 96, 576, 7200, quiet);
+    const spans = (...ranges: [number, number][]) => ranges.map(([start, end]) => ({ start, end }));
+    // the enable windows Time Study gives this loop at 360 a second, on a window cycle of 96 ticks
+    const outputs = spans([0, 4], [10, 14], [21, 25], [32, 36], [42, 46], [53, 57], [64, 68], [74, 78], [85, 89]);
+    const belt_feeders = spans([11, 21], [60, 81]);
+    const loop_inserters = spans([5, 13], [53, 61]);
+    const windows: SerializableClockWindows = {
+        "inserter:1": outputs, "inserter:3": outputs, "inserter:4": outputs, "inserter:6": outputs,
+        "inserter:7": loop_inserters, "inserter:8": loop_inserters, "inserter:9": belt_feeders, "inserter:10": belt_feeders,
+    };
+    const { context } = planClockAlternatives(config, { logger: quiet });
+    const made = runClockAlternativeTask(config, context, "derived", { logger: quiet })!.alternatives.find(clock => clock.id === "time_study_windows")!;
+    expect(made.result.simulation_duration.ticks).toBe(96);
+    expect(made.result.clock_windows).toEqual(windows);
+    const from_starts = wakeUpsFromStartsOf(config, windows, 96, 576, 7200, quiet);
     expect(from_starts?.places).toEqual([0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88]);
     expect(from_starts?.wake_ups_per_minute).toEqual([462, 462, 466.5, 534, 525, 525, 525, 525, 525, 525, 463.5, 462]);
     expect(from_starts?.mean).toBe(500);
