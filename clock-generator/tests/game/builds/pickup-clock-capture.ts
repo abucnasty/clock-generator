@@ -11,7 +11,6 @@ import { GeneratedClock } from "../../../src/harness/factorio-harness-checks";
 import {recipesMaking} from "../../../src/harness/recording-output";
 import {Recording} from "../../../src/verification/recording";
 import {FixtureBeltSpeed, speedCapture} from "../helpers/belt-speed-fixtures";
-import {withSearchFromEveryStart} from "../helpers/search-switch";
 import {composeProbeSource} from "../helpers/probe-source";
 import {assertPickupClockHardware} from "./pickup-clock-speed-hardware";
 import {judgeBaseline, judgeBaselineOfFinals, RunRecord} from "../helpers/run-judgement";
@@ -96,8 +95,6 @@ export interface PickupClockScenario {
     staged?: boolean;
     /** The staged start is the backpressure start (`staged_start.backpressure`): the part of the build no clock controls fills first, and the lock opens at the clock's first tick */
     backpressure?: boolean;
-    /** The clock is the one the generator makes with CLOCK_SEARCH_FROM_EVERY_START on (tests/game/helpers/search-switch.ts); the record, made with it off, does not select it */
-    from_every_start?: boolean;
     probe: {family: string; machine_name?: string; ingredients?: readonly [string, string]; output_to_belt?: boolean;
         trace_ticks?: number; stackSize?: number; assemblers?: number; tail?: number;
         /** The car probe's per-tick series (iron-plate-80-car-chest-series-prelude.lua), with the clock's window cycle in ticks */
@@ -147,7 +144,7 @@ async function prepare(scenario: PickupClockScenario): Promise<Prepared> {
         generated.set(key, kept);
         return kept;
     }
-    const alternatives = withSearchFromEveryStart(scenario.from_every_start === true, () => generateClockAlternatives(config, {logger: quiet}));
+    const alternatives = generateClockAlternatives(config, {logger: quiet});
     const selected = scenario.alternative === undefined ? alternatives.alternatives[alternatives.selected_index]
         : alternatives.alternatives.find(alternative => alternative.id === scenario.alternative);
     if (!selected) throw new Error(`No alternative ${scenario.alternative} for ${scenario.name}`);

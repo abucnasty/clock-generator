@@ -35,8 +35,7 @@ import type { VerdictWithCopies } from '../copies-verdict';
  * round-robin-polling.ts). No product over the groups is searched, and nothing is ranked by a prediction.
  * - **The starts:** the local choice also starts from each stable clock among the parts whose wakeups a minute tie the recommended
  * clock's as the selection compares them (`costKey`), every group on that clock's windows (`localChoiceStarts`). The clock is the
- * result with the fewest wakeups, of equals the recommended clock's start's (`localChoiceFromStarts`). With `CLOCK_SEARCH_FROM_EVERY_START=1`
- * every stable part is a start, tied or not (off by default).
+ * result with the fewest wakeups, of equals the recommended clock's start's (`localChoiceFromStarts`).
  * - **With the copies:** the end of the local choice is judged with the copies, as the listing judges a clock (`verdictWithCopies`); where
  * it does not hold with them, the local choice runs again and takes only compositions that do (`localChoiceWithCopies`).
  * - **The clock** is then checked as a whole: the one-tick margin here (`holdsWithMargin`), and the checks of every alternative
