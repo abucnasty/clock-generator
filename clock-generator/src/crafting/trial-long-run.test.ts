@@ -74,26 +74,31 @@ describe("the rates and wake-ups of a long run that repeats", () => {
     });
 
     // a repeat that closes on the span's last tick, where the window cycle times the count is just under that whole tick
-    it.each<[keyof typeof config_paths, number, number, number, number, number, number]>([
-        ["AUTOMATION_SCIENCE_240", 363, 5, 45, 3267, 2904, 1280],
-        ["INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK", 495, 7, 28, 1980, 1485, 1344],
-    ])("judge every tick of the span where its length rounds down: %s, %i/%i ticks", async (name, numerator, denominator, window_cycles, closing, repeat, items) => {
-        const config = await loadConfigFromFile(config_paths[name]);
+    it.each([
+        { rate: { numerator: 43200, denominator: 179 }, ticks: 358, scale: 5, window_cycles: 25, closing: 1790, repeat: 1074, items: 1344 },
+        { rate: { numerator: 2688, denominator: 11 }, ticks: 495, scale: 7, window_cycles: 28, closing: 1980, repeat: 1485, items: 1344 },
+    ])("judge every tick of the span where its length rounds down: $ticks/$scale ticks", async ({ rate, ticks, scale, window_cycles, closing, repeat, items }) => {
+        const name = "INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK";
+        const sample = await loadConfigFromFile(config_paths[name]);
+        // the plan of this rate has the fractional window cycle, and the run takes it from the plan
+        const config = { ...sample, setpoint: { ...sample.setpoint, items_per_second: rate } };
         const { windows } = recordedClock(name);
-        const period = numerator / denominator;
-        expect(period * window_cycles).toBeLessThan(closing);
-        // the plan's window cycle is another one: the run is told this one
-        const start = { window_cycle_ticks: period };
-        const long_run = longRunOfFreeRunningBuild(config, windows, period, 1, quiet, period * window_cycles - 1, start, "wake-ups")!;
-        expect(long_run.proven).toBe(true);
-        const { built, first } = longRunInputsOf(config, windows, period, quiet, period * window_cycles - 1, start, "wake-ups")!;
+        const period = ticks / scale;
+        const { built, first } = longRunInputsOf(config, windows, period, quiet, period * window_cycles - 1, {}, "wake-ups")!;
         expect(first.simulate_window_cycles).toBe(window_cycles);
+        const { record_next_repeat, ...without } = first;
+        expect(record_next_repeat).toBe(true);
+        const plain = runBuild(built, without);
+        expect(plain.duration.ticks).toBe(period);
+        expect(plain.recorded_duration.ticks).toBe(period * window_cycles);
+        expect(plain.recorded_duration.ticks).toBeLessThan(closing);
+
+        const long_run = longRunOfFreeRunningBuild(config, windows, period, 1, quiet, period * window_cycles - 1, {}, "wake-ups")!;
+        expect(long_run.proven).toBe(true);
         expect.soft(long_run.stock.ticks).toBe(closing);
         expect.soft(long_run.stock.inserters.map(it => it.held.length)).toEqual(long_run.stock.inserters.map(() => closing));
         expect.soft(long_run.judged.reduce((sum, count) => sum + count, 0)).toBe(items);
-        const { record_next_repeat, ...without } = first;
-        expect(record_next_repeat).toBe(true);
-        expect.soft(long_run.stock).toEqual(runBuild(built, without).machine_stock);
+        expect.soft(long_run.stock).toEqual(plain.machine_stock);
         const observed = long_run.rateObservation();
         expect([observed.from_tick, observed.to_tick, observed.stock.ticks]).toEqual([closing, closing + repeat, closing + repeat + 1]);
     });
