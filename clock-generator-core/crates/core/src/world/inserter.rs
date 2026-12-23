@@ -109,6 +109,7 @@ pub struct Inserter {
 }
 
 impl Inserter {
+    #[inline]
     fn index_of(&self, item: Item) -> isize {
         self.items.iter().position(|&i| i == item).map(|p| p as isize).unwrap_or(-1)
     }
@@ -261,6 +262,7 @@ pub(crate) fn drop_drop(ins: &mut Inserter, env: &mut Env) -> Result<(), String>
     Ok(())
 }
 
+#[inline]
 fn drop_accepts_hand(ins: &Inserter, env: &Env) -> bool {
     match &ins.drop {
         Drop::Container { container } => env.containers[*container].accepts_hand(ins.held.map(|h| h.0), &ins.items),
@@ -269,6 +271,7 @@ fn drop_accepts_hand(ins: &Inserter, env: &Env) -> bool {
     }
 }
 
+#[inline]
 fn drop_takes_at(ins: &Inserter, env: &Env, index: usize) -> bool {
     match &ins.drop {
         Drop::Container { .. } | Drop::Belt { .. } => true,
@@ -276,6 +279,7 @@ fn drop_takes_at(ins: &Inserter, env: &Env, index: usize) -> bool {
     }
 }
 
+#[inline]
 fn drop_takes(ins: &Inserter, env: &Env, item: Item) -> bool {
     match &ins.drop {
         Drop::Container { .. } | Drop::Belt { .. } => true,
@@ -1035,6 +1039,7 @@ fn shown_while_enabled(ins: &Inserter, machines: &[Machine], containers: &[Conta
 }
 
 /// Hand.step
+#[inline]
 pub fn phase_step(ins: &mut Inserter, env: &mut Env) -> Result<(), String> {
     match ins.phase {
         InserterPhase::Pickup => pickup_pickup(ins, env)?,
@@ -1046,6 +1051,7 @@ pub fn phase_step(ins: &mut Inserter, env: &mut Env) -> Result<(), String> {
 }
 
 /// Hand.sleepReason
+#[inline]
 pub fn sleep_reason(ins: &mut Inserter, env: &Env) -> Option<SleepReason> {
     if ins.phase == InserterPhase::Swing || ins.phase == InserterPhase::Drop {
         return None;

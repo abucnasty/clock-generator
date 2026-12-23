@@ -77,14 +77,15 @@ impl Inventory {
         if amount < 0.0 {
             panic!("Cannot remove negative amount: {amount}");
         }
-        self.wrote();
-        let record = match self.records.iter().position(|(i, _)| *i == item) {
-            Some(at) => &mut self.records[at],
-            None => self.records.push_mut((item, 0.0)),
-        };
-        if record.1 < amount {
-            panic!("Insufficient inventory: have {}, need {amount} of item {item}", record.1);
+        let at = self.records.iter().position(|(i, _)| *i == item);
+        let have = at.map_or(0.0, |at| self.records[at].1);
+        if have < amount {
+            panic!("Insufficient inventory: have {have}, need {amount} of item {item}");
         }
-        record.1 -= amount;
+        self.wrote();
+        match at {
+            Some(at) => self.records[at].1 = have - amount,
+            None => self.records.push((item, have - amount)),
+        }
     }
 }

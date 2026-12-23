@@ -43,13 +43,15 @@ pub struct WakeTable {
     pub crafting: Vec<Option<MachineSeal>>,
     /// Control answers for drills feeding machines, sampled before inserters and used after machines.
     machine_drill_controls: Vec<(usize, bool)>,
+    /// `finish_controls`' list, empty between ticks: kept only for its memory
+    opening: Vec<usize>,
 }
 
 impl WakeTable {
     pub(crate) fn continuation_clone_bytes(&self) -> usize {
         use crate::world::clone_bytes::slice_bytes;
         slice_bytes(&self.due) + slice_bytes(&self.machines) + slice_bytes(&self.crafting)
-            + slice_bytes(&self.machine_drill_controls)
+            + slice_bytes(&self.machine_drill_controls) + slice_bytes(&self.opening)
     }
 }
 
@@ -166,10 +168,9 @@ impl World {
 
     /// InserterScheduling.completeUpdate (nobody observes). `linesStill` and `roomForStack` advance lanes, so they are
     /// asked only where the TypeScript's conditions reach them, in its order.
-    fn complete_update(&mut self, i: usize) {
+    fn complete_update(&mut self, i: usize, member: usize) {
         let World { inserters, machines, containers, sched, tick, belts, casting, .. } = self;
         let ins = &mut inserters[i];
-        let member = sched.member_of[i];
         let picked = sched.updating == Some(member) && ins.items_picked_up > sched.updating_pickups_before;
         sched.updating = None;
         if !ins.control.looks_ahead {
@@ -181,14 +182,11 @@ impl World {
             env.sched.members[member].leaving = false;
             return;
         };
-        // both read the machines only, which nothing above changed: asked only where a reason is given
-        let takes_nothing = drop_takes_nothing(ins, &env);
-        let waits_for_items = pickup_waits_for_items(ins, &env);
         // refusedOnMovingLines: an empty hand from a belt its machine refuses stays while a line it takes from moves
         if reason == SleepReason::DestinationRefused
             && env.sched.members[member].machine_source.is_none()
             && ins.held.is_none()
-            && takes_nothing == Some(false)
+            && drop_takes_nothing(ins, &env) == Some(false)
             && pickup_lines_still(ins, &mut env) == Some(false)
         {
             env.sched.members[member].leaving = false;
@@ -204,9 +202,8 @@ impl World {
             env.sched.members[member].leaving = false;
             return;
         }
-        let sched = &mut *env.sched;
-        if sched.leaves_next_update && !sched.members[member].leaving {
-            let m = &sched.members[member];
+        if env.sched.leaves_next_update && !env.sched.members[member].leaving {
+            let m = &env.sched.members[member];
             let waits_with = match reason {
                 SleepReason::SourceEmpty => m.machine_source.is_some(),
                 SleepReason::DestinationRefused => m.machine_sink.is_some(),
@@ -214,27 +211,27 @@ impl World {
                 SleepReason::DestinationFull => false,
             };
             if waits_with {
-                sched.members[member].leaving = true;
+                env.sched.members[member].leaving = true;
             }
             return;
         }
-        sched.members[member].leaving = false;
-        let sink = sched.members[member].machine_sink;
+        env.sched.members[member].leaving = false;
+        let sink = env.sched.members[member].machine_sink;
         if reason == SleepReason::SourceEmpty && source.is_some() {
             // a partial take into a polled sink sleeps only with room for a stack at its drop (asked above)
             let list = if picked { WaitList::Both } else { WaitList::Source };
-            sched.register_entry_of(member, list);
-            sched.deactivate_node(member);
+            env.sched.register_entry_of(member, list);
+            env.sched.deactivate_node(member);
         } else if reason == SleepReason::DestinationRefused && sink.is_some() {
             let mut list = WaitList::Sink;
-            if source.is_some() && ins.held.is_none() && takes_nothing == Some(false) {
-                list = if waits_for_items == Some(true) { WaitList::Source } else { WaitList::Both };
+            if source.is_some() && ins.held.is_none() && drop_takes_nothing(ins, &env) == Some(false) {
+                list = if pickup_waits_for_items(ins, &env) == Some(true) { WaitList::Source } else { WaitList::Both };
             }
-            sched.register_entry_of(member, list);
-            sched.deactivate_node(member);
+            env.sched.register_entry_of(member, list);
+            env.sched.deactivate_node(member);
         } else if reason == SleepReason::ControlDisabled {
-            sched.clear_entry(member);
-            sched.deactivate_node(member);
+            env.sched.clear_entry(member);
+            env.sched.deactivate_node(member);
         }
     }
 
@@ -246,26 +243,24 @@ impl World {
         #[cfg(feature = "wakecount")]
         crate::wakecount::finish(self, self.wakes.min_due <= self.tick);
         #[cfg(feature = "wakecheck")]
-        let full = self.opening_of(false);
+        let full = self.opening_of(false, Vec::new());
         if self.wakes.min_due > self.tick {
             #[cfg(feature = "wakecheck")]
-            assert!(full.is_none(), "tick {}: an opening edge while no control is due: {full:?}", self.tick);
+            assert!(full.is_empty(), "tick {}: an opening edge while no control is due: {full:?}", self.tick);
             return;
         }
         #[cfg(feature = "wakecount")]
         crate::wakecount::site(crate::wakecount::SITE_OPENING);
-        let opening = {
-            self.opening_of(true)
-        };
+        let opening = std::mem::take(&mut self.wakes.opening);
+        let mut opening = self.opening_of(true, opening);
         #[cfg(feature = "wakecount")]
         crate::wakecount::site(crate::wakecount::SITE_OTHER);
         #[cfg(feature = "wakecheck")]
         assert_eq!(full, opening, "tick {}: the wake list's opening edges differ from the full walk's", self.tick);
-        if let Some(opening) = opening {
-            for member in opening {
-                self.sched.alarm_by(member, crate::scheduling::CAUSE_CONTROL_EDGE);
-            }
+        for member in opening.drain(..) {
+            self.sched.alarm_by(member, crate::scheduling::CAUSE_CONTROL_EDGE);
         }
+        self.wakes.opening = opening;
         #[cfg(feature = "wakecount")]
         crate::wakecount::site(crate::wakecount::SITE_DUE);
         self.reschedule_wakes();
@@ -273,11 +268,11 @@ impl World {
         crate::wakecount::site(crate::wakecount::SITE_OTHER);
     }
 
-    /// finishControls' members to alarm, in order (None for none): over the members whose control is due (`due_only`),
-    /// a clock answering from its kept stretches; or over every member, worked out without them (check mode)
-    fn opening_of(&mut self, due_only: bool) -> Option<Vec<usize>> {
+    /// finishControls' members to alarm, in order, put in the empty list `opening`: over the members whose control is
+    /// due (`due_only`), a clock answering from its kept stretches; or over every member, worked out without them (check mode)
+    fn opening_of(&mut self, due_only: bool, mut opening: Vec<usize>) -> Vec<usize> {
+        debug_assert!(opening.is_empty(), "tick {}: members of an earlier tick would be alarmed again", self.tick);
         let now = self.tick;
-        let mut opening: Vec<usize> = Vec::new();
         let mut ordered = true;
         #[cfg(feature = "wakecount")]
         let mut visits = 0u64;
@@ -316,10 +311,7 @@ impl World {
         }
         #[cfg(feature = "wakecount")]
         crate::wakecount::finish_visits(self, visits);
-        if opening.is_empty() {
-            return None;
-        }
-        if ordered {
+        if ordered && opening.len() > 1 {
             // a stable sort, ascending by decider build order (a - b in the TypeScript)
             let order = |member: &usize| self.inserters[self.sched.members[*member].inserter].control.decider_build_order.unwrap();
             opening.sort_by(|a, b| {
@@ -333,7 +325,7 @@ impl World {
                 }
             });
         }
-        Some(opening)
+        opening
     }
 
     /// Advance the tick, read controls for machine-target drills, then update chest and belt drills.
@@ -376,10 +368,8 @@ impl World {
                 && self.inserters[i].swing_entered_tick.is_some_and(|e| self.tick - e < self.inserters[i].swing_ticks);
             #[cfg(feature = "wakecount")]
             crate::wakecount::site(crate::wakecount::SITE_RULE);
-            self.sched.updating = Some(member);
-            self.sched.updating_pickups_before = self.inserters[i].items_picked_up;
             // a hand mid-swing before its end tick, with no swap to clear and not leaving, writes nothing in its update
-            // but the two fields above: its rule stays (no status, no observer), its step has nothing to do in a swing,
+            // but the two fields below: its rule stays (no status, no observer), its step has nothing to do in a swing,
             // and completeUpdate gives no reason to sleep in a swing; it ends with nothing updating
             let passes = {
                 let a = &self.inserters[i];
@@ -392,9 +382,10 @@ impl World {
             if passes {
                 #[cfg(feature = "wakecount")]
                 crate::wakecount::passed_over();
-                self.sched.updating = None;
                 continue;
             }
+            self.sched.updating = Some(member);
+            self.sched.updating_pickups_before = self.inserters[i].items_picked_up;
             // check mode runs the whole update and asks that it wrote nothing
             #[cfg(feature = "wakecheck")]
             let passed = passes.then(|| (self.inserters[i].clone(), self.sched.members[member].clone(), self.sched.nodes[member].clone()));
@@ -427,7 +418,7 @@ impl World {
             {
                 #[cfg(feature = "wakecount")]
                 crate::wakecount::site(crate::wakecount::SITE_COMPLETE);
-                self.complete_update(i);
+                self.complete_update(i, member);
             }
             #[cfg(feature = "wakecheck")]
             if let Some(before) = passed {
