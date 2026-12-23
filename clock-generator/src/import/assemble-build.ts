@@ -374,11 +374,6 @@ export function assemble(
         if (ends) notes.based(ends.basis, "inserter-ends", i.entity_number);
         const filter = inserter_filters.get(i.entity_number);
         if (filter?.missing_item) notes.add("filter-no-item:filters", i.entity_number);
-        const control = e.control_behavior;
-        const condition = control?.circuit_condition;
-        if (control?.circuit_enabled === true && typeof condition === "object" && condition !== null && !Array.isArray(condition)) {
-            notes.add("circuit:enable", i.entity_number);
-        }
         // a spoil priority changes no row: the clock does not model spoiling, so the inserter only gets a note; any other value gets none
         if (e.spoil_priority === "spoiled-first") notes.add("inserter:spoiled-first", i.entity_number);
         if (e.spoil_priority === "fresh-first") notes.add("inserter:fresh-first", i.entity_number);
@@ -769,6 +764,7 @@ export function assemble(
         speeds: import_speeds,
         units: [],
         parts: [],
+        removed_entities: [],
         selection: cut === undefined ? null : {
             units: [], parts: [],
             lanes: cut_lanes.map(l => ({

@@ -715,7 +715,7 @@ describe('a pasted blueprint', () => {
             expect(slotsOf(dialog).getByText('please check')).toBeDefined();
             expect(slot(dialog, /Filter 1: iron-plate/)).toBeDefined();
             expect(slot(dialog, /Filter 2: Stone/i)).toBeDefined();
-            expect(withNotes(dialog).getByText('Dropped the circuit condition from 1 inserter upon import. The generated clock controls it.')).toBeDefined();
+            expect(withNotes(dialog).queryByText(/circuit condition/)).toBeNull();
             expect(importAlert()).toBeNull();
             await pickItem(dialog, /Filter 1: iron-plate/, /copper-ore/);
             clearSlot(dialog, /Filter 2: Stone/i);
@@ -853,6 +853,57 @@ describe('a pasted blueprint', () => {
             }
             await user.click(apply());
             expect(appliedForm().inserters[1].filters).toEqual([{ name: "iron-plate", quality: "normal" }]);
+        });
+    });
+
+    describe('the sentence on removed circuits', () => {
+        const SENTENCE = 'Circuit wires and combinators were removed on import.';
+        const stock = { infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: 'iron-plate', count: 50, mode: 'at-least' }] } };
+        const condition = { control_behavior: { circuit_enabled: true, circuit_condition: { first_signal: { type: 'item', name: 'iron-plate' }, comparator: '>', constant: 0 } } };
+        /** A build of one machine with two poles, and what each case adds */
+        const paste = ({ wires, combinator, inserter }: { wires?: number[][]; combinator?: true; inserter?: object } = {}) => blueprintOf([
+            at(1, 'infinity-chest', 0.5, -0.5, stock), at(2, 'fast-inserter', 0.5, 0.5, { direction: 0, spoil_priority: 'spoiled-first', ...inserter }),
+            at(3, 'assembling-machine-2', 0.5, 2.5, { recipe: 'iron-gear-wheel' }),
+            at(4, 'medium-electric-pole', 5.5, 0.5), at(5, 'medium-electric-pole', 9.5, 0.5),
+            ...(combinator ? [at(6, 'decider-combinator', 14.5, 1)] : []),
+        ], wires && { wires });
+
+        it.each([
+            ['circuit wires', paste({ wires: [[4, 5, 5, 5], [2, 1, 4, 1], [2, 2, 5, 2]], inserter: condition })],
+            ['only a combinator', paste({ combinator: true })],
+        ])('says it once, as an information on every screen that holds up nothing, with %s', async (_, text) => {
+            await answerWithRealWorker();
+            const { dialog } = await openPreview(text);
+            const once = () => {
+                const [line, ...more] = within(dialog).getAllByText(SENTENCE);
+                expect(more).toEqual([]);
+                expect(line.closest('[hidden]')).toBeNull();
+                expect(line.closest('[role="alert"]')?.className).toContain('MuiAlert-colorInfo');
+            };
+            once();
+            inReview(dialog);
+            once();
+            inSettings(dialog);
+            once();
+            // the one note left is the inserter's own, and the count is the count of those shown
+            expect(within(dialog).getByText('Notes: 1')).toBeDefined();
+            withNotes(dialog);
+            expect([...dialog.querySelectorAll('[data-note]')].map(line => line.getAttribute('data-note'))).toEqual(['inserter:spoiled-first']);
+            once();
+            expect(importAlert()).toBeNull();
+            await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        });
+
+        it.each([
+            ['only power wires', paste({ wires: [[4, 5, 5, 5]] })],
+            ['only an inserter condition', paste({ inserter: condition })],
+            ['none of these', paste()],
+        ])('does not say it with %s', async (_, text) => {
+            await answerWithRealWorker();
+            const { dialog } = await openPreview(text);
+            withNotes(dialog);
+            expect(within(dialog).getByText('Notes: 1')).toBeDefined();
+            expect(dialog.textContent).not.toMatch(/circuit/i);
         });
     });
 

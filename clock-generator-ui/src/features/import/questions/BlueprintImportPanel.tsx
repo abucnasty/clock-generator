@@ -9,7 +9,7 @@ import { useImportSession } from './useImportSession';
 import { escapeIsAbove } from '@/utils/escapeOrder';
 import {
     duplicateNoteText, entitiesByNumber, entityName, GROUPED_NOTE, noteText, NOTES_HEADING, PLEASE_CHECK, questionText,
-    circuitEnableNote, type BlueprintNoteValues,
+    type BlueprintNoteValues,
 } from '@/utils/blueprintPaste';
 import { sentenceStart } from '@/utils/entityLabel';
 import { beltPair, openRowsOf, type ReviewFilter, type SessionLayout, type SessionRow, type Stop } from '@/utils/importSessionModel';
@@ -328,32 +328,22 @@ export function BlueprintNotes({ pasted, copies = 1, shown_as_causes, collapsed 
         return [{ note, text }];
     });
     if (notes.length === 0) return null;
-    // the inserters whose circuit condition was dropped get one line, where the first of their notes stands
-    const enables = notes.flatMap(({ note }) => note.code === 'circuit:enable' ? [note] : []);
-    const enabled = new Set(enables.map(note => note.entity_number)).size;
-    const shown = notes.filter(({ note }) => note.code !== 'circuit:enable' || note === enables[0]);
-    // its icon is the inserters' own where they all share a type and quality, else a plain inserter
-    const enable_entities = enables.map(note => entity_of.get(note.entity_number));
-    const first = enable_entities[0];
-    const same_kind = first !== undefined && enable_entities.every(e => e?.name === first.name && e?.quality === first.quality);
-    const enable_icon: ImportEntity | undefined = enables.length === 0 ? undefined
-        : same_kind ? first : { entity_number: enables[0].entity_number, name: 'inserter' };
-    const line = ({ note, text }: (typeof shown)[number], index: number) => <NoteLine key={`${index}|${note.entity_number}|${note.code}|${note.lane ?? ''}|${note.field ?? ''}`} note={note} text={text} enabled={enabled}
-        entity={note.code === 'circuit:enable' ? enable_icon : note.subject_name === undefined ? entity_of.get(note.entity_number) : { entity_number: note.entity_number, name: note.subject_name }} />;
+    const line = ({ note, text }: (typeof notes)[number], index: number) => <NoteLine key={`${index}|${note.entity_number}|${note.code}|${note.lane ?? ''}|${note.field ?? ''}`} note={note} text={text}
+        entity={note.subject_name === undefined ? entity_of.get(note.entity_number) : { entity_number: note.entity_number, name: note.subject_name }} />;
     if (!collapsed) return <Alert severity="info" icon={false} role="region" aria-label={NOTES_HEADING}>
         <Typography variant="subtitle2">{NOTES_HEADING}</Typography>
-        <Box component="ul" sx={{ pl: 2.5, my: 0 }}>{shown.map(line)}</Box>
+        <Box component="ul" sx={{ pl: 2.5, my: 0 }}>{notes.map(line)}</Box>
     </Alert>;
     // grouped by kind, in the order each kind first comes; a page at a time
-    const kinds = [...new Set(shown.map(({ note }) => note.code.split(':')[0]))];
-    const ordered = kinds.flatMap(kind => shown.filter(({ note }) => note.code.split(':')[0] === kind));
+    const kinds = [...new Set(notes.map(({ note }) => note.code.split(':')[0]))];
+    const ordered = kinds.flatMap(kind => notes.filter(({ note }) => note.code.split(':')[0] === kind));
     const visible = open ? ordered.slice(0, pages * NOTES_PAGE) : [];
     const groups = kinds.map(kind => ({ kind, all: ordered.filter(({ note }) => note.code.split(':')[0] === kind).length, notes: visible.filter(({ note }) => note.code.split(':')[0] === kind) }))
         .filter(group => group.notes.length > 0);
     return <Alert severity="info" icon={false} role="region" aria-label={NOTES_HEADING}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Typography variant="subtitle2">{NOTES_HEADING}: {shown.length}</Typography>
-            <Button size="small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide notes' : `Show ${shown.length === 1 ? 'the note' : `${shown.length} notes`}`}</Button>
+            <Typography variant="subtitle2">{NOTES_HEADING}: {notes.length}</Typography>
+            <Button size="small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide notes' : `Show ${notes.length === 1 ? 'the note' : `${notes.length} notes`}`}</Button>
         </Box>
         {groups.map(group => <Box key={group.kind} component="section" aria-label={`${group.kind} notes`}>
             <Typography variant="caption" color="text.secondary">{sentenceStart(group.kind.replace(/-/g, ' '))} ({group.all})</Typography>
@@ -365,8 +355,7 @@ export function BlueprintNotes({ pasted, copies = 1, shown_as_causes, collapsed 
     </Alert>;
 }
 
-/** `enabled`: how many inserters the one circuit-condition line stands for */
-function NoteLine({ note, text, entity, enabled }: { note: ImportNote; text: string; entity: ImportEntity | undefined; enabled: number }) {
+function NoteLine({ note, text, entity }: { note: ImportNote; text: string; entity: ImportEntity | undefined }) {
     const { itemLabel } = useGameNames();
     const { duplicate } = note;
     if (duplicate !== undefined) {
@@ -380,8 +369,7 @@ function NoteLine({ note, text, entity, enabled }: { note: ImportNote; text: str
     }
     const supply_omission = note.code === 'inserter-left-out:unused-supply' || note.code === 'inserter-left-out:splitter-supply';
     const name = supply_omission ? `Inserter ${note.entity_number} in the blueprint` : entityName(entity, itemLabel);
-    const words = note.code === 'circuit:enable' ? circuitEnableNote(enabled)
-        : note.code === 'unread:copy-offset' ? sentenceStart(text) : `${name}: ${text}`;
+    const words = note.code === 'unread:copy-offset' ? sentenceStart(text) : `${name}: ${text}`;
     return <Box component="li" data-note={note.code} sx={{ mb: 0.25 }}>
         <Typography variant="body2" component="span">
             {entity && <Box component="span" sx={{ verticalAlign: 'middle', mr: 0.5, display: 'inline-flex' }}>

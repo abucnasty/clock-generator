@@ -149,7 +149,7 @@ export {
 // The import of a pasted blueprint
 // ============================================================================
 
-export { importBlueprint, isBlockingQuestion, isPleaseCheck, NOTE_CODES, OUTPUT_END_ANSWERS, SHARING_ANSWERS, READ_KINDS } from '../import';
+export { importBlueprint, storedBlueprint, isBlockingQuestion, isPleaseCheck, NOTE_CODES, OUTPUT_END_ANSWERS, SHARING_ANSWERS, READ_KINDS } from '../import';
 export type {
     DropLane,
     DropPosition,

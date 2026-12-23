@@ -31,7 +31,7 @@ describe('the blueprint paste\'s words', () => {
     it('has words for every other code, with no code or coordinates in them', () => {
         for (const code of NOTE_CODES) {
             const text = noteText({ code, value: 3 });
-            if (code.startsWith('unread:')) {
+            if (code.startsWith('unread:') || code === 'circuit:removed') {
                 expect(text, code).toBe('');
                 continue;
             }
