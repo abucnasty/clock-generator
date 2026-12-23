@@ -205,7 +205,8 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     user_selection_ref.current = null;
     const recommended = pass === undefined ? recommendedIndexOf(made) : search.result!.display ?? recommendedIndexOf(made);
     const picked = selectionAfterRun(made, null, recommended).index;
-    updateResults({ pick_gone: null, selected_alternative_index: picked });
+    // pick_gone stays: a pick that the list lost during the run is named after it.
+    updateResults({ selected_alternative_index: picked });
     keepShown({ results: keptResultsOf(generation, false), pick: null });
     const selected = made[picked];
     const identity = proofRequested(generation.config, {}) ? selected?.proofIdentity : undefined;

@@ -178,8 +178,11 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
         generation.find_confirmed_listed ||= listed.some(clock => generation.find_confirmed.has(clock.id));
         setFindPreviews(visibleFindPreviews(generation));
         const recommended = combined.display ?? preferred;
-        const selection = selectionAfterRun(listed, user_selection_ref.current, recommended);
+        const pick = user_selection_ref.current;
+        const selection = selectionAfterRun(listed, pick, recommended);
         if (selection.pick_gone) user_selection_ref.current = null;
+        // Merging or tightening its windows changes a clock's output and occurrence, but the clock stays in the list.
+        const lost = selection.pick_gone && pick && !listed.some(clock => clock.id === pick.id) ? pick : null;
         const not_started = [...generation.waiting, ...generation.skipped];
         updateResults({
             run_stats,
@@ -191,6 +194,8 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
             pending_alternatives: generation.tasks.filter(task => task.id !== TIGHTEN_SELECTED_MAKER && !generation.done.has(task.id) && !not_started.includes(task)).map(pendingClockName),
             skipped_searches: skippedSearchesOf(generation),
             not_made: generation.not_made.flat(),
+            // a pick lost earlier in the run stays named
+            ...(lost && { pick_gone: { label: lost.label } }),
         });
     }, [updateResults]);
 
@@ -243,7 +248,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
             pick_rule: results.pickRule,
             generated_for: results.generatedFor,
             stopped_early: results.stopped,
-            pick_gone: null,
+            pick_gone: lost && shown.pick ? { label: shown.pick.label } : null,
         });
         setLogs([]);
         setError(null);
@@ -624,7 +629,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
         const current = selectionAfterRun(results_view_ref.current.alternatives, pick, null);
         if (current.pick_gone) return;
         keepPick(pick);
-        updateResults({ selected_alternative_index: current.index });
+        updateResults({ selected_alternative_index: current.index, pick_gone: null });
     }, [alternatives, keepPick, updateResults]);
 
     const recommended_index = useMemo(() => recommendedIndexOf(alternatives), [alternatives]);
@@ -633,7 +638,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
         keepPick(null);
         // from the latest list, not the rendered one: a clock that arrived just before the click can move the pick
         const offered = results_view_ref.current.alternatives;
-        updateResults({ selected_alternative_index: selectionAfterRun(offered, null, recommendedIndexOf(offered)).index });
+        updateResults({ selected_alternative_index: selectionAfterRun(offered, null, recommendedIndexOf(offered)).index, pick_gone: null });
     }, [keepPick, updateResults]);
 
     const restoreResultsFor = useCallback<UseSimulationWorkerResult['restoreResultsFor']>(async (key, mode, options) => {

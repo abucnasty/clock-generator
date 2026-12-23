@@ -1,5 +1,6 @@
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import { statusOf, type ClockStatus } from '@/utils/clockSummary';
+import { CHIP_SEPARATOR, distinctionsOf, strategyNameOf } from '@/utils/strategyNames';
 import { publishedOccurrence, rankOrderOf, type Published } from '../recommendedClock';
 
 /*
@@ -14,10 +15,14 @@ interface ClockRow<T> {
     rank: number;
 }
 
-/** A prepared row of the displayed clock table, with its stable row key and computed status */
+/** A prepared row of the displayed clock table, with its stable row key, computed status and name in this list */
 export interface ClockTableRow extends ClockRow<ClockAlternativeView> {
     key: string;
     status: ClockStatus;
+    /** What sets it apart from the other clocks of its name in the list (distinctionsOf); null when nothing has to */
+    distinction: string | null;
+    /** Its name and distinction in one line of text */
+    listed_name: string;
 }
 
 interface ClockTableGroup {
@@ -101,11 +106,14 @@ export function clockTableOf(alternatives: ClockAlternativeView[], held?: readon
     const holds: ClockTableRow[] = [];
     const off: ClockTableRow[] = [];
     let recovery_only = true;
+    const distinctions = distinctionsOf(rankOrderOf(alternatives).map(index => alternatives[index]));
     for (const row of orderedRowsOf(alternatives, held)) {
         const status = statusOf(row.alternative);
         // Standalone rows without an occurrence use indices local to the listing.
         const key = publishedOccurrence(row.alternative) ?? JSON.stringify(['legacy', row.alternative.id, row.index]);
-        const entry: ClockTableRow = { ...row, key, status };
+        const distinction = distinctions[row.rank - 1];
+        const listed_name = [strategyNameOf(row.alternative), distinction].filter(Boolean).join(CHIP_SEPARATOR);
+        const entry: ClockTableRow = { ...row, key, status, distinction, listed_name };
         if (status.kind === 'stable') {
             stable.push(entry);
             continue;

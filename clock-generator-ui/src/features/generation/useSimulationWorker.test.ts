@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { answerPlan, call, config, cores, finishTask, flush, generate, initialize, latest, loadData, mount, rendered, selectionClock, taskRequests, workers, type WorkerTransport } from '@/test/simulationWorkerHarness';
+import { answerPlan, call, config, cores, finishTask, flush, generate, initialize, latest, loadData, mount, rendered, selectionClock, storage, taskRequests, workers, type WorkerTransport } from '@/test/simulationWorkerHarness';
 import { evidence, proof } from '@/test/proofFixture';
 import { act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -12,6 +12,7 @@ import { pendingClockName } from '@/utils/strategyNames';
 import { acceptPlan, endCore, type Generation } from './simulationWorkerState';
 import { newCoreTally, type CoreTaskCounts } from '@/worker/coreTally';
 import { statusOf } from '@/utils/clockSummary';
+import { createMemoryResultsStore } from '@/utils/resultsStore';
 
 type ObservedEvent = { kind: string; work?: number | null; ticket?: { id: string; pass: number } };
 const probe = vi.hoisted(() => ({
@@ -625,6 +626,132 @@ describe('selection after generation', () => {
         answerPlan(two_tasks, { signature: 'qualifying', alternatives: [selectionClock('qualifying', 1)] });
         expect(latest().is_running).toBe(true);
         expect(latest().find_previews).toEqual([]);
+    });
+});
+
+describe('a pick that is no longer in the list', () => {
+    /** The user picks the clock of a task, then an earlier task makes the same clock, which takes its place in the list; `remaining` still runs */
+    async function losePickDuringRun() {
+        await startGeneration();
+        const run_id = answerPlan([...two_tasks, remaining]);
+        finishTask(run_id, 'two', { signature: 'same-clock', alternatives: [selectionClock('picked', 5)] });
+        call(hook => hook.selectAlternative(0));
+        expect(latest().pick_gone).toBeNull();
+        finishTask(run_id, 'one', { signature: 'same-clock', alternatives: [selectionClock('replacement', 5)] });
+        expect(latest().is_running).toBe(true);
+        expect(shownIds()).toEqual(['replacement']);
+        return run_id;
+    }
+
+    it('is named when the list changes during a run, and after that run has ended', async () => {
+        const run_id = await losePickDuringRun();
+        expect(latest().pick_gone).toEqual({ label: 'picked' });
+        finishTask(run_id, remaining.id, { signature: 'later', alternatives: [selectionClock('later', 1)] });
+        expect(latest().is_running).toBe(false);
+        expect(latest().pick_gone).toEqual({ label: 'picked' });
+        expect(latest().selected_alternative_index).toBe(latest().recommended_index);
+    });
+
+    it('is not named when the end of the run lists the merged version of the picked clock', async () => {
+        await startGeneration();
+        const run_id = answerPlan(two_tasks);
+        const merged = { ...selectionClock('picked', 4), blueprintString: 'merged blueprint', windowMergeCost: { deciders: 1, plain_count: 8, export_count: 9,
+            groups: [['inserter:1', 'inserter:2']], wake_ups_per_minute: 4, signals_per_minute: 50, inserter_signals_per_minute: 50 } };
+        finishTask(run_id, 'one', { signature: 'first', alternatives: [selectionClock('picked', 5)], merged_windows: { 0: merged } });
+        call(hook => hook.selectAlternative(0));
+        const { occurrence } = latest().alternatives[0] as { occurrence?: string };
+        finishTask(run_id, 'two', null);
+        expect(latest().is_running).toBe(false);
+        expect(shownIds()).toEqual(['picked']);
+        expect(latest().alternatives[0].blueprintString).toBe('merged blueprint');
+        expect((latest().alternatives[0] as { occurrence?: string }).occurrence).not.toBe(occurrence);
+        expect(latest().selected_alternative_index).toBe(0);
+        expect(latest().pick_gone).toBeNull();
+    });
+
+    it('is not named when the picked clock is tightened', async () => {
+        await startGeneration();
+        const clock = { ...selectionClock('picked', 10), tightenInput: { id: 'picked', period: 72, wake_ups: 10,
+            as_built_holds: true } as NonNullable<ClockAlternativeView['tightenInput']> };
+        const run_id = planSelection([clock]);
+        const owner = workers.find(worker => worker.requests('tighten-selected').length > 0)!;
+        call(hook => hook.selectAlternative(0));
+        expect(latest().is_running).toBe(true);
+        finishTightening(owner, run_id, { signature: 'tightened', alternatives: [{ ...selectionClock('picked', 4), blueprintString: 'tightened blueprint' }] });
+        expect(shownIds()).toEqual(['picked']);
+        expect(latest().alternatives[0].blueprintString).toBe('tightened blueprint');
+        expect(latest().selected_alternative_index).toBe(0);
+        expect(latest().pick_gone).toBeNull();
+    });
+
+    it('stays named when a clock picked by nobody is changed later in the run', async () => {
+        const run_id = await losePickDuringRun();
+        const merged = { ...selectionClock('later', 1), blueprintString: 'merged blueprint' };
+        finishTask(run_id, remaining.id, { signature: 'later', alternatives: [selectionClock('later', 2)], merged_windows: { 0: merged } });
+        expect(latest().is_running).toBe(false);
+        expect(latest().alternatives.map(clock => clock.blueprintString)).toContain('merged blueprint');
+        expect(latest().pick_gone).toEqual({ label: 'picked' });
+    });
+
+    it('is still named after a stop that keeps the clocks made so far', async () => {
+        await losePickDuringRun();
+        call(hook => hook.cancel());
+        expect(latest().last_stop?.kept).toBe('partial');
+        expect(latest().pick_gone).toEqual({ label: 'picked' });
+    });
+
+    it.each([
+        ['picks a clock', () => call(hook => hook.selectAlternative(0))],
+        ['selects the recommended clock', () => call(hook => hook.selectRecommended())],
+        ['starts a new run', () => generate()],
+        ['clears the results', () => call(hook => hook.clearResults())],
+    ])('is not named any more once the user %s', async (_, actOn) => {
+        const run_id = await losePickDuringRun();
+        finishTask(run_id, remaining.id, null);
+        expect(latest().is_running).toBe(false);
+        expect(latest().pick_gone).toEqual({ label: 'picked' });
+        actOn();
+        expect(latest().pick_gone).toBeNull();
+    });
+
+    it('is not named for the second pass of a run, which drops the pick on purpose', async () => {
+        await startGeneration();
+        const primary = { signature: 'primary', alternatives: [
+            { ...selectionClock('primary', 10), insights: [], judged_output_wait: 300 },
+            { ...selectionClock('other', 20), insights: [], judged_output_wait: 300 },
+        ] };
+        const run_id = answerPlan([repeated_groups], primary, { context: regionsAtWait(0) });
+        call(hook => hook.selectAlternative(1));
+        finishTask(run_id, repeated_groups.id, null);
+        expect(allRequests('plan').at(-1)?.outputSwingWait).toBe(300);
+        const planner = workers.find(worker => worker.requests('plan').some(request => request.outputSwingWait === 300))!;
+        answerPlan([], { signature: 'second', alternatives: [{ ...selectionClock('second', 5), insights: [], judged_output_wait: 300 }] },
+            { planner, context: regionsAtWait(300) });
+        expect(latest().is_running).toBe(false);
+        expect(shownIds()).toEqual(['second']);
+        expect(latest().pick_gone).toBeNull();
+    });
+
+    it.each(['load', 'replace'] as const)('is named when kept results are shown again without it (%s)', async mode => {
+        const store = createMemoryResultsStore('host');
+        vi.spyOn(storage, 'open').mockResolvedValue(store);
+        await startGeneration();
+        planSelection([selectionClock('recommended', 1), selectionClock('other', 10)]);
+        call(hook => hook.selectAlternative(1));
+        const key = latest().generated_for!.key;
+        await store.touch(key, 1);
+        const pick = store.entries()[0].pick!;
+        await store.setPick(key, { ...pick, output: 'another output' });
+        call(hook => hook.clearResults());
+        expect(await act(() => latest().restoreResultsFor(key, mode))).toBe(true);
+        expect(latest().pick_gone).toEqual({ label: 'other' });
+        expect(latest().selected_alternative_index).toBe(0);
+
+        await store.setPick(key, pick);
+        call(hook => hook.clearResults());
+        expect(await act(() => latest().restoreResultsFor(key, mode))).toBe(true);
+        expect(latest().pick_gone).toBeNull();
+        expect(latest().selected_alternative_index).toBe(1);
     });
 });
 
