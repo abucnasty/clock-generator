@@ -76,23 +76,27 @@ export interface RecoveryFailure extends RecoveryFailureState {
 }
 
 // Beside the trial and its row, as the return witnesses are, so that neither a verdict nor a recorded result holds it.
-const trial_states = new WeakMap<object, RecoveryFailureState>();
-const row_failures = new WeakMap<ProofLedgerRow, RecoveryFailure>();
+// The state is kept as its text: a copy that shares nothing with the answer it came in, read only for a clock that is listed.
+const trial_states = new WeakMap<object, string>();
+const row_failures = new WeakMap<ProofLedgerRow, { trial: Omit<RecoveryFailure, keyof RecoveryFailureState>; state: string }>();
 
 /** Keeps the state the core saved with a failing trial (`raw`), where it saved one */
 export function rememberFailureState(trial: object, raw: unknown): void {
-    if (typeof raw === "object" && raw !== null) trial_states.set(trial, raw as RecoveryFailureState);
+    if (typeof raw === "object" && raw !== null) trial_states.set(trial, JSON.stringify(raw));
 }
 
 export function attachRecoveryFailure(row: Extract<ProofLedgerRow, { part: "recovery"; loss: string }>, trial: { cut_at: number; loss_ticks: number }): void {
     const state = trial_states.get(trial);
     if (state === undefined) return;
     const { loss, plan_index, copies_run } = row;
-    row_failures.set(row, { loss, plan_index, ...(copies_run !== undefined && { copies_run }), cut_at: trial.cut_at, loss_ticks: trial.loss_ticks, ...state });
+    row_failures.set(row, { trial: { loss, plan_index, ...(copies_run !== undefined && { copies_run }), cut_at: trial.cut_at, loss_ticks: trial.loss_ticks }, state });
 }
 
 /** The saved states of the failing trials of a ledger; undefined where every trial recovered */
 export function recoveryFailuresOf(ledger: readonly ProofLedgerRow[]): RecoveryFailure[] | undefined {
-    const failures = ledger.flatMap(row => row_failures.get(row) ?? []);
+    const failures = ledger.flatMap(row => {
+        const kept = row_failures.get(row);
+        return kept === undefined ? [] : [{ ...kept.trial, ...JSON.parse(kept.state) as RecoveryFailureState }];
+    });
     return failures.length > 0 ? failures : undefined;
 }

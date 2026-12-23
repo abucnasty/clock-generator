@@ -4,10 +4,15 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readWorkflow } from '../ci/workflow';
 
-const workflow = readWorkflow(readFileSync(path.resolve(__dirname, '../../../.github/workflows/test.yml'), 'utf8'));
+const repository = path.resolve(__dirname, '../../..');
+const read = (file: string) => readFileSync(path.join(repository, file), 'utf8');
+const workflow = readWorkflow(read('.github/workflows/test.yml'));
 const changes = workflow.step('changes', 'Files the pull request changes');
 
 type Context = Record<string, string | boolean>;
+// what became of the Rust core add-on before the jobs that load it
+const built = { 'needs.core-build.result': 'success', 'needs.changes.outputs.addon-cached': '' };
+const cached = { 'needs.core-build.result': 'skipped', 'needs.changes.outputs.addon-cached': 'true' };
 const push = {
     'github.event_name': 'push',
     'github.ref': 'refs/heads/master',
@@ -50,7 +55,7 @@ function evaluate(expression: string, context: Context): string | boolean {
 const render = (text: string, context: Context) => text.replace(/\$\{\{\s*(.*?)\s*\}\}/g, (_, expression: string) => String(evaluate(expression, context)));
 
 function jobRuns(id: string, context: Context): boolean {
-    const condition = workflow.jobs[id].if!.replace(/^\$\{\{\s*|\s*\}\}$/g, '');
+    const condition = (workflow.jobs[id].if ?? 'true').replace(/^\$\{\{\s*|\s*\}\}$/g, '');
     return Boolean(evaluate(condition, context));
 }
 
@@ -72,28 +77,61 @@ describe('test.yml on master pushes', () => {
         const before_diff = workflow.steps('changes').map(step => step.run).join('\n').split(/git (?:rev-parse|diff)/)[0];
         expect(before_diff).toMatch(/if \[ "\$MASTER_PUSH" = "true" \]; then\s+echo "generation=true" >> "\$GITHUB_OUTPUT"\s+echo .+ >> "\$GITHUB_STEP_SUMMARY"\s+exit 0/);
 
-        const generation_due = { 'needs.core.result': 'success', 'needs.changes.outputs.generation': 'true' };
+        const generation_due = { ...built, 'needs.changes.outputs.generation': 'true' };
         for (const context of [push, release, manual, pr]) {
             expect(jobRuns('generation-shards', { ...context, ...generation_due })).toBe(true);
         }
-        const draft = { ...pr, 'github.event.pull_request.draft': true, ...generation_due };
-        expect(jobRuns('generation-shards', draft)).toBe(false);
-        expect(jobRuns('generation', draft)).toBe(true);
-        expect(jobRuns('record-shards', draft)).toBe(false);
-        expect(jobRuns('record', draft)).toBe(true);
         expect(jobRuns('record-shards', { ...push, ...generation_due })).toBe(false);
         expect(jobRuns('record-shards', { ...pr, ...generation_due })).toBe(true);
     });
 
-    it('push-check-names', () => {
-        const required_checks = {
-            unit: 'Unit tests',
-            generation: 'Gen summary',
-            ui: 'UI build',
-            browser: 'UI browser',
-            'ui-samples': 'UI samples',
-            record: 'Rec summary',
+    it('draft-same-jobs', () => {
+        // No job or step reads the draft state, and marking a draft ready does not start a second run.
+        expect(JSON.stringify(workflow.jobs)).not.toMatch(/draft/i);
+        expect(workflow.on).toMatchObject({ pull_request: { types: ['opened', 'synchronize', 'reopened'] } });
+
+        const due = {
+            'needs.changes.result': 'success',
+            'needs.changes.outputs.generation': 'true',
+            ...built,
         };
+        const draft = { ...pr, 'github.event.pull_request.draft': true };
+        for (const id of Object.keys(workflow.jobs).filter(job => job !== 'docs-only')) {
+            expect.soft(jobRuns(id, { ...pr, ...due }), `${id} on an open pull request`).toBe(true);
+            expect.soft(jobRuns(id, { ...draft, ...due }), `${id} on a draft`).toBe(true);
+        }
+    });
+
+    const required_checks = {
+        unit: 'Unit tests',
+        'unit-checks': 'Code checks',
+        docs: 'Docs checks',
+        core: 'Rust core',
+        generation: 'Gen summary',
+        ui: 'UI build',
+        browser: 'UI browser',
+        'ui-samples': 'UI samples',
+        record: 'Rec summary',
+    };
+
+    it('docs-only-check-names', () => {
+        // GitHub shows a skipped job under its name expression, so every required name must come from a job that runs.
+        const names = (context: Context) => {
+            const own = Object.entries(required_checks).filter(([id]) => jobRuns(id, context)).map(([, name]) => name);
+            const stand_ins = jobRuns('docs-only', context) ? workflow.jobs['docs-only'].strategy!.matrix!.check : [];
+            return [...own, ...stand_ins].sort();
+        };
+        const all = Object.values(required_checks).sort();
+        expect(workflow.jobs['docs-only'].name).toBe('${{ matrix.check }}');
+        expect(names({ ...pr, ...cached, 'needs.changes.outputs.generation': 'false' })).toEqual(all);
+        expect(names({ ...pr, ...cached, 'needs.changes.outputs.generation': 'true' })).toEqual(all);
+        expect(jobRuns('docs-only', { ...pr, 'needs.changes.outputs.generation': '' })).toBe(false);
+        for (const context of [push, release, manual]) {
+            expect(jobRuns('docs-only', { ...context, 'needs.changes.outputs.generation': 'true' })).toBe(false);
+        }
+    });
+
+    it('push-check-names', () => {
         // Include the Rec summary name even when the job is skipped.
         for (const [id, name] of Object.entries(required_checks)) {
             const display_name = workflow.jobs[id].name ?? '';
@@ -158,5 +196,118 @@ describe('test.yml on master pushes', () => {
         }
         expect(run(push, 'success', 'true', 'success').status).toBe(0);
         expect(run(pr, 'success', 'false', 'skipped').status).toBe(0);
+    });
+});
+
+describe('the compiled Rust core in test.yml', () => {
+    const addon_jobs = ['unit-shards', 'generation-shards', 'record-shards', 'ui-samples'];
+    const wasm_jobs = ['ui', 'ui-samples', 'browser'];
+    const jobs_of_steps = Object.keys(workflow.jobs);
+    const due = { ...pr, 'needs.changes.outputs.generation': 'true' };
+    const needs = (id: string) => [workflow.jobs[id].needs ?? []].flat();
+
+    it('gives every job that needs another job a status function, or GitHub would skip it with a skipped Core build', () => {
+        const without = jobs_of_steps.filter(id => needs(id).length && !/\b(always|cancelled|failure|success)\(\)/.test(workflow.jobs[id].if ?? ''));
+        expect(without).toEqual([]);
+    });
+
+    it('builds the add-on only when the look-up found no entry, and also when nothing was looked up', () => {
+        expect(jobRuns('core-build', { ...due, ...cached })).toBe(false);
+        expect(jobRuns('core-build', { ...due, ...built })).toBe(true);
+        // `changes` was skipped or failed: no output is set
+        expect(jobRuns('core-build', { ...pr, ...built, 'needs.changes.outputs.generation': '' })).toBe(true);
+        expect(jobRuns('core-build', { ...pr, ...built, 'needs.changes.outputs.generation': 'false' })).toBe(false);
+    });
+
+    it('starts the jobs that load the add-on after a build or with a cache entry, never after the Rust tests or a failed build', () => {
+        for (const id of addon_jobs) {
+            expect.soft(needs(id), id).toEqual(['changes', 'core-build']);
+            expect.soft(jobRuns(id, { ...due, ...built }), id).toBe(true);
+            expect.soft(jobRuns(id, { ...due, ...cached }), id).toBe(true);
+            expect.soft(jobRuns(id, { ...due, ...cached, 'needs.changes.outputs.addon-cached': '' }), id).toBe(false);
+            for (const result of ['failure', 'cancelled']) {
+                expect.soft(jobRuns(id, { ...due, ...built, 'needs.core-build.result': result }), `${id} ${result}`).toBe(false);
+            }
+        }
+        expect(needs('ui')).toEqual(['changes']);
+        expect(needs('browser')).toEqual(['changes']);
+    });
+
+    it('fails Rust core, and does not skip it, when there is no add-on', () => {
+        const step = workflow.step('core', 'The add-on was built or is in the cache');
+        const status = (context: Context) => {
+            expect(jobRuns('core', { ...due, ...context })).toBe(true);
+            const env = Object.fromEntries(Object.entries(step.env!).map(([name, value]) => [name, render(value, context)]));
+            return spawnSync('bash', ['-c', step.run!], { encoding: 'utf8', env: { ...env, PATH: process.env.PATH } }).status;
+        };
+        expect(status(built)).toBe(0);
+        expect(status(cached)).toBe(0);
+        for (const result of ['failure', 'cancelled', 'skipped']) {
+            expect.soft(status({ ...built, 'needs.core-build.result': result }), result).toBe(1);
+        }
+    });
+
+    it('fails a job whose cache entry is gone, and takes no entry of a similar key', () => {
+        for (const id of addon_jobs) {
+            const from_cache = workflow.step(id, 'Rust core add-on from the cache');
+            expect.soft(from_cache.with, id).toEqual({
+                path: 'clock-generator-core/target/engine-node.node',
+                key: '${{ needs.changes.outputs.addon-key }}',
+                'fail-on-cache-miss': true,
+            });
+            expect.soft(evaluate(from_cache.if!, cached), id).toBe(true);
+            expect.soft(evaluate(from_cache.if!, built), id).toBe(false);
+            const from_run = workflow.step(id, 'Rust core add-on of this run');
+            expect.soft(evaluate(from_run.if!, cached), id).toBe(false);
+            expect.soft(evaluate(from_run.if!, built), id).toBe(true);
+        }
+        for (const id of wasm_jobs) {
+            expect.soft(workflow.step(id, 'Rust core module from the cache').with, id).toEqual({
+                path: 'clock-generator-ui/src/worker/core/engine_wasm_session.wasm',
+                key: '${{ needs.changes.outputs.wasm-key }}',
+            });
+        }
+    });
+
+    it('takes the add-on of UI samples after the target folder of cargo, whose cache can hold an older one', () => {
+        const names = workflow.steps('ui-samples').map(step => step.name);
+        expect(names.indexOf('Rust core add-on from the cache')).toBeGreaterThan(names.indexOf('Cargo registry and target folder'));
+        expect(names.indexOf('Rust core add-on of this run')).toBeGreaterThan(names.indexOf('Cargo registry and target folder'));
+    });
+
+    it('saves a build in one job each, after its tests and only under its own key', () => {
+        const saves = jobs_of_steps.flatMap(id => workflow.steps(id)
+            .filter(step => /^Save the Rust core/.test(step.name ?? '')).map(step => [id, step.name, step.if]));
+        expect(saves).toEqual([
+            ['core', 'Save the Rust core add-on', "needs.core-build.outputs.same == 'true'"],
+            ['ui', 'Save the Rust core module', "steps.key.outputs.same == 'true'"],
+        ]);
+        // a step without a status function in its `if` does not run after a failed step
+        for (const [id, tests, save] of [['core', 'Tests', 'Save the Rust core add-on'], ['ui', 'Unit tests', 'Save the Rust core module']]) {
+            const names = workflow.steps(id).map(step => step.name);
+            expect(names.indexOf(tests)).toBeGreaterThan(-1);
+            expect(names.indexOf(save)).toBeGreaterThan(names.indexOf(tests));
+        }
+    });
+
+    it('works out no key for a release, which builds its own', () => {
+        const keys = workflow.step('changes', 'Cache keys of the Rust core');
+        const due_files = { 'steps.files.outputs.generation': 'true' };
+        for (const context of [push, manual, pr]) expect(evaluate(keys.if!, { ...context, ...due_files })).toBe(true);
+        expect(evaluate(keys.if!, { ...release, ...due_files })).toBe(false);
+        expect(workflow.step('changes', 'Look the Rust core add-on up').with!['lookup-only']).toBe(true);
+    });
+
+    it('runs every part of the build script of the UI, which a release runs whole', () => {
+        const { scripts } = JSON.parse(read('clock-generator-ui/package.json')) as { scripts: Record<string, string> };
+        for (const id of ['ui', 'browser']) {
+            const parts = ['Build the engine', "Build the Rust core's module", 'Build the UI'].map(name => workflow.step(id, name).run!);
+            expect.soft(parts.join(' && ').replace(/npx --no-install /g, ''), id).toBe(scripts.build);
+        }
+        expect(read('.github/workflows/release.yml').match(/npm run build$/gm)).toHaveLength(2);
+    });
+
+    it('installs the version of rust-toolchain.toml', () => {
+        expect(read('clock-generator-core/rust-toolchain.toml')).toContain(`channel = "${workflow.env.RUST_VERSION}"`);
     });
 });

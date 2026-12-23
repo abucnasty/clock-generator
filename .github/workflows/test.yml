@@ -6,17 +6,23 @@ name: Test
 # Those pull requests run none of the test jobs when they change documentation only (see the `changes` job), except the
 # docs checks, which run on every pull request (the `docs` job). "Run workflow" (or
 # `gh workflow run test.yml --ref <branch>`) runs them all on any branch (the record check runs on pull requests only).
-# The two heavy suites, the generation shards and the record shards, do not run on a draft pull request (GitHub's free plan runs
-# 20 jobs at once, and a pull request starts about 24): the checks "Gen summary" and "Rec summary" run and fail there, with the
-# way to run them, rather than pass or skip, which a required check counts as passing. Marking the pull request ready runs everything.
 # release.yml calls this workflow and does nothing unless it passes; a release runs the generation tests too. It skips the
 # call when a pull request of this repository already passed this workflow on the same tree: the `changes` job records the
 # tree of each pull request as an artifact for that (see release.yml).
 # A standalone Test run on each push to master tests the pushed SHA, including generation, without the PR record check.
-# Prefix the six names that would otherwise match required checks, even for the skipped Rec summary.
+# Prefix the nine names that would otherwise match required checks. GitHub shows a skipped job under the expression itself, so on
+# a pull request that changes documentation only, `docs-only` reports the names of the jobs that are skipped then.
+#
+# The compiled Rust core comes from a cache when nothing it is built from has changed (.github/scripts/core-cache-key.sh says what
+# that is). `changes` works out the keys, once for the run, and looks the Node add-on up. `core-build` builds the add-on when the
+# entry is missing and is skipped otherwise; the jobs that load the add-on follow it, not the Rust tests. `core` always runs the
+# Rust tests, and saves a new add-on only after they passed. So `core` alone tells that a Rust test failed: it must be a required
+# check. An entry of master serves every pull request, an entry of a pull request only that one. A call of this workflow
+# (a release) and a run without `changes` have no key: they build everything and save nothing.
+# To re-run a job that did not find an entry that `changes` had found, re-run all jobs: only that looks it up again.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened]
   push:
     branches: [master]
   workflow_dispatch:
@@ -35,6 +41,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # the version of clock-generator-core/rust-toolchain.toml
+  RUST_VERSION: 1.100.1
+
 # A new run of a pull request replaces the one before it. Any other run is a group of its own: a called run has the
 # github context of its caller (its event, ref and run id), and grouped by ref the tests of a release for a push
 # to master and the tests of a run by hand on master would cancel each other and skip what waits for them.
@@ -50,9 +60,9 @@ jobs:
   # build, lint) run once, beside the shards. The check that is named "Unit tests" is the job after them.
   unit-shards:
     name: Unit ${{ matrix.shard }}/${{ strategy.job-total }}
-    needs: [changes, core]
-    # skip documentation-only changes and require the add-on even when `changes` did not run or failed
-    if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' && needs.core.result == 'success' }}
+    needs: [changes, core-build]
+    # skip documentation-only changes and require the add-on, built or cached, even when `changes` did not run or failed
+    if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' && (needs.core-build.result == 'success' || (needs.core-build.result == 'skipped' && needs.changes.outputs.addon-cached == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -65,6 +75,10 @@ jobs:
         working-directory: clock-generator
     steps:
       - uses: actions/checkout@v4
+
+      # hosted runners differ in processor, and most of the work is bound by it: the same tests have taken 10 and 20 minutes
+      - name: Runner
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
 
       - uses: actions/setup-node@v4
         with:
@@ -102,7 +116,16 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Download the Rust core add-on
+      - name: Rust core add-on from the cache
+        if: needs.core-build.result == 'skipped'
+        uses: actions/cache/restore@v4
+        with:
+          path: clock-generator-core/target/engine-node.node
+          key: ${{ needs.changes.outputs.addon-key }}
+          fail-on-cache-miss: true
+
+      - name: Rust core add-on of this run
+        if: needs.core-build.result == 'success'
         uses: actions/download-artifact@v4
         with:
           name: linux-core-addon
@@ -114,9 +137,13 @@ jobs:
           CLOCK_CORE_REQUIRED: '1'
         run: npm test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
 
+      - name: Peak memory and processor time
+        if: always()
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" report'
+
   # The code checks of the unit tests job, which the shards do not repeat.
   unit-checks:
-    name: Code checks
+    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}Code checks
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' }}
     runs-on: ubuntu-latest
@@ -126,6 +153,9 @@ jobs:
         working-directory: clock-generator
     steps:
       - uses: actions/checkout@v4
+
+      - name: Runner
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
 
       - uses: actions/setup-node@v4
         with:
@@ -167,27 +197,100 @@ jobs:
       - name: Lint
         run: npm run lint
 
-  # The Rust core's own tests and the add-on used by the unit shards, built with the Rust of its rust-toolchain.toml.
-  # rustup is on the runner image, so no action installs it. The registry and the target folder are cached by the lock file.
-  core:
-    name: Rust core
+      - name: Peak memory and processor time
+        if: always()
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" report'
+
+  # The Node add-on of the Rust core, once for all the jobs that load it, when the cache has none for these sources. Its result is
+  # also that of `core`, which fails when this job failed.
+  # rustup is on the runner image, so no action installs it. The registry and the target folder are those `core` saves.
+  core-build:
+    name: Core build
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' && needs.changes.outputs.addon-cached != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: clock-generator-core
+    outputs:
+      same: ${{ steps.key.outputs.same }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Runner
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
 
       - uses: actions/setup-node@v4
         with:
           node-version: 24
 
-      # the version of clock-generator-core/rust-toolchain.toml, and the WebAssembly target the site's build needs
-      - name: Rust 1.100.1
-        run: rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.100.1
+      # the version of clock-generator-core/rust-toolchain.toml, and the WebAssembly target that file names
+      - name: Rust
+        run: rustup toolchain install "$RUST_VERSION" --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default "$RUST_VERSION"
+
+      - name: Cargo registry and target folder
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            clock-generator-core/target
+          key: cargo-test-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
+          restore-keys: cargo-test-${{ runner.os }}-
+
+      - name: Build the Rust core add-on
+        working-directory: clock-generator
+        run: npm run build:core-addon
+
+      - name: Check the build against its cache key
+        id: key
+        env:
+          KEY: ${{ needs.changes.outputs.addon-key }}
+        run: .github/scripts/core-cache-key.sh check addon "$KEY"
+
+      - name: Upload the Rust core add-on
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-core-addon
+          path: clock-generator-core/target/engine-node.node
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Peak memory and processor time
+        if: always()
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" report'
+
+  # The Rust core's own tests, on every run that tests anything. The jobs that load the add-on do not wait for them.
+  core:
+    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}Rust core
+    needs: [changes, core-build]
+    # not skipped with a failed build: a skipped required check counts as passing
+    if: ${{ !cancelled() && needs.changes.outputs.generation != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Runner
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
+
+      - name: The add-on was built or is in the cache
+        env:
+          BUILD: ${{ needs.core-build.result }}
+          CACHED: ${{ needs.changes.outputs.addon-cached }}
+        run: |
+          set -eu
+          if [ "$BUILD" = "success" ]; then exit 0; fi
+          if [ "$BUILD" = "skipped" ] && [ "$CACHED" = "true" ]; then exit 0; fi
+          echo "::error::There is no Rust core add-on to test with: Core build ended $BUILD."
+          exit 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # the version of clock-generator-core/rust-toolchain.toml, and the WebAssembly target that file names
+      - name: Rust
+        run: rustup toolchain install "$RUST_VERSION" --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default "$RUST_VERSION"
 
       - name: Cargo registry and target folder
         uses: actions/cache@v4
@@ -201,22 +304,30 @@ jobs:
           restore-keys: cargo-test-${{ runner.os }}-
 
       - name: Tests
+        working-directory: clock-generator-core
         run: cargo test --locked --workspace
 
-      - name: Build the Rust core add-on
-        working-directory: clock-generator
-        run: npm run build:core-addon
-
-      - name: Upload the Rust core add-on
-        uses: actions/upload-artifact@v4
+      # reached only when the tests passed; not when the build has another key than the run (core-cache-key.sh)
+      - name: Rust core add-on of this run
+        if: needs.core-build.outputs.same == 'true'
+        uses: actions/download-artifact@v4
         with:
           name: linux-core-addon
-          path: clock-generator-core/target/engine-node.node
-          if-no-files-found: error
-          overwrite: true
+          path: clock-generator-core/target
 
-  # The check "Unit tests": one name for the code checks and the shards, whatever their number. It is skipped, which satisfies
-  # a required check, when the pull request changes documentation only (the shards are skipped then), and fails when a shard or the
+      - name: Save the Rust core add-on
+        if: needs.core-build.outputs.same == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: clock-generator-core/target/engine-node.node
+          key: ${{ needs.changes.outputs.addon-key }}
+
+      - name: Peak memory and processor time
+        if: always()
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" report'
+
+  # The check "Unit tests": one name for the code checks and the shards, whatever their number. It is skipped when the
+  # pull request changes documentation only (the shards are skipped then; `docs-only` reports the check), and fails when a shard or the
   # code checks failed.
   unit:
     name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}Unit tests
@@ -247,7 +358,7 @@ jobs:
   # and every call, documentation only or not: a change to a topic, to the schema or to a label can break them. On a
   # pull request, the Markdown lines it adds use none of the glossary's Avoid words.
   docs:
-    name: Docs checks
+    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}Docs checks
     runs-on: ubuntu-latest
     timeout-minutes: 5
     defaults:
@@ -258,6 +369,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
+
+      - name: Runner
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
 
       - uses: actions/setup-node@v4
         with:
@@ -295,6 +409,10 @@ jobs:
         if: github.event_name == 'pull_request'
         run: npm run docs:avoid-words -- --base HEAD^1
 
+      - name: Peak memory and processor time
+        if: always()
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" report'
+
   # Whether the tests have anything to test: not when a pull request to master or to a hotfix/ branch changes
   # documentation only. The output is called `generation` for the generation tests it first decided; the unit and UI jobs
   # follow it too, and only a `false` skips them.
@@ -309,6 +427,9 @@ jobs:
     timeout-minutes: 5
     outputs:
       generation: ${{ steps.files.outputs.generation }}
+      addon-key: ${{ steps.keys.outputs.addon }}
+      addon-cached: ${{ steps.addon.outputs.cache-hit }}
+      wasm-key: ${{ steps.keys.outputs.wasm }}
     steps:
       # a pull request is checked out as the merge of its head into its base: the first parent of that commit is the base,
       # the second the head, and the two together are what the pull request changes
@@ -357,6 +478,27 @@ jobs:
             echo "The generation tests are skipped: the pull request changes documentation only ($(wc -l < changed.txt) file(s))." >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      # The cache keys of the compiled Rust core, once for all jobs. None for a call from another workflow: a release builds
+      # its own. Without a key the run builds too, so a failure here costs time only.
+      - name: Cache keys of the Rust core
+        id: keys
+        if: steps.files.outputs.generation == 'true' && github.workflow == 'Test'
+        continue-on-error: true
+        run: |
+          set -eu
+          ADDON=$(.github/scripts/core-cache-key.sh key addon)
+          WASM=$(.github/scripts/core-cache-key.sh key wasm)
+          { echo "addon=$ADDON"; echo "wasm=$WASM"; } | tee -a "$GITHUB_OUTPUT"
+
+      - name: Look the Rust core add-on up
+        id: addon
+        if: steps.keys.outputs.addon != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: clock-generator-core/target/engine-node.node
+          key: ${{ steps.keys.outputs.addon }}
+          lookup-only: true
+
       # The tree this run tests, for release.yml: when a push to master or to hotfix/ has a tree that a run of this
       # workflow on a pull request tested and passed, Release skips its own tests (.github/scripts/tested-tree.sh).
       # Only a pull request records it: a called run or a run by hand is not a pull request, and the lookup would not
@@ -380,6 +522,21 @@ jobs:
           # a re-run of the same run uploads it again
           overwrite: true
 
+  # The required checks whose jobs are skipped when a pull request changes documentation only. GitHub does not work out the name
+  # of a skipped job, so none of these names would be reported and the pull request would wait for them forever.
+  # "Gen summary", "Rec summary" and "Docs checks" run then, and report for themselves.
+  docs-only:
+    name: ${{ matrix.check }}
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.generation == 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        check: [Unit tests, Code checks, Rust core, UI build, UI browser, UI samples]
+    steps:
+      - run: echo "Not due, the pull request changes documentation only."
+
   # The generation tests, in shards: the sequencer of clock-generator/ci/duration-sequencer.ts (set in vitest.config.ts)
   # deals the files out to the shards by their measured durations (ci/generation-durations.json), longest first, and
   # the job's wall time is that of the slowest shard. Plain `--shard` would give them out by the hash of their paths,
@@ -389,14 +546,13 @@ jobs:
   # own (4 vCPUs) and tests with all of it. The check that is named "Gen summary" is the job after the shards.
   generation-shards:
     name: Gen ${{ matrix.shard }}/${{ strategy.job-total }}
-    needs: [changes, core]
-    if: needs.core.result == 'success' && needs.changes.outputs.generation == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
+    needs: [changes, core-build]
+    if: ${{ !cancelled() && (needs.core-build.result == 'success' || (needs.core-build.result == 'skipped' && needs.changes.outputs.addon-cached == 'true')) && needs.changes.outputs.generation == 'true' }}
     runs-on: ubuntu-latest
     # the builds that are jobs of the record are checked there (tests/game/builds/job-checks/), so the generation tests are the
     # options and searches the record does not run: on 2026-11-17 one of two shards took 20 to 25 minutes (the limit) and the
-    # other 5 to 6, and the files took about 3,700 s of file time in all. On 2026-12-17 the files took about 8,700 s; six shards give an
-    # estimated slowest shard of about 800 s against 910 s with five, and the slowest file (takt-output-witness-80, about 700 s) keeps it from
-    # going much lower with more. The shard count that fits the durations:
+    # other 5 to 6, and the files took about 3,700 s of file time in all. On 2026-12-22 the files took about 7,400 s; six shards give an
+    # estimated slowest shard of about 730 s. The shard count that fits the durations:
     # `npm exec -- vitest list --project generation --shard=1/<count>` prints the estimate of the slowest shard
     timeout-minutes: 25
     strategy:
@@ -410,7 +566,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download the Rust core add-on
+      - name: Runner
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
+
+      - name: Rust core add-on from the cache
+        if: needs.core-build.result == 'skipped'
+        uses: actions/cache/restore@v4
+        with:
+          path: clock-generator-core/target/engine-node.node
+          key: ${{ needs.changes.outputs.addon-key }}
+          fail-on-cache-miss: true
+
+      - name: Rust core add-on of this run
+        if: needs.core-build.result == 'success'
         uses: actions/download-artifact@v4
         with:
           name: linux-core-addon
@@ -456,16 +624,10 @@ jobs:
       - name: Build
         run: npm run build
 
-      # hosted runners differ in CPU, and the generation tests are CPU-bound: the same suite has taken 10 and 20 minutes
-      - name: Runner CPU
-        run: lscpu | grep -E '^(Model name|CPU\(s\)):'
-
-      # On pull requests, DurationSequencer gives the sole Takt 80 shard four native batch threads when 4+ CPUs are available
+      # The tests of `npm run test:generation` without its `tsc`: the build above is the same type check.
       - name: Generation tests
-        env:
-          CI_GENERATION_BATCH_THREADS_PR: ${{ github.event_name == 'pull_request' }}
         run: >-
-          npm run test:generation -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
+          npx --no-install vitest run --project generation --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
           --reporter=json --outputFile.json=.scratch/test-results/generation.json
           --reporter=junit --outputFile.junit=.scratch/test-results/generation.xml
 
@@ -478,6 +640,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      - name: Peak memory and processor time
+        if: always()
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" report'
+
   # The check "Gen summary": one name for the shards, whatever their number. It reports success when the pull
   # request changes documentation only (the shards are skipped then), and fails when the changed files could not be read or a
   # shard failed. It is skipped, as the generation tests always were, where they are not asked for.
@@ -489,13 +655,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Not run on a draft
-        if: github.event_name == 'pull_request' && github.event.pull_request.draft == true
-        run: |
-          echo "::error::Not run on a draft: mark the pull request ready, or run \`gh workflow run test.yml --ref <branch>\`."
-          echo 'not run on a draft: mark the pull request ready, or run `gh workflow run test.yml --ref <branch>`' >> "$GITHUB_STEP_SUMMARY"
-          exit 1
-
       - name: Result of the generation tests
         env:
           CHANGES: ${{ needs.changes.result }}
@@ -530,8 +689,8 @@ jobs:
   # "Rec summary" is the job after the shards.
   record-shards:
     name: Rec ${{ matrix.shard }}/${{ strategy.job-total }}
-    needs: [changes, core]
-    if: ${{ needs.core.result == 'success' && github.event_name == 'pull_request' && github.event.pull_request.draft != true && needs.changes.outputs.generation == 'true' }}
+    needs: [changes, core-build]
+    if: ${{ !cancelled() && (needs.core-build.result == 'success' || (needs.core-build.result == 'skipped' && needs.changes.outputs.addon-cached == 'true')) && github.event_name == 'pull_request' && needs.changes.outputs.generation == 'true' }}
     runs-on: ubuntu-latest
     # one runner took 24 minutes for all 86 jobs on 2026-11-05; a shard has about half of them
     timeout-minutes: 25
@@ -552,7 +711,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download the Rust core add-on
+      - name: Runner
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
+
+      - name: Rust core add-on from the cache
+        if: needs.core-build.result == 'skipped'
+        uses: actions/cache/restore@v4
+        with:
+          path: clock-generator-core/target/engine-node.node
+          key: ${{ needs.changes.outputs.addon-key }}
+          fail-on-cache-miss: true
+
+      - name: Rust core add-on of this run
+        if: needs.core-build.result == 'success'
         uses: actions/download-artifact@v4
         with:
           name: linux-core-addon
@@ -582,10 +753,6 @@ jobs:
           path: clock-generator/node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
 
-      # hosted runners differ in CPU, and the jobs are CPU-bound
-      - name: Runner CPU
-        run: lscpu | grep -E '^(Model name|CPU\(s\)):'
-
       # builds the engine, generates this shard's jobs into a folder (not cached: the runner starts empty)
       - name: Generate the jobs of the shard
         run: bash scripts/blast/blast.sh run .. "$RUNNER_TEMP/blast-jobs" --no-store --shard ${{ matrix.shard }}/${{ strategy.job-total }}
@@ -600,6 +767,10 @@ jobs:
             ${{ runner.temp }}/blast-jobs/*.json
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Peak memory and processor time
+        if: always()
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" report'
 
   # The check "Rec summary": one name for the shards, whatever their number. It joins the shards' job files and compares them with
   # the committed record (field by field; a difference fails with a table of job, field, before and after, in the job summary too),
@@ -618,14 +789,6 @@ jobs:
       run:
         working-directory: clock-generator
     steps:
-      - name: Not run on a draft
-        if: github.event.pull_request.draft == true
-        working-directory: .
-        run: |
-          echo "::error::Not run on a draft: mark the pull request ready, or run \`gh workflow run test.yml --ref <branch>\`."
-          echo 'not run on a draft: mark the pull request ready, or run `gh workflow run test.yml --ref <branch>`' >> "$GITHUB_STEP_SUMMARY"
-          exit 1
-
       - name: Whether the record check is due
         id: due
         working-directory: .
@@ -699,6 +862,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Runner
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
+
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -727,12 +893,21 @@ jobs:
           path: clock-generator-ui/node_modules
           key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
 
-      # the Rust core's module, which `npm run build` makes from clock-generator-core (`build:core`): the version of its
-      # rust-toolchain.toml, with the WebAssembly target. A failed compile fails the build
-      - name: Rust 1.100.1
-        run: rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.100.1
+      # the Rust core's module, compiled only when the cache has none for these sources (exact key: core-cache-key.sh)
+      - name: Rust core module from the cache
+        id: wasm
+        if: needs.changes.outputs.wasm-key != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: clock-generator-ui/src/worker/core/engine_wasm_session.wasm
+          key: ${{ needs.changes.outputs.wasm-key }}
+
+      - name: Rust
+        if: steps.wasm.outputs.cache-hit != 'true'
+        run: rustup toolchain install "$RUST_VERSION" --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default "$RUST_VERSION"
 
       - name: Cargo registry and target folder
+        if: steps.wasm.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
           path: |
@@ -743,8 +918,17 @@ jobs:
           key: cargo-wasm-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
           restore-keys: cargo-wasm-${{ runner.os }}-
 
-      # installs and builds clock-generator first, then the Rust core's module, then type-checks and bundles the UI
-      - run: npm run build
+      # `npm run build` in its parts, for the module from the cache: it installs and builds clock-generator, then the Rust core's
+      # module, then type-checks and bundles the UI
+      - name: Build the engine
+        run: npm run build:deps
+
+      - name: Build the Rust core's module
+        if: steps.wasm.outputs.cache-hit != 'true'
+        run: npm run build:core
+
+      - name: Build the UI
+        run: npx --no-install tsc -b && npx --no-install vite build
 
       # after the build, which knip needs to see the engine as the dependency it is
       - name: Unused files, exports and dependencies
@@ -761,22 +945,38 @@ jobs:
       - name: Unit tests
         run: npm run test:fast -- --reporter=default
 
+      # this job saves the module for all three UI jobs, after its own tests passed
+      - name: Check the module against its cache key
+        id: key
+        if: steps.wasm.outputs.cache-hit != 'true'
+        env:
+          KEY: ${{ needs.changes.outputs.wasm-key }}
+        run: ../.github/scripts/core-cache-key.sh check wasm "$KEY"
+
+      - name: Save the Rust core module
+        if: steps.key.outputs.same == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: clock-generator-ui/src/worker/core/engine_wasm_session.wasm
+          key: ${{ needs.changes.outputs.wasm-key }}
+
+      - name: Peak memory and processor time
+        if: always()
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" report'
+
   # The UI tests that generate the clock of every sample (about a minute for the original pink science sample alone),
   # beside the UI build instead of in it: they need the engine built and the UI's modules, nothing of the UI build.
   ui-samples:
     name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI samples
-    needs: [changes, core]
-    if: ${{ !cancelled() && needs.core.result == 'success' && needs.changes.outputs.generation != 'false' }}
+    needs: [changes, core-build]
+    if: ${{ !cancelled() && (needs.core-build.result == 'success' || (needs.core-build.result == 'skipped' && needs.changes.outputs.addon-cached == 'true')) && needs.changes.outputs.generation != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download the Rust core add-on
-        uses: actions/download-artifact@v4
-        with:
-          name: linux-core-addon
-          path: clock-generator-core/target
+      - name: Runner
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
 
       - uses: actions/setup-node@v4
         with:
@@ -826,11 +1026,21 @@ jobs:
           path: clock-generator-ui/node_modules
           key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
 
-      # core.samples.test.ts generates with the Rust core's module: built here, as the UI build makes it
-      - name: Rust 1.100.1
-        run: rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.100.1
+      # the Rust core's module, compiled only when the cache has none for these sources (exact key: core-cache-key.sh)
+      - name: Rust core module from the cache
+        id: wasm
+        if: needs.changes.outputs.wasm-key != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: clock-generator-ui/src/worker/core/engine_wasm_session.wasm
+          key: ${{ needs.changes.outputs.wasm-key }}
+
+      - name: Rust
+        if: steps.wasm.outputs.cache-hit != 'true'
+        run: rustup toolchain install "$RUST_VERSION" --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default "$RUST_VERSION"
 
       - name: Cargo registry and target folder
+        if: steps.wasm.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
           path: |
@@ -842,12 +1052,34 @@ jobs:
           restore-keys: cargo-wasm-${{ runner.os }}-
 
       - name: Build the Rust core's module
+        if: steps.wasm.outputs.cache-hit != 'true'
         working-directory: clock-generator-ui
         run: npm run build:core
+
+      # after the target folder of cargo, whose cache can hold an older add-on at the same path. The job never builds the add-on
+      # itself, so it needs Rust for the module only
+      - name: Rust core add-on from the cache
+        if: needs.core-build.result == 'skipped'
+        uses: actions/cache/restore@v4
+        with:
+          path: clock-generator-core/target/engine-node.node
+          key: ${{ needs.changes.outputs.addon-key }}
+          fail-on-cache-miss: true
+
+      - name: Rust core add-on of this run
+        if: needs.core-build.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-core-addon
+          path: clock-generator-core/target
 
       - name: Sample tests
         working-directory: clock-generator-ui
         run: npm run test:samples -- --reporter=default
+
+      - name: Peak memory and processor time
+        if: always()
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" report'
 
   # Generate in the UI in headless Chromium, on the dev server and on the production build, failing on any error the
   # page or a worker reports. The UI's unit tests run under Node and the UI build runs nothing, so neither saw #258 read
@@ -867,6 +1099,9 @@ jobs:
         working-directory: clock-generator-ui
     steps:
       - uses: actions/checkout@v4
+
+      - name: Runner
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
 
       - uses: actions/setup-node@v4
         with:
@@ -900,11 +1135,21 @@ jobs:
       - name: Chromium
         run: npx playwright install --only-shell chromium
 
-      # the Rust core's module, which `npm run build` makes (`build:core`)
-      - name: Rust 1.100.1
-        run: rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.100.1
+      # the Rust core's module, compiled only when the cache has none for these sources (exact key: core-cache-key.sh)
+      - name: Rust core module from the cache
+        id: wasm
+        if: needs.changes.outputs.wasm-key != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: clock-generator-ui/src/worker/core/engine_wasm_session.wasm
+          key: ${{ needs.changes.outputs.wasm-key }}
+
+      - name: Rust
+        if: steps.wasm.outputs.cache-hit != 'true'
+        run: rustup toolchain install "$RUST_VERSION" --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default "$RUST_VERSION"
 
       - name: Cargo registry and target folder
+        if: steps.wasm.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
           path: |
@@ -915,9 +1160,21 @@ jobs:
           key: cargo-wasm-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
           restore-keys: cargo-wasm-${{ runner.os }}-
 
-      # installs and builds clock-generator, builds the Rust core's module, copies the game data and the examples into
-      # public/ and bundles the UI
-      - run: npm run build
+      # `npm run build` in its parts, for the module from the cache: it installs and builds clock-generator, then the Rust core's
+      # module, then copies the game data and the examples into public/ and bundles the UI
+      - name: Build the engine
+        run: npm run build:deps
+
+      - name: Build the Rust core's module
+        if: steps.wasm.outputs.cache-hit != 'true'
+        run: npm run build:core
+
+      - name: Build the UI
+        run: npx --no-install tsc -b && npx --no-install vite build
 
       - name: Generate in a browser
         run: npm run test:browser
+
+      - name: Peak memory and processor time
+        if: always()
+        run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" report'

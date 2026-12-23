@@ -24,4 +24,14 @@ describe("the state of a build a loss trial left short", () => {
         expect(JSON.stringify(rows)).not.toContain("stopped_first");
         expect(recoveryFailuresOf(rows.slice(0, 1))).toBeUndefined();
     });
+
+    it("shares nothing with the answer it came in", () => {
+        const raw = structuredClone(failure);
+        rememberLossWireWitnesses({ trials: [{}, { failure: raw }] }, outcome);
+        const [kept] = recoveryFailuresOf(recoveryProofRows(outcome))!;
+        kept.end.tick = 0;
+        expect(raw).toEqual(failure);
+        raw.end.tick = 1;
+        expect(recoveryFailuresOf(recoveryProofRows(outcome))![0].end).toEqual(failure.end);
+    });
 });
