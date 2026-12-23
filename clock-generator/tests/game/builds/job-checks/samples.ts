@@ -259,8 +259,8 @@ const utility480: JobCheck[] = [
 ];
 
 // The utility science build at 320 a second over 3 copies (UTILITY_SCIENCE_320_METERED_TAKERS): two foundries each hand low density structure to
-// three of the six assemblers, and no clock made before Round-Robin Polling with metered takers is stable. The mechanism tests of the same build
-// stay on its fixture in src/crafting/metered-takers.generation.test.ts
+// three of the six assemblers, and no clock made before Round-Robin Polling with metered takers is stable. The mechanism tests are
+// on its fixture and on one of its foundries in src/crafting/metered-takers.generation.test.ts
 const utility320: JobCheck[] = [
     {
         name: 'the metered clock is made by the metered takers maker, as Round-Robin Polling with metered takers, on 6 output swings',
@@ -413,6 +413,14 @@ const networks = (wires: number[][], green: boolean): string[] => {
 // listed beside it
 const grenade: JobCheck[] = [
     {
+        // from region-layer-fallback.generation.test.ts, which generates the build with Search deeper
+        name: "one group's clock is not tried on both groups without Search deeper, and the result says that it was skipped",
+        run: ({ generated }) => {
+            expect(generated.skipped_searches).toContain(REGION_LAYER_LABEL);
+            expect(generated.alternatives.filter(it => it.maker === 'region-layer')).toEqual([]);
+        },
+    },
+    {
         name: 'the Round-Robin Polling clock stands its combinators in two groups, a gap between them, each in the order of its turn',
         run: ({ generated }) => {
             const { blueprint } = byId(generated, 'round_robin_polling').result;
@@ -520,6 +528,18 @@ const utility120: JobCheck[] = [
 // The logistic science sample (LOGISTIC_SCIENCE_240): both lanes of its feed belt are dead ends, so every clock is made for a backed-up belt,
 // none for a moving belt
 const logistic: JobCheck[] = [
+    {
+        // from shared-lane-verdict.generation.test.ts. In the game one row of the build, 11 copies 6 tiles apart on a feed belt whose two lanes
+        // dead-end, moved 704 packs in every one of 21 window cycles under this clock.
+        name: 'the selected clock is the one recorded in the game, and holds on every copy of its dead-ended feed lanes',
+        run: ({ config, generated }) => {
+            const selected = selectedOf(generated);
+            expect(config.belts.filter(belt => belt.lanes.every(lane => lane.lane_end?.kind === 'dead_end')).length).toBeGreaterThan(0);
+            expect([selected.id, selected.verdict, selected.result.simulation_duration.ticks, selected.result.used_terminal_swing_count])
+                .toEqual(['takt_batches_observed', 'stable', 176, 4]);
+            expect(selected.assessment.shared_lane_losses).toBeUndefined();
+        },
+    },
     {
         name: 'makes batched swings for a backed-up belt',
         run: ({ generated }) => {
@@ -717,6 +737,14 @@ const flying_robot_frame: JobCheck[] = [
 ];
 
 const military_science240: JobCheck[] = [{
+    // from region-layer-fallback.generation.test.ts: the build repeats a group, and its output belt names its output inserters among all copies
+    name: "one group's clock is not a search of a build whose output belt serves all copies: none is made, and none is said to be skipped",
+    run: ({ config, generated }) => {
+        expect(config.output_belt).toBeDefined();
+        expect(generated.alternatives.filter(it => it.maker === 'region-layer')).toEqual([]);
+        expect(generated.skipped_searches).not.toContain(REGION_LAYER_LABEL);
+    },
+}, {
     // from tighten-verified-clock.generation.test.ts: tightening the selected clock keeps the copies' recovery
     name: 'the selected clock survives the loss trials on copies and recovers within 9 window cycles',
     run: ({ generated }) => {

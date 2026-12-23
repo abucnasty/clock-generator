@@ -171,7 +171,7 @@ describe("the clocks made after Round-Robin Polling with metered takers, on one 
         const before = combineClockAlternativeRuns(runs, alternative => alternative.ranking);
         worker = { runs, input: coordinatedSourcesInputOf(runs, before.order.map(index => before.alternatives[index].id)) };
     });
-    const selectedOf = (result: ClockAlternativesResult) => result.alternatives[result.selected_index];
+    const selectedOf = (result: Pick<ClockAlternativesResult, "alternatives" | "selected_index">) => result.alternatives[result.selected_index];
 
     it("uses the compatible requested count and LCM even with a different primary count", () => {
         const context = { swings: 6, primary_stable: false, window_cycle_ticks: 360,

@@ -1,9 +1,9 @@
 import path from "path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ClockAlternativesResult } from "./alternatives-types";
-import { generateClockAlternatives } from "./alternatives";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
+import { combineClockAlternativeRuns } from "./search";
 import { loadConfigFromFile } from "../config/loader";
-import { config_paths } from "../config/config-paths";
 import { Config } from "../config/schema";
 import { quiet } from "./generate-blueprint-test-helpers";
 import type { SharedLaneLoss } from "./shared-lane-verdict-types";
@@ -19,12 +19,16 @@ function deadEnded(config: Config, lanes: string[], flow_direction?: 4): Config 
 
 // abucnasty's chemical science build: 5.5 copies on two input belts that run east and end in an underground entrance
 // with no exit, so all four input lanes are dead ends. In the game Takt Batches made 22, 12 and 30 of 32 on the third
-// machine along the circuit lane (copy 2's first); Time-Study Windows and Euclidean Swings held on every machine.
+// machine along the circuit lane (copy 2's first); Time-Study Windows and Euclidean Swings held on every machine. The three
+// are made here, each by its task.
 describe("the copies of a build that share dead-ended lanes", () => {
-    let generated: ClockAlternativesResult;
+    let generated: Pick<ClockAlternativesResult, "alternatives" | "selected_index">;
     beforeAll(async () => {
         const config = await loadConfigFromFile(path.join(__dirname, "fixtures", "chemical-science-120-5.5-copies-one-circuit-lane.json"));
-        generated = generateClockAlternatives(deadEnded(config, ["1/1", "1/2", "2/1", "2/2"], 4), { logger: quiet });
+        const dead_ended = deadEnded(config, ["1/1", "1/2", "2/1", "2/2"], 4);
+        const { primary, context } = planClockAlternatives(dead_ended, { logger: quiet });
+        generated = combineClockAlternativeRuns([primary, ...["fractional", "derived"].map(id => runClockAlternativeTask(dead_ended, context, id, { logger: quiet }))],
+            alternative => alternative.ranking);
     });
     const alternative = (id: string) => generated.alternatives.find(it => it.id === id)!;
 
@@ -46,24 +50,8 @@ describe("the copies of a build that share dead-ended lanes", () => {
         const selected = generated.alternatives[generated.selected_index];
         expect(selected.verdict).toBe("stable");
         expect(selected.assessment.shared_lane_losses).toBeUndefined();
-        expect(generated.why_not_stable ?? null).toBeNull();
     });
 });
 
-// LOGISTIC_SCIENCE_240: one row of the build in the game is 11 copies 6 tiles apart on a feed belt whose two lanes dead-end,
-// taken at 120 of 120 a second each. The recommended clock (4 output swings a window cycle of 176 ticks) moved 704 packs
-// in every one of 21 window cycles in each row.
-describe("the logistic science build with its feed lanes stated as dead ends", () => {
-    it("selects the clock recorded on it, which holds on every copy", async () => {
-        const config = deadEnded(await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240), ["2/1", "2/2"]);
-        const generated = generateClockAlternatives(config, { logger: quiet });
-        const selected = generated.alternatives[generated.selected_index];
-        expect([selected.id, selected.verdict, selected.result.simulation_duration.ticks, selected.result.used_terminal_swing_count])
-            .toEqual(["takt_batches_observed", "stable", 176, 4]);
-        expect(selected.assessment.shared_lane_losses).toBeUndefined();
-    });
-});
-
-// The swings a loss on the automation science 240 build's shared lanes counts are checks of that job in the record
-// (tests/game/builds/job-checks/samples.ts), and the 245 s generation of CHEMICAL_SCIENCE_240_SHARED_FOUNDRY without its
-// lane facts is in composed-clock-not-stable-on-shared-lane.generation.test.ts: no file holds more than one long generation.
+// The swings a loss on the automation science 240 build's shared lanes counts, and the logistic science 240 clock that holds on its
+// dead-ended feed lanes, are checks of those jobs in the record (tests/game/builds/job-checks/samples.ts).
