@@ -12,7 +12,8 @@ on Vercel to `https://clock.abucnasty.dev`.
 
 - The pull request that moved the site to Cloudflare is merged into `master`.
 - You can create API tokens in the Cloudflare account that has the zone `abucnasty.dev`.
-- You can set the secrets of the repository with `gh`, and you have access to the Vercel project of the old address.
+- You can create an environment of the repository and set its secrets with `gh`.
+- You have access to the Vercel project of the old address.
 - Node.js is installed.
 
 ## Procedure
@@ -20,11 +21,12 @@ on Vercel to `https://clock.abucnasty.dev`.
 1. In the Cloudflare dashboard, create an API token from the template **Edit Cloudflare Workers**. Give it access to the
    account and to the zone `abucnasty.dev` only.
 
-2. Set the token and the account ID as secrets of the repository.
+2. In the settings of the repository on GitHub, create the environment `cloudflare`. Let only the branches `master`,
+   `hotfix/*` and `hotfix/**/*` use it. Then set the token and the account ID as secrets of this environment.
 
    ```bash
-   gh secret set CLOUDFLARE_API_TOKEN
-   gh secret set CLOUDFLARE_ACCOUNT_ID
+   gh secret set CLOUDFLARE_API_TOKEN --env cloudflare
+   gh secret set CLOUDFLARE_ACCOUNT_ID --env cloudflare
    ```
 
    Each command asks for the value. The account ID is on the overview page of the Cloudflare dashboard.

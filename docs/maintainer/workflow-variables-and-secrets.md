@@ -16,6 +16,10 @@ The variables, secrets and inputs that the workflows in `.github/workflows/` rea
 | `GITHUB_TOKEN` | Secret that GitHub Actions gives to each run | `release.yml`: `release`, as `GH_TOKEN`, with the permissions `contents: write` and `pull-requests: read`. `production` reads the latest GitHub release with it. | None | Not possible: GitHub Actions always sets it. |
 | `generation` | Input of `test.yml`: `true` or `false` | `test.yml`: `changes` (Changed files), `generation` (Gen summary) | `true`: the generation tests start, also when the changes are only documentation. `release.yml` gives `true`. | A start of `test.yml` by hand: `true`. A start from a different workflow: `false`. A pull request has no input: see the checks. |
 
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are secrets of the GitHub environment `cloudflare`, not of the
+repository. Only runs from `master`, `hotfix/*` and `hotfix/**/*` can use this environment. A job reads the secrets only
+when it has `environment: cloudflare`. To set a value, use `gh secret set <name> --env cloudflare`.
+
 ## CI checks
 
 The check names are the `name` values in `test.yml`.

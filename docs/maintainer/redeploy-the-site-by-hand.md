@@ -10,7 +10,7 @@ before its end.
 
 ## Before you start
 
-- The secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set.
+- The secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set in the environment `cloudflare`.
 - The version to deploy has a GitHub release, and it is the latest GitHub release. You cannot deploy a previous
   version: rollback is not available.
 - The latest GitHub release has `clock-generator-ui/wrangler.jsonc`. A version from before the move to Cloudflare
