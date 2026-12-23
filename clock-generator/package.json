@@ -64,7 +64,7 @@
     "verify": "tsc && node dist/verify-recording.js",
     "record": "tsc && node dist/record-in-factorio.js",
     "calls": "tsc && node dist/rule-calls.js",
-    "test": "vitest run --project unit --project core-replay",
+    "test": "tsc && vitest run --project unit --project unit-source --project core-replay",
     "test:generation": "tsc && vitest run --project generation",
     "test:all": "tsc && vitest run",
     "test:game": "vitest run --config vitest.game.config.ts",
@@ -78,7 +78,7 @@
     "docs:fields": "tsc && node scripts/docs/configuration-file-fields.js",
     "docs:game-labels": "node scripts/docs/check-game-labels.js",
     "docs:avoid-words": "node scripts/docs/avoid-words.js",
-    "test:docs": "vitest run --project unit tests/docs"
+    "test:docs": "tsc && vitest run --project unit tests/docs"
   },
   "keywords": [
     "factorio",

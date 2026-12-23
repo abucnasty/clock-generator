@@ -33,11 +33,11 @@ The native add-on requires the Rust toolchain described in the [core build instr
 |--------|--------------|
 | `npm run build` | Compiles `src/` into `dist/` and checks package boundaries ([engine-boundaries.js](scripts/engine-boundaries.js)) |
 | `npm run lint` | Runs ESLint and [item-ref-guard.js](scripts/item-ref-guard.js) |
-| `npm test` | The `unit` and `core-replay` projects ([vitest.config.ts](vitest.config.ts)) |
+| `npm test` | Builds the engine, then runs the `unit`, `unit-source` and `core-replay` projects ([vitest.config.ts](vitest.config.ts)) |
 | `npm run test:typecheck` | Type-check simulator and game tests without running Factorio |
 | `npm run probe -- --help` | Retained raw mechanic captures using shared Lua helpers |
 | `npm run test:generation` | The generation tests (`*.generation.test.ts`): the clocks of whole samples, a few minutes |
-| `npm run test:all` | All three Vitest projects |
+| `npm run test:all` | All Vitest projects |
 | `npm run test:game -- <file>` | Selected game mechanic or clock-build checks; requires Factorio |
 | `npm run test:game:watch` | Sample scaffold clock checks with the game open to watch |
 | `npm run record` | Records a blueprint in a headless Factorio (see below) |
@@ -733,7 +733,7 @@ resources/
 ### Running Tests
 
 ```bash
-npm test                 # the `unit` and `core-replay` projects: under a minute
+npm test                 # the `unit`, `unit-source` and `core-replay` projects: about a minute
 npm run test:generation  # the `generation` project: the clocks of whole samples, a few minutes
 npm run test:all         # all projects in vitest.config.ts
 ```

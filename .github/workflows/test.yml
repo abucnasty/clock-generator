@@ -112,7 +112,7 @@ jobs:
           key: unit-shard-durations-${{ strategy.job-total }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: unit-shard-durations-${{ strategy.job-total }}-${{ matrix.shard }}-
 
-      # a few tests run the scripts of scripts/, which load the build in dist/
+      # the tests run the build in dist/ (vitest.config.ts)
       - name: Build
         run: npm run build
 
@@ -131,11 +131,12 @@ jobs:
           name: linux-core-addon
           path: clock-generator-core/target
 
+      # the tests of `npm test` without its `tsc`: the build above is the same type check.
       # the game-backed tests need a Factorio install and are not part of this: `npm run test:game`
       - name: Unit tests
         env:
           CLOCK_CORE_REQUIRED: '1'
-        run: npm test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
+        run: npx --no-install vitest run --project unit --project unit-source --project core-replay --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
 
       - name: Peak memory and processor time
         if: always()
