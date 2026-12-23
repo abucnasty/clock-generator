@@ -262,9 +262,41 @@ jobs:
         with:
           node-version: 24
 
-      # the version of clock-generator-core/rust-toolchain.toml, and the WebAssembly target that file names
-      - name: Rust
-        run: rustup toolchain install "$RUST_VERSION" --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default "$RUST_VERSION"
+      # the version of clock-generator-core/rust-toolchain.toml without wasm32-unknown-unknown (native add-on only)
+      - name: Rust toolchain path
+        id: rust-home
+        run: |
+          set -eu
+          HOME_DIR=$(readlink -m "$(rustup show home)")
+          HOST=$(rustup show | sed -n 's/^Default host: //p')
+          [ -n "$HOST" ]
+          echo "dir=${HOME_DIR}/toolchains/${RUST_VERSION}-${HOST}" >> "$GITHUB_OUTPUT"
+          echo "host=${HOST}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Rust toolchain
+        id: rust-toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.rust-home.outputs.dir }}
+          key: rust-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-home.outputs.host }}-${{ env.RUST_VERSION }}-minimal
+
+      - name: Install Rust
+        if: steps.rust-toolchain.outputs.cache-hit != 'true'
+        run: |
+          set -eu
+          rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
+          rustc "+$RUST_VERSION" --version | grep -q "^rustc $RUST_VERSION "
+
+      - name: Save Rust toolchain
+        if: steps.rust-toolchain.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.rust-home.outputs.dir }}
+          key: rust-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-home.outputs.host }}-${{ env.RUST_VERSION }}-minimal
+
+      # override clock-generator-core so rustup does not pull wasm32-unknown-unknown from rust-toolchain.toml
+      - name: Select Rust
+        run: rustup default "$RUST_VERSION" && rustup override set "$RUST_VERSION" --path clock-generator-core
 
       # excludes engine-node.node so only Cargo dependencies and build intermediates are cached here; the verified add-on is saved by `core`
       - name: Cargo registry and target folder
@@ -322,9 +354,41 @@ jobs:
         with:
           node-version: 24
 
-      # the version of clock-generator-core/rust-toolchain.toml, and the WebAssembly target that file names
-      - name: Rust
-        run: rustup toolchain install "$RUST_VERSION" --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default "$RUST_VERSION"
+      # the version of clock-generator-core/rust-toolchain.toml, with the WebAssembly target
+      - name: Rust toolchain path
+        id: rust-home
+        run: |
+          set -eu
+          HOME_DIR=$(readlink -m "$(rustup show home)")
+          HOST=$(rustup show | sed -n 's/^Default host: //p')
+          [ -n "$HOST" ]
+          echo "dir=${HOME_DIR}/toolchains/${RUST_VERSION}-${HOST}" >> "$GITHUB_OUTPUT"
+          echo "host=${HOST}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Rust toolchain
+        id: rust-toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.rust-home.outputs.dir }}
+          key: rust-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-home.outputs.host }}-${{ env.RUST_VERSION }}-wasm
+
+      - name: Install Rust
+        if: steps.rust-toolchain.outputs.cache-hit != 'true'
+        run: |
+          set -eu
+          rustup toolchain install "$RUST_VERSION" --profile minimal --target wasm32-unknown-unknown --no-self-update
+          rustc "+$RUST_VERSION" --version | grep -q "^rustc $RUST_VERSION "
+          rustup target list --toolchain "$RUST_VERSION" --installed | grep -qx wasm32-unknown-unknown
+
+      - name: Save Rust toolchain
+        if: steps.rust-toolchain.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.rust-home.outputs.dir }}
+          key: rust-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-home.outputs.host }}-${{ env.RUST_VERSION }}-wasm
+
+      - name: Select Rust
+        run: rustup default "$RUST_VERSION"
 
       - name: Cargo registry and target folder
         uses: actions/cache@v4
@@ -388,9 +452,41 @@ jobs:
         with:
           node-version: 24
 
-      # the version of clock-generator-core/rust-toolchain.toml, and the WebAssembly target that file names
-      - name: Rust
-        run: rustup toolchain install "$RUST_VERSION" --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default "$RUST_VERSION"
+      # the version of clock-generator-core/rust-toolchain.toml without wasm32-unknown-unknown (native cargo test only)
+      - name: Rust toolchain path
+        id: rust-home
+        run: |
+          set -eu
+          HOME_DIR=$(readlink -m "$(rustup show home)")
+          HOST=$(rustup show | sed -n 's/^Default host: //p')
+          [ -n "$HOST" ]
+          echo "dir=${HOME_DIR}/toolchains/${RUST_VERSION}-${HOST}" >> "$GITHUB_OUTPUT"
+          echo "host=${HOST}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Rust toolchain
+        id: rust-toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.rust-home.outputs.dir }}
+          key: rust-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-home.outputs.host }}-${{ env.RUST_VERSION }}-minimal
+
+      - name: Install Rust
+        if: steps.rust-toolchain.outputs.cache-hit != 'true'
+        run: |
+          set -eu
+          rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
+          rustc "+$RUST_VERSION" --version | grep -q "^rustc $RUST_VERSION "
+
+      - name: Save Rust toolchain
+        if: steps.rust-toolchain.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.rust-home.outputs.dir }}
+          key: rust-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-home.outputs.host }}-${{ env.RUST_VERSION }}-minimal
+
+      # override clock-generator-core so rustup does not pull wasm32-unknown-unknown from rust-toolchain.toml
+      - name: Select Rust
+        run: rustup default "$RUST_VERSION" && rustup override set "$RUST_VERSION" --path clock-generator-core
 
       - name: Cargo registry and target folder
         uses: actions/cache@v4
