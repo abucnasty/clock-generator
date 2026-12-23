@@ -29,7 +29,7 @@ import { reportFill, type FillReport } from '../fill-report';
 import { freeSpanOf, type OutputBeltRun, type OutputHand } from '../output-belt-run';
 import { timelineOf } from './core-timeline';
 import { handOfItem, traitsOf } from '../../entities/traits/traits-of';
-import { decoded, finalHistoryOf, freshIdOf, rawTransfersOf, recordOf, registryOf, rememberLossWireWitnesses, transitionsOf, verifiedStockOf } from './core-result-stock';
+import { decoded, finalHistoryOf, freshIdOf, rawTransfersOf, recordOf, registryOf, rememberLossWireWitnesses, stocksOf, transitionsOf } from './core-result-stock';
 import { rememberWireWitness } from '../assessment';
 import type { RunDerivations } from './core-result-stock';
 
@@ -694,7 +694,7 @@ export function builtRunOf(config: Config, options: RunOptions, value: unknown, 
         get state_transition_history() { return transitions ??= transitionsOf(registry, recordOf(historyAnswer()).transitions); },
         fuel_levels: options.fuel_levels === true ? wire_fuel.parse(decoded(answer.fuel_levels)) : undefined,
         // `simulateClockOnly`'s run from a named start records its stock, as `builtRunOf` takes it
-        machine_stock: options.machine_stock === true ? verifiedStockOf(answer.stock) : undefined,
+        ...stocksOf(options, answer.stock, fields.state_repeat),
         ...(fields.output_dropped_at_first_tick !== undefined && { output_dropped_at_first_tick: fields.output_dropped_at_first_tick }),
         ...(options.raw_transfers === true && { raw_transfers: rawTransfersOf(answer.transfers) }),
         timeline_recording: options.timeline_recording === undefined ? undefined

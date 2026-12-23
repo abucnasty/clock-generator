@@ -65,6 +65,11 @@ pub struct RunOptions {
     pub fuel_levels: Option<bool>,
     /// The span stops at a repeated state at a bin boundary (`provenRepeatBin`), with more than one window cycle
     pub detect_repeat: Option<bool>,
+    /// With `detect_repeat` and `machine_stock`: where the span stops at its repeat, the stock and the timetable go on for
+    /// the repeat after it and one tick more, as a run made for that long records them. A copy of the world makes these
+    /// ticks, so every other member is the run's without this option; the stock's `ticks` past `recorded_ticks` are theirs.
+    /// Not read with `prove_repeat_cycles`, whose stock ends at the proof
+    pub record_next_repeat: Option<bool>,
     /// Record exact equality at the existing rounded repeat boundaries.
     pub observe_repeat_proof: Option<bool>,
     /// Certify the span from its ordinary end, up to this many window cycles from its origin.

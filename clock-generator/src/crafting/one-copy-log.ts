@@ -51,16 +51,17 @@ function made<T>(make: () => T, errors: string[]): T | null {
  */
 export function runOfOneCopyForLog(config: Config, windows: ReadonlyMap<string, readonly OpenRange[]>, window_cycle_ticks: number): {
     keepTimetable?: (records: InserterTimetableRecord[]) => void;
-    keep: (wake_ups: object, stock: StockRecording, from_tick: number) => void;
+    /** `stock`: all that was recorded; the wakeups are counted over its ticks from `from_tick` up to `to_tick` */
+    keep: (wake_ups: object, stock: StockRecording, from_tick: number, to_tick: number) => void;
 } {
     // a record for each run the check makes: it can run the clock again for longer and keep the first run
     const records: InserterTimetableRecord[][] = [];
     const whole = Number.isInteger(window_cycle_ticks);
     return {
         ...(whole && { keepTimetable: (read: InserterTimetableRecord[]) => { records.push(read); } }),
-        keep: (wake_ups, stock, from_tick) => timedCheck("timetable", () => {
+        keep: (wake_ups, stock, from_tick, to_tick) => timedCheck("timetable", () => {
             const errors: string[] = [];
-            const ledger = made(() => ledgerOfStock(stock, inserterEnds(config), from_tick), errors);
+            const ledger = made(() => ledgerOfStock({ ...stock, ticks: to_tick }, inserterEnds(config), from_tick), errors);
             let timetable: TimetableLine | null = null;
             let ticks_before_stock: number | null = null;
             if (!whole) {
@@ -70,7 +71,8 @@ export function runOfOneCopyForLog(config: Config, windows: ReadonlyMap<string, 
             } else {
                 // the record of the run whose stock this is, and the run's tick of the stock's first: the stock starts after the
                 // warm-up, and a run that repeats keeps only the ticks it is judged on, so the run's ticks of the stock are found
-                // where every hand of the stock is the record's (the end of the run first, then from its start)
+                // where every hand of the stock is the record's: the stock's last tick is the record's too, or, where the run
+                // stepped on after its stock, it is looked for from the run's start
                 const linedUp = (read: InserterTimetableRecord[]): number | null => {
                     if (read.length === 0) return null;
                     const pairs = stock.inserters.map(series => ({ series, record: read.find(it => it.copy === 0 && it.inserter_id === series.inserter_id) }));
@@ -96,7 +98,7 @@ export function runOfOneCopyForLog(config: Config, windows: ReadonlyMap<string, 
                 } else {
                     const shift = linedUp(read)!;
                     ticks_before_stock = shift;
-                    timetable = made(() => timetableOf({ records: read, windows: windowRangesOf(windows), window_cycle_ticks, from: from_tick + shift, to: stock.ticks + shift,
+                    timetable = made(() => timetableOf({ records: read, windows: windowRangesOf(windows), window_cycle_ticks, from: from_tick + shift, to: to_tick + shift,
                         needed_from: Math.min(...read.map(it => it.first_tick)) }), errors);
                 }
             }
