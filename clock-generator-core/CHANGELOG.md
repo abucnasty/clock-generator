@@ -44,6 +44,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - contracts: verdict-only runs can omit the output-line hand trace
 
 - recording: keep series as runs of equal values and write answers straight from the records
+- execution: read exact certificate keys directly from an advanced world and hash state keys with FxHash
 - simulation: a line of a shared lane moves only its own stacks, and a lane that stands still is passed over
 - contracts: a session keeps its 64 most recently used parsed configs; `jobSizes` counts a dropped config that is parsed again
 

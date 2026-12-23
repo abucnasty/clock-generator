@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use crate::hash::FxHashMap;
 
 use serde::Serialize;
 
@@ -40,25 +40,39 @@ pub(super) fn check_fork_step() -> Result<(), String> {
 
 #[derive(Default)]
 pub(super) struct ExactBoundaries {
-    by_bin: HashMap<i64, (keys::StateKey, Vec<f64>)>,
+    by_bin: FxHashMap<i64, (keys::StateKey, Vec<f64>)>,
     failed: bool,
 }
 
 impl ExactBoundaries {
-    /// The rounded projection has already advanced the live belts. The exact read may advance
-    /// or fail on its own copy without affecting the world, even on a partial read.
+    /// The rounded projection has already advanced the live belts. Read the exact projection
+    /// directly from `&World` without cloning `world`.
+    #[cfg(test)]
     pub fn capture(&mut self, world: &World, bin: i64, loss: bool) {
-        self.capture_with(world, bin, |world, key, bonus| {
-            #[cfg(test)]
-            if FAIL_EXACT_READS.get() {
-                world.tick += 1;
-                return Err("forced exact read failure".to_owned());
-            }
-            let read = if loss { keys::loss_certificate_key_into } else { keys::certificate_key_into };
-            read(world, key, bonus)
-        });
+        self.capture_from_rounded(world, bin, loss, None);
     }
 
+    pub fn capture_from_rounded(&mut self, world: &World, bin: i64, loss: bool, rounded: Option<&keys::StateKey>) {
+        if self.failed {
+            return;
+        }
+        #[cfg(test)]
+        if FAIL_EXACT_READS.get() {
+            self.failed = true;
+            self.by_bin.clear();
+            return;
+        }
+        let mut key = keys::StateKey::default();
+        let mut bonus = Vec::new();
+        if keys::certificate_key_from_advanced(world, loss, &mut key, &mut bonus, rounded).is_ok() {
+            self.by_bin.insert(bin, (key, bonus));
+        } else {
+            self.failed = true;
+            self.by_bin.clear();
+        }
+    }
+
+    #[cfg(test)]
     fn capture_with(&mut self, world: &World, bin: i64,
         read: impl FnOnce(&mut World, &mut keys::StateKey, &mut Vec<f64>) -> Result<(), String>) {
         if !self.failed {

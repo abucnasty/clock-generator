@@ -186,7 +186,7 @@ impl Shift {
 }
 
 impl OutputBelt {
-    pub(super) fn advance_to(&mut self, tick: i64) {
+    pub(crate) fn advance_to(&mut self, tick: i64) {
         assert!(tick >= self.done, "The output belt cannot move backwards in time");
         let mut shift = None;
         while self.done < tick {
