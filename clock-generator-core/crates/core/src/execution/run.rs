@@ -1680,7 +1680,7 @@ fn run_clock(
             let switch_build = cold_plan_build.as_ref().unwrap_or(&plan_build);
             let jump = o.cut_wait_jump != Some(false) && !reads_after_loss(input, &world, has_reader, lines_asked);
             let (outcome, series) = super::loss::loss_trials_with_jump(&mut world, &labels, switch_build,
-                &in_context_order, &trial, &args, lanes.as_deref(), orbit_judging, input.loss_series, &mut tell, jump)?;
+                &in_context_order, &trial, &args, lanes.as_deref(), orbit_judging, input.loss_series, &mut tell, jump, !has_reader)?;
             (Some(outcome), Some(args), series, pickups)
         }
     };
