@@ -347,7 +347,7 @@ const QUICK_LONG_START = { window_cycle_ticks: 5000, every: 6 };
 
 /**
  * The same for the screen of a tightened clock: its confirmation takes all, and makes them last. Two shifted starts, not one: a cut
- * that one passes and the confirmation refuses costs the pass its clock.
+ * that one passes and the confirmation refuses costs the pass its clock. A short window cycle, screened on every phase, takes all.
  */
 const SCREEN_START_EVERY = 4;
 
@@ -507,7 +507,7 @@ function afterTheLongRun<R extends AsBuiltRun["result"] | undefined>(
     }
     if (trace) trace.mode = "sampled";
     const whole_warm_up_every = Math.max(1, Math.floor(start_phases / AS_BUILT_START_PHASES));
-    const start_every = strict ? (screening ? SCREEN_START_EVERY : 1)
+    const start_every = strict ? (screening && start_phases <= AS_BUILT_START_PHASES ? SCREEN_START_EVERY : 1)
         : counter !== null ? QUICK_COUNTER_START_EVERY
             : window_cycle_ticks >= QUICK_LONG_START.window_cycle_ticks ? QUICK_LONG_START.every : 1;
     for (const [at, offset] of start_shifts.entries()) {
