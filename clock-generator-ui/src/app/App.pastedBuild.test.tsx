@@ -12,7 +12,7 @@ import App from './App';
 import { MessageProvider } from '@/components/Messages';
 import { entityNumbers } from '@/test/pastedBuild';
 import { startWorker } from '@/test/simulationWorker';
-import { buildKey, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { buildKey, LOAD_OTHER_TAB_LABEL, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
 // These tests mount the full page on the real worker and import whole sample builds on a shared CI runner.
@@ -23,6 +23,8 @@ let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 /** What the page asked for a blueprint to store, and what each of those waits for before the worker answers it */
 let stored_asks: EngineQuery[];
 let beforeStored: () => Promise<void>;
+/** What each check of a saved build waits for before the worker answers it */
+let beforeSaved: () => Promise<void>;
 vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
 vi.mock('@/worker/engineClient', () => ({
     askEngine: async (query: EngineQuery) => {
@@ -30,6 +32,7 @@ vi.mock('@/worker/engineClient', () => ({
             stored_asks.push(query);
             await beforeStored();
         }
+        if (query.kind === 'saved-config') await beforeSaved();
         const response = await worker({ type: 'query', requestId: 1, query: structuredClone(query) });
         if (response.type !== 'answer') throw new Error((response as { message: string }).message);
         return response.answer;
@@ -64,6 +67,7 @@ beforeEach(() => {
     sessionStorage.clear();
     stored_asks = [];
     beforeStored = async () => {};
+    beforeSaved = async () => {};
 });
 afterEach(() => {
     cleanup();
@@ -334,4 +338,166 @@ it.each(['closes the dialog', 'opens another build'])('writes nothing when the u
     await act(async () => { await worker({ type: 'query', requestId: 1, query: { kind: 'lookups' } }); });
     expect(saved(key)).toEqual(first);
     expect(localStorage.getItem(open)).toBe(before);
+});
+
+/** An answer that waits until it is let go; the page has it once `release` is done */
+function hold() {
+    let letGo!: () => void;
+    const held = new Promise<void>(resolve => { letGo = resolve; });
+    const release = async () => {
+        await act(async () => { letGo(); await held; });
+        // the worker answers in order: once it has answered this, the held answer has reached the page
+        await act(async () => { await worker({ type: 'query', requestId: 1, query: { kind: 'lookups' } }); });
+    };
+    return { wait: () => held, release };
+}
+/** Leaves a typed value in its field, not yet committed by Enter or by leaving the field */
+const typeOnly = (input: HTMLElement, value: string) => act(async () => { fireEvent.change(input, { target: { value } }); });
+const rateField = (dialog: Dialog) => dialog.getByLabelText<HTMLInputElement>(/^Items per Second/);
+
+interface WaitingEdit { text: string; edit: (dialog: Dialog) => Promise<void>; expectEdit: (build: Config) => void }
+const WAITING_EDITS: Record<string, WaitingEdit> = {
+    'unticks a list': {
+        text: automationScaffold,
+        edit: async dialog => {
+            await click(dialog.getByRole('checkbox', { name: /^Chests/ }));
+            await click(dialog.getByRole('checkbox', { name: /^I understand/ }));
+        },
+        expectEdit: expectNothingStored,
+    },
+    'picks another section': {
+        text: automationScaffold,
+        edit: async dialog => {
+            await click(dialog.getByRole('button', { name: 'Change the section to clock' }));
+            await click(dialog.getByRole('radio', { name: /^Section 2: / }));
+        },
+        expectEdit: build => expect(entitiesOf(build.pasted_build!.blueprint).filter(entity => entity.name === 'assembling-machine-3')).toHaveLength(1),
+    },
+    'picks a split': {
+        text: copiesScaffold,
+        edit: pickSplit,
+        expectEdit: build => expect([build.machines.length, build.setpoint.copies]).toEqual([1, 11]),
+    },
+    'types a speed': {
+        text: copiesScaffold,
+        edit: dialog => type(dialog, 'Speed, Machine 1', '7.5'),
+        expectEdit: build => expect([build.machines[0].crafting_speed, build.pasted_build!.changed]).toEqual([7.5, true]),
+    },
+    'types a rate': {
+        text: copiesScaffold,
+        edit: async dialog => { await typeOnly(rateField(dialog), '0.5'); fireEvent.blur(rateField(dialog)); },
+        expectEdit: build => expect(build.setpoint.items_per_second).toBe(0.5),
+    },
+};
+/** Pastes, over an empty build or over the build of `over`, and presses Import, whose blueprint is held */
+async function pressAndHold(text: string, over?: string) {
+    const before = over === undefined ? saved() : await pasteAndImport(over);
+    stored_asks = [];
+    const dialog = await paste(text);
+    await ready();
+    const stored = hold();
+    beforeStored = stored.wait;
+    await click(importButton());
+    expect(stored_asks).toHaveLength(1);
+    beforeStored = async () => {};
+    return { before, dialog, stored };
+}
+
+it.each(Object.keys(WAITING_EDITS))('imports the edited dialog when the user %s and presses again before the blueprint is there', async name => {
+    const { text, edit, expectEdit } = WAITING_EDITS[name];
+    await openPage();
+    const { before, dialog, stored } = await pressAndHold(text);
+    await edit(dialog);
+    await ready();
+    expect(saved()).toEqual(before);
+    const build = await importIt();
+    expectEdit(build);
+    await stored.release();
+    expect(saved()).toEqual(build);
+    await undo();
+    expect(saved()).toEqual(before);
+});
+
+it.each(Object.keys(WAITING_EDITS))('keeps the dialog open with the edit when the user %s before the blueprint is there', async name => {
+    const { text, edit, expectEdit } = WAITING_EDITS[name];
+    await openPage();
+    const { before, dialog, stored } = await pressAndHold(text);
+    await edit(dialog);
+    await stored.release();
+    await ready();
+    expect(saved()).toEqual(before);
+    expect(stored_asks).toHaveLength(1);
+    expectEdit(await importIt());
+});
+
+it('keeps the dialog open when the blueprint comes while the user is still typing a rate', async () => {
+    await openPage();
+    const { before, dialog, stored } = await pressAndHold(copiesScaffold);
+    await typeOnly(rateField(dialog), '0.5');
+    await stored.release();
+    expect(saved()).toEqual(before);
+    expect(rateField(dialog).value).toBe('0.5');
+    fireEvent.blur(rateField(dialog));
+    expect((await importIt()).setpoint.items_per_second).toBe(0.5);
+});
+
+it('asks once and imports once when the user presses again without an edit', async () => {
+    await openPage();
+    const { before, stored } = await pressAndHold(copiesScaffold);
+    await click(importButton());
+    await stored.release();
+    await closed();
+    expect(stored_asks).toHaveLength(1);
+    expectRowsOnEntities(saved());
+    await undo();
+    expect(saved()).toEqual(before);
+});
+
+it.each(['opens a saved build', 'deletes the build', "loads the other tab's version"])('writes nothing into the build being left when the user %s and the blueprint comes first', async leave => {
+    await openPage();
+    const other = await pasteAndImport(furnaceScaffold);
+    const other_key = activeKey();
+    await choose(/^Build: /, 'New build');
+    const { before, stored } = await pressAndHold(copiesScaffold, cableScaffold);
+    const key = activeKey();
+    const theirs = { ...before, setpoint: { ...before.setpoint, copies: 3 } };
+    const checked = hold();
+    beforeSaved = checked.wait;
+    if (leave === 'opens a saved build') {
+        await click(header().getByLabelText(/^Build: /));
+        await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText(/furnace/i));
+    } else if (leave === 'deletes the build') {
+        await choose(/^Build: /, 'Delete build');
+    } else {
+        const their_text = JSON.stringify(theirs);
+        localStorage.setItem(key, their_text);
+        await act(async () => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key, newValue: their_text })); });
+        await click(await screen.findByText(LOAD_OTHER_TAB_LABEL));
+    }
+    const text = localStorage.getItem(key);
+    await stored.release();
+    expect(localStorage.getItem(key)).toBe(text);
+    await checked.release();
+    if (leave === "loads the other tab's version") {
+        expect(activeKey()).toBe(key);
+        expect(saved()).toEqual(theirs);
+    } else {
+        await closed();
+        expect(activeKey()).toBe(other_key);
+        expect(saved()).toEqual(other);
+        expect(localStorage.getItem(key)).toBe(leave === 'deletes the build' ? null : text);
+    }
+});
+
+it('imports on a new press after an opening that failed stopped the first one', async () => {
+    await openPage();
+    await pasteAndImport(furnaceScaffold);
+    const other_key = activeKey();
+    await choose(/^Build: /, 'New build');
+    const { stored } = await pressAndHold(copiesScaffold, cableScaffold);
+    localStorage.setItem(other_key, 'no build');
+    await click(header().getByLabelText(/^Build: /));
+    await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText(/furnace/i));
+    expectRowsOnEntities(await importIt());
+    await stored.release();
 });

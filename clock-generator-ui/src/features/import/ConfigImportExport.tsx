@@ -85,7 +85,9 @@ export function ConfigImportExport({
     const [paste_dialog, setPasteDialog] = useState<{ prompt: PastePrompt | null; id: number; session: number } | null>(null);
     // Source of truth for which entry can still replace this opening, even after Undo restores identical bytes.
     const entry_request_ref = useRef(0);
-    useLayoutEffect(() => () => { entry_request_ref.current++; }, []);
+    // the press of Import that waits for its stored blueprint, with what it imports; null once anything stops it
+    const waiting_import_ref = useRef<{ state: string } | null>(null);
+    useLayoutEffect(() => () => { entry_request_ref.current++; waiting_import_ref.current = null; }, []);
     const paste_busy_ref = useRef(false);
     const prompt_count_ref = useRef(0);
     const showPastePrompt = useCallback((prompt: PastePrompt) => {
@@ -93,12 +95,14 @@ export function ConfigImportExport({
         const session = entry_request_ref.current;
         setPasteDialog(current => ({ prompt, id, session: current?.session ?? session }));
     }, []);
+    const stopImport = useCallback(() => { waiting_import_ref.current = null; }, []);
     const retireEntry = useCallback(() => {
         entry_request_ref.current++;
+        stopImport();
         paste_busy_ref.current = false;
         setPasteDialog(null);
         reset();
-    }, [reset]);
+    }, [reset, stopImport]);
     // what had the focus when the confirm dialog opened, for it to go back to; see handleConfirmExited
     const confirm_opener_ref = useRef<Element | null>(null);
     const [examples_open, setExamplesOpen] = useState(false);
@@ -545,34 +549,45 @@ export function ConfigImportExport({
     const openExamples = useCallback(() => setExamplesOpen(true), []);
     const handleCloseExamples = useCallback(() => setExamplesOpen(false), []);
 
-    useImperativeHandle(ref, () => ({ pasteFromFactorio: handlePasteFromFactorio, openExamples, retireEntry }), [handlePasteFromFactorio, openExamples, retireEntry]);
+    useImperativeHandle(ref, () => ({ pasteFromFactorio: handlePasteFromFactorio, openExamples, retireEntry, stopImport }), [handlePasteFromFactorio, openExamples, retireEntry, stopImport]);
 
-    // the entry whose Import waits for its stored blueprint: another press asks nothing
-    const importing_ref = useRef<number | null>(null);
-    // a plain function: what it applies is made anew at each render
-    const handleConfirmImport = async () => {
+    /** What a press of Import would import of the dialog as it is now; null while Import is off */
+    const importNow = () => {
         // the one list of causes the button reads: Import applies nothing while it has any
-        const request = entry_request_ref.current;
-        if (!pending_import || !selected_incoming || !selected_preview || !can_import || importing_ref.current === request) return;
+        if (!selected_incoming || !selected_preview || !can_import) return null;
         const imported = importedForm();
-        if (imported === null) return;
+        if (imported === null) return null;
         const parts = selected_preview.counts.filter(row => row.replacing)
             .map(row => countOf(row.incoming, row.category.slice(0, -1), row.category));
         if (selected_selections.target && selected_incoming.fill !== null) parts.unshift('Setpoint');
+        return { imported, parts, paste: pasteToStore() };
+    };
+    // the rows get new form keys each time they are made
+    const stateOf = (now: ReturnType<typeof importNow>) => JSON.stringify(now, (key, value: unknown) => key === '_uuid' ? undefined : value);
+    // whatever changed it, a dialog that would import something else stops the waiting import
+    useLayoutEffect(() => {
+        if (waiting_import_ref.current !== null && waiting_import_ref.current.state !== stateOf(importNow())) stopImport();
+    });
+    // a plain function: what it applies is made anew at each render
+    const handleConfirmImport = async () => {
+        const now = importNow();
+        // another press of the same import asks nothing
+        if (now === null || waiting_import_ref.current !== null) return;
+        const { imported, parts, paste } = now;
 
         // the numbers of the rows and the blueprint they are of come and go together
         let next = withoutPastedBuild(imported);
-        const paste = pasteToStore();
         if (paste !== null) {
-            importing_ref.current = request;
+            const waiting = { state: stateOf(now) };
+            waiting_import_ref.current = waiting;
             try {
                 const blueprint = await askEngine({ kind: 'stored-blueprint', text: paste.text, removed_entities: paste.removed_entities });
                 next = { ...imported, pasted_build: { blueprint, ...(paste.changed && { changed: true }) } };
             } catch (error) {
                 console.error('Stored blueprint error:', error);
             }
-            // the dialog was closed or another build opened meanwhile
-            if (request !== entry_request_ref.current) return;
+            // the dialog was edited or closed, or the user went to another build, meanwhile
+            if (waiting_import_ref.current !== waiting) return;
         }
 
         retireEntry();
@@ -715,14 +730,17 @@ export function ConfigImportExport({
                 onChange={handleFileChange}
             />
 
-            <ConfigImportConfirmDialog
-                state={preview_state} current_form={current_form} current_target={current_target}
-                profile_store={profile_store} mined_item_names={mined_item_names}
-                names={names} itemLabel={itemLabel} changeBlueprint={changeBlueprint} retryBlueprint={retryBlueprint}
-                handleConfirmImport={handleConfirmImport} handleCancelImport={handleCancelImport}
-                handleConfirmExited={handleConfirmExited}
-                toggleBlueprintTarget={toggleBlueprintTarget}
-            />
+            {/* a value still being typed is in its field only: its change event stops the waiting import */}
+            <Box sx={{ display: 'contents' }} onChange={stopImport}>
+                <ConfigImportConfirmDialog
+                    state={preview_state} current_form={current_form} current_target={current_target}
+                    profile_store={profile_store} mined_item_names={mined_item_names}
+                    names={names} itemLabel={itemLabel} changeBlueprint={changeBlueprint} retryBlueprint={retryBlueprint}
+                    handleConfirmImport={handleConfirmImport} handleCancelImport={handleCancelImport}
+                    handleConfirmExited={handleConfirmExited}
+                    toggleBlueprintTarget={toggleBlueprintTarget}
+                />
+            </Box>
 
             {paste_dialog && (
                 <PasteFromFactorioDialog

@@ -479,8 +479,9 @@ function App() {
     const selectEntity = (selection: Parameters<typeof selectBuildEntity>[1]) => patchContext({ entity: selectBuildEntity(config, selection), entityConfigKey: context_form_key });
     const setDiagramDetailed = (diagram_detailed: boolean) => patchContext({ diagramDetailed: diagram_detailed });
 
+    const stopImport = useCallback(() => build_entry_ref.current?.stopImport(), []);
     const builds = useBuildLibrary({
-        library, is_initialized, blank_build, itemLabel, retireConversion, saveDeparture,
+        library, is_initialized, blank_build, itemLabel, retireConversion, stopImport, saveDeparture,
         cancelRestore, forgetBuild, withdrawUndo, afterReset, offerUndoOfBuild,
         clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
     });
