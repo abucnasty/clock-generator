@@ -346,6 +346,7 @@ function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint'
         parts: outcome.parts,
         products: outcome.products,
         selection: outcome.selection,
+        removed_entities: outcome.removed_entities,
         // the whole paste, where a selection cut it: its lists are checked as the cut's are
         whole: outcome.whole === null ? null : {
             machines: validateEntries(clock_generator.MachineConfigurationSchema, outcome.whole.machines, 'machine'),
@@ -361,6 +362,14 @@ function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint'
             output_lines_item: outcome.whole.output_lines_item,
         },
     };
+}
+
+/** The blueprint a build keeps of its paste. One that the saved build could not be read back with fails here. */
+function storedBlueprint({ text, removed_entities }: Extract<EngineQuery, { kind: 'stored-blueprint' }>): string {
+    const blueprint = clock_generator.storedBlueprint(text, { removed_entities });
+    const saved = clock_generator.withReadablePastedBuild({ pasted_build: { blueprint } }) as Partial<Config>;
+    if (saved.pasted_build === undefined) throw new Error('The stored blueprint cannot be read back.');
+    return blueprint;
 }
 
 /** The saved form state, without a pasted blueprint that cannot be read, and why it cannot be loaded, or null when it can */
@@ -493,6 +502,8 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             return configFile(query.config);
         case 'pasted-blueprint':
             return pastedBlueprint(query);
+        case 'stored-blueprint':
+            return storedBlueprint(query);
         case 'apply-research':
             return clock_generator.applyResearch(query.build, query.base, query.choice, game_data);
         case 'research-differences':

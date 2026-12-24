@@ -15,7 +15,7 @@ import { preflightOf } from '@/worker/coreSession';
 import { REFUSED_CONFIG_ERRORS, type EngineAnswers, type EngineQuery, type PastedEntities, type WorkerRequest, type WorkerResponse } from '@/worker/types';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import ironScaffold from 'clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
-import { applyResearch, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, parseConfigFromJson, pasteRefusals, planRepeatedUnitConversion, withConfigFormat, recipeWithItemQuality, registerOutputLinesPreflight, setpointOutputOfRecipe, type FactorioData, type ImportInputs } from 'clock-generator/browser';
+import { applyResearch, decodeBlueprintFileBrowser, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, parseConfigFromJson, pasteRefusals, planRepeatedUnitConversion, withConfigFormat, recipeWithItemQuality, registerOutputLinesPreflight, setpointOutputOfRecipe, storedBlueprint, type FactorioData, type ImportInputs } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 // two units of one machine each: the split flows paste this. Its dialog is a sixth of the accumulator's, whose 54 machine rows
 // make every render and query of a case slow
@@ -71,7 +71,14 @@ vi.mock('@/utils/layoutRouteScene', async importOriginal => {
 vi.mock('@/hooks/useDisplayPreferences', () => ({ useDisplayPreferences: () => ({ scheme: 'dark', setScheme: vi.fn() }) }));
 // the clock generator's refusals of the build an import would make: each query's config is recorded, and the case answers it
 const refusals = vi.hoisted(() => ({ configs: [] as unknown[], answer: (() => []) as (config: unknown) => unknown }));
+// the worker's blueprint to store with an import: each query is recorded, and the case answers it
+type StoredQuery = Extract<EngineQuery, { kind: 'stored-blueprint' }>;
+const stored = vi.hoisted(() => ({ queries: [] as unknown[], answer: null as unknown as (query: StoredQuery) => unknown }));
 vi.mock('@/worker/engineClient', () => ({ askEngine: async (request: EngineQuery) => {
+    if (request.kind === 'stored-blueprint') {
+        stored.queries.push(request);
+        return stored.answer(request);
+    }
     const raw = request as unknown as { kind: string; config?: unknown };
     if (raw.kind === 'paste-refusals') {
         refusals.configs.push(raw.config);
@@ -177,6 +184,8 @@ const apply = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Impor
 const importLine = () => document.getElementById('paste-import-line')?.textContent;
 // a disabled Apply takes no pointer events; a click dispatched on it still must not import
 const tryApply = () => fireEvent.click(apply());
+/** Clicks Import Selected and waits for the answer it asks the worker for */
+const clickImport = () => act(async () => { tryApply(); });
 /** The form the first Import gave onApplyPaste */
 const appliedForm = () => vi.mocked(props.onApplyPaste).mock.calls[0][0];
 /** Clicks Import Selected and gives the form it imported */
@@ -237,6 +246,8 @@ function resetBuildEntry() {
     vi.clearAllMocks(); entry = { current: null };
     refusals.configs.length = 0;
     refusals.answer = () => [];
+    stored.queries.length = 0;
+    stored.answer = ({ text, removed_entities }) => storedBlueprint(text, { removed_entities });
     const current_form = createDefaultConfig();
     current_form.inserters = [{ id: 1, _uuid: 'existing-inserter', source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 0 } }];
     incoming = { machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 1, productivity: 0, prototype: 'assembling-machine-1' }],
@@ -467,7 +478,7 @@ describe('a pasted blueprint', () => {
         await choose(1);
         await vi.waitFor(() => expect(apply().disabled).toBe(false));
         expect(dialog.textContent).toContain('The model uses a fixed recipe for each machine below. The circuit may change the recipe in game.');
-        fireEvent.click(apply());
+        await clickImport();
         const config = formDataToConfig(vi.mocked(props.onApplyPaste).mock.calls[0][0]);
         const reloaded = parseConfigFromJson(JSON.stringify(withConfigFormat(config)));
         expect(reloaded.machines.map(machine => machine.recipe.name)).toEqual(['casting-steel', 'casting-steel', 'casting-steel']);
@@ -521,6 +532,67 @@ describe('a pasted blueprint', () => {
         return appliedForm();
     }
 
+    describe('the blueprint stored with an import', () => {
+        const entitiesOf = (text: string) => decodeBlueprintFileBrowser(text).blueprint!.entities;
+        const source = entitiesOf(two_units);
+        /** Presses Import while the worker holds its answer; the returned function lets it answer */
+        async function pressAndHold() {
+            const makeStored = stored.answer;
+            let release!: () => void;
+            const held = new Promise<void>(resolve => { release = resolve; });
+            stored.answer = async query => { await held; return makeStored(query); };
+            await clickImport();
+            return () => act(async () => { release(); await held; });
+        }
+
+        it('is asked for once, on Import, and applied with the numbered rows after one offer of Undo', async () => {
+            const { dialog } = await openPreview(two_units);
+            const asks = asked('pasted-blueprint').length;
+            await act(async () => { fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Research profile' }), { button: 0 }); });
+            await act(async () => { fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: new RegExp(`^${templateOf('all-finite-research')!.name}`) })); });
+            await vi.waitFor(() => expect(asked('pasted-blueprint').length).toBeGreaterThan(asks));
+            await vi.waitFor(() => expect(apply().disabled).toBe(false));
+            expect(stored.queries).toEqual([]);
+            const release = await pressAndHold();
+            await clickImport();
+            expect(stored.queries).toEqual([{ kind: 'stored-blueprint', text: two_units, removed_entities: [] }]);
+            expect(props.onUndoable).not.toHaveBeenCalled();
+            expect(props.onApplyPaste).not.toHaveBeenCalled();
+            await release();
+            for (const call of [props.onUndoable, props.onApplyPaste, props.onBuildReplaced]) expect(call).toHaveBeenCalledTimes(1);
+            expect(vi.mocked(props.onUndoable).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(props.onApplyPaste).mock.invocationCallOrder[0]);
+            const form = appliedForm();
+            expect(entitiesOf(form.pasted_build!.blueprint)).toHaveLength(source.length);
+            for (const row of [...form.machines, ...form.inserters]) {
+                expect(source.find(entity => entity.entity_number === row.entity_number)).toMatchObject({ name: row.prototype, position: row.position });
+            }
+        });
+
+        it('writes nothing when the dialog is closed before the answer, and the next paste imports', async () => {
+            const { user } = await openPreview(two_units);
+            const release = await pressAndHold();
+            await user.click(screen.getByRole('button', { name: 'Cancel' }));
+            await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+            await release();
+            for (const call of [props.onUndoable, props.onApplyPaste, props.onBuildReplaced]) expect(call).not.toHaveBeenCalled();
+            await pasteText(two_units);
+            await dialogOpen();
+            await clickImport();
+            expect(appliedForm().pasted_build).toBeDefined();
+        });
+
+        it('is left out with the numbers, and the import goes on, when the worker fails', async () => {
+            const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+            onTestFinished(() => error.mockRestore());
+            stored.answer = () => { throw new Error('no string'); };
+            await openPreview(two_units);
+            await clickImport();
+            expect(appliedForm().machines).toHaveLength(2);
+            expect(appliedForm()).not.toHaveProperty('pasted_build');
+            expect(appliedForm().machines.concat(appliedForm().inserters as never[]).filter(row => row.entity_number !== undefined)).toEqual([]);
+        });
+    });
+
     it.each([true, false])('explains the ground chain when clockable rows remain: %s', async clockable => {
         const ground = [
             at(8, 'stack-inserter', 2.5, -0.5, { quality: 'legendary', direction: 12 }),
@@ -545,7 +617,7 @@ describe('a pasted blueprint', () => {
         expect(warning.getByText(/9 \(into Machine 2\): picks up from the ground/)).toBeDefined();
         expect(dialog.queryByText(/Dropping onto the ground is not supported/)).toBeNull();
         expect(dialog.getByText(/^2 of the 3 read are not imported:/).textContent).toContain('1 left out: it drops onto the ground');
-        tryApply();
+        await clickImport();
         expect(vi.mocked(props.onApplyPaste).mock.calls[0]?.[0]._ground_inserters).toMatchObject([
             { entity_number: 8, position: { x: 2.5, y: -0.5 }, chained: true, connected: { list: 'machines', id: 1 } },
             { entity_number: 9, position: { x: 3.5, y: 0.5 }, chained: true, connected: { list: 'machines', id: 2 } },
@@ -652,7 +724,7 @@ describe('a pasted blueprint', () => {
             const { dialog } = await openPreview(beltBlacklist({ name: 'copper-plate' }));
             expect(within(dialog).queryByRole('group', { name: /Inserter \d+ filters/ })).toBeNull();
             await vi.waitFor(() => expect(apply().disabled).toBe(false));
-            tryApply();
+            await clickImport();
             const applied = formDataToConfig(appliedForm());
             const arm = applied.inserters.find(inserter => inserter.source.type === 'belt');
             expect(arm).toMatchObject({ filters: [fixtureItem("copper-plate")], filter_mode: 'blacklist' });
@@ -720,7 +792,7 @@ describe('a pasted blueprint', () => {
             await pickItem(dialog, /Filter 1: iron-plate/, /copper-ore/);
             clearSlot(dialog, /Filter 2: Stone/i);
             await settled();
-            fireEvent.click(apply());
+            await clickImport();
             expect(appliedForm().inserters.map(i => i.filters)).toEqual([[{ name: "iron-plate", quality: "normal" }], [{ name: "copper-ore", quality: "normal" }]]);
         });
 
@@ -740,7 +812,7 @@ describe('a pasted blueprint', () => {
             await settled();
             expect(importAlert()).toBeNull();
             expect(apply().disabled).toBe(false);
-            tryApply();
+            await clickImport();
             const applied = appliedForm().inserters[1];
             if (clear) {
                 expect(applied.filters).toBeUndefined();
@@ -805,7 +877,7 @@ describe('a pasted blueprint', () => {
             await selectedProduct(dialog, 'iron.gear.wheel');
             await settled();
             expect(slot(dialog, /Filter 1: iron-ore/, 1)).toBeDefined();
-            fireEvent.click(apply());
+            await clickImport();
             expect(appliedForm().inserters.map(i => i.filters)).toEqual([[{ name: "iron-ore", quality: "normal" }]]);
 
             await pasteText(blueprint());
@@ -1449,8 +1521,10 @@ describe('a pasted blueprint', () => {
             await vi.waitFor(() => disabledSplit(dialog, `1 group × ${2 * target.copies} copies: 2 machines`));
             expect(within(dialog).getByText('Set a setpoint to check these splits.')).toBeDefined();
             const pasted = noSuggestion(lastBlueprintQuery());
+            const numberOf = (list: string, id?: number) => pasted.entities.find(entity => entity.row?.list === list && entity.row.id === id)!.entity_number;
             expect(asked('repeated-unit-structure')).toEqual([{
-                kind: 'repeated-unit-structure', source: { machines: pasted.machines, inserters: pasted.inserters, belts: [], chests: [] },
+                kind: 'repeated-unit-structure', source: { machines: pasted.machines.map(row => ({ ...row, entity_number: numberOf('machines', row.id) })),
+                    inserters: pasted.inserters.map(row => ({ ...row, entity_number: numberOf('inserters', row.id) })), belts: [], chests: [] },
             }]);
             expect(asked('repeated-unit-conversion')).toEqual([]);
             expect(props.onApplyPaste).not.toHaveBeenCalled();
@@ -1985,7 +2059,7 @@ describe('a pasted blueprint', () => {
         });
         const { dialog } = await openPreview(circuitCopies(2, true));
         fireEvent.click(await within(dialog).findByLabelText('1 group × 2 copies: 2 machines', { selector: 'input[type="radio"]' }));
-        fireEvent.click(apply());
+        await clickImport();
         const accepted = appliedForm();
         expect(accepted.inserters).toHaveLength(10);
         expect(accepted.research!.base.inserters.map(row => row.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
@@ -2487,7 +2561,7 @@ describe('a pasted blueprint', () => {
             await answerLane(dialog, 2, 'jellynut');
             expect(importSelected(dialog).disabled).toBe(false);
             expect(fuelQuestion(dialog, 1).querySelector('[aria-haspopup="dialog"]')).toHaveProperty('disabled', false);
-            fireEvent.click(importSelected(dialog));
+            await clickImport();
             expect(appliedForm().belts[0].lanes.map(lane => lane.ingredient)).toEqual([{ name: "nutrients", quality: "normal" }, { name: "jellynut", quality: "normal" }]);
         });
 
@@ -2857,7 +2931,7 @@ describe('a pasted blueprint', () => {
                 // entity 100 is machine 5 of the whole paste; its typed speed is still on it
                 expect(within(inSettings(dialog).getByRole('group', { name: 'Machine values' })).getByRole<HTMLInputElement>('spinbutton', { name: 'Speed, Machine 5' }).value).toBe('7.5');
                 await vi.waitFor(() => expect(apply().disabled).toBe(false));
-                fireEvent.click(apply());
+                await clickImport();
                 const next = appliedForm();
                 expect(next.setpoint.items_per_second).toBe(3);
                 expect(next.machines.map(machine => machine.crafting_speed)).toContain(7.5);
@@ -2933,7 +3007,7 @@ describe('a pasted blueprint', () => {
             expect(panel.queryByLabelText(split_label, radio_input)).toBeNull();
             const import_selected = panel.getByText<HTMLButtonElement>('Import Selected', { selector: 'button' });
             expect(import_selected.disabled).toBe(false);
-            fireEvent.click(import_selected);
+            await clickImport();
             expect(appliedForm().machines).toHaveLength(3);
         });
 
