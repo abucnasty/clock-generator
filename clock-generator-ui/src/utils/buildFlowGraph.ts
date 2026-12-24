@@ -46,7 +46,7 @@ export type MachineNodeParams = {
     productivity: number;
     crafting_speed: number;
     prototype?: string;
-} & Pick<MachineFormData, 'fuel' | 'energy_consumption_bonus'>;
+} & Pick<MachineFormData, 'quality' | 'fuel' | 'energy_consumption_bonus'>;
 
 export type EntityNodeData = {
     entity_type: 'machine' | 'belt' | 'chest';
@@ -267,6 +267,7 @@ export function buildFlowGraph(
                     productivity: machine.productivity,
                     crafting_speed: machine.crafting_speed,
                     prototype: machine.prototype,
+                    quality: machine.quality,
                     energy_consumption_bonus: machine.energy_consumption_bonus,
                     fuel: machine.fuel,
                 },

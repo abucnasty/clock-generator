@@ -242,18 +242,21 @@ describe("pure primitive grouped construction", () => {
 });
 
 
-it("checks both planning guards against the exact machine capacity", () => {
+it("checks both planning guards against the machine capacity, a billionth over it allowed", () => {
     const capacity = vi.spyOn(machineTraits, "mainProductRateOf").mockReturnValue(fraction(7, 6));
     try {
         const equal = gearSetpoint({ numerator: 7, denominator: 6 });
-        const above = gearSetpoint({ numerator: 8400000000000300, denominator: 7200000000000257 });
+        const within = gearSetpoint({ numerator: 8400000000000300, denominator: 7200000000000257 });
+        const above = gearSetpoint({ numerator: 1_166_666_669, denominator: 1_000_000_000 });
+        delete within.overrides;
         delete equal.overrides;
         delete above.overrides;
         for (const check of [validateConfig, constructPrimitiveRoundRobinPolling]) {
-            expect(() => check(above)).toThrow(/8400000000000300\/7200000000000257/);
-            try { check(equal); } catch (error) {
+            expect(() => check(above)).toThrow(/cannot meet the setpoint.*1166666669\/1000000000/);
+            for (const allowed of [equal, within]) try { check(allowed); } catch (error) {
                 // A whole-only candidate can still refuse this fractional period after capacity passed.
-                expect(String(error)).toMatch(/whole|integer|fractional/i);
+                expect(String(error)).toMatch(/whole|integer|fractional|exceeds exact precision/i);
+                expect(String(error)).not.toContain("cannot meet the setpoint");
             }
         }
     } finally { capacity.mockRestore(); }

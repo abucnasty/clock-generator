@@ -149,7 +149,7 @@ export { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf } from "../cra
 
 export { buildKeyOf, withoutPastedBuild } from "../config/pasted-build";
 export type { SetpointRate } from "../config/setpoint-rate";
-export { canonicalRate, compareRateToCapacity, exactRateUnits, exceedsRatePrecision, isPositiveRate, isRatePair, rateDecimal, rateText, RATE_PRECISION_ERROR } from "../config/setpoint-rate";
+export { canonicalRate, compareRateToCapacity, exactRateUnits, exceedsRatePrecision, isAboveCapacity, isPositiveRate, isRatePair, rateDecimal, rateText, RATE_PRECISION_ERROR } from "../config/setpoint-rate";
 
 export type { SideLoadedDrop } from "../config/side-loaded-drop";
 export { OUTPUT_BELT_MISS_COPY, OUTPUT_LINE_ADVISORY_COPY, UNMAPPED_SIDE_LOAD_ADVICE, UNMAPPED_SIDE_LOAD_TITLE, UNMAPPED_SIDE_LOAD_WHY, unmappedSideLoadCopies, outputDropName, outputLineAdvisoryGroups, outputLineFallbackFact } from "../config/output-line-advisories";

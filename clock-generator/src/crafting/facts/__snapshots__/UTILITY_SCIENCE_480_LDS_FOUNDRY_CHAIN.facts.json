@@ -307,13 +307,13 @@
         "recipe_or_resource": "utility-science-pack",
         "prototype": "assembling-machine-3",
         "prototype_type": "assembling-machine",
-        "speed": 63.007813,
+        "speed": 63.00781250000001,
         "energy_required": 21,
-        "ticks_per_craft": 19.99751999010028,
-        "crafts_per_tick": 0.050006200793650785,
+        "ticks_per_craft": 19.997520148791068,
+        "crafts_per_tick": 0.050006200396825407,
         "productivity": 100,
         "bonus_per_craft": 1,
-        "ticks_per_bonus": 19.99751999010028,
+        "ticks_per_bonus": 19.997520148791068,
         "inputs": [
           {
             "item": {
@@ -321,8 +321,8 @@
               "quality": "normal"
             },
             "per_craft": 3,
-            "per_second": 9.001116142857141,
-            "per_tick": 0.15001860238095235
+            "per_second": 9.001116071428573,
+            "per_tick": 0.15001860119047622
           },
           {
             "item": {
@@ -330,8 +330,8 @@
               "quality": "normal"
             },
             "per_craft": 2,
-            "per_second": 6.000744095238094,
-            "per_tick": 0.10001240158730157
+            "per_second": 6.000744047619048,
+            "per_tick": 0.1000124007936508
           },
           {
             "item": {
@@ -339,13 +339,13 @@
               "quality": "normal"
             },
             "per_craft": 1,
-            "per_second": 3.000372047619047,
-            "per_tick": 0.050006200793650785
+            "per_second": 3.000372023809524,
+            "per_tick": 0.0500062003968254
           }
         ],
-        "insertion_duration_ticks": 16.664599991750233,
+        "insertion_duration_ticks": 16.664600123992553,
         "crafts_per_second": {
-          "numerator": 2100260433333333,
+          "numerator": 2100260416666667,
           "denominator": 700000000000000
         }
       },
@@ -366,8 +366,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 450055807142857,
-              "denominator": 25000000000000
+              "numerator": 360044642857143,
+              "denominator": 20000000000000
             },
             "main": true,
             "stochastic": false
@@ -449,13 +449,13 @@
         "recipe_or_resource": "utility-science-pack",
         "prototype": "assembling-machine-3",
         "prototype_type": "assembling-machine",
-        "speed": 63.007813,
+        "speed": 63.00781250000001,
         "energy_required": 21,
-        "ticks_per_craft": 19.99751999010028,
-        "crafts_per_tick": 0.050006200793650785,
+        "ticks_per_craft": 19.997520148791068,
+        "crafts_per_tick": 0.050006200396825407,
         "productivity": 100,
         "bonus_per_craft": 1,
-        "ticks_per_bonus": 19.99751999010028,
+        "ticks_per_bonus": 19.997520148791068,
         "inputs": [
           {
             "item": {
@@ -463,8 +463,8 @@
               "quality": "normal"
             },
             "per_craft": 3,
-            "per_second": 9.001116142857141,
-            "per_tick": 0.15001860238095235
+            "per_second": 9.001116071428573,
+            "per_tick": 0.15001860119047622
           },
           {
             "item": {
@@ -472,8 +472,8 @@
               "quality": "normal"
             },
             "per_craft": 2,
-            "per_second": 6.000744095238094,
-            "per_tick": 0.10001240158730157
+            "per_second": 6.000744047619048,
+            "per_tick": 0.1000124007936508
           },
           {
             "item": {
@@ -481,13 +481,13 @@
               "quality": "normal"
             },
             "per_craft": 1,
-            "per_second": 3.000372047619047,
-            "per_tick": 0.050006200793650785
+            "per_second": 3.000372023809524,
+            "per_tick": 0.0500062003968254
           }
         ],
-        "insertion_duration_ticks": 16.664599991750233,
+        "insertion_duration_ticks": 16.664600123992553,
         "crafts_per_second": {
-          "numerator": 2100260433333333,
+          "numerator": 2100260416666667,
           "denominator": 700000000000000
         }
       },
@@ -508,8 +508,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 450055807142857,
-              "denominator": 25000000000000
+              "numerator": 360044642857143,
+              "denominator": 20000000000000
             },
             "main": true,
             "stochastic": false
@@ -807,13 +807,13 @@
         "recipe_or_resource": "utility-science-pack",
         "prototype": "assembling-machine-3",
         "prototype_type": "assembling-machine",
-        "speed": 63.007813,
+        "speed": 63.00781250000001,
         "energy_required": 21,
-        "ticks_per_craft": 19.99751999010028,
-        "crafts_per_tick": 0.050006200793650785,
+        "ticks_per_craft": 19.997520148791068,
+        "crafts_per_tick": 0.050006200396825407,
         "productivity": 100,
         "bonus_per_craft": 1,
-        "ticks_per_bonus": 19.99751999010028,
+        "ticks_per_bonus": 19.997520148791068,
         "inputs": [
           {
             "item": {
@@ -821,8 +821,8 @@
               "quality": "normal"
             },
             "per_craft": 3,
-            "per_second": 9.001116142857141,
-            "per_tick": 0.15001860238095235
+            "per_second": 9.001116071428573,
+            "per_tick": 0.15001860119047622
           },
           {
             "item": {
@@ -830,8 +830,8 @@
               "quality": "normal"
             },
             "per_craft": 2,
-            "per_second": 6.000744095238094,
-            "per_tick": 0.10001240158730157
+            "per_second": 6.000744047619048,
+            "per_tick": 0.1000124007936508
           },
           {
             "item": {
@@ -839,13 +839,13 @@
               "quality": "normal"
             },
             "per_craft": 1,
-            "per_second": 3.000372047619047,
-            "per_tick": 0.050006200793650785
+            "per_second": 3.000372023809524,
+            "per_tick": 0.0500062003968254
           }
         ],
-        "insertion_duration_ticks": 16.664599991750233,
+        "insertion_duration_ticks": 16.664600123992553,
         "crafts_per_second": {
-          "numerator": 2100260433333333,
+          "numerator": 2100260416666667,
           "denominator": 700000000000000
         }
       },
@@ -866,8 +866,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 450055807142857,
-              "denominator": 25000000000000
+              "numerator": 360044642857143,
+              "denominator": 20000000000000
             },
             "main": true,
             "stochastic": false
@@ -949,13 +949,13 @@
         "recipe_or_resource": "utility-science-pack",
         "prototype": "assembling-machine-3",
         "prototype_type": "assembling-machine",
-        "speed": 63.007813,
+        "speed": 63.00781250000001,
         "energy_required": 21,
-        "ticks_per_craft": 19.99751999010028,
-        "crafts_per_tick": 0.050006200793650785,
+        "ticks_per_craft": 19.997520148791068,
+        "crafts_per_tick": 0.050006200396825407,
         "productivity": 100,
         "bonus_per_craft": 1,
-        "ticks_per_bonus": 19.99751999010028,
+        "ticks_per_bonus": 19.997520148791068,
         "inputs": [
           {
             "item": {
@@ -963,8 +963,8 @@
               "quality": "normal"
             },
             "per_craft": 3,
-            "per_second": 9.001116142857141,
-            "per_tick": 0.15001860238095235
+            "per_second": 9.001116071428573,
+            "per_tick": 0.15001860119047622
           },
           {
             "item": {
@@ -972,8 +972,8 @@
               "quality": "normal"
             },
             "per_craft": 2,
-            "per_second": 6.000744095238094,
-            "per_tick": 0.10001240158730157
+            "per_second": 6.000744047619048,
+            "per_tick": 0.1000124007936508
           },
           {
             "item": {
@@ -981,13 +981,13 @@
               "quality": "normal"
             },
             "per_craft": 1,
-            "per_second": 3.000372047619047,
-            "per_tick": 0.050006200793650785
+            "per_second": 3.000372023809524,
+            "per_tick": 0.0500062003968254
           }
         ],
-        "insertion_duration_ticks": 16.664599991750233,
+        "insertion_duration_ticks": 16.664600123992553,
         "crafts_per_second": {
-          "numerator": 2100260433333333,
+          "numerator": 2100260416666667,
           "denominator": 700000000000000
         }
       },
@@ -1008,8 +1008,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 450055807142857,
-              "denominator": 25000000000000
+              "numerator": 360044642857143,
+              "denominator": 20000000000000
             },
             "main": true,
             "stochastic": false
@@ -1199,13 +1199,13 @@
         "recipe_or_resource": "utility-science-pack",
         "prototype": "assembling-machine-3",
         "prototype_type": "assembling-machine",
-        "speed": 63.007813,
+        "speed": 63.00781250000001,
         "energy_required": 21,
-        "ticks_per_craft": 19.99751999010028,
-        "crafts_per_tick": 0.050006200793650785,
+        "ticks_per_craft": 19.997520148791068,
+        "crafts_per_tick": 0.050006200396825407,
         "productivity": 100,
         "bonus_per_craft": 1,
-        "ticks_per_bonus": 19.99751999010028,
+        "ticks_per_bonus": 19.997520148791068,
         "inputs": [
           {
             "item": {
@@ -1213,8 +1213,8 @@
               "quality": "normal"
             },
             "per_craft": 3,
-            "per_second": 9.001116142857141,
-            "per_tick": 0.15001860238095235
+            "per_second": 9.001116071428573,
+            "per_tick": 0.15001860119047622
           },
           {
             "item": {
@@ -1222,8 +1222,8 @@
               "quality": "normal"
             },
             "per_craft": 2,
-            "per_second": 6.000744095238094,
-            "per_tick": 0.10001240158730157
+            "per_second": 6.000744047619048,
+            "per_tick": 0.1000124007936508
           },
           {
             "item": {
@@ -1231,13 +1231,13 @@
               "quality": "normal"
             },
             "per_craft": 1,
-            "per_second": 3.000372047619047,
-            "per_tick": 0.050006200793650785
+            "per_second": 3.000372023809524,
+            "per_tick": 0.0500062003968254
           }
         ],
-        "insertion_duration_ticks": 16.664599991750233,
+        "insertion_duration_ticks": 16.664600123992553,
         "crafts_per_second": {
-          "numerator": 2100260433333333,
+          "numerator": 2100260416666667,
           "denominator": 700000000000000
         }
       },
@@ -1258,8 +1258,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 450055807142857,
-              "denominator": 25000000000000
+              "numerator": 360044642857143,
+              "denominator": 20000000000000
             },
             "main": true,
             "stochastic": false
@@ -1341,13 +1341,13 @@
         "recipe_or_resource": "utility-science-pack",
         "prototype": "assembling-machine-3",
         "prototype_type": "assembling-machine",
-        "speed": 63.007813,
+        "speed": 63.00781250000001,
         "energy_required": 21,
-        "ticks_per_craft": 19.99751999010028,
-        "crafts_per_tick": 0.050006200793650785,
+        "ticks_per_craft": 19.997520148791068,
+        "crafts_per_tick": 0.050006200396825407,
         "productivity": 100,
         "bonus_per_craft": 1,
-        "ticks_per_bonus": 19.99751999010028,
+        "ticks_per_bonus": 19.997520148791068,
         "inputs": [
           {
             "item": {
@@ -1355,8 +1355,8 @@
               "quality": "normal"
             },
             "per_craft": 3,
-            "per_second": 9.001116142857141,
-            "per_tick": 0.15001860238095235
+            "per_second": 9.001116071428573,
+            "per_tick": 0.15001860119047622
           },
           {
             "item": {
@@ -1364,8 +1364,8 @@
               "quality": "normal"
             },
             "per_craft": 2,
-            "per_second": 6.000744095238094,
-            "per_tick": 0.10001240158730157
+            "per_second": 6.000744047619048,
+            "per_tick": 0.1000124007936508
           },
           {
             "item": {
@@ -1373,13 +1373,13 @@
               "quality": "normal"
             },
             "per_craft": 1,
-            "per_second": 3.000372047619047,
-            "per_tick": 0.050006200793650785
+            "per_second": 3.000372023809524,
+            "per_tick": 0.0500062003968254
           }
         ],
-        "insertion_duration_ticks": 16.664599991750233,
+        "insertion_duration_ticks": 16.664600123992553,
         "crafts_per_second": {
-          "numerator": 2100260433333333,
+          "numerator": 2100260416666667,
           "denominator": 700000000000000
         }
       },
@@ -1400,8 +1400,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 450055807142857,
-              "denominator": 25000000000000
+              "numerator": 360044642857143,
+              "denominator": 20000000000000
             },
             "main": true,
             "stochastic": false
@@ -1699,13 +1699,13 @@
         "recipe_or_resource": "utility-science-pack",
         "prototype": "assembling-machine-3",
         "prototype_type": "assembling-machine",
-        "speed": 63.007813,
+        "speed": 63.00781250000001,
         "energy_required": 21,
-        "ticks_per_craft": 19.99751999010028,
-        "crafts_per_tick": 0.050006200793650785,
+        "ticks_per_craft": 19.997520148791068,
+        "crafts_per_tick": 0.050006200396825407,
         "productivity": 100,
         "bonus_per_craft": 1,
-        "ticks_per_bonus": 19.99751999010028,
+        "ticks_per_bonus": 19.997520148791068,
         "inputs": [
           {
             "item": {
@@ -1713,8 +1713,8 @@
               "quality": "normal"
             },
             "per_craft": 3,
-            "per_second": 9.001116142857141,
-            "per_tick": 0.15001860238095235
+            "per_second": 9.001116071428573,
+            "per_tick": 0.15001860119047622
           },
           {
             "item": {
@@ -1722,8 +1722,8 @@
               "quality": "normal"
             },
             "per_craft": 2,
-            "per_second": 6.000744095238094,
-            "per_tick": 0.10001240158730157
+            "per_second": 6.000744047619048,
+            "per_tick": 0.1000124007936508
           },
           {
             "item": {
@@ -1731,13 +1731,13 @@
               "quality": "normal"
             },
             "per_craft": 1,
-            "per_second": 3.000372047619047,
-            "per_tick": 0.050006200793650785
+            "per_second": 3.000372023809524,
+            "per_tick": 0.0500062003968254
           }
         ],
-        "insertion_duration_ticks": 16.664599991750233,
+        "insertion_duration_ticks": 16.664600123992553,
         "crafts_per_second": {
-          "numerator": 2100260433333333,
+          "numerator": 2100260416666667,
           "denominator": 700000000000000
         }
       },
@@ -1758,8 +1758,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 450055807142857,
-              "denominator": 25000000000000
+              "numerator": 360044642857143,
+              "denominator": 20000000000000
             },
             "main": true,
             "stochastic": false
@@ -1841,13 +1841,13 @@
         "recipe_or_resource": "utility-science-pack",
         "prototype": "assembling-machine-3",
         "prototype_type": "assembling-machine",
-        "speed": 63.007813,
+        "speed": 63.00781250000001,
         "energy_required": 21,
-        "ticks_per_craft": 19.99751999010028,
-        "crafts_per_tick": 0.050006200793650785,
+        "ticks_per_craft": 19.997520148791068,
+        "crafts_per_tick": 0.050006200396825407,
         "productivity": 100,
         "bonus_per_craft": 1,
-        "ticks_per_bonus": 19.99751999010028,
+        "ticks_per_bonus": 19.997520148791068,
         "inputs": [
           {
             "item": {
@@ -1855,8 +1855,8 @@
               "quality": "normal"
             },
             "per_craft": 3,
-            "per_second": 9.001116142857141,
-            "per_tick": 0.15001860238095235
+            "per_second": 9.001116071428573,
+            "per_tick": 0.15001860119047622
           },
           {
             "item": {
@@ -1864,8 +1864,8 @@
               "quality": "normal"
             },
             "per_craft": 2,
-            "per_second": 6.000744095238094,
-            "per_tick": 0.10001240158730157
+            "per_second": 6.000744047619048,
+            "per_tick": 0.1000124007936508
           },
           {
             "item": {
@@ -1873,13 +1873,13 @@
               "quality": "normal"
             },
             "per_craft": 1,
-            "per_second": 3.000372047619047,
-            "per_tick": 0.050006200793650785
+            "per_second": 3.000372023809524,
+            "per_tick": 0.0500062003968254
           }
         ],
-        "insertion_duration_ticks": 16.664599991750233,
+        "insertion_duration_ticks": 16.664600123992553,
         "crafts_per_second": {
-          "numerator": 2100260433333333,
+          "numerator": 2100260416666667,
           "denominator": 700000000000000
         }
       },
@@ -1900,8 +1900,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 450055807142857,
-              "denominator": 25000000000000
+              "numerator": 360044642857143,
+              "denominator": 20000000000000
             },
             "main": true,
             "stochastic": false

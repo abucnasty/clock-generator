@@ -8,6 +8,17 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: count a rounded crafting speed as the game's exact one
+
+A crafting speed typed with rounding (such as 86.1655 for the game's 86.16550000000001) counts as the game's exact speed. Only the proof data
+of these five jobs moved: the results hash of their listed clocks. No selected clock, verdict, rate, window cycle, wakeup count or window changed.
+
+- config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK — results hash of 11 clocks moved (86.1655 counts as 86.16550000000001); `coordinated_sources` stays selected at 240 a second, window cycle 72 ticks.
+- variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP — results hash of 11 clocks moved, the same cause; `coordinated_sources` stays selected at 240 a second, window cycle 72 ticks.
+- variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS — results hash of 8 clocks moved, the same cause; `coordinated_sources` stays selected at 220 a second, window cycle 48 ticks.
+- config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN — results hash of 3 clocks moved (63.007813 counts as 63.00781250000001); `coordinated_sources` stays selected at 480 a second, window cycle 168 ticks.
+- variants-SUPERCAPACITOR_960_11_WITNESS — results hash of 1 clock moved (83.9155 and 92.388 count as their game values); `takt_batches_observed_witness` stays selected at 87.2727 a second, window cycle 10648 ticks.
+
 ## fix: accept proven start phases in the Takt draft check (#1134)
 
 The Takt draft check accepted only the ordinary 12 start phases, so it refused a clock whose start phases were all proved.
