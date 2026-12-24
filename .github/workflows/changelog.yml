@@ -1,0 +1,43 @@
+name: Changelog
+
+# Checks the Changelog slot of a pull request's description, and that only a release or its return changes CHANGELOG.md
+# (CONTRIBUTING.md, Changelogs). It is a workflow of its own because it runs again when the description is edited, which must
+# not start the tests of test.yml again. The job has no `if` and no path filter, so that it always reports a result: the
+# script lets a release and a return through.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+# only the last description counts
+concurrency:
+  group: changelog-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changelog:
+    name: Changelog entry
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # the merge of the pull request and its first parent, the base branch
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Check the entries
+        env:
+          BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+          DESCRIPTION: ${{ github.event.pull_request.body }}
+        run: |
+          changed=$(git diff --name-only HEAD^1 HEAD -- CHANGELOG.md)
+          if [ -n "$changed" ]; then export CHANGELOG_CHANGED=true; else export CHANGELOG_CHANGED=false; fi
+          node clock-generator/scripts/changelog/check.js

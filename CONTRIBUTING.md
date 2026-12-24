@@ -375,6 +375,7 @@ is never loosened because a job fails it.
 | `Wasm build` | builds the Rust core's WebAssembly module, once for the three UI jobs | when the cache has no module for these sources ([below](#the-compiled-rust-core)) |
 | `Rust core` | `cargo test` of `clock-generator-core`; fails when `Core build` failed | every pull request that changes more than documentation |
 | `Docs checks` | The configuration file fields topic is current, the bold labels of the user topics are strings of the site or the game, and each relative link in the Markdown files names a file or folder that exists ([docs/README.md](docs/README.md#checks)) | every pull request |
+| `Changelog entry` | the Changelog slot of the description, and that only a release or its return changes `CHANGELOG.md` (its own workflow, `changelog.yml`) | every pull request, and each time its description is edited |
 
 **Master pushes.** Each push to `master` gets its own Test run for the pushed commit. Even a documentation change runs
 the `Unit tests`, Rust core, UI, docs and generation checks. Record checks run only on pull requests, so a change that affects
