@@ -1,17 +1,20 @@
-import { TextField, Typography } from '@mui/material';
-import { useState } from 'react';
+import { Box, Button, TextField, Typography } from '@mui/material';
+import { useRef, useState } from 'react';
 import { rateText, type SetpointRate } from 'clock-generator/light';
 import { ratePrecisionProblem } from '@/utils/ratePrecision';
 import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
-import { formatNumberInput, readRate } from '@/utils/numberText';
+import { formatNumberInput, offeredRateLabel, readRate } from '@/utils/numberText';
 
 /** The draft stays in the field. The form holds its parsed value or its existing incomplete value, zero. */
-export function SetpointRateField({ value, copies, onChange, onCommit, capacity_problem, fluid = false, id = ELEMENT_IDS.targetRate }: {
+export function SetpointRateField({ value, copies, onChange, onCommit, capacity_problem, highest = null, onUseHighest, fluid = false, id = ELEMENT_IDS.targetRate }: {
     value: SetpointRate;
     /** The Copies the rate is checked at for the exact precision; none where the form checks the rate where it is used */
     copies?: number;
     onChange: (value: SetpointRate) => void; capacity_problem: string | null;
+    /** The highest rounded rate, which a button beside the capacity problem sets by `onUseHighest`; null for no button */
+    highest?: number | null;
+    onUseHighest?: (value: number) => void;
     fluid?: boolean;
     /** The rate once it is committed (Enter, or leaving the field), for a form that asks the engine only then */
     onCommit?: (value: SetpointRate) => void;
@@ -19,11 +22,14 @@ export function SetpointRateField({ value, copies, onChange, onCommit, capacity_
     id?: string;
 }) {
     const [draft, setDraft] = useState<{ text: string; key: string; committed: boolean } | null>(null);
+    const input_ref = useRef<HTMLInputElement>(null);
     const current = draft?.key === rateText(value) ? draft : null;
     const text = current?.text ?? (typeof value === 'number' ? formatNumberInput(value) : rateText(value));
     const parsed = readRate(text);
     let problem = (!current || current.committed) && 'error' in parsed ? parsed.error : null;
-    problem = (copies === undefined ? null : ratePrecisionProblem(value, copies)) ?? problem ?? capacity_problem;
+    problem = (copies === undefined ? null : ratePrecisionProblem(value, copies)) ?? problem;
+    const offered = problem === null && capacity_problem !== null && onUseHighest ? highest : null;
+    problem ??= capacity_problem;
     const update = (next: string, commit: boolean) => {
         const result = readRate(next);
         const rate = 'value' in result ? result.value : 0;
@@ -31,11 +37,18 @@ export function SetpointRateField({ value, copies, onChange, onCommit, capacity_
         onChange(rate);
         if (commit) onCommit?.(rate);
     };
+    const takeHighest = (rate: number) => {
+        // the draft of the rate before must not come back with it on Undo
+        setDraft(null);
+        onUseHighest?.(rate);
+        // the button goes with the problem
+        input_ref.current?.focus();
+    };
     const label = fluid ? 'Fluid per Second' : 'Items per Second';
     const problem_id = `${id}-problem`;
     const example = 'e.g. 2, 2.5 or 16/7';
     return <>
-        <TextField id={id} label={label} size="small" value={text} required
+        <TextField id={id} inputRef={input_ref} label={label} size="small" value={text} required
             error={Boolean(problem)} helperText={problem ? undefined : example} placeholder={example} sx={{ minWidth: 0 }}
             slotProps={{
                 formHelperText: { sx: VISUALLY_HIDDEN },
@@ -46,8 +59,11 @@ export function SetpointRateField({ value, copies, onChange, onCommit, capacity_
             onKeyDown={event => {
                 if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); update(text, true); }
             }} />
-        {problem && <Typography id={problem_id} variant="caption" color="error.main" sx={{ gridColumn: '1 / -1', order: 1 }}>
-            {problem}
-        </Typography>}
+        {problem && <Box sx={{ gridColumn: '1 / -1', order: 1, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1 }}>
+            <Typography id={problem_id} variant="caption" color="error.main">{problem}</Typography>
+            {offered !== null && <Button size="small" sx={{ textTransform: 'none' }} onClick={() => takeHighest(offered)}>
+                {offeredRateLabel(offered, { product_kind: fluid ? 'fluid' : undefined })}
+            </Button>}
+        </Box>}
     </>;
 }

@@ -1783,7 +1783,7 @@ describe('a pasted blueprint', () => {
     it('shows and applies the lowered molten iron setpoint read by the WASM worker', async () => {
         const { user, dialog, send } = await pasteMolten(encodeBlueprintFileBrowser({ blueprint: molten.blueprint } as never));
         const rate = within(dialog).queryByRole<HTMLInputElement>('textbox', { name: 'Fluid per Second' });
-        expect(rate?.value).toBe('93.75');
+        expect(rate?.value).toBe('93');
         expect(inSettings(dialog).getByRole<HTMLInputElement>('button', { name: 'Setpoint item' }).value).toBe('Molten iron');
         expect(dialog.textContent).toContain('The clock assumes fluid can always leave the machine.');
         expect(apply().disabled).toBe(false);
@@ -1931,10 +1931,10 @@ describe('a pasted blueprint', () => {
         const { user, dialog, send } = await pasteLava();
         const item = inSettings(dialog).getByRole<HTMLInputElement>('button', { name: 'Setpoint item' });
         expect(item.value).toBe('Stone');
-        expect(inSettings(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' }).value).toBe('3.75');
+        expect(inSettings(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' }).value).toBe('3.7');
         await pickItem(user, item, 'molten iron', /^Molten iron$/);
         const fluidRate = () => within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Fluid per Second' });
-        await vi.waitFor(() => expect(fluidRate().value).toBe('93.75'));
+        await vi.waitFor(() => expect(fluidRate().value).toBe('93'));
         expect(dialog.textContent).toContain('The clock assumes fluid can always leave the machine.');
         await typeInto(user, fluidRate(), '75');
         await typeInto(user, inSettings(dialog).getByRole('spinbutton', { name: 'Copies' }), '2');
@@ -1952,6 +1952,54 @@ describe('a pasted blueprint', () => {
         const clock = result.primary?.alternatives[0];
         expect(clock?.assessment).toMatchObject({ holds: true, product_kind: 'fluid', items_per_second: 75 });
         expect(clock?.ranking).toMatchObject({ meets_target_rate: true, holds_expected_output: true, rate_off_target: 0 });
+    });
+
+    describe('the rounded setpoint of an import', () => {
+        const fluidRate = (dialog: HTMLElement) => within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Fluid per Second' });
+
+        it('rounds the rate of the first paste down, in the dialog and in the import, and offers no button for it', async () => {
+            const { user, dialog, rate } = await pasteLava();
+            expect(rate().value).toBe('3.7');
+            expect(within(dialog).queryByRole('button', { name: /^Use \d/ })).toBeNull();
+            expect((await appliedWhenReady(user)).setpoint).toMatchObject({ item: fixtureItem('stone'), items_per_second: 3.7 });
+        });
+
+        it('rounds the rate of a fluid picked after the paste', async () => {
+            const { user, dialog, row } = await pasteLava();
+            await pickItem(user, row().getByRole('button', { name: 'Setpoint item' }), 'molten iron', /^Molten iron$/);
+            await vi.waitFor(() => expect(fluidRate(dialog).value).toBe('93'));
+            expect((await appliedWhenReady(user)).setpoint).toMatchObject({ item: fixtureItem('molten-iron'), items_per_second: 93 });
+        });
+
+        it('rounds the rate of the product picked among the sections of a paste', async () => {
+            const section = (first: number, x: number, recipe: string) => [
+                at(first, 'infinity-chest', x, -2.5, { infinity_settings: { filters: [{ index: 1, name: 'iron-plate', count: 50, mode: 'at-least' }] } }),
+                at(first + 1, 'fast-inserter', x, -1.5, { direction: 0 }), at(first + 2, 'assembling-machine-1', x, 0.5, { recipe }),
+                at(first + 3, 'fast-inserter', x, 2.5, { direction: 0 }), at(first + 4, 'steel-chest', x, 3.5),
+            ];
+            const { user, dialog } = await openPreview(blueprintOf([...section(1, 0.5, 'light-armor'), ...section(11, 20.5, 'iron-gear-wheel')]));
+            await chooseProduct(user, dialog, inScope(dialog).getByRole('radio', { name: /light.armor/i }), 'light.armor');
+            const suggested = importBlueprint(lastBlueprintQuery().text, lastBlueprintQuery().inputs, data);
+            if (suggested.kind !== 'build' || suggested.suggested_target === null) throw new Error('no suggestion');
+            // crafting speed 0.5 at 3 s a craft
+            expect(suggested.suggested_target.target.items_per_second).toBeCloseTo(1 / 6, 9);
+            expect(setpointRow(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' }).value).toBe('0.16');
+            expect((await appliedWhenReady(user)).setpoint).toMatchObject({ item: fixtureItem('light-armor'), items_per_second: 0.16 });
+        });
+
+        it.each([['3.7456', 3.7456], ['16/7', { numerator: 16, denominator: 7 }]])('keeps %s typed over it', async (typed, imported) => {
+            const { user, rate } = await pasteLava();
+            await typeInto(user, rate(), typed);
+            expect(rate().value).toBe(typed);
+            expect((await appliedWhenReady(user)).setpoint.items_per_second).toEqual(imported);
+        });
+
+        it('names a very small rate of repeated units with every digit', async () => {
+            const { user, dialog } = await openTwoUnits(false);
+            fill(inSettings(dialog).getByRole('textbox', { name: 'Items per Second' }), '0.0099');
+            await user.click(await inSettings(dialog).findByRole('radio', { name: UNIT_SPLIT }));
+            expect(dialog.querySelector('#paste-target-caption')?.textContent).toContain('Imports 2 copies at 0.0099/s total.');
+        });
     });
 
     it("gives the paste dialog's setpoint rate the unit of the product picked, a fluid's even when no pasted machine makes it", async () => {
