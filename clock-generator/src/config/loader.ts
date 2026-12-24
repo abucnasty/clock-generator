@@ -33,6 +33,7 @@ export async function parseConfig(json_string: string): Promise<ParsedConfig> {
     try {
         parsed = JSON.parse(json_string);
     } catch (error) {
+        // eslint-disable-next-line preserve-caught-error -- Error takes no cause in ES2020, which the engine is compiled for
         throw new Error(`The configuration is not valid JSON: ${error instanceof Error ? error.message : String(error)}`);
     }
     const result = ConfigSchema.safeParse(parsed);

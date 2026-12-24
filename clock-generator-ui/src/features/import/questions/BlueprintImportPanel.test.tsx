@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { itemRef as fixtureItem, Option } from "clock-generator/light";
-import { fireEvent, within, screen } from '@testing-library/react';
+import { act, fireEvent, within, screen } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { encodeBlueprintFileBrowser, importBlueprint, installRunBackend, validateConfig, FactorioDataService, ConfigSchema, type Config, type FactorioData, type ImportQuestion } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
@@ -11,8 +11,9 @@ import researchJson from 'clock-generator/test-data/import/parts/all-research.js
 import { show } from '@/test/fixtures';
 import { installBrowserSimulatorForTests } from '@/test/browserSimulator';
 import type { PastedBlueprint } from '@/worker/types';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ContextType } from 'react';
 import { BlueprintImportPanel as Panel, BlueprintNotes } from './BlueprintImportPanel';
+import { PictureLinksContext } from './usePictureLinks';
 import { ImportProvider, useImportActions, useImportState, type ImportPanelActions, type ImportPanelState } from '@/features/import';
 import { BlueprintMachineValues } from '../preview/ImportChoices';
 import { settledMadeBuild, workerAnswerOfEntities } from '@/test/madeBuild';
@@ -121,6 +122,21 @@ it('sends an answer only to the current profile after the import changes', () =>
     fireEvent.click(screen.getByRole('button', { name: 'Answer' }));
     expect(current).toHaveBeenCalledWith('profile', 'new');
     expect(previous).not.toHaveBeenCalled();
+});
+
+it('gives the dialog its jumps to the first open question and to the picture, and takes them back when it closes', () => {
+    const first_blocker: NonNullable<ImportPanelState['first_blocker']> = { current: null };
+    const links: NonNullable<ContextType<typeof PictureLinksContext>> = { placeOf: () => null, show: { current: null } };
+    const { unmount } = show(<PictureLinksContext value={links}>
+        <BlueprintImportPanel pasted={pastedOf({ questions: LANES() })} profiles={PROFILES} profile_id="none" onProfileChange={() => {}}
+            answers={{}} onAnswer={() => {}} item_names={ITEMS} first_blocker={first_blocker} />
+    </PictureLinksContext>);
+    act(() => first_blocker.current!());
+    expect(document.activeElement).toBe(within(question()).getByRole('heading', { level: 3 }));
+    expect(links.show.current).toBeTypeOf('function');
+    unmount();
+    expect(first_blocker.current).toBeNull();
+    expect(links.show.current).toBeNull();
 });
 
 function draw(pasted: PastedBlueprint, props: Partial<ImportProps> = {}) {

@@ -9,7 +9,7 @@ function flowTextLines(text: string, width: number): number {
     for (const word of text.split(/\s+/)) {
         let length = [...word].length;
         if (used && used + 1 + length <= columns) { used += 1 + length; continue; }
-        if (used) { lines++; used = 0; }
+        if (used) lines++;
         while (length > columns) { lines++; length -= columns; }
         used = length;
     }

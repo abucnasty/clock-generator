@@ -56,6 +56,7 @@ _Avoid_: target output, target rate, goal, control frequency (that is the window
 The rate at which entities outside the configuration take items off an export lane, in items per second. The
 configuration's `consumption_per_second` on the lane. It tells what leaves the end of the lane, so the lane states no
 lane end.
+On the lane of a by-product it has no effect ([lane ends](../../clock-generator/docs/belt-pickup/lane-ends.md)).
 A project technical noun, related to **Setpoint** (STE rule 1.6): STE approves SECONDARY (adj), and has no entry for
 setpoint.
 _Avoid_: export rate, consumption

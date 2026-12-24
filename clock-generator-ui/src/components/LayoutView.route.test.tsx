@@ -316,6 +316,41 @@ describe('the import route mode of the Layout view', () => {
         vi.unstubAllGlobals();
     });
 
+    describe('a mark a message asks for', () => {
+        // a machine 5,000 tiles off makes the whole build far too small to read
+        const far = build({ machines: [...FORM.machines, machine(2, { prototype: 'assembling-machine-2', position: { x: 5000, y: 0.5 } })] });
+        const mark = { place: { key: 'machine:1' }, request: 1 };
+        const rings = (container: HTMLElement) => [...container.querySelectorAll('[data-route-mark] rect')].map(rect => ['x', 'y', 'width'].map(name => Number(rect.getAttribute(name))));
+
+        it('zooms in from the whole build', () => {
+            const { container, onViewChange } = draw({ mark }, far);
+            const { zoom, x, y } = onViewChange.mock.calls.at(-1)![0];
+            expect(zoom * LAYOUT_TILE_PX).toBe(52);
+            expect([x + 4 * 52, y + 0.5 * 52]).toEqual([400, 300]);
+            // the ring stands three pixels round the three tiles, light over dark
+            expect(rings(container)).toEqual([0, 1].map(() => [400 - 1.5 * 52 - 3, 300 - 1.5 * 52 - 3, 3 * 52 + 6]));
+        });
+
+        it('keeps the zoom of a closer view and pans the least, not at all for an entity in view', () => {
+            const zoom = 40 / LAYOUT_TILE_PX;
+            const right = draw({ mark, view: { x: -1000, y: 300, zoom } }, far);
+            expect(right.onViewChange.mock.calls).toEqual([[{ x: 24 - 2.5 * 40, y: 300, zoom }]]);
+            const inside = draw({ mark, view: { x: 100, y: 300, zoom } }, far);
+            expect(inside.onViewChange).not.toHaveBeenCalled();
+            expect(rings(inside.container)).toHaveLength(2);
+        });
+
+        it('rings each piece of a belt, moves to the named piece, and builds no scene for it', () => {
+            const { container, redraw, onViewChange } = draw({}, far);
+            const built = vi.mocked(routeSceneOf).mock.calls.length;
+            redraw({ mark: { place: { line: 1, piece: 4 }, request: 1 } });
+            expect(rings(container)).toHaveLength(8);
+            const { zoom, x } = onViewChange.mock.calls.at(-1)![0];
+            expect(x + 7.5 * zoom * LAYOUT_TILE_PX).toBeCloseTo(400);
+            expect(vi.mocked(routeSceneOf).mock.calls).toHaveLength(built);
+        });
+    });
+
     it('says the build has no positions where nothing of it is placed', () => {
         const { container } = draw({ route_pieces: [piece(1, Number.NaN, 0, 4, 1)], lines: [{ first: 1, place: 1 }], unpaired_output_entrances: [] }, build());
         expect(container.querySelector('[data-layout-empty]')).not.toBeNull();

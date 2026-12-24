@@ -35,7 +35,7 @@ export function planOfConfig(config: Config): PlannedSample {
     const facts = toPlannerFacts(config);
     const graph = plannerGraphOf(facts);
     const feasibility = feasibilityOf(facts, graph);
-    let validation: ConfigValidation | null = null;
+    let validation: ConfigValidation | null;
     try {
         validation = validateConfig(config, { logger: quiet });
     } catch {

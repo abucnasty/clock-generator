@@ -34,13 +34,17 @@ import ironFluidChain from 'clock-generator/test-data/import/fluid-rate/iron.jso
 import copperFluidChain from 'clock-generator/test-data/import/fluid-rate/copper.json';
 import { fluidRateHandConfig } from 'clock-generator/test-data';
 import lava from 'clock-generator/test-data/import/fluid-setpoint-mixed-recipe.json';
-import { DrillsForm, SetpointForm } from '@/features/configuration';
+import by_product from 'clock-generator/test-data/import/by-product.json';
+import { startWorker } from '@/test/simulationWorker';
+import { applyRepeatedUnitConversion } from '@/utils/configForm/repeatedUnitConversion';
+import { BeltsForm, DrillsForm, SetpointForm } from '@/features/configuration';
 import { configurationActions, configured } from '@/test/configured';
 import { build } from '@/test/fixtures';
 import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
 import { GameNamesContext } from '@/hooks/useGameNames';
 import { selectedPasteCauses } from '@/utils/pasteBlockers';
 import { workerAnswerOf } from '@/test/madeBuild';
+import type { RouteScene } from '@/utils/layoutRouteScene';
 import { MessageActionsContext } from '@/hooks/useMessages';
 import '@/test/fastPage';
 import { partOf } from '@/test/testPart';
@@ -67,10 +71,10 @@ async function chooseUntil(user: User, dialog: HTMLElement, choice: HTMLElement,
 
 const validate = vi.hoisted(() => vi.fn());
 // what the import's drawing is built from: each scene's input is recorded, and the scene is the real one
-const scenes = vi.hoisted(() => ({ inputs: [] as { layout?: { ground_inserters?: readonly { entity_number: number }[] } }[] }));
+const scenes = vi.hoisted(() => ({ inputs: [] as { layout?: { ground_inserters?: readonly { entity_number: number }[] } }[], last: null as RouteScene | null }));
 vi.mock('@/utils/layoutRouteScene', async importOriginal => {
     const actual = await importOriginal<typeof import('@/utils/layoutRouteScene')>();
-    return { ...actual, routeSceneOf: (input: Parameters<typeof actual.routeSceneOf>[0]) => { scenes.inputs.push(input); return actual.routeSceneOf(input); } };
+    return { ...actual, routeSceneOf: (input: Parameters<typeof actual.routeSceneOf>[0]) => { scenes.inputs.push(input); return scenes.last = actual.routeSceneOf(input); } };
 });
 vi.mock('@/hooks/useDisplayPreferences', () => ({ useDisplayPreferences: () => ({ scheme: 'dark', setScheme: vi.fn() }) }));
 // the clock generator's refusals of the build an import would make: each query's config is recorded, and the case answers it
@@ -182,6 +186,11 @@ function pickOnDrawing(container: HTMLElement, name: string) {
     expect(focused()).toMatch(new RegExp(`^${name}\\b`));
     fireEvent.keyDown(diagram, { key: 'Enter' });
 }
+/** Matches the innermost element whose whole text is `text`: a link on a name splits the message it stands in */
+const saying = (text: string | RegExp) => (_content: string, element: Element | null) => {
+    const says = (it: Element) => typeof text === 'string' ? it.textContent === text : text.test(it.textContent ?? '');
+    return element !== null && says(element) && ![...element.children].some(says);
+};
 const test_page = window.location.href;
 const apply = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Import Selected' });
 /** The first reason Import is off, as the dialog says it */
@@ -622,8 +631,8 @@ describe('a pasted blueprint', () => {
         expect(warning.getByText(/^Dropping items onto the ground between inserters is not supported/)).toBeDefined();
         expect(apply().disabled).toBe(!clockable);
         if (!clockable) return;
-        expect(warning.getByText(/8 \(from Machine 1\): drops onto the ground/)).toBeDefined();
-        expect(warning.getByText(/9 \(into Machine 2\): picks up from the ground/)).toBeDefined();
+        expect(warning.getByText(saying(/8 \(from Machine 1\): drops onto the ground/))).toBeDefined();
+        expect(warning.getByText(saying(/9 \(into Machine 2\): picks up from the ground/))).toBeDefined();
         expect(dialog.queryByText(/Dropping onto the ground is not supported/)).toBeNull();
         expect(dialog.getByText(/^2 of the 3 read are not imported:/).textContent).toContain('1 left out: it drops onto the ground');
         await clickImport();
@@ -703,7 +712,7 @@ describe('a pasted blueprint', () => {
         it('blocks a normal-quality ordered blacklist before Apply', async () => {
             await answerWithRealWorker();
             const { dialog } = await openPreview(beltBlacklist({ name: 'iron-plate', quality: 'normal', comparator: '>' }), data.names);
-            expect(within(alertIn(dialog)).queryByText('The filter on Inserter 6 uses > for Iron plate. Choose an exact quality filter.')).not.toBeNull();
+            expect(within(alertIn(dialog)).queryByText(saying('The filter on Inserter 6 uses > for Iron plate. Choose an exact quality filter.'))).not.toBeNull();
             expectImportBlocked();
         });
 
@@ -793,7 +802,7 @@ describe('a pasted blueprint', () => {
             const { dialog } = await openPreview(blueprint({ single_product: true }));
             expect(inSettings(dialog).queryByRole('group', { name: 'Inserter 2 filters' })).not.toBeNull();
             expect(within(dialog).queryByRole('group', { name: 'Inserter 1 filters' })).toBeNull();
-            expect(slotsOf(dialog).getByText(checkText(2))).toBeDefined();
+            expect(slotsOf(dialog).getByText(saying(`${checkText(2)} please check`))).toBeDefined();
             expect(slotsOf(dialog).getByText('please check')).toBeDefined();
             expect(slot(dialog, /Filter 1: iron-plate/)).toBeDefined();
             expect(slot(dialog, /Filter 2: Stone/i)).toBeDefined();
@@ -811,7 +820,7 @@ describe('a pasted blueprint', () => {
             const { dialog } = await openPreview(blueprint({ blacklist: true, single_product: true }));
             expect(await within(dialog).findByText(/this inserter does not pick up from a belt/)).toBeDefined();
             expect(apply().disabled).toBe(false);
-            expect(slotsOf(dialog).getByText(checkText(2))).toBeDefined();
+            expect(slotsOf(dialog).getByText(saying(`${checkText(2)} please check`))).toBeDefined();
             expect(slotsOf(dialog).getByText('please check')).toBeDefined();
             await pickItem(dialog, /Filter 1: iron-plate/, /copper-ore/);
             clearSlot(dialog, /Filter 2: Stone/i);
@@ -1012,13 +1021,13 @@ describe('a pasted blueprint', () => {
             const { user, dialog } = await openPreview(paste(chest(30, 5.5, -0.5, 'iron-plate'), circuits), data.names);
             expect(dialog.textContent).not.toContain('also carries');
             await answerLane(user, dialog, 'Copper cable');
-            const line = await within(dialog).findByText(sentence('iron plate', 'copper cable'));
+            const line = await within(dialog).findByText(saying(sentence('iron plate', 'copper cable')));
             expect(line.closest('[role="alert"]')?.className).toContain('MuiAlert-colorWarning');
             expect(line.compareDocumentPosition(within(dialog).getByRole('application')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
             withNotes(dialog);
             expect(dialog.textContent!.split('also carries')).toHaveLength(2);
             await answerLane(user, dialog, 'Iron plate');
-            await within(dialog).findByText(sentence('copper cable', 'iron plate'));
+            await within(dialog).findByText(saying(sentence('copper cable', 'iron plate')));
             expect(dialog.textContent!.split('also carries')).toHaveLength(2);
             expect(importAlert()).toBeNull();
             expect((await appliedWhenReady(user)).belts[0].lanes.map(lane => lane.ingredient)).toEqual([null, fixtureItem('iron-plate')]);
@@ -1029,9 +1038,9 @@ describe('a pasted blueprint', () => {
             expect(dialog.textContent).not.toContain('also carries');
             const choose = (item: string) => user.click(within(inScope(dialog).getByRole('radiogroup', { name: 'Section to clock' })).getByRole('radio', { name: item }));
             await choose('Copper cable');
-            await within(dialog).findByText(sentence('iron gear wheel', 'copper cable'));
+            await within(dialog).findByText(saying(sentence('iron gear wheel', 'copper cable')));
             await choose('Iron gear wheel');
-            await within(dialog).findByText(sentence('copper cable', 'iron gear wheel'));
+            await within(dialog).findByText(saying(sentence('copper cable', 'iron gear wheel')));
             expect((await appliedWhenReady(user)).machines).toHaveLength(1);
         });
 
@@ -1039,9 +1048,300 @@ describe('a pasted blueprint', () => {
             const { user, dialog } = await openPreview(paste(chest(30, 5.5, -0.5, 'iron-plate'), chest(40, 8.5, -0.5, 'iron-stick'), circuits), data.names);
             await answerLane(user, dialog, 'Copper cable');
             const text = sentence('iron plate and iron stick', 'copper cable');
-            await within(dialog).findByText(text);
+            await within(dialog).findByText(saying(text));
             await user.click(inSettings(dialog).getByRole('checkbox', { name: /^Belts/ }));
-            expect(within(dialog).queryByText(text)).toBeNull();
+            expect(within(dialog).queryByText(saying(text))).toBeNull();
+        });
+    });
+
+    if (part === 'products') describe('the links from a message to the picture', () => {
+        const stock = (name: string, quality = 'normal') => ({ infinity_settings: { filters: [{ index: 1, name, quality, count: 50, mode: 'at-least' }] } });
+        const belts = (from: number, count: number, x: number, y: number) => Array.from({ length: count }, (_, i) => at(from + i, 'turbo-transport-belt', x + i, y, { direction: 4 }));
+        const linkIn = (scope: HTMLElement, name: string) => within(scope).getByRole('button', { name });
+        const markOf = (dialog: HTMLElement) => dialog.querySelector('[data-route-mark]');
+        /** Where in the blueprint the marked entity stands, by the scene's own item; of a belt, where each of its pieces stands */
+        function marked(dialog: HTMLElement) {
+            const key = markOf(dialog)?.getAttribute('data-route-mark');
+            const { items } = scenes.last!;
+            const rects = items.filter(item => item.kind === 'piece' ? `belt:${item.piece.line}` === key : item.key === key).map(item => item.rect);
+            expect(markOf(dialog)?.querySelectorAll('rect')).toHaveLength(2 * rects.length);
+            return rects.map(rect => [(rect.min_x + rect.max_x) / 2, (rect.min_y + rect.max_y) / 2]);
+        }
+        /** The words of the dialog's live region */
+        const said = (dialog: HTMLElement) => dialog.querySelector('#import-editor > [aria-live="polite"]')!.textContent;
+        const refuse = (...refused: object[]) => { refusals.answer = () => refused; };
+        const refusalAlert = () => screen.findByRole('alert', { name: 'After import, the clock generator refuses this build:' });
+        /** The middle of the mark in the view, and the view's own height */
+        const middle = (dialog: HTMLElement) => {
+            const rect = markOf(dialog)!.querySelector('rect')!;
+            const of = (name: string) => Number(rect.getAttribute(name));
+            return { x: of('x') + of('width') / 2, y: of('y') + of('height') / 2 };
+        };
+
+        // rows 1 and 2 are entities 45 and 48, inserter 1 is entity 52; 41 and 43 have no row and 58 and 59 reach the ground
+        const messy = () => blueprintOf([
+            at(41, 'assembling-machine-2', 20.5, 0.5), at(43, 'electric-mining-drill', 30.5, 0.5),
+            at(45, 'assembling-machine-2', 0.5, 0.5, { recipe: 'copper-cable' }), at(48, 'assembling-machine-2', 4.5, 2.5, { recipe: 'electronic-circuit' }),
+            at(52, 'fast-inserter', 2.5, 1.5, { direction: 12 }),
+            at(58, 'stack-inserter', 2.5, -0.5, { quality: 'legendary', direction: 12 }), at(59, 'stack-inserter', 3.5, 0.5, { direction: 0 }),
+            at(60, 'beacon', 40.2, 0.5), at(61, 'assembling-machine-2', 50.2, 0.5, { recipe: 'iron-gear-wheel' }),
+        ]);
+
+        it('lead from each cause that keeps Import off to its entity, and not from a requester chest without a row', async () => {
+            const { user, dialog } = await openPreview(blueprintOf([
+                at(71, 'foundry', 30.5, 0.5, { recipe: 'molten-iron' }), at(75, 'foundry', 40.5, 0.5, { control_behavior: { set_recipe: true } }), at(76, 'foundry', 50.5, 0.5, { recipe: 'casting-steel' }),
+                ...belts(83, 4, 0.5, 0.5), at(81, 'infinity-chest', 0.5, -1.5, stock('iron-plate')), at(82, 'stack-inserter', 0.5, -0.5, { direction: 0 }),
+                at(87, 'infinity-chest', 1.5, -1.5, stock('iron-plate', 'uncommon')), at(88, 'stack-inserter', 1.5, -0.5, { direction: 0 }),
+                at(89, 'stack-inserter', 2.5, 1.5, { direction: 0, use_filters: true, filters: [{ index: 1, name: 'iron-plate', quality: 'odd', comparator: '=' }] }),
+                at(90, 'assembling-machine-3', 2.5, 3.5, { recipe: 'iron-gear-wheel' }),
+                at(91, 'stack-inserter', 3.5, 1.5, { direction: 0, use_filters: true, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', comparator: '>' }] }),
+                at(94, 'requester-chest', 60.5, -0.5, { request_filters: { sections: [{ index: 1, filters: [{ index: 1, name: 'iron-plate', count: 1, quality: 'rare' }] }] } }),
+                at(95, 'bulk-inserter', 60.5, 0.5), at(96, 'assembling-machine-2', 60.5, 2.5, { recipe: 'iron-gear-wheel' }),
+            ], { wires: [[75, 1, 76, 1]] }), data.names);
+            const alert = alertIn(dialog);
+            for (const [name, ...places] of [
+                ['Machine 71', [30.5, 0.5]], ['Machine 75', [40.5, 0.5]], ['Belt 83, lane 2', [0.5, 0.5], [1.5, 0.5], [2.5, 0.5], [3.5, 0.5]],
+                ['Inserter 89', [2.5, 1.5]], ['Inserter 91', [3.5, 1.5]],
+            ] as const) {
+                await user.click(linkIn(alert, name));
+                expect(marked(dialog), name).toEqual(places);
+                expect(said(dialog)).toBe(`Moved to ${name}`);
+            }
+            expect(alert.textContent).toContain('The filter on Inserter 89 names an unknown quality for Iron plate. Choose an exact quality filter.');
+            expect(alert.textContent).toContain('Requester chest 94 cannot supply this build');
+            expect(within(alert).queryByRole('button', { name: /Requester/ })).toBeNull();
+        });
+
+        it('lead from the inserters at the ground and what their other hand reaches, and from what has no row', async () => {
+            const { user, dialog } = await openPreview(messy(), data.names);
+            const ground = within(dialog).getByRole('region', { name: /the ground were left out:$/ });
+            expect(within(ground).getAllByRole('listitem').map(row => row.textContent)).toEqual(
+                ['Stack inserter 58 (from Machine 1): drops onto the ground.', 'Stack inserter 59 (into Machine 2): picks up from the ground.']);
+            const settings = inSettings(dialog).getByRole('region', { name: 'Import settings' });
+            expect(within(settings).getByRole('list', { name: 'Not clocked' }).textContent).toBe('Machine 41, not clocked: it has no recipe.');
+            for (const [scope, name, place] of [
+                [ground, 'Stack inserter 58', [2.5, -0.5]], [ground, 'Machine 1', [0.5, 0.5]], [ground, 'Stack inserter 59', [3.5, 0.5]], [ground, 'Machine 2', [4.5, 2.5]],
+                [within(settings).getByRole('list', { name: 'Not clocked' }), 'Machine 41', [20.5, 0.5]],
+                [within(settings).getByRole('list', { name: 'Left out drills' }), 'Drill 43', [30.5, 0.5]],
+            ] as const) {
+                await user.click(linkIn(scope, name));
+                expect(marked(dialog), name).toEqual([place]);
+            }
+        });
+
+        it('lead from an inserter at the ground to the one line of a belt that its hand reaches', async () => {
+            const { user, dialog } = await openPreview(blueprintOf([...belts(71, 6, 0.5, 0.5),
+                at(20, 'infinity-chest', 1.5, -1.5, stock('iron-plate')), at(21, 'stack-inserter', 1.5, -0.5, { direction: 0 }),
+                at(30, 'stack-inserter', 4.5, 1.5, { direction: 0 }), at(31, 'assembling-machine-3', 4.5, 3.5, { recipe: 'iron-gear-wheel' }),
+                at(40, 'stack-inserter', 2.5, 1.5, { direction: 0 })]), data.names);
+            const ground = within(dialog).getByRole('region', { name: /the ground were left out:$/ });
+            expect(within(ground).getByRole('listitem').textContent).toBe('Stack inserter 40 (from Belt 1): drops onto the ground.');
+            await user.click(linkIn(ground, 'Belt 1'));
+            expect(marked(dialog)).toEqual([0, 1, 2, 3, 4, 5].map(x => [x + 0.5, 0.5]));
+        });
+
+        it('lead from the name in front of a note, and not from a note on a beacon', async () => {
+            const { user, dialog } = await openPreview(messy(), data.names);
+            withNotes(dialog);
+            const notes = [...dialog.querySelectorAll<HTMLElement>('[data-note="world:off-grid"]')];
+            const words = 'it is not on the tile grid. The site puts it on the nearest tiles.';
+            expect(notes.map(note => note.textContent)).toEqual([`Beacon: ${words}`, `Machine 3: ${words}`]);
+            expect(within(notes[0]).queryByRole('button')).toBeNull();
+            await user.click(linkIn(notes[1], 'Machine 3'));
+            expect(marked(dialog)).toEqual([[50.2, 0.5]]);
+        });
+
+        it('lead from the notes on a requester chest and on a supply that the section leaves out', async () => {
+            answerBlueprints(query => {
+                const answer = blueprintAnswer(query);
+                return answer.kind !== 'build' ? answer : { ...answer, notes: [...answer.notes, { code: 'inserter-left-out:unused-supply', entity_number: 32, please_check: false }] };
+            });
+            const { user, dialog } = await openPreview(blueprintOf([
+                at(31, 'requester-chest', 6.5, -0.5, { request_filters: { sections: [{ index: 1, filters: [{ index: 1, name: 'iron-plate', count: 1 }] }] } }),
+                at(32, 'bulk-inserter', 6.5, 0.5), at(33, 'assembling-machine-2', 6.5, 2.5, { recipe: 'iron-gear-wheel' }),
+            ]), data.names);
+            withNotes(dialog);
+            expect(within(dialog).getByText(saying('Requester chest 31 is treated as having its requested items available.'))).toBeDefined();
+            await user.click(linkIn(dialog, 'Requester chest 31'));
+            expect(marked(dialog)).toEqual([[6.5, -0.5]]);
+            await user.click(linkIn(dialog, 'Inserter 32 in the blueprint'));
+            expect(marked(dialog)).toEqual([[6.5, 0.5]]);
+        });
+
+        /** Two sections that drop on belt 71 to 84: 20 to 23 make copper cable, 30 to 33 iron gear wheels */
+        const sections = () => blueprintOf([...belts(71, 14, 0.5, 0.5),
+            ...([[20, 1.5, 'copper-plate', 'copper-cable'], [30, 5.5, 'iron-plate', 'iron-gear-wheel']] as const).flatMap(([id, x, plate, recipe]) => [
+                at(id, 'infinity-chest', x, -5.5, stock(plate)), at(id + 1, 'stack-inserter', x, -4.5, { direction: 0 }),
+                at(id + 2, 'assembling-machine-3', x, -2.5, { recipe }), at(id + 3, 'stack-inserter', x, -0.5, { direction: 0 }),
+            ]), at(12, 'assembling-machine-2', 30.5, 0.5)]);
+
+        it('lead from a shared lane, a refusal in the numbers of the chosen section, and an entity the section leaves out', async () => {
+            refuse({ entity: { kind: 'machine', id: 1 }, inserter_ids: [], text: 'Machine 1 drops straight into rocket silo 1.', kind: 'scope' },
+                { inserter_ids: [2, 1], text: 'Inserters 2 and 1 take from a belt: Inserter 2 takes from Belt 1.', kind: 'scope' });
+            const { user, dialog } = await openPreview(sections(), data.names);
+            await user.click(within(inScope(dialog).getByRole('radiogroup', { name: 'Section to clock' })).getByRole('radio', { name: 'Iron gear wheel' }));
+            await user.click(await within(dialog).findByRole('button', { name: 'Belt 1, lane 2' }));
+            expect(marked(dialog)).toEqual(Array.from({ length: 14 }, (_, i) => [i + 0.5, 0.5]));
+            const alert = await refusalAlert();
+            expect(within(alert).getAllByRole('listitem')[1].textContent).toBe('Inserters 2 and 1 take from a belt: Inserter 2 takes from Belt 1.');
+            expect(within(alert).getAllByRole('button').map(button => [button.textContent, button.getAttribute('aria-label')])).toEqual([['Machine 1', null], ['2', 'Inserter 2'], ['1', 'Inserter 1'], ['Belt 1', null]]);
+            for (const [name, place] of [['Machine 1', [5.5, -2.5]], ['Inserter 2', [5.5, -0.5]], ['Inserter 1', [5.5, -4.5]]] as const) {
+                await user.click(linkIn(alert, name));
+                expect(marked(dialog), name).toEqual([place]);
+                expect(said(dialog)).toBe(`Moved to ${name}`);
+            }
+            await user.click(linkIn(alert, 'Belt 1'));
+            expect(marked(dialog)).toHaveLength(14);
+            await user.click(linkIn(inSettings(dialog).getByRole('list', { name: 'Not clocked' }), 'Machine 12'));
+            expect(marked(dialog)).toEqual([[30.5, 0.5]]);
+        });
+
+        it('lead from a refusal to what its inserters take from and drop into', async () => {
+            const text = 'Inserter 3 takes from Belt 2 and drops into Machine 1; Inserter 4 drops into Chest 3. Its blacklist excludes every item on Belt 2, not on Belt 1.';
+            refuse({ inserter_ids: [3, 4], text, kind: 'scope' });
+            const { user, dialog } = await openPreview(blueprintOf([...belts(61, 3, 30.5, 0.5), ...belts(71, 3, 0.5, 0.5),
+                at(20, 'infinity-chest', 30.5, -1.5, stock('iron-plate')), at(21, 'stack-inserter', 30.5, -0.5, { direction: 0 }),
+                at(22, 'infinity-chest', 0.5, -1.5, stock('iron-plate')), at(23, 'stack-inserter', 0.5, -0.5, { direction: 0 }),
+                at(30, 'stack-inserter', 1.5, 1.5, { direction: 0 }), at(31, 'assembling-machine-3', 1.5, 3.5, { recipe: 'iron-gear-wheel' }),
+                at(32, 'stack-inserter', 1.5, 5.5, { direction: 0 }), at(33, 'steel-chest', 1.5, 6.5)]), data.names);
+            const alert = await refusalAlert();
+            expect(within(alert).getByRole('listitem').textContent).toBe(text);
+            expect(within(alert).getAllByRole('button').map(button => button.textContent)).toEqual(['Inserter 3', 'Belt 2', 'Machine 1', 'Inserter 4', 'Chest 3']);
+            for (const [name, ...places] of [['Belt 2', [0.5, 0.5], [1.5, 0.5], [2.5, 0.5]], ['Machine 1', [1.5, 3.5]], ['Chest 3', [1.5, 6.5]]] as const) {
+                await user.click(linkIn(alert, name));
+                expect(marked(dialog), name).toEqual(places);
+            }
+        });
+
+        it('lead from the ends of an inserter in its note, and from the check of its circuit filters', async () => {
+            answerBlueprints(query => {
+                const answer = blueprintAnswer(query);
+                return answer.kind !== 'build' ? answer : { ...answer, notes: [{ code: 'unread:inserter-ends', entity_number: 23, please_check: false }] };
+            });
+            const { user, dialog } = await openPreview(blueprintOf([...belts(71, 4, 0.5, 0.5),
+                at(20, 'infinity-chest', 1.5, -5.5, stock('copper-plate')),
+                at(21, 'stack-inserter', 1.5, -4.5, { direction: 0, use_filters: true, filters: [{ index: 1, name: 'copper-plate' }], control_behavior: { circuit_set_filters: true } }),
+                at(22, 'assembling-machine-3', 1.5, -2.5, { recipe: 'copper-cable' }), at(23, 'stack-inserter', 1.5, -0.5, { direction: 0 })]), data.names);
+            withNotes(dialog);
+            const note = dialog.querySelector<HTMLElement>('[data-note="unread:inserter-ends"]')!;
+            expect(note.textContent).toBe('Inserter 2: takes from Machine 1 and drops onto Belt 1. Check Source and Destination in the Layout view.');
+            const filters = inSettings(dialog).getByRole('group', { name: 'Inserter 1 filters' });
+            expect(within(filters).getByText(saying(/^Inserter 1 gets its filters from the circuit network\. Check the filters shown here/))).toBeDefined();
+            for (const [scope, name, ...places] of [
+                [note, 'Inserter 2', [1.5, -0.5]], [note, 'Machine 1', [1.5, -2.5]], [note, 'Belt 1', [0.5, 0.5], [1.5, 0.5], [2.5, 0.5], [3.5, 0.5]], [filters, 'Inserter 1', [1.5, -4.5]],
+            ] as const) {
+                await user.click(linkIn(scope, name));
+                expect(marked(dialog), name).toEqual(places);
+            }
+        });
+
+        it('lead from a reference between the two builds to its imported entity only', async () => {
+            props.current_form.inserters = [{ id: 1, _uuid: 'open-1', source: { type: 'machine', id: 2 }, sink: { type: 'chest', id: 9 } }];
+            const { user, dialog } = await openPreview(messy(), data.names);
+            const box = (name: RegExp) => inSettings(dialog).getByRole('checkbox', { name });
+            const references = () => within(dialog).findByRole('region', { name: 'Cross-category references' });
+            const links = (scope: HTMLElement) => within(scope).getAllByRole('button').map(button => button.textContent);
+            await user.click(box(/^Machines/));
+            expect((await references()).textContent).toContain('Imported Inserter 1 source → retained Machine 1');
+            expect(new Set(links(await references()))).toEqual(new Set(['Inserter 1']));
+            await user.click(within(await references()).getAllByRole('button')[0]);
+            expect(marked(dialog)).toEqual([[2.5, 1.5]]);
+            await user.click(box(/^Machines/));
+            await user.click(box(/^Inserters/));
+            await vi.waitFor(async () => expect((await references()).textContent).toContain('Retained Inserter 1 source → imported Machine 2.'));
+            expect(links(await references())).toEqual(['Machine 2']);
+            await user.click(linkIn(await references(), 'Machine 2'));
+            expect(marked(dialog)).toEqual([[4.5, 2.5]]);
+        });
+
+        it('lead from a refusal with a repeated unit chosen to the pasted row the unit keeps', async () => {
+            type Row = { id: number; position: { x: number; y: number } };
+            const inserters = () => (refusals.configs.at(-1) as { inserters: Row[] }).inserters;
+            refusals.answer = config => (config as { inserters: Row[] }).inserters.map(({ id }) => ({ inserter_ids: [id], text: `Inserter ${id}: refused.`, kind: 'scope' }));
+            const { user, dialog } = await openTwoUnits(true);
+            await vi.waitFor(() => expect(inserters()).toHaveLength(3));
+            await vi.waitFor(async () => expect(within(await refusalAlert()).getAllByRole('listitem')).toHaveLength(3));
+            const whole = blueprintAnswer(lastBlueprintQuery());
+            if (whole.kind !== 'build') throw new Error('no build');
+            const row = inserters().find(it => it.position.x !== whole.inserters.find(other => other.id === it.id)!.position!.x)!;
+            await user.click(linkIn(await refusalAlert(), `Inserter ${row.id}`));
+            expect(marked(dialog)).toEqual([[row.position.x, row.position.y]]);
+        });
+
+        it('lead from an imported drop position, and never from an inserter of the current build', async () => {
+            props.current_form.belts = [{ id: 1, _uuid: 'open-belt', type: 'transport-belt', lanes: [] } as unknown as ConfigFormData['belts'][number]];
+            props.current_form.inserters = [{ id: 1, _uuid: 'open-1', source: { type: 'chest', id: 1 }, sink: { type: 'chest', id: 2 } }];
+            refusals.answer = () => [{ inserter_ids: [1], text: 'Inserter 1: refused.', kind: 'scope' }];
+            // a blueprint gives no drop position, but a row of the paste can hold one
+            answerBlueprints(query => {
+                const answer = blueprintAnswer(query);
+                return answer.kind !== 'build' ? answer : { ...answer, inserters: answer.inserters.map(row => row.sink.type === 'belt' ? { ...row, sink: { ...row.sink, drop: { lane: 1, position: 0.5 } } } : row) };
+            });
+            const { user, dialog } = await openPreview(blueprintOf([...belts(71, 4, 0.5, 0.5), at(20, 'infinity-chest', 1.5, -5.5, stock('iron-plate')),
+                at(21, 'stack-inserter', 1.5, -4.5, { direction: 0 }), at(22, 'assembling-machine-3', 1.5, -2.5, { recipe: 'iron-gear-wheel' }), at(23, 'stack-inserter', 1.5, -0.5, { direction: 0 })]), data.names);
+            await user.click(inSettings(dialog).getByRole('checkbox', { name: /^Belts/ }));
+            await user.click(linkIn(alertIn(dialog), 'Inserter 2'));
+            expect(marked(dialog)).toEqual([[1.5, -0.5]]);
+            expect(linkIn(await refusalAlert(), 'Inserter 1')).toBeDefined();
+            await user.click(inSettings(dialog).getByRole('checkbox', { name: /^Inserters/ }));
+            await vi.waitFor(() => expect(within(screen.getByRole('alert', { name: /refuses this build/ })).queryByRole('button')).toBeNull());
+            expect((await refusalAlert()).textContent).toContain('Inserter 1: refused.');
+        });
+
+        /** Belt 61 to 70, whose first lane inserter 41 drops jellynut on; opened at the belt's question, with that lane answered wrong */
+        async function openConflict() {
+            const taker = (n: number, x: number) => [at(n, 'stack-inserter', x, 1.5, { direction: 0 }), at(n + 1, 'biochamber', x, 3.5, { recipe: 'jellynut-processing' })];
+            const view = await openPreview(blueprintOf([...belts(61, 10, 0.5, 0.5), ...taker(20, 2.5), ...taker(30, 7.5),
+                at(40, 'infinity-chest', 4.5, 2.5, stock('jellynut')), at(41, 'stack-inserter', 4.5, 1.5, { direction: 8 }), at(12, 'assembling-machine-2', 60.5, 0.5)]), data.names);
+            inEditor(view.dialog);
+            for (const lane of [1, 2]) await view.user.click(within(view.dialog.querySelector<HTMLElement>(`[data-question="lane-item:61:${lane}"]`)!).getByRole('button', { name: /^Nothing/ }));
+            return { ...view, link: () => linkIn(view.dialog, 'Inserter 41') };
+        }
+
+        it('lead from a lane\'s conflict by keyboard, keep the focus and the question, and lose the mark to a pick', async () => {
+            const { user, dialog, link } = await openConflict();
+            expect(link().closest('[role="alert"]')!.textContent).toBe('Inserter 41 brings Jellynut to this lane. The selected item conflicts with that feed.');
+            const shown = () => [document.getElementById(SUBJECT_HEADING)!.textContent, importLine(), lastBlueprintQuery().inputs.answers, asked('pasted-blueprint').length,
+                within(dialog).queryAllByRole<HTMLButtonElement>('button', { name: /^(Back|Next|Review)/ }).map(button => [button.textContent, button.disabled])];
+            const before = shown();
+            for (let tabs = 0; document.activeElement !== link() && tabs < 80; tabs++) await user.tab();
+            expect(document.activeElement).toBe(link());
+            await user.keyboard('{Enter}');
+            expect(document.activeElement).toBe(link());
+            expect(marked(dialog)).toEqual([[4.5, 1.5]]);
+            expect(said(dialog)).toBe('Moved to Inserter 41');
+            expect(shown()).toEqual(before);
+            // the same link again, after the user moved the picture: said as a new text, and shown again
+            const node = dialog.querySelector('#import-editor > [aria-live="polite"]')!.firstChild;
+            fireEvent.click(within(dialog).getByRole('button', { name: 'Fit View' }));
+            expect(middle(dialog)).not.toEqual({ x: 400, y: 200 });
+            await user.click(link());
+            expect(middle(dialog)).toEqual({ x: 400, y: 200 });
+            expect(dialog.querySelector('#import-editor > [aria-live="polite"]')!.firstChild).not.toBe(node);
+            expect(said(dialog)).toBe('Moved to Inserter 41');
+            const diagram = within(dialog).getByRole('application');
+            fireEvent.keyDown(diagram, { key: 'ArrowRight' });
+            expect(markOf(dialog)).toBeNull();
+            await user.click(link());
+            expect(markOf(dialog)).not.toBeNull();
+            fireEvent.keyDown(diagram, { key: 'Enter' });
+            expect(markOf(dialog)).toBeNull();
+        });
+
+        it('open the folded picture of a short window at the entity, over the belt of the open question', async () => {
+            const height = window.innerHeight;
+            onTestFinished(() => { window.innerHeight = height; });
+            window.innerHeight = 400;
+            const { user, dialog, link } = await openConflict();
+            expect(within(dialog).queryByRole('application')).toBeNull();
+            const scrolled = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+            onTestFinished(() => scrolled.mockRestore());
+            await user.click(link());
+            // the open picture can stand below the fold of so short a dialog
+            expect(scrolled.mock.contexts.some(it => (it as HTMLElement).contains(within(dialog).getByRole('application')))).toBe(true);
+            expect(marked(dialog)).toEqual([[4.5, 1.5]]);
+            expect(middle(dialog)).toEqual({ x: 400, y: 200 });
+            expect(document.activeElement).toBe(link());
         });
     });
 
@@ -1478,7 +1778,7 @@ describe('a pasted blueprint', () => {
         it('blocks whole Apply by original owner', { timeout: 20_000 }, async () => {
             const { dialog } = await openPreview(textOf({ unknown: true, section_only: true }));
             expectImportBlocked();
-            expect(within(alertIn(dialog)).getByText(message())).toBeDefined();
+            expect(within(alertIn(dialog)).getByText(saying(message()))).toBeDefined();
         });
 
         it.each(['owner', 'independent', 'dependent', 'unmapped'] as const)('checks the sources of a cause before applying any repeated-unit split (%s)', { timeout: 20_000 }, async scenario => {
@@ -1516,7 +1816,7 @@ describe('a pasted blueprint', () => {
                 expect(props.onApplyPaste).toHaveBeenCalledTimes(1);
             } else {
                 expectImportBlocked();
-                expect(within(alertIn(dialog)).getByText(message(owner))).toBeDefined();
+                expect(within(alertIn(dialog)).getByText(saying(message(owner)))).toBeDefined();
             }
         });
 
@@ -1527,7 +1827,7 @@ describe('a pasted blueprint', () => {
             await chooseProduct(user, dialog, await within(dialog).findByRole('radio', { name: product }), product);
             expect(lastBlueprintQuery().inputs.setpoint?.item).toEqual(fixtureItem('copper-cable', qualified ? 'uncommon' : 'normal'));
             expectImportBlocked();
-            expect(within(alertIn(dialog)).getByText(message())).toBeDefined();
+            expect(within(alertIn(dialog)).getByText(saying(message()))).toBeDefined();
             await chooseProduct(user, dialog, inScope(dialog).getByRole('radio', { name: /^iron.gear.wheel$/i }), 'iron.gear.wheel');
             await applyWhenReady(user);
             expect(appliedForm().machines.map(machine => machine.recipe?.name)).toEqual(['iron-gear-wheel']);
@@ -1549,7 +1849,7 @@ describe('a pasted blueprint', () => {
             await answerWithRealWorker();
             const { user, dialog } = await openPreview(circuitCopies(2, false, qualityModules(4, 2)), data.names);
             expect(importAlert()).toBeNull();
-            expect(inSettings(dialog).queryByText(`Machine 1: ${words}`)).toBeNull();
+            expect(inSettings(dialog).queryByText(saying(`Machine 1: ${words}`))).toBeNull();
             await user.click(inSettings(dialog).getByRole('button', { name: 'Show 2 notes' }));
             expect(within(dialog).getByText('Speeds (2)')).toBeDefined();
             expect(qualityNotes(dialog)).toEqual([`Machine 1: ${words}`, `Machine 3: ${words}`]);
@@ -1564,7 +1864,7 @@ describe('a pasted blueprint', () => {
             await answerWithRealWorker();
             const { user, dialog } = await openPreview(circuitCopies(1, false, qualityModules(4, 2)), data.names);
             await user.click(inSettings(dialog).getByRole('button', { name: 'Show the note' }));
-            expect(within(dialog).getByText(`Machine 1: ${words}`)).toBeDefined();
+            expect(within(dialog).getByText(saying(`Machine 1: ${words}`))).toBeDefined();
             await applyWhenReady(user);
             expect(appliedForm().machines[0].crafting_speed).toBe(0.675);
         });
@@ -2180,7 +2480,7 @@ describe('a pasted blueprint', () => {
     if (part === 'main') it('applies actual worker requester rows and credits them in Check', async () => {
         await answerWithRealWorker();
         const { user, dialog } = await openPreview(requesterBlueprint());
-        expect(within(dialog).getByText(/Requester chest 1 is treated as having its requested items available/)).toBeDefined();
+        expect(within(dialog).getByText(saying(/^Requester chest 1 is treated as having its requested items available/))).toBeDefined();
         const accepted = await importNow(user);
         const config = formDataToConfig(accepted);
         expect(config.chests).toContainEqual(expect.objectContaining({
@@ -2415,7 +2715,7 @@ describe('a pasted blueprint', () => {
         } });
         const { rerender, dialog } = await openPreview(text, data.names);
         const reason = 'Belt 3, lane 2 carries Iron plate and Uncommon iron plate. Put each quality on a separate lane.';
-        expect(within(alertIn(dialog)).queryByText(reason)).not.toBeNull();
+        expect(within(alertIn(dialog)).queryByText(saying(reason))).not.toBeNull();
         const lane = dialog.querySelector<HTMLElement>('[data-question="lane-item:3:2"]')!;
         for (const name of ['Iron plate', 'Uncommon iron plate']) {
             const choice = within(lane).getByRole('button', { name });
@@ -2424,7 +2724,7 @@ describe('a pasted blueprint', () => {
         const setpoint = { item: fixtureItem("iron-gear-wheel", "uncommon"), copies: 2, items_per_second: 4 };
         rerender({ target: setpoint, current_form: { ...props.current_form, setpoint } });
         await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toMatchObject({ item: setpoint.item }));
-        expect(within(alertIn(dialog)).queryByText(reason)).not.toBeNull();
+        expect(within(alertIn(dialog)).queryByText(saying(reason))).not.toBeNull();
         expectImportBlocked();
     });
 
@@ -2770,16 +3070,16 @@ describe('a pasted blueprint', () => {
             expect(row().getAttribute('aria-label')).toMatch(/^Belt 1, [a-z]+, lane 1, /);
             await answerLane(dialog, 1, 'nutrients');
             const conflict = 'Inserter 41 brings jellynut to this lane. The selected item conflicts with that feed.';
-            expect(within(row()).getByText(conflict)).toBeTruthy();
+            expect(within(row()).getByText(saying(conflict))).toBeTruthy();
             await answerLane(dialog, 2, 'nutrients');
             expect(fuelQuestion(dialog, 2).hasAttribute('data-answered')).toBe(true);
-            expect(within(row()).getByText(conflict)).toBeTruthy();
+            expect(within(row()).getByText(saying(conflict))).toBeTruthy();
             expect(importSelected(dialog).disabled).toBe(true);
             fireEvent.click(importSelected(dialog));
             expect(props.onApplyPaste).not.toHaveBeenCalled();
             await answerLane(dialog, 1, 'jellynut');
             expect(importSelected(dialog).disabled).toBe(false);
-            expect(within(row()).queryByText(/inserter 41.*jellynut/i)).toBeNull();
+            expect(within(row()).queryByText(saying(/inserter 41.*jellynut/i))).toBeNull();
         });
     });
 
@@ -2895,7 +3195,7 @@ describe('a pasted blueprint', () => {
             ]));
             inEditor(dialog);
             await user.click(nothing(dialog, first));
-            await lane(dialog, first).findByText('Inserter 41 brings jellynut to this lane. The selected item conflicts with that feed.');
+            await lane(dialog, first).findByText(saying('Inserter 41 brings jellynut to this lane. The selected item conflicts with that feed.'));
             expect(nothing(dialog, first).getAttribute('aria-label')).toBe('Nothing, conflicts with its feed');
             expect(nothing(dialog, first).getAttribute('aria-pressed')).toBe('false');
             expectImportBlocked();
@@ -3712,7 +4012,7 @@ describe('a pasted blueprint', () => {
                 refusals.answer = () => [{ inserter_ids: [2], text: BLACKLIST(2), kind: 'scope' }];
                 await pasteReady(circuitCopies(1));
                 await vi.waitFor(() => expect(clockAlert()).not.toBeNull());
-                expect(within(clockAlert()!).queryByText(BLACKLIST(2))).not.toBeNull();
+                expect(within(clockAlert()!).queryByText(saying(BLACKLIST(2)))).not.toBeNull();
                 expect(apply().disabled).toBe(false);
             });
 
@@ -3720,8 +4020,8 @@ describe('a pasted blueprint', () => {
                 refusals.answer = () => [{ inserter_ids: [3], text: BEND, kind: 'capture' }, { inserter_ids: [2], text: BLACKLIST(2), kind: 'scope' }];
                 await pasteReady(circuitCopies(1));
                 await vi.waitFor(() => expect(clockAlert()).not.toBeNull());
-                expect(within(clockAlert()!).queryByText(`Inserter 3: ${BEND}`)).not.toBeNull();
-                expect(within(clockAlert()!).queryByText(BLACKLIST(2))).not.toBeNull();
+                expect(within(clockAlert()!).queryByText(saying(`Inserter 3: ${BEND}`))).not.toBeNull();
+                expect(within(clockAlert()!).queryByText(saying(BLACKLIST(2)))).not.toBeNull();
             });
 
             it('reads the build Import would make: with Inserters unticked, the open build\'s inserters', async () => {
@@ -3733,8 +4033,8 @@ describe('a pasted blueprint', () => {
                 await vi.waitFor(() => expect(refusals.configs.length).toBeGreaterThan(0));
                 await vi.waitFor(() => expect(inserterIds(refusals.configs.at(-1))).toEqual([4]));
                 await vi.waitFor(() => expect(clockAlert()).not.toBeNull());
-                expect(within(clockAlert()!).queryByText(BLACKLIST(4))).not.toBeNull();
-                expect(within(clockAlert()!).queryByText(BLACKLIST(2))).toBeNull();
+                expect(within(clockAlert()!).queryByText(saying(BLACKLIST(4)))).not.toBeNull();
+                expect(within(clockAlert()!).queryByText(saying(BLACKLIST(2)))).toBeNull();
             });
 
             it('reads the build Import would make: with a split picked, the candidate\'s inserters', async () => {
@@ -3747,7 +4047,7 @@ describe('a pasted blueprint', () => {
                 refusals.answer = () => [{ inserter_ids: [3], text: BEND, kind: 'capture' }];
                 const { dialog } = await pasteReady(bendMock());
                 await vi.waitFor(() => expect(clockAlert()).not.toBeNull());
-                expect(within(clockAlert()!).queryByText('Inserter 3: this belt bend pickup is not supported.')).not.toBeNull();
+                expect(within(clockAlert()!).queryByText(saying('Inserter 3: this belt bend pickup is not supported.'))).not.toBeNull();
                 const notes = within(dialog).queryByRole('region', { name: 'Notes' });
                 expect(notes?.querySelector('[data-note="pickup:bend"]') ?? null).toBeNull();
             });
@@ -4331,5 +4631,102 @@ if (part === 'products') describe('non-blocking output-end question on paste', (
             await user.keyboard('{Enter}');
             expect(props.onApplyPaste).not.toHaveBeenCalled();
         });
+    });
+});
+
+if (part === 'products') describe('a by-product that leaves the build, on the real worker', () => {
+    let request: (data: WorkerRequest) => Promise<WorkerResponse>;
+    const blueprint_queries: Extract<EngineQuery, { kind: 'pasted-blueprint' }>[] = [];
+    const ask = async <K extends EngineQuery['kind']>(query: Extract<EngineQuery, { kind: K }>): Promise<EngineAnswers[K]> => {
+        const response = await request({ type: 'query', requestId: 1, query });
+        if (response.type !== 'answer') throw new Error(JSON.stringify(response));
+        return response.answer as EngineAnswers[K];
+    };
+    beforeAll(async () => {
+        request = await startWorker([]);
+        vi.unstubAllGlobals();
+    });
+    beforeEach(() => {
+        blueprint_queries.length = 0;
+        window.localStorage.clear();
+        window.localStorage.setItem(PROFILES_KEY, JSON.stringify({ version: 1, profiles: [], lastUsed: 'no-research' }));
+        setSetpoint({ item: fixtureItem('stone'), items_per_second: 2, copies: 1 });
+        validate.mockImplementation((query: EngineQuery) => {
+            if (query.kind === 'pasted-blueprint') blueprint_queries.push(query);
+            return ask(query);
+        });
+    });
+    const paste = async (entities: object[]) => {
+        const { user } = Render();
+        await pasteText(blueprintOf(entities));
+        return { user, dialog: await screen.findByRole('dialog', { name: 'Confirm Import from Factorio' }) };
+    };
+    /** Pastes the jellynut build beside another section, and imports it as the section that makes the jelly */
+    const importJelly = async () => {
+        const { user, dialog } = await paste([...by_product.jellynut, ...by_product.gears]);
+        await chooseProduct(user, dialog, await inScope(dialog).findByRole('radio', { name: /^jelly$/i }), 'jelly');
+        await waitFor(() => expect(apply().disabled).toBe(false));
+        expect(dialog.querySelector('[data-question^="lane-export:"]')).toBeNull();
+        return { user, form: await importNow(user) };
+    };
+    const rateRow = (dialog: HTMLElement) => dialog.querySelector<HTMLElement>('[data-question="lane-export:11:2"]');
+    const seedBelt = (form: ConfigFormData) => form.belts.find(belt => belt.lanes.some(lane => lane.ingredient?.name === 'jellynut-seed'))!;
+
+    it('imports without a rate question, and gives the lane no rate and an infinite end', async () => {
+        const belt = seedBelt((await importJelly()).form);
+        expect(belt.strategy ?? 'normal').toBe('normal');
+        expect(belt.lanes[1]).toMatchObject({ ingredient: fixtureItem('jellynut-seed'), lane_end: { kind: 'infinite' } });
+        expect(belt.lanes[1].consumption_per_second).toBeUndefined();
+    });
+
+    it('asks the rate for a setpoint that does not need the jelly, and drops the answer when the jelly is the setpoint again', async () => {
+        const { user, dialog } = await paste([...by_product.jellynut, ...by_product.jellynut_throttle]);
+        await waitFor(() => expect(apply().disabled).toBe(false));
+        const setpoint = () => inSettings(dialog).getByRole('checkbox', { name: 'Setpoint' });
+        await user.click(setpoint());
+        const row = await waitFor(() => editKey(dialog, 'lane-export:11:2'));
+        expect(apply().disabled).toBe(true);
+        await typeInto(user, within(row).getByRole('spinbutton'), '7.5');
+        await waitFor(() => expect(apply().disabled).toBe(false));
+        expect(blueprint_queries.at(-1)!.inputs.answers).toEqual({ 'lane-export:11:2': '7.5' });
+
+        await user.click(setpoint());
+        await waitFor(() => expect(blueprint_queries.at(-1)!.inputs.answers).toEqual({}));
+        await waitFor(() => expect(apply().disabled).toBe(false));
+        inReview(dialog);
+        expect(dialog.querySelector('[data-review-key="lane-export:11:2"]')).toBeNull();
+        expect(rateRow(dialog)).toBeNull();
+        expect(seedBelt(await importNow(user)).lanes[1].consumption_per_second).toBeUndefined();
+    });
+
+    it('checks a saved build with a rate that is much too high, converts its two units, and still shows the stored rate', async () => {
+        const { user, form: free } = await importJelly();
+        const free_config = formDataToConfig(free);
+        const rated = structuredClone(free);
+        const belt = seedBelt(rated);
+        belt.strategy = 'export';
+        belt.lanes[1] = { ingredient: belt.lanes[1].ingredient, stack_size: belt.lanes[1].stack_size, consumption_per_second: 7.5 };
+        const config = formDataToConfig(rated);
+
+        const most = await ask({ kind: 'target-rate-max', config });
+        expect(most).toEqual(await ask({ kind: 'target-rate-max', config: free_config }));
+        expect(most).not.toBeNull();
+        expect(await request({ type: 'validate', requestId: 2, config })).toMatchObject({ type: 'validated' });
+
+        // two units on the same belts, as copies that were built one by one
+        const unit = (end: { type: string; id: number }) => end.type === 'machine' ? { ...end, id: 2 } : end;
+        const two = configToFormData({ ...config, machines: [config.machines[0], { ...config.machines[0], id: 2 }],
+            inserters: [...config.inserters, ...config.inserters.map(inserter => ({ ...inserter, id: inserter.id! + 100, source: unit(inserter.source), sink: unit(inserter.sink) }))] } as typeof config);
+        const conversion = await ask({ kind: 'repeated-unit-conversion', config: formDataToConfig(two) });
+        if (conversion.kind !== 'available') throw new Error(conversion.reason.message);
+        const converted = applyRepeatedUnitConversion(two, conversion.plan)!;
+        expect(converted.setpoint.copies).toBe(2);
+        expect(seedBelt(converted).lanes[1].consumption_per_second).toBe(7.5);
+
+        cleanup();
+        render(configured(<BeltsForm belts={[belt]} inserters={rated.inserters} item_names={[]} />, { config: rated }));
+        await user.click(screen.getByRole('button', { name: `Entity details for Belt ${belt.id}` }));
+        await user.click(screen.getByRole('tab', { name: 'Lanes' }));
+        expect(screen.getAllByRole<HTMLInputElement>('spinbutton', { name: 'Consumed /s' }).map(field => field.value)).toEqual(['', '7.5']);
     });
 });

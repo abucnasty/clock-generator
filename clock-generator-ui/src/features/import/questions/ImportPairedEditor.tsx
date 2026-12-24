@@ -4,7 +4,7 @@ import { isItemRef, OUTPUT_END_ANSWERS, sameItem, type ItemRef, type OutputEndAn
 import type { ReactNode } from 'react';
 import { useGameNames } from '@/hooks/useGameNames';
 import {
-    ANOTHER_ITEM, FOUND_IN_BLUEPRINT, laneFeedConflictText, NOTHING, OUTPUT_END_ANSWER_TEXT, outsideFeedText, PICK_AN_ITEM, POSSIBLE_ITEMS, questionText,
+    ANOTHER_ITEM, FOUND_IN_BLUEPRINT, laneFeedConflictText, laneFeedName, NOTHING, OUTPUT_END_ANSWER_TEXT, outsideFeedText, PICK_AN_ITEM, POSSIBLE_ITEMS, questionText,
     SHARING_ANSWER_TEXT, SUGGESTED_FUEL,
 } from '@/utils/blueprintPaste';
 import type { DraftAccess, SessionRow } from '@/utils/importSessionModel';
@@ -14,6 +14,7 @@ import { GameName } from '@/controls/GameName';
 import { ItemPickerField, ItemPickerSuggestions } from '@/controls/ItemPickerField';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { ConfirmationChoiceField, LaneRateField, LaneSharingField } from '@/components/LaneFactFields';
+import { LinkedText } from './PictureLink';
 import { SupplyField } from './PartPicker';
 
 type Answer = ImportInputs['answers'][string];
@@ -81,7 +82,9 @@ function ItemChoice({ row, columns, answers, onAnswer, item_names, mined_item_na
             priority={{ label: question.reason === 'fuel' ? POSSIBLE_ITEMS : FOUND_IN_BLUEPRINT, items: candidates }}
             options={[...new Set([...candidates.map(item => item.name), ...(drill ? mined_item_names : item_names)])]} clearable={false}
             no_quality={drill ? MINED_NO_QUALITY : undefined} onChange={item => { if (item !== null) onAnswer(row.key, item); }} />
-        {conflict && <Typography role="alert" variant="body2" color="error" sx={{ flexBasis: '100%' }}>{laneFeedConflictText(conflict, itemLabel)}</Typography>}
+        {conflict && <Typography role="alert" variant="body2" color="error" sx={{ flexBasis: '100%' }}>
+            <LinkedText text={laneFeedConflictText(conflict, itemLabel)} names={conflict.both_reach ? [] : [{ name: laneFeedName(conflict), entity: { entity_number: conflict.entity_number } }]} />
+        </Typography>}
     </Box>;
 }
 

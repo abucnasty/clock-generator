@@ -289,7 +289,7 @@ function createMadePlan(
             swings_per_cycle = max_possible_swings;
         }
     } else { // integer swing strategy        
-        let swings_per_single_cycle = 1;
+        let swings_per_single_cycle: number;
 
         if (max_possible_swings.toDecimal() >= 2) {
             swings_per_single_cycle = Math.floor(max_possible_swings.toDecimal());
