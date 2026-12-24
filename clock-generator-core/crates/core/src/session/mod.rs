@@ -310,11 +310,29 @@ impl Answers {
     }
 }
 
-/// The answer of a run, with the counts of its recording where the options ask for them
-fn answer_text(outcome: &run::RunOutcome, admitted: &Admitted) -> String {
+/// The answer of a run, with the counts of its recording where the options ask for them, and the bytes of it that are not
+/// charged (`AnswerSize`): those of the counts and of writing the series as texts
+fn answer_text(outcome: &run::RunOutcome, admitted: &Admitted) -> (String, usize) {
     let counted = admitted.options.wake_count.as_ref().zip(outcome.stock.as_ref().and_then(|stock| stock.as_ref().ok()))
-        .and_then(|(request, stock)| wake_count::count(request, stock, outcome.fields.state_repeat.as_ref()));
-    response::outcome_text_with(outcome, admitted.members, response::Beside { wake_count: counted.as_ref(), ..Default::default() })
+        .and_then(|(request, stock)| wake_count::count(request, stock, outcome.fields.state_repeat.as_ref()))
+        .map(|counts| crate::serialization::written::written(&counts));
+    let uncharged = std::cell::Cell::new(counted.as_ref().map_or(0, |counts| r#""wake_count":,"#.len() + counts.get().len()));
+    let text = response::outcome_text_with(outcome, admitted.members, response::Beside { wake_count: counted.as_deref(), text_bytes: Some(&uncharged), ..Default::default() });
+    (text, uncharged.get())
+}
+
+/// The bytes of the option `wake_count` in a request's options text, with its name and comma
+fn wake_count_option_bytes(options_text: &str) -> usize {
+    const NAME: &str = r#""wake_count":"#;
+    options_text.split_once(NAME).and_then(|(_, rest)| serde_json::Deserializer::from_str(rest).into_iter::<&serde_json::value::RawValue>().next()?.ok())
+        .map_or(0, |request| NAME.len() + request.get().len() + 1)
+}
+
+#[test]
+fn the_option_wake_count_is_not_charged() {
+    let (with, without) = (r#"{"a":1,"wake_count":{"inserters":[{"inserter_id":"x","b":[1]}]},"c":[2]}"#, r#"{"a":1,"c":[2]}"#);
+    assert_eq!(with.len() - wake_count_option_bytes(with), without.len());
+    assert_eq!(wake_count_option_bytes(without), 0);
 }
 
 impl Session {
@@ -367,7 +385,7 @@ impl Session {
         let admitted = self.admit(config_text, options_text, copies_text, members)?;
         let (text, text_bytes) = self.run_admitted_counted(&admitted)?;
         let log_option_bytes = if admitted.options.log_timetable == Some(true) { LOG_TIMETABLE_OPTION_BYTES } else { 0 };
-        let size = key.bytes().saturating_sub(log_option_bytes) + text_bytes;
+        let size = key.bytes().saturating_sub(log_option_bytes + wake_count_option_bytes(options_text)) + text_bytes;
         self.answers.keep(key, &text, size);
         Ok(text)
     }
@@ -453,12 +471,12 @@ impl Session {
                         *work = crate::execution::outcome::LoopWork::stepped(work.credited);
                     }
                 }
-                let text = answer_text(&outcome, admitted);
+                let (text, uncharged) = answer_text(&outcome, admitted);
                 if admitted.options.log_timetable == Some(true) && outcome.timetable.take().is_some() {
-                    let bytes = answer_text(&outcome, admitted).len();
-                    (text, outcome.answer_size.bytes(bytes))
+                    let (without, uncharged) = answer_text(&outcome, admitted);
+                    (text, outcome.answer_size.bytes(without.len() - uncharged))
                 } else {
-                    let bytes = outcome.answer_size.bytes(text.len());
+                    let bytes = outcome.answer_size.bytes(text.len() - uncharged);
                     (text, bytes)
                 }
             }
@@ -482,12 +500,12 @@ impl Session {
                         *work = crate::execution::outcome::LoopWork::stepped(work.credited);
                     }
                 }
-                let text = answer_text(&outcome, admitted);
+                let (text, uncharged) = answer_text(&outcome, admitted);
                 if admitted.options.log_timetable == Some(true) && outcome.timetable.take().is_some() {
-                    let bytes = answer_text(&outcome, admitted).len();
-                    (text, outcome.answer_size.bytes(bytes))
+                    let (without, uncharged) = answer_text(&outcome, admitted);
+                    (text, outcome.answer_size.bytes(without.len() - uncharged))
                 } else {
-                    let bytes = outcome.answer_size.bytes(text.len());
+                    let bytes = outcome.answer_size.bytes(text.len() - uncharged);
                     (text, bytes)
                 }
             }

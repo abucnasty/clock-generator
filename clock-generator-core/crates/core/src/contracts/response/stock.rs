@@ -7,6 +7,7 @@ use crate::ItemRef;
 use serde::ser::SerializeSeq;
 use serde::{Serialize, Serializer};
 use serde_json::Value;
+use std::cell::Cell;
 use std::collections::BTreeMap;
 
 enum Samples<'a> {
@@ -366,13 +367,17 @@ impl Names {
 /// A series of the periodic form, or the JSON text of it
 struct Periodic<'a> {
     runs: PeriodicRuns<'a>,
-    text: bool,
+    /// Told the bytes a text adds to its series
+    text: Option<&'a Cell<usize>>,
 }
 
 impl Serialize for Periodic<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        if self.text {
-            return serializer.serialize_str(&serde_json::to_string(&self.runs).map_err(serde::ser::Error::custom)?);
+        if let Some(added) = self.text {
+            let text = serde_json::to_string(&self.runs).map_err(serde::ser::Error::custom)?;
+            // its quotes, and a backslash before each quote in it (the marker of a number JSON has not)
+            added.set(added.get() + 2 + text.bytes().filter(|&byte| byte == b'"').count());
+            return serializer.serialize_str(&text);
         }
         self.runs.serialize(serializer)
     }
@@ -438,8 +443,8 @@ pub(super) struct Periods<'a> {
 }
 
 impl<'a> Periods<'a> {
-    /// `text`: each series as its JSON text (the member `stock_texts`)
-    pub(super) fn of(s: &'a crate::stock::Stock, text: bool) -> Self {
+    /// `text`: each series as its JSON text (the member `stock_texts`), told the bytes that adds
+    pub(super) fn of(s: &'a crate::stock::Stock, text: Option<&'a Cell<usize>>) -> Self {
         use Field::{Inventory, Text};
         use PeriodicRuns::{Flags, Items, Numbers};
         let periodic = |runs| Periodic { runs, text };
@@ -505,7 +510,7 @@ impl<'a> Periods<'a> {
 /// The stock recording in its periodic form (asked as the member `stock_periods`).
 /// The hand codes index `items`, with null at 0. Status and game-state codes index `names`.
 pub fn stock_as_periods(s: &crate::stock::Stock) -> Value {
-    serde_json::to_value(Periods::of(s, false)).expect("stock serializes")
+    serde_json::to_value(Periods::of(s, None)).expect("stock serializes")
 }
 
 /// The reference expander of `stock_as_periods`: the same object `stock_as_value` gives (numbers in the codec's form,
@@ -727,7 +732,10 @@ mod tests {
         let back = stock_periods_expanded(&serde_json::from_str(&periods.to_string()).unwrap()).unwrap();
         assert!(same(&back, &stock_as_value(&s)));
         // the same series as texts
-        let mut texts = serde_json::to_value(Periods::of(&s, true)).unwrap();
+        let added = Cell::new(0);
+        let text = serde_json::to_string(&Periods::of(&s, Some(&added))).unwrap();
+        assert_eq!(text.len() - added.get(), serde_json::to_string(&Periods::of(&s, None)).unwrap().len());
+        let mut texts: Value = serde_json::from_str(&text).unwrap();
         for (entity, series) in [("inserters", "held"), ("inserters", "factorio_state"), ("machines", "crafts_started"), ("machines", "fuel_put_in")] {
             let text: Value = serde_json::from_str(texts[entity][0][series].as_str().unwrap()).unwrap();
             assert_eq!(text, periods[entity][0][series]);
