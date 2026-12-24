@@ -96,7 +96,6 @@
   "devDependencies": {
     "@eslint/js": "^9.39.2",
     "@types/node": "^22.15.29",
-    "@types/pako": "^2.0.4",
     "@typescript/native": "npm:typescript@7.1.2",
     "eslint": "^9.39.2",
     "fractionability": "2.3.3",
@@ -111,7 +110,7 @@
   },
   "dependencies": {
     "fp-ts": "2.16.11",
-    "pako": "^2.2.0",
+    "pako": "3.0.3",
     "zod": "4.2.1"
   }
 }

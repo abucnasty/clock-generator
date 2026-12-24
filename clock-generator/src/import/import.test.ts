@@ -11,7 +11,7 @@
  */
 import fs from "fs";
 import path from "path";
-import pako from "pako";
+import * as pako from "pako";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../config/loader";
 import { ConfigSchema } from "../config/schema";

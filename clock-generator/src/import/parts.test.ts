@@ -1,7 +1,7 @@
 import { itemRef as fixtureItem, sameItem, type ItemRef } from '../data/item-ref';
 import fs from "node:fs";
 import path from "node:path";
-import pako from "pako";
+import * as pako from "pako";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../config/loader";
 import { validateConfig } from "../crafting/plan/validate-config";
@@ -548,7 +548,7 @@ describe("parts and canonical unit selections", () => {
         }
     });
     it("takes a buffer chest's whole unit by its entity number", () => {
-        const raw = JSON.parse(pako.inflate(Buffer.from(MADE.slice(1), "base64"), { to: "string" }));
+        const raw = JSON.parse(pako.inflate(Buffer.from(MADE.slice(1), "base64"), { toText: true }));
         raw.blueprint.entities.find((e: { entity_number: number }) => e.entity_number === 66).name = "steel-chest";
         const b = run(encode(raw), { selection: [66] });
         expect(b.selection?.units).toEqual([63]);
@@ -574,7 +574,7 @@ describe("parts and canonical unit selections", () => {
         expect(open.questions.find(q => q.key === "drill-ore:4")?.subject.label).toBe("Drill 2");
     });
     it("keeps a pending-ore drill and furnace in their physical unit before and after the ore answer", () => {
-        const raw = JSON.parse(pako.inflate(Buffer.from(MADE.slice(1), "base64"), { to: "string" }));
+        const raw = JSON.parse(pako.inflate(Buffer.from(MADE.slice(1), "base64"), { toText: true }));
         const at = raw.blueprint.entities.findIndex((e: { entity_number: number }) => e.entity_number === 66);
         raw.blueprint.entities[at] = { entity_number: 66, name: "electric-furnace", position: { x: -2.5, y: 1.5 } };
         raw.blueprint.entities.push({ entity_number: 200, name: "electric-mining-drill", position: { x: -5.5, y: 1.5 }, direction: 4 });
@@ -660,7 +660,7 @@ describe("cut lane protocol", () => {
         expect(run(BEACON, { selection: [beacon.entity_number] })).toEqual(whole);
     });
     it("keeps machine-free drill/chest groups and belt-to-belt arms in every cut", () => {
-        const raw = JSON.parse(pako.inflate(Buffer.from(MADE.slice(1), "base64"), { to: "string" }));
+        const raw = JSON.parse(pako.inflate(Buffer.from(MADE.slice(1), "base64"), { toText: true }));
         raw.blueprint.entities.push(
             { entity_number: 200, name: "electric-mining-drill", position: { x: -20.5, y: 1.5 }, direction: 0 },
             { entity_number: 201, name: "steel-chest", position: { x: -20.5, y: -0.5 } },
@@ -674,7 +674,7 @@ describe("cut lane protocol", () => {
         expect(cut.units.flatMap(u => [...u.drills, ...u.chests, ...u.inserters])).not.toContain(200);
     });
     it("omits an independent supply inserter without calling its belt a boundary of the selected units", () => {
-        const raw = JSON.parse(pako.inflate(Buffer.from(MADE.slice(1), "base64"), { to: "string" }));
+        const raw = JSON.parse(pako.inflate(Buffer.from(MADE.slice(1), "base64"), { toText: true }));
         raw.blueprint.entities.push(
             { entity_number: 200, name: "infinity-chest", position: { x: -30.5, y: 0.5 }, infinity_settings: { filters: [{ name: "iron-plate", count: 100, index: 1, mode: "at-least" }] } },
             { entity_number: 201, name: "stack-inserter", position: { x: -29.5, y: 0.5 }, direction: 12 },
