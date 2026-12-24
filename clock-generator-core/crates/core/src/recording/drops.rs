@@ -8,8 +8,8 @@
 use serde::Serialize;
 
 use crate::config::Labels;
-use crate::copies_record::{hands_of, Drops, Hand};
-use crate::serialization::written::list;
+use crate::copies_record::{hands_of, Drops};
+use crate::serialization::written::{list, Triples};
 use crate::world::World;
 
 /// The recorders of a run asked for `drops`: (the inserter's id, its recorder), in the World's inserter order
@@ -59,10 +59,10 @@ impl DropsRecord {
             rows: list(self.every.iter().map(|(id, d)| DropsMember {
                 hand_ends: &d.hand_ends,
                 hand_sizes: list(world.items.iter().zip(&world.inserters[d.inserter].hand_size_of)),
-                hands: FlatHands(&d.hands),
+                hands: Triples(&d.hands),
                 id,
                 last_tick: d.last_tick,
-                pickups: FlatHands(&d.pickups),
+                pickups: Triples(&d.pickups),
             })),
         }
     }
@@ -90,19 +90,4 @@ struct DropsMember<'a, S, H, P> {
     id: &'a str,
     last_tick: i64,
     pickups: P,
-}
-
-struct FlatHands<'a>(&'a [Hand]);
-
-impl Serialize for FlatHands<'_> {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        use serde::ser::SerializeSeq;
-        let mut triples = serializer.serialize_seq(Some(self.0.len() * 3))?;
-        for (tick, item, items) in self.0 {
-            triples.serialize_element(tick)?;
-            triples.serialize_element(item)?;
-            triples.serialize_element(items)?;
-        }
-        triples.end()
-    }
 }

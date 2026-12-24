@@ -44,3 +44,21 @@ it("reads drops and pickups with null hands and different item qualities in the 
     expect(read(compact(1)).handOf(row.id, item)).toBe(7);
     expect(() => read(compact(2))).toThrow();
 });
+
+it("uses the indicated taker recorder and keeps only the requested item and quality", () => {
+    const item = { name: "iron-plate", quality: "normal" };
+    const rare = { ...item, quality: "rare" };
+    const recorder = { copy: 1, inserter_id: "inserter:9" };
+    const row = { ...recorder, belt_id: 4, lane: 1, item: rare };
+    const entry = { ...recorder, pickups: [[rare, [5]]] };
+    const common = { last_tick: 8, made_flat: [] };
+    const plain = { ...common, takes: [{ ...row, hands: [{ tick: 8, item: rare, items: 2 }] }],
+        taker_hands: [["other", []], ["1|inserter:9", [{ tick: 4, item, items: 3 }, { tick: 8, item: rare, items: 2 }]]],
+        stops: [{ ...entry, stopped: [{ tick: 3, item, stop: "lane_empty" }] }] };
+    const compact = { ...common, items: [item, rare], takes: [{ ...row, hands: 1 }],
+        taker_hands: [["other", []], ["1|inserter:9", [4, 0, 3, 8, 1, 2]]],
+        stops: [{ ...entry, stopped: [3, 0, "lane_empty"] }] };
+    expect(copiesTakesOf(compact)).toEqual(copiesTakesOf(plain));
+    expect(() => copiesTakesOf({ ...compact, takes: [{ ...row, hands: 2 }] })).toThrow();
+    expect(() => copiesTakesOf({ ...compact, stops: [{ ...entry, stopped: [3, 0, "unknown"] }] })).toThrow();
+});
