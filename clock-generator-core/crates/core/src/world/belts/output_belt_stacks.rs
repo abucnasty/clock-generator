@@ -64,6 +64,30 @@ impl LineStacks {
         self.entries.insert(i, stack);
     }
 
+    pub(super) fn spaced(&self) -> bool {
+        !self.crowded
+    }
+
+    /// The head stops at zero. With at least a gap between neighbors no
+    /// stack can be pushed back, and after the first full step the entire
+    /// suffix moves freely. Only correct the positions of the held prefix.
+    pub(super) fn stop_at_front(&mut self) -> bool {
+        debug_assert!(self.spaced() && self.first().is_some_and(|s| (0..STEP).contains(&s.position)));
+        if self.last().unwrap().position == (self.len() as i64 - 1) * GAP {
+            return false;
+        }
+        self.travel += STEP;
+        let mut limit = self.travel;
+        for s in &mut self.entries {
+            if s.position >= limit {
+                break;
+            }
+            s.position = limit;
+            limit += GAP;
+        }
+        true
+    }
+
     /// The caller has checked the head's path. With no short gaps, the
     /// remaining stacks all move a full step, without any hold to record.
     pub(super) fn advance_free(&mut self, take_head: bool) -> bool {
@@ -118,5 +142,26 @@ impl LineStacks {
         let mut entries = std::mem::take(self).into_vec();
         edit(&mut entries);
         *self = entries.into();
+    }
+}
+
+#[test]
+fn stopping_spaced_stacks_corrects_only_the_prefix_that_loses_speed() {
+    for head in 0..STEP {
+        for slack in 0..=STEP {
+            let mut stacks: LineStacks = [head, head + GAP, head + 2 * GAP + slack, head + 4 * GAP]
+                .into_iter().enumerate().map(|(i, position)| JoinStack { id: i as i64, position }).collect();
+            for _ in 0..6 {
+                let before: Vec<_> = stacks.iter().collect();
+                let mut expected = before.clone();
+                let mut limit = 0;
+                for s in &mut expected {
+                    s.position = (s.position - STEP).max(limit);
+                    limit = s.position + GAP;
+                }
+                assert_eq!(stacks.stop_at_front(), before != expected);
+                assert!(stacks.iter().eq(expected));
+            }
+        }
     }
 }

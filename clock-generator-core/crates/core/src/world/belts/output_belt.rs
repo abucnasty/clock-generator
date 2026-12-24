@@ -267,6 +267,20 @@ impl OutputBelt {
             }
             return;
         }
+        // At the front of a joined path there is no further line to
+        // follow and no per-stack hold evidence. A side load either takes
+        // this head or leaves the line stopped against its front.
+        if !self.ends.sections.is_empty() && head.position >= 0 && free < 0
+            && self.lines[l].stacks.spaced() && self.lines[l].side.is_none_or(|(receiver, _)| receiver != l)
+        {
+            if self.lines[l].side.is_some() && self.land(l, head) {
+                self.lines[l].stacks.advance_free(true);
+                self.resting = false;
+            } else if self.lines[l].stacks.stop_at_front() {
+                self.resting = false;
+            }
+            return;
+        }
         let mut stacks = std::mem::take(&mut self.lines[l].stacks).into_vec();
         let line = &self.lines[l];
         let (side, splitter, end, feeds) = (line.side.is_some(), line.splitter_input.is_some(), line.end, line.feeds);
