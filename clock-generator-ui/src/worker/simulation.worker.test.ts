@@ -1562,6 +1562,8 @@ it('gives the crafting machines, and warns live of a machine that cannot make it
     const lookups = await ask({ kind: 'lookups' });
     expect(lookups.craftingMachines.machines.map(machine => machine.name)).toContain('cryogenic-plant');
     expect(lookups.craftingMachines.recipeCategories['lithium-plate']).toEqual(['smelting']);
+    expect(Object.fromEntries(lookups.craftingMachines.machines.flatMap(machine => machine.burner_fuels ? [[machine.name, machine.burner_fuels.slice(0, 2)]] : [])))
+        .toEqual({ 'stone-furnace': ['wood', 'coal'], 'steel-furnace': ['wood', 'coal'], 'captive-biter-spawner': ['bioflux'], biochamber: ['nutrients'] });
 
     const furnace = { id: 1, recipe: { name: 'iron-plate', quality: 'normal' as const }, crafting_speed: 2, productivity: 0, prototype: 'electric-furnace' };
     const config = {

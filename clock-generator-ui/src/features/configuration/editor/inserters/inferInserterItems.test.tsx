@@ -3,6 +3,8 @@ import { itemRef as fixtureItem } from "clock-generator/light";
 import { screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { itemRef, sameRecipe, type ItemRef, type RecipeRef } from 'clock-generator/light';
+import { furnaceBuild } from '@/test/furnaceBuild';
+import { withBurnerFuels } from '@/worker/burnerFuels';
 import { type Config, ConfigSchema, importBlueprint, type FactorioData, type ImportBuild, type ImportInputs } from 'clock-generator/browser';
 import type { RecipeInfo } from '@/worker/types';
 import { FilterSlotSelector } from '@/components/FilterSlotSelector';
@@ -235,7 +237,7 @@ describe('a container filled by drills', () => {
 const data = JSON.parse(factorioData) as FactorioData;
 const ALL_RESEARCH = JSON.parse(allResearchJson) as ImportInputs['research'];
 const crafting_machines: CraftingMachineData = {
-    machines: Object.values(data.crafting_machine),
+    machines: withBurnerFuels(Object.values(data.crafting_machine), data.item_prototype ?? {}),
     recipeCategories: Object.fromEntries(Object.entries(data.recipe).map(([name, recipe]) => [name, recipe.categories])),
 };
 const getRecipeInfo = ({ name }: RecipeRef): RecipeInfo | null => {
@@ -303,5 +305,20 @@ describe('the inserters that take a pasted belt\'s nutrients into biochambers', 
         expect(takers).toHaveLength(3);
         const moved = takers.map(i => inferInserterItems(i, form.machines, form.belts, form.chests, getRecipeInfo, form.inserters, crafting_machines, form.drills?.configs ?? []));
         expect(moved).toEqual([items('nutrients'), items('nutrients'), items('nutrients')]);
+    });
+});
+
+describe('the inserter that feeds a furnace', () => {
+    const moved = (stock: string[], fuel?: string, filters?: ItemRef[]) => {
+        const form = configToFormData(ConfigSchema.parse(furnaceBuild(stock, fuel)));
+        const feeder = { ...form.inserters[0], ...(filters && { filters }) };
+        return inferInserterItems(feeder, form.machines, form.belts, form.chests, getRecipeInfo, form.inserters, crafting_machines).map(item => item.name);
+    };
+
+    it('moves the ore and the fuel the furnace burns: the one it names, else the first the build brings', () => {
+        expect(moved(['iron-ore', 'coal', 'wood'], 'coal')).toEqual(['iron-ore', 'coal']);
+        expect(moved(['iron-ore', 'coal'])).toEqual(['iron-ore', 'coal']);
+        expect(moved(['iron-ore', 'coal', 'wood'])).toEqual(['iron-ore', 'wood']);
+        expect(moved(['iron-ore', 'coal', 'wood'], undefined, [itemRef('iron-ore'), itemRef('coal')])).toEqual(['iron-ore', 'coal']);
     });
 });
