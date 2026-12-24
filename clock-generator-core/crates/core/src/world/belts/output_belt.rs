@@ -138,17 +138,20 @@ impl OutputBelt {
             l.end = if end == End::Loader && l.end == End::Shut { End::Opening } else { end };
         }
         self.ends.pending = std::mem::take(&mut self.ends.cuts);
-        let put = std::mem::take(&mut self.put);
         self.begin_movement(1);
-        let owners = self.hands.evidence.as_mut().map(|e| std::mem::take(&mut e.put_owner));
-        for (k, (line, position)) in put.into_iter().enumerate() {
+        for (k, (line, position)) in self.put.drain(..).enumerate() {
             assert!(position >= 0 && position < self.lines[line].length, "a put-on at {position} is not on line {line}");
             let id = self.next_id;
             self.next_id += 1;
-            if let Some(Some(owner)) = owners.as_ref().map(|o| o[k]) {
-                self.hands.evidence.as_mut().expect("recorded").stack_of.insert(id, owner);
+            if let Some(e) = self.hands.evidence.as_mut() {
+                if let Some(owner) = e.put_owner[k] {
+                    e.stack_of.insert(id, owner);
+                }
             }
             insert(&mut self.lines[line], JoinStack { id, position });
+        }
+        if let Some(e) = self.hands.evidence.as_mut() {
+            e.put_owner.clear();
         }
 
         self.resting = true;
@@ -177,7 +180,24 @@ impl OutputBelt {
     }
 
     fn move_event_line(&mut self, l: usize) {
-        if self.lines[l].stacks.is_empty() {
+        let line = &self.lines[l];
+        let Some(head) = line.stacks.first() else { return };
+        // Front first: if the head cannot leave the line, no stack can.
+        // Keep the stack list in place and only consult the gap ahead.
+        if head.position >= STEP + if line.end == End::Loader { LOADER_TAKE_POSITION } else { 0 } {
+            let mut limit = self.ahead_on_path(l).map_or(i64::MIN, |p| p + GAP);
+            for i in 0..line.stacks.len() {
+                let stack = &mut self.lines[l].stacks[i];
+                let free = stack.position - STEP;
+                let position = stack.position.min(free.max(limit));
+                self.resting &= position == stack.position;
+                stack.position = position;
+                limit = position + GAP;
+                if position > free {
+                    let id = stack.id;
+                    self.note_hold(l, id);
+                }
+            }
             return;
         }
         let mut stacks = std::mem::take(&mut self.lines[l].stacks);
