@@ -1041,58 +1041,64 @@ struct PlanOf {
 /// machine
 pub type TickSums = [f64; 3];
 
-/// The cut every trial of a loss is made of where the build takes a few bins to stop: the states it passed, from which each
-/// trial's loss ends at its own length and place in the window cycle. A trial of its own cut runs the same ticks again.
-struct CutRun {
-    /// The World as the item went
-    from: World,
-    dropped_at_cut: f64,
-    /// None where it did not stop
+/// A trial run before its turn, on the World its place of the window cycle was left with
+struct Ahead {
+    index: usize,
+    plan: PlanOf,
+    world: World,
+    /// The tick of that World as the trial started
+    taken_at: i64,
+    cut_work: super::repeat::CutWork,
+    lost: Option<Lost>,
+    restored_tick: i64,
+    recovered: Option<Recovered>,
+}
+
+/// What a loss gave up to the tick the item was back
+struct Lost {
+    ticks: f64,
+    output: f64,
     stopped_after_ticks: Option<f64>,
-    /// Worlds of the cut by the ticks since it, in order
-    passed: Vec<(i64, World)>,
-    /// The World that ran on to the last trial's end of loss
-    at: Option<(i64, World)>,
-    /// The ticks the first trial's loss lasted
-    first_restored: i64,
+    ended_at_limit: bool,
+    /// The World as the item went, for a failure
+    at_cut: Option<World>,
 }
 
-/// The fewest bins the build takes to stop for the trials of a loss to share one cut
-const SHARED_CUT_BINS: f64 = 3.0;
-const MAX_PASSED_WORLDS: usize = 12;
-
-impl CutRun {
-    /// Keeps the World of the cut at `elapsed`, one every `every` ticks, further apart the longer the cut
-    fn pass(passed: &mut Vec<(i64, World)>, every: &mut i64, elapsed: i64, world: &World) {
-        if elapsed % *every != 0 || elapsed == 0 {
-            return;
-        }
-        if passed.len() == MAX_PASSED_WORLDS {
-            *every *= 2;
-            passed.retain(|(at, _)| at % *every == 0);
-            if elapsed % *every != 0 {
-                return;
-            }
-        }
-        passed.push((elapsed, world.clone()));
-    }
-
-    /// The World as the item comes back `elapsed` ticks after it went, and the ticks run to reach it
-    fn restored_after(&mut self, elapsed: i64) -> Res<(World, i64)> {
-        let nearest = self.passed.iter().rposition(|(at, _)| *at <= elapsed);
-        let near_tick = nearest.map_or(0, |k| self.passed[k].0);
-        if self.at.as_ref().is_none_or(|(at, _)| *at > elapsed || *at < near_tick) {
-            self.at = Some((near_tick, nearest.map_or(&self.from, |k| &self.passed[k].1).clone()));
-        }
-        let (at, world) = self.at.as_mut().expect("a World of the cut");
-        let ran = elapsed - *at;
-        while *at < elapsed {
-            crate::step(world)?;
-            *at += 1;
-        }
-        Ok((world.clone(), ran))
-    }
+/// What the build moved and holds, as last asked
+#[derive(Default)]
+struct Seen {
+    current: Vec<f64>,
+    last: Vec<f64>,
+    before: bool,
 }
+
+/// What a trial gave from the tick the item was back
+struct Recovered {
+    r: Recovery,
+    observation: Option<PairObservations>,
+    observation_cap: usize,
+    priced_repeat: Option<PricedRecovery>,
+    each: Vec<Judged>,
+    judged: Judged,
+    export_shortfalls: Vec<crate::export::Shortfall>,
+    ran_on_bins: usize,
+    repeat_proof: Option<RepeatProof>,
+    return_witness: Option<Box<super::return_witness::ReturnWitness>>,
+}
+
+/// How many trials run at the same time: the outcome is the same with any number
+fn trials_at_once() -> usize {
+    if cfg!(target_arch = "wasm32") {
+        return 1;
+    }
+    static THREADS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *THREADS.get_or_init(|| {
+        let asked = std::env::var("CLOCK_CORE_THREADS").ok().and_then(|n| n.parse().ok());
+        asked.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get().min(MAX_TRIALS_AT_ONCE))).max(1)
+    })
+}
+
+const MAX_TRIALS_AT_ONCE: usize = 4;
 
 /// A tick of the trials (`SimulationTick.executeForTick`), its sums kept where the caller asked for them
 fn step(world: &mut World, series: &mut Option<Vec<TickSums>>) -> Result<(), String> {
@@ -1121,7 +1127,7 @@ pub fn loss_trials(
     record: bool,
     tell: &mut dyn FnMut(&str, &World),
 ) -> Res<(Outcome, Option<Vec<TickSums>>)> {
-    loss_trials_with_jump(world, labels, b, outputs, opts, args, copies, orbit_judging, record, tell, false)
+    loss_trials_with_jump(world, labels, b, outputs, opts, args, copies, orbit_judging, record, tell, false, false)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1137,6 +1143,8 @@ pub(super) fn loss_trials_with_jump(
     record: bool,
     tell: &mut dyn FnMut(&str, &World),
     jump: bool,
+    // nobody listens to `tell`
+    quiet_reader: bool,
 ) -> Res<(Outcome, Option<Vec<TickSums>>)> {
     use super::repeat::{CutBoundaries, CutWork};
     if copies.is_some_and(|lanes| lanes.len() != world.belts.shared_lanes.len()) {
@@ -1354,9 +1362,7 @@ pub(super) fn loss_trials_with_jump(
     };
     // didSomething (disturbance-trial.ts 902-936): what every inserter moved, every machine finished and progressed, against
     // the last tick asked; the two buffers are swapped
-    let (mut current, mut last_seen) = (Vec::new(), Vec::new());
-    let mut seen_before = false;
-    let mut did_something = |world: &World| -> bool {
+    let did_something = |world: &World, Seen { current, last: last_seen, before: seen_before }: &mut Seen| -> bool {
         current.clear();
         for a in &world.inserters {
             current.extend([a.items_picked_up, a.items_dropped]);
@@ -1373,9 +1379,9 @@ pub(super) fn loss_trials_with_jump(
             current.push(world.drills[d].held.records.iter().fold(0.0, |sum, r| sum + r.1));
             current.push(world.containers[container].current_total());
         }
-        let changed = !seen_before || current.iter().zip(&last_seen).any(|(a, b)| a != b);
-        seen_before = true;
-        std::mem::swap(&mut current, &mut last_seen);
+        let changed = !*seen_before || current.iter().zip(last_seen.iter()).any(|(a, b)| a != b);
+        *seen_before = true;
+        std::mem::swap(current, last_seen);
         changed
     };
     // countedOnTheClock: the run with nothing cut is judged in its bins only
@@ -1573,130 +1579,8 @@ pub(super) fn loss_trials_with_jump(
     // binsAtRate: the bins at the rate at the end of the trial so far, of the copy with the fewest
     let bins_at_rate = |r: &Recovery| r.output_per_bin.len() - r.copies.iter().zip(&group_rates).map(|(c, rates)| first_bin_at_rate(rates, &c.branches)).max().unwrap_or(0);
 
-    let cut_stride = CutBoundaries::stride(world, bin, args.proof_stride,
-        jump && !orbit_judging && !record && !args.fluid_output);
-    let quiet = args.quiet_ticks.ceil() as i64;
-    let shares_cut = item.is_some() && !record && !orbit_judging && opts.places.is_none() && opts.shares.is_none();
-    let mut cut_run: Option<CutRun> = None;
-    // the ticks run on Worlds the trials left, and the tick the one they stand on was taken at
-    let (mut ran_before, mut taken_at) = (0, start_tick);
-    let mut cut_work = CutWork::default();
-    let mut trials: Vec<Trial> = Vec::new();
-    let mut index = 0;
-    while index < plans.len() {
-        if opts.skipped_trials.iter().any(|s| s.plan_index == index) {
-            plan_part_of_the_way(&mut plans, &mut part_of_the_way_planned, &trials, index);
-            index += 1;
-            continue;
-        }
-        let plan = plans[index];
-        let (mut loss_ticks, mut output_during_loss, mut stopped_after_ticks, mut ended_at_limit) = (0.0, 0.0, None, false);
-        // one state for each loss: not again in the runs that count the trials after it (`withEveryTrialCounted`) or price them
-        let keeps_failure = opts.skipped_trials.is_empty() && opts.recover_to_certificate.is_none();
-        let mut at_cut = None;
-        let mut cut_at = plan.cut_at;
-        if let Some(cut) = cut_run.as_mut() {
-            let item = item.expect("a cut of an item");
-            let elapsed = if plan.until_stopped { cut.first_restored } else { plan.loss_ticks as i64 } + plan.cut_at as i64;
-            let (restored, ran) = cut.restored_after(elapsed)?;
-            ran_before += world.tick - taken_at + ran;
-            *world = restored;
-            taken_at = world.tick;
-            cut_at = 0.0;
-            loss_ticks = elapsed as f64;
-            output_during_loss = dropped(world) - cut.dropped_at_cut;
-            stopped_after_ticks = cut.stopped_after_ticks.filter(|stopped| stopped + args.quiet_ticks <= loss_ticks);
-            set_gates(world, &gates, item, false);
-            tell("restore", world);
-        } else if let Loss::Excess { .. } = opts.loss {
-            run_until_phase(world, &mut series, plan.cut_at as i64)?;
-            // placeExcess (disturbance-trial.ts 771-789)
-            for &(m, item, count) in excess.iter().filter(|e| !(e.2 <= 0.0)) {
-                match world.machines[m].target {
-                    Some(Target::Container { container }) => {
-                        let room = world.containers[container].accepts_item(item, count);
-                        if room > 0.0 {
-                            world.containers[container].insert(item, room)?;
-                        }
-                    }
-                    _ => {
-                        let inventory = &mut world.machines[m].inventory;
-                        inventory.set(item, inventory.get(item) + count);
-                    }
-                }
-            }
-        } else if let Some(item) = item {
-            run_until_phase(world, &mut series, plan.cut_at as i64)?;
-            set_gates(world, &gates, item, true);
-            let mut shared = (shares_cut && index == 0).then(|| (world.clone(), Vec::new(), bin.max(256)));
-            at_cut = (keeps_failure && shared.is_none()).then(|| world.clone());
-            tell("cut", world);
-            let cut_tick = world.tick;
-            let dropped_at_cut = dropped(world);
-            let lasts_ticks = if plan.until_stopped { max_loss_ticks } else { plan.loss_ticks };
-            let mut last_done_tick = cut_tick;
-            did_something(world);
-            let mut boundaries = CutBoundaries::default();
-            // the trials that share a cut read the states on the way to its end
-            let cut_stride = cut_stride.filter(|_| shared.is_none());
-            let (mut left_out, mut output_credit) = (0, 0.0);
-            while ((world.tick - cut_tick) as f64) < lasts_ticks {
-                let elapsed = world.tick - cut_tick;
-                if let Some((_, passed, every)) = &mut shared {
-                    CutRun::pass(passed, every, elapsed, world);
-                }
-                if boundaries.should_key(elapsed, cut_stride) {
-                    let output = dropped(world);
-                    boundaries.observe(world, elapsed, output)?;
-                }
-                if cut_stride.is_some() {
-                    if let Some(skip) = boundaries.jump(elapsed, lasts_ticks.ceil() as i64, quiet, || dropped(world)) {
-                        (left_out, output_credit) = skip;
-                        break;
-                    }
-                }
-                step(world, &mut series)?;
-                if did_something(world) {
-                    last_done_tick = world.tick;
-                } else if (world.tick - last_done_tick) as f64 >= args.quiet_ticks {
-                    boundaries.record_quiet(world.tick - cut_tick);
-                    if stopped_after_ticks.is_none() {
-                        tell("quiet", world);
-                    }
-                    stopped_after_ticks = Some((last_done_tick - cut_tick) as f64);
-                    if plan.until_stopped {
-                        break;
-                    }
-                }
-            }
-            boundaries.finish(&mut cut_work, cut_stride, quiet, left_out);
-            let elapsed = |world: &World| (world.tick - cut_tick + left_out) as f64;
-            if plan.until_stopped {
-                // Back at the cut's place in the window cycle, or at the limit first.
-                // The cut's virtual ticks still count in this boundary calculation.
-                let restore_tick = cut_tick as f64 + whole_window_cycles_after(elapsed(world), bin_f, wc);
-                while ((world.tick + left_out) as f64) < restore_tick && elapsed(world) < limit_ticks {
-                    step(world, &mut series)?;
-                }
-                ended_at_limit = stopped_after_ticks.is_none() && elapsed(world) >= limit_ticks;
-            }
-            loss_ticks = elapsed(world);
-            output_during_loss = dropped(world) - dropped_at_cut + output_credit;
-            if let Some((from, passed, _)) = shared {
-                if !ended_at_limit && stopped_after_ticks.unwrap_or(loss_ticks) >= SHARED_CUT_BINS * bin_f && loss_ticks + bin_f < limit_ticks {
-                    let first_restored = loss_ticks as i64;
-                    cut_run = Some(CutRun { from, dropped_at_cut, stopped_after_ticks, passed, at: Some((first_restored, world.clone())), first_restored });
-                } else {
-                    at_cut = keeps_failure.then_some(from);
-                }
-            }
-            set_gates(world, &gates, item, false);
-            tell("restore", world);
-        }
-        let restore_at = ((world.tick - start_tick) % bin) as f64;
-        let restored_tick = world.tick;
-        let replayed_from = at_cut.or_else(|| (keeps_failure && cut_run.is_none()).then(|| world.clone()));
-
+    // a trial from where the item is back: its bins until it is back at the rate, judged
+    let recover = |world: &mut World, series: &mut Option<Vec<TickSums>>, tell: &mut dyn FnMut(&str, &World), index: usize, captures: bool| -> Res<Recovered> {
         let first_observed_tick = world.tick + 1;
         let mut counter_order = Vec::new();
         let copy_bins = counter_zeros.iter().enumerate().map(|(g, zero)| {
@@ -1723,7 +1607,7 @@ pub(super) fn loss_trials_with_jump(
         let cap = price.map_or(0, |price| price.cap_bins);
         // Recoveries already run these bins. Observe them even if the pilot's budget is smaller.
         let observation_cap = if price.is_some_and(|price| price.pilot) { cap } else { usize::MAX };
-        let mut observation = (price.is_some() || capture.is_some()).then_some(args.proof_stride).flatten()
+        let mut observation = (price.is_some() || captures).then_some(args.proof_stride).flatten()
             .map(|stride| PairObservations::new(stride as usize, bin));
         let mut priced_repeat = None;
         if args.proof_stride.is_some() {
@@ -1741,7 +1625,7 @@ pub(super) fn loss_trials_with_jump(
             }
         }
         while r.output_per_bin.len() < max_recovery_bins && r.repeats_from.is_none() {
-            ordinary_bin(world, &mut series, tell, &mut r, &mut observation, &mut priced_repeat, observation_cap)?;
+            ordinary_bin(world, series, tell, &mut r, &mut observation, &mut priced_repeat, observation_cap)?;
             if r.output_per_bin.len() >= settled_bins && bins_at_rate(&r) >= settled_bins {
                 break;
             }
@@ -1755,7 +1639,7 @@ pub(super) fn loss_trials_with_jump(
             && each.iter().zip(&r.copies).zip(&group_rates).all(|((j, c), rates)| j.recovers || runs_on(r.repeats_from, late_after_bins, hold_bins, rates, &c.branches))
         {
             while r.output_per_bin.len() < max_run_on_bins && r.repeats_from.is_none() && bins_at_rate(&r) < run_on_bins {
-                ordinary_bin(world, &mut series, tell, &mut r, &mut observation, &mut priced_repeat, observation_cap)?;
+                ordinary_bin(world, series, tell, &mut r, &mut observation, &mut priced_repeat, observation_cap)?;
             }
             judged_hold_bins = run_on_bins;
             (each, judged) = judged_run(world, &r, run_on_bins, false);
@@ -1763,7 +1647,7 @@ pub(super) fn loss_trials_with_jump(
         // in a trial of the copies, one not back runs on until the state, lanes included, repeats, or to the most bins
         if copies.is_some() && !judged.recovers && r.repeats_from.is_none() && r.output_per_bin.len() < max_run_on_bins {
             while r.output_per_bin.len() < max_run_on_bins && r.repeats_from.is_none() {
-                ordinary_bin(world, &mut series, tell, &mut r, &mut observation, &mut priced_repeat, observation_cap)?;
+                ordinary_bin(world, series, tell, &mut r, &mut observation, &mut priced_repeat, observation_cap)?;
             }
             if r.repeats_from.is_none() {
                 judged_hold_bins = run_on_bins;
@@ -1772,7 +1656,6 @@ pub(super) fn loss_trials_with_jump(
         }
         let ran_on_bins = r.output_per_bin.len() - window_bins;
         let (each, judged, export_shortfalls) = final_judgment(world, &r, judged_hold_bins, each, judged);
-        let recovers = judged.recovers;
         let mut return_witness = None;
         let repeat_proof = r.exact.take().map(|exact| {
             let bins = r.output_per_bin.len();
@@ -1788,6 +1671,176 @@ pub(super) fn loss_trials_with_jump(
             }
             proof
         });
+        Ok(Recovered { r, observation, observation_cap, priced_repeat, each, judged, export_shortfalls, ran_on_bins, repeat_proof, return_witness })
+    };
+
+    let cut_stride = CutBoundaries::stride(world, bin, args.proof_stride,
+        jump && !orbit_judging && !record && !args.fluid_output);
+    let quiet = args.quiet_ticks.ceil() as i64;
+    // the item goes at the plan's place, stays away as long as the plan says and comes back
+    let lose = |world: &mut World, series: &mut Option<Vec<TickSums>>, tell: &mut dyn FnMut(&str, &World), cut_work: &mut CutWork,
+        item: usize, plan: PlanOf, keeps_failure: bool| -> Res<Lost> {
+        run_until_phase(world, series, plan.cut_at as i64)?;
+        set_gates(world, &gates, item, true);
+        let at_cut = keeps_failure.then(|| world.clone());
+        tell("cut", world);
+        let cut_tick = world.tick;
+        let dropped_at_cut = dropped(world);
+        let lasts_ticks = if plan.until_stopped { max_loss_ticks } else { plan.loss_ticks };
+        let mut last_done_tick = cut_tick;
+        let mut seen = Seen::default();
+        did_something(world, &mut seen);
+        let mut boundaries = CutBoundaries::default();
+        let (mut left_out, mut output_credit) = (0, 0.0);
+        let (mut stopped_after_ticks, mut ended_at_limit) = (None, false);
+        while ((world.tick - cut_tick) as f64) < lasts_ticks {
+            let elapsed = world.tick - cut_tick;
+            if boundaries.should_key(elapsed, cut_stride) {
+                let output = dropped(world);
+                boundaries.observe(world, elapsed, output)?;
+            }
+            if cut_stride.is_some() {
+                if let Some(skip) = boundaries.jump(elapsed, lasts_ticks.ceil() as i64, quiet, || dropped(world)) {
+                    (left_out, output_credit) = skip;
+                    break;
+                }
+            }
+            step(world, series)?;
+            if did_something(world, &mut seen) {
+                last_done_tick = world.tick;
+            } else if (world.tick - last_done_tick) as f64 >= args.quiet_ticks {
+                boundaries.record_quiet(world.tick - cut_tick);
+                if stopped_after_ticks.is_none() {
+                    tell("quiet", world);
+                }
+                stopped_after_ticks = Some((last_done_tick - cut_tick) as f64);
+                if plan.until_stopped {
+                    break;
+                }
+            }
+        }
+        boundaries.finish(cut_work, cut_stride, quiet, left_out);
+        let elapsed = |world: &World| (world.tick - cut_tick + left_out) as f64;
+        if plan.until_stopped {
+            // Back at the cut's place in the window cycle, or at the limit first.
+            // The cut's virtual ticks still count in this boundary calculation.
+            let restore_tick = cut_tick as f64 + whole_window_cycles_after(elapsed(world), bin_f, wc);
+            while ((world.tick + left_out) as f64) < restore_tick && elapsed(world) < limit_ticks {
+                step(world, series)?;
+            }
+            ended_at_limit = stopped_after_ticks.is_none() && elapsed(world) >= limit_ticks;
+        }
+        let ticks = elapsed(world);
+        let output = dropped(world) - dropped_at_cut + output_credit;
+        set_gates(world, &gates, item, false);
+        tell("restore", world);
+        Ok(Lost { ticks, output, stopped_after_ticks, ended_at_limit, at_cut })
+    };
+    // Each place of the window cycle has a World of its own, on which its trials follow one another: the places are cut
+    // side by side
+    let by_place = item.is_some() && !record && !orbit_judging && opts.places.is_none() && opts.shares.is_none();
+    let mut left_at: Vec<Option<World>> = Vec::new();
+    let mut stands_at = None;
+    // the trials run at the same time where nothing but their outcome is read
+    let side_by_side = quiet_reader && opts.skipped_trials.is_empty() && opts.recover_to_certificate.is_none();
+    let mut ahead: std::collections::VecDeque<Ahead> = Default::default();
+    // the ticks run on Worlds the trials left, and the tick the one they stand on was taken at
+    let (mut ran_before, mut taken_at) = (0, start_tick);
+    let mut cut_work = CutWork::default();
+    let mut trials: Vec<Trial> = Vec::new();
+    let mut index = 0;
+    while index < plans.len() {
+        if opts.skipped_trials.iter().any(|s| s.plan_index == index) {
+            plan_part_of_the_way(&mut plans, &mut part_of_the_way_planned, &trials, index);
+            index += 1;
+            continue;
+        }
+        let plan = plans[index];
+        let (mut loss_ticks, mut output_during_loss, mut stopped_after_ticks, mut ended_at_limit) = (0.0, 0.0, None, false);
+        // one state for each loss: not again in the runs that count the trials after it (`withEveryTrialCounted`) or price them
+        let keeps_failure = opts.skipped_trials.is_empty() && opts.recover_to_certificate.is_none();
+        let mut at_cut = None;
+        let (mut recovered, mut restored_at) = (None, None);
+        if let Some(item) = item.filter(|_| by_place) {
+            if left_at.is_empty() {
+                left_at = vec![Some(world.clone()); places.len()];
+            }
+            if ahead.is_empty() {
+                if let Some(place) = stands_at {
+                    left_at[place] = Some(world.clone());
+                }
+                let place = index % places.len();
+                // the first trial alone: most builds that fail do so there
+                let together = if side_by_side && index > 0 { trials_at_once().min(places.len() - place).min(plans.len() - index) } else { 1 };
+                for (index, plan) in plans.iter().enumerate().skip(index).take(together) {
+                    let world = left_at[index % places.len()].take().expect("the World of a place");
+                    ahead.push_back(Ahead { index, plan: *plan, taken_at: world.tick, world, cut_work: CutWork::default(), lost: None, restored_tick: 0, recovered: None });
+                }
+                let captures = capture.is_some();
+                let run = |trial: &mut Ahead, tell: &mut dyn FnMut(&str, &World)| -> Res<()> {
+                    trial.lost = Some(lose(&mut trial.world, &mut None, tell, &mut trial.cut_work, item, trial.plan, keeps_failure)?);
+                    trial.restored_tick = trial.world.tick;
+                    trial.recovered = Some(recover(&mut trial.world, &mut None, tell, trial.index, captures)?);
+                    Ok(())
+                };
+                if together > 1 {
+                    std::thread::scope(|scope| {
+                        let running: Vec<_> = ahead.iter_mut().map(|trial| scope.spawn(|| run(trial, &mut |_, _| {}))).collect();
+                        running.into_iter().try_for_each(|trial| trial.join().map_err(|_| "a loss trial panicked".to_owned())?)
+                    })?;
+                } else {
+                    run(&mut ahead[0], tell)?;
+                }
+            }
+            let trial = ahead.pop_front().expect("a trial of a place");
+            debug_assert_eq!(trial.index, index);
+            ran_before += world.tick - taken_at;
+            taken_at = trial.taken_at;
+            let left = std::mem::replace(world, trial.world);
+            if let Some(place) = stands_at.replace(index % places.len()) {
+                left_at[place].get_or_insert(left);
+            }
+            cut_work.add(trial.cut_work);
+            let lost = trial.lost.expect("a loss that ran");
+            (loss_ticks, output_during_loss, stopped_after_ticks, ended_at_limit, at_cut) =
+                (lost.ticks, lost.output, lost.stopped_after_ticks, lost.ended_at_limit, lost.at_cut);
+            restored_at = Some(trial.restored_tick);
+            recovered = trial.recovered;
+        } else if let Loss::Excess { .. } = opts.loss {
+            run_until_phase(world, &mut series, plan.cut_at as i64)?;
+            // placeExcess (disturbance-trial.ts 771-789)
+            for &(m, item, count) in excess.iter().filter(|e| !(e.2 <= 0.0)) {
+                match world.machines[m].target {
+                    Some(Target::Container { container }) => {
+                        let room = world.containers[container].accepts_item(item, count);
+                        if room > 0.0 {
+                            world.containers[container].insert(item, room)?;
+                        }
+                    }
+                    _ => {
+                        let inventory = &mut world.machines[m].inventory;
+                        inventory.set(item, inventory.get(item) + count);
+                    }
+                }
+            }
+        } else if let Some(item) = item {
+            let lost = lose(world, &mut series, tell, &mut cut_work, item, plan, keeps_failure)?;
+            (loss_ticks, output_during_loss, stopped_after_ticks, ended_at_limit, at_cut) =
+                (lost.ticks, lost.output, lost.stopped_after_ticks, lost.ended_at_limit, lost.at_cut);
+        }
+        let restored_tick = restored_at.unwrap_or(world.tick);
+        let restore_at = ((restored_tick - start_tick) % bin) as f64;
+        let replayed_from = at_cut.or_else(|| keeps_failure.then(|| world.clone()));
+
+        let price = opts.recover_to_certificate.as_ref()
+            .filter(|price| price.trials.as_ref().is_none_or(|trials| trials.contains(&index)));
+        let cap = price.map_or(0, |price| price.cap_bins);
+        let Recovered { r, observation, observation_cap, mut priced_repeat, each, judged, export_shortfalls, ran_on_bins, repeat_proof, return_witness } = match recovered {
+            Some(recovered) => recovered,
+            None => recover(world, &mut series, tell, index, capture.is_some())?,
+        };
+        let observation = observation.filter(|_| price.is_some() || capture.is_some());
+        let recovers = judged.recovers;
         let cap = cap.max(r.output_per_bin.len().min(observation_cap));
         if let Some(request) = &mut capture {
             #[cfg(test)]
@@ -1808,7 +1861,6 @@ pub(super) fn loss_trials_with_jump(
         } else if let Some(mut obs) = observation {
             priced_repeat = Some(finish_fork(&mut world.clone(), &mut r.fork(), &mut obs, cap));
         }
-        let replayed_from = replayed_from.or_else(|| cut_run.as_ref().filter(|_| keeps_failure && !recovers).map(|cut| cut.from.clone()));
         let failure = replayed_from.filter(|_| !recovers).map(|from| {
             // a trial that fails on its exports or as an excess has every copy at its rate: any of them may tell
             let any = each.iter().all(|judged| judged.recovers);
@@ -1821,7 +1873,7 @@ pub(super) fn loss_trials_with_jump(
         }).transpose()?;
         trials.push(Trial {
             plan_index: index as f64,
-            cut_at,
+            cut_at: plan.cut_at,
             restore_at,
             until_stopped: plan.until_stopped,
             loss_ticks,

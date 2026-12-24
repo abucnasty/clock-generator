@@ -1,6 +1,6 @@
 /** Decode native simulator results into generator plans, recordings and typed errors. */
 import { z } from 'zod';
-import { ItemMap, sameItem } from '../../data/item-ref';
+import { ItemMap, sameItem, type ItemRef } from '../../data/item-ref';
 import { timetableRecordsOf } from '../timetable';
 import { chestName } from '../../common/entity-types';
 import { textWords } from '../entity-name';
@@ -42,22 +42,46 @@ const wire_hand = z.object({
 });
 
 
-const wire_drops = z.object({
-    drops: z.array(z.object({
-        id: z.string(),
-        hands: z.array(wire_hand),
-        pickups: z.array(wire_hand),
-        hand_ends: z.array(z.number()),
-        last_tick: z.number(),
-        hand_sizes: z.array(z.tuple([wire_item, z.number()])),
-    })),
+const wire_drop = z.object({
+    id: z.string(),
+    hands: z.array(wire_hand),
+    pickups: z.array(wire_hand),
+    hand_ends: z.array(z.number()),
+    last_tick: z.number(),
+    hand_sizes: z.array(z.tuple([wire_item, z.number()])),
 });
 
+const wire_flat_drops = z.object({
+    items: z.array(wire_item),
+    rows: z.array(wire_drop.extend({ hands: z.unknown(), pickups: z.unknown() })),
+});
+
+/** Flat triples of tick, item index (or null), and quantity. */
+function handsOfTriples(flat: unknown, table: readonly ItemRef[]): z.infer<typeof wire_hand>[] {
+    if (!Array.isArray(flat) || flat.length % 3 !== 0) throw new Error("the core's hands are not triples");
+    const hands = [];
+    for (let i = 0; i < flat.length; i += 3) {
+        const tick = flat[i], code = flat[i + 1], items = flat[i + 2];
+        if (!Number.isFinite(tick) || !Number.isFinite(items)
+            || (code !== null && (!Number.isInteger(code) || code < 0 || code >= table.length))) {
+            throw new Error("invalid hand in the core's drops");
+        }
+        hands.push({ tick, item: code === null ? null : table[code], items });
+    }
+    return hands;
+}
+
+function namedDropsOf(value: unknown, ids: readonly string[]) {
+    if (Array.isArray(value)) return z.array(wire_drop).parse(value).filter(entry => ids.includes(entry.id));
+    const { items, rows } = wire_flat_drops.parse(value);
+    return rows.filter(entry => ids.includes(entry.id)).map(row => ({
+        ...row, hands: handsOfTriples(row.hands, items), pickups: handsOfTriples(row.pickups, items),
+    }));
+}
 
 /** The named inserters' hands and pickups in the reference run of one copy. */
 export function aloneReadOf(answer: unknown, ids: readonly string[], taker_ids: readonly string[]): AloneRun {
-    const { drops } = wire_drops.parse(answer);
-    const named = drops.filter(entry => ids.includes(entry.id));
+    const named = namedDropsOf(recordOf(answer).drops, ids);
     const recorders = new Map(named.map(({ id, hands, pickups, hand_ends }) => [id, { hands, pickups, hand_ends }]));
     const sizes = new Map(named.filter(entry => taker_ids.includes(entry.id)).map(({ id, hand_sizes }) => [id, new ItemMap(hand_sizes)]));
     const last_tick = Math.max(0, ...named.map(entry => entry.last_tick));

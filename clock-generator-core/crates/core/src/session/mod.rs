@@ -198,6 +198,55 @@ impl Builds {
 /// The bytes of keys and texts a session keeps at most, and the largest text it keeps
 const ANSWERS_KEPT_BYTES: usize = 32 << 20;
 const ANSWER_KEPT_MAX: usize = 4 << 20;
+/// Charge compact members at their ordinary wire size. Changing the cache's
+/// eviction order changes which calls get an empty loop ledger. Count bytes
+/// without allocating a second reply, stopping at the admission limit.
+#[derive(Default)]
+pub(crate) struct AnswerSize {
+    ordinary: usize,
+    compact: usize,
+}
+
+impl AnswerSize {
+    pub(crate) fn encoded(&mut self, compact: impl serde::Serialize, ordinary: impl serde::Serialize) -> Box<serde_json::value::RawValue> {
+        let text = crate::serialization::written::written(compact);
+        self.compact += text.get().len();
+        if self.ordinary <= ANSWER_KEPT_MAX && serde_json::to_writer(&mut *self, &ordinary).is_err() {
+            self.ordinary = ANSWER_KEPT_MAX + 1;
+        }
+        text
+    }
+
+    fn bytes(&self, wire: usize) -> usize {
+        wire - self.compact + self.ordinary
+    }
+}
+
+impl std::io::Write for AnswerSize {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.ordinary += bytes.len();
+        if self.ordinary > ANSWER_KEPT_MAX {
+            return Err(std::io::ErrorKind::WriteZero.into());
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn compact_members_charge_the_ordinary_bytes_up_to_the_admission_limit() {
+    let mut size = AnswerSize::default();
+    let first = size.encoded([1, 2], ["one", "two"]);
+    let second = size.encoded("longer", 3);
+    let wire = 20 + first.get().len() + second.get().len();
+    assert_eq!(size.bytes(wire), 20 + r#"["one","two"]"#.len() + 1);
+    let last = size.encoded(0, "x".repeat(ANSWER_KEPT_MAX));
+    assert!(size.bytes(wire + last.get().len()) > ANSWER_KEPT_MAX);
+}
+
 /// What the maker log's timetable adds to a request's options text: `"record_timetable":true` and `"log_timetable":true`,
 /// each with its comma
 const LOG_TIMETABLE_OPTION_BYTES: usize = r#""record_timetable":true,"#.len() + r#""log_timetable":true,"#.len();
@@ -399,9 +448,10 @@ impl Session {
                 let text = response::outcome_text(&outcome, admitted.members);
                 if admitted.options.log_timetable == Some(true) && outcome.timetable.take().is_some() {
                     let bytes = response::outcome_text(&outcome, admitted.members).len();
-                    (text, bytes)
+                    (text, outcome.answer_size.bytes(bytes))
                 } else {
-                    counted(text)
+                    let bytes = outcome.answer_size.bytes(text.len());
+                    (text, bytes)
                 }
             }
             run::ClockResult::PhaseCrossings(rows) => counted(response::phase_crossings_text(rows)),
@@ -427,9 +477,10 @@ impl Session {
                 let text = response::outcome_text(&outcome, admitted.members);
                 if admitted.options.log_timetable == Some(true) && outcome.timetable.take().is_some() {
                     let bytes = response::outcome_text(&outcome, admitted.members).len();
-                    (text, bytes)
+                    (text, outcome.answer_size.bytes(bytes))
                 } else {
-                    counted(text)
+                    let bytes = outcome.answer_size.bytes(text.len());
+                    (text, bytes)
                 }
             }
             run::ClockResult::PhaseCrossings(rows) => counted(response::phase_crossings_text(rows)),

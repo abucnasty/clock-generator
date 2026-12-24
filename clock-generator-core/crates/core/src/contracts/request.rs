@@ -139,6 +139,8 @@ pub struct Members {
     /// What the lane check's run of one copy alone reads: a drop recorder on every inserter and its hands by item
     /// (`runAlone`'s `recordInserters`; recording/drops.rs)
     pub drops: bool,
+    /// Hands and pickups in drops as flat triples with a shared item table.
+    pub flat_drops: bool,
     /// `wake_activations`: the span's update list observed, each Activation it made with its cause (world/scheduling.rs
     /// `Event`); observing changes no state, so the run is the same without it
     pub wake_activations: bool,
@@ -180,6 +182,7 @@ pub(crate) fn members_of(asked: Option<&OrderedJsonValue>) -> Result<Members, St
             "output_cycle_plan" => &mut m.output_cycle_plan,
             "plan_marks" => &mut m.plan_marks,
             "drops" => &mut m.drops,
+            "flat_drops" => &mut m.flat_drops,
             "wake_activations" => &mut m.wake_activations,
             "loss_feeds" => &mut m.loss_feeds,
             "line_events" => &mut m.line_events,

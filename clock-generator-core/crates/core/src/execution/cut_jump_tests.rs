@@ -254,7 +254,7 @@ fn a_partial_cut_that_proves_a_repeat_still_records_quiet_stretches() {
         output_ids: vec!["inserter:2".into()], output_arms: vec![], fluid_output: false, watched_exports: vec![] };
     let plan = build.plan_build();
     let run = |jump| super::loss_trials_with_jump(&mut world.clone(), &labels, &plan, &[1], &trial, &args,
-        None, false, false, &mut |_, _| {}, jump).unwrap().0;
+        None, false, false, &mut |_, _| {}, jump, false).unwrap().0;
     let on = run(true);
     let off = run(false);
     assert!(on.cut_work.proved);
