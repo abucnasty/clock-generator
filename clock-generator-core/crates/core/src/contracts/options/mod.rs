@@ -111,6 +111,9 @@ pub struct RunOptions {
     /// The warm-up's window cycles before the budget's bound (`runWindowCyclesOf`, unclocked-run.ts 1377-1379; default
     /// 10): a whole number, 0 (no warm-up: the span starts where the controls start) or more; any other refused by name
     pub warmup_window_cycles: Option<f64>,
+    /// Ends the warm-up of a cold run once the build has moved its expected output in this many window cycles in a row: for
+    /// a run that is read for its output alone
+    pub warm_up_to_output: Option<u32>,
     /// In what order the clock's window deciders were built ("built" or "reversed", `DeciderOrder`): the run's config
     /// already holds it (`buildAsBuiltConfig` writes each decider's `decider_build_order`); the run reads it no further
     pub decider_order: Option<String>,

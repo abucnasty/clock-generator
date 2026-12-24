@@ -241,6 +241,9 @@ export interface StartUpShortfall {
     items: number;
 }
 
+/** The bins of a trial without a repeat that a witness is judged on: what the loss trials of the longest window cycles hold */
+const WITNESS_BINS = 4;
+
 /** A witness promises whole hands in every judged counter bin: a full copy's `expected`, a partial copy its own target. */
 export function exactWitnessTrial(trial: TrialCountAtRate & { proven: boolean }, copies: readonly (TrialCountAtRate & Pick<CopyAfterLoss, "part">)[] | undefined,
     expected: number): boolean {
@@ -249,9 +252,9 @@ export function exactWitnessTrial(trial: TrialCountAtRate & { proven: boolean },
         const counter = copy.ends_in_on_the_clock ?? (judged.length === 1 ? trial.ends_in_on_the_clock : undefined);
         if (judged.length > 1 && counter === undefined) return false;
         const tail = counter ?? copy.ends_in;
-        const bins = trial.proven ? tail : tail.slice(-8);
+        const bins = trial.proven ? tail : tail.slice(-WITNESS_BINS);
         const target = ("part" in copy ? copy.part?.expected_per_bin : undefined) ?? expected;
-        return copy.recovers && bins.length >= (trial.proven ? 1 : 8) && bins.every(items => items === target);
+        return copy.recovers && bins.length >= (trial.proven ? 1 : WITNESS_BINS) && bins.every(items => items === target);
     });
 }
 

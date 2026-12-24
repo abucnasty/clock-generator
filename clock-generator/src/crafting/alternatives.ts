@@ -302,12 +302,14 @@ function settledRuns(runs: (ClockAlternativeRun | null)[], list: (runs: (ClockAl
             if (selected !== undefined && selected.verdict !== "stable") throw new ProvisionalClockFailed("No clock");
             return withLossMode("skip", () => assessedAgain(runs, isAssumed));
         }
-        const merged = mergedWindowReplacementOf(runs, selected);
+        const unmerged = unmergedOf(runs, selected);
+        const merged = mergedWindowReplacementOf(runs, unmerged);
         const input = tightened_before ? undefined
-            : tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(selected) }, merged && windowMergeCostOf(merged))?.input;
+            : tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(unmerged) }, merged && windowMergeCostOf(merged))?.input;
         const tightened = input === undefined ? null : withLossMode("run", () => tighten(input));
-        if (tightened !== null) {
-            runs = replaceAlternativeInRuns(runs, tightened, selected);
+        const replaced = tightened === null ? runs : replaceAlternativeInRuns(runs, tightened, unmerged);
+        if (replaced !== runs) {
+            runs = replaced;
             continue;
         }
         runs = withLossMode("run", () => assessedAgain(runs, clock => clock === selected));
@@ -315,6 +317,15 @@ function settledRuns(runs: (ClockAlternativeRun | null)[], list: (runs: (ClockAl
         logger.log(`Clock "${selected.label}" does not get back from every loss`);
         runs = [...runs, ...clocksBeatenBy(selected.id)];
     }
+}
+
+/** The clock `clock` was merged from, where it is one with merged windows: tightening starts from that one */
+function unmergedOf(runs: readonly (ClockAlternativeRun | null)[], clock: ClockAlternative): ClockAlternative {
+    for (const run of eachRun(runs)) {
+        const index = Object.entries(run.merged_windows ?? {}).find(([, merged]) => merged === clock)?.[0];
+        if (index !== undefined) return run.alternatives[Number(index)];
+    }
+    return clock;
 }
 
 const eachListed = (runs: readonly (ClockAlternativeRun | null)[]) => [...eachRun(runs)].flatMap(run => [...run.alternatives, ...Object.values(run.merged_windows ?? {})]);

@@ -37,8 +37,8 @@ const MULTI_CYCLE_HOLD_BINS: f64 = 2.0;
 /// A trial whose state does not repeat ends once it has been at its expected output for this long without a break: the
 /// ticks, in no fewer than the first and no more than the second count of window cycles. A build that falls short later
 /// than this was seen on clocks of up to 1920 ticks, not on longer ones.
-const SETTLED_TICKS: f64 = 32_000.0;
-const SETTLED_WINDOW_CYCLES: (f64, f64) = (8.0, 16.0);
+const SETTLED_TICKS: f64 = 48_000.0;
+const SETTLED_WINDOW_CYCLES: (f64, f64) = (4.0, 40.0);
 /// `LOSS_PLACES`, `LOSS_SHARES`
 const LOSS_PLACES: [f64; 4] = [0.0, 0.25, 0.5, 0.75];
 const LOSS_SHARES: [f64; 4] = [0.25, 0.5, 0.75, 1.0];
@@ -1231,14 +1231,16 @@ pub(super) fn loss_trials_with_jump(
     let branch_dropped = |world: &World, g: usize| -> Vec<f64> { members[g].iter().map(|ks| dropped_of(world, ks)).collect() };
     let limit_ticks = opts.loss_limit_ticks.map_or(f64::INFINITY, |l| libm::fmaximum(1.0, l.ceil() - 1.0));
     let max_loss_ticks = libm::fminimum(limit_ticks, (MAX_LOSS_WINDOW_CYCLES * opts.window_cycle_ticks).ceil());
+    let settled_cycles = (SETTLED_TICKS / opts.window_cycle_ticks).ceil().clamp(SETTLED_WINDOW_CYCLES.0, SETTLED_WINDOW_CYCLES.1);
     let (hold_cycles, scout_ticks) = if orbit_judging && opts.loss != Loss::None {
         scout_loss_hold(world, args)?
+    } else if matches!(opts.loss, Loss::Supply { .. } | Loss::Output { .. }) {
+        (libm::fmin(RECOVERY_HOLD_WINDOW_CYCLES, settled_cycles), 0)
     } else {
         (RECOVERY_HOLD_WINDOW_CYCLES, 0)
     };
     let (max_recovery_bins, hold_bins) = recovery_bins_of(wc, hold_cycles);
     let max_run_on_bins = (MAX_RUN_ON_WINDOW_CYCLES / wc).floor() as usize;
-    let settled_cycles = (SETTLED_TICKS / opts.window_cycle_ticks).ceil().clamp(SETTLED_WINDOW_CYCLES.0, SETTLED_WINDOW_CYCLES.1);
     let settled_bins = match opts.loss {
         Loss::Supply { .. } | Loss::Output { .. } => hold_bins.max((settled_cycles / wc).ceil() as usize),
         Loss::None | Loss::Excess { .. } => usize::MAX,

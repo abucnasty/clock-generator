@@ -32,6 +32,12 @@ import { confirmationCutActive } from "./confirmation-cut";
 import { witnessDeciderOrderOn } from "./installation";
 
 /**
+ * A start is judged once the build has moved its output in this many window cycles in a row, and for this many ticks, not
+ * after the whole warm-up. A build that falls short late was seen to do so within these ticks.
+ */
+const START_WARM_UP_AT_OUTPUT = { window_cycles: 3, ticks: 6000 };
+
+/**
  * The clock-only check of a clock: the build driven only by the decider windows, first with the clock as planned and
  * then with the whole clock shifted to other start offsets relative to the machines' initial state, and, when the
  * unshifted run holds, over a long run (`longRunOfFreeRunningBuild`), which counts the wake-ups. Stops at the first
@@ -444,10 +450,10 @@ function afterTheLongRun<R extends AsBuiltRun["result"] | undefined>(
     for (const offset of start_shifts) {
         // only its output count is read: the run is made with no final history and no transitions where the run backend
         // can leave them out (run-backend.ts `withMembersUnread`)
-        const shifted = withTickPurpose("start_phase", () => {
-            const options = { ...swings, factorio_states: false, main_clock_shift: offset };
+        const measured = (warm_up_to_output?: number) => withTickPurpose("start_phase", () => {
+            const options = { ...swings, factorio_states: false, main_clock_shift: offset, ...(warm_up_to_output !== undefined && { warm_up_to_output }) };
             if (sampled_start_owner === undefined || prove_phases || !Number.isInteger(window_cycle_ticks)
-                || !Reflect.ownKeys(options).every(key => key === "fractional_swings" || key === "factorio_states" || key === "main_clock_shift")) {
+                || !Reflect.ownKeys(options).every(key => key === "fractional_swings" || key === "factorio_states" || key === "main_clock_shift" || key === "warm_up_to_output")) {
                 const short_checks = currentReusableShortStarts()?.shifts;
                 if (short_checks !== undefined && !prove_phases && counter === null && Number.isInteger(window_cycle_ticks)) {
                     const [built, asked] = clockSeamInputs(config, decider_windows, window_cycle_ticks, logger, { ...options, without_output_lines: true });
@@ -460,6 +466,10 @@ function afterTheLongRun<R extends AsBuiltRun["result"] | undefined>(
             return withMembersUnread(() => measureSampledStart(...clockBuildInputs(config, decider_windows, window_cycle_ticks, logger, options),
                 { owner: sampled_start_owner, save: !strict, enable_windows: decider_windows, offset }));
         });
+        const failed = (run: ReturnType<typeof measured>) => !run.holds || (strict && measuredAmountOf(run)?.target_production.valid === false);
+        // the short warm-up can end before the start-up of a build does: only the full one can refuse a start
+        let shifted = measured(Math.max(START_WARM_UP_AT_OUTPUT.window_cycles, Math.ceil(START_WARM_UP_AT_OUTPUT.ticks / window_cycle_ticks)));
+        if (failed(shifted)) shifted = measured();
         trace?.judged_offsets.push(offset);
         check.start_phases_checked++;
         report?.(check.start_phases_checked, total);

@@ -126,7 +126,7 @@ const RUN_DERIVATIONS = {
 
 
 
-const sampled_options = new Set(["cold_start", "without_output_lines", "fill_start", "output_belt", "window_cycle_ticks", "factorio_states", "fractional_swings", "orbit_judging"]);
+const sampled_options = new Set(["cold_start", "without_output_lines", "fill_start", "output_belt", "window_cycle_ticks", "factorio_states", "fractional_swings", "orbit_judging", "warm_up_to_output"]);
 
 
 

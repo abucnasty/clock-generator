@@ -71,6 +71,7 @@ fn _assert_all_inputs_classified(options: &RunOptions, members: &Members) {
         fill_late_output_hands: _,
         keep_output_buffers: _,
         warmup_window_cycles: _,
+        warm_up_to_output: _,
         decider_order: _,
         start_stock: _,
         start_hands: _,

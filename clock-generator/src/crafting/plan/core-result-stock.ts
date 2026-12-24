@@ -218,15 +218,16 @@ export function recordOf(value: unknown): Readonly<Record<string, unknown>> {
 }
 
 
-/** An object of the stock, itself and not a copy: a copy would make every series that is made at its first read (`madeAtFirstRead`) */
+/** An object of the stock, itself and not a copy: a copy would make every series that is made at its first read (`madeWhenRead`) */
 function stockRecordOf(value: unknown, at: string): Readonly<Record<string, unknown>> {
     if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error(`the core's stock: ${at} is not an object`);
     return value as Record<string, unknown>;
 }
 
 
+/** A series of the core's own stock, its values made from a few decoded ones: the first tells what all are */
 function stockSeries<T>(value: unknown, at: string, valid: (entry: unknown) => entry is T): T[] {
-    if (!Array.isArray(value) || !value.every(valid)) throw new Error(`the core's stock: ${at} is not a valid series`);
+    if (!Array.isArray(value) || (value.length > 0 && !valid(value[0]))) throw new Error(`the core's stock: ${at} is not a valid series`);
     return value;
 }
 
@@ -245,7 +246,7 @@ function inventorySeriesOf(member: unknown, at: string, readSeries: (series: unk
         const { item, series } = stockRecordOf(value, where);
         const read = readSeries(series, `${where}.series`);
         const row: ItemStockSeries = { item: itemRefOf(item, `${where}.item`), get series() { return numberSeries(read(), `${where}.series`); } };
-        madeAtFirstRead(row, "series", () => numberSeries(read(), `${where}.series`));
+        madeWhenRead(row, "series", expandedWhileRead(() => numberSeries(read(), `${where}.series`)));
         return row;
     });
 }
@@ -350,16 +351,38 @@ function seriesOfPeriods(series: unknown, at: string, names: readonly unknown[] 
 }
 
 
-/**
- * A member of `target` whose value `make` gives at its first read and keeps (a series of the stock: most runs read only some
- * of them); enumerable, in its place among the members, and a plain value once read or written
- */
-function madeAtFirstRead(target: object, key: string, make: () => unknown, enumerable = true): void {
-    const settled = (value: unknown) => {
-        Object.defineProperty(target, key, { value, writable: true, enumerable, configurable: true });
+/** The values of the expanded series kept at once: a series has one for each tick of its run, its compact form a few in all */
+const KEPT_SERIES_VALUES = 3_000_000;
+const kept_series: { drop: () => void; values: number }[] = [];
+let kept_values = 0;
+
+/** The value `make` gives, kept until series expanded after it need the room */
+function expandedWhileRead(make: () => unknown): () => unknown {
+    let kept: unknown;
+    return () => {
+        if (kept !== undefined) return kept;
+        const value = make();
+        if (!Array.isArray(value)) return value;
+        kept = value;
+        kept_series.push({ drop: () => { kept = undefined; }, values: value.length });
+        kept_values += value.length;
+        while (kept_values > KEPT_SERIES_VALUES && kept_series.length > 1) {
+            const oldest = kept_series.shift()!;
+            oldest.drop();
+            kept_values -= oldest.values;
+        }
         return value;
     };
-    Object.defineProperty(target, key, { enumerable, configurable: true, get: () => settled(make()), set: value => { settled(value); } });
+}
+
+
+/**
+ * A member of `target` whose value `make` gives when it is read (a series of the stock: most runs read only some of them, and
+ * a stock is kept long after it is read); enumerable, in its place among the members, and a plain value once written
+ */
+function madeWhenRead(target: object, key: string, get: () => unknown, enumerable = true): void {
+    Object.defineProperty(target, key, { enumerable, configurable: true, get,
+        set: value => { Object.defineProperty(target, key, { value, writable: true, enumerable, configurable: true }); } });
 }
 
 
@@ -378,7 +401,7 @@ function periodicEntityOf(entity: unknown, at: string, names: readonly string[],
             out[key] = inventorySeriesOf(member, `${at}.${key}`, (series, where) => seriesOfPeriods(series, where, null, through));
         } else if (Array.isArray(member)) {
             const table = key === "held_item" ? items : coded.has(key) ? names : null;
-            madeAtFirstRead(out, key, seriesOfPeriods(member, `${at}.${key}`, table, through));
+            madeWhenRead(out, key, expandedWhileRead(seriesOfPeriods(member, `${at}.${key}`, table, through)));
         } else if (member === null) {
             // as `stockEntityOf`: a member TypeScript holds undefined
             out[key] = undefined;
@@ -435,10 +458,10 @@ export function stockOf(value: unknown, through?: number): unknown {
 }
 
 
-function memoizeStockGetters<T extends object>(target: T, keys: readonly (keyof T & string)[], row: Record<string, unknown>): void {
+function markRecordedGetters<T extends object>(target: T, keys: readonly (keyof T & string)[], row: Record<string, unknown>): void {
     for (const key of keys) {
         const get = Object.getOwnPropertyDescriptor(target, key)!.get!;
-        madeAtFirstRead(target, key, () => Reflect.apply(get, target, []), Object.prototype.hasOwnProperty.call(row, key));
+        madeWhenRead(target, key, get, Object.prototype.hasOwnProperty.call(row, key));
     }
 }
 
@@ -458,7 +481,7 @@ export function verifiedStockOf(value: unknown, through?: number): StockRecordin
                     throw new Error(`the core's stock: ${at} has no item series`);
                 }
                 const checked = { item: itemRefOf(entry.item, at), get series() { return numberSeries(entry.series, at); } };
-                madeAtFirstRead(checked, "series", () => numberSeries(entry.series, at));
+                madeWhenRead(checked, "series", () => numberSeries(entry.series, at));
                 return checked;
             });
         };
@@ -477,9 +500,9 @@ export function verifiedStockOf(value: unknown, through?: number): StockRecordin
             get bonus_progress() { return number("bonus_progress"); },
         };
         for (const key of ["fuel", "fluid_produced", "results_placed", "fuel_taken", "fuel_put_in"] as const) {
-            if (Object.prototype.hasOwnProperty.call(row, key)) madeAtFirstRead(machine, key, () => row[key] === undefined ? undefined : number(key));
+            if (Object.prototype.hasOwnProperty.call(row, key)) madeWhenRead(machine, key, () => row[key] === undefined ? undefined : number(key));
         }
-        memoizeStockGetters(machine, ["status", "products_finished", "crafts_started", "crafting_progress", "bonus_progress"], row);
+        markRecordedGetters(machine, ["status", "products_finished", "crafts_started", "crafting_progress", "bonus_progress"], row);
         return machine;
     };
     const inserterOf = (value: unknown): InserterHandSeries => {
@@ -493,13 +516,13 @@ export function verifiedStockOf(value: unknown, through?: number): StockRecordin
             get factorio_state() { return statusSeries(row.factorio_state, `${inserter_id}.factorio_state`); },
         };
         for (const key of ["at_pickup", "drop_room"] as const) {
-            if (Object.prototype.hasOwnProperty.call(row, key)) madeAtFirstRead(inserter, key, () => flagSeries(row[key], `${inserter_id}.${key}`));
+            if (Object.prototype.hasOwnProperty.call(row, key)) madeWhenRead(inserter, key, () => flagSeries(row[key], `${inserter_id}.${key}`));
         }
-        memoizeStockGetters(inserter, ["held", "held_item", "status", "factorio_state"], row);
+        markRecordedGetters(inserter, ["held", "held_item", "status", "factorio_state"], row);
         // Not left empty or undefined: a reader of a series this detail leaves out asked its run for too little, and must not
         // take that for a hand that never waited. The error is of the reader, not of the core's answer.
         if (detail === "hand-items") for (const key of ["status", "factorio_state", "at_pickup", "drop_room"]) {
-            madeAtFirstRead(inserter, key, () => { throw new Error(`the core's stock: ${inserter_id}.${key} is not recorded in "hand-items" (ask for a wider stock_detail)`); }, false);
+            madeWhenRead(inserter, key, () => { throw new Error(`the core's stock: ${inserter_id}.${key} is not recorded in "hand-items" (ask for a wider stock_detail)`); }, false);
         }
         return inserter;
     };

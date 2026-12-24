@@ -663,6 +663,8 @@ export interface RunOptions {
     disturbance_trial?: DisturbanceTrialOptions;
     /** Warmup length in simulation window cycles (default 10) */
     warmup_window_cycles?: number;
+    /** End the warm-up of a cold run once the build has moved its expected output in this many window cycles in a row: for a run read for its output alone */
+    warm_up_to_output?: number;
     /**
      * The window cycle of the run, when it is not the one the plan gives: a clock of whole ticks run on a plan of a window cycle
      * that is not whole, such as the clock of a fractional window cycle rounded down (the output it is to move a window cycle is
