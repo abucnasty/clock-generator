@@ -5,6 +5,7 @@
  */
 import { SharedLaneSupplyError } from "../../config/errors";
 import { describeFeasibilityIssue, terminalLaneLimitsText } from "../../config";
+import { siloDropRefusals } from "../../config/inserter-scope";
 import { sharedLaneSupplyIssues, sharedLaneSupplyOf, laneLoads, outputLinesLimitOf } from "../../config/lane-capacity-validator";
 import type { Config } from "../../config/schema";
 import Fraction, { fraction } from "../../data-types/fraction";
@@ -49,9 +50,10 @@ function tightestOf(cuts: readonly Cut[]): { cut: Cut; ratio: Fraction } | null 
  * The largest target per copy that no cut of the feasibility pass is above, found by scaling the target to the tightest
  * cut until it holds (one round where every need is in proportion to the target). Null where the config's facts or
  * graph cannot be built, nothing bounds the target, or the figures cannot be worked out exactly: the config is then
- * checked where it is today.
+ * checked where it is today. Null too where a machine or a drill drops straight into a rocket silo: no target makes that build run.
  */
 export function targetRateMaxOf(config: Config): TargetRateMax | null {
+    if (siloDropRefusals(config).length > 0) return null;
     try {
         const built = graphOf(config);
         if (built === null) return null;

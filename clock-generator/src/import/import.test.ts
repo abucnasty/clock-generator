@@ -1493,6 +1493,65 @@ describe("fuel lane choices in an encoded paste", () => {
         expect(saved(empty)).toBeUndefined();
     });
 
+    describe("two items on one lane, which no answer settles", () => {
+        const dropper = (first: number, y: number, name: string, quality = "normal", east = false) => [
+            at(first, "infinity-chest", east ? 2.5 : -1.5, y, { infinity_settings: { filters: [{ index: 1, name, quality, count: 50, mode: "at-least" }] } }),
+            at(first + 1, "stack-inserter", east ? 1.5 : -0.5, y, { direction: east ? 4 : 12 }),
+        ];
+        const [jellynut, nutrients, spoilage] = ["jellynut", "nutrients", "spoilage"].map(name => itemRef(name));
+        const conflictOf = (entities: Raw[], answer: ItemRef | null, inputs: Partial<ImportInputs> = {}, key = keys[0]) =>
+            paste(entities, { ...inputs, answers: { ...inputs.answers, [key]: answer } }).questions.find(q => q.key === key)?.feed_conflict;
+        const two = [...line, ...taker(30, 7.5), ...dropper(40, 3.5, "nutrients"), ...dropper(42, 4.5, "jellynut")];
+
+        it.each([["one of them", jellynut], ["the other one", nutrients], ["a third item", spoilage], ["Nothing", null]] as const)(
+            "names both for the answer of %s", (_, answer) => {
+                expect(conflictOf(two, answer)?.both_reach).toEqual([jellynut, nutrients]);
+            });
+
+        it("names both in a section of the build", () => {
+            const entities = [...two, at(50, "assembling-machine-3", 10.5, 2.5, { recipe: "iron-gear-wheel" })];
+            expect(conflictOf(entities, jellynut, { selection: [31] })?.both_reach).toEqual([jellynut, nutrients]);
+        });
+
+        it("names an item with its quality", () => {
+            const entities = [...line, ...taker(30, 7.5), ...dropper(40, 3.5, "nutrients"), ...dropper(42, 4.5, "nutrients", "rare")];
+            expect(conflictOf(entities, nutrients)?.both_reach).toEqual([nutrients, itemRef("nutrients", "rare")]);
+        });
+
+        it("names of three items the picked one and the one it conflicts with, else the first two", () => {
+            const three = [...two, ...dropper(44, 5.5, "spoilage")];
+            const conflict = conflictOf(three, spoilage);
+            expect(conflict?.item).toEqual(nutrients);
+            expect(conflict?.both_reach).toEqual([nutrients, spoilage]);
+            expect(conflictOf(three, itemRef("iron-plate"))?.both_reach).toEqual([jellynut, nutrients]);
+        });
+
+        it("names no second item where one item is dropped", () => {
+            const one = [...line, ...taker(20, 2.5), ...taker(30, 7.5), ...dropper(40, 3.5, "jellynut")];
+            for (const answer of [nutrients, null]) expect(conflictOf(one, answer)).toEqual({ entity_number: 41, item: jellynut, source: "inserter" });
+        });
+
+        it("names no second item where one of them comes through a filtered splitter", () => {
+            const split = [...line.filter(e => e.entity_number !== 6), at(6, "turbo-splitter", 1, 5.5, { direction: 8, filter: { name: "jellynut", quality: "normal", comparator: "=" }, output_priority: "left" }),
+                ...taker(30, 8.5), ...dropper(40, 4.5, "jellynut"), ...dropper(42, 6.5, "nutrients")];
+            const key = paste(split).questions.find(q => q.reason === "fuel" && q.subject.lane === 1)!.key;
+            // both items are known there, and each one refuses the answer of the other
+            expect(conflictOf(split, nutrients, {}, key)).toEqual({ entity_number: 41, item: jellynut, source: "inserter" });
+            expect(conflictOf(split, jellynut, {}, key)).toEqual({ entity_number: 43, item: nutrients, source: "inserter" });
+        });
+
+        it("names no item that only the user's own answer brings back by a loop", () => {
+            // the furnace takes the answered ore from the lane and drops its plates back onto it, beside the nutrients that are dropped there
+            const loop = [...line, ...dropper(40, 0.5, "nutrients", "normal", true), at(50, "stone-furnace", 3, 3),
+                at(51, "fast-inserter", 1.5, 2.5, { direction: 4 }), ...taker(60, 8.5),
+                at(52, "fast-inserter", 1.5, 3.5, { direction: 12, use_filters: true, filters: [{ index: 1, name: "iron-ore", quality: "normal", comparator: "=" }] })];
+            const answers = { [keys[0]]: null };
+            const conflict = conflictOf(loop, itemRef("iron-ore"), { answers }, keys[1]);
+            expect(conflict).toMatchObject({ source: "inserter" });
+            expect(conflict).not.toHaveProperty("both_reach");
+        });
+    });
+
     it("keeps the physical questions and the answered fuel role in a section cut", () => {
         const entities = [...line, ...taker(20, 2.5), at(50, "assembling-machine-3", 10.5, 2.5, { recipe: "iron-gear-wheel" })];
         const selection = [21];

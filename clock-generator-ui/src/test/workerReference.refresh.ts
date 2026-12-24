@@ -41,7 +41,7 @@ it('refreshes the worker references that changed', async () => {
     const fresh: FreshReference[] = [];
     for (const [name, sample] of examples) {
         const check = await checkOf(sample);
-        // as src/worker/core.samples.test.ts generates and compares it, without the output bindings
+        // as src/worker/core.samples.test.ts and src/worker/coreUtility.samples.test.ts generate and compare it, without the output bindings
         const generation = (await generate(example(sample), { module }, 1)).results[0].map(referenceMessage);
         fresh.push({ name, generation, check });
     }

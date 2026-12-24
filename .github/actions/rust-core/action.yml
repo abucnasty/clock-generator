@@ -6,6 +6,12 @@ description: Restores the compiled Rust core from the cache, or starts to compil
 # compiles when the entry is gone since. A later step has to call `.github/scripts/rust-core.sh ready` before the core is
 # used: it waits for the compile and fails when there is no build.
 #
+# SIMULATOR_BUILD, which test.yml sets, is the way this run compiles: `shipping`, or `quick` on a pull request into master. Each way has keys of its own
+# (the compiled core and cargo's folders), so no entry of one is ever found for the other, and a run that compiles the shipping way
+# asks for shipping entries only. A quick run asks first for the shipping build of the same sources, under its shipping key:
+# master saves that one, so a pull request that leaves the core alone compiles nothing and tests what ships. Only when there is
+# none does it take or make a quick build.
+#
 # The key is worked out on the machine that compiles, so a build has the key it is saved under, whatever runner images
 # the other jobs got (.github/scripts/core-cache-key.sh says what the key holds). An entry of master serves every pull request, an
 # entry of a pull request only that one. A call from another workflow (a release) has no key: it compiles, and its build is not saved.
@@ -39,14 +45,34 @@ runs:
         LOAD: ${{ inputs.load }}
       run: |
         for kind in $LOAD; do
-          KEY=$("$GITHUB_WORKSPACE/.github/scripts/core-cache-key.sh" key "$kind")
+          KEY=$("$GITHUB_WORKSPACE/.github/scripts/core-cache-key.sh" key "$kind" "$SIMULATOR_BUILD")
           echo "$kind=$KEY" | tee -a "$GITHUB_OUTPUT"
+          if [ "$SIMULATOR_BUILD" = quick ]; then
+            KEY=$("$GITHUB_WORKSPACE/.github/scripts/core-cache-key.sh" key "$kind" shipping)
+            echo "shipping-$kind=$KEY" | tee -a "$GITHUB_OUTPUT"
+          fi
         done
 
-    # the exact key only, with no fallback to a similar one
+    # the exact keys only, with no fallback to a similar one. The first two look up nothing unless this run compiles the quick way
+    - name: Shipping add-on from the cache
+      id: shipping-addon
+      if: contains(inputs.load, 'addon') && steps.keys.outputs.shipping-addon != ''
+      uses: actions/cache/restore@v6
+      with:
+        path: clock-generator-core/target/engine-node.node
+        key: ${{ steps.keys.outputs.shipping-addon }}
+
+    - name: Shipping module from the cache
+      id: shipping-wasm
+      if: contains(inputs.load, 'wasm') && steps.keys.outputs.shipping-wasm != ''
+      uses: actions/cache/restore@v6
+      with:
+        path: clock-generator-ui/src/worker/core/engine_wasm_session.wasm
+        key: ${{ steps.keys.outputs.shipping-wasm }}
+
     - name: Add-on from the cache
       id: addon
-      if: contains(inputs.load, 'addon') && steps.keys.outputs.addon != ''
+      if: contains(inputs.load, 'addon') && steps.keys.outputs.addon != '' && steps.shipping-addon.outputs.cache-hit != 'true'
       uses: actions/cache/restore@v6
       with:
         path: clock-generator-core/target/engine-node.node
@@ -54,7 +80,7 @@ runs:
 
     - name: Module from the cache
       id: wasm
-      if: contains(inputs.load, 'wasm') && steps.keys.outputs.wasm != ''
+      if: contains(inputs.load, 'wasm') && steps.keys.outputs.wasm != '' && steps.shipping-wasm.outputs.cache-hit != 'true'
       uses: actions/cache/restore@v6
       with:
         path: clock-generator-ui/src/worker/core/engine_wasm_session.wasm
@@ -64,7 +90,7 @@ runs:
     # `ui` of test.yml. target/addon and not target/, so that engine-node.node stays out of the first
     - name: Cargo folder of the add-on
       id: cargo-addon
-      if: contains(inputs.load, 'addon') && steps.addon.outputs.cache-hit != 'true'
+      if: contains(inputs.load, 'addon') && steps.shipping-addon.outputs.cache-hit != 'true' && steps.addon.outputs.cache-hit != 'true'
       uses: actions/cache/restore@v6
       with:
         path: |
@@ -72,12 +98,12 @@ runs:
           ~/.cargo/registry/cache
           ~/.cargo/git/db
           clock-generator-core/target/addon
-        key: cargo-addon-v2-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
-        restore-keys: cargo-addon-v2-${{ runner.os }}-
+        key: cargo-addon-v2-${{ env.SIMULATOR_BUILD }}-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
+        restore-keys: cargo-addon-v2-${{ env.SIMULATOR_BUILD }}-${{ runner.os }}-
 
     - name: Cargo folder of the module
       id: cargo-wasm
-      if: contains(inputs.load, 'wasm') && steps.wasm.outputs.cache-hit != 'true'
+      if: contains(inputs.load, 'wasm') && steps.shipping-wasm.outputs.cache-hit != 'true' && steps.wasm.outputs.cache-hit != 'true'
       uses: actions/cache/restore@v6
       with:
         path: |
@@ -85,14 +111,14 @@ runs:
           ~/.cargo/registry/cache
           ~/.cargo/git/db
           clock-generator-core/target
-        key: cargo-wasm-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
-        restore-keys: cargo-wasm-${{ runner.os }}-
+        key: cargo-wasm-${{ env.SIMULATOR_BUILD }}-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
+        restore-keys: cargo-wasm-${{ env.SIMULATOR_BUILD }}-${{ runner.os }}-
 
     - name: Compile what the cache does not have
       shell: bash
       env:
-        ADDON: ${{ contains(inputs.load, 'addon') && steps.addon.outputs.cache-hit != 'true' && 'addon' || '' }}
-        WASM: ${{ contains(inputs.load, 'wasm') && steps.wasm.outputs.cache-hit != 'true' && 'wasm' || '' }}
+        ADDON: ${{ contains(inputs.load, 'addon') && steps.shipping-addon.outputs.cache-hit != 'true' && steps.addon.outputs.cache-hit != 'true' && 'addon' || '' }}
+        WASM: ${{ contains(inputs.load, 'wasm') && steps.shipping-wasm.outputs.cache-hit != 'true' && steps.wasm.outputs.cache-hit != 'true' && 'wasm' || '' }}
         ADDON_KEY: ${{ steps.keys.outputs.addon }}
         WASM_KEY: ${{ steps.keys.outputs.wasm }}
       # unquoted: an empty name is no argument

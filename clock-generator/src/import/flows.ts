@@ -14,7 +14,7 @@ import { ITEM_QUALITIES, ItemSet, isItemRef, itemRef, sameItem, type ItemQuality
 import type { BuildGeometry, InserterEnds } from './geometry-paths';
 import type { LaneFeedConflict, MixedLaneCause, RequesterBlocker } from './outcome';
 import { BeltPiece, BuildWorld, PlacedEntity, Point, prototypeVectorOf, tileOf, turnedVector } from './world';
-import { DROP_TILE_REACH, SINK_TYPES, allowedBurnerFuels, compareText, decodedItemRef, filterLetsThrough, intersect, listOf, mergedOutlet, outsideFeedPaths, own, reaches, requestsOf, resolveInserterFilters, walkBeltLane } from './flows-helpers';
+import { DROP_TILE_REACH, SINK_TYPES, allowedBurnerFuels, compareText, decodedItemRef, filterLetsThrough, intersect, laneKey, listOf, mergedOutlet, outsideFeedPaths, own, reaches, requestsOf, resolveInserterFilters, sortedOf, walkBeltLane } from './flows-helpers';
 import type { BuildFlows, CircuitSet, DrillRule, FlowsData, FlowsEntry, FlowsInputs, FlowsVector, Found, OreStep, RecyclerFlow, SectionSupplies, TargetRef } from './flows-helpers';
 
 import { editorLoaderItems } from "./ee-loader";
@@ -376,6 +376,21 @@ export function flowsOf(
     // an answer counts only for a key that is asked; one answer can make another key appear, so this repeats until none is added.
     // A fill is read from the last run and put on its lane in the next, as an answer is, until the fills it reads are the fills it was given.
     const applied = new Map<string, ItemRef | null>(inputs.supply_items);
+    /** The conflict with the two items that both reach the lane, read from a run with no answer: an answer may bring an item by a loop */
+    const withProvenItems = (key: string, conflict: LaneFeedConflict): LaneFeedConflict => {
+        const { proven_feeds } = solve(new Map(), new Map(), new Map());
+        const [first, lane] = key.split(":").slice(1).map(Number);
+        const named = [applied.get(key), conflict.item];
+        const isNamed = (item: ItemRef) => named.some(it => isItemRef(it) && sameItem(it, item));
+        const reaching = (geometry.lines.find(line => line.first === first)?.pickups ?? [])
+            .map(({ piece }) => sortedOf(proven_feeds.get(laneKey(piece, lane)) ?? new ItemSet()))
+            .filter(items => items.length >= 2)
+            .sort((a, b) => b.filter(isNamed).length - a.filter(isNamed).length)[0];
+        if (reaching === undefined) return conflict;
+        const chosen = new ItemSet([...reaching.filter(isNamed), ...reaching.filter(item => !isNamed(item))].slice(0, 2));
+        const [one, other] = sortedOf(chosen);
+        return { ...conflict, both_reach: [one, other] };
+    };
     const catalog = new Set(data.items);
     const answered_outside = new Set<string>();
     const rejected = new Map(inputs.feed_conflicts);
@@ -386,8 +401,8 @@ export function flowsOf(
         const solved = solve(applied, filled, rejected);
         if (solved.conflicts.size > 0) {
             for (const [key, conflict] of solved.conflicts) {
+                rejected.set(key, withProvenItems(key, conflict));
                 applied.delete(key);
-                rejected.set(key, conflict);
             }
             filled = new Map();
             seen.clear();

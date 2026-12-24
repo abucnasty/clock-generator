@@ -5,7 +5,7 @@ import { decodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
 import { sha256 } from "../../common/sha256";
 import type { Config } from "../../config";
 import type { ClockAlternative } from "../alternatives-types";
-import { clockIdentityInput } from "../clock-identity-input";
+import { clockIdentity } from "../clock-identity";
 import { KEPLER_RULE } from "../clock-strategy";
 import type { EntityRoutes } from "../enable-control-router";
 import { canonicalVerificationJson as canonical } from "../verification-signature";
@@ -50,7 +50,7 @@ export function occurrenceOf(request: Binding, config: Config, versions: Version
     const identity = canonical({
         request: bindingOf(request), versions, config, location, id, maker, controls,
         proof: assessment.proof_ledger, recovery: assessment.disturbance_trial, return_witnesses, qualification, verdict,
-        behavior: clockIdentityInput(result),
+        behavior: clockIdentity(result),
     });
     return { identity, controls };
 }

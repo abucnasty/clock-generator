@@ -1,9 +1,7 @@
 import fs from "fs";
 import path from "path";
-import {createHash} from "crypto";
 import type {Config} from "../../../src/config/schema";
 import {recipeRef} from "../../../src/data/item-ref";
-import {clockIdentity} from "../../../src/crafting/clock-identity";
 import {runHolds as judgedRunHolds} from "../helpers/run-judgement";
 
 /** The config captured with the lane-phase control, before recipe quality was part of a recipe reference. */
@@ -25,7 +23,7 @@ interface RecordingIdentity {
     /** What changed in the entry after the recording, such as a verdict a later PR corrected */
     note?: string;
     /**
-     * The sha256 of the identity (`clockIdentity`) of the clock the game ran for the entry's `native` summary. A game test
+     * The hash (`clockHash`) of the clock the game ran for the entry's `native` summary. A game test
      * refuses to run on another clock, and `pinMismatches` finds a pin that moved without a new recording
      */
     clock_sha256?: string;
@@ -234,11 +232,6 @@ export function expectedNativeSummary(controls: string, name: string): AnyNative
     return (Array.isArray(entry) ? entry : [entry]).find(it => it?.recorded.pr === Number(pr))?.native;
 }
 
-/** sha256 of the identity of an exported clock: the hash the pins use */
-export function clockHash(clock: Parameters<typeof clockIdentity>[0]): string {
-    return createHash("sha256").update(JSON.stringify(clockIdentity(clock))).digest("hex");
-}
-
 /**
  * The entries of a family's controls whose recording and pin name different clocks, as lines to read: an entry with a
  * `native` summary has the hash of the clock it was recorded on, and it is the hash of its pin: a pin that moved is
@@ -327,7 +320,7 @@ export function historicalPinMismatches(history: ClockHistory["cases"], current:
     return found;
 }
 
-/** An alternative of a record job (`record/<job>.json`, format clock-record-3): the fields a control's pin is checked against */
+/** An alternative of a record job (`record/<job>.json`, format clock-record-4): the fields a control's pin is checked against */
 export interface RecordAlternative {
     id: string;
     verdict: string;

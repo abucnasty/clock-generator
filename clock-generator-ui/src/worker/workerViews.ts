@@ -17,9 +17,8 @@ interface RunViewDeps {
     clock_generator: WorkerClockGenerator;
     screenText: (text: string) => string;
     insightView: (insight: ClockInsight) => ClockInsight;
-    proof_identities: WeakMap<ClockAlternativeView, Promise<ProofIdentity | undefined>>;
+    proof_identities: WeakMap<ClockAlternativeView, ProofIdentity>;
     proof_ledgers: Map<string, NonNullable<ClockAlternativeView['assessment']['proof_ledger']>>;
-    isCurrentRun: (run_id: number) => boolean;
 }
 
 function shiftOptionsOf(clock_generator: WorkerClockGenerator, result: ClockAlternativeRun['alternatives'][number]['result']): ShiftOptionsView | null {
@@ -89,11 +88,11 @@ function localFeedsOf(clock_generator: WorkerClockGenerator, config: Config): Lo
     }
 }
 
-export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null, config: Config, run_id: number, keep_proof_replay = false): ClockAlternativeRunView | null {
+export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null, config: Config, keep_proof_replay = false): ClockAlternativeRunView | null {
     if (!run) {
         return null;
     }
-    const { clock_generator, screenText, insightView, proof_identities, proof_ledgers, isCurrentRun } = deps;
+    const { clock_generator, screenText, insightView, proof_identities, proof_ledgers } = deps;
     // the belts, inserters, chests and drills as the texts name them, by their items (the engine's entity-name.ts)
     const names = clock_generator.buildToNameOf(config);
     const entity_names = clock_generator.entityNamesInSentence(config);
@@ -189,25 +188,19 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
         };
         deps.sources?.set(view, clock);
         const ledger = alternative.assessment.proof_ledger;
-        if ((price_selected || keep_proof_replay) && ledger !== undefined && clock_generator.hasPricedProof(ledger) && globalThis.crypto?.subtle !== undefined) {
-            const input = clock_generator.clockIdentityInput(result.subtick ?? result);
-            const identity = JSON.stringify({ blueprint: clock_generator.encodeBlueprintFileBrowser(input.blueprint), schedule: input.schedule });
-            proof_identities.set(view, crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity)).then(digest => {
-                if (!isCurrentRun(run_id)) return;
-                const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-                const proof_identity = { id: alternative.id, clock_sha256: hash };
-                if (price_selected) {
-                    view.proofIdentity = proof_identity;
-                    proof_ledgers.set(proofIdentityKey(proof_identity), ledger);
-                }
-                return proof_identity;
-            }, () => undefined));
+        if ((price_selected || keep_proof_replay) && ledger !== undefined && clock_generator.hasPricedProof(ledger)) {
+            const proof_identity = { id: alternative.id, clock_sha256: clock_generator.clockHash(result.subtick ?? result) };
+            proof_identities.set(view, proof_identity);
+            if (price_selected) {
+                view.proofIdentity = proof_identity;
+                proof_ledgers.set(proofIdentityKey(proof_identity), ledger);
+            }
         }
         return view;
     };
     const alternatives = run.alternatives.map(viewOf);
     // the same clock made with shared windows, listed after it
-    const also = run.also?.flatMap(it => buildRunView(deps, it, config, run_id, keep_proof_replay) ?? []);
+    const also = run.also?.flatMap(it => buildRunView(deps, it, config, keep_proof_replay) ?? []);
     // the clocks the run made, for the per-branch clock that is made from them
     const merged_windows = run.merged_windows === undefined ? undefined
         : Object.fromEntries(Object.entries(run.merged_windows).map(([index, clock]) => {

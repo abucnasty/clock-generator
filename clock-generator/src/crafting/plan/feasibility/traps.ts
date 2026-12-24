@@ -2,10 +2,10 @@ import { sameItem, type ItemRef } from "../../../data/item-ref";
 /**
  * The structural refusals of the feasibility pass (P3 design 3.3), each a condition over the facts and the graph:
  * - S1, a result with no way out: a machine result with a positive yield that does not spoil, whose every way out ends
- *   in a port nothing takes it out of and that is not terminal (a chest, or a rocket silo's input slots: the schema's
- *   silo trap), or that has no way out at all. Its machine stops for good once that fills. Refused where the target needs
- *   the machine: where the rest of its recipe's machines cannot make what the target needs (checks.ts, with C1). The
- *   text follows the item from the port it is first dropped into to the ports it stops in.
+ *   in a port nothing takes it out of and that is not terminal (a chest, or a rocket silo's input slots), or that has
+ *   no way out at all. Its machine stops for good once that fills. Refused where the target needs the machine: where
+ *   the rest of its recipe's machines cannot make what the target needs (checks.ts, with C1). The text follows the item
+ *   from the port it is first dropped into to the ports it stops in.
  * - S2, a shared hand at a placer's target: an inserter that takes two or more of a placer's results out of where it
  *   places them, with the full hand rule there (`hand.full_hand.at_placing_source`); the same condition and text as
  *   `sharedHandRefusal` (exhaust.ts), for every target, where the placer must craft.

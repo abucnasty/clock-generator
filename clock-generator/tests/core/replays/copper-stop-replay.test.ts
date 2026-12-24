@@ -38,7 +38,7 @@ describe("the copper stop of the game on the nine copies of automation science 2
         // the sample states its scaffold's feeders, the lanes' entries, and its underground entrances
         const loaded = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const config = { ...loaded, overrides: { ...loaded.overrides, terminal_swing_count: 1 } };
-        // pitch_pickups 0f8a8504, the clock the game ran
+        // pitch_pickups 3c4b9b99, the clock the game ran
         const windows = new Map([["inserter:1", [OpenRange.from(1, 24)]], ["inserter:2", [OpenRange.from(0, 3), OpenRange.from(36, 39)]]]);
         const [{ under, layouts }] = sharedLaneRunsOf(config).readings;
         const at = (row: number[], name: string) => row[game.columns.indexOf(name)];

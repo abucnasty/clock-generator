@@ -1,13 +1,14 @@
-import { assertInserterInScope, beltPickupSinkRefusal, insertersScopeProblem } from "./inserter-scope";
+import { assertInserterInScope, beltPickupSinkRefusal, insertersScopeProblem, siloDropRefusals, type SiloDropRefusal } from "./inserter-scope";
 import { pickupCaptureProblem, pickupOutOfScopeProblem } from "./pickup-capture";
 
 /**
  * Why the clock generator refuses an inserter of a build, and which inserters, by their ids in the build. `capture`: the
  * pickup capture of one inserter; `scope`: the refusal of what is out of scope, which a whole build's refusal can make for
- * several inserters at once.
+ * several inserters at once. The refusal of a machine or a drill names no inserter: `entity` says which one it is.
  */
 export interface PasteRefusal {
     inserter_ids: number[];
+    entity?: SiloDropRefusal["entity"];
     text: string;
     kind: "capture" | "scope";
 }
@@ -15,13 +16,14 @@ export interface PasteRefusal {
 type RefusedBuild = Parameters<typeof insertersScopeProblem>[0];
 
 /**
- * The clock generator's refusals of the inserters of a build, before it is made: first each inserter whose belt pickup
- * capture is refused, in the build's order, then at most one refusal of what is out of scope. That one is the whole
- * build's refusal of belt pickups that drop where a belt pickup cannot, where there is one, else the first inserter with no
- * capture refusal that is out of scope (as `insertersScopeProblem` finds it). An empty list where the build is in scope.
+ * The clock generator's refusals of a build, before it is made: first each machine and drill that drops straight into a
+ * rocket silo, then each inserter whose belt pickup capture is refused, in the build's order, then at most one refusal of an
+ * inserter that is out of scope. That one is the whole build's refusal of belt pickups that drop where a belt pickup cannot,
+ * where there is one, else the first inserter with no capture refusal that is out of scope (as `insertersScopeProblem`
+ * finds it). An empty list where the build is in scope.
  */
 export function pasteRefusals(config: RefusedBuild): PasteRefusal[] {
-    const causes: PasteRefusal[] = [];
+    const causes: PasteRefusal[] = siloDropRefusals(config).map(refusal => ({ inserter_ids: [], ...refusal, kind: "scope" }));
     const captured = new Set<number>();
     config.inserters.forEach((inserter, index) => {
         const problem = pickupCaptureProblem(inserter.source);

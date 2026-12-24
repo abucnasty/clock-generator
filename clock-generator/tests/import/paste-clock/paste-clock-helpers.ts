@@ -10,9 +10,8 @@ import { outputLinesAtSetpoint } from "../../../src/config/output-lines-at-setpo
 import type { SetpointRate } from "../../../src/config/setpoint-rate";
 import { withConfigFormat } from "../../../src/config/format";
 import { parseConfig } from "../../../src/config/loader";
-import { clockIdentity } from "../../../src/crafting/clock-identity";
+import { clockHash } from "../../../src/crafting/clock-identity";
 import { generateClockAlternatives } from "../../../src/crafting/alternatives";
-import { createHash } from "crypto";
 import { geometryDataOf, worldDataOf } from "../../../src/import/assemble-data";
 import { decodeBlueprint } from "../../../src/import/decode";
 import { geometryOf } from "../../../src/import/geometry";
@@ -424,7 +423,7 @@ export function summaryOf(generated: Generated): ClockSummary | null {
         result: { stability_check?: { as_built?: { wake_ups?: { wake_ups_per_minute?: number } } }; subtick?: { blueprint: never; schedule: never } };
     };
     const wake_ups = loose.assessment.wake_ups?.wake_ups_per_minute ?? loose.result.stability_check?.as_built?.wake_ups?.wake_ups_per_minute ?? null;
-    const exported = (a.result.subtick ?? a.result) as unknown as Parameters<typeof clockIdentity>[0];
+    const exported = (a.result.subtick ?? a.result) as unknown as Parameters<typeof clockHash>[0];
     return {
         id: a.id,
         verdict: a.verdict,
@@ -432,7 +431,7 @@ export function summaryOf(generated: Generated): ClockSummary | null {
         window_cycle_ticks: a.result.subtick?.clock.window_cycle_ticks ?? a.result.simulation_duration.ticks,
         wake_ups: wake_ups === null ? null : roundedWakeUps(wake_ups),
         windows: compactWindows(a.result.clock_windows),
-        clock_sha256: createHash("sha256").update(JSON.stringify(clockIdentity(exported))).digest("hex"),
+        clock_sha256: clockHash(exported),
     };
 }
 

@@ -2704,6 +2704,48 @@ describe('a pasted blueprint', () => {
         });
     });
 
+    if (part === 'products') describe('refusals in plain words', () => {
+        const supply = (n: number, x: number, y: number, name: string) =>
+            at(n, 'infinity-chest', x, y, { infinity_settings: { filters: [{ index: 1, name, count: 50, mode: 'at-least' }] } });
+
+        it('says that a machine and a drill drop straight into a rocket silo, and still imports the build', async () => {
+            await answerWithRealWorker();
+            refusals.answer = config => pasteRefusals(config as Parameters<typeof pasteRefusals>[0]);
+            const { user, dialog } = await openPreview(blueprintOf([
+                at(1, 'rocket-silo', 0.5, 0.5, { recipe: 'rocket-part' }), at(10, 'recycler', 1, 7, { direction: 0 }),
+                at(11, 'stack-inserter', 0.5, 9.5, { direction: 8, quality: 'legendary' }), supply(12, 0.5, 10.5, 'scrap'),
+                at(30, 'electric-mining-drill', 6.5, 0.5, { direction: 12 }),
+            ]));
+            await user.click(inEditor(dialog).getByRole('button', { name: /iron.ore/i }));
+            const alert = await screen.findByRole('alert', { name: 'After import, the clock generator refuses this build:' });
+            const sentences = ['Machine 1', 'Drill 1'].map(name => `${name} drops straight into rocket silo 1. The clock generator cannot clock that yet.`);
+            await vi.waitFor(() => expect(within(alert).getAllByRole('listitem').map(row => row.textContent)).toEqual(sentences));
+            expect(dialog.textContent!.match(/into (a )?rocket silo/g)).toHaveLength(2);
+            const applied = formDataToConfig(await appliedWhenReady(user));
+            expect(applied.machines[0].result_target).toEqual({ type: 'chest', id: 1 });
+            expect(applied.drills!.configs[0].target).toEqual({ type: 'chest', id: 1 });
+        });
+
+        it.each([
+            { answer: 'nutrients', quality: 'normal', says: 'Jellynut and nutrients' },
+            { answer: 'Nothing', quality: 'rare', says: 'Jellynut and rare nutrients' },
+        ])('says for the answer $answer that two items reach a lane, and keeps Import off', async ({ answer, quality, says }) => {
+            const { user, dialog } = await openPreview(blueprintOf([
+                ...Array.from({ length: 10 }, (_, i) => at(i + 1, 'turbo-transport-belt', 0.5, i + 0.5, { direction: 8 })),
+                at(20, 'stack-inserter', 1.5, 7.5, { direction: 12 }), at(21, 'biochamber', 3.5, 7.5, { recipe: 'jellynut-processing' }),
+                supply(40, -1.5, 3.5, 'jellynut'), at(41, 'stack-inserter', -0.5, 3.5, { direction: 12 }),
+                at(42, 'infinity-chest', -1.5, 4.5, { infinity_settings: { filters: [{ index: 1, name: 'nutrients', quality, count: 50, mode: 'at-least' }] } }),
+                at(43, 'stack-inserter', -0.5, 4.5, { direction: 12 }),
+            ]), data.names);
+            inEditor(dialog);
+            const lane = within(dialog.querySelector<HTMLElement>('[data-question="lane-item:1:1"]')!);
+            await user.click(lane.getAllByRole('button', { name: new RegExp(`^${answer}`, 'i') })[0]);
+            await lane.findByText(`${says} both reach this lane, and the import can read only one item on it. Give each item its own lane, then paste again.`);
+            expect(lane.queryByText(/conflicts with that feed/)).toBeNull();
+            expectImportBlocked();
+        });
+    });
+
     if (part === 'products') describe('a lane that holds nothing, and the order of the lanes', () => {
         const first = 'lane-item:1:1', second = 'lane-item:1:2';
         // a belt fed from outside, whose taker fills the chest of a gear machine; with `other`, a second section lies apart from it

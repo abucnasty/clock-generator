@@ -3,7 +3,7 @@
 // every container config and every variant (a sample with the options a test or a game recording sets: belts backed up,
 // an ingredient left out of the window cycle) (the record, clock-generator/record/, holds one file for each), and hash every alternative's
 // exported clock (the way the controls files of the game tests pin one)
-// (clock_sha256: sha256 of its identity, clockIdentity of subtick ?? result: the blueprint without its text or metadata,
+// (clock_sha256: clockHash of subtick ?? result: the blueprint without its text or metadata,
 // and the schedule; text_sha256: sha256 of {blueprint, schedule} with the text, which moves with any description;
 // results_sha256 and results: the digest of what the clock hash leaves out, see blast.digest.ts). Run by
 // scripts/blast/blast.sh, which installs it into the worktree's tests/game/builds/.scratch/ (gitignored), where its
@@ -44,8 +44,7 @@ import { zstdCompressSync } from 'node:zlib';
 import { test } from 'vitest';
 import { generateClockAlternatives } from '../../../../src/crafting/alternatives';
 import type { GenerateClockOptions } from '../../../../src/crafting/plan/unclocked-run-types';
-import { encodeBlueprintFile } from '../../../../src/blueprints/serde';
-import { clockIdentity } from '../../../../src/crafting/clock-identity';
+import { clockHash } from '../../../../src/crafting/clock-identity';
 import * as playerDescription from '../../../../src/blueprints/components/player-description';
 import { loadConfigFromFile } from '../../../../src/config/loader';
 import * as configPaths from '../../../../src/config/config-paths';
@@ -57,8 +56,9 @@ import type { MakerLogSink } from '../../../../src/crafting/maker-log';
 
 /** The job file format, which the hash of the job list holds. 2: clock_sha256
  * is the hash of the clock's identity, without its text (1 hashed the text too). 3: results_sha256 and results, the digest
- * of what the clock hash leaves out, for each alternative and for the job */
-const FORMAT = 't1-blast-4';
+ * of what the clock hash leaves out, for each alternative and for the job. 5: clock_sha256 and text_sha256 hash the blueprint as JSON
+ * (before, the encoded string, whose bytes depend on the compression library) */
+const FORMAT = 't1-blast-5';
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 const OUT = process.env.BLAST_OUT;
 const CLAIMS = process.env.BLAST_CLAIMS || (OUT && path.join(OUT, '.claims'));
@@ -315,12 +315,12 @@ function clocksOf(config: any, job_options: JobOptions | undefined, expand: Expa
         listed: generated.alternatives.map((clock: any) => ({ id: clock.id, result_key: staged!.valueKeyOf(clock.result) })) }, 'staged');
     const summary = (a: any) => {
         const exported = a.result.subtick ?? a.result;
-        const with_text = { blueprint: encodeBlueprintFile({ blueprint: exported.blueprint }), schedule: exported.schedule };
+        const with_text = { blueprint: { blueprint: exported.blueprint }, schedule: exported.schedule };
         return {
             id: a.id, ...(a.maker !== undefined && { maker: a.maker }), verdict: a.verdict, holds: a.assessment.holds, rate: a.assessment.items_per_second,
             supply: a.belt?.kind ?? null, window_cycle_ticks: a.result.subtick?.clock.window_cycle_ticks ?? a.result.simulation_duration.ticks,
             wake_ups: a.assessment.wake_ups?.wake_ups_per_minute ?? a.result.stability_check?.as_built?.wake_ups?.wake_ups_per_minute ?? null,
-            clock_sha256: sha(clockIdentity(exported)), text_sha256: sha(with_text), descriptions_cut: descriptionsCut(a.result), windows_sha256: sha(a.result.clock_windows), windows: a.result.clock_windows,
+            clock_sha256: clockHash(exported), text_sha256: sha(with_text), descriptions_cut: descriptionsCut(a.result), windows_sha256: sha(a.result.clock_windows), windows: a.result.clock_windows,
             // the cut of the clock's check, where the confirmation cut checked the dozen (never with CLOCK_CONFIRM_CUT=0)
             ...(a.result.stability_check?.as_built?.confirmation_cut !== undefined && { confirmation_cut: a.result.stability_check.as_built.confirmation_cut }),
             ...digestAlternative(a, expand),
@@ -333,7 +333,7 @@ function clocksOf(config: any, job_options: JobOptions | undefined, expand: Expa
     const picked = (a: any) => {
         const exported = a.result.subtick ?? a.result;
         return { id: a.id, strategy: a.strategy.id ?? a.strategy.routing.router, tuning_method: a.strategy.tuning_method, verdict: a.verdict,
-            meets_target_rate: a.ranking.meets_target_rate, wake_ups_per_minute: a.ranking.wake_ups_per_minute, clock_sha256: sha(clockIdentity(exported)) };
+            meets_target_rate: a.ranking.meets_target_rate, wake_ups_per_minute: a.ranking.wake_ups_per_minute, clock_sha256: clockHash(exported) };
     };
     const explored = generated.explored === undefined ? undefined : {
         selected: generated.alternatives[generated.selected_index] === undefined ? null : picked(generated.alternatives[generated.selected_index]),

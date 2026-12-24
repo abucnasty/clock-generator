@@ -9,7 +9,7 @@ import { sha256 } from "../../common/sha256";
 import { parseConfigFromObject } from "../../config/config-browser";
 import { openNativeSession } from "../../node";
 import { generateClockAlternatives } from "../alternatives";
-import { clockIdentityInput } from "../clock-identity-input";
+import { clockIdentity } from "../clock-identity";
 import { currentRunBackend, freshRunBackend } from "../plan/run-backend";
 import * as backends from "../plan/run-backend";
 import { completeProof, replaysPlain } from "./verify";
@@ -91,7 +91,7 @@ test.each(native_variants)("native comparison and exact plain export for %s", (n
         expect(JSON.stringify(decodeBlueprintFileBrowser(plain))).toBe(JSON.stringify({ blueprint: other.result.blueprint }));
         console.log(JSON.stringify({ name, outcome, trace, ordinary: winner.id, ranking: winner.ranking,
             controls: clock.result.clock_windows, verdict: clock.verdict, qualification: clock.qualification,
-            behavior: sha256(JSON.stringify(clockIdentityInput(clock.result))), schedule: bytes.schedule,
+            behavior: sha256(JSON.stringify(clockIdentity(clock.result))), schedule: bytes.schedule,
             decoded: sha256(JSON.stringify(decodeBlueprintFileBrowser(bytes.blueprint))) }));
         result.clear();
         expect(result.resolve(binding, ref, key)).toBeUndefined();

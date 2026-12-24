@@ -124,10 +124,10 @@ export function withEvidence(engine: WorkerClockGenerator, request: Request, con
     }, run));
 }
 
-export async function completeProofs(engine: WorkerClockGenerator, response: Completed,
-    identities: WeakMap<ClockAlternativeView, Promise<ProofIdentity | undefined>>, keep: boolean | undefined, config: Config) {
+export function completeProofs(engine: WorkerClockGenerator, response: Completed,
+    identities: WeakMap<ClockAlternativeView, ProofIdentity>, keep: boolean | undefined, config: Config) {
     const clocks = runsOf(response).flatMap(proofClocksOf);
-    const owners = await Promise.all(clocks.map(clock => identities.get(clock)));
+    const owners = clocks.map(clock => identities.get(clock));
     if (!keep) return;
     const evidence = response.resumeEvidence;
     const pricing = proofRequested({ ...config, overrides: { ...config.overrides, search_for_fewer_wake_ups: true } }, {});

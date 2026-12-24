@@ -18,7 +18,7 @@ import { beltBufferItemsOf, isBeltChestOfNoItem } from './belt-buffer';
 import { withReadablePastedBuild } from './readable-pasted-build';
 import { drillBeltProblems } from './drill-belt';
 import { dropSpotLaneOf } from '../common/belt-drop-spot';
-import { DrillsConfigSchema, EntityNumberSchema, InserterConfigSchema, ItemQualitySchema, ItemRefSchema, MachineConfigurationSchema, MapPositionSchema, TargetProductionRateConfigSchema, resultsTrappedInSilo } from './schema-entities';
+import { DrillsConfigSchema, EntityNumberSchema, InserterConfigSchema, ItemQualitySchema, ItemRefSchema, MachineConfigurationSchema, MapPositionSchema, TargetProductionRateConfigSchema } from './schema-entities';
 import type { InserterConfig, TargetProductionRateConfig } from './schema-entities';
 
 
@@ -583,15 +583,6 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
                 message: `Machine ${machine.id}${machine.prototype === undefined ? " names no prototype, so it" : ` (${machine.prototype})`} `
                     + "does not place its results itself: only a machine that does (a recycler) has a `result_target`; "
                     + "an inserter takes the results out of any other" });
-        }
-        const silo = machine.result_target.type === "chest" ? config.chests?.find(chest => chest.id === chest_id) : undefined;
-        const trapped = silo?.type === ChestType.ROCKET_SILO && FactorioDataService.isAvailable() ? resultsTrappedInSilo(machine, silo) : [];
-        if (silo?.type === ChestType.ROCKET_SILO && trapped.length > 0) {
-            context.addIssue({ code: "custom", path: ["chests", config.chests!.findIndex(chest => chest.id === chest_id), "recipe_quality"],
-                message: `Machine ${machine.id} places ${trapped.map(item => FactorioDataService.itemErrorLabel(item)).join(" and ")} into rocket silo ${chest_id}, whose rocket part recipe takes `
-                    + `${trapped.length === 1 ? "it" : "them"} at ${silo.recipe_quality ?? "normal"} quality: ${trapped.length === 1 ? "it goes" : "they go"} into the silo's input slots, `
-                    + "where no inserter takes them out, and once those are full the machine stops for good. Set the silo's `recipe_quality` "
-                    + "to another quality, so that every result goes into its rocket inventory." });
         }
     });
     config.drills?.configs.forEach((drill, index) => {

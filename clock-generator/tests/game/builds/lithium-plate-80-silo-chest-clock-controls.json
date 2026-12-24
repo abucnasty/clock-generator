@@ -7,7 +7,7 @@
         "commit": "57c76634",
         "frozen_head": "57c76634",
         "note": "recorded under the protocol in game ticks on the engine of this head; pr is set when the PR is opened",
-        "clock_sha256": "3d8551f9e68d8dd8cef1bc629eb2c74286893b5a5a30c7578002b1edb04277a2",
+        "clock_sha256": "e7f4037c281300ef659c12ffe7392f8cb3d77d1fae7689b0b8da36f7275fc0f5",
         "clock_basis": "capture"
       },
       "native": {
@@ -76,7 +76,7 @@
           "rate": 80,
           "supply": null
         },
-        "clock_sha256": "3d8551f9e68d8dd8cef1bc629eb2c74286893b5a5a30c7578002b1edb04277a2"
+        "clock_sha256": "e7f4037c281300ef659c12ffe7392f8cb3d77d1fae7689b0b8da36f7275fc0f5"
       }
     },
     "lithium-silo-swings-7": {
@@ -85,7 +85,7 @@
         "commit": "05d7dc86",
         "frozen_head": "05d7dc86",
         "note": "recorded again under the protocol in game ticks (Factorio 2.1.24) when the output belt came into the run of one copy and the generation moved this clock from 61effe33; the game reaches no steady state with it, as with 61effe33",
-        "clock_sha256": "343b7a92f307168f7dd52c3147c328193c1641e09d67fdaa8b4255b198531fdb",
+        "clock_sha256": "6fe47d1aba5528882bef766d55cd292ba149a74b1971ec05466b88ea678ac6b2",
         "clock_basis": "capture"
       },
       "native": {
@@ -112,7 +112,7 @@
           "rate": 76.44444444444444,
           "supply": null
         },
-        "clock_sha256": "343b7a92f307168f7dd52c3147c328193c1641e09d67fdaa8b4255b198531fdb"
+        "clock_sha256": "6fe47d1aba5528882bef766d55cd292ba149a74b1971ec05466b88ea678ac6b2"
       }
     },
     "lithium-silo-selected-staged": {
@@ -121,7 +121,7 @@
         "commit": "8e0cd17e",
         "frozen_head": "8e0cd17e",
         "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
-        "clock_sha256": "2b115eb808236f4d4efa9fcf16aa25a8c42f746a71fa2e8da5d6fcab8411b7a1",
+        "clock_sha256": "36448b579789b6a01dc9184e5709b5370b1a31e006621bd7f214468e94db1987",
         "clock_basis": "capture"
       },
       "native": {
@@ -190,7 +190,7 @@
           "rate": 80,
           "supply": null
         },
-        "clock_sha256": "2b115eb808236f4d4efa9fcf16aa25a8c42f746a71fa2e8da5d6fcab8411b7a1"
+        "clock_sha256": "36448b579789b6a01dc9184e5709b5370b1a31e006621bd7f214468e94db1987"
       }
     }
   }

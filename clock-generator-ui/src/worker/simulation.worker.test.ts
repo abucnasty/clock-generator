@@ -390,6 +390,55 @@ if (part === 'main') describe('belt-fed rocket cargo', () => {
     });
 });
 
+if (part === 'main') describe('a machine and a drill that drop straight into a rocket silo', () => {
+    const text = encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities: [
+        { entity_number: 1, name: 'rocket-silo', position: { x: 0.5, y: 0.5 }, recipe: 'rocket-part' },
+        { entity_number: 10, name: 'recycler', position: { x: 1, y: 7 }, direction: 0 },
+        { entity_number: 11, name: 'stack-inserter', position: { x: 0.5, y: 9.5 }, direction: 8, quality: 'legendary' },
+        { entity_number: 12, name: 'infinity-chest', position: { x: 0.5, y: 10.5 }, infinity_settings: { filters: [{ index: 1, name: 'scrap', count: 50, mode: 'at-least' }] } },
+        { entity_number: 30, name: 'electric-mining-drill', position: { x: 6.5, y: 0.5 }, direction: 12 },
+    ] } } as unknown as Parameters<typeof encodeBlueprintFileBrowser>[0]);
+    const says = 'Machine 1 drops straight into rocket silo 1. The clock generator cannot clock that yet. '
+        + 'Drill 1 drops straight into rocket silo 1. The clock generator cannot clock that yet.';
+    const imported = async () => {
+        const build = await ask({ kind: 'pasted-blueprint', text, inputs: { research: JSON.parse(allResearchJson), answers: { 'drill-ore:30': fixtureItem('iron-ore') } } });
+        if (build.kind !== 'build') throw new Error('Expected the imported build');
+        const { machines, drills, inserters, belts, chests } = build;
+        return ConfigSchema.parse({ setpoint: { item: fixtureItem('iron-plate'), items_per_second: 1, copies: 1 }, machines, drills: { configs: drills }, inserters, belts, chests });
+    };
+
+    it('are named in the live editor, at Build check and at Generate, in one error and with no highest setpoint', async () => {
+        const config = await imported();
+        const live = await coverageOf(config);
+        expect(live).toMatchObject({ issues: [], refusal: says, refusal_inserters: [] });
+        const failure = await refusalOf(336, config);
+        expect(failure.message).toBe(says);
+        expect(listed(live, config.machines, failure).filter(issue => issue.blocks_generation).map(issue => issue.text)).toEqual([says]);
+        expect(await send({ type: 'plan', runId: 337, config, streamLogs: false })).toMatchObject({ type: 'error', message: says });
+        expect(await ask({ kind: 'target-rate-max', config })).toBeNull();
+    });
+
+    it('name no inserter for a text that begins with them, where the build also has an inserter from a belt onto a belt', async () => {
+        const config = await imported();
+        const lanes = [{ ingredient: fixtureItem('scrap'), stack_size: 4 }, { ingredient: null, stack_size: 4 }];
+        const both = ConfigSchema.parse({ ...config, belts: [1, 2].map(id => ({ id, type: 'turbo-transport-belt', lanes })),
+            inserters: [...config.inserters, { id: 7, source: { type: 'belt', id: 1 }, sink: { type: 'belt', id: 2 }, stack_size: 16 }] });
+        expect(await coverageOf(both)).toMatchObject({ refusal: expect.stringContaining(`${says} Inserter 7 takes from Belt 1`), refusal_inserters: [] });
+    });
+});
+
+if (part === 'main') it('names an inserter beside an underground belt in lower case, live and at Build check', async () => {
+    const base = gearAssembler();
+    const config = ConfigSchema.parse({ ...base,
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
+        inserters: [{ id: 10, source: { type: 'belt', id: 1, pickup_length: 0.5, near_lane: 1, pickup_layout: 'side-exit' }, sink: { type: 'machine', id: 1 }, prototype: 'bulk-inserter', quality: 'legendary' },
+            { id: 11, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } }],
+        chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }] });
+    const says = 'Inserter 10: a legendary bulk inserter beside an underground belt, with its item on one lane only, is not supported yet. Use a legendary stack inserter here.';
+    expect(await coverageOf(config)).toMatchObject({ refusal: says });
+    expect((await refusalOf(338, config)).message).toBe(says);
+});
+
 async function rowFuelFacts(config: Config) {
     const fuels = await ask({ kind: 'machine-row-fuels', config });
     const machine = config.machines[0];
@@ -601,6 +650,7 @@ if (part === 'tighten') it.each([
     const passes = vi.spyOn(tightener, 'tightenInPasses').mockImplementation(({ selected }, accept) =>
         accept(tightened, selected, baseline.counters, true));
     const canPrice = vi.spyOn(proof, 'hasPricedProof').mockReturnValue(true);
+    const named = vi.spyOn(await import('clock-generator/worker-engine'), 'clockHash');
     try {
         const { primary: run, proofReplays } = await primaryOf(config, false, request =>
             send(request.type === 'plan' && keepProofReplay ? { ...request, keepProofReplay: true } : request));
@@ -621,6 +671,8 @@ if (part === 'tighten') it.each([
         const identity = { id: merged?.id, clock_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) };
         if (searchDeeper) {
             expect(merged?.proofIdentity).toEqual(identity);
+            // the page names a clock with the generator's own hash
+            expect(named).toHaveReturnedWith(merged?.proofIdentity?.clock_sha256);
         } else {
             expect(merged?.proofIdentity).toBeUndefined();
         }
@@ -647,7 +699,7 @@ if (part === 'tighten') it.each([
         });
         expect(listed.windowMergeCost).toBeUndefined();
     } finally {
-        for (const mock of [canPrice, passes, mergeCheck, starts, primary]) mock.mockRestore();
+        for (const mock of [named, canPrice, passes, mergeCheck, starts, primary]) mock.mockRestore();
         await send({ type: 'core-end' });
     }
 }, 15_000);

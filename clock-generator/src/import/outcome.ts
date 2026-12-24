@@ -45,8 +45,12 @@ export type QuestionKind = "drill-ore" | "lane-item" | "lane-export" | "lane-sha
 
 export type LaneItemQuestionReason = "outside-feed" | "fuel";
 
-/** A known feed into a pickup whose item disagrees with the lane answer. */
-export type LaneFeedConflict = { entity_number: number; item: ItemRef; source: "inserter" | "loader" | "belt" };
+/**
+ * A known feed into a pickup whose item disagrees with the lane answer. `both_reach`: two items, in the order of the
+ * candidates, that the blueprint alone proves to reach the lane at one piece where an inserter takes from it, so that no
+ * answer can be right.
+ */
+export type LaneFeedConflict = { entity_number: number; item: ItemRef; source: "inserter" | "loader" | "belt"; both_reach?: readonly [ItemRef, ItemRef] };
 
 export interface ImportQuestion {
     /** `drill-ore:<drill>`, `lane-item:<line>:<lane>`, `lane-export:<line>:<lane>`, `lane-sharing:<line>`, `output-end:<entrance>`: entity numbers of the blueprint, never an id */

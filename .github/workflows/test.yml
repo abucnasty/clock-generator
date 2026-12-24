@@ -7,8 +7,9 @@ name: Test
 # (.github/scripts/job-due.sh), except the docs checks, which run on every pull request (the `docs` job). "Run workflow" (or
 # `gh workflow run test.yml --ref <branch>`) runs them all on any branch (the record check runs on pull requests only).
 # release.yml calls this workflow and does nothing unless it passes; a release runs the generation tests too. It skips the
-# call when a pull request of this repository already passed this workflow on the same tree: the `docs` job records the
-# tree of each pull request as an artifact for that (see release.yml).
+# call when this workflow already passed on the same tree with the Rust core compiled the way it ships
+# (.github/scripts/tested-tree.sh): for a push to master in the run of that push, for a push to prod in the pull request into prod, whose tree
+# the `docs` job records. A pull request into master never counts: it may have tested a quick build of the core.
 # A standalone Test run on each push to master tests the pushed SHA, including generation, without the PR record check.
 # Prefix the nine names that would otherwise match required checks.
 #
@@ -23,6 +24,10 @@ name: Test
 # compile and fails the job when it failed. `core` saves a new add-on and `ui` a new module, only after their own tests
 # passed. An entry of master serves every pull request, an entry of a pull request only that one. A call of this workflow (a
 # release) has no key: its jobs compile everything and save no build.
+#
+# SIMULATOR_BUILD (below) is the way to compile. Everything that ships, each run on master, each pull request into prod and each call of this
+# workflow compile the shipping way. A pull request into master whose sources have no shipping build in the cache compiles the quick way: the same source in about half
+# the time, with the same results, but not the exact file that ships. The push to master after the merge tests that one.
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -34,6 +39,10 @@ on:
         description: Run the generation tests as well
         type: boolean
         default: true
+      quick_core:
+        description: Compile the Rust core as a pull request into master does (not on master or prod)
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       generation:
@@ -49,6 +58,9 @@ env:
   RUST_VERSION: 1.100.1
   # `npm ci` only prints what the audit finds, and it can take most of a minute
   npm_config_audit: 'false'
+  # `quick` for a pull request into master, and for a run by hand that asks for it on another branch than master and prod; else `shipping`. A called run has
+  # the workflow name of its caller
+  SIMULATOR_BUILD: ${{ github.workflow == 'Test' && ((github.event_name == 'pull_request' && github.base_ref == 'master') || (inputs.quick_core && github.ref != 'refs/heads/master' && github.ref != 'refs/heads/prod')) && 'quick' || 'shipping' }}
 
 # A new run of a pull request replaces the one before it. Any other run is a group of its own: a called run has the
 # github context of its caller (its event, ref and run id), and grouped by ref the tests of a release for a push
@@ -370,13 +382,13 @@ jobs:
       - name: Runner
         run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
 
-      # The tree this run tests, for release.yml: when a push to master or prod has a tree that a run of this
-      # workflow on a pull request tested and passed, Release skips its own tests (.github/scripts/tested-tree.sh).
-      # Only a pull request that runs all suites records it: a called run or a run by hand is not a pull request, and the
-      # lookup would not trust it. It is in this job because this one runs on every pull request and skips no step. The artifact is
-      # one small file, and the name carries the tree.
+      # The tree this run tests, for release.yml: when a push to prod has a tree that passed here, Release skips its own tests
+      # (.github/scripts/tested-tree.sh). Only a pull request into prod records it, and only when this run compiled the shipping way. Both are
+      # those of the start of the run: a run that started with the base master leaves nothing behind, also when the pull request
+      # gets the base prod later. It is in this job because this one runs on every pull request and skips no step. The artifact is one small
+      # file, and the name carries the way of compiling and the tree.
       - name: Record the tested tree
-        if: github.event_name == 'pull_request' && (github.base_ref == 'master' || github.base_ref == 'prod')
+        if: github.event_name == 'pull_request' && github.base_ref == 'prod' && env.SIMULATOR_BUILD == 'shipping'
         working-directory: .
         run: |
           set -eu
@@ -386,10 +398,10 @@ jobs:
           echo "The tree of the merge commit under test is ${TREE:0:7}." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the tested tree
-        if: github.event_name == 'pull_request' && (github.base_ref == 'master' || github.base_ref == 'prod')
+        if: github.event_name == 'pull_request' && github.base_ref == 'prod' && env.SIMULATOR_BUILD == 'shipping'
         uses: actions/upload-artifact@v7
         with:
-          name: tested-tree-${{ env.tree }}
+          name: tested-${{ env.SIMULATOR_BUILD }}-tree-${{ env.tree }}
           path: ${{ runner.temp }}/tested-tree.txt
           retention-days: 14
           # a re-run of the same run uploads it again
