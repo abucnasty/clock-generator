@@ -189,7 +189,9 @@ describe("the repeated groups of machines of a build", () => {
     it("give an event for a check the run memo answers, with the hash of the check it answered", () => {
         expect(memo_hits.length).toBeGreaterThan(0);
         for (const hash of new Set(memo_hits)) {
-            const checks = sites.filter(site => site.hash.judged_config_sha256 === hash).length;
+            // the losses tried on the copies before those of one copy give none (no label): the listing asks for the same check after them
+            const checks = sites.filter(site => site.label !== "" && site.hash.judged_config_sha256 === hash).length;
+            expect(checks).toBeGreaterThan(0);
             expect(lane_checks.filter(event => event.judged_config_sha256 === hash).length).toBeGreaterThanOrEqual(checks);
         }
     });

@@ -86,7 +86,7 @@ function stubExport(period: number, deciders: number[][]) {
         ({ run: { duration: { ticks: period }, stability_check: {} } }) as unknown as ReturnType<typeof unclockedRunBuild.unclockedRun>);
     const clock = vi.spyOn(unclocked, "clockOfPlan").mockImplementation(() => ({}) as ReturnType<typeof unclocked.clockOfPlan>);
     const exported = vi.spyOn(unclocked, "exportClock").mockImplementation((_plan, _clock, windows) => ({
-        clock_windows: windowRangesOf(windows), schedule: { inserter_combinators: deciders.map(inserter_ids => ({ inserter_ids: [...inserter_ids] })) },
+        stability_check: { holds: true }, clock_windows: windowRangesOf(windows), schedule: { inserter_combinators: deciders.map(inserter_ids => ({ inserter_ids: [...inserter_ids] })) },
     }) as unknown as ReturnType<typeof unclocked.exportClock>);
     return [plan, clock, exported];
 }
@@ -1123,7 +1123,7 @@ describe("tightening retention", () => {
             { run: { duration: { ticks: period }, stability_check: {} } } as unknown as ReturnType<typeof unclockedRunBuild.unclockedRun>);
         const clock = vi.spyOn(unclocked, "clockOfPlan").mockReturnValue({} as ReturnType<typeof unclocked.clockOfPlan>);
         const exporter = vi.spyOn(unclocked, "exportClock").mockImplementation((_plan, _clock, windows) => ({
-            clock_windows: windowRangesOf(windows), schedule: { inserter_combinators: [{ inserter_ids: [inserter_id] }] },
+            stability_check: { holds: true }, clock_windows: windowRangesOf(windows), schedule: { inserter_combinators: [{ inserter_ids: [inserter_id] }] },
         }) as unknown as ReturnType<typeof unclocked.exportClock>);
         try {
             expect(tightenVerifiedClock(input)).toBeNull();

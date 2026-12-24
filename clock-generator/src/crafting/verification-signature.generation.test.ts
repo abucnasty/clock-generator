@@ -73,13 +73,14 @@ describe("request-local duplicate verification", () => {
         }));
         const asked = recovery.mock.calls.map(([build, result]) => ({ key: signature(build, result), inside: inside.has(windowsKey(result.clock_windows)) }));
         const repeated = asked.filter(({ key }, index) => asked.findIndex(it => it.key === key) !== index);
-        expect(repeated).toHaveLength(4);
+        expect(repeated).toHaveLength(2);
         expect(repeated.some(it => it.inside)).toBe(true);
-        // batched swings is selected on its fewer wake-ups although swings-1 recovers in 2 window cycles rather than 3
+        // batched swings is selected on its fewer wake-ups although swings-1 recovers in 2 window cycles, on one copy, rather than 7, on
+        // the copies that share its lane
         const other = generated.alternatives.find(clock => clock.maker === "swings-1")!;
         const selected = generated.alternatives[generated.selected_index];
         expect([selected.maker, selected.verdict, other.verdict]).toEqual(["planned-belt-slack", "stable", "unstable"]);
-        expect([selected.ranking.recovery_window_cycles, other.ranking.recovery_window_cycles]).toEqual([3, 2]);
+        expect([selected.ranking.recovery_window_cycles, other.ranking.recovery_window_cycles]).toEqual([7, 2]);
         expect(selected.ranking.wake_ups_per_minute).toBeLessThan(other.ranking.wake_ups_per_minute!);
     });
 });
