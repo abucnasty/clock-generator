@@ -25,6 +25,7 @@ import type { WindowTransferHistory } from '../sequence/inventory-transfer-histo
 import { default_logger, type Logger } from '../../common/logger';
 import { FuelPlan, fuelPlan } from '../fuel-view';
 import { serializeTransferHistory } from '../sequence/transfer-history-serializer';
+import { toPortable } from '../sequence/compact-history';
 import { laneFactsOfConfig } from '../../entities/traits/build-traits';
 import { everyInputLaneIsDeadEnd } from '../../entities/traits/lane-ends';
 import type { TimeStudyWindowsReport } from '../candidates/time-study-windows';
@@ -472,7 +473,7 @@ function fuelConsumptionView(
                 fuel_levels: run.fuel_levels ?? [],
                 ran_out_of_fuel: (run.fuel_levels ?? []).some(levels => levels.empty_ticks > 0),
                 transfer_history: run.serializable_transfer_history,
-                state_transition_history: run.serializable_state_transition_history,
+                state_transition_history: toPortable(run.serializable_state_transition_history),
             };
         }
         window_cycles = Math.min(window_cycles * 2, max_window_cycles);
