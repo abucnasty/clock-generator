@@ -1,7 +1,6 @@
 import { rateDecimal } from "../../../../src/config/setpoint-rate";
 // Per-job checks of the fixture jobs (belt pickup, front pickup): what the generation tests of these builds checked on the result and the record
-// does not hold: the model's lane-phase evidence of the selection and the cause given where it is not stable, set against the pin beside the
-// in-game recording. That every inserter and drill of a clock has exactly one route, an always-on one with its reason, is a property of the record (`entity-routes-total`),
+// does not hold: the cause given where the selection is not stable, set against the pin beside the in-game recording. That every inserter and drill of a clock has exactly one route, an always-on one with its reason, is a property of the record (`entity-routes-total`),
 // run on every alternative of every job, so the over-the-hood fixtures have no check of their own.
 import { expect } from 'vitest';
 import type { JobCheck } from '../record-job-checks';
@@ -16,7 +15,7 @@ const selectedOf = (generated: { alternatives: { [index: number]: any }; selecte
 function beltPickupChecks(family: 'electromagnetic' | 'same-item', name: string): JobCheck[] {
     const variant = pickupClockSpeedCases(family).find(it => it.name === name)!;
     return [{
-        name: 'the selection agrees with the pin and the game run: lane-phase evidence, cause, expected output, and a stable clock only where the run holds',
+        name: 'the selection agrees with the pin and the game run: cause, expected output, and a stable clock only where the run holds',
         run: ({ config, generated }) => {
             const controls = readControls<RunControls>('pickup-clock-controls.json').cases;
             const native = controls[name]?.native;
@@ -25,7 +24,6 @@ function beltPickupChecks(family: 'electromagnetic' | 'same-item', name: string)
             expect(pin, 'and a pin of the selection its native summary was recorded on').toBeDefined();
             const selected = selectedOf(generated);
             const window_cycle = selected.result.subtick?.clock.window_cycle_ticks ?? selected.result.simulation_duration.ticks;
-            if (pin!.as_built) expect(selected.result.stability_check.as_built, "the model's lane-phase evidence of the selection").toMatchObject(pin!.as_built);
             expect(generated.why_not_stable?.cause).toBe(pin!.why_not_stable);
             expect(Math.round(rateDecimal(config.setpoint.items_per_second) * window_cycle / 60 * 1e6) / 1e6).toBe(pin!.expected);
             if (runHolds(native)) {

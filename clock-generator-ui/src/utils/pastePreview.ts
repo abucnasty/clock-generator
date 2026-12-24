@@ -56,6 +56,10 @@ export function pastePreview(current: ConfigFormData, incoming: PastedEntities, 
     return { counts, crossings, geometry_problem };
 }
 
+/** Whether every row of the build after import comes from the paste: no list is left out, and no row of the current build stays */
+export const replacesWholeBuild = ({ counts }: Pick<ReturnType<typeof pastePreview>, 'counts'>): boolean =>
+    counts.every(row => row.replacing || (row.incoming === 0 && row.current === 0));
+
 /** What a pasted blueprint adds to a paste: the research its values were made with, and the step from one copy to the next */
 interface BlueprintPaste {
     research: ResearchBlock;

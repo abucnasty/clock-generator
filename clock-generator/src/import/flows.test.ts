@@ -896,10 +896,16 @@ describe("the other lane of a line that no drop or loader feeds, once one lane i
         });
     });
 
-    it("asks the other lane with the items left where two or more are left", () => {
-        const flows = flowsFor(line("electric-mining-drill"), { answers: { "lane-item:10:1": { name: "iron-plate", quality: "normal" } } });
-        expect(flows.questions.map((q) => [q.key, q.candidates])).toEqual([["lane-item:10:2", [fixtureItem("electronic-circuit"), fixtureItem("iron-gear-wheel")]]]);
-        expect(lanesOf(flows)).toEqual([[10, 1, [fixtureItem("iron-plate")], "answered"], [10, 2, [fixtureItem("electronic-circuit"), fixtureItem("iron-gear-wheel")], "takers"]]);
+    it.each([1, 2])("asks the other lane with every item, the one answered on lane %i too, where two or more are left", (answered) => {
+        const other = 3 - answered;
+        const all = [fixtureItem("electronic-circuit"), fixtureItem("iron-gear-wheel"), fixtureItem("iron-plate")];
+        const answers = { [`lane-item:10:${answered}`]: fixtureItem("iron-plate") };
+        const flows = flowsFor(line("electric-mining-drill"), { answers });
+        expect(flows.questions.map((q) => [q.key, q.candidates])).toEqual([[`lane-item:10:${other}`, all]]);
+        expect(flows.lanes.find((l) => l.lane === other)).toMatchObject({ items: all, source: "takers" });
+        const same = flowsFor(line("electric-mining-drill"), { answers: { ...answers, [`lane-item:10:${other}`]: fixtureItem("iron-plate") } });
+        expect(same.questions).toEqual([]);
+        expect(lanesOf(same)).toEqual([[10, 1, [fixtureItem("iron-plate")], "answered"], [10, 2, [fixtureItem("iron-plate")], "answered"]]);
     });
 });
 

@@ -1,3 +1,6 @@
+import { once } from "node:events";
+import { resolve } from "node:path";
+import { Worker } from "node:worker_threads";
 import { beforeAll, describe, expect, it } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
@@ -7,6 +10,7 @@ import { generateClockForConfig } from "./generate-clock";
 import { type BlueprintGenerationResult, type FuelConsumptionView } from "./plan/unclocked-run-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
+import { expandStateTransitionHistory, type CompactStateTransitionHistory, type SerializableStateTransitionHistory } from "./sequence/compact-history";
 import { unplannedInserterClocks } from "./sequence/unplanned-inserter-clock";
 
 // The rocket fuel biochambers (ROCKET_FUEL_60), generated once for the describes below. The fuel consumption view of
@@ -137,6 +141,38 @@ describe("the fuel plan", () => {
                 }
             });
         });
+    });
+});
+
+/** The history as another thread reads it: the engine loaded there has a reason table of its own, with other numbers in it */
+async function readElsewhere(history: CompactStateTransitionHistory): Promise<SerializableStateTransitionHistory> {
+    const reader = new Worker(`
+        const { parentPort, workerData } = require("node:worker_threads");
+        const { reasonId } = require(workerData.reason_table);
+        const { expandStateTransitionHistory } = require(workerData.compact_history);
+        for (let index = 0; index < 1000; index++) reasonId("a reason of the reader " + index);
+        parentPort.postMessage(expandStateTransitionHistory(workerData.history));
+    `, {
+        eval: true,
+        workerData: {
+            history,
+            reason_table: resolve(__dirname, "../../dist/state/reason-table.js"),
+            compact_history: resolve(__dirname, "../../dist/crafting/sequence/compact-history.js"),
+        },
+    });
+    try {
+        const [read] = await once(reader, "message") as [SerializableStateTransitionHistory];
+        return read;
+    } finally {
+        await reader.terminate();
+    }
+}
+
+describe("the state history of the fuel consumption view", () => {
+    it("reads the same where the reason table is another one", async () => {
+        const here = expandStateTransitionHistory(view.state_transition_history);
+        expect(here.entities.flatMap(entity => entity.transitions).length).toBeGreaterThan(0);
+        expect(await readElsewhere(view.state_transition_history)).toEqual(here);
     });
 });
 

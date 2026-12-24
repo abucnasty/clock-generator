@@ -8,6 +8,7 @@
 export const SELECT_NAMES = {
     machinePrototype: 'Machine',
     machineQuality: 'Machine quality',
+    machineFuel: 'Fuel',
     beltType: 'Belt type',
     beltStrategy: 'Belt strategy',
     chestType: 'Chest type',
