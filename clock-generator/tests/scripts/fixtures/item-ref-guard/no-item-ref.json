@@ -1,4 +1,4 @@
 {
-    "extends": "./tsconfig.json",
+    "extends": "./item-ref.json",
     "files": ["no-item.ts"]
 }

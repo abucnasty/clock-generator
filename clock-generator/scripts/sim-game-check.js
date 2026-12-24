@@ -43,7 +43,7 @@
 // game's stock still drifts, so that a transient of the game's start is visible next to a verdict.
 //
 // A game side is labelled "true count" where the rule was checked against the game's own wake-ups on that build (TRUE_COUNT
-// below), else "rule on recording". Needs `npx tsc` first. One full result file a build: <name>.on.json (the name it had beside the old
+// below), else "rule on recording". Needs `npm run compile` first. One full result file a build: <name>.on.json (the name it had beside the old
 // dispatch's <name>.off.json).
 const fs = require("fs");
 const path = require("path");
