@@ -4,7 +4,8 @@
 pub(crate) mod plan;
 pub(crate) mod stock;
 
-use self::stock::{Periods, Stock};
+pub(crate) use self::stock::held_series;
+use self::stock::{Periods, SeriesForm, Stock};
 use self::plan::transfer_plan_as_value;
 use crate::{history, run, states};
 use crate::run::{Fields, FillReport, TransferHistory};
@@ -170,6 +171,8 @@ pub(crate) struct Beside<'a> {
     pub wake_count: Option<&'a RawValue>,
     /// Told the bytes that writing the series as texts adds
     pub text_bytes: Option<&'a std::cell::Cell<usize>>,
+    /// What the session will keep the stock as, and the names its series need (`SeriesForm::Held`)
+    pub held: Option<(u64, &'a std::cell::RefCell<Vec<String>>)>,
 }
 
 /// `outcome_text` with the members of `beside`
@@ -187,7 +190,11 @@ pub(crate) fn outcome_text_with(o: &run::RunOutcome, members: run::Members, besi
         transitions: selected(&o.transitions, Transitions::from),
         stock: selected(&o.stock, |s| {
             if members.stock_periods {
-                StockEncoding::Periods(Periods::of(s, members.stock_texts.then(|| beside.text_bytes.unwrap_or(&no_bytes))))
+                StockEncoding::Periods(Periods::of(s, match beside.held {
+                    Some((id, names)) if members.stock_held => SeriesForm::Held(id, names),
+                    _ if members.stock_texts || members.stock_held => SeriesForm::Text(beside.text_bytes.unwrap_or(&no_bytes)),
+                    _ => SeriesForm::Json,
+                }))
             } else if members.stock_runs {
                 StockEncoding::Runs(Stock::from(s))
             } else {

@@ -129,6 +129,20 @@ impl Stock {
         Ok(Stock { ticks: 0, detail, machines, inserters, machine_names: Vec::new(), inserter_ids: Vec::new(), items: Vec::new() })
     }
 
+    /// The bytes its series take
+    pub fn bytes(&self) -> usize {
+        let of = |v: &Option<Runs<f64>>| v.as_ref().map_or(0, Runs::bytes);
+        let machines: usize = self.machines.iter().map(|m| {
+            m.inputs.iter().map(|(_, _, v)| v.bytes()).sum::<usize>() + m.outputs.iter().map(|(_, v)| v.bytes()).sum::<usize>()
+                + m.fuel_items.as_ref().map_or(0, |(_, v)| v.bytes()) + m.fuel.as_ref().map_or(0, |(a, b)| a.bytes() + b.bytes())
+                + m.status.bytes() + m.products_finished.bytes() + m.crafts_started.bytes() + of(&m.fluid_produced) + of(&m.results_placed)
+                + m.crafting_progress.bytes() + m.bonus_progress.bytes()
+        }).sum();
+        let inserters: usize = self.inserters.iter().map(|a| a.held.bytes() + a.held_item.bytes() + a.status.bytes() + a.factorio_state.bytes()
+            + a.at_pickup.bytes() + a.drop_room.as_ref().map_or(0, Runs::bytes)).sum();
+        machines + inserters
+    }
+
     /// Whether this is the full detail: every series, and no `detail` member in the recording
     pub fn full(&self) -> bool {
         self.detail == "full"

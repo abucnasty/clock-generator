@@ -9,7 +9,7 @@ import { encodeCorpus } from "./run-corpus";
 import { activeOutputSwingPass, internalTerminalSwingCount, NoAllowedOutputSwingCount } from "../output-swing-pass";
 import { withTickPurpose } from "../tick-ledger";
 import { aloneReadOf, builtRunOf, copiesTakesOf, feedTheFills, feedTheLoops, feedTheShadow, madeAtEndsOf, outputBeltOf } from "./core-result";
-import { answerRefusalOf, budgetInputsOf, lossOutcomeOf, membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, type BudgetInputs, type RunDerivations } from "./core-result-stock";
+import { answerRefusalOf, budgetInputsOf, lossOutcomeOf, membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, readHeldSeriesBy, type BudgetInputs, type HeldSeriesReader, type RunDerivations } from "./core-result-stock";
 import { emitMakerLog } from "../maker-log";
 import type { OutputBeltRun } from "../output-belt-run";
 import { rememberProofRequest } from "../assessment";
@@ -437,6 +437,55 @@ function recordWork(answer: any): void {
     feedTheShadow(answer.shadow);
 }
 
+/** The series of a stock, each by the list, entity and member it is of */
+function seriesTextsOf(stock: { machines: Record<string, unknown>[]; inserters: Record<string, unknown>[] }): Map<string, unknown> {
+    const texts = new Map<string, unknown>();
+    for (const list of ["machines", "inserters"] as const) {
+        stock[list].forEach((entity, index) => {
+            for (const [key, member] of Object.entries(entity)) {
+                const at = `${list}.${index}.${key}`;
+                if (key === "inputs" || key === "outputs") (member as { series: unknown }[]).forEach((row, place) => texts.set(`${at}.${place}`, row.series));
+                else texts.set(at, member);
+            }
+        });
+    }
+    return texts;
+}
+
+
+/**
+ * Reads the series of a stock the core keeps. It keeps those of the last runs only: a series of an older one is taken from the
+ * run made again, once, with every series as its text.
+ */
+function heldSeriesReaderOf(stock: any, job: () => RunBackend, counted: RunCounts, again: () => string): HeldSeriesReader {
+    const read = new Map<number, unknown>();
+    let texts: Map<string, unknown> | undefined;
+    let places: Map<number, string> | undefined;
+    return place => {
+        if (read.has(place)) return read.get(place);
+        const started = now();
+        let series = null;
+        if (texts === undefined) {
+            series = readReply(job().core, JSON.stringify({ config: "", options: "", kind: "held_series", held: [stock.held, place] }))?.series ?? null;
+            counted.core_ms += now() - started;
+        }
+        if (series === null) {
+            if (texts === undefined) {
+                const answer = ask(job(), counted, again());
+                if (answer.ok !== true) throw new SimulatorExecutionError(`The simulator refused a run it had made: ${answer.refused}`);
+                texts = seriesTextsOf(answer.stock);
+                places = new Map([...seriesTextsOf(stock)].map(([at, marker]) => [Number(String(marker).slice(1)), at]));
+            }
+            const text = texts.get(places!.get(place)!);
+            if (typeof text !== "string") throw new SimulatorExecutionError("A series of the simulator's stock is gone.");
+            return JSON.parse(text);
+        }
+        read.set(place, series);
+        return series;
+    };
+}
+
+
 export function backendRun(config: Config, options: RunOptions, derive: RunDerivations): BuildRun {
     const { to, counted } = session();
     // the maker log and a ledger that reads shadows leave a run unread too: a generation asks the same requests with a log
@@ -471,6 +520,12 @@ export function backendRun(config: Config, options: RunOptions, derive: RunDeriv
     requireAnswer(answer, inputs);
     const invalid = answerRefusalOf(answer, options, unread);
     if (invalid) throw new SimulatorExecutionError(invalid);
+    if (typeof answer.stock?.held === "number") {
+        readHeldSeriesBy(answer.stock, heldSeriesReaderOf(answer.stock, () => {
+            if (installs !== installed) throw new SimulatorExecutionError("The simulator job that made this run is gone.");
+            return currentRunBackend()!;
+        }, counted, () => JSON.stringify({ config: first.config_text, options: first.options_text, members: { stock: true, stock_periods: true, stock_texts: true } })));
+    }
     // A short trial may only need its stability verdict. If its caller later reads a history, the whole request of this
     // ask goes once to the same job.
     let complete = unread ? undefined : answer;

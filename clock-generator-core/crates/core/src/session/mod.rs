@@ -2,6 +2,7 @@
 pub(crate) mod part;
 mod loss_feeds;
 mod controls;
+mod held;
 pub(crate) mod warmup;
 
 use crate::config::{self, RadiusTable};
@@ -24,6 +25,7 @@ impl Request {
             Operation::Prepare => session.prepare_only(&self.config, &self.options),
             Operation::OutputSwingLimit => session.output_swing_limit(&self.config),
             Operation::Part(steps) => session.part(&self.config, &self.options, steps),
+            Operation::HeldSeries(id, place) => Ok(session.held.answer(*id, *place)),
         }
     }
 }
@@ -151,6 +153,7 @@ pub struct Session {
     prepared: HashMap<String, Prepared>,
     answers: Answers,
     warmups: warmup::WarmupCache,
+    held: held::Stocks,
 }
 
 /// A config read from its text, with its world key
@@ -204,7 +207,7 @@ impl Builds {
 }
 
 /// The bytes of keys and texts a session keeps at most, and the largest text it keeps
-const ANSWERS_KEPT_BYTES: usize = 32 << 20;
+const ANSWERS_KEPT_BYTES: usize = 16 << 20;
 const ANSWER_KEPT_MAX: usize = 4 << 20;
 /// Charge compact members at their ordinary wire size. Changing the cache's
 /// eviction order changes which calls get an empty loop ledger. Count bytes
@@ -319,12 +322,12 @@ impl Answers {
 
 /// The answer of a run, with the counts of its recording where the options ask for them, and the bytes of it that are not
 /// charged (`AnswerSize`): those of the counts and of writing the series as texts
-fn answer_text(outcome: &run::RunOutcome, admitted: &Admitted) -> (String, usize) {
+fn answer_text(outcome: &run::RunOutcome, admitted: &Admitted, held: Option<(u64, &std::cell::RefCell<Vec<String>>)>) -> (String, usize) {
     let counted = admitted.options.wake_count.as_ref().zip(outcome.stock.as_ref().and_then(|stock| stock.as_ref().ok()))
         .and_then(|(request, stock)| wake_count::count(request, stock, outcome.fields.state_repeat.as_ref()))
         .map(|counts| crate::serialization::written::written(&counts));
     let uncharged = std::cell::Cell::new(counted.as_ref().map_or(0, |counts| r#""wake_count":,"#.len() + counts.get().len()));
-    let text = response::outcome_text_with(outcome, admitted.members, response::Beside { wake_count: counted.as_deref(), text_bytes: Some(&uncharged), ..Default::default() });
+    let text = response::outcome_text_with(outcome, admitted.members, response::Beside { wake_count: counted.as_deref(), text_bytes: Some(&uncharged), held, ..Default::default() });
     (text, uncharged.get())
 }
 
@@ -356,7 +359,7 @@ impl Session {
     }
 
     pub fn new(data: config::FactorioGameData, radius: RadiusTable) -> Session {
-        Session { data, radius, configs: Builds::default(), prepared: HashMap::new(), answers: Answers::default(), warmups: warmup::WarmupCache::bounded() }
+        Session { data, radius, configs: Builds::default(), prepared: HashMap::new(), answers: Answers::default(), warmups: warmup::WarmupCache::bounded(), held: held::Stocks::default() }
     }
 
     pub fn set_warmup_cache_limit(&mut self, limit: usize) {
@@ -375,6 +378,9 @@ impl Session {
     /// The loop ledger records the work of this call, so a cache hit reuses the result with an empty work count.
     /// Check mode runs the request again and compares the result of the two calls. A refusal is not kept.
     pub fn run(&mut self, config_text: &str, options_text: &str, copies_text: Option<&str>, members: Members) -> Result<String, String> {
+        // check mode compares two answers, and each would keep its stock as another
+        #[cfg(feature = "wakecheck")]
+        let members = Members { stock_held: false, stock_texts: members.stock_texts || members.stock_held, ..members };
         let key = AnswerKey {
             config: config_text.to_string(),
             options: options_text.to_string(),
@@ -462,7 +468,7 @@ impl Session {
     /// maker log's timetable (`log_timetable`) the length of the same answer without the timetable
     fn run_admitted_counted(&mut self, admitted: &Admitted) -> Result<(String, usize), String> {
         let warmup_cache = admitted.warmup_key.as_ref().map(|k| (&mut self.warmups, k));
-        let Session { data, radius, prepared, .. } = self;
+        let Session { data, radius, prepared, held, .. } = self;
         let counted = |text: String| { let bytes = text.len(); (text, bytes) };
         let cfg = &admitted.build.config;
         let feeds = admitted.members.loss_feeds;
@@ -478,14 +484,20 @@ impl Session {
                         *work = crate::execution::outcome::LoopWork::stepped(work.credited);
                     }
                 }
-                let (text, uncharged) = answer_text(&outcome, admitted);
-                if admitted.options.log_timetable == Some(true) && outcome.timetable.take().is_some() {
-                    let (without, uncharged) = answer_text(&outcome, admitted);
+                let names = std::cell::RefCell::new(Vec::new());
+                let holding = (admitted.members.stock_held && matches!(outcome.stock, Some(Ok(_)))).then(|| (held.next(), &names));
+                let (text, uncharged) = answer_text(&outcome, admitted, holding);
+                let answer = if admitted.options.log_timetable == Some(true) && outcome.timetable.take().is_some() {
+                    let (without, uncharged) = answer_text(&outcome, admitted, holding);
                     (text, outcome.answer_size.bytes(without.len() - uncharged))
                 } else {
                     let bytes = outcome.answer_size.bytes(text.len() - uncharged);
                     (text, bytes)
+                };
+                if let (Some(_), Some(Ok(stock))) = (holding, outcome.stock.take()) {
+                    held.keep(stock, names.into_inner());
                 }
+                answer
             }
             run::ClockResult::PhaseCrossings(rows) => counted(response::phase_crossings_text(rows)),
         })
@@ -507,9 +519,9 @@ impl Session {
                         *work = crate::execution::outcome::LoopWork::stepped(work.credited);
                     }
                 }
-                let (text, uncharged) = answer_text(&outcome, admitted);
+                let (text, uncharged) = answer_text(&outcome, admitted, None);
                 if admitted.options.log_timetable == Some(true) && outcome.timetable.take().is_some() {
-                    let (without, uncharged) = answer_text(&outcome, admitted);
+                    let (without, uncharged) = answer_text(&outcome, admitted, None);
                     (text, outcome.answer_size.bytes(without.len() - uncharged))
                 } else {
                     let bytes = outcome.answer_size.bytes(text.len() - uncharged);
