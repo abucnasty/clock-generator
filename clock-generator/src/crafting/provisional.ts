@@ -53,6 +53,11 @@ export function withStartsSettled(result: BlueprintGenerationResult): BlueprintG
     return { ...result, stability_check: { ...stability_check, as_built, holds: stability_check.holds && as_built.holds } };
 }
 
+/** Whether start phases of a clock are still to be made */
+export function startsPending({ stability_check }: BlueprintGenerationResult): boolean {
+    return stability_check.as_built?.[finish_starts] !== undefined;
+}
+
 /** Assesses a listed clock again in the loss mode of the caller. A symbol key: copies of the clock keep it, messages leave it out. */
 export const assess_again = Symbol("assess again");
 

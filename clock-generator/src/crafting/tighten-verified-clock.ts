@@ -18,8 +18,9 @@ import { clockWindowsOf, type ClockWindow, type WindowRange } from './timetable'
 import type { TightenSelectedInput } from './tighten-selected-task';
 import { withTickPurpose } from './tick-ledger';
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, runClockOnBuild } from './trial-core';
-import { FREE_RUNNING_CHECK_TICKS, withLongRunsEndedWhereTheyFail } from './trial-long-run';
+import { FREE_RUNNING_CHECK_TICKS, SCREEN_CHECK_TICKS, withLongRunsEndedWhereTheyFail } from './trial-long-run';
 import { narrowingCanSave, type WakeLedger } from './tighten-wake-ledger';
+import { withLossMode, withStartsSettled } from './provisional';
 import { EntityRouteError } from './enable-control-router';
 import { deciderGroupsOf, keepsDeciderGroups, windowMap } from './installation';
 import { beltInputs, canCloseWindow, closingOccurrences, endsAt, hasLateOpenings, mod, proposeTightenedWindows, rangesOf, withLateOpenings } from './tighten-verified-clock-proposals';
@@ -166,8 +167,8 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
     const wired = new Set(selected.wired_inserters.map(id => `inserter:${id}`));
     const build = withTrialWiring(planned, () => wired);
     const observed = selected.strategy.id === "moved_output_swing" || selected.strategy.id === "time_study_windows";
-    const input = (windows: SerializableClockWindows, phases: number) =>
-        [build, windowMap(windows), period, logger, phases, undefined, FREE_RUNNING_CHECK_TICKS, undefined, observed, "wake-ups", swings] as const;
+    const input = (windows: SerializableClockWindows, phases: number, ticks = FREE_RUNNING_CHECK_TICKS) =>
+        [build, windowMap(windows), period, logger, phases, undefined, ticks, undefined, observed, "wake-ups", swings] as const;
     const capture = recorded ?? verifiedCheck("capture", ...input(clock_windows, 1), "long-run");
     if (capture.stock === undefined || !capture.check.holds) return null;
     if (recorded === undefined) onCapture?.({ stock: capture.stock, check: capture.check });
@@ -219,7 +220,7 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
         if (!keepsDeciderGroups(deciders, deciderGroupsOf(candidate, selected.wired_inserters, selected.unplanned_inserter_clocks))) return null;
         const discardOnCost = tighteningScreen(below, keep);
         let passed_cheap_checks = false;
-        const run = verifiedCheck("screen", ...input(candidate, screen_phases), Object.assign((wakeups: number, long_run: AsBuiltRun) => {
+        const run = verifiedCheck("screen", ...input(candidate, screen_phases, SCREEN_CHECK_TICKS), Object.assign((wakeups: number, long_run: AsBuiltRun) => {
             if (discardOnCost(wakeups)) return true;
             passed_cheap_checks = passesCheapChecks(candidate, long_run, costKey({ wake_ups_per_minute: wakeups }));
             return !passed_cheap_checks;
@@ -230,7 +231,7 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
         if (cost === 0) {
             const margin = marginOf(proven, candidate, period);
             if (margin === null) return null;
-            const proof = verifiedCheck("screen", ...input(margin, screen_phases));
+            const proof = verifiedCheck("screen", ...input(margin, screen_phases, SCREEN_CHECK_TICKS));
             if (!proof.check.holds || proof.check.wake_ups?.wake_ups_per_minute !== 0 || !edgeIsSafe(margin, proof, false)) return null;
         }
         keepLedger(candidate, run);
@@ -247,7 +248,8 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
     let plan: ReturnType<typeof unclockedRun> | undefined;
     const confirm = (accept: TightenVerifiedClockInput["accept"]): ConfirmedClock | null => {
         for (const windows of checkpoints) {
-            const confirmation = withLongRunsEndedWhereTheyFail(() => verifiedCheck("confirm", ...input(windows, FULL_CHECK_START_PHASES)));
+            // its start phases are left to whoever takes it, to make last
+            const confirmation = withLongRunsEndedWhereTheyFail(() => withLossMode("assume", () => verifiedCheck("confirm", ...input(windows, FULL_CHECK_START_PHASES))));
             const { check } = confirmation;
             if (!check.holds || check.confirmation_cut !== undefined || check.wake_ups === undefined
                 || (capture.check.long_run_proven === true && check.long_run_proven !== true)
@@ -278,7 +280,7 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
                     || Object.keys(windows).length !== Object.keys(made.clock_windows).length
                     || Object.entries(windows).some(([id, ranges]) => JSON.stringify(ranges) !== JSON.stringify(made.clock_windows[id]))
                     || exported_wiring.size !== wired.size || selected.wired_inserters.some(id => !exported_wiring.has(id))) continue;
-                const result = { ...made, used_terminal_swing_count: selected.used_terminal_swing_count, belt: selected.belt,
+                let result: BlueprintGenerationResult = { ...made, used_terminal_swing_count: selected.used_terminal_swing_count, belt: selected.belt,
                     coordinated_sources: selected.coordinated_sources, region_layer: selected.region_layer,
                     metered_takers: selected.metered_takers, round_robin_polling: selected.round_robin_polling,
                     window_maker: selected.window_maker, pickups_from_entry: selected.pickups_from_entry,
@@ -290,6 +292,8 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
                     ...(selected.region_copies && { region_copies: selected.region_copies }) };
                 const confirmed = confirmation.stock === undefined ? undefined : { stock: confirmation.stock, check };
                 if (legacy_export !== undefined && countBaseline !== undefined) legacy_export.combinators = countBaseline();
+                if (accept === undefined) result = withLossMode("run", () => withStartsSettled(result));
+                if (!result.stability_check.holds) continue;
                 if (accept?.(result, confirmed, capture.check.counters, uses_slice_three) !== false) return { result, windows };
             } catch (error) {
                 if (!(error instanceof EntityRouteError)) throw error;

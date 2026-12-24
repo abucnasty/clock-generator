@@ -18,7 +18,7 @@ import { AS_BUILT_START_PHASES } from './trial-core';
 import { trial_wiring, type BlueprintGenerationResult, type TrialConfig } from './plan/unclocked-run-types';
 import type { FractionalSwings } from './plan/fractional-swings';
 import { type AsBuiltStabilityCheck } from "./assessment";
-import { FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS } from './trial-long-run';
+import { SCREEN_CHECK_TICKS, FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS } from './trial-long-run';
 
 /** Ticks between two places tried for windows out of a loop placed one a hand (see `placedOutOfLoopWindows`) */
 const OUT_OF_LOOP_PHASE_STEP_TICKS = 4;
@@ -58,7 +58,7 @@ function placedOutOfLoopWindows(
         for (const [id, it] of at(phase)) {
             candidate.set(id, it.windows);
         }
-        const check = verifiedCheck("screen", config, candidate, window_cycle_ticks, logger, start_phases, undefined, FREE_RUNNING_CHECK_TICKS, undefined,
+        const check = verifiedCheck("screen", config, candidate, window_cycle_ticks, logger, start_phases, undefined, SCREEN_CHECK_TICKS, undefined,
             pickup_phase_cycles, "hands", swings).check;
         return check.holds && check.failed_start_offset === undefined;
     };

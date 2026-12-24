@@ -41,6 +41,9 @@ import { windowMap } from './installation';
 /** Ticks a clock is run on its own to see that the build keeps up: ten minutes of game time */
 export const FREE_RUNNING_CHECK_TICKS = 36000;
 
+/** Ticks of the long run of a clock tried in a search: what the search picks is run again for FREE_RUNNING_CHECK_TICKS */
+export const SCREEN_CHECK_TICKS = 12000;
+
 /**
  * Ticks the long run lasts when it verifies a clock WITH the windows of the inserters of a loop (see
  * `trialWithLoopWindows`): twice the standard check, the length of one game recording. The windows are an

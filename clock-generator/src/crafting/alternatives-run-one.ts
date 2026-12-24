@@ -59,7 +59,7 @@ import { CheckedLanes } from './checked-lanes-types';
 import { buildToNameOf } from './build-names';
 import { copiesJudged, CopiesTrialVerdict } from './shared-lane-trial';
 import { beatenBy, keepBeaten } from './incumbent';
-import { assess_again, lossMode, withStartsSettled, type AssessableClock } from './provisional';
+import { assess_again, lossMode, startsPending, withLossMode, withStartsSettled, type AssessableClock } from './provisional';
 import { offerPart, type CoordinatedSourcesPart } from './candidates/coordinated-sources-parts';
 import { carryFindPreview, inFindMaker, noteFindJudgement, withdrawFindCheck, withdrawFindMaker } from './find-production-preview';
 import { deciderOrderMatches, mergeCloseWindows, windowMap } from './installation';
@@ -156,6 +156,26 @@ const WITNESS_COPY_CHECKS: CopiesChecks = {
     },
 };
 
+const silent: Logger = { log: () => {}, warn: () => {}, error: () => {}, debug: () => {} };
+
+/**
+ * The loss trials of a clock whose copies share a lane, from the copies alone: the build in the game is the copies, and each loss
+ * tried on one copy is tried on them too. Without `loss` where they share none or one is not back after a loss (`fails`): the
+ * trials of one copy then say what the clock does.
+ */
+function lossesOnCopies(on: Config, result: BlueprintGenerationResult): { loss?: DisturbanceTrialAssessment; fails: boolean } {
+    const { ticks, exact_ticks } = result.simulation_duration;
+    if (on.overrides?.disturbance_trials_on_copies === false) return { fails: false };
+    const { copies_trial, holds } = verdictWithCopies({
+        config: withExportedWiring(withInternalTerminalSwingCount(on, result.used_terminal_swing_count), result),
+        windows: result.clock_windows, window_cycle_ticks: exact_ticks ?? ticks, expected_output_items: result.stability_check.expected_output_items,
+    }, () => true, true, "", silent, result.output_witness?.feed_gates ? WITNESS_COPY_CHECKS : undefined);
+    if (copies_trial === null || !holds || copies_trial.not_tried !== undefined) return { fails: !holds };
+    const { recovered_after_window_cycles } = copies_trial;
+    return { fails: false, loss: { disturbance_trial: { survives: true, broken_by: [], recovered_after_window_cycles,
+        recovered_after_ticks: recovered_after_window_cycles === null ? null : recovered_after_window_cycles * ticks } } };
+}
+
 /** Captures a clock for a staged generation's pool (`staged-capture.ts`): never a cut group's own clock inside the region step */
 function captureForStaged(capture: Omit<StagedCapture, "slot" | "layer" | "pass">): void {
     if (stagedCaptureOn() && currentRegionScope() === undefined) captureStaged(capture);
@@ -216,7 +236,8 @@ export function runAlternativeOfWithModel(
     const copies = config.setpoint.copies ?? 1;
     let result: BlueprintGenerationResult;
     try {
-        result = withStartsSettled(withSmallerTimeStudyMaker(definition.id, () => inFindMaker(definition.id, () => definition.run())));
+        result = withSmallerTimeStudyMaker(definition.id, () => inFindMaker(definition.id, () => definition.run()));
+        if (lossMode() !== "run") result = withStartsSettled(result);
     } catch (error) {
         if (error instanceof NoAllowedOutputSwingCount) {
             withdrawFindMaker(definition.id, "skipped");
@@ -290,11 +311,20 @@ export function runAlternativeOfWithModel(
     const cached = completed?.signature === signature && completed.disturbance_trial.assumed === undefined ? { disturbance_trial: completed.disturbance_trial,
         disturbance_trial_not_tried: undefined, start_dependence: completed.start_dependence, recovery_proof_rows: completed[primitive_recovery_rows] }
         : verification_cache?.get(signature);
+    const on_copies = cached || !held || lossMode() !== "run" ? undefined : lossesOnCopies(definition.planned_on ?? config, result);
     let loss: DisturbanceTrialAssessment = cached
         ? { disturbance_trial: cached.disturbance_trial, disturbance_trial_not_tried: cached.disturbance_trial_not_tried, recovery_proof_rows: cached.recovery_proof_rows }
-        : !held ? { disturbance_trial: null } : result.output_witness?.feed_gates
+        : !held ? { disturbance_trial: null } : on_copies?.loss ?? (result.output_witness?.feed_gates
             ? witnessDisturbanceVerdict(definition.planned_on ?? config, result, logger, report)
-            : disturbanceTrialVerdictOf(definition.planned_on ?? config, result, logger, report);
+            : disturbanceTrialVerdictOf(definition.planned_on ?? config, result, logger, report));
+    // the start phases last: a clock that does not get back from a loss needs none of them
+    if (lossMode() === "run" && startsPending(result)) {
+        if (held && loss.disturbance_trial?.survives !== false && on_copies?.fails !== true) {
+            result = withStartsSettled(result);
+            held = holds(result);
+            if (!held) loss = { disturbance_trial: null };
+        } else result = withLossMode("skip", () => withStartsSettled(result));
+    }
     let used = definition;
     // the inserters of a loop on windows: a clock that does not meet goal 1 with them is made again with the loop's own
     // inserters always enabled, then with those out of the loop always enabled too, as every clock was before they had
@@ -674,7 +704,7 @@ export function runAlternativeOfWithModel(
         };
         const optimized = mergeCloseWindows(on, result, logger, verifyMerge, candidate => {
             if (windowDeciderCount(candidate.blueprint) >= kept.deciders) return null;
-            const loss = disturbanceTrialVerdictOf(on, candidate, logger, report);
+            const loss = (lossMode() === "run" ? lossesOnCopies(on, candidate).loss : undefined) ?? disturbanceTrialVerdictOf(on, candidate, logger, report);
             if (loss.disturbance_trial?.survives !== true) return null;
             const start_dependence = config.overrides?.check_start_dependence === true
                 ? startDependenceVerdictOf(on, candidate, true, logger, report) : null;
