@@ -37,7 +37,7 @@ import { MAX_SAMPLED_START_KEY_CHARACTERS, sampledStartInputs, type SampledStart
 import { shortStartKey, type ShortStartMemo } from './short-start-memo';
 import { countRunMemoHit, runsThatMakeWindows, withSampledRunWork, withTickPurpose } from '../tick-ledger';
 import { withTrialWiring } from './unclocked-run-types';
-import { setFractionalStart } from './unclocked-run-types';
+import { setFractionalStart } from './fractional-swings';
 import type { BuildRun, GenerateClockOptions, RunOptions, SimulationStabilityCheck } from './unclocked-run-types';
 import { alwaysEnabledByConfig, outputsOfBuild, windowsFromHistory } from './unclocked-run-helpers';
 import type { PickupStart } from './unclocked-run-helpers';

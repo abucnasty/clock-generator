@@ -4,7 +4,7 @@ import type { Config } from "../config";
 import { internalTerminalSwingCount, maximumOutputWait, nextOutputSwingPass, outputSwingLimitInsights, qualifiesAtOutputWait, swingCountAllowed,
     withInternalTerminalSwingCount, withoutInternalTerminalSwingCount, type OutputSwingPass } from "./output-swing-pass";
 import { swingCountsListed } from "./plan/allocation";
-import type { OutputLinesEvidence } from "./plan/core-result";
+import type { OutputLinesEvidence } from "./plan/core-output-lines";
 
 const pass: OutputSwingPass = {
     wait: 0,

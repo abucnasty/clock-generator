@@ -23,7 +23,7 @@ describe("request-local duplicate verification", () => {
     ] as const)("assesses a matching clock of $build only once and still supplies a valid run for dependency checks", async ({ build, repeats, by }) => {
         const config = await loadConfigFromFile(config_paths[build]);
         const recovery = vi.spyOn(trial, "disturbanceTrialVerdictOf");
-        const generated = generateClockAlternatives(config, {logger: quiet});
+        const generated = generateClockAlternatives(config, {logger: quiet, check_every_clock: true});
         const keys = recovery.mock.calls.map(([asked, result]) => signature(asked, result));
         expect(keys.length).toBeGreaterThan(1);
         // the clocks of the windows made by arithmetic and of the windows shaped against ghost wakeups are tried while the primary
@@ -53,7 +53,7 @@ describe("request-local duplicate verification", () => {
         if (build === "COPPER_CABLE_FAST") expect([selected.ranking.recovery_window_cycles, other.ranking.recovery_window_cycles]).toEqual([2, 1]);
         // A later request must make its own checks, rather than inherit a verdict from this generation.
         const first_count = recovery.mock.calls.length;
-        generateClockAlternatives(config, {logger: quiet});
+        generateClockAlternatives(config, {logger: quiet, check_every_clock: true});
         expect(recovery.mock.calls.length).toBe(first_count * 2);
     });
 
@@ -62,7 +62,7 @@ describe("request-local duplicate verification", () => {
         const config = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
         const recovery = vi.spyOn(trial, "disturbanceTrialVerdictOf");
         const planned = vi.spyOn(planning, "clockOfPlan");
-        const generated = generateClockAlternatives(config, {logger: quiet});
+        const generated = generateClockAlternatives(config, {logger: quiet, check_every_clock: true});
         // laneHandRoomTicks gives each belt pickup of the sample the room, so the windows of the planning run are tried with the room
         // inside them (clockOfPlan, lane_hand_room "inside") while the primary windows are chosen, and again as the alternative
         const inside = new Set(planned.mock.calls.flatMap(([, room], index) => {

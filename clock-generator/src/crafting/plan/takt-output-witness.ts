@@ -20,7 +20,8 @@ import { AS_BUILT_START_PHASES, runClockOnBuild, withExportedWiring, type ClockT
 import { startShiftsOf } from '../trial-start-phases';
 import { checkTaktWitnessLedger } from './takt-output-hands';
 import { checkedClock, clockBeltOf } from './unclocked-run';
-import { fractionalSwingsOf, type BlueprintGenerationResult, type GenerateClockOptions, type MachineStartStock } from './unclocked-run-types';
+import { type BlueprintGenerationResult, type GenerateClockOptions, type MachineStartStock } from './unclocked-run-types';
+import { fractionalSwingsOf } from './fractional-swings';
 import { SIMULATION_BUDGET_TICKS } from './clock-window-cycle-limit';
 import type { TrialRun, UnclockedRun } from './unclocked-run-build';
 import { DRAINED_WARMUP_BINS, activeFeeds, boundaryAt, effectiveBits, openingsOf, pairedOutputs, upstreamItems, withDeclaredOutputs, witnessHorizons, witnessRefusal } from './takt-output-witness-helpers';

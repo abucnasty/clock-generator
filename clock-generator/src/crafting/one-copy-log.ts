@@ -4,7 +4,7 @@ import type { SerializableClockWindows } from "./clock";
 import { inserterEnds } from "./inserter-counters";
 import type { StockRecording } from "./machine-stock";
 import { noteRunOfOneCopy, timedCheck } from "./maker-log";
-import type { FractionalSwings } from "./plan/unclocked-run-types";
+import type { FractionalSwings } from "./plan/fractional-swings";
 import { type InserterTimetableRecord, timetableOf, type TimetableLine, windowRangesOf } from "./timetable";
 import { type Ledger, ledgerOfStock } from "./wake-ledger";
 

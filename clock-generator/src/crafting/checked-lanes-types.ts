@@ -1,5 +1,5 @@
 import { sameItem, type ItemRef } from '../data/item-ref';
-import type { OutputLinesStatus } from './plan/core-result';
+import type { OutputLinesStatus } from './plan/core-output-lines';
 import type { Config } from '../config/schema';
 import type { Logger } from '../common/logger';
 import { recipeForItemTransfers } from '../config/output-transfer';

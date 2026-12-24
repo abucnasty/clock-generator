@@ -216,7 +216,8 @@ export function findFailedClause(
     if (!topology.shared.every(lane => rows.some(row => row.belt_id === lane.belt_id && row.lane === lane.lane))) {
         return "checked_lane_missing";
     }
-    if (topology.modelled.length === 0) return;
+    // while a search takes a clock to get back from every loss (provisional.ts), it takes it to with the copies too
+    if (topology.modelled.length === 0 || recovery.assumed === true) return;
 
     const copies = recovery.on_copies;
     if (!topology.copies_trials_enabled

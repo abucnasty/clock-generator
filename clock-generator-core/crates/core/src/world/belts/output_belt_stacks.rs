@@ -24,6 +24,13 @@ impl LineStacks {
         self.entries.iter().map(|s| self.absolute(s))
     }
 
+    pub(super) fn section(&self, start: i64, end: i64) -> impl ExactSizeIterator<Item = JoinStack> + '_ {
+        let before = |at| self.entries.partition_point(|s| s.position - self.travel < at);
+        let first = if start == 0 { 0 } else { before(start) };
+        let last = if end == i64::MAX { self.len() } else { before(end) };
+        self.entries[first..last].iter().map(move |s| JoinStack { position: s.position - self.travel - start, ..*s })
+    }
+
     fn absolute(&self, stack: &JoinStack) -> JoinStack {
         JoinStack { position: stack.position - self.travel, ..*stack }
     }

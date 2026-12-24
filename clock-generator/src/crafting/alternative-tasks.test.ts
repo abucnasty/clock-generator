@@ -486,7 +486,7 @@ describe("swing counts whose counter is too long for the long run to count wake-
             return generate(given, opts);
         });
         const not_made: NotMadeClock[] = [];
-        const generated = generateClockAlternatives(config, {...options, onNotMade: clock => not_made.push(clock)});
+        const generated = generateClockAlternatives(config, {...options, check_every_clock: true, onNotMade: clock => not_made.push(clock)});
         const ids = generated.alternatives.map(it => it.id);
         const pruned = stone_wake_less.map(count => `takt_batches_observed_swings_${count}`);
         expect(made.filter(count => stone_wake_less.includes(count))).toEqual([]);

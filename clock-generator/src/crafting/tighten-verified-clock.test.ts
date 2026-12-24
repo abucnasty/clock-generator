@@ -206,10 +206,11 @@ it("keeps screening a whole group after a partial win and discards ties", () => 
     expect(screenTightening(baseline, [{
         ids: [id], cands: [partial, tied, tighter], fallback: [{ ids: [id], cands: [fallback] }],
     }], 71.25, screen)).toEqual([{ [id]: tighter }, { [id]: partial }]);
+    // the third argument is the best clock so far, the one the next has to beat
     expect(screen.mock.calls).toEqual([
-        [{ [id]: partial }, 71.25],
-        [{ [id]: tied }, 67.5],
-        [{ [id]: tighter }, 67.5],
+        [{ [id]: partial }, 71.25, baseline],
+        [{ [id]: tied }, 67.5, { [id]: partial }],
+        [{ [id]: tighter }, 67.5, { [id]: partial }],
     ]);
 });
 

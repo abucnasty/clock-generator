@@ -203,7 +203,8 @@ impl OutputBelt {
             // Planning allocates a motion for each stack. Walk short gaps directly.
             // A loader taking its head within two steps also leaves at most one
             // step to batch, so check that before constructing any motions.
-            if !has_inputs && tick - self.done >= 4 && !self.lines.iter().any(|line| {
+            if !has_inputs && tick - self.done >= 4 && !self.order.iter().any(|&l| {
+                let line = &self.lines[l];
                 line.end == End::Opening
                     || (line.end == End::Loader && line.stacks.first().is_some_and(|s| s.position < LOADER_TAKE_POSITION + 2 * STEP))
             }) {

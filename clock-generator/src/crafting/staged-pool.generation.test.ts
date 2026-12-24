@@ -46,7 +46,7 @@ describe("the pool", () => {
 
     it("holds a verified window merge as a replacement: the exact clock and the merged clock both", async () => {
         const variant = blockedOutputClockCases().find(it => it.name === "blocked-output-turbo-stack-2")!;
-        const { staged } = stagedRun(blockedOutputClockConfig(variant));
+        const { staged } = stagedRun(blockedOutputClockConfig(variant), { check_every_clock: true });
         expectStagedParts(staged);
         const merges = staged.pool.filter(entry => entry.provenance.some(it => it.kind === "window_merge"));
         expect(merges.length).toBeGreaterThan(0);

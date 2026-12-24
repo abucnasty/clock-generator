@@ -89,7 +89,7 @@ describe("the per-branch clock of a build whose inserters share lanes", () => {
     it("is never the clock with fewest wakeups that loses swings on the lanes, but the one that holds with them", async () => {
         const compositions: Composition[] = [];
         const generated = generateClockAlternatives(await twoCopies(),
-            { logger: quiet, makerLog: event => { if (event.event === "composition") compositions.push(event as Composition); } });
+            { logger: quiet, check_every_clock: true, makerLog: event => { if (event.event === "composition") compositions.push(event as Composition); } });
         const read = (event: Composition) => [event.outcome, event.wake_ups, event.parts["belt:5"], (event.reason as MakerReason | null)?.code ?? null];
         // the clock that the choice for one copy ends on is dropped, and never listed
         const fewest = compositions.filter(event => event.wake_ups === 20).map(read);
@@ -112,7 +112,7 @@ describe("the per-branch clock of a build where the local choice keeps the recom
     it("judges the recommended clock with the copies under the listing's keys: the listing's judgement is a hit", async () => {
         const config = withCopies(await loadConfigFromFile(config_paths.UTILITY_SCIENCE_120), 2);
         const hits = withRunMemo(() => {
-            generateClockAlternatives(config, { logger: quiet });
+            generateClockAlternatives(config, { logger: quiet, check_every_clock: true });
             const memo = currentRunMemo()!;
             return [memo.shared_lane_check_hits, memo.copies_trial_hits];
         });

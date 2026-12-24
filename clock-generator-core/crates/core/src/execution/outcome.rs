@@ -191,6 +191,7 @@ impl LoopLedger {
 }
 
 pub struct RunOutcome {
+    pub(crate) answer_size: crate::session::AnswerSize,
     pub fields: Fields,
     pub loops: Loops,
     pub(crate) loop_ledger: LoopLedger,

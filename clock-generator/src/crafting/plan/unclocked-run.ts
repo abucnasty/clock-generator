@@ -38,8 +38,10 @@ import { AlwaysOnReason, alwaysOnReasonsOf, classifyEntities } from '../enable-c
 import { withTickPurpose } from '../tick-ledger';
 import { AS_BUILT_START_PHASES, runClockOnBuild } from '../trial-core';
 import { FREE_RUNNING_CHECK_TICKS } from '../trial-long-run';
-import { fractionalSwingsOf, serializeInserterClocks } from './unclocked-run-types';
-import type { BlueprintGenerationResult, ClockOnlyRun, FractionalSwings, FuelConsumptionView, GenerateClockOptions } from './unclocked-run-types';
+import { serializeInserterClocks } from './unclocked-run-types';
+import { fractionalSwingsOf } from './fractional-swings';
+import type { BlueprintGenerationResult, ClockOnlyRun, FuelConsumptionView, GenerateClockOptions } from './unclocked-run-types';
+import type { FractionalSwings } from './fractional-swings';
 import { cargoWindows, clockedByConfig, maxSwingsPossibleOf, outputsOfBuild, serializeClockWindows, withInserterClocks } from './unclocked-run-helpers';
 import { machineFactsOfRegistry, unclockedRun, windowTransferHistory } from './unclocked-run-build';
 import type { TrialRun, UnclockedRun } from './unclocked-run-build';

@@ -472,8 +472,8 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     // The planner attaches an incumbent only to non-nested, non-exhaustive search tasks; this host only checks the build/option guard.
     const may_cut = confirmationCutApplies(config, options.confirmation_cut, nested);
     const skipped_searches: string[] = [];
-    /** The stable clock on offer from the runs so far, which a later clock has to beat to be selected */
-    const toBeat = () => options.check_every_clock === true || !may_cut || pass !== undefined ? undefined : stableClockOnOfferWithModel(model, runs, it => it.ranking);
+    /** The stable clock on offer from the runs so far, which a later clock has to beat to be selected. Layer 2 of an exhaustive generation checks every clock. */
+    const toBeat = () => options.check_every_clock === true || open || !may_cut || pass !== undefined ? undefined : stableClockOnOfferWithModel(model, runs, it => it.ranking);
     total = 1;
     // Replies extend the planner's ordered batches.
     for (const { group, admitted, skipped } of state.batches) {

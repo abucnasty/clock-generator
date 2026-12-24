@@ -119,6 +119,7 @@ fn _assert_all_inputs_classified(options: &RunOptions, members: &Members) {
         stock_texts: _,
         line_events: _,
         flat_counts: _,
+        flat_drops: _,
         copies_belt: _,
         fuel_levels: _,
         timeline_recording: _,
