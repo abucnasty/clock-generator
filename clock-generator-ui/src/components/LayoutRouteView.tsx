@@ -158,6 +158,7 @@ export function LayoutRouteView({ route, layout, fill, outline = null, taken = n
         if (view === null) {
             const camera_framed = frameStretchOf(around, size);
             framed.current = { camera: camera_framed, around };
+            // eslint-disable-next-line react-hooks/set-state-in-effect -- it can move the parent's camera, which no render may do
             setView(camera_framed);
             return;
         }

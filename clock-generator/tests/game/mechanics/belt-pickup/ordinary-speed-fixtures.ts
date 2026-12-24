@@ -31,7 +31,7 @@ export function ordinaryAtSpeed(text: string, speed: FixtureBeltSpeed, gated = t
     if (gated) {
         const input = entities.find(e => e.name === "stack-inserter" && e.position.x === plant.position.x - 1.5
             && e.position.y === plant.position.y + 2.5)!;
-        const gate_id = next_id++;
+        const gate_id = next_id;
         entities.push({entity_number: gate_id, name: "constant-combinator", position: {x: input.position.x - 1, y: input.position.y}});
         decoded.blueprint.wires = [...(decoded.blueprint.wires ?? []), [input.entity_number, 1, gate_id, 1]];
     }
