@@ -56,14 +56,14 @@ fn belt_bytes(belts: &Belts) -> usize {
     }).sum::<usize>();
     let output = belts.output_belt.as_ref().map_or(0, |belt| {
         let lines = belt.lines.iter().map(|line| {
-            slice_bytes(&line.ups) + slice_bytes(&line.senders) + slice_bytes(&line.stacks)
+            slice_bytes(&line.ups) + slice_bytes(&line.senders) + line.stacks.len() * std::mem::size_of::<crate::output_belt::JoinStack>()
         }).sum::<usize>();
         let hands = &belt.hands;
         let done = hands.done.iter().map(|(_, records)| slice_bytes(records)).sum::<usize>();
         let evidence = hands.evidence.as_ref().map_or(0, |e| e.continuation_clone_bytes(belt.next_id.max(0) as usize));
         (slice_bytes(&belt.put) + slice_bytes(&belt.order) + slice_bytes(&belt.lines) + lines
             + slice_bytes(&belt.splitters) + slice_bytes(&belt.drops) + slice_bytes(&belt.ends.loaders)
-            + slice_bytes(&belt.ends.cuts) + slice_bytes(&belt.ends.pending) + slice_bytes(&hands.drops)
+            + slice_bytes(&belt.ends.sections) + slice_bytes(&belt.ends.cuts) + slice_bytes(&belt.ends.pending) + slice_bytes(&hands.drops)
             + slice_bytes(&hands.done) + done).saturating_add(evidence)
     });
     (slice_bytes(&belts.belts) + slice_bytes(&belts.lanes) + slice_bytes(&belts.traffics)

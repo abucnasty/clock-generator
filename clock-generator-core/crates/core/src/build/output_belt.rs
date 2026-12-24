@@ -708,7 +708,7 @@ fn model_of(join: &Join, now: i64) -> Res<(OutputBelt, Vec<usize>, Vec<String>)>
         .iter()
         .map(|l| {
             let cap = ((l.length as f64) / 64.0).ceil() as usize + 2;
-            JoinLine { length: l.length, feeds: None, end: l.end.unwrap_or(End::None), side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: vec![], cap }
+            JoinLine { length: l.length, feeds: None, end: l.end.unwrap_or(End::None), side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: Default::default(), cap }
         })
         .collect();
     for (k, spec) in join.lines.iter().enumerate() {
@@ -866,6 +866,47 @@ fn on_a_modelled_belt(config: &Config, number: u64) -> bool {
 pub struct Installed {
     pub loaders: Vec<usize>,
     pub ids: Vec<String>,
+}
+
+/// One prepared world fixes the one-copy layout, its inserter order and
+/// traffic indices. A control swap changes none of them. Keep the model
+/// before any movement, with its evidence, so every run can choose whether
+/// to record it. The shared lanes of a copies run have their own install.
+#[derive(Default)]
+pub(crate) struct OneCopyLines(std::sync::OnceLock<Template>);
+
+struct Template {
+    belt: Option<Box<OutputBelt>>,
+    ids: Vec<String>,
+    statuses: Option<Vec<DropStatus>>,
+}
+
+impl OneCopyLines {
+    pub(crate) fn install(&self, world: &mut World, labels: &mut Labels, config: &Config, record: bool) -> Res<Option<Vec<DropStatus>>> {
+        if config.output_lines.is_none() {
+            return Ok(install_one_copy(world, labels, config)?.statuses.filter(|_| record));
+        }
+        if let Some(template) = self.0.get() {
+            if let Some(belt) = &template.belt {
+                let mut belt = (**belt).clone();
+                belt.done = world.tick;
+                for &(t, _, at, _) in &belt.hands.evidence.as_ref().expect("output lines record their drops").named {
+                    let traffic = &mut world.belts.traffics[t];
+                    *traffic = Traffic { output_drop: Some(at), ..Traffic::new(traffic.speed) };
+                }
+                world.belts.output_belt = Some(belt);
+                labels.output_belt_lines.clone_from(&template.ids);
+            }
+            return Ok(if record { template.statuses.clone() } else { None });
+        }
+        let outcome = install_one_copy(world, labels, config)?;
+        self.0.get_or_init(|| Template {
+            belt: outcome.installed.as_ref().map(|_| Box::new(world.belts.output_belt.as_ref().expect("installed").clone())),
+            ids: labels.output_belt_lines.clone(),
+            statuses: outcome.statuses.clone(),
+        });
+        Ok(outcome.statuses.filter(|_| record))
+    }
 }
 
 /// `installOutputBeltOfOneCopy` (`oneCopyOutputBelt`, then `putOutputBelt`) into a one-copy world at the tick it stands
