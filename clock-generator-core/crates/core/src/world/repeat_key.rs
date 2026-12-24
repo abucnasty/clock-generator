@@ -1394,6 +1394,7 @@ mod proof_ledger_tests {
                     cuts: vec![(1, End::Shut)],
                     pending: vec![(1, End::Opening)],
                     item: None,
+                    sections: vec![],
                 },
                 hands: Default::default(),
             });
