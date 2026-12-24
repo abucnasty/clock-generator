@@ -60,7 +60,10 @@ type AsBuiltCheckInputs = [config: Config, decider_windows: Map<string, OpenRang
     passed?: { run: AsBuiltRun; long_run_ticks: number }, pickup_phase_cycles?: boolean, stock_detail?: StockDetail, swings?: FractionalSwings];
 
 /** Told of the wake-ups and the run once the long run holds, before any start phase: true ends the check there */
-type LongRunDiscard = (wakeups: number, run: AsBuiltRun) => boolean;
+type LongRunDiscard = ((wakeups: number, run: AsBuiltRun) => boolean) & {
+    /** The check only screens the clock: another one confirms it before it is listed, from start phases warmed up whole */
+    screens?: true;
+};
 
 type CheckThrough = "long-run" | "starts" | LongRunDiscard;
 
@@ -297,7 +300,7 @@ function executeAsBuiltCheck(
         return { result, check, stock };
     }
     return afterTheLongRun(config, decider_windows, window_cycle_ticks, logger, start_phases, report, long_run_ticks,
-        { result, check, stock }, swings, sampled_start_owner, trace, !strict || discard !== undefined);
+        { result, check, stock }, swings, sampled_start_owner, trace, !strict || discard?.screens === true);
 }
 
 /** A quick trial of a clock whose starts run its whole counter takes each start phase of this many; the check of a clock that is kept takes all */

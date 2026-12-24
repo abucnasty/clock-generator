@@ -40,6 +40,7 @@ import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, 
 import { SkippedWindowVariant, alternativeDefinitions, primaryDefinition, primaryTaktDefinition, splitLowerSwingDefinitions, takesFuelOffABelt, withChestDrillFallbacks } from './alternatives-definitions';
 import type { HandRoomComparison, VerificationAssessment } from './alternatives-definitions';
 import { runAlternativeOfWithModel } from './alternatives-run-one';
+import { searchedBefore } from './kept-makers';
 
 /**
  * Runs the one pending smaller Time Study trial for the open top-level allowance, if one is waiting.
@@ -422,10 +423,12 @@ function planPrimaryAndTasks(
     const pass_result = pass_primary === undefined ? result : pass_primary?.value.result ?? null;
     const actual_definition = pass_primary?.value.definition ?? definition;
     // once a generation; where it goes changes no result, since the coverage check reads the game data itself when it comes first
-    warnUncalibratedBeltPickups(config, logger);
-    warnLanesSharedByCopies(config, logger);
-    warnSideLoadedDrops(config, logger);
-    warnMachinePrototypes(config, logger);
+    if (!searchedBefore()) {
+        warnUncalibratedBeltPickups(config, logger);
+        warnLanesSharedByCopies(config, logger);
+        warnSideLoadedDrops(config, logger);
+        warnMachinePrototypes(config, logger);
+    }
     const primary = {
         ...withChestDrillFallbacks([actual_definition], config, true,
             fallback_config => [primaryDefinition(fallback_config, options, options.onProgressDetail)])[0],

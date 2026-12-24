@@ -1,3 +1,4 @@
+import { lossMode } from './provisional';
 import { verifiedCheck, type AsBuiltRun } from "./trial-as-built";
 import type { ItemRef } from '../data/item-ref';
 import { windowCycleTicks, type WindowCycle } from '../common/subtick-window-cycle';
@@ -203,7 +204,8 @@ export function loopWindowsMargin(
 ): string | null {
     // The wiring policy can resolve differently for each move, so key by its identity across the whole margin check.
     const memo = currentRunMemo();
-    const key = memo === undefined ? null : canonicalKey([config, config[trial_wiring]?.memo_key, swings, window_cycle_ticks, pickup_phase_cycles, inserter_ids,
+    // A provisional search takes the start phases of a check to hold (provisional.ts): its judgement is none of a search with every trial.
+    const key = memo === undefined ? null : canonicalKey([lossMode() === "assume", config, config[trial_wiring]?.memo_key, swings, window_cycle_ticks, pickup_phase_cycles, inserter_ids,
         Array.from(windows, ([id, ranges]) => [id, ranges.map(range => [range.start_inclusive, range.end_inclusive])])]);
     return memo === undefined || key === null ? marginOfLoopWindows(config, windows, inserter_ids, window_cycle_ticks, logger, pickup_phase_cycles, swings, report)
         : memo.judgement(key, () => marginOfLoopWindows(config, windows, inserter_ids, window_cycle_ticks, logger, pickup_phase_cycles, swings, report));

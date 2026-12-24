@@ -286,7 +286,8 @@ export function runAlternativeOfWithModel(
     // where the exported clock does not; in game, recordings matched the clock-only check
     let held = originally_held;
     const completed = result.primitive_round_robin_polling?.verification;
-    const cached = completed?.signature === signature ? { disturbance_trial: completed.disturbance_trial,
+    // the verification of a provisional clock is only taken to pass
+    const cached = completed?.signature === signature && completed.disturbance_trial.assumed === undefined ? { disturbance_trial: completed.disturbance_trial,
         disturbance_trial_not_tried: undefined, start_dependence: completed.start_dependence, recovery_proof_rows: completed[primitive_recovery_rows] }
         : verification_cache?.get(signature);
     let loss: DisturbanceTrialAssessment = cached
