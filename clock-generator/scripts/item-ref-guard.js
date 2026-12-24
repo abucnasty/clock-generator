@@ -5,6 +5,7 @@ const project = path.resolve(process.argv[2]);
 const read = ts.readConfigFile(project, ts.sys.readFile);
 if (read.error) throw new Error(ts.flattenDiagnosticMessageText(read.error.messageText, "\n"));
 const config = ts.parseJsonConfigFileContent(read.config, ts.sys, path.dirname(project));
+if (config.errors.length > 0) throw new Error(config.errors.map(error => ts.flattenDiagnosticMessageText(error.messageText, "\n")).join("\n"));
 const program = ts.createProgram(config.fileNames, config.options);
 const checker = program.getTypeChecker();
 const sourceFiles = program.getSourceFiles();

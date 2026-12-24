@@ -12,11 +12,11 @@ describe('the check that dist/ is the build of src/', () => {
         fs.writeFileSync(file, '');
         fs.utimesSync(file, seconds, seconds);
     };
-    const stale = () => staleBuilds(path.join(dir, 'src'), path.join(dir, 'dist'), path.join(dir, 'tsconfig.json'));
+    const stale = () => staleBuilds(path.join(dir, 'src'), path.join(dir, 'dist'), path.join(dir, 'tsconfig.build.json'));
 
     beforeEach(() => {
         dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fresh-build-'));
-        write('tsconfig.json', 50);
+        write('tsconfig.build.json', 50);
         for (const name of ['index', 'deep/part']) {
             write(`src/${name}.ts`, 100);
             write(`dist/${name}.js`, 200);
@@ -39,12 +39,19 @@ describe('the check that dist/ is the build of src/', () => {
     });
 
     it('refuses a build from before a change of the compiler settings', () => {
-        write('tsconfig.json', 300);
-        expect(stale()).toEqual(['tsconfig.json']);
+        write('tsconfig.build.json', 300);
+        expect(stale()).toEqual(['tsconfig.build.json']);
     });
 
     it('refuses a missing build', () => {
         fs.rmSync(path.join(dir, 'dist'), { recursive: true });
         expect(stale()).toHaveLength(2);
+    });
+
+    it('needs a build that writes every file or none', () => {
+        // an incremental build leaves a file whose content stays the same older than its source, and does not miss a deleted one
+        const config = fs.readFileSync(path.resolve(__dirname, '../../tsconfig.build.json'), 'utf8');
+        expect(config).toContain('"outDir": "dist"');
+        expect(config).not.toMatch(/"(incremental|composite)"/);
     });
 });
