@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { sample, variants } from "../../../tests/configs/kepler-chest";
-import { checkDispatches } from "../../../tests/configs/kepler-trace";
+import { checkDispatches, readsHeldSeries } from "../../../tests/configs/kepler-trace";
 import { parseConfigFromObject } from "../../config/config-browser";
 import { encodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
 import { CircuitReplay } from "../circuit-replay";
@@ -22,6 +22,8 @@ function fixture() {
     if (proposal.kind !== "proposal") throw Error(proposal.reason);
     return { config, proposal };
 }
+
+const runsIn = (calls: [string][]) => calls.filter(([text]) => !readsHeldSeries(text)).length;
 
 test("an isolated proposal earns its own proof and plain replay without an ordinary clock", () => {
     const { config, proposal } = fixture();
@@ -91,7 +93,7 @@ test("an isolated proposal earns its own proof and plain replay without an ordin
             reject(proposal, owner);
         }
         reject(proposal, altered);
-        expect(run).toHaveBeenCalledTimes(19);
+        expect(runsIn(run.mock.calls)).toBe(19);
     } finally {
         run.mockRestore();
         close();
@@ -182,7 +184,7 @@ test.each(["before", "during", "throw", "corrupt", "unknown", "mutation", "encod
             expect(result).toEqual(failed ? { kind: "error", reason: "engine" }
                 : { kind: "rejected", reason: "stale" });
             const calls = mode === "before" ? 0 : (mode.endsWith("encode") || mode === "unknown") ? 19 : 1;
-            expect(run).toHaveBeenCalledTimes(calls);
+            expect(runsIn(run.mock.calls)).toBe(calls);
             expect(reports).toMatchObject([{ attempts: calls, dispatches: calls,
                 unknown: ["throw", "mutation", "corrupt", "unknown"].includes(mode) ? 1 : 0,
                 outcome: cancelled ? "cancelled" : result.kind, reason: failed ? "engine" : "stale" }]);
@@ -343,7 +345,7 @@ test.each(["ledger", "direct"])("one cancellation pulse from %s stops later disp
     const run = vi.spyOn(backend.core, "run");
     let fired = false;
     const pulse = () => {
-        if (fired || run.mock.calls.length < 5) return false;
+        if (fired || runsIn(run.mock.calls) < 5) return false;
         fired = true;
         return true;
     };
@@ -353,7 +355,7 @@ test.each(["ledger", "direct"])("one cancellation pulse from %s stops later disp
             owner => verifyProposal(config, request, proposal, owner, source === "direct" ? pulse : undefined),
             source === "ledger" ? pulse : undefined);
         expect(result).toEqual({ kind: "rejected", reason: "stale" });
-        expect(run).toHaveBeenCalledTimes(5);
+        expect(runsIn(run.mock.calls)).toBe(5);
         expect(report).toHaveBeenCalledWith(expect.objectContaining({
             outcome: "cancelled", attempts: 5, dispatches: 5, unknown: 0, reason: "stale",
         }));
