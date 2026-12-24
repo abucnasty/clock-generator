@@ -652,6 +652,7 @@ function ladderCoreCalls<S, F>(to: RunBackend, counted: RunCounts, input: Ladder
     const belt = stated || lines;
     for (;;) {
         const members: Record<string, boolean> = stop_at === null || belt ? { copies: true, shadow: true } : { shadow: true };
+        if (lines) members.line_events = true;
         const request = ladderRequestOf(input, parts.window_cycles, stop_at, members);
         calls++;
         last = ask(to, counted, request.text);

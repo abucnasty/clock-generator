@@ -1323,6 +1323,78 @@ pub fn judged_window(last: i64, window_cycle_ticks: f64) -> (i64, i64) {
     (start(first), start(end))
 }
 
+/// The ladder judge reads the same hands at several earlier cuts. Send one
+/// line table and one row per hand, retaining the tick of every placement,
+/// hold and merge used by the judge (core-result.ts, handsAt).
+pub(crate) fn line_events<'a>(
+    statuses: &'a [DropStatus], window: (i64, i64), records: &'a [crate::output_belt_hands::HandRecord],
+    origin: i64, ids: &'a [String], config: &'a Config,
+) -> impl Serialize + 'a {
+    use crate::output_belt_hands::{Blocker, HandRecord};
+    use crate::serialization::written::list;
+    use serde::ser::SerializeSeq;
+    use serde_json::json;
+
+    #[derive(Serialize)]
+    struct Lines<E, S, T> {
+        events: E,
+        statuses: S,
+        terminals: T,
+        window: (i64, i64),
+    }
+
+    struct Event<'a> {
+        record: &'a HandRecord,
+        origin: i64,
+        end: i64,
+        ids: &'a [String],
+    }
+
+    impl Serialize for Event<'_> {
+        fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            let r = self.record;
+            let tick = |t: Option<i64>| t.filter(|&t| t < self.end).map(|t| t - self.origin);
+            let queued = tick(r.queued);
+            let held = tick(r.held);
+            let ids = self.ids;
+            let join = r.join.filter(|_| queued.is_some() || held.is_some()).map(|j| match j {
+                Blocker::SideLoad { sender, receiver } => json!({"kind":"side_load", "sender":ids[sender], "receiver":ids[receiver]}),
+                Blocker::Splitter { input, output } => json!({"kind":"splitter", "input":ids[input], "output":ids[output]}),
+                Blocker::End { line } => json!({"kind":"end", "line":ids[line]}),
+            });
+            let mut row = serializer.serialize_seq(None)?;
+            row.serialize_element(&r.inserter)?;
+            row.serialize_element(&r.copy)?;
+            row.serialize_element(&r.line)?;
+            row.serialize_element(&(r.arrival - self.origin))?;
+            row.serialize_element(&tick(r.last))?;
+            row.serialize_element(&queued)?;
+            row.serialize_element(&held)?;
+            row.serialize_element(&tick(r.crossed))?;
+            row.serialize_element(&join)?;
+            for stack in r.stacks.iter().filter(|s| s.put < self.end) {
+                let merged = tick(stack.merged);
+                row.serialize_element(&(stack.put - self.origin))?;
+                row.serialize_element(&merged)?;
+                row.serialize_element(&stack.terminal.filter(|_| merged.is_some()))?;
+            }
+            row.end()
+        }
+    }
+
+    let end = window.1 + origin;
+    let lanes = config.output_lines.as_ref().and_then(|l| l.terminal_lanes.as_deref()).unwrap_or_default();
+    Lines {
+        events: list(records.iter().filter(move |r| r.arrival < end).map(move |record| Event { record, origin, end, ids })),
+        statuses: list(statuses.iter().map(|s| s.value("status"))),
+        terminals: list(ids.iter().map(move |line| match lanes.iter().find(|t| &t.line == line) {
+            None => json!({"line":line}),
+            Some(lane) => json!({"line":line,"belt":lane.belt,"lane":lane.lane}),
+        })),
+        window,
+    }
+}
+
 /// The answer's `output_lines` member: each drop's status, the judged window, and every hand of the installed drops
 /// that started before the window's end as it stood then (`HandRecord::at`): its ticks counted from `origin`, each event at
 /// or after the end left out (null, or a stack not yet put). Every event carries its tick, so a reader cuts it back to any

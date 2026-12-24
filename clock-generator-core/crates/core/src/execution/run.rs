@@ -1735,8 +1735,15 @@ fn run_clock(
             None => (span_last_tick - relative_start, relative_start),
         };
         let window = crate::output_belt_config::judged_window(last, w);
-        let records = world.belts.output_belt.as_mut().map(|b| b.hand_records(b.done.max(world.tick))).unwrap_or_default();
-        written(crate::output_belt_config::lines_member(statuses, window, &records, origin, &labels.output_belt_lines, lines_config))
+        let records = world.belts.output_belt.as_mut().and_then(|belt| {
+            belt.advance_to(belt.done.max(world.tick));
+            belt.hands.evidence.as_ref().map(|e| e.records.as_slice())
+        }).unwrap_or_default();
+        if input.members.line_events {
+            written(crate::output_belt_config::line_events(statuses, window, records, origin, &labels.output_belt_lines, lines_config))
+        } else {
+            written(crate::output_belt_config::lines_member(statuses, window, records, origin, &labels.output_belt_lines, lines_config))
+        }
     });
     // the copies record goes in for `go_on_at` too; the member only where asked
     let mut beside = crate::copies_record::Beside::default();

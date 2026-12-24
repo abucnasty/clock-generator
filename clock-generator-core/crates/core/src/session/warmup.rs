@@ -113,6 +113,7 @@ fn _assert_all_inputs_classified(options: &RunOptions, members: &Members) {
         stock_runs: _,
         timetable_runs: _,
         stock_periods: _,
+        line_events: _,
         fuel_levels: _,
         timeline_recording: _,
         transfer_plan: _,
