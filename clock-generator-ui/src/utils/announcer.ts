@@ -70,3 +70,10 @@ export function announceText(main: HTMLElement | null, text: string, stillCurren
     clearTimeout(idle_timer);
     idle_timer = setTimeout(removeSpare, IDLE_MS);
 }
+
+/** Ends what is pending and removes the second region. For the test setup: a timer must not outlive the DOM of a test */
+export function stopAnnouncer() {
+    clearTimeout(pending_write);
+    clearTimeout(idle_timer);
+    removeSpare();
+}
