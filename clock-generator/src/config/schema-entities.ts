@@ -90,8 +90,8 @@ export const MachineConfigurationSchema = z.preprocess((input, ctx) => {
  */
     prototype: z.string().optional().describe("The prototype name of the machine in the game data, for example \"assembling-machine-3\"."),
     /**
- * The machine's quality, which its crafting speed already counts; kept for labels, it changes nothing the engine
- * simulates. Sidecar exports it.
+ * The machine's quality, which its crafting speed already counts; kept for labels. The engine reads it only to tell which
+ * of the game's speeds a rounded one is (game-speeds.ts). Sidecar exports it.
  */
     quality: MachineQualitySchema.optional().describe("The quality of the machine, for labels only: the crafting speed already includes it."),
     /** Where the machine stands (MapPositionSchema). Sidecar exports it. */

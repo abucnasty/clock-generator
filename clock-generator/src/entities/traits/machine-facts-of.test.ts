@@ -1,6 +1,7 @@
 import { createEntityRegistryFromConfig } from "../../crafting/sequence/config-registry";
 import { describe, expect, it } from "vitest";
 import { config_paths } from "../../config/config-paths";
+import { withGameSpeeds } from "../../config/game-speeds";
 import { loadConfigFromFile } from "../../config/loader";
 import { Config } from "../../config/schema";
 import { Entity } from "../entity";
@@ -9,16 +10,17 @@ import { computeMachineFacts, machineFactsOf, machineFactsOfEntity } from "./mac
 
 describe("the machine facts of the traits", () => {
     // an entity keeps the fields of its configuration that its traits are built from: its facts, and those of a machine configured
-    // with its parameters, are the facts of the traits built from the config
+    // with its parameters, at the game's speed where the config's is a rounded form of it, are the facts of the traits built from the config
     it("are the facts of the entity and of the parameters it was configured with, for every machine of every sample", async () => {
         let machines = 0;
         for (const [key, file] of Object.entries(config_paths)) {
             const config = await loadConfigFromFile(file) as Config;
             const traits = buildTraits(config);
+            const { machines: configured } = withGameSpeeds(config);
             for (const machine of createEntityRegistryFromConfig(config).getAll().filter(Entity.isMachine)) {
                 const facts = machineFactsOf(traits[machine.entity_id.id] as MachineTraits);
                 expect(machineFactsOfEntity(machine), `${key} ${machine.entity_id.id}`).toStrictEqual(facts);
-                expect(computeMachineFacts(config.machines.find(it => it.id === machine.entity_id.number)!), `${key} ${machine.entity_id.id}`).toStrictEqual(facts);
+                expect(computeMachineFacts(configured.find(it => it.id === machine.entity_id.number)!), `${key} ${machine.entity_id.id}`).toStrictEqual(facts);
                 machines += 1;
             }
         }
