@@ -43,7 +43,7 @@ fn check_single_swings(numerator: i64, denominator: i64, expected_scale: Option<
     fractional_plan(&mut plan, cycle, &distribution);
 
     let mut tree = Tree(Vec::new());
-    let f = Factory { world: &world, labels: &labels, b: &b, plan: &plan, cycle: cycle.to_decimal(), fractional: true, fill_late: false };
+    let f = Factory { world: &world, labels: &labels, b: &b, plan: &plan, cycle: cycle.to_decimal(), fractional: true, fill_late: false, belt_inputs_on_latch: false };
     let inserter = f.inserter("inserter:1").unwrap();
     let (source_index, source) = f.machine(&inserter.source).unwrap();
     let (sink_index, sink) = f.machine(&inserter.sink).unwrap();
@@ -108,7 +108,7 @@ fn single_swing_input_uses_each_active_float_clock_sub_cycle() {
 fn input_ranges(cycle: f64, distribution: &[f64]) -> Vec<(f64, f64)> {
     let (world, labels, b, mut plan) = direct_feed();
     fractional_plan(&mut plan, Fraction::parse(cycle).unwrap(), distribution);
-    let f = Factory { world: &world, labels: &labels, b: &b, plan: &plan, cycle, fractional: true, fill_late: false };
+    let f = Factory { world: &world, labels: &labels, b: &b, plan: &plan, cycle, fractional: true, fill_late: false, belt_inputs_on_latch: false };
     input_inserter_ranges(&f, f.inserter("inserter:1").unwrap()).unwrap()
 }
 
