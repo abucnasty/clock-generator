@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { installRunBackend } from 'clock-generator/browser';
 import type { TimelineRecording } from 'clock-generator/browser';
-import type { ReactFlowProps, useStoreApi } from '@xyflow/react';
+import { NodeChangeset, type ReactFlowProps, type useReactFlowStoreApi } from '@xyflow/react';
 import { installBrowserSimulatorForTests } from '@/test/browserSimulator';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
@@ -21,7 +21,7 @@ installBrowserSimulatorForTests(installRunBackend);
 vi.mock('./useTimelineRecording', () => ({ useTimelineRecording: vi.fn() }));
 
 let flow_props: ReactFlowProps;
-let flow_store: ReturnType<typeof useStoreApi>;
+let flow_store: ReturnType<typeof useReactFlowStoreApi>['viewportStore'];
 let furnace_identity = false;
 const fitBounds = vi.fn(async () => true);
 
@@ -31,7 +31,7 @@ vi.mock('@xyflow/react', async importOriginal => {
         ...flow,
         useReactFlow: () => ({ ...flow.useReactFlow(), fitBounds }),
         ReactFlow: (props: ReactFlowProps) => {
-            flow_store = flow.useStoreApi();
+            flow_store = flow.useReactFlowStoreApi().viewportStore;
             flow_props = props;
             const nodes = furnace_identity ? props.nodes?.map(node => node.data.identity === 'machine:1'
                 ? { ...node, data: { ...node.data, identity: 'furnace:1' } }
@@ -222,9 +222,9 @@ it('refits measured geometry on resize even with a historical saved viewport', (
     fitBounds.mockClear();
     act(() => flow_store.setState({ width: 800, height: 450 }));
     expect(fitBounds).not.toHaveBeenCalled();
-    act(() => flow_props.onNodesChange?.(flow_props.nodes!.map(node => ({
+    act(() => flow_props.onNodesChange?.(new NodeChangeset(flow_props.nodes!.map(node => ({
         id: node.id, type: 'dimensions', dimensions: { width: 200, height: 168 },
-    }))));
+    })))));
     fitBounds.mockClear();
     act(() => flow_store.setState({ width: 0, height: 450 }));
     expect(fitBounds).not.toHaveBeenCalled();

@@ -37,3 +37,11 @@ body {
 *::-webkit-scrollbar-thumb:hover {
   background: var(--studio-detail);
 }
+
+/* React Flow's styles lie in a CSS layer, which the theme's focus ring overrides. The diagrams mark a focused node on
+   its card, so the wrapper keeps React Flow's own `outline: none`. */
+.react-flow__node:focus-visible,
+.react-flow__edge:focus-visible,
+.react-flow__nodesselection-rect:focus-visible {
+  outline: none;
+}
