@@ -146,7 +146,9 @@ describe("merging close enable windows", () => {
         const result = separatedClock();
         expect(listedRun(result).merged_windows).toBeUndefined();
 
-        const task = tightenTask(run.alternatives[0], original, { merged_baseline: windowMergeCostOf(merged!) });
+        // the merge cost alone is to decide: the separated clock is held to its own recovery, which takes longer
+        const task = tightenTask(run.alternatives[0], original, { merged_baseline: windowMergeCostOf(merged!),
+            disturbance_trial: listedRun(result).alternatives[0].assessment.disturbance_trial });
         const counters = original.stability_check.as_built!.counters!;
         const as_built = result.stability_check.as_built!;
         const tightened = { ...result, stability_check: { ...result.stability_check, as_built: {

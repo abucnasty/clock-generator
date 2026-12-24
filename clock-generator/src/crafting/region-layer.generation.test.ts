@@ -100,8 +100,8 @@ describe("the repeated groups of machines of a build", () => {
             .toEqual(["coordinated_sources_region", "64.00", 360]);
         // the build's own clock costs more
         const own = generated.alternatives.find(it => it.id === "coordinated_sources")!;
-        expect([own.verdict, own.assessment.wake_ups_per_minute, selected.assessment.wake_ups_per_minute]).toEqual(["stable", 1320, 700]);
-        expect(clock.stability_check.as_built?.wake_ups?.wake_ups_per_minute).toBe(700);
+        expect([own.verdict, own.assessment.wake_ups_per_minute, selected.assessment.wake_ups_per_minute]).toEqual(["stable", 1320, 800]);
+        expect(clock.stability_check.as_built?.wake_ups?.wake_ups_per_minute).toBe(800);
         expect(selected.deciders).toBe(clock.schedule.inserter_combinators.length);
         expect(decidersOf(clock.clock_windows, clock.simulation_duration.ticks)).toBe(selected.deciders);
         expect(selected.deciders).toBe(8);

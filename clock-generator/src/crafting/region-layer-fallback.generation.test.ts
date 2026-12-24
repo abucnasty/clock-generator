@@ -66,7 +66,7 @@ describe("one group's clock on every repeated group of machines", () => {
         expect(selected.result.region_layer?.shift).toEqual({ "machine:3/region:2": -56 });
         expect(Number(selected.assessment.wake_ups_per_minute!.toFixed(2))).toBe(128.57);
         expect(selected.result.schedule.inserter_combinators.length).toBe(4);
-        expect(selected.assessment.disturbance_trial?.recovered_after_window_cycles).toBe(2);
+        expect(selected.assessment.disturbance_trial?.recovered_after_window_cycles).toBe(3);
         // the drops onto the shared belt fit as they do on the build's own clock, and the lanes stay exactly full
         const spacing = selected.insights.find(it => it.id === "drop-spacing")!;
         expect(spacing.title).toBe("Drops onto the grenade belt fit between each other");

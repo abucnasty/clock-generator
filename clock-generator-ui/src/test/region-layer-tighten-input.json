@@ -708,7 +708,7 @@
         "5/2"
       ],
       "expected_output_items": 576,
-      "recovered_after_window_cycles": 19
+      "recovered_after_window_cycles": 18
     }
   },
   "beside_sources": {

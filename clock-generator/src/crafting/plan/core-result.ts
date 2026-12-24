@@ -73,7 +73,7 @@ function handsOfTriples(flat: unknown, table: readonly ItemRef[]): z.infer<typeo
 }
 
 function namedDropsOf(value: unknown, ids: readonly string[]) {
-    if (Array.isArray(value)) return z.array(wire_drop).parse(value).filter(entry => ids.includes(entry.id));
+    if (Array.isArray(value)) return z.object({ drops: z.array(wire_drop) }).parse({ drops: value }).drops.filter(entry => ids.includes(entry.id));
     const { items, rows } = wire_flat_drops.parse(value);
     return rows.filter(entry => ids.includes(entry.id)).map(row => ({
         ...row, hands: handsOfTriples(row.hands, items), pickups: handsOfTriples(row.pickups, items),

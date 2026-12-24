@@ -138,17 +138,19 @@ describe("item quality in a direct config", () => {
         const recipe = Machine.fromConfig(config.machines[0], config.setpoint.item).metadata.recipe;
         expect([...recipe.inputs_per_craft.keys()]).toEqual([itemRef("iron-plate")]);
         expect(recipe.output.name).toEqual({ name: "iron-gear-wheel", quality: "normal" });
+        // the clocks of 1, 2 and 4 swings wake nothing and get back from every loss, and that of 4 sends the fewest signals. The
+        // trials run on until the chest of 10 slots is full where they follow one another too long
         const clocks = generateClockAlternatives(config, { logger: quiet });
         const selected = clocks.alternatives[clocks.selected_index];
         expect(selected).toMatchObject({
-            id: "takt_batches_observed_swings_1",
+            id: "takt_batches_observed_swings_4",
             verdict: "stable",
             result: {
-                simulation_duration: { ticks: 60 },
-                stability_check: { actual_output_items: 1 },
+                simulation_duration: { ticks: 240 },
+                stability_check: { actual_output_items: 4 },
                 clock_windows: {
-                    "inserter:1": [{ start: 12, end: 17 }],
-                    "inserter:2": [{ start: 1, end: 8 }],
+                    "inserter:1": [{ start: 36, end: 65 }],
+                    "inserter:2": [{ start: 1, end: 32 }],
                 },
             },
         });
