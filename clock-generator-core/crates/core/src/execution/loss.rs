@@ -34,6 +34,11 @@ const RECOVERY_HOLD_WINDOW_CYCLES: f64 = 8.0;
 const RUN_ON_EXACT_WINDOW_CYCLES: f64 = 40.0;
 const MAX_RUN_ON_WINDOW_CYCLES: f64 = 200.0;
 const MULTI_CYCLE_HOLD_BINS: f64 = 2.0;
+/// A trial whose state does not repeat ends once it has been at its expected output for this long without a break: the
+/// ticks, in no fewer than the first and no more than the second count of window cycles. A build that falls short later
+/// than this was seen on clocks of up to 1920 ticks, not on longer ones.
+const SETTLED_TICKS: f64 = 32_000.0;
+const SETTLED_WINDOW_CYCLES: (f64, f64) = (8.0, 16.0);
 /// `LOSS_PLACES`, `LOSS_SHARES`
 const LOSS_PLACES: [f64; 4] = [0.0, 0.25, 0.5, 0.75];
 const LOSS_SHARES: [f64; 4] = [0.25, 0.5, 0.75, 1.0];
@@ -1233,6 +1238,11 @@ pub(super) fn loss_trials_with_jump(
     };
     let (max_recovery_bins, hold_bins) = recovery_bins_of(wc, hold_cycles);
     let max_run_on_bins = (MAX_RUN_ON_WINDOW_CYCLES / wc).floor() as usize;
+    let settled_cycles = (SETTLED_TICKS / opts.window_cycle_ticks).ceil().clamp(SETTLED_WINDOW_CYCLES.0, SETTLED_WINDOW_CYCLES.1);
+    let settled_bins = match opts.loss {
+        Loss::Supply { .. } | Loss::Output { .. } => hold_bins.max((settled_cycles / wc).ceil() as usize),
+        Loss::None | Loss::Excess { .. } => usize::MAX,
+    };
     let run_on_bins = libm::fmaximum(1.0, (RUN_ON_EXACT_WINDOW_CYCLES / wc).ceil()) as usize;
     let late_after_bins = ((MAX_RECOVERY_WINDOW_CYCLES - hold_cycles) / wc).floor() as usize;
     let places: &[f64] = opts.places.as_deref().unwrap_or(&LOSS_PLACES);
@@ -1641,6 +1651,9 @@ pub(super) fn loss_trials_with_jump(
         }
         while r.output_per_bin.len() < max_recovery_bins && r.repeats_from.is_none() {
             ordinary_bin(world, &mut series, tell, &mut r, &mut observation, &mut priced_repeat, observation_cap)?;
+            if r.output_per_bin.len() >= settled_bins && bins_at_rate(&r) >= settled_bins {
+                break;
+            }
         }
         let (mut each, mut judged) = judged_run(world, &r, hold_bins, false);
         let window_bins = r.output_per_bin.len();
