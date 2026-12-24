@@ -500,7 +500,7 @@ pub fn line_ends_of(row: &LaneRow, entrances: Option<&[f64]>) -> Res<Option<Vec<
     let first = row.takers.first().ok_or(format!("Lane {} of belt {}: a row with no taker", row.lane, row.belt_id))?;
     let middle = first.edge_tiles - first.length_tiles / 2.0;
     let cuts: Vec<f64> = entrances.iter().map(|entrance| middle + entrance).collect();
-    let past: Vec<String> = entrances.iter().zip(&cuts).filter(|(_, &cut)| cut >= row.length_tiles - 1e-9).map(|(e, _)| e.to_string()).collect();
+    let past: Vec<String> = entrances.iter().zip(&cuts).filter(|&(_, &cut)| cut >= row.length_tiles - 1e-9).map(|(e, _)| e.to_string()).collect();
     if !past.is_empty() {
         return Err(format!(
             "Lane {} of belt {} states underground entrances at {} tiles from copy 1's pickup, at or past the lane's end at {} tiles, the last copy's reach. Remove them: only an entrance with an exit after it, upstream of the last copy, cuts the lane.",
