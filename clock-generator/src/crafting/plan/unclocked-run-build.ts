@@ -472,7 +472,7 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
 /**
  * The plan of a build whose planning run falls short of its output while an output inserter's hand is filled only after
  * the window it gets (`EnableControlFactory.late_output_hands`), made once more with such inserters held to their
- * planned hand alone from the window cycle's start, and the chest-fed inputs of their machines that one window cannot feed
+ * planned hand alone from the window cycle's start, and the belt- and chest-fed inputs of their machines that one window cannot feed
  * on their latch alone (`fill_late_output_hands`): kept where it moves its output over the repeat its warm-up proved
  * (`LateOutputHandsCheck`), else the first plan stands. The first plan is judged over its own repeat too: one that drops a
  * hand only every other window cycle can move its whole output in the one that is recorded. A plan that moves its output

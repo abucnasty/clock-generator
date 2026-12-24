@@ -606,7 +606,7 @@ fn output_hand_filled_late(f: &Factory, key: &str) -> Res<(String, bool)> {
     Ok((machine, late))
 }
 
-/// `feedsALateOutputHandOnItsLatch` of a chest-fed input of a terminal machine, with `fill_late_output_hands`: one planned
+/// `feedsALateOutputHandOnItsLatch` of a belt- or chest-fed input of a terminal machine, with `fill_late_output_hands`: one planned
 /// item, more of it in an output cycle than the machine takes in up to its automated insertion limit and one hand, and an
 /// output inserter of that machine whose hand is filled late; never under a target that counts an item destroyed (the
 /// core makes no exhaust plan)
@@ -725,12 +725,13 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
             // An idle pickup has no transfer to schedule. Leave it enabled like a pickup into a chest.
             return Ok(tree.push(Node::Fixed(true)));
         }
-        // a belt into a machine: its window into a terminal machine, then the refill (the factory 222-266)
+        // a belt into a machine: its window into a terminal machine, then the refill (the factory 222-266); the refill alone
+        // where the input feeds a late output hand (`feedsALateOutputHandOnItsLatch`, with `fill_late_output_hands`)
         let t = transfer?;
         let terminal = f.plan.output_machines.contains(&m.key);
         let fractional_items = t.items.len() > 1 && t.items.iter().any(|(_, x)| x.denominator() > 1.0);
         let mut children = Vec::new();
-        if !f.fractional && terminal && !fractional_items {
+        if !f.fractional && terminal && !fractional_items && !feeds_a_late_output_hand_on_its_latch(f, t, m)? {
             children.push(to_machine_window(f, a, mi, m, tree)?);
         }
         if f.plan.swings_overridden && terminal && fractional_items {
