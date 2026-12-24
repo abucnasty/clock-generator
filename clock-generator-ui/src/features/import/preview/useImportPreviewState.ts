@@ -15,7 +15,7 @@ import { formDataToConfig } from '@/utils/configForm/configMapping';
 import { remapGroundInserters } from '@/utils/configForm/repeatedUnitConversion';
 import { namesOfEnds, namesOfRefusal, type NamedEntity } from '@/utils/entityMentions';
 import { pictureOf } from '@/utils/questionLayoutFeed';
-import { lineUnderHand, toEntityNumber, type MessageEntity } from '@/utils/selectionIds';
+import { lineUnderHand, pictureNumberOf, toEntityNumber, type MessageEntity } from '@/utils/selectionIds';
 import { leftOutLine, noteText } from '@/utils/blueprintPaste';
 import { pasteBlockers, selectedPasteCauses, type PasteState } from '@/utils/pasteBlockers';
 import { configKeyOf } from '@/utils/resultsStaleness';
@@ -85,6 +85,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
         ? { questions: unresolvedCount(blueprint.pasted.questions), failed: blueprint.failed, asking: blueprint_ask_out,
             missing_circuit_recipes: blueprint.pasted.missing_circuit_recipes,
             requester_blockers: blueprint.pasted.requester_blockers,
+            pictureNumber: number => pictureNumberOf(blueprint.pasted, number),
             choosing_product: product_mode && !current_product ? (section_product_mode ? 'section' : 'blueprint') : undefined } : null;
     // the paste's own causes, with no split: the split's candidate rests on these, so it cannot read its own
     const paste_causes = pending_import && preview ? pasteBlockers({ preview, writes_setpoint: writes_target && pending_import.fill != null,

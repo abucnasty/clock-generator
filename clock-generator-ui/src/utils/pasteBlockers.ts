@@ -27,6 +27,8 @@ export interface PasteState {
         requester_blockers?: ImportBuild['requester_blockers'];
         paste_causes?: ImportBuild['paste_causes'];
         choosing_product?: 'section' | 'blueprint';
+        /** The number the picture shows for an entity of the paste, which the words call it by (`pictureNumberOf`) */
+        pictureNumber?: (entity_number: number) => number;
     } | null;
     itemLabel?: (item: string | ItemRef) => string;
     /** The crossings of this preview are acknowledged */
@@ -48,16 +50,18 @@ export interface PasteState {
  */
 export function pasteBlockers({ preview, writes_setpoint, blueprint, acknowledged, itemLabel = item => isItemRef(item) ? defaultItemLabel(item) : item, setpoint_draft = null, setpoint_precision = null, lane_rate_drafts = 0 }: PasteState): ImportCause[] {
     const causes: ImportCause[] = [];
+    const shown = blueprint?.pictureNumber ?? (number => number);
     if (blueprint?.failed) causes.push({ code: 'failed', text: BLUEPRINT_FAILED_PROMPT.text, progress: false });
     for (const number of blueprint?.missing_circuit_recipes ?? []) {
-        causes.push({ code: 'circuit-recipe', text: IMPORT_CAUSE_WORDS.missingCircuitRecipe(number), progress: false, names: [{ name: entityLabel('machine', number), entity: { entity_number: number } }] });
+        causes.push({ code: 'circuit-recipe', text: IMPORT_CAUSE_WORDS.missingCircuitRecipe(shown(number)), progress: false, names: [{ name: entityLabel('machine', shown(number)), entity: { entity_number: number } }] });
     }
     for (const blocker of blueprint?.requester_blockers ?? []) {
-        causes.push({ code: 'requester', text: IMPORT_CAUSE_WORDS.requester(blocker, itemLabel), progress: false });
+        causes.push({ code: 'requester', text: IMPORT_CAUSE_WORDS.requester({ ...blocker, entity_number: shown(blocker.entity_number) }, itemLabel), progress: false });
     }
     for (const cause of blueprint?.paste_causes ?? []) {
-        causes.push({ code: cause.code, text: IMPORT_CAUSE_WORDS.paste(cause, itemLabel), progress: false,
-            names: [{ name: pasteCauseName(cause), entity: { entity_number: cause.entity_number } }] });
+        const said = { ...cause, entity_number: shown(cause.entity_number) };
+        causes.push({ code: cause.code, text: IMPORT_CAUSE_WORDS.paste(said, itemLabel), progress: false,
+            names: [{ name: pasteCauseName(said), entity: { entity_number: cause.entity_number } }] });
     }
     if (blueprint !== null && blueprint.questions > 0) causes.push({ code: 'questions', text: IMPORT_CAUSE_WORDS.questions(blueprint.questions), progress: false });
     if (lane_rate_drafts > 0) causes.push({ code: 'lane-rate', text: `Correct the rate of ${lane_rate_drafts} ${lane_rate_drafts === 1 ? 'lane' : 'lanes'}.`, progress: false });
