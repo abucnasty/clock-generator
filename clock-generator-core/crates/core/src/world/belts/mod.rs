@@ -453,7 +453,7 @@ impl Stock {
 
     /// A moving stock at the tick: the stacks that have passed forgotten (`forgetPassed`), then the first and the last
     /// stack id the reach holds, and the position of a stack id
-    fn moving_window(&mut self, tick: i64) -> (f64, f64, impl Fn(f64) -> f64) {
+    fn moving_window(&mut self, tick: i64) -> (f64, f64, impl Fn(f64) -> f64 + use<>) {
         let Stock::Moving { remaining, speed, length, phase, .. } = self else { panic!("a moving stock's stacks asked of another") };
         let travelled = tick as f64 * *speed;
         let first = ((travelled - *phase) / 64.0).ceil();
