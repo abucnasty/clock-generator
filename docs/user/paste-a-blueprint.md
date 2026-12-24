@@ -50,9 +50,9 @@ blueprint.
 
 8. Read the **Setpoint** row. Set the item, the rate and the number of copies if they are not right.
 
-   The site sets it to the estimated maximum output of the machines. If your build has a setpoint already, the import
-   replaces it. To keep it, untick **Setpoint**. At the maximum rate, the clock has no time for recovery. To give the
-   clock time for recovery, decrease the rate.
+   The site sets it to the estimated maximum output of the machines, rounded down. If your build has a setpoint already,
+   the import replaces it. To keep it, untick **Setpoint**. At the maximum rate, the clock has no time for recovery. To
+   give the clock time for recovery, decrease the rate.
 
 9. Read the notes under the parts.
 

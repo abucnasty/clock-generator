@@ -403,6 +403,16 @@ describe('the causes that keep Import off', () => {
         expect(pasteBlockers(state({ preview: candidate, acknowledged: true }))).toEqual([]);
     });
 
+    it('names each entity by its number in the picture and links to it by its number in the blueprint', () => {
+        const causes = pasteBlockers(state({ blueprint: { questions: 0, failed: false, asking: false, pictureNumber: number => number - 70,
+            missing_circuit_recipes: [71], requester_blockers: [{ entity_number: 72, reason: 'incoming' }],
+            paste_causes: [{ code: 'unknown-recipe', recipe: 'modded-plate', entity_number: 73, dependencies: [], unresolved: [] },
+                { code: 'mixed-quality-lane', entity_number: 74, lane: 2, items: [fixtureItem('iron-plate'), fixtureItem('iron-plate', 'uncommon')], pieces: [74] }] } }));
+        expect(causes.map(cause => cause.text.split(/ (?:gets|cannot|uses|carries) /)[0])).toEqual(['Machine 1', 'Requester chest 2', 'Machine 3', 'Belt 4, lane 2']);
+        expect(causes.flatMap(cause => cause.names ?? [])).toEqual([{ name: 'Machine 1', entity: { entity_number: 71 } },
+            { name: 'Machine 3', entity: { entity_number: 73 } }, { name: 'Belt 4, lane 2', entity: { entity_number: 74 } }]);
+    });
+
     it('lists every condition in order, the ask still out as progress', () => {
         const all = state({ preview: { counts: [{ replacing: false, incoming: 1 }], crossings: [crossing], geometry_problem: 'Inserter 1 has an imported drop position.' },
             blueprint: { questions: 2, failed: true, asking: true } });
@@ -480,7 +490,7 @@ describe('the words of the Setpoint row', () => {
 
     it('explains the maximum rate and that it can be lowered after import', () => {
         expect(targetRowCaption('mod')).toMatch(/^From the Factorio export\. .*maximum output; .*lower the rate after importing\./);
-        expect(targetRowCaption('inferred')).toMatch(/^Estimated maximum output of the imported machines\. .*lower the rate in the Setpoint panel after importing\./);
+        expect(targetRowCaption('inferred')).toBe('Estimated maximum output of the imported machines, rounded down. You can lower the rate in the Setpoint panel after importing.');
     });
 
     it('says when the rate is lowered to what the output belt carries, and what the machines make', () => {

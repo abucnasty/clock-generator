@@ -77,6 +77,15 @@ export function placeInPicture(whole: Picture, ground: readonly { entity_number:
     return key === null ? null : { key };
 }
 
+/** The number the picture of the whole paste shows for an entity, a belt piece by its line's place; the blueprint's own where it shows none */
+export function pictureNumberOf(pasted: PastedBlueprint, number: number): number {
+    const whole = pasted.whole ?? pasted;
+    const place = placeInPicture(whole, whole.ground_inserters ?? [], { entity_number: number });
+    if (place === null) return number;
+    if ('key' in place) return Number(place.key.split(':')[1]);
+    return whole.layout.lines.find(line => line.first === place.line)?.place ?? number;
+}
+
 /** The belt line under a hand of a pasted inserter: a belt row can hold several lines. Null where that hand reaches no line, or the inserter is none of the paste */
 export function lineUnderHand({ layout }: { layout: Pick<PastedBlueprint['layout'], 'inserter_lines'> }, inserter: number, slot: 'source' | 'sink'): MessageEntity | null {
     const line = layout.inserter_lines.find(it => it.entity_number === inserter)?.[`${slot}_line`];

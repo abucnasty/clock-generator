@@ -1,11 +1,12 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { generateStaged, type StagedResult } from "./staged";
 import { openNativeSession } from "../node";
 import { gearsOfThree } from "../../tests/configs/gears-of-three";
-import { layerTicksOf, POLICY, stagedWith } from "../../tests/crafting/staged-runs";
+import { once } from "../../tests/crafting/once";
+import { deeperRun, expectAliasesUnassessed, expectStagedParts, inOwnSession, layerTicksOf, POLICY, stagedWith } from "../../tests/crafting/staged-runs";
 import { generatedWithMakerLog, type JobLoopLedger } from "../../tests/game/builds/blast-log";
 
 describe("the exhaustive coverage where the smaller Time Study runs", () => {
@@ -49,13 +50,9 @@ describe("the exhaustive coverage where the smaller Time Study runs", () => {
 describe("the exhaustive coverage run again", () => {
     let first: StagedResult;
 
-    beforeAll(async () => { first = stagedWith(await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK), "exhaustive"); }, 600_000);
+    beforeEach(once(async () => { first = stagedWith(await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK), "exhaustive"); }), 600_000);
 
-    it("gives the same result twice", async () => {
-        expect(stagedWith(await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK), "exhaustive")).toStrictEqual(first);
-    }, 600_000);
-
-    it("gives the same result and ledger inside the blast's job ledger, which counts every tick of both layers", async () => {
+    it("gives the same result and ledger again inside the blast's job ledger, which counts every tick of both layers", async () => {
         const config = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
         let work: JobLoopLedger | undefined;
         const in_job = generatedWithMakerLog({}, "/nonexistent", { key: "gears", group: "test", name: "gears" },
@@ -67,18 +64,35 @@ describe("the exhaustive coverage run again", () => {
     }, 600_000);
 });
 
-// Round-Robin Polling is made on larger builds only
-it("checks the lanes of a Round-Robin Polling clock in both layers", async () => {
-    const lanes: string[] = [];
-    const close = openNativeSession();
-    try {
+// Round-Robin Polling is made on larger builds only. A real alias too: here the shared enable windows of Round-Robin Polling give the clock it
+// already made (staged-pool.generation.test.ts gives one)
+describe("the exhaustive coverage of a build with a Round-Robin Polling clock", () => {
+    const grenades = once(async () => {
         const config = await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY);
-        const result = generateStaged(config, { stages: "full", coverage: "exhaustive", policy: POLICY, logger: quiet, onLaneCheck: event => { lanes.push(event.clock_id); } });
+        const lanes: string[] = [];
+        const result = inOwnSession(() => generateStaged(config, { stages: "full", coverage: "exhaustive", policy: POLICY, logger: quiet,
+            onLaneCheck: event => { lanes.push(event.clock_id); } }));
+        return { config, result, lanes };
+    });
+
+    it("checks the lanes of a Round-Robin Polling clock in both layers", async () => {
+        const { result, lanes } = await grenades();
         const [clock] = result.pool.filter(entry => entry.id === "round_robin_polling");
         expect(new Set(clock.provenance.map(it => it.layer))).toEqual(new Set([1, 2]));
         // once in Find, which runs first, and once in each layer
         expect(lanes.filter(id => id === "round_robin_polling")).toHaveLength(3);
-    } finally {
-        close();
-    }
-}, 600_000);
+    }, 600_000);
+
+    it("finds a clock made twice on a real build and holds it in the pool as an unassessed record, which adds no tick", async () => {
+        const { config, result } = await grenades();
+        const today = deeperRun(config);
+        // layer 1 is the staged generation without this coverage: its rows and its clocks alone, as layer 2 adds its own to both
+        const staged: StagedResult = { ...result, manifest: result.manifest.filter(row => row.layer === 1),
+            pool: result.pool.map(entry => ({ ...entry, provenance: entry.provenance.filter(it => it.layer === 1) })).filter(entry => entry.provenance.length > 0) };
+        expectStagedParts(staged);
+        expect(staged.pool.filter(entry => !entry.assessed).length).toBeGreaterThan(0);
+        expectAliasesUnassessed(staged);
+        // nothing was verified for it: the run's ticks are today's
+        expect(layerTicksOf(result, 1) - result.stage_ticks.find).toBe(today.ticks);
+    }, 600_000);
+});

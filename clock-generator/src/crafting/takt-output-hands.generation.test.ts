@@ -2,6 +2,7 @@ import { itemRef as fixtureItem } from '../data/item-ref';
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { once } from "../../tests/crafting/once";
 import { oneFoundry } from "../../tests/configs/foundry-takers";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile, parseConfig } from "../config/loader";
@@ -31,6 +32,14 @@ const short = OpenRange.from(5, 9), wide = OpenRange.from(5, 26);
 const stock = (quantity: number) => ({
     start_stock: { "machine:1": { items: [{ item, quantity }, { item: fixtureItem('iron-plate'), quantity: 0 }], crafting_progress: 0, bonus_progress: 0 } },
     warmup_window_cycles: 0,
+});
+
+/** The plan of the build of two tests below, with its maker log: one compares a falsified plan with it, one runs a task on it */
+const oneSwingBlock = once(async () => {
+    const sample = await loadConfigFromFile(path.join(__dirname, "fixtures/takt-output-block.json"));
+    const config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count: 1, derive_clock_windows: false } };
+    const events: MakerLogEvent[] = [];
+    return { config, events, plan: withMakerLog(event => events.push(event), () => planClockAlternatives(config, { logger: quiet })) };
 });
 
 describe("Takt generation checks the final export ranges", () => {
@@ -81,20 +90,16 @@ describe("Takt generation checks the final export ranges", () => {
     });
 
     it("refuses a widened steady-cycle export at replay before it can be listed", async () => {
-        const sample = await loadConfigFromFile(path.join(__dirname, "fixtures/takt-output-block.json"));
-        const config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count: 1, derive_clock_windows: false } };
-        const events: MakerLogEvent[] = [];
-        const list = () => withMakerLog(event => events.push(event), () => planClockAlternatives(config, { logger: quiet }));
-        const control = list();
+        const { config, plan: control, events: control_events } = await oneSwingBlock();
         expect(control.primary?.alternatives[0]?.result.stability_check.as_built?.holds).toBe(true);
-        const kept = events.find(event => event.event === "takt_step" && event.kept === true);
+        const kept = control_events.find(event => event.event === "takt_step" && event.kept === true);
         expect(kept).toMatchObject({ steady_cycle: expect.any(Number) });
-        events.length = 0;
 
+        const events: MakerLogEvent[] = [];
         const build = withFinalOutputRange("inserter:9", ticks => OpenRange.from(0, ticks / 2 - 1), {
             start_stock: { "machine:1": { items: [{ item: fixtureItem('supercapacitor'), quantity: 1600 }], crafting_progress: 0, bonus_progress: 0 } },
             warmup_window_cycles: 0,
-        }, list);
+        }, () => withMakerLog(event => events.push(event), () => planClockAlternatives(config, { logger: quiet })));
         expect(events).toContainEqual(expect.objectContaining({ event: "takt_step", kept: false,
             outcome: "takt_output_hands", steady_cycle: kept?.steady_cycle,
             reason: expect.stringContaining("supercapacitor output dropped 1984 against 800 items"),
@@ -261,14 +266,12 @@ describe("the start phases a Takt draft was checked from", () => {
 });
 
 it("refuses a Pitch Pickups alias of the same over-allowance Takt plan", async () => {
-    const sample = await loadConfigFromFile(path.join(__dirname, "fixtures/takt-output-block.json"));
-    const config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count: 1, derive_clock_windows: false } };
+    const { config, plan: { context } } = await oneSwingBlock();
     const plan = unclockedRun(config, { logger: quiet });
     expect(() => checkTaktPlanningHands(plan)).toThrow(expect.objectContaining({
         reason: expect.objectContaining({ code: "takt_output_hands", stage: "planning" }),
     }));
 
-    const { context } = planClockAlternatives(config, { logger: quiet });
     const not_made: NotMadeClock[] = [];
     const alternative = runClockAlternativeTask(config, context, "full-hand", { logger: quiet, onNotMade: reason => not_made.push(reason) });
     expect(alternative).toBeNull();

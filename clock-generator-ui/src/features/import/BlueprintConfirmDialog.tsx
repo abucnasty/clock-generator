@@ -9,6 +9,7 @@ import { withoutAnswer, withoutAnswers } from './questions/answers';
 import { LinkedText, PictureLinks } from './questions/PictureLink';
 import { beltLaneLabel } from '@/utils/entityLabel';
 import { CIRCUITS_REMOVED, sharedLaneText } from '@/utils/blueprintPaste';
+import { pictureNumberOf } from '@/utils/selectionIds';
 import { SUBJECT_HEADING } from './questions/importPicture';
 import { ChooseWhatToImport, CopyFallbackLine, ImportActions, PasteAlerts, PasteGuidance, type ConfigImportConfirmDialogProps } from './preview/ImportDialogParts';
 import { DENSE_ALERT } from './preview/denseAlert';
@@ -80,11 +81,13 @@ export function BlueprintConfirmDialog({
                 {session?.pasted.circuit_recipe_choices && <Alert severity="warning" sx={{ mb: 1 }}>
                     The model uses a fixed recipe for each machine below. The circuit may change the recipe in game.
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1.5 }}>
-                        {session.pasted.circuit_recipe_choices.map(({ entity_number, options }) =>
-                            <ItemPickerField key={entity_number} kind="recipe" label={`Machine ${entity_number} recipe`}
-                                input_aria_label={`Machine ${entity_number} recipe`} options={options} sx={{ width: 260, maxWidth: '100%' }}
+                        {session.pasted.circuit_recipe_choices.map(({ entity_number, options }) => {
+                            const label = `Machine ${pictureNumberOf(session.pasted, entity_number)} recipe`;
+                            return <ItemPickerField key={entity_number} kind="recipe" label={label}
+                                input_aria_label={label} options={options} sx={{ width: 260, maxWidth: '100%' }}
                                 value={session.circuit_recipes?.[entity_number] ?? null}
-                                onChange={recipe => changeBlueprint({ circuit_recipes: { ...session.circuit_recipes, [entity_number]: recipe } })} />)}
+                                onChange={recipe => changeBlueprint({ circuit_recipes: { ...session.circuit_recipes, [entity_number]: recipe } })} />;
+                        })}
                     </Box>
                 </Alert>}
                 <PasteAlerts state={state} onRetry={retryBlueprint} dense={short} />

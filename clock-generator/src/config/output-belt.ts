@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { withoutOutletWords } from "./infinite-end";
+import { strictObject } from "./zod-issues";
 
 /**
  * The output belt of a build: the belts from the copies' output inserters to the infinite end, stated in tiles. A config states
@@ -60,7 +61,7 @@ const CurvesSchema = () => z.number().int().nonnegative();
 const priorityError = (which: string) => `State the splitter's ${which} priority as "left" or "right", as it is set in the game. `
     + "The generator does not model a splitter without a priority (\"none\").";
 
-const SideBeltSchema = z.strictObject({
+const SideBeltSchema = strictObject({
     lane: LaneSchema("The lane of the side belt that the output inserter drops on"),
     tiles: z.number().int().positive().describe("The steps from the drop tile to the tile that the side belt side-loads onto: one step for each belt entity, "
         + "and the tiles between its ends for an underground pair. This is the number that `drop_capture.tiles` holds. On a drop tile and one curve, it is 2."),
@@ -68,7 +69,7 @@ const SideBeltSchema = z.strictObject({
     right_curves: CurvesSchema().optional().describe("The right curves of the side belt after its drop tile."),
 });
 
-const DropTileSchema = z.strictObject({
+const DropTileSchema = strictObject({
     underground: z.enum(["entrance", "exit"]).describe("The underground belt entity the output inserter drops onto: entrance or exit."),
     inserter: z.enum(["beside", "upstream", "downstream"]).describe("Where the output inserter stands: beside the entity, or in line with the belt, "
         + "upstream or downstream of it."),
@@ -76,7 +77,7 @@ const DropTileSchema = z.strictObject({
 /** The underground end that an output inserter drops onto, and where the inserter stands */
 export type DropTile = z.infer<typeof DropTileSchema>;
 
-const PointSchema = z.strictObject({
+const PointSchema = strictObject({
     tiles: z.number().int().positive().optional().describe("The steps from the previous point to this point. "
         + "Each belt entity is one step. An underground pair is the tiles between its ends. "
         + "The tile that a stretch side-loads onto, the splitter and the infinite end are one step each. "
@@ -87,7 +88,7 @@ const PointSchema = z.strictObject({
         z.array(z.number().int().positive()).min(1).describe("The copies whose side belts side-load onto this stretch, upstream first. "
             + "The first copy side-loads at this point, and each next copy `setpoint.copy_offset` further along the stretch. "
             + "Where a copy has several output inserters, a number names one of them (see `drop`): state one at a point."),
-        z.strictObject({
+        strictObject({
             stretch: z.number().int().positive().describe("The stretch, from 1, that side-loads onto this point from its last point."),
         }),
     ]).optional().describe("What side-loads onto this point: a list of copies, or another stretch. A side load is stated once, at the point that takes it. "
@@ -102,7 +103,7 @@ const PointSchema = z.strictObject({
         + "so the drop lands elsewhere on the tile than on a straight belt."),
     splitter_input: LaneSchema("The splitter's input that this stretch ends in").optional(),
     splitter_output: LaneSchema("The splitter's output that this stretch starts at").optional(),
-    lane_end: withoutOutletWords(z.strictObject({
+    lane_end: withoutOutletWords(strictObject({
         kind: z.literal("infinite").describe("infinite: the items leave the build here, at the capacity of the lane."),
     })).optional().describe("The infinite end of the output belt, on the last point of its stretch."),
 });
@@ -115,7 +116,7 @@ const SideBeltOfOutputsSchema = SideBeltSchema.extend({
 const PrioritySchema = (which: string) => z.enum(BELT_LANES, { error: priorityError(which) });
 
 /** The `output_belt` section of a config */
-export const OutputBeltSchema = z.strictObject({
+export const OutputBeltSchema = strictObject({
     side_belt: SideBeltSchema.optional().describe("The side belt that each copy's output inserter drops on, the same for every copy that has one. "
         + "An output inserter that `side_belts` names has the side belt of its entry instead."),
     side_belts: z.array(SideBeltOfOutputsSchema).min(1).optional().describe("Side belts of some output inserters, each by their numbers, "
@@ -124,10 +125,10 @@ export const OutputBeltSchema = z.strictObject({
         .describe("The groups of stretches that join: a side load of a stretch or the splitter joins stretches of one group only. "
             + "Each group has exactly one infinite end. State it where the output belt has several infinite ends that do not join. "
             + "Without it, all stretches are one group, with one infinite end."),
-    stretches: z.array(z.strictObject({
+    stretches: z.array(strictObject({
         points: z.array(PointSchema).min(1).describe("The points of the stretch, upstream first."),
     })).min(1).describe("The stretches of the output belt, each from where items first come onto it to where it ends. Stretch 1 is the first."),
-    splitter: z.strictObject({
+    splitter: strictObject({
         input_priority: PrioritySchema("input").describe("The input priority of the splitter: \"left\" or \"right\". The generator does not accept \"none\"."),
         output_priority: PrioritySchema("output").describe("The output priority of the splitter: \"left\" or \"right\". The generator does not accept \"none\"."),
     }).optional().describe("The splitter of the output belt, with its priorities. Its inputs and outputs are the points that name them."),

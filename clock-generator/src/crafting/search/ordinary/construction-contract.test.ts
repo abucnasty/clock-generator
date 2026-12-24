@@ -33,7 +33,7 @@ it("keeps preference code out of the construction and routing runtime imports", 
         if (seen.has(file)) return;
         seen.add(file);
         const code = ts.transpileModule(fs.readFileSync(file, "utf8"), {
-            compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
+            compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
         }).outputText;
         for (const [, , specifier] of code.matchAll(/require\((["'])([^"']+)\1\)/g)) {
             if (!specifier.startsWith(".") || specifier.endsWith(".json")) continue;
