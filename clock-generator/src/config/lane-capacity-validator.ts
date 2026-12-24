@@ -44,8 +44,9 @@ import { outputLineDropKey } from '../entities/belt/join/output-line';
 // The config describes one unit, and a lane says whether the copies share it or each copy has one of its own (its
 // `sharing`). A lane over capacity in one unit is refused. What the copies take from lanes they share is summed and
 // refused above what the lanes get, their supply rate; what they drop onto lanes they share is summed and only warned
-// of above capacity. The warning reads the side of a drop onto an either-lane belt where the configuration gives it
-// (drop-side.ts): the drops of one side land on one lane, so the copies can fill it while both lanes together have room.
+// of above capacity. The warnings read the side of a drop that can use both lanes (an either-lane belt, or an item on both
+// lanes and no `drop.lane`) where the configuration gives it (drop-side.ts): the drops of one side land on one lane, so the
+// copies, or one unit alone, can overfill it while both lanes together have room.
 
 /** One unit's flow of items onto or off belt lanes, by one inserter */
 interface LaneFlow {
@@ -56,6 +57,8 @@ interface LaneFlow {
     lanes: number[];
     /** The lanes it can use where a drop onto an either-lane belt is held to the lane its side gives (drop-side.ts) */
     side_lanes: number[];
+    /** The lanes it can use where every drop that can use both lanes is held to the lane its side gives: the warnings' reading */
+    landing_lanes: number[];
     items_per_second: Fraction;
 }
 
@@ -96,9 +99,9 @@ export function lanesCapacityOf(belt: Config['belts'][number], lanes: readonly n
 }
 
 /**
- * The flows of one unit at the target, from the planner's transfer plan, each with its lanes both ways: a drop onto a
- * belt whose drops name no lane is held to the lane its side gives (drop-side.ts) in `side_lanes` where the side is known and
- * the configuration states no output belt. The plan is made once for both.
+ * The flows of one unit at the target, from the planner's transfer plan, each with its lanes all three ways: a drop is held
+ * to the lane its side gives (drop-side.ts), where the side is known and the configuration states no output belt, in
+ * `side_lanes` on an either-lane belt only, and in `landing_lanes` wherever it can use both lanes. The plan is made once.
  */
 function laneFlowsOf(config: Config, on_lines: ReadonlySet<number> = new Set(), cycle = ratePlanOf(config)): LaneFlow[] {
     const read_sides = config.output_belt === undefined;
@@ -116,15 +119,17 @@ function laneFlowsOf(config: Config, on_lines: ReadonlySet<number> = new Set(), 
             const source = inserter.source;
             const from = source.type === 'belt' ? config.belts.find(it => it.id === source.id) : undefined;
             if (from !== undefined && listing(from).length > 0) {
-                flows.push({ inserter_id, belt_id: from.id, kind: 'take', lanes: listing(from), side_lanes: listing(from), items_per_second });
+                flows.push({ inserter_id, belt_id: from.id, kind: 'take', lanes: listing(from), side_lanes: listing(from), landing_lanes: listing(from), items_per_second });
             }
             const sink = inserter.sink;
             const onto = sink.type === 'belt' ? config.belts.find(it => it.id === sink.id) : undefined;
             // a drop on the output lines is held to the lanes at their ends (`outputLinesLoads`), not to the belt it drops on
             if (onto !== undefined && sink.type === 'belt' && !on_lines.has(inserter_id)) {
-                const side = read_sides && isEitherLaneBelt(config.inserters, onto.id) ? dropSideLane(inserter, sink) : null;
+                const side = read_sides ? dropSideLane(inserter, sink) : null;
                 const lanes = dropLanesOf(onto, sink, item.item_name);
-                if (lanes.length > 0) flows.push({ inserter_id, belt_id: onto.id, kind: 'drop', lanes, side_lanes: side !== null ? [side] : lanes, items_per_second });
+                const sided = side === null ? lanes : [side];
+                if (lanes.length > 0) flows.push({ inserter_id, belt_id: onto.id, kind: 'drop', lanes, side_lanes: isEitherLaneBelt(config.inserters, onto.id) ? sided : lanes,
+                    landing_lanes: lanes.length === 2 ? sided : lanes, items_per_second });
             }
         }
     }
@@ -143,17 +148,22 @@ export function laneLoads(config: Config, cycle?: OutputCyclePlan): LaneLoad[] {
     return loadsOf(laneFlowsOf(config, undefined, cycle), config);
 }
 
-/** The inserters whose every drop is eligible for the output lines (output-lines-plan.ts): their drops are planned on the lines */
-const onLinesOf = (config: Config): ReadonlySet<number> => plannedOutputLinesOf(config)?.inserters ?? new Set();
-
 /**
- * The loads the capacity checks weigh (the refusal, the lanes exactly full, the lanes shared by copies): those of
- * `laneLoadsWithSides` with the drops the output lines plan left to `outputLinesLoads`, which holds them to the lanes at
- * the lines' ends. The checked lanes keep `laneLoads`: the sum of the drops onto a belt, as for a hand section.
+ * The loads the capacity checks weigh (the refusal, the lanes exactly full, the warnings): those of `laneLoads` with the
+ * drops the output lines plan (the inserters whose every drop is eligible for them, output-lines-plan.ts) left to
+ * `outputLinesLoads`, which holds them to the lanes at the lines' ends. The checked lanes keep `laneLoads`: the sum of the
+ * drops onto a belt, as for a hand section. The warnings read `landing_loads`, each drop held to the lane it lands on; on
+ * the belts of the drops planned on the lines (`line_belts`), they read the sides of an either-lane belt only.
  */
-function capacityLoadsOf(config: Config, cycle?: OutputCyclePlan): { loads: LaneLoad[]; side_loads: LaneLoad[] } {
-    const flows = laneFlowsOf(config, onLinesOf(config), cycle);
-    return { loads: loadsOf(flows, config), side_loads: loadsOf(flows.map(flow => ({ ...flow, lanes: flow.side_lanes })), config) };
+function capacityLoadsOf(config: Config, cycle?: OutputCyclePlan): { loads: LaneLoad[]; landing_loads: LaneLoad[]; line_belts: ReadonlySet<number> } {
+    const planned = plannedOutputLinesOf(config);
+    const line_belts = new Set((planned?.drops ?? []).flatMap(drop => {
+        const sink = config.inserters.find((it, index) => (it.id ?? index + 1) === drop.inserter)?.sink;
+        return sink?.type === 'belt' ? [sink.id] : [];
+    }));
+    const flows = laneFlowsOf(config, planned?.inserters, cycle);
+    return { loads: loadsOf(flows, config), line_belts,
+        landing_loads: loadsOf(flows.map(flow => ({ ...flow, lanes: line_belts.has(flow.belt_id) ? flow.side_lanes : flow.landing_lanes })), config) };
 }
 
 /** The most end lanes of one part of the output lines whose every set is weighed; a part with more is weighed whole */
@@ -271,9 +281,9 @@ export function outputLinesLimitOf(config: Config, loads: readonly OutputLinesLo
 /**
  * The loads of `laneLoads` (`loads`), and beside them the same flows with each drop onto an either-lane belt held
  * to the side it lands on where that is known (`side_loads`, drop-side.ts): the drops of each side summed on their own
- * lane, a drop of unknown side on both. From one transfer plan. Only the warning for lanes the copies share and the
- * checked lanes read `side_loads`; the refusal, the lanes exactly full and the suggested target keep `laneLoads`, which
- * reads an either-lane belt as both lanes for every drop.
+ * lane, a drop of unknown side on both. From one transfer plan. Only the checked lanes read `side_loads`; the refusal, the
+ * lanes exactly full and the suggested target keep `laneLoads`, which reads an either-lane belt as both lanes for every
+ * drop, and the warnings have a reading of their own (`capacityLoadsOf`).
  */
 export function laneLoadsWithSides(config: Config): { loads: LaneLoad[]; side_loads: LaneLoad[] } {
     const flows = laneFlowsOf(config);
@@ -347,30 +357,59 @@ const onePerCopy = (facts: LaneFactsOfBuild, load: Pick<LaneLoad, 'belt_id' | 'l
     load.lanes.every(lane => facts.lanesOf(load.belt_id)[lane - 1]?.sharing === 'per_copy');
 
 /**
- * The drops within capacity in one unit that are over it once every copy drops onto the lanes, which is only a warning;
- * lanes that are per copy are left out. What the copies take from the lanes they share is refused instead
+ * The drops over what their lanes carry that no refusal tells of, each lane told once: on lanes the copies share, those of
+ * the copies together (`together`); with one copy, or on lanes that are per copy, those of one unit (`alone`).
+ */
+function overfilledByDrops(config: Config): { together: LaneLoad[]; alone: LaneLoad[] } {
+    const several = above(fraction(config.setpoint.copies), fraction(1));
+    const facts = laneFactsOfConfig(config);
+    const { loads, landing_loads, line_belts } = capacityLoadsOf(config);
+    const touching = (load: LaneLoad) => (other: LaneLoad) => other.belt_id === load.belt_id && other.lanes.some(lane => load.lanes.includes(lane));
+    // what one unit is refused for is told by the refusal, which reads a drop that names no lane as on every lane that lists its item
+    const refused = overCapacity(loads.filter(load => load.kind === 'drop'), fraction(1));
+    const drops = landing_loads.filter(load => load.kind === 'drop' && !refused.some(touching(load)));
+    const shared = (load: LaneLoad) => several && !onePerCopy(facts, asListed(config, load));
+    const alone = config.output_belt !== undefined ? [] : overCapacity(drops.filter(load => !shared(load) && !line_belts.has(load.belt_id)), fraction(1));
+    const together = overCapacity(drops.filter(shared), fraction(config.setpoint.copies)).filter(load => !alone.some(touching(load)));
+    return { together, alone };
+}
+
+const asLandingIssue = (config: Config) => (load: LaneLoad): LaneCapacityIssue =>
+    asIssue({ ...load, lanes: landedLanes(config, load) }, config.setpoint.copies);
+
+/**
+ * The drops within what a refusal allows one unit that are over capacity once every copy drops onto the lanes, which is
+ * only a warning; lanes that are per copy are left out. What the copies take from the lanes they share is refused instead
  * (`sharedLaneSupplyIssues`).
  */
 export function lanesSharedByCopies(config: Config): LaneCapacityIssue[] {
-    const copies = fraction(config.setpoint.copies);
-    if (!above(copies, fraction(1))) return [];
-    const facts = laneFactsOfConfig(config);
-    const shared = (load: LaneLoad) => load.kind === 'drop' && !onePerCopy(facts, asListed(config, load));
-    const { loads, side_loads } = capacityLoadsOf(config);
-    // what one unit is refused for is told by the refusal, which reads an either-lane belt as both lanes
-    const refused = overCapacity(loads.filter(shared), fraction(1));
-    const touches = (load: LaneLoad) => refused.some(other => other.belt_id === load.belt_id && other.kind === load.kind
-        && other.lanes.some(lane => load.lanes.includes(lane)));
-    const over = overCapacity(side_loads.filter(shared).filter(load => !touches(load)), copies);
-    return oneForEachBelt(config, over).map(load => asIssue(asListed(config, load), config.setpoint.copies));
+    return oneForEachBelt(config, overfilledByDrops(config).together).map(asLandingIssue(config));
 }
 
 /**
- * A load of one side of an either-lane belt, as on its lane 1: the drops of either side are given as on the lane that
- * lists the belt's item (`dropSpotLaneOf`), so the lane is named by its item and its sharing is read
+ * The lanes that the drops of one unit from one side of a belt overfill while the belt has room, which is only a warning:
+ * of a build of one copy, or of lanes that are per copy. On a lane the copies share, `lanesSharedByCopies` tells of it.
  */
+export function sidesOverfilledByOneCopy(config: Config): LaneCapacityIssue[] {
+    return overfilledByDrops(config).alone.map(asLandingIssue(config));
+}
+
+/** A load of one side of an either-lane belt, as on its lane 1, which lists the belt's item and states the sharing of both sides */
 function asListed(config: Config, load: LaneLoad): LaneLoad {
     return oneSide(config, load) ? { ...load, lanes: [1] } : load;
+}
+
+/**
+ * The lanes the drops of a load land on, for its name. Drops that name no spot count on the one lane that lists their item;
+ * where all of them face so that they land on the other lane, and that lane is empty, it is the other lane.
+ */
+function landedLanes(config: Config, load: LaneLoad): number[] {
+    const belt = config.belts.find(it => it.id === load.belt_id);
+    if (load.lanes.length !== 1 || config.output_belt !== undefined || belt === undefined) return load.lanes;
+    const other = 3 - load.lanes[0];
+    const lands_on_other = config.inserters.filter((it, index) => load.inserter_ids.includes(it.id ?? index + 1))
+        .every(({ direction, sink }) => sink.type === 'belt' && sink.drop === undefined && dropSideLane({ direction }, sink) === other);
+    return lands_on_other && !belt.lanes[other - 1]?.ingredient ? [other] : load.lanes;
 }
 
 /** Whether a load is one lane of an either-lane belt: lane 1, which lists its item, or the empty side */
@@ -500,11 +539,28 @@ export function laneSharedByCopiesWarning(config: Config): string | null {
     }
 }
 
-/** Logs the warning once for a generation whose copies, summed, would ask a lane for more than it carries */
+/** The warning for sides of belts that one copy's inserters overfill, read from the config alone: null when there are none or the plan cannot be made */
+export function oneSideOverfilledWarning(config: Config): string | null {
+    try {
+        const issues = sidesOverfilledByOneCopy(config);
+        if (issues.length === 0) return null;
+        const names = formNames(config);
+        return `${issues.map(issue => describeOverfilledSide(issue, names)).join(' ')} This is only a warning. Put some of them on the other side of the belt.`;
+    } catch {
+        return null;
+    }
+}
+
+/** "The inserters drop 1.08 times what the iron gear wheel lane (lane 1 of belt 2) carries (130 a second, of 120)." */
+function describeOverfilledSide(issue: LaneCapacityIssue, names: LaneNames): string {
+    return `The inserters${issue.copies > 1 ? ' of each copy' : ''} drop ${(issue.items_per_second / issue.capacity_per_second).toFixed(2)} times what `
+        + `${lanesNamed(issue, names)} carries (${formatRate(issue.items_per_second, issue.capacity_per_second)} a second, of ${formatRate(issue.capacity_per_second)}).`;
+}
+
+/** Logs, once for a generation, the warnings for drops that ask a lane for more than it carries: the copies' summed, and one copy's alone */
 export function warnLanesSharedByCopies(config: Config, logger: Logger): void {
-    const note = laneSharedByCopiesWarning(config);
-    if (note !== null) {
-        logger.warn(note);
+    for (const note of [laneSharedByCopiesWarning(config), oneSideOverfilledWarning(config)]) {
+        if (note !== null) logger.warn(note);
     }
 }
 

@@ -1,7 +1,7 @@
 import { completeProofs, ticketOf, withEvidence } from './workerEvidence';
 import { verifyComparison, type KeplerOpen } from './keplerSession';
 import type { KeplerRequest, CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, TaskRequest, WorkerRequest, WorkerResponse, PricedProofRequest, ProofIdentity } from './types';
-import { canonicalRate, isItemRef, Option, outputLineFallbackFact } from 'clock-generator/light';
+import { buildKeyOf, canonicalRate, isItemRef, Option, outputLineFallbackFact, withoutPastedBuild } from 'clock-generator/light';
 import { FLUIDS } from '../utils/fluids';
 import { missingDataSections, type InternalError } from '../utils/internalError';
 /**
@@ -193,6 +193,8 @@ function handleValidate(request_id: number, given: Config): void {
             internal: isEngineRefusal(error) ? undefined : internalErrorOf(error),
             diagnostics: error instanceof clock_generator.InserterCoverageError
                 ? error.issues.map(issue => ({ kind: 'coverage' as const, issue }))
+                : error instanceof clock_generator.UnknownRecipeError
+                    ? error.machines.map(machine => ({ kind: 'unknown-recipe' as const, ...machine }))
                 // inserters that take from a belt and drop where a belt pickup cannot: the text once, and the inserters it names
                 : error instanceof clock_generator.BeltPickupSinkError
                     ? [{ kind: 'inserters' as const, ids: error.inserter_ids, message }]
@@ -237,10 +239,10 @@ function internalErrorOf(error: unknown): InternalError {
 
 /**
  * The build as the engine reads it: a setpoint that the site's picker named by a recipe counts that recipe's main product.
- * The form keeps the name it was given, so only what goes to the engine is read this way.
+ * The form keeps the name it was given, so only what goes to the engine is read this way. No clock reads the pasted blueprint.
  */
 function engineBuildOf(config: Config): Config {
-    return canonicalRate(config);
+    return withoutPastedBuild(canonicalRate(config));
 }
 
 /** Planning and Check share the strict schema; editable persisted drafts do not bypass spatial constraints. */
@@ -285,7 +287,7 @@ function checkRepeatedUnitConversion(config: Config): CheckedRepeatedUnitConvers
 function repeatedUnitsRecoveryOf(units: readonly { machine_ids: readonly number[] }[], config: Config): RepeatedUnitsRecovery {
     const checked = checkRepeatedUnitConversion(config);
     return {
-        kind: 'repeated-units', sourceConfigKey: JSON.stringify(canonicalRate(config)),
+        kind: 'repeated-units', sourceConfigKey: buildKeyOf(config),
         detectedCopies: units.length, configuredCopies: config.setpoint.copies,
         units: units.map(unit => ({ machine_ids: [...unit.machine_ids] })),
         conversion: checked.kind === 'available'
@@ -299,6 +301,8 @@ function failureOf(error: unknown, fallback: string): { message: string; stack?:
     if (error instanceof clock_generator.FluidModelError) {
         return { message: FLUID_MODEL_MESSAGE[error.code] };
     }
+    // a recipe is named as the build names it, also where an item of that id has a game name
+    if (error instanceof clock_generator.UnknownRecipeError) return { message: error.message, stack: error.stack };
     return { message: error instanceof Error ? screenText(error.message) : fallback, stack: error instanceof Error ? error.stack : undefined };
 }
 
@@ -340,12 +344,14 @@ function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint'
         research: outcome.research,
         copy_offset: outcome.copy_offset,
         layout: outcome.layout,
+        ...(outcome.shared_lanes && { shared_lanes: outcome.shared_lanes }),
         entities: outcome.entities,
         speeds: outcome.speeds,
         units: outcome.units,
         parts: outcome.parts,
         products: outcome.products,
         selection: outcome.selection,
+        removed_entities: outcome.removed_entities,
         // the whole paste, where a selection cut it: its lists are checked as the cut's are
         whole: outcome.whole === null ? null : {
             machines: validateEntries(clock_generator.MachineConfigurationSchema, outcome.whole.machines, 'machine'),
@@ -363,12 +369,20 @@ function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint'
     };
 }
 
-/** The saved form state, and why it cannot be loaded, or null when it can */
+/** The blueprint a build keeps of its paste. One that the saved build could not be read back with fails here. */
+function storedBlueprint({ text, removed_entities }: Extract<EngineQuery, { kind: 'stored-blueprint' }>): string {
+    const blueprint = clock_generator.storedBlueprint(text, { removed_entities });
+    const saved = clock_generator.withReadablePastedBuild({ pasted_build: { blueprint } }) as Partial<Config>;
+    if (saved.pasted_build === undefined) throw new Error('The stored blueprint cannot be read back.');
+    return blueprint;
+}
+
+/** The saved form state, without a pasted blueprint that cannot be read, and why it cannot be loaded, or null when it can */
 function savedConfig(config: unknown): EngineAnswers['saved-config'] {
     const refused = clock_generator.configFormatProblem(config);
     if (refused !== null) return { problem: refused === 'old' ? 'made before this format' : 'made by a newer version of the site', form: config, refused };
     // the format is of the saved text; the form state loaded has none
-    const { format: _format, ...form } = config as Record<string, unknown>;
+    const { format: _format, ...form } = clock_generator.withReadablePastedBuild(config) as Record<string, unknown>;
     void _format;
     const editable = withoutDestroyedFluidSetpoint(form);
     const result = parseFormConfig(clock_generator.ConfigSchema, editable);
@@ -382,7 +396,7 @@ function savedConfig(config: unknown): EngineAnswers['saved-config'] {
 function configFile(config: unknown): EngineAnswers['config-file'] {
     const refused = clock_generator.configFormatProblem(config);
     if (refused !== null) throw new Error(REFUSED_CONFIG_ERRORS[refused]);
-    const result = parseFormConfig(clock_generator.ConfigSchema, withoutDestroyedFluidSetpoint(config));
+    const result = parseFormConfig(clock_generator.ConfigSchema, withoutDestroyedFluidSetpoint(clock_generator.withReadablePastedBuild(config)));
     if (!result.success) {
         throw new clock_generator.ConfigValidationError(result.error);
     }
@@ -446,6 +460,7 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             const pickups_not_tested = clock_generator.uncalibratedBeltPickups(query.config);
             const lane_shared_by_copies = clock_generator.laneSharedByCopiesWarning(query.config);
             const lane_shared_by_copies_inserters = lane_shared_by_copies === null ? [] : insertersOf(() => clock_generator.lanesSharedByCopies(query.config));
+            const side_overfilled = clock_generator.oneSideOverfilledWarning(query.config);
             const side_loaded_drops = clock_generator.sideLoadedDrops(query.config);
             const fallbacks = new Map(query.config.output_lines?.fallbacks.map(row => [`${row.inserter}/${row.copy}`, outputLineFallbackFact(row)] as const));
             for (const row of clock_generator.outputLinesEligibilityOf(query.config) ?? []) {
@@ -462,6 +477,8 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             return {
                 issues: refusal === null ? liveCoverage(query.config) : [], refusal: screenNote(refusal), refusal_inserters, pickupsNotTested: pickups_not_tested,
                 laneSharedByCopies: screenNote(lane_shared_by_copies), laneSharedByCopiesInserters: lane_shared_by_copies_inserters, sideLoadedDrops: side_loaded_drops,
+                ...(side_overfilled !== null && { sideOverfilled: { text: screenText(side_overfilled),
+                    inserters: insertersOf(() => clock_generator.sidesOverfilledByOneCopy(query.config)) } }),
                 ...(fallbacks.size > 0 && { outputLineFallbacks: [...fallbacks.values()] }),
                 lanesExactlyFull: screenNote(lanes_exactly_full), lanesExactlyFullInserters: lanes_exactly_full_inserters,
                 copyGapNeeded: screenNote(copy_gap_needed), dropRoom: screenNote(drop_room),
@@ -493,6 +510,8 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             return configFile(query.config);
         case 'pasted-blueprint':
             return pastedBlueprint(query);
+        case 'stored-blueprint':
+            return storedBlueprint(query);
         case 'apply-research':
             return clock_generator.applyResearch(query.build, query.base, query.choice, game_data);
         case 'research-differences':

@@ -673,6 +673,7 @@ describe('the Build check after an inserter edit', () => {
         expect(issue(refusal)).not.toBeNull();
         expect(within(buildCheck()!).getByText('1 error')).toBeDefined();
         await generate();
+        expect(document.activeElement).toBe(issue(refusal));
         expect(validateBuild).not.toHaveBeenCalled();
         expect(planBuild).not.toHaveBeenCalled();
 
@@ -684,6 +685,17 @@ describe('the Build check after an inserter edit', () => {
         await checkPasses();
         const feeder = validateBuild.mock.lastCall![0].config.inserters[0];
         expect([feeder.prototype, feeder.quality, feeder.stack_size]).toEqual([undefined, undefined, undefined]);
+    });
+
+    it('moves the focus to Build check when the check that Generate starts refuses the build', async () => {
+        validate = request => ({ type: 'validation-failed', requestId: request.requestId, message: 'This build cannot be clocked.' });
+        await opened();
+        await generate();
+        await advance(200);
+        expect(buildCheck()).not.toBeNull();
+        expect(within(buildCheck()!).getByText(/This build cannot be clocked/)).toBeDefined();
+        expect(document.activeElement).toBe(buildCheck());
+        expect(planBuild).not.toHaveBeenCalled();
     });
 
     it('shows and clears the Normal bulk pickup advisory and permits Check with it present', async () => {
@@ -710,6 +722,100 @@ describe('the Build check after an inserter edit', () => {
         await checkPasses();
         const feeder = validateBuild.mock.lastCall![0].config.inserters[0];
         expect([feeder.prototype, feeder.quality, feeder.stack_size]).toEqual(['bulk-inserter', 'normal', undefined]);
+    });
+});
+
+describe('machines whose recipe the game data does not have', () => {
+    beforeEach(() => {
+        captureDownloads();
+        validate = validateBuild;
+        answerQuery = query => queryWorker(query);
+    });
+
+    const foobar = { name: 'foobar-mod', quality: 'normal' } as const;
+    const rare = { ...foobar, quality: 'rare' } as const;
+    /** The gear build with these recipes, a machine each */
+    const buildOf = (recipes: readonly { name: string; quality: 'normal' | 'rare' }[]) =>
+        ({ ...FILE, machines: recipes.map((recipe, index) => ({ ...FILE.machines[0], id: index + 1, recipe })) });
+    const textOf = (name: string) => `${name} is not in the game data. Choose another recipe.`;
+    const recipeField = (id: number) => screen.getByRole('button', { name: `Recipe, Machine ${id}` });
+    const markOf = (field: HTMLElement) => document.getElementById(`${field.id}-error`)?.textContent;
+    const buildCheck = () => document.getElementById('build-validation');
+    const problems = () => [...buildCheck()?.querySelectorAll('[role="group"]') ?? []].map(group => group.getAttribute('aria-label'));
+
+    async function openFrom(source: string, file: ReturnType<typeof buildOf>) {
+        if (source === 'file') await opened(file);
+        else {
+            localStorage.setItem(LEGACY_BUILD_KEY, JSON.stringify(file));
+            await mountApp();
+            showView('List view');
+        }
+        await advance(220);
+    }
+
+    describe.each(['saved build', 'file'])('from a %s', source => {
+        it.each([
+            { why: 'one', recipes: [foobar] },
+            { why: 'two, of one name and two qualities', recipes: [foobar, rare] },
+            { why: 'one named as a fluid is', recipes: [{ ...foobar, name: 'heavy-oil' }] },
+        ])('marks $why, leads to each and does not generate', async ({ recipes }) => {
+            await openFrom(source, buildOf(recipes));
+            const texts = recipes.map(({ name }, index) => `Machine ${index + 1} recipe: ${textOf(name)}`);
+            expect(problems()).toEqual(texts);
+            for (const [index, { name }] of recipes.entries()) {
+                expect(markOf(recipeField(index + 1))).toBe(textOf(name));
+                await click(within(within(buildCheck()!).getByRole('group', { name: texts[index] })).getByRole('button', { name: 'Review setting' }));
+                await advance(200);
+                expect(document.activeElement).toBe(recipeField(index + 1));
+            }
+            await generate();
+            await chooseMenuItem('Check only');
+            expect(validateBuild).not.toHaveBeenCalled();
+            expect(planBuild).not.toHaveBeenCalled();
+            expect(problems()).toEqual(texts);
+        });
+    });
+
+    it('marks it in the edit dialog', async () => {
+        await openFrom('file', buildOf([foobar]));
+        fireEvent.click(buildPanel().getByLabelText('Diagram view'));
+        fireEvent.click(document.querySelector('.react-flow__node[data-id="machine-1"]')!);
+        const dialog = screen.getByRole('dialog', { name: 'Machine 1' });
+        expect(markOf(within(dialog).getByRole('button', { name: 'Recipe' }))).toBe(textOf('foobar-mod'));
+    });
+
+    it('removes the mark at once for a known recipe, and then generates', async () => {
+        await openFrom('file', buildOf([foobar]));
+        expect(markOf(recipeField(1))).toBe(textOf('foobar-mod'));
+        await click(recipeField(1));
+        const picker = within(screen.getByRole('dialog'));
+        await act(async () => { fireEvent.change(picker.getByRole('textbox', { name: 'Search recipes' }), { target: { value: 'iron gear wheel' } }); });
+        await click(picker.getByRole('button', { name: 'Iron gear wheel' }));
+        await click(picker.getByRole('button', { name: 'Apply' }));
+        expect(markOf(recipeField(1))).toBeUndefined();
+        expect(problems()).toEqual([]);
+        await advance(220);
+        await generate();
+        await advance(0);
+        expect(planBuild).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the name through a save and a new visit', async () => {
+        const file = buildOf([foobar, rare]);
+        await openFrom('file', file);
+        await saved();
+        expect((JSON.parse(await blobs.at(-1)!.text()) as typeof file).machines.map(machine => machine.recipe)).toEqual([foobar, rare]);
+        cleanup();
+        await mountApp();
+        await advance(220);
+        expect(savedBuild().machines.map((machine: { recipe: object }) => machine.recipe)).toEqual([foobar, rare]);
+        expect(problems()).toHaveLength(2);
+    });
+
+    it('does not hold the other machines to the whole target', async () => {
+        const file = buildOf([{ name: 'iron-gear-wheel', quality: 'normal' }, foobar]);
+        await openFrom('file', { ...file, setpoint: { ...file.setpoint, items_per_second: 4 } });
+        expect(problems()).toEqual([`Machine 2 recipe: ${textOf('foobar-mod')}`]);
     });
 });
 

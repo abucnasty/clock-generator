@@ -1,7 +1,7 @@
 import fs from "fs";
 import {describe, expect, test} from "vitest";
 import {config_paths} from "../../../src/config/config-paths";
-import {ClockControl, ClockHistory, coldClockReferenceMismatches, fixtureAlternativeMismatches, historicalPinMismatches, pinMismatches, readControls, readRecordJob, RecordJob, recordMismatches, RecordLink} from "./clock-controls";
+import {AnyNativeSummary, ClockControl, ClockControls, ClockHistory, coldClockReferenceMismatches, fixtureAlternativeMismatches, historicalPinMismatches, pinMismatches, readControls, isRunSummary, readRecordJob, RecordJob, recordMismatches, RecordLink} from "./clock-controls";
 import {cold_start} from "./pickup-clock-cold-start-runs";
 import {scaffold_clock_pins} from "./scaffold-recordings-clock-pins";
 import {handMadeClockHash as grenadeClockHash} from "./grenade-clock-fixtures";
@@ -42,6 +42,13 @@ describe.each(FAMILIES)("%s", file => {
         expect(Object.keys(controls.cases).length).toBeGreaterThan(0);
         expect(pinMismatches(controls.cases, OWNER_CLOCKS[file])).toEqual([]);
     });
+});
+
+test("a stock guard waiver stands on exactly the recordings that fail the guard", () => {
+    const entries = FAMILIES.flatMap(file => Object.entries(readControls<ClockControls<AnyNativeSummary>>(file).cases));
+    const failing = entries.filter(([, {native}]) => isRunSummary(native) && native.stock?.holds === false).map(([name]) => name);
+    expect(entries.filter(([, control]) => control.known_differences?.stock_guard !== undefined).map(([name]) => name)).toEqual(failing);
+    expect(failing).toEqual(["car-swings-1", "stone-brick-half-drill-belt"]);
 });
 
 describe("pinMismatches", () => {

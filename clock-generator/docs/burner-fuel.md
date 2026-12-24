@@ -20,8 +20,9 @@ tick of energy from the buffer, and if it can go on working, the burning item to
 
 ## Taking the next item
 
-An item burns until the top-up needs more than it has left. That tick the next item is taken, the leftover is used first and
-the rest of the top-up comes from the new item: a stone furnace on coal swaps at 900 J left and the new item has 4,000,000 -
+An item burns until a top-up needs all it has left. That tick the next item is taken, also when the leftover just fills the
+buffer (Factorio 2.1.24 compares without a tolerance; with an empty slot nothing is taken).
+The leftover is used first and the rest of the top-up comes from the new item: a stone furnace on coal swaps at 900 J left and the new item has 4,000,000 -
 (1,500 - 900) = 3,999,400 J. An item lasts its fuel value over the usage: coal 2,667 ticks in a furnace and 1,600 in the
 drill, wood half of that, solid fuel (12 MJ) three times, bioflux 3,600 ticks in the spawner, nutrients 240 in the biochamber.
 
@@ -79,6 +80,8 @@ A machine burns the fuel named in its config. When the config leaves the fuel ou
 A stone furnace fed iron ore and coal from one chest burns coal. If the inserter can bring both wood and coal, the simulator picks wood because the data lists it first. With no fuel supplied, the default is still wood and the generator reports a missing input inserter for wood. The recordings below cover one fuel at a time.
 
 For a crafting machine the model is the biochamber's, whose parts are the buffer of 16/15 ticks, the top-up after a tick that keeps working, the next item for the shortfall, and a craft in progress spending the buffer before the machine reports `no_fuel`. An inserter that fills it follows the slot's limit of 5 (the 3 second rule of the section above gives 5 for every burner here). `simulation.test.ts` holds the simulator to the recordings in every tick of the buffer, the burning item's energy, the items in the slot and the bar, for each burner and fuel of the steady run, the idle, run-out and spawner runs, and the drill runs.
+
+The simulator holds a crafting machine's energies in joules and works out the energy of a tick as the game does, in doubles: the usage of a tick times `1 + n / 10000`, where n is the bonus on energy usage in hundredths of a percent. It burns and lights without a tolerance. Only the question whether a machine is fuelled, for its status and for the start of a craft, has one: 0.001 J or less counts as none.
 
 The effectivity is applied as the fuel burned for a tick of work: the usage over it. It is unrecorded (1 on every burner of 2.1.21).
 

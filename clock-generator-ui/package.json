@@ -1,7 +1,7 @@
 {
   "name": "clock-generator-ui",
   "private": true,
-  "version": "0.34.2",
+  "version": "0.35.0",
   "license": "MIT",
   "type": "module",
   "scripts": {

@@ -1,6 +1,7 @@
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { decompressed } from "../../../tests/committed-data.cjs";
+import type { BlueprintWire } from "../../blueprints/components";
 import { parseConfig } from "../../config/loader";
 import { itemRef } from "../../data/item-ref";
 import { Duration, OpenRange } from "../../data-types";
@@ -79,6 +80,14 @@ describe("stand-alone residue clock", () => {
         const blueprint = structuredClone(built.blueprint);
         blueprint.entities[4].position = { x: 10.5, y: 0 };
         expect(validWitnessWires({ ...blueprint, wires: [[1, 3, 5, 1]] })).toBe(false);
+    });
+
+    it("finds no parity in a circuit with a cross-color wire, where only the wire is wrong", () => {
+        const program = startupProgram();
+        const { blueprint, schedule } = createWitnessBlueprint(program, item, cycle, registry)!;
+        const [{ entity_number }] = schedule.inserter_combinators;
+        const mixed = { ...blueprint, wires: [...blueprint.wires, [entity_number, 3, entity_number, 4] as BlueprintWire] };
+        expect(witnessCircuitParity(mixed, program, schedule)).toBe(false);
     });
 
     it("declines periods shorter than the startup pipeline", () => {

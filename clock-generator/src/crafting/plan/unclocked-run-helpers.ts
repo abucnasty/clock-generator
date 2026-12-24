@@ -1,7 +1,7 @@
 import { planningPeriodOf } from '../../config/planning-period';
 import { itemLabel } from '../../data/item-ref';
 import { sameItem } from '../../data/item-ref';
-import { compareRateToCapacity, rateText } from '../../config/setpoint-rate';
+import { compareRateToCapacity, isAboveCapacity, rateText } from '../../config/setpoint-rate';
 import { ratioOf, type Ratio } from '../../entities/traits/ratio';
 import { SIMULATION_BUDGET_TICKS } from './clock-window-cycle-limit';
 import { assertOutputTransferGenerationSupported } from '../../config/output-transfer-generation';
@@ -124,7 +124,7 @@ export function outputsOfBuild(config: Config, entity_registry: ReadableEntityRe
     } else {
         const total_output_capacity_per_second = capacities.reduce((a, b) => a.add(b), fraction(0))
             .multiply(fraction(config.setpoint.copies));
-        assert(total_output_capacity_per_second.toDecimal() >= target_production_rate.total_production_rate.amount_per_second.toDecimal(),
+        assert(!isAboveCapacity(target_production_rate.total_production_rate.amount_per_second.toDecimal(), total_output_capacity_per_second.toDecimal()),
            "The current configuration cannot meet the setpoint. " +
            `Total output capacity is ${total_output_capacity_per_second.toDecimal()} items/second, ` +
            `but the setpoint is ${target_production_rate.total_production_rate.amount_per_second.toDecimal()} items/second.`

@@ -8,6 +8,30 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: light the next fuel item in the tick the last one runs out
+
+A burner that uses up its last fuel item in the tick its energy buffer gets full takes the next item in that same tick, as the game does. No recorded build comes to that. The energy of a tick is now calculated in joules in the game's order, so the last digits of the fuel levels differ. Only the proof data of these two jobs moved: the results hash of their listed alternatives. No selected clock, verdict, rate, window cycle, wake-ups or window changed.
+
+- config-ROCKET_FUEL_60 — results hash of 5 alternatives moved; `takt_batches_observed` stays selected at 60 a second, window cycle 128 ticks, wake-ups 507.656.
+- variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP — results hash of 4 alternatives moved; `euclidean_swings` stays selected at 60 a second, window cycle 64 ticks, wake-ups 599.766.
+
+## fix: count a rounded crafting speed as the game's exact one
+
+A crafting speed typed with rounding (such as 86.1655 for the game's 86.16550000000001) counts as the game's exact speed. Only the proof data
+of these five jobs moved: the results hash of their listed clocks. No selected clock, verdict, rate, window cycle, wakeup count or window changed.
+
+- config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK — results hash of 11 clocks moved (86.1655 counts as 86.16550000000001); `coordinated_sources` stays selected at 240 a second, window cycle 72 ticks.
+- variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP — results hash of 11 clocks moved, the same cause; `coordinated_sources` stays selected at 240 a second, window cycle 72 ticks.
+- variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS — results hash of 8 clocks moved, the same cause; `coordinated_sources` stays selected at 220 a second, window cycle 48 ticks.
+- config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN — results hash of 3 clocks moved (63.007813 counts as 63.00781250000001); `coordinated_sources` stays selected at 480 a second, window cycle 168 ticks.
+- variants-SUPERCAPACITOR_960_11_WITNESS — results hash of 1 clock moved (83.9155 and 92.388 count as their game values); `takt_batches_observed_witness` stays selected at 87.2727 a second, window cycle 10648 ticks.
+
+## fix: accept proven start phases in the Takt draft check (#1134)
+
+The Takt draft check accepted only the ordinary 12 start phases, so it refused a clock whose start phases were all proved.
+
+- variants-COPPER_CABLE_FAST_PROOF_PHASES: `takt_batches_observed_swings_2` is listed too (`stable`, holds, 4/s, window cycle 120 ticks, 0 wake-ups a minute), as in config-COPPER_CABLE_FAST. The selected clock and the other listed clock are unchanged.
+
 ## feature: stop trying clocks that builds do not select (#1251)
 
 The generator makes no simulator-only short-period clock, no clock that repeats after 2 or 3 times the primary's output cycles, and no other clock at 3 or 5 output swings. It also checks a clock with the takers of one machine in the default order alone, which moves no record.

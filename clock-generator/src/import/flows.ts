@@ -19,6 +19,7 @@ import type { BuildFlows, CircuitSet, DrillRule, FlowsData, FlowsEntry, FlowsInp
 
 import { editorLoaderItems } from "./ee-loader";
 import { solveFlows } from './flows-solve';
+import type { LaneDrops } from './shared-lanes';
 import type { FlowInserter, FlowsSolveContext } from './flows-lanes';
 
 export function flowsOf(
@@ -35,6 +36,7 @@ export function flowsOf(
     mixed_lanes: MixedLaneCause[];
     silo_filter_mismatch?: number;
     section_supplies?: SectionSupplies;
+    lane_drops: LaneDrops;
 } {
     const reads = new Map<number, BlueprintEntityRead>();
     for (const e of entities) if (!reads.has(e.entity_number)) reads.set(e.entity_number, e);
@@ -409,6 +411,7 @@ export function flowsOf(
                 outside_feed_keys: new Set([...answered_outside, ...outside]),
                 mixed_lanes: solved.mixed_lanes,
                 silo_filter_mismatch: solved.silo_filter_mismatch,
+                lane_drops: solved.laneDrops(),
                 ...(inputs.find_section_supplies && { section_supplies: solved.sectionSupplies() }),
             };
         }

@@ -80,6 +80,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 - simulation: a machine pays its bonus from 1e-6 seconds of recipe time below a full bar, and the bar keeps what it lacked; before, from 1e-9 of a craft
 - simulation: a drill faster than one item a tick mines every whole mining time in its bar, in stepping and in the warm-up replay
+- simulation: a drill's bars move in the game's order of calculation, and a bonus rest of exactly 0.001 is dropped
 - execution: record export-belt filler transfers when `record_histories` is false so `export_shortfalls` matches histories-on runs
 - execution: count output transfers for non-orbit repeat stability checks when `record_histories` is false
 - simulation: the machine pass holds its notices and delivers input notices last-visited machine first, then output notices first-visited machine first, preserving each machine's notice order
@@ -98,6 +99,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - planning: an oversized whole-swing output cycle reaches the duration check for count backoff
 - execution: check sampled recovery on complete output counter cycles and report each copy's counts
 - belts: inserters other than the stack inserter place one item a drop at the belt's ticks
+- simulation: a burner lights the next fuel item in the update that empties the last one
 
 ### Removed
 

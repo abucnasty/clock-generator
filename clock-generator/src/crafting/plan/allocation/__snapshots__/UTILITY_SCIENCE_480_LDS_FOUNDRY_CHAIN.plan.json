@@ -124,12 +124,12 @@
             "denominator": 7
           },
           "crafts_capacity": {
-            "numerator": 2100260433333333,
+            "numerator": 2100260416666667,
             "denominator": 87500000000000
           },
           "utilization": {
             "numerator": 2000000000000000,
-            "denominator": 2100260433333333
+            "denominator": 2100260416666667
           }
         },
         {

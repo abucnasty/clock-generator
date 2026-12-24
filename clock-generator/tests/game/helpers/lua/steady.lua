@@ -14,8 +14,10 @@
 -- harness's settle is ended so the recording starts. Ticks are counted from the tick the probe is installed in.
 -- A run may ask for a tail (`tail`, in ticks, off by default): after the last recovery (or the baseline's end, with no
 -- disturbance) it goes on for that long and ends at the first whole clock cycle after it, so the stock a disturbance leaves
--- is recorded (series.cycles, from the tick protocol.tail.from on) and not only the stock at the tick of the recovery. A run
--- with no tail ends as before.
+-- is recorded (series.cycles, from the tick protocol.tail.from on) and not only the stock at the tick of the recovery.
+-- A run that asked for none goes on by itself (AUTOMATIC_TAIL) where its last recovery finds the output stock below the
+-- baseline's lowest (#691): at that tick a stock that climbs back and one that drains look the same. A stock no lower than that
+-- ends the run at the recovery, and so does a cap that leaves no room for the tail. A run with no disturbance never goes on.
 -- Recorded per final machine (products finished since the start, and the item in its output inventory: its output stock):
 --   series.seconds  every 60 ticks, with the lowest total output stock of the ticks since the row before
 --   series.cycles   from the steady-state tick on, every tick the clock stands where it stood then (whole clock cycles), with
@@ -23,6 +25,10 @@
 --   series.marks    at every step: steady state, the baseline's end, each disturbance's start, drop, release and recovery, the end
 -- A build judged by a `count` (what it takes in) records that count and no stock.
 local M = {}
+
+-- the length of a tail the run did not ask for, in ticks: the iron plate car build's, or AUTOMATIC_TAIL_CYCLES clock cycles where
+-- they are longer (the judgement reads the last half of a tail and needs two whole cycles there to see a stock fall)
+local AUTOMATIC_TAIL, AUTOMATIC_TAIL_CYCLES = 14400, 4
 
 local function recipe_name(entity)
     local recipe = entity.get_recipe()
@@ -176,6 +182,9 @@ function M.run(spec)
     local tail = spec.tail
     assert(tail == nil or tail >= 1, "a tail is at least one tick")
     local tail_from
+    -- the lowest output stock at any tick of the baseline's whole clock cycles (nil before the first of them and for a count), as
+    -- run-judgement.js reads it from series.cycles, and the length of the last clock cycle
+    local steady_stock, baseline_lowest, cycle_ticks
     local phase, step = "steady", 0
     local steady, baseline, current, steady_position
     local started = game.tick
@@ -190,10 +199,19 @@ function M.run(spec)
         write()
         if spec.settle then spec.settle.finish() end
     end
+    -- the tail of a run that asked for none (see the head of this file), or nil
+    local function automatic_tail(t)
+        if #disturbances == 0 or baseline_lowest == nil or total_stock() >= baseline_lowest then return nil end
+        local ticks = math.max(AUTOMATIC_TAIL, AUTOMATIC_TAIL_CYCLES * cycle_ticks)
+        -- a tail ends at the first whole clock cycle after it
+        if t + ticks + cycle_ticks >= cap then return nil end
+        return ticks
+    end
     local function next_disturbance(t)
         step = step + 1
         local disturbance = disturbances[step]
         if not disturbance then
+            tail = tail or automatic_tail(t)
             if not tail then return finish("holds", t) end
             protocol.tail = {from = t, ticks = tail}
             tail_from = t
@@ -225,6 +243,8 @@ function M.run(spec)
             local cycle_start = last_at[position]
             last_at[position] = t
             if steady_position ~= nil and position == steady_position then
+                cycle_ticks = t - series.cycles[#series.cycles].t
+                if phase == "baseline" then baseline_lowest = lower(baseline_lowest or steady_stock, low_cycle) end
                 table.insert(series.cycles, {t = t, p = products(), s = stocks(), low = low_cycle})
                 low_cycle = nil
             end
@@ -246,7 +266,7 @@ function M.run(spec)
                     protocol.steady_against = cycle_start
                     baseline = {start = t, ticks = baseline_ticks, min = trailing, max = trailing}
                     steady_position = position
-                    low_cycle = stock
+                    low_cycle, steady_stock = stock, stock
                     table.insert(series.cycles, {t = t, p = products(), s = stocks(), low = low_cycle})
                     low_cycle = nil
                     mark(t, "steady")

@@ -346,7 +346,7 @@ fn project_advanced(
             output_blocked: m.output_blocked_after_last_tick,
             finished: m.finished_craft_in_last_tick,
             started: m.started_craft_in_last_tick,
-            burner: m.burner.as_ref().map(|b| [word(b.energy_remaining_mj), word(b.energy_buffer_mj)]),
+            burner: m.burner.as_ref().map(|b| [word(b.energy_remaining_j), word(b.energy_buffer_j)]),
         }
     }));
     key.hands.clear();
@@ -1462,12 +1462,12 @@ mod proof_ledger_tests {
                 m.started_craft_in_last_tick = true;
                 m.crafts_started = 2;
                 m.burner = Some(Burner {
-                    energy_remaining_mj: 1.5,
-                    energy_buffer_mj: 0.8,
+                    energy_remaining_j: 1.5,
+                    energy_buffer_j: 0.8,
                     fuel_taken: 1.0,
                     fuel_put_in: 5.0,
                     fuel_item: 0,
-                    fuel_value_mj: 4.0,
+                    fuel_value_j: 4.0,
                     energy_per_tick: 0.1,
                     buffer_ticks: 16.0 / 15.0,
                     fuel_limit: 5.0,

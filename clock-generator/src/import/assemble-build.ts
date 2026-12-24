@@ -23,6 +23,7 @@ import { NOT_CLOCKED_CODES, OUTPUT_END_ANSWERS, OUTPUT_END_DEFAULT, READ_KINDS, 
 import { placesOf, questionLayoutOf } from './question-layout';
 import { cutLaneRoles, partsOf, productSections, suppliedCutLanes, terminalProductsOf, type TerminalProduct } from './parts';
 import { speedsOf, type SpeedData, type SpeedResult } from './speeds';
+import type { LaneDrops } from './shared-lanes';
 import { splitterFeedsOf } from './splitter-feeds';
 import { throttlesOf } from './throttles';
 import { tileOf, type BuildWorld, type Point } from './world';
@@ -35,7 +36,7 @@ export function assemble(
     entities: readonly BlueprintEntityRead[], inputs: ImportInputs, data: FactorioData, world: BuildWorld,
     paste_notes: readonly ImportNote[], inserter_filters: ReturnType<typeof resolveInserterFilters>,
     blueprint: Pick<Extract<DecodeOutcome, { kind: "blueprint" }>, "tiles" | "version">, cut?: Cut,
-): { build: ImportBuild; geometry: BuildGeometry; all_units: ImportUnit[]; products: TerminalProduct[]; outside_feed_keys: ReadonlySet<string> }
+): { build: ImportBuild; geometry: BuildGeometry; all_units: ImportUnit[]; products: TerminalProduct[]; outside_feed_keys: ReadonlySet<string>; lane_drops: LaneDrops }
     | Extract<ImportOutcome, { kind: "problem" }> {
     // (a) each step's data, built from the game data and typed as the step takes it
     const geometry_data: GeometryData = geometryDataOf(data);
@@ -374,11 +375,6 @@ export function assemble(
         if (ends) notes.based(ends.basis, "inserter-ends", i.entity_number);
         const filter = inserter_filters.get(i.entity_number);
         if (filter?.missing_item) notes.add("filter-no-item:filters", i.entity_number);
-        const control = e.control_behavior;
-        const condition = control?.circuit_condition;
-        if (control?.circuit_enabled === true && typeof condition === "object" && condition !== null && !Array.isArray(condition)) {
-            notes.add("circuit:enable", i.entity_number);
-        }
         // a spoil priority changes no row: the clock does not model spoiling, so the inserter only gets a note; any other value gets none
         if (e.spoil_priority === "spoiled-first") notes.add("inserter:spoiled-first", i.entity_number);
         if (e.spoil_priority === "fresh-first") notes.add("inserter:fresh-first", i.entity_number);
@@ -769,6 +765,7 @@ export function assemble(
         speeds: import_speeds,
         units: [],
         parts: [],
+        removed_entities: [],
         selection: cut === undefined ? null : {
             units: [], parts: [],
             lanes: cut_lanes.map(l => ({
@@ -786,12 +783,12 @@ export function assemble(
         },
         whole: null,
     };
-    if (cut !== undefined) return { build, geometry, all_units: [], products, outside_feed_keys: flows.outside_feed_keys };
+    if (cut !== undefined) return { build, geometry, all_units: [], products, outside_feed_keys: flows.outside_feed_keys, lane_drops: flows.lane_drops };
     const { units, parts } = partsOf(build, world, geometry, flows, data);
     const offered = new Set(parts.flatMap(part => part.units));
     build.products = productSections(products, units);
     if (build.products.length > 1) for (const product of build.products) for (const unit of product.units) offered.add(unit);
     build.units = units.filter(unit => offered.has(unit.key));
     build.parts = parts;
-    return { build, geometry, all_units: units, products, outside_feed_keys: flows.outside_feed_keys };
+    return { build, geometry, all_units: units, products, outside_feed_keys: flows.outside_feed_keys, lane_drops: flows.lane_drops };
 }

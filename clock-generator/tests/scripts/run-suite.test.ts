@@ -5,6 +5,7 @@ import os from 'os';
 import path from 'path';
 import { spawnSync } from 'child_process';
 import { afterAll, describe, expect, it } from 'vitest';
+import { python } from './python';
 
 const script = path.resolve(__dirname, '../../scripts/game/run-suite.py');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'run-suite-'));
@@ -12,11 +13,11 @@ afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 /** The runner with these arguments and an environment of only `env` (no GUARD_DIR unless given) */
 const run = (args: string[], env: Record<string, string> = {}) =>
-    spawnSync('python3', ['-I', '-B', script, ...args], { encoding: 'utf8', env: { PATH: process.env.PATH ?? '', ...env } });
+    spawnSync(python, ['-I', '-B', script, ...args], { encoding: 'utf8', env: { PATH: process.env.PATH ?? '', ...env } });
 
 /** What `resolve_guard` gives, or the refusal's text, called without the runner's main */
 const resolve = (guard_dir: string | null, no_guard: boolean, env: Record<string, string> = {}) =>
-    spawnSync('python3', ['-I', '-B', '-c', [
+    spawnSync(python, ['-I', '-B', '-c', [
         'import importlib.util, json, sys',
         'spec = importlib.util.spec_from_file_location("run_suite", sys.argv[1])',
         'module = importlib.util.module_from_spec(spec)',
@@ -28,7 +29,7 @@ const resolve = (guard_dir: string | null, no_guard: boolean, env: Record<string
 /** The command `Runner.command` builds for a job of `file`, guarded or not, with `env` as the runner's own environment */
 const jobCommand = (file: string, guard: string | null, env: Record<string, string> = {}) => {
     const out = fs.mkdtempSync(path.join(tmp, 'out-'));
-    const result = spawnSync('python3', ['-I', '-B', '-c', [
+    const result = spawnSync(python, ['-I', '-B', '-c', [
         'import argparse, importlib.util, json, sys',
         'from pathlib import Path',
         'spec = importlib.util.spec_from_file_location("run_suite", sys.argv[1])',

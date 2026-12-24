@@ -32,6 +32,7 @@ export {
     ConfigParseResult,
 } from '../config/config-browser';
 
+export { withReadablePastedBuild } from '../config/readable-pasted-build';
 export { suggestedTargetOf } from '../config/suggested-target';
 export { CONFIG_FORMAT, configFormatMessage, configFormatProblem, RETIRED_PERIOD_SETTINGS, retiredPeriodSettingMessage, retiredPeriodSettingsOf, retiredPeriodSettingsProblem, retiredPeriodSettingsSentence, withConfigFormat } from '../config/format';
 export type { ConfigFormatProblem, RetiredPeriodSetting } from '../config/format';
@@ -63,6 +64,7 @@ export {
     SharedLaneSupplyIssue,
 } from '../config/errors';
 
+export { UnknownRecipeError } from '../config/unknown-recipe';
 export { validateCopies, findRepeatedUnits } from '../config/copies-validator';
 export type { RepeatedUnits } from '../config/copies-validator';
 export { planRepeatedUnitConversion, repeatedUnitStructure } from '../config/repeated-unit-conversion';
@@ -84,7 +86,7 @@ export {
 export { insertersScopeProblem, beltPickupSinkRefusal } from '../config/inserter-scope';
 export { pasteRefusals, type PasteRefusal } from '../config/paste-refusals';
 export { uncalibratedBeltPickups, beltPickupNotTestedNote } from '../config/pickup-calibration';
-export { laneCapacityIssues, outputLinesLoads, lanesExactlyFull, lanesExactlyFullWarning, lanesSharedByCopies, laneSharedByCopiesWarning } from '../config/lane-capacity-validator';
+export { laneCapacityIssues, outputLinesLoads, lanesExactlyFull, lanesExactlyFullWarning, lanesSharedByCopies, laneSharedByCopiesWarning, oneSideOverfilledWarning, sidesOverfilledByOneCopy } from '../config/lane-capacity-validator';
 // the facts of each lane of a config, its end and its role among them, as the engine reads them
 export { laneFactsOfConfig } from '../entities/traits/build-traits';
 export { copyGapNeededNote } from '../config/drop-spacing';
@@ -149,7 +151,7 @@ export {
 // The import of a pasted blueprint
 // ============================================================================
 
-export { importBlueprint, isBlockingQuestion, isPleaseCheck, NOTE_CODES, OUTPUT_END_ANSWERS, SHARING_ANSWERS, READ_KINDS } from '../import';
+export { importBlueprint, storedBlueprint, isBlockingQuestion, isPleaseCheck, NOTE_CODES, OUTPUT_END_ANSWERS, SHARING_ANSWERS, READ_KINDS } from '../import';
 export type {
     DropLane,
     DropPosition,

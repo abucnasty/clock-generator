@@ -19,9 +19,10 @@ const known = new Map<string, SerializableMachineFacts | null>();
 type DraftMachineFactsParams = Omit<ComputeMachineFactsParams, 'recipe'> & { recipe: RecipeRef | null };
 
 function keyOf({
-    recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel,
+    recipe, productivity, crafting_speed, prototype, quality, energy_consumption_bonus, fuel,
 }: DraftMachineFactsParams): string {
-    return JSON.stringify({ recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel });
+    // the engine reads a machine's quality only with its prototype, to tell what a rounded speed stands for
+    return JSON.stringify({ recipe, productivity, crafting_speed, prototype, quality: prototype === undefined ? undefined : quality, energy_consumption_bonus, fuel });
 }
 
 function requestFacts(key: string, params: ComputeMachineFactsParams): Promise<SerializableMachineFacts | null> {

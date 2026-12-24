@@ -58,6 +58,7 @@ The engine supplies the value of an omitted field with a default.
 | `machines[].position.y` | number | yes | The y coordinate, in tiles. |
 | `machines[].direction` | integer 0 to 15 | no | The direction the machine faces in the blueprint (0 north, 4 east, 8 south, 12 west). |
 | `machines[].mirror` | boolean | no | Whether the machine is mirrored in the blueprint. |
+| `machines[].entity_number` | integer > 0 | no | The number of the machine in the blueprint of pasted_build. |
 | `machines[].result_target` | one of 2 objects, by `type`: `chest`, `machine` | no | The machine or chest into which a machine that puts its own results, such as a recycler, puts them. |
 | `machines[].result_target{type=chest}.id` | integer > 0 | yes | The id of the chest that receives the results. |
 | `machines[].result_target{type=machine}.id` | integer > 0 | yes | The id of the machine that receives the results. |
@@ -142,6 +143,7 @@ The engine supplies the value of an omitted field with a default.
 | `drills.configs[].position.x` | number | yes | The x coordinate, in tiles. |
 | `drills.configs[].position.y` | number | yes | The y coordinate, in tiles. |
 | `drills.configs[].direction` | integer 0 to 15 | no | The direction that the drill faces: 0 north, 4 east, 8 south, 12 west. |
+| `drills.configs[].entity_number` | integer > 0 | no | The number of the drill in the blueprint of pasted_build. |
 
 ## inserters
 
@@ -225,6 +227,7 @@ The engine supplies the value of an omitted field with a default.
 | `inserters[].position.x` | number | yes | The x coordinate, in tiles. |
 | `inserters[].position.y` | number | yes | The y coordinate, in tiles. |
 | `inserters[].direction` | integer 0 to 15 | no | The direction that the inserter faces: 0 north, 4 east, 8 south, 12 west. |
+| `inserters[].entity_number` | integer > 0 | no | The number of the inserter in the blueprint of pasted_build. |
 
 ## belts
 
@@ -234,6 +237,7 @@ The engine supplies the value of an omitted field with a default.
 | `belts[]{strategy=normal}.id` | integer > 0 | yes | The number that identifies the belt in the configuration. |
 | `belts[]{strategy=normal}.type` | one of `transport-belt`, `fast-transport-belt`, `express-transport-belt`, `turbo-transport-belt` | yes | The prototype name of the belt. |
 | `belts[]{strategy=normal}.flow_direction` | `0` or `4` or `8` or `12` | no | The direction in which the belt flows along the row of copies: 0 north, 4 east, 8 south, 12 west. Without it, the check runs the items in the two directions along the copies. A direction across copy_offset, on a lane that the copies share, is refused. |
+| `belts[]{strategy=normal}.entity_number` | integer > 0 | no | The lowest number of the belt's pieces in the blueprint of pasted_build. |
 | `belts[]{strategy=normal}.lanes` | array of exactly 2 | yes | The two lanes of the belt, the left lane in the direction of travel first. A lane with no item has a null ingredient. |
 | `belts[]{strategy=normal}.lanes[0]` | object | yes |  |
 | `belts[]{strategy=normal}.lanes[0].ingredient` | object or null, default `null` | no | The item on the lane. Null or omitted when the lane is empty. |
@@ -258,6 +262,7 @@ The engine supplies the value of an omitted field with a default.
 | `belts[]{strategy=export}.id` | integer > 0 | yes | The number that identifies the belt in the configuration. |
 | `belts[]{strategy=export}.type` | one of `transport-belt`, `fast-transport-belt`, `express-transport-belt`, `turbo-transport-belt` | yes | The prototype name of the belt. |
 | `belts[]{strategy=export}.flow_direction` | `0` or `4` or `8` or `12` | no | The direction in which the belt flows along the row of copies: 0 north, 4 east, 8 south, 12 west. Without it, the check runs the items in the two directions along the copies. A direction across copy_offset, on a lane that the copies share, is refused. |
+| `belts[]{strategy=export}.entity_number` | integer > 0 | no | The lowest number of the belt's pieces in the blueprint of pasted_build. |
 | `belts[]{strategy=export}.lanes` | array of exactly 2 | yes | The two lanes of the belt, the left lane in the direction of travel first. A lane with no item has a null ingredient. |
 | `belts[]{strategy=export}.lanes[0]` | object | yes |  |
 | `belts[]{strategy=export}.lanes[0].ingredient` | object or null, default `null` | no | The item on the lane. Null or omitted when the lane is empty. |
@@ -296,6 +301,7 @@ The engine supplies the value of an omitted field with a default.
 | `chests[]{type=buffer-chest}.position` | object | no | Where the chest is in the game, in tiles, from the blueprint. |
 | `chests[]{type=buffer-chest}.position.x` | number | yes | The x coordinate, in tiles. |
 | `chests[]{type=buffer-chest}.position.y` | number | yes | The y coordinate, in tiles. |
+| `chests[]{type=buffer-chest}.entity_number` | integer > 0 | no | The number of the chest in the blueprint of pasted_build. |
 | `chests[]{type=infinity-chest}.id` | integer > 0 | yes | The number that identifies the chest in the configuration. |
 | `chests[]{type=infinity-chest}.item_filter` | array of objects, default `[]` | no | The items that the chest supplies. |
 | `chests[]{type=infinity-chest}.item_filter[].item_name` | object | yes | The name of the item that the chest supplies. |
@@ -306,6 +312,7 @@ The engine supplies the value of an omitted field with a default.
 | `chests[]{type=infinity-chest}.position` | object | no | Where the chest is in the game, in tiles, from the blueprint. |
 | `chests[]{type=infinity-chest}.position.x` | number | yes | The x coordinate, in tiles. |
 | `chests[]{type=infinity-chest}.position.y` | number | yes | The y coordinate, in tiles. |
+| `chests[]{type=infinity-chest}.entity_number` | integer > 0 | no | The number of the chest in the blueprint of pasted_build. |
 | `chests[]{type=car}.id` | integer > 0 | yes | The number that identifies the entity in the configuration. |
 | `chests[]{type=car}.slot_filters` | array of one of 2 objects | no | The slots that take one item only, or no item. |
 | `chests[]{type=car}.slot_filters[]{1}.slot` | integer > 0 | yes | The slot number, from 1. |
@@ -326,6 +333,7 @@ The engine supplies the value of an omitted field with a default.
 | `chests[]{type=car}.position` | object | no | Where the entity is in the game, in tiles, from the blueprint. |
 | `chests[]{type=car}.position.x` | number | yes | The x coordinate, in tiles. |
 | `chests[]{type=car}.position.y` | number | yes | The y coordinate, in tiles. |
+| `chests[]{type=car}.entity_number` | integer > 0 | no | The number of the entity in the blueprint of pasted_build. |
 | `chests[]{type=tank}.id` | integer > 0 | yes | The number that identifies the entity in the configuration. |
 | `chests[]{type=tank}.slot_filters` | array of one of 2 objects | no | The slots that take one item only, or no item. |
 | `chests[]{type=tank}.slot_filters[]{1}.slot` | integer > 0 | yes | The slot number, from 1. |
@@ -346,6 +354,7 @@ The engine supplies the value of an omitted field with a default.
 | `chests[]{type=tank}.position` | object | no | Where the entity is in the game, in tiles, from the blueprint. |
 | `chests[]{type=tank}.position.x` | number | yes | The x coordinate, in tiles. |
 | `chests[]{type=tank}.position.y` | number | yes | The y coordinate, in tiles. |
+| `chests[]{type=tank}.entity_number` | integer > 0 | no | The number of the entity in the blueprint of pasted_build. |
 | `chests[]{type=cargo-wagon}.id` | integer > 0 | yes | The number that identifies the entity in the configuration. |
 | `chests[]{type=cargo-wagon}.slot_filters` | array of one of 2 objects | no | The slots that take one item only, or no item. |
 | `chests[]{type=cargo-wagon}.slot_filters[]{1}.slot` | integer > 0 | yes | The slot number, from 1. |
@@ -366,6 +375,7 @@ The engine supplies the value of an omitted field with a default.
 | `chests[]{type=cargo-wagon}.position` | object | no | Where the entity is in the game, in tiles, from the blueprint. |
 | `chests[]{type=cargo-wagon}.position.x` | number | yes | The x coordinate, in tiles. |
 | `chests[]{type=cargo-wagon}.position.y` | number | yes | The y coordinate, in tiles. |
+| `chests[]{type=cargo-wagon}.entity_number` | integer > 0 | no | The number of the entity in the blueprint of pasted_build. |
 | `chests[]{type=cargo-wagon}.quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary` | no | The quality of the wagon, which sets its slots; the default is "normal". |
 | `chests[]{type=rocket-silo}.id` | integer > 0 | yes | The number that identifies the rocket silo in the configuration. |
 | `chests[]{type=rocket-silo}.recipe_quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary` | no | The quality of the rocket part recipe; the default is "normal". |
@@ -380,6 +390,7 @@ The engine supplies the value of an omitted field with a default.
 | `chests[]{type=rocket-silo}.position` | object | no | Where the rocket silo is in the game, in tiles, from the blueprint. |
 | `chests[]{type=rocket-silo}.position.x` | number | yes | The x coordinate, in tiles. |
 | `chests[]{type=rocket-silo}.position.y` | number | yes | The y coordinate, in tiles. |
+| `chests[]{type=rocket-silo}.entity_number` | integer > 0 | no | The number of the rocket silo in the blueprint of pasted_build. |
 
 ## overrides
 
@@ -655,3 +666,11 @@ The engine supplies the value of an omitted field with a default.
 | `research.base.inserters[].stack_size` | integer > 0 | no | The hand that the blueprint sets for the inserter. Research does not change it. |
 | `research.base.belts` | array of objects | yes | The belts whose lanes research gives a stack size. |
 | `research.base.belts[].id` | integer > 0 | yes | The number of the belt. |
+
+## pasted_build
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `pasted_build` | object | no | The blueprint from which the build was pasted. Nothing reads it when the clock is made. A blueprint that cannot be read is ignored. |
+| `pasted_build.blueprint` | string | yes | The blueprint string, without circuits. |
+| `pasted_build.changed` | `true` | no | true when the build is not the same as the blueprint. |

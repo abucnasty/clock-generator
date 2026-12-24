@@ -90,8 +90,8 @@ function chestSpec(chest: ChestConfig): string {
     if (chest.type === 'infinity-chest') {
         return `chest|${chest.type}|${JSON.stringify(chest.item_filter)}|${chest.remove_unfiltered_items ?? false}`;
     }
-    // where it stands is not a setting: copies of a build differ in it
-    const { id: _id, position: _position, ...settings } = chest;
+    // where it stands and its number in the pasted blueprint are no settings: copies of a build differ in them
+    const { id: _id, position: _position, entity_number: _entity_number, ...settings } = chest;
     return `chest|${chest.type}|${JSON.stringify(settings)}`;
 }
 

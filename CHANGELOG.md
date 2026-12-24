@@ -11,6 +11,22 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-24
+
+### Added
+- ui: set fuel and energy use of stone and steel furnaces, biochambers and captive biter spawners
+- ui: a warning when inserters drop more than one side of a belt carries
+- ui: the import says when a second item shares a lane, and when circuit parts were removed
+
+### Changed
+- ui: importing over an open build replaces all of it, the setpoint too
+
+### Fixed
+- simulation: mining drills, typed crafting speeds and burning fuel follow the game more closely
+- generation: a target at exactly a machine's maximum is no longer refused for rounding
+- ui: pasting suggests an item for both belt lanes, also after one lane has it
+- ui: the page says when Items per Second is over capacity or a recipe is unknown
+
 ## [0.34.2] - 2026-12-24
 
 ### Fixed

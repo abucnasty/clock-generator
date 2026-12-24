@@ -39,7 +39,7 @@ import { PROGRESS_NAMES } from '@/utils/a11yLabels';
 import { itemName } from '@/utils/gameNames';
 import type { LiveCoverage } from '@/worker/types';
 import { isBlankBuild } from '@/utils/introCard';
-import { applyInserterFix, inserterFixProblem } from '@/utils/configForm/inserterFix';
+import { inserterFixProblem } from '@/utils/configForm/inserterFix';
 import { BuildSwitcher, ConfigurationFocusContext, ConfigurationProvider, useBuildLibrary, useConfigForm, useUndoableActions, useConfigurationFocus, type ConfigurationActions, type ConfigurationState } from '@/features/configuration';
 import { AppConfigureView } from './AppConfigureView';
 import { AppDialogs, AppFooter, LiveBuildCoverage, PageProviders } from './AppDialogs';
@@ -103,7 +103,7 @@ function App() {
         load_notice,
         dismissLoadNotice,
         library,
-        setConfig,
+        replaceConfig,
         captureBuildMutation,
         commitBuildReplacement,
         updateSetpoint,
@@ -124,13 +124,15 @@ function App() {
         addDrill,
         updateDrill,
         updateOverrides,
+        applyResearch,
+        applyInserterFix,
         importConfig,
         engine_config,
         exportable_config,
         resetConfig,
     } = useConfigForm(page_builds);
 
-    const { offerUndo, withdrawUndo, registerEditor, isEditing } = useUndo(config, setConfig, is_config_loaded, library.current_id);
+    const { offerUndo, withdrawUndo, registerEditor, isEditing } = useUndo(config, replaceConfig, is_config_loaded, library.current_id);
     const fixUnavailable = useCallback((fix: InserterFixOption, issue?: InserterCoverageIssue) => inserterFixProblem({ belts: config.belts, inserters: config.inserters }, fix, issue), [config.belts, config.inserters]);
 
     // nothing entered yet: the intro card shows above Target Output (its ways in are the app bar's), and the bar says
@@ -269,19 +271,19 @@ function App() {
         closeDiagramFullscreen();
         chooseSection('all');
         const before = captureBuildMutation().form;
-        const next = applyInserterFix(before, issue, fix);
+        applyInserterFix(issue, fix);
+        const next = captureBuildMutation().form;
         if (next === before) return;
         offerUndo(fix.type === 'fill_empty_lane' ? `Put the item on the empty lane of ${entityLabel('belt', fix.belt_id)}.` : `Added a connection for ${entityLabel('machine', issue.machine_id)}.`, { snapshot: before });
-        setConfig(next);
         if (fix.type === 'fill_empty_lane') requestFocus(next.belts.find(row => row.id === fix.belt_id)?._uuid, 'belt');
         else requestFocus(next.inserters.at(-1)?._uuid, 'source');
-    }, [fixUnavailable, closeDiagramFullscreen, chooseSection, captureBuildMutation, offerUndo, setConfig, requestFocus, focusInserter]);
+    }, [fixUnavailable, closeDiagramFullscreen, chooseSection, captureBuildMutation, offerUndo, applyInserterFix, requestFocus, focusInserter]);
 
     // another research profile on the build, as one step that Undo takes back
     const applyResearchProfile = useCallback((next: ConfigFormData, message: string) => {
         offerUndo(message, { snapshot: captureBuildMutation().form });
-        setConfig(next);
-    }, [captureBuildMutation, offerUndo, setConfig]);
+        applyResearch(next);
+    }, [captureBuildMutation, offerUndo, applyResearch]);
     const changelog = useState(false);
 
     const config_key = useMemo(() => configKeyOf(engine_config), [engine_config]);
@@ -450,7 +452,7 @@ function App() {
         config, engine_config, config_key, is_initialized, is_running,
         run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, checked_plan,
         chest_issues, output_generation_issues, game_names,
-        resource_names, item_names, getRecipeInfo, blank_build, built_by_hand: builtByHand, blueprint_string,
+        resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand: builtByHand, blueprint_string,
         results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, isEditing,
         validate, cancel, runSimulation, updateOverrides, captureBuildMutation, commitBuildReplacement,
         offerUndoOfBuild, onBuildReplaced: handleBuildReplaced,
@@ -477,8 +479,9 @@ function App() {
     const selectEntity = (selection: Parameters<typeof selectBuildEntity>[1]) => patchContext({ entity: selectBuildEntity(config, selection), entityConfigKey: context_form_key });
     const setDiagramDetailed = (diagram_detailed: boolean) => patchContext({ diagramDetailed: diagram_detailed });
 
+    const stopImport = useCallback(() => build_entry_ref.current?.stopImport(), []);
     const builds = useBuildLibrary({
-        library, is_initialized, blank_build, itemLabel, retireConversion, saveDeparture,
+        library, is_initialized, blank_build, itemLabel, retireConversion, stopImport, saveDeparture,
         cancelRestore, forgetBuild, withdrawUndo, afterReset, offerUndoOfBuild,
         clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
     });
@@ -556,7 +559,7 @@ function App() {
                             config={exportable_config}
                             target={config.setpoint}
                             onImport={importConfig}
-                            onApplyPaste={setConfig}
+                            onApplyPaste={replaceConfig}
                             onReset={handleReset}
                             onBuildReplaced={handleBuildReplaced}
                             onUndoable={offerUndoOfBuild}

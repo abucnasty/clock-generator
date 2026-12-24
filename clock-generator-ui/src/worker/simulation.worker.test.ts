@@ -30,6 +30,7 @@ import { targetToFill } from '@/utils/pasteTarget';
 import { effectiveInserterStackSize } from '@/utils/inserterMetadata';
 import { withPickupType } from '@/utils/pickupGeometry';
 import { decodeShareLink, encodeShareLink, readShareHash } from '@/utils/shareLink';
+import { problemsOf } from '@/utils/firstProblem';
 import { buildValidationIssues, refusedInserterIdsOf, type ValidationDiagnostic } from '@/utils/buildValidation';
 import { timelineRequestFor } from '@/utils/timelineRequest';
 import { furnaceBuild } from '@/test/furnaceBuild';
@@ -433,9 +434,30 @@ const nothing_live: LiveCoverage = { issues: [], refusal: null, refusal_inserter
 const listed = (live: LiveCoverage, machines: { id: number }[], failure?: { message: string; diagnostics?: ValidationDiagnostic[] }) => buildValidationIssues({
     field_problems: [], chests: [], inserters: [], chest_issues: [], machines, failure,
     coverage: live.issues, scope_refusal: live.refusal, scope_refusal_inserters: live.refusal_inserters, pickups_not_tested: live.pickupsNotTested,
-    lane_shared_by_copies: live.laneSharedByCopies, lane_shared_by_copies_inserters: live.laneSharedByCopiesInserters, side_loaded_drops: live.sideLoadedDrops, output_line_fallbacks: live.outputLineFallbacks,
+    lane_shared_by_copies: live.laneSharedByCopies, lane_shared_by_copies_inserters: live.laneSharedByCopiesInserters,
+    side_overfilled: live.sideOverfilled, side_loaded_drops: live.sideLoadedDrops, output_line_fallbacks: live.outputLineFallbacks,
     lanes_exactly_full: live.lanesExactlyFull, lanes_exactly_full_inserters: live.lanesExactlyFullInserters, copy_gap_needed: live.copyGapNeeded,
     machine_prototypes: live.machinePrototypes, coverageText: issue => `${issue.kind} ${issue.item_name}`,
+});
+
+it('names every machine with an unknown recipe in Check and Generate, each once with its live problem', async () => {
+    const sample = sampleConfig(utilityMeteredSample);
+    // heavy-oil is a fluid with a game name, and no recipe
+    const names: Record<number, string> = { 3: 'foobar-mod', 7: 'heavy-oil' };
+    const config = { ...sample, machines: sample.machines.map(machine => names[machine.id] ? { ...machine, recipe: fixtureItem(names[machine.id], 'rare') } : machine) };
+    const texts = Object.entries(names).map(([id, name]) => `Machine ${id} recipe: ${name} is not in the game data. Choose another recipe.`);
+    const refused = await send({ type: 'validate', requestId: 1, config });
+    if (refused.type !== 'validation-failed') throw new Error('The check passed.');
+    expect(refused).toMatchObject({ message: texts.join('\n'), internal: undefined });
+    const live = await ask({ kind: 'inserter-coverage', config });
+    expect(listed(live, config.machines)).toEqual([]);
+    const field_problems = problemsOf({ setpoint: config.setpoint, machines: config.machines, isUnknownRecipe: recipe => Object.values(names).includes(recipe.name) });
+    for (const problems of [[], field_problems]) {
+        const issues = buildValidationIssues({ field_problems: problems, chests: [], inserters: [], chest_issues: [], coverage: live.issues, machines: config.machines,
+            coverageText: issue => issue.kind, failure: refused });
+        expect(issues.map(issue => [issue.text, issue.field_target])).toEqual(texts.map((text, index) => [text, { kind: 'machine-recipe', machine_id: [3, 7][index] }]));
+    }
+    expect(await send({ type: 'plan', runId: 1, config, streamLogs: false })).toMatchObject({ type: 'error', message: texts.join('\n') });
 });
 
 /** Plans a generation of the config; the last response the worker posts for it is the primary clock */
@@ -1522,6 +1544,20 @@ describe('live advice on a gear assembler, which does not block', () => {
                 + 'Its supply rate is 120 a second. Set the lane to per copy if the copies do not share it. If they share it, use a smaller number of copies.') });
     });
 
+    it('warns live, and does not block, of drops over one side of a belt that have room on the other side', async () => {
+        // 130 gears a second from the right side of a belt that runs north, onto a lane that carries 120
+        const fed = gears({ items_per_second: 130 });
+        const config = { ...fed, machines: [{ ...fed.machines[0], crafting_speed: 1000 }], chests: [],
+            inserters: [fed.inserters[0], { ...fed.inserters[1], direction: 4, sink: { type: 'belt', id: 2, belt_direction: 0, drop: { position: 1 } } }],
+            belts: [...fed.belts, { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem("iron-gear-wheel"), stack_size: 4 }, { ingredient: null, stack_size: 4 }] }] } as Config;
+        const live = await coverageOf(config);
+        expect(live.laneSharedByCopies).toBeNull();
+        expect(listed(live, config.machines).filter(issue => issue.source === 'lanes')).toEqual([expect.objectContaining({
+            text: 'Inserters drop more than one side of a belt carries', severity: 'warning', blocks_generation: false,
+            advisory: { kind: 'side-overfilled', inserters: [2], text: 'The inserters drop 1.08 times what the iron gear wheel lane (lane 1 of belt 2) carries '
+                + '(130 a second, of 120). This is only a warning. Put some of them on the other side of the belt.' } })]);
+    });
+
     it('says nothing of a pickup from 4-item belt stacks, and notes a drop the Sidecar marked as side-loading', async () => {
         expect(await coverageOf(gears())).toEqual(nothing_live);
         // the live answer carries the engine's data, which the site words; it blocks nothing
@@ -1562,6 +1598,8 @@ it('gives the crafting machines, and warns live of a machine that cannot make it
     const lookups = await ask({ kind: 'lookups' });
     expect(lookups.craftingMachines.machines.map(machine => machine.name)).toContain('cryogenic-plant');
     expect(lookups.craftingMachines.recipeCategories['lithium-plate']).toEqual(['smelting']);
+    expect(Object.fromEntries(lookups.craftingMachines.machines.flatMap(machine => machine.burner_fuels ? [[machine.name, machine.burner_fuels.slice(0, 2)]] : [])))
+        .toEqual({ 'stone-furnace': ['wood', 'coal'], 'steel-furnace': ['wood', 'coal'], 'captive-biter-spawner': ['bioflux'], biochamber: ['nutrients'] });
 
     const furnace = { id: 1, recipe: { name: 'iron-plate', quality: 'normal' as const }, crafting_speed: 2, productivity: 0, prototype: 'electric-furnace' };
     const config = {
@@ -2032,6 +2070,20 @@ describe('a pasted blueprint', () => {
         expect({ notes: second.notes, research: second.research, read: second.read, ignored: second.ignored, copy_offset: second.copy_offset, entities: second.entities, speeds: second.speeds })
             .toEqual({ notes: direct.notes, research: direct.research, read: direct.read, ignored: direct.ignored, copy_offset: direct.copy_offset, entities: direct.entities, speeds: direct.speeds });
         expect(second.guidance).toEqual(Option.none);
+    });
+
+    it('gives the blueprint to store of a cut, and fails for one that a saved build could not be read back with', async () => {
+        const text = madeScaffold.trim();
+        const cut = await ask({ kind: 'pasted-blueprint', text, inputs: { research: JSON.parse(allResearchJson), answers: {}, selection: [100] } });
+        if (cut.kind !== 'build') throw new Error('no build');
+        const numbersOf = (blueprint: string) => decodeBlueprintFileBrowser(blueprint).blueprint!.entities.map(entity => entity.entity_number);
+        const stored = await ask({ kind: 'stored-blueprint', text, removed_entities: cut.removed_entities });
+        expect(cut.removed_entities.length).toBeGreaterThan(0);
+        expect(numbersOf(stored)).toEqual(numbersOf(text).filter(number => !cut.removed_entities.includes(number)));
+
+        const { blueprint } = decodeBlueprintFileBrowser(text);
+        const huge = pack({ blueprint: { ...blueprint, description: ' '.repeat(4_000_000) } });
+        expect(await queryWorker(91, { kind: 'stored-blueprint', text: huge, removed_entities: [] })).toMatchObject({ type: 'query-failed', message: expect.stringContaining('cannot be read back') });
     });
 
     it('carries the output lines of each view, each walked on its own entities: the cut\'s and the whole paste\'s', async () => {

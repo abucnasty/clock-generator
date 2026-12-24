@@ -1,4 +1,4 @@
-import { machineCanMake, machineForRecipe, prototypeTraitsOf } from 'clock-generator/light';
+import { machineCanMake, machineForRecipe, prototypeTraitsOf, type RecipeRef } from 'clock-generator/light';
 import type { CraftingMachineData, CraftingMachineInfo } from '../worker/types';
 import type { MachineFormData } from './configForm/formData';
 import { nameInSentence, sentenceStart } from './entityLabel';
@@ -12,14 +12,17 @@ export function craftingMachineOf(data: CraftingMachineData, prototype: string |
 }
 
 /**
- * Whether the row's machine burns nutrients, as a biochamber does, so that the editor shows its energy consumption and
- * takes nutrients for its fuel: the engine's Energy trait for its prototype models its fuel, and its burner burns the
- * nutrients fuel category of the game data. Other burners (the furnaces, the captive biter spawner) are fuelled by the
- * engine too, but the editor does not show them yet.
+ * Whether the row's machine burns fuel, so that the editor shows its energy consumption and its fuel: the engine's Energy
+ * trait for its prototype models its fuel (the furnaces with a burner, the captive biter spawner, the biochamber).
  */
-export function burnsNutrients(row: Pick<MachineFormData, 'prototype'>, data: CraftingMachineData): boolean {
+export function burnsFuel(row: Pick<MachineFormData, 'prototype'>, data: CraftingMachineData): boolean {
     const machine = craftingMachineOf(data, row.prototype);
-    return machine !== undefined && prototypeTraitsOf(machine).fuel_modelled && machine.burner_fuel_categories.includes('nutrients');
+    return machine !== undefined && prototypeTraitsOf(machine).fuel_modelled;
+}
+
+/** The items the row's machine can burn, in the game data's order; none for a machine without a burner */
+export function fuelsOf(row: Pick<MachineFormData, 'prototype'>, data: CraftingMachineData): readonly string[] {
+    return craftingMachineOf(data, row.prototype)?.burner_fuels ?? [];
 }
 
 /**
@@ -33,15 +36,19 @@ export function placesResults(row: Pick<MachineFormData, 'prototype'>, data: Cra
 }
 
 /**
- * The patch that sets a row's machine, chosen by hand. Only a machine that places its results itself has a result target:
- * a row that changes to another loses it.
+ * The patch that sets a row's machine, chosen by hand. Only a machine that places its results itself has a result target,
+ * and a machine takes only its own burner's fuels: a row that changes to another loses what does not fit it.
  */
-export function machineChoicePatch(prototype: string, row: Pick<MachineFormData, 'result_target'>, data: CraftingMachineData): Partial<MachineFormData> {
+export function machineChoicePatch(prototype: string, row: Pick<MachineFormData, 'result_target' | 'fuel'>, data: CraftingMachineData): Partial<MachineFormData> {
     return {
         prototype, _prototype_source: 'hand',
         ...(row.result_target !== undefined && !placesResults({ prototype }, data) && { result_target: undefined }),
+        ...(row.fuel !== undefined && !fuelsOf({ prototype }, data).includes(row.fuel.name) && { fuel: undefined }),
     };
 }
+
+/** Why no fuel in the picker has a quality: the engine takes a fuel at normal quality only */
+export const FUEL_NO_QUALITY = 'Fuels are normal quality';
 
 /** The machine a row without one gets for its recipe: one that can make it, as the engine picks it; undefined when none can */
 export function machineForRecipeOf(recipe: MachineFormData['recipe'], data: CraftingMachineData): string | undefined {
@@ -126,6 +133,11 @@ export function craftingSpeedHint(row: Pick<MachineFormData, 'prototype' | 'qual
     if (machine === undefined) return `Modules, beacons and the machine's quality change a machine's speed. ${end}`;
     const quality = row.quality !== undefined && row.quality !== 'normal' ? ` (${qualityLabel(row.quality)})` : '';
     return `${machineName(machine.name)}${quality}: ${machineSpeedAtQuality(machine, row.quality)}× before modules and beacons, which change it. ${end}`;
+}
+
+/** Whether the game data does not have a recipe (a mod's); never before the lookups arrive */
+export function isUnknownRecipe(recipe: RecipeRef | null, data: CraftingMachineData): boolean {
+    return recipe !== null && data.machines.length > 0 && !Object.hasOwn(data.recipeCategories, recipe.name);
 }
 
 /** The machines of the data that can make a recipe, in the data's order */

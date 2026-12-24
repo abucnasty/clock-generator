@@ -130,7 +130,8 @@ function baseNamingRules() {
 }
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  // .scratch: files that a local blast generates; Git ignores them too
+  globalIgnores(['dist', '**/.scratch']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

@@ -34,7 +34,7 @@ import type { TimelineRecording, TimelineRecordingOptions } from '../timeline-re
 import type { DisturbanceTrialOptions, LossOutcome } from '../disturbance-trial';
 import type { SerializableTransferHistory } from '../sequence/transfer-history-serializer';
 import type { MachineFactsEntry } from '../insights-core';
-import type { CompactStateTransitionHistory } from '../sequence/compact-history';
+import type { CompactStateTransitionHistory, PortableStateTransitionHistory } from '../sequence/compact-history';
 import type { TimeStudyWindowsReport } from '../candidates/time-study-windows';
 import type { SearchReport } from '../candidates/search';
 import type { ClockBelt, SerializableClockWindows } from '../clock';
@@ -118,7 +118,8 @@ export interface FuelConsumptionView {
     /** A burner machine had no fuel at all at some tick of the view */
     ran_out_of_fuel: boolean;
     transfer_history: SerializableTransferHistory;
-    state_transition_history: CompactStateTransitionHistory;
+    /** With its own reason texts, so a kept or sent result reads the same outside the process that made it */
+    state_transition_history: PortableStateTransitionHistory;
 }
 
 

@@ -1786,7 +1786,7 @@ describe("circuit-controlled inserters in an encoded paste", () => {
     });
     const predicate = { first_signal: { type: "item", name: "iron-plate" }, comparator: ">", constant: 0 };
 
-    it("drops only the active inserter enable predicate and notes it once", () => {
+    it("reads an inserter as without its circuit condition, and gives the condition no note of its own", () => {
         const build = (behavior: Raw, wired = true) => run(blueprintOf([
             at(10, "infinity-chest", 0.5, -0.5, stocked(["iron-plate"])),
             at(20, "fast-inserter", 0.5, 0.5, { direction: 0, control_behavior: behavior }),
@@ -1794,12 +1794,9 @@ describe("circuit-controlled inserters in an encoded paste", () => {
             at(40, "constant-combinator", 10.5, 0.5),
         ], wired ? [[20, 1, 40, 1]] : []));
         const active = build({ circuit_enabled: true, circuit_condition: predicate });
-        const note = (b: ImportBuild) => b.notes.filter(n => String(n.code) === "circuit:enable").map(n => n.entity_number);
         expect(inserterRow(active, 20)).toBeDefined();
         expect(inserterRow(active, 20)).toEqual(inserterRow(build({}, false), 20));
-        expect(note(active)).toEqual([20]);
-        expect(note(build({ circuit_enabled: false, circuit_condition: predicate }))).toEqual([]);
-        expect(note(build({ circuit_read_hand_contents: true }))).toEqual([]);
+        expect(active.notes.filter(n => n.entity_number === 20)).toEqual(build({}).notes.filter(n => n.entity_number === 20));
     });
 
     const chestTransfer = (filters: Raw) => blueprintOf([
@@ -2844,5 +2841,88 @@ describe("lane sharing proof on belt paths", () => {
         expect(sharingQuestions(answered)).toEqual([]);
         expect(notesOf(answered, "unread:sharing")).toEqual([1, 1]);
         expect(notesOf(paste(entities), "unread:sharing")).toEqual([]);
+    });
+});
+
+describe("a lane that carries more than the item it is imported with", () => {
+    const stock = (...items: ItemRef[]) => ({ infinity_settings: { filters: items.map(({ name, quality }, index) =>
+        ({ index: index + 1, name, quality, comparator: "=", count: 50, mode: "at-least" })) } });
+    const [cable, gear, stick, plate] = ["copper-cable", "iron-gear-wheel", "iron-stick", "iron-plate"].map(name => itemRef(name));
+    /** An assembler with its chest, north of the belt at y 0.5 (it drops onto lane 2) or south of it (onto lane 1) */
+    const maker = (id: number, x: number, recipe: string, side: 1 | -1 = -1) => [
+        at(id, "infinity-chest", x, 0.5 + 6 * side, stock(itemRef(recipe === "copper-cable" ? "copper-plate" : "iron-plate"))),
+        at(id + 1, "stack-inserter", x, 0.5 + 5 * side, { direction: side === -1 ? 0 : 8 }),
+        at(id + 2, "assembling-machine-3", x, 0.5 + 3 * side, { recipe }),
+        at(id + 3, "stack-inserter", x, 0.5 + side, { direction: side === -1 ? 0 : 8 }),
+    ];
+    const run = (makers: Raw[], inputs: Partial<ImportInputs> = {}) => importRaw([...beltStrip(1, 0.5, 0.5, 14), ...makers], "shared lane", inputs);
+    const answer = (item: ItemRef, lane = 2) => ({ answers: { [`lane-item:1:${lane}`]: item } });
+    const shared = (item: ItemRef, ...others: ItemRef[]) => [{ line: 1, place: 1, lane: 2, item, others }];
+    const two = [...maker(20, 1.5, "copper-cable"), ...maker(30, 5.5, "iron-gear-wheel")];
+
+    it("names the item the answer leaves out, and none while the question is open", () => {
+        const open = run(two);
+        expect(open.questions).toMatchObject([{ key: "lane-item:1:2", candidates: [cable, gear] }]);
+        expect(open.shared_lanes).toBeUndefined();
+        expect(run(two, answer(cable)).shared_lanes).toEqual(shared(cable, gear));
+        expect(run(two, answer(gear)).shared_lanes).toEqual(shared(gear, cable));
+    });
+
+    it("names the item of the section that was not chosen", () => {
+        const cut = (unit: number, inputs: Partial<ImportInputs> = {}) => run(two, { selection: [unit], ...inputs });
+        expect(cut(22).questions).toEqual([]);
+        expect(cut(22).machines).toHaveLength(1);
+        expect(cut(22).shared_lanes).toEqual(shared(cable, gear));
+        expect(cut(32).shared_lanes).toEqual(shared(gear, cable));
+        expect(cut(32, answer(cable)).shared_lanes).toEqual(shared(gear, cable));
+        expect(run(two, { product: gear }).shared_lanes).toEqual(shared(gear, cable));
+    });
+
+    it("names every other item of three", () => {
+        expect(run([...two, ...maker(40, 9.5, "iron-stick")], answer(gear)).shared_lanes).toEqual(shared(gear, cable, stick));
+    });
+
+    it("says nothing of one product, or of two products on the two lanes", () => {
+        const one = run([...maker(20, 1.5, "copper-cable"), ...maker(30, 5.5, "copper-cable")]);
+        const apart = run([...maker(20, 1.5, "copper-cable"), ...maker(30, 5.5, "iron-gear-wheel", 1)]);
+        expect(one.belts[0].lanes.map(lane => lane.ingredient)).toEqual([null, cable]);
+        expect(apart.belts[0].lanes.map(lane => lane.ingredient)).toEqual([gear, cable]);
+        for (const build of [one, apart]) expect(build.shared_lanes).toBeUndefined();
+    });
+
+    it("leaves two qualities of one item to their own cause", () => {
+        const uncommon = itemRef("iron-plate", "uncommon");
+        const feed = (id: number, x: number, item: ItemRef) => [at(id, "infinity-chest", x, -1.5, stock(item)), at(id + 1, "stack-inserter", x, -0.5, { direction: 0 })];
+        const qualities = [...feed(20, 1.5, plate), ...feed(30, 3.5, uncommon)];
+        const build = run(qualities, answer(plate));
+        expect(build.paste_causes).toMatchObject([{ code: "mixed-quality-lane", lane: 2, items: [plate, uncommon] }]);
+        expect(build.shared_lanes).toBeUndefined();
+        // a third item is still named
+        expect(run([...qualities, ...maker(40, 7.5, "iron-gear-wheel")], answer(plate)).shared_lanes).toEqual(shared(plate, gear));
+    });
+
+    it("counts both products of one machine and both items of a loader's chest", () => {
+        const uranium = at(20, "centrifuge", 1.5, -2.5, { recipe: "uranium-processing" });
+        const both = run([uranium, at(21, "stack-inserter", 1.5, -0.5, { direction: 0 })], answer(itemRef("uranium-238")));
+        expect(both.shared_lanes).toEqual(shared(itemRef("uranium-238"), itemRef("uranium-235")));
+        const loaded = (extra: Raw = {}) => run([at(40, "infinity-chest", -2.5, 0.5, stock(plate, gear)), at(41, "turbo-loader", -1, 0.5, { direction: 4, type: "output", ...extra }),
+            at(42, "stack-inserter", 5.5, 1.5, { direction: 0 }), at(43, "steel-chest", 5.5, 2.5)], { answers: { "lane-item:1:1": plate, "lane-item:1:2": gear } }).shared_lanes;
+        expect(loaded()).toEqual([{ ...shared(plate, gear)[0], lane: 1 }, ...shared(gear, plate)]);
+        expect(loaded({ filters: [{ index: 1, name: "iron-plate", quality: "normal", comparator: "=" }] })).toEqual(shared(gear, plate));
+    });
+
+    it("does not take an item that only a filter allows or that only comes from outside for one dropped there", () => {
+        const chest = (filters: ItemRef[]) => [at(40, "infinity-chest", 9.5, -1.5, stock(gear, stick)), at(41, "stack-inserter", 9.5, -0.5, {
+            direction: 0, use_filters: true, filters: filters.map(({ name, quality }, index) => ({ index: index + 1, name, quality, comparator: "=" })) })];
+        const cables = maker(20, 1.5, "copper-cable");
+        expect(run([...cables, ...chest([gear, stick])], answer(cable)).shared_lanes).toBeUndefined();
+        expect(run([...cables, ...chest([gear])], answer(cable)).shared_lanes).toEqual(shared(cable, gear));
+        // belt 50 comes in from outside; the arm at 60 moves on what it holds
+        const passed = (more: Raw[]) => run([...cables, ...beltStrip(50, 6.5, -1.5, 4), at(60, "stack-inserter", 8.5, -0.5, { direction: 0 }), ...more],
+            { answers: { "lane-item:1:2": cable, "lane-item:50:1": gear, "lane-item:50:2": gear } });
+        expect(passed([]).belts).toHaveLength(2);
+        expect(passed([]).shared_lanes).toBeUndefined();
+        expect(passed([at(61, "infinity-chest", 6.5, -3.5, stock(gear)), at(62, "stack-inserter", 6.5, -2.5, { direction: 0 })]).shared_lanes)
+            .toEqual(shared(cable, gear));
     });
 });

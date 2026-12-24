@@ -13,18 +13,16 @@ export const IMPORT_LISTS = ["machines", "drills", "inserters", "belts", "chests
 /** The lists the client selects to replace, and whether it writes the setpoint */
 export interface ImportSelections extends Record<ImportList, boolean> { target: boolean }
 
-/**
- * `selected-parts`: a selected list the paste has no rows of is kept (an ordinary paste). `complete-candidate`: the
- * paste supplies complete lists, and an empty list replaces a selected one (an explicit split).
- */
-export type ImportPolicy = "selected-parts" | "complete-candidate";
-
 /** The rows a paste offers in each list, by id; an inserter without an id has none here */
 type ImportRowIds = Record<ImportList, readonly { id?: number }[]>;
 
+/** The rows of a build in each list, of which only the number counts */
+type BuildRows = Record<ImportList, readonly unknown[]>;
+
 interface ImportAnswers {
     selections: ImportSelections;
-    policy?: ImportPolicy;
+    /** The rows of the build the import is written over */
+    current: BuildRows;
     incoming: ImportRowIds;
     /** The client supplies a target setpoint */
     target_supplied: boolean;
@@ -47,9 +45,9 @@ interface ImportInputRequest {
     without: ImportReady;
 }
 
-/** The lists an import replaces */
-export function importReplaces(incoming: ImportRowIds, selections: ImportSelections, policy: ImportPolicy = "selected-parts"): Record<ImportList, boolean> {
-    const replaces = (list: ImportList) => selections[list] && (incoming[list].length > 0 || policy === "complete-candidate");
+/** The lists an import replaces: each selected one, by no rows where the paste has none; a list with no rows on either side is left as it is */
+export function importReplaces(current: BuildRows, incoming: BuildRows, selections: ImportSelections): Record<ImportList, boolean> {
+    const replaces = (list: ImportList) => selections[list] && (current[list].length > 0 || incoming[list].length > 0);
     return { machines: replaces("machines"), drills: replaces("drills"), inserters: replaces("inserters"), belts: replaces("belts"), chests: replaces("chests") };
 }
 
@@ -71,8 +69,8 @@ function researchOfImport(block: ResearchBlock, incoming: ImportRowIds, replaced
 }
 
 /** The import's decision from the client's answers, or a request for the answer it is missing */
-export function configurationFromImport({ selections, policy, incoming, target_supplied, research }: ImportAnswers): ImportReady | ImportInputRequest {
-    const replaced = importReplaces(incoming, selections, policy);
+export function configurationFromImport({ selections, current, incoming, target_supplied, research }: ImportAnswers): ImportReady | ImportInputRequest {
+    const replaced = importReplaces(current, incoming, selections);
     const written: ImportReady["research"] = research === undefined ? (IMPORT_LISTS.some(list => replaced[list]) ? "clear" : "keep")
         : researchOfImport(research, incoming, replaced) ?? "keep";
     const ready = (setpoint: ImportReady["setpoint"]): ImportReady => ({ kind: "ready", replaced, setpoint, research: written });
