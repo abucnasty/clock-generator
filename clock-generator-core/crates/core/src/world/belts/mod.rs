@@ -90,13 +90,22 @@ impl Traffic {
     }
 
     fn landing_at(&mut self, tick: i64, spot_ticks: f64) -> Option<f64> {
-        self.register_spot(spot_ticks);
-        self.advance_to(tick);
         let spot = self.spot_units(spot_ticks);
+        self.last_spot_units = libm::fmaximum(self.last_spot_units, spot);
+        let advanced = self.tick < tick && self.speed != 0.0;
+        self.advance_to(tick);
         let mut landing = libm::fminimum(spot + self.speed, self.end_units.unwrap_or(f64::INFINITY));
-        let mut ahead = self.positions.clone();
-        sort_descending(&mut ahead);
-        for a in ahead {
+        // Movement leaves the stacks in descending order. Only placements
+        // later in the same tick can require sorting a temporary list.
+        let mut sorted;
+        let ahead = if advanced || self.positions.windows(2).all(|pair| pair[0] >= pair[1]) {
+            &self.positions
+        } else {
+            sorted = self.positions.clone();
+            sort_descending(&mut sorted);
+            &sorted
+        };
+        for &a in ahead {
             if a >= landing - self.speed {
                 landing = libm::fminimum(landing, a - STACK_SPACING);
             }
@@ -115,10 +124,23 @@ impl Traffic {
         if travel == 0.0 {
             return;
         }
+        if self.positions.is_empty() {
+            self.tick = tick;
+            return;
+        }
         let mut limit = self.end_units.unwrap_or(f64::INFINITY);
-        sort_descending(&mut self.positions);
+        if !self.positions.windows(2).all(|pair| pair[0] >= pair[1]) {
+            sort_descending(&mut self.positions);
+        }
         for p in self.positions.iter_mut() {
-            let moved = libm::fmaximum(*p, libm::fminimum(*p + travel, limit));
+            let full = *p + travel;
+            let moved = full.min(limit).max(*p);
+            // Preserve IEEE maximum/minimum for signed zero and exceptional inputs.
+            let moved = if moved == 0.0 || full.is_nan() || limit.is_nan() {
+                libm::fmaximum(*p, libm::fminimum(full, limit))
+            } else {
+                moved
+            };
             limit = moved - STACK_SPACING;
             *p = moved;
         }
