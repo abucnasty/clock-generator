@@ -4,6 +4,7 @@ import { clockedByConfig } from "../plan/unclocked-run-helpers";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { clockFromWindows } from "../plan/unclocked-run";
 import { assessKepler } from "./isolated";
+import { wire } from "../../blueprints/components";
 import { decodeBlueprintFileBrowser, encodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import type { ClockAlternative } from "../alternatives-types";
@@ -73,6 +74,7 @@ export function replaysPlain(encoded: string, clock: ClockAlternative, proposal:
     if (groups.length !== 3 || tagged.length !== 3 || new Set(groups.map(g => g.entity_number)).size !== 3) return false;
     const receivers = new Map([[proposal.arms.iron, "iron-plate"], [proposal.arms.cable, "copper-cable"],
         [proposal.arms.product, "electronic-circuit"]]);
+    if (blueprint.wires.some(wire.mixesColors)) return false;
     const replay = new CircuitReplay(blueprint);
     for (const group of groups) {
         const entity = tagged.find(e => e.entity_number === group.entity_number);
