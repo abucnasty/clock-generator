@@ -452,7 +452,7 @@ function App() {
         config, engine_config, config_key, is_initialized, is_running,
         run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, checked_plan,
         chest_issues, output_generation_issues, game_names,
-        resource_names, item_names, getRecipeInfo, blank_build, built_by_hand: builtByHand, blueprint_string,
+        resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand: builtByHand, blueprint_string,
         results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, isEditing,
         validate, cancel, runSimulation, updateOverrides, captureBuildMutation, commitBuildReplacement,
         offerUndoOfBuild, onBuildReplaced: handleBuildReplaced,

@@ -155,7 +155,7 @@ fn read(world: &World, r: Read) -> Val {
         Read::Produced(m, before) => Val::Num(world.machines[m].total_crafted - before),
         Read::Pending(m) => Val::Num(world.machines[m].pending_output),
         Read::Fuel(m, item) => Val::Num(world.machines[m].fuel_inventory.get(item)),
-        Read::Burning(m) => Val::Num(world.machines[m].burner.as_ref().map_or(0.0, |b| b.energy_remaining_mj)),
+        Read::Burning(m) => Val::Num(world.machines[m].burner.as_ref().map_or(0.0, |b| b.energy_remaining_j / 1e6)),
         Read::InserterState(k) => Val::State(shown_state(&world.inserters[k], &world.machines, &world.containers, None)),
         Read::Enabled(k) => Val::Num(if world.inserters[k].enabled { 1.0 } else { 0.0 }),
         Read::Hand(k) => Val::Num(world.inserters[k].held.map_or(0.0, |(_, q)| q)),

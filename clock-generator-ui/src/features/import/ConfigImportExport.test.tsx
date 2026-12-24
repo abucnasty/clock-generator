@@ -516,6 +516,12 @@ describe('a pasted blueprint', () => {
     /** The setpoint row of Import settings */
     const setpointRow = (dialog: HTMLElement) => within(inSettings(dialog).getByRole('group', { name: 'Setpoint' }));
 
+    /** Unticks the setpoint row, so that the open build's setpoint stays, and waits for the ask that follows */
+    async function untickSetpoint(user: User, dialog: HTMLElement) {
+        await user.click(setpointRow(dialog).getByRole('checkbox', { name: 'Setpoint' }));
+        await vi.waitFor(() => expect(within(dialog).queryAllByText('Reading the blueprint again…')).toHaveLength(0));
+    }
+
     function expectImportBlocked() {
         expect(apply().disabled).toBe(true);
         tryApply();
@@ -892,6 +898,7 @@ describe('a pasted blueprint', () => {
             const worker = validate.getMockImplementation()!;
             answerBlueprints(withoutSuggestion);
             const { user, dialog } = await openPreview(blueprint({ single_product: true, modules }));
+            await untickSetpoint(user, dialog);
             expect(inSettings(dialog).queryByRole('group', { name: 'Inserter 2 filters' })).not.toBeNull();
             const releases: (() => void)[] = [];
             validate.mockImplementation(async (query: EngineQuery) => {
@@ -976,6 +983,61 @@ describe('a pasted blueprint', () => {
             withNotes(dialog);
             expect(within(dialog).getByText('Notes: 1')).toBeDefined();
             expect(dialog.textContent).not.toMatch(/circuit/i);
+        });
+    });
+
+    describe('the warning on a lane that a second item shares', () => {
+        const chest = (id: number, x: number, y: number, item: string) => [
+            at(id, 'infinity-chest', x, y - 1, { infinity_settings: { filters: [{ index: 1, name: item, count: 50, mode: 'at-least' }] } }),
+            at(id + 1, 'stack-inserter', x, y, { direction: 0 }),
+        ];
+        const maker = (id: number, x: number, plate: string, recipe: string) => [
+            ...chest(id, x, -4.5, plate), at(id + 2, 'assembling-machine-3', x, -2.5, { recipe }), at(id + 3, 'stack-inserter', x, -0.5, { direction: 0 }),
+        ];
+        const cable = maker(20, 1.5, 'copper-plate', 'copper-cable');
+        const circuits = [at(50, 'stack-inserter', 11.5, 1.5, { direction: 0 }), at(51, 'assembling-machine-3', 11.5, 3.5, { recipe: 'electronic-circuit' })];
+        const paste = (...parts: object[][]) => blueprintOf([
+            ...Array.from({ length: 14 }, (_, i) => at(i + 1, 'turbo-transport-belt', i + 0.5, 0.5, { direction: 4 })), ...cable, ...parts.flat()]);
+        const sentence = (others: string, item: string) =>
+            `Belt 1, lane 2 also carries ${others}. The clock counts only ${item}, so the lane has less room than it assumes.`;
+        const answerLane = (user: User, dialog: HTMLElement, item: string) =>
+            user.click(within(editKey(dialog, 'lane-item:1:2')).getByRole('button', { name: new RegExp(`^${item}`) }));
+
+        it('follows the answer at the top of the dialog, says it once, and holds up nothing', async () => {
+            await answerWithRealWorker();
+            const { user, dialog } = await openPreview(paste(chest(30, 5.5, -0.5, 'iron-plate'), circuits), data.names);
+            expect(dialog.textContent).not.toContain('also carries');
+            await answerLane(user, dialog, 'Copper cable');
+            const line = await within(dialog).findByText(sentence('iron plate', 'copper cable'));
+            expect(line.closest('[role="alert"]')?.className).toContain('MuiAlert-colorWarning');
+            expect(line.compareDocumentPosition(within(dialog).getByRole('application')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            withNotes(dialog);
+            expect(dialog.textContent!.split('also carries')).toHaveLength(2);
+            await answerLane(user, dialog, 'Iron plate');
+            await within(dialog).findByText(sentence('copper cable', 'iron plate'));
+            expect(dialog.textContent!.split('also carries')).toHaveLength(2);
+            expect(importAlert()).toBeNull();
+            expect((await appliedWhenReady(user)).belts[0].lanes.map(lane => lane.ingredient)).toEqual([null, fixtureItem('iron-plate')]);
+        });
+
+        it('follows the section to clock', async () => {
+            const { user, dialog } = await openPreview(paste(maker(30, 5.5, 'iron-plate', 'iron-gear-wheel')), data.names);
+            expect(dialog.textContent).not.toContain('also carries');
+            const choose = (item: string) => user.click(within(inScope(dialog).getByRole('radiogroup', { name: 'Section to clock' })).getByRole('radio', { name: item }));
+            await choose('Copper cable');
+            await within(dialog).findByText(sentence('iron gear wheel', 'copper cable'));
+            await choose('Iron gear wheel');
+            await within(dialog).findByText(sentence('copper cable', 'iron gear wheel'));
+            expect((await appliedWhenReady(user)).machines).toHaveLength(1);
+        });
+
+        it('names all of several items, and goes when the belts are not imported', async () => {
+            const { user, dialog } = await openPreview(paste(chest(30, 5.5, -0.5, 'iron-plate'), chest(40, 8.5, -0.5, 'iron-stick'), circuits), data.names);
+            await answerLane(user, dialog, 'Copper cable');
+            const text = sentence('iron plate and iron stick', 'copper cable');
+            await within(dialog).findByText(text);
+            await user.click(inSettings(dialog).getByRole('checkbox', { name: /^Belts/ }));
+            expect(within(dialog).queryByText(text)).toBeNull();
         });
     });
 
@@ -1475,7 +1537,7 @@ describe('a pasted blueprint', () => {
 
     describe('exact repeats without a suggested setpoint', () => {
         const open_setpoint = { item: fixtureItem("iron-plate"), items_per_second: 2.5, copies: 3 };
-        const split_name = '1 group × 6 copies: 2 machines';
+        const split_name = '1 group × 2 copies: 2 machines';
         function repeatedPair(with_belts = false) {
             const entities = [1.5, 9.5].flatMap((x, index) => {
                 const id = index * 5 + 1;
@@ -1518,7 +1580,7 @@ describe('a pasted blueprint', () => {
             const { dialog, setpoint } = await openRepeat(target);
             expect(setpoint.getByRole<HTMLInputElement>('button', { name: 'Setpoint item' }).value, destination).toBe('');
             expect(dialog.querySelector('#paste-target-caption')).toBeNull();
-            await vi.waitFor(() => disabledSplit(dialog, `1 group × ${2 * target.copies} copies: 2 machines`));
+            await vi.waitFor(() => disabledSplit(dialog));
             expect(within(dialog).getByText('Set a setpoint to check these splits.')).toBeDefined();
             const pasted = noSuggestion(lastBlueprintQuery());
             const numberOf = (list: string, id?: number) => pasted.entities.find(entity => entity.row?.list === list && entity.row.id === id)!.entity_number;
@@ -1559,7 +1621,7 @@ describe('a pasted blueprint', () => {
                 await vi.waitFor(() => expect(split.disabled).toBe(false));
             }
             expect(asked('repeated-unit-conversion')).toContainEqual(expect.objectContaining({
-                config: expect.objectContaining({ setpoint: { item: fixtureItem("stone"), items_per_second: 4, copies: 3 } }),
+                config: expect.objectContaining({ setpoint: { item: fixtureItem("stone"), items_per_second: 4, copies: 1 } }),
             }));
             await user.click(box);
             await vi.waitFor(() => {
@@ -1567,7 +1629,8 @@ describe('a pasted blueprint', () => {
                 expect(apply().disabled).toBe(false);
             });
             if (release) await act(async () => { release!(); });
-            await vi.waitFor(() => disabledSplit(dialog));
+            // twice the 3 copies of the open build, which stay
+            await vi.waitFor(() => disabledSplit(dialog, '1 group × 6 copies: 2 machines'));
             expect(inSettings(dialog).getByRole<HTMLInputElement>('radio', { name: 'Whole build: 4 machines' }).checked).toBe(true);
             expect(within(dialog).getByText('Select the Setpoint box to check these splits.')).toBeDefined();
             expect(asked('repeated-unit-conversion')).not.toContainEqual(expect.objectContaining({
@@ -1658,14 +1721,14 @@ describe('a pasted blueprint', () => {
             });
             props.item_names = [...(props.item_names ?? []), 'electronic-circuit'];
             const { user, dialog, setpoint } = await openRepeat({ item: fixtureItem("electronic-circuit"), items_per_second: 1, copies: 1 }, repeatedPair(true));
-            const radio = await inSettings(dialog).findByRole<HTMLInputElement>('radio', { name: '1 group × 2 copies: 2 machines' });
-            expect(radio.disabled).toBe(true);
+            const radio = () => within(dialog).queryByRole<HTMLInputElement>('radio', { name: split_name });
+            await vi.waitFor(() => disabledSplit(dialog));
             expect(asked('repeated-unit-structure')).toContainEqual(expect.objectContaining({
                 source: expect.objectContaining({ output_lines: original }),
             }));
             await pickItem(user, setpoint.getByRole('button', { name: 'Setpoint item' }), 'electronic', /^electronic.circuit$/i);
-            await vi.waitFor(() => expect(radio.disabled).toBe(false));
-            if (choice === 'split') await user.click(radio);
+            await vi.waitFor(() => expect(radio()?.disabled).toBe(false));
+            if (choice === 'split') await user.click(radio()!);
             const next = await importNow(user);
             expect(next.output_lines).toEqual(choice === 'split' ? reduced : original);
             expect(next.belts.map(belt => belt.type)).toEqual(choice === 'split' ? ['transport-belt'] : ['transport-belt', 'transport-belt']);
@@ -2074,12 +2137,12 @@ describe('a pasted blueprint', () => {
         await answerWithRealWorker();
         setSetpoint({ item: fixtureItem("utility-science-pack"), items_per_second: 0.1, copies: 1 });
         const { user, dialog } = await openPreview(two_units);
-        expect(inSettings(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(false);
+        expect(inSettings(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(true);
         await user.click(await inSettings(dialog).findByRole('radio', { name: UNIT_SPLIT }));
         const target_box = inSettings(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' });
         expect([target_box.checked, target_box.disabled]).toEqual([true, true]);
         expect(inSettings(dialog).getByRole<HTMLInputElement>('spinbutton', { name: 'Copies' }).value).toBe('2');
-        expect.soft(dialog.querySelector('#paste-target-caption')?.textContent).toContain('0.1/s');
+        expect.soft(dialog.querySelector('#paste-target-caption')?.textContent).toContain('Imports 2 copies at 36/s total.');
         expect.soft(dialog.querySelector('#paste-target-caption')?.textContent).not.toContain('The target needs');
         fill(inSettings(dialog).getByRole('textbox', { name: 'Items per Second' }), '0.12');
         expect((await inSettings(dialog).findByRole<HTMLInputElement>('radio', { name: 'Whole build: 2 machines' })).checked).toBe(true);
@@ -2673,7 +2736,7 @@ describe('a pasted blueprint', () => {
             at(30, 'assembling-machine-2', 11.5, 1.5, { recipe: 'electronic-circuit' }),
         ]);
         const COPY_SECTION = /^Section 1: 2 copies, 2 machines/;
-        /** Refuses every copies split at Check, pastes the copy section over an open setpoint of 2 copies, and picks the section */
+        /** Refuses every copies split at Check, pastes the copy section at 2 copies over an open build of 2 copies, and picks the section */
         async function openRefusedCopySection() {
             validate.mockImplementation(async (query: EngineQuery) => {
                 if (query.kind === 'pasted-blueprint') return blueprintAnswer(query);
@@ -2686,6 +2749,7 @@ describe('a pasted blueprint', () => {
             props.target = { ...props.target, copies: 2 };
             props.current_form.setpoint.copies = 2;
             const view = await openPreview(copySection());
+            await typeInto(view.user, inSettings(view.dialog).getByRole('spinbutton', { name: 'Copies' }), '2');
             await view.user.click(radio(view.dialog, COPY_SECTION));
             return view;
         }
@@ -2732,9 +2796,8 @@ describe('a pasted blueprint', () => {
 
         it("checks a paste rate at the Copies of the build Import would make once the split's proof refuses the edited source", async () => {
             answerWithSplits([2]);
-            props.target = { ...props.target, copies: 0.5 };
-            props.current_form.setpoint.copies = 0.5;
             const { user, dialog } = await openPreview(copySection());
+            await typeInto(user, inSettings(dialog).getByRole('spinbutton', { name: 'Copies' }), '0.5');
             await user.click(radio(dialog, COPY_SECTION));
             const panel = within(dialog);
             // the section imports as 1 group × 1 copy: twice the paste's 0.5
@@ -3504,43 +3567,63 @@ describe('a pasted blueprint', () => {
                 expect(rate).not.toBe('4.5');
                 const caption = dialog.querySelector('#paste-target-caption')?.textContent ?? '';
                 expect(caption).toContain('Estimated from the imported machines, lowered to what Belt 1 carries. The machines make up to 4.5/s.');
-                expect(setpoint.getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(false);
-                expect(askedItems()).toEqual([A]);
-                await user.click(setpoint.getByRole('checkbox', { name: 'Setpoint' }));
-                await vi.waitFor(() => expect(askedItems()).toHaveLength(2));
+                expect(setpoint.getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(true);
+                expect(askedItems()).toEqual([undefined, B]);
                 await user.click(setpoint.getByRole('checkbox', { name: 'Setpoint' }));
                 await vi.waitFor(() => expect(askedItems()).toHaveLength(3));
-                expect(askedItems()).toEqual([A, B, A]);
+                await user.click(setpoint.getByRole('checkbox', { name: 'Setpoint' }));
+                await vi.waitFor(() => expect(askedItems()).toHaveLength(4));
+                expect(askedItems()).toEqual([undefined, B, A, B]);
             });
 
             it('asks with B once a rate edit ticks the row', async () => {
-                const { dialog } = await pasteOverA();
+                const { user, dialog } = await pasteOverA();
+                await untickSetpoint(user, dialog);
                 const setpoint = setpointRow(dialog);
                 expect(setpoint.getByRole<HTMLInputElement>('button', { name: 'Setpoint item' }).value).toMatch(/copper.cable/i);
                 fill(setpoint.getByRole('textbox', { name: 'Items per Second' }), '2');
-                await vi.waitFor(() => expect(askedItems()).toHaveLength(2));
-                expect(askedItems()).toEqual([A, B]);
+                await vi.waitFor(() => expect(askedItems()).toHaveLength(4));
+                expect(askedItems()).toEqual([undefined, B, A, B]);
                 expect(setpoint.getByRole<HTMLInputElement>('button', { name: 'Setpoint item' }).value).toMatch(/copper.cable/i);
             });
 
-            it('keeps the open build\'s setpoint when the row stays unticked (control)', async () => {
-                const { user } = await pasteOverA();
+            it('keeps the open build\'s setpoint when the row is unticked', async () => {
+                const { user, dialog } = await pasteOverA();
+                await untickSetpoint(user, dialog);
                 const next = await appliedWhenReady(user);
                 expect(next.setpoint).toMatchObject({ item: A, items_per_second: 2.5, copies: 1 });
             });
 
-            it('asks with the open build\'s item once the ticked row is cleared, as Apply then keeps it', async () => {
+            it('asks with no item once the ticked row is cleared, as Apply then clears the setpoint', async () => {
                 const { user, dialog } = await pasteOverA();
                 const setpoint = setpointRow(dialog);
-                await user.click(setpoint.getByRole('checkbox', { name: 'Setpoint' }));
-                await vi.waitFor(() => expect(askedItems()).toHaveLength(2));
                 await user.click(setpoint.getByRole('button', { name: 'Setpoint item' }));
                 await user.click(within(screen.getByRole('dialog', { name: /^Choose an item/ })).getByRole('button', { name: 'Clear item' }));
                 expect(setpoint.getByRole<HTMLInputElement>('button', { name: 'Setpoint item' }).value).toBe('');
                 await vi.waitFor(() => expect(askedItems()).toHaveLength(3));
-                expect(askedItems()).toEqual([A, B, A]);
+                expect(askedItems()).toEqual([undefined, B, undefined]);
                 await applyWhenReady(user);
-                expect(appliedForm().setpoint).toMatchObject({ item: A, items_per_second: 2.5 });
+                expect(appliedForm().setpoint.item).toBeNull();
+            });
+
+            it.each([
+                ['an item', A, '2.5/s'],
+                ['a fluid', fixtureItem('water'), '2.5 fluid/s'],
+                ['no setpoint', null, null],
+            ] as const)('says under the ticked row what happens to the setpoint of the open build: %s', async (_name, item, rate) => {
+                setSetpoint({ item, items_per_second: 2.5, copies: 1 });
+                answerB();
+                const { user, dialog } = await openPreview(bendMock());
+                const lines = () => within(dialog).queryAllByText(/your current setpoint/).map(line => line.textContent);
+                const line = (verb: string) => item === null ? [] : [`${verb} your current setpoint (${item.name} at ${rate}).`];
+                const setpoint = setpointRow(dialog);
+                expect(lines()).toEqual(line('Replaces'));
+                await user.click(setpoint.getByRole('button', { name: 'Setpoint item' }));
+                await user.click(within(screen.getByRole('dialog', { name: /^Choose an item/ })).getByRole('button', { name: 'Clear item' }));
+                expect(lines()).toEqual(line('Clears'));
+                if (item === null) return;
+                await untickSetpoint(user, dialog);
+                expect(lines()).toEqual([]);
             });
 
             describe('a paste with no suggestion', () => {
@@ -3554,17 +3637,17 @@ describe('a pasted blueprint', () => {
                     return { ...view, setpoint: setpointRow(view.dialog) };
                 }
 
-                it('shows an empty setpoint and uses the open build’s item for a Copies edit', async () => {
+                it('shows an empty setpoint and asks with no item, also after a Copies edit', async () => {
                     const { dialog, setpoint } = await pasteNoSuggestion();
                     expect(setpoint.getByRole<HTMLInputElement>('button', { name: 'Setpoint item' }).value).toBe('');
                     expect(setpoint.getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' }).value).not.toBe('2.5');
                     expect(dialog.querySelector('#paste-target-caption')).toBeNull();
                     expect(within(dialog).queryByRole('group', { name: 'Plan as' })).toBeNull();
                     expect(asked('repeated-unit-structure')).toEqual([]);
-                    expect(askedItems()).toEqual([A]);
+                    expect(askedItems()).toEqual([undefined]);
                     typeCopies(dialog, '2');
                     await vi.waitFor(() => expect(askedItems()).toHaveLength(2));
-                    expect(askedItems()).toEqual([A, A]);
+                    expect(askedItems()).toEqual([undefined, undefined]);
                 });
             });
 
@@ -3612,7 +3695,7 @@ describe('a pasted blueprint', () => {
                     await tickRow(view.dialog, view.user);
                     return view;
                 }
-                const keptSetpoint = (open: boolean) => open ? { item: A, items_per_second: 2.5, copies: 1 } : createDefaultConfig().setpoint;
+                const no_setpoint = createDefaultConfig().setpoint;
                 const OVER = [['over an open build\'s setpoint', true], ['over a build with no setpoint', false]] as const;
 
                 it('offers the two clockable sections and keeps the machine with no recipe in the layout', async () => {
@@ -3622,7 +3705,7 @@ describe('a pasted blueprint', () => {
                     expect([...dialog.querySelectorAll('[data-not-clocked]')].map(item => item.textContent)).toEqual([expect.stringMatching(/not clocked: it has no recipe/)]);
                 });
 
-                it.each(OVER)('clears the row when the section suggests nothing, %s, and keeps the build\'s setpoint', async (_name, open) => {
+                it.each(OVER)('clears the row when the section suggests nothing, %s, and Import leaves no setpoint', async (_name, open) => {
                     const { user, dialog } = await pasteSections(open);
                     expect(itemOf(dialog)).toMatch(/copper.cable/i);
                     await pick(dialog, user, NO_SUGGESTION, 'Section 2 picked: 1 machine');
@@ -3630,10 +3713,10 @@ describe('a pasted blueprint', () => {
                     expect(rateOf(dialog).value).not.toBe('3');
                     expect(captionOf(dialog)).toBeNull();
                     await applyWhenReady(user);
-                    expect(appliedForm().setpoint).toEqual(keptSetpoint(open));
+                    expect(appliedForm().setpoint).toEqual(no_setpoint);
                 });
 
-                it.each(OVER)('clears the row when the whole paste suggests nothing after a section that did, %s, and Import keeps the build\'s setpoint', async (_name, open) => {
+                it.each(OVER)('clears the row when the whole paste suggests nothing after a section that did, %s, and Import leaves no setpoint', async (_name, open) => {
                     answerBlueprints(query => query.inputs.selection ? blueprintAnswer(query) : withoutSuggestion(query));
                     const { user, dialog } = await pasteSections(open);
                     expect(itemOf(dialog)).toBe('');
@@ -3645,7 +3728,7 @@ describe('a pasted blueprint', () => {
                     expect(itemOf(dialog)).toBe('');
                     expect(captionOf(dialog)).toBeNull();
                     await applyWhenReady(user);
-                    expect(appliedForm().setpoint).toEqual(keptSetpoint(open));
+                    expect(appliedForm().setpoint).toEqual(no_setpoint);
                 });
 
                 it('follows the whole paste\'s suggestion again when it is picked after that section, and imports it (control)', async () => {
@@ -3680,10 +3763,10 @@ describe('a pasted blueprint', () => {
                     await settled(dialog);
                     expect(itemOf(dialog)).toBe('');
                     expect(rateOf(dialog).value).toBe('2');
-                    // the import is asked last with the open build's item, which holds after import
-                    expect(askedItems().at(-1)).toEqual(A);
+                    // the import is asked last with no item, as the ticked row then clears the setpoint
+                    expect(askedItems().at(-1)).toBeUndefined();
                     await applyWhenReady(user);
-                    expect(appliedForm().setpoint).toEqual(keptSetpoint(true));
+                    expect(appliedForm().setpoint).toEqual({ ...no_setpoint, items_per_second: 2 });
                 });
 
                 describe('returning to the whole paste from the section with no suggestion', () => {
@@ -3692,8 +3775,8 @@ describe('a pasted blueprint', () => {
                         const view = await openPreview(sectioned());
                         const { dialog } = view;
                         await inScope(dialog).findByRole('radiogroup', { name: 'Section to clock' });
-                        expect(setpointRow(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(false);
-                        if (ticked) await tickRow(dialog, view.user);
+                        expect(setpointRow(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(true);
+                        if (!ticked) await untickSetpoint(view.user, dialog);
                         await pick(dialog, view.user, NO_SUGGESTION, 'Section 2 picked: 1 machine');
                         expect(itemOf(dialog)).toBe('');
                         return view;
@@ -3712,6 +3795,8 @@ describe('a pasted blueprint', () => {
                             expect(itemOf(dialog)).toBe(A.name);
                             expect(setpointRow(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(true);
                         };
+                        // a ticked empty row holds no item until the gear is chosen
+                        const asks = ticked ? [undefined, A] : [A];
                         const before_read = askedItems().length;
                         if (when === 'before') await chooseGear();
 
@@ -3720,7 +3805,7 @@ describe('a pasted blueprint', () => {
                             await chooseUntil(user, dialog, inScope(dialog).getByRole('radio', { name: WHOLE }), 'Reading the blueprint again…');
                             expect(apply().disabled).toBe(true);
                             if (when === 'during') await chooseGear();
-                            expect(askedItems().slice(before_read)).toEqual([A]);
+                            expect(askedItems().slice(before_read)).toEqual(asks);
                         } finally {
                             await release();
                         }
@@ -3734,7 +3819,7 @@ describe('a pasted blueprint', () => {
                             shownItem: shown_item,
                             askedItems: askedItems().slice(before_read),
                             appliedItem: appliedForm().setpoint.item,
-                        }).toEqual({ shownItem: A.name, askedItems: [A], appliedItem: A });
+                        }).toEqual({ shownItem: A.name, askedItems: asks, appliedItem: A });
                     });
 
                     /** The row, the last ask and what Apply writes: all with the whole paste's item B, at the typed 2/s */
@@ -3755,7 +3840,7 @@ describe('a pasted blueprint', () => {
                         const asks = askedItems().length;
                         expect(askedItems().at(-1)).toEqual(A);
                         await typeInto(user, rateOf(dialog), '2');
-                        // the typed rate ticks the empty row, and the item that holds is still the open build's: no new ask yet
+                        // the typed rate ticks the empty row, which the answer that is out can still fill: no new ask yet
                         expect(askedItems()).toHaveLength(asks);
                         await release();
                         await inScope(dialog).findByText('The whole paste: 2 machines', { exact: true });

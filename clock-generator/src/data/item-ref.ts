@@ -191,6 +191,11 @@ export function recipeLabelInError(recipe: RecipeRef, prototypeName: (name: stri
         : `Recipe "${prototypeName(recipe.name)}" (${recipe.quality} quality)`;
 }
 
+/** What a machine is told whose recipe the game data does not have: the recipe by its name as the build gives it */
+export function unknownRecipeText(recipe: RecipeRef): string {
+    return `${recipe.name} is not in the game data. Choose another recipe.`;
+}
+
 /** Value-keyed recipes, held in memory only. */
 export class RecipeMap<V> extends ItemMap<V> {}
 export class RecipeSet extends ItemSet {}

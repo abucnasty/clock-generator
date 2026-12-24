@@ -8,6 +8,7 @@ import { backendRun, orbitJudgingOn, currentRunMemo } from './run-backend';
 import type { Config } from '../../config';
 import { judgedStartOf } from '../../config/schema';
 import { assertInserterCoverage } from '../../config/inserter-coverage-validator';
+import { assertRecipesKnown } from '../../config/unknown-recipe';
 import { validateCopies } from '../../config/copies-validator';
 import { assertFlowAlongCopySpacing } from '../shared-lane-lanes';
 import { assertFeasible } from './feasibility/assert-feasible';
@@ -85,6 +86,7 @@ function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
 
 /** The build checks a generation and `validateConfig` both make first, in this order: each throws its own refusal */
 export function assertBuildChecks(config: Config): void {
+    assertRecipesKnown(config);
     assertOutputTransferGenerationSupported(config);
     assertInserterCoverage(config);
     validateCopies(config);
@@ -283,7 +285,7 @@ export interface RepeatCertificate {
 
 
 
-/** What a planning run with its late output hands filled moved over the repeat its warm-up proved (`lateOutputHandsCheckOf`) */
+/** What a planning run with late output hands moved over the repeat its warm-up proved (`lateOutputHandsCheckOf`) */
 export interface LateOutputHandsCheck {
     /** The window cycles the warm-up's state repeats over; undefined where it proved no repeat */
     repeat_window_cycles: number | undefined;
@@ -472,11 +474,16 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
  * the window it gets (`EnableControlFactory.late_output_hands`), made once more with such inserters held to their
  * planned hand alone from the window cycle's start, and the chest-fed inputs of their machines that one window cannot feed
  * on their latch alone (`fill_late_output_hands`): kept where it moves its output over the repeat its warm-up proved
- * (`LateOutputHandsCheck`), else the first plan stands. A plan that moves its output is never made again.
+ * (`LateOutputHandsCheck`), else the first plan stands. The first plan is judged over its own repeat too: one that drops a
+ * hand only every other window cycle can move its whole output in the one that is recorded. A plan that moves its output
+ * is never made again.
  */
 function withLateOutputHandsFilled(config: Config, asked: RunOptions, run: BuildRun, logger: Logger): BuildRun {
     const short = (check: SimulationStabilityCheck) => check.actual_output_items < check.expected_output_items;
-    if (run.late_output_hands.size === 0 || !short(run.stability_check)) {
+    const first = run.late_output_hands_check;
+    const short_over_repeat = first?.output_items !== undefined && first.expected_items !== undefined
+        && !first.holds && first.output_items < first.expected_items;
+    if (run.late_output_hands.size === 0 || !short(run.stability_check) && !short_over_repeat) {
         return run;
     }
     const filled = runBuild(config, { ...asked, fill_late_output_hands: true });
@@ -485,7 +492,9 @@ function withLateOutputHandsFilled(config: Config, asked: RunOptions, run: Build
     const over_repeat = check?.output_items === undefined
         ? `no repeat counted (window cycles of the repeat: ${check?.repeat_window_cycles ?? "none proved"})`
         : `${check.output_items} of ${check.expected_items} over a repeat of ${check.repeat_window_cycles} window cycles`;
-    logger.log(`Planning run: ${run.stability_check.actual_output_items} of ${run.stability_check.expected_output_items} with the hands of `
+    const moved = short(run.stability_check) ? `${run.stability_check.actual_output_items} of ${run.stability_check.expected_output_items}`
+        : `${first?.output_items} of ${first?.expected_items} over a repeat of ${first?.repeat_window_cycles} window cycles`;
+    logger.log(`Planning run: ${moved} with the hands of `
         + `${Array.from(run.late_output_hands).join(", ")} filled after their windows; planned again with those hands filled from the window `
         + `cycle's start: ${over_repeat}, ${kept ? "kept" : "not kept"}`);
     return kept ? filled : run;

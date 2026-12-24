@@ -56,6 +56,17 @@ describe('shared machine facts cache', () => {
         expect(capacity.result.current).toEqual({ machine_ids: [1], per_copy: 2 });
     });
 
+    it('asks separately for each quality of a machine with a prototype, which tells what its rounded speed stands for', async () => {
+        const rounded = { ...params, prototype: 'assembling-machine-3', crafting_speed: 63.007813 };
+        const asked = [rounded, { ...rounded, quality: 'normal' as const }, { ...rounded, quality: 'legendary' as const }];
+        const answers = [63.00781250000001, 63.007813, 63.00781250000001].map(crafting_speed => ({ ...facts, crafting_speed }));
+        for (const answer of answers) askEngine.mockResolvedValueOnce(answer);
+        const results = asked.map(machine => renderHook(() => hooks.useMachineFacts(machine)));
+        await settle();
+        expect(askEngine.mock.calls).toEqual(asked.map(params => [{ kind: 'machine-facts', params }]));
+        expect(results.map(it => it.result.current.facts?.crafting_speed)).toEqual(answers.map(it => it.crafting_speed));
+    });
+
     it('drops settled facts on a draft change and ignores a late answer for the previous draft', async () => {
         const older = deferred();
         const current = deferred();

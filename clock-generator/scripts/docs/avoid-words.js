@@ -102,6 +102,14 @@ function proseLines(text) {
     });
 }
 
+/** The words of the glossary and the allow list, as avoidedIn takes them */
+function publishedWords() {
+    return {
+        words: avoidWords(fs.readFileSync(path.join(ROOT, GLOSSARY), "utf8")),
+        allowed: allowList(fs.readFileSync(path.join(ROOT, ALLOW), "utf8")),
+    };
+}
+
 const git = args => childProcess.execFileSync("git", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
 /** The numbers of the lines a file has that are not in <base> */
@@ -120,8 +128,7 @@ function main(argv) {
         console.error("usage: avoid-words.js --base <commit> | --all");
         process.exit(2);
     }
-    const words = avoidWords(fs.readFileSync(path.join(ROOT, GLOSSARY), "utf8"));
-    const allowed = allowList(fs.readFileSync(path.join(ROOT, ALLOW), "utf8"));
+    const { words, allowed } = publishedWords();
     const files = (base ? git(["diff", "--name-only", "--diff-filter=AM", base, "--", "*.md"]) : git(["ls-files", "*.md"]))
         .split("\n").filter(file => file && !SKIPPED.has(file));
     let count = 0;
@@ -141,4 +148,4 @@ function main(argv) {
 }
 
 if (require.main === module) main(process.argv.slice(2));
-module.exports = { avoidWords, allowList, avoidedIn, proseLines };
+module.exports = { avoidWords, allowList, avoidedIn, proseLines, publishedWords };

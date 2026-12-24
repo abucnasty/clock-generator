@@ -20,7 +20,7 @@ import { useEntityRows } from '@/hooks/useEntityRows';
 import { MachineIcon } from '@/components/MachineIcon';
 import { MachineIconPicker, MachineRecipeField, MachineSettingsFields, RecipeNotMadeNote } from './MachineFields';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';
-import { burnsNutrients, craftingMachineOf, machineIconText, placesResults } from '@/utils/machinePrototype';
+import { burnsFuel, craftingMachineOf, isUnknownRecipe, machineIconText, placesResults } from '@/utils/machinePrototype';
 import { ResultTargetField } from '@/components/ResultTargetField';
 import type { ResultTargetBuild } from '@/utils/resultTarget';
 import { HelpCommand } from '@/controls/HelpButton';
@@ -32,7 +32,6 @@ import { InputRoutesPanel } from '@/components/InputRoutesPanel';
 import { SortableList } from '@/components/SortableList';
 import { AddButton } from '../../list/AddRow';
 import { EntityRow, EntityRowActions, EntityRowTop } from '../../list/EntityRow';
-import { GameName } from '@/controls/GameName';
 import { useGameNames } from '@/hooks/useGameNames';
 import { nameWithId } from '@/utils/gameNames';
 import { settingsSlotId } from '@/utils/entityLabel';
@@ -88,7 +87,7 @@ function MachinesFormComponent({
     const common = machines.length === 0 ? [] : [
         machines.every(row => row.productivity === machines[0].productivity) ? `productivity ${machines[0].productivity}%` : null,
         machines.every(row => row.crafting_speed === machines[0].crafting_speed) ? `speed ${machines[0].crafting_speed}×` : null,
-        machines.every(row => burnsNutrients(row, crafting_machines) && (row.energy_consumption_bonus ?? 0) === (machines[0].energy_consumption_bonus ?? 0)) ? `energy consumption ${machines[0].energy_consumption_bonus ?? 0}%` : null,
+        machines.every(row => burnsFuel(row, crafting_machines) && (row.energy_consumption_bonus ?? 0) === (machines[0].energy_consumption_bonus ?? 0)) ? `energy consumption ${machines[0].energy_consumption_bonus ?? 0}%` : null,
     ].filter(Boolean);
     // the row's delete button goes with it: the keyboard moves on to a neighbour's
     const { cardRef, add: addRow, duplicate, remove } = useEntityRows(machines, { labelOf: machine => entityLabel('machine', machine.id), onRemove: removeMachine, onDuplicate: duplicateMachine });
@@ -129,7 +128,8 @@ function MachinesFormComponent({
                 </Box>
             )}
         >
-            {rate_view === 'target' && target_rates.error && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            {/* a machine with an unknown recipe is marked itself: the rates fail for that */}
+            {rate_view === 'target' && target_rates.error && !machines.some(machine => isUnknownRecipe(machine.recipe, crafting_machines)) && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
                 Rates at the setpoint unavailable: {target_rates.error}
             </Typography>}
             <SortableList item_keys={machines.map((m) => m._uuid)} onReorder={reorderMachines}>
@@ -256,7 +256,7 @@ function MachineRow({ machine, index, recipe_names, build, row_fuels, getRecipeI
                         '& strong': { display: 'block', color: 'text.primary', fontSize: 13.5, lineHeight: 1.2 } }}>
                         <span>Speed <strong>{formatNumberText(machine.crafting_speed, { max_decimals: 3 })}×</strong></span>
                         <span>Productivity <strong>{formatNumberText(machine.productivity)}%</strong></span>
-                        {burnsNutrients(machine, crafting_machines) && <span>Energy <strong>{formatNumberText(machine.energy_consumption_bonus ?? 0)}%</strong></span>}
+                        {burnsFuel(machine, crafting_machines) && <span>Energy <strong>{formatNumberText(machine.energy_consumption_bonus ?? 0)}%</strong></span>}
                     </Box>
                     {missing_outputs > 0 && <Button size="small" color="warning" onClick={() => openTab('Output Routes')}>
                         {missing_outputs} {missing_outputs === 1 ? 'output needs' : 'outputs need'} a route</Button>}
@@ -264,10 +264,7 @@ function MachineRow({ machine, index, recipe_names, build, row_fuels, getRecipeI
                     {!output_transfers_loading && (!output_transfer || output_transfer.status === 'unavailable') && <Button size="small" color="inherit" onClick={() => openTab('Output Routes')}>Output routes unavailable</Button>}
                 </Box>
             }>
-            <MachineSettingsFields machine={machine} onChange={(field, value) => onUpdate(index, field, value)} onPatch={patch => onPatch(index, patch)}
-                nutrients={burnsNutrients(machine, crafting_machines)} />
-
-            {machine.fuel !== undefined && <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>Imported fuel (read-only): <GameName id={machine.fuel} icon_size={16} />.</Typography>}
+            <MachineSettingsFields machine={machine} onChange={(field, value) => onUpdate(index, field, value)} onPatch={patch => onPatch(index, patch)} />
             </EntitySettings>
         </>}
     </EntityRow>;

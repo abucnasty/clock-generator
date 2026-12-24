@@ -50,7 +50,7 @@ export function modeledDetails(clock: ClockAlternativeView, itemLabel: (item: It
             ? `${sentenceStart(entityInSentence('belt', drop.beltId, facts.entityNames))}: the drop positions you gave are used to space the drops of `
                 + `${drop.inserterIds.map(id => entityInSentence('inserter', id, facts.entityNames)).join(', ')} on the belt.`
             : freeLaneDropText(entityInSentence('belt', drop.beltId, facts.entityNames))),
-        ...facts.machineFuel.map(fuel => `${machine(fuel.machineId)}: imported fuel ${nameInSentence(itemLabel(fuel.fuel))}.`),
+        ...facts.machineFuel.map(fuel => `${machine(fuel.machineId)}: fuel ${nameInSentence(itemLabel(fuel.fuel))}.`),
         // only overrides that are there: an empty set says nothing
         // the start is said above, once (modeledStartText)
         ...(Object.keys(explicit).length > 0 ? [`Explicit run overrides: ${JSON.stringify(explicit)}.`] : []),

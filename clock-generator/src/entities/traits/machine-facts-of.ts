@@ -1,5 +1,7 @@
+import type { MachineConfiguration } from "../../config";
 import type { RecipeRef } from "../../data/item-ref";
 import { sameItem, type ItemRef } from "../../data/item-ref";
+import { withMachineGameSpeed } from "../../config/game-speeds";
 import { SerializableMachineFacts } from "../../data-types/machine-facts";
 import type { Machine } from "../machine/machine";
 import { MachineType } from "../machine/machine-type";
@@ -55,24 +57,26 @@ export function machineFactsOf(t: Pick<MachineTraits, "production" | "yield" | "
     };
 }
 
-/** What a machine's facts follow from: its configuration but the id and the fields that are labels */
+/** What a machine's facts follow from: its configuration but the id and the fields that change none of them */
 export interface ComputeMachineFactsParams {
     recipe: RecipeRef;
     productivity: number;
     crafting_speed: number;
     /** The machine's prototype, whose game data gives its rule; without it the crafting rule */
     prototype?: string;
+    /** The machine's quality, which tells which of the game's speeds a rounded one is (game-speeds.ts); without it every quality is possible */
+    quality?: MachineConfiguration["quality"];
     energy_consumption_bonus?: number;
     fuel?: ItemRef;
 }
 
 /**
  * The facts of a machine configured so, worked out on the fly, as the UI shows them before any build is run: the traits
- * of such a machine, projected. Throws as building the machine does (an unknown recipe, a speed of zero, a fuel its burner
+ * of such a machine, projected. A rounded crafting speed counts as the game's, as in a build (game-speeds.ts). Throws as building the machine does (an unknown recipe, a speed of zero, a fuel its burner
  * does not burn).
  */
 export function computeMachineFacts(params: ComputeMachineFactsParams, target?: ItemRef): SerializableMachineFacts {
-    const { recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel } = params;
+    const { recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel } = withMachineGameSpeed(params);
     return machineFactsOf(machineTraitsOf({
         id: 1, recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel,
     }, target));
@@ -80,7 +84,7 @@ export function computeMachineFacts(params: ComputeMachineFactsParams, target?: 
 
 /**
  * The facts of a machine of a build: its traits, built once for the call from the fields of its configuration the machine
- * keeps in its metadata (an entity holds no traits), projected.
+ * keeps in its metadata (an entity holds no traits), projected. Its speed is the game's already (config-registry.ts).
  */
 export function machineFactsOfEntity(machine: Machine): SerializableMachineFacts {
     const { recipe, productivity, crafting_speed, prototype, energy_consumption_bonus, fuel } = machine.metadata;

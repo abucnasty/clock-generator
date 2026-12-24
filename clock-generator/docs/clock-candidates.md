@@ -101,5 +101,4 @@ one. Without the option the generator does what it does when every strategy is s
 To promote a strategy, change its value in `STRATEGY_STATUS` to `shipped`. To demote it, change the value to `explored`. Nothing else
 changes. The strategies of the primary clock (Takt Batches, Round-Robin Polling, exhaust) are always shipped.
 
-`blast.sh run --explore` runs the blast with the option. Its cache entry is separate from the normal one, and `blast.sh explore <jobs>`
-lists for each job the shipped pick, the best explored clock and which of them wins.
+`blast.sh run --explore` runs the blast with the option. Each job file then holds `explored`: the shipped pick, the best explored clock and whether it wins.

@@ -11,17 +11,17 @@ const MAX_FUEL_LEVEL_SAMPLES: f64 = 480.0;
 /// fuel-view.ts FUEL_EPSILON: absorbs floating point drift in the energy left of the burning item
 const FUEL_EPSILON: f64 = 1e-6;
 
-/// A burner's fuel slot at a tick: the items in the slot and the MJ left of the burning item; None for an electric machine
+/// A burner's fuel slot at a tick: the items in the slot and the joules left of the burning item; None for an electric machine
 pub fn fuel_reading(m: &Machine) -> Option<(f64, f64)> {
     let b = m.burner.as_ref()?;
-    Some((m.fuel_inventory.get(b.fuel_item), b.energy_remaining_mj))
+    Some((m.fuel_inventory.get(b.fuel_item), b.energy_remaining_j))
 }
 
 /// `FuelLevelRecorder.levelOf`: the slot's items plus the burning item's share left, in items
 fn level_of(m: &Machine) -> Option<f64> {
     let b = m.burner.as_ref()?;
     let (items, remaining) = fuel_reading(m)?;
-    Some(items + remaining / b.fuel_value_mj)
+    Some(items + remaining / b.fuel_value_j)
 }
 
 /// The recorder (`FuelLevelRecorder`): each burner machine of the World in its order, its insertion limit and its

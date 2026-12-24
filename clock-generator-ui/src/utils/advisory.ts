@@ -19,6 +19,7 @@ export type Advisory =
     | { kind: 'pickup-not-tested'; pickups: readonly UncalibratedBeltPickup[] }
     /** The engine's words, whole: they say what and what to do in one sentence for each lane */
     | { kind: 'lanes-shared-by-copies'; inserters: readonly number[]; text: string }
+    | { kind: 'side-overfilled'; inserters: readonly number[]; text: string }
     | { kind: 'lanes-exactly-full'; inserters: readonly number[]; text: string }
     | { kind: 'copy-gap-needed'; text: string }
     /** The engine's words for each machine with one kind of prototype warning */
@@ -36,6 +37,7 @@ export const ADVISORY_COPY = {
         'splitter-route-unchecked': 'Clock unchecked across the splitter',
         'pickup-not-tested': 'Belt pickup not tested',
         'lanes-shared-by-copies': 'Copies drop more than a shared lane carries',
+        'side-overfilled': 'Inserters drop more than one side of a belt carries',
         'lanes-exactly-full': 'Lanes exactly full',
         'copy-gap-needed': 'Copies may drop onto the same belt',
         'recipe-not-made': "Machine can't craft its recipe",
@@ -96,6 +98,7 @@ export function advisoryInserters(advisory: Advisory): number[] {
         case 'output-line-blocked':
             return inOrder(advisory.groups.flatMap(group => group.drops.map(drop => drop.inserter)));
         case 'lanes-shared-by-copies':
+        case 'side-overfilled':
         case 'lanes-exactly-full': return inOrder(advisory.inserters);
         default: return [];
     }

@@ -4,6 +4,7 @@ import type { ClockAlternativeRun, ClockInsight, Config, FluidModelError, LocalF
 import type { z } from 'zod';
 import { laneTakersOf } from '../utils/laneTakers';
 import type { GameNames } from '../utils/gameNames';
+import { withBurnerFuels } from './burnerFuels';
 import { installFactsOf } from './installFacts';
 import { proofIdentityKey } from './types';
 import type { FactorioLookups, ProofIdentity, RecipeInfo } from './types';
@@ -273,7 +274,7 @@ export function buildLookups(clock_generator: WorkerClockGenerator, game_names: 
     }
     const recipe_categories: Record<string, string[]> = {};
     for (const recipe of data.getAllRecipes()) recipe_categories[recipe.name] = recipe.categories;
-    const crafting_machines = { machines: data.getAllCraftingMachines(), recipeCategories: recipe_categories };
+    const crafting_machines = { machines: withBurnerFuels(data.getAllCraftingMachines(), data.getAllItemPrototypeFields()), recipeCategories: recipe_categories };
     return { recipeNames: recipe_names, noQualityRecipes: no_quality_recipes, itemNames: data.getAllItemNames(), resourceNames: data.getAllResourceNames(), recipeVariants: recipe_variants, names: game_names, hiddenRecipes: hidden_recipes, craftingMachines: crafting_machines };
 }
 

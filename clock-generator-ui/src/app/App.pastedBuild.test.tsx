@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { decodeBlueprintFileBrowser, type Config } from 'clock-generator/browser';
+import { decodeBlueprintFileBrowser, encodeBlueprintFileBrowser, type Config } from 'clock-generator/browser';
+import { withoutPastedBuild } from 'clock-generator/light';
 import grenadeClock from 'clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly-hand-clock.blueprint?raw';
 import cableScaffold from 'clock-generator/resources/config-samples/intermediates/copper-cable/copper-cable-fast.scaffold?raw';
 import furnaceScaffold from 'clock-generator/resources/config-samples/intermediates/electric-furnace/electric-furnace-20.scaffold?raw';
+import foundriesScaffold from 'clock-generator/resources/config-samples/science/automation/automation-120-foundries-feed-belt-to-assembler.scaffold?raw';
 import automationScaffold from 'clock-generator/resources/config-samples/science/automation/automation-240.scaffold?raw';
 import copiesScaffold from 'clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.scaffold?raw';
 import siloScaffold from 'clock-generator/resources/config-samples/smelting/lithium-plate/lithium-plate-80-silo-chest.scaffold?raw';
@@ -12,6 +14,7 @@ import App from './App';
 import { MessageProvider } from '@/components/Messages';
 import { entityNumbers } from '@/test/pastedBuild';
 import { startWorker } from '@/test/simulationWorker';
+import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
 import { buildKey, LOAD_OTHER_TAB_LABEL, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
 
@@ -249,16 +252,14 @@ it('takes the rows and the blueprint of a second paste, and of a Reset, back in 
 });
 
 it.each([
-    ['the user unticks a list', cableScaffold, automationScaffold, /^Chests/],
-    ['chests of the build before stay beside a paste without any', furnaceScaffold, grenadeClock, null],
-])('keeps no blueprint and no numbers where %s', async (_name, before, text, unticked) => {
+    ['the user unticks a list', cableScaffold, automationScaffold, true],
+    ['the user unticks a list that the paste has nothing for', furnaceScaffold, grenadeClock, false],
+])('keeps no blueprint and no numbers where %s', async (_name, before, text, warns) => {
     await openPage();
     expect((await pasteAndImport(before)).chests).toHaveLength(2);
     const dialog = await paste(text);
-    if (unticked) {
-        await click(dialog.getByRole('checkbox', { name: unticked }));
-        await click(dialog.getByRole('checkbox', { name: /^I understand/ }));
-    }
+    await click(dialog.getByRole('checkbox', { name: /^Chests/ }));
+    if (warns) await click(dialog.getByRole('checkbox', { name: /^I understand/ }));
     const build = await importIt();
     expect(build.chests).toHaveLength(2);
     expectNothingStored(build);
@@ -500,4 +501,161 @@ it('imports on a new press after an opening that failed stopped the first one', 
     await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText(/furnace/i));
     expectRowsOnEntities(await importIt());
     await stored.release();
+});
+
+// ---------------------------------------------------------------- a paste over an open build
+
+/** The build of the electric furnaces, with drills, belts and chests, imported and then set to 3 copies */
+async function openFullBuild() {
+    await openPage();
+    await pasteAndImport(furnaceScaffold);
+    const copies = screen.getByLabelText<HTMLInputElement>(/^Copies/);
+    await act(async () => { fireEvent.change(copies, { target: { value: '3' } }); fireEvent.blur(copies); });
+    await waitFor(() => expect(saved().setpoint.copies).toBe(3), SLOW);
+    const build = saved();
+    expect(rowCounts(build)).toEqual({ machines: 5, inserters: 8, belts: 2, chests: 2, drills: 3 });
+    expect(build.setpoint).toMatchObject({ item: { name: 'electric-furnace' }, copies: 3 });
+    return build;
+}
+const rowCounts = (build: Config) => Object.fromEntries(Object.entries(entityNumbers(build)).map(([list, numbers]) => [list, numbers.length]));
+/** A build of 3 machines without a chest or a drill */
+const FOUNDRIES = { machines: 3, inserters: 4, belts: 2, chests: 0, drills: 0 };
+const box = (dialog: Dialog, name: string | RegExp) => dialog.getByRole<HTMLInputElement>('checkbox', { name });
+/** The text of a blueprint of the entities, as the game copies it */
+const blueprintOf = (entities: object[]) => encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities } } as never);
+
+/** Two inserters that hand over on the ground: a paste that gives no row */
+const GROUND_CHAIN = [
+    { entity_number: 8, name: 'stack-inserter', position: { x: 2.5, y: -0.5 }, direction: 12 },
+    { entity_number: 9, name: 'stack-inserter', position: { x: 3.5, y: 0.5 }, direction: 0 },
+];
+
+it('replaces the whole open build, with its setpoint and copies, and Undo brings all of it back', async () => {
+    const before = await openFullBuild();
+    const dialog = await paste(foundriesScaffold);
+    await ready();
+    expect(box(dialog, 'Setpoint').checked).toBe(true);
+    expect(dialog.getByLabelText<HTMLInputElement>(/^Copies/).value).toBe('1');
+    expect(dialog.getByText('2 in your build → 0 after import.')).toBeDefined();
+    expect(dialog.getByText('3 in your build → 0 after import.')).toBeDefined();
+    const build = await importIt();
+    expect(rowCounts(build)).toEqual(FOUNDRIES);
+    expect(build.setpoint).toMatchObject({ item: { name: 'automation-science-pack' }, copies: 1 });
+    expect(screen.getByText('Imported Setpoint, 3 machines, 4 inserters, 2 belts from Factorio.')).toBeDefined();
+    expectRowsOnEntities(build);
+    expect(numbersOf(build.pasted_build!.blueprint)).toEqual(numbersOf(foundriesScaffold));
+    await undo();
+    expect(saved()).toEqual(before);
+});
+
+it.each([
+    ['Chests', 'chests', 2, false],
+    // the kept drills put their ore into parts of the old build
+    ['Drills', 'drills', 3, true],
+] as const)('keeps the %s of the open build where the user unticks them over a paste without any', async (title, list, count, warns) => {
+    await openFullBuild();
+    const dialog = await paste(foundriesScaffold);
+    await ready();
+    expect(box(dialog, `${title} (0)`).disabled).toBe(false);
+    await click(box(dialog, `${title} (0)`));
+    expect(dialog.getByText(`None in this export. Your ${count} stay unchanged.`)).toBeDefined();
+    expect(dialog.queryByRole('region', { name: 'Cross-category references' }) !== null).toBe(warns);
+    if (warns) {
+        expect(importButton().disabled).toBe(true);
+        await click(box(dialog, /^I understand/));
+    }
+    const build = await importIt();
+    expect(rowCounts(build)).toEqual({ ...FOUNDRIES, [list]: count });
+    expectNothingStored(build);
+});
+
+it('keeps the setpoint and the copies of the open build where the user unticks Setpoint', async () => {
+    const before = await openFullBuild();
+    const dialog = await paste(foundriesScaffold);
+    await ready();
+    await click(box(dialog, 'Setpoint'));
+    expect(dialog.queryByText(/your current setpoint/)).toBeNull();
+    // the paste is read for the 3 copies that stay: it asks for each of its two belts if they share it
+    const line = () => document.getElementById('paste-import-line');
+    for (const open of ['Answer the 2 open questions.', 'Answer the 1 open question.']) {
+        await waitFor(() => expect(line()?.textContent).toBe(open), SLOW);
+        await click(line()!);
+        await click(dialog.getByRole('radio', { name: 'No, each copy has its own' }));
+    }
+    const { item, items_per_second, copies } = before.setpoint;
+    const build = await importIt();
+    expect(build.setpoint).toMatchObject({ item, items_per_second, copies });
+    expect(rowCounts(build)).toEqual(FOUNDRIES);
+});
+
+it.each([true, false])('clears the setpoint of the open build where the paste suggests none, only while Setpoint is ticked: %s', async ticked => {
+    const before = await openFullBuild();
+    const dialog = await paste(blueprintOf([
+        { entity_number: 1, name: 'infinity-chest', position: { x: 0.5, y: -0.5 },
+            infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: 'iron-plate', count: 50, mode: 'at-least' }] } },
+        { entity_number: 2, name: 'fast-inserter', position: { x: 0.5, y: 0.5 }, direction: 0 },
+        { entity_number: 3, name: 'steel-chest', position: { x: 0.5, y: 1.5 } },
+    ]));
+    await ready();
+    expect(dialog.getByText(/^Clears your current setpoint \(electric furnace at 11\.2\d*\/s\)\.$/)).toBeDefined();
+    if (!ticked) {
+        await click(box(dialog, 'Setpoint'));
+        await ready();
+        expect(dialog.queryByText(/your current setpoint/)).toBeNull();
+    }
+    await click(importButton());
+    await closed();
+    const field = screen.getAllByLabelText<HTMLInputElement>(TARGET_ITEM_NAME)[0];
+    expect(field.value).toBe(ticked ? '' : 'Electric furnace');
+    expect(screen.getByLabelText<HTMLInputElement>(/^Copies/).value).toBe(ticked ? '1' : '3');
+    await undo();
+    expect(saved()).toEqual(before);
+});
+
+it('keeps Import off for a paste with no usable row, which would only empty the open build', async () => {
+    const before = await openFullBuild();
+    const dialog = await paste(blueprintOf(GROUND_CHAIN));
+    expect(dialog.getByText('5 in your build → 0 after import.')).toBeDefined();
+    expect(importButton().disabled).toBe(true);
+    expect(document.getElementById('paste-import-line')?.dataset.importCause).toBe('nothing');
+    await click(importButton());
+    expect(saved()).toEqual(before);
+});
+
+it('keeps Import off where a typed setpoint would come with emptied lists only, and imports it alone once they are unticked', async () => {
+    const before = await openFullBuild();
+    const dialog = await paste(blueprintOf(GROUND_CHAIN));
+    await click(dialog.getByRole('button', { name: 'Setpoint item' }));
+    const picker = within(screen.getByRole('dialog', { name: /^Choose an item/ }));
+    await act(async () => { fireEvent.change(picker.getByRole('textbox', { name: 'Search items' }), { target: { value: 'iron gear' } }); });
+    await click(picker.getByRole('button', { name: /^Iron gear wheel$/i }));
+    await click(picker.getByRole('button', { name: 'Apply' }));
+    await act(async () => { fireEvent.change(rateField(dialog), { target: { value: '2' } }); fireEvent.blur(rateField(dialog)); });
+    expect(box(dialog, 'Setpoint').checked).toBe(true);
+    const line = () => document.getElementById('paste-import-line');
+    // the paste is read again for the item: once that is done, the emptied lists alone keep Import off
+    await waitFor(() => expect(line()?.dataset.importCause).toBe('nothing'), SLOW);
+    expect(dialog.queryByText('Reading the blueprint again…')).toBeNull();
+    expect(importButton().disabled).toBe(true);
+    await click(importButton());
+    expect(saved()).toEqual(before);
+
+    for (const title of ['Machines', 'Drills', 'Inserters', 'Belts', 'Chests']) {
+        expect(importButton().disabled).toBe(true);
+        await click(box(dialog, `${title} (0)`));
+    }
+    const build = await importIt();
+    expect(build.setpoint).toMatchObject({ item: { name: 'iron-gear-wheel' }, items_per_second: 2, copies: 1 });
+    expect({ ...build, setpoint: before.setpoint }).toEqual(withoutPastedBuild(before));
+    await undo();
+    expect(saved()).toEqual(before);
+});
+
+it('offers the copies of a paste without drills over a build with drills, and imports them alone', async () => {
+    await openFullBuild();
+    await pickSplit(await paste(copiesScaffold));
+    const build = await importIt();
+    expect(build.setpoint.copies).toBe(11);
+    expect([build.machines.length, build.drills?.configs.length ?? 0]).toEqual([1, 0]);
+    expectRowsOnEntities(build);
 });

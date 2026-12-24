@@ -12,7 +12,7 @@ interface ImportCause {
 
 /** What decides whether a paste can be imported: the preview of what Import would apply, and the state of the paste */
 export interface PasteState {
-    preview: { counts: readonly { replacing: boolean }[]; crossings: readonly unknown[]; geometry_problem: string | null };
+    preview: { counts: readonly { replacing: boolean; incoming: number }[]; crossings: readonly unknown[]; geometry_problem: string | null };
     /** The setpoint row is checked and has a setpoint to write */
     writes_setpoint: boolean;
     /** A pasted blueprint's state; null for any other paste */
@@ -63,7 +63,10 @@ export function pasteBlockers({ preview, writes_setpoint, blueprint, acknowledge
     if (preview.crossings.length > 0 && !acknowledged) causes.push({ code: 'crossings', text: IMPORT_CAUSE_WORDS.crossings, progress: false });
     if (writes_setpoint && setpoint_draft) causes.push({ code: 'setpoint', text: `Correct the setpoint's ${setpoint_draft}.`, progress: false });
     if (writes_setpoint && setpoint_precision) causes.push({ code: 'setpoint', text: setpoint_precision, progress: false });
-    if (!writes_setpoint && !preview.counts.some(row => row.replacing)) causes.push({ code: 'nothing', text: IMPORT_CAUSE_WORDS.nothing, progress: false });
+    // an import that writes no pasted row never empties a list, also where it writes a setpoint
+    const writes_rows = preview.counts.some(row => row.replacing && row.incoming > 0);
+    const empties = preview.counts.some(row => row.replacing && row.incoming === 0);
+    if (!writes_rows && (!writes_setpoint || empties)) causes.push({ code: 'nothing', text: IMPORT_CAUSE_WORDS.nothing, progress: false });
     return causes;
 }
 

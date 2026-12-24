@@ -101,6 +101,8 @@ it('lists each nonblocking advisory on one line', () => {
             'Belt pickup not tested', { kind: 'pickup-not-tested', pickups: [pickup] }],
         ['lanes the copies would share over capacity', { lane_shared_by_copies: 'Over', lane_shared_by_copies_inserters: [2, 5] }, 'lanes-shared-by-copies', 'warning', 'lanes',
             'Copies drop more than a shared lane carries', { kind: 'lanes-shared-by-copies', inserters: [2, 5], text: 'Over' }],
+        ['one side of a belt over what it carries', { side_overfilled: { text: 'Side', inserters: [2, 4] } }, 'side-overfilled', 'warning', 'lanes',
+            'Inserters drop more than one side of a belt carries', { kind: 'side-overfilled', inserters: [2, 4], text: 'Side' }],
         ['an unmapped side load', { side_loaded_drops: unmapped_drops }, 'side-loaded-drop', 'warning', 'drop',
             'Side loads not simulated', { kind: 'side-loaded-drop', drops: unmapped_drops }],
         ['a drop that side-loads onto another belt', { side_loaded_drops: drops }, 'side-loaded-drop', 'warning', 'drop',

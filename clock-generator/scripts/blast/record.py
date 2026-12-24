@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""The record: one small JSON per blast job in clock-generator/record/, written from a blast run (the job files of a folder or
-of a cache entry) and checked against another run. The record is a projection of what the blast computes, so what it holds is
+"""The record: one small JSON per blast job in clock-generator/record/, written from a blast run (a folder of
+job files) and checked against another run. The record is a projection of what the blast computes, so what it holds is
 what blast.sh computes and nothing else: no seconds, no path, no machine.
 
 usage:
   record.py write [--dir record/] <jobs>            writes <dir>/<job>.json for every job of <jobs>; removes the record
                                                     files of jobs <jobs> does not have (a folder of job files made by
-                                                    blast.sh run with BLAST_GROUPS=config,pickup,overhood,front,blocked,containers,variants,fluid,
-                                                    or a cache entry)
+                                                    blast.sh run with BLAST_GROUPS=config,pickup,overhood,front,blocked,containers,variants,fluid)
   record.py check [--dir record/] [--map renames.txt] [--summary file] [--allow-unchecked] <jobs>
                                                     regenerates the records from <jobs> and compares them with <dir> field by
                                                     field; prints a table of job, field, before (the committed record) and
@@ -41,8 +40,8 @@ adds to record/MOVES.md. A job in one record only (added or removed) is not comp
 The properties: every job file the blast writes holds `properties`, what tests/game/builds/record-properties.ts found on the live
 results of the job (the seven properties, on every alternative; the results are too big to keep). `check` fails, with a table of job,
 property, alternative and the values, on any problem; it also fails on a job file with no `properties`, one the module could not run
-on, or one judged by another version of the module than the checkout's (a run made before the module, or carried from one by a
-selective run): rerun with `blast.sh run --full`, or pass --allow-unchecked to list them and go on.
+on, or one judged by another version of the module than the checkout's (a run made before the module):
+rerun with `blast.sh run --full`, or pass --allow-unchecked to list them and go on.
 
 The per-job checks: every job file the blast writes also holds `checks`, what tests/game/builds/record-job-checks.ts (and the files of
 tests/game/builds/job-checks/) found on the live result of the job: the checks a test of that build used to make and the record does not
@@ -71,11 +70,6 @@ WAKE_UP_DECIMALS = 3
 
 def die(message):
     sys.exit(f'record.py: {message}')
-
-
-def jobs_dir(path):
-    """the folder of job files of a jobs folder or of a cache entry"""
-    return os.path.join(path, 'jobs') if os.path.exists(os.path.join(path, 'MANIFEST.json')) else path
 
 
 def compact_windows(windows):
@@ -112,16 +106,15 @@ def project(job, config_sha256):
 
 
 def load_jobs(path):
-    """the records of a jobs folder or cache entry, {job key: record}; dies naming the side when there is no job"""
-    d = jobs_dir(path)
-    files = sorted(f for f in glob.glob(os.path.join(d, '*.json')) if not os.path.basename(f).startswith('_'))
+    """the records of a jobs folder, {job key: record}; dies naming the side when there is no job"""
+    files = sorted(f for f in glob.glob(os.path.join(path, '*.json')) if not os.path.basename(f).startswith('_'))
     if not files:
-        die(f'no job files in {path}: not a folder of job files or a cache entry')
-    listing = os.path.join(d, '_jobs.json')
+        die(f'no job files in {path}: not a folder of job files')
+    listing = os.path.join(path, '_jobs.json')
     if not os.path.exists(listing):
         die(f'{path} has no _jobs.json: the record holds each job\'s config hash')
     hashes = {e['key']: e.get('config_sha256') for e in json.load(open(listing)).get('jobs', [])}
-    listed = sorted(k for k in hashes if not os.path.exists(os.path.join(d, k + '.json')))
+    listed = sorted(k for k in hashes if not os.path.exists(os.path.join(path, k + '.json')))
     if listed:
         die(f'{path} is an incomplete run: {len(listed)} listed jobs have no result ({", ".join(listed[:5])}{", ..." if len(listed) > 5 else ""})')
     records = {}
@@ -134,11 +127,11 @@ def load_jobs(path):
 
 
 def load_makers(path):
-    """{job key: {maker: alternative id}} of the job files of a jobs folder or cache entry. Since the ids of the alternatives are derived from
+    """{job key: {maker: alternative id}} of the job files of a jobs folder. Since the ids of the alternatives are derived from
     the strategy and the settings of their clocks, a job file keeps the slot that made each clock (`maker`, today's old id) beside the id; a
     job file of an engine from before has none. The record does not hold it (its format does not change)."""
     out = {}
-    for f in sorted(glob.glob(os.path.join(jobs_dir(path), '*.json'))):
+    for f in sorted(glob.glob(os.path.join(path, '*.json'))):
         if os.path.basename(f).startswith('_'):
             continue
         body = json.load(open(f))
@@ -169,11 +162,10 @@ MODULE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 't
 
 
 def load_properties(path):
-    """the `properties` of each job file of a jobs folder or cache entry, {job key: properties, or None where the file has none};
+    """the `properties` of each job file of a jobs folder, {job key: properties, or None where the file has none};
     a job that failed to generate has none to have (the record says it failed)"""
-    d = jobs_dir(path)
     out = {}
-    for f in sorted(glob.glob(os.path.join(d, '*.json'))):
+    for f in sorted(glob.glob(os.path.join(path, '*.json'))):
         if os.path.basename(f).startswith('_'):
             continue
         body = json.load(open(f))
@@ -186,11 +178,10 @@ CHECKS_MODULE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '
 
 
 def load_job_checks(path):
-    """the `checks` of each job file of a jobs folder or cache entry, {job key: checks, or None where the file has none}; a job
+    """the `checks` of each job file of a jobs folder, {job key: checks, or None where the file has none}; a job
     that failed to generate has none to have"""
-    d = jobs_dir(path)
     out = {}
-    for f in sorted(glob.glob(os.path.join(d, '*.json'))):
+    for f in sorted(glob.glob(os.path.join(path, '*.json'))):
         if os.path.basename(f).startswith('_'):
             continue
         body = json.load(open(f))
@@ -224,7 +215,7 @@ def job_check_rows(checks, module):
     for key in sorted(checks):
         c = checks[key]
         if c is None:
-            unchecked.append((key, 'no checks in the job file (made before the per-job checks, or carried from such a run)'))
+            unchecked.append((key, 'no checks in the job file (made before the per-job checks)'))
         elif 'error' in c:
             rows.append((key, '(module)', c['error']))
         elif c.get('module_sha256') != current:
@@ -266,7 +257,7 @@ def property_rows(properties, module, allow_unchecked):
     for key in sorted(properties):
         p = properties[key]
         if p is None:
-            unchecked.append((key, 'no properties in the job file (made before the module, or carried from such a run)'))
+            unchecked.append((key, 'no properties in the job file (made before the module)'))
         elif 'error' in p:
             rows.append((key, '(module)', '', p['error']))
         elif p.get('module_sha256') != current:
@@ -526,7 +517,7 @@ def main(argv):
             die('worse takes no folder of job files: --base <record folder> [--dir <record folder>]')
         return main_worse(opts)
     if len(pos) != 1:
-        die(f'{argv[0]} takes one jobs folder or cache entry')
+        die(f'{argv[0]} takes one jobs folder')
     directory = opts.get('dir') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'record')
     after = load_jobs(pos[0])
     if argv[0] == 'write':

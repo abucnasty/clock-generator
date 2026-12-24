@@ -6,7 +6,7 @@
 #
 #   replay.sh record <worktree> <blast-jobs> [-n N] [--losses] [--out DIR]
 #                     builds the worktree, writes every job's input (its config, and the windows and period of the
-#                     blast's selected clock, from <blast-jobs>: a blast's jobs folder or cache entry of the same job
+#                     blast's selected clock, from <blast-jobs>: a blast's jobs folder of the same job
 #                     list, BLAST_GROUPS as the blast's) and replays them into DIR (default
 #                     <main checkout>/clock-generator/.scratch/replay/base-<HEAD>), which becomes the base (`base` beside it
 #                     links to it)

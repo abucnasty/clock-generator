@@ -15,6 +15,7 @@ import { decodeBlueprint } from './decode';
 import { resolveInserterFilters } from './flows-helpers';
 import type { ImportBuild, ImportInputs, ImportOutcome, ImportUnit } from './outcome';
 import { productSections, removedEntities, selectedUnits, type TerminalProduct } from './parts';
+import { sharedLanesOf } from './shared-lanes';
 import { isCombinator } from './stored-blueprint';
 import { admitWorldEntities, worldOf } from './world';
 import { Notes, byNumber, circuitCutSupply, labsRefused, unavailableProduct, wholeEdgesOfPaste, worldDataOf } from './assemble-data';
@@ -63,10 +64,15 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     const inserter_filters = resolveInserterFilters(entities, inputs.inserterFilters);
     const assembled = assemble(entities, inputs, data, world, paste_notes, inserter_filters, decoded);
     if ("kind" in assembled) return assembled;
-    const { build: whole, all_units, products, outside_feed_keys, geometry } = assembled;
+    const { build: whole, all_units, products, outside_feed_keys, geometry, lane_drops } = assembled;
     if (recipe_choices.length) whole.circuit_recipe_choices = recipe_choices;
+    // `lane_drops` is of the whole paste: a section no longer has what the others drop onto its lanes
+    const withSharedLanes = (build: ImportBuild): ImportBuild => {
+        const shared_lanes = sharedLanesOf(build, lane_drops, whole.paste_causes);
+        return shared_lanes.length === 0 ? build : { ...build, shared_lanes };
+    };
     const scope = inputs.product === undefined ? selectedUnits(whole, inputs.selection) : [];
-    if (inputs.product === undefined && scope.length === 0) return whole;
+    if (inputs.product === undefined && scope.length === 0) return withSharedLanes(whole);
     const answers: Record<string, ItemRef> = {};
     for (const line of whole.layout.lines) {
         const belt = whole.belts.find(b => b.id === line.belt);
@@ -109,7 +115,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
             return filled_lanes.length === 0 ? line : { ...line, filled_lanes };
         }),
     });
-    const cutReply = (cut: ImportBuild, kept: ImportUnit[], choices: ImportBuild["products"], product?: ItemRef): ImportBuild => ({
+    const cutReply = (cut: ImportBuild, kept: ImportUnit[], choices: ImportBuild["products"], product?: ItemRef): ImportBuild => withSharedLanes({
         ...cut,
         layout: withFilledLanes(cut.layout),
         paste_causes: whole.paste_causes,
@@ -144,11 +150,11 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
         }
         return cutReply(picked.build, kept, pending.products, product.item);
     };
-    if (inputs.product !== undefined) return chooseProduct(inputs.product, products, whole, all_units);
+    if (inputs.product !== undefined) return chooseProduct(inputs.product, products, withSharedLanes(whole), all_units);
 
     const discovery = assembleCut(scope, undefined, true);
     if ("kind" in discovery) return discovery;
-    if (discovery.build.machines.length === 0) return whole;
+    if (discovery.build.machines.length === 0) return withSharedLanes(whole);
     const choices = productSections(discovery.products, scope);
     if (discovery.build.suggested_target !== null || choices.length <= 1) {
         const ordinary = assembleCut(scope);
