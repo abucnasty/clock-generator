@@ -105,7 +105,7 @@
     "sharp": "^0.35.6",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "^8.76.0",
-    "vitest": "^4.0.15",
+    "vitest": "^5.1.2",
     "wasmoon": "1.16.0",
     "yaml": "2.9.1"
   },
