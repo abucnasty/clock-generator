@@ -152,15 +152,18 @@ export function laneLoads(config: Config, cycle?: OutputCyclePlan): LaneLoad[] {
  * The loads the capacity checks weigh (the refusal, the lanes exactly full, the warnings): those of `laneLoads` with the
  * drops the output lines plan (the inserters whose every drop is eligible for them, output-lines-plan.ts) left to
  * `outputLinesLoads`, which holds them to the lanes at the lines' ends. The checked lanes keep `laneLoads`: the sum of the
- * drops onto a belt, as for a hand section. The warnings read `landing_loads`, each drop held to the lane it lands on; with
- * drops planned on the lines (`on_lines`), they read the sides of an either-lane belt only.
+ * drops onto a belt, as for a hand section. The warnings read `landing_loads`, each drop held to the lane it lands on; on
+ * the belts of the drops planned on the lines (`line_belts`), they read the sides of an either-lane belt only.
  */
-function capacityLoadsOf(config: Config, cycle?: OutputCyclePlan): { loads: LaneLoad[]; landing_loads: LaneLoad[]; on_lines: boolean } {
+function capacityLoadsOf(config: Config, cycle?: OutputCyclePlan): { loads: LaneLoad[]; landing_loads: LaneLoad[]; line_belts: ReadonlySet<number> } {
     const planned = plannedOutputLinesOf(config);
-    const on_lines = planned !== null;
+    const line_belts = new Set((planned?.drops ?? []).flatMap(drop => {
+        const sink = config.inserters.find((it, index) => (it.id ?? index + 1) === drop.inserter)?.sink;
+        return sink?.type === 'belt' ? [sink.id] : [];
+    }));
     const flows = laneFlowsOf(config, planned?.inserters, cycle);
-    return { loads: loadsOf(flows, config), on_lines,
-        landing_loads: loadsOf(flows.map(flow => ({ ...flow, lanes: on_lines ? flow.side_lanes : flow.landing_lanes })), config) };
+    return { loads: loadsOf(flows, config), line_belts,
+        landing_loads: loadsOf(flows.map(flow => ({ ...flow, lanes: line_belts.has(flow.belt_id) ? flow.side_lanes : flow.landing_lanes })), config) };
 }
 
 /** The most end lanes of one part of the output lines whose every set is weighed; a part with more is weighed whole */
@@ -360,13 +363,13 @@ const onePerCopy = (facts: LaneFactsOfBuild, load: Pick<LaneLoad, 'belt_id' | 'l
 function overfilledByDrops(config: Config): { together: LaneLoad[]; alone: LaneLoad[] } {
     const several = above(fraction(config.setpoint.copies), fraction(1));
     const facts = laneFactsOfConfig(config);
-    const { loads, landing_loads, on_lines } = capacityLoadsOf(config);
+    const { loads, landing_loads, line_belts } = capacityLoadsOf(config);
     const touching = (load: LaneLoad) => (other: LaneLoad) => other.belt_id === load.belt_id && other.lanes.some(lane => load.lanes.includes(lane));
     // what one unit is refused for is told by the refusal, which reads a drop that names no lane as on every lane that lists its item
     const refused = overCapacity(loads.filter(load => load.kind === 'drop'), fraction(1));
     const drops = landing_loads.filter(load => load.kind === 'drop' && !refused.some(touching(load)));
     const shared = (load: LaneLoad) => several && !onePerCopy(facts, asListed(config, load));
-    const alone = on_lines || config.output_belt !== undefined ? [] : overCapacity(drops.filter(load => !shared(load)), fraction(1));
+    const alone = config.output_belt !== undefined ? [] : overCapacity(drops.filter(load => !shared(load) && !line_belts.has(load.belt_id)), fraction(1));
     const together = overCapacity(drops.filter(shared), fraction(config.setpoint.copies)).filter(load => !alone.some(touching(load)));
     return { together, alone };
 }
