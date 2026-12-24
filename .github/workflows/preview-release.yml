@@ -28,7 +28,7 @@ concurrency:
 
 env:
   # as in release.yml
-  WRANGLER_VERSION: 4.161.0
+  WRANGLER_VERSION: 4.177.0
 
 jobs:
   build:
@@ -52,7 +52,7 @@ jobs:
           fi
           echo "alias=${BRANCH/\//-}" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: refs/heads/${{ inputs.branch }}
           persist-credentials: false
@@ -62,7 +62,7 @@ jobs:
         run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       # no cache here: this run belongs to master, and so would every entry it saves
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
 
@@ -78,7 +78,7 @@ jobs:
           npm ci
           PREVIEW_COMMIT="${COMMIT::7}" npm run build
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: site
           path: clock-generator-ui/dist
@@ -94,16 +94,16 @@ jobs:
     environment: cloudflare
     steps:
       # master, for wrangler.jsonc
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
 
       # outside the checkout, so that no file of the branch takes the place of one of master
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: site
           path: ${{ runner.temp }}/site

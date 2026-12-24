@@ -131,7 +131,7 @@ describe('test.yml on master pushes', () => {
             const due = steps.findIndex(step => step.id === 'due');
             expect.soft(steps[due]?.run, id).toBe('"$GITHUB_WORKSPACE/.github/scripts/job-due.sh"');
             // the script reads the parents of the merge commit
-            const checkout = steps.findIndex(step => step.uses === 'actions/checkout@v4');
+            const checkout = steps.findIndex(step => step.uses === 'actions/checkout@v7');
             expect.soft(checkout, id).toBeGreaterThan(-1);
             expect.soft(checkout, id).toBeLessThan(due);
             expect.soft(steps[checkout].with, id).toEqual({ 'fetch-depth': 2 });
@@ -213,7 +213,7 @@ describe('test.yml on master pushes', () => {
             for (const context of [push, release, manual, { ...pr, 'github.base_ref': 'feature/x' }]) expect.soft(evaluate(condition, context), name).toBe(false);
         }
         expect(workflow.step('docs', 'Upload the tested tree').with!.name).toBe('tested-tree-${{ env.tree }}');
-        expect(workflow.steps('docs').find(step => step.uses === 'actions/checkout@v4')!.with).toEqual({ 'fetch-depth': 2 });
+        expect(workflow.steps('docs').find(step => step.uses === 'actions/checkout@v7')!.with).toEqual({ 'fetch-depth': 2 });
     });
 });
 
@@ -290,7 +290,7 @@ describe('the compiled Rust core in test.yml', () => {
             ['Module from the cache', 'wasm', 'clock-generator-ui/src/worker/core/engine_wasm_session.wasm'],
         ]) {
             const restore = actionStep(name);
-            expect(restore.uses).toBe('actions/cache/restore@v4');
+            expect(restore.uses).toBe('actions/cache/restore@v6');
             expect(restore.with).toEqual({ path: file, key: `\${{ steps.keys.outputs.${kind} }}` });
             const context = { 'inputs.load': 'addon wasm', [`steps.keys.outputs.${kind}`]: 'some-key' };
             expect(evaluate(restore.if!, context)).toBe(true);
