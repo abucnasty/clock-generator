@@ -1053,6 +1053,11 @@ pub fn phase_step(ins: &mut Inserter, env: &mut Env) -> Result<(), String> {
 /// Hand.sleepReason
 #[inline]
 pub fn sleep_reason(ins: &mut Inserter, env: &Env) -> Option<SleepReason> {
+    sleep_after_step(ins, env, false)
+}
+
+#[inline]
+pub(super) fn sleep_after_step(ins: &mut Inserter, env: &Env, stayed: bool) -> Option<SleepReason> {
     if ins.phase == InserterPhase::Swing || ins.phase == InserterPhase::Drop {
         return None;
     }
@@ -1067,7 +1072,20 @@ pub fn sleep_reason(ins: &mut Inserter, env: &Env) -> Option<SleepReason> {
             return None;
         }
     }
-    if !drop_accepts_hand(ins, env) || ins.held.map(|(item, _)| !drop_takes(ins, env, item)).unwrap_or(false) {
+    // A hand that stayed idle just read this sink and stored its answer.
+    // One that stayed waiting for a sink still holds a refused item.
+    // Neither phase steps the hand or changes the sink.
+    if stayed && ins.phase == InserterPhase::WaitingForSink {
+        debug_assert!(ins.held.is_some_and(|(item, _)| !drop_takes(ins, env, item)));
+        return Some(SleepReason::DestinationRefused);
+    }
+    let blocked = if stayed && ins.phase == InserterPhase::Idle {
+        debug_assert_eq!(ins.saw_sink_blocked, !drop_accepts_hand(ins, env));
+        ins.saw_sink_blocked
+    } else {
+        !drop_accepts_hand(ins, env)
+    };
+    if blocked || ins.held.is_some_and(|(item, _)| !drop_takes(ins, env, item)) {
         return Some(SleepReason::DestinationRefused);
     }
     if pickup_waits_for_items(ins, env) == Some(true) {
