@@ -263,7 +263,7 @@ CI runs the generation tests in two shards (`Gen 1/2` and `Gen 2/2`: `vitest --s
 `.github/workflows/test.yml`), so a pull request waits for the slowest shard. A file is never split between shards, so the slowest file sets a floor under that time however many
 shards there are.
 The check named "Gen summary" is the job after the shards. A pull request to `master` or `prod` that changes only Markdown,
-`docs/` or `clock-generator/docs/` skips the shards, and the check reports success; a run by hand and a release run
+`docs/` or `clock-generator/docs/` runs no tests in the shards, and the check reports success; a run by hand and a release run
 them. CI uploads `generation-test-results-<shard>` with JSON test outcomes and a JUnit report, including when assertions
 fail. Use the JUnit suite durations to include shared `beforeAll` work; individual test durations alone omit it.
 
@@ -370,12 +370,14 @@ is never loosened because a job fails it.
 | `Unit 1/2` and `Unit 2/2` and `Code checks`, then `Unit tests` | `npm test` (the units, `clock-controls.test.ts` among them) dealt out by `ci/unit-durations.json`; knip, knip:prod, typecheck, build and lint of `clock-generator`, plus typecheck, lint and icons of `clock-generator-ui`, in `Code checks` | every pull request that changes more than documentation |
 | `Gen 1/2` and `Gen 2/2`, then `Gen summary` | the `*.generation.test.ts` files, dealt out by `ci/generation-durations.json` | pull requests to `master` or `prod` that change more than documentation, and releases |
 | `Rec 1/2` and `Rec 2/2`, then `Rec summary` | all blast jobs, joined and compared with `record/`, with the properties, the per-job checks and the never-worse rule | pull requests to `master` or `prod` that change more than documentation |
-| `UI build`, `UI samples`, `UI browser` | knip and the UI fast tests (`UI build`), sample tests (`UI samples`), and production bundle plus Chromium check (`UI browser`), each loading the Rust core's module from the cache or `Wasm build` | every pull request that changes more than documentation |
-| `Core build` | builds the Rust core's Node add-on, once for all the jobs that load it | when the cache has no add-on for these sources ([below](#the-compiled-rust-core)) |
-| `Wasm build` | builds the Rust core's WebAssembly module, once for the three UI jobs | when the cache has no module for these sources ([below](#the-compiled-rust-core)) |
-| `Rust core` | `cargo test` of `clock-generator-core`; fails when `Core build` failed | every pull request that changes more than documentation |
+| `UI build`, `UI samples`, `UI browser` | knip and the UI fast tests (`UI build`), sample tests (`UI samples`), and production bundle plus Chromium check (`UI browser`), each with the Rust core's module ([below](#the-compiled-rust-core)) | every pull request that changes more than documentation |
+| `Rust core` | `cargo test` of `clock-generator-core`; also fails when the Node add-on does not compile | every pull request that changes more than documentation |
 | `Docs checks` | The configuration file fields topic is current, the bold labels of the user topics are strings of the site or the game, and each relative link in the Markdown files names a file or folder that exists ([docs/README.md](docs/README.md#checks)) | every pull request |
 | `Changelog entry` | the Changelog slot of the description, and that only a release or its return changes `CHANGELOG.md` (its own workflow, `changelog.yml`) | every pull request, and each time its description is edited |
+
+All jobs start at once. Only `Unit tests`, `Gen summary` and `Rec summary` follow others: the jobs whose results they report. When a
+pull request to `master` or `prod` changes documentation only, each job finds that out by itself
+([`job-due.sh`](.github/scripts/job-due.sh)) and ends with success after its first steps. `Docs checks` runs in full.
 
 **Master pushes.** Each push to `master` gets its own Test run for the pushed commit. Even a documentation change runs
 the `Unit tests`, Rust core, UI, docs and generation checks. Record checks run only on pull requests, so a change that affects
@@ -388,7 +390,7 @@ link if available and the first failing job. Check the latest `master`, fix a co
 pull request and check its push run.
 
 **Drafts.** A draft pull request runs the same checks as an open one, and marking it ready starts no second run. GitHub's
-free plan runs 20 jobs at once and a pull request starts up to 18 (16 when the Rust core add-on and module are cached).
+free plan runs 20 jobs at once. Test starts 12 jobs for a pull request, and then the three summaries.
 
 The rulesets of `master` ("Protect Master Branch") and `prod` list `Rec summary` among their
 required checks, so a record that moved without a file, a property problem or an unnamed worse selected clock stops a merge. After a change to the jobs, refresh `ci/record-durations.json` (above); after a change to the generation tests,
@@ -397,16 +399,19 @@ steadier than one).
 
 #### The compiled Rust core
 
-The jobs `Unit`, `Gen`, `Rec` and `UI samples` load the Rust core's Node add-on. They take it from a cache when nothing it is
-built from has changed, and else from `Core build`. They do not wait for the Rust tests, so only `Rust core` tells that one
-failed: it has to be a required check in the ruleset. It saves a new add-on in the cache after its tests passed. The three UI
-jobs take the WebAssembly module from a cache of its own, or from `Wasm build`; `UI build` saves it after its tests passed.
-None of the required checks skips when `Core build` or `Wasm build` fails.
+The jobs `Unit`, `Gen`, `Rec` and `UI samples` load the Rust core's Node add-on, and the three UI jobs its WebAssembly module. Each
+job takes them from a cache when nothing they are built from has changed. Else it compiles them itself, beside its other
+first steps ([`rust-core`](.github/actions/rust-core/action.yml), [`rust-core.sh`](.github/scripts/rust-core.sh)). So the same compile
+runs in several jobs, and no job holds a machine while it waits for another. The step "Rust core is ready" waits for the
+compile before the tests, and a compile that failed fails the job.
+
+`Rust core` saves a new add-on in the cache and `UI build` a new module, each after its tests passed. The other jobs do
+not wait for the Rust tests, so only `Rust core` tells that one failed: it has to be a required check in the ruleset.
 
 [`core-cache-key.sh`](.github/scripts/core-cache-key.sh) makes both keys and lists what is in them. There is no fallback to a
-similar key. A new source folder, build setting or build script of the core belongs in that list; the job that builds fails when
+similar key. A new source folder, build setting or build script of the core belongs in that list; a job that compiles fails when
 cargo read a file that the key does not hold. A pull request reads the entries of `master` and its own. A release has no key and
-builds its own. When a job fails because its cache entry is gone, re-run all jobs, not only the failed ones.
+builds its own. You can re-run one job alone: it looks the cache up again, and compiles when the entry is gone.
 
 Each job prints its processor in its first steps, and its peak memory and processor time in its last
 ([`runner-usage.sh`](.github/scripts/runner-usage.sh)).
