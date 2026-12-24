@@ -1,7 +1,12 @@
-import { FactorioBlueprint } from "../blueprints/blueprint";
-import { encodeBlueprintFile } from "../blueprints/serde";
-import { ClockSchedule } from "./installation";
-import { clockIdentityInput } from "./clock-identity-input";
+import type { FactorioBlueprint, FactorioBlueprintFile } from "../blueprints/blueprint";
+import { sha256 } from "../common/sha256";
+import type { ClockSchedule } from "./installation";
+
+/** An exported clock: `result.subtick ?? result` of a generation, or anything with its blueprint and schedule */
+interface ExportedClock {
+    blueprint: FactorioBlueprint;
+    schedule: ClockSchedule;
+}
 
 /**
  * What a clock does, for the hashes that pin it (the blast, the controls files and their generation tests): the blueprint
@@ -9,14 +14,19 @@ import { clockIdentityInput } from "./clock-identity-input";
  * entities' tags), and the schedule. Changing a description or releasing a new version leaves it as it is; changing a
  * condition, an output, a wire or the schedule changes it.
  */
-export interface ClockIdentity {
-    /** The stripped blueprint, encoded as a blueprint string */
-    blueprint: string;
-    schedule: ClockSchedule;
+export function clockIdentity(clock: ExportedClock): { blueprint: FactorioBlueprintFile; schedule: ClockSchedule } {
+    const { label, description, ...rest } = clock.blueprint;
+    const blueprint = {
+        ...rest,
+        entities: rest.entities.map(({ player_description, tags, ...entity }: typeof rest.entities[number] & { tags?: unknown }) => entity),
+    };
+    return { blueprint: { blueprint } as FactorioBlueprintFile, schedule: clock.schedule };
 }
 
-/** The identity of an exported clock: `result.subtick ?? result` of a generation, or anything with its blueprint and schedule */
-export function clockIdentity(clock: { blueprint: FactorioBlueprint; schedule: ClockSchedule }): ClockIdentity {
-    const { blueprint, schedule } = clockIdentityInput(clock);
-    return { blueprint: encodeBlueprintFile(blueprint), schedule };
+/**
+ * The hash that names a clock in Node and on the page: the sha256 of its identity as JSON. It never reads the encoded blueprint
+ * string, whose bytes depend on the compression library, so another version of Node or of the page's library gives the same hash.
+ */
+export function clockHash(clock: ExportedClock): string {
+    return sha256(JSON.stringify(clockIdentity(clock)));
 }

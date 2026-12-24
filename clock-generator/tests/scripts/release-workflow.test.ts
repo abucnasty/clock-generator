@@ -1,6 +1,6 @@
 // .github/workflows/release.yml: a job that needs another job has a status function in its `if`. Without one GitHub adds
-// `success()`, which is false when a job further up the chain was skipped, and `tests` is skipped when a pull request
-// already tested the same tree. Before this check, `production` was skipped on such a release.
+// `success()`, which is false when a job further up the chain was skipped, and `tests` is skipped when
+// test.yml already passed on the same tree. Before this check, `production` was skipped on such a release.
 // It also checks where the variable `PREVIEW_COMMIT` is set: on the build line of the `preview` job and nowhere else,
 // so that the page of the preview has a banner with the commit and the page of production has none.
 // And it checks that the Cloudflare secrets are read only by the two jobs of the environment that holds them.
@@ -97,9 +97,25 @@ describe('release.yml', () => {
     });
 
     describe('the tests and the tested tree', () => {
-        it('skips the tests only for a tree that a pull request tested', () => {
-            expect(condition('tests')).toContain("needs.lookup.outputs.tested != 'true'");
-            expect(scripts('lookup')).toContain('.github/scripts/tested-tree.sh');
+        it('skips the tests only for a tree that the script finds tested', () => {
+            expect(condition('tests')).toBe("${{ !cancelled() && needs.lookup.outputs.tested != 'true' }}");
+            expect(jobs.lookup.outputs).toEqual({ tested: '${{ steps.tested.outputs.tested }}' });
+            const lookup = step('lookup', 'Was this tree tested?');
+            expect(lookup).toMatchObject({ id: 'tested', if: "github.event_name == 'push'" });
+            // the branch that was pushed decides which run counts
+            expect(lookup.run).toBe('.github/scripts/tested-tree.sh "$REPO" "$GITHUB_SHA" "$GITHUB_REF_NAME" 40');
+            // longer than the wait, so that the tests run when it gives up
+            expect((jobs.lookup as Record<string, unknown>)['timeout-minutes']).toBeGreaterThan(40);
+        });
+
+        it('compiles what it deploys itself, from the commit, with the whole build script', () => {
+            const preview_release = readWorkflow(fs.readFileSync(path.resolve(path.dirname(release_yml), 'preview-release.yml'), 'utf8'));
+            for (const [id, items] of [['production', steps('production')], ['preview', steps('preview')], ['build', preview_release.steps('build')]] as const) {
+                const run = items.map(item => item.run ?? '').join('\n');
+                expect.soft(run.match(/npm run build$/gm), id).toHaveLength(1);
+                expect.soft(items.filter(({ uses }) => /cache|download-artifact|rust-core/.test(uses ?? '')), id).toEqual([]);
+                expect.soft(run, id).not.toContain('SIMULATOR_BUILD');
+            }
         });
 
         it('lets release and preview go on after tests that ran and passed, or were skipped as tested', () => {

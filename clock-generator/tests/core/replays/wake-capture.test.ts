@@ -142,7 +142,7 @@ test("the rule on the run's states wakes the inserters of agricultural science w
 
 /**
  * Ten settled window cycles of metallurgic science recorded in Factorio (wake-ups-capture-metallurgic-science-.json.zst,
- * the clock cec15038), run on the core from the game's machines and hands at the first counted sample, its update list
+ * the clock 46085e4f), run on the core from the game's machines and hands at the first counted sample, its update list
  * observed (the member `wake_activations`, asked by name): the Activations its machines made, not a control's opening edge
  * nor a hand's transfer. Inserters 4 and 5 take ore from a backed-up turbo belt into a machine that refuses it at its
  * insertion limit: the game lets them sleep on its input list only while both lines of the belt are still (54 times each

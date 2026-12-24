@@ -15,7 +15,8 @@ import {composeProbeSource} from "../helpers/probe-source";
 import {assertPickupClockHardware} from "./pickup-clock-speed-hardware";
 import {judgeBaseline, judgeBaselineOfFinals, RunRecord} from "../helpers/run-judgement";
 import {matchCopies} from "../../../src/verification/entity-copies";
-import {clockHash, clockToRun, expectedNativeSummary, NativeRunSummary} from "./clock-controls";
+import {clockHash} from "../../../src/crafting/clock-identity";
+import {clockToRun, expectedNativeSummary, NativeRunSummary} from "./clock-controls";
 
 /** One lane of a belt tile an inserter picks up from, as a probe read it: its stacks by item and the unique ids of the stacks with their places */
 export interface FeedLane {length: number; items: Record<string, number> | never[]; stacks: number; ids: string}

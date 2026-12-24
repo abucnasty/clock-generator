@@ -479,7 +479,7 @@ const grenade: JobCheck[] = [
                 expect(Math.hypot(place(from).x - place(to).x, place(from).y - place(to).y)).toBeLessThanOrEqual(8);
             }
             // the clock is another clock to the game, for what it is placed where: its identity (position and wires are part of it) moves, its schedule does not
-            expect(clockIdentity(selected).blueprint).not.toBe(clockIdentity(flat).blueprint);
+            expect(clockIdentity(selected).blueprint).not.toEqual(clockIdentity(flat).blueprint);
         },
     },
     {
