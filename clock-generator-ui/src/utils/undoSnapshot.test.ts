@@ -93,15 +93,15 @@ describe('Undo', () => {
         expect(restored.drills!.configs[1].target).toEqual({ type: 'machine', id: 3 });
     });
 
-    it('puts back the form from before an atomic paste, including retained categories', () => {
+    it('puts back the form from before an atomic paste, including categories it emptied', () => {
         const original = form();
         const incoming = { ...other_config, chests: [], drills: [], guidance: Option.none, suggested_target: Option.none };
         const selections = { target: true, machines: true, drills: true, inserters: true, belts: true, chests: true };
         const { after, entry } = act(original, config => applyPaste(config, incoming, selections, other_config.setpoint));
         expect(after.setpoint).toEqual(other_config.setpoint);
         expect(after.machines[0].recipe).toEqual({ name: 'iron-gear-wheel', quality: 'normal' });
-        expect(after.inserters).toBe(original.inserters);
-        expect(after.drills).toBe(original.drills);
+        expect(after.inserters).toEqual([]);
+        expect(after.drills).toEqual({ configs: [] });
         expect(undoOutcome(entry)!.form).toBe(original);
     });
 

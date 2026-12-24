@@ -51,7 +51,7 @@ export function BlueprintConfirmDialog({
     const {
         pending_import, setPlanned, blueprint, product_mode, section_product_mode, blueprint_ask_out, section_copies,
         structure, plan_as, plan_preview, setpoint_prompt, manual_plan, selected_plan,
-        notes_shown_as_causes, ground_inserters, imported_copies, paste_item_names, unit_outline, setLaneRateDrafts,
+        notes_shown_as_causes, ground_inserters, imported_copies, asked_copies, paste_item_names, unit_outline, setLaneRateDrafts,
     } = state;
     const narrow = useMediaQuery(NARROW);
     const short = useShortWindow();
@@ -81,7 +81,7 @@ export function BlueprintConfirmDialog({
             </Box>
             {session && pending_import && !pending_import.reduction && (
                 <ImportProvider key={session.text} state={{ pasted: session.pasted, paste_key: session.text, ground_inserters, profiles: profile_store.entries(),
-                    profile_id: session.profile_id, answers: session.answers, copies: session.setpoint.copies, first_blocker, blocked: state.import_errors.length > 0,
+                    profile_id: session.profile_id, answers: session.answers, copies: asked_copies, first_blocker, blocked: state.import_errors.length > 0,
                     filter_edits: session.inserter_filters, item_names: paste_item_names, mined_item_names, unit_outline,
                     product_scope: section_product_mode ? blueprint?.selection : undefined, requested_product: blueprint?.product, checking: blueprint_ask_out }}
                 actions={{
