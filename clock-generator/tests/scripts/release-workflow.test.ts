@@ -1,6 +1,6 @@
 // .github/workflows/release.yml: a job that needs another job has a status function in its `if`. Without one GitHub adds
-// `success()`, which is false when a job further up the chain was skipped, and `tests` is skipped when the Test run of
-// master passed on the same tree. Before this check, `production` was skipped on such a release.
+// `success()`, which is false when a job further up the chain was skipped, and `tests` is skipped when
+// test.yml already passed on the same tree. Before this check, `production` was skipped on such a release.
 // It also checks where the variable `PREVIEW_COMMIT` is set: on the build line of the `preview` job and nowhere else,
 // so that the page of the preview has a banner with the commit and the page of production has none.
 // And it checks that the Cloudflare secrets are read only by the two jobs of the environment that holds them.
@@ -97,14 +97,13 @@ describe('release.yml', () => {
     });
 
     describe('the tests and the tested tree', () => {
-        it('skips the tests only for a tree that the script finds tested on master', () => {
+        it('skips the tests only for a tree that the script finds tested', () => {
             expect(condition('tests')).toBe("${{ !cancelled() && needs.lookup.outputs.tested != 'true' }}");
             expect(jobs.lookup.outputs).toEqual({ tested: '${{ steps.tested.outputs.tested }}' });
-            const lookup = step('lookup', 'Was this tree tested on master?');
+            const lookup = step('lookup', 'Was this tree tested?');
             expect(lookup).toMatchObject({ id: 'tested', if: "github.event_name == 'push'" });
-            expect(lookup.run).toBe('.github/scripts/tested-tree.sh "$REPO" "$GITHUB_SHA" "$MINUTES"');
-            // a push to master starts the run it waits for; a release does not wait and runs the tests itself
-            expect(lookup.env!.MINUTES).toBe("${{ github.ref == 'refs/heads/master' && '40' || '0' }}");
+            // the branch that was pushed decides which run counts
+            expect(lookup.run).toBe('.github/scripts/tested-tree.sh "$REPO" "$GITHUB_SHA" "$GITHUB_REF_NAME" 40');
             // longer than the wait, so that the tests run when it gives up
             expect((jobs.lookup as Record<string, unknown>)['timeout-minutes']).toBeGreaterThan(40);
         });

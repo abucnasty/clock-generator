@@ -249,13 +249,13 @@ describe('the compiled Rust core in test.yml', () => {
         expect(workflow.steps('unit-shards').find(step => step.name === 'Unit tests')!.env).toEqual({ CLOCK_CORE_REQUIRED: '1' });
     });
 
-    it('compiles the quick way on a pull request only, and by hand where that is asked for away from master', () => {
+    it('compiles the quick way on a pull request into master only, and by hand where that is asked for away from master', () => {
         const asked = { 'inputs.quick_core': true };
-        for (const context of [pr, prod_pr, { ...pr, 'github.base_ref': 'feature/x' }, { ...branch_manual, ...asked }]) {
+        for (const context of [pr, { ...branch_manual, ...asked }]) {
             expect.soft(coreBuild(context), JSON.stringify(context)).toBe('quick');
         }
         for (const context of [
-            push, manual, branch_manual, { ...manual, ...asked }, { ...push, ...asked }, release,
+            prod_pr, { ...pr, 'github.base_ref': 'feature/x' }, push, manual, branch_manual, { ...manual, ...asked }, { ...push, ...asked }, release,
             // a release of prod, a release run by hand, and any call by a pull request of another workflow
             { ...release, 'github.ref': 'refs/heads/prod' }, { ...release, 'github.event_name': 'workflow_dispatch' }, { ...pr, 'github.workflow': 'Release' },
         ]) {
@@ -263,6 +263,27 @@ describe('the compiled Rust core in test.yml', () => {
         }
         const dispatch = (workflow.on as unknown as { workflow_dispatch: { inputs: Record<string, unknown> } }).workflow_dispatch;
         expect(dispatch.inputs.quick_core).toMatchObject({ type: 'boolean', default: false });
+    });
+
+    it('records the tested tree only in a run that started with the base prod and compiled the shipping way', () => {
+        const names = ['Record the tested tree', 'Upload the tested tree'];
+        expect(Object.keys(workflow.jobs).filter(id => workflow.steps(id).some(step => /tested-/.test(String(step.with?.name))))).toEqual(['docs']);
+        // the job runs on every pull request
+        expect(workflow.jobs.docs.if).toBeUndefined();
+        expect(workflow.steps('docs').find(step => step.uses?.startsWith('actions/checkout@'))!.with).toEqual({ 'fetch-depth': 2 });
+        const records = (context: Context, build = coreBuild(context)) => names.map(name => evaluate(workflow.step('docs', name).if!, { ...context, 'env.CORE_BUILD': build }));
+        expect(records(prod_pr)).toEqual([true, true]);
+        // `pr` is also the run of a pull request that got the base prod after it: a run keeps the base it started with
+        for (const context of [pr, { ...pr, 'github.base_ref': 'feature/x' }, push, manual, release, { ...release, 'github.ref': 'refs/heads/prod' }]) {
+            expect.soft(records(context), JSON.stringify(context)).toEqual([false, false]);
+        }
+        // the way of compiling decides by itself: were such a pull request compiled quickly one day, it would leave no artifact
+        expect(records(prod_pr, 'quick')).toEqual([false, false]);
+        // the name that tested-tree.sh looks for, which no artifact of a quick run and none of the time before the two ways has
+        const upload = workflow.step('docs', 'Upload the tested tree').with!;
+        const name = render(String(upload.name), { 'env.CORE_BUILD': coreBuild(prod_pr), 'env.tree': '$TREE' });
+        expect(name).toBe('tested-shipping-tree-$TREE');
+        expect(read('.github/scripts/tested-tree.sh')).toContain(`local name=${name} `);
     });
 
     it('sets the way in one place, and no workflow changes what cargo does by itself', () => {

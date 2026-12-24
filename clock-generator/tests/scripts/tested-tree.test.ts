@@ -1,5 +1,5 @@
-// .github/scripts/tested-tree.sh: a release skips its tests only when the run of a push to master passed on the same tree. A
-// wrong `true` would deploy a build that nothing tested, such as after a pull request that tested a quick build of the Rust core.
+// .github/scripts/tested-tree.sh: a deployment skips its tests only when a run that compiled the Rust core the way it ships passed on
+// the same tree. A wrong `true` would deploy a build that nothing tested, such as after a pull request that tested a quick build.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,6 +13,12 @@ const passed = {
 };
 const queued = { ...passed, status: 'queued', conclusion: null };
 type Run = Omit<typeof passed, 'conclusion'> & { conclusion: string | null };
+
+const pull_request = {
+    html_url: 'https://example.test/runs/7', path: '.github/workflows/test.yml', event: 'pull_request', conclusion: 'success' as string | null,
+    head_repository: { full_name: 'me/repo' },
+};
+const artifact = { name: 'tested-shipping-tree-tree-1', expired: false, created_at: '2026-12-24T01:00:00Z', workflow_run: { id: 7 } };
 
 describe('tested-tree.sh', () => {
     let dir: string;
@@ -29,6 +35,8 @@ case $2 in
     [ -e "$STUB/look-$n" ] || n=$(ls "$STUB" | grep -c '^look-')
     [ "$(cat "$STUB/look-$n")" != fail ] || exit 1
     cat "$STUB/look-$n" ;;
+  'repos/me/repo/actions/artifacts?name=tested-shipping-tree-tree-1&per_page=100') cat "$STUB/artifacts" ;;
+  repos/me/repo/actions/runs/*) cat "$STUB/run-\${2##*/}" ;;
   *) echo "unexpected: $*" >&2; exit 9 ;;
 esac
 `, { mode: 0o755 });
@@ -36,16 +44,57 @@ esac
     });
     afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-    const run = (looks: (Run[] | 'fail')[], ...minutes: string[]) => {
-        looks.forEach((look, index) => fs.writeFileSync(path.join(dir, `look-${index + 1}`), look === 'fail' ? look : JSON.stringify({ workflow_runs: look })));
+    const start = (...args: string[]) => {
         const output = path.join(dir, 'output');
         fs.writeFileSync(output, '');
-        const done = spawnSync('bash', [script, 'me/repo', 'abc', ...minutes], {
+        const done = spawnSync('bash', [script, 'me/repo', 'abc', ...args], {
             encoding: 'utf8', timeout: 20_000, env: { PATH: `${dir}/bin:${process.env.PATH}`, HOME: dir, STUB: dir, GITHUB_OUTPUT: output },
         });
         const slept = fs.existsSync(path.join(dir, 'slept')) ? fs.readFileSync(path.join(dir, 'slept'), 'utf8').trim().split('\n').length : 0;
         return { status: done.status, line: done.stdout.trim(), output: fs.readFileSync(output, 'utf8'), slept };
     };
+    /** A push to master */
+    const run = (looks: (Run[] | 'fail')[], ...minutes: string[]) => {
+        looks.forEach((look, index) => fs.writeFileSync(path.join(dir, `look-${index + 1}`), look === 'fail' ? look : JSON.stringify({ workflow_runs: look })));
+        return start('master', ...minutes);
+    };
+    /** A push to prod. Nothing on master answers: the stub fails on a look at its runs */
+    const release = (artifacts: typeof artifact[], runs: Record<number, typeof pull_request>) => {
+        fs.writeFileSync(path.join(dir, 'artifacts'), JSON.stringify({ artifacts }));
+        for (const [id, info] of Object.entries(runs)) fs.writeFileSync(path.join(dir, `run-${id}`), JSON.stringify(info));
+        return start('prod', '40');
+    };
+
+    it('accepts for prod the artifact of a passed pull request, the newest one that can be trusted', () => {
+        const newer = { ...artifact, created_at: '2026-12-24T02:00:00Z', workflow_run: { id: 8 } };
+        const failed = { ...pull_request, conclusion: 'failure' };
+        const tested = { status: 0, line: 'tested: the tree tree-1 of abcdef1 passed test.yml in a pull request into prod, https://example.test/runs/7', output: 'tested=true\n', slept: 0 };
+        expect(release([artifact], { 7: pull_request })).toEqual(tested);
+        expect(release([artifact, newer], { 7: pull_request, 8: failed })).toEqual(tested);
+        expect(release([artifact], { 7: { ...pull_request, path: '.github/workflows/test.yml@refs/pull/1/merge' } })).toEqual(tested);
+    });
+
+    it.each<[string, Partial<typeof pull_request>, string]>([
+        ['of a push', { event: 'push' }, 'its event is push'],
+        ['of another workflow', { path: '.github/workflows/other.yml' }, 'its workflow is .github/workflows/other.yml'],
+        ['that failed', { conclusion: 'failure' }, 'its conclusion is failure'],
+        ['that has not ended', { conclusion: null }, 'its conclusion is not final'],
+        ['of a fork', { head_repository: { full_name: 'other/repo' } }, 'its head repository is other/repo'],
+    ])('does not accept for prod the artifact of a run %s', (_, change, reason) => {
+        const done = release([artifact], { 7: { ...pull_request, ...change } });
+        expect(done).toMatchObject({ status: 0, output: 'tested=false\n', slept: 0 });
+        expect(done.line).toContain(reason);
+    });
+
+    it('does not accept for prod an expired artifact, one of the name that every pull request used to leave, or none', () => {
+        for (const artifacts of [[{ ...artifact, expired: true }], [{ ...artifact, name: 'tested-tree-tree-1' }], []]) {
+            expect(release(artifacts, { 7: pull_request })).toMatchObject({ status: 0, output: 'tested=false\n', slept: 0 });
+        }
+    });
+
+    it('knows no other branch', () => {
+        for (const args of [[], ['feature'], ['refs/heads/prod']]) expect(start(...args)).toMatchObject({ status: 2, output: '' });
+    });
 
     it('accepts a passed run of a push to master on the same tree', () => {
         const done = run([[{ ...passed, conclusion: 'failure' }, passed]]);

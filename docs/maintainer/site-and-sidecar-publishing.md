@@ -6,8 +6,8 @@ id: site-and-sidecar-publishing
 # How the site is published
 
 `release.yml` releases the clock generator and deploys the site to Cloudflare, at <https://clock.abucnasty.dev>.
-It starts the tests of `test.yml` first, unless a push to `master` already passed them on the same files (see
-[Tests that master already passed](#tests-that-master-already-passed)). If a test is not correct, the
+It starts the tests of `test.yml` first, unless a different run already passed them on the same files (see
+[Tests that already passed](#tests-that-already-passed)). If a test is not correct, the
 workflow does not release or deploy.
 
 ## A push to master
@@ -36,19 +36,31 @@ that branch.
 The `build` job builds the branch and has no secrets. The `upload` job has the secrets. It uploads the files that the
 `build` job made, with `wrangler.jsonc` from `master`, and runs no code of the branch.
 
-## Tests that master already passed
+## Tests that already passed
 
-The `tests` job of `release.yml` takes about 6.5 minutes. To save the time, the `lookup` job starts first and looks for a run that
-tested the same files. It runs `.github/scripts/tested-tree.sh`, which gets the Git tree of the pushed commit. The script looks for
-that tree in the newest 100 runs of `test.yml` for a push to `master`. It accepts a run only if the run passed.
+The `tests` job of `release.yml` takes about 6.5 minutes. To save the time, the `lookup` job starts first and looks for a run of
+`test.yml` that passed on the same files, with the Rust core compiled the way that ships. It runs `.github/scripts/tested-tree.sh`,
+which gets the Git tree of the pushed commit.
 
-A run of a pull request does not count. It can test a quick build of the Rust core, which is not the file that ships. A run by hand
-does not count, because it can leave out the generation tests.
+**A push to `prod`.** The run is that of the release pull request. Each run of `test.yml` on a pull request to `prod` uploads a small
+artifact with the name `tested-shipping-tree-<tree>`, where `<tree>` is the Git tree of the merge commit that the run tested. The
+artifact stays for 14 days. The script accepts the artifact only if all these are true:
 
-- On a push to `master`, `test.yml` and `release.yml` start at the same time. The `lookup` job waits until the Test run is complete, for
-  40 minutes at most.
-- On a push to `prod`, the `lookup` job does not wait. The files of a release have a new version, so `master` did not test
-  them. The `tests` job runs.
+- The artifact has not expired.
+- Its workflow run is `.github/workflows/test.yml`, on the event `pull_request`, and it passed.
+- The head repository of the run is this repository. A pull request from a fork can change the workflow and upload a
+  false artifact, so the script does not trust it.
+
+A run without the generation or record tests because the pull request changed documentation only is accepted. The
+pull request passed under that rule.
+
+**A push to `master`.** The run is the Test run of the same push. The script looks for the tree in the newest 100 runs of `test.yml` for
+a push to `master`. The two workflows start at the same time, so the `lookup` job waits until the Test run is complete, for 40 minutes
+at most.
+
+A pull request to `master` does not count. It can test a quick build of the Rust core, which is not the file that ships. It uploads no
+artifact. If its base changes to `prod` later, its earlier runs do not count, and `release.yml` runs the tests. A run by hand does not
+count, because it can leave out the generation tests.
 
 The script shows `tested` or `not tested` with the reason in the summary of the `lookup` job.
 
@@ -74,8 +86,8 @@ a commit of `master`, or at `prod` for a fix that cannot wait. The names and tit
 A merge into `master` has a preview deployment and no release.
 
 The release branch contains `prod` when its pull request opens. Thus the merge has no conflict, and its files are those
-that the pull request tested. GitHub does not make sure of this: it is a step of the procedure. `release.yml` runs its tests on
-the merge before it releases. After the release, a pull request brings `prod` back into `master` with a merge commit.
+that the pull request tested. GitHub does not make sure of this: it is a step of the procedure. If `prod` changed after the
+checks, the files of the merge are new, and `release.yml` runs its tests before it releases. After the release, a pull request brings `prod` back into `master` with a merge commit.
 
 ## A new version
 

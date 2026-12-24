@@ -7,11 +7,12 @@ name: Release
 # releases and deploys nothing. It uploads a preview, with an address in the run's summary, to try what is on master.
 # A release branch gets a preview from preview-release.yml.
 #
-# First the `lookup` job asks whether the Test run of a push to master passed on the very tree that was pushed
-# (.github/scripts/tested-tree.sh). On a push to master it waits for that run, which starts at the same time. If it passed, the
-# `tests` job is skipped. Else the tests run here. The run of a pull request never counts: it may have tested a quickly compiled
-# Rust core, and what goes out is compiled the shipping way, by `npm run build` in the job that deploys it. The tree of a
-# release has a new version and was never on master, so a release runs the tests itself. Then, on a push to `prod`:
+# First the `lookup` job asks whether test.yml already passed on the very tree that was pushed, with the Rust core compiled the way it
+# ships (.github/scripts/tested-tree.sh). If so, the `tests` job is skipped. Else the tests run here. For a push to `prod` that is the
+# run of the pull request into `prod`: the `docs` job of test.yml records its tree as an artifact, which lasts 14 days. For a push to
+# master it is the Test run of that push, which starts at the same time and which the job waits for. A pull request into master
+# never counts: it may have tested a quickly compiled core, and what goes out is compiled the shipping way, by `npm run build` in the job
+# that deploys it. Then, on a push to `prod`:
 # - A generator version with no GitHub release gets a tag at the pushed commit and a release from CHANGELOG.md
 #   (.github/scripts/create-release.sh). The site users use is deployed from that tag, after the release exists.
 # - A push where the generator version is not new fails: a release that releases nothing is a mistake.
@@ -29,7 +30,7 @@ name: Release
 # "Run workflow" on `prod` (or `gh workflow run release.yml --ref prod`) is for recovery: it deploys the latest released tag
 # to production again, for a run that failed part way. It never makes a tag or a release. On another branch it only tests.
 # Nothing is released or deployed unless the tests pass: the unit and generation tests, the UI build and the UI's
-# Generate in a browser of test.yml. Those tests passed either in this run or, for the same tree, in the Test run of master. A run by
+# Generate in a browser of test.yml. Those tests passed either in this run or, for the same tree, in a run of test.yml that `lookup` accepts. A run by
 # hand looks nothing up: its tests always run.
 #
 # The deployments need two secrets: CLOUDFLARE_API_TOKEN (a Cloudflare API token that can edit Workers scripts and the
@@ -56,8 +57,8 @@ env:
 
 jobs:
   lookup:
-    # Did the Test run of master pass on this tree? On `prod` this takes seconds. On master it waits until that run ends: on one
-    # machine, instead of all the tests a second time. Only one run of a branch is at work here, so never more than one waits. When it
+    # Did test.yml pass on this tree, compiled the shipping way? On `prod` this takes seconds. On master it waits until the run of the push
+    # ends: on one machine, instead of all the tests a second time. Only one run of a branch is at work here, so never more than one waits. When it
     # cannot tell, for example when GitHub cannot be read, `tested` stays empty and the tests run: a failed lookup costs time only.
     name: Tested tree
     runs-on: ubuntu-latest
@@ -71,15 +72,15 @@ jobs:
       - uses: actions/checkout@v4
 
       # a run by hand has no pushed tree behind it: it keeps its tests
-      - name: Was this tree tested on master?
+      - name: Was this tree tested?
         id: tested
         if: github.event_name == 'push'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          MINUTES: ${{ github.ref == 'refs/heads/master' && '40' || '0' }}
-        run: .github/scripts/tested-tree.sh "$REPO" "$GITHUB_SHA" "$MINUTES"
+        # the 40 minutes are for master only
+        run: .github/scripts/tested-tree.sh "$REPO" "$GITHUB_SHA" "$GITHUB_REF_NAME" 40
 
   tests:
     name: Tests
@@ -93,7 +94,7 @@ jobs:
       generation: true
 
   release:
-    # only on `prod`: the tests passed in this run, or were skipped because the Test run of master passed on this tree; not when they
+    # only on `prod`: the tests passed in this run, or were skipped because the pull request passed them on this tree; not when they
     # failed or were cancelled (a skipped `tests` would skip this job without the explicit condition)
     needs: [lookup, tests]
     if: ${{ !cancelled() && github.ref == 'refs/heads/prod' && (needs.tests.result == 'success' || (needs.tests.result == 'skipped' && needs.lookup.outputs.tested == 'true')) }}
@@ -149,7 +150,7 @@ jobs:
     name: Deploy to production
     needs: release
     # `release` ran and succeeded. The explicit status function matters: without one GitHub adds `success()`, which is false
-    # when `tests`, further up the chain, was skipped as already tested, and the job would be skipped.
+    # when `tests`, further up the chain, was skipped as already tested, and the job would be skipped on most releases.
     if: ${{ !cancelled() && github.ref == 'refs/heads/prod' && needs.release.result == 'success' && (needs.release.outputs.released == 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     permissions:
