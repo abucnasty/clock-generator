@@ -42,6 +42,8 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - bindings: introduced an opt-in Rust simulator with a native Node add-on and browser WebAssembly binding [#940](https://github.com/abucnasty/clock-generator/pull/940)
 
 ### Changed
+
+- build: the workspace uses Rust edition 2024; the Node add-on uses `napi` 3.18 and `napi-derive` 3.9
 - build: dev test builds optimize outside dependencies (`opt-level = 2`) with line-table debug info
 - simulation: a machine's tick releases products once, finds its records by place and skips more settled asks
 - simulation: a clock looks for its next window beside the last one, and a hand's update asks less of its machines
