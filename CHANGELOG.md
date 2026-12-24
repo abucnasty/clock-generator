@@ -34,6 +34,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: a long share link you copy by hand also warns about its length
 - ui: focus and selection in the layout view are easier to see
 - ui: pasting builds with beacons, mostly epic ones, rounds speeds as the game does
+- ui: repeated copies with cars, tanks, cargo wagons or rocket silos can become one copy
 
 ### Removed
 - generation: short-period clocks, Takt Batches repeats, and other clocks with 3 or 5 output swings
