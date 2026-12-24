@@ -2364,6 +2364,20 @@ if (part === 'main') describe("the format key at the site's doors", () => {
         expect(await openSaved({ format: 3, ...build })).toMatchObject({ refused: 'newer' });
     });
 
+    it('names the allowed values of a wrong type in a file, as the file has to state them', async () => {
+        const inserter = { source: { type: 'machine', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 1 };
+        for (const [more, path, allowed] of [
+            [{ chests: [{ id: 1, type: 'wooden-chest' }] }, 'chests[0].type', 'buffer-chest, infinity-chest, car, tank, cargo-wagon, rocket-silo'],
+            [{ inserters: [{ ...inserter, source: { type: 'lab', id: 1 } }] }, 'inserters[0].source.type', 'belt, machine, chest'],
+            [{ inserters: [{ ...inserter, sink: { type: 'lab', id: 1 } }] }, 'inserters[0].sink.type', 'belt, machine, chest'],
+            [{ inserters: [{ ...inserter, overrides: { enable_control: { mode: 'NEVER' } } }] },
+                'inserters[0].overrides.enable_control.mode', 'AUTO, ALWAYS, CLOCKED, CONDITIONAL'],
+        ] as const) {
+            expect(await queryFailure(92, { kind: 'config-file', config: { format: 2, ...build, ...more } }))
+                .toBe(`Configuration check failed at '${path}': Expected one of: ${allowed}`);
+        }
+    });
+
     it('fills in normal quality when saved item references omit it', async () => {
         const saved = { ...build, format: 2, setpoint: { ...build.setpoint, item: { name: 'iron-gear-wheel' } } };
         const opened = await openSaved(saved);
