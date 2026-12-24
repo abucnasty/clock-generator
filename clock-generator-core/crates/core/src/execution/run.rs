@@ -1769,7 +1769,9 @@ fn run_clock(
         }).collect();
         beside.lanes = Some(serde_json::json!(lanes));
     }
-    let drops = world.drops_record.take().map(|r| written(r.member(&world)));
+    let drops = world.drops_record.take().map(|r| {
+        if input.members.flat_drops { answer_size.encoded(r.flat_member(&world), r.member(&world)) } else { written(r.member(&world)) }
+    });
     // Freeze the ordinary answer at the run boundary before continuing a recorded game probe.
     let traced = copies.filter(|c| c.trace.is_some() && input.members.copies && world.copies_record.is_some());
     let mut copies_made = None;

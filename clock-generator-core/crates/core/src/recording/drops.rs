@@ -8,7 +8,7 @@
 use serde::Serialize;
 
 use crate::config::Labels;
-use crate::copies_record::{hands_of, Drops};
+use crate::copies_record::{hands_of, Drops, Hand};
 use crate::serialization::written::list;
 use crate::world::World;
 
@@ -47,6 +47,26 @@ impl DropsRecord {
         }
     }
 
+    /// Each hand names an item by its index in the world or null for an empty hand.
+    pub(crate) fn flat_member<'a>(&'a self, world: &'a World) -> impl Serialize + 'a {
+        #[derive(Serialize)]
+        struct FlatDrops<'a, R> {
+            items: &'a [crate::ItemRef],
+            rows: R,
+        }
+        FlatDrops {
+            items: &world.items,
+            rows: list(self.every.iter().map(|(id, d)| DropsMember {
+                hand_ends: &d.hand_ends,
+                hand_sizes: list(world.items.iter().zip(&world.inserters[d.inserter].hand_size_of)),
+                hands: FlatHands(&d.hands),
+                id,
+                last_tick: d.last_tick,
+                pickups: FlatHands(&d.pickups),
+            })),
+        }
+    }
+
     /// The member `drops`: per inserter its id, hands, pickups, hand ends, last tick, and its hand for every item of the
     /// World (`hand_size_of`, which is `handSizeFor`: the hand by item, else the configured hand)
     pub(crate) fn member<'a>(&'a self, world: &'a World) -> impl Serialize + 'a {
@@ -70,4 +90,19 @@ struct DropsMember<'a, S, H, P> {
     id: &'a str,
     last_tick: i64,
     pickups: P,
+}
+
+struct FlatHands<'a>(&'a [Hand]);
+
+impl Serialize for FlatHands<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeSeq;
+        let mut triples = serializer.serialize_seq(Some(self.0.len() * 3))?;
+        for (tick, item, items) in self.0 {
+            triples.serialize_element(tick)?;
+            triples.serialize_element(item)?;
+            triples.serialize_element(items)?;
+        }
+        triples.end()
+    }
 }
