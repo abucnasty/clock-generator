@@ -19,7 +19,7 @@ import { runOfOneCopyForLog } from './one-copy-log';
 import { withTickPurpose } from './tick-ledger';
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clockBuildInputs, clockSeamInputs, firstClockSpan, startPhaseProofOn } from './trial-core';
 import { clock_run_proof, finish_starts, wake_ledger, firstSpanCycles, type AsBuiltStabilityCheck } from "./assessment";
-import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, measuredAmountOf } from './trial-long-run';
+import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, measuredAmountOf, withLongRunsEndedWhereTheyFail } from './trial-long-run';
 import { exhaustiveStartPhases, overItsCycle, startShiftsOf } from './trial-start-phases';
 import { rateInterval, sampledOffsetsOf, type StartTrace } from './search/verification/coverage';
 import { bindJudgment, belongsToJudgment, inheritedInterval } from './search/verification/provenance';
@@ -579,6 +579,12 @@ type Kind = OrdinaryPass["kind"];
 export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, through?: "long-run" | "starts"]): AsBuiltRun;
 export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, through?: CheckThrough]): AsBuiltRun | null;
 export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, through?: CheckThrough]): AsBuiltRun | null {
+    // a screen that fails is dropped: nothing of a build that does not keep up is read
+    if (kind === "screen") return withLongRunsEndedWhereTheyFail(() => ownedCheck(kind, ...args));
+    return ownedCheck(kind, ...args);
+}
+
+function ownedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, through?: CheckThrough]): AsBuiltRun | null {
     const owner = recording();
     if (!owner) {
         const run = runAsBuiltCheck as (...input: typeof args) => AsBuiltRun | null;
