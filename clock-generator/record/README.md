@@ -51,14 +51,14 @@ difference. A pin of a game test (`selection.id`) is of the record's ids: its cl
 ```bash
 # all eight groups, every job, then write the files
 BLAST_GROUPS=config,pickup,overhood,front,blocked,containers,variants,fluid bash scripts/blast/blast.sh run .. <out>
-bash scripts/blast/blast.sh record write <out>          # or the cache entry's key, as `blast.sh list` prints it
+bash scripts/blast/blast.sh record write <out>
 bash scripts/blast/blast.sh record check <out>          # the table of differences against the committed files; exit 1 on any
 ```
 
 CI runs the jobs in two shards and joins them (`blast.sh run <worktree> <out> --shard i/2`, then `python3 scripts/blast/shard.py merge <whole> <shard folders>`;
 `shard.py plan` prints the split), then runs `record check` on the joined folder.
 
-A run that is cached (the key of the engine and the job list) writes the record in seconds. After a rename of jobs, `record check --map <renames.txt>`
+After a rename of jobs, `record check --map <renames.txt>`
 takes the blast's rename map (`old-job-key new-job-key` a line) and compares a renamed job with its new name.
 
 ## The properties
@@ -81,7 +81,7 @@ values. The seven properties:
 
 A property states what a result must satisfy; the record pins the values. A property that fails on a job is a finding about that job's
 result, and is not loosened to pass: a job that cannot satisfy one for a reason of its own goes in `EXCEPTIONS` of the module, with the
-reason, and the pull request says so. A job file made before the module, or carried by a selective run from one, has no `properties` (or
+reason, and the pull request says so. A job file made before the module has no `properties` (or
 those of another version of the module): `record check` fails on it, and `blast.sh run --full` makes it again (`--allow-unchecked` lists
 such jobs and goes on).
 
