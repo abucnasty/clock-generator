@@ -19,7 +19,7 @@ vi.mock('@/hooks/useMessages', () => ({ useNotify: () => notify, useDismissMessa
 
 function useBuild() {
     const owner = useConfigForm(page_builds);
-    return { ...owner, ...useUndo(owner.config, owner.setConfig, owner.is_loaded, owner.library.current_id) };
+    return { ...owner, ...useUndo(owner.config, owner.replaceConfig, owner.is_loaded, owner.library.current_id) };
 }
 type Build = ReturnType<typeof useBuild>;
 let rendered: RenderHookResult<Build, unknown>;
@@ -146,7 +146,7 @@ describe('async build loading ownership', () => {
     it('rejects deletion after a same-build edit and commits a current deletion once', async () => {
         const { hook } = savedBuilds();
         const before = vi.fn(), check = pendingCheck(), deleting = hook.library.deleteBuild(before);
-        run(() => hook.setConfig(form => withCopies(form, 3)));
+        run(() => hook.replaceConfig(form => withCopies(form, 3)));
         check.resolve(null);
         expect(await settle(deleting)).toBeNull();
         expect(before).not.toHaveBeenCalled();
@@ -159,7 +159,7 @@ describe('async build loading ownership', () => {
     // a change made synchronously while the check runs, before React commits, owns the build from then on
     it.each<{ pending: 'open' | 'cross-tab load'; newer: string; change: (hook: Build) => void; then_loads?: number }>([
         { pending: 'open', newer: 'new build', change: hook => hook.library.newBuild() },
-        { pending: 'open', newer: 'edit', change: hook => hook.setConfig(form => withCopies(form, 5)) },
+        { pending: 'open', newer: 'edit', change: hook => hook.replaceConfig(form => withCopies(form, 5)) },
         { pending: 'open', newer: 'restore', change: hook => hook.library.restore({ meta: hook.library.current_meta, form: hook.config }) },
         // which a later load then loads
         { pending: 'cross-tab load', newer: 'cross-tab save', change: hook => changedElsewhere(withCopies(hook.config, 7)), then_loads: 7 },
@@ -203,7 +203,7 @@ describe('authoritative build mutation with whole-build Undo', () => {
             return hook.library.addBuild(structuredClone(hook.config), 'Shared');
         });
         const opened = latest().config;
-        run(() => latest().setConfig(edited ? withCopies(opened, 8) : structuredClone(opened)));
+        run(() => latest().replaceConfig(edited ? withCopies(opened, 8) : structuredClone(opened)));
         const message = lastMessage();
         run(() => message.action!.onClick());
         if (!edited) {
@@ -239,18 +239,18 @@ describe('authoritative build mutation with whole-build Undo', () => {
         let expected!: BuildMutationSnapshot;
         const commit = vi.fn(() => hook.offerUndo('Converted complete unit.', { snapshot: expected.form, defer_announcement: true }));
         act(() => {
-            hook.setConfig(metadata_edit);
+            hook.replaceConfig(metadata_edit);
             expect(formDataToConfig(metadata_edit)).toEqual(formDataToConfig(captured.form));
-            hook.setConfig(captured.form);
+            hook.replaceConfig(captured.form);
             const before = vi.fn();
             expect(hook.commitBuildReplacement(captured, createDefaultConfig(), before)).toBe(false);
             expect(before).not.toHaveBeenCalled();
 
             // No render/effect between this edit, capture and commit: useUndo's default effect-ref is still older.
-            hook.setConfig(metadata_edit);
+            hook.replaceConfig(metadata_edit);
             const current = hook.captureBuildMutation(), next = { ...current.form, setpoint: { ...current.form.setpoint, copies: 8 } };
             const transform = vi.fn((form: typeof current.form) => ({ ...form, overrides: { kick_start_items: 0 } }));
-            hook.setConfig(transform);
+            hook.replaceConfig(transform);
             expect(transform).toHaveBeenCalledOnce();
             expected = hook.captureBuildMutation();
             expect(hook.commitBuildReplacement(expected, next, commit)).toBe(true);

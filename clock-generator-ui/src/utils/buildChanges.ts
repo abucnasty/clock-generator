@@ -13,7 +13,8 @@ function canonical(value: unknown): string {
         : it);
 }
 
-const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
+/** Whether two values are the same JSON, whatever order their keys were written in */
+export const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 
 /** One kind of entity: its name for several, and its list in a config */
 const KINDS: { kind: LabelKind; many: string; of: (config: Config) => { id?: number }[] }[] = [
