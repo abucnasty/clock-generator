@@ -65,7 +65,9 @@ const LONG_RUN_MAX_WINDOW_CYCLES = 120;
 export function longRunWindowCyclesOf(window_cycle_ticks: number, check_ticks: number = FREE_RUNNING_CHECK_TICKS, exact?: Ratio): number {
     const max_window_cycles = Math.floor((SIMULATION_BUDGET_TICKS - 1) / window_cycle_ticks);
     // a longer check than the standard one is not cut short by the cap on window cycles, which short window cycles would hit first
-    const wanted_window_cycles = Math.ceil(check_ticks / window_cycle_ticks);
+    // a shorter check than the standard one still settles for a window cycle and judges two, where the standard one does
+    const wanted_window_cycles = Math.max(Math.ceil(check_ticks / window_cycle_ticks),
+        Math.min(LONG_RUN_SETTLE_SHARE, Math.ceil(FREE_RUNNING_CHECK_TICKS / window_cycle_ticks)));
     return longRunWindowCycles(window_cycle_ticks, subtickClockForWindowCycle(window_cycle_ticks, exact), Math.min(check_ticks > FREE_RUNNING_CHECK_TICKS ? wanted_window_cycles : Math.min(LONG_RUN_MAX_WINDOW_CYCLES, wanted_window_cycles), max_window_cycles), max_window_cycles);
 }
 
@@ -126,7 +128,7 @@ function stopOffOutputOf(window_cycles: number, window_cycle_ticks: number, repe
         : repeat === null ? undefined : { ticks: repeat.window_cycle_ticks, window_cycles: repeat.scale };
     if (bin === undefined) return undefined;
     const settled = Math.floor(window_cycles / LONG_RUN_SETTLE_SHARE);
-    const from_tick = Math.ceil(settled * window_cycle_ticks - 1e-9);
+    const from_tick = Math.max(0, Math.ceil(settled * window_cycle_ticks - 1e-9));
     // a clock of a whole window cycle is judged first on the cycle after its warm-up (`firstClockSpan`), which the long run starts with
     return { from_tick, bin_ticks: bin.ticks, expected: expected * bin.window_cycles, tolerance: hand, ...(bin.window_cycles === 1 && { first_bin: true as const }) };
 }
