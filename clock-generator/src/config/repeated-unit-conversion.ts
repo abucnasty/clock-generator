@@ -131,7 +131,9 @@ function analyze(config: RepeatedUnitSource, schema: typeof ConfigSchema | typeo
     config.inserters.forEach(ins => { checkEnd(ins.source); checkEnd(ins.sink); });
     const parent = new Map<string, string>();
     config.machines.forEach(row => parent.set(keyOf('machine', row.id), keyOf('machine', row.id)));
-    config.chests?.filter(row => chestAsModelled(config, row).type === 'buffer-chest').forEach(row => parent.set(keyOf('chest', row.id), keyOf('chest', row.id)));
+    // a chest of any type that keeps what it is given is a member of its copy, as in the copies check (copies-validator.ts)
+    const chest_types = new Map((config.chests ?? []).map(row => [keyOf('chest', row.id), chestAsModelled(config, row).type]));
+    chest_types.forEach((type, key) => { if (type !== 'infinity-chest') parent.set(key, key); });
     config.drills?.configs.forEach(row => parent.set(keyOf('drill', row.id), keyOf('drill', row.id)));
     const find = (key: string): string => {
         const next = parent.get(key)!;
@@ -161,7 +163,7 @@ function analyze(config: RepeatedUnitSource, schema: typeof ConfigSchema | typeo
     // drops into (an inserter, a machine that places its results, a drill) is part of the build's flow, and an inserter from
     // it is not left out.
     const supply = outsideSupplyOf(config);
-    // a buffer chest alone in its subsystem, that such inserters alone take from, or that nothing refers to
+    // a chest alone in its subsystem, that such inserters alone take from, or that nothing refers to
     const outsideChest = (nodes: Set<string>): boolean => nodes.size === 1
         && [...nodes].every(key => key.startsWith('chest:') && supply.chests.has(Number(key.slice('chest:'.length))));
     const groups = new Map<string, Set<string>>();
@@ -174,6 +176,8 @@ function analyze(config: RepeatedUnitSource, schema: typeof ConfigSchema | typeo
         const machines = config.machines.filter(row => nodes.has(keyOf('machine', row.id)));
         if (machines.length === 0) {
             if (outsideChest(nodes)) return [];
+            // cars, tanks, cargo wagons and rocket silos alone: an inserter drops into one or takes from it
+            if ([...nodes].every(key => chest_types.has(key) && chest_types.get(key) !== 'buffer-chest')) refuse('unassigned-entities', 'An inserter belongs to a subsystem without a machine.');
             refuse('unassigned-entities', 'A buffer chest or drill belongs to a subsystem without a machine.');
         }
         return [{ nodes, inserters: [], minimum_machine: Math.min(...machines.map(row => row.id)) }];
@@ -182,7 +186,7 @@ function analyze(config: RepeatedUnitSource, schema: typeof ConfigSchema | typeo
     components.forEach((component, index) => component.nodes.forEach(key => component_of.set(key, index)));
     const users = new Map<string, Set<number>>();
     config.belts.forEach(row => users.set(keyOf('belt', row.id), new Set()));
-    config.chests?.filter(row => chestAsModelled(config, row).type === 'infinity-chest').forEach(row => users.set(keyOf('chest', row.id), new Set()));
+    chest_types.forEach((type, key) => { if (type === 'infinity-chest') users.set(key, new Set()); });
     // an infinity chest that inserters of one unit alone drop into, and that nothing takes from, is that unit's sink: it goes with
     // the unit as a resource of its own. One that two units drop into, or that an inserter takes from, is part of the build's flow
     const sink_of = new Map<string, Set<number>>();

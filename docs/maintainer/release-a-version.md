@@ -5,7 +5,8 @@ id: release-a-version
 
 # Release a version
 
-Release the work on `master`: the clock generator and the site.
+Release the work on `master`: the clock generator and the site. A fix that cannot wait ships the same way, as a patch
+version.
 
 ## Before you start
 
@@ -50,6 +51,5 @@ on the same files. Check that the job ran in the run: a skipped job there is a f
 
 ## Related information
 
-- [Ship a hotfix](ship-a-hotfix.md)
 - [How the site is published](site-and-sidecar-publishing.md)
 - [Releasing](../../CONTRIBUTING.md#releasing) in CONTRIBUTING.md

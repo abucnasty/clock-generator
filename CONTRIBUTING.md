@@ -21,10 +21,9 @@ does for the user, the person generating clocks:
 | `test` | adds or changes tests, fixtures or game coverage only | none |
 | `docs` | changes documentation only | none |
 | `chore` | changes tooling, CI or scripts: nothing the user sees | none |
-| `hotfix` | ships one fix on the last deployed commit: a fix built on the latest tag, released without the latest `master` | Fixed, and it dates its own section |
 | `release` | prepares and dates a version | dates its section |
 
-A pull request with an entry in the user changelog (`CHANGELOG.md`) is a `feature`, `fix`, `perf` or `hotfix`.
+A pull request with an entry in the user changelog (`CHANGELOG.md`) is a `feature`, `fix` or `perf`.
 Split a pull request that mixes types when its parts can merge apart; otherwise give it the type with the most user
 impact: `fix`, then `feature`, then `perf`.
 
@@ -40,7 +39,7 @@ Start from the type's template in `.github/PULL_REQUEST_TEMPLATE/`: copy it, fil
 
 | Template | Types |
 | --- | --- |
-| `change.md` | `feature`, `fix`, `perf`, `hotfix` (its Version slot carries the patch bump) |
+| `change.md` | `feature`, `fix`, `perf` |
 | `refactor.md`, `test.md`, `docs.md`, `chore.md`, `release.md` | the type of the same name |
 
 Fill every slot; a `{…}` placeholder left in shows a rule was skipped. The visible body fits on one screen, about 25
@@ -55,9 +54,8 @@ lines: put longer lists in a `<details>` block. The slots that carry a rule:
   ran: a skipped game test is not game verification.
 - **Impact**: the door (two-way, or one-way and what cannot be undone) and what it affects (whose builds, saved configs,
   CI time, or none).
-- **Version**: `none` for every pull request except a release or a hotfix: its changelog line waits under `[Unreleased]`
-  for a release pull request, which carries the bump (see [Releasing](#releasing)). A release or hotfix pull request
-  writes the generator version.
+- **Version**: `none` for every pull request except a release: its changelog line waits under `[Unreleased]`
+  for a release pull request, which carries the bump (see [Releasing](#releasing)) and writes the generator version.
 - **Changelog**: `CHANGELOG.md` and the exact entry, or `none: no user impact`.
 - **Overview** (release): two to four lines on what the release changes for the user, by area, above the list of
   pull requests it ships.
@@ -278,7 +276,7 @@ reduction from scheduling changes; do not report a faster test from a less busy 
 sample or fixture and every clock it weighed (verdict, holds, rate, window cycle time, wakeups, windows, clock hash). The check named "Rec summary" in CI
 generates the jobs in two shards (`Rec 1/2` and `Rec 2/2`, dealt out by the seconds each job took on a runner,
 `clock-generator/ci/record-durations.json`), joins them and compares them with the committed files field by field; a difference fails with a table of job,
-field, before and after in the job summary. The check runs on every pull request to `master` or `hotfix/` that changes more than documentation, and reports
+field, before and after in the job summary. The check runs on every pull request to `master` that changes more than documentation, and reports
 success on one that changes documentation only. Its name is stable so that it can be a required check. Its runtime is at least that of the slowest job.
 After a change to the jobs or the engine, refresh the durations with
 `node scripts/ci/update-record-durations.js <dir of the downloaded record-jobs-* artifacts of a run>`. The shard count is the smallest
@@ -361,8 +359,8 @@ is never loosened because a job fails it.
 | Check name | What it does | Runs |
 | --- | --- | --- |
 | `Unit 1/2` and `Unit 2/2` and `Code checks`, then `Unit tests` | `npm test` (the units, `clock-controls.test.ts` among them) dealt out by `ci/unit-durations.json`; knip, knip:prod, typecheck, build and lint of `clock-generator`, plus typecheck, lint and icons of `clock-generator-ui`, in `Code checks` | every pull request that changes more than documentation |
-| `Gen 1/2` and `Gen 2/2`, then `Gen summary` | the `*.generation.test.ts` files, dealt out by `ci/generation-durations.json` | pull requests to `master` or `hotfix/` that change more than documentation, and releases |
-| `Rec 1/2` and `Rec 2/2`, then `Rec summary` | all blast jobs, joined and compared with `record/`, with the properties, the per-job checks and the never-worse rule | pull requests to `master` or `hotfix/` that change more than documentation |
+| `Gen 1/2` and `Gen 2/2`, then `Gen summary` | the `*.generation.test.ts` files, dealt out by `ci/generation-durations.json` | pull requests to `master` that change more than documentation, and releases |
+| `Rec 1/2` and `Rec 2/2`, then `Rec summary` | all blast jobs, joined and compared with `record/`, with the properties, the per-job checks and the never-worse rule | pull requests to `master` that change more than documentation |
 | `UI build`, `UI samples`, `UI browser` | knip and the UI fast tests (`UI build`), sample tests (`UI samples`), and production bundle plus Chromium check (`UI browser`), each loading the Rust core's module from the cache or `Wasm build` | every pull request that changes more than documentation |
 | `Core build` | builds the Rust core's Node add-on, once for all the jobs that load it | when the cache has no add-on for these sources ([below](#the-compiled-rust-core)) |
 | `Wasm build` | builds the Rust core's WebAssembly module, once for the three UI jobs | when the cache has no module for these sources ([below](#the-compiled-rust-core)) |
@@ -382,8 +380,8 @@ pull request and check its push run.
 **Drafts.** A draft pull request runs the same checks as an open one, and marking it ready starts no second run. GitHub's
 free plan runs 20 jobs at once and a pull request starts up to 18 (16 when the Rust core add-on and module are cached).
 
-The rulesets "Protect Master Branch" (`master`) and "Hotfix branches: PR and CI before merge" (`hotfix/*`) list `Rec summary` among their
-required checks, so a record that moved without a file, a property problem or an unnamed worse selected clock stops a merge into either. After a change to the jobs, refresh `ci/record-durations.json` (above); after a change to the generation tests,
+The ruleset "Protect Master Branch" (`master`) lists `Rec summary` among its
+required checks, so a record that moved without a file, a property problem or an unnamed worse selected clock stops a merge. After a change to the jobs, refresh `ci/record-durations.json` (above); after a change to the generation tests,
 `node scripts/ci/update-generation-durations.js <dir of the downloaded generation-test-results-* artifacts of a run>` (a median of several runs is
 steadier than one).
 
@@ -391,7 +389,7 @@ steadier than one).
 
 The jobs `Unit`, `Gen`, `Rec` and `UI samples` load the Rust core's Node add-on. They take it from a cache when nothing it is
 built from has changed, and else from `Core build`. They do not wait for the Rust tests, so only `Rust core` tells that one
-failed: it has to be a required check in both rulesets. It saves a new add-on in the cache after its tests passed. The three UI
+failed: it has to be a required check in the ruleset. It saves a new add-on in the cache after its tests passed. The three UI
 jobs take the WebAssembly module from a cache of its own, or from `Wasm build`; `UI build` saves it after its tests passed.
 None of the required checks skips when `Core build` or `Wasm build` fails.
 
@@ -447,22 +445,21 @@ moved job.
 
 ## Releasing
 
-Only two merges release and deploy: a **release** pull request and a **hotfix** pull request. Every other merge releases
+Only one merge releases and deploys: that of a **release** pull request. Every other merge releases
 nothing; a merge to `master` gets a preview deployment, with its address in the run summary of `release.yml`. The workflow
-looks up the pull request behind each push to `master` and to `hotfix/*` (`.github/scripts/release-gate.sh`) and releases
-only when that pull request is merged, from a branch of this repository, and is one of these:
+looks up the pull request behind each push to `master` (`.github/scripts/release-gate.sh`) and releases
+only when that pull request is merged, from a branch of this repository, and is this one:
 
 | Pull request | Into | From | Title |
 | --- | --- | --- | --- |
 | release | `master` | `release/<slug>` | `release: <version>, ...` |
-| hotfix | `hotfix/<version>` | any branch, normally `fix/<slug>` | `hotfix: <version>, ...` |
 
 Release saves its own test run when the pushed tree matches a tree already tested by a successful same-repository pull
 request (`.github/scripts/tested-tree.sh`). On a lookup miss, Release runs its tests. The standalone Test run checks every
 push to `master` independently of that lookup.
 
 On the merge, `release.yml` tags and releases a generator version that has no tag, and deploys that tag to production.
-A release or hotfix merge where the generator version is not new fails.
+A release merge where the generator version is not new fails.
 
 ### Everyday
 
@@ -481,20 +478,10 @@ release ships all of it.
 6. Open a pull request into `master` titled `release: x.y.z, ...`, with the `release.md` template.
 7. abucnasty merges it. The merge releases.
 
-### A hotfix
+### An urgent fix
 
-A hotfix ships one fix on the commit that was deployed last (the latest tag), without the unreleased work on `master`.
-
-1. Make the branch `hotfix/<version>` from the latest tag, for example
-   `git push origin v0.28.1:refs/heads/hotfix/0.28.2`.
-2. Make the branch `fix/<slug>` from `hotfix/<version>`. Put in it the fix, the patch bump (both packages and lock files),
-   the dated section of the changelog. The patch bump moves no record file (as in step 5 of a release).
-3. Open a pull request into `hotfix/<version>` titled `hotfix: <version>, ...`, with the `change.md` template.
-   Its merge releases that commit.
-4. Bring `hotfix/<version>` into `master` with a pull request titled `chore: bring <version> into master` and a merge commit.
-   Resolve the conflicts in that pull request. It releases nothing.
-
-The route works only from tags made after the pull request that added it.
+An urgent fix merges into `master` like any other fix and ships with a patch release, by the steps above. That release
+carries everything on `master`.
 
 ### Run workflow
 

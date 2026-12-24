@@ -72,9 +72,10 @@ function jobRuns(id: string, context: Context): boolean {
 describe('test.yml on master pushes', () => {
     it('push-routing', () => {
         expect(workflow.on.push).toEqual({ branches: ['master'] });
-        const hotfix_push = { ...push, 'github.ref': 'refs/heads/hotfix/1.0.0' };
+        const branch_push = { ...push, 'github.ref': 'refs/heads/hotfix/1.0.0' };
+        const branch_pr = { ...pr, 'github.base_ref': 'hotfix/1.0.0' };
         const tag_push = { ...push, 'github.ref': 'refs/tags/master' };
-        for (const context of [push, release, manual, pr, hotfix_push, tag_push]) {
+        for (const context of [push, release, manual, pr, branch_push, branch_pr, tag_push]) {
             const runs_generation = context === push || context === release || context === manual || context === pr;
             expect(jobRuns('changes', context)).toBe(runs_generation);
             expect(jobRuns('generation', context)).toBe(runs_generation);
@@ -375,9 +376,8 @@ describe('the compiled Rust core in test.yml', () => {
         expect(workflow.step('browser', 'Build the UI').run).toBe('npx --no-install vite build');
         expect(workflow.steps('ui').some(step => step.name === 'Build the UI')).toBe(false);
         expect(read('.github/workflows/release.yml').match(/npm run build$/gm)).toHaveLength(2);
-        // Code checks and UI browser run under the same conditions as UI build on PR, hotfix PR, master push and release
-        const hotfix_pr = { ...pr, 'github.base_ref': 'hotfix/1.0.0' };
-        for (const context of [pr, hotfix_pr, push, release]) {
+        // Code checks and UI browser run under the same conditions as UI build on PR, master push and release
+        for (const context of [pr, push, release]) {
             const due_context = { ...context, 'needs.changes.outputs.generation': 'true' };
             expect.soft(jobRuns('unit-checks', due_context)).toBe(true);
             expect.soft(jobRuns('browser', due_context)).toBe(true);

@@ -54,22 +54,19 @@ checks and retained probe captures.
 ## Versioning
 
 The clock generator and its UI (`clock-generator`, `clock-generator-ui`) share one version. Bump the two together, with a
-section for the new version in `CHANGELOG.md`. Only two merges release a version (`.github/workflows/release.yml`):
-
-- a **release pull request**: into `master`, from a branch `release/<slug>`, titled `release: ...`;
-- a **hotfix pull request**: into a branch `hotfix/<version>` that was made from the latest tag, titled `hotfix: ...`. It
-  ships one fix on the last deployed commit, without the unreleased work on `master`.
+section for the new version in `CHANGELOG.md`. Only the merge of a **release pull request** releases a version
+(`.github/workflows/release.yml`): into `master`, from a branch `release/<slug>`, titled `release: ...`.
 
 Every other merge releases nothing: its changelog line waits under `[Unreleased]` for the next release pull request. The
 workflow looks up the pull request behind the pushed commit, so opening a pull request, naming a branch or editing a title
-releases nothing; only a merge does. On a release or hotfix merge, a version with no tag gets a tag and a GitHub release.
+releases nothing; only a merge does. On a release merge, a version with no tag gets a tag and a GitHub release.
 A merge where the generator has no new version fails. The steps are in
 [Releasing](CONTRIBUTING.md#releasing).
 
 The same workflow deploys the site, a Cloudflare Worker with static assets (`clock-generator-ui/wrangler.jsonc`);
 Cloudflare deploys nothing by itself. The site users use is deployed when a version is released, from
 the commit of its tag and after its GitHub release exists, so `master` can run ahead of what users have. A fix
-reaches them with a release or a hotfix: a version bump and its changelog section.
+reaches them with a release: a version bump and its changelog section.
 Every merge to `master` is also uploaded as a preview, with its address in the summary of the workflow run; the
 UAT of a release runs there. The deployments need the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
 ([Workflow variables and secrets](docs/maintainer/workflow-variables-and-secrets.md)). Starting the workflow by hand
