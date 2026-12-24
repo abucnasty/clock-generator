@@ -607,7 +607,11 @@ it.each([
             if (!searchDeeper) expect(canPrice).not.toHaveBeenCalled();
         }
         const tighten = async (input: TightenSelectedInput) => {
-            const response = await send({ type: 'tighten-selected', runId: 1, config, streamLogs: false, input: structuredClone(input) });
+            // the merge cost alone is to decide: the edited windows get back on the copies later than the clock they came from
+            const { disturbance_trial } = structuredClone(input);
+            const on_copies = { ...disturbance_trial!.on_copies!, recovered_after_window_cycles: 100 };
+            const response = await send({ type: 'tighten-selected', runId: 1, config, streamLogs: false,
+                input: { ...structuredClone(input), disturbance_trial: { ...disturbance_trial!, on_copies } } });
             expect(response.type).toBe('task-completed');
             return (response as TaskCompletedResponse).run;
         };
