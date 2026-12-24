@@ -6,14 +6,16 @@ import { requestOf } from "../crafting/plan/run-backend";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { Chest, Entity, EntityId } from "../entities";
 import { buildTraits, type MachineTraits } from "../entities/traits/build-traits";
+import { computeMachineFacts, machineFactsOfEntity } from "../entities/traits/machine-facts-of";
 import { parseConfigFromObject } from "./config-browser";
 import { config_paths } from "./config-paths";
 import type { Config } from "./schema";
 import type { MachineConfiguration } from "./schema-entities";
+import { pastedMachineFacts } from "./suggested-target";
 
 const read = (file: string): Config => parseConfigFromObject(JSON.parse(fs.readFileSync(file, "utf8")));
 
-/** The speeds that the entities, the planner's facts and the simulator's request hold for each machine */
+/** The speeds that the entities, their facts, the planner's traits, the simulator's request and the facts of the machine alone hold for each machine */
 function speedsUsed(config: Config) {
     const registry = createEntityRegistryFromConfig(config);
     const traits = buildTraits(config);
@@ -22,9 +24,14 @@ function speedsUsed(config: Config) {
         const id = EntityId.forMachine(machine.id);
         const entity = registry.getEntityByIdOrThrow(id);
         if (!Entity.isMachine(entity)) throw new Error(`${id.id} is no machine`);
-        return [entity.metadata.crafting_speed, (traits[id.id] as MachineTraits).production.speed, sent.machines[index].crafting_speed];
+        return [
+            entity.metadata.crafting_speed, machineFactsOfEntity(entity).crafting_speed, (traits[id.id] as MachineTraits).production.speed,
+            sent.machines[index].crafting_speed, computeMachineFacts(machine).crafting_speed, pastedMachineFacts(machine)?.crafting_speed,
+        ];
     });
 }
+
+const everywhere = (speed: number) => Array.from({ length: 6 }, () => speed);
 
 /** A sample's build with this machine as its first */
 function buildWith(machine: Partial<MachineConfiguration>): Config {
@@ -47,7 +54,7 @@ describe("the crafting speed that a build is calculated with", () => {
     ])("is the game's for a rounded speed: %s", (_name, machine, used) => {
         const config = buildWith(machine);
         const before = structuredClone(config);
-        expect(speedsUsed(config)[0]).toEqual([used, used, used]);
+        expect(speedsUsed(config)[0]).toEqual(everywhere(used));
         expect(config).toEqual(before);
     });
 
@@ -62,7 +69,7 @@ describe("the crafting speed that a build is calculated with", () => {
         ["equally near to two values", { prototype: AM3, crafting_speed: 0.329875 }, 0.329875],
         ["below the lowest speed effect", { prototype: AM3, quality: "normal", crafting_speed: 0.24 }, 0.24],
     ])("is the typed one: %s", (_name, machine, used) => {
-        expect(speedsUsed(buildWith(machine))[0]).toEqual([used, used, used]);
+        expect(speedsUsed(buildWith(machine))[0]).toEqual(everywhere(used));
     });
 
     it.each([[1.0868, 1.0868], [1.1001000004, 1.1001], [1.100102, 1.100102], [undefined, 1]])("of a rocket silo typed as %s is %s", (typed, used) => {
@@ -81,7 +88,7 @@ describe("the crafting speed that a build is calculated with", () => {
         const pasted = config.machines.flatMap((machine, index) => machine.crafting_speed === 63.0078125 ? [index] : []);
         expect(pasted.length).toBeGreaterThan(0);
         const used = speedsUsed(config);
-        for (const index of pasted) expect(used[index]).toEqual([63.00781250000001, 63.00781250000001, 63.00781250000001]);
+        for (const index of pasted) expect(used[index]).toEqual(everywhere(63.00781250000001));
     });
 
     it("differs from the typed one in four sample configs only", () => {

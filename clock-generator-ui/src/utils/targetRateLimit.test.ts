@@ -394,6 +394,40 @@ describe('agreement with the engine', () => {
         });
     });
 
+    describe('a machine with a rounded crafting speed', () => {
+        // automation science from one machine, with hands that carry more than it makes
+        const build = (crafting_speed: number, quality?: 'normal' | 'legendary') => ConfigSchema.parse({
+            setpoint: { item: fixtureItem('automation-science-pack'), copies: 1, items_per_second: 1 },
+            machines: [{ id: 1, prototype: 'assembling-machine-3', quality, recipe: { name: 'automation-science-pack', quality: 'normal' }, productivity: 0, crafting_speed }],
+            inserters: [
+                { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 12, filters: [fixtureItem('copper-plate')] },
+                { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 12, filters: [fixtureItem('iron-gear-wheel')] },
+                { source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 2 }, stack_size: 12, filters: [fixtureItem('automation-science-pack')] },
+            ],
+            belts: [
+                { id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem('copper-plate'), stack_size: 4, sharing: 'per_copy', lane_end: { kind: 'infinite' } }, { ingredient: fixtureItem('iron-gear-wheel'), stack_size: 4, sharing: 'per_copy', lane_end: { kind: 'infinite' } }] },
+                { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem('automation-science-pack'), stack_size: 4 }, { ingredient: fixtureItem('automation-science-pack'), stack_size: 4 }] },
+            ],
+        });
+
+        it.each([
+            ['cut to 6 decimals, with its quality', 63.007813, 'legendary'],
+            ['cut to 6 decimals, without a quality', 63.007813, undefined],
+            ['the exact decimal', 63.0078125, undefined],
+            ['the game\'s number', 63.00781250000001, 'legendary'],
+            ['near no speed of its quality', 63.007813, 'normal'],
+        ] as const)('stays what stops the target: %s', (_name, crafting_speed, quality) => {
+            const config = build(crafting_speed, quality);
+            const facts = computeMachineFacts(config.machines[0]);
+            const machines = machinesMaxOf(config.setpoint.item, [{ id: 1, facts }])!;
+            const feasible = { max: targetRateMaxOf(config), current: true };
+            expect(feasible.max!.per_copy_per_second).toBe(machines.per_copy);
+            const max = rateMaxOf(machines, feasible);
+            expect(max).toBe(machines);
+            expect(line(20, 1, max)).toBe(atMost('12.6/s: Machine 1 makes 12.6/s'));
+        });
+    });
+
     const withRate = (config: Config, items_per_second: number) =>
         ConfigSchema.parse({ ...config, setpoint: { ...config.setpoint, items_per_second } });
 

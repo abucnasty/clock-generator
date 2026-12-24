@@ -33,15 +33,21 @@ function withGameSpeed<T extends { crafting_speed?: number; quality?: string }>(
     return crafting_speed === row.crafting_speed ? row : { ...row, crafting_speed };
 }
 
+type MachineSpeed = { prototype?: string; quality?: string; crafting_speed: number };
+
+/** The machine with its rounded speed as the game's (gameSpeedOf); the machine itself where its speed stays */
+export function withMachineGameSpeed<M extends MachineSpeed>(machine: M): M {
+    return withGameSpeed(machine, machine.prototype === undefined ? null : FactorioDataService.findCraftingMachine(machine.prototype));
+}
+
 /**
  * Source of truth: the crafting speed that a build is calculated with. The config with each machine's and rocket silo's
  * rounded speed as the game's (gameSpeedOf); the same object where none changes. Everything that reads a speed to plan or
  * simulate reads it from here: the entities (config-registry.ts), the traits (build-traits.ts) and the simulator's config
- * (core-config.ts). The user's config, and what is saved, shown or compared of it, keeps the number as typed.
+ * (core-config.ts). The facts of a machine without its build (computeMachineFacts) take it from withMachineGameSpeed. The user's config, and what is saved, shown or compared of it, keeps the number as typed.
  */
 export function withGameSpeeds<C extends Pick<Config, "machines" | "chests">>(config: C): C {
-    const machines = config.machines.map(machine =>
-        withGameSpeed(machine, machine.prototype === undefined ? null : FactorioDataService.findCraftingMachine(machine.prototype)));
+    const machines = config.machines.map(withMachineGameSpeed);
     const chests = config.chests?.map(chest => chest.type === "rocket-silo" && chest.crafting_speed !== undefined
         ? withGameSpeed(chest, FactorioDataService.findRocketSiloOrThrow(chest.type)) : chest);
     const changed = machines.some((machine, index) => machine !== config.machines[index]) || chests?.some((chest, index) => chest !== config.chests![index]);
