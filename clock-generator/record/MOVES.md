@@ -8,6 +8,15 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## refactor: hash clocks from uncompressed JSON
+
+The record format is clock-record-4: `clock_sha256` hashes the clock's blueprint and schedule as JSON. Before, it hashed the encoded blueprint
+string, whose bytes depend on the compression library, so another version of Node could give the same clock another hash. No clock, selection,
+verdict, rate, window cycle, wakeup count, `windows_sha256` or `results_sha256` moved. The hashes that the entries below name are of the older
+form: no clock of the record has them now.
+
+- all 106 jobs: the format line, and `clock_sha256` of every clock
+
 ## fix: light the next fuel item in the tick the last one runs out
 
 A burner that uses up its last fuel item in the tick its energy buffer gets full takes the next item in that same tick, as the game does. No recorded build comes to that. The energy of a tick is now calculated in joules in the game's order, so the last digits of the fuel levels differ. Only the proof data of these two jobs moved: the results hash of their listed alternatives. No selected clock, verdict, rate, window cycle, wake-ups or window changed.

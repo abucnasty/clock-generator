@@ -90,6 +90,22 @@ Changelogs and pull requests say "user", never "player".
   appropriate category of the current version when a change matters to core maintainers or host integrators. Also give an
   entry for the user changelog in the description when the change affects generator users.
 
+## Installing
+
+The `package.json` in the root folder names `clock-generator` and `clock-generator-ui` as npm workspaces, with one
+`package-lock.json` beside it.
+
+- `npm ci` in the root folder or in `clock-generator-ui/` installs the packages of both. Most go into `node_modules` in the
+  root, and those of which the engine needs another version into `clock-generator/node_modules`.
+- `npm ci` in `clock-generator/` installs only the engine's packages and removes the page's. The engine's checks run after
+  it, and the page's do not until the next `npm ci` in the root.
+- After a change of a dependency, write the lock file with the npm version of CI, which the "npm:" line of its log names:
+  `npx -y npm@11.21.3 install --package-lock-only` in the root. An older npm drops fields that it does not know.
+- Leave `packageManager` and `devEngines` out of the root's `package.json`. With npm in either, `actions/setup-node` caches
+  packages by itself, also in the jobs that hold the secrets of the site.
+- The engine has TypeScript 5 and 7 in one `node_modules`, and so does the page, because the command `tsc` has to be
+  version 7 in both. A test checks the lock file for it.
+
 ## Where files belong
 
 - `clock-generator-core/`: the simulator core in Rust, a cargo workspace. The site's build compiles its WebAssembly module, and Node generation and the blast load its native add-on. Building the UI needs Rust: see [its README](clock-generator-core/README.md).
@@ -107,7 +123,7 @@ Changelogs and pull requests say "user", never "player".
   - `docs/`: the documentation generators and checks (`npm run docs:fields`, `docs:game-labels`; see
     [docs/README.md](docs/README.md#checks)).
   - `changelog/`: `check.js` checks the Changelog slot of a pull request, and `entries.js` lists the entries since the last release.
-  - `worktree/setup.sh` gives a worktree its own `node_modules`; `worktree/orphans.sh` lists or stops a worktree's leftover vitest and harness Factorio processes.
+  - `worktree/setup.sh` gives a worktree its own `node_modules` ([installing](#installing)); `worktree/orphans.sh` lists or stops a worktree's leftover vitest and harness Factorio processes.
 
 The [game verification guide](clock-generator/tests/game/README.md) explains setup, fixture conventions, capture commands and measured evidence.
 
@@ -370,12 +386,12 @@ is never loosened because a job fails it.
 | `Unit 1/2` and `Unit 2/2` and `Code checks`, then `Unit tests` | `npm test` (the units, `clock-controls.test.ts` among them) dealt out by `ci/unit-durations.json`; knip, knip:prod, typecheck, build and lint of `clock-generator`, plus typecheck, lint and icons of `clock-generator-ui`, side by side in `Code checks` (`npm run checks`) | every pull request that changes more than documentation |
 | `Gen 1/2` and `Gen 2/2`, then `Gen summary` | the `*.generation.test.ts` files, dealt out by `ci/generation-durations.json` | pull requests to `master` or `prod` that change more than documentation, and releases |
 | `Rec 1/2` and `Rec 2/2`, then `Rec summary` | all blast jobs, joined and compared with `record/`, with the properties, the per-job checks and the never-worse rule | pull requests to `master` or `prod` that change more than documentation |
-| `UI build`, `UI samples`, `UI browser` | knip and the UI fast tests (`UI build`), sample tests (`UI samples`), and production bundle plus Chromium check (`UI browser`), each with the Rust core's module ([below](#the-compiled-rust-core)) | every pull request that changes more than documentation |
+| `UI unit 1/2` and `UI unit 2/2`, then `UI build`; `UI samples 1/2` and `UI samples 2/2`, then `UI samples`; `UI browser 1/2` and `UI browser 2/2`, then `UI browser` | knip (in the first shard) and the UI fast tests (`UI build`) and sample tests (`UI samples`), dealt out by `clock-generator-ui/scripts/test-durations.json`; production bundle plus Chromium check (`UI browser`), its steps dealt out by `scripts/browser-steps.ts`. Each with the Rust core's module ([below](#the-compiled-rust-core)) | every pull request that changes more than documentation |
 | `Rust core` | `cargo test` of `clock-generator-core`; also fails when the Node add-on does not compile | every pull request that changes more than documentation |
 | `Docs checks` | The configuration file fields topic is current, the bold labels of the user topics are strings of the site or the game, and each relative link in the Markdown files names a file or folder that exists ([docs/README.md](docs/README.md#checks)) | every pull request |
 | `Changelog entry` | the Changelog slot of the description, and that only a release or its return changes `CHANGELOG.md` (its own workflow, `changelog.yml`) | every pull request, and each time its description is edited |
 
-All jobs start at once. Only `Unit tests`, `Gen summary` and `Rec summary` follow others: the jobs whose results they report. When a
+All jobs start at once. Only `Unit tests`, `Gen summary`, `Rec summary`, `UI build`, `UI samples` and `UI browser` follow others: the jobs whose results they report. When a
 pull request to `master` or `prod` changes documentation only, each job finds that out by itself
 ([`job-due.sh`](.github/scripts/job-due.sh)) and ends with success after its first steps. `Docs checks` runs in full.
 
@@ -390,25 +406,34 @@ link if available and the first failing job. Check the latest `master`, fix a co
 pull request and check its push run.
 
 **Drafts.** A draft pull request runs the same checks as an open one, and marking it ready starts no second run. GitHub's
-free plan runs 20 jobs at once. Test starts 12 jobs for a pull request, and then the three summaries.
+free plan runs 20 jobs at once. Test starts 15 jobs for a pull request, and then the six summaries.
 
 The rulesets of `master` ("Protect Master Branch") and `prod` list `Rec summary` among their
 required checks, so a record that moved without a file, a property problem or an unnamed worse selected clock stops a merge. After a change to the jobs, refresh `ci/record-durations.json` (above); after a change to the generation tests,
 `node scripts/ci/update-generation-durations.js <dir of the downloaded generation-test-results-* artifacts of a run>` (a median of several runs is
-steadier than one).
+steadier than one). After a change to the UI's tests, `node scripts/ci/update-page-durations.js <logs of the UI unit and UI samples jobs of a run>` does
+the same for theirs; the script says how to get the logs. Old durations make one shard slower than the other, and never leave a test out.
 
 #### The compiled Rust core
 
-The jobs `Unit`, `Gen`, `Rec` and `UI samples` load the Rust core's Node add-on, and the three UI jobs its WebAssembly module. Each
+The jobs `Unit`, `Gen`, `Rec` and `UI samples` load the Rust core's Node add-on, and the UI jobs its WebAssembly module. Each
 job takes them from a cache when nothing they are built from has changed. Else it compiles them itself, beside its other
 first steps ([`rust-core`](.github/actions/rust-core/action.yml), [`rust-core.sh`](.github/scripts/rust-core.sh)). So the same compile
 runs in several jobs, and no job holds a machine while it waits for another. The step "Rust core is ready" waits for the
 compile before the tests, and a compile that failed fails the job.
 
-`Rust core` saves a new add-on in the cache and `UI build` a new module, each after its tests passed. The other jobs do
+`Rust core` saves a new add-on in the cache and `UI unit 2/2` a new module, each after its tests passed. The other jobs do
 not wait for the Rust tests, so only `Rust core` tells that one failed: it has to be a required check in the ruleset.
 
-[`core-cache-key.sh`](.github/scripts/core-cache-key.sh) makes both keys and lists what is in them. There is no fallback to a
+There are two ways to compile it. The **shipping** way uses the profiles of `clock-generator-core/Cargo.toml` as they are: all that ships
+is built with it, and so is each run on `master`, each pull request into `prod` and each release. The **quick** way compiles the same
+source in parts side by side. It takes about half the time and gives a slightly slower core with the same results. A pull request into `master` takes the shipping build of `master` from the
+cache when there is one for its sources. Only when there is none, because it changes the core, does it compile the quick way. So a fault
+that only the shipping build has shows in the `master` run after the merge, before a release. The cache keys name the way, so a run that
+ships never finds a quick build. A run by hand compiles the shipping way, unless you start it on another branch than `master` and `prod`
+with `-f quick_core=true`.
+
+[`core-cache-key.sh`](.github/scripts/core-cache-key.sh) makes the keys and lists what is in them. There is no fallback to a
 similar key. A new source folder, build setting or build script of the core belongs in that list; a job that compiles fails when
 cargo read a file that the key does not hold. A pull request reads the entries of `master` and its own. A release has no key and
 builds its own. You can re-run one job alone: it looks the cache up again, and compiles when the entry is gone.
@@ -430,8 +455,8 @@ Three readers compare against these files:
 
 | Reader | What it compares | CI job |
 | --- | --- | --- |
-| `src/worker/core.samples.test.ts` (`npm run test:samples`) | the generation files | `UI samples` |
-| `src/worker/coreCheck.test.ts` (`npm run test:fast`) | the Check files | `UI build`, step "Unit tests" |
+| `src/worker/core.samples.test.ts` and `src/worker/coreUtility.samples.test.ts` (`npm run test:samples`) | the generation files | `UI samples` |
+| `src/worker/coreCheck.test.ts` (`npm run test:fast`) | the Check files | `UI unit`, step "Unit tests" |
 | `scripts/generate-in-browser.mjs` (`npm run test:browser`) | the generation files without their last entry, in Chromium | `UI browser` |
 
 The browser check is the strictest. A member that is missing on one side and `undefined` on the other is a difference there. No reader
@@ -441,11 +466,11 @@ counts a blueprint string as different when only the generator's version in it i
 examples. The three examples are also blast jobs. So an engine change that moves them also moves the record, with its entry in
 `record/MOVES.md` ([the record](#the-record-of-the-blast-jobs)).
 
-**How.** From `clock-generator-ui/`, build the engine, install the UI's packages, build the Rust core's module, then refresh:
+**How.** From `clock-generator-ui/`, install the packages, build the engine and the Rust core's module, then refresh:
 
 ```bash
-npm run build:deps                  # the engine: npm ci and its build (dist/), which the UI loads
-npm ci                              # the UI's packages, Vitest among them
+npm ci                              # the packages of the engine and of the UI
+npm run build:deps                  # the engine's build (dist/), which the UI loads
 npm run build:core                  # the Rust core's module, src/worker/core/engine_wasm_session.wasm
 npm run refresh:worker-reference    # generates and checks the three examples, and writes the files that changed
 ```
@@ -472,9 +497,10 @@ versions and nothing else. Only a push to `prod` releases and deploys, and only 
 On a push to `prod`, `release.yml` tags and releases a generator version that has no release yet, and deploys that tag to
 production. A push where the generator version is not new fails.
 
-Release saves its own test run when the pushed tree matches a tree already tested by a successful same-repository pull
-request (`.github/scripts/tested-tree.sh`). On a lookup miss, Release runs its tests. The standalone Test run checks every
-push to `master` independently of that lookup.
+Release saves its own test run when Test already passed on the same tree with the
+[shipping build of the Rust core](#the-compiled-rust-core) (`.github/scripts/tested-tree.sh`). For a push to `prod` that is the run of
+the pull request into `prod`. For a push to `master` it is the Test run of that push: Release waits for it before it uploads the preview.
+A pull request into `master` does not count, because it may have tested a quick build. On a lookup miss, Release runs its tests.
 
 The two merge commits matter. A release branch contains `prod` when its pull request opens, so the merge has no conflict and
 gives the files that were tested. GitHub does not check this. If `prod` moved after the checks, the files of the merge are new, and Release runs its tests
@@ -492,7 +518,8 @@ release can start from any commit of it.
 1. Choose a commit of `master` and try it. The run summary of `release.yml` for that commit has an address for this commit only,
    which later merges do not change. This is the UAT.
 2. Make the branch `release/<slug>` from that commit. If it does not contain `prod`, merge `prod` into it.
-3. Bump the generator version in `clock-generator` and `clock-generator-ui`, with their lock files.
+3. Bump the generator version in `clock-generator` and `clock-generator-ui`: both `package.json` files and the two entries in the
+   root's `package-lock.json`. [Release a version](docs/maintainer/release-a-version.md) has the command.
 4. Write the dated section of the version in the changelog. `node clock-generator/scripts/changelog/entries.js` lists the entries
    of the pull requests merged since the last release: merge them into the few themes a user notices. The lines that stand under
    `[Unreleased]` are taken along into the section.

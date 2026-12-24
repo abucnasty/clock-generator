@@ -1,8 +1,9 @@
 {
   // knip --production (npm run knip:prod): the app without its tests (src/test/**, *.test.*) and tooling (scripts/),
   // so an export that only tests read is reported. Plain `npm run knip` reads knip.json.
-  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
   "entry": ["src/globals.d.ts!"],
   "project": ["**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!", "!src/test/**!", "!scripts/**!"],
-  "ignoreDependencies": ["clock-generator"]
+  "ignoreDependencies": ["clock-generator"],
+  "ignoreExportsUsedInFile": { "interface": true, "type": true }
 }

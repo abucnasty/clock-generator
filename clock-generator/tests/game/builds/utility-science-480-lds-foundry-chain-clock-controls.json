@@ -7,7 +7,7 @@
     "commit": "3c26c00f",
     "frozen_head": "3c26c00f",
     "note": "recorded under the protocol in game ticks from the harness's backpressure start, in Factorio 2.1.24; pr is set when the PR is opened",
-    "clock_sha256": "f0e1a339193eed3d122824a6f65802c44f5021cd37ac2b8670b4bb2cfd7944da",
+    "clock_sha256": "7d66c2cd9fc512466aa1c686d6cd249f0a18ad5d694a51fbcf41a8bb576ab69e",
     "clock_basis": "capture"
    },
    "native": {
@@ -76,11 +76,11 @@
      "rate": 480,
      "supply": "backed_up"
     },
-    "clock_sha256": "f0e1a339193eed3d122824a6f65802c44f5021cd37ac2b8670b4bb2cfd7944da"
+    "clock_sha256": "7d66c2cd9fc512466aa1c686d6cd249f0a18ad5d694a51fbcf41a8bb576ab69e"
    },
    "previous": {
     "id": "round_robin_polling",
-    "clock_sha256": "5f4f37336a3cb5c53ff6e4063dc9f87bf12e997ccf156fd66194be0e95a9fa4f"
+    "clock_sha256": "4daa59408b5576fa21c1fd8e64d5767b566b232c2c0ff2ca4e0d21846739bf18"
    }
   }
  }

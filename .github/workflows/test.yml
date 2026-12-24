@@ -7,22 +7,27 @@ name: Test
 # (.github/scripts/job-due.sh), except the docs checks, which run on every pull request (the `docs` job). "Run workflow" (or
 # `gh workflow run test.yml --ref <branch>`) runs them all on any branch (the record check runs on pull requests only).
 # release.yml calls this workflow and does nothing unless it passes; a release runs the generation tests too. It skips the
-# call when a pull request of this repository already passed this workflow on the same tree: the `docs` job records the
-# tree of each pull request as an artifact for that (see release.yml).
+# call when this workflow already passed on the same tree with the Rust core compiled the way it ships
+# (.github/scripts/tested-tree.sh): for a push to master in the run of that push, for a push to prod in the pull request into prod, whose tree
+# the `docs` job records. A pull request into master never counts: it may have tested a quick build of the core.
 # A standalone Test run on each push to master tests the pushed SHA, including generation, without the PR record check.
 # Prefix the nine names that would otherwise match required checks.
 #
 # No job waits for another before it tests, so all start at once, and runs that share GitHub's 20 machines cannot block each
-# other: a queue only delays. Only the summary jobs (`unit`, `generation`, `record`) follow others, and they hold no machine
+# other: a queue only delays. Only the summary jobs (`unit`, `generation`, `record`, `ui`, `ui-samples`, `browser`) follow others, and they hold no machine
 # while they wait. A required check that is skipped counts as passing, so no job that makes one is skipped on a pull request to
 # master or prod, and each fails when what it needs is missing.
 #
 # The compiled Rust core comes from a cache when nothing it is built from has changed (.github/scripts/core-cache-key.sh says what
 # that is). Each job that loads the add-on or the module looks it up itself and else compiles it beside its other steps
 # (.github/actions/rust-core), also when it runs again and the entry is gone since. The step "Rust core is ready" waits for that
-# compile and fails the job when it failed. `core` saves a new add-on and `ui` a new module, only after their own tests
+# compile and fails the job when it failed. `core` saves a new add-on and the second of `ui-shards` a new module, only after their own tests
 # passed. An entry of master serves every pull request, an entry of a pull request only that one. A call of this workflow (a
 # release) has no key: its jobs compile everything and save no build.
+#
+# SIMULATOR_BUILD (below) is the way to compile. Everything that ships, each run on master, each pull request into prod and each call of this
+# workflow compile the shipping way. A pull request into master whose sources have no shipping build in the cache compiles the quick way: the same source in about half
+# the time, with the same results, but not the exact file that ships. The push to master after the merge tests that one.
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -34,6 +39,10 @@ on:
         description: Run the generation tests as well
         type: boolean
         default: true
+      quick_core:
+        description: Compile the Rust core as a pull request into master does (not on master or prod)
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       generation:
@@ -49,6 +58,9 @@ env:
   RUST_VERSION: 1.100.1
   # `npm ci` only prints what the audit finds, and it can take most of a minute
   npm_config_audit: 'false'
+  # `quick` for a pull request into master, and for a run by hand that asks for it on another branch than master and prod; else `shipping`. A called run has
+  # the workflow name of its caller
+  SIMULATOR_BUILD: ${{ github.workflow == 'Test' && ((github.event_name == 'pull_request' && github.base_ref == 'master') || (inputs.quick_core && github.ref != 'refs/heads/master' && github.ref != 'refs/heads/prod')) && 'quick' || 'shipping' }}
 
 # A new run of a pull request replaces the one before it. Any other run is a group of its own: a called run has the
 # github context of its caller (its event, ref and run id), and grouped by ref the tests of a release for a push
@@ -106,13 +118,16 @@ jobs:
 
       # `npm ci` runs only when the cache holds no node_modules for these package files (exact key, no fallback to an older entry);
       # it saves the entry at once, before any tool writes into node_modules. The key is the same in every job of the engine.
+      # In this folder `npm ci` installs the engine's packages only, most of them into the root's node_modules.
       - name: Restore node_modules
         id: modules
         if: steps.due.outputs.due != 'false'
         uses: actions/cache/restore@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       - name: Install
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
@@ -122,8 +137,10 @@ jobs:
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # as for the generation tests: vitest starts the files that took longest in the run before. One series for each shard count and shard.
       - name: Durations of the last unit tests
@@ -183,46 +200,31 @@ jobs:
         with:
           node-version: 24
 
-      # `npm ci` runs only when the cache holds no node_modules for these package files (exact key, no fallback to an older entry);
-      # it saves the entry at once, before any tool writes into node_modules. The key is the same in every job of the engine.
+      # one install in the root serves the engine and the page. It runs only when the cache holds none for these package files (exact
+      # key, no fallback to an older entry), and is saved at once, before any tool writes into it. The key is the same in every job of the page.
       - name: Restore node_modules
         id: modules
         if: steps.due.outputs.due != 'false'
         uses: actions/cache/restore@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       - name: Install
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
+        working-directory: .
         run: npm ci
 
       - name: Save node_modules
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
-
-      - name: Restore node_modules of the UI
-        id: ui-modules
-        if: steps.due.outputs.due != 'false'
-        uses: actions/cache/restore@v6
-        with:
-          path: clock-generator-ui/node_modules
-          key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
-
-      - name: Install the UI
-        if: steps.due.outputs.due != 'false' && steps.ui-modules.outputs.cache-hit != 'true'
-        working-directory: clock-generator-ui
-        run: npm ci
-
-      - name: Save node_modules of the UI
-        if: steps.due.outputs.due != 'false' && steps.ui-modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: clock-generator-ui/node_modules
-          key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # knip, knip:prod, type checks, build and lint of the engine, and type check, lint and icons of the page, side by side on the
       # machine's 4 processors. All run to their end, and the last lines name those that failed
@@ -370,13 +372,13 @@ jobs:
       - name: Runner
         run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" start'
 
-      # The tree this run tests, for release.yml: when a push to master or prod has a tree that a run of this
-      # workflow on a pull request tested and passed, Release skips its own tests (.github/scripts/tested-tree.sh).
-      # Only a pull request that runs all suites records it: a called run or a run by hand is not a pull request, and the
-      # lookup would not trust it. It is in this job because this one runs on every pull request and skips no step. The artifact is
-      # one small file, and the name carries the tree.
+      # The tree this run tests, for release.yml: when a push to prod has a tree that passed here, Release skips its own tests
+      # (.github/scripts/tested-tree.sh). Only a pull request into prod records it, and only when this run compiled the shipping way. Both are
+      # those of the start of the run: a run that started with the base master leaves nothing behind, also when the pull request
+      # gets the base prod later. It is in this job because this one runs on every pull request and skips no step. The artifact is one small
+      # file, and the name carries the way of compiling and the tree.
       - name: Record the tested tree
-        if: github.event_name == 'pull_request' && (github.base_ref == 'master' || github.base_ref == 'prod')
+        if: github.event_name == 'pull_request' && github.base_ref == 'prod' && env.SIMULATOR_BUILD == 'shipping'
         working-directory: .
         run: |
           set -eu
@@ -386,10 +388,10 @@ jobs:
           echo "The tree of the merge commit under test is ${TREE:0:7}." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the tested tree
-        if: github.event_name == 'pull_request' && (github.base_ref == 'master' || github.base_ref == 'prod')
+        if: github.event_name == 'pull_request' && github.base_ref == 'prod' && env.SIMULATOR_BUILD == 'shipping'
         uses: actions/upload-artifact@v7
         with:
-          name: tested-tree-${{ env.tree }}
+          name: tested-${{ env.SIMULATOR_BUILD }}-tree-${{ env.tree }}
           path: ${{ runner.temp }}/tested-tree.txt
           retention-days: 14
           # a re-run of the same run uploads it again
@@ -401,12 +403,15 @@ jobs:
 
       # `npm ci` runs only when the cache holds no node_modules for these package files (exact key, no fallback to an older entry);
       # it saves the entry at once, before any tool writes into node_modules. The key is the same in every job of the engine.
+      # In this folder `npm ci` installs the engine's packages only, most of them into the root's node_modules.
       - name: Restore node_modules
         id: modules
         uses: actions/cache/restore@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       - name: Install
         if: steps.modules.outputs.cache-hit != 'true'
@@ -416,8 +421,10 @@ jobs:
         if: steps.modules.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # builds the engine first: the generator reads the schema from dist/
       - name: Configuration file fields topic is current
@@ -489,13 +496,16 @@ jobs:
 
       # `npm ci` runs only when the cache holds no node_modules for these package files (exact key, no fallback to an older entry);
       # it saves the entry at once, before any tool writes into node_modules. The key is the same in every job of the engine.
+      # In this folder `npm ci` installs the engine's packages only, most of them into the root's node_modules.
       - name: Restore node_modules
         id: modules
         if: steps.due.outputs.due != 'false'
         uses: actions/cache/restore@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       - name: Install
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
@@ -505,8 +515,10 @@ jobs:
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # Vitest starts the files that took longest in the run before; without its results it starts the largest files,
       # and a short file that is one of the slowest, started last, runs alone for minutes. The results are saved at
@@ -632,13 +644,16 @@ jobs:
 
       # `npm ci` runs only when the cache holds no node_modules for these package files (exact key, no fallback to an older entry);
       # it saves the entry at once, before any tool writes into node_modules. The key is the same in every job of the engine.
+      # In this folder `npm ci` installs the engine's packages only, most of them into the root's node_modules.
       - name: Restore node_modules
         id: modules
         if: steps.due.outputs.due != 'false'
         uses: actions/cache/restore@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       - name: Install
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
@@ -648,8 +663,10 @@ jobs:
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # beside the compile of the Rust core; blast.sh does not build again
       - name: Build
@@ -752,10 +769,19 @@ jobs:
           git -C "$root" diff -U0 HEAD^1 HEAD -- clock-generator/record/MOVES.md | sed -n 's/^+\([^+].*\)$/\1/p' > "$RUNNER_TEMP/moves-added.txt"
           python3 scripts/blast/record.py worse --base "$base/clock-generator/record" --moves "$RUNNER_TEMP/moves-added.txt" --summary "$GITHUB_STEP_SUMMARY"
 
-  ui:
-    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI build
+  # The page's unit tests, in shards: the page's Vitest deals its files out as the engine's does (clock-generator/ci/shards.cjs), by the
+  # seconds in clock-generator-ui/scripts/test-durations.json. Refresh them with
+  # clock-generator/scripts/ci/update-page-durations.js from the logs of a run. What is done once is in one shard: knip in the
+  # first, the saves of the Rust core module in the second.
+  ui-shards:
+    name: UI unit ${{ matrix.shard }}/${{ strategy.job-total }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      # every shard finishes, so that a pull request shows all its failures at once
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     defaults:
       run:
         working-directory: clock-generator-ui
@@ -785,51 +811,37 @@ jobs:
         with:
           load: wasm
 
-      # as in UI samples: `npm ci` runs only on a miss, in each of the two packages
-      - name: Restore node_modules of the engine
-        id: engine-modules
+      # one install in the root serves the engine and the page. It runs only when the cache holds none for these package files (exact
+      # key, no fallback to an older entry), and is saved at once, before any tool writes into it. The key is the same in every job of the page.
+      - name: Restore node_modules
+        id: modules
         if: steps.due.outputs.due != 'false'
         uses: actions/cache/restore@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
-      - name: Install the engine
-        if: steps.due.outputs.due != 'false' && steps.engine-modules.outputs.cache-hit != 'true'
-        working-directory: clock-generator
+      - name: Install
+        if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
+        working-directory: .
         run: npm ci
 
-      - name: Save node_modules of the engine
-        if: steps.due.outputs.due != 'false' && steps.engine-modules.outputs.cache-hit != 'true'
+      - name: Save node_modules
+        if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # the UI links to the built engine
       - name: Build the engine
         if: steps.due.outputs.due != 'false'
         working-directory: clock-generator
         run: npm run build
-
-      - name: Restore node_modules of the UI
-        id: modules
-        if: steps.due.outputs.due != 'false'
-        uses: actions/cache/restore@v6
-        with:
-          path: clock-generator-ui/node_modules
-          key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
-
-      - name: Install the UI
-        if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
-        run: npm ci
-
-      - name: Save node_modules of the UI
-        if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: clock-generator-ui/node_modules
-          key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
 
       # waits for the compile, and fails when there is no build
       - name: Rust core is ready
@@ -839,27 +851,28 @@ jobs:
 
       # after the engine build and the Rust core's module, which vite.config.ts reads when knip loads it
       - name: Unused files, exports and dependencies
-        if: steps.due.outputs.due != 'false'
+        if: steps.due.outputs.due != 'false' && matrix.shard == 1
         run: npm run knip
 
-      # as for the engine's unit tests: vitest starts the files that took longest in the run before
+      # as for the engine's unit tests: vitest starts the files that took longest in the run before. They set the order in a shard
+      # only, not which files it has
       - name: Durations of the last unit tests
         if: steps.due.outputs.due != 'false'
         uses: actions/cache@v6
         with:
           path: clock-generator-ui/node_modules/.vite/vitest
-          key: ui-unit-durations-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: ui-unit-durations-
+          key: ui-unit-shard-durations-${{ strategy.job-total }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ui-unit-shard-durations-${{ strategy.job-total }}-${{ matrix.shard }}-
 
-      # all but the tests that generate the clock of every sample, which are the job after this one
+      # all but the tests that generate the clock of every sample, which are the shards after these
       - name: Unit tests
         if: steps.due.outputs.due != 'false'
-        run: npm run test:fast -- --reporter=default
+        run: npm run test:fast -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
 
-      # this job saves the module for all three UI jobs, after its own tests passed; `same` is not set when the module came from
+      # this shard saves the module for all UI jobs, after its own tests passed; `same` is not set when the module came from
       # the cache, and is `false` when the run has no key (core-cache-key.sh)
       - name: Save the Rust core module
-        if: steps.due.outputs.due != 'false' && steps.ready.outputs.same == 'true'
+        if: steps.due.outputs.due != 'false' && matrix.shard == 2 && steps.ready.outputs.same == 'true'
         uses: actions/cache/save@v6
         with:
           path: clock-generator-ui/src/worker/core/engine_wasm_session.wasm
@@ -867,7 +880,7 @@ jobs:
 
       # only the module was compiled here, so nothing of the add-on is in target/
       - name: Save the cargo folder of the module
-        if: steps.due.outputs.due != 'false' && steps.rust-core.outputs.cargo-wasm-key != ''
+        if: steps.due.outputs.due != 'false' && matrix.shard == 2 && steps.rust-core.outputs.cargo-wasm-key != ''
         uses: actions/cache/save@v6
         with:
           path: |
@@ -881,12 +894,39 @@ jobs:
         if: always()
         run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" report'
 
+  # The check "UI build": one name for the shards, whatever their number. It fails unless every shard ended with success. A shard
+  # does so without a test when the pull request changes documentation only (job-due.sh).
+  ui:
+    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI build
+    needs: ui-shards
+    # not skipped with the shards: it is the job that tells what became of them
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Result of the unit tests of the page
+        env:
+          SHARDS: ${{ needs.ui-shards.result }}
+        run: |
+          set -eu
+          if [ "$SHARDS" != "success" ]; then
+            echo "::error::The unit tests of the page did not pass: the shards ended $SHARDS."
+            exit 1
+          fi
+          echo "The unit tests of the page passed in every shard, or were not due." | tee -a "$GITHUB_STEP_SUMMARY"
+
   # The UI tests that generate the clock of every sample (about a minute for the original pink science sample alone),
-  # beside the UI build instead of in it: they need the engine built and the UI's modules, nothing of the UI build.
-  ui-samples:
-    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI samples
+  # beside the page's unit tests instead of in them: they need the engine built and the UI's modules. In shards, dealt out as the
+  # unit tests are.
+  ui-samples-shards:
+    name: UI samples ${{ matrix.shard }}/${{ strategy.job-total }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      # every shard finishes, so that a pull request shows all its failures at once
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -913,26 +953,31 @@ jobs:
         with:
           load: addon wasm
 
-      # `npm ci` runs only on a miss, in each of the two packages (see the engine's jobs); the keys are those of the jobs above
-      - name: Restore node_modules of the engine
-        id: engine-modules
+      # one install in the root serves the engine and the page. It runs only when the cache holds none for these package files (exact
+      # key, no fallback to an older entry), and is saved at once, before any tool writes into it. The key is the same in every job of the page.
+      - name: Restore node_modules
+        id: modules
         if: steps.due.outputs.due != 'false'
         uses: actions/cache/restore@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
-      - name: Install the engine
-        if: steps.due.outputs.due != 'false' && steps.engine-modules.outputs.cache-hit != 'true'
-        working-directory: clock-generator
+      - name: Install
+        if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
+        working-directory: .
         run: npm ci
 
-      - name: Save node_modules of the engine
-        if: steps.due.outputs.due != 'false' && steps.engine-modules.outputs.cache-hit != 'true'
+      - name: Save node_modules
+        if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # the tests load the built engine (clock-generator/dist), and the UI links to it
       - name: Build the engine
@@ -940,33 +985,13 @@ jobs:
         working-directory: clock-generator
         run: npm run build
 
-      - name: Restore node_modules of the UI
-        id: ui-modules
-        if: steps.due.outputs.due != 'false'
-        uses: actions/cache/restore@v6
-        with:
-          path: clock-generator-ui/node_modules
-          key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
-
-      - name: Install the UI
-        if: steps.due.outputs.due != 'false' && steps.ui-modules.outputs.cache-hit != 'true'
-        working-directory: clock-generator-ui
-        run: npm ci
-
-      - name: Save node_modules of the UI
-        if: steps.due.outputs.due != 'false' && steps.ui-modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: clock-generator-ui/node_modules
-          key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
-
       - name: Durations of the last sample tests
         if: steps.due.outputs.due != 'false'
         uses: actions/cache@v6
         with:
           path: clock-generator-ui/node_modules/.vite/vitest
-          key: ui-samples-durations-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: ui-samples-durations-
+          key: ui-samples-shard-durations-${{ strategy.job-total }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ui-samples-shard-durations-${{ strategy.job-total }}-${{ matrix.shard }}-
 
       # waits for the compile, and fails when there is no build
       - name: Rust core is ready
@@ -977,11 +1002,32 @@ jobs:
       - name: Sample tests
         if: steps.due.outputs.due != 'false'
         working-directory: clock-generator-ui
-        run: npm run test:samples -- --reporter=default
+        run: npm run test:samples -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
 
       - name: Peak memory and processor time
         if: always()
         run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" report'
+
+  # The check "UI samples": one name for the shards, whatever their number. It fails unless every shard ended with success. A shard
+  # does so without a test when the pull request changes documentation only (job-due.sh).
+  ui-samples:
+    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI samples
+    needs: ui-samples-shards
+    # not skipped with the shards: it is the job that tells what became of them
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Result of the sample tests of the page
+        env:
+          SHARDS: ${{ needs.ui-samples-shards.result }}
+        run: |
+          set -eu
+          if [ "$SHARDS" != "success" ]; then
+            echo "::error::The sample tests of the page did not pass: the shards ended $SHARDS."
+            exit 1
+          fi
+          echo "The sample tests of the page passed in every shard, or were not due." | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Generate in the UI in headless Chromium, on the dev server and on the production build, failing on any error the
   # page or a worker reports. The UI's unit tests run under Node and the UI build runs nothing, so neither saw #258 read
@@ -989,11 +1035,16 @@ jobs:
   # "process is not defined" while every check passed. On the production build it also generates three examples with the
   # Rust core off and on, one worker each: the whole check took 207 s on a 16-core machine (92 s of it the core part). The
   # limit allows twice that on the runner's 4 vCPUs, with the install, the Chromium and the build (the Rust core's module
-  # cold) before it, and margin.
-  browser:
-    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI browser
+  # cold) before it, and margin. The steps are dealt out to the shards by their seconds (clock-generator-ui/scripts/browser-steps.ts).
+  browser-shards:
+    name: UI browser ${{ matrix.shard }}/${{ strategy.job-total }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      # every shard finishes, so that a pull request shows all its failures at once
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     defaults:
       run:
         working-directory: clock-generator-ui
@@ -1023,51 +1074,37 @@ jobs:
         with:
           load: wasm
 
-      # as in UI samples: `npm ci` runs only on a miss, in each of the two packages
-      - name: Restore node_modules of the engine
-        id: engine-modules
+      # one install in the root serves the engine and the page. It runs only when the cache holds none for these package files (exact
+      # key, no fallback to an older entry), and is saved at once, before any tool writes into it. The key is the same in every job of the page.
+      - name: Restore node_modules
+        id: modules
         if: steps.due.outputs.due != 'false'
         uses: actions/cache/restore@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
-      - name: Install the engine
-        if: steps.due.outputs.due != 'false' && steps.engine-modules.outputs.cache-hit != 'true'
-        working-directory: clock-generator
+      - name: Install
+        if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
+        working-directory: .
         run: npm ci
 
-      - name: Save node_modules of the engine
-        if: steps.due.outputs.due != 'false' && steps.engine-modules.outputs.cache-hit != 'true'
+      - name: Save node_modules
+        if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # the UI links to the built engine
       - name: Build the engine
         if: steps.due.outputs.due != 'false'
         working-directory: clock-generator
         run: npm run build
-
-      - name: Restore node_modules of the UI
-        id: modules
-        if: steps.due.outputs.due != 'false'
-        uses: actions/cache/restore@v6
-        with:
-          path: clock-generator-ui/node_modules
-          key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
-
-      - name: Install the UI
-        if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
-        run: npm ci
-
-      - name: Save node_modules of the UI
-        if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: clock-generator-ui/node_modules
-          key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
 
       # the headless Chromium of the playwright version the lockfile pins
       - name: Chromium
@@ -1087,8 +1124,29 @@ jobs:
 
       - name: Generate in a browser
         if: steps.due.outputs.due != 'false'
-        run: npm run test:browser
+        run: npm run test:browser -- --part ${{ matrix.shard }}/${{ strategy.job-total }}
 
       - name: Peak memory and processor time
         if: always()
         run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" report'
+
+  # The check "UI browser": one name for the shards, whatever their number. It fails unless every shard ended with success. A shard
+  # does so without a test when the pull request changes documentation only (job-due.sh).
+  browser:
+    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI browser
+    needs: browser-shards
+    # not skipped with the shards: it is the job that tells what became of them
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Result of the browser checks
+        env:
+          SHARDS: ${{ needs.browser-shards.result }}
+        run: |
+          set -eu
+          if [ "$SHARDS" != "success" ]; then
+            echo "::error::The browser checks did not pass: the shards ended $SHARDS."
+            exit 1
+          fi
+          echo "The browser checks passed in every shard, or were not due." | tee -a "$GITHUB_STEP_SUMMARY"

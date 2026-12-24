@@ -98,8 +98,13 @@ say() { echo "== $*"; }
 worktree() {
   [ -n "${1:-}" ] && [ -d "$1/clock-generator" ] || die "not a worktree with clock-generator/: ${1:-<none>}"
   W=$(cd "$1" && pwd -P); E="$W/clock-generator"
-  [ -x "$E/node_modules/.bin/vitest" ] || die "no node_modules in $E: run scripts/worktree/setup.sh $W"
-  [ -L "$E/node_modules" ] && echo "blast.sh: warning: $E/node_modules is a symlink ($(readlink "$E/node_modules")); give the worktree its own (setup.sh --unlink)" >&2
+  # npm puts vitest in the engine's folder or, when the page has the same version, in the root's
+  VITEST="$E/node_modules/.bin/vitest"; [ -x "$VITEST" ] || VITEST="$W/node_modules/.bin/vitest"
+  [ -x "$VITEST" ] || die "no vitest for $E: run scripts/worktree/setup.sh $W"
+  local nm
+  for nm in "$W/node_modules" "$E/node_modules"; do
+    [ -L "$nm" ] && echo "blast.sh: warning: $nm is a symlink ($(readlink "$nm")); give the worktree its own (setup.sh --unlink)" >&2
+  done
   git -C "$W" check-ignore -q "$E/$SCRATCH/x.ts" || die "$E/$SCRATCH is not gitignored in this worktree; refusing to write there"
   mkdir -p "$E/$SCRATCH"
   cp "$HERE/blast.blastrun.ts" "$E/$TEST" \
@@ -111,7 +116,7 @@ worktree() {
 # writes the job list as the built engine makes it into $1/_jobs.json, its log into $2 (the pass also checks that dist/ is not stale)
 list_jobs() {
   (cd "$E" && env -u CLOCK_PROOF_PHASES NO_COLOR=1 SCRATCH_INCLUDE=$TEST SCRATCH_SETUP="${BLAST_SETUP:-}" BLAST_MODE=jobs BLAST_OUT="$1" \
-    ./node_modules/.bin/vitest run --config $SCRATCH/vitest.scratch-dist.config.ts > "$2" 2>&1) && [ -f "$1/_jobs.json" ]
+    "$VITEST" run --config $SCRATCH/vitest.scratch-dist.config.ts > "$2" 2>&1) && [ -f "$1/_jobs.json" ]
 }
 
 # this shard's jobs, by name, as BLAST_ONLY takes them, and its job list in $1; every shard computes the whole split from the same two files

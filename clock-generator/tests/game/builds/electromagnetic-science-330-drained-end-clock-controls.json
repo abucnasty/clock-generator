@@ -7,7 +7,7 @@
         "commit": "c40336dcae639899d06b48cc317907bd5d0ce9e2",
         "frozen_head": "c40336dcae639899d06b48cc317907bd5d0ce9e2",
         "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
-        "clock_sha256": "480209b34bd011ddf21ac47b68ca378e7c3c512f20cb9c049680d9e1b5ea71b0",
+        "clock_sha256": "1aa86c32a7a49937ff48b41f7f6e235af8f1be7bd73be22f70b4f12e26191a16",
         "clock_basis": "capture"
       },
       "native": {
@@ -54,7 +54,7 @@
           "rate": 330,
           "supply": "backed_up"
         },
-        "clock_sha256": "480209b34bd011ddf21ac47b68ca378e7c3c512f20cb9c049680d9e1b5ea71b0"
+        "clock_sha256": "1aa86c32a7a49937ff48b41f7f6e235af8f1be7bd73be22f70b4f12e26191a16"
       }
     }
   }

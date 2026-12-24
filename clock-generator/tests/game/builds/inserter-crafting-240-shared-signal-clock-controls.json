@@ -71,7 +71,7 @@
       "recorded": {
         "frozen_head": "832813b00c75412b474f112cc31d0624cf0ab153",
         "note": "Raw recording in inserter-crafting-240-shared-signal-clock-recordings/generated-three-copies.json.zst.",
-        "clock_sha256": "21542aaa3d1437e9bfb79d93470c2f1bf3d1c0c320322239847c8349421a0165",
+        "clock_sha256": "1a60f9af5aa69ce05a83cfb943d347201ff163dd5969683785597d7b395d7ce7",
         "clock_basis": "capture",
         "capture": {
           "validation_pr": 1173,
@@ -146,14 +146,14 @@
           "rate": 240,
           "supply": "backed_up"
         },
-        "clock_sha256": "21542aaa3d1437e9bfb79d93470c2f1bf3d1c0c320322239847c8349421a0165"
+        "clock_sha256": "1a60f9af5aa69ce05a83cfb943d347201ff163dd5969683785597d7b395d7ce7"
       }
     },
     "generated-backed-up-one-copy": {
       "recorded": {
         "frozen_head": "832813b00c75412b474f112cc31d0624cf0ab153",
         "note": "Raw recording in inserter-crafting-240-shared-signal-clock-recordings/generated-backed-up-one-copy.json.zst.",
-        "clock_sha256": "7d061b4ab8a6ca0149a00e056adc875a37ace4c8c776897ca2bf259719c5fd7e",
+        "clock_sha256": "28021db9a6427391c735fbcdb6ff273a639314c0cba81bbc83141cf9f25b6985",
         "clock_basis": "capture",
         "capture": {
           "validation_pr": 1173,
@@ -228,7 +228,7 @@
           "rate": 240,
           "supply": "backed_up"
         },
-        "clock_sha256": "7d061b4ab8a6ca0149a00e056adc875a37ace4c8c776897ca2bf259719c5fd7e"
+        "clock_sha256": "28021db9a6427391c735fbcdb6ff273a639314c0cba81bbc83141cf9f25b6985"
       }
     }
   }

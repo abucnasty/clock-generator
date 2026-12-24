@@ -5,7 +5,8 @@ tests-only commit changes.
   src       every file of clock-generator/src except *.test.ts and *.md (tsc builds neither into dist/), as
             `git ls-tree -r` lines (mode, blob, path), hashed
   resources the git tree of clock-generator/resources (game data, config samples)
-  lock      the blob of clock-generator/package-lock.json (the dependencies' exact versions)
+  lock      the blob of the root's package-lock.json (the dependencies' exact versions); of a commit from before the npm
+            workspace, that of clock-generator/package-lock.json
   tsconfig  the blob of clock-generator/tsconfig.json (how dist/ is built)
   env       the environment variables of the engine that change what it generates, by name and value: only those that are
             set (unset is not the same as set to the empty string). With none set the key is what it was before the field.
@@ -30,7 +31,7 @@ import hashlib, json, os, subprocess, sys
 
 # the format's name since the first cached entry: renaming it would change every key
 FORMAT = 't1-engine-1'
-PATHS = ['clock-generator/src', 'clock-generator/resources', 'clock-generator/package-lock.json', 'clock-generator/tsconfig.json']
+PATHS = ['clock-generator/src', 'clock-generator/resources', 'package-lock.json', 'clock-generator/package-lock.json', 'clock-generator/tsconfig.json']
 
 
 # CLOCK_* variables that change what a blast generates: keyed, by name and value. CLOCK_EXPLORE=1 is read by blast.blastrun.ts (not by the engine), which
@@ -110,13 +111,22 @@ def core_key(w, rev, env):
             'addon_sha256': file_sha256(addon)}
 
 
+def lock_blob(w, rev):
+    """The blob of the lock file: the root's, or the engine's own in a commit from before the npm workspace."""
+    for path in ['package-lock.json', 'clock-generator/package-lock.json']:
+        blob = git(w, 'ls-tree', '--object-only', rev, '--', path).strip()
+        if blob:
+            return blob
+    raise FileNotFoundError(f'no package-lock.json in {rev} of {w}')
+
+
 def engine_key(w, rev='HEAD', env=None):
     env = os.environ if env is None else env
     lines = [l for l in git(w, 'ls-tree', '-r', rev, '--', 'clock-generator/src').splitlines() if counted(l.split('\t', 1)[1])]
     parts = {
         'src': hashlib.sha256('\n'.join(lines).encode()).hexdigest(),
         'resources': git(w, 'rev-parse', f'{rev}:clock-generator/resources').strip(),
-        'lock': git(w, 'rev-parse', f'{rev}:clock-generator/package-lock.json').strip(),
+        'lock': lock_blob(w, rev),
         'tsconfig': git(w, 'rev-parse', f'{rev}:clock-generator/tsconfig.json').strip(),
     }
     variables = environment(env)

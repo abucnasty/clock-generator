@@ -7,23 +7,7 @@ import { MiningDrillType } from '../common/entity-types';
 import { EnableControlMode, EntityReference, ComparisonOperator, ValueReferenceType, RuleOperator, TargetType } from '../common/enable-control-types';
 import { MachineStatus } from '../state/entity-status';
 import { COPIES_DECIMAL_ERROR, isShortDecimalCopies } from './copies-value';
-import { FactorioDataService } from '../data/factorio-data-service';
-import { ITEM_QUALITIES, itemRef, ItemSet, type ItemQuality, type ItemRef, type RecipeRef } from '../data/item-ref';
-import type { RocketSiloConfig } from './schema';
-
-/**
- * A machine's results are trapped in a silo's input slots when they match its fixed recipe's ingredient and quality.
- */
-export function resultsTrappedInSilo(machine: MachineConfiguration, chest: RocketSiloConfig): ItemRef[] {
-    const silo_recipe = FactorioDataService.findRecipeOrThrow(FactorioDataService.findRocketSiloOrThrow(chest.type).fixed_recipe);
-    const ingredients = new ItemSet(silo_recipe.ingredients.map(ingredient => itemRef(ingredient.name.name, chest.recipe_quality)));
-    const recipe = FactorioDataService.findRecipe(machine.recipe);
-    if (recipe === null) return []; // an unknown recipe is refused where recipes are read
-    const quality = machine.recipe.quality;
-    return recipe.results.filter(result => result.type !== "fluid")
-        .map(result => itemRef(result.name, quality)).filter(name => ingredients.has(name));
-}
-
+import { ITEM_QUALITIES, type ItemQuality, type ItemRef, type RecipeRef } from '../data/item-ref';
 
 // ============================================================================
 // Machine Configuration

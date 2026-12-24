@@ -9,11 +9,11 @@ simulated.
 
 ## Commands
 
-Install with `npm install`. The dev server needs the engine built (`npm run build` in `../clock-generator`) and the
+Install with `npm ci`, here or in the root folder: it installs the packages of the engine too. The dev server needs the engine built (`npm run build` in `../clock-generator`) and the
 WebAssembly simulator built (`npm run build:core`) first.
 
 - `npm run dev` starts the Vite dev server.
-- `npm run build` runs `build:deps` (installs and builds `../clock-generator`), `build:core` (compiles the WebAssembly
+- `npm run build` runs `build:deps` (builds `../clock-generator`), `build:core` (compiles the WebAssembly
   simulator from `../clock-generator-core`), `tsc -b` and `vite build` (including
   [the UI boundary check](scripts/ui-boundaries.ts)) into `dist/`.
 - `npm run lint` ([scripts/lint.mjs](scripts/lint.mjs)) runs, side by side, ESLint ([eslint.config.js](eslint.config.js)),
@@ -28,8 +28,10 @@ WebAssembly simulator built (`npm run build:core`) first.
 - `npm run preview` serves the built `dist/`.
 - `npm run test:browser` ([scripts/generate-in-browser.mjs](scripts/generate-in-browser.mjs)) generates a clock for the
   logistic science example and checks the worker reference builds in headless Chromium, on the dev server and on the
-  built `dist/`, failing on any error the page or a worker reports. It needs `npm run build` first and, once,
-  `npx playwright install --only-shell chromium`.
+  built `dist/`, failing on any error the page or a worker reports. `npm run test:browser -- --part 1/2` runs one part of
+  its steps ([scripts/browser-steps.ts](scripts/browser-steps.ts)). It needs `npm run build` first and, once,
+  `PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install --only-shell chromium`. Checkouts share the browsers, and without
+  the variable an install removes those of other Playwright versions.
 - Vite copies the game data and the example builds ("Try an example") from `../clock-generator/resources` into
   `public/` whenever it starts, for `dev` and `build` alike ([scripts/game-data-plugin.ts](scripts/game-data-plugin.ts)),
   and the dev server copies them again and reloads the page when they change.

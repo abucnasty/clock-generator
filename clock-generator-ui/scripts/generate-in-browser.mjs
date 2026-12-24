@@ -5,8 +5,10 @@
 // check passed. The production build replaces `process.env` with `{}`, so only the dev server shows that one; the
 // production build is what is deployed. The three worker reference cases run on each server's plain URL.
 // Three pages run at once, each in a browser context of its own.
+// `--part 1/2` runs one part of the steps; all parts together run each step once (browser-steps.ts).
 // Needs the engine built and the game data and examples copied, which `npm run build` does, and, once,
-// `npx playwright install --only-shell chromium`.
+// `PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install --only-shell chromium` (checkouts share the browsers, and without
+// the variable an install removes those of other Playwright versions).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { inflateSync } from 'node:zlib';
@@ -17,11 +19,21 @@ import { createServer, preview } from 'vite';
 import { encodeBlueprintFileBrowser } from 'clock-generator/browser';
 import { readCommittedJson } from 'clock-generator/committed-data';
 import { atOnce } from './at-once.ts';
+import { BROWSER_STEPS, BUILT, DEV, readPart, stepsOfPart } from './browser-steps.ts';
 
 // one machine and two inserters, so quick, and its generation runs the as-built check that read process.env
 // (automation science's does not reach it)
 const EXAMPLE = /^Logistic science pack/;
 const TIMEOUT_MS = 60_000;
+
+let part, planned;
+try {
+    part = readPart(process.argv.slice(2));
+    planned = stepsOfPart(BROWSER_STEPS, part);
+} catch (error) {
+    console.error(error.message);
+    process.exit(1);
+}
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 for (const file of ['public/data-filtered.json', 'public/examples/index.json', 'dist/index.html']) {
@@ -588,7 +600,33 @@ function differingMember(actual, expected, at = '$') {
     return undefined;
 }
 
-async function onDefaultSimulator(browser, url, sample, example) {
+/** The chemical science example's finished result on the production build, as the browser keeps it between visits */
+let finishedResult;
+
+/** What the browser keeps of `page`, once the finished generation is in it */
+async function keptByBrowser(page) {
+    const kept = () => page.evaluate(() => new Promise((resolve, reject) => {
+        const open = indexedDB.open('clock-generator-results');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+            const count = open.result.transaction('records').objectStore('records').count();
+            count.onerror = () => reject(count.error);
+            count.onsuccess = () => {
+                open.result.close();
+                resolve(count.result > 0);
+            };
+        };
+    }));
+    const end = Date.now() + TIMEOUT_MS;
+    // not waitForFunction: it takes the promise itself for true
+    while (!(await kept())) {
+        if (Date.now() > end) throw new Error('the browser did not keep the finished result');
+        await settle(page);
+    }
+    return page.context().storageState({ indexedDB: true });
+}
+
+async function onDefaultSimulator(browser, url, sample, example, server) {
     const page = await browser.newPage();
     page.setDefaultTimeout(TIMEOUT_MS * 3);
     const errors = [];
@@ -678,6 +716,7 @@ async function onDefaultSimulator(browser, url, sample, example) {
         const summary = summaries.find(line => line.outcome === 'done');
         if (!(summary?.answered > 0) || summary.panics !== 0 || summary.tasks_without_core !== undefined) errors.push('no successful native generation summary');
         console.log(`  ${sample}: ${results.length} worker results and ${summary?.answered ?? 0} native answers`);
+        if (server === BUILT && sample === 'chemical') finishedResult = await keptByBrowser(page);
     } catch (error) {
         errors.push(await failure(page, error));
     } finally {
@@ -843,16 +882,26 @@ const rectOf = (page, selector) => page.evaluate(selector => {
     return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height, clientWidth: element.clientWidth, clientHeight: element.clientHeight, scrollWidth: element.scrollWidth, scrollHeight: element.scrollHeight };
 }, selector);
 
-/** Generates the chemical science example in `context`; returns the page on its Results view */
-async function generatedResults(context, url, errors) {
+/** Opens the page in `context`, made with `finishedResult`, as a user who comes back finds it; returns the page on its Results view */
+async function openedResults(context, url, errors) {
+    if (!finishedResult) throw new Error('the chemical worker reference step left no finished result to open');
     const page = await context.newPage();
-    page.setDefaultTimeout(PHONE_TIMEOUT_MS);
+    page.setDefaultTimeout(TIMEOUT_MS);
+    // an error a worker throws and does not catch reaches only the Worker object on the page: this logs it
+    await page.addInitScript(() => {
+        const PageWorker = window.Worker;
+        window.Worker = class extends PageWorker {
+            constructor(...args) {
+                super(...args);
+                this.addEventListener('error', (event) => console.error(`Uncaught in a worker: ${event.message}`));
+            }
+        };
+    });
     page.on('pageerror', (error) => errors.push(`page: ${error.message}`));
+    page.on('console', (message) => {
+        if (message.type() === 'error') errors.push(`${message.worker() ? 'worker' : 'page'} console: ${message.text()}`);
+    });
     await page.goto(url);
-    await pickExample(page, RESULTS_EXAMPLE);
-    await page.getByRole('button', { name: 'Generate', exact: true }).click();
-    await page.getByRole('button', { name: 'Copy blueprint' }).first().waitFor({ timeout: PHONE_TIMEOUT_MS });
-    await page.waitForFunction(() => !document.body.innerText.includes('while generating'), undefined, { timeout: PHONE_TIMEOUT_MS });
     await page.locator('[data-timing-results]').waitFor();
     await settle(page);
     page.setDefaultTimeout(10_000);
@@ -860,14 +909,30 @@ async function generatedResults(context, url, errors) {
 }
 
 /**
- * The Results view at a phone or tablet size, in a touch context (`isMobile`, `hasTouch`): one generated page carries
+ * Picks the chemical science example at the page's size and presses Generate, then waits until the generation runs, not
+ * for its end: the old clocks are gone, and the progress counts the clocks to make, which a worker's plan gives.
+ */
+async function startsGeneration(page) {
+    page.setDefaultTimeout(TIMEOUT_MS);
+    // Configure's card with the examples, which a page without a build shows by itself
+    await ensureToggle(page, page.getByRole('button', { name: 'Configure', exact: true }), 'aria-pressed', 'true');
+    await page.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('menuitem', { name: 'Getting started' }).click();
+    await pickExample(page, RESULTS_EXAMPLE);
+    await page.getByRole('button', { name: 'Generate', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('[role="progressbar"][aria-label="Generating clocks"][aria-valuenow]')
+        && !document.querySelector('[data-rail-clock]'));
+}
+
+/**
+ * The Results view at a phone or tablet size, in a touch context (`isMobile`, `hasTouch`): one page carries
  * the states below in order, and every tap is a finger's (`fingerTap`). With `SWITCH_SHOTS` set to a folder, a
  * screenshot of each state goes there.
  */
 async function phoneResultsAt(browser, url, viewport) {
     const errors = [];
     const width = viewport.width;
-    const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true });
+    const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true, storageState: finishedResult });
     const shots = process.env.SWITCH_SHOTS;
     let page;
     const shoot = async (state) => {
@@ -1047,7 +1112,7 @@ async function phoneResultsAt(browser, url, viewport) {
     });
 
     try {
-        page = await generatedResults(context, url, errors);
+        page = await openedResults(context, url, errors);
 
         await state('default', async () => {
             await shoot('default');
@@ -1213,8 +1278,18 @@ async function phoneResultsAt(browser, url, viewport) {
                         await page.waitForTimeout(16);
                     }
                     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-                    await page.waitForTimeout(800);
-                    const after = await page.evaluate(() => window.scrollY);
+                    // up to 800 ms, until the page has scrolled and stands still
+                    const after = await page.evaluate(from => new Promise((resolve) => {
+                        const end = performance.now() + 800;
+                        let last = window.scrollY, still = 0;
+                        const look = () => {
+                            still = window.scrollY === last ? still + 1 : 0;
+                            last = window.scrollY;
+                            if (performance.now() > end || (from - last >= 100 && still >= 6)) resolve(last);
+                            else requestAnimationFrame(look);
+                        };
+                        look();
+                    }), start.scrollY);
                     if (start.scrollY - after < 100) out.push(`a swipe down from ${name} scrolled the page up by ${(start.scrollY - after).toFixed(0)} px`);
                 }
                 await cdp.detach();
@@ -1237,6 +1312,8 @@ async function phoneResultsAt(browser, url, viewport) {
             await A1('second-clock');
             await shoot('second-clock');
         });
+
+        await startsGeneration(page);
     } catch (error) {
         errors.push(page ? await failure(page, error) : String(error));
     } finally {
@@ -1280,16 +1357,16 @@ async function timelineTransportAtWrap(page) {
 }
 
 /**
- * The Results view on desktop sizes in a plain (mouse) context, one generated page resized in turn: two columns at
+ * The Results view on desktop sizes in a plain (mouse) context, one page resized in turn: two columns at
  * 900 px and wider (three at 1920, where the build docks beside the timeline), the clock list beside the selected clock
  * at exactly 900 px, nothing wider than the screen, and the "Shift-click compare" hint for a mouse.
  */
 async function desktopResultsAt(browser, url) {
     const errors = [];
-    const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+    const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, storageState: finishedResult });
     let page;
     try {
-        page = await generatedResults(context, url, errors);
+        page = await openedResults(context, url, errors);
         for (const [width, height, tracks] of [[1920, 1080, 3], [1440, 900, 2], [1024, 768, 2], [900, 900, 2]]) {
             await page.setViewportSize({ width, height });
             await settle(page);
@@ -1308,6 +1385,7 @@ async function desktopResultsAt(browser, url) {
             if (width === 1440 && !(await page.getByText('Shift-click compare').isVisible())) errors.push('Results@1440: "Shift-click compare" does not show for a mouse');
         }
         errors.push(...await timelineTransportAtWrap(page));
+        await startsGeneration(page);
     } catch (error) {
         errors.push(page ? await failure(page, error) : String(error));
     } finally {
@@ -1326,62 +1404,57 @@ if (workerProblems.length > 0) {
 /** The seconds since `start`, for the progress lines: a step that slows down shows in the log */
 const took = start => ` (${((Date.now() - start) / 1000).toFixed(1)} s)`;
 
-const dev = 'the dev server';
-const built = 'the production build';
-const servers = {
-    [dev]: await createServer({ root, logLevel: 'warn', server: { port: 5173 } }).then((server) => server.listen()),
-    [built]: await preview({ root, logLevel: 'warn', preview: { port: 4173, open: false } }),
+const reference = (sample, example) => (browser, url, server) => onDefaultSimulator(browser, url, sample, example, server);
+
+/** How each step of browser-steps.ts runs: gives its errors, none when it passed */
+const RUNS = new Map([
+    ['Generate the logistic science example; its result text names the backpressure start', generateAt],
+    ...CORE_EXAMPLES.map(([sample, example]) => [`Match the ${sample} worker reference`, reference(sample, example)]),
+    ...PHONE_VIEWPORTS.map(viewport => [`The Results view is one column with every control in reach on a ${viewport.width}x${viewport.height} touch screen`,
+        (browser, url) => phoneResultsAt(browser, url, viewport)]),
+    ['The Results view keeps its desktop columns, and the Timeline controls stay in place as ticks advance', desktopResultsAt],
+    ['Check and generate the furnace', checkFurnace],
+    ['The result text names the cold start', coldStartTextAt],
+    ['Repair the output route with focus preserved', repairOutputFocusAt],
+    ['Turn the cold start switch on and off', coldStartSwitchAt],
+    ['Paste setpoint item names fit at 900 and 390 px', pasteSetpointItemFitsAt],
+    ['A missing simulator shows its error and no result', unavailableSimulator],
+]);
+const listed = new Set(BROWSER_STEPS.map(({ what }) => what));
+const unmatched = [...listed.symmetricDifference(new Set(RUNS.keys()))];
+if (unmatched.length > 0) throw new Error(`browser-steps.ts and RUNS do not name the same steps: ${unmatched.join('; ')}`);
+
+const START = {
+    [DEV]: () => createServer({ root, logLevel: 'warn', server: { port: 5173 } }).then((server) => server.listen()),
+    [BUILT]: () => preview({ root, logLevel: 'warn', preview: { port: 4173, open: false } }),
 };
+const servers = {};
+for (const server of new Set(planned.map(step => step.server))) servers[server] = await START[server]();
 const browser = await chromium.launch();
-let failed = workerProblems.length > 0;
+let passed = 0;
 
-const GENERATE = 'Generate the logistic science example; its result text names the backpressure start';
-
-/** One check on one server: `run` gives its errors, none when it passed */
-const step = (server, what, run) => ({
-    name: `${what}, on ${server}`,
-    // the first page makes the dev server bundle the dependencies, which can reload every page that is open then
-    after: server === dev && what !== GENERATE ? `${GENERATE}, on ${dev}` : undefined,
+const steps = planned.map(({ name, what, server, after }) => ({
+    name,
+    after,
     async run() {
         const start = Date.now();
-        const errors = await run(browser, servers[server].resolvedUrls.local[0]).catch(error => [String(error)]);
+        const errors = await RUNS.get(what)(browser, servers[server].resolvedUrls.local[0], server).catch(error => [String(error)]);
         if (errors.length > 0) {
-            failed = true;
-            console.error(`FAILED${took(start)}: ${this.name}\n${errors.map(error => `  ${error}`).join('\n')}`);
+            console.error(`FAILED${took(start)}: ${name}\n${errors.map(error => `  ${error}`).join('\n')}`);
         } else {
-            console.log(`Passed${took(start)}: ${this.name}`);
+            passed++;
+            console.log(`Passed${took(start)}: ${name}`);
         }
     },
-});
-const reference = (server, wanted) => {
-    const [sample, example] = CORE_EXAMPLES.find(([name]) => name === wanted);
-    return step(server, `Match the ${sample} worker reference`, (browser, url) => onDefaultSimulator(browser, url, sample, example));
-};
-const onBoth = (what, run) => [dev, built].map(server => step(server, what, (browser, url) => run(browser, url, server)));
+}));
 
 /** Pages open at once. Each generates in workers of its own */
 const PAGES = 3;
-// the long ones first, so that no page is left with one at the end
-const steps = [
-    ...onBoth(GENERATE, generateAt),
-    ...[dev, built].map(server => reference(server, 'electromagnetic')),
-    ...PHONE_VIEWPORTS.map(viewport => step(built, `The Results view is one column with every control in reach on a ${viewport.width}x${viewport.height} touch screen`,
-        (browser, url) => phoneResultsAt(browser, url, viewport))),
-    ...[dev, built].map(server => reference(server, 'chemical')),
-    step(built, 'The Results view keeps its desktop columns, and the Timeline controls stay in place as ticks advance', desktopResultsAt),
-    ...onBoth('Check and generate the furnace', checkFurnace),
-    ...[dev, built].map(server => reference(server, 'utility')),
-    ...onBoth('The result text names the cold start', coldStartTextAt),
-    ...onBoth('Repair the output route with focus preserved', repairOutputFocusAt),
-    ...onBoth('Turn the cold start switch on and off', coldStartSwitchAt),
-    ...onBoth('Paste setpoint item names fit at 900 and 390 px', pasteSetpointItemFitsAt),
-    ...onBoth('A missing simulator shows its error and no result', unavailableSimulator),
-];
 try {
     await atOnce(steps, PAGES);
-    console.log(`${steps.length} checks ran`);
 } finally {
+    console.log(`${passed} of ${steps.length} steps passed${part.parts > 1 ? ` in part ${part.part}/${part.parts}, of ${BROWSER_STEPS.length} in all parts` : ''}`);
     await browser.close();
     await Promise.all(Object.values(servers).map(server => server.close()));
 }
-process.exit(failed ? 1 : 0);
+process.exit(workerProblems.length > 0 || passed !== steps.length ? 1 : 0);

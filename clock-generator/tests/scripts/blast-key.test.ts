@@ -28,7 +28,7 @@ describe('the environment in the engine state of a run folder', () => {
         repo = path.join(dir, 'repo');
         for (const [name, text] of Object.entries({
             '.gitignore': 'clock-generator-core/target/\n',
-            'clock-generator/resources/data.json': '{"a":1}', 'clock-generator/package-lock.json': '{}',
+            'clock-generator/resources/data.json': '{"a":1}', 'package-lock.json': '{}',
             'clock-generator/tsconfig.json': '{}', 'clock-generator/src/x.ts': 'export {}',
             'clock-generator-core/Cargo.toml': '[workspace]\n', 'clock-generator-core/crates/core/src/lib.rs': 'pub fn a() {}\n',
             'clock-generator-core/README.md': '# core\n', 'clock-generator-core/crates/core/src/world/belts/pickup_geometry.rs': 'geometry',
@@ -42,6 +42,29 @@ describe('the environment in the engine state of a run folder', () => {
         }
     });
     afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+    it('reads the lock file of the root, and the engine\'s own in a commit from before the npm workspace', () => {
+        const gitIn = (...args: string[]) => {
+            const done = run('git', args, { ...clean(), ...git }, repo);
+            if (done.status !== 0) throw new Error(done.stderr);
+        };
+        const now = engineOf().engine;
+        fs.writeFileSync(path.join(repo, 'package-lock.json'), '{"a":1}');
+        expect(engineOf().engine).not.toBe(now);
+        gitIn('checkout', '-q', '--', '.');
+        gitIn('checkout', '-q', '-b', 'before');
+        gitIn('mv', 'package-lock.json', 'clock-generator/package-lock.json');
+        gitIn('commit', '-q', '-m', 'the engine\'s own lock file');
+        // the same dependencies, so the same key
+        expect(engineOf().engine).toBe(now);
+        gitIn('rm', '-q', 'clock-generator/package-lock.json');
+        gitIn('commit', '-q', '-m', 'no lock file');
+        const none = key();
+        gitIn('checkout', '-q', 'main');
+        expect(none.status).not.toBe(0);
+        expect(none.stderr).toContain('no package-lock.json');
+        expect(engineOf().engine).toBe(now);
+    });
 
     it('keeps the key of an environment with none of them set what it was before the field', () => {
         const engine = engineOf();

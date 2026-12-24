@@ -11,14 +11,15 @@ const runner = { RUNNER_OS: 'Linux', RUNNER_ARCH: 'X64', ImageOS: 'ubuntu24', Im
 const git_user = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
 const addon_deps = 'clock-generator-core/target/addon/libengine_node.d';
 type Kind = 'addon' | 'wasm';
+type Build = 'shipping' | 'quick';
 
 describe('core-cache-key.sh', () => {
     let dir: string, repo: string;
 
     const run = (args: string[], env: Record<string, string | undefined> = {}) =>
         spawnSync('bash', [script, ...args], { cwd: repo, encoding: 'utf8', env: { PATH: `${dir}/bin:${process.env.PATH}`, HOME: dir, ...runner, ...env } });
-    const key = (kind: Kind, env?: Record<string, string>) => {
-        const done = run(['key', kind], env);
+    const key = (kind: Kind, env?: Record<string, string>, build: Build = 'shipping') => {
+        const done = run(['key', kind, build], env);
         if (done.status !== 0) throw new Error(done.stderr);
         return done.stdout.trim();
     };
@@ -58,8 +59,31 @@ describe('core-cache-key.sh', () => {
 
     it('stays the same for the same commit and names the runner, the Rust and the profile', () => {
         expect(key('addon')).toBe(key('addon'));
-        expect(key('addon')).toMatch(/^rust-core-addon-v\d+-Linux-X64-ubuntu24-20261201\.1\.0-rust1\.2\.3-addon-[0-9a-f]{64}$/);
+        expect(key('addon')).toMatch(/^rust-core-addon-shipping-v\d+-Linux-X64-ubuntu24-20261201\.1\.0-rust1\.2\.3-addon-[0-9a-f]{64}$/);
         expect(key('wasm')).toMatch(/-rust1\.2\.3-wasm32-release-[0-9a-f]{64}$/);
+    });
+
+    it('names the way of compiling, so that no lookup for one can find a build of the other', () => {
+        for (const kind of ['addon', 'wasm'] as const) {
+            const [shipping, quick] = (['shipping', 'quick'] as const).map(build => key(kind, {}, build));
+            expect.soft(shipping.startsWith(`rust-core-${kind}-shipping-`), kind).toBe(true);
+            expect.soft(quick.startsWith(`rust-core-${kind}-quick-`), kind).toBe(true);
+            // the settings are part of the hash too, so a change of them moves the key
+            expect.soft(quick.slice(-64), kind).not.toBe(shipping.slice(-64));
+        }
+        for (const args of [['key', 'addon'], ['key', 'addon', 'other'], ['check', 'addon', 'some-key']]) {
+            const done = run(args);
+            expect.soft(done.status, args.join(' ')).toBe(2);
+            expect.soft(done.stdout, args.join(' ')).toBe('');
+        }
+    });
+
+    it('changes nothing of the profiles for what ships, and only the profile of the build for the quick way', () => {
+        const settings = (kind: Kind, build: Build) => run(['settings', kind, build]).stdout;
+        expect(settings('addon', 'shipping')).toBe('');
+        expect(settings('wasm', 'shipping')).toBe('');
+        expect(settings('addon', 'quick')).toBe('CARGO_PROFILE_ADDON_LTO=thin\nCARGO_PROFILE_ADDON_CODEGEN_UNITS=4\n');
+        expect(settings('wasm', 'quick')).toBe('CARGO_PROFILE_RELEASE_LTO=thin\nCARGO_PROFILE_RELEASE_CODEGEN_UNITS=4\n');
     });
 
     it.each([
@@ -103,7 +127,7 @@ describe('core-cache-key.sh', () => {
     });
 
     it('gives no key when the runner does not say what it is', () => {
-        const done = run(['key', 'addon'], { ImageVersion: undefined });
+        const done = run(['key', 'addon', 'shipping'], { ImageVersion: undefined });
         expect(done.status).not.toBe(0);
         expect(done.stdout).toBe('');
     });
@@ -112,7 +136,7 @@ describe('core-cache-key.sh', () => {
         const check = (expected: string, env: Record<string, string> = {}) => {
             const output = path.join(dir, 'output');
             fs.writeFileSync(output, '');
-            const done = run(['check', 'addon', expected], { ...env, GITHUB_OUTPUT: output });
+            const done = run(['check', 'addon', 'shipping', expected], { ...env, GITHUB_OUTPUT: output });
             return { status: done.status, stdout: done.stdout, output: fs.readFileSync(output, 'utf8') };
         };
         const deps = (...files: string[]) => write(addon_deps, `${repo}/clock-generator-core/target/addon/libengine_node.so: ${files.map(file => `${repo}/${file}`).join(' ')}\n`);
@@ -121,6 +145,8 @@ describe('core-cache-key.sh', () => {
             deps('clock-generator-core/crates/core/src/lib.rs', 'clock-generator-core/crates/node/src/lib.rs');
             expect(check(key('addon'))).toMatchObject({ status: 0, output: 'same=true\n' });
             expect(check(key('addon'), { ImageVersion: '20261208.1.0' })).toMatchObject({ status: 0, output: 'same=false\n' });
+            // a build is never saved under the key of the other way
+            expect(check(key('addon', {}, 'quick'))).toMatchObject({ status: 0, output: 'same=false\n' });
             // no key was worked out for the run
             expect(check('')).toMatchObject({ status: 0, output: 'same=false\n' });
         });

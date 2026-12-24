@@ -7,7 +7,7 @@
     "commit": "0f8eff7e10c919854754e440f433b02b4df124b8",
     "frozen_head": "0f8eff7e10c919854754e440f433b02b4df124b8",
     "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
-    "clock_sha256": "dc380f28f09885469913e0a4d775ff96765f3df64b453a5132e9a5e228c110cd",
+    "clock_sha256": "77a11859919cfe245d999a7a86ce5bea52f057f50b9b9951871fc5fc16c16e6f",
     "clock_basis": "capture"
    },
    "native": {
@@ -69,7 +69,7 @@
      "rate": 80,
      "supply": "backed_up"
     },
-    "clock_sha256": "dc380f28f09885469913e0a4d775ff96765f3df64b453a5132e9a5e228c110cd"
+    "clock_sha256": "77a11859919cfe245d999a7a86ce5bea52f057f50b9b9951871fc5fc16c16e6f"
    }
   },
   "generated-backed-up": {
@@ -78,7 +78,7 @@
     "commit": "0f8eff7e10c919854754e440f433b02b4df124b8",
     "frozen_head": "0f8eff7e10c919854754e440f433b02b4df124b8",
     "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
-    "clock_sha256": "dc380f28f09885469913e0a4d775ff96765f3df64b453a5132e9a5e228c110cd",
+    "clock_sha256": "77a11859919cfe245d999a7a86ce5bea52f057f50b9b9951871fc5fc16c16e6f",
     "clock_basis": "capture"
    },
    "native": {
@@ -140,7 +140,7 @@
      "rate": 80,
      "supply": "backed_up"
     },
-    "clock_sha256": "dc380f28f09885469913e0a4d775ff96765f3df64b453a5132e9a5e228c110cd"
+    "clock_sha256": "77a11859919cfe245d999a7a86ce5bea52f057f50b9b9951871fc5fc16c16e6f"
    }
   },
   "per-hand-as-is": {
@@ -149,7 +149,7 @@
     "commit": "f659fb4b",
     "frozen_head": "f659fb4b",
     "note": "recorded under the protocol in game ticks on the per-hand windows' clock (#638)",
-    "clock_sha256": "7de289c785c103b91b175bb4d83d8bb2414d7081f9d1c1c41dc3a6e359485037",
+    "clock_sha256": "43257fa620149f7bbca51a29f825dd93aaddaca25240ba1bfeffab4722ba4ff3",
     "clock_basis": "capture"
    },
    "native": {
@@ -211,7 +211,7 @@
      "rate": 80,
      "supply": "backed_up"
     },
-    "clock_sha256": "7de289c785c103b91b175bb4d83d8bb2414d7081f9d1c1c41dc3a6e359485037"
+    "clock_sha256": "43257fa620149f7bbca51a29f825dd93aaddaca25240ba1bfeffab4722ba4ff3"
    }
   },
   "per-hand-backed-up": {
@@ -220,7 +220,7 @@
     "commit": "bb1598e8",
     "frozen_head": "bb1598e8",
     "note": "recorded under the protocol in game ticks on the engine of this head; pr is set when the PR is opened",
-    "clock_sha256": "7de289c785c103b91b175bb4d83d8bb2414d7081f9d1c1c41dc3a6e359485037",
+    "clock_sha256": "43257fa620149f7bbca51a29f825dd93aaddaca25240ba1bfeffab4722ba4ff3",
     "clock_basis": "capture"
    },
    "native": {
@@ -282,7 +282,7 @@
      "rate": 80,
      "supply": "backed_up"
     },
-    "clock_sha256": "7de289c785c103b91b175bb4d83d8bb2414d7081f9d1c1c41dc3a6e359485037"
+    "clock_sha256": "43257fa620149f7bbca51a29f825dd93aaddaca25240ba1bfeffab4722ba4ff3"
    }
   }
  }

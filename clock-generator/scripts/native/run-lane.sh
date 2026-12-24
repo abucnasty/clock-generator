@@ -59,7 +59,9 @@ case "$LANE" in *[!A-Za-z0-9._-]*) die "a lane name is letters, digits, dot, das
 [ -n "$FROZEN" ] || die "no frozen head: -f <commit|file> or <root>/FROZEN_HEAD"
 [ -f "$FROZEN" ] && FROZEN=$(tr -d '[:space:]' < "$FROZEN")
 FROZEN=$(git -C "$W" rev-parse --verify "$FROZEN^{commit}" 2>/dev/null) || die "the frozen head is not a commit of $W"
-[ -x "$W/clock-generator/node_modules/.bin/vitest" ] || die "no node_modules in $W/clock-generator: run scripts/worktree/setup.sh $W"
+# npm puts vitest in the engine's folder or, when the page has the same version, in the root's
+VITEST="$W/clock-generator/node_modules/.bin/vitest"; [ -x "$VITEST" ] || VITEST="$W/node_modules/.bin/vitest"
+[ -x "$VITEST" ] || die "no vitest for $W/clock-generator: run scripts/worktree/setup.sh $W"
 for l in "${LISTS[@]}"; do [ -f "$l" ] || die "no list file $l"; done
 case "$MODE" in record|replay|generate) ;; *) die "-m is record, replay or generate" ;; esac
 
@@ -111,7 +113,7 @@ grep -hv '^[[:space:]]*\(#\|$\)' "${LISTS[@]}" | while IFS="$(printf '\t')" read
     done
   fi
   log="$ROOT/logs/$LANE/$(date +%H%M%S)-$(printf '%s' "$pattern" | tr -c 'A-Za-z0-9-' '_' | cut -c1-90).log"
-  ./node_modules/.bin/vitest run --config vitest.game.config.ts "$file" -t "$pattern" --reporter=verbose > "$log" 2>&1
+  "$VITEST" run --config vitest.game.config.ts "$file" -t "$pattern" --reporter=verbose > "$log" 2>&1
   result=$(grep -E '^ +Tests ' "$log" | tail -1)
   # vitest 4 counts -t-filtered tests as skipped: accept "<n> passed | <m> skipped (<t>)" or "<n> passed (<n>)", and
   # reject any "failed"

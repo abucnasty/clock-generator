@@ -7,6 +7,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { defineConfig, loadEnv, searchForWorkspaceRoot, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { durationSequencer } from './scripts/duration-sequencer.ts'
 import { gameDataPlugin } from './scripts/game-data-plugin.ts'
 import { uiBoundaries } from './scripts/ui-boundaries.ts'
 
@@ -52,6 +53,43 @@ const aliases = Object.entries(compilerOptions.paths).map(([name, [target]]) => 
   replacement: fileURLToPath(new URL(target.replace(/\/\*$/, ''), import.meta.url)),
 }))
 
+// What `import { … } from '@mui/material'` names without a folder of its own
+const mui_shared: Record<string, string> = {
+  alpha: '@mui/material/styles', createTheme: '@mui/material/styles', ThemeProvider: '@mui/material/styles', useTheme: '@mui/material/styles',
+  useEventCallback: '@mui/material/utils',
+}
+const muiSourceOf = (name: string, folder: string) => {
+  if (existsSync(resolve(folder, name, 'index.js'))) return `@mui/material/${name}`
+  // the index would serve any name, and slow the tests down without a word
+  if (!mui_shared[name]) throw new Error(`mui-imports: ${folder} has no folder ${name}. Name its entry in mui_shared (vite.config.ts).`)
+  return mui_shared[name]
+}
+
+// Tests only: `import { Box } from '@mui/material'` loads Box from its own folder. The index loads all of MUI, which every
+// test file would do anew; the production build drops what it does not use by itself.
+const muiImports = (): Plugin => {
+  // wherever npm put the package: in the root's node_modules or in this folder's. Not found, this throws
+  const folder = dirname(createRequire(import.meta.url).resolve('@mui/material/package.json'))
+  const importOf = (name: string) => {
+    const source = muiSourceOf(name, folder)
+    return source.endsWith(`/${name}`) ? `import ${name} from '${source}';` : `import { ${name} } from '${source}';`
+  }
+  return {
+    name: 'mui-imports',
+    enforce: 'pre',
+    transform(code, id) {
+      if (id.includes('/node_modules/') || !code.includes(`'@mui/material'`)) return null
+      // as many lines as before, so that an error names the right one
+      return { map: null, code: code.replace(/^import \{([^}]*)\} from '@mui\/material';?/gm, (statement, list: string) => list.split(',')
+        .map(name => name.trim()).filter(name => name && !name.startsWith('type '))
+        .map(importOf).join(' ') + '\n'.repeat(statement.split('\n').length - 1)) }
+    },
+  }
+}
+
+// Tests only: `--shard` (CI) deals the test files out by their measured seconds instead of the hash of their paths
+const sequence = process.env.VITEST ? { sequencer: durationSequencer((await import('vitest/node')).BaseSequencer) } : undefined
+
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => {
   const enabled = loadEnv(mode, process.cwd()).VITE_KEPLER_COMPARE === '1'
@@ -63,7 +101,7 @@ export default defineConfig(({ command, mode }) => {
   if (local_wasm_env && !existsSync(wasm_file)) {
     throw new Error(`CLOCK_CORE_WASM points to a missing file: ${wasm_file}. Build it with npm run build:core:local.`)
   }
-  const plugins = [...(local_wasm_env ? [localCoreWasm(wasm_file)] : []), react(), gameDataPlugin(), uiBoundaries()]
+  const plugins = [...(local_wasm_env ? [localCoreWasm(wasm_file)] : []), react(), gameDataPlugin(), uiBoundaries(), ...(process.env.VITEST ? [muiImports()] : [])]
   return {
   plugins,
   resolve: { alias: aliases },
@@ -93,6 +131,7 @@ export default defineConfig(({ command, mode }) => {
       fractional_loss: repositoryText('clock-generator-core/crates/core/tests/fixtures/fractional-loss.json'),
     } : undefined,
     setupFiles: ['src/test/setup.ts'],
+    sequence,
   },
   worker: {
     format: 'es',
