@@ -316,18 +316,33 @@ fn write_period<S: Serializer>(pairs: &[(Val, u64)], serializer: S) -> Result<S:
     if m == 0 {
         return Segment(&[]).serialize(serializer);
     }
-    let plain = best_period(&pairs.iter().map(|&(v, n)| (v.bits(), n)).collect::<Vec<_>>());
-    let mut best = plain;
-    let mut step = 0.0;
-
-    // Only counters need a stepped search. Reject falling and nonnumeric series
-    // before allocating their differences. The first pair equals nothing.
+    // A strictly increasing counter cannot repeat a plain period. Only
+    // finite, nondecreasing counters are eligible for a stepped one.
     let number = |i: usize| match pairs[i].0 {
         Val::Num(x) => x,
         _ => f64::NAN,
     };
-    if m >= 3 && (0..m).all(|i| number(i).is_finite() && (i == 0 || number(i) >= number(i - 1))) {
-        let diffs: Vec<_> = (0..m).map(|i| (i > 0).then(|| ((number(i) - number(i - 1)).to_bits(), pairs[i].1))).collect();
+    let mut increasing = true;
+    let counter = m >= 3 && (0..m).all(|i| {
+        let x = number(i);
+        if !x.is_finite() { return false; }
+        if i == 0 { return true; }
+        let prev = number(i - 1);
+        increasing &= x > prev;
+        x >= prev
+    });
+    let plain = if m == 1 || (counter && increasing) {
+        (m, 0, 0, 0)
+    } else {
+        best_period(&pairs.iter().map(|&(v, n)| (v.bits(), n)).collect::<Vec<_>>())
+    };
+    let mut best = plain;
+    let mut step = 0.0;
+    if counter {
+        // All runs have positive lengths, so zero makes the first pair unique.
+        let mut diffs = Vec::with_capacity(m);
+        diffs.push((0, 0));
+        diffs.extend((1..m).map(|i| ((number(i) - number(i - 1)).to_bits(), pairs[i].1)));
         let candidate @ (cost, s, p, r) = best_period(&diffs);
         // A tie goes to the plain period. Its keys already establish bit
         // equality, but stepping has to be checked with the decoder's arithmetic.
