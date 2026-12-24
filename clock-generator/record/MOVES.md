@@ -10,7 +10,7 @@ request adds to this file.
 
 ## fix: light the next fuel item in the tick the last one runs out
 
-A burner that uses up its last fuel item in the tick its energy buffer gets full takes the next item in that same tick, as the game does; the simulator took it one tick later. Only the proof data of these two jobs moved: the results hash of their listed alternatives. No selected clock, verdict, rate, window cycle, wake-ups or window changed.
+A burner that uses up its last fuel item in the tick its energy buffer gets full takes the next item in that same tick, as the game does. No recorded build comes to that. The energy of a tick is now calculated in joules in the game's order, so the last digits of the fuel levels differ. Only the proof data of these two jobs moved: the results hash of their listed alternatives. No selected clock, verdict, rate, window cycle, wake-ups or window changed.
 
 - config-ROCKET_FUEL_60 — results hash of 5 alternatives moved; `takt_batches_observed` stays selected at 60 a second, window cycle 128 ticks, wake-ups 507.656.
 - variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP — results hash of 4 alternatives moved; `euclidean_swings` stays selected at 60 a second, window cycle 64 ticks, wake-ups 599.766.
