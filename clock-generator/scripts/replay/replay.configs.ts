@@ -4,7 +4,7 @@
 // config error) is written without windows. Run by scripts/replay/replay.sh record, which installs it into the worktree's
 // tests/game/builds/.scratch/ beside blast.blastrun.ts (whose job list it reads) and runs it with the blast's
 // vitest.scratch-dist.config.ts; it is not run from scripts/.
-// Env: REPLAY_JOBS (the blast's jobs folder or cache entry), REPLAY_INPUTS (the folder to write), BLAST_GROUPS,
+// Env: REPLAY_JOBS (the blast's jobs folder), REPLAY_INPUTS (the folder to write), BLAST_GROUPS,
 // BLAST_SKIP, BLAST_ONLY (as the blast reads them).
 import fs from 'fs'; import path from 'path';
 import { test } from 'vitest';

@@ -171,3 +171,19 @@ describe('compare.py and the text of a clock', () => {
         expect(run(side({ A: sha('c') }), side({ A: sha('c') })).stdout).toContain('alternatives whose text alone changed: 0');
     });
 });
+
+it('runs from an unrelated cwd and leaves a fresh writable script copy unchanged', () => {
+    const [copy, ...sides] = ['copy', 'one', 'two'].map(name => fs.mkdtempSync(path.join(tmp, name)));
+    fs.copyFileSync(compare, path.join(copy, 'compare.py'));
+    for (const dir of sides) fs.writeFileSync(path.join(dir, 'job.json'), JSON.stringify({ group: 'config', name: 'A', error: 'same error', seconds: 1 }));
+    const done = spawnSync('python3', ['-I', path.join(copy, 'compare.py'), ...sides], { cwd: tmp, encoding: 'utf8' });
+    expect([done.status, done.stderr]).toEqual([0, '']);
+    expect(done.stdout).toContain("errors/missing: [('config:A', 'error', True)]");
+    expect(fs.readdirSync(copy).map(file => fs.readFileSync(path.join(copy, file), 'utf8'))).toEqual([fs.readFileSync(compare, 'utf8')]);
+});
+
+it('fails with the named empty side and writes no requested comparison report', () => {
+    const [before, after] = ['before', 'after'].map(name => fs.mkdtempSync(path.join(tmp, name))), report = path.join(before, '_report.json');
+    const done = run(before, after, '--json', report);
+    expect([done.status, done.stdout, done.stderr, fs.existsSync(report)]).toEqual([1, '', `compare.py: no jobs in the before (${before}) or the after (${after}): not a folder of job files\n`, false]);
+});

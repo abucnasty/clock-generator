@@ -8,7 +8,7 @@ bash scripts/blast/blast.sh run .. <out> --log            # writes <out>/maker-l
 bash scripts/blast/blast.sh run .. <out> --repeat-check   # the log, with the repeat check of each listed clock
 ```
 
-- The switch is `BLAST_LOG=1`, which `--log` sets. It turns selection off, so every job is generated and has a log.
+- The switch is `BLAST_LOG=1`, which `--log` sets. Every job then has a log.
 - A log has one JSON line for each event. The first key of a line is `job`, the blast's job key.
 - The record compares the clocks and results with or without the log. The job file reports the generation's loop work in both modes.
 - A file is written whole when its job ends. A job that failed to generate has no log.
