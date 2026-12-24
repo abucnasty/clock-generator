@@ -2652,6 +2652,100 @@ describe('a pasted blueprint', () => {
         });
     });
 
+    describe('a lane that holds nothing, and the order of the lanes', () => {
+        const first = 'lane-item:1:1', second = 'lane-item:1:2';
+        // a belt fed from outside, whose taker fills the chest of a gear machine; with `other`, a second section lies apart from it
+        const outsideFed = (other?: string) => blueprintOf([
+            ...[0.5, 1.5, 2.5].map((y, i) => at(i + 1, 'turbo-transport-belt', 0.5, y, { direction: 8 })),
+            at(10, 'stack-inserter', 1.5, 1.5, { direction: 12 }), at(11, 'steel-chest', 2.5, 1.5),
+            at(12, 'stack-inserter', 3.5, 1.5, { direction: 12 }), at(13, 'assembling-machine-3', 5.5, 1.5, { recipe: 'iron-gear-wheel' }),
+            ...(other === undefined ? [] : [at(30, 'assembling-machine-3', 20.5, 0.5, { recipe: other })]),
+        ]);
+        const lane = (dialog: HTMLElement, key: string) => within(dialog.querySelector<HTMLElement>(`[data-question="${key}"]`)!);
+        const nameOf = (dialog: HTMLElement, key: string) => dialog.querySelector(`[data-question="${key}"]`)!.getAttribute('aria-label');
+        const nothing = (dialog: HTMLElement, key: string) => lane(dialog, key).getByRole('button', { name: /^Nothing/ });
+        const settle = (dialog: HTMLElement, key: string, name: string) => vi.waitFor(() => expect(nameOf(dialog, key)).toBe(name));
+        const pickIron = (user: User, dialog: HTMLElement, key: string) =>
+            pickItem(user, lane(dialog, key).getByRole('button', { name: /^Belt 1, lane \d holds$/ }), 'iron-plate', 'iron-plate');
+        const reviewed = (dialog: HTMLElement, key: string) => { inReview(dialog); return dialog.querySelector(`[data-review-key="${key}"]`)!.getAttribute('aria-label'); };
+        const EMPTY_1 = 'Belt 1, south, lane 1, screen right, Nothing, answered', EMPTY_2 = 'Belt 1, south, lane 2, screen left, Nothing, answered';
+
+        it('offers Nothing beside no suggestions, keeps the other lane open, and imports the lane empty after a change to an item and back', async () => {
+            const { user, dialog } = await openPreview(outsideFed());
+            inEditor(dialog);
+            expect(lane(dialog, first).getByText('Items can enter Belt 1, lane 1, from outside the blueprint. Pick the item it carries, or Nothing.')).toBeDefined();
+            expect(nothing(dialog, first).getAttribute('aria-pressed')).toBe('false');
+            await user.click(nothing(dialog, first));
+            await settle(dialog, first, EMPTY_1);
+            expect(nothing(dialog, first).getAttribute('aria-pressed')).toBe('true');
+            expect(nameOf(dialog, second)).toBe('Belt 1, south, lane 2, screen left, open');
+            expectImportBlocked();
+            await pickIron(user, dialog, second);
+            await settle(dialog, second, 'Belt 1, south, lane 2, screen left, iron-plate, answered');
+            await pickIron(user, dialog, first);
+            await settle(dialog, first, 'Belt 1, south, lane 1, screen right, iron-plate, answered');
+            expect(nothing(dialog, first).getAttribute('aria-pressed')).toBe('false');
+            await user.click(nothing(dialog, first));
+            await settle(dialog, first, EMPTY_1);
+            expect(reviewed(dialog, first)).toBe('Item lane 1, Nothing, Answered');
+            expect((await appliedWhenReady(user)).belts.map(belt => belt.lanes.map(it => it.ingredient))).toEqual([[null, fixtureItem('iron-plate')]]);
+        });
+
+        it.each([
+            ['section', 'transport-belt', /^Section 1: /, { selection: [13] }],
+            ['product', 'copper-cable', 'iron-gear-wheel', { product: fixtureItem('iron-gear-wheel') }],
+        ] as const)('keeps both lanes answered with Nothing in a chosen %s, says so where it is cut, and lets the user change one there', async (_, other, choice, asked_with) => {
+            const { user, dialog } = await openPreview(outsideFed(other));
+            inEditor(dialog);
+            for (const key of [first, second]) await user.click(nothing(dialog, key));
+            await settle(dialog, first, EMPTY_1);
+            await settle(dialog, second, EMPTY_2);
+            await user.click(inScope(dialog).getByRole('radio', { name: choice }));
+            const cut = within(await within(dialog).findByRole('group', { name: 'Where the selection is cut' }));
+            expect(cut.getByText('Takes from Belt 1, lane 1')).toBeDefined();
+            expect(cut.getByText('Nothing')).toBeDefined();
+            expect(reviewed(dialog, second)).toBe('Item lane 2, Nothing, Answered');
+            editKey(dialog, first);
+            await pickIron(user, dialog, first);
+            await settle(dialog, first, 'Belt 1, south, lane 1, screen right, iron-plate, answered');
+            expect(nameOf(dialog, second)).toBe(EMPTY_2);
+            expect(lastBlueprintQuery().inputs).toMatchObject({ ...asked_with, answers: { [first]: fixtureItem('iron-plate'), [second]: null } });
+            expect((await appliedWhenReady(user)).belts.map(belt => belt.lanes.map(it => it.ingredient))).toEqual([[fixtureItem('iron-plate'), null]]);
+        });
+
+        it('marks Nothing as conflicting, not as chosen, where an inserter drops an item onto the lane', async () => {
+            const taker = (n: number, y: number) => [at(n, 'stack-inserter', 1.5, y, { direction: 12 }), at(n + 1, 'biochamber', 3.5, y, { recipe: 'jellynut-processing' })];
+            const { user, dialog } = await openPreview(blueprintOf([
+                ...Array.from({ length: 10 }, (_, i) => at(i + 1, 'turbo-transport-belt', 0.5, i + 0.5, { direction: 8 })), ...taker(20, 2.5), ...taker(30, 7.5),
+                at(40, 'infinity-chest', -1.5, 4.5, { infinity_settings: { filters: [{ index: 1, name: 'jellynut', count: 50, mode: 'at-least' }] } }),
+                at(41, 'stack-inserter', -0.5, 4.5, { direction: 12 }),
+            ]));
+            inEditor(dialog);
+            await user.click(nothing(dialog, first));
+            await lane(dialog, first).findByText('Inserter 41 brings jellynut to this lane. The selected item conflicts with that feed.');
+            expect(nothing(dialog, first).getAttribute('aria-label')).toBe('Nothing, conflicts with its feed');
+            expect(nothing(dialog, first).getAttribute('aria-pressed')).toBe('false');
+            expectImportBlocked();
+        });
+
+        it.each([
+            ['north', 0, 'screen left', 'screen right'], ['east', 4, 'top', 'bottom'], ['south', 8, 'screen right', 'screen left'], ['west', 12, 'bottom', 'top'],
+        ] as const)('shows lane 1 above lane 2 on a belt that goes %s, each with its side', async (heading, direction, side_1, side_2) => {
+            const upright = direction % 8 === 0;
+            const { dialog } = await openPreview(blueprintOf([
+                ...[0.5, 1.5, 2.5].map((along, i) => at(i + 1, 'turbo-transport-belt', upright ? 0.5 : along, upright ? along : 0.5, { direction })),
+                at(10, 'stack-inserter', 1.5, 1.5, { direction: upright ? 12 : 0 }),
+                at(11, 'steel-chest', upright ? 2.5 : 1.5, upright ? 1.5 : 2.5),
+            ]));
+            inEditor(dialog);
+            const boxes = [...dialog.querySelectorAll<HTMLElement>('[data-lane]')];
+            const line = boxes[0].dataset.question!.split(':')[1];
+            expect(boxes.map(box => box.dataset.question)).toEqual([`lane-item:${line}:1`, `lane-item:${line}:2`]);
+            expect(boxes.map(box => box.getAttribute('aria-label'))).toEqual([`Belt 1, ${heading}, lane 1, ${side_1}, open`, `Belt 1, ${heading}, lane 2, ${side_2}, open`]);
+            expect(getComputedStyle(boxes[0].parentElement!).flexDirection).toBe('column');
+        });
+    });
+
     it('fills the lane that holds the other ingredient when one lane is answered, asks no second question, and saves both lanes', async () => {
         // a belt of two ingredients that nothing puts on it: a taker into a machine of logistic science packs and a taker into a chest
         const belt = (entity_number: number, y: number) => ({ entity_number, name: 'transport-belt', position: { x: 0.5, y }, direction: 8 });

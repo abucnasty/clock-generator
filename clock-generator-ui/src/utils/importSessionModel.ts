@@ -58,37 +58,31 @@ export interface SessionSource {
 const pictureOfSource = (source: SessionSource) => source.picture ?? source;
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Lane order on the picked stretch
+// Lane sides on the picked stretch
 
 type Heading = 'north' | 'east' | 'south' | 'west';
 
-/** How the two lanes of a belt show in the editor, in the order of the stretch they were picked on */
-interface LaneOrder {
-    /** Rows for an east or west stretch, columns for a north or south one; null where no side can be placed */
-    axis: 'rows' | 'columns' | null;
-    /** The lane shown first (top, or screen left) and the one shown second */
-    order: readonly [1 | 2, 1 | 2];
+/** Where the two lanes of a belt are on the screen, on the stretch they were picked on */
+interface LaneSides {
+    /** The side of lane 1 and the side of lane 2; null where no side can be placed */
     sides: readonly [string, string] | null;
     heading: Heading | null;
 }
 
-const ROWS = ['top', 'bottom'] as const;
-const COLUMNS = ['screen left', 'screen right'] as const;
-
 /** Lane 1 is on the left as you face the way the belt runs. 0 north, 4 east, 8 south, 12 west; anything else has no side. */
-export function laneOrder(direction: number | null): LaneOrder {
+export function laneSides(direction: number | null): LaneSides {
     switch (direction) {
-        case 4: return { axis: 'rows', order: [1, 2], sides: ROWS, heading: 'east' };
-        case 12: return { axis: 'rows', order: [2, 1], sides: ROWS, heading: 'west' };
-        case 0: return { axis: 'columns', order: [1, 2], sides: COLUMNS, heading: 'north' };
-        case 8: return { axis: 'columns', order: [2, 1], sides: COLUMNS, heading: 'south' };
-        default: return { axis: null, order: [1, 2], sides: null, heading: null };
+        case 4: return { sides: ['top', 'bottom'], heading: 'east' };
+        case 12: return { sides: ['bottom', 'top'], heading: 'west' };
+        case 0: return { sides: ['screen left', 'screen right'], heading: 'north' };
+        case 8: return { sides: ['screen right', 'screen left'], heading: 'south' };
+        default: return { sides: null, heading: null };
     }
 }
 
 const DIRECTIONS = new Set([0, 4, 8, 12]);
 
-/** The piece a visit reads the lane order from, with the turn of a curve that is the only piece there is */
+/** The piece a visit reads the lane sides from, with the turn of a curve that is the only piece there is */
 interface StretchReference {
     entity_number: number;
     x: number;
@@ -125,14 +119,14 @@ export function referenceOf(layout: { route_pieces?: readonly SessionRoutePiece[
 }
 
 /**
- * The lane pair of the belt printed as `place`: its line, the reference of its stretch and the order of its lanes. With
- * `pick`, the stretch is the one picked on the map, so a bent belt keeps the way and order the map shows there.
+ * The lane pair of the belt printed as `place`: its line, the reference of its stretch and the sides of its lanes. With
+ * `pick`, the stretch is the one picked on the map, so a bent belt keeps the way and sides the map shows there.
  */
-export function beltPair(layout: SessionLayout, place: number, pick?: { x: number; y: number }): (LaneOrder & { place: number; first: number; reference: StretchReference | null }) | null {
+export function beltPair(layout: SessionLayout, place: number, pick?: { x: number; y: number }): (LaneSides & { place: number; first: number; reference: StretchReference | null }) | null {
     const first = lineAtPlace({ layout }, place);
     if (first === null) return null;
     const reference = referenceOf(layout, first, pick);
-    return { place, first, reference, ...laneOrder(reference?.direction ?? null) };
+    return { place, first, reference, ...laneSides(reference?.direction ?? null) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -300,6 +294,10 @@ export function withLanesSeenElsewhere(seen: ReadonlyMap<string, ImportQuestion>
     // a belt with a lane still asked has no belt row yet, but the selection has it
     const on_belt = new Set([...source.layout.lines.filter(line => line.belt !== null).map(line => line.first),
         ...source.questions.filter(question => question.kind === 'lane-item').map(question => question.subject.entity_number)]);
+    // a belt with both lanes answered with nothing has no belt row either: it is here where an inserter of the selection reaches it
+    for (const line of source.layout.lines) {
+        if (line.belt === null && line.pieces.length > 0 && [1, 2].some(lane => answers[`lane-item:${line.first}:${lane}`] === null)) on_belt.add(line.first);
+    }
     for (const other of others) {
         for (const [key, question] of other) {
             if (question.kind === 'lane-item' && !seen.has(key) && !added.has(key) && !asked.has(key) && on_belt.has(question.subject.entity_number)

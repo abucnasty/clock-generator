@@ -56,7 +56,6 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
         ground_inserters, requested_product, product_scope, paste_key = '', checking = false, copies } = useImportState();
     const { onProfileChange, onAnswer, onClearAnswer, onStaleAnswers, onFilterEdit, onSelectUnits, onSelectProduct, onRateDraftsChange } = useImportActions();
     const { itemLabel } = useGameNames();
-    const clearAnswer = onClearAnswer ?? ((key: string) => onAnswer(key, null));
     const section_units = product_scope ?? pasted.selection?.units ?? [];
     const scope_key = section_units.join(',');
     const selection_key = JSON.stringify([scope_key, pasted.selection?.product]);
@@ -264,12 +263,12 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
             <Box ref={live} aria-live="polite" sx={VISUALLY_HIDDEN} />
             {view === 'scope' && <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                 <SubjectHeading text="Section to clock" back={session.back ? () => go(session.back!) : null} />
-                {picking && <PartPicker pasted={pasted} answers={answers} onAnswer={onAnswer} onClearAnswer={clearAnswer} onOpenLane={openLane} drafts={session.drafts} onSelect={onSelectUnits} counted={counted_units} product_scope={product_scope} />}
-                {choosing_product && <ProductPicker pasted={pasted} answers={answers} onAnswer={onAnswer} onClearAnswer={clearAnswer} onOpenLane={openLane} drafts={session.drafts} onSelect={onSelectProduct} requested={requested_product ?? null} within_section={product_scope !== undefined} />}
+                {picking && <PartPicker pasted={pasted} answers={answers} onAnswer={onAnswer} onClearAnswer={onClearAnswer} onOpenLane={openLane} drafts={session.drafts} onSelect={onSelectUnits} counted={counted_units} product_scope={product_scope} />}
+                {choosing_product && <ProductPicker pasted={pasted} answers={answers} onAnswer={onAnswer} onClearAnswer={onClearAnswer} onOpenLane={openLane} drafts={session.drafts} onSelect={onSelectProduct} requested={requested_product ?? null} within_section={product_scope !== undefined} />}
                 {session.first_open && <Box><Button size="small" variant="outlined" onClick={() => go(() => session.goTo(session.first_open!))}>Go to {nameOf(session.first_open)}</Button></Box>}
             </Box>}
-            {view === 'editor' && <Editor stop={current} rows={rows} pasted={pasted} nameOf={nameOf} pair={active_pair} answers={answers} onAnswer={onAnswer} onClearAnswer={clearAnswer}
-                item_names={item_names} mined_item_names={mined_item_names} session={session} narrow={narrow} onFocusLane={setFocusedLane}
+            {view === 'editor' && <Editor stop={current} rows={rows} pasted={pasted} nameOf={nameOf} pair={active_pair} answers={answers} onAnswer={onAnswer} onClearAnswer={onClearAnswer}
+                item_names={item_names} mined_item_names={mined_item_names} session={session} onFocusLane={setFocusedLane}
                 back={session.back ? () => go(session.back!) : null} back_to_review={back_to_review}
                 onGo={stop => go(() => session.goTo(stop))} next_waits={current_open} />}
             {view === 'review' && <>

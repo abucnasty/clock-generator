@@ -99,8 +99,8 @@ it('draws the proof numbered unit of a plan on the whole paste, without a questi
 type ImportProps = Pick<ComponentProps<typeof BlueprintImportPanel>, 'answers' | 'onAnswer'>;
 
 /** The panel under its provider, from one flat list of what a test sets */
-function BlueprintImportPanel({ settings, footer, narrow, short, onProfileChange, onAnswer, onClearAnswer, onStaleAnswers, onFilterEdit, onSelectUnits, onSelectProduct, onRateDraftsChange, ...state }:
-    ImportPanelState & ImportPanelActions & ComponentProps<typeof Panel>) {
+function BlueprintImportPanel({ settings, footer, narrow, short, onProfileChange, onAnswer, onClearAnswer = () => {}, onStaleAnswers, onFilterEdit, onSelectUnits, onSelectProduct, onRateDraftsChange, ...state }:
+    ImportPanelState & Omit<ImportPanelActions, 'onClearAnswer'> & Partial<Pick<ImportPanelActions, 'onClearAnswer'>> & ComponentProps<typeof Panel>) {
     return <ImportProvider state={state} actions={{ onProfileChange, onAnswer, onClearAnswer, onStaleAnswers, onFilterEdit, onSelectUnits, onSelectProduct, onRateDraftsChange }}>
         <Panel settings={settings} footer={footer} narrow={narrow} short={short} />
     </ImportProvider>;
@@ -115,7 +115,7 @@ it('sends an answer only to the current profile after the import changes', () =>
     }
     const form = (profile_id: string, onAnswer: ImportPanelActions['onAnswer']) =>
         <ImportProvider state={{ pasted: pastedOf(), profiles: PROFILES, profile_id, answers: {}, item_names: ITEMS }}
-            actions={{ onProfileChange: vi.fn(), onAnswer }}><Answer /></ImportProvider>;
+            actions={{ onProfileChange: vi.fn(), onAnswer, onClearAnswer: vi.fn() }}><Answer /></ImportProvider>;
     const { rerender } = show(form('old', previous));
     rerender(form('new', current));
     fireEvent.click(screen.getByRole('button', { name: 'Answer' }));
@@ -843,10 +843,10 @@ describe('the paired editor below the picture', () => {
     const editor = () => screen.getByRole('region', { name: 'Question' });
     const laneGroups = () => within(editor()).getAllByRole('group').filter(group => /, lane \d/.test(group.getAttribute('aria-label') ?? ''));
 
-    it('shows both lanes of the first open belt together, in the order of its southbound stretch, and no other belt', () => {
+    it('shows both lanes of the first open belt together, lane 1 first on its southbound stretch, and no other belt', () => {
         const { container } = drawWith(pastedOf({ questions: LANES() }));
         expect(within(editor()).getByRole('group', { name: 'Belt 1, south' }).tagName).toBe('FIELDSET');
-        expect(laneGroups().map(group => group.getAttribute('aria-label'))).toEqual(['Belt 1, south, lane 2, screen left, open', 'Belt 1, south, lane 1, screen right, open']);
+        expect(laneGroups().map(group => group.getAttribute('aria-label'))).toEqual(['Belt 1, south, lane 1, screen right, open', 'Belt 1, south, lane 2, screen left, open']);
         expect(within(editor()).getAllByText('Open')).toHaveLength(2);
         expect(row(container, 'lane-item:38:1')).toBeNull();
         expect(container.querySelector('[data-lane-editor]')).toBeNull();
@@ -903,6 +903,11 @@ describe('the paired editor below the picture', () => {
         expect(editor().querySelector('[data-question="lane-export:14:2"]')).not.toBeNull();
     });
 
+    it('shows the export rate of lane 1 above that of lane 2 on a southbound belt', () => {
+        drawWith(pastedOf({ written: true, questions: [exportQuestion(14, 1, 1), exportQuestion(14, 1, 2)] }));
+        expect(laneGroups().map(group => group.getAttribute('aria-label'))).toEqual(['Belt 1, south, lane 1, screen right, iron-plate, open', 'Belt 1, south, lane 2, screen left, iron-plate, open']);
+    });
+
     it('says one underground entrance a recheck took away is gone while another on the belt stays', async () => {
         const withEntrances = (pasted: PastedBlueprint, entrances: number[]) => {
             Object.assign(pasted.layout, { output_lines: [{ first: 14, pieces: [14, 15, 16] }], unpaired_output_entrances: entrances });
@@ -938,7 +943,7 @@ describe('the paired editor below the picture', () => {
         expect(onStaleAnswers).toHaveBeenCalledTimes(1);
     });
 
-    it('orders the pair by the stretch clicked on a bent belt, and by its first stretch before that', () => {
+    it('names the sides by the stretch clicked on a bent belt, and by its first stretch before that, lane 1 always first', () => {
         framing.camera = { x: 0, y: 0, zoom: 1 };
         try {
             const pasted = pastedOf({ questions: LANES() });
@@ -950,13 +955,13 @@ describe('the paired editor below the picture', () => {
                 { entity_number: 38, name: 'transport-belt', line: 38, kind: 'belt', x: 10.5, y: 0.5, width: 1, height: 1, direction: 8, shape: 'straight' },
             ];
             const { container } = drawWith(pasted);
-            expect(laneGroups().map(group => group.getAttribute('aria-label'))).toEqual(['Belt 1, south, lane 2, screen left, open', 'Belt 1, south, lane 1, screen right, open']);
+            expect(laneGroups().map(group => group.getAttribute('aria-label'))).toEqual(['Belt 1, south, lane 1, screen right, open', 'Belt 1, south, lane 2, screen left, open']);
             const surface = view(container)!.querySelector('[data-route-surface]')!;
             const at = { clientX: -2.5 * 24, clientY: 2.5 * 24, pointerId: 1, button: 0 };
             fireEvent.pointerDown(surface, at);
             fireEvent.pointerUp(surface, at);
             expect(within(editor()).getByRole('group', { name: 'Belt 1, west' })).toBeDefined();
-            expect(laneGroups().map(group => group.getAttribute('aria-label'))).toEqual(['Belt 1, west, lane 2, top, open', 'Belt 1, west, lane 1, bottom, open']);
+            expect(laneGroups().map(group => group.getAttribute('aria-label'))).toEqual(['Belt 1, west, lane 1, bottom, open', 'Belt 1, west, lane 2, top, open']);
         } finally {
             framing.camera = null;
         }
@@ -965,7 +970,7 @@ describe('the paired editor below the picture', () => {
     it('stays on the belt after an answer, and Next then moves to the next open belt; Back returns without undoing the answer', async () => {
         const { user, again, onAnswer } = drawWith(pastedOf({ questions: LANES() }));
         expect(screen.getByRole<HTMLButtonElement>('button', { name: /^Next/ }).disabled).toBe(true);
-        await user.click(within(laneGroups()[1]).getByRole('button', { name: 'inserter' }));
+        await user.click(within(laneGroups()[0]).getByRole('button', { name: 'inserter' }));
         expect(onAnswer).toHaveBeenLastCalledWith('lane-item:14:1', fixtureItem('inserter'));
         again(pastedOf({ questions: LANES().slice(2), written: true }), { 'lane-item:14:1': fixtureItem('inserter'), 'lane-item:14:2': fixtureItem('transport-belt') });
         // the answer moves nothing
@@ -985,7 +990,7 @@ describe('the paired editor below the picture', () => {
         const filled = pastedOf({ written: true, questions: [] });
         filled.layout.lines[0] = { ...filled.layout.lines[0], filled_lanes: [2] };
         again(filled, { 'lane-item:14:1': fixtureItem('inserter') });
-        const [lane2, lane1] = laneGroups();
+        const [lane1, lane2] = laneGroups();
         expect(lane1.getAttribute('aria-label')).toBe('Belt 1, south, lane 1, screen right, inserter, answered');
         expect(lane2.getAttribute('aria-label')).toBe('Belt 1, south, lane 2, screen left, transport-belt, inferred');
         expect(within(lane2).getByText('Inferred')).toBeDefined();
@@ -1128,9 +1133,9 @@ describe('the paired editor below the picture', () => {
             expect(within(answered).getByRole('button', { name: /^transport-belt/ }).compareDocumentPosition(within(answered).getByRole('spinbutton'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
             expect(within(editor()).queryByText(/^Takes from/)).toBeNull();
             expect(within(editor()).queryByText(/^Where the selection is cut/)).toBeNull();
-            // both lanes of a southbound belt stand side by side, and below each other on a phone
-            expect(getComputedStyle(laneBox(1).parentElement!).flexDirection).toBe(narrow ? 'column' : 'row');
-            expect(container.querySelectorAll('[data-lane]')).toHaveLength(2);
+            // lane 1 stands above lane 2, in a wide window and on a phone
+            expect(getComputedStyle(laneBox(1).parentElement!).flexDirection).toBe('column');
+            expect([...container.querySelectorAll('[data-lane]')].map(box => box.getAttribute('data-lane'))).toEqual(['1', '2']);
             unmount();
         }
     });
