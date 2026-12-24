@@ -108,7 +108,7 @@ const graphs = (drawing?: Drawing) => Object.entries(FIXTURES).map(([name, fixtu
 
 describe('buildFlowGraph', () => {
     it('lays out the configured result names and passes the quality settings to the machine node', () => {
-        const configured = machineRow(1, { recipe: fixtureItem('jellynut-processing', 'uncommon') });
+        const configured = machineRow(1, { recipe: fixtureItem('jellynut-processing', 'uncommon'), prototype: 'biochamber', quality: 'rare' });
         const itemLabel = vi.fn((item: string | ItemRef) => typeof item === 'string' ? item : item.name);
         const getRecipeInfo: RecipeLookup = ({ quality }) => {
             return { ingredients: [fixtureItem('jellynut', quality)], results: [fixtureItem('jelly', quality), fixtureItem('jellynut-seed', quality)] };
@@ -116,7 +116,7 @@ describe('buildFlowGraph', () => {
 
         const { nodes } = buildFlowGraph([configured], [], [], [], [], getRecipeInfo, true, { itemLabel, recipeLabel: id => id.name });
         expect(itemLabel.mock.calls.map(([item]) => item)).toEqual(['jelly', 'jellynut-seed']);
-        expect(nodes[0].data.machine_params).toMatchObject({ recipe: configured.recipe });
+        expect(nodes[0].data.machine_params).toMatchObject({ recipe: configured.recipe, prototype: 'biochamber', quality: 'rare' });
     });
 
     it('shows the carried item and names it in the label for a belt pickup with a blacklist', () => {

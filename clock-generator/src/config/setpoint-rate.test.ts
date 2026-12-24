@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TargetProductionRateConfigSchema } from "./schema-entities";
 import { AssertionError } from "../common/assert";
-import { exactCycleLcm, exceedsRatePrecision } from "./setpoint-rate";
+import { compareRateToCapacity, exactCycleLcm, exceedsRatePrecision, isAboveCapacity } from "./setpoint-rate";
 import { copiesValueIssue } from "./copies-value";
 
 describe("exact cycle multipliers", () => {
@@ -68,5 +68,23 @@ describe("the shared Copies and rate precision rules", () => {
         expect(exceedsRatePrecision(huge, 1 / 3)).toBe(false);
         // not a reduced pair: exactRateUnits refuses it, as the browser read it before
         expect(exceedsRatePrecision({ numerator: 2, denominator: 2 }, 1)).toBe(true);
+    });
+});
+
+describe("a rate against a capacity", () => {
+    const capacity = { numerator: 7, denominator: 6 };
+    it.each([
+        ["the capacity", 0, { above: false, below: false, equal: true }],
+        ["half a billionth over it", 0.5, { above: false, below: false, equal: false }],
+        ["a billionth over it", 1, { above: false, below: false, equal: false }],
+        ["two billionths over it", 2, { above: true, below: false, equal: false }],
+        ["half a billionth under it", -0.5, { above: false, below: true, equal: false }],
+    ])("says the same of a fraction and of a decimal: %s", (_name, billionths, expected) => {
+        const rate = { numerator: 7 * (2e9 + 2 * billionths), denominator: 12e9 };
+        for (const copies of [1, 2.25]) {
+            const total = { numerator: rate.numerator * copies * 4, denominator: rate.denominator * 4 };
+            expect(compareRateToCapacity(total, [{ numerator: 2, denominator: 3 }, { numerator: 1, denominator: 2 }], copies)).toMatchObject(expected);
+        }
+        if (billionths !== 1) expect(isAboveCapacity(rate.numerator / rate.denominator, capacity.numerator / capacity.denominator)).toBe(expected.above);
     });
 });

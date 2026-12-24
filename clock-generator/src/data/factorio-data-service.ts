@@ -297,6 +297,11 @@ export class FactorioDataService {
         return qualities[name];
     }
 
+    /** Every quality of the data, in its order */
+    public static getAllQualities(): QualitySpec[] {
+        return Object.values(this.getData().quality);
+    }
+
     /** The chest prototype of that name (a plain, logistic, infinity or linked chest); null when the data has none (own keys only) */
     public static findChest(name: string): ChestPrototype | null {
         const chests = this.getData().chest;

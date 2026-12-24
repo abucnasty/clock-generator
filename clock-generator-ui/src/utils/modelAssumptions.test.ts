@@ -28,7 +28,7 @@ describe('the model texts', () => {
         expect(phaseChecksText(undefined)).toBe('How many other places in its window cycle the clock was tried from is unavailable.');
     });
 
-    it('names a machine with a kick start or an imported fuel by its kind and its recipe', () => {
+    it('names a machine with a kick start or a set fuel by its kind and its recipe', () => {
         const machines = [{ id: 3, prototype: 'biochamber', recipe: { name: 'pentapod-egg', quality: 'normal' } }, { id: 4, prototype: 'biochamber', recipe: { name: 'pentapod-egg', quality: 'normal' } },
             { id: 5, prototype: 'biochamber', recipe: { name: 'agricultural-science-pack', quality: 'normal' } }];
         const assumptions = { machines, kickStarts: [{ machineId: 'machine:3', item: fixtureItem('pentapod-egg'), items: 84 }], outputDrops: [], overrides: undefined,
@@ -37,7 +37,7 @@ describe('the model texts', () => {
             nutrients: 'Nutrients' } as Record<string, string>)[id] ?? id;
         expect(modeledDetails({ assumptions } as unknown as ClockAlternativeView, item => words(item.name), words)).toEqual([
             'The biochamber (machine 3) that makes pentapod egg gets a kick start of 84 pentapod egg. Losing those items is a separate recovery question.',
-            'The biochamber that makes agricultural science pack: imported fuel nutrients.',
+            'The biochamber that makes agricultural science pack: fuel nutrients.',
         ]);
         const before = { ...assumptions, machines: undefined };
         expect(modeledDetails({ assumptions: before } as unknown as ClockAlternativeView, item => words(item.name), words)[0]).toMatch(/^Machine 3 gets a kick start/);

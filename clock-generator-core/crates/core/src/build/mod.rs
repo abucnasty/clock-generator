@@ -924,6 +924,9 @@ fn drill_burner_per_tick(id: &str, spec: &Value) -> Res<f64> {
     Ok(usage_kw * (100.0 + bonus) / 100.0 / effectivity / 1000.0 / 60.0)
 }
 
+/// The game multiplies a drill's speed by this double; it does not divide by 60, which can give another last bit
+const SECONDS_A_TICK: f64 = 0.016666666666666666;
+
 /// MiningDrill.fromConfig and Mining's steps; an electric drill, or a burner drill whose fuel is supplied
 /// (`Energy.ofDrill`: SuppliedBurnerEnergy)
 fn drill_of(data: &FactorioGameData, d: &DrillConfig) -> Res<Drill> {
@@ -945,14 +948,14 @@ fn drill_of(data: &FactorioGameData, d: &DrillConfig) -> Res<Drill> {
     let p = Fraction::parse;
     let ticks_per_craft = p(mining_time)?.div(&p(speed)?)?.mul(&p(60.0)?)?;
     let amount_per_tick_exact = p(1.0)?.mul(&p(1.0)?.div(&ticks_per_craft)?)?;
-    let amount_per_tick = amount_per_tick_exact.to_decimal();
     // ProductionRate.fromCraftingRate: fraction(the crafting rate's amount a second, a double) x (1 + productivity / 100),
     // a second to a tick (what the planner's `forDrill` reads)
     let amount_per_second = amount_per_tick_exact.mul(&p(60.0)?)?.to_decimal();
     let bonus = p(1.0)?.add(&p(d.productivity)?.div(&p(100.0)?)?)?;
     let out_per_tick = p(amount_per_second)?.mul(&bonus)?.div(&p(60.0)?)?.to_decimal();
-    // Mining: the bars move by the mining speed a tick; the bonus bar by that times the productivity (normalized)
-    let step = amount_per_tick * mining_time;
+    // Mining: the bars move by the mining speed a tick, in doubles in the game's order of calculation (mining-drill.ts
+    // miningStep has the same bits); the bonus bar by that times the productivity (normalized)
+    let step = (d.speed_bonus + 1.0) * mining_speed * SECONDS_A_TICK;
     let bonus_step = step * (d.productivity / 100.0);
     if !["machine", "chest", "belt"].contains(&d.target.kind.as_str()) {
         return Err(format!("{id}: a target of type {}", d.target.kind));

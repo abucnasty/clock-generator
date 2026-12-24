@@ -159,7 +159,7 @@ export type SpeedResult = { rows: SpeedRow[]; problems: SpeedProblem[]; quality_
 // ---------------------------------------------------------------- the rules that are written down once
 
 /** Effects are whole numbers of 1 / EFFECT_SCALE */
-const EFFECT_SCALE = 10_000;
+export const EFFECT_SCALE = 10_000;
 
 /** A beacon with no module in it counts in the number of beacons that reach a machine */
 export const COUNT_EMPTY_BEACONS = true;
@@ -168,10 +168,10 @@ export const COUNT_EMPTY_BEACONS = true;
 export const COUNT_NO_SPEED_BEACONS = true;
 
 /** The lowest total of the speed and the consumption effect: -80% */
-const EFFECT_LOW = -8_000;
+export const EFFECT_LOW = -8_000;
 
 /** The factor of a quality level on a machine's own speed and on a module's benefit: 1 + 0.3 for each level */
-const QUALITY_STEP = 0.3;
+export const QUALITY_STEP = 0.3;
 
 /** The modules a request of a machine, a beacon and a drill puts in the module inventory */
 const MODULE_INVENTORY = { machine: 4, beacon: 1, drill: 2 } as const;

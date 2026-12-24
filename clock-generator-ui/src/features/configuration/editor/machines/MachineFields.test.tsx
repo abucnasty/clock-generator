@@ -5,7 +5,13 @@ import factorioData from 'clock-generator/resources/data-filtered.json';
 import { machine as machineRow, show } from '@/test/fixtures';
 import type { MachineFormData } from '@/utils/configForm/formData';
 import type { CraftingMachineData } from '@/worker/types';
+import { withBurnerFuels } from '@/worker/burnerFuels';
 import { MachineIconPicker, MachineSettingsFields, RecipeNotMadeNote } from './MachineFields';
+
+const crafting_machines: CraftingMachineData = {
+    machines: withBurnerFuels(Object.values(factorioData.crafting_machine), factorioData.item_prototype),
+    recipeCategories: Object.fromEntries(Object.values(factorioData.recipe).map(recipe => [recipe.name, recipe.categories])),
+};
 
 const field = (name: string) => screen.getByRole('spinbutton', { name });
 
@@ -13,7 +19,7 @@ describe('Machine settings', () => {
     it('keeps dialog machine edits within the draft whitelist and preserves numeric clear defaults', async () => {
         const machine = machineRow(1, { recipe: { name: 'iron-plate', quality: 'normal' as const }, productivity: 25, crafting_speed: 3, prototype: 'biochamber' });
         const onChange = vi.fn();
-        const { user, unmount } = show(<MachineSettingsFields machine={machine} dialog onChange={onChange} onPatch={vi.fn()} />);
+        const { user, unmount } = show(<MachineSettingsFields machine={machine} dialog onChange={onChange} onPatch={vi.fn()} />, { crafting_machines });
         expect(screen.queryByRole('spinbutton', { name: 'Energy Consumption (%)' })).toBeNull();
         for (const name of ['Productivity (%)', 'Crafting Speed']) {
             await user.clear(field(name));
@@ -23,7 +29,7 @@ describe('Machine settings', () => {
         expect(new Set(onChange.mock.calls.map(call => call.join(' ')))).toEqual(new Set(['productivity 0', 'crafting_speed 1']));
         unmount();
 
-        show(<MachineSettingsFields machine={machine} onChange={onChange} onPatch={vi.fn()} nutrients />);
+        show(<MachineSettingsFields machine={machine} onChange={onChange} onPatch={vi.fn()} />, { crafting_machines });
         await user.clear(field('Energy Consumption (%)'));
         await user.click(field('Energy Consumption (%)'));
         await user.paste('-40');
@@ -39,10 +45,6 @@ describe('Machine settings', () => {
 });
 
 describe('Machine fields', () => {
-    const crafting_machines: CraftingMachineData = {
-        machines: Object.values(factorioData.crafting_machine),
-        recipeCategories: Object.fromEntries(Object.values(factorioData.recipe).map(recipe => [recipe.name, recipe.categories])),
-    };
     const machine = (fields: Partial<MachineFormData>) => machineRow(2, { recipe: { name: 'lithium', quality: 'normal' as const }, crafting_speed: 40, ...fields });
 
     it('hints the Crafting Speed field with the machine at its quality', () => {

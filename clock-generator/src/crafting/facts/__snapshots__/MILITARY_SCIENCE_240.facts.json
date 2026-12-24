@@ -371,13 +371,13 @@
         "recipe_or_resource": "military-science-pack",
         "prototype": "assembling-machine-3",
         "prototype_type": "assembling-machine",
-        "speed": 63.0078125,
+        "speed": 63.00781250000001,
         "energy_required": 10,
-        "ticks_per_craft": 9.522628642281463,
-        "crafts_per_tick": 0.10501302083333333,
+        "ticks_per_craft": 9.522628642281461,
+        "crafts_per_tick": 0.10501302083333335,
         "productivity": 100,
         "bonus_per_craft": 1,
-        "ticks_per_bonus": 9.522628642281463,
+        "ticks_per_bonus": 9.522628642281461,
         "inputs": [
           {
             "item": {
@@ -385,7 +385,7 @@
               "quality": "normal"
             },
             "per_craft": 1,
-            "per_second": 6.30078125,
+            "per_second": 6.300781250000001,
             "per_tick": 0.10501302083333333
           },
           {
@@ -394,7 +394,7 @@
               "quality": "normal"
             },
             "per_craft": 1,
-            "per_second": 6.30078125,
+            "per_second": 6.300781250000001,
             "per_tick": 0.10501302083333333
           },
           {
@@ -403,14 +403,14 @@
               "quality": "normal"
             },
             "per_craft": 2,
-            "per_second": 12.6015625,
+            "per_second": 12.601562500000002,
             "per_tick": 0.21002604166666666
           }
         ],
-        "insertion_duration_ticks": 21.42591444513329,
+        "insertion_duration_ticks": 21.425914445133287,
         "crafts_per_second": {
-          "numerator": 1613,
-          "denominator": 256
+          "numerator": 6300781250000001,
+          "denominator": 1000000000000000
         }
       },
       "yield": {
@@ -430,8 +430,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 1613,
-              "denominator": 64
+              "numerator": 6300781250000001,
+              "denominator": 250000000000000
             },
             "main": true,
             "stochastic": false
@@ -513,13 +513,13 @@
         "recipe_or_resource": "military-science-pack",
         "prototype": "assembling-machine-3",
         "prototype_type": "assembling-machine",
-        "speed": 63.0078125,
+        "speed": 63.00781250000001,
         "energy_required": 10,
-        "ticks_per_craft": 9.522628642281463,
-        "crafts_per_tick": 0.10501302083333333,
+        "ticks_per_craft": 9.522628642281461,
+        "crafts_per_tick": 0.10501302083333335,
         "productivity": 100,
         "bonus_per_craft": 1,
-        "ticks_per_bonus": 9.522628642281463,
+        "ticks_per_bonus": 9.522628642281461,
         "inputs": [
           {
             "item": {
@@ -527,7 +527,7 @@
               "quality": "normal"
             },
             "per_craft": 1,
-            "per_second": 6.30078125,
+            "per_second": 6.300781250000001,
             "per_tick": 0.10501302083333333
           },
           {
@@ -536,7 +536,7 @@
               "quality": "normal"
             },
             "per_craft": 1,
-            "per_second": 6.30078125,
+            "per_second": 6.300781250000001,
             "per_tick": 0.10501302083333333
           },
           {
@@ -545,14 +545,14 @@
               "quality": "normal"
             },
             "per_craft": 2,
-            "per_second": 12.6015625,
+            "per_second": 12.601562500000002,
             "per_tick": 0.21002604166666666
           }
         ],
-        "insertion_duration_ticks": 21.42591444513329,
+        "insertion_duration_ticks": 21.425914445133287,
         "crafts_per_second": {
-          "numerator": 1613,
-          "denominator": 256
+          "numerator": 6300781250000001,
+          "denominator": 1000000000000000
         }
       },
       "yield": {
@@ -572,8 +572,8 @@
               "denominator": 1
             },
             "per_second": {
-              "numerator": 1613,
-              "denominator": 64
+              "numerator": 6300781250000001,
+              "denominator": 250000000000000
             },
             "main": true,
             "stochastic": false
