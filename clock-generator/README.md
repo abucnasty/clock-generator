@@ -22,11 +22,20 @@ The generated blueprints use circuit network clocks to control when inserters ar
 ```bash
 npm ci   # the engine's packages only: it removes those of the page. In the root folder it installs both
 npm run build:core-addon
-npm run build   # tsc and scripts/engine-boundaries.js, into dist/
+npm run build   # compiles into dist/ and runs scripts/engine-boundaries.js
 ```
 
 `tsc` is TypeScript 7 (`@typescript/native`), here and in `../clock-generator-ui`. ESLint and the scripts that use the
-compiler's API load version 5 (`typescript`).
+compiler's API load version 6 (`typescript`, which is `@typescript/typescript6`).
+
+| Settings | Read by |
+|----------|---------|
+| `tsconfig.build.json` | the build: the sources without their tests, into `dist/`; Knip, to find the source of a built file |
+| `tsconfig.tests.json` | `npm run test:typecheck`: the sources and all tests |
+| `tsconfig.json` | ESLint and editors, which look for this name: every TypeScript file of the folder |
+
+No build empties `dist/`. The build of a source that was deleted or renamed stays there until you remove `dist/`; the next build
+writes it anew.
 
 The native add-on requires the Rust toolchain described in the [core build instructions](../clock-generator-core/README.md#install-rust).
 
@@ -35,9 +44,10 @@ The native add-on requires the Rust toolchain described in the [core build instr
 | Script | What it does |
 |--------|--------------|
 | `npm run build` | Compiles `src/` into `dist/` and checks package boundaries ([engine-boundaries.js](scripts/engine-boundaries.js)) |
+| `npm run compile` | Only compiles. It writes all of `dist/` when a source is newer than the build or a file of it is missing, and nothing when the build is current. The scripts that need the build start with it |
 | `npm run lint` | Runs ESLint and [item-ref-guard.js](scripts/item-ref-guard.js) |
 | `npm run checks` | Runs the code checks of this folder and of `../clock-generator-ui` side by side ([code-checks.js](scripts/ci/code-checks.js)); needs both installed |
-| `npm test` | Builds the engine, then runs the `unit`, `unit-source`, `core-replay` and `core-replay-source` projects ([vitest.config.ts](vitest.config.ts)) |
+| `npm test` | Compiles, then runs the `unit`, `unit-source`, `core-replay` and `core-replay-source` projects ([vitest.config.ts](vitest.config.ts)) |
 | `npm run test:typecheck` | Type-check simulator and game tests without running Factorio |
 | `npm run probe -- --help` | Retained raw mechanic captures using shared Lua helpers |
 | `npm run test:generation` | The generation tests (`*.generation.test.ts`): the clocks of whole samples, a few minutes |
@@ -152,7 +162,7 @@ main().catch(console.error);
 3. Build and run it:
 
 ```bash
-npx tsc && node dist/<your file>.js
+npm run compile && node dist/<your file>.js
 ```
 
 4. Copy the output blueprint string and import it into Factorio
@@ -744,7 +754,7 @@ npm run test:all         # all projects in vitest.config.ts
 
 The generation tests are the files named `*.generation.test.ts` ([vitest.config.ts](vitest.config.ts)). They generate every clock of a sample and check what is selected, so they take as long as the slowest sample (most of it one test of agricultural science). Pull requests run the projects of `npm test`; pull requests to master run the generation tests too (`.github/workflows/test.yml`). Run `npm run test:all` before opening one.
 
-The tests run the engine as tsc builds it into `dist/`, which the three commands above build first: run from the TypeScript as Vite transforms it for the tests, the generation tests take 1.8 times as long. A run of `npx vitest` stops and asks for `npm run build` when `dist/` is missing or older than `src/` or `tsconfig.json`. Only the projects `unit-source` and `core-replay-source` run the TypeScript of `src/`: the few tests that replace a module or load the engine again ([ci/source-tests.ts](ci/source-tests.ts)).
+The tests run the engine as tsc builds it into `dist/`, which the three commands above build first: run from the TypeScript as Vite transforms it for the tests, the generation tests take 1.8 times as long. A run of `npx vitest` stops and asks for `npm run build` when `dist/` is missing or older than `src/` or `tsconfig.build.json`. Only the projects `unit-source` and `core-replay-source` run the TypeScript of `src/`: the few tests that replace a module or load the engine again ([ci/source-tests.ts](ci/source-tests.ts)).
 
 ### Recording a Build in Factorio
 

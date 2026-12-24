@@ -29,7 +29,7 @@ Start the site on your computer, with the engine of your copy of the repository.
 3. Make the engine.
 
    ```bash
-   npm run build:deps
+   npm run build -w clock-generator
    ```
 
    The command makes the engine in `clock-generator/dist`.

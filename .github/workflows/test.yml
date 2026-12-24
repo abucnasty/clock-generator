@@ -210,6 +210,7 @@ jobs:
           path: |
             node_modules
             clock-generator/node_modules
+            clock-generator-ui/node_modules
           key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       - name: Install
@@ -224,6 +225,7 @@ jobs:
           path: |
             node_modules
             clock-generator/node_modules
+            clock-generator-ui/node_modules
           key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # knip, knip:prod, type checks, build and lint of the engine, and type check, lint and icons of the page, side by side on the
@@ -821,6 +823,7 @@ jobs:
           path: |
             node_modules
             clock-generator/node_modules
+            clock-generator-ui/node_modules
           key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       - name: Install
@@ -835,6 +838,7 @@ jobs:
           path: |
             node_modules
             clock-generator/node_modules
+            clock-generator-ui/node_modules
           key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # the UI links to the built engine
@@ -963,6 +967,7 @@ jobs:
           path: |
             node_modules
             clock-generator/node_modules
+            clock-generator-ui/node_modules
           key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       - name: Install
@@ -977,6 +982,7 @@ jobs:
           path: |
             node_modules
             clock-generator/node_modules
+            clock-generator-ui/node_modules
           key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # the tests load the built engine (clock-generator/dist), and the UI links to it
@@ -1084,6 +1090,7 @@ jobs:
           path: |
             node_modules
             clock-generator/node_modules
+            clock-generator-ui/node_modules
           key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       - name: Install
@@ -1098,6 +1105,7 @@ jobs:
           path: |
             node_modules
             clock-generator/node_modules
+            clock-generator-ui/node_modules
           key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # the UI links to the built engine

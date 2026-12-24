@@ -35,7 +35,7 @@ manual runs and Release calls.
 | Check | Tests | When it starts |
 | --- | --- | --- |
 | `Unit 1/2` and `Unit 2/2` | `npm test` in `clock-generator`, in two shards | Each run |
-| Code checks | knip, knip --production (`knip:prod`), type check, `npm run build` and lint in `clock-generator`; type check (`tsc -b`), lint and icons in `clock-generator-ui`. `npm run checks` runs them side by side. | Each run |
+| Code checks | knip, knip --production (`knip:prod`), type check, `npm run build` and lint in `clock-generator`; type check (`typecheck`), lint and icons in `clock-generator-ui`. `npm run checks` runs them side by side. | Each run |
 | Rust core | `cargo test` in `clock-generator-core`. Compiles the Node add-on of the Rust core when the cache does not have it, and saves it. Fails if the add-on does not compile. | Each run |
 | `Unit tests` | The result of the `Unit` shards and Code checks | Each run |
 | Docs checks | The configuration file fields topic agrees with its source. The bold labels of the user topics are correct. On a pull request, the Markdown lines it adds use none of the glossary Avoid words. | Each run |

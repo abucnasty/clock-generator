@@ -690,7 +690,7 @@ test("every build with a pinned clock is a build of this file", () => {
 });
 
 // one build at a time: each test waits for its own recording before the next starts
-describe.sequential("the selected clock holds the target rate in Factorio", () => {
+describe("the selected clock holds the target rate in Factorio", { concurrent: false }, () => {
     for (const [name, build] of Object.entries(BUILDS)) {
         const title = build.own_clock
             ? `the ${name} build leaves copy ${build.own_clock.short_copies.join(", ")} short, as it is known to, and every other copy at its target`

@@ -9,8 +9,8 @@ const dist = path.join(root, 'dist');
 /** Where tsc puts the build of a source file of the engine */
 export const builtFileOf = (source: string, from = src, to = dist) => path.join(to, path.relative(from, source)).replace(/\.ts$/, '.js');
 
-/** The source files of the engine whose build is missing or older than they are, and tsconfig.json when a build is older than it */
-export function staleBuilds(from = src, to = dist, config = path.join(root, 'tsconfig.json')): string[] {
+/** The source files of the engine whose build is missing or older than they are, and tsconfig.build.json when a build is older than it */
+export function staleBuilds(from = src, to = dist, config = path.join(root, 'tsconfig.build.json')): string[] {
     const configured = fs.statSync(config).mtimeMs;
     let config_is_newer = false;
     const stale = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {

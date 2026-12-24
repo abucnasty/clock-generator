@@ -22,6 +22,7 @@ import { toWholeRow } from '@/utils/selectionIds';
 import { PLEASE_CHECK, productivityText, speedText } from '@/utils/blueprintPaste';
 import type { PastedBlueprint } from '@/worker/types';
 import { TARGET_CAPTION_ID, TARGET_MAXIMUM_ID, TARGET_REPLACES_ID, crossingText, machineNumbersOf, type BlueprintChange } from './pendingImport';
+import { LinkedText, PictureLink } from '../questions/PictureLink';
 import type { ImportPreviewState } from './useImportPreviewState';
 
 interface ImportChoicesProps {
@@ -42,7 +43,7 @@ export function ImportChoices({ state, current_form, current_target, names, item
     const {
         pending_import, import_selections, setSetpointDraft, setPlanned, setAcknowledged, toggleSelection, acknowledged_current, product_mode, current_product,
         blueprint_ask_out, section_copies, selected_plan, kept_of, candidate, selected_incoming, selected_selections, selected_preview,
-        requester_notes, left_out, displayed_setpoint, paste_setpoint_refusal, show_paste_setpoint_refusal, paste_setpoint_items, fluid_selected,
+        requester_notes, crossingNames, left_out, displayed_setpoint, paste_setpoint_refusal, show_paste_setpoint_refusal, paste_setpoint_items, fluid_selected,
         modeled_fluid, selected_inserters, selected_machines,
     } = state;
     if (!pending_import || pending_import.reduction) return null;
@@ -146,7 +147,7 @@ export function ImportChoices({ state, current_form, current_target, names, item
                         <Box component="ul" sx={{ pl: 2.5, mb: 0 }}>
                             {selected_preview.crossings.map(warning => (
                                 <li key={`${warning.owner_type}-${warning.owner_id}-${warning.slot}`}>
-                                    {crossingText(warning)}
+                                    <LinkedText text={crossingText(warning)} names={crossingNames(warning)} />
                                 </li>
                             ))}
                         </Box>
@@ -169,7 +170,7 @@ export function ImportChoices({ state, current_form, current_target, names, item
                 </Box>
             </Disclosure>
             {requester_notes.map(note => <Typography key={note.entity_number} variant="body2">
-                Requester chest {note.entity_number} is treated as having its requested items available.
+                <PictureLink name={`Requester chest ${note.entity_number}`} entity={{ entity_number: note.entity_number }} /> is treated as having its requested items available.
             </Typography>)}
         </Box>
     );

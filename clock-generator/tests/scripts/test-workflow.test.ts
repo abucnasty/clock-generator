@@ -458,8 +458,7 @@ describe('the compiled Rust core in test.yml', () => {
     it('runs every part of the build script of the UI, which a release runs whole', () => {
         const { scripts } = JSON.parse(read('clock-generator-ui/package.json')) as { scripts: Record<string, string> };
         // a release has no caches of these jobs: after its `npm ci`, one command compiles, type-checks and bundles everything
-        expect(scripts.build).toBe('npm run build:deps && npm run build:core && tsc -b && vite build');
-        expect(scripts['build:deps']).toBe('cd ../clock-generator && npm run build');
+        expect(scripts.build).toBe('npm run build -w clock-generator && npm run build:core && npm run typecheck && vite build');
         expect(read('.github/scripts/rust-core.sh')).toContain('wasm) cd "$ROOT/clock-generator-ui" && npm run build:core ;;');
         for (const id of ['ui-shards', 'browser-shards']) {
             expect.soft(workflow.step(id, 'Install'), id).toMatchObject({ run: 'npm ci', 'working-directory': '.' });
@@ -475,11 +474,10 @@ describe('the compiled Rust core in test.yml', () => {
         const checks = read('clock-generator/scripts/ci/code-checks.js');
         for (const [cwd, ...names] of [
             ['engine', 'knip', 'knip:prod', 'test:typecheck', 'build', 'lint'],
-            ['page', 'lint', 'check:icons'],
+            ['page', 'lint', 'check:icons', 'typecheck'],
         ]) {
             for (const name of names) expect.soft(checks, `${cwd} ${name}`).toContain(`command: ['npm', 'run', '${name}'], cwd: ${cwd}`);
         }
-        expect(checks).toContain("command: ['npx', '--no-install', 'tsc', '-b'], cwd: page");
         expect(checks).not.toContain("'knip'], cwd: page");
         expect(workflow.step('ui-shards', 'Unused files, exports and dependencies')).toMatchObject({ if: "steps.due.outputs.due != 'false' && matrix.shard == 1", run: 'npm run knip' });
         const ui_step_names = workflow.steps('ui-shards').map(step => step.name);
@@ -505,7 +503,7 @@ describe('the compiled Rust core in test.yml', () => {
                 expect.soft(installs[0]['working-directory'], id).toBe(kind === 'all' ? '.' : undefined);
                 const restore = steps.find(step => step.id === 'modules')!;
                 expect.soft(restore.with, id).toEqual({
-                    path: 'node_modules\nclock-generator/node_modules\n',
+                    path: `node_modules\nclock-generator/node_modules\n${kind === 'all' ? 'clock-generator-ui/node_modules\n' : ''}`,
                     key: `node-modules-${kind}-\${{ runner.os }}-\${{ runner.arch }}-node24-\${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}`,
                 });
                 expect.soft(workflow.step(id, 'Save node_modules').with, id).toEqual(restore.with);

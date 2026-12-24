@@ -1,0 +1,4 @@
+{
+    "extends": "./no-such-file.json",
+    "files": ["no-item.ts"]
+}

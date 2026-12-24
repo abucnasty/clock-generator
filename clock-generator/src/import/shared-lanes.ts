@@ -13,7 +13,7 @@ export function laneDropsOf(
 ): LaneDrops {
     const { world, reads, filters, protoOf, lets, infinityFilters, inserters, read_lines, laneReadPieces } = ctx;
     const dropped = new Map<string, ItemSet>();
-    let grew = false;
+    let grew: boolean;
     const drop = (start: number, lane: number, items: ItemSet) => {
         walkBeltLane(world, world.piece(start)!, lane, new Set(), (key, piece) => {
             // which way a filtered splitter sends an item is not followed

@@ -25,13 +25,14 @@ const measured = {};
 for (const log of logs) {
     const text = stripVTControlCharacters(fs.readFileSync(log, 'utf8'));
     const files = [...text.matchAll(/ [✓❯] (\S+\.test\.tsx?) \(\d+ tests?[^)]*\) ([\d.]+)(ms|s|m)\b/g)];
-    const summary = /Duration .*\((.*)\)/.exec(text);
-    if (files.length === 0 || !summary) {
+    // Vitest gives each phase as a share of all of them, such as `Duration 6.31s (tests 84%, setup 9%, import 4%, transform 3%)`
+    const shares = Object.fromEntries([.../Duration .*\((.*)\)/.exec(text)?.[1].matchAll(/(\w+) (\d+)%/g) ?? []].map(([, phase, percent]) => [phase, Number(percent)]));
+    if (files.length === 0 || !shares.tests) {
         console.error(`${log} holds no test run`);
         process.exit(1);
     }
-    const loading = [...summary[1].matchAll(/(?:setup|import|environment) ([\d.]+)(ms|s|m)\b/g)]
-        .reduce((sum, [, value, unit]) => sum + secondsOf(value, unit), 0) / files.length;
+    const tests = files.reduce((sum, [, , value, unit]) => sum + secondsOf(value, unit), 0);
+    const loading = ['setup', 'import', 'transform', 'environment'].reduce((sum, phase) => sum + (shares[phase] ?? 0), 0) / shares.tests * tests / files.length;
     for (const [, name, value, unit] of files) (measured[name] ??= []).push(secondsOf(value, unit) + loading);
 }
 const durations = fs.existsSync(target) ? JSON.parse(fs.readFileSync(target, 'utf8')) : {};

@@ -26,7 +26,7 @@ With Node.js installed:
 ```bash
 cd clock-generator-ui
 npm ci               # the packages of the engine and of the site
-npm run build:deps   # builds the engine in ../clock-generator
+npm run build -w clock-generator   # builds the engine
 npm run dev          # the site at the address Vite prints
 ```
 

@@ -1,4 +1,4 @@
-// Shared by the scripts in this folder. They read the built generator (`npx tsc` first) from this checkout, or from
+// Shared by the scripts in this folder. They read the built generator (`npm run compile` first) from this checkout, or from
 // the checkout CLOCK_GENERATOR_ROOT names: a worktree of another commit, to sweep it as a baseline.
 const path = require("path"), fs = require("fs");
 

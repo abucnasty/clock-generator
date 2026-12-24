@@ -1,6 +1,6 @@
 /// <reference types="vitest/config" />
 import { dirname, resolve } from 'node:path'
-import { compilerOptions } from './tsconfig.app.json'
+import app_tsconfig from './tsconfig.app.json' with { type: 'json' }
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -48,7 +48,7 @@ function localCoreWasm(wasm_file: string): Plugin {
 }
 
 // Vitest inherits these paths too. A feature entry matches only its exact name.
-const aliases = Object.entries(compilerOptions.paths).map(([name, [target]]) => ({
+const aliases = Object.entries(app_tsconfig.compilerOptions.paths).map(([name, [target]]) => ({
   find: name.endsWith('/*') ? name.slice(0, -2) : new RegExp(`^${name}$`),
   replacement: fileURLToPath(new URL(target.replace(/\/\*$/, ''), import.meta.url)),
 }))
@@ -119,10 +119,9 @@ export default defineConfig(({ command, mode }) => {
     force: true, // Force re-optimization after clock-generator changes
   },
   build: {
-    commonjsOptions: {
-      include: [/clock-generator/, /node_modules/],
-      transformMixedEsModules: true,
-    },
+    // The oldest browsers the page supports: what Vite 7 built for by default. Written down, because each major version
+    // of Vite raises its default, which would drop a browser without a word.
+    target: ['chrome107', 'edge107', 'firefox104', 'safari16'],
   },
   test: {
     // Node by default; a component or hook test asks for a DOM with `// @vitest-environment happy-dom`
@@ -131,16 +130,20 @@ export default defineConfig(({ command, mode }) => {
       fractional_loss: repositoryText('clock-generator-core/crates/core/tests/fixtures/fractional-loss.json'),
     } : undefined,
     setupFiles: ['src/test/setup.ts'],
+    // a test may count the calls that the file made before it; Vitest would clear them before each test
+    clearMocks: false,
+    // no transformed files kept on disk: Vitest would not see that the folders or the game data a plugin here reads have changed
+    fsModuleCache: false,
     sequence,
   },
   worker: {
     format: 'es',
-    rollupOptions: {
+    rolldownOptions: {
       output: {
         // The worker is one file. Split, the engine's chunk imports the code it shares with the worker from the
         // worker's own file, and WebKit (Safari, and every browser on iOS) loads that file a second time: its second
         // copy takes over the worker's messages and never answers them, so the page never starts.
-        inlineDynamicImports: true,
+        codeSplitting: false,
       },
     },
   },
