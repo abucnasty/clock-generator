@@ -619,6 +619,7 @@ fn run_clock(
         game_states: input.members.transitions && o.factorio_states != Some(false),
         shadow: input.members.shadow,
         output_lines: lines_asked && (o.output_belt == Some(true) || copies.is_some()),
+        timetable: !planning && o.record_timetable == Some(true) && !span_timetable,
     };
     let warm_up_key = warm_ups.as_ref().filter(|_| !has_reader && !check_fluid && o.phase_crossings.is_none()).map(|(_, inputs)| WarmUpKey {
         inputs: Arc::clone(inputs),

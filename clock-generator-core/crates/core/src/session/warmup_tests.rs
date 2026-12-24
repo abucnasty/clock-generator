@@ -103,6 +103,7 @@ fn requests() -> Vec<Asked> {
         for members in members {
             for after in [json!({}), json!({"factorio_states": false}), json!({"factorio_states": false, "simulate_window_cycles": 3, "detect_repeat": true}),
                 json!({"simulate_window_cycles": 2, "machine_stock": true, "record_histories": false}),
+                json!({"record_timetable": true, "simulate_window_cycles": 2}), json!({"record_timetable": true, "timetable_span_only": true}),
                 json!({"timeline_recording": {"window_cycle_ticks": 240, "max_ticks": 0}})] {
                 ask(config, with(start, after), None, members);
             }
@@ -115,7 +116,7 @@ fn requests() -> Vec<Asked> {
             ask(&chests(), with(&with(&planning, before.clone()), after), None, states);
         }
     }
-    for before in [json!({"align_fill": true}), json!({"on_context": {}}), json!({"record_timetable": true}), json!({"counter_runs_through": true}), json!({"fill_start": false})] {
+    for before in [json!({"align_fill": true}), json!({"on_context": {}}), json!({"counter_runs_through": true}), json!({"fill_start": false})] {
         for after in [json!({}), json!({"simulate_window_cycles": 2})] {
             ask(&gears(), with(&with(&cold, before.clone()), after), None, states);
         }
@@ -231,6 +232,13 @@ fn a_run_takes_a_warm_up_with_the_recorders_it_asks_for() {
     assert_eq!(taken(true, 2, members), (2, 1));
     // no warm-up kept has a shadow, and this one has no game states: both stay
     assert_eq!(taken(true, 1, Members { shadow: true, ..Default::default() }), (2, 2));
+    // a timetable of the whole run is asked of the warm-up, one of the span alone is not
+    let mut kept = session(WARM_UPS_KEPT_BYTES);
+    for (more, runs) in [(json!({}), 0), (json!({"record_timetable": true, "timetable_span_only": true}), 1), (json!({"record_timetable": true}), 1),
+        (json!({"simulate_window_cycles": 2}), 2)] {
+        kept.run(&config, &with(&serde_json::from_str(&options(false, 1)).unwrap(), more).to_string(), None, Members::default()).unwrap();
+        assert_eq!((kept.warm_ups_kept().0, kept.warm_ups_kept().1), (runs, 1));
+    }
 }
 
 #[test]

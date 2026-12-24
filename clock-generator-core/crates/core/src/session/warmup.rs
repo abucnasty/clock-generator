@@ -32,7 +32,7 @@ macro_rules! sort_options {
 
 sort_options! {
     in_the_key: [
-        cold_start, output_block_trace, phase_crossings, record_timetable, timetable_span_only, fill_start, output_belt,
+        cold_start, output_block_trace, phase_crossings, fill_start, output_belt,
         window_cycle_ticks, fractional_swings, equal_output_shares, competing_takers_order, align_fill, orbit_judging,
         counter_runs_through, moving_pickup_phases, build_copies, shared_lanes, exact_window_cycle, go_on_at, pickup_start,
         // `belt_inputs_on_latch` changes the controls a planning run warms up on
@@ -45,7 +45,9 @@ sort_options! {
         // makes every tick under it (`drills_step_every_tick`)
         timeline_recording,
         // `Observers::game_states`
-        factorio_states
+        factorio_states,
+        // `Observers::timetable`: a timetable of the span alone begins after the warm-up
+        record_timetable, timetable_span_only
     ],
     read_after: [
         log_timetable, first_cycle_stability, final_hand_drops, simulate_window_cycles, observation_ticks, record_histories,
@@ -120,11 +122,13 @@ pub(crate) struct Observers {
     pub game_states: bool,
     pub shadow: bool,
     pub output_lines: bool,
+    pub timetable: bool,
 }
 
 impl Observers {
     fn serve(self, asked: Self) -> bool {
-        (self.game_states || !asked.game_states) && (self.shadow || !asked.shadow) && (self.output_lines || !asked.output_lines)
+        (self.game_states || !asked.game_states) && (self.shadow || !asked.shadow)
+            && (self.output_lines || !asked.output_lines) && (self.timetable || !asked.timetable)
     }
 }
 
@@ -198,6 +202,7 @@ impl FinishedWarmUp {
             self.lines_statuses = None;
             if let Some(belt) = world.belts.output_belt.as_mut() { belt.hands.evidence = None; }
         }
+        world.timetable = world.timetable.take().filter(|_| asked.timetable);
         self.shadow = self.shadow.filter(|_| asked.shadow);
         self.observers = asked;
         self
