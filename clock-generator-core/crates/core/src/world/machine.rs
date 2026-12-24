@@ -312,7 +312,7 @@ impl Machine {
 
     // ---- MachineOutputPort ----
     pub fn take_output(&mut self, item: Item, amount: f64, sched: &mut Scheduling) {
-        self.inventory.remove(item, amount);
+        self.inventory.remove_near(item, amount, self.output_near);
         if amount > 0.0 {
             self.notify_inputs(sched); // outputRemoved tells the input subscribers
         }
@@ -457,7 +457,7 @@ impl Machine {
             amount
         };
         if kept > 0.0 {
-            self.inventory.add(item, kept);
+            self.inventory.add_near(item, kept, self.output_near);
             self.notify_outputs(sched);
         }
         self.count_placed_in_output(amount);
@@ -557,8 +557,9 @@ impl Machine {
     }
 
     fn can_start_with_fluid(&self) -> bool {
-        for need in &self.craft_needs {
-            if self.inv(need.inventory).get(need.item) < need.required {
+        for (k, need) in self.craft_needs.iter().enumerate() {
+            let near = self.inputs.get(k).map_or(0, |view| view.near);
+            if self.inv(need.inventory).get_near(need.item, near) < need.required {
                 return false;
             }
         }
@@ -579,7 +580,8 @@ impl Machine {
         }
         for k in 0..self.craft_takes.len() {
             let CraftNeed { inventory, item, required } = self.craft_takes[k];
-            self.inv_mut(inventory).remove(item, required);
+            let near = self.inputs.get(k).map_or(0, |view| view.near);
+            self.inv_mut(inventory).remove_near(item, required, near);
         }
         self.notify_inputs(sched); // ingredientsConsumed
     }
