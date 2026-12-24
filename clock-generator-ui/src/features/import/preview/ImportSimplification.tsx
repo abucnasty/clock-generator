@@ -1,5 +1,5 @@
 import { Alert, AlertTitle, Box, Button, Typography } from '@mui/material';
-import { copiesText, formatRateText } from '@/utils/numberText';
+import { ALL_DECIMALS, copiesText, formatRateText } from '@/utils/numberText';
 import { productKindOf } from '@/utils/fluids';
 import { useEffect, useRef } from 'react';
 import type { Config, RepeatedUnitConversionPlan } from 'clock-generator/browser';
@@ -44,7 +44,7 @@ export function ImportSimplification({ config, applied, onSimplify, onRestore, o
     if (applied) return <Alert severity="success" sx={{ mb: 2 }}>
         <AlertTitle>Simpler build ready to import</AlertTitle>
         <Changes reduction={applied} />
-        <Typography variant="body2">Total output: {formatRateText(applied.target.items_per_second, { product_kind: productKindOf(applied.target.item) })} <GameName id={applied.target.item} icon_size={16} in_sentence /> across {copiesText(applied.copies)}.</Typography>
+        <Typography variant="body2">Total output: {formatRateText(applied.target.items_per_second, { max_decimals: ALL_DECIMALS, product_kind: productKindOf(applied.target.item) })} <GameName id={applied.target.item} icon_size={16} in_sentence /> across {copiesText(applied.copies)}.</Typography>
         <Button size="small" color="inherit" onClick={onRestore} sx={{ mt: 0.5 }}>Review full pasted build</Button>
     </Alert>;
     if (!config) return null;

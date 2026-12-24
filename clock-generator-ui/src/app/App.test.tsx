@@ -1009,6 +1009,52 @@ if (part === 'edits') describe('qualified items', () => {
     });
 });
 
+if (part === 'edits') describe('Undo of the highest rounded setpoint', () => {
+    /** Opens a build whose machine makes 121.33 gear wheels a second, with this rate as its setpoint */
+    async function openTooHigh(items_per_second: Config['setpoint']['items_per_second']) {
+        answerQuery = async query => ['lookups', 'config-file', 'machine-facts'].includes(query.kind) ? queryWorker(query) : new Promise(() => {});
+        await mountApp();
+        await importFile({
+            format: 2, setpoint: { item: fixtureItem('iron-gear-wheel'), items_per_second, copies: 1 },
+            machines: [{ id: 1, recipe: recipeRef('iron-gear-wheel'), prototype: 'assembling-machine-3', crafting_speed: 60.665, productivity: 0 }],
+            belts: [], inserters: [], chests: [],
+        });
+        return screen.getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' });
+    }
+    const offer = () => screen.findByRole('button', { name: 'Use 121/s' }, { timeout: 5000 });
+
+    it('brings back the fraction that stood there', async () => {
+        const field = await openTooHigh({ numerator: 2000, denominator: 7 });
+        await click(await offer());
+        expect(field.value).toBe('121');
+        expect(savedBuild().setpoint.items_per_second).toBe(121);
+        await undo();
+        expect(field.value).toBe('2000/7');
+        expect(savedBuild().setpoint.items_per_second).toEqual({ numerator: 2000, denominator: 7 });
+        expect(await offer()).toBeDefined();
+    });
+
+    it.each([['500', '500'], ['2000/14', '1000/7']])('brings back %s, typed just before without leaving the field, as %s', async (typed, restored) => {
+        const field = await openTooHigh(300);
+        await offer();
+        act(() => field.focus());
+        await act(async () => { fireEvent.change(field, { target: { value: typed } }); });
+        await click(await offer());
+        expect(field.value).toBe('121');
+        expect(document.activeElement).toBe(field);
+        await undo();
+        expect(field.value).toBe(restored);
+    });
+
+    it('keeps what is typed right after the press as another step', async () => {
+        const field = await openTooHigh(300);
+        await click(await offer());
+        await act(async () => { fireEvent.change(field, { target: { value: '12' } }); });
+        await undo();
+        expect(field.value).toBe('121');
+    });
+});
+
 if (part === 'main') it('withdraws a comparison when switching to a duplicate of the same build', async () => {
     vi.stubEnv('VITE_KEPLER_COMPARE', '1');
     try {

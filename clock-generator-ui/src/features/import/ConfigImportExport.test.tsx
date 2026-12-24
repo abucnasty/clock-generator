@@ -1787,7 +1787,7 @@ describe('a pasted blueprint', () => {
     if (part === 'main') it('shows and applies the lowered molten iron setpoint read by the WASM worker', async () => {
         const { user, dialog, send } = await pasteMolten(encodeBlueprintFileBrowser({ blueprint: molten.blueprint } as never));
         const rate = within(dialog).queryByRole<HTMLInputElement>('textbox', { name: 'Fluid per Second' });
-        expect(rate?.value).toBe('93.75');
+        expect(rate?.value).toBe('93');
         expect(inSettings(dialog).getByRole<HTMLInputElement>('button', { name: 'Setpoint item' }).value).toBe('Molten iron');
         expect(dialog.textContent).toContain('The clock assumes fluid can always leave the machine.');
         expect(apply().disabled).toBe(false);
@@ -1935,10 +1935,10 @@ describe('a pasted blueprint', () => {
         const { user, dialog, send } = await pasteLava();
         const item = inSettings(dialog).getByRole<HTMLInputElement>('button', { name: 'Setpoint item' });
         expect(item.value).toBe('Stone');
-        expect(inSettings(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' }).value).toBe('3.75');
+        expect(inSettings(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' }).value).toBe('3.7');
         await pickItem(user, item, 'molten iron', /^Molten iron$/);
         const fluidRate = () => within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Fluid per Second' });
-        await vi.waitFor(() => expect(fluidRate().value).toBe('93.75'));
+        await vi.waitFor(() => expect(fluidRate().value).toBe('93'));
         expect(dialog.textContent).toContain('The clock assumes fluid can always leave the machine.');
         await typeInto(user, fluidRate(), '75');
         await typeInto(user, inSettings(dialog).getByRole('spinbutton', { name: 'Copies' }), '2');
@@ -1956,6 +1956,54 @@ describe('a pasted blueprint', () => {
         const clock = result.primary?.alternatives[0];
         expect(clock?.assessment).toMatchObject({ holds: true, product_kind: 'fluid', items_per_second: 75 });
         expect(clock?.ranking).toMatchObject({ meets_target_rate: true, holds_expected_output: true, rate_off_target: 0 });
+    });
+
+    if (part === 'products') describe('the rounded setpoint of an import', () => {
+        const fluidRate = (dialog: HTMLElement) => within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Fluid per Second' });
+
+        it('rounds the rate of the first paste down, in the dialog and in the import, and offers no button for it', async () => {
+            const { user, dialog, rate } = await pasteLava();
+            expect(rate().value).toBe('3.7');
+            expect(within(dialog).queryByRole('button', { name: /^Use \d/ })).toBeNull();
+            expect((await appliedWhenReady(user)).setpoint).toMatchObject({ item: fixtureItem('stone'), items_per_second: 3.7 });
+        });
+
+        it('rounds the rate of a fluid picked after the paste', async () => {
+            const { user, dialog, row } = await pasteLava();
+            await pickItem(user, row().getByRole('button', { name: 'Setpoint item' }), 'molten iron', /^Molten iron$/);
+            await vi.waitFor(() => expect(fluidRate(dialog).value).toBe('93'));
+            expect((await appliedWhenReady(user)).setpoint).toMatchObject({ item: fixtureItem('molten-iron'), items_per_second: 93 });
+        });
+
+        it('rounds the rate of the product picked among the sections of a paste', async () => {
+            const section = (first: number, x: number, recipe: string) => [
+                at(first, 'infinity-chest', x, -2.5, { infinity_settings: { filters: [{ index: 1, name: 'iron-plate', count: 50, mode: 'at-least' }] } }),
+                at(first + 1, 'fast-inserter', x, -1.5, { direction: 0 }), at(first + 2, 'assembling-machine-1', x, 0.5, { recipe }),
+                at(first + 3, 'fast-inserter', x, 2.5, { direction: 0 }), at(first + 4, 'steel-chest', x, 3.5),
+            ];
+            const { user, dialog } = await openPreview(blueprintOf([...section(1, 0.5, 'light-armor'), ...section(11, 20.5, 'iron-gear-wheel')]));
+            await chooseProduct(user, dialog, inScope(dialog).getByRole('radio', { name: /light.armor/i }), 'light.armor');
+            const suggested = importBlueprint(lastBlueprintQuery().text, lastBlueprintQuery().inputs, data);
+            if (suggested.kind !== 'build' || suggested.suggested_target === null) throw new Error('no suggestion');
+            // crafting speed 0.5 at 3 s a craft
+            expect(suggested.suggested_target.target.items_per_second).toBeCloseTo(1 / 6, 9);
+            expect(setpointRow(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' }).value).toBe('0.16');
+            expect((await appliedWhenReady(user)).setpoint).toMatchObject({ item: fixtureItem('light-armor'), items_per_second: 0.16 });
+        });
+
+        it.each([['3.7456', 3.7456], ['16/7', { numerator: 16, denominator: 7 }]])('keeps %s typed over it', async (typed, imported) => {
+            const { user, rate } = await pasteLava();
+            await typeInto(user, rate(), typed);
+            expect(rate().value).toBe(typed);
+            expect((await appliedWhenReady(user)).setpoint.items_per_second).toEqual(imported);
+        });
+
+        it('names a very small rate of repeated units with every digit', async () => {
+            const { user, dialog } = await openTwoUnits(false);
+            fill(inSettings(dialog).getByRole('textbox', { name: 'Items per Second' }), '0.0099');
+            await user.click(await inSettings(dialog).findByRole('radio', { name: UNIT_SPLIT }));
+            expect(dialog.querySelector('#paste-target-caption')?.textContent).toContain('Imports 2 copies at 0.0099/s total.');
+        });
     });
 
     if (part === 'main') it("gives the paste dialog's setpoint rate the unit of the product picked, a fluid's even when no pasted machine makes it", async () => {
@@ -2653,6 +2701,100 @@ describe('a pasted blueprint', () => {
             await answerLane(dialog, 1, 'jellynut');
             expect(importSelected(dialog).disabled).toBe(false);
             expect(within(row()).queryByText(/inserter 41.*jellynut/i)).toBeNull();
+        });
+    });
+
+    if (part === 'products') describe('a lane that holds nothing, and the order of the lanes', () => {
+        const first = 'lane-item:1:1', second = 'lane-item:1:2';
+        // a belt fed from outside, whose taker fills the chest of a gear machine; with `other`, a second section lies apart from it
+        const outsideFed = (other?: string) => blueprintOf([
+            ...[0.5, 1.5, 2.5].map((y, i) => at(i + 1, 'turbo-transport-belt', 0.5, y, { direction: 8 })),
+            at(10, 'stack-inserter', 1.5, 1.5, { direction: 12 }), at(11, 'steel-chest', 2.5, 1.5),
+            at(12, 'stack-inserter', 3.5, 1.5, { direction: 12 }), at(13, 'assembling-machine-3', 5.5, 1.5, { recipe: 'iron-gear-wheel' }),
+            ...(other === undefined ? [] : [at(30, 'assembling-machine-3', 20.5, 0.5, { recipe: other })]),
+        ]);
+        const lane = (dialog: HTMLElement, key: string) => within(dialog.querySelector<HTMLElement>(`[data-question="${key}"]`)!);
+        const nameOf = (dialog: HTMLElement, key: string) => dialog.querySelector(`[data-question="${key}"]`)!.getAttribute('aria-label');
+        const nothing = (dialog: HTMLElement, key: string) => lane(dialog, key).getByRole('button', { name: /^Nothing/ });
+        const settle = (dialog: HTMLElement, key: string, name: string) => vi.waitFor(() => expect(nameOf(dialog, key)).toBe(name));
+        const pickIron = (user: User, dialog: HTMLElement, key: string) =>
+            pickItem(user, lane(dialog, key).getByRole('button', { name: /^Belt 1, lane \d holds$/ }), 'iron-plate', 'iron-plate');
+        const reviewed = (dialog: HTMLElement, key: string) => { inReview(dialog); return dialog.querySelector(`[data-review-key="${key}"]`)!.getAttribute('aria-label'); };
+        const EMPTY_1 = 'Belt 1, south, lane 1, screen right, Nothing, answered', EMPTY_2 = 'Belt 1, south, lane 2, screen left, Nothing, answered';
+
+        it('offers Nothing beside no suggestions, keeps the other lane open, and imports the lane empty after a change to an item and back', async () => {
+            const { user, dialog } = await openPreview(outsideFed());
+            inEditor(dialog);
+            expect(lane(dialog, first).getByText('Items can enter Belt 1, lane 1, from outside the blueprint. Pick the item it carries, or Nothing.')).toBeDefined();
+            expect(nothing(dialog, first).getAttribute('aria-pressed')).toBe('false');
+            await user.click(nothing(dialog, first));
+            await settle(dialog, first, EMPTY_1);
+            expect(nothing(dialog, first).getAttribute('aria-pressed')).toBe('true');
+            expect(nameOf(dialog, second)).toBe('Belt 1, south, lane 2, screen left, open');
+            expectImportBlocked();
+            await pickIron(user, dialog, second);
+            await settle(dialog, second, 'Belt 1, south, lane 2, screen left, iron-plate, answered');
+            await pickIron(user, dialog, first);
+            await settle(dialog, first, 'Belt 1, south, lane 1, screen right, iron-plate, answered');
+            expect(nothing(dialog, first).getAttribute('aria-pressed')).toBe('false');
+            await user.click(nothing(dialog, first));
+            await settle(dialog, first, EMPTY_1);
+            expect(reviewed(dialog, first)).toBe('Item lane 1, Nothing, Answered');
+            expect((await appliedWhenReady(user)).belts.map(belt => belt.lanes.map(it => it.ingredient))).toEqual([[null, fixtureItem('iron-plate')]]);
+        });
+
+        it.each([
+            ['section', 'transport-belt', /^Section 1: /, { selection: [13] }],
+            ['product', 'copper-cable', 'iron-gear-wheel', { product: fixtureItem('iron-gear-wheel') }],
+        ] as const)('keeps both lanes answered with Nothing in a chosen %s, says so where it is cut, and lets the user change one there', async (_, other, choice, asked_with) => {
+            const { user, dialog } = await openPreview(outsideFed(other));
+            inEditor(dialog);
+            for (const key of [first, second]) await user.click(nothing(dialog, key));
+            await settle(dialog, first, EMPTY_1);
+            await settle(dialog, second, EMPTY_2);
+            await user.click(inScope(dialog).getByRole('radio', { name: choice }));
+            const cut = within(await within(dialog).findByRole('group', { name: 'Where the selection is cut' }));
+            expect(cut.getByText('Takes from Belt 1, lane 1')).toBeDefined();
+            expect(cut.getByText('Nothing')).toBeDefined();
+            expect(reviewed(dialog, second)).toBe('Item lane 2, Nothing, Answered');
+            editKey(dialog, first);
+            await pickIron(user, dialog, first);
+            await settle(dialog, first, 'Belt 1, south, lane 1, screen right, iron-plate, answered');
+            expect(nameOf(dialog, second)).toBe(EMPTY_2);
+            expect(lastBlueprintQuery().inputs).toMatchObject({ ...asked_with, answers: { [first]: fixtureItem('iron-plate'), [second]: null } });
+            expect((await appliedWhenReady(user)).belts.map(belt => belt.lanes.map(it => it.ingredient))).toEqual([[fixtureItem('iron-plate'), null]]);
+        });
+
+        it('marks Nothing as conflicting, not as chosen, where an inserter drops an item onto the lane', async () => {
+            const taker = (n: number, y: number) => [at(n, 'stack-inserter', 1.5, y, { direction: 12 }), at(n + 1, 'biochamber', 3.5, y, { recipe: 'jellynut-processing' })];
+            const { user, dialog } = await openPreview(blueprintOf([
+                ...Array.from({ length: 10 }, (_, i) => at(i + 1, 'turbo-transport-belt', 0.5, i + 0.5, { direction: 8 })), ...taker(20, 2.5), ...taker(30, 7.5),
+                at(40, 'infinity-chest', -1.5, 4.5, { infinity_settings: { filters: [{ index: 1, name: 'jellynut', count: 50, mode: 'at-least' }] } }),
+                at(41, 'stack-inserter', -0.5, 4.5, { direction: 12 }),
+            ]));
+            inEditor(dialog);
+            await user.click(nothing(dialog, first));
+            await lane(dialog, first).findByText('Inserter 41 brings jellynut to this lane. The selected item conflicts with that feed.');
+            expect(nothing(dialog, first).getAttribute('aria-label')).toBe('Nothing, conflicts with its feed');
+            expect(nothing(dialog, first).getAttribute('aria-pressed')).toBe('false');
+            expectImportBlocked();
+        });
+
+        it.each([
+            ['north', 0, 'screen left', 'screen right'], ['east', 4, 'top', 'bottom'], ['south', 8, 'screen right', 'screen left'], ['west', 12, 'bottom', 'top'],
+        ] as const)('shows lane 1 above lane 2 on a belt that goes %s, each with its side', async (heading, direction, side_1, side_2) => {
+            const upright = direction % 8 === 0;
+            const { dialog } = await openPreview(blueprintOf([
+                ...[0.5, 1.5, 2.5].map((along, i) => at(i + 1, 'turbo-transport-belt', upright ? 0.5 : along, upright ? along : 0.5, { direction })),
+                at(10, 'stack-inserter', 1.5, 1.5, { direction: upright ? 12 : 0 }),
+                at(11, 'steel-chest', upright ? 2.5 : 1.5, upright ? 1.5 : 2.5),
+            ]));
+            inEditor(dialog);
+            const boxes = [...dialog.querySelectorAll<HTMLElement>('[data-lane]')];
+            const line = boxes[0].dataset.question!.split(':')[1];
+            expect(boxes.map(box => box.dataset.question)).toEqual([`lane-item:${line}:1`, `lane-item:${line}:2`]);
+            expect(boxes.map(box => box.getAttribute('aria-label'))).toEqual([`Belt 1, ${heading}, lane 1, ${side_1}, open`, `Belt 1, ${heading}, lane 2, ${side_2}, open`]);
+            expect(getComputedStyle(boxes[0].parentElement!).flexDirection).toBe('column');
         });
     });
 
