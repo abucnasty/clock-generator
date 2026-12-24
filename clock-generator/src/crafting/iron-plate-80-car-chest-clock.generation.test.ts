@@ -1,11 +1,12 @@
 import { rateDecimal } from "../config/setpoint-rate";
 import path from "path";
-import {beforeAll, describe, expect, test} from "vitest";
+import {beforeEach, describe, expect, test} from "vitest";
 import { type ClockAlternative, outputCapacityPerSecond } from "./alternatives-types";
 import {disturbanceTrialVerdictOf} from "./trial";
 import { clocksOfTasks, quiet } from "./generate-blueprint-test-helpers";
-import { planClockAlternatives } from "./alternatives-plan";
-import { combineClockAlternativeRuns } from "./search";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
+import { combineClockAlternativeRuns, eachRun } from "./search";
+import { once } from "../../tests/crafting/once";
 import {loadConfigFromFile} from "../config/loader";
 import type {Config} from "../config/schema";
 
@@ -19,14 +20,17 @@ import type {Config} from "../config/schema";
 describe("the car paste at 80.78/s", () => {
     let paste_config: Config;
     let paste: ClockAlternative[];
+    let paste_plan: ReturnType<typeof planClockAlternatives>;
     // the same build with 5 output swings forced: the generator makes no other clock at that count
     let forced: ClockAlternative[];
-    beforeAll(async () => {
+    beforeEach(once(async () => {
         paste_config = await loadConfigFromFile(path.join(__dirname, "fixtures", "car-paste-80.78.json"));
         // with the other two stable clocks of the build, of 2 and 1 output swings
-        paste = clocksOfTasks(paste_config, ["swings-2", "swings-1"]);
+        paste_plan = planClockAlternatives(paste_config, {logger: quiet});
+        paste = [...eachRun([paste_plan.primary, ...["swings-2", "swings-1"].map(id => runClockAlternativeTask(paste_config, paste_plan.context, id, {logger: quiet}))])]
+            .flatMap(run => run.alternatives);
         forced = clocksOfTasks({...paste_config, overrides: {...paste_config.overrides, terminal_swing_count: 5}});
-    });
+    }));
 
     // 5 swings is 356.524 ticks: no subtick clock (a scale above 1000), so its blueprint counts 356 ticks and takes 416
     // plates of them
@@ -41,7 +45,7 @@ describe("the car paste at 80.78/s", () => {
         expect(five.ranking).toMatchObject({meets_target_rate: false, recovery_untried: false});
         expect(five.ranking.runs_fast).toBeUndefined();
         expect(forced.filter(alternative => alternative.maker.startsWith("planned-belt-slack"))).toHaveLength(1);
-        expect(planClockAlternatives(paste_config, {logger: quiet}).tasks.map(task => task.id)).not.toContain("swings-5");
+        expect(paste_plan.tasks.map(task => task.id)).not.toContain("swings-5");
     });
 
     // the batched clock's 285.19 ticks have a subtick clock, so it is listed as that alone: rounded down to 285 ticks it
