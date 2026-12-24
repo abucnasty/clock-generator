@@ -9,7 +9,7 @@ import type { UnitOutline } from './layoutRegions';
  */
 interface Row { list: 'machines' | 'drills' | 'inserters' | 'belts' | 'chests'; id: number }
 
-type Entities = Pick<PastedBlueprint, 'entities'>;
+type Entities = { entities: readonly PastedBlueprint['entities'][number][] };
 type Identified = Entities & Pick<PastedBlueprint, 'whole'>;
 
 const sameRow = (a: Row | undefined, b: Row) => a !== undefined && a.list === b.list && a.id === b.id;
@@ -75,6 +75,12 @@ export function placeInPicture(whole: Picture, ground: readonly { entity_number:
     if (drill?.drill === null && !layout.held_back.drills.some(held => held.id === drill.place)) return null;
     const key = pictureKeyOf(whole, number);
     return key === null ? null : { key };
+}
+
+/** The belt line under a hand of a pasted inserter: a belt row can hold several lines. Null where that hand reaches no line, or the inserter is none of the paste */
+export function lineUnderHand({ layout }: { layout: Pick<PastedBlueprint['layout'], 'inserter_lines'> }, inserter: number, slot: 'source' | 'sink'): MessageEntity | null {
+    const line = layout.inserter_lines.find(it => it.entity_number === inserter)?.[`${slot}_line`];
+    return line === undefined || line === null ? null : { line };
 }
 
 /** The entity number of what the picture drew at `kind` and `id`, the way back from a click; null for none */

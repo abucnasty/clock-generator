@@ -1,5 +1,6 @@
 import { entityLabel } from 'clock-generator/light';
 import type { PasteRefusal } from 'clock-generator/browser';
+import { entityLabelIn } from './entityLabel';
 import type { MessageEntity } from './selectionIds';
 
 /** A name that a message holds, with the entity its record carries */
@@ -36,6 +37,18 @@ export function mentionsIn(text: string, names: readonly NamedEntity[]): Mention
         return mentions.sort((a, b) => a.from - b.from).slice(0, 1);
     });
     return found.sort((a, b) => a.from - b.from).filter((mention, index, all) => index === 0 || mention.from >= all[index - 1].to);
+}
+
+type End = { type: 'machine' | 'belt' | 'chest'; id: number };
+
+/** What an inserter takes from and drops to, by `entityOf`; an end that is not of the paste is left out */
+export function namesOfEnds(inserter: Record<'source' | 'sink', End>, chests: Parameters<typeof entityLabelIn>[0],
+    entityOf: (slot: 'source' | 'sink', row: { list: 'machines' | 'belts' | 'chests'; id: number }) => MessageEntity | null): NamedEntity[] {
+    return (['source', 'sink'] as const).flatMap(slot => {
+        const { type, id } = inserter[slot];
+        const entity = entityOf(slot, { list: `${type}s`, id });
+        return entity === null ? [] : [{ name: entityLabelIn(chests, type, id), entity }];
+    });
 }
 
 /** The machine or drill and the inserters of a refusal, by `entityOf`; one that is not of the paste is left out */

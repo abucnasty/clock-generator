@@ -8,7 +8,7 @@ import { circuitFilterCheck, circuitFilterLabel, entitiesByNumber, GROUPED_NOTE,
 import { removeFilterSlot, setFilterSlot } from '@/utils/inserterFilters';
 import type { PastedBlueprint } from '@/worker/types';
 import { circuitFilterRows } from './importPanelWords';
-import { PictureLink } from './PictureLink';
+import { LinkedText, PictureLink } from './PictureLink';
 
 /** The Import settings button: a warning count where circuit filters wait to be checked, so they are never hidden */
 export function ImportSettingsButton({ checks, open, onClick }: { checks: number; open: boolean; onClick: () => void }) {
@@ -72,7 +72,7 @@ export function ImportSettingsPanel({ pasted, filter_edits, onFilterEdit, item_n
         {onFilterEdit && filter_rows.map(({ entity, row, items }) => <Box key={entity} role="group" aria-label={circuitFilterLabel(row)}>
             <Typography variant="subtitle2">{circuitFilterLabel(row)}</Typography>
             <Typography variant="body2">
-                {circuitFilterCheck(row)} <Chip component="span" size="small" label={PLEASE_CHECK} color="warning" variant="outlined" />
+                <LinkedText text={circuitFilterCheck(row)} names={[{ name: entityLabel('inserter', row), entity: { entity_number: entity } }]} /> <Chip component="span" size="small" label={PLEASE_CHECK} color="warning" variant="outlined" />
             </Typography>
             <FilterSlotSelector filters={items} item_names={filter_items}
                 onFilterChange={(slot, item) => onFilterEdit(entity, setFilterSlot(items, [], slot, item).filters ?? [])}

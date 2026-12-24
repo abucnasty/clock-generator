@@ -799,7 +799,7 @@ describe('a pasted blueprint', () => {
             const { dialog } = await openPreview(blueprint({ single_product: true }));
             expect(inSettings(dialog).queryByRole('group', { name: 'Inserter 2 filters' })).not.toBeNull();
             expect(within(dialog).queryByRole('group', { name: 'Inserter 1 filters' })).toBeNull();
-            expect(slotsOf(dialog).getByText(checkText(2))).toBeDefined();
+            expect(slotsOf(dialog).getByText(saying(`${checkText(2)} please check`))).toBeDefined();
             expect(slotsOf(dialog).getByText('please check')).toBeDefined();
             expect(slot(dialog, /Filter 1: iron-plate/)).toBeDefined();
             expect(slot(dialog, /Filter 2: Stone/i)).toBeDefined();
@@ -817,7 +817,7 @@ describe('a pasted blueprint', () => {
             const { dialog } = await openPreview(blueprint({ blacklist: true, single_product: true }));
             expect(await within(dialog).findByText(/this inserter does not pick up from a belt/)).toBeDefined();
             expect(apply().disabled).toBe(false);
-            expect(slotsOf(dialog).getByText(checkText(2))).toBeDefined();
+            expect(slotsOf(dialog).getByText(saying(`${checkText(2)} please check`))).toBeDefined();
             expect(slotsOf(dialog).getByText('please check')).toBeDefined();
             await pickItem(dialog, /Filter 1: iron-plate/, /copper-ore/);
             clearSlot(dialog, /Filter 2: Stone/i);
@@ -1181,14 +1181,74 @@ describe('a pasted blueprint', () => {
             expect(marked(dialog)).toEqual(Array.from({ length: 14 }, (_, i) => [i + 0.5, 0.5]));
             const alert = await refusalAlert();
             expect(within(alert).getAllByRole('listitem')[1].textContent).toBe('Inserters 2 and 1 take from a belt: Inserter 2 takes from Belt 1.');
-            expect(within(alert).getAllByRole('button').map(button => [button.textContent, button.getAttribute('aria-label')])).toEqual([['Machine 1', null], ['2', 'Inserter 2'], ['1', 'Inserter 1']]);
+            expect(within(alert).getAllByRole('button').map(button => [button.textContent, button.getAttribute('aria-label')])).toEqual([['Machine 1', null], ['2', 'Inserter 2'], ['1', 'Inserter 1'], ['Belt 1', null]]);
             for (const [name, place] of [['Machine 1', [5.5, -2.5]], ['Inserter 2', [5.5, -0.5]], ['Inserter 1', [5.5, -4.5]]] as const) {
                 await user.click(linkIn(alert, name));
                 expect(marked(dialog), name).toEqual([place]);
                 expect(said(dialog)).toBe(`Moved to ${name}`);
             }
+            await user.click(linkIn(alert, 'Belt 1'));
+            expect(marked(dialog)).toHaveLength(14);
             await user.click(linkIn(inSettings(dialog).getByRole('list', { name: 'Not clocked' }), 'Machine 12'));
             expect(marked(dialog)).toEqual([[30.5, 0.5]]);
+        });
+
+        it('lead from a refusal to what its inserters take from and drop into', async () => {
+            const text = 'Inserter 3 takes from Belt 2 and drops into Machine 1; Inserter 4 drops into Chest 3. Its blacklist excludes every item on Belt 2, not on Belt 1.';
+            refuse({ inserter_ids: [3, 4], text, kind: 'scope' });
+            const { user, dialog } = await openPreview(blueprintOf([...belts(61, 3, 30.5, 0.5), ...belts(71, 3, 0.5, 0.5),
+                at(20, 'infinity-chest', 30.5, -1.5, stock('iron-plate')), at(21, 'stack-inserter', 30.5, -0.5, { direction: 0 }),
+                at(22, 'infinity-chest', 0.5, -1.5, stock('iron-plate')), at(23, 'stack-inserter', 0.5, -0.5, { direction: 0 }),
+                at(30, 'stack-inserter', 1.5, 1.5, { direction: 0 }), at(31, 'assembling-machine-3', 1.5, 3.5, { recipe: 'iron-gear-wheel' }),
+                at(32, 'stack-inserter', 1.5, 5.5, { direction: 0 }), at(33, 'steel-chest', 1.5, 6.5)]), data.names);
+            const alert = await refusalAlert();
+            expect(within(alert).getByRole('listitem').textContent).toBe(text);
+            expect(within(alert).getAllByRole('button').map(button => button.textContent)).toEqual(['Inserter 3', 'Belt 2', 'Machine 1', 'Inserter 4', 'Chest 3']);
+            for (const [name, ...places] of [['Belt 2', [0.5, 0.5], [1.5, 0.5], [2.5, 0.5]], ['Machine 1', [1.5, 3.5]], ['Chest 3', [1.5, 6.5]]] as const) {
+                await user.click(linkIn(alert, name));
+                expect(marked(dialog), name).toEqual(places);
+            }
+        });
+
+        it('lead from the ends of an inserter in its note, and from the check of its circuit filters', async () => {
+            answerBlueprints(query => {
+                const answer = blueprintAnswer(query);
+                return answer.kind !== 'build' ? answer : { ...answer, notes: [{ code: 'unread:inserter-ends', entity_number: 23, please_check: false }] };
+            });
+            const { user, dialog } = await openPreview(blueprintOf([...belts(71, 4, 0.5, 0.5),
+                at(20, 'infinity-chest', 1.5, -5.5, stock('copper-plate')),
+                at(21, 'stack-inserter', 1.5, -4.5, { direction: 0, use_filters: true, filters: [{ index: 1, name: 'copper-plate' }], control_behavior: { circuit_set_filters: true } }),
+                at(22, 'assembling-machine-3', 1.5, -2.5, { recipe: 'copper-cable' }), at(23, 'stack-inserter', 1.5, -0.5, { direction: 0 })]), data.names);
+            withNotes(dialog);
+            const note = dialog.querySelector<HTMLElement>('[data-note="unread:inserter-ends"]')!;
+            expect(note.textContent).toBe('Inserter 2: takes from Machine 1 and drops onto Belt 1. Check Source and Destination in the Layout view.');
+            const filters = inSettings(dialog).getByRole('group', { name: 'Inserter 1 filters' });
+            expect(within(filters).getByText(saying(/^Inserter 1 gets its filters from the circuit network\. Check the filters shown here/))).toBeDefined();
+            for (const [scope, name, ...places] of [
+                [note, 'Inserter 2', [1.5, -0.5]], [note, 'Machine 1', [1.5, -2.5]], [note, 'Belt 1', [0.5, 0.5], [1.5, 0.5], [2.5, 0.5], [3.5, 0.5]], [filters, 'Inserter 1', [1.5, -4.5]],
+            ] as const) {
+                await user.click(linkIn(scope, name));
+                expect(marked(dialog), name).toEqual(places);
+            }
+        });
+
+        it('lead from a reference between the two builds to its imported entity only', async () => {
+            props.current_form.inserters = [{ id: 1, _uuid: 'open-1', source: { type: 'machine', id: 2 }, sink: { type: 'chest', id: 9 } }];
+            const { user, dialog } = await openPreview(messy(), data.names);
+            const box = (name: RegExp) => inSettings(dialog).getByRole('checkbox', { name });
+            const references = () => within(dialog).findByRole('region', { name: 'Cross-category references' });
+            const links = (scope: HTMLElement) => within(scope).getAllByRole('button').map(button => button.textContent);
+            await user.click(box(/^Machines/));
+            expect((await references()).textContent).toContain('Imported Inserter 1 source → retained Machine 1');
+            expect(new Set(links(await references()))).toEqual(new Set(['Inserter 1']));
+            await user.click(within(await references()).getAllByRole('button')[0]);
+            expect(marked(dialog)).toEqual([[2.5, 1.5]]);
+            await user.click(box(/^Machines/));
+            await user.click(box(/^Inserters/));
+            await vi.waitFor(async () => expect((await references()).textContent).toContain('Retained Inserter 1 source → imported Machine 2.'));
+            expect(links(await references())).toEqual(['Machine 2']);
+            await user.click(linkIn(await references(), 'Machine 2'));
+            expect(marked(dialog)).toEqual([[4.5, 2.5]]);
         });
 
         it('lead from a refusal with a repeated unit chosen to the pasted row the unit keeps', async () => {

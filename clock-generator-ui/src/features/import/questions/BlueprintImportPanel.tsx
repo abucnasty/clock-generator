@@ -19,7 +19,8 @@ import { WithQuality } from '@/controls/QualityBadge';
 import { PartPicker, ProductPicker, type CutLaneAsk } from './PartPicker';
 import { partTintsOf } from '@/utils/partTints';
 import { announceText } from '@/utils/announcer';
-import { entityAtPicture, outlineToWhole, pictureKeyOf, type MessageEntity } from '@/utils/selectionIds';
+import { namesOfEnds, type NamedEntity } from '@/utils/entityMentions';
+import { entityAtPicture, lineUnderHand, outlineToWhole, pictureKeyOf, toEntityNumber, type MessageEntity } from '@/utils/selectionIds';
 import { LayoutView } from '@/components/LayoutView';
 import type { LayoutRouteMode } from '@/components/LayoutRouteView';
 import { ResearchProfileSelect } from '@/components/ResearchProfileSelect';
@@ -27,7 +28,7 @@ import { ImportReviewPanel } from './ImportReviewPanel';
 import { ImportSettingsButton, ImportSettingsPanel } from './ImportSettingsPanel';
 import { circuitFilterRows, HEADING_ARROW, PART_WORDS } from './importPanelWords';
 import { fixedBeltsOf, reviewSummariesOf, routeAnswersOf, SUBJECT_HEADING, useImportPicture } from './importPicture';
-import { PictureLink } from './PictureLink';
+import { LinkedText, PictureLink } from './PictureLink';
 import { PictureLinksContext } from './usePictureLinks';
 import { DefaultsList, Editor, FindBelt, ImportPictureArea, SubjectHeading } from './ImportPanelParts';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
@@ -330,7 +331,7 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
  * dialog already gives as a cause at its top is not said again here.
  */
 export function BlueprintNotes({ pasted, copies = 1, shown_as_causes, collapsed = false }: {
-    pasted: BlueprintNoteValues & { entities: readonly ImportEntity[]; notes: readonly ImportNote[] };
+    pasted: BlueprintNoteValues & Parameters<typeof lineUnderHand>[0] & { entities: readonly ImportEntity[]; notes: readonly ImportNote[] };
     copies?: number;
     shown_as_causes?: ReadonlySet<ImportNote>;
     /** Only the count at first, then the notes grouped by kind, a page at a time: a paste with thousands opens at once */
@@ -351,10 +352,14 @@ export function BlueprintNotes({ pasted, copies = 1, shown_as_causes, collapsed 
             if (lane_ends_shown.has(key)) return [];
             lane_ends_shown.add(key);
         }
-        return [{ note, text }];
+        const inserter = note.code === 'unread:inserter-ends' ? pasted.inserters.find(({ id }) => entity?.row?.list === 'inserters' && id === entity.row.id) : undefined;
+        return [{ note, text, names: inserter === undefined ? [] : namesOfEnds(inserter, pasted.chests, (slot, row) => {
+            const entity_number = toEntityNumber(pasted, row);
+            return lineUnderHand(pasted, note.entity_number, slot) ?? (entity_number === null ? null : { entity_number });
+        }) }];
     });
     if (notes.length === 0) return null;
-    const line = ({ note, text }: (typeof notes)[number], index: number) => <NoteLine key={`${index}|${note.entity_number}|${note.code}|${note.lane ?? ''}|${note.field ?? ''}`} note={note} text={text}
+    const line = ({ note, text, names }: (typeof notes)[number], index: number) => <NoteLine key={`${index}|${note.entity_number}|${note.code}|${note.lane ?? ''}|${note.field ?? ''}`} note={note} text={text} names={names}
         entity={note.subject_name === undefined ? entity_of.get(note.entity_number) : { entity_number: note.entity_number, name: note.subject_name }} />;
     if (!collapsed) return <Alert severity="info" icon={false} role="region" aria-label={NOTES_HEADING}>
         <Typography variant="subtitle2">{NOTES_HEADING}</Typography>
@@ -381,7 +386,7 @@ export function BlueprintNotes({ pasted, copies = 1, shown_as_causes, collapsed 
     </Alert>;
 }
 
-function NoteLine({ note, text, entity }: { note: ImportNote; text: string; entity: ImportEntity | undefined }) {
+function NoteLine({ note, text, names, entity }: { note: ImportNote; text: string; names: readonly NamedEntity[]; entity: ImportEntity | undefined }) {
     const { itemLabel } = useGameNames();
     const { duplicate } = note;
     if (duplicate !== undefined) {
@@ -397,7 +402,7 @@ function NoteLine({ note, text, entity }: { note: ImportNote; text: string; enti
     const name = supply_omission ? `Inserter ${note.entity_number} in the blueprint` : entityName(entity, itemLabel);
     // an entry the import does not read can have the number of one it reads
     const named = entity !== undefined && note.subject_name === undefined ? <PictureLink name={name} entity={{ entity_number: note.entity_number }} /> : name;
-    const words = note.code === 'unread:copy-offset' ? sentenceStart(text) : <>{named}: {text}</>;
+    const words = note.code === 'unread:copy-offset' ? sentenceStart(text) : <>{named}: <LinkedText text={text} names={names} /></>;
     return <Box component="li" data-note={note.code} sx={{ mb: 0.25 }}>
         <Typography variant="body2" component="span">
             {entity && <Box component="span" sx={{ verticalAlign: 'middle', mr: 0.5, display: 'inline-flex' }}>

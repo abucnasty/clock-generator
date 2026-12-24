@@ -6,16 +6,16 @@ import { FLUIDS } from '@/utils/fluids';
 import { ratePrecisionProblem } from '@/utils/ratePrecision';
 import { useConfigSnapshot } from '@/hooks/useConfigSnapshot';
 import type { ConfigFormData, GroundInserterNote } from '@/utils/configForm/formData';
-import { applyPaste, pastePreview, replacesWholeBuild } from '@/utils/pastePreview';
+import { applyPaste, pastePreview, replacesWholeBuild, type PasteReferenceWarning } from '@/utils/pastePreview';
 import { askEngine } from '@/worker/engineClient';
 import { planUnitOutline, usePlanAs, usePlanStructure } from './planAsState';
 import { unresolvedCount } from '@/utils/importSessionModel';
 import { researchForPlan } from '@/utils/importReduction';
 import { formDataToConfig } from '@/utils/configForm/configMapping';
 import { remapGroundInserters } from '@/utils/configForm/repeatedUnitConversion';
-import { namesOfRefusal, type NamedEntity } from '@/utils/entityMentions';
+import { namesOfEnds, namesOfRefusal, type NamedEntity } from '@/utils/entityMentions';
 import { pictureOf } from '@/utils/questionLayoutFeed';
-import { toEntityNumber, type MessageEntity } from '@/utils/selectionIds';
+import { lineUnderHand, toEntityNumber, type MessageEntity } from '@/utils/selectionIds';
 import { leftOutLine, noteText } from '@/utils/blueprintPaste';
 import { pasteBlockers, selectedPasteCauses, type PasteState } from '@/utils/pasteBlockers';
 import { configKeyOf } from '@/utils/resultsStaleness';
@@ -239,8 +239,24 @@ export function useImportPreviewState({ current_form, current_target, item_names
     }
     const requester_notes = pasted?.notes.filter(note => note.code === 'chest:requester-stock') ?? [];
     for (const note of requester_notes) notes_shown_as_causes.add(note);
+    /** What an inserter of the build after import takes from and drops to, of the paste */
+    const endsOf = (id: number): NamedEntity[] => {
+        const inserter = refusal_snapshot?.config.inserters.find((row, index) => (row.id ?? index + 1) === id);
+        const owner = importedEntity('inserters', id);
+        return inserter === undefined ? [] : namesOfEnds(inserter, refusal_snapshot!.config.chests, (slot, row) => {
+            const entity = importedEntity(row.list, row.id);
+            const line = entity !== null && pasted !== undefined && owner !== null && 'entity_number' in owner ? lineUnderHand(pictureOf(pasted), owner.entity_number, slot) : null;
+            return line ?? entity;
+        });
+    };
+    /** The imported entity of a reference between the two builds; the other one has no place in the picture */
+    const crossingNames = ({ direction, owner_type, owner_id, endpoint_type, endpoint_id }: PasteReferenceWarning): NamedEntity[] => {
+        const [type, id] = direction === 'incoming-to-retained' ? [owner_type, owner_id] as const : [endpoint_type, endpoint_id] as const;
+        const entity = importedEntity(`${type}s`, id);
+        return entity === null ? [] : [{ name: entityLabel(type, id), entity }];
+    };
     const clock_causes = refusals.map((refusal): { text: string; names: NamedEntity[] } => {
-        const names = namesOfRefusal(refusal, importedEntity);
+        const names = [...namesOfRefusal(refusal, importedEntity), ...refusal.inserter_ids.flatMap(endsOf)];
         if (refusal.kind !== 'capture') return { text: refusal.text, names };
         const id = refusal.inserter_ids[0];
         const entity = pasted_inserters?.entities.find(it => it.row?.list === 'inserters' && it.row.id === id);
@@ -301,7 +317,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
         manual_plan, default_copy_plan, selected_plan, copy_fallback_reason, kept_of, candidate,
         selected_incoming, selected_selections, selected_preview,
         import_causes, can_import, importedForm, pasteToStore,
-        notes_shown_as_causes, ground_inserters, connectedEntity, requester_notes, clock_causes,
+        notes_shown_as_causes, ground_inserters, connectedEntity, crossingNames, requester_notes, clock_causes,
         import_errors, later_progress, left_out, displayed_setpoint, imported_copies, asked_copies,
         pasted, paste_setpoint_refusal, show_paste_setpoint_refusal,
         paste_item_names, paste_setpoint_items, fluid_selected, modeled_fluid,
