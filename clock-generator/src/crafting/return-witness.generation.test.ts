@@ -1,15 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { assertWitnesses, assertWitnessesMatchLedger } from "../../tests/game/builds/job-checks/return-witnesses";
+import { assertWitnesses } from "../../tests/game/builds/job-checks/return-witnesses";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { automationRow } from "../test-data/automation-row";
 import type { Config } from "../config";
 import { generateClockAlternatives } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { materializeReturnWitnesses } from "./assessment";
 
 // The witnesses of whole samples with several copies, and of clocks that share a cached recovery, are checked on the jobs of the record
-// (AUTOMATION_SCIENCE_240 and LDS_240 in tests/game/builds/job-checks/samples.ts).
+// (AUTOMATION_SCIENCE_240 and LDS_240 in tests/game/builds/job-checks/samples.ts), and those of a priced proof in proof-recording.generation.test.ts.
 describe("return witnesses on proven repeats", () => {
     it("single-copy witnesses match proved rows, entity ids, exact flag and neutral digest", async () => {
         const config = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
@@ -56,28 +55,5 @@ describe("return witnesses on proven repeats", () => {
         const parts = (selected.return_witnesses ?? []).flatMap(w => w.scope.kind === "copies" ? [w.scope.partial_copies] : []);
         expect(parts.length).toBeGreaterThan(0);
         for (const part of parts) expect(part).toEqual([{ copy: 2, parts: shares }]);
-    });
-
-    it("the priced proof adds a witness to each row it proves, says which repeats drift, and restores them from a copied ledger", async () => {
-        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
-        config.overrides = { ...config.overrides, search_for_fewer_wake_ups: true };
-        const generated = generateClockAlternatives(config, { logger: quiet });
-        for (const alt of generated.alternatives) assertWitnesses(alt, config);
-
-        const selected = generated.alternatives[generated.selected_index];
-        // without the priced proof the selected clock's rows are only sampled, and a sampled row has no witness
-        expect(selected.assessment.priced_proof?.pilot).toBe("proved");
-        const ledger = selected.assessment.proof_ledger!;
-        const witnesses = assertWitnessesMatchLedger(selected);
-        expect(witnesses.length).toBeGreaterThan(0);
-        const drifting = witnesses.filter(w => {
-            const row = ledger[w.ledger_index];
-            return row.status === "proved" && row.evidence.drift_per_repeat > 0;
-        });
-        expect(drifting.length).toBeGreaterThan(0);
-        expect(drifting.every(w => !w.exact)).toBe(true);
-
-        const restored = materializeReturnWitnesses(selected.id, structuredClone(ledger), selected.return_witnesses);
-        expect(restored).toEqual(selected.return_witnesses);
     });
 });
