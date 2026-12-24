@@ -50,7 +50,7 @@ concurrency:
 
 env:
   # the wrangler CLI that deploys the site, pinned
-  WRANGLER_VERSION: 4.161.0
+  WRANGLER_VERSION: 4.177.0
 
 jobs:
   lookup:
@@ -64,7 +64,7 @@ jobs:
     outputs:
       tested: ${{ steps.tested.outputs.tested }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # a run by hand has no pushed tree behind it: it keeps its tests
       - name: Was this tree tested in a pull request?
@@ -99,7 +99,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       released: ${{ steps.release.outputs.released }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # a run by hand has no push behind it: it releases nothing, so it skips the steps below
       - name: Check versions are in sync
@@ -175,11 +175,11 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       # the commit of the tag, which is not the commit of the push when this is run by hand
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ steps.tag.outputs.tag }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
 
@@ -225,10 +225,10 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.cloudflare.outputs.ready == 'true'
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.cloudflare.outputs.ready == 'true'
         with:
           node-version: 24
