@@ -17,7 +17,7 @@ import { withChestDrillWindows } from './chest-drill-windows';
 import { makerLogOn } from './maker-log';
 import { runOfOneCopyForLog } from './one-copy-log';
 import { withTickPurpose } from './tick-ledger';
-import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clockBuildInputs, clockSeamInputs, firstClockSpan, startPhaseProofOn } from './trial-core';
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clockBuildInputs, clockSeamInputs, firstClockSpan, startPhaseProofOn, warmUpAtOutputOf } from './trial-core';
 import { clock_run_proof, finish_starts, wake_ledger, firstSpanCycles, type AsBuiltStabilityCheck } from "./assessment";
 import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, measuredAmountOf, stopsWhereItFallsOff, withLongRunsEndedWhereTheyFail } from './trial-long-run';
 import { exhaustiveStartPhases, overItsCycle, startShiftsOf } from './trial-start-phases';
@@ -30,13 +30,6 @@ import { checkStopsBeaten } from "./incumbent";
 import { lossMode } from "./provisional";
 import { confirmationCutActive } from "./confirmation-cut";
 import { witnessDeciderOrderOn } from "./installation";
-
-/**
- * A start that screens a clock is judged once the build has moved its output in this many window cycles in a row, and for this
- * many ticks, not after the whole warm-up. The starts a clock is confirmed from are a dozen after the whole warm-up, as a build
- * can fall short later than this, and the rest after this one.
- */
-const START_WARM_UP_AT_OUTPUT = { window_cycles: 3, ticks: 6000 };
 
 /**
  * The clock-only check of a clock: the build driven only by the decider windows, first with the clock as planned and
@@ -529,7 +522,7 @@ function afterTheLongRun<R extends AsBuiltRun["result"] | undefined>(
         });
         const failed = (run: ReturnType<typeof measured>) => !run.holds || (strict && measuredAmountOf(run)?.target_production.valid === false);
         const whole = !screening && at % whole_warm_up_every === 0;
-        let shifted = measured(whole ? undefined : Math.max(START_WARM_UP_AT_OUTPUT.window_cycles, Math.ceil(START_WARM_UP_AT_OUTPUT.ticks / window_cycle_ticks)));
+        let shifted = measured(whole ? undefined : warmUpAtOutputOf(window_cycle_ticks));
         // the short warm-up can end before the start-up of a build does: only the whole one can refuse a start
         if (!whole && failed(shifted)) shifted = measured();
         trace?.judged_offsets.push(offset);

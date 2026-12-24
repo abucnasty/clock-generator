@@ -17,7 +17,7 @@ import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { clockWindowsOf, type ClockWindow, type WindowRange } from './timetable';
 import type { TightenSelectedInput } from './tighten-selected-task';
 import { withTickPurpose } from './tick-ledger';
-import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, runClockOnBuild } from './trial-core';
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, holdsOnBuild } from './trial-core';
 import { FREE_RUNNING_CHECK_TICKS, screenCheckTicksOf, withLongRunsEndedWhereTheyFail } from './trial-long-run';
 import { narrowingCanSave, type WakeLedger } from './tighten-wake-ledger';
 import { withLossMode, withStartsSettled } from './provisional';
@@ -138,7 +138,7 @@ export function editedGroupsHoldMargin(config: Config, windows: SerializableCloc
             moved.set(id, OpenRange.reduceRanges(rotateRanges(baseline.get(id)!, period + shift, period)));
         }
         return withTickPurpose("margin_check", () =>
-            runClockOnBuild(config, moved, period, logger, { ...swings, factorio_states: false }).stability_check.holds);
+            holdsOnBuild(config, moved, period, logger, { ...swings, factorio_states: false }));
     }));
 }
 

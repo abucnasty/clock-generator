@@ -12,6 +12,7 @@ import { judgeCounterSpan } from './assessment';
 import { rotateRanges } from './clock';
 import { withoutInternalTerminalSwingCount } from './output-swing-pass';
 import { withOwnStabilityCheck } from './plan/run-memo';
+import { withMembersUnread } from './plan/run-backend';
 import { wholeCounterOf } from './plan/clock-window-cycle-limit';
 import { LCM_STABILITY_TOLERANCE, trial_wiring, withTrialWiring } from './plan/unclocked-run-types';
 import type { BlueprintGenerationResult, BuildRun, RunOptions, TrialConfig } from './plan/unclocked-run-types';
@@ -87,6 +88,24 @@ export function runClockOnBuild(
     const window_cycle_ticks = windowCycleTicks(window_cycle);
     if (typeof window_cycle !== "number") options = { ...options, exact_window_cycle: window_cycle };
     return trialRunOf(clockBuildRun(config, windows, window_cycle_ticks, logger, options, fuel_clocks));
+}
+
+/**
+ * A start that screens a clock is judged once the build has moved its output in this many window cycles in a row, and for this
+ * many ticks, not after the whole warm-up. The starts a clock is confirmed from are a dozen after the whole warm-up, as a build
+ * can fall short later than this, and the rest after this one.
+ */
+const START_WARM_UP_AT_OUTPUT = { window_cycles: 3, ticks: 6000 };
+
+export function warmUpAtOutputOf(window_cycle_ticks: number): number {
+    return Math.max(START_WARM_UP_AT_OUTPUT.window_cycles, Math.ceil(START_WARM_UP_AT_OUTPUT.ticks / window_cycle_ticks));
+}
+
+/** Whether the build moves its output on these windows. The short warm-up can end before its start-up does: only the whole one refuses. */
+export function holdsOnBuild(config: Config, windows: Map<string, OpenRange[]>, window_cycle_ticks: number, logger: Logger, options: ClockTrialOptions = {}): boolean {
+    const holds = (warm_up: ClockTrialOptions) => withMembersUnread(() => runClockOnBuild(config, windows, window_cycle_ticks, logger,
+        { ...options, ...warm_up, without_output_lines: true })).stability_check.holds;
+    return holds({ warm_up_to_output: warmUpAtOutputOf(window_cycle_ticks) }) || holds({});
 }
 
 /**

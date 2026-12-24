@@ -13,7 +13,7 @@ import { checkTaktPlanningHands, checkedTaktClock, taktOutputHandsApply, TaktOut
 import { alwaysEnabledInserters, byProductOnlyInserters, fuelOnlyInserters } from '../sequence/unplanned-inserter-clock';
 import { disturbanceTrialVerdictOf } from '../trial';
 import { isWakeLessLongRunPeriod } from '../trial-long-run';
-import { runClockOnBuild } from '../trial-core';
+import { holdsOnBuild } from '../trial-core';
 import { dropTieBreak, type DropTieBreak } from '../../config/drop-spacing';
 import type { TurnGroup } from '../installation';
 import type { AlwaysOnReason } from '../enable-control-router';
@@ -76,7 +76,7 @@ export function marginText(failure: MarginFailure): string {
 export function marginFailureOf(plan: UnclockedRun, windows: Map<string, OpenRange[]>, window_cycle_ticks: number): MarginFailure | null {
     const swings = fractionalSwingsOf(plan.run.output_cycle_plan, plan.run.duration.exact_ticks);
     const holdsOn = (on: Map<string, OpenRange[]>) =>
-        withTickPurpose("margin_check", () => runClockOnBuild(plan.config, on, window_cycle_ticks, plan.logger, swings).stability_check.holds, { claim: true });
+        withTickPurpose("margin_check", () => holdsOnBuild(plan.config, on, window_cycle_ticks, plan.logger, swings), { claim: true });
     if (!holdsOn(windows)) return { check: "as_placed" };
     const groups = new Map<string, string[]>();
     for (const [id, ranges] of windows) {
