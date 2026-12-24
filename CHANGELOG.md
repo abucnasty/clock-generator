@@ -20,6 +20,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ### Fixed
 - ui: pasting suggests an item for both belt lanes, also after one lane has it
 - ui: Generate says why it is off when Items per Second is over capacity
+- simulation: drills with some speed bonuses no longer mine an item a tick early or late
 
 ## [0.34.1] - 2026-12-23
 

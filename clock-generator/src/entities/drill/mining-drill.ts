@@ -19,6 +19,10 @@ interface MiningDrillOutput {
     resource: Resource;
     production_rate: ProductionRate;
     crafting_rate: CraftingRate;
+    /** How far its mining bar moves in a tick, in seconds of the resource's mining time */
+    mining_step: number;
+    /** How far its bonus bar moves in a tick, in the same unit */
+    bonus_step: number;
     sink_id: EntityId
 }
 
@@ -35,6 +39,7 @@ function create(args: {
     item: ItemRef,
     crafting_rate: CraftingRate,
     production_rate: ProductionRate,
+    mining_step: number,
     sink_id: EntityId,
     stop_margin?: number
 }): MiningDrill {
@@ -48,6 +53,8 @@ function create(args: {
         item: FactorioDataService.findItemOrThrow(args.item),
         crafting_rate: args.crafting_rate,
         production_rate: args.production_rate,
+        mining_step: args.mining_step,
+        bonus_step: args.mining_step * args.productivity.normalized,
         sink_id: args.sink_id,
         ...(args.stop_margin !== undefined && { stop_margin: args.stop_margin })
     }
@@ -56,6 +63,14 @@ function create(args: {
 /** A drill's mining speed: its prototype's, with its speed bonus */
 export function drillMiningSpeed(spec: MiningDrillSpec, speed_bonus: number): number {
     return spec.mining_speed + spec.mining_speed * speed_bonus
+}
+
+/** The game multiplies a drill's speed by this double; it does not divide by 60, which can give another last bit */
+const SECONDS_A_TICK = 0.016666666666666666;
+
+/** How far a drill's mining bar moves in a tick, in the game's order of calculation: the core's `drill_of` has the same bits */
+function miningStep(spec: MiningDrillSpec, speed_bonus: number): number {
+    return (speed_bonus + 1) * spec.mining_speed * SECONDS_A_TICK;
 }
 
 /** A drill's rate on a resource: a craft is an item, mined in the resource's mining time at the drill's mining speed */
@@ -103,6 +118,7 @@ function createFromConfig(config: MiningDrillConfig): MiningDrill {
         item,
         crafting_rate: crafting_rate,
         production_rate: production_rate,
+        mining_step: miningStep(spec, config.speed_bonus),
         sink_id: config.target.type === "belt" ? EntityId.forBelt(config.target.id)
             : config.target.type === "chest" ? EntityId.forChest(config.target.id) : EntityId.forMachine(config.target.id),
         stop_margin: config.target.type === "machine" ? config.target.stop_margin : undefined
