@@ -390,7 +390,7 @@ link if available and the first failing job. Check the latest `master`, fix a co
 pull request and check its push run.
 
 **Drafts.** A draft pull request runs the same checks as an open one, and marking it ready starts no second run. GitHub's
-free plan runs 20 jobs at once. Test starts 12 jobs for a pull request, and the three summaries when those end.
+free plan runs 20 jobs at once. Test starts 12 jobs for a pull request, and then the three summaries.
 
 The rulesets of `master` ("Protect Master Branch") and `prod` list `Rec summary` among their
 required checks, so a record that moved without a file, a property problem or an unnamed worse selected clock stops a merge. After a change to the jobs, refresh `ci/record-durations.json` (above); after a change to the generation tests,

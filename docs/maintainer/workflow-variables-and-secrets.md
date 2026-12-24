@@ -36,7 +36,7 @@ manual runs and Release calls.
 | `Unit 1/2` and `Unit 2/2` | `npm test` in `clock-generator`, in two shards | Each run |
 | Code checks | knip, knip --production (`knip:prod`), type check, `npm run build` and lint in `clock-generator`; type check (`tsc -b`), lint and icons in `clock-generator-ui` | Each run |
 | Rust core | `cargo test` in `clock-generator-core`. Compiles the Node add-on of the Rust core when the cache does not have it, and saves it. Fails if the add-on does not compile. | Each run |
-| Unit tests | The result of the Unit shards and Code checks | Each run |
+| `Unit tests` | The result of the `Unit` shards and Code checks | Each run |
 | Docs checks | The configuration file fields topic agrees with its source. The bold labels of the user topics are correct. On a pull request, the Markdown lines it adds use none of the glossary Avoid words. | Each run |
 | Gen 1/2 and Gen 2/2 | The generation tests, in two shards | Pull requests to `master` or `prod`, and runs with `generation` set to `true` |
 | Gen summary | The result of the Gen shards | Pull requests to `master` or `prod`, and runs with `generation` set to `true`. Correct when the changes are only documentation. |
@@ -46,7 +46,7 @@ manual runs and Release calls.
 | UI samples | The UI tests that make the clock of each sample | Each run |
 | UI browser | Production bundle (`vite build`) and **Generate** in headless Chromium, on the development server and on the production files | Each run |
 
-All jobs start at the same time. Only Unit tests, Gen summary and Rec summary start after the jobs whose results they show.
+All jobs start at the same time. Only `Unit tests`, `Gen summary` and `Rec summary` start after the jobs whose results they show.
 
 When a pull request to `master` or `prod` changes only documentation, each job runs `.github/scripts/job-due.sh` and stops
 after its first steps, without tests. The check is then correct. Documentation is Markdown files, `docs/` and
