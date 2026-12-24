@@ -6,7 +6,7 @@ import { FLUIDS } from '@/utils/fluids';
 import { ratePrecisionProblem } from '@/utils/ratePrecision';
 import { useConfigSnapshot } from '@/hooks/useConfigSnapshot';
 import type { ConfigFormData } from '@/utils/configForm/formData';
-import { applyPaste, pastePreview } from '@/utils/pastePreview';
+import { applyPaste, pastePreview, replacesWholeBuild } from '@/utils/pastePreview';
 import { askEngine } from '@/worker/engineClient';
 import { planUnitOutline, usePlanAs, usePlanStructure } from './planAsState';
 import { unresolvedCount } from '@/utils/importSessionModel';
@@ -16,7 +16,7 @@ import { remapGroundInserters } from '@/utils/configForm/repeatedUnitConversion'
 import { leftOutLine, noteText } from '@/utils/blueprintPaste';
 import { pasteBlockers, selectedPasteCauses, type PasteState } from '@/utils/pasteBlockers';
 import { configKeyOf } from '@/utils/resultsStaleness';
-import { freshImportSelections, hasCurrentProduct, machineNumbersOf, sameUnits, withCandidateBuild, withUnitOverrides, type BlueprintSession, type MachineOverrides, type PendingImport } from './pendingImport';
+import { freshImportSelections, hasCurrentProduct, hasTypedValues, machineNumbersOf, sameUnits, withCandidateBuild, withUnitOverrides, type BlueprintSession, type MachineOverrides, type PendingImport } from './pendingImport';
 
 interface UseImportPreviewStateArgs {
     current_form: ConfigFormData;
@@ -88,7 +88,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
 
     // Simplification can replace a complete import, never a category the user chose to retain.
     const complete_preview = pending_import && !pending_import.reduction && paste_causes.length === 0
-        && preview?.counts.every(row => (row.incoming === 0 || row.replacing) && (row.current === 0 || row.replacing));
+        && preview !== null && replacesWholeBuild(preview);
     const picked_units = pasted?.selection?.units;
     const section_copies = picked_units?.length ? pasted?.parts.find(part => part.copies !== undefined
         && sameUnits(part.units, picked_units))?.copies : undefined;
@@ -181,6 +181,13 @@ export function useImportPreviewState({ current_form, current_target, item_names
             blueprint ? { research: selected_plan ? researchForPlan(blueprint.pasted.research, selected_plan) : blueprint.pasted.research,
                 copy_offset: candidate ? candidate.setpoint.copy_offset ?? null : blueprint.pasted.copy_offset } : undefined, selected_policy);
     };
+    // the paste that the build after import keeps as a blueprint: only where every row of that build comes from it
+    const pasteToStore = () => {
+        if (!pending_import || !blueprint || !selected_incoming || !selected_preview || !replacesWholeBuild(selected_preview)) return null;
+        // values typed on the whole paste are in its own rows, those typed under a split in the split's rows only
+        const changed = [pending_import, selected_incoming].some(({ machines }) => hasTypedValues(blueprint.pasted, machines));
+        return { text: blueprint.text, removed_entities: blueprint.pasted.removed_entities, changed };
+    };
     // the clock generator's refusals of the inserters of the build after import, asked again whenever that build changes
     const refusal_config = (() => {
         if (!pending_import || import_causes.some(cause => cause.code === 'nothing' || cause.code === 'product')) return null;
@@ -268,7 +275,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
         simplification_config, simplification_key, structure, plan_as, checking_plan, plan_preview, setpoint_prompt,
         manual_plan, default_copy_plan, selected_plan, copy_fallback_reason, kept_of, candidate,
         selected_incoming, selected_selections, selected_preview,
-        import_causes, can_import, importedForm,
+        import_causes, can_import, importedForm, pasteToStore,
         notes_shown_as_causes, ground_inserters, requester_notes, clock_causes,
         import_errors, later_progress, left_out, displayed_setpoint, imported_copies,
         pasted, paste_setpoint_refusal, show_paste_setpoint_refusal,

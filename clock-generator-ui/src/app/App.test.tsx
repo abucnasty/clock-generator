@@ -16,9 +16,10 @@ import { core_assets } from '@/test/coreWasm';
 import { belt, build, infinityChest, inserter, machine } from '@/test/fixtures';
 import { straightTurboPickup } from '@/test/straightTurboPickup';
 import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
-import { buildKey, LEGACY_BUILD_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { buildKey, LEGACY_BUILD_KEY, LOAD_OTHER_TAB_LABEL, LOADED_OTHER_TAB_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { contextKeyOf, readBuildViewContext, writeBuildViewContext } from './buildViewContext';
 import type { ResultsStore } from '@/features/results/storage/keptResults';
+import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { encodeShareLink } from '@/utils/shareLink';
 import { parseFormConfig } from '@/utils/configForm/formConfig';
 import type { EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from '@/worker/types';
@@ -357,6 +358,47 @@ it('leaves a new build without clocks when Undo returns from a build with stored
     expect(clockName()).toBeNull();
 });
 
+describe('the notice that another tab changed the build', () => {
+    const copies = () => document.getElementById(ELEMENT_IDS.targetCopies) as HTMLInputElement;
+    const rate = () => document.getElementById(ELEMENT_IDS.targetRate) as HTMLInputElement;
+    const editCopies = (value: string) => act(async () => {
+        fireEvent.change(copies(), { target: { value } });
+        fireEvent.blur(copies());
+    });
+
+    /** This tab has 5 copies; another tab then saves the build with a rate of 7 and its old copies */
+    async function changedInBothTabs() {
+        saveGearBuild();
+        await mountApp();
+        const other = savedBuild();
+        other.setpoint.items_per_second = 7;
+        await editCopies('5');
+        expect(savedBuild().setpoint.copies).toBe(5);
+        const key = buildKey(activeBuild()!), text = JSON.stringify(other);
+        localStorage.setItem(key, text);
+        act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key, newValue: text })); });
+        await click(screen.getByRole('button', { name: LOAD_OTHER_TAB_LABEL }));
+    }
+
+    it('loads the version of the other tab when its action is clicked, and Undo brings this tab\'s back', async () => {
+        await changedInBothTabs();
+        expect([rate().value, copies().value]).toEqual(['7', '1']);
+        expect(document.querySelector('[data-message]')?.textContent).toContain(LOADED_OTHER_TAB_MESSAGE);
+        await undo();
+        expect([rate().value, copies().value]).toEqual(['1', '5']);
+        expect(savedBuild().setpoint).toMatchObject({ items_per_second: 1, copies: 5 });
+    });
+
+    it('saves the next edit on top of the version it loaded', async () => {
+        await changedInBothTabs();
+        await editCopies('3');
+        cleanup();
+        await mountApp();
+        expect(savedBuild().setpoint).toMatchObject({ items_per_second: 7, copies: 3 });
+        expect([rate().value, copies().value]).toEqual(['7', '3']);
+    });
+});
+
 it('ignores an outstanding file after Reset and Undo return to identical build data', async () => {
     await generated(clock(false));
     const initial = clockName()!.textContent;
@@ -631,6 +673,7 @@ describe('the Build check after an inserter edit', () => {
         expect(issue(refusal)).not.toBeNull();
         expect(within(buildCheck()!).getByText('1 error')).toBeDefined();
         await generate();
+        expect(document.activeElement).toBe(issue(refusal));
         expect(validateBuild).not.toHaveBeenCalled();
         expect(planBuild).not.toHaveBeenCalled();
 
@@ -642,6 +685,17 @@ describe('the Build check after an inserter edit', () => {
         await checkPasses();
         const feeder = validateBuild.mock.lastCall![0].config.inserters[0];
         expect([feeder.prototype, feeder.quality, feeder.stack_size]).toEqual([undefined, undefined, undefined]);
+    });
+
+    it('moves the focus to Build check when the check that Generate starts refuses the build', async () => {
+        validate = request => ({ type: 'validation-failed', requestId: request.requestId, message: 'This build cannot be clocked.' });
+        await opened();
+        await generate();
+        await advance(200);
+        expect(buildCheck()).not.toBeNull();
+        expect(within(buildCheck()!).getByText(/This build cannot be clocked/)).toBeDefined();
+        expect(document.activeElement).toBe(buildCheck());
+        expect(planBuild).not.toHaveBeenCalled();
     });
 
     it('shows and clears the Normal bulk pickup advisory and permits Check with it present', async () => {

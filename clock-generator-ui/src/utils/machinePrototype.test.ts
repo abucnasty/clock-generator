@@ -11,20 +11,35 @@ import { patchMachine } from '@/features/configuration/editor';
 import { applyPaste } from './pastePreview';
 import machinePickerGroups from '../data/machinePickerGroups.json';
 import itemPickerGroups from '../data/itemPickerGroups.json';
-import { burnsNutrients, craftingMachineOf, craftingSpeedHint, machineForRecipeOf, machineIconText, MACHINE_QUALITIES, MACHINE_QUALITY_HELP, machineSpeedAtQuality, machineSpeedText, recipeNotMadeText, recipePatch, recipesOfMachine } from './machinePrototype';
+import { withBurnerFuels } from '../worker/burnerFuels';
+import { burnsFuel, craftingMachineOf, craftingSpeedHint, fuelsOf, machineChoicePatch, machineForRecipeOf, machineIconText, MACHINE_QUALITIES, MACHINE_QUALITY_HELP, machineSpeedAtQuality, machineSpeedText, recipeNotMadeText, recipePatch, recipesOfMachine } from './machinePrototype';
 
 const data: CraftingMachineData = {
-    machines: Object.values(factorioData.crafting_machine),
+    machines: withBurnerFuels(Object.values(factorioData.crafting_machine), factorioData.item_prototype),
     recipeCategories: Object.fromEntries(Object.values(factorioData.recipe).map(recipe => [recipe.name, recipe.categories])),
 };
 const row = (fields: Partial<MachineFormData>) => machine(1, fields);
 const name = (id: string) => id.replace(/-/g, ' ').replace(/^./, letter => letter.toUpperCase());
 
 describe('a machine row and its machine', () => {
-    it('burns nutrients when its machine does, from the machine data', () => {
-        expect(burnsNutrients(row({ prototype: 'biochamber' }), data)).toBe(true);
-        expect(burnsNutrients(row({ prototype: 'stone-furnace' }), data)).toBe(false);
-        expect(burnsNutrients(row({}), data)).toBe(false);
+    it('burns fuel when its machine has a burner, from the machine data', () => {
+        expect(data.machines.map(machine => machine.name).filter(prototype => burnsFuel({ prototype }, data)).sort())
+            .toEqual(['biochamber', 'captive-biter-spawner', 'steel-furnace', 'stone-furnace']);
+        expect(burnsFuel(row({}), data)).toBe(false);
+        expect(fuelsOf({ prototype: 'biochamber' }, data)).toEqual(['nutrients']);
+        expect(fuelsOf({ prototype: 'captive-biter-spawner' }, data)).toEqual(['bioflux']);
+        // in the order in which the engine picks the fuel of a machine that names none
+        expect(fuelsOf({ prototype: 'stone-furnace' }, data).slice(0, 3)).toEqual(['wood', 'coal', 'solid-fuel']);
+        expect(fuelsOf({ prototype: 'electric-furnace' }, data)).toEqual([]);
+    });
+
+    it('keeps its fuel when it changes to a machine that burns it, and loses it otherwise', () => {
+        const coal = row({ prototype: 'stone-furnace', fuel: fixtureItem('coal') });
+        const form = { ...createDefaultConfig(), machines: [coal] };
+        const fuelAs = (prototype: string) => patchMachine(form, 0, machineChoicePatch(prototype, coal, data)).machines[0];
+        expect(fuelAs('steel-furnace').fuel).toEqual(fixtureItem('coal'));
+        expect('fuel' in fuelAs('biochamber')).toBe(false);
+        expect('fuel' in fuelAs('electric-furnace')).toBe(false);
     });
 
     it('gets a machine that can make its recipe when it has none, picked for it', () => {

@@ -63,6 +63,7 @@ export function configToFormData(imported: Config, prototype_source?: MachineFor
             ...(m.direction !== undefined && { direction: m.direction }),
             ...(m.mirror !== undefined && { mirror: m.mirror }),
             ...(m.result_target !== undefined && { result_target: m.result_target }),
+            ...(m.entity_number !== undefined && { entity_number: m.entity_number }),
         })),
         inserters: imported.inserters.map((ins, index) => ({
             id: ins.id ?? (index + 1),
@@ -76,6 +77,7 @@ export function configToFormData(imported: Config, prototype_source?: MachineFor
             ...(ins.filter_mode !== undefined && { filter_mode: ins.filter_mode }),
             ...(ins.position !== undefined && { position: ins.position }),
             ...(ins.direction !== undefined && { direction: ins.direction }),
+            ...(ins.entity_number !== undefined && { entity_number: ins.entity_number }),
             overrides: ins.overrides ? {
                 animation: ins.overrides.animation,
                 enable_control: ins.overrides.enable_control
@@ -89,6 +91,7 @@ export function configToFormData(imported: Config, prototype_source?: MachineFor
             type: b.type,
             ...(b.strategy !== undefined && { strategy: b.strategy }),
             ...(b.flow_direction !== undefined && { flow_direction: b.flow_direction }),
+            ...(b.entity_number !== undefined && { entity_number: b.entity_number }),
             lanes: b.lanes as [BeltLaneFormData, BeltLaneFormData],
         })),
         chests: (imported.chests ?? []).map((raw): ChestFormData => {
@@ -97,7 +100,7 @@ export function configToFormData(imported: Config, prototype_source?: MachineFor
                 return { ...raw, _uuid: crypto.randomUUID() } as ChestFormData;
             }
             const c = raw as { type?: string; id: number; storage_size?: number; remove_unfiltered_items?: boolean; prototype?: string;
-                position?: { x: number; y: number }; item_filter: ItemRef | { item_name: ItemRef; request_count: number }[] };
+                position?: { x: number; y: number }; entity_number?: number; item_filter: ItemRef | { item_name: ItemRef; request_count: number }[] };
             // Handle infinity chest
             if (c.type === ChestType.INFINITY_CHEST) {
                 return {
@@ -106,6 +109,7 @@ export function configToFormData(imported: Config, prototype_source?: MachineFor
                     _uuid: crypto.randomUUID(),
                     ...(c.remove_unfiltered_items !== undefined && { remove_unfiltered_items: c.remove_unfiltered_items }),
                     ...(c.position !== undefined && { position: c.position }),
+                    ...(c.entity_number !== undefined && { entity_number: c.entity_number }),
                     item_filter: ((c.item_filter ?? []) as { item_name: ItemRef; request_count: number }[]).map(f => ({
                         item_name: f.item_name,
                         request_count: f.request_count,
@@ -121,6 +125,7 @@ export function configToFormData(imported: Config, prototype_source?: MachineFor
                 item_filter: c.item_filter as ItemRef,
                 ...(c.prototype !== undefined && { prototype: c.prototype }),
                 ...(c.position !== undefined && { position: c.position }),
+                ...(c.entity_number !== undefined && { entity_number: c.entity_number }),
             };
         }),
         drills: imported.drills
@@ -138,6 +143,7 @@ export function configToFormData(imported: Config, prototype_source?: MachineFor
                     } : undefined,
                     ...(d.position !== undefined && { position: d.position }),
                     ...(d.direction !== undefined && { direction: d.direction }),
+                    ...(d.entity_number !== undefined && { entity_number: d.entity_number }),
                 })),
             }
             : undefined,
@@ -149,6 +155,7 @@ export function configToFormData(imported: Config, prototype_source?: MachineFor
         ...(imported.fluid_topology !== undefined && { fluid_topology: imported.fluid_topology }),
         // the research block has no editor either: it is kept as it was stated
         ...(imported.research !== undefined && { research: imported.research }),
+        ...(imported.pasted_build !== undefined && { pasted_build: imported.pasted_build }),
     };
 }
 

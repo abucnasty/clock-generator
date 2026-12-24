@@ -1562,6 +1562,8 @@ it('gives the crafting machines, and warns live of a machine that cannot make it
     const lookups = await ask({ kind: 'lookups' });
     expect(lookups.craftingMachines.machines.map(machine => machine.name)).toContain('cryogenic-plant');
     expect(lookups.craftingMachines.recipeCategories['lithium-plate']).toEqual(['smelting']);
+    expect(Object.fromEntries(lookups.craftingMachines.machines.flatMap(machine => machine.burner_fuels ? [[machine.name, machine.burner_fuels.slice(0, 2)]] : [])))
+        .toEqual({ 'stone-furnace': ['wood', 'coal'], 'steel-furnace': ['wood', 'coal'], 'captive-biter-spawner': ['bioflux'], biochamber: ['nutrients'] });
 
     const furnace = { id: 1, recipe: { name: 'iron-plate', quality: 'normal' as const }, crafting_speed: 2, productivity: 0, prototype: 'electric-furnace' };
     const config = {
@@ -2032,6 +2034,20 @@ describe('a pasted blueprint', () => {
         expect({ notes: second.notes, research: second.research, read: second.read, ignored: second.ignored, copy_offset: second.copy_offset, entities: second.entities, speeds: second.speeds })
             .toEqual({ notes: direct.notes, research: direct.research, read: direct.read, ignored: direct.ignored, copy_offset: direct.copy_offset, entities: direct.entities, speeds: direct.speeds });
         expect(second.guidance).toEqual(Option.none);
+    });
+
+    it('gives the blueprint to store of a cut, and fails for one that a saved build could not be read back with', async () => {
+        const text = madeScaffold.trim();
+        const cut = await ask({ kind: 'pasted-blueprint', text, inputs: { research: JSON.parse(allResearchJson), answers: {}, selection: [100] } });
+        if (cut.kind !== 'build') throw new Error('no build');
+        const numbersOf = (blueprint: string) => decodeBlueprintFileBrowser(blueprint).blueprint!.entities.map(entity => entity.entity_number);
+        const stored = await ask({ kind: 'stored-blueprint', text, removed_entities: cut.removed_entities });
+        expect(cut.removed_entities.length).toBeGreaterThan(0);
+        expect(numbersOf(stored)).toEqual(numbersOf(text).filter(number => !cut.removed_entities.includes(number)));
+
+        const { blueprint } = decodeBlueprintFileBrowser(text);
+        const huge = pack({ blueprint: { ...blueprint, description: ' '.repeat(4_000_000) } });
+        expect(await queryWorker(91, { kind: 'stored-blueprint', text: huge, removed_entities: [] })).toMatchObject({ type: 'query-failed', message: expect.stringContaining('cannot be read back') });
     });
 
     it('carries the output lines of each view, each walked on its own entities: the cut\'s and the whole paste\'s', async () => {

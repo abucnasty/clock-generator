@@ -3,6 +3,7 @@ import path from "path";
 import { describe, expect, it } from "vitest";
 import { config_paths } from "./config-paths";
 import { normalizePickupCaptureConfig } from "./pickup-capture";
+import { withReadablePastedBuild } from "./readable-pasted-build";
 
 type Raw = Record<string, unknown>;
 
@@ -15,11 +16,12 @@ const object = (value: unknown): value is Raw => typeof value === "object" && va
  * states each value as the engine reads it is left as it is.
  */
 const READERS: Record<string, (config: Raw) => Raw> = {
+    "pasted-build": config => withReadablePastedBuild(config) as Raw,
     "pickup-length": config => normalizePickupCaptureConfig(config) as Raw,
 };
 
 /** The schema's preprocess steps that READERS holds (`z.preprocess(<step>, ...)` in schema.ts) */
-const SCHEMA_STEPS = ["normalizePickupCaptureConfig", "normalizePickupCaptureConfig"];
+const SCHEMA_STEPS = ["withReadablePastedBuild", "normalizePickupCaptureConfig", "withReadablePastedBuild", "normalizePickupCaptureConfig"];
 
 const readBy = (config: Raw) => Object.values(READERS).reduce((value, step) => step(value), config);
 const read = (file: string) => JSON.parse(fs.readFileSync(file, "utf8")) as Raw;

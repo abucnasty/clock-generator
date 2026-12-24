@@ -408,7 +408,9 @@ export function checkedTaktDraft(plan: UnclockedRun, clock: PlannedClock, window
         extras.validateWindows?.(final, clocks);
     } });
     const check = result.stability_check.as_built;
-    if (check?.holds !== true || check.start_phases_checked !== AS_BUILT_START_PHASES || check.export_shortfalls?.length) {
+    // a proof checks every start phase: more than the ordinary number, or fewer on a window cycle shorter than that
+    const enough_starts = check !== undefined && (check.start_phases_checked >= AS_BUILT_START_PHASES || check.start_phases_proven === true);
+    if (check?.holds !== true || !enough_starts || check.export_shortfalls?.length) {
         throw new TaktOutputHandsError(plannedSpanOf(plan, "replay", 0), "the draft did not pass the ordinary output and start checks");
     }
     return result;
