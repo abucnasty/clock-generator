@@ -65,7 +65,8 @@ check() {
     if [ -e "$link" ] && [ "$(cd "$link" && pwd -P)" = "$W/clock-generator" ]; then
       echo "   ok   clock-generator-ui/node_modules/clock-generator -> this worktree's engine ($(readlink "$link"))"
     else echo "   BAD  clock-generator-ui/node_modules/clock-generator does not resolve to $W/clock-generator"; bad=1; fi
-    if [ -d "$W/clock-generator-ui/node_modules/playwright" ]; then echo "   ok   playwright is installed (npm run test:browser also needs its browser: npx playwright install chromium)"
+    # Several checkouts share the browsers: without the variable, an install removes those of other Playwright versions
+    if [ -d "$W/clock-generator-ui/node_modules/playwright" ]; then echo "   ok   playwright is installed (npm run test:browser also needs its browser: PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install chromium)"
     else echo "   note playwright is not installed: npm run test:browser fails here; CI runs it"; fi
   fi
   local changed
