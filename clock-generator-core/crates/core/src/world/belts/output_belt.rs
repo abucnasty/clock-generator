@@ -114,12 +114,8 @@ pub struct Ends {
 /// TypeScript's passes until nothing moves: the spot only grows, so a stack passed once is never met again
 fn side_load_spot(point: i64, head: i64, near: &[i64]) -> Option<i64> {
     debug_assert!(near.is_sorted(), "the receiving lane's stacks out of order");
-    side_load_among(point, head, near.iter().copied())
-}
-
-fn side_load_among(point: i64, head: i64, near: impl Iterator<Item = i64>) -> Option<i64> {
     let mut spot = point - STEP + head;
-    for position in near {
+    for &position in near {
         if spot - GAP < position && (position <= spot || position <= point) {
             spot = position + GAP;
         }
@@ -267,6 +263,20 @@ impl OutputBelt {
             }
             return;
         }
+        // At the front of a joined path there is no further line to
+        // follow and no per-stack hold evidence. A side load either takes
+        // this head or leaves the line stopped against its front.
+        if !self.ends.sections.is_empty() && head.position >= 0 && free < 0
+            && self.lines[l].stacks.spaced() && self.lines[l].side.is_none_or(|(receiver, _)| receiver != l)
+        {
+            if self.lines[l].side.is_some() && self.land(l, head) {
+                self.lines[l].stacks.advance_free(true);
+                self.resting = false;
+            } else if self.lines[l].stacks.stop_at_front() {
+                self.resting = false;
+            }
+            return;
+        }
         let mut stacks = std::mem::take(&mut self.lines[l].stacks).into_vec();
         let line = &self.lines[l];
         let (side, splitter, end, feeds) = (line.side.is_some(), line.splitter_input.is_some(), line.end, line.feeds);
@@ -341,9 +351,9 @@ impl OutputBelt {
         let spot = if self.ends.sections.is_empty() {
             side_load_spot(point, stack.position, &self.receiving_lane(receiver, low, point + GAP - 1))
         } else {
-            // The entire path is already in position order.
-            let near = self.lines[receiver].stacks.section(low, point + GAP);
-            side_load_among(point, stack.position, near.map(|s| s.position + low))
+            // The last stack through the point pushes the landing furthest.
+            // A further push by any stack past the point refuses the load.
+            side_load_spot(point, stack.position, &self.lines[receiver].stacks.neighbors(point))
         };
         let Some(mut spot) = spot else { return false };
         let mut line = receiver;
@@ -427,17 +437,18 @@ impl OutputBelt {
     fn landing(&mut self, at: i64, tick: i64) -> Option<(usize, i64)> {
         self.advance_to(tick);
         let (line, spot) = self.drop_of(at);
-        let mut positions: Vec<i64> = if !self.ends.sections.is_empty() && spot >= 2 * STEP {
-            // The landing starts at spot - STEP and is refused by spot + GAP.
-            // Only stacks within a gap and a step on either side can affect it.
-            let low = spot - STEP - GAP;
-            let high = spot + GAP + STEP;
-            let stacks = self.lines[line].stacks.section(low, high);
-            let puts = self.put.iter().filter(|&&(l, p)| l == line && (low..high).contains(&p)).map(|&(_, p)| p);
-            stacks.map(|s| s.position + low).chain(puts).collect()
-        } else {
-            self.nearby(line, spot).into_iter().map(|(p, _)| p).collect()
-        };
+        if !self.ends.sections.is_empty() && spot >= 2 * STEP {
+            // As with a side load, only the two neighbors matter. Include
+            // puts still waiting for the next movement. Near the front the
+            // start-of-way check below can also need an earlier stack.
+            let mut near = self.lines[line].stacks.neighbors(spot);
+            for &(l, p) in &self.put {
+                if l != line { continue; }
+                if p <= spot { near[0] = near[0].max(p); } else { near[1] = near[1].min(p); }
+            }
+            return self.landing_on(line, spot, &near);
+        }
+        let mut positions: Vec<i64> = self.nearby(line, spot).into_iter().map(|(p, _)| p).collect();
         positions.sort_unstable();
         self.landing_on(line, spot, &positions)
     }

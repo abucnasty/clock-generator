@@ -18,7 +18,7 @@ import { clockWindowsOf, type ClockWindow, type WindowRange } from './timetable'
 import type { TightenSelectedInput } from './tighten-selected-task';
 import { withTickPurpose } from './tick-ledger';
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, runClockOnBuild } from './trial-core';
-import { FREE_RUNNING_CHECK_TICKS } from './trial-long-run';
+import { FREE_RUNNING_CHECK_TICKS, withLongRunsEndedWhereTheyFail } from './trial-long-run';
 import { narrowingCanSave, type WakeLedger } from './tighten-wake-ledger';
 import { EntityRouteError } from './enable-control-router';
 import { deciderGroupsOf, keepsDeciderGroups, windowMap } from './installation';
@@ -223,7 +223,7 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
             if (discardOnCost(wakeups)) return true;
             passed_cheap_checks = passesCheapChecks(candidate, long_run, costKey({ wake_ups_per_minute: wakeups }));
             return !passed_cheap_checks;
-        }, { screens: true as const }));
+        }, { screens: true as const, costsTooMuch: discardOnCost }));
         if (!run?.check.holds || run.check.wake_ups === undefined) return null;
         const cost = costKey(run.check.wake_ups);
         if (!keep(cost, below) || !(passed_cheap_checks || passesCheapChecks(candidate, run, cost))) return null;
@@ -247,7 +247,7 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
     let plan: ReturnType<typeof unclockedRun> | undefined;
     const confirm = (accept: TightenVerifiedClockInput["accept"]): ConfirmedClock | null => {
         for (const windows of checkpoints) {
-            const confirmation = verifiedCheck("confirm", ...input(windows, FULL_CHECK_START_PHASES));
+            const confirmation = withLongRunsEndedWhereTheyFail(() => verifiedCheck("confirm", ...input(windows, FULL_CHECK_START_PHASES)));
             const { check } = confirmation;
             if (!check.holds || check.confirmation_cut !== undefined || check.wake_ups === undefined
                 || (capture.check.long_run_proven === true && check.long_run_proven !== true)

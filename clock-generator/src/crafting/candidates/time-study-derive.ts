@@ -236,9 +236,7 @@ export function deriveTimeStudyWindows(
                 return quick;
             },
             neighbours: () => true,
-            tieBreak: (a, b) => a.candidate - b.candidate,
-            // the paddings are listed smallest first, and the page shows the candidates of shifts only (simulation.worker.ts)
-            in_order: true,
+            order: (a, b) => a - b,
             confirm: ({ candidate: padding, quick }) => {
                 // The generic search can pick a candidate with a failed neighbour after trying the row.
                 if (!("windows" in quick) || (tight_only && !all_hold)) {
@@ -426,12 +424,12 @@ export function movedOutputSwingWindows(
         },
         // candidates are listed per moved window in shift order, so neighbours in the list are neighbours in time
         neighbours: (a, b) => a.window_index === b.window_index,
-        tieBreak: (a, b) => Math.abs(a.candidate.shift_ticks) - Math.abs(b.candidate.shift_ticks),
+        order: (a, b) => Math.abs(a.shift_ticks) - Math.abs(b.shift_ticks),
         confirm: ({ candidate, quick: { derived } }) => derived.hand_room_inside
             ? { result: derived.verification!, check: derived.as_built! }
             : confirm(base_config, derived.windows!, window_cycle, logger, describe(candidate), report, derived.verified, true),
     });
-    logger.log(`Moved Output Swing: ${tried.filter(it => it.quick.holds).length} of ${candidates.length} positions pass the quick trial`);
+    logger.log(`Moved Output Swing: ${tried.filter(it => it.quick.holds).length} of ${tried.length} positions tried pass the quick trial, ${candidates.length} in all`);
     if (picked === null || pick === null) {
         return null;
     }

@@ -73,6 +73,9 @@ pub struct RunOptions {
     /// Count the wake-ups and the inserter counters of the recorded stock (recording/wake_count.rs): the member `wake_count`
     /// of the answer, absent where the recording does not hold what the count reads. Counting only reads the recording
     pub wake_count: Option<crate::recording::wake_count::Request>,
+    /// End the span at the first bin whose output is off what a bin expects: for a caller that reads only whether the build
+    /// keeps up. A span that repeats before that ends at its repeat
+    pub stop_off_output: Option<StopOffOutput>,
     /// Record exact equality at the existing rounded repeat boundaries.
     pub observe_repeat_proof: Option<bool>,
     /// Certify the span from its ordinary end, up to this many window cycles from its origin.
@@ -149,6 +152,19 @@ pub struct MachineStart {
     pub items: Vec<ItemQuantity>,
     pub crafting_progress: Option<f64>,
     pub bonus_progress: Option<f64>,
+}
+
+/// Where a span ends for its output (`RunOptions.stop_off_output`): the bins from `from_tick` on, each of `bin_ticks`, are
+/// off where they come to more than `tolerance` items over or under `expected`, or all of them so far to more than twice that
+#[derive(Debug, Clone, Default, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StopOffOutput {
+    pub from_tick: u32,
+    pub bin_ticks: u32,
+    pub expected: f64,
+    pub tolerance: f64,
+    /// The span's first bin is off where it comes to more than one item over or under `expected`
+    pub first_bin: Option<bool>,
 }
 
 /// `go_on_at` on the wire: the window cycles at whose ends the run is asked (`window_cycles`, as TypeScript's), and

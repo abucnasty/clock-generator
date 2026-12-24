@@ -1290,6 +1290,9 @@ fn run_clock(
         world.sched.events = Some(Vec::new());
     }
     let mut return_witness: Option<Box<super::return_witness::ReturnWitness>> = None;
+    // what the outputs had dropped where the judged bins start and where the last of them ended (`stop_off_output`)
+    let stop_off = o.stop_off_output.as_ref().filter(|it| it.bin_ticks > 0);
+    let mut judged_bins = stop_off.filter(|it| it.from_tick == 0).map(|_| (dropped_before, dropped_before, 0.0));
     while (world.tick as f64) < span_end {
         crate::step(&mut world)?;
         let ticks = world.tick - span_start;
@@ -1392,6 +1395,22 @@ fn run_clock(
         }
         if state_repeat.is_some() {
             break;
+        }
+        if stop_off.is_some_and(|it| it.first_bin == Some(true) && ticks == i64::from(it.bin_ticks)
+            && (dropped(&world) - dropped_before - it.expected).abs() > LCM_STABILITY_TOLERANCE) {
+            break;
+        }
+        if let Some(asked) = stop_off.filter(|it| ticks >= i64::from(it.from_tick) && (ticks - i64::from(it.from_tick)) % i64::from(it.bin_ticks) == 0) {
+            let now = dropped(&world);
+            if let Some((from, last, bins)) = &mut judged_bins {
+                *bins += 1.0;
+                if (now - *last - asked.expected).abs() > asked.tolerance || (now - *from - asked.expected * *bins).abs() > 2.0 * asked.tolerance {
+                    break;
+                }
+                *last = now;
+            } else {
+                judged_bins = Some((now, now, 0.0));
+            }
         }
         // the go-on stop, after the repeat stop (`repeat() || go_on_stop()`): at the first end reached and not yet asked,
         // what the copies made so far and the tick; the answer the request gives

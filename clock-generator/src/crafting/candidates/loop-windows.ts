@@ -102,9 +102,10 @@ function droppedPerTick(stock: StockRecording, inserter_ids: ReadonlySet<string>
     const from = Math.max(1, Math.floor(window_cycles / 3) * window_cycle_ticks), to = window_cycles * window_cycle_ticks;
     let dropped = 0;
     for (const series of stock.inserters.filter(it => inserter_ids.has(it.inserter_id))) {
+        const { held, held_item } = series;
         for (let tick = from; tick < to; tick++) {
-            if (series.held[tick] < series.held[tick - 1] && sameItem(series.held_item[tick - 1], item_name)) {
-                dropped += series.held[tick - 1] - series.held[tick];
+            if (held[tick] < held[tick - 1] && sameItem(held_item[tick - 1], item_name)) {
+                dropped += held[tick - 1] - held[tick];
             }
         }
     }
@@ -251,8 +252,9 @@ function handsPerWindowCycle(stock: StockRecording, inserter_id: string, window_
         return 0;
     }
     let hands = 0;
+    const { held } = series;
     for (let tick = from; tick < to; tick++) {
-        if (series.held[tick - 1] > 0 && series.held[tick] === 0) {
+        if (held[tick - 1] > 0 && held[tick] === 0) {
             hands++;
         }
     }

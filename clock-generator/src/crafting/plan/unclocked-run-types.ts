@@ -688,6 +688,15 @@ export interface RunOptions {
     wake_count?: WakeCountRequest;
     observe_repeat_proof?: true;
     /**
+     * End the recorded run at the first of these bins whose output is off what a bin expects by more than the tolerance, or
+     * where all of them so far are by more than twice that: for a caller that reads only whether the build keeps up
+     */
+    stop_off_output?: {
+        from_tick: number; bin_ticks: number; expected: number; tolerance: number;
+        /** The run's first bin may be off by no more than one item: the window cycle the first check of a clock judges */
+        first_bin?: true;
+    };
+    /**
      * Sample the run at the listed window-cycle boundaries in increasing order. A stop index ends the
      * recorded span at that boundary. The stability check then observes the remaining repeat.
      */

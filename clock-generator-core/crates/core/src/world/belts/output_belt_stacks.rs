@@ -47,6 +47,15 @@ impl LineStacks {
         self.entries.last().map(|s| self.absolute(s))
     }
 
+    /// The last stack through the drop point and the first one beyond.
+    /// A missing neighbor is outside the collision range of any drop.
+    pub(super) fn neighbors(&self, point: i64) -> [i64; 2] {
+        let i = self.entries.partition_point(|s| s.position - self.travel <= point);
+        let before = if i == 0 { i64::MIN } else { self.entries[i - 1].position - self.travel };
+        let after = self.get(i).map_or(i64::MAX, |s| s.position);
+        [before, after]
+    }
+
     /// Equal positions are ordered by id. Only the two new gaps can
     /// invalidate the guarantee that every stack can follow the head.
     pub(super) fn insert(&mut self, mut stack: JoinStack) {
@@ -62,6 +71,30 @@ impl LineStacks {
         self.crowded |= (i > 0 && stack.position - self.entries[i - 1].position < GAP)
             || (i < self.len() && self.entries[i].position - stack.position < GAP);
         self.entries.insert(i, stack);
+    }
+
+    pub(super) fn spaced(&self) -> bool {
+        !self.crowded
+    }
+
+    /// The head stops at zero. With at least a gap between neighbors no
+    /// stack can be pushed back, and after the first full step the entire
+    /// suffix moves freely. Only correct the positions of the held prefix.
+    pub(super) fn stop_at_front(&mut self) -> bool {
+        debug_assert!(self.spaced() && self.first().is_some_and(|s| (0..STEP).contains(&s.position)));
+        if self.last().unwrap().position == (self.len() as i64 - 1) * GAP {
+            return false;
+        }
+        self.travel += STEP;
+        let mut limit = self.travel;
+        for s in &mut self.entries {
+            if s.position >= limit {
+                break;
+            }
+            s.position = limit;
+            limit += GAP;
+        }
+        true
     }
 
     /// The caller has checked the head's path. With no short gaps, the
@@ -118,5 +151,26 @@ impl LineStacks {
         let mut entries = std::mem::take(self).into_vec();
         edit(&mut entries);
         *self = entries.into();
+    }
+}
+
+#[test]
+fn stopping_spaced_stacks_corrects_only_the_prefix_that_loses_speed() {
+    for head in 0..STEP {
+        for slack in 0..=STEP {
+            let mut stacks: LineStacks = [head, head + GAP, head + 2 * GAP + slack, head + 4 * GAP]
+                .into_iter().enumerate().map(|(i, position)| JoinStack { id: i as i64, position }).collect();
+            for _ in 0..6 {
+                let before: Vec<_> = stacks.iter().collect();
+                let mut expected = before.clone();
+                let mut limit = 0;
+                for s in &mut expected {
+                    s.position = (s.position - STEP).max(limit);
+                    limit = s.position + GAP;
+                }
+                assert_eq!(stacks.stop_at_front(), before != expected);
+                assert!(stacks.iter().eq(expected));
+            }
+        }
     }
 }
