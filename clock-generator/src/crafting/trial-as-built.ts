@@ -32,8 +32,9 @@ import { confirmationCutActive } from "./confirmation-cut";
 import { witnessDeciderOrderOn } from "./installation";
 
 /**
- * A start is judged once the build has moved its output in this many window cycles in a row, and for this many ticks, not
- * after the whole warm-up. A build that falls short late was seen to do so within these ticks.
+ * A start that screens a clock is judged once the build has moved its output in this many window cycles in a row, and for this
+ * many ticks, not after the whole warm-up. The starts a clock is confirmed from are a dozen after the whole warm-up, as a build
+ * can fall short later than this, and the rest after this one.
  */
 const START_WARM_UP_AT_OUTPUT = { window_cycles: 3, ticks: 6000 };
 
@@ -290,7 +291,7 @@ function executeAsBuiltCheck(
         return { result, check, stock };
     }
     return afterTheLongRun(config, decider_windows, window_cycle_ticks, logger, start_phases, report, long_run_ticks,
-        { result, check, stock }, swings, sampled_start_owner, trace);
+        { result, check, stock }, swings, sampled_start_owner, trace, discard !== undefined);
 }
 
 /** The count of the start phases a check reports its progress against (see runAsBuiltCheck) */
@@ -397,6 +398,7 @@ function afterTheLongRun<R extends AsBuiltRun["result"] | undefined>(
     swings: FractionalSwings,
     sampled_start_owner?: TrialRun,
     trace?: StartTrace,
+    screening = false,
 ): Omit<AsBuiltRun, "result"> & { result: R } {
     const counter = wholeCounterOf(window_cycle_ticks, swings.exact_window_cycle);
     const start_shifts = startShiftsOf(window_cycle_ticks, counter, start_phases);
@@ -447,7 +449,8 @@ function afterTheLongRun<R extends AsBuiltRun["result"] | undefined>(
         }
     }
     if (trace) trace.mode = "sampled";
-    for (const offset of start_shifts) {
+    const whole_warm_up_every = Math.max(1, Math.floor(start_phases / AS_BUILT_START_PHASES));
+    for (const [at, offset] of start_shifts.entries()) {
         // only its output count is read: the run is made with no final history and no transitions where the run backend
         // can leave them out (run-backend.ts `withMembersUnread`)
         const measured = (warm_up_to_output?: number) => withTickPurpose("start_phase", () => {
@@ -467,9 +470,10 @@ function afterTheLongRun<R extends AsBuiltRun["result"] | undefined>(
                 { owner: sampled_start_owner, save: !strict, enable_windows: decider_windows, offset }));
         });
         const failed = (run: ReturnType<typeof measured>) => !run.holds || (strict && measuredAmountOf(run)?.target_production.valid === false);
-        // the short warm-up can end before the start-up of a build does: only the full one can refuse a start
-        let shifted = measured(Math.max(START_WARM_UP_AT_OUTPUT.window_cycles, Math.ceil(START_WARM_UP_AT_OUTPUT.ticks / window_cycle_ticks)));
-        if (failed(shifted)) shifted = measured();
+        const whole = !screening && at % whole_warm_up_every === 0;
+        let shifted = measured(whole ? undefined : Math.max(START_WARM_UP_AT_OUTPUT.window_cycles, Math.ceil(START_WARM_UP_AT_OUTPUT.ticks / window_cycle_ticks)));
+        // the short warm-up can end before the start-up of a build does: only the whole one can refuse a start
+        if (!whole && failed(shifted)) shifted = measured();
         trace?.judged_offsets.push(offset);
         check.start_phases_checked++;
         report?.(check.start_phases_checked, total);
