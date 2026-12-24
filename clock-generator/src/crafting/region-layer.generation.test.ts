@@ -1,7 +1,7 @@
 import { observeVerification, type VerificationEvent } from "./search/verification/record";
 import { createRequire } from "module";
 import path from "path";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { generateClockAlternatives } from "./alternatives";
 import { planClockAlternatives } from "./alternatives-plan";
 import { type ClockAlternativeContext, type ClockAlternativesResult } from "./alternatives-types";
@@ -16,6 +16,8 @@ import type { JudgedConfigHash } from "./judged-config-hash";
 import type { ClockOnCopies } from "./copies-verdict";
 import type { TightenSelectedInput } from "./tighten-selected-task";
 import { twoFoundries } from "../../tests/configs/foundry-takers";
+import { once } from "../../tests/crafting/once";
+import { tracePlanner } from "../../tests/crafting/planner-trace";
 import { captureTightenSelectedInput, expectWorkerParityOn } from "../../tests/crafting/tighten-worker-parity";
 
 /** The first orbit of a detection that is not refused */
@@ -46,13 +48,14 @@ describe("the repeated groups of machines of a build", () => {
     let generated: ClockAlternativesResult;
     let tighten_input: TightenSelectedInput | undefined;
     let found_in_generation: number;
+    let planned: ReturnType<typeof tracePlanner>["observed"];
     const events: MakerLogEvent[] = [];
     const lane_checks: LaneCheckEvent[] = [];
     const sites: SiteCall[] = [];
     const memo_hits: string[] = [];
     // the calls of the finder with the whole build (a cut group has fewer machines)
     const wholeCalls = () => finder.mock.calls.filter(([config]: [Config]) => config.machines.length === build.machines.length).length;
-    beforeAll(async () => {
+    beforeEach(once(async () => {
         build = await twoFoundries();
         finder = vi.spyOn(regions, "regionOrbitsOfConfig");
         planClockAlternatives(build, { logger: quiet }, given => { found_at_tasks = wholeCalls(); context = given; });
@@ -73,9 +76,11 @@ describe("the repeated groups of machines of a build", () => {
         });
         try {
             const observations: VerificationEvent[] = [];
-            ({ result: generated, input: tighten_input } = observeVerification(event => observations.push(event), () => captureTightenSelectedInput(() =>
+            const { result: captured, observed } = tracePlanner(() => observeVerification(event => observations.push(event), () => captureTightenSelectedInput(() =>
                 generateClockAlternatives(withSearches(build), { search_stage: "full", logger: quiet, makerLog: event => { events.push(event); },
                     onLaneCheck: event => { lane_checks.push(event); } }))));
+            ({ result: generated, input: tighten_input } = captured);
+            planned = observed;
             expect(observations.some(e => e.kind === "starts" && e.plan.pass.kind === "continue" && e.diagnostics.coverage === "sampled")).toBe(true);
         } finally {
             checks.mockRestore();
@@ -83,7 +88,7 @@ describe("the repeated groups of machines of a build", () => {
         }
         found_in_generation = wholeCalls();
         finder.mockRestore();
-    });
+    }));
 
     it("are found once, before the primary clock is planned, and reach every planner", () => {
         expect(found_at_tasks).toBe(1);
@@ -192,6 +197,24 @@ describe("the repeated groups of machines of a build", () => {
             const checks = sites.filter(site => site.hash.judged_config_sha256 === hash).length;
             expect(lane_checks.filter(event => event.judged_config_sha256 === hash).length).toBeGreaterThanOrEqual(checks);
         }
+    });
+
+    it("dispatches the region cut as a nested plan and replaces the selected occurrence in its source slot", () => {
+        expect(generated).not.toHaveProperty("model");
+        const states = planned.states();
+        planned.accepted();
+        const nested = states.filter(s => s.request.nested);
+        expect(nested.length).toBeGreaterThan(0);
+        for (const s of nested) {
+            expect(s.found).toBeUndefined();
+            expect(s.receipts.every(r => r.kind === "reply" && r.ticket.slot >= 0 &&
+                !["region-layer", "takt-witness"].includes(r.ticket.id))).toBe(true);
+        }
+        const last = states.find(s => !s.request.nested && s.status === "complete")!;
+        expect(last.receipts.some(r => r.kind === "reply" && r.ticket.slot === -2)).toBe(true);
+        expect(last.result?.occurrences[generated.selected_index].task).toBe("region-layer");
+        expect(last.result?.alternatives.map(row => row.id)).toEqual(generated.alternatives.map(row => row.id));
+        expect(generated.alternatives[generated.selected_index]).not.toHaveProperty("lineage");
     });
 
     it("matches stateless worker inputs to the CLI on Region Layer", () => {

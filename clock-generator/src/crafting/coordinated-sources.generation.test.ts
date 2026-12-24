@@ -10,6 +10,7 @@ import { type ClockAlternativeRun } from "./alternatives-types";
 import { combineClockAlternativeRuns } from "./search";
 import { coordinatedSourcesInputOf, type CoordinatedSourcesInput, type CoordinatedSourcesPart } from "./candidates/coordinated-sources-parts";
 import type { NotMadeClock } from "./why-not-stable";
+import { once } from "../../tests/crafting/once";
 import { oneFoundry } from "../../tests/configs/foundry-takers";
 import { withCopies } from "../../tests/configs/small-builds";
 import { quiet } from "./generate-blueprint-test-helpers";
@@ -150,9 +151,11 @@ describe("the per-branch clock made from given parts", () => {
         recommended = made.input.parts.find(part => part.alternative_id === made.input.recommended_id)!;
         expect(made.input.window_cycle_ids).toBeUndefined();
     });
+    /** The clock made from all the parts. The tests below read it, or compare a composition of their own with it */
+    const whole = once(() => composed(made.config, made.input, made.signatures));
 
     it("is listed where it is another clock than those made before it", () => {
-        const { run, not_made } = composed(made.config, made.input, made.signatures);
+        const { run, not_made } = whole();
         expect(run?.alternatives.map(it => it.id)).toEqual(["coordinated_sources"]);
         expect(not_made).toEqual([]);
     });
@@ -164,7 +167,7 @@ describe("the per-branch clock made from given parts", () => {
     });
 
     it("is in not_made where it is the same clock as one made before it", () => {
-        const first = composed(made.config, made.input, made.signatures).run!;
+        const first = whole().run!;
         const { run, not_made } = composed(made.config, made.input, [...made.signatures, first.signature]);
         expect(run).toBeNull();
         expect(not_made.map(it => [it.id, it.label])).toEqual([["per-branch", "Coordinated Sources"]]);
@@ -198,7 +201,7 @@ describe("the per-branch clock made from given parts", () => {
     });
 
     it("takes one source's windows from a part whose clock does not hold as a whole, where the recommended clock with only those windows holds", () => {
-        const listed = composed(made.config, made.input, made.signatures).run!.alternatives[0];
+        const listed = whole().run!.alternatives[0];
         const { parts, sources } = listed.result.coordinated_sources!;
         // a source the listed clock takes from another clock than the recommended one, with windows for each of its inserters
         const source = sources.find(it => parts[it.source] !== made.input.recommended_id && Object.values(it.entities).every(entity => entity.kind === "strategy"))!;

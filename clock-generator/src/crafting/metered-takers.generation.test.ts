@@ -14,6 +14,7 @@ import { ConfigSchema, type Config } from "../config/schema";
 import { generateClockAlternatives } from "./alternatives";
 import { meteredTakersClock } from "./candidates/metered-takers";
 import { quiet } from "./generate-blueprint-test-helpers";
+import { once } from "../../tests/crafting/once";
 import { oneFoundry } from "../../tests/configs/foundry-takers";
 import { combineClockAlternativeRuns } from "./search";
 import { coordinatedSourcesInputOf } from "./candidates/coordinated-sources-parts";
@@ -228,14 +229,18 @@ describe("the clocks made after Round-Robin Polling with metered takers, on one 
         }
     }
     const noStagger = (it: StaggerProposals) => ({ ...it, groups: it.groups.map(group => ({ ...group, proposals: [] })) });
+    // the compositions several cases read or compare their own with
+    const unaltered = once(() => compose());
+    const unstaggered = once(() => compose({ staggers: noStagger }));
+    const inputsKeptOpen = once(() => compose({ open_inputs: true, staggers: noStagger, inputs: it => ({ ...it, proposals: [] }) }));
     const exportedOf = (clock: BlueprintGenerationResult) => createHash("sha256")
         .update(JSON.stringify([clock.clock_windows, clock.blueprint, clock.schedule, clock.modulo_blueprint, clock.modulo_schedule])).digest("hex");
     const wakeUpsOf = (clock: BlueprintGenerationResult) => clock.stability_check.as_built!.wake_ups!.wake_ups_per_minute;
 
     /** The clock a refusal leaves is the clock made where the step proposed nothing, in its windows and its two exports */
-    function expectKept(refused: Case, nothing: Case, ids: number[], field: "metered_output_windows" | "metered_input_windows" | "staggered_input_windows", decision: object) {
+    function expectKept(refused: Case, nothing: () => ReturnType<typeof compose>, ids: number[], field: "metered_output_windows" | "metered_input_windows" | "staggered_input_windows", decision: object) {
         const { selected: kept, proposed } = compose(refused);
-        const unchanged = compose(nothing).selected;
+        const unchanged = nothing().selected;
         expect([kept.id, kept.verdict, kept.assessment.items_per_second.toFixed(2)]).toEqual([unchanged.id, "stable", "48.00"]);
         expect(kept.result.clock_windows).toEqual(unchanged.result.clock_windows);
         expect(exportedOf(kept.result)).toBe(exportedOf(unchanged.result));
@@ -245,7 +250,7 @@ describe("the clocks made after Round-Robin Polling with metered takers, on one 
 
     it("carries the metered turns through the worker tasks to the selected clock and its two exports", () => {
         expect(worker.input.parts.some(part => part.metered_takers?.length === 3)).toBe(true);
-        const { selected } = compose();
+        const { selected } = unaltered();
         expect([selected.id, selected.verdict, selected.assessment.items_per_second.toFixed(2)]).toEqual(["coordinated_sources", "stable", "48.00"]);
         for (const [id, first] of [[5, 0], [6, 40], [9, 80]]) {
             expect(selected.result.clock_windows[`inserter:${id}`]).toEqual([0, 120, 240].map(turn => ({ start: first + turn, end: first + turn + 1 })));
@@ -260,11 +265,11 @@ describe("the clocks made after Round-Robin Polling with metered takers, on one 
         // one tick of each turn, which no output can be served in; the stagger step after it is silenced on both runs
         const { kept, proposed } = expectKept({ staggers: noStagger, outputs: it => ({ ...it, changes: Object.fromEntries(Object.entries(it.changes)
             .map(([id, ranges]) => [id, ranges.map(range => ({ start: range.start, end: range.start }))])) }) },
-        { staggers: noStagger, outputs: it => ({ ...it, changes: {} }) }, SCIENCE_OUTPUTS, "metered_output_windows", { kind: "retained", reason: "joint_check_failed" });
+        () => compose({ staggers: noStagger, outputs: it => ({ ...it, changes: {} }) }), SCIENCE_OUTPUTS, "metered_output_windows", { kind: "retained", reason: "joint_check_failed" });
         expect(proposed.outputs.some(it => SCIENCE_OUTPUTS.every(id => `inserter:${id}` in it.changes))).toBe(true);
         // the controls kept are the all-cycle ones, not the windows the unaltered step proposes and the clock accepts
         for (const id of SCIENCE_OUTPUTS) expect(ticksOf(kept.clock_windows[`inserter:${id}`]).size, `inserter ${id}`).toBe(360);
-        const accepted = compose({ staggers: noStagger }).selected.result;
+        const accepted = unstaggered().selected.result;
         for (const id of SCIENCE_OUTPUTS) {
             expect(accepted.metered_output_windows?.[`inserter:${id}`]?.kind).toBe("bounded");
             expect(ticksOf(accepted.clock_windows[`inserter:${id}`]).size, `inserter ${id}`).toBeLessThan(360);
@@ -302,7 +307,7 @@ describe("the clocks made after Round-Robin Polling with metered takers, on one 
     });
 
     it("staggers a shared belt-input window to each assembler's turn", () => {
-        const clock = compose().selected.result;
+        const clock = unaltered().selected.result;
         // not all at the same ticks, and the same once each is moved back by its taker's turn
         const inputs = BELT_INPUTS.map(id => intervalOf(clock, id));
         expect(inputs[1]).not.toEqual(inputs[0]);
@@ -311,7 +316,7 @@ describe("the clocks made after Round-Robin Polling with metered takers, on one 
             expect(clock.staggered_input_windows?.[`inserter:${id}`], `inserter ${id}`).toMatchObject({ kind: "staggered", role: "input", reference: "inserter:10" });
         }
         expect(wakeUpsOf(clock)).toBe(860);
-        const shared = compose({ staggers: noStagger }).selected.result;
+        const shared = unstaggered().selected.result;
         for (const id of BELT_INPUTS) expect(intervalOf(shared, id), `inserter ${id}`).toEqual(intervalOf(shared, 2));
         expect(wakeUpsOf(shared)).toBe(910);
     });
@@ -328,7 +333,7 @@ describe("the clocks made after Round-Robin Polling with metered takers, on one 
             decision: { kind: "retained", reason: "joint_check_failed", stage: "margin" } },
     ])("keeps the selected and exported controls when the clock refuses input $name", ({ alter, decision }) => {
         const { kept, proposed } = expectKept({ open_inputs: true, staggers: noStagger, inputs: inputs(alter) },
-            { open_inputs: true, staggers: noStagger, inputs: it => ({ ...it, proposals: [] }) }, BELT_INPUTS, "metered_input_windows", decision);
+            inputsKeptOpen, BELT_INPUTS, "metered_input_windows", decision);
         expect(proposed.inputs.some(it => it.proposals.some(({ changes }) => BELT_INPUTS.every(id => `inserter:${id}` in changes)))).toBe(true);
         for (const id of BELT_INPUTS) expect(kept.clock_windows[`inserter:${id}`], `inserter ${id}`).toEqual([{ start: 0, end: 359 }]);
     });
@@ -343,7 +348,7 @@ describe("the clocks made after Round-Robin Polling with metered takers, on one 
         // inserter 3 keeps the shared window: it holds, and wakes the inserters as often as the shared window does
         { name: "saves no wake-up", decision: { kind: "retained", reason: "no_fewer_wake_ups" }, alter: staggers(it => it.filter(({ reference }) => reference === "inserter:3")) },
     ])("keeps the selected and exported controls when the clock refuses a stagger that $name", ({ alter, decision }) => {
-        const { kept, proposed } = expectKept({ staggers: alter }, { staggers: noStagger }, BELT_INPUTS, "staggered_input_windows", decision);
+        const { kept, proposed } = expectKept({ staggers: alter }, unstaggered, BELT_INPUTS, "staggered_input_windows", decision);
         // the real step proposed each of the three inputs as the one that keeps the shared window
         expect(proposed.staggers.flatMap(it => it.groups.flatMap(group => group.proposals.map(({ reference }) => reference)))).toEqual(["inserter:2", "inserter:10", "inserter:3"]);
         for (const id of BELT_INPUTS) expect(kept.clock_windows[`inserter:${id}`], `inserter ${id}`).toEqual(kept.clock_windows["inserter:2"]);

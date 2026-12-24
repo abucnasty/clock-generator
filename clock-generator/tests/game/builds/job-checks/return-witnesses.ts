@@ -1,5 +1,5 @@
 // Checks of the return witnesses of a clock (`return_witnesses`: the state a proven repeat comes back to), shared by the per-job checks of the
-// record and by return-witness.generation.test.ts, which makes them on small builds.
+// record and by return-witness.generation.test.ts and proof-recording.generation.test.ts, which make them on small builds.
 import { expect } from "vitest";
 import { digestAlternative } from "../../../../scripts/blast/blast.digest";
 import type { Config } from "../../../../src/config";

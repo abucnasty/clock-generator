@@ -6,6 +6,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { planningPeriodOf } from "../config/planning-period";
 import { isolatedPair } from "../../tests/configs/isolated-output-swing-pair";
 import { gearsOfThree } from "../../tests/configs/gears-of-three";
+import { once } from "../../tests/crafting/once";
 import { generateClockAlternatives } from "./alternatives";
 import { planClockAlternatives, runClockAlternativeTaskWithParts } from "./alternatives-plan";
 import { runCoordinatedSourcesTask, runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives-tasks";
@@ -194,6 +195,20 @@ function copyIncumbent(swings: number, lcm: number): BlueprintGenerationResult {
     return force(incumbent_result, swings, lcm);
 }
 
+/** The generation of copper cable whose Time Study holds at 4 × 23, and the smaller trials it made. It leaves the spies as `installSpies` does */
+const cableAt4x23 = once(async () => {
+    const config = withSearches(await loadConfigFromFile(config_paths.COPPER_CABLE_FAST));
+    installSpies();
+    try {
+        observe = made => force(made, 4, 23);
+        makeExtra = (_args, call) => copyIncumbent(call.requested[0]!, call.requested[1]!);
+        const made = generateClockAlternatives(config, options);
+        return { listing: listing(made), extra: [...extra] };
+    } finally {
+        installSpies();
+    }
+});
+
 describe("the smaller Time Study allowance", () => {
     let cable_config: Config;
     let eligible_extra: Call[];
@@ -220,12 +235,17 @@ describe("the smaller Time Study allowance", () => {
         expect(extra).toEqual([]);
     });
 
-    it.each([[1, 25], [4, 23]])("skips an ordinary hold at %i × %i", (swings, lcm) => {
+    it("skips an ordinary hold at 1 × 25", () => {
         expect(eligible_extra.map(call => call.requested)).toEqual([[2, 5]]);
-        observe = made => force(made, swings, lcm);
+        observe = made => force(made, 1, 25);
         makeExtra = (_args, call) => copyIncumbent(call.requested[0]!, call.requested[1]!);
         generateClockAlternatives(cable_config, options);
         expect(extra).toEqual([]);
+    });
+
+    it("skips an ordinary hold at 4 × 23", async () => {
+        expect(eligible_extra.map(call => call.requested)).toEqual([[2, 5]]);
+        expect((await cableAt4x23()).extra).toEqual([]);
     });
 
     it("skips the smaller pair when the wider run already tried it", () => {
@@ -404,16 +424,11 @@ describe("a refused smaller Time Study", () => {
     let cable_config: Config;
     let baseline: ReturnType<typeof listing>;
 
-    beforeAll(async () => {
+    beforeEach(async () => {
         cable_config = withSearches(await loadConfigFromFile(config_paths.COPPER_CABLE_FAST));
-        installSpies();
-        try {
-            observe = made => force(made, 4, 23);
-            baseline = listing(generateClockAlternatives(cable_config, options));
-            expect(extra).toEqual([]);
-        } finally {
-            vi.restoreAllMocks();
-        }
+        const refused = await cableAt4x23();
+        baseline = refused.listing;
+        expect(refused.extra).toEqual([]);
     });
 
     it.each(injected)("keeps the generation when the cause is %s", cause => {
