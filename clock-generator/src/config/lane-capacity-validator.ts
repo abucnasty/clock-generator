@@ -19,7 +19,7 @@ import { formatRate } from "./feasibility-errors";
 import { dropSideLane } from './drop-side';
 import { isEitherLaneBelt } from '../entities/inserter/inserter';
 import { Config } from './schema';
-import type { OutputLinesEvidence } from '../crafting/plan/core-result';
+import type { OutputLinesEvidence } from '../crafting/plan/core-output-lines';
 import type { OutputLinesTerminalLane } from './output-lines';
 import { endsOfDrops, plannedOutputLinesOf, type PlannedOutputLines } from './output-lines-plan';
 import { outputLineDropKey } from '../entities/belt/join/output-line';

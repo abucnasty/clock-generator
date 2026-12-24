@@ -54,12 +54,13 @@ describe("a strategy that is explored", () => {
     const shipped_status = STRATEGY_STATUS.time_study_windows;
     const identityOf = (alternative: ClockAlternative) => JSON.stringify(clockIdentity(alternative.result.subtick ?? alternative.result));
     let config: Awaited<ReturnType<typeof loadConfigFromFile>>;
+    /** Without the option, every clock checked to its end, as a generation that explores does */
     let without: ReturnType<typeof generateClockAlternatives>;
 
     beforeAll(async () => {
         config = await loadConfigFromFile(config_paths.PROCESSING_UNIT_15_CHEST_FED);
         STRATEGY_STATUS.time_study_windows = "explored";
-        without = generateClockAlternatives(config, options);
+        without = generateClockAlternatives(config, { ...options, check_every_clock: true });
     });
     afterAll(() => { STRATEGY_STATUS.time_study_windows = shipped_status; });
 
@@ -75,6 +76,11 @@ describe("a strategy that is explored", () => {
         expect(() => runClockAlternativeTask(config, plan.context, "derived", options)).toThrow("Unknown clock task");
         expect(without.explored).toBeUndefined();
     }, 120_000);
+
+    it("leaves the selection that a generation checking no more than it must makes", () => {
+        const shortened = generateClockAlternatives(config, options);
+        expect(identityOf(shortened.alternatives[shortened.selected_index])).toBe(identityOf(without.alternatives[without.selected_index]));
+    });
 
     it("is planned, run and reported with the option, and the selection is the one without it", () => {
         const plan = planClockAlternatives(config, { ...options, explore_strategies: true });

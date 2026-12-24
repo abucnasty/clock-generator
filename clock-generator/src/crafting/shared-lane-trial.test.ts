@@ -11,7 +11,7 @@ import { sharedLaneRunsOf } from "./shared-lane-verdict";
 
 // nine automation science machines of one copy, 9 tiles apart on one belt; the clock of 72 ticks that the generator calls
 // pitch_pickups for this build (its windows as it gives them, one output swing a window cycle): on the lanes the nine
-// input inserters take from, it recovers from the first five copper plate stops and not from the sixth; of all 16, from 14
+// input inserters take from, it recovers from the first four copper plate stops and not from the fifth; of all 16, from 15
 describe("the trials on the lanes a build's inserters share of a clock that one trial breaks", () => {
     const config = automationRow({ machines: 9, pitch: 9 });
     const inputs = Array.from({ length: 9 }, (_, index) => [`inserter:${2 * index + 1}`, [{ start: 1, end: 24 }]] as const);
@@ -19,12 +19,12 @@ describe("the trials on the lanes a build's inserters share of a clock that one 
     const windows = Object.fromEntries([...inputs, ...outputs]);
     const with_swings = { ...config, overrides: { terminal_swing_count: 1 } };
 
-    it("give the trials of the loss as numbers: every one of the 16 planned is run, 14 recover; the first not recovered from is the sixth, cut at tick 18 for 466 ticks", () => {
+    it("give the trials of the loss as numbers: every one of the 16 planned is run, 15 recover; the one not recovered from is the fifth, cut at tick 0 for 444 ticks", () => {
         const verdict = copiesDisturbanceTrial(with_swings, windows, 72, 288, quiet);
         expect(verdict?.survives).toBe(false);
-        expect(verdict?.trial_counts).toEqual([{ loss: { kind: "supply", items: [{ name: "copper-plate", quality: "normal" }] }, planned: 16, run: 16, recovered: 14,
-            first_not_recovered: { cut_at: 18, loss_ticks: 466, until_stopped: false } }]);
-        expect(verdict?.trial).toMatchObject({ cut_at: 18, loss_ticks: 466, until_stopped: false });
+        expect(verdict?.trial_counts).toEqual([{ loss: { kind: "supply", items: [{ name: "copper-plate", quality: "normal" }] }, planned: 16, run: 16, recovered: 15,
+            first_not_recovered: { cut_at: 0, loss_ticks: 444, until_stopped: false } }]);
+        expect(verdict?.trial).toMatchObject({ cut_at: 0, loss_ticks: 444, until_stopped: false });
     });
 
     it("run the trial after the one left out from the state the run was in before it: the trials before it are those of the run that stopped", () => {
@@ -36,10 +36,10 @@ describe("the trials on the lanes a build's inserters share of a clock that one 
             { loss, window_cycle_ticks: 72, expected_output_items: 288, ...(skipped_trials !== undefined && { skipped_trials }) });
         const first = runOf();
         const failed = first.trials[first.trials.length - 1];
-        expect(failed).toMatchObject({ plan_index: 5, cut_at: 18, loss_ticks: 466, recovers: false });
+        expect(failed).toMatchObject({ plan_index: 4, cut_at: 0, loss_ticks: 444, recovers: false });
         const next = runOf([{ plan_index: failed.plan_index, stopped_after_ticks: failed.stopped_after_ticks }]);
-        expect(next.trials.slice(0, 5)).toEqual(first.trials.slice(0, 5));
-        expect(next.trials[5].plan_index).toBe(6);
+        expect(next.trials.slice(0, 4)).toEqual(first.trials.slice(0, 4));
+        expect(next.trials[4].plan_index).toBe(5);
     });
 });
 

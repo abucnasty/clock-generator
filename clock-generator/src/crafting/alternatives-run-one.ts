@@ -24,7 +24,8 @@ import { primitive_recovery_rows, verificationPlanningConfigOf } from './round-r
 import { verifiedCheck } from './trial-as-built';
 import { withConfirmationCut } from './confirmation-cut';
 import { clockOnlyRunOf, rebuildWindowBlueprints } from './plan/unclocked-run';
-import { BlueprintGenerationResult, SimulationStabilityCheck, fractionalSwingsOf } from './plan/unclocked-run-types';
+import { BlueprintGenerationResult, SimulationStabilityCheck } from './plan/unclocked-run-types';
+import { fractionalSwingsOf } from './plan/fractional-swings';
 import { clockedByConfig } from './plan/unclocked-run-helpers';
 import { CodedError, emitMakerLog, makerLogOn, noteClockCompletion, noteClockLanes, noteClockRun, noteTaktStep, reasonOf, reasonOfError, taktStepOf, timedCheck } from './maker-log';
 import { notMadeEvent } from './maker-log-events';
@@ -285,7 +286,8 @@ export function runAlternativeOfWithModel(
     // where the exported clock does not; in game, recordings matched the clock-only check
     let held = originally_held;
     const completed = result.primitive_round_robin_polling?.verification;
-    const cached = completed?.signature === signature ? { disturbance_trial: completed.disturbance_trial,
+    // the verification of a provisional clock is only taken to pass
+    const cached = completed?.signature === signature && completed.disturbance_trial.assumed === undefined ? { disturbance_trial: completed.disturbance_trial,
         disturbance_trial_not_tried: undefined, start_dependence: completed.start_dependence, recovery_proof_rows: completed[primitive_recovery_rows] }
         : verification_cache?.get(signature);
     let loss: DisturbanceTrialAssessment = cached

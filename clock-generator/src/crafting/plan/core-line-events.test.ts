@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { aloneReadOf, copiesTakesOf, outputLinesEvidenceOf, queuedHandsOf } from "./core-result";
+import { aloneReadOf, copiesTakesOf } from "./core-result";
+import { outputLinesEvidenceOf, queuedHandsOf } from "./core-output-lines";
 
 it("reads the same deliveries and queues at every cut of compact output hands", () => {
     const terminal = { line: "out", belt: 2, lane: 1 };

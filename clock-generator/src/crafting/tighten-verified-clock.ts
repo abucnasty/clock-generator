@@ -9,7 +9,8 @@ import type { InserterCounters } from './inserter-counters';
 import type { StockRecording } from './machine-stock';
 import { clockOfPlan, exportClock } from './plan/unclocked-run';
 import { unclockedRun } from './plan/unclocked-run-build';
-import { type BlueprintGenerationResult, type FractionalSwings, type GenerateClockOptions, withTrialWiring } from './plan/unclocked-run-types';
+import { type BlueprintGenerationResult, type GenerateClockOptions, withTrialWiring } from './plan/unclocked-run-types';
+import type { FractionalSwings } from './plan/fractional-swings';
 import { costKey } from './search';
 import { wake_ledger } from './assessment';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
@@ -218,11 +219,11 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
         if (!keepsDeciderGroups(deciders, deciderGroupsOf(candidate, selected.wired_inserters, selected.unplanned_inserter_clocks))) return null;
         const discardOnCost = tighteningScreen(below, keep);
         let passed_cheap_checks = false;
-        const run = verifiedCheck("screen", ...input(candidate, screen_phases), (wakeups, long_run) => {
+        const run = verifiedCheck("screen", ...input(candidate, screen_phases), Object.assign((wakeups: number, long_run: AsBuiltRun) => {
             if (discardOnCost(wakeups)) return true;
             passed_cheap_checks = passesCheapChecks(candidate, long_run, costKey({ wake_ups_per_minute: wakeups }));
             return !passed_cheap_checks;
-        });
+        }, { screens: true as const }));
         if (!run?.check.holds || run.check.wake_ups === undefined) return null;
         const cost = costKey(run.check.wake_ups);
         if (!keep(cost, below) || !(passed_cheap_checks || passesCheapChecks(candidate, run, cost))) return null;

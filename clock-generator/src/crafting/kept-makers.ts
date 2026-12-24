@@ -29,6 +29,11 @@ export function withMakersKept<T>(work: () => T): T {
     }
 }
 
+/** Whether the search is made again with every trial: what is said once in a generation was said by the search before it */
+export function searchedBefore(): boolean {
+    return kept !== undefined && lossMode() === "run";
+}
+
 export function withKeptMaker(definition: AlternativeDefinition, context: ClockAlternativeContext): AlternativeDefinition {
     if (kept === undefined) return definition;
     const makers = kept;

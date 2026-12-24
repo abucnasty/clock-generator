@@ -1,7 +1,7 @@
 import type { Config, ConfigOverrides } from "../config";
 import type { ClockInsight } from "./insights-core";
 import type { ClockRanking } from "./search";
-import type { OutputLinesEvidence } from "./plan/core-result";
+import type { OutputLinesEvidence } from "./plan/core-output-lines";
 
 export interface OutputSwingPlacement {
     belt: number;

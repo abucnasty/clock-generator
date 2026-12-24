@@ -15,7 +15,7 @@ import { twoFoundries } from "../../tests/configs/foundry-takers";
 // the generation tests run the engine from dist/ (vitest.config.ts): the lift is changed on the module the engine calls
 const layer: typeof import("./region-layer") = createRequire(__filename)("../../dist/crafting/region-layer.js");
 
-const generate = (config: Config) => generateClockAlternatives(config, { logger: quiet });
+const generate = (config: Config) => generateClockAlternatives(config, { logger: quiet, check_every_clock: true });
 const selectedOf = (generated: ClockAlternativesResult) => generated.alternatives[generated.selected_index];
 const lifted = (generated: ClockAlternativesResult) => generated.alternatives.filter(it => it.maker === "region-layer");
 

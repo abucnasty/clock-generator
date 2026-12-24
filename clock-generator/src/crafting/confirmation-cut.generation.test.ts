@@ -147,7 +147,7 @@ describe("Node's generation of a build whose searches start with no stable clock
         // the bulk gear wheel sample with hands of 7 plates and 4 gears: no clock is stable before the searches. Time-Study Windows, the
         // first, makes a stable clock with 19.3 wake-ups a minute, and the moved output swing one with 21.4: it would be cut against it
         const cuts: ConfirmationCutEvent[] = [];
-        const { alternatives } = generateClockAlternatives(await withHands("IRON_GEAR_WHEEL_BULK", 4, 7), { ...options, onConfirmationCut: event => { cuts.push(event); } });
+        const { alternatives } = generateClockAlternatives(await withHands("IRON_GEAR_WHEEL_BULK", 4, 7), { ...options, check_every_clock: true, onConfirmationCut: event => { cuts.push(event); } });
         const stable = new Map(alternatives.filter(it => it.verdict === "stable").map(it => [it.maker, it.assessment.wake_ups_per_minute!]));
         expect([...stable.keys()].sort()).toEqual(["derived", "uneven-output"]);
         expect(stable.get("uneven-output")).toBeGreaterThan(stable.get("derived")!);

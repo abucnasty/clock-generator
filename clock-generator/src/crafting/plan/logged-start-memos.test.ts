@@ -53,7 +53,11 @@ interface Asked<T> { result: T; requests: string[]; stepped: number; memos: Set<
 
 const memosOpen = () => `sampled starts ${currentRunMemo()?.sampled_starts !== undefined}, short starts ${currentReusableShortStarts() !== undefined}`;
 
-/** The work at the core's boundary: every request asked of a fresh native session, and the loop ticks its answers stepped */
+/**
+ * The work at the core's boundary: every request asked of a fresh native session, and the loop ticks its answers stepped or
+ * took from a warm-up kept in the session. A run that records its timetable takes no warm-up of a run that does not, so the
+ * log's one-copy run may step a warm-up the quiet one takes over: the two together are the same work
+ */
 function asked<T>(work: () => T): Asked<T> {
     const close = openNativeSession();
     const backend = currentRunBackend()!;
@@ -62,8 +66,8 @@ function asked<T>(work: () => T): Asked<T> {
     const memos = new Set<string>();
     let stepped = 0;
     const read = (text: string) => {
-        const answer = JSON.parse(text) as { ok?: boolean; loop_ledger?: Record<string, { stepped?: number } | null> };
-        if (answer.ok) for (const loop of Object.values(answer.loop_ledger ?? {})) stepped += loop?.stepped ?? 0;
+        const answer = JSON.parse(text) as { ok?: boolean; loop_ledger?: Record<string, { stepped?: number; warmup_reused?: number } | null> };
+        if (answer.ok) for (const loop of Object.values(answer.loop_ledger ?? {})) stepped += (loop?.stepped ?? 0) + (loop?.warmup_reused ?? 0);
         return text;
     };
     backend.core = {

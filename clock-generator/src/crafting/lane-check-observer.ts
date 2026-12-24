@@ -6,7 +6,7 @@
  */
 import { default_logger, type Logger } from "../common/logger";
 import type { CheckedLaneRow } from "./checked-lanes-types";
-import type { OutputLinesStatus } from "./plan/core-result";
+import type { OutputLinesStatus } from "./plan/core-output-lines";
 import type { CopiesFailureCause } from "./assessment";
 
 /**

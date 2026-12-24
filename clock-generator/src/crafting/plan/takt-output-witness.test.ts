@@ -18,7 +18,7 @@ import * as trialCore from "../trial-core";
 import * as trialLongRun from "../trial-long-run";
 import * as unclockedRunBuild from "./unclocked-run-build";
 import * as taktOutputWitnessHelpers from "./takt-output-witness-helpers";
-import { fractionalSwingsOf } from "./unclocked-run-types";
+import { fractionalSwingsOf } from "./fractional-swings";
 import { markMachineOutputShares, markPlannedWithFractionalSwings } from "../sequence/cycle/output-cycle";
 import { withMakerLog, type MakerLogEvent } from "../maker-log";
 

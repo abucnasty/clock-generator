@@ -50,7 +50,7 @@ const cacheEvents = (events: readonly MakerLogEvent[]) => events.filter(event =>
 
 function proofPrepareTicks(events: readonly MakerLogEvent[]): number {
     const rows = events.find(event => event.event === "ticks")?.rows as readonly TickLedgerRow[] | undefined;
-    return (rows ?? []).filter(row => row.purpose === "priced_proof" && row.stage === "prepare")
+    return (rows ?? []).filter(row => row.purpose === "priced_proof" && (row.stage === "prepare" || row.stage === "warm_up"))
         .reduce((total, row) => total + row.ticks, 0);
 }
 
@@ -107,7 +107,7 @@ it("prices the selected clock with the same proofs as without saved recoveries, 
     expect(on.result.proof.credited_ticks).toBeGreaterThan(0);
     expect(on.result.priced_ledger).toEqual(off.proof?.proof_ledger);
     expect(on.result.proof.decision).toEqual(off_proof.decision);
-    // The fresh reference job may need to prepare worlds that generation already prepared.
+    // The fresh reference job may need to prepare and warm up worlds that the generation's session already holds.
     expect(on.result.proof.replay - proofPrepareTicks(on.events)).toEqual(off_proof.replay - proofPrepareTicks(off.events));
     expect(off.counts?.saves ?? 0).toBe(0);
     expect(cacheEvents(off.events)).toEqual([]);

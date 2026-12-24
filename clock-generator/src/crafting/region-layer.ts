@@ -17,7 +17,8 @@ import { cutRegionConfig } from "./graph/region-config";
 import { liftedSources, offsetsOf, regionLiftOf, shiftedLift, wholePlanOn, type RegionLift, type RegionStaggerEntry } from "./candidates/region-lift";
 import { finishedClock } from "./candidates/round-robin-polling";
 import type { RecommendedForRegions } from "./region-layer-task";
-import { fractionalSwingsOf, type BlueprintGenerationResult, type GenerateClockOptions } from "./plan/unclocked-run-types";
+import { type BlueprintGenerationResult, type GenerateClockOptions } from "./plan/unclocked-run-types";
+import { fractionalSwingsOf } from "./plan/fractional-swings";
 import { windowMap } from "./installation";
 
 /** What the result of a lifted clock says of it (`BlueprintGenerationResult.region_layer`) */

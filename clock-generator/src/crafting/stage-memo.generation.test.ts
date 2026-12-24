@@ -12,9 +12,9 @@ import { watchNativeTicks } from "../../tests/core/core-backend";
 /** A run that the simulator was asked for: the ticks its answer covers and the ticks that it executed for it */
 interface Asked { requested: number; executed: number }
 
-// The sampled starts of a clock are asked for by the quick trial, by the strict confirmation and, on this build, by the parts of the
-// Coordinated Sources clock.
-it("reuses the measured start when a strict confirmation sees the quick trial's offset", async () => {
+// The sampled starts of a clock are asked for by the quick trial and, on this build, by the parts of the Coordinated Sources clock. The
+// strict confirmation warms the starts of the quick trial up whole, so it takes none of them over.
+it("makes the same clocks from the same starts with the memos of starts on and off", async () => {
     const configuration = await loadConfigFromFile(config_paths.ELECTRONIC_CIRCUIT_2_FRONT_STRAIGHT_END);
     const run = RunMemo.prototype.run;
     const generate = () => {
@@ -61,8 +61,6 @@ it("reuses the measured start when a strict confirmation sees the quick trial's 
     expect(unobserved.result).toEqual(observed.result);
     expect([...unobserved.starts.keys()].sort()).toEqual([...observed.starts.keys()].sort());
 
-    // the strict confirmation of a clock gets the starts that the quick trial measured, where both ask from the same offset
-    expect(unobserved.handed_out).toBeGreaterThan(0);
     expect(observed.handed_out).toBe(0);
 
     // With an observer of the fills the generator's memos of starts are off, so a start is asked for again. The simulator then
@@ -74,9 +72,6 @@ it("reuses the measured start when a strict confirmation sees the quick trial's 
             for (const asked of again) expect(asked).toEqual({ requested: first.requested, executed: 0 });
         }
     }
-    // With the memos on, most starts are asked for once. A start that a memo does not keep can be asked for again by another clock.
-    const reused = askedAgain(observed.starts).filter(([key]) => unobserved.starts.get(key)!.length === 1);
-    expect(reused.length).toBeGreaterThan(0);
-    for (const [key, [first]] of reused) expect(unobserved.starts.get(key)).toEqual([first]);
+    // a memo hands out what it has: with the memos on no start is asked for more often
     for (const [key, asked] of unobserved.starts) expect(asked.length).toBeLessThanOrEqual(observed.starts.get(key)!.length);
 }, 60_000);

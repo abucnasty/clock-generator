@@ -1,6 +1,6 @@
 import { ItemMap, sameItem } from '../data/item-ref';
 import type { ItemRef } from '../data/item-ref';
-import type { OutputLinesEvidence } from './plan/core-result';
+import type { OutputLinesEvidence } from './plan/core-output-lines';
 import type { WindowCycle } from '../common/subtick-window-cycle';
 import type { Config } from '../config';
 import type { Logger } from '../common/logger';

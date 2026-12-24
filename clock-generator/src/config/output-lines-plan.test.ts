@@ -16,7 +16,7 @@ import { suggestedTargetOf } from "./suggested-target";
 import { cutRegionConfig } from "../crafting/graph/region-config";
 import { buildRegionsOf, firstOrbitOf } from "../crafting/graph/build-regions";
 import { checkedLanesOf } from "../crafting/checked-lanes";
-import type { OutputLinesEvidence } from "../crafting/plan/core-result";
+import type { OutputLinesEvidence } from "../crafting/plan/core-output-lines";
 import { lanesExactlyFullInsights, outputLineNotJudgedInsights, sideLoadedDropInsights } from "../crafting/insights";
 
 const ROOT = path.resolve(__dirname, "../..");
