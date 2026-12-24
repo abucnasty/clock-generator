@@ -74,8 +74,9 @@ the merge of a pull request changes it. This **release pull request** comes from
 a commit of `master`, or at `prod` for a fix that cannot wait. The names and titles do not matter to the workflow.
 A merge into `master` has a preview deployment and no release.
 
-`prod` accepts a branch only when the branch contains `prod`. Thus the merge has no conflict, and its files are those that
-the pull request tested. After the release, a pull request brings `prod` back into `master` with a merge commit.
+The release branch contains `prod` when its pull request opens. Thus the merge has no conflict, and its files are those
+that the pull request tested. GitHub does not make sure of this: it is a step of the procedure. If `prod` changed after the
+checks, the files of the merge are new, and `release.yml` runs its tests before it releases. After the release, a pull request brings `prod` back into `master` with a merge commit.
 
 ## A new version
 

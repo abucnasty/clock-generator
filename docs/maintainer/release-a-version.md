@@ -50,10 +50,13 @@ can change during the test. A fix that cannot wait ships the same way, from `pro
 
    The summary of the run shows the address. The address changes only when you start the preview of this branch again.
 
-7. Open a pull request into `prod`. Give it the title `release: x.y.z, <summary>` and use the template
-   `.github/PULL_REQUEST_TEMPLATE/release.md`.
+7. Make sure that the branch contains `prod`, because `prod` can change after step 2. Then open a pull request into
+   `prod`. Give it the title `release: x.y.z, <summary>` and use the template `.github/PULL_REQUEST_TEMPLATE/release.md`.
 
    ```bash
+   git fetch origin
+   git merge-base --is-ancestor origin/prod HEAD || git merge origin/prod
+   git push origin release/<slug>
    gh pr create --base prod --head release/<slug> --title "release: x.y.z, <summary>" --body-file <file>
    ```
 

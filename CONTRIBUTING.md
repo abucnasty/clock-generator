@@ -462,9 +462,10 @@ Release saves its own test run when the pushed tree matches a tree already teste
 request (`.github/scripts/tested-tree.sh`). On a lookup miss, Release runs its tests. The standalone Test run checks every
 push to `master` independently of that lookup.
 
-The two merge commits matter. A release branch has to contain `prod` before it can merge, so the merge has no conflict and
-gives the files that were tested. The return puts `prod` into the history of `master`. A squashed return leaves it out, and the
-next release then conflicts with the last one.
+The two merge commits matter. A release branch contains `prod` when its pull request opens, so the merge has no conflict and
+gives the files that were tested. GitHub does not check this. If `prod` moved after the checks, the files of the merge are new, and Release runs its tests
+before it releases, without the record check. The return puts `prod` into the history of `master`. A squashed return
+leaves it out, and the next release then conflicts with the last one.
 
 ### Everyday
 
@@ -484,7 +485,8 @@ release can start from any commit of it.
 6. When the test finds a fault, fix it on `master` first, then `git cherry-pick -x` only that commit to the release branch and move
    its changelog line to the dated section. Preview the branch, at an address that only a new start of this command changes:
    `gh workflow run preview-release.yml -f branch=release/<slug>`.
-7. Open a pull request into `prod` titled `release: x.y.z, ...`, with the `release.md` template.
+7. Check that the branch still contains `prod` (`git fetch origin && git merge-base --is-ancestor origin/prod HEAD`); if not, merge
+   `prod` into it. Open a pull request into `prod` titled `release: x.y.z, ...`, with the `release.md` template.
 8. abucnasty merges it, with a merge commit. The merge releases.
 9. Return the version to `master`: make `chore/return-<version>` from `master` and run `git merge origin/prod`. In the changelog keep
    the dated section, and under `[Unreleased]` only the lines that were not released. In any other file with a conflict keep what
@@ -499,7 +501,7 @@ not tag such a commit. The `release` job then fails, deploys nothing and prints 
 
 Fix it on `master` first. Then make `release/<slug>` from `prod`, not from `master`, cherry-pick the fix and go on
 with step 3 above. The release carries the fix and none of the unreleased work on `master`. A release branch that was open
-meanwhile has to merge `prod` in before it can go on.
+meanwhile then merges `prod` in before it goes on.
 
 ### Run workflow
 

@@ -11,6 +11,7 @@
 ## Checklist
 
 - [ ] Into `prod`, from {the commit of `master` | `prod`}, and with these fixes copied after it: {commits, or none}
+- [ ] The branch contains `prod`: `git merge-base --is-ancestor origin/prod HEAD`
 - [ ] UAT on the preview of that commit or of this branch: {address, who tested which builds, and when}
 - [ ] Generator bumped in `clock-generator` and `clock-generator-ui`, with both lock files
 - [ ] Changelog section dated
