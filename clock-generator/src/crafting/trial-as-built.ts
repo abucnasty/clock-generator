@@ -3,7 +3,8 @@ import type { Config } from '../config';
 import { OpenRange } from '../data-types';
 import type { Logger } from '../common/logger';
 import type { StockDetail, StockRecording } from './machine-stock';
-import { wakeUpsAndCountersOfStock } from './inserter-counters';
+import { wakeUpsAndCountersOfStock, type WakeUpListeners } from './inserter-counters';
+import { withWakeLedger } from './tighten-wake-ledger';
 import { carryFindPreview, observeFindProduction, withdrawFindCheck } from './find-production-preview';
 import { currentReusableShortStarts } from './plan/run-memo';
 import { canonicalKey } from './plan/canonical-key';
@@ -18,7 +19,7 @@ import { makerLogOn } from './maker-log';
 import { runOfOneCopyForLog } from './one-copy-log';
 import { withTickPurpose } from './tick-ledger';
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clockBuildInputs, clockSeamInputs, firstClockSpan, startPhaseProofOn } from './trial-core';
-import { clock_run_proof, finish_starts, firstSpanCycles, type AsBuiltStabilityCheck } from "./assessment";
+import { clock_run_proof, finish_starts, wake_ledger, firstSpanCycles, type AsBuiltStabilityCheck } from "./assessment";
 import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, measuredAmountOf } from './trial-long-run';
 import { exhaustiveStartPhases, overItsCycle, startShiftsOf } from './trial-start-phases';
 import { rateInterval, sampledOffsetsOf, type StartTrace } from './search/verification/coverage';
@@ -190,6 +191,7 @@ function executeAsBuiltCheck(
             if (stock) {
                 check.wake_ups = passed.run.check.wake_ups;
                 check.counters = passed.run.check.counters;
+                if (passed.run.check[wake_ledger] !== undefined) check[wake_ledger] = passed.run.check[wake_ledger];
                 check.long_run_proven = passed.run.check.long_run_proven;
                 check.first_judged_tick = passed.run.check.first_judged_tick;
                 copyDefined(check, passed.run.check, ["clock_tick_at_first_judged"]);
@@ -211,7 +213,11 @@ function executeAsBuiltCheck(
             stock = stock_detail === "hands" ? undefined : long_run?.stock;
             if (long_run && stock) {
                 const rates = long_run.rateObservation();
-                const counted = wakeUpsAndCountersOfStock(rates.stock, config, rates.from_tick, rates.to_tick);
+                const counts = (told?: WakeUpListeners) => wakeUpsAndCountersOfStock(rates.stock, config, rates.from_tick, rates.to_tick, told);
+                const clock_start = long_run.first_judged_tick - (long_run.clock_tick_at_first_judged ?? long_run.first_judged_tick);
+                const { counted, ledger } = stock_detail === "wake-ups" && Number.isInteger(window_cycle_ticks)
+                    ? withWakeLedger(rates.stock, rates.from_tick, rates.to_tick, window_cycle_ticks, clock_start, counts) : { counted: counts(), ledger: undefined };
+                if (ledger !== undefined) check[wake_ledger] = ledger;
                 for_log?.keep(counted.wake_ups, rates.stock, rates.from_tick, rates.to_tick);
                 if (trace) trace.interval = rateInterval(rates.from_tick, rates.to_tick, rates.stock.ticks);
                 check.wake_ups = counted.wake_ups;
@@ -291,7 +297,7 @@ function executeAsBuiltCheck(
         return { result, check, stock };
     }
     return afterTheLongRun(config, decider_windows, window_cycle_ticks, logger, start_phases, report, long_run_ticks,
-        { result, check, stock }, swings, sampled_start_owner, trace, discard !== undefined);
+        { result, check, stock }, swings, sampled_start_owner, trace, !strict || discard !== undefined);
 }
 
 /** The count of the start phases a check reports its progress against (see runAsBuiltCheck) */

@@ -5,6 +5,39 @@ import { ON_OTHER, ON_SINK, ON_SOURCE, TICKS_PER_MINUTE, WATCHED_NONE, WATCHED_S
 import type { BeltLineTakers, KeptListsAlarms, PreparedInserter, WakeUps, WatchedEnd, WatchedMachine, WatchingInserter } from './wake-ups-types';
 
 
+/**
+ * The ticks in which something the rule reads of an inserter changes: its state or its hand, an alarm of a list at its ends, its
+ * arm coming home. Between two of them an inserter that is asleep, off or working stays as it is.
+ */
+function eventsOf(inserter: WatchingInserter, alarms: KeptListsAlarms, { off, watched, taken_by, emptied }: Pick<PreparedInserter, "off" | "watched" | "taken_by" | "emptied">): Uint8Array {
+    const { to_tick } = alarms;
+    const length = off.length;
+    const events = new Uint8Array(length + 1);
+    const { source_machine_id: source, sink_machine_id: sink, held } = inserter;
+    const sink_alarm = sink === null ? undefined : alarms.input.get(sink);
+    const placer = source ?? inserter.source_placer_id;
+    const source_alarm = placer ? alarms.output.get(placer) : undefined;
+    const source_fuel = source === null ? undefined : alarms.fuel_put_in.get(source);
+    for (let tick = 1; tick < to_tick; tick++) {
+        if (off[tick] !== off[tick - 1] || watched[tick] !== watched[tick - 1]) events[tick] = events[tick + 1] = 1;
+        if (taken_by[tick] === 1) events[tick] = 1;
+    }
+    if (held !== undefined) for (let tick = 1; tick < to_tick; tick++) if (held[tick] !== held[tick - 1]) events[tick] = events[tick + 1] = 1;
+    if (sink_alarm !== undefined) for (let tick = 1; tick < to_tick; tick++) if (sink_alarm[tick] === 1) events[tick] = 1;
+    if (source_alarm !== undefined) for (let tick = 1; tick < to_tick; tick++) if (source_alarm[tick] === 1) events[tick] = 1;
+    if (source_fuel !== undefined) for (let tick = 1; tick < to_tick; tick++) if (source_fuel[tick]) events[tick] = 1;
+    if (emptied !== null && held !== undefined) {
+        const home = inserter.return_ticks!;
+        for (let tick = 1; tick < to_tick; tick++) {
+            if (emptied[tick] !== tick) continue;
+            const back = Math.ceil(tick + home);
+            for (const at of [back - 1, back, back + 1]) if (at < length) events[at] = 1;
+        }
+    }
+    return events;
+}
+
+
 /** What the rule reads of an inserter tick by tick (`PreparedInserter`), worked out at its first count of the call */
 function preparedOf(inserter: WatchingInserter, alarms: KeptListsAlarms): PreparedInserter {
     const kept = alarms.prepared.get(inserter);
@@ -45,7 +78,7 @@ function preparedOf(inserter: WatchingInserter, alarms: KeptListsAlarms): Prepar
             emptied[tick] = last;
         }
     }
-    const prepared: PreparedInserter = { off, watched, taken_by, emptied, hand_sizes: new ItemMap() };
+    const prepared: PreparedInserter = { off, watched, taken_by, emptied, hand_sizes: new ItemMap(), events: eventsOf(inserter, alarms, { off, watched, taken_by, emptied }) };
     alarms.prepared.set(inserter, prepared);
     return prepared;
 }
@@ -142,7 +175,7 @@ function keptListsAlarmsInOrder(inserters: readonly WatchingInserter[], machines
     const first_pass = keptListsAlarms(inserters, machines, to_tick);
     const joined = new Map(inserters.map(inserter => {
         const joins = new Int32Array(Math.max(1, to_tick)).fill(-1);
-        countKeptLists(inserter, first_pass, to_tick, to_tick, undefined, (tick, _lists, _awake, last_join) => { joins[tick] = last_join; });
+        countKeptLists(inserter, first_pass, to_tick, to_tick, undefined, (tick, to, _lists, _awake, last_join) => { joins.fill(last_join, tick, to); });
         return [inserter.inserter_id, joins] as const;
     }));
     return { ...first_pass, joined };
@@ -179,11 +212,12 @@ function keptListsAlarmsInOrder(inserters: readonly WatchingInserter[], machines
  * Run from the first tick of the run, so that a list kept from before `first` counts; counted from `first`.
  */
 function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, first: number, to_tick: number, onWake?: WakeListener,
-    trace?: (tick: number, lists: number, awake: boolean, last_join: number) => void):
+    /** Told what holds from a tick up to another, exclusive */
+    trace?: (tick: number, to: number, lists: number, awake: boolean, last_join: number) => void):
     { woken_at_sink: number; woken_at_source: number; woken: number; away: number; alarms: number; enabled: number; waiting: number } {
     const { source_machine_id: source, sink_machine_id: sink } = inserter;
     // its states as classes, the other takers' takes from its sink, its hand's emptyings: worked out once for both passes
-    const { off, watched, taken_by, emptied, hand_sizes } = preparedOf(inserter, alarms);
+    const { off, watched, taken_by, emptied, hand_sizes, events } = preparedOf(inserter, alarms);
     const held = inserter.held ?? [];
     const held_item = inserter.held_item;
     const handSize = inserter.handSizeOf;
@@ -389,7 +423,13 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         } else if (woke !== null) {
             last_join = joinKey(tick, woke_in);
         }
-        trace?.(tick, lists, awake, last_join);
+        // what is asleep, off or working stays so up to the next event
+        let next = tick + 1;
+        if (next < to_tick && events[next] !== 1 && (lists !== 0 || !awake || off[tick] !== 1 && watched[tick] === WATCHED_NONE)) {
+            next = events.indexOf(1, next);
+            if (next < 0 || next > to_tick) next = to_tick;
+        }
+        trace?.(tick, next, lists, awake, last_join);
         if (counting) {
             // an alarm in a tick it showed a wait with its arm away after the tick before: not on a list, kept apart
             const shown_end = watched[tick - 1];
@@ -403,6 +443,12 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
                 if (watched[tick] !== WATCHED_NONE) waiting++;
             }
         }
+        const passed = next - Math.max(tick + 1, first);
+        if (passed > 0 && off[tick] !== 1) {
+            enabled += passed;
+            if (watched[tick] !== WATCHED_NONE) waiting += passed;
+        }
+        tick = next - 1;
     }
     return { woken_at_sink, woken_at_source, woken: woken_at_sink + woken_at_source, away, alarms: alarm_count, enabled, waiting };
 }
@@ -417,6 +463,10 @@ export type WakeCause = "machine" | "inserter";
 
 /** Called once for each wake-up counted, with the tick it happens in, the end whose machine woke the inserter, and what alarmed that list */
 export type WakeListener = (inserter_id: string, tick: number, end: WatchedEnd, by: WakeCause) => void;
+
+
+/** Called for the ticks from `tick` up to `to`, exclusive, of the whole run after which the inserter is asleep on a list */
+export type SleepListener = (inserter_id: string, tick: number, to: number) => void;
 
 
 /**
@@ -442,6 +492,7 @@ export function wakeUps(
     from_tick: number,
     to_tick: number,
     onWake?: WakeListener,
+    onAsleep?: SleepListener,
 ): WakeUps {
     const first = Math.max(1, from_tick);
     const ticks = Math.max(0, to_tick - first);
@@ -451,7 +502,9 @@ export function wakeUps(
 
     const kept_alarms = keptListsAlarmsInOrder(inserters, machines, to_tick);
     const counted = inserters.map(inserter =>
-        ({ inserter_id: inserter.inserter_id, ...countKeptLists(inserter, kept_alarms, first, to_tick, onWake) }));
+        ({ inserter_id: inserter.inserter_id, ...countKeptLists(inserter, kept_alarms, first, to_tick, onWake, onAsleep && ((tick, to, lists) => {
+            if (lists !== 0) onAsleep(inserter.inserter_id, tick, to);
+        })) }));
 
     return {
         ticks,
@@ -501,9 +554,9 @@ export interface InserterEnds {
  * Wake-ups of a simulated run, from the tick `from_tick` to its end. The rule "kept-lists" reads the items in the hands
  * and in the machines' outputs where the stock recorded them (`StockRecorder`, "wake-ups").
  */
-export function wakeUpsOfStock(stock: StockRecording, ends: readonly InserterEnds[], from_tick: number, onWake?: WakeListener): WakeUps {
+export function wakeUpsOfStock(stock: StockRecording, ends: readonly InserterEnds[], from_tick: number, onWake?: WakeListener, onAsleep?: SleepListener): WakeUps {
     const { inserters, machines } = watchedOfStock(stock, ends);
-    return wakeUps(inserters, machines, from_tick, stock.ticks, onWake);
+    return wakeUps(inserters, machines, from_tick, stock.ticks, onWake, onAsleep);
 }
 
 
@@ -575,7 +628,7 @@ export function ghostWakeUps(inserters: readonly WatchingInserter[], machines: r
             let switched_off = tick - 1;
             while (switched_off > 0 && states[switched_off - 1] === OFF) switched_off--;
             ghosts.push({ inserter_id, tick, end, switched_off, asleep_from });
-        }, (tick, lists) => {
+        }, (tick, _to, lists) => {
             if (lists !== 0 && lists_before === 0) asleep_from = tick;
             lists_before = lists;
         });

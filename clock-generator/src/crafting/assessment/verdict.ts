@@ -9,6 +9,7 @@ import type { SimulationStabilityCheck } from "../plan/unclocked-run-types";
 import type { ResultsTaken } from "../results-taken";
 import type { StartDependence } from "../start-dependence";
 import type { LongRunLimit } from "../trial-long-run";
+import type { WakeLedger } from "../tighten-wake-ledger";
 import type { WakeUps } from "../wake-ups-types";
 import type { WakeUpsFromStarts } from "../wake-ups-from-starts";
 import type { OutputReason } from "./long-run";
@@ -113,6 +114,7 @@ export function clockVerdictOf(assessment: ClockAssessment): ClockVerdict {
 // The retained judgment carries its observation through as-built check copies. The assessment serializes it.
 export const clock_run_proof = Symbol("clock run proof");
 export const finish_starts = Symbol("finish the start phases");
+export const wake_ledger = Symbol("where the wake-ups fall");
 
 export function clockRunProofOf(result: SimulationStabilityCheck): ClockRunProof {
     const check = result.as_built ?? result;
@@ -128,6 +130,8 @@ export interface AsBuiltStabilityCheck {
     [clock_run_proof]?: ClockRunProof;
     /** The start phases are taken to hold (provisional.ts): makes them, and gives the check with them. Never on a clock a generation selects. */
     [finish_starts]?: () => AsBuiltStabilityCheck;
+    /** Where in the window cycle the wake-ups of the long run fell, for tightening */
+    [wake_ledger]?: WakeLedger;
     fluid_balance?: SimulationStabilityCheck["fluid_balance"];
     /** Clock windows alone reach expected output from the sampled clock/lane phases and over the long run. */
     holds: boolean;

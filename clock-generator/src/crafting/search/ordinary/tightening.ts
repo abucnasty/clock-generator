@@ -16,7 +16,7 @@ export function tighteningScreen(below: number, keep: KeepTightening) {
  * more groups have late openings, sweep again from the selected clock with the late openings first.
  */
 export function screenTightening(baseline: SerializableClockWindows, groups: readonly TighteningGroupProposal[],
-    baseline_cost: number, screen: (windows: SerializableClockWindows, below: number) => number | null,
+    baseline_cost: number, screen: (windows: SerializableClockWindows, below: number, best: SerializableClockWindows) => number | null,
     keep: KeepTightening = ordinaryTightening): SerializableClockWindows[] {
     const branch = (batch: readonly TighteningGroupProposal[], usual: boolean) => {
         let best = baseline;
@@ -29,7 +29,7 @@ export function screenTightening(baseline: SerializableClockWindows, groups: rea
             const key = JSON.stringify(candidate);
             if (seen.has(key)) return false;
             seen.add(key);
-            const found = screen(candidate, cost);
+            const found = screen(candidate, cost, best);
             if (found === null || !keep(found, cost)) return false;
             best = candidate;
             cost = found;
