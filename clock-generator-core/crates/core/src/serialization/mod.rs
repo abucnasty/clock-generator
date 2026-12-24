@@ -10,12 +10,64 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{json, Value};
 use std::fmt;
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(untagged)]
 pub enum OrderedJsonValue {
     Object(Object),
     Array(Vec<OrderedJsonValue>),
     Scalar(Value),
+}
+
+// Dispatch on the JSON token once. Trying each variant of an untagged enum buffers
+// nested values and constructs two type errors for every scalar.
+impl<'de> Deserialize<'de> for OrderedJsonValue {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Json;
+        impl<'de> Visitor<'de> for Json {
+            type Value = OrderedJsonValue;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a JSON value")
+            }
+
+            fn visit_map<M: MapAccess<'de>>(self, map: M) -> Result<Self::Value, M::Error> {
+                Object::deserialize(MapAccessDeserializer::new(map)).map(OrderedJsonValue::Object)
+            }
+
+            fn visit_seq<S: SeqAccess<'de>>(self, seq: S) -> Result<Self::Value, S::Error> {
+                Vec::deserialize(de::value::SeqAccessDeserializer::new(seq)).map(OrderedJsonValue::Array)
+            }
+
+            fn visit_unit<E>(self) -> Result<Self::Value, E> {
+                Ok(OrderedJsonValue::Scalar(Value::Null))
+            }
+
+            fn visit_bool<E>(self, v: bool) -> Result<Self::Value, E> {
+                Ok(OrderedJsonValue::Scalar(v.into()))
+            }
+
+            fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E> {
+                Ok(OrderedJsonValue::Scalar(v.into()))
+            }
+
+            fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E> {
+                Ok(OrderedJsonValue::Scalar(v.into()))
+            }
+
+            fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E> {
+                Ok(OrderedJsonValue::Scalar(v.into()))
+            }
+
+            fn visit_str<E>(self, v: &str) -> Result<Self::Value, E> {
+                Ok(OrderedJsonValue::Scalar(v.into()))
+            }
+
+            fn visit_string<E>(self, v: String) -> Result<Self::Value, E> {
+                Ok(OrderedJsonValue::Scalar(v.into()))
+            }
+        }
+        deserializer.deserialize_any(Json)
+    }
 }
 
 #[derive(Clone, Debug, Default)]
