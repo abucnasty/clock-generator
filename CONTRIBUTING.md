@@ -409,8 +409,8 @@ compile before the tests, and a compile that failed fails the job.
 not wait for the Rust tests, so only `Rust core` tells that one failed: it has to be a required check in the ruleset.
 
 There are two ways to compile it. The **shipping** way uses the profiles of `clock-generator-core/Cargo.toml` as they are: all that ships
-is built with it, and so is each run on `master` and each release. The **quick** way compiles the same source in parts side by side. It takes less
-than half the time and gives a slightly slower core with the same results. A pull request takes the shipping build of `master` from the
+is built with it, and so is each run on `master` and each release. The **quick** way compiles the same source in parts side by side. It takes about half
+the time and gives a slightly slower core with the same results. A pull request takes the shipping build of `master` from the
 cache when there is one for its sources. Only when there is none, because it changes the core, does it compile the quick way. So a fault
 that only the shipping build has shows in the `master` run after the merge, before a release. The cache keys name the way, so a run that
 ships never finds a quick build. A run by hand compiles the shipping way, unless you start it on another branch than `master` with

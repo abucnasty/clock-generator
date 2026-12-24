@@ -7,7 +7,7 @@
 # `wasm` the module of the site (clock-generator-ui/src/worker/core/engine_wasm_session.wasm).
 #
 # The second name is the way of compiling. `shipping` is the way of the site and of the add-on that users run: the profiles
-# of clock-generator-core/Cargo.toml as they are. `quick` is the same source compiled in parts side by side, which takes less than half
+# of clock-generator-core/Cargo.toml as they are. `quick` is the same source compiled in parts side by side, which takes about half
 # the time and gives a slightly slower core with the same results: for the Test runs of pull requests only. The key
 # holds the way by name, so no lookup for one of them can find a build of the other. `settings` prints the variables that a
 # compile needs for it, one `NAME=value` a line, and nothing for `shipping`.

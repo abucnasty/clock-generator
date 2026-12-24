@@ -25,7 +25,7 @@ name: Test
 # release) has no key: its jobs compile everything and save no build.
 #
 # CORE_BUILD (below) is the way to compile. Everything that ships, each run on master and each call of this workflow compile the
-# shipping way. A pull request whose sources have no shipping build in the cache compiles the quick way: the same source in less than half
+# shipping way. A pull request whose sources have no shipping build in the cache compiles the quick way: the same source in about half
 # the time, with the same results, but not the exact file that ships. The push to master after the merge tests that one.
 on:
   pull_request:
