@@ -33,11 +33,11 @@ The native add-on requires the Rust toolchain described in the [core build instr
 |--------|--------------|
 | `npm run build` | Compiles `src/` into `dist/` and checks package boundaries ([engine-boundaries.js](scripts/engine-boundaries.js)) |
 | `npm run lint` | Runs ESLint and [item-ref-guard.js](scripts/item-ref-guard.js) |
-| `npm test` | The `unit` and `core-replay` projects ([vitest.config.ts](vitest.config.ts)) |
+| `npm test` | Builds the engine, then runs the `unit`, `unit-source`, `core-replay` and `core-replay-source` projects ([vitest.config.ts](vitest.config.ts)) |
 | `npm run test:typecheck` | Type-check simulator and game tests without running Factorio |
 | `npm run probe -- --help` | Retained raw mechanic captures using shared Lua helpers |
 | `npm run test:generation` | The generation tests (`*.generation.test.ts`): the clocks of whole samples, a few minutes |
-| `npm run test:all` | All three Vitest projects |
+| `npm run test:all` | All Vitest projects |
 | `npm run test:game -- <file>` | Selected game mechanic or clock-build checks; requires Factorio |
 | `npm run test:game:watch` | Sample scaffold clock checks with the game open to watch |
 | `npm run record` | Records a blueprint in a headless Factorio (see below) |
@@ -616,7 +616,7 @@ Both overrides are optional; `window_cycle_ticks` defaults to the output cycle d
 - `window_cycle_ticks` (optional): The window cycle time in ticks. If not specified, uses the output cycle duration.
 
 For a moving belt input, set `pickup_length` on the inserter's `source`: `1` for the exposed line on a straight
-belt or `0.5` at either underground endpoint. Sidecar 0.9.0 exports this automatically for inserters beside those
+belt or `0.5` at either underground endpoint. Sidecar exports this automatically for inserters beside those
 pieces. Omitted `pickup_length` defaults to `1`, including in older configs. Moving supply uses reachable-stack
 timing; a dead end on each input lane (`lane_end`) selects supply with backpressure independently of the physical geometry. See [pickup timing](docs/simulator.md#picking-up-from-moving-belts-and-underground-endpoints).
 
@@ -733,12 +733,14 @@ resources/
 ### Running Tests
 
 ```bash
-npm test                 # the `unit` and `core-replay` projects: under a minute
+npm test                 # the `unit` and `core-replay` projects and their `-source` parts: about a minute
 npm run test:generation  # the `generation` project: the clocks of whole samples, a few minutes
 npm run test:all         # all projects in vitest.config.ts
 ```
 
-The generation tests are the files named `*.generation.test.ts` ([vitest.config.ts](vitest.config.ts)). They generate every clock of a sample and check what is selected, so they take as long as the slowest sample (most of it one test of agricultural science). They run the engine as tsc builds it into `dist/`, which `npm run test:generation` and `npm run test:all` build first: run from the TypeScript as Vite transforms it for the tests, they take 1.8 times as long. A run of `npx vitest` on a generation test stops and asks for `npm run build` when `dist/` is older than `src/`. Pull requests run the `unit` and `core-replay` projects; pull requests to master run the generation tests too (`.github/workflows/test.yml`). Run `npm run test:all` before opening one.
+The generation tests are the files named `*.generation.test.ts` ([vitest.config.ts](vitest.config.ts)). They generate every clock of a sample and check what is selected, so they take as long as the slowest sample (most of it one test of agricultural science). Pull requests run the projects of `npm test`; pull requests to master run the generation tests too (`.github/workflows/test.yml`). Run `npm run test:all` before opening one.
+
+The tests run the engine as tsc builds it into `dist/`, which the three commands above build first: run from the TypeScript as Vite transforms it for the tests, the generation tests take 1.8 times as long. A run of `npx vitest` stops and asks for `npm run build` when `dist/` is missing or older than `src/` or `tsconfig.json`. Only the projects `unit-source` and `core-replay-source` run the TypeScript of `src/`: the few tests that replace a module or load the engine again ([ci/source-tests.ts](ci/source-tests.ts)).
 
 ### Recording a Build in Factorio
 

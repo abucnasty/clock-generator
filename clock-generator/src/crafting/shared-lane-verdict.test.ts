@@ -13,7 +13,15 @@ import { withoutSharedLaneFacts } from "./generate-blueprint-test-helpers";
 import { lithiumRows } from "../../tests/configs/lithium-rows";
 import { checkedLanesOf } from "./checked-lanes";
 // These tests pin the comparison with a run of one copy alone, which the rate judge (shared-lane-judge-switch.ts) leaves for its open cases.
-const judgeSharedLanes = (...[config, windows, cycle, logger, options]: Parameters<typeof judgeSharedLanesOnDefault>) => judgeSharedLanesOnDefault(config, windows, cycle, logger, { by_rate: false, ...options });
+const verdict_cache = new Map<string, SharedLaneJudgement>();
+const judgeSharedLanes = (...[config, windows, cycle, logger, options]: Parameters<typeof judgeSharedLanesOnDefault>): SharedLaneJudgement => {
+    const key = JSON.stringify([config, windows, cycle, options ?? null]);
+    const cached = verdict_cache.get(key);
+    if (cached !== undefined) return cached;
+    const judged = judgeSharedLanesOnDefault(config, windows, cycle, logger, { by_rate: false, ...options });
+    verdict_cache.set(key, judged);
+    return judged;
+};
 
 const quiet = { log: () => {}, warn: () => {}, error: () => {}, debug: () => {} };
 

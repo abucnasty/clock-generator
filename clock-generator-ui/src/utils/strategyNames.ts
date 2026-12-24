@@ -1,9 +1,9 @@
-import { catalogRowOf, routerRowOf, settingChipsOf, SHORT_PERIOD_CLOCK_ID, strategyRowOf } from 'clock-generator/light';
+import { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf } from 'clock-generator/light';
 import type {
     ClockAssessment, ClockStrategy, Selection, SettingChip, StrategyCatalogRow, StrategyRef, TuningMethod,
 } from 'clock-generator/browser';
 import type { ClockModelAssumptions } from '../worker/resultTypes';
-import { swingCountText } from './swingCounts';
+import { outputSwingText, swingCountText } from './swingCounts';
 
 /**
  * The names of the ways to make a clock (the strategies), as the user reads them: each takes its name from a real
@@ -62,9 +62,8 @@ function settingChip(chip: SettingChip): ClockChip {
     return { id, label: chip.label, line: SETTING_LINES[id] ?? '' };
 }
 
-/** The engine label carries the simulator-only qualification for a short clock. */
 export function strategyNameOf(clock: NamedClock): string {
-    return clock.strategy && clock.id !== SHORT_PERIOD_CLOCK_ID ? strategyRowOf(clock.strategy).name : clock.label;
+    return clock.strategy ? strategyRowOf(clock.strategy).name : clock.label;
 }
 
 /** The catalog row of the clock's strategy (name, line, definition, practice); null for a clock kept before the strategy was carried */
@@ -113,6 +112,30 @@ export const CHIP_SEPARATOR = ' · ';
  */
 export function fullClockName(clock: NamedClock): string {
     return [strategyNameOf(clock), ...clockChipsOf(clock).map(chip => chip.label)].join(CHIP_SEPARATOR);
+}
+
+/**
+ * What sets each clock of a list apart from the others of its name, for a line after the name: the chips that not every
+ * clock of the name has, without the output count, which is shown beside the name. Clocks that still read the same are
+ * numbered in the order given, which is the order of their ranks. Null where the name, or the name and the output count,
+ * says it all.
+ */
+export function distinctionsOf(by_rank: (NamedClock & Parameters<typeof outputSwingText>[0])[]): (string | null)[] {
+    const clocks = by_rank.map(clock => ({
+        name: strategyNameOf(clock),
+        count: outputSwingText(clock),
+        chips: clockChipsOf(clock).filter(chip => !chip.id.startsWith('output_count:')).map(chip => chip.label),
+    }));
+    const lines = clocks.map(({ name, count, chips }) => {
+        const named = clocks.filter(other => other.name === name);
+        const apart = chips.filter(chip => !named.every(other => other.chips.includes(chip)));
+        return { apart, reads: JSON.stringify([name, count, apart]) };
+    });
+    return lines.map(line => {
+        const same = lines.filter(other => other.reads === line.reads);
+        const parts = same.length > 1 ? [...line.apart, `version ${same.indexOf(line) + 1}`] : line.apart;
+        return parts.length > 0 ? parts.join(CHIP_SEPARATOR) : null;
+    });
 }
 
 /**

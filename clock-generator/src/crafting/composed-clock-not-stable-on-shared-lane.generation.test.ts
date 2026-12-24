@@ -1,24 +1,35 @@
-import { describe, expect, it } from "vitest";
+import { createRequire } from "module";
+import path from "path";
+import { describe, expect, it, vi } from "vitest";
 import { generateClockAlternatives } from "./alternatives";
-import { loadConfigFromFile } from "../config/loader";
-import { config_paths } from "../config/config-paths";
-import { quiet, withoutSharedLaneFacts } from "./generate-blueprint-test-helpers";
+import { oneFoundry } from "../../tests/configs/foundry-takers";
+import { quiet } from "./generate-blueprint-test-helpers";
 
-// CHEMICAL_SCIENCE_240_SHARED_FOUNDRY: Coordinated Sources is composed on 352 ticks from the clocks made before it, and on
-// the advanced-circuit lane its copies share copy 5 takes half of what one copy alone takes. Measured on the sample as it was
-// before it stated the spacing of its copies, the way its belts move and the ends of its lanes, where the lane is an infinite
-// end. The sample now states that its input lanes end in a dead end, and this test is of a lane that flows on: it takes the
-// sample without those facts. The maker judges its clock with the copies while it chooses, and no composition holds with them.
-// One generation of 245 s: a file of its own (it was in shared-lane-verdict.generation.test.ts).
+// Two copies of a foundry and three assemblers on one feed belt, on which Coordinated Sources makes the selected clock
+// (metered-takers.generation.test.ts). It judges the clocks it composes with the copies while it chooses. Here every one of those checks says that the copies do not hold, as on a lane where a copy goes
+// short; the generation runs the engine from dist/ (vitest.config.ts), so the check is changed on the module the engine calls.
 describe("a composed clock that is not stable on a lane the copies share", () => {
     it("is not made: the maker keeps the recommended clock, and the result says so in not_made", async () => {
-        // the sample is one copy at 480/11 a second; this case is its 5.5 copies on a lane they share, 240 a second
-        const sample = await loadConfigFromFile(config_paths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY);
-        const shared = { ...sample, setpoint: { ...sample.setpoint, items_per_second: 240, copies: 5.5 } };
-        const generated = generateClockAlternatives(withoutSharedLaneFacts(shared), { logger: quiet });
-        expect(generated.alternatives.some(it => it.maker === "per-branch")).toBe(false);
-        const composed = generated.not_made.find(it => it.id === "per-branch");
-        expect(composed).toMatchObject({ label: "Coordinated Sources" });
-        expect(composed!.reason).toMatch(/^the local choice keeps the recommended clock/);
+        const config = await oneFoundry({ copies: 2 });
+        const copies = createRequire(__filename)(path.join(__dirname, "..", "..", "dist", "crafting", "copies-verdict.js"));
+        const verdict = copies.verdictWithCopies;
+        let held = 0;
+        const spy = vi.spyOn(copies, "verdictWithCopies").mockImplementation((...args: unknown[]) => {
+            const judged = verdict(...args);
+            if (args[3] !== "Coordinated Sources") return judged;
+            if (judged.holds) held++;
+            return { ...judged, holds: false };
+        });
+        try {
+            const generated = generateClockAlternatives(config, { logger: quiet });
+            // the copies hold under clocks the maker composed: without the change one of them is made
+            expect(held).toBeGreaterThan(0);
+            expect(generated.alternatives.some(it => it.maker === "per-branch")).toBe(false);
+            const composed = generated.not_made.find(it => it.id === "per-branch");
+            expect(composed).toMatchObject({ label: "Coordinated Sources" });
+            expect(composed!.reason).toMatch(/^the local choice keeps the recommended clock/);
+        } finally {
+            spy.mockRestore();
+        }
     });
 });

@@ -94,28 +94,28 @@ describe("count-only secondary planning provenance", () => {
                 primitive_round_robin_polling: undefined, secondary_planning: undefined };
         };
         const two = actualResult(2, 4, 605);
-        const three = actualResult(3, 6, 121);
+        const four = actualResult(4, 8, 121);
         expect(plannedTerminalSwingCount(two.output_cycle_plan)).toBe(2);
 
         const untouched = structuredClone(config);
-        const context = { secondary_planning: { ...policy, terminal_swing_count: 2 }, swings: 1, planned_swings: 1,
+        const context = { secondary_planning: { ...policy, terminal_swing_count: 2 }, swings: 1, planned_swings: 2,
             primary_stable: true, window_cycle_ticks: 40 };
         const generate = vi.spyOn(generation, "generateClockForConfig").mockImplementation(candidate =>
-            candidate.overrides?.terminal_swing_count === 3 ? three : two);
+            candidate.overrides?.terminal_swing_count === 4 ? four : two);
         vi.spyOn(trial, "disturbanceTrialVerdictOf").mockReturnValue({ disturbance_trial: { survives: true, broken_by: [], recovered_after_window_cycles: 0 } });
 
         const two_run = runClockAlternativeTask(config, context, "swings-2", options)!;
-        const three_run = runClockAlternativeTask(config, context, "swings-3", options)!;
-        expect(generate.mock.calls.map(([candidate]) => candidate.overrides?.terminal_swing_count)).toEqual([2, 3]);
+        const four_run = runClockAlternativeTask(config, context, "swings-4", options)!;
+        expect(generate.mock.calls.map(([candidate]) => candidate.overrides?.terminal_swing_count)).toEqual([2, 4]);
 
         const secondary_two = two_run.alternatives[0].result;
-        const secondary_three = three_run.alternatives[0].result;
+        const secondary_four = four_run.alternatives[0].result;
         expect(secondary_two.used_terminal_swing_count).toBe(4);
         expect(secondary_two.secondary_planning).toEqual({ source: "primitive-primary", terminal_swing_count: 2, effective_lcm: 605 });
         expect(verificationTerminalCountOf(secondary_two)).toBe(2);
         expect(verificationPlanningConfigOf(config, secondary_two).overrides).toMatchObject({ terminal_swing_count: 2, lcm: 605 });
-        expect(secondary_three.secondary_planning).toEqual({ source: "primitive-primary", terminal_swing_count: 3, effective_lcm: 121 });
-        expect(secondary_three.primitive_round_robin_polling).toBeUndefined();
+        expect(secondary_four.secondary_planning).toEqual({ source: "primitive-primary", terminal_swing_count: 4, effective_lcm: 121 });
+        expect(secondary_four.primitive_round_robin_polling).toBeUndefined();
 
         const primitive = { ...two, primitive_round_robin_polling: { strategy: "primitive-grouped" as const, trigger: "initial-period-limit" as const,
             requested_terminal_swing_count: 602, terminal_swing_count: 2, grouped_cycles: 1, construction_key: "primary",

@@ -4,6 +4,7 @@
 // process.env in the engine, and every Generate on the dev server failed with "process is not defined" while every
 // check passed. The production build replaces `process.env` with `{}`, so only the dev server shows that one; the
 // production build is what is deployed. The three worker reference cases run on each server's plain URL.
+// Three pages run at once, each in a browser context of its own.
 // Needs the engine built and the game data and examples copied, which `npm run build` does, and, once,
 // `npx playwright install --only-shell chromium`.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -11,11 +12,11 @@ import { isDeepStrictEqual } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { referenceMessage } from '../src/test/ordinaryReference.ts';
-import { withFindExpectations } from '../src/test/findExpectations.ts';
 import { chromium } from 'playwright';
 import { createServer, preview } from 'vite';
 import { encodeBlueprintFileBrowser } from 'clock-generator/browser';
 import { readCommittedJson } from 'clock-generator/committed-data';
+import { atOnce } from './at-once.ts';
 
 // one machine and two inserters, so quick, and its generation runs the as-built check that read process.env
 // (automation science's does not reach it)
@@ -152,7 +153,7 @@ async function pageState(page) {
 /** The message of a caught error with the page's state */
 const failure = async (page, error) => `${error instanceof Error ? error.message : String(error)}\n${await pageState(page)}`;
 
-/** Generates the example on the page at `url`; returns the errors, none when a clock came */
+/** Generates the example on the page at `url` and reads its result text (`startText`); returns the errors, none when a clock came */
 async function generateAt(browser, url) {
     const errors = [];
     let reportError = () => {};
@@ -194,7 +195,9 @@ async function generateAt(browser, url) {
             }),
             failed,
         ]);
-        if (errors.length > 0) {
+        if (errors.length === 0) {
+            errors.push(...await startText(page, false));
+        } else {
             // what the page itself says went wrong
             for (const alert of await page.getByRole('alert').allInnerTexts()) {
                 errors.push(`alert on the page: ${alert}`);
@@ -250,10 +253,29 @@ async function coldStartSwitchAt(browser, url) {
 }
 
 /**
- * The result text that names the start (Model and tested starts) after a generation: the backpressure start by default,
+ * The result text that names the start (Model and tested starts) of the clock on `page`: the backpressure start by default,
  * the cold start only when the switch was on for it. With `SWITCH_SHOTS` set to a folder, a screenshot of the text goes there.
  */
-async function startTextAt(browser, url, cold) {
+async function startText(page, cold) {
+    const errors = [];
+    const results = page.getByRole('button', { name: 'Results', exact: true });
+    if (await results.getAttribute('aria-pressed') !== 'true') await results.click();
+    await page.getByRole('button', { name: 'Diagnostics', exact: true }).click();
+    const model = page.getByRole('dialog', { name: /^Diagnostics/ }).locator('[data-model-assumptions]');
+    await model.waitFor({ state: 'visible' });
+    if (!(await model.innerText()).includes('Tested from')) await model.getByText('Model and tested starts').click();
+    const text = await model.innerText();
+    const [said, notSaid] = cold ? ['Tested from a cold start', 'backpressure start'] : ['Tested from the backpressure start', 'cold start'];
+    if (!text.includes(said)) errors.push(`the result text lacks "${said}": ${text.slice(0, 160)}`);
+    if (text.includes(notSaid)) errors.push(`the result text says "${notSaid}" where the switch is ${cold ? 'on' : 'off'}`);
+    const card = page.locator('[data-clock-header]');
+    if ((await card.innerText()).includes(cold ? 'backpressure start' : 'cold start')) errors.push('the result card names the other start');
+    if (process.env.SWITCH_SHOTS) await model.screenshot({ path: `${process.env.SWITCH_SHOTS}/result-text-${cold ? 'cold' : 'default'}.png` });
+    return errors;
+}
+
+/** Generates with the cold start switch on and reads the result text (`startText`); `generateAt` reads that of the default start */
+async function coldStartTextAt(browser, url) {
     const errors = [];
     const page = await browser.newPage();
     page.setDefaultTimeout(TIMEOUT_MS);
@@ -261,27 +283,13 @@ async function startTextAt(browser, url, cold) {
     try {
         await page.goto(url);
         await pickExample(page, EXAMPLE);
-        if (cold) {
-            await ensureToggle(page, page.getByRole('button', { name: /^Advanced/ }), 'aria-expanded', 'true');
-            const toggle = page.getByRole('switch', { name: 'Judge from the cold start' });
-            await toggle.waitFor();
-            await toggle.click();
-        }
+        await ensureToggle(page, page.getByRole('button', { name: /^Advanced/ }), 'aria-expanded', 'true');
+        const toggle = page.getByRole('switch', { name: 'Judge from the cold start' });
+        await toggle.waitFor();
+        await toggle.click();
         await page.getByRole('button', { name: 'Generate', exact: true }).click();
         await page.getByRole('button', { name: 'Copy blueprint' }).waitFor();
-        const results = page.getByRole('button', { name: 'Results', exact: true });
-        if (await results.getAttribute('aria-pressed') !== 'true') await results.click();
-        await page.getByRole('button', { name: 'Diagnostics', exact: true }).click();
-        const model = page.getByRole('dialog', { name: /^Diagnostics/ }).locator('[data-model-assumptions]');
-        await model.waitFor({ state: 'visible' });
-        if (!(await model.innerText()).includes('Tested from')) await model.getByText('Model and tested starts').click();
-        const text = await model.innerText();
-        const [said, notSaid] = cold ? ['Tested from a cold start', 'backpressure start'] : ['Tested from the backpressure start', 'cold start'];
-        if (!text.includes(said)) errors.push(`the result text lacks "${said}": ${text.slice(0, 160)}`);
-        if (text.includes(notSaid)) errors.push(`the result text says "${notSaid}" where the switch is ${cold ? 'on' : 'off'}`);
-        const card = page.locator('[data-clock-header]');
-        if ((await card.innerText()).includes(cold ? 'backpressure start' : 'cold start')) errors.push('the result card names the other start');
-        if (process.env.SWITCH_SHOTS) await model.screenshot({ path: `${process.env.SWITCH_SHOTS}/result-text-${cold ? 'cold' : 'default'}.png` });
+        errors.push(...await startText(page, true));
     } catch (error) {
         errors.push(await failure(page, error));
     } finally {
@@ -660,7 +668,7 @@ async function onDefaultSimulator(browser, url, sample, example) {
         const results = await page.evaluate(() => window.__generated);
         const reference = readCommittedJson(new URL(`../src/test/worker-reference/${sample}.json.zst`, import.meta.url));
         // The last reference entry is the combination of the posted messages (tested in core.samples.test.ts).
-        const expected = withFindExpectations(sample, reference.slice(0, -1));
+        const expected = reference.slice(0, -1);
         if (results.length !== expected.length) errors.push(`expected ${expected.length} worker results, received ${results.length}`);
         for (let i = 0; i < Math.min(expected.length, results.length); i++) {
             const difference = differingMember(referenceMessage(results[i]), expected[i]);
@@ -1294,10 +1302,10 @@ async function desktopResultsAt(browser, url) {
                     railRight: rail.right, railTop: rail.top, columnLeft: column.left, columnTop: column.top,
                 };
             });
-            if (facts.tracks !== tracks) errors.push(`D3@${width}: Results has ${facts.tracks} columns, not ${tracks}`);
-            if (facts.wide) errors.push(`D3@${width}: the page is wider than the screen`);
-            if (width === 900 && (facts.railRight > facts.columnLeft || Math.abs(facts.railTop - facts.columnTop) > 1)) errors.push('D3@900: the clock list does not stand beside the selected clock');
-            if (width === 1440 && !(await page.getByText('Shift-click compare').isVisible())) errors.push('D3@1440: "Shift-click compare" does not show for a mouse');
+            if (facts.tracks !== tracks) errors.push(`Results@${width}: Results has ${facts.tracks} columns, not ${tracks}`);
+            if (facts.wide) errors.push(`Results@${width}: the page is wider than the screen`);
+            if (width === 900 && (facts.railRight > facts.columnLeft || Math.abs(facts.railTop - facts.columnTop) > 1)) errors.push('Results@900: the clock list does not stand beside the selected clock');
+            if (width === 1440 && !(await page.getByText('Shift-click compare').isVisible())) errors.push('Results@1440: "Shift-click compare" does not show for a mouse');
         }
         errors.push(...await timelineTransportAtWrap(page));
     } catch (error) {
@@ -1307,11 +1315,6 @@ async function desktopResultsAt(browser, url) {
     }
     return errors;
 }
-
-const servers = {
-    'the dev server': () => createServer({ root, logLevel: 'warn', server: { port: 5173 } }).then((server) => server.listen()),
-    'the production build': () => preview({ root, logLevel: 'warn', preview: { port: 4173, open: false } }),
-};
 
 const workerProblems = splitWorkers();
 if (workerProblems.length > 0) {
@@ -1323,105 +1326,62 @@ if (workerProblems.length > 0) {
 /** The seconds since `start`, for the progress lines: a step that slows down shows in the log */
 const took = start => ` (${((Date.now() - start) / 1000).toFixed(1)} s)`;
 
+const dev = 'the dev server';
+const built = 'the production build';
+const servers = {
+    [dev]: await createServer({ root, logLevel: 'warn', server: { port: 5173 } }).then((server) => server.listen()),
+    [built]: await preview({ root, logLevel: 'warn', preview: { port: 4173, open: false } }),
+};
 const browser = await chromium.launch();
 let failed = workerProblems.length > 0;
-try {
-    for (const [name, start] of Object.entries(servers)) {
-        const server = await start();
-        try {
-            let start = Date.now();
-            const errors = await generateAt(browser, server.resolvedUrls.local[0]);
-            if (errors.length > 0) {
-                console.error(`Generate failed in a browser on ${name}${took(start)}:\n${errors.map((error) => `  ${error}`).join('\n')}`);
-                failed = true;
-            } else {
-                console.log(`Generated the logistic science example in a browser on ${name}${took(start)}`);
-            }
-            start = Date.now();
-            const switchErrors = await coldStartSwitchAt(browser, server.resolvedUrls.local[0]);
-            if (switchErrors.length > 0) {
-                console.error(`The cold start switch failed in a browser on ${name}${took(start)}:\n${switchErrors.map((error) => `  ${error}`).join('\n')}`);
-                failed = true;
-            } else {
-                console.log(`Turned the cold start switch on and off in a browser on ${name}${took(start)}`);
-            }
-            for (const cold of [false, true]) {
-                start = Date.now();
-                const textErrors = await startTextAt(browser, server.resolvedUrls.local[0], cold);
-                if (textErrors.length > 0) {
-                    console.error(`The result text of the ${cold ? 'cold' : 'backpressure'} start failed in a browser on ${name}${took(start)}:\n${textErrors.map((error) => `  ${error}`).join('\n')}`);
-                    failed = true;
-                } else {
-                    console.log(`The result text names the ${cold ? 'cold' : 'backpressure'} start in a browser on ${name}${took(start)}`);
-                }
-            }
-            start = Date.now();
-            const itemWidthErrors = await pasteSetpointItemFitsAt(browser, server.resolvedUrls.local[0], name);
-            if (itemWidthErrors.length > 0) {
-                console.error(`The setpoint item does not fit in a browser on ${name}${took(start)}:\n${itemWidthErrors.map((error) => `  ${error}`).join('\n')}`);
-                failed = true;
-            } else {
-                console.log(`Paste setpoint item names fit at 900 and 390 px in a browser on ${name}${took(start)}`);
-            }
-            for (const [sample, example] of CORE_EXAMPLES) {
-                start = Date.now();
-                const errors = await onDefaultSimulator(browser, server.resolvedUrls.local[0], sample, example);
-                if (errors.length) {
-                    console.error(`${name}${took(start)}`, errors);
-                    failed = true;
-                } else {
-                    console.log(`Matched the ${sample} worker reference in a browser on ${name}${took(start)}`);
-                }
-            }
-            start = Date.now();
-            const furnaceErrors = await checkFurnace(browser, server.resolvedUrls.local[0]);
-            if (furnaceErrors.length) {
-                console.error(`${name}${took(start)}`, furnaceErrors);
-                failed = true;
-            } else {
-                console.log(`Checked and generated the furnace in a browser on ${name}${took(start)}`);
-            }
-            start = Date.now();
-            const missingErrors = await unavailableSimulator(browser, server.resolvedUrls.local[0]);
-            if (missingErrors.length) {
-                console.error(`${name}${took(start)}`, missingErrors);
-                failed = true;
-            } else {
-                console.log(`A missing simulator shows its error and no result in a browser on ${name}${took(start)}`);
-            }
-            start = Date.now();
-            const repairErrors = await repairOutputFocusAt(browser, server.resolvedUrls.local[0]);
-            if (repairErrors.length > 0) {
-                console.error(`Output-route focus regression failed in a browser on ${name}${took(start)}:\n${repairErrors.map((error) => `  ${error}`).join('\n')}`);
-                failed = true;
-            } else {
-                console.log(`Repaired the output route with focus preserved in a browser on ${name}${took(start)}`);
-            }
-            if (name === 'the production build') {
-                for (const viewport of PHONE_VIEWPORTS) {
-                    start = Date.now();
-                    const phoneErrors = await phoneResultsAt(browser, server.resolvedUrls.local[0], viewport);
-                    if (phoneErrors.length > 0) {
-                        console.error(`The Results view does not fit a ${viewport.width}x${viewport.height} touch screen${took(start)}:\n${phoneErrors.map((error) => `  ${error}`).join('\n')}`);
-                        failed = true;
-                    } else {
-                        console.log(`The Results view is one column with every control in reach on a ${viewport.width}x${viewport.height} touch screen${took(start)}`);
-                    }
-                }
-                start = Date.now();
-                const desktopErrors = await desktopResultsAt(browser, server.resolvedUrls.local[0]);
-                if (desktopErrors.length > 0) {
-                    console.error(`The Results view failed its desktop layout checks${took(start)}:\n${desktopErrors.map((error) => `  ${error}`).join('\n')}`);
-                    failed = true;
-                } else {
-                    console.log(`The Results view keeps its desktop columns and the Timeline controls stay in place as ticks advance${took(start)}`);
-                }
-            }
-        } finally {
-            await server.close();
+
+const GENERATE = 'Generate the logistic science example; its result text names the backpressure start';
+
+/** One check on one server: `run` gives its errors, none when it passed */
+const step = (server, what, run) => ({
+    name: `${what}, on ${server}`,
+    // the first page makes the dev server bundle the dependencies, which can reload every page that is open then
+    after: server === dev && what !== GENERATE ? `${GENERATE}, on ${dev}` : undefined,
+    async run() {
+        const start = Date.now();
+        const errors = await run(browser, servers[server].resolvedUrls.local[0]).catch(error => [String(error)]);
+        if (errors.length > 0) {
+            failed = true;
+            console.error(`FAILED${took(start)}: ${this.name}\n${errors.map(error => `  ${error}`).join('\n')}`);
+        } else {
+            console.log(`Passed${took(start)}: ${this.name}`);
         }
-    }
+    },
+});
+const reference = (server, wanted) => {
+    const [sample, example] = CORE_EXAMPLES.find(([name]) => name === wanted);
+    return step(server, `Match the ${sample} worker reference`, (browser, url) => onDefaultSimulator(browser, url, sample, example));
+};
+const onBoth = (what, run) => [dev, built].map(server => step(server, what, (browser, url) => run(browser, url, server)));
+
+/** Pages open at once. Each generates in workers of its own */
+const PAGES = 3;
+// the long ones first, so that no page is left with one at the end
+const steps = [
+    ...onBoth(GENERATE, generateAt),
+    ...[dev, built].map(server => reference(server, 'electromagnetic')),
+    ...PHONE_VIEWPORTS.map(viewport => step(built, `The Results view is one column with every control in reach on a ${viewport.width}x${viewport.height} touch screen`,
+        (browser, url) => phoneResultsAt(browser, url, viewport))),
+    ...[dev, built].map(server => reference(server, 'chemical')),
+    step(built, 'The Results view keeps its desktop columns, and the Timeline controls stay in place as ticks advance', desktopResultsAt),
+    ...onBoth('Check and generate the furnace', checkFurnace),
+    ...[dev, built].map(server => reference(server, 'utility')),
+    ...onBoth('The result text names the cold start', coldStartTextAt),
+    ...onBoth('Repair the output route with focus preserved', repairOutputFocusAt),
+    ...onBoth('Turn the cold start switch on and off', coldStartSwitchAt),
+    ...onBoth('Paste setpoint item names fit at 900 and 390 px', pasteSetpointItemFitsAt),
+    ...onBoth('A missing simulator shows its error and no result', unavailableSimulator),
+];
+try {
+    await atOnce(steps, PAGES);
+    console.log(`${steps.length} checks ran`);
 } finally {
     await browser.close();
+    await Promise.all(Object.values(servers).map(server => server.close()));
 }
 process.exit(failed ? 1 : 0);

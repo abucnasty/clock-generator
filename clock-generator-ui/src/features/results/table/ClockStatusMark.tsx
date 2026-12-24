@@ -1,4 +1,8 @@
-import { Cancel, CheckCircle, CheckCircleOutline, RemoveCircleOutline, Warning } from '@mui/icons-material';
+import Cancel from '@mui/icons-material/Cancel';
+import CheckCircle from '@mui/icons-material/CheckCircle';
+import CheckCircleOutline from '@mui/icons-material/CheckCircleOutline';
+import RemoveCircleOutline from '@mui/icons-material/RemoveCircleOutline';
+import Warning from '@mui/icons-material/Warning';
 import type { ClockStatus } from '@/utils/clockSummary';
 
 /**

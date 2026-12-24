@@ -68,46 +68,9 @@ pub(super) fn recipe_shares_of<'a>(build: &'a PlanBuild, machines: &[&'a PlanMac
 
 #[cfg(test)]
 mod tests {
-    use super::{eligible_divisor, recipe_shares_of, Fraction, ShortPeriod, Transfer};
+    use super::recipe_shares_of;
     use crate::config::{build_for_run, config_of_value};
     use serde_json::json;
-
-    #[test]
-    fn short_divisors_preserve_the_required_transfer_period() {
-        let list = |full, required| (1..=full).filter(|d| eligible_divisor(full as f64, required, *d as f64)).collect::<Vec<_>>();
-        assert_eq!(list(121, 11.0), [11]);
-        assert_eq!(list(25, 1.0), [1, 5]);
-        assert!(list(121, 121.0).is_empty());
-    }
-
-    #[test]
-    fn a_short_period_still_needs_whole_drill_chest_belt_and_taker_transfers() {
-        let mut raw: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../../../clock-generator/src/crafting/fixtures/short-period-circuit-chain.json"
-        )).unwrap();
-        raw.as_object_mut().unwrap().remove("format");
-        let config = config_of_value(raw).unwrap();
-        let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
-        let mut build = build_for_run(&config, &data).unwrap().plan_build();
-        let iron = config.inserters[0].filters.as_ref().unwrap()[0].clone();
-        let transfer = |entity: &str, denominator| {
-            let hands = Fraction::of(1.0, denominator).unwrap();
-            Transfer { entity: entity.into(), items: vec![(iron.clone(), hands)], total: hands, needed: None, stack: 16.0 }
-        };
-        let output = ["inserter:8".to_owned()];
-        let valid = [transfer("inserter:1", 121.0), transfer("inserter:8", 11.0)];
-        let check = |build: &super::PlanBuild, transfers: &[Transfer]| {
-            ShortPeriod { build, output: &output, exact: None }.allows(transfers, 11.0).unwrap()
-        };
-        assert!(check(&build, &valid));
-        assert!(!check(&build, &[transfer("inserter:1", 121.0), transfer("inserter:8", 121.0)]));
-        assert!(!check(&build, &[valid[0].clone(), transfer("inserter:6", 121.0)]));
-        assert!(!check(&build, &[valid[0].clone(), transfer("drill:1", 121.0)]));
-        for sink in ["belt:1", "drill:1"] {
-            build.inserters.iter_mut().find(|arm| arm.key == "inserter:1").unwrap().sink = sink.into();
-            assert!(!check(&build, &valid), "{sink}");
-        }
-    }
 
     #[test]
     fn output_shares_keep_recipe_qualities_apart() {
@@ -295,62 +258,12 @@ pub(super) fn check_equal_transfers(
     Ok(())
 }
 
-pub(crate) struct ShortPeriod<'a> {
-    pub build: &'a PlanBuild,
-    pub output: &'a [String],
-    pub exact: Option<(f64, f64)>,
-}
-
-fn eligible_divisor(whole: f64, required: f64, divisor: f64) -> bool {
-    safe_positive(divisor) && divisor < whole && whole % divisor == 0.0 && divisor % required == 0.0
-}
-
-impl ShortPeriod<'_> {
-    fn bounds(&self, transfers: &[Transfer]) -> Res<(f64, f64)> {
-        let mut required = 1.0;
-        for transfer in transfers {
-            let ingredient_sink = self.build.inserters.iter().find(|arm| arm.key == transfer.entity)
-                .and_then(|arm| self.build.machine(&arm.sink))
-                .filter(|machine| machine.short_period_ingredients && !self.output.contains(&transfer.entity));
-            for (item, fraction) in &transfer.items {
-                let allowed = ingredient_sink.is_some_and(|machine| {
-                    machine.ingredients.iter().any(|(ingredient, _)| ingredient == item)
-                        && machine.fuel.as_ref().is_none_or(|fuel| &fuel.item != item)
-                });
-                if !allowed {
-                    let denominator = fraction.denominator();
-                    required = match self.exact {
-                        Some(rate) => super::exact_cycle_lcm(required, denominator, rate)?,
-                        None => lcm(required, denominator),
-                    };
-                }
-            }
-        }
-        Ok((lcm_of(transfers, self.exact)?, required))
-    }
-
-    pub(crate) fn smallest(&self, transfers: &[Transfer]) -> Res<Option<f64>> {
-        let (whole, required) = self.bounds(transfers)?;
-        Ok(eligible_divisor(whole, required, required).then_some(required))
-    }
-
-    fn allows(&self, transfers: &[Transfer], divisor: f64) -> Res<bool> {
-        let (whole, required) = self.bounds(transfers)?;
-        Ok(eligible_divisor(whole, required, divisor))
-    }
-}
-
 pub(super) fn allocate_output_transfers<'a>(
     groups: &[RecipeShare<'a>], swings: &Fraction, ticks: &Fraction, hand: f64, exact: Option<(f64, f64)>, overrides: &PlanOverrides,
-    fractional_swings: bool, short: Option<ShortPeriod<'_>>, balance: impl Fn(&HashMap<&'a str, Fraction>) -> Res<Vec<Transfer>>,
+    fractional_swings: bool, balance: impl Fn(&HashMap<&'a str, Fraction>) -> Res<Vec<Transfer>>,
 ) -> Res<Vec<Transfer>> {
     let legacy = balance(&HashMap::new())?;
     if groups.is_empty() {
-        if let Some(short) = &short {
-            if !short.allows(&legacy, overrides.lcm.expect("a short divisor was set"))? {
-                return Err("The short period is not a divisor with whole non-feeder transfers.".into());
-            }
-        }
         return Ok(legacy);
     }
     let forced = overrides.lcm;
@@ -397,9 +310,7 @@ pub(super) fn allocate_output_transfers<'a>(
             }
             let transfers = balance(&shares)?;
             let computed = lcm_of(&transfers, exact)?;
-            let fits = if let Some(short) = &short {
-                short.allows(&transfers, cycles)?
-            } else if forced.is_some() {
+            let fits = if forced.is_some() {
                 cycles % computed == 0.0
             } else {
                 computed == cycles

@@ -1,6 +1,6 @@
 import {expect, test} from "vitest";
 import { disturbanceTrialOf } from "./trial-long-run";
-import { generateClockAlternatives } from "./alternatives";
+import { clocksOfTasks } from "./generate-blueprint-test-helpers";
 import {config_paths} from "../config/config-paths";
 import {loadConfigFromFile} from "../config/loader";
 import {timeStudyWindowsClock} from "./candidates/time-study-windows";
@@ -17,9 +17,8 @@ const quiet = {log() {}, info() {}, warn() {}, error() {}, debug() {}};
 test("grenade: copies a tile closer put hands on each other, and the insight says so", async () => {
     const config = await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY);
     const closer = {...config, setpoint: {...config.setpoint, copy_offset: {x: 11, y: 0}}};
-    const made = generateClockAlternatives(closer, {logger: quiet});
-    const selected = made.alternatives[made.selected_index];
-    const insight = selected.insights.find(it => it.id === "drop-spacing")!;
+    const [made] = clocksOfTasks(closer);
+    const insight = made.insights.find(it => it.id === "drop-spacing")!;
     expect(insight.title).toBe("Drops onto the grenade belt land on each other");
     expect(insight.explanation).toContain("With the inserters (1 and 2) that drop grenade as they stand (3 tiles apart), the copies fit 12, 16, 18, 20, 22 or 24 tiles apart; "
         + "13, 15, 17, 19, 23 or 25 apart only with a copy's inserters 7 tiles apart; 14 or 21 apart never. The same holds at any of these spacings plus 14.");

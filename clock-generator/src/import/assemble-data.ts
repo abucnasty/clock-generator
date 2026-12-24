@@ -7,7 +7,7 @@ import type { BuildFlows, FlowsData, FlowsInputs } from './flows-helpers';
 import { geometryOf } from './geometry';
 import { type Basis, type BuildGeometry, type GeometryData, type GeometryRow, type PickupProblem } from './geometry-paths';
 import type { BuildIds, IdsData } from './ids';
-import type { GeometryNoteField, ImportBuild, ImportSpeed, ImportInputs, ImportNote, ImportProduct, LayoutNotClocked, NoteCode, NotClockedCode, QuestionKind, ReadKind, RequesterBlocker } from './outcome';
+import type { GeometryNoteField, ImportBuild, ImportSpeed, ImportInputs, ImportNote, ImportProduct, LayoutLeftOutDrill, LayoutNotClocked, LeftOutDrillCode, NoteCode, NotClockedCode, QuestionKind, ReadKind, RequesterBlocker } from './outcome';
 import { isPleaseCheck } from './outcome';
 import type { Places } from './question-layout';
 import type { TerminalProduct } from './parts';
@@ -154,7 +154,7 @@ export const FLOWS_UNREAD_NOTES: Record<BuildFlows["unread"][number]["code"], No
 
 export const CIRCUIT_NOTES: Record<BuildFlows["circuit_set"][number]["sets"], NoteCode> = { recipe: "circuit:recipe", filters: "circuit:filters" };
 
-export const LEFT_OUT_DRILL_NOTES: Record<BuildFlows["left_out_drills"][number]["reason"], NoteCode> = {
+export const LEFT_OUT_DRILL_NOTES: Record<BuildFlows["left_out_drills"][number]["reason"], LeftOutDrillCode> = {
     "no-target": "drill:no-target", "two-targets": "drill:two-targets", "onto-belt": "drill:onto-belt", "no-ore-item": "drill:no-ore-item", "no-data": "drill:no-data",
 };
 
@@ -163,7 +163,7 @@ export const RECYCLER_NOTES: Record<NonNullable<BuildFlows["recyclers"][number][
 };
 
 export const SPEED_UNREAD_NOTES: Record<SpeedUnreadReason, NoteCode> = {
-    "beacon-mix": "speeds:beacon-mix", quality: "speeds:quality", "rounding-tie": "speeds:rounding-tie", "effect-limit": "speeds:effect-limit",
+    "beacon-mix": "speeds:beacon-mix", quality: "speeds:quality", "effect-limit": "speeds:effect-limit",
     "receiver-flags": "speeds:receiver-flags", "allowed-effects": "speeds:allowed-effects", "module-request": "speeds:module-request",
     "consumption-not-read": "speeds:consumption-not-read",
 };
@@ -180,7 +180,7 @@ export const LEFT_OUT_INSERTER_NOTES: Record<BuildIds["left_out_inserters"][numb
 
 export const BELT_LEFT_OUT_NOTES: Record<"no-value" | "no-item", NoteCode> = { "no-value": "belt-left-out:no-value", "no-item": "belt-left-out:no-item" };
 
-export const LEFT_OUT_DRILL_ID_NOTES: Record<BuildIds["left_out_drills"][number]["reason"], NoteCode> = { "no-ore": "drill-left-out:no-ore", "target-has-no-id": "drill-left-out:target-has-no-id" };
+export const LEFT_OUT_DRILL_ID_NOTES: Record<BuildIds["left_out_drills"][number]["reason"], LeftOutDrillCode> = { "no-ore": "drill-left-out:no-ore", "target-has-no-id": "drill-left-out:target-has-no-id" };
 
 export const ID_PROBLEM_NOTES: Record<BuildIds["problems"][number]["code"], NoteCode> = {
     "bad-input": "ids-problem:bad-input", "bad-entry": "ids-problem:bad-entry", "no-machine-data": "ids-problem:no-machine-data",
@@ -267,6 +267,22 @@ export function notClockedOf(world: BuildWorld, entities: readonly BlueprintEnti
         .sort((a, b) => a.entity_number - b.entity_number)
         // the name, place and direction of the entity the world keeps, the first of its number
         .map((e) => ({ entity_number: e.entity_number, name: e.name, position: { x: e.position.x, y: e.position.y }, direction: e.direction, code: reasonOf(e.entity_number, e.prototype!) }));
+}
+
+/**
+ * The mining drills that are left out, by entity number, each with its reason: the flows name what is wrong with its place or
+ * its data, the ids that its ore or its target has no row. A drill whose ore is asked (`ore_asked`) waits and is not left out.
+ */
+export function leftOutDrillsOf(world: BuildWorld, flows: BuildFlows, ids: BuildIds, ore_asked: ReadonlySet<number>): LayoutLeftOutDrill[] {
+    const reasons: { entity_number: number; code: LeftOutDrillCode }[] = [
+        ...flows.left_out_drills.map((d) => ({ entity_number: d.entity_number, code: LEFT_OUT_DRILL_NOTES[d.reason] })),
+        ...ids.left_out_drills.filter((d) => d.reason !== "no-ore" || !ore_asked.has(d.entity_number))
+            .map((d) => ({ entity_number: d.entity_number, code: LEFT_OUT_DRILL_ID_NOTES[d.reason] })),
+    ];
+    return reasons.sort((a, b) => a.entity_number - b.entity_number).map(({ entity_number, code }) => {
+        const { name, position: { x, y }, direction } = world.entity(entity_number)!;
+        return { entity_number, name, position: { x, y }, direction, code };
+    });
 }
 
 

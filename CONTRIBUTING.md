@@ -9,7 +9,8 @@ for someone reading that history later. These rules hold for every pull request,
 
 Name the branch `<type>/<slug>`, the slug at most five words in kebab-case and without the issue number (the title
 carries it): `fix/moving-belt-pickup`. There is no integration branch: every typed branch is made from `master` and merges
-back into it. `release/<slug>` is the branch of a release pull request, made from `master`. The type says what the change
+back into it. `release/<slug>` is the branch of a release pull request, which merges into `prod`
+(see [Releasing](#releasing)). The type says what the change
 does for the user, the person generating clocks:
 
 | Type | The change | User changelog |
@@ -21,10 +22,9 @@ does for the user, the person generating clocks:
 | `test` | adds or changes tests, fixtures or game coverage only | none |
 | `docs` | changes documentation only | none |
 | `chore` | changes tooling, CI or scripts: nothing the user sees | none |
-| `hotfix` | ships one fix on the last deployed commit: a fix built on the latest tag, released without the latest `master` | Fixed, and it dates its own section |
 | `release` | prepares and dates a version | dates its section |
 
-A pull request with an entry in the user changelog (`CHANGELOG.md`) is a `feature`, `fix`, `perf` or `hotfix`.
+A pull request with an entry in the user changelog (`CHANGELOG.md`) is a `feature`, `fix` or `perf`.
 Split a pull request that mixes types when its parts can merge apart; otherwise give it the type with the most user
 impact: `fix`, then `feature`, then `perf`.
 
@@ -40,7 +40,7 @@ Start from the type's template in `.github/PULL_REQUEST_TEMPLATE/`: copy it, fil
 
 | Template | Types |
 | --- | --- |
-| `change.md` | `feature`, `fix`, `perf`, `hotfix` (its Version slot carries the patch bump) |
+| `change.md` | `feature`, `fix`, `perf` |
 | `refactor.md`, `test.md`, `docs.md`, `chore.md`, `release.md` | the type of the same name |
 
 Fill every slot; a `{…}` placeholder left in shows a rule was skipped. The visible body fits on one screen, about 25
@@ -55,9 +55,8 @@ lines: put longer lists in a `<details>` block. The slots that carry a rule:
   ran: a skipped game test is not game verification.
 - **Impact**: the door (two-way, or one-way and what cannot be undone) and what it affects (whose builds, saved configs,
   CI time, or none).
-- **Version**: `none` for every pull request except a release or a hotfix: its changelog line waits under `[Unreleased]`
-  for a release pull request, which carries the bump (see [Releasing](#releasing)). A release or hotfix pull request
-  writes the generator version.
+- **Version**: `none` for every pull request except a release: its changelog line waits under `[Unreleased]`
+  for a release pull request, which carries the bump (see [Releasing](#releasing)) and writes the generator version.
 - **Changelog**: `CHANGELOG.md` and the exact entry, or `none: no user impact`.
 - **Overview** (release): two to four lines on what the release changes for the user, by area, above the list of
   pull requests it ships.
@@ -94,7 +93,7 @@ Changelogs and pull requests say "user", never "player".
 - Simulator regressions stay near their implementation. They may read game fixtures without launching Factorio.
 - Full raw recordings and generated probe sources belong in the ignored `clock-generator/.scratch/<topic>/<run>/`, rather than beside committed fixtures.
 - `clock-generator/scripts/`: sweeps and capture helpers, and the tools for checking an engine change, each with its usage in its header:
-  - `blast/blast.sh`: the blast: every sample and fixture generated, every clock exported and hashed, cached by a key of the engine's content and of the environment variables that change what it generates (`CLOCK_EXPLORE` for `--explore`, `CLOCK_SEARCH_FROM_EVERY_START` for the search from every stable clock, `CLOCK_CONFIRM_CUT=0` for the search with the confirmation cut off, `CLOCK_CUT_WAIT_JUMP=0` for the full wait during loss cuts), the simulator sources and the native add-on file. An unknown `CLOCK_*` or `CORE_*` variable stops the command (`blast.sh key`, `before`, `run`, `select`, `compare`, `record`, `run --explore` with `explore` for the explored strategies, and `run --log` for the maker log of each job: [MAKER-LOG.md](clock-generator/scripts/blast/MAKER-LOG.md)); a run reruns only the jobs a change of the engine reaches, per the functions each job ran (see the header of `blast.sh`). A blast locks its own output folder (a second blast of the same folder stops), so two blasts side by side both run (`BLAST_LOCK` names one lock for blasts that must take turns); its temporary files are made under the cache, not in `/tmp`; `blast.sh same` leaves out the seconds of a job and of its checks. A run stops unless every job was claimed and written once, and it takes the jobs slowest first by the seconds of the last complete run on the machine, or by `ci/record-durations.json` before there is one.
+  - `blast/blast.sh`: the blast: every sample and fixture generated, every clock exported and hashed, cached by a key of the engine's content and of the environment variables that change what it generates (`CLOCK_EXPLORE` for `--explore`, `CLOCK_CONFIRM_CUT=0` for the search with the confirmation cut off, `CLOCK_CUT_WAIT_JUMP=0` for the full wait during loss cuts), the simulator sources and the native add-on file. An unknown `CLOCK_*` or `CORE_*` variable stops the command (`blast.sh key`, `before`, `run`, `select`, `compare`, `record`, `run --explore` with `explore` for the explored strategies, and `run --log` for the maker log of each job: [MAKER-LOG.md](clock-generator/scripts/blast/MAKER-LOG.md)); a run reruns only the jobs a change of the engine reaches, per the functions each job ran (see the header of `blast.sh`). A blast locks its own output folder (a second blast of the same folder stops), so two blasts side by side both run (`BLAST_LOCK` names one lock for blasts that must take turns); its temporary files are made under the cache, not in `/tmp`; `blast.sh same` leaves out the seconds of a job and of its checks. A run stops unless every job was claimed and written once, and it takes the jobs slowest first by the seconds of the last complete run on the machine, or by `ci/record-durations.json` before there is one.
   - `blast/record.py` (through `blast.sh record write|check`): the record in `clock-generator/record/`, one small JSON per blast job (the selected clock and every other clock it weighed), written from a blast run and checked against one in CI. See [`record/README.md`](clock-generator/record/README.md).
   - `replay/replay.sh`: the replay check of a change that must keep results identical: every blast job's selected clock run with no search (the as-built run, the planning run, a speed run and, with `--losses`, the supply losses), what every entity holds and shows hashed per window cycle, and laid against a base recorded once on the parent commit (`record`, `check`, `explain`).
   - `native/run-lane.sh`: one Factorio lane over a list of game test cases, at most four harness Factorio processes on the machine; `native/expected-from-blast.py` and `native/check.cjs` check a capture's clocks against the blast's.
@@ -153,7 +152,7 @@ so browser consumers can use its values without pulling in Node.
 Search for `Source of truth` at the decision itself. Keep the rule there and point callers to it.
 
 - **Which error wins for a closed job?** [Request::read_for_job](clock-generator-core/crates/core/src/contracts/request.rs)
-  rejects malformed input before looking up the job. The [batch test](clock-generator-core/crates/batch/tests/batch_equals_singles.rs)
+  rejects malformed input before looking up the job. The [single call test](clock-generator-core/crates/job/tests/single_calls.rs)
   checks that the lookup never runs for those inputs.
 - **Can this preview show a worker answer?** [usePlanAnswer](clock-generator-ui/src/features/import/preview/planAsState.ts)
   checks the query and revision. Exercise a delayed answer in [Plan As](clock-generator-ui/src/features/import/preview/PlanAs.test.tsx).
@@ -217,6 +216,9 @@ Run commands from the package they belong to. Engine commands below run from `cl
 | UI | UI lint/type checks and affected UI tests. Build when imports or package integration change. After a change to what the worker posts, [refresh the worker references](#the-uis-worker-references). | not needed |
 
 Use `npm test -- <file>` for unit/helper tests and `npm run test:generation -- <file>` for generation tests.
+Both build the engine first and run the build in `dist/`; Vitest started directly stops when that build is older than `src/`.
+A test of `npm test` that replaces a module (`vi.mock`) or loads the engine again (`vi.resetModules`) runs the source instead: list it in
+[`ci/source-tests.ts`](clock-generator/ci/source-tests.ts).
 Start with checks that cover the change; broaden them when failures or changes across several components justify it.
 Broad sample sweeps, the full game suite and repeated full test runs can be expensive and often add little to a scoped change.
 
@@ -248,11 +250,11 @@ hold (a text, a decider's description, the always-on reasons, the fuel view, the
 
 Prioritize reducing repeated generation and simulation work; adding workers is not a substitute, especially
 on CI runners with limited CPU capacity. Preserve every case, phase, clock offset and recovery check.
-CI runs the generation tests in six shards (`Gen 1/6` to `Gen 6/6`: `vitest --shard`, files shared out by their measured CI seconds in
+CI runs the generation tests in two shards (`Gen 1/2` and `Gen 2/2`: `vitest --shard`, files shared out by their measured CI seconds in
 `clock-generator/ci/generation-durations.json`; the count is the `shard` list of the `generation-shards` job in
 `.github/workflows/test.yml`), so a pull request waits for the slowest shard. A file is never split between shards, so the slowest file sets a floor under that time however many
 shards there are.
-The check named "Gen summary" is the job after the shards. A pull request to master that changes only Markdown,
+The check named "Gen summary" is the job after the shards. A pull request to `master` or `prod` that changes only Markdown,
 `docs/` or `clock-generator/docs/` skips the shards, and the check reports success; a run by hand and a release run
 them. CI uploads `generation-test-results-<shard>` with JSON test outcomes and a JUnit report, including when assertions
 fail. Use the JUnit suite durations to include shared `beforeAll` work; individual test durations alone omit it.
@@ -273,9 +275,9 @@ reduction from scheduling changes; do not report a faster test from a less busy 
 
 [`clock-generator/record/`](clock-generator/record/README.md) holds one small JSON file for each blast job: the clock the generator selects for the
 sample or fixture and every clock it weighed (verdict, holds, rate, window cycle time, wakeups, windows, clock hash). The check named "Rec summary" in CI
-generates the jobs in three shards (`Rec 1/3` to `Rec 3/3`, dealt out by the seconds each job took on a runner,
+generates the jobs in two shards (`Rec 1/2` and `Rec 2/2`, dealt out by the seconds each job took on a runner,
 `clock-generator/ci/record-durations.json`), joins them and compares them with the committed files field by field; a difference fails with a table of job,
-field, before and after in the job summary. The check runs on every pull request to `master` or `hotfix/` that changes more than documentation, and reports
+field, before and after in the job summary. The check runs on every pull request to `master` or `prod` that changes more than documentation, and reports
 success on one that changes documentation only. Its name is stable so that it can be a required check. Its runtime is at least that of the slowest job.
 After a change to the jobs or the engine, refresh the durations with
 `node scripts/ci/update-record-durations.js <dir of the downloaded record-jobs-* artifacts of a run>`. The shard count is the smallest
@@ -357,34 +359,48 @@ is never loosened because a job fails it.
 
 | Check name | What it does | Runs |
 | --- | --- | --- |
-| `Unit 1/4` to `Unit 4/4` and `Code checks`, then `Unit tests` | `npm test` (the units, `clock-controls.test.ts` among them) dealt out by `ci/unit-durations.json`; knip, knip:prod, typecheck, build and lint in `Code checks` | every pull request that changes more than documentation |
-| `Gen 1/6` to `Gen 6/6`, then `Gen summary` | the `*.generation.test.ts` files, dealt out by `ci/generation-durations.json` | ready pull requests to `master` or `hotfix/` that change more than documentation, and releases; on a draft the shards do not run and the check fails (below) |
-| `Rec 1/3` to `Rec 3/3`, then `Rec summary` | all blast jobs, joined and compared with `record/`, with the properties, the per-job checks and the never-worse rule | ready pull requests to `master` or `hotfix/` that change more than documentation; on a draft the shards do not run and the check fails (below) |
-| `UI build`, `UI samples`, `UI browser` | the UI, with the Rust core's module compiled from `clock-generator-core` | every pull request that changes more than documentation |
-| `Rust core` | `cargo test` of `clock-generator-core` | every pull request that changes more than documentation |
+| `Unit 1/2` and `Unit 2/2` and `Code checks`, then `Unit tests` | `npm test` (the units, `clock-controls.test.ts` among them) dealt out by `ci/unit-durations.json`; knip, knip:prod, typecheck, build and lint of `clock-generator`, plus typecheck, lint and icons of `clock-generator-ui`, in `Code checks` | every pull request that changes more than documentation |
+| `Gen 1/2` and `Gen 2/2`, then `Gen summary` | the `*.generation.test.ts` files, dealt out by `ci/generation-durations.json` | pull requests to `master` or `prod` that change more than documentation, and releases |
+| `Rec 1/2` and `Rec 2/2`, then `Rec summary` | all blast jobs, joined and compared with `record/`, with the properties, the per-job checks and the never-worse rule | pull requests to `master` or `prod` that change more than documentation |
+| `UI build`, `UI samples`, `UI browser` | knip and the UI fast tests (`UI build`), sample tests (`UI samples`), and production bundle plus Chromium check (`UI browser`), each loading the Rust core's module from the cache or `Wasm build` | every pull request that changes more than documentation |
+| `Core build` | builds the Rust core's Node add-on, once for all the jobs that load it | when the cache has no add-on for these sources ([below](#the-compiled-rust-core)) |
+| `Wasm build` | builds the Rust core's WebAssembly module, once for the three UI jobs | when the cache has no module for these sources ([below](#the-compiled-rust-core)) |
+| `Rust core` | `cargo test` of `clock-generator-core`; fails when `Core build` failed | every pull request that changes more than documentation |
 | `Docs checks` | The configuration file fields topic is current, the bold labels of the user topics are strings of the site or the game, and each relative link in the Markdown files names a file or folder that exists ([docs/README.md](docs/README.md#checks)) | every pull request |
 
 **Master pushes.** Each push to `master` gets its own Test run for the pushed commit. Even a documentation change runs
 the `Unit tests`, Rust core, UI, docs and generation checks. Record checks run only on pull requests, so a change that affects
-only the record can pass this run. The prefix `Master push / ` keeps the six required check names separate from those
-on pull requests.
+only the record can pass this run. The prefix `Master push / ` keeps the names of the nine checks that stop
+a merge separate from those on pull requests.
 
 After you merge, find the run with `gh run list --workflow test.yml --event push --branch master --commit <sha>`
 and follow it through completion. If it fails, is cancelled or is missing, tell the other maintainers the SHA, the run
 link if available and the first failing job. Check the latest `master`, fix a confirmed failure promptly in a follow-up
 pull request and check its push run.
 
-**Drafts.** GitHub's free plan runs 20 jobs at once and a pull request starts about 24, so the heavy suites (the generation shards and the
-record shards) do not run on a draft pull request; unit tests, the Rust core's tests, the UI build, the UI samples and the browser job do. On a draft the checks
-"Gen summary" and "Rec summary" run and fail with "not run on a draft: mark the pull request ready, or run
-`gh workflow run test.yml --ref <branch>`": a skipped required check counts as passing, so they never skip or pass there. Marking the pull
-request ready (`ready_for_review`) runs everything, as does a push to a ready pull request, a run by hand (`gh workflow run test.yml --ref <branch>`)
-and a release run that calls the workflow.
+**Drafts.** A draft pull request runs the same checks as an open one, and marking it ready starts no second run. GitHub's
+free plan runs 20 jobs at once and a pull request starts up to 18 (16 when the Rust core add-on and module are cached).
 
-The rulesets "Protect Master Branch" (`master`) and "Hotfix branches: PR and CI before merge" (`hotfix/*`) list `Rec summary` among their
-required checks, so a record that moved without a file, a property problem or an unnamed worse selected clock stops a merge into either. After a change to the jobs, refresh `ci/record-durations.json` (above); after a change to the generation tests,
+The rulesets of `master` ("Protect Master Branch") and `prod` list `Rec summary` among their
+required checks, so a record that moved without a file, a property problem or an unnamed worse selected clock stops a merge. After a change to the jobs, refresh `ci/record-durations.json` (above); after a change to the generation tests,
 `node scripts/ci/update-generation-durations.js <dir of the downloaded generation-test-results-* artifacts of a run>` (a median of several runs is
 steadier than one).
+
+#### The compiled Rust core
+
+The jobs `Unit`, `Gen`, `Rec` and `UI samples` load the Rust core's Node add-on. They take it from a cache when nothing it is
+built from has changed, and else from `Core build`. They do not wait for the Rust tests, so only `Rust core` tells that one
+failed: it has to be a required check in the ruleset. It saves a new add-on in the cache after its tests passed. The three UI
+jobs take the WebAssembly module from a cache of its own, or from `Wasm build`; `UI build` saves it after its tests passed.
+None of the required checks skips when `Core build` or `Wasm build` fails.
+
+[`core-cache-key.sh`](.github/scripts/core-cache-key.sh) makes both keys and lists what is in them. There is no fallback to a
+similar key. A new source folder, build setting or build script of the core belongs in that list; the job that builds fails when
+cargo read a file that the key does not hold. A pull request reads the entries of `master` and its own. A release has no key and
+builds its own. When a job fails because its cache entry is gone, re-run all jobs, not only the failed ones.
+
+Each job prints its processor in its first steps, and its peak memory and processor time in its last
+([`runner-usage.sh`](.github/scripts/runner-usage.sh)).
 
 ## The UI's worker references
 
@@ -430,56 +446,64 @@ moved job.
 
 ## Releasing
 
-Only two merges release and deploy: a **release** pull request and a **hotfix** pull request. Every other merge releases
-nothing; a merge to `master` gets a preview deployment, with its address in the run summary of `release.yml`. The workflow
-looks up the pull request behind each push to `master` and to `hotfix/*` (`.github/scripts/release-gate.sh`) and releases
-only when that pull request is merged, from a branch of this repository, and is one of these:
+`master` moves on all the time. The site that people use comes from `prod`, a protected branch that holds the released
+versions and nothing else. Only a push to `prod` releases and deploys, and only a merged pull request can push to it:
 
-| Pull request | Into | From | Title |
-| --- | --- | --- | --- |
-| release | `master` | `release/<slug>` | `release: <version>, ...` |
-| hotfix | `hotfix/<version>` | any branch, normally `fix/<slug>` | `hotfix: <version>, ...` |
+| Pull request | Into | From | Merge | What it does |
+| --- | --- | --- | --- | --- |
+| any typed change | `master` | `<type>/<slug>` | squash | uploads a preview of `master` |
+| release | `prod` | `release/<slug>` | merge commit | releases the version and deploys it |
+| return | `master` | `chore/return-<version>` | merge commit | brings the version and the changelog back |
+
+On a push to `prod`, `release.yml` tags and releases a generator version that has no release yet, and deploys that tag to
+production. A push where the generator version is not new fails.
 
 Release saves its own test run when the pushed tree matches a tree already tested by a successful same-repository pull
 request (`.github/scripts/tested-tree.sh`). On a lookup miss, Release runs its tests. The standalone Test run checks every
 push to `master` independently of that lookup.
 
-On the merge, `release.yml` tags and releases a generator version that has no tag, and deploys that tag to production.
-A release or hotfix merge where the generator version is not new fails.
+The two merge commits matter. A release branch contains `prod` when its pull request opens, so the merge has no conflict and
+gives the files that were tested. GitHub does not check this. If `prod` moved after the checks, the files of the merge are new, and Release runs its tests
+before it releases, without the record check. The return puts `prod` into the history of `master`. A squashed return
+leaves it out, and the next release then conflicts with the last one.
 
 ### Everyday
 
 Typed pull requests merge into `master` unreleased. Each user-visible change puts its line under `[Unreleased]` in the
-changelog and writes `none` in its Version slot. `master` must stay shippable after every merge, because the next
-release ships all of it.
+changelog and writes `none` in its Version slot. `master` must stay shippable after every merge, because a
+release can start from any commit of it.
 
 ### A release
 
-1. Try `master` on its preview address (in the run summary of its last `release.yml` run). This is the UAT.
-2. Make the branch `release/<slug>` from `master`.
+1. Choose a commit of `master` and try it. The run summary of `release.yml` for that commit has an address for this commit only,
+   which later merges do not change. This is the UAT.
+2. Make the branch `release/<slug>` from that commit. If it does not contain `prod`, merge `prod` into it.
 3. Bump the generator version in `clock-generator` and `clock-generator-ui`, with their lock files.
 4. Date the section of the version in the changelog: `[Unreleased]` becomes the version.
 5. Do not regenerate the [record](#the-record-of-the-blast-jobs): it holds no hash of a clock's text, so the version bump moves
-   no file in it. The pull request changes no file in `clock-generator/record/`. A move of the record stops the pull request.
-6. Open a pull request into `master` titled `release: x.y.z, ...`, with the `release.md` template.
-7. abucnasty merges it. The merge releases.
+   no file in it. A record that differs from the chosen commit stops the pull request.
+6. When the test finds a fault, fix it on `master` first, then `git cherry-pick -x` only that commit to the release branch and move
+   its changelog line to the dated section. Preview the branch, at an address that only a new start of this command changes:
+   `gh workflow run preview-release.yml -f branch=release/<slug>`.
+7. Check that the branch still contains `prod` (`git fetch origin && git merge-base --is-ancestor origin/prod HEAD`); if not, merge
+   `prod` into it. Open a pull request into `prod` titled `release: x.y.z, ...`, with the `release.md` template.
+8. abucnasty merges it, with a merge commit. The merge releases.
+9. Return the version to `master`: make `chore/return-<version>` from `master` and run `git merge origin/prod`. In the changelog keep
+   the dated section, and under `[Unreleased]` only the lines that were not released. In any other file with a conflict keep what
+   `master` has. `git diff --stat origin/master` then shows the changelog and the version files only. Merge the
+   pull request with a merge commit, never squashed.
 
-### A hotfix
+GitHub refuses the release when the workflow files of the released commit differ from those on `master`, because a workflow's own token may
+not tag such a commit. The `release` job then fails, deploys nothing and prints the commands to run by hand
+([`create-release.sh`](.github/scripts/create-release.sh)).
 
-A hotfix ships one fix on the commit that was deployed last (the latest tag), without the unreleased work on `master`.
+### An urgent fix
 
-1. Make the branch `hotfix/<version>` from the latest tag, for example
-   `git push origin v0.28.1:refs/heads/hotfix/0.28.2`.
-2. Make the branch `fix/<slug>` from `hotfix/<version>`. Put in it the fix, the patch bump (both packages and lock files),
-   the dated section of the changelog. The patch bump moves no record file (as in step 5 of a release).
-3. Open a pull request into `hotfix/<version>` titled `hotfix: <version>, ...`, with the `change.md` template.
-   Its merge releases that commit.
-4. Bring `hotfix/<version>` into `master` with a pull request titled `chore: bring <version> into master` and a merge commit.
-   Resolve the conflicts in that pull request. It releases nothing.
-
-The route works only from tags made after the pull request that added it.
+Fix it on `master` first. Then make `release/<slug>` from `prod`, not from `master`, cherry-pick the fix and go on
+with step 3 above. The release carries the fix and none of the unreleased work on `master`. A release branch that was open
+meanwhile then merges `prod` in before it goes on.
 
 ### Run workflow
 
-"Run workflow" is for recovery only. `release.yml` deploys the latest released tag to production again, and never makes a
-tag or a release.
+"Run workflow" of `release.yml` is for recovery only: `gh workflow run release.yml --ref prod` deploys the latest released tag to
+production again, and never makes a tag or a release. On another branch it deploys nothing.

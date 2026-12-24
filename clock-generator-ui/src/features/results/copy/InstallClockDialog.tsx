@@ -1,4 +1,5 @@
-import { Check, ContentCopy } from '@mui/icons-material';
+import Check from '@mui/icons-material/Check';
+import ContentCopy from '@mui/icons-material/ContentCopy';
 import { Alert, Box, Button, Tab, Tabs, Tooltip, Typography } from '@mui/material';
 import { useId, useLayoutEffect, useMemo, useState } from 'react';
 import type { ClockAlternativeView } from '@/worker/resultTypes';

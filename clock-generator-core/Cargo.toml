@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/core", "crates/node", "crates/wasm-session", "crates/batch"]
+members = ["crates/core", "crates/node", "crates/wasm-session", "crates/job"]
 resolver = "2"
 
 [workspace.package]
@@ -16,9 +16,28 @@ panic = "abort"
 
 [profile.dev]
 panic = "abort"
+debug = "line-tables-only"
+
+# Optimize outside packages in dev and test builds so `cargo test` runs faster while workspace crates still compile quickly.
+[profile.dev.package."*"]
+opt-level = 2
 
 # The Node add-on (crates/node): release, but a panic unwinds, so that the add-on catches it and returns a refusal instead
 # of ending the Node process. `cargo build --profile addon -p engine-node`
 [profile.addon]
 inherits = "release"
 panic = "unwind"
+
+# Quick incremental builds for local simulator edits only: separate profiles and output folder (`target/local/`), never used
+# by measurements, CI or releases.
+[profile.local]
+inherits = "release"
+lto = "thin"
+codegen-units = 16
+incremental = true
+
+[profile.local-addon]
+inherits = "addon"
+lto = "thin"
+codegen-units = 16
+incremental = true

@@ -695,7 +695,7 @@ export interface RunOptions {
      * room step's recordings); its `state_transition_history` is not to be read. It changes no run
      */
     without_transitions?: true;
-    /** Omit the output-line hand trace for a run whose caller does not read it. */
+    /** Leave out the output-line hand trace, which most callers do not read; `outputLinesOfRun` asks for the run again where one does */
     without_output_lines?: true;
     /**
      * Whether the run records the transfers of its inserters and the transitions of its states (default true). A run
@@ -714,9 +714,9 @@ export interface RunOptions {
      * `provenRepeatBin`); any other run is never cut short.
      */
     detect_repeat?: boolean;
-    certify_repeat?: true;
+    /** With `detect_repeat` and `machine_stock`: also record the repeat after the one that ends the run, on a copy of its state (`BuildRun.next_repeat_stock`) */
+    record_next_repeat?: true;
     observe_repeat_proof?: true;
-    short_period?: true;
     /**
      * Sample the run at the listed window-cycle boundaries in increasing order. A stop index ends the
      * recorded span at that boundary. The stability check then observes the remaining repeat.
@@ -773,6 +773,8 @@ export interface BuildRun extends RunOutputCycle, TransferPlan {
     state_transition_history: CompactStateTransitionHistory;
     fuel_levels: FuelLevelSeries[] | undefined;
     machine_stock: StockRecording | undefined;
+    /** With `record_next_repeat`, on a run that ended at its repeat: `machine_stock` with the repeat after it and one tick more */
+    next_repeat_stock?: StockRecording;
     /** With raw_transfers: each inserter's transfer records as the core logged them, by entity id, in the order they were made */
     raw_transfers?: ReadonlyMap<string, RawTransferRecord[]>;
     /** With machine_stock, the target items dropped on the recording's first executed tick. */

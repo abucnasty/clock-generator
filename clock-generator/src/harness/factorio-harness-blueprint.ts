@@ -602,7 +602,7 @@ export function firstStageJob(options: BuildOptions, position: BuildOptions["pos
         speed: options.game_speed,
         drill_resource: drillResourceOf(options),
         staged: { saturation_ticks: staged.saturation_ticks, cap_ticks: staged.saturation_cap_ticks },
-        // ruling 60's start: a drill the clock gives a window to depends on a clocked entity, so it stands still until the fill (the lock is on,
+        // the backpressure start: a drill the clock gives a window to depends on a clocked entity, so it stands still until the fill (the lock is on,
         // the clock wired), and the machine it drops into is empty at the opening like one that only windowed inserters fill
         ...(staged.backpressure && drill_positions && { hold_drills: drill_positions }),
     };

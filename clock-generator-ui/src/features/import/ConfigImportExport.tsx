@@ -1,5 +1,6 @@
-import { ContentPaste, MoreVert } from '@mui/icons-material';
-import { Box, Button, Tooltip, Typography, IconButton, TextField, useMediaQuery, useTheme } from '@mui/material';
+import ContentPaste from '@mui/icons-material/ContentPaste';
+import MoreVert from '@mui/icons-material/MoreVert';
+import { Alert, Box, Button, Tooltip, Typography, IconButton, TextField, useMediaQuery, useTheme } from '@mui/material';
 import { configFormatProblem, isItemRef, Option, retiredPeriodSettingsProblem, sameItem, type ItemRef } from 'clock-generator/light';
 import { useRef, useState, useCallback, useImperativeHandle, useLayoutEffect } from 'react';
 import type { Config, ImportInputs } from 'clock-generator/browser';
@@ -15,7 +16,7 @@ import { focusSetpointHeading } from '@/utils/introCard';
 import { createDefaultConfig } from '@/utils/configForm/formData';
 import { buildFileName } from '@/utils/buildLibrary';
 import { configKeyOf } from '@/utils/resultsStaleness';
-import { canShare, encodeShareLink, SHARE_COPIED_MESSAGE, SHARE_FALLBACK_TEXT, SHARE_TOO_BIG_MESSAGE, SHARE_UNSUPPORTED_MESSAGE, shareLinkNotice, shareLongMessage } from '@/utils/shareLink';
+import { canShare, encodeShareLink, SHARE_COPIED_MESSAGE, SHARE_FALLBACK_TEXT, SHARE_TOO_BIG_MESSAGE, SHARE_UNSUPPORTED_MESSAGE, shareLinkNotice, shareLongLinkWarning, shareLongMessage } from '@/utils/shareLink';
 import { askEngine } from '@/worker/engineClient';
 import { refusedConfigOf } from '@/worker/types';
 import { AppDialog } from '@/controls/AppDialog';
@@ -722,6 +723,9 @@ export function ConfigImportExport({
                 <Typography id="share-link-fallback-text" variant="body2" sx={{ mb: 1 }}>
                     {SHARE_FALLBACK_TEXT}
                 </Typography>
+                {fallback_link !== null && shareLinkNotice(fallback_link.length) === 'long' && (
+                    <Alert severity="warning" sx={{ mb: 2 }}>{shareLongLinkWarning(fallback_link.length)}</Alert>
+                )}
                 <TextField
                     value={fallback_link ?? ''}
                     label="Share link"

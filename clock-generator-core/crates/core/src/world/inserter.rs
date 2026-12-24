@@ -109,6 +109,7 @@ pub struct Inserter {
 }
 
 impl Inserter {
+    #[inline]
     fn index_of(&self, item: Item) -> isize {
         self.items.iter().position(|&i| i == item).map(|p| p as isize).unwrap_or(-1)
     }
@@ -261,6 +262,7 @@ pub(crate) fn drop_drop(ins: &mut Inserter, env: &mut Env) -> Result<(), String>
     Ok(())
 }
 
+#[inline]
 fn drop_accepts_hand(ins: &Inserter, env: &Env) -> bool {
     match &ins.drop {
         Drop::Container { container } => env.containers[*container].accepts_hand(ins.held.map(|h| h.0), &ins.items),
@@ -269,6 +271,7 @@ fn drop_accepts_hand(ins: &Inserter, env: &Env) -> bool {
     }
 }
 
+#[inline]
 fn drop_takes_at(ins: &Inserter, env: &Env, index: usize) -> bool {
     match &ins.drop {
         Drop::Container { .. } | Drop::Belt { .. } => true,
@@ -276,6 +279,7 @@ fn drop_takes_at(ins: &Inserter, env: &Env, index: usize) -> bool {
     }
 }
 
+#[inline]
 fn drop_takes(ins: &Inserter, env: &Env, item: Item) -> bool {
     match &ins.drop {
         Drop::Container { .. } | Drop::Belt { .. } => true,
@@ -369,9 +373,9 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
         }
         matching_lane = true;
         let stock = &mut all_stocks[stocks[index]];
+        let Some(stack) = stock.reached(tick, shared_lanes) else { continue };
         if let Some(arm) = ins.arm.as_mut() {
-            let Some((position, _)) = stock.peek_with(tick, shared_lanes) else { continue };
-            if !arm.try_collect(tick, radius.target(index, position), ins.held.is_none()) {
+            if !arm.try_collect(tick, radius.target(index, stack.position), ins.held.is_none()) {
                 // the trace's `arm_travel` wait, where a part request watches the arms
                 if let Some(waits) = arm_waits.as_mut() {
                     waits.push((ins.index, tick));
@@ -379,14 +383,14 @@ fn take_from_belt(ins: &mut Inserter, env: &mut Env, item: Item, capacity: f64) 
                 return 0.0;
             }
         }
-        if env.casting.is_some() && ins.held.is_none() && stock.peek_with(tick, shared_lanes).is_some()
+        if env.casting.is_some() && ins.held.is_none()
             && fluid_pickup_denied(true, &ins.drop, &mut env.casting)
         {
             return 0.0;
         }
         let lane = &mut lanes[belt_lanes[index]];
         let limit = libm::fminimum(lane.stack_size, capacity);
-        let quantity = lane.take(stock, shared_lanes, tick, limit);
+        let quantity = lane.take(stock, shared_lanes, tick, stack, limit);
         if quantity > 0.0 {
             return quantity;
         }
@@ -1035,6 +1039,7 @@ fn shown_while_enabled(ins: &Inserter, machines: &[Machine], containers: &[Conta
 }
 
 /// Hand.step
+#[inline]
 pub fn phase_step(ins: &mut Inserter, env: &mut Env) -> Result<(), String> {
     match ins.phase {
         InserterPhase::Pickup => pickup_pickup(ins, env)?,
@@ -1046,6 +1051,7 @@ pub fn phase_step(ins: &mut Inserter, env: &mut Env) -> Result<(), String> {
 }
 
 /// Hand.sleepReason
+#[inline]
 pub fn sleep_reason(ins: &mut Inserter, env: &Env) -> Option<SleepReason> {
     if ins.phase == InserterPhase::Swing || ins.phase == InserterPhase::Drop {
         return None;

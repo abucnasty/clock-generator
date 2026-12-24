@@ -12,7 +12,7 @@ import { differingColumns } from "../copies-comparison";
 
 /**
  * The stacks of a lane wait a tick at an underground entrance as in the game: the nine copies of
- * AUTOMATION_SCIENCE_240 against two more of the game's recordings on its scaffold (ruling 60's start),
+ * AUTOMATION_SCIENCE_240 against two more of the game's recordings on its scaffold (the backpressure start),
  * each row the probe's read at the start of a tick, every copy's copper, gears, packs, bars and hands.
  */
 const quiet: Logger = { log() { }, info() { }, warn() { }, error() { }, debug() { } } as unknown as Logger;

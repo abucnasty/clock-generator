@@ -52,7 +52,7 @@ describe("the output swing passes", () => {
         expect(outputSwingLimitInsights({ wait: 12, skipped: [1, 2], placement })[0]?.what)
             .toBe("This clock holds with up to 12 ticks of wait.");
         expect(outputSwingLimitInsights({ wait: null, skipped: [], placement })[0]?.what)
-            .toBe("No clock held with a wait within one swing. The search tried all swing counts.");
+            .toBe("No clock held with a wait within one swing. The search tried all listed swing counts.");
     });
 
     it("keeps internal terminal swing overrides plain data when output lines are absent or stripped", () => {

@@ -1,17 +1,19 @@
 import { Box, Button, IconButton, Typography } from '@mui/material';
-import { Close, ExpandLess, ExpandMore } from '@mui/icons-material';
+import Close from '@mui/icons-material/Close';
+import ExpandLess from '@mui/icons-material/ExpandLess';
+import ExpandMore from '@mui/icons-material/ExpandMore';
 import type { ImportInputs } from 'clock-generator/browser';
-import type { ItemRef } from 'clock-generator/light';
+import { isItemRef, sameItem, type ItemRef } from 'clock-generator/light';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { useImportSession } from './useImportSession';
-import type { SessionRow, Stop, StopState } from '@/utils/importSessionModel';
+import { openRowsOf, type SessionRow, type Stop, type StopState } from '@/utils/importSessionModel';
 import { laneItemAt } from '@/utils/questionLayoutFeed';
 import { lineAtPlace } from '@/utils/selectionIds';
 import type { PastedBlueprint } from '@/worker/types';
 import { EntitySelector } from '@/components/EntitySelector';
 import { ImportPairedEditor, type PairLayout } from './ImportPairedEditor';
 import { useGameNames } from '@/hooks/useGameNames';
-import { HEADING_ARROW, PART_WORDS, sessionValueText, STATE_TEXT } from './importPanelWords';
+import { HEADING_ARROW, ITEMS_AND_SUPPLY, PART_WORDS, sessionValueText, STATE_TEXT } from './importPanelWords';
 import { SUBJECT_HEADING } from './importPicture';
 
 /** The subject's heading: the one the dialog focuses, and the place Back sits on a return visit */
@@ -55,9 +57,13 @@ export function Editor({ stop, rows, pasted, pair, nameOf, answers, onAnswer, on
     const own = rows.filter(row => state?.keys.includes(row.key));
     const place = stop.kind === 'belt' || stop.kind === 'drill' ? stop.place : null;
     const parts = stop.kind === 'belt' ? session.stops.filter(it => it.stop.kind === 'belt' && it.stop.place === stop.place) : [];
+    const has_supply = stop.kind === 'belt' && rows.some(row => row.kind === 'lane-supply' && row.subject.place === stop.place);
     // a belt's items stay to see while the belt is there, asked or not; any other part with nothing left was taken away
     const gone = own.length === 0 && (stop.kind !== 'belt' || stop.part !== 'items' || lineAtPlace({ layout: pasted.layout }, stop.place) === null);
-    const lost = useLostFields(stop, own, row => row.lane !== undefined && row.kind !== 'output-end' ? `${nameOf(stop, row)}, lane ${row.lane}` : nameOf(stop, row));
+    const lost = useLostFields(stop, own, answers, row => row.kind === 'lane-supply' ? `${nameOf(stop, row)}, supply, lane ${row.lane}`
+        : row.lane !== undefined && row.kind !== 'output-end' ? `${nameOf(stop, row)}, lane ${row.lane}` : nameOf(stop, row),
+    row => laneItemAt(session.source, row.subject.first, row.lane!));
+    const holding_up = openRowsOf(own, session.blocking_drafts).length;
     const scope = pasted.selection ? ` (${pasted.selection.units.length} ${pasted.selection.units.length === 1 ? 'unit' : 'units'} selected)` : '';
     const heading = stop.kind === 'belt' && pair?.heading ? <><span aria-hidden="true">{HEADING_ARROW[pair.heading]} </span>{pair.heading[0].toUpperCase() + pair.heading.slice(1)}</> : null;
     const first_open = session.first_open;
@@ -69,7 +75,7 @@ export function Editor({ stop, rows, pasted, pair, nameOf, answers, onAnswer, on
         {parts.length > 1 && <Box component="nav" aria-label={`Parts of belt ${place}`} sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
             {parts.map(({ stop: part, open }) => part.kind === 'belt' && <Button key={part.part} size="small" variant={part.part === (stop.kind === 'belt' ? stop.part : null) ? 'contained' : 'text'}
                 aria-current={JSON.stringify(part) === JSON.stringify(stop) ? 'true' : undefined} onClick={() => onGo(part)}>
-                {PART_WORDS[part.part]}{open && <Box component="span" sx={{ ml: 0.5 }} aria-label=", open">{STATE_TEXT.open.mark}</Box>}
+                {part.part === 'items' && has_supply ? ITEMS_AND_SUPPLY : PART_WORDS[part.part]}{open && <Box component="span" sx={{ ml: 0.5 }} aria-label=", open">{STATE_TEXT.open.mark}</Box>}
             </Button>)}
         </Box>}
         {(gone || lost.length > 0) && <Box role="status" data-subject-removed="">
@@ -77,32 +83,71 @@ export function Editor({ stop, rows, pasted, pair, nameOf, answers, onAnswer, on
             {first_open && <Button size="small" onClick={() => onGo(first_open)}>Go to {nameOf(first_open)}</Button>}
         </Box>}
         {!gone && <ImportPairedEditor part={stop.kind === 'belt' ? stop.part : stop.kind === 'drill' ? 'drill' : 'key'} rows={own} pair={pair}
-            laneItem={(first, lane) => laneItemAt(session.source, first, lane)} cut_lanes={pasted.selection?.lanes ?? []} questions={pasted.questions}
+            laneItem={(first, lane) => laneItemAt(session.source, first, lane)} cut_lanes={pasted.selection?.lanes ?? []}
             narrow={narrow} answers={answers} onAnswer={onAnswer} onClearAnswer={onClearAnswer} item_names={item_names} mined_item_names={mined_item_names}
             drafts={session.drafts} onFocusLane={onFocusLane}
             onOpenDrill={() => { const drill = session.stops.find(it => it.stop.kind === 'drill'); if (drill) onGo(drill.stop); }} />}
-        {next_waits && <Typography id="import-next-waits" variant="caption" color="text.secondary">Next waits for the open {own.length === 1 ? 'field' : 'fields'} here.</Typography>}
+        {next_waits && <Typography id="import-next-waits" variant="caption" color="text.secondary">Next waits for the open {holding_up === 1 ? 'field' : 'fields'} here.</Typography>}
     </Box>;
+}
+
+type Answers = ImportInputs['answers'];
+
+/** A field this visit showed: its row and name as last shown, and for a supply the answers its item came from */
+interface ShownField { row: SessionRow; name: string; answers: Answers }
+
+const laneItemKey = (row: SessionRow, lane: number | undefined) => `lane-item:${row.subject.first}:${lane}`;
+
+/** Whether two answers are the same; no answer and the answer of no item are not */
+function sameAnswer(a: Answers[string] | undefined, b: Answers[string] | undefined): boolean {
+    if (isItemRef(a) || isItemRef(b)) return isItemRef(a) && isItemRef(b) && sameItem(a, b);
+    return a === b;
+}
+
+/**
+ * Whether the user's own answer took the item of a supply's lane away: the lane's answer is another one now, or the answer of
+ * the other lane is, from which the import had filled this one
+ */
+function itemWasChanged({ row, answers: before }: ShownField, answers: Answers, item_now: ItemRef | null): boolean {
+    const answer = answers[laneItemKey(row, row.lane)];
+    if (!sameAnswer(answer, before[laneItemKey(row, row.lane)]) && !(isItemRef(answer) && sameItem(answer, row.item))) return true;
+    const other = laneItemKey(row, 3 - row.lane!);
+    return !sameAnswer(answers[other], before[other]) && !sameItem(item_now, row.item);
 }
 
 /**
  * The fields of this visit that a recheck took away while others of the same subject stay (one underground entrance of
- * two, the rate of one lane), by the names they had: kept until the user moves to another subject
+ * two, the rate of one lane), by the names they had: kept until the user moves to another subject. A supply that went with
+ * the item the user changed is not one of them. A belt's screen stays without a field, so there a lost supply is said even
+ * as the last field, and a lost item only beside another item, as the lane's box shows the item that took its place.
  */
-function useLostFields(stop: Stop, own: readonly SessionRow[], nameOfRow: (row: SessionRow) => string): string[] {
+function useLostFields(stop: Stop, own: readonly SessionRow[], answers: Answers, nameOfRow: (row: SessionRow) => string, itemOf: (row: SessionRow) => ItemRef | null): string[] {
     const stop_id = JSON.stringify(stop);
-    const keys = own.map(row => row.key).join();
-    const [visit, setVisit] = useState(() => ({ stop_id, keys, names: new Map(own.map(row => [row.key, nameOfRow(row)])), lost: [] as string[] }));
+    const shown_id = JSON.stringify(own.map(row => [row.key, row.kind === 'lane-supply' ? row.item : null]));
+    // the answers are those a supply's item came with: an answer the import has not read yet does not replace them
+    const fieldsOf = (before?: ReadonlyMap<string, ShownField>) => own.map(row => {
+        const known = before?.get(row.key);
+        return [row.key, { row, name: nameOfRow(row), answers: known !== undefined && sameItem(known.row.item, row.item) ? known.answers : answers }] as const;
+    });
+    const [visit, setVisit] = useState(() => ({ stop_id, shown_id, fields: new Map<string, ShownField>(fieldsOf()), lost: [] as string[] }));
     if (visit.stop_id !== stop_id) {
-        setVisit({ stop_id, keys, names: new Map(own.map(row => [row.key, nameOfRow(row)])), lost: [] });
-    } else if (visit.keys !== keys) {
+        setVisit({ stop_id, shown_id, fields: new Map(fieldsOf()), lost: [] });
+    } else if (visit.shown_id !== shown_id) {
         const now = new Set(own.map(row => row.key));
-        const names = new Map([...visit.names, ...own.map(row => [row.key, nameOfRow(row)] as const)]);
-        const lost = [...new Set([...visit.lost, ...[...visit.names.keys()].filter(key => !now.has(key))])].filter(key => !now.has(key));
-        setVisit({ stop_id, keys, names, lost });
+        const gone = [...visit.fields].filter(([key, field]) => !now.has(key) && !visit.lost.includes(key)
+            && !(field.row.kind === 'lane-supply' && itemWasChanged(field, answers, itemOf(field.row))));
+        const fields = new Map([...visit.fields].filter(([key]) => visit.lost.includes(key) || gone.some(([lost]) => lost === key)));
+        for (const [key, field] of fieldsOf(visit.fields)) fields.set(key, field);
+        setVisit({ stop_id, shown_id, fields, lost: [...visit.lost, ...gone.map(([key]) => key)].filter(key => !now.has(key)) });
     }
-    // with every field gone the whole subject is said to be gone instead
-    return own.length === 0 ? [] : visit.lost.map(key => visit.names.get(key) ?? key);
+    const has_item = own.some(row => row.kind === 'lane-item');
+    return visit.lost.flatMap(key => {
+        const field = visit.fields.get(key);
+        if (field === undefined) return [];
+        // with every field of another subject gone, the whole subject is said to be gone instead
+        const said = field.row.kind === 'lane-supply' || (own.length > 0 && (field.row.kind !== 'lane-item' || has_item));
+        return said ? [field.name] : [];
+    });
 }
 
 /** The defaults the import applies untouched, each with the way to change it: a default is never written as an answer */

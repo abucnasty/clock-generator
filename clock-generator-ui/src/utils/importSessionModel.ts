@@ -312,9 +312,10 @@ export function withLanesSeenElsewhere(seen: ReadonlyMap<string, ImportQuestion>
 // ---------------------------------------------------------------------------------------------------------------------
 // Stops and Next
 
-export type BeltPart = 'items' | 'rates' | 'sharing' | 'end' | 'supply';
+/** `items` holds the supplies of the belt's lanes too */
+export type BeltPart = 'items' | 'rates' | 'sharing' | 'end';
 
-/** A place the editor shows: one belt part holds both lanes of a belt for one kind of question */
+/** A place the editor shows: one belt part holds both lanes of a belt */
 export type Stop =
     | { kind: 'scope' }
     | { kind: 'product' }
@@ -333,9 +334,9 @@ export interface StopState {
 }
 
 const PART_OF: Record<SessionKind, BeltPart | null> = {
-    'drill-ore': null, 'lane-item': 'items', 'lane-export': 'rates', 'lane-sharing': 'sharing', 'output-end': 'end', 'lane-supply': 'supply',
+    'drill-ore': null, 'lane-item': 'items', 'lane-export': 'rates', 'lane-sharing': 'sharing', 'output-end': 'end', 'lane-supply': 'items',
 };
-const PARTS: readonly BeltPart[] = ['items', 'rates', 'sharing', 'end', 'supply'];
+const PARTS: readonly BeltPart[] = ['items', 'rates', 'sharing', 'end'];
 const STOP_RANK: Record<Stop['kind'], number> = { scope: 0, product: 1, drill: 2, belt: 3, key: 4, review: 5, settings: 6 };
 
 function stopOf(row: SessionRow): Stop {
@@ -356,16 +357,22 @@ function compareStops(a: Stop, b: Stop): number {
 
 const sameStop = (a: Stop | null, b: Stop | null): boolean => a !== null && b !== null && a.kind === b.kind && compareStops(a, b) === 0;
 
-/** The stops of the table in their order, each open where a key in it blocks or holds a rate entry that blocks */
-export function stopsOf(rows: readonly SessionRow[], blocking_drafts: readonly string[] = []): StopState[] {
+/** The rows that hold up Next: an unresolved required key, or a rate entry that keeps Import off. An untouched supply never does. */
+export function openRowsOf(rows: readonly SessionRow[], blocking_drafts: readonly string[]): SessionRow[] {
     const drafts = new Set(blocking_drafts);
+    return rows.filter(row => row.blocking || drafts.has(row.key));
+}
+
+/** The stops of the table in their order, each open where a row in it holds up Next */
+export function stopsOf(rows: readonly SessionRow[], blocking_drafts: readonly string[] = []): StopState[] {
+    const open = new Set(openRowsOf(rows, blocking_drafts));
     const stops = new Map<string, { stop: Stop; keys: string[]; open: boolean }>();
     for (const row of rows) {
         const stop = stopOf(row);
         const id = JSON.stringify(stop);
         const known = stops.get(id) ?? stops.set(id, { stop, keys: [], open: false }).get(id)!;
         known.keys.push(row.key);
-        known.open ||= row.blocking || drafts.has(row.key);
+        known.open ||= open.has(row);
     }
     return [...stops.values()].sort((a, b) => compareStops(a.stop, b.stop));
 }

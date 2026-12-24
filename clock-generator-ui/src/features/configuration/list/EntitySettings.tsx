@@ -1,4 +1,4 @@
-import { Tune } from '@mui/icons-material';
+import Tune from '@mui/icons-material/Tune';
 import { Box, IconButton, Portal, Tab, Tabs, Tooltip } from '@mui/material';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { TabBody } from '@/components/TabBody';

@@ -46,7 +46,7 @@ const LOOPS: Readonly<Record<string, readonly (readonly string[])[]>> = {
 
 /**
  * The terminal edges of each sample, by kind (P3 1.4), against the paper check's table (P3 section 5). Where they
- * differ: the ore voiders' 4 edges from the infinity chest (D13; the paper check lists them as
+ * differ: the ore voiders' 4 edges from the infinity chest (terminal here; the paper check lists them as
  * "from outside: 4 edges").
  */
 const TERMINAL: Readonly<Record<string, number>> = {

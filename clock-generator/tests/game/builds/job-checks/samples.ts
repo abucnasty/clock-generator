@@ -26,7 +26,9 @@ import { runOnSharedLanes } from '../../../../src/crafting/shared-lane-model';
 import { OpenRange } from '../../../../src/data-types';
 import { judgedStartOf, type Config } from '../../../../src/config/schema';
 import { lithiumSiloCases } from '../lithium-plate-80-silo-chest-clock-fixtures';
+import type { ProofLedgerRow } from '../../../../src/crafting/assessment';
 import { agricultural_backed_up } from './variants';
+import { assertWitnesses } from './return-witnesses';
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 const selectedOf = (generated: ClockAlternativesResult): ClockAlternative => generated.alternatives[generated.selected_index];
@@ -257,8 +259,8 @@ const utility480: JobCheck[] = [
 ];
 
 // The utility science build at 320 a second over 3 copies (UTILITY_SCIENCE_320_METERED_TAKERS): two foundries each hand low density structure to
-// three of the six assemblers, and no clock made before Round-Robin Polling with metered takers is stable. The mechanism tests of the same build
-// stay on its fixture in src/crafting/metered-takers.generation.test.ts
+// three of the six assemblers, and no clock made before Round-Robin Polling with metered takers is stable. The mechanism tests are
+// on its fixture and on one of its foundries in src/crafting/metered-takers.generation.test.ts
 const utility320: JobCheck[] = [
     {
         name: 'the metered clock is made by the metered takers maker, as Round-Robin Polling with metered takers, on 6 output swings',
@@ -411,6 +413,14 @@ const networks = (wires: number[][], green: boolean): string[] => {
 // listed beside it
 const grenade: JobCheck[] = [
     {
+        // from region-layer-fallback.generation.test.ts, which generates the build with Search deeper
+        name: "one group's clock is not tried on both groups without Search deeper, and the result says that it was skipped",
+        run: ({ generated }) => {
+            expect(generated.skipped_searches).toContain(REGION_LAYER_LABEL);
+            expect(generated.alternatives.filter(it => it.maker === 'region-layer')).toEqual([]);
+        },
+    },
+    {
         name: 'the Round-Robin Polling clock stands its combinators in two groups, a gap between them, each in the order of its turn',
         run: ({ generated }) => {
             const { blueprint } = byId(generated, 'round_robin_polling').result;
@@ -518,6 +528,18 @@ const utility120: JobCheck[] = [
 // The logistic science sample (LOGISTIC_SCIENCE_240): both lanes of its feed belt are dead ends, so every clock is made for a backed-up belt,
 // none for a moving belt
 const logistic: JobCheck[] = [
+    {
+        // from shared-lane-verdict.generation.test.ts. In the game one row of the build, 11 copies 6 tiles apart on a feed belt whose two lanes
+        // dead-end, moved 704 packs in every one of 21 window cycles under this clock.
+        name: 'the selected clock is the one recorded in the game, and holds on every copy of its dead-ended feed lanes',
+        run: ({ config, generated }) => {
+            const selected = selectedOf(generated);
+            expect(config.belts.filter(belt => belt.lanes.every(lane => lane.lane_end?.kind === 'dead_end')).length).toBeGreaterThan(0);
+            expect([selected.id, selected.verdict, selected.result.simulation_duration.ticks, selected.result.used_terminal_swing_count])
+                .toEqual(['takt_batches_observed', 'stable', 176, 4]);
+            expect(selected.assessment.shared_lane_losses).toBeUndefined();
+        },
+    },
     {
         name: 'makes batched swings for a backed-up belt',
         run: ({ generated }) => {
@@ -655,6 +677,30 @@ const chemical240: JobCheck[] = [
     reasonsOfClocks({}),
 ];
 
+// takt_batches_observed and time_study_windows are the same clock on this build, so they share its cached recoveries
+const lds240: JobCheck[] = [
+    {
+        // from return-witness.generation.test.ts
+        name: "clocks that share a cached recovery each publish its witness in a list of their own, under their own id",
+        run: ({ config, generated }) => {
+            const owners = new Map<ProofLedgerRow, ClockAlternative[]>();
+            for (const clock of generated.alternatives) {
+                assertWitnesses(clock, config);
+                for (const row of clock.assessment.proof_ledger ?? []) {
+                    if (row.status === "proved" && row.part === "recovery") owners.set(row, [...owners.get(row) ?? [], clock]);
+                }
+            }
+            const [shared_row, [first, second]] = [...owners].find(([, clocks]) => new Set(clocks).size > 1) ?? [undefined, []];
+            expect(shared_row, "a proved recovery that two clocks share").toBeDefined();
+            expect(first.return_witnesses).not.toBe(second.return_witnesses);
+            for (const clock of [first, second]) {
+                const index = clock.assessment.proof_ledger!.indexOf(shared_row!);
+                expect(clock.return_witnesses!.find(witness => witness.ledger_index === index)?.clock).toBe(clock.id);
+            }
+        },
+    },
+];
+
 const flying_robot_frame: JobCheck[] = [
     // no missed swing shows the gap or a full output: unknown, with the missed swings
     reasonsOfClocks({ takt_batches_observed: { code: "unknown", data: { missed: 1698 } }, time_study_windows: { code: "unknown", data: { missed: 1698 } },
@@ -691,6 +737,14 @@ const flying_robot_frame: JobCheck[] = [
 ];
 
 const military_science240: JobCheck[] = [{
+    // from region-layer-fallback.generation.test.ts: the build repeats a group, and its output belt names its output inserters among all copies
+    name: "one group's clock is not a search of a build whose output belt serves all copies: none is made, and none is said to be skipped",
+    run: ({ config, generated }) => {
+        expect(config.output_belt).toBeDefined();
+        expect(generated.alternatives.filter(it => it.maker === 'region-layer')).toEqual([]);
+        expect(generated.skipped_searches).not.toContain(REGION_LAYER_LABEL);
+    },
+}, {
     // from tighten-verified-clock.generation.test.ts: tightening the selected clock keeps the copies' recovery
     name: 'the selected clock survives the loss trials on copies and recovers within 9 window cycles',
     run: ({ generated }) => {
@@ -728,6 +782,16 @@ const stone_brick: JobCheck[] = [{
 // those swings, never in items or crafts) and shared-lane-trial.generation.test.ts (the last: the selected clock of the pitch pickups, 72 ticks, gets
 // back from every loss on one copy, and on the copies a copper plate stop leaves copy 2 short)
 const automation240: JobCheck[] = [
+    {
+        // from return-witness.generation.test.ts
+        name: "each proven recovery on the copies has a witness whose lanes are those of the checked lanes",
+        run: ({ config, generated }) => {
+            const found = generated.alternatives.map(clock => assertWitnesses(clock, config));
+            expect(found.some(it => it.copies > 0), "a witness on the copies").toBe(true);
+            expect(found.some(it => it.single_copy > 0), "a witness of one copy").toBe(true);
+            expect(generated.alternatives.some(clock => clock.assessment.proof_ledger?.some(row => row.status !== "proved"))).toBe(true);
+        },
+    },
     {
         name: "lists every lane of the build once, with the end the role gives the output lane",
         run: ({ generated }) => {
@@ -800,7 +864,6 @@ const automation240: JobCheck[] = [
                 time_study_windows: { code: "target_full", data: { missed: 122, swings: 1470 } },
                 takt_batches_observed_swings_2: { code: "belt_gaps", data: { missed: 61, with_gap: 31 } },
                 takt_batches_swings_1: { code: "belt_gaps", data: { missed: 110, with_gap: 110 } },
-                takt_batches_observed_lcm_6: { code: "target_full", data: { missed: 346, swings: 4140 } },
             });
             // the reason is a code: the engine writes no sentence for it
             for (const clock of generated.alternatives) {
@@ -816,7 +879,6 @@ const automation240: JobCheck[] = [
                 time_study_windows: [],
                 takt_batches_observed_swings_2: [],
                 takt_batches_swings_1: [],
-                takt_batches_observed_lcm_6: [],
             });
         },
     },
@@ -928,6 +990,7 @@ export const SAMPLE_CHECKS: Record<string, JobCheck[]> = {
     'config-IRON_ORE_VOIDER_400_OVERBEACONED': voider_overbeaconed,
     'config-AUTOMATION_SCIENCE_240': automation240,
     'config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY': chemical240,
+    'config-LDS_240': lds240,
     'config-FLYING_ROBOT_FRAME_80': flying_robot_frame,
     'config-MILITARY_SCIENCE_240': military_science240,
     'config-STONE_BRICK_120_DRILL_DIRECT_INSERT': stone_brick,

@@ -1,4 +1,4 @@
-import { Close } from '@mui/icons-material';
+import Close from '@mui/icons-material/Close';
 import { Box, IconButton, Popover, Typography } from '@mui/material';
 import { useId } from 'react';
 import { POPOVER_MS } from '../theme/tokens';

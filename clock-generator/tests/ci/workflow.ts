@@ -1,19 +1,24 @@
 import { isMap, parseDocument } from 'yaml';
 
 interface Step {
+    id?: string;
     name?: string;
+    uses?: string;
+    'working-directory'?: string;
     if?: string;
     run?: string;
     env?: Record<string, string>;
-    with?: Record<string, string>;
+    with?: Record<string, string | boolean>;
 }
 
 interface Job {
     name?: string;
     needs?: string | string[];
     if?: string;
+    environment?: string | { name: string };
     env?: Record<string, string>;
     outputs?: Record<string, string>;
+    strategy?: { matrix?: Record<string, unknown[]> };
     steps?: Step[];
 }
 
@@ -23,6 +28,7 @@ export function readWorkflow(text: string) {
     const data: {
         name: string;
         on: { push: unknown };
+        env: Record<string, string>;
         concurrency: { group: string; 'cancel-in-progress': boolean };
         jobs: Record<string, Job>;
     } = doc.toJS();

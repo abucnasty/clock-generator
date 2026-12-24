@@ -5,7 +5,7 @@ import { layoutOf, type Layout, type LayoutLists } from './layoutOf';
 /** A layout of `count` belt tiles in a row, the shape of a pasted build of that many pieces */
 function beltTiles(count: number): Layout {
     return {
-        boxes: [], inserters: [], left_out: [], not_clocked: [], ground_inserters: [], belts: [],
+        boxes: [], inserters: [], left_out: [], not_clocked: [], left_out_drills: [], ground_inserters: [], belts: [],
         belt_tiles: Array.from({ length: count }, (_, at) => ({ belt_id: 1, x: at + 0.5, y: (at % 7) + 0.5, pickup: true, drop: false, direction: null })),
     };
 }

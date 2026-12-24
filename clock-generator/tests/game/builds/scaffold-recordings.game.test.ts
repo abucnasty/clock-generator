@@ -231,7 +231,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
         // Recorded again at Factorio on Takt Batches (2 output swings each output cycle, a window cycle of 960
         // ticks, clock 997b3c3c: windows on the four egg inserters), from the staged start to steady state and a minute more
         // (10 window cycles): every copy makes 656, 784 and 736 of 800 in its first three window cycles (the start-up) and 800 in each
-        // of the seven after, from tick 2,880 on. Judged by the standing rule (decision 956): per copy, every window cycle from the
+        // of the seven after, from tick 2,880 on. Judged by the standing rule: per copy, every window cycle from the
         // first third of the samples on (cycles 5 to 10), all at 800. The five copies are alike: copies 1 to 5, by x from the west, as
         // the copies are found. The machines run at the config's speed and productivity. The clock before (Time-Study Windows,
         // 8de16d68, 400 a copy in a window cycle of 480) was with other dips, which belong to it; before

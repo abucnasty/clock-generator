@@ -216,7 +216,7 @@ fn the_member_of_two_belts_of_fixture_i_gives_each_hand_the_terminal_lane_of_its
     let records = hands(&mut belt, &numbers, 96, 3000);
     let statuses: Vec<DropStatus> = graph.drops.iter().map(|d| DropStatus { inserter: d.inserter, copy: d.copy, status: Status::Graph }).collect();
     let window = judged_window(3000, 96.0);
-    let member = lines_member(&statuses, window, &records, 0, &ids, &config);
+    let member = serde_json::to_value(lines_member(&statuses, window, &records, 0, &ids, &config)).unwrap();
     assert_eq!(member["window"], serde_json::json!([window.0, window.1]));
     assert_eq!(member["statuses"].as_array().unwrap().len(), 16);
     let hands = member["hands"].as_array().unwrap();

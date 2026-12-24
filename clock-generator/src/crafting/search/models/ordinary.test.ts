@@ -18,7 +18,7 @@ let previous: ReturnType<typeof currentRunBackend>;
 beforeEach(() => {
     previous = currentRunBackend();
     forbidden.mockClear();
-    installRunBackend({ core: { run: forbidden, batch: forbidden } });
+    installRunBackend({ core: { run: forbidden } });
 });
 afterEach(() => {
     installRunBackend(previous);

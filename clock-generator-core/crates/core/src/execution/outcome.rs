@@ -3,7 +3,7 @@
 use crate::config::Labels;
 use crate::plan::{InserterClock, Plan};
 use crate::world::{ContainerKind, Drop, Pickup, World};
-use serde_json::Value;
+use serde_json::{value::RawValue, Value};
 use super::run::{LCM_STABILITY_TOLERANCE, SIMULATION_BUDGET_TICKS};
 use super::history::TransferHistory;
 
@@ -78,7 +78,6 @@ pub struct Fields {
     pub state_repeat: Option<StateRepeat>,
     pub repeat_proof: Option<super::repeat_ledger::RepeatProof>,
     pub return_witness: Option<Box<super::return_witness::ReturnWitness>>,
-    pub repeat_certificate_observation: Option<super::repeat_certificate::RepeatEvidence>,
     /// With `machine_stock`: what the output inserters dropped in the span's first tick
     pub output_dropped_at_first_tick: Option<f64>,
     pub ticks_simulated: f64,
@@ -99,6 +98,7 @@ pub struct Loops {
     pub backpressure_prepare: Option<u64>,
     pub fill: Option<u64>,
     pub warm_up: u64,
+    /// The recorded span, with the ticks of `record_next_repeat` after it
     pub span: u64,
     pub extra_span: Option<u64>,
     /// The loss trials (`beginTickLoop("loss_trials")`), where the run asked for them
@@ -215,23 +215,23 @@ pub struct RunOutcome {
     /// The plan's transfers and lcm values, where `Members::transfer_plan` asked for them
     pub transfer_plan: Option<TransferPlan>,
     /// What `copyLaneTakes` gives, in its shape, where `Members::copies` asked for it
-    pub copies: Option<serde_json::Value>,
+    pub copies: Option<Box<RawValue>>,
     /// The output cycle plan as a caller reads it, where `Members::output_cycle_plan` asked for it
     pub output_cycle_plan: Option<Res<OutputCyclePlanRead>>,
     /// The plan's side marks and each entity's counts, where `Members::plan_marks` asked
     pub plan_marks: Option<PlanMarks>,
     /// What `runAlone`'s recorders give, in the member's shape (recording/drops.rs), where `Members::drops` asked for it
-    pub drops: Option<serde_json::Value>,
+    pub drops: Option<Box<RawValue>>,
     pub output_block_rows: Option<Vec<Vec<[f64; 2]>>>,
     pub final_hand_drops: Option<f64>,
     pub timetable: Option<Vec<crate::timetable::Record>>,
     pub first_cycle_stability: Option<Stability>,
     /// What the copies made at each end the run was asked at, where the request has `go_on_at`: `{count, made,
     /// last_tick}` an end, in order, the end it stopped at included
-    pub copies_at_ends: Option<Vec<serde_json::Value>>,
+    pub copies_at_ends: Option<Vec<Box<RawValue>>>,
     /// Where the config states `output_lines`: each drop's status, the judged window and the hands of the installed drops
     /// (build/output_belt.rs `lines_member`)
-    pub output_lines: Option<Value>,
+    pub output_lines: Option<Box<RawValue>>,
     /// The span's Activations, where `Members::wake_activations` asked for them: `[tick, inserter id, cause]` each in the
     /// order made, `tick` the span's tick it was made in from 0 (the index the stock records that tick at)
     pub wake_activations: Option<Vec<Value>>,

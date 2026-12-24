@@ -334,7 +334,7 @@ The router that gives every inserter and mining drill of the clock the one chose
 The router that gives the inserters of each source the enable windows of another clock of the build. A source is a machine, belt or chest that inserters take from. All sources use one window cycle: that of the recommended clock, or of the next best-ranked stable clock on a shorter window cycle where the clock composed on it ranks first. The generator sets the sources one at a time, from the output upstream. It keeps the setting with the smallest number of wakeups for the full clock. It is a router, not a strategy.
 
 **Initial clock**:
-The clock that a local choice of Coordinated Sources begins from. One clock maker makes it, for example `takt_swings_1`, `euclidean_swings` or `time_study_windows`. The recommended clock is always one. Each stable clock that ties its wakeups is another. The code's "stable part" is a stable clock of one maker. The two are not the same. A stable part is an initial clock only if it ties the recommended clock. Or the search from every start must be on.
+The clock that a local choice of Coordinated Sources begins from. One clock maker makes it, for example `takt_swings_1`, `euclidean_swings` or `time_study_windows`. The recommended clock is always one. Each stable clock that ties its wakeups is another. The code's "stable part" is a stable clock of one maker. The two are not the same. A stable part is an initial clock only if it ties the recommended clock.
 _Avoid_: starting clock, start (for this meaning; **Cold start** and **Backpressure start** mean the start of a build), starting point
 
 **Refined clock**:
@@ -413,7 +413,7 @@ Each output machine’s output inserters share a set number of swings in this ti
 _Avoid_: crafting cycle
 
 **Repeat certificate**:
-Evidence that a simulated short clock's repeating state is safe for at least 10 hours at 60 UPS (2,160,000 ticks). Bit-equal state certifies at the first match. Only bonus bars on builds without modelled casting can differ, by at most `1e-10`, one tenth of the waiting bar's gap to payout. The signed drift readings across three repeats must span at most `2^-50`. With largest drift magnitude `d` and nearest payout threshold in its direction `m`, the bound is `max(0, (m - 1e-10) / d)` repeats. A drift without a steady sign uses the smaller margin. The certificate also records the two-sided bound and a rounding bound based on the last-place units of bonus additions. [Repeat certificate](repeat-certificate.md)
+Evidence that a simulated clock's repeating state is safe for at least 10 hours at 60 UPS (2,160,000 ticks). Bit-equal state certifies at the first match. Only bonus bars on builds without modelled casting can differ, by at most `1e-10`, at most one tenth of the waiting bar's gap to payout. The signed drift readings across three repeats must span at most `2^-50`. With largest drift magnitude `d` and nearest payout threshold in its direction `m`, the bound is `max(0, (m - 1e-10) / d)` repeats. A drift without a steady sign uses the smaller margin. The certificate also records the two-sided bound and a rounding bound based on the last-place units of bonus additions. [Repeat certificate](repeat-certificate.md)
 
 **Window cycle time**:
 The time of one window cycle, in ticks: a whole number of output cycles, which can be a fraction of a tick. The

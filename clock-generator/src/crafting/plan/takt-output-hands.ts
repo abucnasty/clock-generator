@@ -78,9 +78,8 @@ function allowancesOf(plan: UnclockedRun): (OutputArm & Allowance)[] {
 }
 
 /** Record the hand at tick zero, with no fill alignment. Stock starts after the first executed tick. */
-function handRecordingOptions(ticks: number, { keepOutputLines = false } = {}) {
-    return { machine_stock: true, stock_detail: "loop-windows" as const, factorio_states: false,
-        ...(!keepOutputLines && { without_output_lines: true as const }),
+function handRecordingOptions(ticks: number) {
+    return { machine_stock: true, stock_detail: "hand-items" as const, factorio_states: false,
         timeline_recording: { window_cycle_ticks: ticks, max_ticks: 0 } };
 }
 
@@ -298,7 +297,7 @@ export function checkTaktPlanningHands(plan: UnclockedRun, cycle = 0, discovery?
         }
     }
     const recorded = cycle > 0 && discovery !== undefined ? discovery : withTickPurpose("planning", () => runBuild(plan.config, {
-        ...plan.planning_inputs, ...handRecordingOptions(plan.run.duration.ticks),
+        ...plan.planning_inputs, ...handRecordingOptions(plan.run.duration.ticks), without_output_lines: true,
     }));
     // Planning can promise only what this reference delivered. Its in-flight stock is recorded
     // separately from the drops, and the clock's own carry is checked on the final replay.
@@ -310,10 +309,9 @@ export function checkTaktReplayHands(plan: UnclockedRun, windows: Map<string, Op
     inserter_clocks?: ReadonlyMap<string, InserterClock>, options: Parameters<typeof runClockOnBuild>[4] = {}): number {
     const span = plannedSpanOf(plan, "replay", 0);
     const ticks = span.period;
-    // The as-built clock can retain a hand replay and use its output-line evidence in the alternative.
     const replay_options: Parameters<typeof runClockOnBuild>[4] = {
         ...(usesEqualOutputShares(plan.run.output_cycle_plan) && { equal_output_shares: true }), ...options,
-        ...handRecordingOptions(ticks, { keepOutputLines: true }),
+        ...handRecordingOptions(ticks),
     };
     const purpose = options.main_clock_shift === undefined ? "first_span" : "start_phase";
     const memo = purpose === "start_phase" ? currentReusableShortStarts()?.hands : undefined;

@@ -11,9 +11,8 @@ import {recipesMaking} from "../../../src/harness/recording-output";
 import {matchCopies} from "../../../src/verification/entity-copies";
 import {composeProbeSource} from "../helpers/probe-source";
 import {judgeAfterLoss} from "../helpers/run-judgement";
-import {withSearchFromEveryStart} from "../helpers/search-switch";
-import {clockHash, clockToRun, expectedNativeSummary, readRecordJob, type AnyNativeSummary} from "./clock-controls";
-import {controlsFileOf, MISSING_RECORDING_CASES, scaffoldFile, type MissingRecordingCase} from "./missing-recordings-clock-fixtures";
+import {clockHash, expectedNativeSummary, readRecordJob, type AnyNativeSummary} from "./clock-controls";
+import {CONTROLS_FILE, MISSING_RECORDING_CASES, scaffoldFile, type MissingRecordingCase} from "./missing-recordings-clock-fixtures";
 import {captureRow3, ROW3} from "./missing-recordings-clock-row3";
 import {captureRow2, ROW2} from "./missing-recordings-clock-row2";
 import {RUN_PROTOCOL, runSummary} from "./pickup-clock-capture";
@@ -37,9 +36,8 @@ type Row = {t: number; p: number[]; s?: number[]};
 
 function expectKeptSummary(item: MissingRecordingCase, summary: AnyNativeSummary) {
     if (process.env.BELT_CLOCK_CALIBRATE === "1") return;
-    const file = controlsFileOf(item);
-    const kept = expectedNativeSummary(path.join(__dirname, file), item.name);
-    if (kept) expect(summary, `the run is the one ${file} keeps for ${item.name}`).toEqual(kept);
+    const kept = expectedNativeSummary(path.join(__dirname, CONTROLS_FILE), item.name);
+    if (kept) expect(summary, `the run is the one ${CONTROLS_FILE} keeps for ${item.name}`).toEqual(kept);
 }
 
 describe.sequential("the selected clock of a record job from the staged start, with its losses", () => {
@@ -47,7 +45,6 @@ describe.sequential("the selected clock of a record job from the staged start, w
         test(`${item.name}: ${item.job}`, async context => {
             const factorio = process.env.FACTORIO_PATH, save = process.env.FACTORIO_HARNESS_SAVE;
             context.skip(!factorio || !save || !fs.existsSync(save), "Factorio harness is not configured");
-            context.skip(item.no_staged_start !== undefined && process.env.MISSING_RECORDINGS_TRY_ALL !== "1", item.no_staged_start);
             const kept = process.env.MISSING_RECORDINGS_CAPTURE_DIR;
             expect(kept, "MISSING_RECORDINGS_CAPTURE_DIR names the folder the run is kept in").toBeTruthy();
             const directory = path.join(path.resolve(kept!), item.name);
@@ -55,20 +52,13 @@ describe.sequential("the selected clock of a record job from the staged start, w
 
             const loaded = await loadConfigFromFile(config_paths[item.config]);
             const config = item.variant ? item.variant(loaded) : loaded;
-            const generated = withSearchFromEveryStart(item.from_every_start === true, () => generateClockAlternatives(config, {logger: quiet}));
+            const generated = generateClockAlternatives(config, {logger: quiet});
             const selected = generated.alternatives[generated.selected_index];
             const exported = selected.result.subtick ?? selected.result;
             const period = selected.result.subtick?.clock.window_cycle_ticks ?? selected.result.simulation_duration.ticks;
             const made = readRecordJob(item.job)!;
             const base = made.alternatives.find(alternative => alternative.id === made.selected)!;
-            if (item.from_every_start) {
-                // the switch moves the pick: the clock recorded is not the record's, and it is the one the entry names
-                expect(clockHash(exported), `the pick from every stable clock (${selected.id}) is another clock than the record selects for ${item.job}`).not.toBe(base.clock_sha256);
-                const pinned = process.env.BELT_CLOCK_CALIBRATE === "1" ? undefined : clockToRun(path.join(__dirname, controlsFileOf(item)), item.name);
-                if (pinned) expect(clockHash(exported), `the clock ${item.name} runs is the one its entry in ${controlsFileOf(item)} was recorded on`).toBe(pinned);
-            } else {
-                expect(clockHash(exported), `the selected clock (${selected.id}) is the one the record selects for ${item.job}`).toBe(base.clock_sha256);
-            }
+            expect(clockHash(exported), `the selected clock (${selected.id}) is the one the record selects for ${item.job}`).toBe(base.clock_sha256);
 
             const job_copies = config.setpoint.copies ?? 1;
             const per_copy = rateDecimal(config.setpoint.items_per_second) / job_copies;
@@ -167,7 +157,7 @@ describe.sequential("the selected clock of a record job from the staged start, w
                 }
                 const short = cycles.filter(cycle => cycle.net < cycle.expected - 1e-6);
                 // after the losses: the whole clock cycles of the last minute of the tail (the run goes on TAIL_TICKS after its last
-                // loss is recovered, or after it fails), over a whole number of the run's repeat (helpers/run-judgement.js, decision 1057)
+                // loss is recovered, or after it fails), over a whole number of the run's repeat (helpers/run-judgement.js)
                 const after_the_losses = judgeAfterLoss(finals, (report.tail?.rows ?? []) as Row[], indices, per_copy, item.tail_judged_ticks ?? RECOVERY_CYCLES_TICKS);
                 const after = after_the_losses.cycles, after_short = after_the_losses.short;
                 const total = (list: {net: number; expected: number}[]) => ({net: list.reduce((sum, it) => sum + it.net, 0), expected: list.reduce((sum, it) => sum + it.expected, 0)});

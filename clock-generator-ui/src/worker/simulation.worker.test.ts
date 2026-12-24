@@ -1,16 +1,11 @@
 import { ORDINARY_MODEL_VERSION, ItemSet, itemRef as fixtureItem, researchTemplateOf as templateOf, Option, tightenSelectedTaskOf, type TightenSelectedInput } from 'clock-generator/light';
 import { core_assets } from '@/test/coreWasm';
-import { openCoreJob } from './coreSession';
 import { applyRepeatedUnitConversion } from '@/utils/configForm/repeatedUnitConversion';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import automationSample from 'clock-generator/resources/config-samples/science/automation/automation-240.json?raw';
 import grenadeSample from 'clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly.json?raw';
-import advancedCircuitSample from 'clock-generator/resources/config-samples/intermediates/advanced-circuit/advanced-circuit-240.json?raw';
-import shortCircuitChain from 'clock-generator/test-data/crafting/short-period-circuit-chain.json?raw';
-import accumulatorSample from 'clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.json?raw';
 import utilityMeteredSample from 'clock-generator/resources/config-samples/science/utility/utility-320-metered-takers.json?raw';
 import utilityRegionSelection from '@/test/region-layer-tighten-result.json';
-import electricFurnaceSample from 'clock-generator/resources/config-samples/intermediates/electric-furnace/electric-furnace-20.json?raw';
 import militarySample from 'clock-generator/resources/config-samples/science/military/military-240.json?raw';
 import ironScaffold from 'clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
 import ironSample from 'clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.json?raw';
@@ -40,17 +35,24 @@ import { timelineRequestFor } from '@/utils/timelineRequest';
 import { furnaceBuild } from '@/test/furnaceBuild';
 import { withDeeperSearch } from '@/utils/deeperSearch';
 import { generate } from '@/test/coreGeneration';
+import { generatedClocks, rebuildSelection, startWorker, withCoreBackend } from '@/test/simulationWorker';
 import { automationRow, mergeable_automation_period, mergeable_automation_row, mergeableAutomationWindows, separatedAutomationWindows } from 'clock-generator/test-data';
 import { engineSeams } from 'clock-generator/testing';
 import regionLayerTightenInput from '@/test/region-layer-tighten-input.json?raw';
 import { straightTurboPickup } from '@/test/straightTurboPickup';
 import type { PastedEntities, PlannedResponse, TaskCompletedResponse } from './types';
-import type { ClockAlternativeRunView, ClockAlternativeView } from './resultTypes';
+import type { ClockAlternativeView } from './resultTypes';
 
 /** Every response the worker posted in this test, in order */
 let posted: WorkerResponse[];
 /** Hands the worker a request and gives the last response it posted */
 let send: (data: WorkerRequest) => Promise<WorkerResponse>;
+/** Hands the current test's worker a request and gives every response it posted, cloned as across a thread boundary */
+async function sendAll(data: WorkerRequest): Promise<WorkerResponse[]> {
+    const from = posted.length;
+    await send(structuredClone(data));
+    return posted.slice(from).map(response => structuredClone(response));
+}
 const SHARED_PLAN = 'the five-copy military plan';
 
 function ticketFor(run: number, id = 'primary', slot = 0, pass = 0) {
@@ -82,7 +84,7 @@ it.each([true, false])('admits the prepared plan before construction (supported 
     const limit = vi.spyOn(engine, 'outputSwingLimitOf');
     const choose = vi.spyOn(engine, 'admitBrowser');
     const construct = vi.spyOn(engine, 'planClockAlternatives');
-    const config = sampleConfig(automationSample);
+    const config = sampleConfig(steelChestSample);
     const ticket = { ...ticketFor(71), dispatch: 1 };
     try {
         const result = await send({ type: 'plan', config, runId: 71, ticket, streamLogs: false,
@@ -120,7 +122,7 @@ it.each([true, false])('admits the prepared plan before construction (supported 
 }, 60_000);
 
 it('scopes plan, streams, counts and completion to an unrestricted pass', async () => {
-    const config = sampleConfig(automationSample);
+    const config = sampleConfig(steelChestSample);
     const ticket = { ...ticketFor(67, 'primary', 0, 2), dispatch: 1 };
     const offset = posted.length;
     await withCoreSession(send, async () => {
@@ -153,7 +155,7 @@ it('echoes each request on a fresh worker whose initialization failed', async ()
 });
 
 it('forwards simulator fill reports only for requests with a subscriber', async () => {
-    const config = sampleConfig(automationSample);
+    const config = sampleConfig(steelChestSample);
     await withCoreSession(send, async () => {
         const planned = await send({ type: 'plan', config, runId: 58, streamLogs: false, streamFills: true });
         expect(planned.type).toBe('primary-completed');
@@ -169,31 +171,6 @@ it('forwards simulator fill reports only for requests with a subscriber', async 
         expect(posted.filter(response => response.type === 'fill-report')).toEqual(reports);
     });
 }, 60_000);
-
-it('assesses the short clock on a separate request after the primary', async () => {
-    const sample = sampleConfig(shortCircuitChain);
-    // Start one swing above the certified plan so the worker can reach it within two attempts.
-    const config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count: 2 } };
-    const run_id = 298;
-    expect((await send({ type: 'plan', config, runId: run_id, streamLogs: false })).type).toBe('primary-completed');
-    expect(posted.some(response => response.type === 'short-period-completed')).toBe(false);
-    const ticket = ticketFor(run_id, 'short_period', -1);
-    const priced = vi.spyOn(engineSeams().proof, 'hasPricedProof').mockReturnValue(true);
-    await send({ type: 'short-period', config, runId: run_id, ticket, keepProofReplay: true, streamLogs: false });
-    priced.mockRestore();
-    const arrivals = posted.filter(response => response.type === 'short-period-completed');
-    const primary = posted.findIndex(response => response.type === 'primary-completed');
-    expect(arrivals).toHaveLength(1);
-    expect(arrivals[0]).toMatchObject({ ticket, resumeEvidence: { saved: { wait: null } } });
-    expect(arrivals[0].proofReplays).toBeUndefined();
-    expect(arrivals[0].run?.alternatives[0].proofIdentity).toBeUndefined();
-    expect(arrivals[0].resumeEvidence?.saved.rows).toHaveLength(proofClocksOf(arrivals[0].run).length);
-    expect(arrivals[0].run?.alternatives[0].output_binding).toEqual(expect.any(String));
-    expect(arrivals[0].run?.alternatives[0]).toMatchObject({
-        id: 'short_period', label: expect.stringContaining('(simulator only)'), verdict: 'stable', simulationDurationTicks: 528,
-    });
-    expect(primary).toBeLessThan(posted.indexOf(arrivals[0]));
-});
 
 // The pasted supercapacitor blueprint, split into lines for the source file.
 const supercapacitor_paste =
@@ -295,26 +272,6 @@ describe('Check for a blacklisted steel chest feeder', () => {
         expect(await validate(333, config)).toMatchObject({ type: 'validated' });
     });
 });
-
-async function startWorker(responses: WorkerResponse[], data = factorioData) {
-    vi.resetModules();
-    const port = { postMessage: (response: WorkerResponse) => responses.push(response), onmessage: null as ((event: { data: WorkerRequest }) => Promise<void>) | null };
-    vi.stubGlobal('self', port);
-    await import('./simulation.worker');
-    const request = async (data: WorkerRequest) => {
-        const previous_count = responses.length;
-        await port.onmessage!({ data });
-        if (data.type !== 'core-end' && responses.length === previous_count) throw new Error(`No worker response for ${data.type}`);
-        return responses.at(-1)!;
-    };
-    const ready = await request({ type: 'initialize', factorioData: data, core: core_assets });
-    if (data === factorioData) expect(ready).toEqual({ type: 'initialized' });
-    else {
-        expect(ready.type).toBe('error');
-        expect(ready).not.toHaveProperty('ticket');
-    }
-    return request;
-}
 
 async function withCoreSession<T>(request: typeof send, action: () => Promise<T>) {
     try {
@@ -488,82 +445,6 @@ async function primaryOf(config: Config, stream_logs = false, request = send) {
     return completed as PrimaryCompletedResponse;
 }
 
-async function withCoreBackend<T>(run: (engine: typeof import('clock-generator/browser')) => T) {
-    const engine = await import('clock-generator/browser');
-    const job = openCoreJob(core_assets.module, factorioData);
-    engine.installRunBackend({ core: job, periodic_stock: true });
-    try {
-        return run(engine);
-    } finally {
-        engine.installRunBackend(undefined);
-        job.close();
-    }
-}
-
-async function rebuildSelection(config: Config, input: TightenSelectedInput, request = send) {
-    const response = await request({ type: 'tighten-selected', runId: 27, config, streamLogs: false, input: structuredClone(input) });
-    expect(response).toMatchObject({ type: 'task-completed', runId: 27, taskId: 'tighten-selected' });
-    return (response as TaskCompletedResponse).run;
-}
-
-const alternativesOf = (run: ClockAlternativeRunView | null): ClockAlternativeView[] =>
-    run === null ? [] : [...run.alternatives, ...(run.also ?? []).flatMap(alternativesOf)];
-
-// generate strips runId and appends the page's selection after the worker responses.
-function generatedClocks(messages: readonly unknown[], include_tightening = true) {
-    type Response = Omit<PlannedResponse, 'runId'> | Omit<PrimaryCompletedResponse, 'runId'> | Omit<TaskCompletedResponse, 'runId'>;
-    return (messages.slice(0, -1) as Response[]).flatMap(response => {
-        if (response.type === 'primary-completed') return alternativesOf(response.primary);
-        if (response.type !== 'task-completed') return [];
-        if (!include_tightening && response.taskId === 'tighten-selected') return [];
-        return alternativesOf(response.run);
-    });
-}
-
-// Advanced Circuit keeps its earlier clock to preserve shared-copy recovery time.
-const selected_clock_samples = [
-    ['accumulator', () => sampleConfig(accumulatorSample), 'coordinated_sources', true],
-    ['Coordinated Sources', () => sampleConfig(advancedCircuitSample), 'coordinated_sources', false],
-    ['planned whole tick', () => sampleConfig(electricFurnaceSample), 'takt_batches_observed', true],
-    ['phase-shifted batch', () => ConfigSchema.parse({
-        setpoint: { item: fixtureItem("iron-gear-wheel"), items_per_second: 5, copies: 1 },
-        machines: [{ id: 1, prototype: 'assembling-machine-3', recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, crafting_speed: 3.125, productivity: 0 }],
-        inserters: [
-            { id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1 }, stack_size: 16 },
-            { id: 2, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 16 },
-        ],
-        belts: [{ id: 1, type: 'turbo-transport-belt',
-            lanes: [{ ingredient: fixtureItem("iron-gear-wheel"), stack_size: 3 }, { ingredient: null, stack_size: 3 }] }],
-        chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: fixtureItem("iron-plate"), request_count: 100 }] }],
-    }), 'phase_shifted_batch', true],
-] as const;
-
-it.each(selected_clock_samples)('rebuilds the CLI selection in a fresh worker for %s', async (_name, configOf, selected_id, tightens) => {
-    const config = configOf();
-    const { results: [generation] } = await generate(config, core_assets);
-    const { selected } = generation.at(-1) as { selected: string };
-    expect(selected).toBe(selected_id);
-    const before = generatedClocks(generation, false).find(clock => clock.id === selected)!;
-    expect(before.tightenInput).toBeDefined();
-    const fresh = await startWorker([]);
-    const tightened = await rebuildSelection(config, before.tightenInput!, fresh);
-    expect(generation.find(message => (message as TaskCompletedResponse).taskId === 'tighten-selected'))
-        .toMatchObject({ run: tightened });
-    const rebuilt = tightened?.alternatives[0] ?? before;
-    const expected = await withCoreBackend(engine => {
-        const cli = engine.generateClockAlternatives(config, { logger: { log() {}, warn() {}, error() {}, debug() {} } });
-        return cli.alternatives[cli.selected_index];
-    });
-    expect(rebuilt).toMatchObject({ id: expected.id, clockWindows: expected.result.clock_windows,
-        assessment: { wake_ups_per_minute: expected.assessment.wake_ups_per_minute } });
-    if (tightens) {
-        expect(rebuilt.assessment.wake_ups_per_minute!).toBeLessThan(before.assessment.wake_ups_per_minute!);
-    } else {
-        expect(tightened).toBeNull();
-    }
-    await fresh({ type: 'core-end' });
-}, 240_000);
-
 it('replays a priced proof from a real deeper-search worker task', async () => {
     const config = withDeeperSearch(sampleConfig(steelChestSample));
     const run_id = 1;
@@ -657,6 +538,8 @@ it('keeps unpriced proof recipes from a real default run for Search deeper', asy
     });
 }, 60_000);
 
+const mergeable_clocks = new Map<boolean, Promise<[ReturnType<ReturnType<typeof engineSeams>['plan']['clockFromWindows']>, ReturnType<ReturnType<typeof engineSeams>['plan']['clockFromWindows']>]>>();
+
 it.each([
     { searchDeeper: false, keepProofReplay: false },
     { searchDeeper: false, keepProofReplay: true },
@@ -666,9 +549,16 @@ it.each([
     const { trial, plan, generator, tightener, proof, checks } = engineSeams();
     const config = searchDeeper ? withDeeperSearch(mergeable_automation_row) : mergeable_automation_row;
     const quiet = { log() {}, warn() {}, error() {}, debug() {} };
-    const [original, edited] = await withCoreBackend(() =>
-        [mergeableAutomationWindows(2), separatedAutomationWindows()].map(windows =>
-            plan.clockFromWindows(config, windows, mergeable_automation_period, quiet)));
+    let pair = mergeable_clocks.get(searchDeeper);
+    if (!pair) {
+        pair = withCoreBackend(() => import('clock-generator/browser'), () =>
+            [mergeableAutomationWindows(2), separatedAutomationWindows()].map(windows =>
+                plan.clockFromWindows(config, windows, mergeable_automation_period, quiet)) as [
+                ReturnType<typeof plan.clockFromWindows>, ReturnType<typeof plan.clockFromWindows>,
+            ]);
+        mergeable_clocks.set(searchDeeper, pair);
+    }
+    const [original, edited] = await pair;
     const baseline = original.stability_check.as_built!;
     const wake_ups = baseline.wake_ups!;
     const tightened = { ...edited, stability_check: { ...edited.stability_check, as_built: {
@@ -745,7 +635,7 @@ it('rebuilds the deeper Region Layer selection in a fresh worker', async () => {
     expect(input).toMatchObject({ id: selected.id, maker: 'region-layer' });
 
     await withCoreSession(send, async () => {
-        const rebuilt = (await rebuildSelection(config, input))?.alternatives[0];
+        const rebuilt = (await rebuildSelection(config, input, send))?.alternatives[0];
         if (rebuilt === undefined) throw new Error('The worker did not rebuild the Region Layer clock');
         expect(rebuilt).toMatchObject({ id: selected.id, verdict: 'stable', simulationDurationTicks: selected.window_cycle_ticks });
         const windows = Object.fromEntries(Object.entries(rebuilt.clockWindows).map(([id, ranges]) =>
@@ -789,7 +679,7 @@ it('carries "copy membership assumed" on the copies verdict of the worker view',
     // takers follow the config's array order (FIO-6)
     const row = automationRow({ machines: 2, pitch: 9, copies: 1.5, copy_offset: { x: 18, y: 0 }, items_per_second: 80 });
     const config = { ...row, inserters: row.inserters.map((inserter, index) => ({ id: index + 1, ...inserter, position: undefined })) };
-    const { results: [generation] } = await generate(config, core_assets);
+    const { results: [generation] } = await generate(config, core_assets, 1, undefined, undefined, sendAll);
     const clocks = generatedClocks(generation);
     const on_copies = clocks.flatMap(clock => clock.assessment.disturbance_trial?.on_copies ?? []);
     expect(on_copies.length).toBeGreaterThan(0);
@@ -1351,7 +1241,7 @@ describe('a belt pickup into a chest moves one item', () => {
         });
 
         async function selectedClock(config: Config) {
-            const { results: [messages] } = await generate(config, core_assets);
+            const { results: [messages] } = await generate(config, core_assets, 1, undefined, undefined, sendAll);
             const selection = messages.at(-1) as { selected: string | null } | undefined;
             const clock = generatedClocks(messages).reverse().find(alternative => alternative.id === selection?.selected);
             if (clock === undefined) throw new Error('No selected clock');

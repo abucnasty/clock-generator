@@ -101,7 +101,7 @@ export interface NativeBaseline {
      * the stock gained: what left them), against the target over those ticks; absent where no cycle fits in the baseline. A
      * build judged by a count has no stock, and its net output is the count. Where what each final machine puts out in a cycle
      * repeats every `repeat_cycles` cycles and the baseline holds no whole number of them, the span is cut to a whole number of
-     * repeats (helpers/run-judgement.js wholeRepeats, decision 988); the field is absent where nothing was cut
+     * repeats (helpers/run-judgement.js wholeRepeats); the field is absent where nothing was cut
      */
     measured?: {ticks: number; items: number; expected: number; stock_start?: number; stock_end?: number; net: number; repeat_cycles?: number};
     /** The baseline holds (abucnasty): the net output of its whole clock cycles makes the target, 100% or more */
@@ -373,41 +373,6 @@ export function fixtureAlternativeMismatches(cases: Record<string, ClockControl>
         named[name] === undefined ? [`${name}: has a generation pin and its fixture names no alternative`]
             : named[name] === control.generation!.selection.id ? []
                 : [`${name}: the fixture records ${named[name]} and the pin is of ${control.generation!.selection.id}`]);
-}
-
-/** The id the region layer gives a lifted clock: the id of the clock it lifts with this suffix (src/crafting/alternatives.ts) */
-const REGION_SUFFIX = "_region";
-
-interface SearchPickJob {
-    job: string;
-    region_deferred?: true;
-}
-
-/**
- * The entries of the controls of the search from every stable clock (CLOCK_SEARCH_FROM_EVERY_START=1) whose pin the record, made with the
- * switch off, contradicts: the pin is the clock the record's job selects (the switch does not move it), or it is of an alternative the
- * job does not list. The region layer's lift of a listed strategy (`<id>_region`) counts as listed where the job lists a region
- * alternative or the fixture names a deferred region search. The record is made with the switch off, and the region step lists a lift only where the
- * cut group's clock is its recommended one or a stable one with fewer wakeups than the whole build's (`clocksToLift`,
- * src/crafting/region-layer.ts), the lifted clock is stable, and it is not a clock listed before (`runRegionLayerTask`,
- * src/crafting/alternatives.ts): so the switch-on lift need not be in the record. Which clock the switch on makes is tied by the generation test of the picks
- * (src/crafting/filled-start-search.generation.test.ts). `jobs` names each entry's record job. Lines to read.
- */
-export function searchPickMismatches(cases: Record<string, ClockControl>, jobs: ReadonlyMap<string, SearchPickJob>, record: (job: string) => RecordJob | undefined = readRecordJob): string[] {
-    const found: string[] = [];
-    for (const [name, control] of Object.entries(cases)) {
-        const job = jobs.get(name);
-        const made = job === undefined ? undefined : record(job.job);
-        if (made === undefined) { found.push(`${name}: record job ${job?.job} has no result in the record`); continue; }
-        const selected = made.alternatives.find(it => it.id === made.selected)!;
-        if (control.generation!.clock_sha256 === selected.clock_sha256) found.push(`${name}: the pin is the clock the record selects for ${made.job}: the switch does not move it`);
-        const id = control.generation!.selection.id;
-        const listed = (of: string) => made.alternatives.some(it => it.id === of);
-        const lift = id.endsWith(REGION_SUFFIX) && listed(id.slice(0, -REGION_SUFFIX.length))
-            && (job?.region_deferred === true || made.alternatives.some(it => it.id.endsWith(REGION_SUFFIX)));
-        if (!listed(id) && !lift) found.push(`${name}: record job ${made.job} lists no alternative ${id}`);
-    }
-    return found;
 }
 
 /**

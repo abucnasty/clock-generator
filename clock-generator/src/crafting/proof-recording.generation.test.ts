@@ -49,10 +49,23 @@ function isPilotCertificate(text: string): boolean {
 
 it("records the pilot for deeper search and drops recording for the next public generation", async () => {
     const [search, config] = await Promise.all([
-        loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240), loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240),
+        loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER),
+        loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER),
     ]);
     search.overrides = { ...search.overrides, search_for_fewer_wake_ups: true };
-    expectPilotRecorded(generateClockAlternatives(search, { logger: quiet }));
+    const requests = vi.spyOn(ledger, "rememberProofRequest");
+    let deeper: ClockAlternativesResult;
+    try {
+        deeper = generateClockAlternatives(search, { logger: quiet });
+        expect(requests).toHaveBeenCalled();
+    } finally {
+        requests.mockRestore();
+    }
+    // the pilot is priced from its recorded recipe and repeats, so that every recovery of the clock is priced and proved after it. A proved
+    // row takes the place of the sampled one, which keeps the recipe: `expectPilotRecorded` holds only where a row stays unproved
+    const { proof_ledger, priced_proof } = deeper.alternatives[deeper.selected_index].assessment;
+    expect(priced_proof).toMatchObject({ pilot: "proved", pilot_bins: 7 });
+    expect(proof_ledger?.filter(row => row.part === "recovery").map(row => row.status)).toEqual(Array.from({ length: 81 }, () => "proved"));
     expectRecordingDropped(() => generateClockAlternatives(config, { logger: quiet }));
 });
 

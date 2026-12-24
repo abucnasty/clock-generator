@@ -11,9 +11,6 @@
 //!   `codec::stock_as_periods`, not both); the result is the answer text (`answer_text::outcome_text`), or
 //!   `{"ok":false,"refused":<reason>,"panic":<bool>}`. Nothing throws across the boundary: a refusal of the core, a bad
 //!   request and a panic of the core (caught: the profile `addon` unwinds) all come back as a refusal.
-//! - `runJobBatch(handle, requests)`: `{answers, memberMs}`: the answer of each request, the same as `runJob`'s, in request
-//!   order, made on up to CORE_BATCH_THREADS threads (default 1: on the calling thread, one after another), each run on one
-//!   thread (`engine_batch::run_batch`); each run's ms. A panic of one run is that run's refusal.
 //! - `outputLinesPreflight(config)`: the eligible status of each drop of a config's output lines, from the config alone
 //! - `closeJob(handle)`, `jobSizes(handle)` (configs parsed, worlds prepared), `panicCaughtForTest()` (the catch, proven)
 
@@ -22,7 +19,7 @@ use std::collections::HashMap;
 
 use engine::codec::Session;
 use engine::config::RadiusTable;
-use engine_batch::{caught, refused};
+use engine_job::{caught, refused};
 use napi_derive::napi;
 use serde_json::json;
 
@@ -75,34 +72,7 @@ pub fn run_job(handle: u32, request: String) -> String {
     JOBS.with(|jobs| {
         let mut jobs = jobs.borrow_mut();
         // a bad request is refused as such before the job is looked up
-        engine_batch::run_at(handle, &request, || jobs.1.get_mut(&handle))
-    })
-}
-
-/// What `runJobBatch` returns
-#[napi(object)]
-pub struct BatchAnswers {
-    /// Each request's answer text, the same as `runJob`'s, in request order
-    pub answers: Vec<String>,
-    /// Each run's ms: its admission on the calling thread and its ticks and answer on its thread
-    pub member_ms: Vec<f64>,
-}
-
-/// The threads of a batch: CORE_BATCH_THREADS, default 1
-fn batch_threads() -> usize {
-    std::env::var("CORE_BATCH_THREADS").ok().and_then(|t| t.trim().parse::<usize>().ok()).filter(|t| *t >= 1).unwrap_or(1)
-}
-
-#[napi]
-pub fn run_job_batch(handle: u32, requests: Vec<String>) -> BatchAnswers {
-    JOBS.with(|jobs| {
-        let mut jobs = jobs.borrow_mut();
-        let Some(session) = jobs.1.get_mut(&handle) else {
-            let answers = requests.iter().map(|r| engine_batch::run_at(handle, r, || None)).collect();
-            return BatchAnswers { answers, member_ms: vec![0.0; requests.len()] };
-        };
-        let batch = engine_batch::run_batch(session, &requests, batch_threads());
-        BatchAnswers { answers: batch.answers, member_ms: batch.member_ms }
+        engine_job::run_at(handle, &request, || jobs.1.get_mut(&handle))
     })
 }
 

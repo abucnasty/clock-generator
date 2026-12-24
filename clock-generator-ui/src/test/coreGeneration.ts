@@ -19,7 +19,7 @@ export async function runPlannedTasks(config: Config, plan: PlannedResponse, pla
         tasks: plan.tasks, cycle: plan.context.window_cycle_ticks, primary_signature: plan.primarySignature ?? undefined,
         output: plan.context.output_swing_pass, skipped: plan.context.output_swing_skipped, initial: plan.context.initial_task_ids,
         deeper, exhaustive: false,
-        witness: taktWitnessTaskOf(config, []) ?? undefined, short: null,
+        witness: taktWitnessTaskOf(config, []) ?? undefined,
     });
     const arrivals = planning.filter(it => it.type === 'planned' || it.type === 'primary-completed');
     const [planned, primary] = arrivals;
@@ -148,8 +148,9 @@ export async function planCoreRequests(config: Config, core: CoreAssets): Promis
  * counts of each plan and task. The callbacks observe the core and worker requests respectively.
  */
 export async function generate(config: Config, given?: CoreAssets, generations = 1, onRequest?: (request: string) => void,
-    onTask?: (request: Extract<WorkerRequest, { type: 'task' }>) => void) {
-    const send = await startWorker(given, onRequest);
+    onTask?: (request: Extract<WorkerRequest, { type: 'task' }>) => void,
+    worker?: (data: WorkerRequest) => Promise<WorkerResponse[]>) {
+    const send = worker ?? await startWorker(given, onRequest);
     const results: unknown[][] = [];
     const counts: CoreTaskCounts[][] = [];
     const listed: string[][] = [];

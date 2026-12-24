@@ -2,7 +2,7 @@ import { laneHandRoomTrial, trialWithLoopWindows } from "../trial-windows";
 import { completedAsBuiltCheck, verifiedCheck, type AsBuiltRun } from "../trial-as-built";
 import { itemLabel } from '../../data/item-ref';
 import type { ItemRef } from '../../data/item-ref';
-import { outputLinesOfRun, withOutputLinesOfRun } from './core-result';
+import { withOutputLinesFrom } from './core-result';
 import assert from '../../common/assert';
 import { CodedError, reasonOf } from '../maker-log';
 import type { WitnessProgram } from './witness-feed-gates';
@@ -584,11 +584,11 @@ function settledFuelClocks(
 /** The clock-only run of a trial, as the result carries it */
 export function clockOnlyRunOf(run: TrialRun): ClockOnlyRun {
     const observation_span = run.stability_check.observation_span;
-    return withOutputLinesOfRun({
+    return withOutputLinesFrom({
         ...(observation_span !== undefined && { observation_span }),
         transfer_history: run.serializable_transfer_history,
         state_transition_history: run.serializable_state_transition_history,
-    }, outputLinesOfRun(run));
+    }, run);
 }
 
 /**
@@ -685,7 +685,7 @@ function longRunTicksOf(plan: UnclockedRun): number {
 }
 
 /**
- * The clock-only check of `checkedClock` with `through` "long-run", finished: the other taker orders and the start phases,
+ * The clock-only check of `checkedClock` with `through` "long-run", finished: the start phases,
  * on the same plan and windows (those `checkedClock` was given, the loop's windows left out). The check is the one a check
  * run through gives.
  */

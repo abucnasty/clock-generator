@@ -1,6 +1,9 @@
 import { decimalInputToken } from '@/utils/numberText';
 import { NumberField } from './NumberField';
-import { Check, Close, DeleteOutline, Search } from '@mui/icons-material';
+import Check from '@mui/icons-material/Check';
+import Close from '@mui/icons-material/Close';
+import DeleteOutline from '@mui/icons-material/DeleteOutline';
+import Search from '@mui/icons-material/Search';
 import { Box, Typography, Popover, TextField, Button, ButtonBase, IconButton, InputAdornment, Tab, Tabs, Tooltip } from '@mui/material';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useGameNames } from '@/hooks/useGameNames';
@@ -137,9 +140,11 @@ export function FilterItemPicker({ anchor, label, initial_item, initial_quantity
     return (
         <Popover open anchorEl={anchor} onClose={close} transitionDuration={{ enter: 120, exit: 80 }}
             anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} transformOrigin={{ vertical: 'top', horizontal: 'left' }}
-            slotProps={{ paper: { role: 'dialog', 'aria-label': label, sx: { width: 420, maxWidth: 'calc(100vw - 24px)', maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto' } }, transition: { onEntered: () => {
+            slotProps={{ paper: { role: 'dialog', 'aria-label': label, sx: { width: 420, maxWidth: 'calc(100vw - 24px)', maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto' } }, transition: { onEntered: paper => {
                 selected_ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-                search_ref.current?.focus({ preventScroll: true });
+                // the user may already be in another field of the picker: their typing stays there
+                const focused = document.activeElement;
+                if (focused === paper || !paper.contains(focused)) search_ref.current?.focus({ preventScroll: true });
             } } }}>
             <Box sx={{ p: 1.5 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>

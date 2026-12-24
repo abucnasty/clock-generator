@@ -1,12 +1,12 @@
-import { ORDINARY_MODEL_VERSION, SHORT_PERIOD_CLOCK_ID, deeperVerificationSignature, proofRequested, smallerStudyForReuse } from 'clock-generator/light';
+import { ORDINARY_MODEL_VERSION, deeperVerificationSignature, proofRequested, smallerStudyForReuse } from 'clock-generator/light';
 import type { ClockAlternativeRun, Config, GenerateClockOptions, OutputSwingPass } from 'clock-generator/browser';
 import { proofClocksOf, validProofReplay } from './types';
-import type { PlanRequest, PrimaryCompletedResponse, ProofIdentity, ShortPeriodCompletedResponse, ShortPeriodRequest, TaskCompletedResponse, TaskRequest } from './types';
+import type { PlanRequest, PrimaryCompletedResponse, ProofIdentity, TaskCompletedResponse, TaskRequest } from './types';
 import type { ClockAlternativeRunView, ClockAlternativeView } from './resultTypes';
 import type { WorkerClockGenerator } from './workerViews';
 
-type Request = PlanRequest | ShortPeriodRequest | TaskRequest;
-type Completed = PrimaryCompletedResponse | ShortPeriodCompletedResponse | TaskCompletedResponse;
+type Request = PlanRequest | TaskRequest;
+type Completed = PrimaryCompletedResponse | TaskCompletedResponse;
 type Protocol = NonNullable<Completed['resumeEvidence']>['saved'];
 type Clock = ClockAlternativeRun['alternatives'][number];
 type Sources = WeakMap<ClockAlternativeView, Clock>;
@@ -41,7 +41,7 @@ function protocol(engine: WorkerClockGenerator, config: Config, request: Request
     const target = deeper ? { ...config, overrides: { ...config.overrides, search_for_fewer_wake_ups: true } } : config;
     const resolved = engine.workerProtocolFor(ORDINARY_ENGINE_REVISION, ORDINARY_MODEL_VERSION)({
         config: target, stage: deeper ? 'improve' : ticket.stage, task: ticket.id, pass,
-        short: request.type === 'short-period', context,
+        context,
         signatures: (task?.assessedSignatures ?? []).map(value => deeper ? deeperVerificationSignature(value) : value),
         listed_ids: task?.listedIds, allowance: task?.smallerTimeStudyAllowance, cut: task?.confirmationCut,
         find_context: deeper ? undefined : task?.findContext, finding: !deeper && task?.finding === true,
@@ -101,8 +101,7 @@ export function withEvidence(engine: WorkerClockGenerator, request: Request, con
         const result = execute(capture);
         if (ticket.kind !== 'execute' || ticket.run !== String(request.runId)
             || (request.type === 'plan' && (ticket.id !== 'primary' || ticket.slot !== 0 || !capture.context))
-            || (request.type === 'task' && (ticket.id !== request.taskId || ticket.slot <= 0))
-            || (request.type === 'short-period' && (ticket.id !== SHORT_PERIOD_CLOCK_ID || ticket.slot !== -1))) return result;
+            || (request.type === 'task' && (ticket.id !== request.taskId || ticket.slot <= 0))) return result;
         try {
             const saved = protocol(engine, config, dispatch, result, capture, false);
             if (saved) {
@@ -122,7 +121,7 @@ export function withEvidence(engine: WorkerClockGenerator, request: Request, con
     };
     return engine.observeVerification(() => {}, () => engine.verificationRequest(config, {
         ...options, search_stage: stage === 'default' ? undefined : stage,
-    }, () => request.type === 'short-period' ? engine.shortVerification(run) : run()));
+    }, run));
 }
 
 export async function completeProofs(engine: WorkerClockGenerator, response: Completed,
@@ -131,8 +130,7 @@ export async function completeProofs(engine: WorkerClockGenerator, response: Com
     const owners = await Promise.all(clocks.map(clock => identities.get(clock)));
     if (!keep) return;
     const evidence = response.resumeEvidence;
-    const pricing = response.type !== 'short-period-completed' &&
-        proofRequested({ ...config, overrides: { ...config.overrides, search_for_fewer_wake_ups: true } }, {});
+    const pricing = proofRequested({ ...config, overrides: { ...config.overrides, search_for_fewer_wake_ups: true } }, {});
     for (const [index, clock] of clocks.entries()) {
         const ledger = clock.assessment.proof_ledger;
         const identity = owners[index];

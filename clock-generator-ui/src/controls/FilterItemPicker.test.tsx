@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { fireEvent, screen, within } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { names, show } from '@/test/fixtures';
 import { FilterItemPicker } from './FilterItemPicker';
 
@@ -36,4 +36,38 @@ it('locks a recipe that disallows quality to Normal', () => {
     expect(picker.getByText('This recipe has no quality')).toBeDefined();
     expect(picker.getByRole('radio', { name: 'Normal' }).getAttribute('aria-checked')).toBe('true');
     expect(picker.getByRole<HTMLButtonElement>('radio', { name: 'Uncommon' }).disabled).toBe(true);
+});
+
+describe('the focus while the picker opens', () => {
+    afterEach(() => { vi.useRealTimers(); });
+    /** Opens the picker with its opening transition still to run; `finishOpening` runs it to its end */
+    const open = () => {
+        vi.useFakeTimers();
+        show(<FilterItemPicker anchor={document.body} label="Choose an item" item_names={['iron-ore', 'iron-plate']}
+            quantity_label="Stock to maintain" onClose={() => {}} onApply={vi.fn()} />);
+        const dialog = screen.getByRole('dialog');
+        return { dialog, picker: within(dialog), finishOpening: () => act(() => { vi.runOnlyPendingTimers(); }) };
+    };
+
+    it('stays in the field the user moved to before the picker finished opening', () => {
+        const { picker, finishOpening } = open();
+        const stock = picker.getByLabelText('Stock to maintain');
+        act(() => stock.focus());
+        finishOpening();
+        expect(document.activeElement).toBe(stock);
+    });
+
+    it('is in the search box once open, where the user did nothing', () => {
+        const { picker, finishOpening } = open();
+        finishOpening();
+        expect(document.activeElement).toBe(picker.getByRole('textbox', { name: 'Search items' }));
+    });
+
+    it('goes to the search box where the dialog itself took it', () => {
+        const { dialog, picker, finishOpening } = open();
+        act(() => dialog.focus());
+        expect(document.activeElement).toBe(dialog);
+        finishOpening();
+        expect(document.activeElement).toBe(picker.getByRole('textbox', { name: 'Search items' }));
+    });
 });

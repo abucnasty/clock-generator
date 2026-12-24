@@ -3,9 +3,9 @@ import { isItemRef, itemLabel, itemRefOf, itemRefOrNullOf, type ItemRef } from '
 import type { Config } from '../../config';
 import { FactorioDataService } from '../../data/factorio-data-service';
 import type { RawTransferRecord } from './unclocked-run-build';
-import type { RunOptions } from './unclocked-run-types';
-import { decodeCorpus } from './run-corpus';
-import { rememberWireWitness } from '../assessment';
+import type { BuildRun, RunOptions } from './unclocked-run-types';
+import { decodeCorpusValue } from './run-corpus';
+import { rememberFailureState, rememberWireWitness } from '../assessment';
 import { wire_item, wire_loss_outcome, wire_transitions } from './core-run-wire';
 import { OpenRange } from '../../data-types';
 import { EntityId, EntityType, type EntityRegistry } from '../../entities';
@@ -175,22 +175,25 @@ export function freshIdOf(registry: EntityRegistry, id: string): EntityId {
 }
 
 
-/** A value of the answer in the codec, its markers read (-0, NaN, the infinities, undefined) */
-export const decoded = (value: unknown): unknown => value === undefined ? undefined : decodeCorpus(JSON.stringify(value));
+/**
+ * A value of the answer in the codec, its markers read (-0, NaN, the infinities, undefined). A part without a marker is the
+ * answer's own object, which every other reader gets too: only read it, never write to it (`decodeCorpusValue`)
+ */
+export const decoded = (value: unknown): unknown => decodeCorpusValue(value);
 
 
 /** One value of a compact stock series, its codec marker read (`{"~": "-0"}` and the like to its number, as `decoded` reads
  * it); a series holds numbers, strings and booleans only, so an object that is no number's marker is refused */
 function stockValueOf(value: unknown): unknown {
     if (value === null || typeof value !== "object" || isItemRef(value)) return value;
-    const made = decodeCorpus(JSON.stringify(value));
+    const made = decodeCorpusValue(value);
     if (made !== null && typeof made === "object") throw new Error(`the core's stock: a series value ${JSON.stringify(value)}`);
     return made;
 }
 
 
 /** A run list `[v0, n0, v1, n1, ...]` made the series it stands for: each value decoded once, then put in its n places */
-function seriesOfRuns(runs: unknown, at: string): unknown[] {
+function seriesOfRuns(runs: unknown, at: string, through?: number): unknown[] {
     if (!Array.isArray(runs) || runs.length % 2 !== 0) throw new Error(`the core's stock: ${at} is not a run list`);
     let length = 0;
     for (let index = 1; index < runs.length; index += 2) {
@@ -205,18 +208,20 @@ function seriesOfRuns(runs: unknown, at: string): unknown[] {
         out.fill(stockValueOf(runs[index]), filled, end);
         filled = end;
     }
-    return out;
+    return through === undefined ? out : out.slice(0, through);
 }
 
 
-export function recordOf(value: unknown): Record<string, unknown> {
-    return value === null || typeof value !== "object" || Array.isArray(value) ? {} : Object.fromEntries(Object.entries(value));
+/** The members of an object of the answer, itself and not a copy: read only. No object has none */
+export function recordOf(value: unknown): Readonly<Record<string, unknown>> {
+    return value === null || typeof value !== "object" || Array.isArray(value) ? {} : value as Record<string, unknown>;
 }
 
 
-function stockRecordOf(value: unknown, at: string): Record<string, unknown> {
+/** An object of the stock, itself and not a copy: a copy would make every series that is made at its first read (`madeAtFirstRead`) */
+function stockRecordOf(value: unknown, at: string): Readonly<Record<string, unknown>> {
     if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error(`the core's stock: ${at} is not an object`);
-    return Object.fromEntries(Object.entries(value));
+    return value as Record<string, unknown>;
 }
 
 
@@ -248,13 +253,13 @@ function inventorySeriesOf(member: unknown, at: string, readSeries: (series: unk
 
 /** An entity of the compact stock (a machine or an inserter), its members in their order: each array a run list, each object's
  * arrays (an item's series in `inputs`, `outputs`) run lists, any other member a value */
-function stockEntityOf(entity: unknown, at: string): Record<string, unknown> {
+function stockEntityOf(entity: unknown, at: string, through?: number): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     for (const [key, member] of Object.entries(stockRecordOf(entity, at))) {
         if (key === "inputs" || key === "outputs") {
-            out[key] = inventorySeriesOf(member, `${at}.${key}`, (series, where) => () => seriesOfRuns(series, where));
+            out[key] = inventorySeriesOf(member, `${at}.${key}`, (series, where) => () => seriesOfRuns(series, where, through));
         } else if (Array.isArray(member)) {
-            const values = seriesOfRuns(member, `${at}.${key}`);
+            const values = seriesOfRuns(member, `${at}.${key}`, through);
             out[key] = key === "held_item" ? values.map((value, index) => itemRefOrNullOf(value, `${at}.${key}[${index}]`)) : values;
         } else if (member === null) {
             // a member TypeScript holds undefined (the full detail's `fuel` of a machine with no fuel slot)
@@ -279,7 +284,7 @@ const isCount = (value: unknown, least: number): value is number => typeof value
  * once a pair (a copy's stepped value once a copy), then put in its places. Checked and decoded at once; the places are
  * written by the function given back (`periodicEntityOf` calls it at the series' first read).
  */
-function seriesOfPeriods(series: unknown, at: string, names: readonly unknown[] | null): () => unknown[] {
+function seriesOfPeriods(series: unknown, at: string, names: readonly unknown[] | null, through?: number): () => unknown[] {
     if (!Array.isArray(series)) throw new Error(`the core's stock: ${at} is not a series`);
     if (series.length === 0) return () => [];
     if (series.length !== 5) throw new Error(`the core's stock: ${at} is a series of ${series.length} parts`);
@@ -339,7 +344,8 @@ function seriesOfPeriods(series: unknown, at: string, names: readonly unknown[] 
             }
         }
         fill(tail as unknown[], tail_values);
-        return out;
+        // a copy: an array shortened in place can keep the room of its full length
+        return through === undefined ? out : out.slice(0, through);
     };
 }
 
@@ -365,14 +371,14 @@ const CODED_MEMBERS: Record<"machines" | "inserters", Set<string>> = {
 
 
 /** An entity of the periodic stock (a machine or an inserter), its members in their order, as `stockEntityOf` reads the runs form */
-function periodicEntityOf(entity: unknown, at: string, names: readonly string[], items: readonly (ItemRef | null)[], coded: Set<string>): Record<string, unknown> {
+function periodicEntityOf(entity: unknown, at: string, names: readonly string[], items: readonly (ItemRef | null)[], coded: Set<string>, through?: number): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     for (const [key, member] of Object.entries(stockRecordOf(entity, at))) {
         if (key === "inputs" || key === "outputs") {
-            out[key] = inventorySeriesOf(member, `${at}.${key}`, (series, where) => seriesOfPeriods(series, where, null));
+            out[key] = inventorySeriesOf(member, `${at}.${key}`, (series, where) => seriesOfPeriods(series, where, null, through));
         } else if (Array.isArray(member)) {
             const table = key === "held_item" ? items : coded.has(key) ? names : null;
-            madeAtFirstRead(out, key, seriesOfPeriods(member, `${at}.${key}`, table));
+            madeAtFirstRead(out, key, seriesOfPeriods(member, `${at}.${key}`, table, through));
         } else if (member === null) {
             // as `stockEntityOf`: a member TypeScript holds undefined
             out[key] = undefined;
@@ -385,7 +391,7 @@ function periodicEntityOf(entity: unknown, at: string, names: readonly string[],
 
 
 /** The periodic form (`stock_periods`) read into the object `stockOf` gives for the runs form: `form` and `names` left out */
-function stockOfPeriods(stock: Record<string, unknown>): unknown {
+function stockOfPeriods(stock: Record<string, unknown>, through?: number): unknown {
     const { names, items } = stock;
     if (!Array.isArray(names) || !names.every((name: unknown): name is string => typeof name === "string")) {
         throw new Error("the core's stock: names is not a list of texts");
@@ -397,7 +403,7 @@ function stockOfPeriods(stock: Record<string, unknown>): unknown {
         if (key === "form" || key === "names" || key === "items") continue;
         if (key === "machines" || key === "inserters") {
             if (!Array.isArray(member)) throw new Error(`the core's stock: ${key} is not a list`);
-            out[key] = member.map((entity, index) => periodicEntityOf(entity, `${key}[${index}]`, names, item_table, CODED_MEMBERS[key]));
+            out[key] = member.map((entity, index) => periodicEntityOf(entity, `${key}[${index}]`, names, item_table, CODED_MEMBERS[key], through));
         } else {
             out[key] = decoded(member);
         }
@@ -411,16 +417,16 @@ function stockOfPeriods(stock: Record<string, unknown>): unknown {
  * form (`stock_periods`): the old form's object with
  * `form` (and `names`) left out, each series filled straight from its compact form (never expanded to the old text first)
  */
-export function stockOf(value: unknown): unknown {
+export function stockOf(value: unknown, through?: number): unknown {
     const stock = stockRecordOf(value, "stock");
-    if (stock.form === "periods") return stockOfPeriods(stock);
+    if (stock.form === "periods") return stockOfPeriods(stock, through);
     if (stock.form !== "runs") throw new Error("the core's stock is not in the runs or the periods form");
     const out: Record<string, unknown> = {};
     for (const [key, member] of Object.entries(stock)) {
         if (key === "form") continue;
         if (key === "machines" || key === "inserters") {
             if (!Array.isArray(member)) throw new Error(`the core's stock: ${key} is not a list`);
-            out[key] = member.map((entity, index) => stockEntityOf(entity, `${key}[${index}]`));
+            out[key] = member.map((entity, index) => stockEntityOf(entity, `${key}[${index}]`, through));
         } else {
             out[key] = decoded(member);
         }
@@ -437,12 +443,12 @@ function memoizeStockGetters<T extends object>(target: T, keys: readonly (keyof 
 }
 
 
-/** Read only each series the trial asks for, including for the narrower stock details. */
-export function verifiedStockOf(value: unknown): StockRecording {
+/** Read only each series the trial asks for, including for the narrower stock details. `through`: only the first ticks, as a run that ended there gives them. */
+export function verifiedStockOf(value: unknown, through?: number): StockRecording {
     const { ticks, detail, machines, inserters } = z.object({
         ticks: z.number(), detail: z.enum(["full", "loop-windows", "wake-ups", "hands", "hand-items", "hand-inputs"]).optional(),
         machines: z.array(z.unknown()), inserters: z.array(z.unknown()),
-    }).parse(stockOf(value));
+    }).parse(stockOf(value, through));
     const machineOf = (value: unknown): MachineStockSeries => {
         const row = stockRecordOf(value, "machine");
         const inventory = (value: unknown, at: string): ItemStockSeries[] => {
@@ -490,9 +496,29 @@ export function verifiedStockOf(value: unknown): StockRecording {
             if (Object.prototype.hasOwnProperty.call(row, key)) madeAtFirstRead(inserter, key, () => flagSeries(row[key], `${inserter_id}.${key}`));
         }
         memoizeStockGetters(inserter, ["held", "held_item", "status", "factorio_state"], row);
+        // Not left empty or undefined: a reader of a series this detail leaves out asked its run for too little, and must not
+        // take that for a hand that never waited. The error is of the reader, not of the core's answer.
+        if (detail === "hand-items") for (const key of ["status", "factorio_state", "at_pickup", "drop_room"]) {
+            madeAtFirstRead(inserter, key, () => { throw new Error(`the core's stock: ${inserter_id}.${key} is not recorded in "hand-items" (ask for a wider stock_detail)`); }, false);
+        }
         return inserter;
     };
-    return { ticks, ...(detail !== undefined && { detail }), machines: machines.map(machineOf), inserters: inserters.map(inserterOf) };
+    return { ticks: through ?? ticks, ...(detail !== undefined && { detail }), machines: machines.map(machineOf), inserters: inserters.map(inserterOf) };
+}
+
+
+/**
+ * The stock of the run's span, and with `record_next_repeat` the recording that goes on past it. The span ends where the repeat
+ * closes, a whole tick: the recorded duration can be just under it, a fractional window cycle times a count.
+ */
+export function stocksOf(options: RunOptions, stock: unknown, repeat: BuildRun["state_repeat"]): Pick<BuildRun, "machine_stock" | "next_repeat_stock"> {
+    if (options.machine_stock !== true) return { machine_stock: undefined };
+    const recorded = verifiedStockOf(stock);
+    if (options.record_next_repeat !== true || repeat === undefined) return { machine_stock: recorded };
+    const closing_tick = (repeat.from_bin + repeat.cycle_bins) * repeat.bin_ticks;
+    // a run that prices its repeat records its span alone
+    // each has series of its own, so the kept stock of a clock does not hold those of the longer one
+    return recorded.ticks > closing_tick ? { machine_stock: verifiedStockOf(stock, closing_tick), next_repeat_stock: recorded } : { machine_stock: recorded };
 }
 
 
@@ -572,6 +598,7 @@ export function rememberLossWireWitnesses(raw: unknown, outcome: LossOutcome): v
         const record = raw_trial as Record<string, unknown>;
         const parsed_trial = outcome.trials[i];
         rememberWireWitness(parsed_trial, record.return_witness);
+        rememberFailureState(parsed_trial, record.failure);
         if (parsed_trial.priced_repeat !== undefined && typeof record.priced_repeat === "object" && record.priced_repeat !== null) {
             rememberWireWitness(parsed_trial.priced_repeat, (record.priced_repeat as Record<string, unknown>).return_witness);
         }

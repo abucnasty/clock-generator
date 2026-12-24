@@ -12,11 +12,11 @@ import { TICK_LOOPS, withTickLedger, type TickLedgerCount } from "./tick-ledger"
 const total = (count: TickLedgerCount) => count.rows.reduce((sum, row) => sum + row.ticks, 0);
 
 /**
- * One generation of a small build (accumulator 320 unless another is given), with a ledger open. The ticks of the generation are counted
+ * One generation of a small build (copper cable unless another is given), with a ledger open. The ticks of the generation are counted
  * apart, at the tick itself: the native job reports its executed loop ticks independently of the ledger.
  */
 async function generatedCounted(options: Partial<GenerateClockOptions> = {}, overrides: Config["overrides"] = {},
-    read_shadows = true, file: string = config_paths.ACCUMULATOR_320): Promise<{ count: TickLedgerCount; calls: number }> {
+    read_shadows = true, file: string = config_paths.COPPER_CABLE_FAST): Promise<{ count: TickLedgerCount; calls: number }> {
     const loaded = await loadConfigFromFile(file);
     const config = { ...loaded, overrides: { ...loaded.overrides, ...overrides } };
     const close = openNativeSession();
@@ -33,7 +33,7 @@ async function generatedCounted(options: Partial<GenerateClockOptions> = {}, ove
 
 /** The ticks simulated with no ledger asked for are the ticks simulated with one: the ledger asks for no run and changes none */
 async function callsWithNoLedger(): Promise<number> {
-    const config = await loadConfigFromFile(config_paths.ACCUMULATOR_320);
+    const config = await loadConfigFromFile(config_paths.COPPER_CABLE_FAST);
     const close = openNativeSession();
     const watch = watchNativeTicks();
     try {
@@ -52,7 +52,7 @@ describe("the tick ledger of a generation", () => {
     beforeAll(async () => {
         generation = await generatedCounted();
         calls_with_no_ledger = await callsWithNoLedger();
-    }, 600_000);
+    }, 60_000);
 
     it("counts every tick the generation simulates: the ledger's ticks equal the native job's executed ticks", () => {
         expect(generation.calls).toBeGreaterThan(0);
@@ -74,7 +74,7 @@ describe("the tick ledger of a generation", () => {
         const work_only = await generatedCounted({}, {}, false);
         expect(total(work_only.count)).toBe(work_only.calls);
         expect(work_only.calls).toBe(calls_with_no_ledger);
-    }, 600_000);
+    }, 60_000);
 
     it("gives every warm-up run a shadow or none: for each maker and purpose the shadows are the runs of the warm-up loop", () => {
         const runsOf = (rows: { maker: string | null; purpose: string; runs: number }[]) => {
@@ -99,24 +99,21 @@ describe("the tick ledger of a generation", () => {
 it("counts all native ticks with orbit judging active, including loss trials", async () => {
     vi.stubEnv("CLOCK_ORBIT_JUDGING", "1");
     try {
-        const { count, calls } = await generatedCounted();
+        const { count, calls } = await generatedCounted({}, {}, true, config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
         expect(count.rows.some(row => row.loop === "loss_trials" && row.ticks > 0)).toBe(true);
         expect(total(count)).toBe(calls);
     } finally {
         vi.unstubAllEnvs();
     }
-}, 600_000);
-
-// The describes below generate copper cable (a 2 s job of the record) in place of accumulator 320 (27 s): each needs only a run that its
-// option or switch adds, which copper cable makes too.
+}, 60_000);
 
 // the maker log and its repeat check run a clock again, only where the log asks for them
 describe("the tick ledger of a generation with the maker log and its repeat check", () => {
     let generation: Awaited<ReturnType<typeof generatedCounted>>;
 
     beforeAll(async () => {
-        generation = await generatedCounted({ makerLog: () => { }, maker_log_repeat_check: true }, {}, true, config_paths.COPPER_CABLE_FAST);
-    }, 600_000);
+        generation = await generatedCounted({ makerLog: () => { }, maker_log_repeat_check: true });
+    }, 60_000);
 
     it("counts every tick, and the repeat check's runs to their own purpose", () => {
         expect(total(generation.count)).toBe(generation.calls);
@@ -132,8 +129,8 @@ describe("the tick ledger of a generation that proves every start phase", () => 
 
     beforeAll(async () => {
         process.env.CLOCK_PROOF_PHASES = "1";
-        generation = await generatedCounted({}, {}, true, config_paths.COPPER_CABLE_FAST);
-    }, 900_000);
+        generation = await generatedCounted();
+    }, 60_000);
 
     afterAll(() => {
         if (proof === undefined) delete process.env.CLOCK_PROOF_PHASES;
@@ -152,8 +149,8 @@ describe("the tick ledger of a generation that checks start dependence", () => {
     let generation: Awaited<ReturnType<typeof generatedCounted>>;
 
     beforeAll(async () => {
-        generation = await generatedCounted({}, { check_start_dependence: true }, true, config_paths.COPPER_CABLE_FAST);
-    }, 600_000);
+        generation = await generatedCounted({}, { check_start_dependence: true });
+    }, 60_000);
 
     it("counts every tick, and the runs from the other starts to their own purposes", () => {
         expect(total(generation.count)).toBe(generation.calls);

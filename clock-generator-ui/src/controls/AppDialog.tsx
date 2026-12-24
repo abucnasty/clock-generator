@@ -1,4 +1,4 @@
-import { Close } from '@mui/icons-material';
+import Close from '@mui/icons-material/Close';
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, IconButton, type DialogProps } from '@mui/material';
 import { EditingDialogContext } from './editingDialogs';
 import { useContext, useLayoutEffect, useId, useRef, type FormEvent, type ReactNode, type Ref } from 'react';

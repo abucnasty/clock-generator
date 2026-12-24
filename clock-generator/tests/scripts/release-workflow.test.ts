@@ -3,6 +3,7 @@
 // already tested the same tree. Before this check, `production` was skipped on such a release.
 // It also checks where the variable `PREVIEW_COMMIT` is set: on the build line of the `preview` job and nowhere else,
 // so that the page of the preview has a banner with the commit and the page of production has none.
+// And it checks that the Cloudflare secrets are read only by the two jobs of the environment that holds them.
 import fs from 'fs';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
@@ -17,7 +18,7 @@ function withoutStatusFunction(jobs: ReturnType<typeof readWorkflow>['jobs']) {
 
 describe('release.yml', () => {
     const text = fs.readFileSync(release_yml, 'utf8');
-    const { jobs, steps, step, source } = readWorkflow(text);
+    const { on, env, concurrency, jobs, steps, step, source } = readWorkflow(text);
     const scripts = (id: string) => steps(id).map(item => item.run).join('\n');
     const condition = (id: string) => jobs[id].if ?? '';
 
@@ -43,6 +44,18 @@ describe('release.yml', () => {
         expect(withoutStatusFunction(parsed.jobs)).toEqual(['production']);
     });
 
+    it('runs for a push to master or prod or by hand, and releases and deploys only on prod', () => {
+        expect(on).toEqual({ push: { branches: ['master', 'prod'] }, workflow_dispatch: null });
+        for (const id of ['release', 'production']) {
+            expect(condition(id), id).toMatch(/^\$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/prod' && /);
+            expect(condition(id), id).not.toContain('master');
+        }
+    });
+
+    it('queues each branch by itself, so that a push to master cannot cancel a release that waits', () => {
+        expect(concurrency).toEqual({ group: 'release-${{ github.ref }}', 'cancel-in-progress': false });
+    });
+
     describe('a release of the generator alone', () => {
         const find_step = step('release', 'Find what is new').run!;
 
@@ -51,7 +64,7 @@ describe('release.yml', () => {
             expect(text).not.toMatch(/uses:\s*\.\/\.github\/workflows\/(?!test\.yml)/);
         });
 
-        it('refuses a merge whose generator version already has a release', () => {
+        it('refuses a push whose generator version already has a release', () => {
             expect(find_step).toContain('gh release view "v$VERSION"');
             expect(find_step).toContain('Nothing to release');
             expect(find_step).toContain('exit 1');
@@ -61,7 +74,7 @@ describe('release.yml', () => {
             expect(find_step).toContain('echo "generator=true" >> "$GITHUB_OUTPUT"');
             const create = step('release', 'Create GitHub Release');
             expect(create.if).toBe("steps.new.outputs.generator == 'true'");
-            expect(create.run).toContain('gh release create "v$VERSION"');
+            expect(create.run).toContain('.github/scripts/create-release.sh "$VERSION" "$GITHUB_SHA"');
             expect(jobs.release.outputs?.released).toBe('${{ steps.release.outputs.released }}');
         });
 
@@ -69,10 +82,9 @@ describe('release.yml', () => {
             expect(step('release', 'Check versions are in sync').run).toContain('versions differ: clock-generator $GENERATOR, clock-generator-ui $UI');
         });
 
-        it('stays behind the gate of release and hotfix merges', () => {
-            expect(scripts('release')).toContain('.github/scripts/release-gate.sh');
+        it('releases nothing on a run by hand, where the job succeeds with its steps skipped', () => {
             for (const name of ['Check versions are in sync', 'Find what is new']) {
-                expect(step('release', name).if, name).toBe("steps.gate.outputs.release == 'true'");
+                expect(step('release', name).if, name).toBe("github.event_name == 'push'");
             }
         });
 
@@ -109,6 +121,34 @@ describe('release.yml', () => {
             expect(condition('preview')).toContain("github.event_name == 'push'");
             expect(condition('preview')).toContain("github.ref == 'refs/heads/master'");
             expect(jobs.preview.needs).toEqual(['lookup', 'tests']);
+        });
+
+        it('restores no cache in a job that has secrets', () => {
+            for (const id of ['production', 'preview']) {
+                expect(steps(id).filter(({ uses }) => uses?.startsWith('actions/cache')), id).toEqual([]);
+            }
+        });
+    });
+
+    describe('the Cloudflare secrets', () => {
+        const deploy_jobs = ['production', 'preview'];
+
+        it('are read by jobs of the environment that holds them', () => {
+            for (const id of deploy_jobs) {
+                expect(jobs[id].environment, id).toBe('cloudflare');
+                expect(jobs[id].env, id).toMatchObject({
+                    CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}',
+                    CLOUDFLARE_ACCOUNT_ID: '${{ secrets.CLOUDFLARE_ACCOUNT_ID }}',
+                });
+            }
+        });
+
+        it('are read by no other job and not at the level of the workflow, where they would be empty', () => {
+            expect(JSON.stringify(env)).not.toContain('CLOUDFLARE');
+            for (const id of Object.keys(jobs).filter(id => !deploy_jobs.includes(id))) {
+                expect(jobs[id].environment, id).toBeUndefined();
+                expect(source(id).body, id).not.toContain('CLOUDFLARE');
+            }
         });
     });
 

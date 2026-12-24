@@ -1,5 +1,5 @@
 import { entityLabel } from 'clock-generator/light';
-import { WarningAmber } from '@mui/icons-material';
+import WarningAmber from '@mui/icons-material/WarningAmber';
 import { Box, ButtonBase, Tooltip, Typography } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import { useCallback, useMemo, useState, type ComponentProps, type ReactNode } from 'react';

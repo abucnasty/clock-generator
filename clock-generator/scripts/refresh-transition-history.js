@@ -8,6 +8,10 @@
  *   node scripts/refresh-transition-history.js            # regenerate and write the archive
  *   node scripts/refresh-transition-history.js --dry-run  # report differences without writing
  *   node scripts/refresh-transition-history.js --report <path.json>
+ *
+ * The test also pins the archive's search schedule (every stable clock qualifies, and grenade runs the region stage) by mocking
+ * private search modules, which a script may not load. This script generates with the current schedule, so the runs it writes
+ * for grenade and utility science differ from the ones the test reads.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -169,11 +173,8 @@ function diffHistories(oldRuns, newRuns) {
 }
 
 function trackUnarchivedRequests() {
-    const { planningPeriodOf } = dist('config/planning-period.js');
     const makers = dist('crafting/maker-log.js');
-    const generation = dist('crafting/generate-clock.js');
     const { TIGHTEN_SELECTED_MAKER } = dist('crafting/tighten-selected-task.js');
-    const regionLayer = dist('crafting/region-layer.js');
 
     let unarchived = false;
     function outsideArchive(work) {
@@ -184,26 +185,11 @@ function trackUnarchivedRequests() {
 
     const origTimedMaker = makers.timedMaker;
     makers.timedMaker = (id, work) =>
-        (/^lcm-\d+$/.test(id) || id === TIGHTEN_SELECTED_MAKER) ? outsideArchive(() => origTimedMaker(id, work)) : origTimedMaker(id, work);
-
-    const origGenerate = generation.generateClockForConfig;
-    generation.generateClockForConfig = (config, options) => {
-        const overrides = config.overrides;
-        const tiling = planningPeriodOf(config) !== undefined && overrides?.terminal_swing_count !== undefined
-            && overrides?.derive_clock_windows === false && options?.verify_as_built === false
-            && options.lane_hand_room === 'always' && options.fuel_consumption_view === false && options.modulo_blueprint === false;
-        return tiling ? outsideArchive(() => origGenerate(config, options)) : origGenerate(config, options);
-    };
-
-    const origLift = regionLayer.liftedClockOf;
-    regionLayer.liftedClockOf = (...args) =>
-        /_lcm_\d+$/.test(args[3].id) ? outsideArchive(() => origLift(...args)) : origLift(...args);
+        id === TIGHTEN_SELECTED_MAKER ? outsideArchive(() => origTimedMaker(id, work)) : origTimedMaker(id, work);
 
     return {
         active: () => unarchived,
         restore() {
-            regionLayer.liftedClockOf = origLift;
-            generation.generateClockForConfig = origGenerate;
             makers.timedMaker = origTimedMaker;
         },
     };

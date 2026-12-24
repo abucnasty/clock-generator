@@ -5,9 +5,9 @@ import { BrowserAttempt } from './browserAttempt';
 import type { InternalError } from '@/utils/internalError';
 import type { ValidationDiagnostic } from '@/utils/buildValidation';
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
-import { canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, type OrdinaryState, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, SHORT_PERIOD_CLOCK_ID, TAKT_WITNESS_MAKER } from 'clock-generator/light';
+import { canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, type OrdinaryState, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, TAKT_WITNESS_MAKER } from 'clock-generator/light';
 import type { FindPreviewTracker } from 'clock-generator/light';
-import type { CraftingMachineData, DispatchTicket, PricedProofRequest, ProofIdentity, ProofReplays, RecipeLookup, WorkerRequest, PlannedResponse, PrimaryCompletedResponse, RepeatedUnitsRecovery, ShortPeriodCompletedResponse, TaskCompletedResponse } from '@/worker/types';
+import type { CraftingMachineData, DispatchTicket, PricedProofRequest, ProofIdentity, ProofReplays, RecipeLookup, WorkerRequest, PlannedResponse, PrimaryCompletedResponse, RepeatedUnitsRecovery, TaskCompletedResponse } from '@/worker/types';
 import type { ClockAlternativeRunView, ClockAlternativeView, FuelViewData, ShiftOptionsView, GenerationAssumptions } from '@/worker/resultTypes';
 import { proofClocksOf } from '@/worker/types';
 import { totalTicks, CORE_LOG_PREFIX, coreSummaryOf, type CoreTally, type CoreTaskCounts } from '@/worker/coreTally';
@@ -122,7 +122,10 @@ export interface UseSimulationWorkerResult {
     last_stop: RunStop | null;
     /** The results on screen are of a run the player stopped */
     stopped_early: boolean;
-    /** The clock the player picked, which the last run did not make; null when it did, or there was no pick */
+    /**
+     * The clock the player picked, once a change of the list during a run or the return of kept results left it out. Kept
+     * after the run ends, until the next pick, Select recommended, run or clear; null when no pick was lost
+     */
     pick_gone: { label: string } | null;
     /** Bumped each time kept results come back on an empty Results (not on load) */
     restored_id: number;
@@ -175,7 +178,7 @@ export function generationRequest(generation: Generation, worker: Worker, can_re
 }
 
 
-export type SavedResponse = PrimaryCompletedResponse | TaskCompletedResponse | ShortPeriodCompletedResponse;
+export type SavedResponse = PrimaryCompletedResponse | TaskCompletedResponse;
 
 interface KeptSlot<Response> {
     response: Response;
@@ -200,7 +203,6 @@ export interface DeeperSearchSource {
     original: Config;
     generated_for: GeneratedFor;
     passes: Map<PlanWait, KeptPass>;
-    short_period?: ShortPeriodCompletedResponse;
 }
 
 /** The priced proof a finished generation asked for, with the selected clock it belongs to */
@@ -270,7 +272,6 @@ export interface Generation {
     /** The planning worker is still assessing the primary alternative, after it sent the tasks */
     primary_pending: boolean;
     planner?: Worker;
-    short_run?: ClockAlternativeRunView | null;
     tightening_target?: ClockAlternativeView;
     detail?: string;
     /** What was on screen when it started, for a Cancel to bring back */
@@ -417,18 +418,15 @@ export function rankedGeneration(generation: Generation, use_merged_windows = fa
     const result = use_merged_windows && search.result ? search.result : ordinaryListing(search, use_merged_windows);
     const slots = generation.runs.map(proofClocksOf);
     const alternatives: ClockAlternativeView[] = [];
-    const short = proofClocksOf(generation.short_run ?? null);
-    const extra: ClockAlternativeView[] = [];
     const occurrences = result.occurrences.map(row => {
-        if (row.slot === -1) extra.push(short[row.offset]);
-        else alternatives.push(slots[row.slot][row.offset]);
+        alternatives.push(slots[row.slot][row.offset]);
         return JSON.stringify([row.run, row.attempt, row.stage, row.pass, row.slot, row.task, row.origin, row.lineage, row.ordinal]);
     });
     const ranks: number[] = [];
     result.table_order.forEach((index, place) => { ranks[index] = place + 1; });
-    return { alternatives, order: result.order.filter(index => index < alternatives.length),
+    return { alternatives, order: result.order,
         selected_index: result.display ?? 0, recommendation: result.recommendation, ranks, occurrences,
-        extra, preferred: result.preferred, display: result.display };
+        preferred: result.preferred, display: result.display };
 }
 
 
@@ -436,7 +434,7 @@ export function regionInputOf(generation: Generation): RegionLayerInput | null {
     const regions = generation.context?.regions;
     const so_far = rankedGeneration(generation);
     const clock = so_far.alternatives[so_far.selected_index];
-    if (regions === undefined || clock === undefined || clock.id === SHORT_PERIOD_CLOCK_ID) return null;
+    if (regions === undefined || clock === undefined) return null;
     return { regions, recommended: { id: clock.id, wake_ups: clock.assessment.wake_ups_per_minute, window_cycle_ticks: clock.simulationDurationTicks,
         windows: clock.clockWindows } };
 }
@@ -533,19 +531,19 @@ export function acceptTask(generation: Generation, response: TaskCompletedRespon
 
 
 // Copy only metadata paths touched by replay. Proof ledgers, histories and bytes stay shared.
-function replayRun(run: ClockAlternativeRunView, short: boolean): ClockAlternativeRunView {
+function replayRun(run: ClockAlternativeRunView): ClockAlternativeRunView {
     const row = (clock: ClockAlternativeView) => ({
         ...clock, assumptions: { ...clock.assumptions,
             overrides: { ...clock.assumptions.overrides, search_for_fewer_wake_ups: true } },
     });
     return {
-        ...run, signature: short ? run.signature : deeperVerificationSignature(run.signature),
+        ...run, signature: deeperVerificationSignature(run.signature),
         alternatives: run.alternatives.map(row),
         ...(run.merged_windows && { merged_windows: Object.fromEntries(Object.entries(run.merged_windows)
             .map(([key, clock]) => [key, row(clock)])) }),
-        ...(!short && run.wider_composition && { wider_composition: { ...run.wider_composition,
+        ...(run.wider_composition && { wider_composition: { ...run.wider_composition,
             signature: deeperVerificationSignature(run.wider_composition.signature) } }),
-        ...(run.also && { also: run.also.map(child => replayRun(child, short)) }),
+        ...(run.also && { also: run.also.map(child => replayRun(child)) }),
     };
 }
 
@@ -556,8 +554,8 @@ function prepareReplay(g: Generation, response: SavedResponse, task: ClockAltern
         if (!reusable(g, response, task, assessment, previous)) return;
         const source = response.type === 'primary-completed' ? response.primary : response.run;
         const child = response.type === 'task-completed' ? response.smallerTimeStudy : undefined;
-        const run = source === null ? null : replayRun(source, task.id === SHORT_PERIOD_CLOCK_ID);
-        const smaller = child && { ...child, run: child.run === null ? null : replayRun(child.run, false) };
+        const run = source === null ? null : replayRun(source);
+        const smaller = child && { ...child, run: child.run === null ? null : replayRun(child.run) };
         const runs = [run, smaller?.run ?? null];
         if (response.proofReplays && proofRequested(g.config, {})) {
             for (const [index, clock] of runs.flatMap(proofClocksOf).entries()) {
@@ -572,19 +570,15 @@ function prepareReplay(g: Generation, response: SavedResponse, task: ClockAltern
 }
 
 export function reuseTask(g: Generation, task: ClockAlternativeTask,
-    response: TaskCompletedResponse | ShortPeriodCompletedResponse, assessment?: TaskAssessment,
+    response: TaskCompletedResponse, assessment?: TaskAssessment,
     previous?: TaskAssessment, confirmation?: string): boolean {
     const prepared = prepareReplay(g, response, task, assessment, previous);
     if (!prepared || !g.search || !settleSlot(g.search, task.id, prepared.run, undefined, prepared.smaller,
-        true, response.type === 'task-completed' ? response.smallerTimeStudyAllowance : undefined)) return false;
+        true, response.smallerTimeStudyAllowance)) return false;
     rememberReusedProofs(g, response.proofReplays);
-    if (response.type === 'task-completed') {
-        restoreFindConfirmation(g, response.run, confirmation);
-        restoreFindConfirmation(g, response.smallerTimeStudy?.run ?? null, confirmation);
-        acceptTask(g, { ...response, run: prepared.run, smallerTimeStudy: prepared.smaller });
-    } else {
-        g.short_run = prepared.run;
-    }
+    restoreFindConfirmation(g, response.run, confirmation);
+    restoreFindConfirmation(g, response.smallerTimeStudy?.run ?? null, confirmation);
+    acceptTask(g, { ...response, run: prepared.run, smallerTimeStudy: prepared.smaller });
     return true;
 }
 

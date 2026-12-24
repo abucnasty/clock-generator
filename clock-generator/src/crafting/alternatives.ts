@@ -1,7 +1,7 @@
 import { invokeNode } from "./search/node-entry";
 import { preparedInvocation, nodeAttempt, nodePass, richListing, type NodeAttempt } from "./search/node-host";
-import { recordPricing, shortVerification, verificationRequest } from "./search/verification/record";
-import { openOrdinaryModel, smallerAfterParent, signaturesOf, stagesFor, startsShort, listedForFind, recommendationOf, canRecommendClock, listWithModel, SHORT_PERIOD_CLOCK_ID, type PreferenceModel, SMALLER_TIME_STUDY_MAKER } from "./search";
+import { recordPricing, verificationRequest } from "./search/verification/record";
+import { openOrdinaryModel, smallerAfterParent, signaturesOf, stagesFor, listedForFind, recommendationOf, listWithModel, type PreferenceModel, SMALLER_TIME_STUDY_MAKER } from "./search";
 import { activeOutputSwingPass, withOutputSwingPass, withOutputWaitEvidence, outputSwingListingOf, type OutputSwingLimit, type OutputSwingListing, type OutputSwingPass, type OutputSwingReport, outputSwingLimitInsights } from './output-swing-pass';
 import { outputSwingLimitOf } from './plan/output-swing-limit';
 import type { Config } from '../config';
@@ -46,7 +46,7 @@ import type { VerificationAssessment } from './alternatives-definitions';
 import { runAlternativeOfWithModel } from './alternatives-run-one';
 import { planClockAlternativesWithModel, reportClockArrival, runAlternative, runPendingSmallerTimeStudy } from './alternatives-plan';
 import type { ClockArrival } from './alternatives-plan';
-import { runCoordinatedSourcesTaskWithModel, runShortPeriodClockWithModel, runTaktWitnessOnBuild, startDependenceSummary, tightenSelectedOnBuild, whyNotStableOf } from './alternatives-tasks';
+import { runCoordinatedSourcesTaskWithModel, runTaktWitnessOnBuild, startDependenceSummary, tightenSelectedOnBuild, whyNotStableOf } from './alternatives-tasks';
 
 
 const REGION_LAYER_DESCRIPTION = "The build has repeated groups of machines. This clock was made for one group alone and is used on every group, "
@@ -250,37 +250,9 @@ function generateWithStartPhaseProof(model: PreferenceModel, config: Config, opt
         // Retire any pending Find previews before pricing can contradict the selected clock's sample.
         return withBuildRegions(buildRegionsOf(build), () =>
             invokeNode(() => preparedInvocation(build, options, model.version), () => withSelectedProof(withFindPreview(preview, () => {
-            let attempted: ClockAlternativeRun | null | undefined;
-            const tryShortClock = () => {
-                if (attempted === undefined) {
-                    attempted = inStagedPass("short_attempt", () => {
-                        const short = timedMaker(SHORT_PERIOD_CLOCK_ID, () =>
-                            withOutputSwingPass(build, undefined, () => shortVerification(() => runShortPeriodClockWithModel(model, build, options))));
-                        noteStagedSlot(SHORT_PERIOD_CLOCK_ID, "attempted", null, short !== null);
-                        return short;
-                    });
-                }
-                return attempted;
-            };
+            const attempt = nodeAttempt(original);
             // Keep progress reads on the caller's options, including callbacks installed during generation.
-            const attempt = nodeAttempt(original, () => attempted);
-            const legacy = generateWithOutputSwingPasses(model, build, options, owns_options, attempt, run => {
-                options.onClockArrival?.(run);
-                if (attempted === undefined && startsShort(run)) tryShortClock();
-            });
-            // Try once at the end if the ordinary search listed no clock with enable windows.
-            const short = tryShortClock();
-            attempt.finish?.(short);
-            if (short === null) return legacy;
-            const index = legacy.alternatives.length;
-            const alternatives = [...legacy.alternatives, ...short.alternatives];
-            const ranking = canRecommendClock(SHORT_PERIOD_CLOCK_ID)
-                ? listWithModel(model, [{ signature: "final", alternatives }], clock => clock.ranking)
-                : { alternatives, selected_index: index === 0 ? -1 : legacy.selected_index, order: [...legacy.order, index] };
-            if (makerLogOn()) {
-                for (const event of resultEvents(build, ranking, options.logger ?? default_logger, index)) emitMakerLog(() => event);
-            }
-            return { ...legacy, ...ranking };
+            return generateWithOutputSwingPasses(model, build, options, owns_options, attempt, run => options.onClockArrival?.(run));
         }), config, options)));
     }), undefined, undefined, shouldRecordProof(config, options))),
         { repeat_check: options.maker_log_repeat_check === true }, result => result.alternatives)));
@@ -290,7 +262,7 @@ function withSelectedProof(result: ClockAlternativesResult, config: Config, opti
     if (options.search_stage === "find" || (options.search_stage === "improve" && !options.prove_selected_clock) || !proofRequested(config, options)) return result;
     const selected = result.alternatives[result.selected_index];
     const ledger = selected?.assessment.proof_ledger;
-    if (ledger === undefined || selected.id === SHORT_PERIOD_CLOCK_ID) return result;
+    if (ledger === undefined) return result;
     const proof = priceClockLedger(ledger);
     recordPricing(selected, proof?.proof_ledger);
     // a staged generation's manifest: the selected clock's proof, after the passes; it makes no clock
@@ -599,7 +571,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     if (stagedCaptureOn() && currentRegionScope() === undefined) noteStagedRuns(runs.map((run, index) => ({ slot: run_slots[index], run, ran: ran.has(index) })));
     // Intermediate waits return a local listing only. Completed passes use the
     // planner's occurrence offsets to recover the exact assessed objects.
-    if (state.status !== "complete" && state.status !== "next-pass" && !attempt.finish) {
+    if (state.status !== "complete" && state.status !== "next-pass") {
         throw Error("Ordinary pass ended with outstanding work");
     }
     const found = state.found;

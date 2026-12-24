@@ -1,4 +1,3 @@
-import { ItemMap, type ItemRef } from '../data/item-ref';
 import { windowCycleTicks, type WindowCycle } from '../common/subtick-window-cycle';
 import assert from '../common/assert';
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from './sequence/cycle/target-ends';
@@ -6,7 +5,7 @@ import type { Config, EnableControlOverrideConfig, EnableControlRange } from '..
 import { InserterClock, unplannedInserterClocks } from './sequence/unplanned-inserter-clock';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import type { OpenRange } from '../data-types';
-import { Entity, EntityId, Inserter, Machine } from '../entities';
+import { EntityId } from '../entities';
 import type { Logger } from '../common/logger';
 import type { StockRecording } from './machine-stock';
 import { judgeCounterSpan } from './assessment';
@@ -21,7 +20,6 @@ import { alwaysEnabledByConfig, withInserterClocks } from './plan/unclocked-run-
 import { runBuild, seamOptionsOf, trialRunOf, type TrialRun } from './plan/unclocked-run-build';
 import { DeciderOrder, deciderBuildOrder, reversedDeciderOrder, shiftRangesForCircuitLatency, witnessDeciderBuildOrder, witnessDeciderOrderOn } from './installation';
 import { ExportedItem, exportShortfallsOfRun, exportedItemsOf } from './export-delivery';
-import { TakerOrder, independentTakerOrdersToCheck } from './taker-order';
 import { CIRCUIT_LATENCY_TICKS } from '../common/rule-constants';
 
 /**
@@ -129,7 +127,7 @@ export function clockBuildInputs(
     const named_start = run_options.keep_output_buffers === true || run_options.start_stock !== undefined;
     // a clock of whole ticks is counted by its own window cycle, also where the plan's is not whole (a clock rounded down)
     return [buildAsBuiltConfig(configuration, enable_windows, window_cycle_ticks, fuel_clocks, run_options.decider_order, main_clock_shift),
-        { logger: quietLogger(logger), cold_start: !named_start, output_belt: true, ...(Number.isInteger(window_cycle_ticks) && { window_cycle_ticks }), ...run_options }];
+        { logger: quietLogger(logger), cold_start: !named_start, output_belt: true, without_output_lines: true, ...(Number.isInteger(window_cycle_ticks) && { window_cycle_ticks }), ...run_options }];
 }
 
 /**
@@ -176,100 +174,6 @@ export function firstClockSpan(
     // the copy keeps the run's history getters: an unread history is asked only when a caller reads it; where the config's
     // histories are asked at once (`historiesAskedAtOnce`), the copy reads them now, as every copy did before
     return historiesAskedAtOnce(config) ? { ...run, stability_check } : withOwnStabilityCheck(run, stability_check);
-}
-
-/**
- * The orders of the inserters that take one product from one machine that a clock is checked under besides the default
- * one (`takerOrdersToCheck`): the game serves them in one fixed order that a config does not tell (see TakerOrder), so a
- * clock holds only where it does under each (its loss trials run under the default order alone). Settled by arithmetic on the windows: only takers enabled in
- * the same tick can be served one before the other, so the orders are those of the most takers of one product enabled
- * together (an inserter on no window is enabled all the time). Empty where no two are, as for a build without competing
- * takers, which is checked as before; takers that take turns in windows apart need no other order.
- */
-export function otherTakerOrdersOf(config: Config, windows: Map<string, OpenRange[]>, window_cycle_ticks: number): readonly TakerOrder[] {
-    const as_built = buildAsBuiltConfig(config, windows, window_cycle_ticks);
-    const registry = createEntityRegistryFromConfig(as_built);
-    const ticks = Math.ceil(window_cycle_ticks);
-    const enabled_at = new Map<string, Uint8Array | null>();
-    as_built.inserters.forEach((inserter, index) => {
-        const id = EntityId.forInserter(inserter.id ?? index + 1).id;
-        const control = inserter.overrides?.enable_control;
-        if (control?.mode !== "CLOCKED" || (control.window_cycle_ticks !== undefined && control.window_cycle_ticks !== window_cycle_ticks)) {
-            // always enabled, or on a clock of its own modulus: it can meet the others at any tick
-            enabled_at.set(id, null);
-            return;
-        }
-        const on = new Uint8Array(ticks);
-        for (const range of control.ranges) {
-            for (let tick = Math.floor(range.start); tick <= Math.min(ticks - 1, Math.floor(range.end)); tick++) on[tick] = 1;
-        }
-        enabled_at.set(id, on);
-    });
-    const contested_sources = new Map<string, {size: number; contested: number}>();
-    for (const group of competingTakerGroups(registry)) {
-        const most = mostContested(group, enabled_at, ticks);
-        if (most < 2) continue;
-        const id = group.machine.entity_id.id;
-        const previous = contested_sources.get(id);
-        contested_sources.set(id, {size: Math.max(previous?.size ?? 0, group.inserters.length),
-            contested: Math.max(previous?.contested ?? 0, most)});
-    }
-    // Sources choose independently: rotating every group together misses native mixed allocations.
-    return independentTakerOrdersToCheck(Array.from(contested_sources, ([id, group]) => ({id, ...group}))).slice(1);
-}
-
-/** The takers of one product of one machine */
-interface CompetingTakerGroup {
-    machine: Machine;
-    item: ItemRef;
-    inserters: Inserter[];
-}
-
-/**
- * The most takers of a group enabled in one tick: 0 or 1 where they take turns. Whether the machine holds enough for every
- * hand they can start in the ticks they share does not tell whether the order matters, and is not asked: on the jellynut
- * processing sample four takers share 118 ticks in which the machine holds and makes 1,197 jelly against the 960 their
- * 60 hands can take, and with them served in one order of the four the planned clock moves 96 of 128 a window cycle.
- */
-function mostContested(group: CompetingTakerGroup, enabled_at: ReadonlyMap<string, Uint8Array | null>, ticks: number): number {
-    const on = group.inserters.map(it => enabled_at.get(it.entity_id.id) ?? null);
-    let most = 0;
-    for (let tick = 0; tick < ticks && most < on.length; tick++) {
-        most = Math.max(most, on.reduce((sum, it) => sum + (it === null || it[tick] === 1 ? 1 : 0), 0));
-    }
-    return most;
-}
-
-/** The takers of one product of one machine, two or more of them, by machine and product */
-function competingTakerGroups(registry: ReturnType<typeof createEntityRegistryFromConfig>): CompetingTakerGroup[] {
-    const groups = new Map<string, ItemMap<CompetingTakerGroup>>();
-    const ordered: CompetingTakerGroup[] = [];
-    for (const inserter of registry.getAll().filter(Entity.isInserter)) {
-        if (!EntityId.isMachine(inserter.source.entity_id)) continue;
-        const machine = registry.getEntityByIdOrThrow(inserter.source.entity_id) as Machine;
-        for (const item of inserter.filtered_items) {
-            const key = inserter.source.entity_id.id;
-            const products = groups.get(key) ?? new ItemMap<CompetingTakerGroup>();
-            const group = products.get(item);
-            if (group === undefined) {
-                const next = { machine, item, inserters: [inserter] };
-                products.set(item, next);
-                ordered.push(next);
-            } else group.inserters.push(inserter);
-            groups.set(key, products);
-        }
-    }
-    return ordered.filter(group => group.inserters.length > 1);
-}
-
-/** The inserters that take one product from one machine, as lists of their ids by machine and product */
-export function competingTakersOf(config: Config): string[][] {
-    return competingTakersOfRegistry(createEntityRegistryFromConfig(config));
-}
-
-function competingTakersOfRegistry(registry: ReturnType<typeof createEntityRegistryFromConfig>): string[][] {
-    const groups = competingTakerGroups(registry).map(group => group.inserters.map(it => it.entity_id.id).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })));
-    return Array.from(new Map(groups.map(ids => [ids.join(","), ids] as const)).values());
 }
 
 /**

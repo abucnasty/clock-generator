@@ -1,6 +1,6 @@
 {
   "name": "clock-generator",
-  "version": "0.34.0",
+  "version": "0.34.1",
   "description": "Factorio clock generator for crafting machines",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -23,7 +23,6 @@
     "./resources/data-filtered.json": "./resources/data-filtered.json",
     "./resources/config-samples/*": "./resources/config-samples/*",
     "./test-data/import/*": "./src/import/fixtures/*",
-    "./test-data/crafting/short-period-circuit-chain.json": "./src/crafting/fixtures/short-period-circuit-chain.json",
     "./test-data/belt-join/converted-output-lines/iron-plate-80-car-chest.json": "./src/entities/belt/join/fixtures/converted-output-lines/iron-plate-80-car-chest.json",
     "./test-data/record/config-AUTOMATION_SCIENCE_240.json": "./record/config-AUTOMATION_SCIENCE_240.json",
     "./test-data/record/containers-container-wagon-legendary.json": "./record/containers-container-wagon-legendary.json",
@@ -61,10 +60,11 @@
   "scripts": {
     "build": "tsc && node scripts/engine-boundaries.js",
     "build:core-addon": "node ../clock-generator-core/scripts/build.mjs addon",
+    "build:core-addon:local": "node ../clock-generator-core/scripts/build.mjs addon --local",
     "verify": "tsc && node dist/verify-recording.js",
     "record": "tsc && node dist/record-in-factorio.js",
     "calls": "tsc && node dist/rule-calls.js",
-    "test": "vitest run --project unit --project core-replay",
+    "test": "tsc && vitest run --project unit --project unit-source --project core-replay --project core-replay-source",
     "test:generation": "tsc && vitest run --project generation",
     "test:all": "tsc && vitest run",
     "test:game": "vitest run --config vitest.game.config.ts",
@@ -78,7 +78,7 @@
     "docs:fields": "tsc && node scripts/docs/configuration-file-fields.js",
     "docs:game-labels": "node scripts/docs/check-game-labels.js",
     "docs:avoid-words": "node scripts/docs/avoid-words.js",
-    "test:docs": "vitest run --project unit tests/docs"
+    "test:docs": "tsc && vitest run --project unit tests/docs"
   },
   "keywords": [
     "factorio",

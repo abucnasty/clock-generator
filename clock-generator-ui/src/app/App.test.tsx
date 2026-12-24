@@ -16,9 +16,10 @@ import { core_assets } from '@/test/coreWasm';
 import { belt, build, infinityChest, inserter, machine } from '@/test/fixtures';
 import { straightTurboPickup } from '@/test/straightTurboPickup';
 import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
-import { buildKey, LEGACY_BUILD_KEY, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import { buildKey, LEGACY_BUILD_KEY, LOAD_OTHER_TAB_LABEL, LOADED_OTHER_TAB_MESSAGE, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import { contextKeyOf, readBuildViewContext, writeBuildViewContext } from './buildViewContext';
 import type { ResultsStore } from '@/features/results/storage/keptResults';
+import { ELEMENT_IDS } from '@/utils/firstProblem';
 import { encodeShareLink } from '@/utils/shareLink';
 import { parseFormConfig } from '@/utils/configForm/formConfig';
 import type { EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from '@/worker/types';
@@ -36,8 +37,6 @@ let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 let answerQuery: ((query: EngineQuery) => Promise<unknown>) | undefined;
 let validate: (request: Validate) => WorkerResponse | Promise<WorkerResponse>;
 let planned_view: ClockAlternativeView | undefined;
-let planned_short_view: ClockAlternativeView | undefined;
-let publishOrdinary: (() => void) | undefined;
 const saveClock = vi.hoisted(() => vi.fn());
 let failPlan: (() => void) | undefined;
 let finishProof: (() => void) | undefined;
@@ -78,23 +77,9 @@ vi.mock('@/worker/engineClient', () => ({
                 if (message.type === 'priced-proof') {
                     finishProof = () => send({ type: 'priced-proof-completed', runId: message.runId, identity: message.identity, proof });
                 }
-                if (message.type === 'short-period') {
-                    send({ type: 'short-period-completed', runId: message.runId,
-                        run: planned_short_view ? { signature: 'short', alternatives: [planned_short_view] } : null });
-                }
                 if (message.type === 'plan') {
                     planBuild(message);
                     failPlan = () => send({ type: 'error', runId: message.runId, message: 'Held plan failed' });
-                    if (planned_short_view) {
-                        publishOrdinary = () => {
-                            const ordinary = { ...clock(false), id: 'ordinary', blueprintString: 'ordinary-blueprint' };
-                            send({ type: 'planned', runId: message.runId, comparisonConfig: message.config, primarySignature: 'primary',
-                                context: { swings: 2, primary_stable: true, window_cycle_ticks: 60 },
-                                assumptions: { startDependenceRequested: false },
-                                tasks: [{ id: 'pending', label: 'Pending clock', only_when_needed: false }] });
-                            send({ type: 'primary-completed', runId: message.runId, primary: { signature: 'primary', alternatives: [ordinary] } });
-                        };
-                    }
                     if (planned_view) {
                         send({ type: 'planned', runId: message.runId, comparisonConfig: message.config, primarySignature: 'primary',
                             context: { swings: 2, primary_stable: true, window_cycle_ticks: 60 },
@@ -150,8 +135,6 @@ beforeEach(() => {
     sessionStorage.clear();
     answerQuery = undefined;
     planned_view = undefined;
-    planned_short_view = undefined;
-    publishOrdinary = undefined;
     validate = request => ({ type: 'validated', requestId: request.requestId, validation: VALIDATION });
     validateBuild.mockClear();
     planBuild.mockClear();
@@ -239,22 +222,6 @@ describe('the page\'s blueprint of a selected clock with no enable windows', () 
         await generated(clock(false));
         expect({ installGuide: installGuide() !== null, copy: copyAction().length > 0 }).toEqual({ installGuide: true, copy: true });
     });
-});
-
-it('copies the best ordinary clock from the bar while the short clock is open', async () => {
-    saveGearBuild();
-    planned_short_view = { ...clock(false), id: 'short_period', label: 'Short-period clock (simulator only)', blueprintString: 'short-blueprint' };
-    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
-    await mountApp();
-    await generate();
-    const best = () => header().getByRole<HTMLButtonElement>('button', { name: 'Copy current best' });
-    expect(screen.queryByRole('option', { name: /Short-period clock/ })).toBeNull();
-
-    await act(async () => { publishOrdinary?.(); });
-    await click(screen.getByRole('option', { name: /Short-period clock/ }));
-    expect(best().disabled).toBe(false);
-    await click(best());
-    expect(write).toHaveBeenCalledExactlyOnceWith('ordinary-blueprint');
 });
 
 async function switchBuild(label: string) {
@@ -389,6 +356,47 @@ it('leaves a new build without clocks when Undo returns from a build with stored
     expect(activeBuild()).toBe(blank);
     await showResults();
     expect(clockName()).toBeNull();
+});
+
+describe('the notice that another tab changed the build', () => {
+    const copies = () => document.getElementById(ELEMENT_IDS.targetCopies) as HTMLInputElement;
+    const rate = () => document.getElementById(ELEMENT_IDS.targetRate) as HTMLInputElement;
+    const editCopies = (value: string) => act(async () => {
+        fireEvent.change(copies(), { target: { value } });
+        fireEvent.blur(copies());
+    });
+
+    /** This tab has 5 copies; another tab then saves the build with a rate of 7 and its old copies */
+    async function changedInBothTabs() {
+        saveGearBuild();
+        await mountApp();
+        const other = savedBuild();
+        other.setpoint.items_per_second = 7;
+        await editCopies('5');
+        expect(savedBuild().setpoint.copies).toBe(5);
+        const key = buildKey(activeBuild()!), text = JSON.stringify(other);
+        localStorage.setItem(key, text);
+        act(() => { window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key, newValue: text })); });
+        await click(screen.getByRole('button', { name: LOAD_OTHER_TAB_LABEL }));
+    }
+
+    it('loads the version of the other tab when its action is clicked, and Undo brings this tab\'s back', async () => {
+        await changedInBothTabs();
+        expect([rate().value, copies().value]).toEqual(['7', '1']);
+        expect(document.querySelector('[data-message]')?.textContent).toContain(LOADED_OTHER_TAB_MESSAGE);
+        await undo();
+        expect([rate().value, copies().value]).toEqual(['1', '5']);
+        expect(savedBuild().setpoint).toMatchObject({ items_per_second: 1, copies: 5 });
+    });
+
+    it('saves the next edit on top of the version it loaded', async () => {
+        await changedInBothTabs();
+        await editCopies('3');
+        cleanup();
+        await mountApp();
+        expect(savedBuild().setpoint).toMatchObject({ items_per_second: 7, copies: 3 });
+        expect([rate().value, copies().value]).toEqual(['7', '3']);
+    });
 });
 
 it('ignores an outstanding file after Reset and Undo return to identical build data', async () => {

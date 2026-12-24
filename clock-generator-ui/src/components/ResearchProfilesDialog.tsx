@@ -1,6 +1,6 @@
 import { BULK_CAPACITY_MAX, RESEARCH_TEMPLATES as TEMPLATES, laneStack, researchTemplateOf as templateOf, type ResearchTemplateId as TemplateId } from 'clock-generator/light';
 import { page_local } from '@/hooks/browserStorage';
-import { Close } from '@mui/icons-material';
+import Close from '@mui/icons-material/Close';
 import { Alert, Box, Button, FormControl, FormControlLabel, FormHelperText, FormLabel, IconButton, Radio, RadioGroup, TextField, Typography } from '@mui/material';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useGameNames } from '@/hooks/useGameNames';

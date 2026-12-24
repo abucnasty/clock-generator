@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { itemRef, sameItem, type ItemRef } from "../data/item-ref";
 import { Config, ConfigSchema } from '../config/schema';
 import { askCorePart, type PartDrill, type PartHand, type PartStep } from '../../tests/core/core-part';
-import { RocketSiloChest } from '../entities';
+import { Chest, MiningDrill, RocketSiloChest } from '../entities';
+import { ChestDrillPrediction, stockForDrill } from './chest-drill-prediction';
 import { generateClockAlternatives } from './alternatives';
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
@@ -165,4 +166,42 @@ describe('a clock for a drill into a car between two furnaces', () => {
         expect(conditions).toEqual([expect.objectContaining({ first_signal: expect.objectContaining({ name: 'signal-clock' }), comparator: '=', constant: window.start + 1 })]);
         expect(selected.result.schedule.inserter_combinators.flatMap(it => it.inserter_ids).sort()).toEqual([1, 2, 3, 4]);
     }, 60_000);
+});
+
+describe('a drill that mines about one item a tick or more', () => {
+    const scrap = itemRef('scrap');
+    const buffer = { id: 1, type: 'buffer-chest', storage_size: 120, item_filter: scrap };
+    /** A big mining drill on scrap (mining time 0.5): 2.5 x (1 + speed bonus) / 0.5 items a second */
+    const fast = (speed_bonus: number) => ({ ...build([buffer]), drills: { configs: [
+        { id: 1, type: 'big-mining-drill', mined_item_name: scrap, speed_bonus, productivity: 0, target: { type: 'chest', id: 1 } }] } }) as Config;
+    /** Items a second; in the chest after 62 ticks: what 61 ticks mine; held: what the 62nd mines */
+    const RATES = [
+        { speed_bonus: 10.9, rate: 59.5, stock: 60, held: 1 },
+        { speed_bonus: 11, rate: 60, stock: 61, held: 1 },
+        { speed_bonus: 17.5, rate: 92.5, stock: 94, held: 1 },
+        { speed_bonus: 100, rate: 505, stock: 513, held: 8 },
+    ];
+
+    it.each(RATES)('mines $rate items a second', ({ speed_bonus, stock, held }) => {
+        const { answers } = askCorePart(fast(speed_bonus), [
+            ...Array.from({ length: 62 }, (_, i): PartStep => ({ drill_tick: { drill: 'drill:1', tick: i + 1, enabled: true } })),
+            { container: { container: 'chest:1', item: scrap } }, { drill: { drill: 'drill:1' } }]);
+        expect(answers.at(-2)).toBe(stock);
+        expect((answers.at(-1) as PartDrill).held).toBe(held);
+        expect((answers.at(-1) as PartDrill).progress).toBeLessThan(0.5);
+    });
+
+    it.each(RATES)('is planned as it is simulated at $rate items a second', ({ speed_bonus }) => {
+        const config = fast(speed_bonus);
+        const chest = Chest.fromConfig(config.chests![0], []);
+        const predicted = new ChestDrillPrediction(MiningDrill.fromConfig(config.drills!.configs[0]), chest);
+        const stock = stockForDrill(chest, scrap);
+        // long enough to fill the chest at 92.5 a second, and to wait on it
+        const steps = Array.from({ length: 4000 }, (_, i): PartStep => ({ drill_tick: { drill: 'drill:1', tick: i + 1, enabled: true } }));
+        const simulated = askCorePart(config, steps).answers as PartDrill[];
+        for (const [i, drill] of simulated.entries()) {
+            predicted.work(stock);
+            expect(predicted.key().split(';').slice(0, 2).map(Number), `tick ${i + 1}`).toEqual([drill.held, drill.progress]);
+        }
+    });
 });

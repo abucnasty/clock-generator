@@ -1,4 +1,7 @@
-import { Build, Close, ContentPaste, Science } from '@mui/icons-material';
+import Build from '@mui/icons-material/Build';
+import Close from '@mui/icons-material/Close';
+import ContentPaste from '@mui/icons-material/ContentPaste';
+import Science from '@mui/icons-material/Science';
 import { Box, Button, IconButton, Paper, Typography } from '@mui/material';
 import { useLayoutEffect, useRef } from 'react';
 import { focusSetpointHeading } from '../utils/introCard';

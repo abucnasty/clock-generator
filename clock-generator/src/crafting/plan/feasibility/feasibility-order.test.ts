@@ -19,7 +19,7 @@ const CALL_SITES: [string, (config: Config) => unknown][] = [
     ["computeMachineTargetRates", config => computeMachineTargetRates(config)],
 ];
 
-describe("the feasibility pass runs after the coverage check (D10)", async () => {
+describe("the feasibility pass runs after the coverage check", async () => {
     // the refusal sample misses an inserter for its iron plates; at 1,000 accumulators a second its machine is far too slow too
     const uncovered = withTarget(await loadConfigFromFile(test_config_paths.BAD_ACCUMULATOR_CONFIG) as Config, 1000);
     // flying robot frames at 1,600 a second: covered, and its machine makes at most 3.44 crafts of 2 frames a second

@@ -6,9 +6,11 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Added
 
+- build: opt-in incremental local profiles (`local`, `local-addon`) writing to `target/local/`
+- contracts: a loss trial that does not recover carries `failure`, the inserters and machines as it left them
 - contracts: publish a decoded `return_witness` on each proved repeat in long runs, loss trials and priced proofs
-- contracts: report short-period transfer plans and repeat evidence with `short_period` and `certify_repeat`
 - contracts: run answers report executed, omitted and credited loop ticks and loss cut outcomes
+- contracts: the run option `record_next_repeat` also records the repeat after the detected one in the stock and the timetable
 - contracts: the run option `log_timetable` marks the maker log's timetable; a session counts that answer toward its bounds as the same run without it
 - simulation: the drill warm-up replay also runs where a run records its timetable, and records the cycles it leaves out
 
@@ -36,13 +38,21 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - contracts: a config decodes `output_lines`, in full or as fallbacks alone, and is refused beside `output_belt`
 - belts: a test replays the kept belt-join game recordings on the output belt's join model, tick for tick
 - docs: added a contributor guide to host requests, simulator modules and recording order
-- batch: Node’s `runJobBatch` admits requests in order and returns each response in its submitted position [#941](https://github.com/abucnasty/clock-generator/pull/941)
 - bindings: introduced an opt-in Rust simulator with a native Node add-on and browser WebAssembly binding [#940](https://github.com/abucnasty/clock-generator/pull/940)
 
 ### Changed
+- build: dev test builds optimize outside dependencies (`opt-level = 2`) with line-table debug info
+- simulation: a machine's tick releases products once, finds its records by place and skips more settled asks
+- simulation: a clock looks for its next window beside the last one, and a hand's update asks less of its machines
+- simulation: a hand finds its belt stack once a pickup, and the channels a hand waits on are looked up once a run
 - simulation: replay recurring warm-up windows for eligible single belt drills
 - belts: reuse stack storage and compute output belt shifts between movement events
 - contracts: verdict-only runs can omit the output-line hand trace
+
+- recording: keep series as runs of equal values and write answers straight from the records
+- execution: read exact certificate keys directly from an advanced world and hash state keys with FxHash
+- simulation: a line of a shared lane moves only its own stacks, and a lane that stands still is passed over
+- contracts: a session keeps its 64 most recently used parsed configs; `jobSizes` counts a dropped config that is parsed again
 
 - contracts: store machine recipes as a name and quality and qualify their item ingredients and products
 
@@ -67,6 +77,8 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- simulation: a machine pays its bonus from 1e-6 seconds of recipe time below a full bar, and the bar keeps what it lacked; before, from 1e-9 of a craft
+- simulation: a drill faster than one item a tick mines every whole mining time in its bar, in stepping and in the warm-up replay
 - execution: record export-belt filler transfers when `record_histories` is false so `export_shortfalls` matches histories-on runs
 - execution: count output transfers for non-orbit repeat stability checks when `record_histories` is false
 - simulation: the machine pass holds its notices and delivers input notices last-visited machine first, then output notices first-visited machine first, preserving each machine's notice order
@@ -88,5 +100,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Removed
 
+- contracts: the run options `short_period`, with the short transfer plan it asked for, and `certify_repeat`
+- bindings: the Node call `runJobBatch` and its setting `CORE_BATCH_THREADS`
 - contracts: a config's `overrides.ignored_lcm_ingredients` is refused; `overrides.lcm` only sets how many output cycles the planner puts in a window cycle
 - contracts: remove the unsent run options `planning_key_counts`, `growing_control_key` and `read_tick_span`

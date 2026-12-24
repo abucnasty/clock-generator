@@ -16,10 +16,13 @@ export const ANNOUNCEMENTS = {
     stoppedNone: 'Stopped. No clocks were made.',
     stoppedCheck: 'Stopped the check.',
     clocksBack: (selected_label: string) => `Your clocks for this build are back. Selected clock: ${selected_label}.`,
+    /** Before `pickGone` when kept results come back without the picked clock */
+    clocksBackOnly: 'Your clocks for this build are back.',
     /** After "Opened build: …" when the build's kept clocks come back with it */
     itsClocksBack: 'Its clocks are back.',
-    /** Also under Results after a run that did not make the clock the player had picked */
-    pickGone: (label: string) => `${label}, the clock you picked, wasn't made this time, so the recommended clock is selected.`,
+    /** Also above Results while the clock the player picked is not in the list any more */
+    pickGone: (label: string, clock_selected: boolean) => `${label}, the clock you picked, is no longer in the list`
+        + (clock_selected ? ', so the recommended clock is selected.' : '. Pick another clock.'),
     copiedCurrentBest: (selected_label: string) => `Copied the best clock so far: ${selected_label}. It stays selected.`,
     developerToolsOn: 'Developer logs on. They are at the end of Results.',
     developerToolsOff: 'Developer logs off.',
@@ -58,7 +61,7 @@ export interface WorkflowSnapshot {
     stop: RunStop | null;
     /** Bumped when results come back on an empty Results (an Undo of Import, Paste or Reset; a build switched back) */
     restored_id: number;
-    /** The name of the picked clock the last run did not make; null when it made it, or there was no pick */
+    /** The name of the picked clock that is no longer in the list; null when it is there, or there was no pick */
     pick_gone: string | null;
 }
 
@@ -69,24 +72,32 @@ export interface WorkflowSnapshot {
  * of date is not announced either: every edit would say it, and Generate checks again by itself.
  */
 export function workflowAnnouncement(prev: WorkflowSnapshot, next: WorkflowSnapshot): string | null {
+    const pick_gone = next.pick_gone === null ? null : ANNOUNCEMENTS.pickGone(next.pick_gone, next.selected_id !== null);
     // a Cancel says what it left on screen, and nothing else of the same change (the run ending, another clock shown)
     if (next.stop !== null && next.stop.id !== prev.stop?.id) {
         return STOPPED[next.stop.kept];
     }
     if (next.restored_id !== prev.restored_id) {
+        if (pick_gone !== null) {
+            return `${ANNOUNCEMENTS.clocksBackOnly} ${pick_gone}`;
+        }
         return next.selected_label ? ANNOUNCEMENTS.clocksBack(next.selected_label) : null;
     }
     if (!prev.is_loading && next.is_loading) {
         return ANNOUNCEMENTS.generating;
     }
     if (prev.is_loading && !next.is_loading) {
-        // a run that failed says so in its error alert, even when some clocks came in first; without a blueprint the run
-        // was cleared, which is not news
-        if (next.failed || !next.has_blueprint) {
+        // a run that failed says so in its error alert, even when some clocks came in first
+        if (next.failed) {
             return null;
         }
-        if (next.pick_gone !== null) {
-            return ANNOUNCEMENTS.pickGone(next.pick_gone);
+        // a lost pick can leave no clock selected, or one without a blueprint
+        if (pick_gone !== null) {
+            return pick_gone;
+        }
+        // without a blueprint the run was cleared, which is not news
+        if (!next.has_blueprint) {
+            return null;
         }
         return next.selected_label ? ANNOUNCEMENTS.finished(next.selected_label) : ANNOUNCEMENTS.finishedNoLabel;
     }

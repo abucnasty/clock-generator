@@ -15,7 +15,7 @@ import { CodedError, reasonOf, type MakerReason } from '../maker-log';
 import type { VerdictWithCopies } from '../copies-verdict';
 
 /**
- * The per-branch clock (DESIGN D7): each part of the build gets the windows of the clock that fits it, all on one shared
+ * The per-branch clock: each part of the build gets the windows of the clock that fits it, all on one shared
  * window cycle, the window cycle of today's recommended clock. Below, "the recommended clock" is the clock it is composed around:
  * it is composed so on the window cycles of the best two clocks (`onWindowCycles`, `windowCycleClocksOf`), each time around that cycle's clock.
  *
@@ -35,8 +35,7 @@ import type { VerdictWithCopies } from '../copies-verdict';
  * round-robin-polling.ts). No product over the groups is searched, and nothing is ranked by a prediction.
  * - **The starts:** the local choice also starts from each stable clock among the parts whose wakeups a minute tie the recommended
  * clock's as the selection compares them (`costKey`), every group on that clock's windows (`localChoiceStarts`). The clock is the
- * result with the fewest wakeups, of equals the recommended clock's start's (`localChoiceFromStarts`). With `CLOCK_SEARCH_FROM_EVERY_START=1`
- * every stable part is a start, tied or not (off by default).
+ * result with the fewest wakeups, of equals the recommended clock's start's (`localChoiceFromStarts`).
  * - **With the copies:** the end of the local choice is judged with the copies, as the listing judges a clock (`verdictWithCopies`); where
  * it does not hold with them, the local choice runs again and takes only compositions that do (`localChoiceWithCopies`).
  * - **The clock** is then checked as a whole: the one-tick margin here (`holdsWithMargin`), and the checks of every alternative
@@ -204,7 +203,7 @@ export function sourceControlsOf(
 
 /**
  * What a composed clock was found to do: its clock, whether it holds as built, its wakeups a minute. Its check is made up to the
- * long run, which counts the wakeups; the other taker orders and the start phases, which only find that it does not hold, are
+ * long run, which counts the wakeups; the start phases, which only find that it does not hold, are
  * made where the local choice reads whether it holds (`holdsOf`).
  */
 export interface Trial {

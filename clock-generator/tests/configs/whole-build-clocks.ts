@@ -1,24 +1,13 @@
 // The rows, clocks and readers shared by the whole-build generation tests (src/crafting/whole-build.generation.test.ts and
-// src/crafting/whole-build-copies.generation.test.ts): the generations are in two files, so that no file holds more than one long one.
+// src/crafting/whole-build-copies.generation.test.ts).
 import { automationRow } from '../../src/test-data/automation-row';
-import type { ClockAlternativesResult } from '../../src/crafting/alternatives-types';
 import { quiet } from '../../src/crafting/generate-blueprint-test-helpers';
 import type { Config } from '../../src/config';
 import type { SerializableClockWindows } from '../../src/crafting/clock';
 import { judgeSharedLanes } from '../../src/crafting/shared-lane-verdict';
-import { itemLabel } from '../../src/data/item-ref';
 
 /** The 72-tick clock of two output swings each output cycle: outputs open 2-14 and inputs 29-52, a clock the game fails at 9 tiles */
 export const TWO_SWINGS = 'takt_batches_observed_swings_2';
-
-export const clockOf = (result: ClockAlternativesResult, id: string) => {
-    const clock = result.alternatives.find(alternative => alternative.id === id);
-    if (clock === undefined) throw new Error(`no clock ${id}: ${result.alternatives.map(it => it.id).join(', ')}`);
-    return clock;
-};
-
-export const lossesOf = (result: ClockAlternativesResult, id: string) => (clockOf(result, id).assessment.shared_lane_losses ?? [])
-    .map(loss => 'inserter_id' in loss ? `${loss.inserter_id} ${itemLabel(loss.item)} ${loss.swings}/${loss.alone_swings}` : loss.kind);
 
 const INPUT = [{ start: 0, end: 50 }, { start: 122, end: 149 }, { start: 159, end: 186 }, { start: 215, end: 215 }];
 /** An input window of 24 ticks every 72 */

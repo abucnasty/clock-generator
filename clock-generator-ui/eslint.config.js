@@ -384,6 +384,13 @@ export default defineConfig([
     rules: { 'react-refresh/only-export-components': 'off' },
   },
   {
+    // The index of the icon package loads thousands of icon files, once for every test file that reaches it
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', { paths: [{ name: '@mui/icons-material', message: "Import the icon's own file: '@mui/icons-material/<Icon>'." }] }],
+    },
+  },
+  {
     // The engine is bundled once, in the simulation worker: the main thread takes only types from it, and its
     // values from the small 'clock-generator/light' entry. The tests run in Node and can use the engine directly.
     files: ['src/**/*.{ts,tsx}'],

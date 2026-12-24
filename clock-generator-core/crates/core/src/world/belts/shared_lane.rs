@@ -69,8 +69,8 @@ pub struct SharedLane {
     pub infinite_end: Option<Ratio>,
     /// The stacks from the head (furthest downstream) to the tail: (x, count)
     pub stacks: Vec<(f64, f64)>,
-    /// Where `move_stacks` starts its walk; lowered by a take or a splice ahead of it, reset by the infinite end's shift
-    /// and by the lines' step
+    /// Where `move_stacks` starts its walk; lowered by a take or a splice ahead of it, reset by the infinite end's shift.
+    /// 0 on a lane in lines, whose stacks move in `step_lines`
     pub settled: SettledHead,
     pub supply_bank: f64,
     pub infinite_end_bank: f64,
@@ -84,6 +84,25 @@ pub struct SharedLane {
     pub active: Vec<usize>,
     pub taken_at: Vec<f64>,
     pub put_on_at: Vec<f64>,
+    line_lists: LineLists,
+}
+
+/// The working memory of one `step_lines`, by line. It is empty between ticks: it is no state of the lane, a copy of the lane
+/// copies nothing of it, and only its allocation stays for the next tick.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct LineLists {
+    updated: Vec<bool>,
+    /// How many stacks came in from the lines behind this tick
+    came_in: Vec<usize>,
+}
+
+/// `fmaximum(old, fminimum(full, limit))` bit for bit on positions, which are never NaN: a stack goes its whole step or up to
+/// its limit, and never back. `libm` works both out in software, so they are asked only for a zero, whose sign they decide.
+#[inline(always)]
+fn step_to(old: f64, full: f64, limit: f64) -> f64 {
+    let x = if full < limit { full } else { limit };
+    let x = if x > old { x } else { old };
+    if x == 0.0 { libm::fmaximum(old, libm::fminimum(full, limit)) } else { x }
 }
 
 /// Where a stack put down at `spot` lands on a lane whose stacks moved this tick (dropLanding); None for no room
@@ -186,6 +205,7 @@ impl SharedLane {
             active: vec![],
             taken_at: vec![],
             put_on_at: vec![],
+            line_lists: LineLists::default(),
         };
         if !lane.feeders.is_empty() && lane.infinite_end.is_none() {
             if !lane.fill_from_feeders() {
@@ -210,6 +230,8 @@ impl SharedLane {
             );
             lane.active = (0..=cuts.len()).map(|at| cuts.len() - at).collect();
             lane.cuts = Some(cuts);
+            // the feeders filled the lane as one line
+            lane.settled = SettledHead(0);
         }
         Ok(lane)
     }
@@ -233,72 +255,101 @@ impl SharedLane {
 
     /// One tick of a lane in lines: the lines on the list move, then the entry puts its stacks on
     fn step_lines(&mut self) {
-        // the lines move their stacks here, not through `move_stacks`: the settled head is not kept for them
-        self.settled = SettledHead(0);
+        #[cfg(test)]
+        if tests::FULL_WALK.with(|f| f.get()) {
+            return self.step_lines_reference();
+        }
         // the takes of the tick before, downstream first (the TypeScript sorts in place, then empties the list)
         let mut taken = std::mem::take(&mut self.taken_at);
         sort_descending(&mut taken);
-        for x in taken {
+        for &x in &taken {
             let line = self.line_of(x);
             self.put_on(Some(line));
             self.put_on(line.checked_sub(1));
         }
-        for x in std::mem::take(&mut self.put_on_at) {
+        taken.clear();
+        self.taken_at = taken;
+        let mut put_on_at = std::mem::take(&mut self.put_on_at);
+        for &x in &put_on_at {
             let line = self.line_of(x);
             self.put_on(Some(line));
         }
-        let lines = self.cuts.as_ref().unwrap().len() + 1;
-        let mut line_of: Vec<usize> = self.stacks.iter().map(|s| self.line_of(s.0)).collect();
-        let mut updated = vec![false; lines];
-        let mut got = vec![false; lines];
-        let mut moved_this_tick = vec![false; self.stacks.len()];
-        let mut at = 0;
-        while at < self.active.len() {
-            if updated[self.active[at]] {
-                at += 1;
-                continue;
+        put_on_at.clear();
+        self.put_on_at = put_on_at;
+        if !self.active.is_empty() {
+            let lines = self.cuts.as_ref().unwrap().len() + 1;
+            let mut lists = std::mem::take(&mut self.line_lists);
+            lists.updated.resize(lines, false);
+            lists.came_in.resize(lines, 0);
+            let mut at = 0;
+            while at < self.active.len() {
+                if lists.updated[self.active[at]] {
+                    at += 1;
+                    continue;
+                }
+                let line = self.active[at];
+                self.update_line(line, lines, &mut lists);
+                at = 0;
             }
-            let line = self.active[at];
-            self.update_line(line, lines, &mut line_of, &mut updated, &mut got, &mut moved_this_tick);
-            at = 0;
+            lists.updated.clear();
+            lists.came_in.clear();
+            self.line_lists = lists;
         }
         if !self.entry_closed {
             self.enter();
         }
     }
 
-    /// stepLines's `update`: a line first moves the line it feeds where that one is on the list and not yet updated
-    fn update_line(&mut self, line: usize, lines: usize, line_of: &mut [usize], updated: &mut [bool], got: &mut [bool], moved_this_tick: &mut [bool]) {
-        updated[line] = true;
-        if line + 1 < lines && !updated[line + 1] && self.active.contains(&(line + 1)) {
-            self.update_line(line + 1, lines, line_of, updated, got, moved_this_tick);
+    /// stepLines's `update`: a line first moves the line it feeds where that one is on the list and not yet updated. It moves
+    /// the stacks that stood in it when the tick began: those that came in since have moved already.
+    fn update_line(&mut self, line: usize, lines: usize, lists: &mut LineLists) {
+        lists.updated[line] = true;
+        if line + 1 < lines && !lists.updated[line + 1] && self.active.contains(&(line + 1)) {
+            self.update_line(line + 1, lines, lists);
         }
+        let own = self.unmoved_of_line(line, lists.came_in[line]);
+        let line_end = self.cuts.as_ref().unwrap().get(line).copied().unwrap_or(f64::INFINITY);
+        let speed = self.speed;
+        let first = own.start;
+        let mut limit = if first == 0 { self.end } else { self.stacks[first - 1].0 - STACK_SPACING };
         let mut moved = false;
-        for index in 0..self.stacks.len() {
-            if line_of[index] != line || moved_this_tick[index] {
-                continue;
-            }
-            let stack = self.stacks[index];
-            let limit = if index == 0 { self.end } else { self.stacks[index - 1].0 - STACK_SPACING };
-            let x = libm::fmaximum(stack.0, libm::fminimum(stack.0 + self.speed, limit));
-            if x == stack.0 {
-                continue;
-            }
-            moved = true;
-            moved_this_tick[index] = true;
-            self.stacks[index].0 = x;
-            let into = self.line_of(x);
-            if into != line {
-                line_of[index] = into;
-                got[into] = true;
-                self.put_on(Some(into));
-            }
+        let mut crossed = 0;
+        for stack in &mut self.stacks[own] {
+            let old = stack.0;
+            let x = step_to(old, old + speed, limit);
+            moved |= x != old;
+            crossed += usize::from(x > line_end);
+            stack.0 = x;
+            limit = x - STACK_SPACING;
         }
-        if moved || got[line] {
+        // the stacks that left the line are the first of its own, as the stacks keep their order
+        for index in first..first + crossed {
+            let into = self.line_of(self.stacks[index].0);
+            lists.came_in[into] += 1;
+            self.put_on(Some(into));
+        }
+        if moved || lists.came_in[line] > 0 {
             self.put_on(line.checked_sub(1));
         } else {
             self.active.retain(|&it| it != line);
         }
+    }
+
+    /// Where the stacks of `line` that have not moved this tick stand in `stacks`. The stacks stand in x not rising from index
+    /// 0, so a line's stacks are one run, found by halving, and the `came_in` stacks that entered it this tick are the last of
+    /// the run. wakecheck asks every stack for its line and panics on a difference.
+    fn unmoved_of_line(&self, line: usize, came_in: usize) -> std::ops::Range<usize> {
+        let cuts = self.cuts.as_ref().unwrap();
+        let start = cuts.get(line).map_or(0, |&cut| self.stacks.partition_point(|s| s.0 > cut));
+        let end = match line.checked_sub(1) {
+            None => self.stacks.len(),
+            Some(behind) => start + self.stacks[start..].partition_point(|s| s.0 > cuts[behind]),
+        };
+        #[cfg(feature = "wakecheck")]
+        for (index, stack) in self.stacks.iter().enumerate() {
+            assert_eq!((start..end).contains(&index), self.line_of(stack.0) == line, "stack {index} of line {line} found by halving differs from the scan");
+        }
+        start..end - came_in
     }
 
     /// The feeders fill the empty lane until no stack moves, no feeder puts a stack down and none is away
@@ -321,9 +372,46 @@ impl SharedLane {
     pub fn advance_to(&mut self, tick: i64) {
         assert!(tick >= self.tick, "A shared lane cannot move backwards in time");
         while self.tick < tick {
+            if self.stands_still() {
+                #[cfg(feature = "wakecheck")]
+                self.assert_tick_changes_nothing();
+                self.tick = tick;
+                return;
+            }
             self.tick += 1;
             self.step();
         }
+    }
+
+    /// Whether a tick changes nothing on the lane but its tick, so that every later tick changes nothing either until
+    /// something takes from the lane, puts on it, or opens or closes its entry: no stack has room to move, and the entry is
+    /// closed or has a full bank and no room. An infinite end takes and banks every tick, and feeders turn: neither stands.
+    fn stands_still(&self) -> bool {
+        #[cfg(test)]
+        if tests::FULL_WALK.with(|f| f.get()) {
+            return false;
+        }
+        let stacks_stand = match self.cuts {
+            Some(_) => self.active.is_empty() && self.taken_at.is_empty() && self.put_on_at.is_empty(),
+            None => self.infinite_end.is_none() && self.settled.0 == self.stacks.len(),
+        };
+        stacks_stand && (self.entry_closed || self.entry_stands())
+    }
+
+    /// Whether `enter` changes nothing: the bank is at its cap, and the last stack leaves no room behind it
+    fn entry_stands(&self) -> bool {
+        self.feeders.is_empty()
+            && self.supply.numerator >= 0.0
+            && self.supply_bank == self.stack_size * (60.0 * self.supply.denominator)
+            && self.stacks.last().is_some_and(|tail| tail.0 < STACK_SPACING)
+    }
+
+    /// Runs one tick on a copy of a lane that is passed over: a lane equal after one tick is equal after every tick
+    #[cfg(feature = "wakecheck")]
+    fn assert_tick_changes_nothing(&self) {
+        let mut stepped = self.clone();
+        stepped.step();
+        assert_eq!(*self, stepped, "a lane that is passed over does not stand still");
     }
 
     /// Closes the entry from the next tick the lane runs, after bringing it up to `tick`
@@ -409,7 +497,7 @@ impl SharedLane {
             while index < n {
                 let old = stacks[index].0;
                 let full = old + speed;
-                let x = libm::fmaximum(old, libm::fminimum(full, limit));
+                let x = step_to(old, full, limit);
                 if x != old {
                     moved = true;
                 }
@@ -428,7 +516,7 @@ impl SharedLane {
                     let old = stacks[index].0;
                     let full = old + speed;
                     let limit_here = ahead - STACK_SPACING;
-                    let x = libm::fmaximum(old, libm::fminimum(full, limit_here));
+                    let x = step_to(old, full, limit_here);
                     if x != old {
                         moved = true;
                     }
@@ -574,6 +662,10 @@ impl SharedLane {
 
     pub(crate) fn key_into_with(&mut self, tick: i64, out: &mut Vec<u64>, word: fn(f64) -> u64) {
         self.advance_to(tick);
+        self.key_into_advanced(out, word);
+    }
+
+    pub(crate) fn key_into_advanced(&self, out: &mut Vec<u64>, word: fn(f64) -> u64) {
         out.push(self.entry_closed as u64);
         out.push(self.feeders.len() as u64);
         out.extend(self.feeders.iter().flat_map(|f| [word(f.hand), word(f.away)]));
@@ -663,6 +755,10 @@ pub fn reach_take(lane: &mut SharedLane, edge: f64, length: f64, last_take_tick:
     *last_take_tick = tick as f64;
     lane.take_at(index, capacity)
 }
+
+#[cfg(test)]
+#[path = "shared_lane_lines_tests.rs"]
+mod lines_tests;
 
 #[cfg(test)]
 mod tests {
@@ -925,8 +1021,8 @@ mod tests {
     // the reference built by the full walk too, so the feeders' fill is compared as well)
 
     thread_local! {
-        /// While set, `move_stacks` runs `move_stacks_reference`, walking from the head: the lane as it moved before the
-        /// settled head, by the walk's earlier code
+        /// While set, `move_stacks` runs `move_stacks_reference` and `step_lines` runs `step_lines_reference`, both walking
+        /// every stack from the head, and no tick is passed over
         pub(super) static FULL_WALK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
 
@@ -938,7 +1034,7 @@ mod tests {
     }
 
     /// The test's seeded generator (the TypeScript's: a linear congruence on 32 bits)
-    fn random(seed: u32) -> impl FnMut() -> f64 {
+    pub(super) fn random(seed: u32) -> impl FnMut() -> f64 {
         let mut state = seed;
         move || {
             state = state.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -946,7 +1042,7 @@ mod tests {
         }
     }
 
-    fn pick<T: Copy>(next: &mut impl FnMut() -> f64, list: &[T]) -> T {
+    pub(super) fn pick<T: Copy>(next: &mut impl FnMut() -> f64, list: &[T]) -> T {
         list[(next() * list.len() as f64) as usize]
     }
 
@@ -976,11 +1072,20 @@ mod tests {
         args
     }
 
-    /// Runs the settled lane and the walking lane on the same takes, closes and opens: the first tick whose lanes
-    /// differ, and how many stacks the settled walk skipped over the run
-    fn first_difference(seed: u32, ticks: i64, sparse: bool) -> (Option<String>, usize) {
-        let mut next = random(seed);
-        let args = random_args(&mut next);
+    /// What a comparison of the settled lane with the walking lane saw
+    #[derive(Default)]
+    pub(super) struct Compared {
+        /// The first tick whose lanes differ
+        pub difference: Option<String>,
+        /// How many stacks the settled walk skipped over the run
+        pub skipped: usize,
+        /// At how many compared ticks the lane stood still
+        pub stood: usize,
+    }
+
+    /// Runs the settled lane and the walking lane on the same takes, closes and opens
+    pub(super) fn compare_with_walking(args: SharedLaneArgs, mut next: impl FnMut() -> f64, seed: u32, ticks: i64, sparse: bool) -> Compared {
+        let mut compared = Compared::default();
         let rebuilt = || SharedLaneArgs { feeders: args.feeders.clone(), cuts_tiles: args.cuts_tiles.clone(), ..args };
         let mut settled = SharedLane::new(rebuilt());
         let mut walking = full_walk(|| SharedLane::new(rebuilt()));
@@ -993,7 +1098,6 @@ mod tests {
             .collect();
         let mut last = [vec![f64::NEG_INFINITY; shapes.len()], vec![f64::NEG_INFINITY; shapes.len()]];
         let mut closed = false;
-        let mut skipped = 0;
         for tick in 1..=ticks {
             let draws: Vec<bool> = shapes.iter().map(|s| next() < s.2).collect();
             let toggle = next() < 0.01;
@@ -1018,22 +1122,26 @@ mod tests {
             if !sparse || tick % 37 == 0 {
                 settled.advance_to(tick);
                 full_walk(|| walking.advance_to(tick));
-                skipped += settled.settled.0;
+                compared.skipped += settled.settled.0;
+                compared.stood += usize::from(settled.stands_still());
+                assert!(settled.stacks.is_sorted_by(|ahead, behind| ahead.0 >= behind.0), "seed {seed}, tick {tick}: stacks out of order: {:?}", settled.stacks);
                 if settled != walking || last[0] != last[1] {
-                    return (Some(format!("seed {seed}, tick {tick}: {settled:?} against {walking:?}")), skipped);
+                    compared.difference = Some(format!("seed {seed}, tick {tick}: {settled:?} against {walking:?}"));
+                    return compared;
                 }
             }
         }
-        (None, skipped)
+        compared
     }
 
     fn settled_against_walking(seeds: std::ops::Range<u32>, sparse: bool) {
         let mut skipped = 0;
         let differences: Vec<String> = seeds
             .filter_map(|seed| {
-                let (difference, s) = first_difference(seed, 1500, sparse);
-                skipped += s;
-                difference
+                let mut next = random(seed);
+                let compared = compare_with_walking(random_args(&mut next), next, seed, 1500, sparse);
+                skipped += compared.skipped;
+                compared.difference
             })
             .collect();
         assert!(differences.is_empty(), "{} lanes differ; the first: {}", differences.len(), differences[0]);

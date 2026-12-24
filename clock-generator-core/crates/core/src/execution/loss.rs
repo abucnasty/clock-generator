@@ -14,13 +14,15 @@ use crate::plan::{InserterClock, Plan, PlanBuild, PlanInserter};
 use crate::world::{ContainerKind, ControlKind, Target, World};
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::HashMap;
+use crate::hash::FxHashMap;
 
-use super::repeat_certificate::{MarginTracking, PairObservations, RepeatEvidence};
+use super::repeat_certificate::{ThresholdMargins, PairObservations, RepeatEvidence};
 use super::repeat_ledger::{check_fork_step, ForkReason, RepeatProof};
 
 #[path = "loss_continuation.rs"]
 pub mod continuation;
+#[path = "loss_failure.rs"]
+mod failure;
 
 type Res<T> = Result<T, String>;
 
@@ -295,6 +297,9 @@ pub struct Trial {
     /// `judgedWithExports`: the watched exports short in the judged bins (then `recovers` false); empty: absent
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub export_shortfalls: Vec<crate::export::Shortfall>,
+    /// What the build held where the trial does not recover; absent in a run that only counts or prices trials
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure: Option<Box<failure::Failure>>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -891,7 +896,7 @@ fn scout_loss_hold(world: &World, args: &Args) -> Res<(f64, i64)> {
         return Ok((RECOVERY_HOLD_WINDOW_CYCLES, 0));
     }
     let mut world = world.clone();
-    let mut seen = HashMap::new();
+    let mut seen = FxHashMap::default();
     let mut key = keys::StateKey::default();
     let start = world.tick;
     keys::loss_key_into(&mut world, &mut key)?;
@@ -923,7 +928,7 @@ fn whole_window_cycles_after(elapsed: f64, bin_ticks: f64, window_cycles: f64) -
 struct Recovery {
     output_per_bin: Vec<f64>,
     copies: Vec<CopyBins>,
-    by_state: HashMap<keys::StateKey, usize>,
+    by_state: FxHashMap<keys::StateKey, usize>,
     repeats_from: Option<usize>,
     exact: Option<super::repeat_ledger::ExactBoundaries>,
     key: keys::StateKey,
@@ -947,7 +952,7 @@ impl Recovery {
         Self {
             output_per_bin: self.output_per_bin.clone(),
             copies: self.copies.clone(),
-            by_state: HashMap::new(),
+            by_state: FxHashMap::default(),
             repeats_from: None,
             exact: None,
             key: Default::default(),
@@ -1349,10 +1354,10 @@ pub(super) fn loss_trials_with_jump(
                 keys::loss_key_into(world, &mut r.key)?;
                 r.repeats_from = r.by_state.get(&r.key).copied();
                 if let Some(exact) = &mut r.exact {
-                    exact.capture(world, len as i64, true);
+                    exact.capture_from_rounded(world, len as i64, true, Some(&r.key));
                 }
                 let event = if r.repeats_from.is_some() { "key_repeat" } else { "key" };
-                r.by_state.insert(r.key.clone(), len);
+                r.by_state.insert(std::mem::take(&mut r.key), len);
                 return Ok(Some(event));
             }
         }
@@ -1437,10 +1442,11 @@ pub(super) fn loss_trials_with_jump(
     };
     let observed_bin = |world: &mut World, series: &mut Option<Vec<TickSums>>, r: &mut Recovery,
         observations: &mut PairObservations, fork: bool| {
-        let tracking = MarginTracking::start(world.machines.len());
-        let event = MarginTracking::indexed(world, |world| run_bin(world, series, r, fork))?;
-        observations.push_margin(tracking.take());
-        drop(tracking);
+        ThresholdMargins::start(world);
+        let event = run_bin(world, series, r, fork);
+        let margins = ThresholdMargins::take(world);
+        let event = event?;
+        observations.push_margin(margins);
         Ok::<_, String>(event)
     };
     let finish_fork = |fork_world: &mut World, fork: &mut Recovery, obs: &mut PairObservations, cap: usize| {
@@ -1512,6 +1518,9 @@ pub(super) fn loss_trials_with_jump(
         }
         let plan = plans[index];
         let (mut loss_ticks, mut output_during_loss, mut stopped_after_ticks, mut ended_at_limit) = (0.0, 0.0, None, false);
+        // one state for each loss: not again in the runs that count the trials after it (`withEveryTrialCounted`) or price them
+        let keeps_failure = opts.skipped_trials.is_empty() && opts.recover_to_certificate.is_none();
+        let mut at_cut = None;
         if let Loss::Excess { .. } = opts.loss {
             run_until_phase(world, &mut series, plan.cut_at as i64)?;
             // placeExcess (disturbance-trial.ts 771-789)
@@ -1532,6 +1541,7 @@ pub(super) fn loss_trials_with_jump(
         } else if let Some(item) = item {
             run_until_phase(world, &mut series, plan.cut_at as i64)?;
             set_gates(world, &gates, item, true);
+            at_cut = keeps_failure.then(|| world.clone());
             tell("cut", world);
             let cut_tick = world.tick;
             let dropped_at_cut = dropped(world);
@@ -1583,6 +1593,8 @@ pub(super) fn loss_trials_with_jump(
             tell("restore", world);
         }
         let restore_at = ((world.tick - start_tick) % bin) as f64;
+        let restored_tick = world.tick;
+        let replayed_from = at_cut.or_else(|| keeps_failure.then(|| world.clone()));
 
         let first_observed_tick = world.tick + 1;
         let mut counter_order = Vec::new();
@@ -1598,7 +1610,7 @@ pub(super) fn loss_trials_with_jump(
         let mut r = Recovery {
             output_per_bin: vec![],
             copies: copy_bins,
-            by_state: HashMap::new(),
+            by_state: FxHashMap::default(),
             repeats_from: None,
             exact: (opts.observe_repeat_proof == Some(true)).then(super::repeat_ledger::ExactBoundaries::default),
             key: keys::StateKey::default(),
@@ -1616,7 +1628,7 @@ pub(super) fn loss_trials_with_jump(
         if args.proof_stride.is_some() {
             keys::loss_key_into(world, &mut r.key)?;
             if let Some(exact) = &mut r.exact {
-                exact.capture(world, 0, true);
+                exact.capture_from_rounded(world, 0, true, Some(&r.key));
             }
             tell("recovery_start", world);
             r.by_state.insert(std::mem::take(&mut r.key), 0);
@@ -1692,6 +1704,16 @@ pub(super) fn loss_trials_with_jump(
         } else if let Some(mut obs) = observation {
             priced_repeat = Some(finish_fork(&mut world.clone(), &mut r.fork(), &mut obs, cap));
         }
+        let failure = replayed_from.filter(|_| !recovers).map(|from| {
+            // a trial that fails on its exports or as an excess has every copy at its rate: any of them may tell
+            let any = each.iter().all(|judged| judged.recovers);
+            let short = each.iter().zip(&groups).zip(&r.copies).zip(&group_rates)
+                .filter(|(((judged, _), _), _)| any || !judged.recovers)
+                .filter_map(|(((_, group), copy), rates)| failure::Short::of(group.0, copy, rates))
+                .min_by_key(|short| short.bin);
+            let restore = |world: &mut World| if let Some(item) = item { set_gates(world, &gates, item, false) };
+            failure::failure_of(from, labels, restored_tick, restore, (bin, r.output_per_bin.len()), short).map(Box::new)
+        }).transpose()?;
         trials.push(Trial {
             plan_index: index as f64,
             cut_at: plan.cut_at,
@@ -1711,6 +1733,7 @@ pub(super) fn loss_trials_with_jump(
             copies_not_judged: copies_not_judged.clone(),
             copies_not_judged_reasons: not_judged.clone(),
             export_shortfalls,
+            failure,
         });
         if !recovers {
             break;

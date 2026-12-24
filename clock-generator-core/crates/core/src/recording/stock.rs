@@ -3,6 +3,7 @@
 //! leave it out), "loop-windows", "wake-ups" and "hands".
 #![forbid(unsafe_code)]
 
+use super::series::Runs;
 use crate::world::{shown_state, Drop, Item, World, InserterPhase};
 
 /// A machine's series (`MachineStockSeries`)
@@ -12,39 +13,39 @@ pub struct MachineSeries {
     pub machine: usize,
     /// "full" only: per ingredient (the machine's inputs in their order), where the machine keeps it (apart from its
     /// output where the recipe also makes the item) and its quantity per tick (`ingress.ingredientQuantity`)
-    pub inputs: Vec<(Item, bool, Vec<f64>)>,
+    pub inputs: Vec<(Item, bool, Runs<f64>)>,
     /// Per output item (the recipe's results, the main product first): its quantity per tick; empty where not recorded
-    pub outputs: Vec<(Item, Vec<f64>)>,
+    pub outputs: Vec<(Item, Runs<f64>)>,
     /// "full" only, a machine with a fuel slot: the fuel item and the items in the slot per tick (the series `fuel`)
-    pub fuel_items: Option<(Item, Vec<f64>)>,
+    pub fuel_items: Option<(Item, Runs<f64>)>,
     /// "full" only: the crafting status per tick (the World's code, named by `states::machine_status_code`)
-    pub status: Vec<u8>,
-    pub products_finished: Vec<f64>,
-    pub crafts_started: Vec<f64>,
+    pub status: Runs<u8>,
+    pub products_finished: Runs<f64>,
+    pub crafts_started: Runs<f64>,
     /// Cumulative measured fluid production after each tick, for a fluid producer.
-    pub fluid_produced: Option<Vec<f64>>,
+    pub fluid_produced: Option<Runs<f64>>,
     /// A machine that places its results itself
-    pub results_placed: Option<Vec<f64>>,
+    pub results_placed: Option<Runs<f64>>,
     /// A burner's (not in "hands"): fuel taken, fuel put in
-    pub fuel: Option<(Vec<f64>, Vec<f64>)>,
+    pub fuel: Option<(Runs<f64>, Runs<f64>)>,
     /// "full" only: the crafting bar and the bonus bar per tick, as `barOf` writes them
-    pub crafting_progress: Vec<f64>,
-    pub bonus_progress: Vec<f64>,
+    pub crafting_progress: Runs<f64>,
+    pub bonus_progress: Runs<f64>,
 }
 
 /// An inserter's series (`InserterHandSeries`)
 #[derive(Debug, Clone)]
 pub struct InserterSeries {
-    pub held: Vec<f64>,
+    pub held: Runs<f64>,
     /// The item in the hand (None while empty); recorded in "full", "loop-windows" and "wake-ups"
-    pub held_item: Vec<Option<Item>>,
+    pub held_item: Runs<Option<Item>>,
     /// "full" only: the phase per tick (the World's code, named by `states::inserter_status_code`)
-    pub status: Vec<u8>,
+    pub status: Runs<u8>,
     /// The state the game shows, with the inserter's listing; not in "hands"
-    pub factorio_state: Vec<u8>,
-    pub at_pickup: Vec<bool>,
+    pub factorio_state: Runs<u8>,
+    pub at_pickup: Runs<bool>,
     /// An inserter that drops on a belt, not in "hands": whether the lane had room where the hand rose
-    pub drop_room: Option<Vec<bool>>,
+    pub drop_room: Option<Runs<bool>>,
 }
 
 /// A bar as the recorder writes it (machine-stock.ts `barOf`): rounded to four decimals, within 0 to 1
@@ -98,31 +99,31 @@ impl Stock {
             .filter(|(_, m)| detail != "hand-items" && (!hands || m.places_results || m.fluid_produced().is_some()))
             .map(|(k, m)| MachineSeries {
                 machine: k,
-                inputs: if full || input_only { m.inputs.iter().map(|input| (input.item, input.self_kept, Vec::new())).collect() } else { Vec::new() },
+                inputs: if full || input_only { m.inputs.iter().map(|input| (input.item, input.self_kept, Runs::default())).collect() } else { Vec::new() },
                 // `places_results || items_seen`, or "full": every machine but in "hands", where only placers are kept
-                outputs: if input_only { Vec::new() } else { m.results.iter().map(|&(item, _)| (item, Vec::new())).collect() },
+                outputs: if input_only { Vec::new() } else { m.results.iter().map(|&(item, _)| (item, Runs::default())).collect() },
                 // `state.machine.fuel_slot`: a burner's
-                fuel_items: m.burner.as_ref().filter(|_| full).map(|b| (b.fuel_item, Vec::new())),
-                status: Vec::new(),
-                products_finished: Vec::new(),
-                crafts_started: Vec::new(),
-                fluid_produced: (!input_only && m.fluid_produced().is_some()).then(Vec::new),
-                results_placed: (!input_only && m.places_results).then(Vec::new),
-                fuel: (!hands_only && m.burner.is_some()).then(|| (Vec::new(), Vec::new())),
-                crafting_progress: Vec::new(),
-                bonus_progress: Vec::new(),
+                fuel_items: m.burner.as_ref().filter(|_| full).map(|b| (b.fuel_item, Runs::default())),
+                status: Runs::default(),
+                products_finished: Runs::default(),
+                crafts_started: Runs::default(),
+                fluid_produced: (!input_only && m.fluid_produced().is_some()).then(Runs::default),
+                results_placed: (!input_only && m.places_results).then(Runs::default),
+                fuel: (!hands_only && m.burner.is_some()).then(|| (Runs::default(), Runs::default())),
+                crafting_progress: Runs::default(),
+                bonus_progress: Runs::default(),
             })
             .collect();
         let inserters = world
             .inserters
             .iter()
             .map(|a| InserterSeries {
-                held: Vec::new(),
-                held_item: Vec::new(),
-                status: Vec::new(),
-                factorio_state: Vec::new(),
-                at_pickup: Vec::new(),
-                drop_room: (!hands_only && matches!(a.drop, Drop::Belt { .. })).then(Vec::new),
+                held: Runs::default(),
+                held_item: Runs::default(),
+                status: Runs::default(),
+                factorio_state: Runs::default(),
+                at_pickup: Runs::default(),
+                drop_room: (!hands_only && matches!(a.drop, Drop::Belt { .. })).then(Runs::default),
             })
             .collect();
         Ok(Stock { ticks: 0, detail, machines, inserters, machine_names: Vec::new(), inserter_ids: Vec::new(), items: Vec::new() })
@@ -172,7 +173,7 @@ impl Stock {
         let record_states = !matches!(self.detail, "hands" | "hand-items" | "hand-inputs");
         for (k, s) in self.inserters.iter_mut().enumerate() {
             let held = world.inserters[k].held.map_or(0.0, |(_, q)| q);
-            let rose = !first && held > *s.held.last().expect("a tick before");
+            let rose = !first && held > s.held.last().expect("a tick before");
             s.held.push(held);
             if let Some(series) = &mut s.drop_room {
                 series.push(!rose || world.drop_room_for_stack(k).expect("a belt drop's room"));

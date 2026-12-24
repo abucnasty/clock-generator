@@ -1,7 +1,13 @@
 import { EditingDialog } from '@/controls/AppDialog';
 import { NumberField } from '@/controls/NumberField';
 import type { ItemRef } from 'clock-generator/light';
-import { Add, Close, ContentCopy, Delete, Fullscreen, FullscreenExit, WarningAmber } from '@mui/icons-material';
+import Add from '@mui/icons-material/Add';
+import Close from '@mui/icons-material/Close';
+import ContentCopy from '@mui/icons-material/ContentCopy';
+import Delete from '@mui/icons-material/Delete';
+import Fullscreen from '@mui/icons-material/Fullscreen';
+import FullscreenExit from '@mui/icons-material/FullscreenExit';
+import WarningAmber from '@mui/icons-material/WarningAmber';
 import {
     Box,
     Button,

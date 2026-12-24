@@ -18,12 +18,27 @@ impl Inventory {
         self.writes = self.writes.wrapping_add(1);
     }
 
+    #[inline(always)]
     pub fn record_of(&self, item: Item) -> Option<f64> {
         self.records.iter().find(|(i, _)| *i == item).map(|(_, q)| *q)
     }
 
+    #[inline(always)]
     pub fn get(&self, item: Item) -> f64 {
         self.record_of(item).unwrap_or(0.0)
+    }
+
+    /// `get`, looking first at the record `near`. The record's item is compared, so a wrong or outdated `near` costs the
+    /// search and never changes the answer (an item has one record)
+    #[inline(always)]
+    pub fn get_near(&self, item: Item, near: usize) -> f64 {
+        match self.records.get(near) {
+            Some(&(i, quantity)) if i == item => {
+                debug_assert_eq!(self.record_of(item).map(f64::to_bits), Some(quantity.to_bits()), "item {item} has two records");
+                quantity
+            }
+            _ => self.get(item),
+        }
     }
 
     pub fn add(&mut self, item: Item, amount: f64) {
@@ -62,14 +77,15 @@ impl Inventory {
         if amount < 0.0 {
             panic!("Cannot remove negative amount: {amount}");
         }
-        let current = self.get(item);
-        if current < amount {
-            panic!("Insufficient inventory: have {current}, need {amount} of item {item}");
+        let at = self.records.iter().position(|(i, _)| *i == item);
+        let have = at.map_or(0.0, |at| self.records[at].1);
+        if have < amount {
+            panic!("Insufficient inventory: have {have}, need {amount} of item {item}");
         }
         self.wrote();
-        match self.records.iter_mut().find(|(i, _)| *i == item) {
-            Some(record) => record.1 -= amount,
-            None => self.records.push((item, current - amount)),
+        match at {
+            Some(at) => self.records[at].1 = have - amount,
+            None => self.records.push((item, have - amount)),
         }
     }
 }

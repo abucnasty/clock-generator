@@ -6,7 +6,7 @@ import { quiet } from "./generate-blueprint-test-helpers";
 import * as planning from "./plan/unclocked-run-build";
 import { AS_BUILT_START_PHASES } from "./trial-core";
 import { completedAsBuiltCheck, runAsBuiltCheck } from "./trial-as-built";
-import { FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS, withRepeatCertificate } from "./trial-long-run";
+import { FREE_RUNNING_CHECK_TICKS } from "./trial-long-run";
 
 // Clocks the per-branch clock composed on the processing unit sample (24 ticks; inserter: windows "start-end"), whose takers of one
 // product compete: one that holds from every start, two that hold up to their long run and fail at a start phase
@@ -25,13 +25,11 @@ it.each(CLOCKS)("a clock-only check stopped after its long run and finished give
     const through = runAsBuiltCheck(config, windows, 24, quiet);
     const to_long_run = runAsBuiltCheck(config, windows, 24, quiet, AS_BUILT_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS, undefined, false,
         "loop-windows", {}, "long-run");
-    // up to the long run it holds, with its wakeups counted and no start phase or other taker order run
+    // up to the long run it holds, with its wakeups counted and no start phase run
     expect(to_long_run.check).toMatchObject({ holds: true, start_phases_checked: 1 });
-    expect(to_long_run.check.taker_orders_checked).toBeUndefined();
     expect(to_long_run.check.wake_ups).toEqual(through.check.wake_ups);
     const finished = completedAsBuiltCheck(config, windows, 24, quiet, to_long_run);
     expect(finished.check).toEqual(through.check);
-    expect(finished.check.taker_orders_checked).toBeGreaterThan(1);
     // the check it finished is left as it was
     expect(to_long_run.check.start_phases_checked).toBe(1);
 }, 120_000);
@@ -59,27 +57,6 @@ async function processingUnit() {
     return { ...loaded, overrides: { ...loaded.overrides, derive_clock_windows: false, terminal_swing_count: 1, lcm: 1 } };
 }
 type ProcessingUnit = Awaited<ReturnType<typeof processingUnit>>;
-it("keeps the longer loop-window horizon when certifying a repeat", async () => {
-    const config = await processingUnit();
-    const window_cycle = 24;
-    const stop = new Error("recorded the certificate request");
-    const run = planning.runBuild;
-    const observed = vi.spyOn(planning, "runBuild").mockImplementation((build, options) => {
-        if (options.certify_repeat === true) {
-            expect(options.simulate_window_cycles).toBe(LOOP_WINDOW_CHECK_TICKS / window_cycle);
-            throw stop;
-        }
-        return run(build, options);
-    });
-    try {
-        expect(() => withRepeatCertificate(() => runAsBuiltCheck(config, windowsOf(CLOCKS[0][1]), window_cycle, quiet,
-            AS_BUILT_START_PHASES, undefined, LOOP_WINDOW_CHECK_TICKS, undefined, false, "loop-windows", {}, "long-run")))
-            .toThrow(stop);
-    } finally {
-        observed.mockRestore();
-    }
-});
-
 /** The check of `CLOCKS[0]` stopped after its long run, or handed `passed` */
 const toLongRun = (config: ProcessingUnit, passed?: Parameters<typeof runAsBuiltCheck>[7]) =>
     runAsBuiltCheck(config, windowsOf(CLOCKS[0][1]), 24, quiet, AS_BUILT_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS, passed, false,
@@ -126,23 +103,13 @@ describe.each([{ orbit: false }, { orbit: true }])("the fields a clock-only chec
         expect(handed.check).toMatchObject({ long_run_limit: "budget_cap", ...orbit && { long_run_proven: true } });
     }, 120_000);
 
-    it("a check that fails from another start or taker order drops the repeat it had", () => {
+    it("a check that fails from another start drops the repeat it had", () => {
         // the repeat of the run that failed is written as it is, undefined where that run found none
         const repeated = { ...passed, check: { ...passed.check, repeat_window_cycles: 2, repeat_output_items: 64 } };
         const shifted = completedAsBuiltCheck(config, windowsOf(CLOCKS[0][1]), 24, quiet, repeated).check;
         expect(shifted).toMatchObject({ holds: false, failed_start_offset: 18 });
-        const original = planning.runBuild;
-        vi.spyOn(planning, "runBuild").mockImplementation((prepared, options) => {
-            const run = original(prepared, options);
-            if (options?.competing_takers_order === undefined) return run;
-            return { ...run, stability_check: { ...run.stability_check, holds: false, repeat_window_cycles: undefined, repeat_output_items: undefined } };
-        });
-        const ordered = completedAsBuiltCheck(config, windowsOf(CLOCKS[0][1]), 24, quiet, repeated).check;
-        expect(ordered.failed_taker_order).toBe("rotated by 1");
-        for (const check of [shifted, ordered]) {
-            expect(keysOf(check)).toEqual(expect.arrayContaining(["repeat_output_items", "repeat_window_cycles"]));
-            expect(undefinedKeysOf(check)).toEqual(["repeat_output_items", "repeat_window_cycles"]);
-        }
+        expect(keysOf(shifted)).toEqual(expect.arrayContaining(["repeat_output_items", "repeat_window_cycles"]));
+        expect(undefinedKeysOf(shifted)).toEqual(["repeat_output_items", "repeat_window_cycles"]);
     }, 120_000);
 
     it("a check that fails its first span", () => {
@@ -179,8 +146,8 @@ describe.each([{ orbit: false }, { orbit: true }])("the fields a clock-only chec
     it("a check that fails at a start phase drops what its long run judged", () => {
         expect(passed.check).toMatchObject({ holds: true, long_run_proven: orbit });
         const { check } = runAsBuiltCheck(config, windowsOf(CLOCKS[0][1]), 24, quiet);
-        expect(keysOf(check)).toEqual(["actual_output_items", "competing_takers", "counters", "failed_start_offset", "holds", "output_basis",
-            "repeat_output_items", "repeat_window_cycles", "start_phases_checked", "taker_orders_checked", "target_production", "wake_ups"]);
+        expect(keysOf(check)).toEqual(["actual_output_items", "counters", "failed_start_offset", "holds", "output_basis",
+            "repeat_output_items", "repeat_window_cycles", "start_phases_checked", "target_production", "wake_ups"]);
         expect(undefinedKeysOf(check)).toEqual(["repeat_output_items", "repeat_window_cycles"]);
         expect(check).toMatchObject({ holds: false, failed_start_offset: 18, start_phases_checked: 10, output_basis: "one period",
             target_production: { valid: false, shortfall: 4 } });
@@ -188,11 +155,10 @@ describe.each([{ orbit: false }, { orbit: true }])("the fields a clock-only chec
 
     it("a check that fails at a start phase takes the fluid balance, full chests and shortfalls of that start", () => {
         const fluid_balance = sentinel<never>("fluid balance"), full_output_chests = sentinel<[]>("full chests"), export_shortfalls = sentinel<[]>("shortfalls");
-        // what follows the long run: the other taker orders' runs, which name their order, and the start phases' runs
+        // what follows the long run: the start phases' runs
         const original = planning.runBuild;
         vi.spyOn(planning, "runBuild").mockImplementation((prepared, options) => {
             const run = original(prepared, options);
-            if (options?.competing_takers_order !== undefined) return run;
             return { ...run, stability_check: { ...run.stability_check, fluid_balance, full_output_chests, export_shortfalls } };
         });
         const { check } = completedAsBuiltCheck(config, windowsOf(CLOCKS[0][1]), 24, quiet, passed);
@@ -200,35 +166,5 @@ describe.each([{ orbit: false }, { orbit: true }])("the fields a clock-only chec
         expect(check.fluid_balance).toBe(fluid_balance);
         expect(check.full_output_chests).toBe(full_output_chests);
         expect(check.export_shortfalls).toBe(export_shortfalls);
-    }, 120_000);
-
-    it("a check that fails under another taker order in its span drops what its long run judged and takes that span's fields", () => {
-        const fluid_balance = sentinel<never>("fluid balance"), full_output_chests = sentinel<[]>("full chests"), export_shortfalls = sentinel<[]>("shortfalls");
-        const original = planning.runBuild;
-        vi.spyOn(planning, "runBuild").mockImplementation((prepared, options) => {
-            const run = original(prepared, options);
-            if (options?.competing_takers_order === undefined) return run;
-            return { ...run, stability_check: { ...run.stability_check, holds: false, actual_output_items: 7, repeat_window_cycles: 3,
-                repeat_output_items: 21, fluid_balance, full_output_chests, export_shortfalls } };
-        });
-        const { check } = runAsBuiltCheck(config, windowsOf(CLOCKS[0][1]), 24, quiet);
-        // the fluid balance of the order's span is not the check's
-        expect(keysOf(check)).toEqual(["actual_output_items", "competing_takers", "counters", "export_shortfalls", "failed_start_offset",
-            "failed_taker_order", "full_output_chests", "holds", "repeat_output_items", "repeat_window_cycles", "start_phases_checked",
-            "taker_orders_checked", "wake_ups"]);
-        expect(check).toMatchObject({ holds: false, failed_taker_order: "rotated by 1", actual_output_items: 7, repeat_window_cycles: 3,
-            repeat_output_items: 21, failed_start_offset: 0, taker_orders_checked: 2 });
-        expect(check.full_output_chests).toBe(full_output_chests);
-        expect(check.export_shortfalls).toBe(export_shortfalls);
-    }, 120_000);
-
-    // without orbit judging CLOCKS[1] fails at a start phase first
-    it.runIf(orbit)("a check that fails under another taker order in its long run takes that long run's mean and shortfalls", () => {
-        const { check } = runAsBuiltCheck(config, windowsOf(CLOCKS[1][1]), 24, quiet);
-        expect(keysOf(check)).toEqual(["actual_output_items", "competing_takers", "counters", "export_shortfalls", "failed_start_offset",
-            "failed_taker_order", "holds", "output_basis", "repeat_output_items", "repeat_window_cycles", "start_phases_checked",
-            "taker_orders_checked", "target_production", "wake_ups"]);
-        expect(undefinedKeysOf(check)).toEqual(["repeat_output_items", "repeat_window_cycles"]);
-        expect(check).toMatchObject({ holds: false, failed_taker_order: 'source orders {"machine:5":{"rotation":2}}', output_basis: "long-run mean", failed_start_offset: 0 });
     }, 120_000);
 });

@@ -1,9 +1,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { generateClockForConfig } from "./generate-clock";
 import { drawWindowTicks } from "./candidates/loop-windows";
-import { planClockAlternatives } from "./alternatives-plan";
 import { type BlueprintGenerationResult } from "./plan/unclocked-run-types";
-import { clockIdentity } from "./clock-identity";
 import { loadConfigFromFile } from "../config/loader";
 import { test_config_paths } from "../../tests/configs/paths";
 import type { Config } from "../config/schema";
@@ -18,7 +16,7 @@ describe("generateClockForConfig", () => {
     // its insertion limit, kept only when the clock passes the as-built check with them as it did without
     // (trialWithLoopWindows). The inserters of the loop itself (5 and 8) take turns after them (inLoopInserterWindows),
     // kept only where the check passes with them as without and with each set of the loop's windows moved a tick. The
-    // test that ranks the alternatives with and without them takes minutes, so it is in a file of its own:
+    // counts of a clock's windows with and without them are in a file of their own:
     // agricultural-science-loop-windows-ranking.generation.test.ts.
     describe("agricultural science: windows for the inserters of the egg loop and those that take out of it", async () => {
         // the sample's config before it stated its build of five copies: on the five-copy config the 5-swing clock holds without
@@ -33,7 +31,7 @@ describe("generateClockForConfig", () => {
             looped = generateClockForConfig(fiveSwings(sample), { verify_as_built: true, logger: quiet });
         });
 
-        it("generates a build with a dedicated fuel inserter in bounded time (under 150 seconds), and stable", () => {
+        it("generates a build with a dedicated fuel inserter, and stable", () => {
             // inserter 11 brings bioflux only and a new one nutrients, which the science biochamber burns
             const config: Config = {
                 ...sample,
@@ -42,12 +40,9 @@ describe("generateClockForConfig", () => {
                     { id: 13, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 5 }, stack_size: 16, filters: [{ name: "nutrients", quality: "normal" }] },
                 ],
             };
-            const started = Date.now();
             const result = generateClockForConfig(fiveSwings(config), { verify_as_built: true, logger: quiet });
-            // 60 s before the enable windows were shaped against ghost wakeups; 64.7 s and 101.8 s on CI since, 35.6 s on a quiet machine
-            expect(Date.now() - started).toBeLessThan(150_000);
             expect(result.stability_check.as_built?.holds).toBe(true);
-        }, 200_000);
+        });
 
         it("plans the nutrient inserters 30.652 hands needed per 480 ticks on every clock, 61.304 per 960 on the 2-swing clock", () => {
             for (const [swings, window_cycle_ticks] of [[5, 480], [1, 480], [2, 960]] as const) {
@@ -78,16 +73,6 @@ describe("generateClockForConfig", () => {
                 expect(Object.keys(looped.clock_windows)).not.toContain(id);
                 expect(looped.always_on_reasons?.[id]).toEqual({ kind: "loop" });
             }
-        });
-
-        // the clock the alternatives list as batched swings (made by planned-belt-slack) at the config's own 5 output swings is this
-        // clock, and leaves the inserters of the egg loop always on: held for the sample's job until the sample stated its five copies
-        it("is the clock the alternatives make as batched swings, with windows on 9 and 10 and the inserters of the loop always on", () => {
-            const batched = planClockAlternatives(sample, { logger: quiet }).primary!.alternatives[0];
-            expect(batched.maker).toBe("planned-belt-slack");
-            expect(clockIdentity(batched.result)).toEqual(clockIdentity(looped));
-            expect(batched.result.loop_windows?.inserter_ids.slice().sort()).toEqual(["inserter:10", "inserter:9"]);
-            expect(batched.result.loop_windows?.in_loop_ids).toBeUndefined();
         });
 
         // The science biochamber's output is taken in 5 windows of 37 ticks (ticks 0 to 36 of every 96), and is under its

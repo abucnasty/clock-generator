@@ -452,3 +452,28 @@ describe('sharing answers across scopes', () => {
         expect(reconcileSeen(new Map(), source([]), answers, [], 2).stale).toEqual([]);
     });
 });
+
+describe('the supply of a belt', () => {
+    const context = { paste: 'p', scope: '1' };
+    const cut = (first: number, place: number, lane: 1 | 2): ImportCutLane => ({ line: first, place, lane, item: iron, role: 'takes', capacity: 15, supply_key: `lane-supply:${first}:${lane}`, target: false });
+    const rowsOf = (asked: ImportQuestion[], lanes: ImportCutLane[]) => sessionRows(source(asked, { selection: { lanes } }), seenOf(...asked), {});
+
+    it('belongs to the stop of the belt\'s items, with items or alone', () => {
+        const asked = [question('lane-item:10:2'), question('lane-export:10:1')];
+        expect(stopsOf(rowsOf(asked, [cut(10, 1, 1), cut(20, 2, 1), cut(20, 2, 2)]))).toEqual([
+            { stop: { kind: 'belt', place: 1, part: 'items' }, keys: ['lane-item:10:2', 'lane-supply:10:1'], open: true },
+            { stop: { kind: 'belt', place: 1, part: 'rates' }, keys: ['lane-export:10:1'], open: true },
+            { stop: { kind: 'belt', place: 2, part: 'items' }, keys: ['lane-supply:20:1', 'lane-supply:20:2'], open: false },
+        ]);
+    });
+
+    it('never holds up Next untouched, and with a mistake is the first open answer, on the belt\'s items', () => {
+        const rows = rowsOf([], [cut(10, 1, 1), cut(20, 2, 1)]);
+        expect(nextStop(stopsOf(rows), null)).toBeNull();
+        const drafts = withDraft(new Map(), context, 'lane-supply:20:1', iron, { text: '1/0', error: 'Enter a number.' });
+        const stops = stopsOf(rows, blockingDraftKeys(drafts, context, rows));
+        expect(nextStop(stops, null)).toEqual({ stop: { kind: 'belt', place: 2, part: 'items' }, wrapped: false });
+        const waiting = openVisit({ kind: 'belt', place: 2, part: 'items' });
+        expect(advance(waiting, stops)).toBe(waiting);
+    });
+});

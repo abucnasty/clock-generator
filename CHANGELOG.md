@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 From 0.6.0 on, it lists only what people generating clocks will notice. Changes that only matter to working on the generator, such as the recorder, the harness and the tests, are in the git history.
 Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#changelogs).
 
+## [Unreleased]
+
+## [0.34.1] - 2026-12-23
+
+### Added
+- ui: pasting draws the mining drills it leaves out, with the reason
+
+### Changed
+- generation: clocks generate much faster than in 0.34.0, and large builds use less memory
+- generation: fewer clocks are tried; a few builds get another selected clock, some with more wake-ups
+- ui: pasting asks for a belt lane's item and supply on one screen
+
+### Fixed
+- simulation: productivity bonuses and very fast mining drills follow the game more closely
+- ui: pasted builds with beacons get the same speeds as in the game
+- ui: repeated copies with cars, tanks, cargo wagons or rocket silos can become one copy
+- ui: Results says when your picked clock is gone, and tells clocks with the same name apart
+- ui: "Load the other tab's version" now loads the build as the other tab saved it
+- ui: small fixes in the item picker, share links and layout view
+
 ## [0.34.0] - 2026-12-22
 
 ### Added

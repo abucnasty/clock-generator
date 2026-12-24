@@ -129,7 +129,7 @@ function linesOf(inputs: OutputWalkInputs): Map<string, Line> {
     /** Where lane `t` of a piece that pushes in direction `d` from `tile` goes: into `receiver`, or past the blueprint's edge */
     const pushOf = (from: BeltPiece, t: 1 | 2, self: number, d: number, tile: Tile, receiver: BeltPiece | undefined): Next => {
         if (receiver === undefined) {
-            // past the blueprint's edge the line drains (question 287); a cut line drains where the whole paste goes on;
+            // past the blueprint's edge the line drains; a cut line drains where the whole paste goes on;
             // an entity in front of the line that takes nothing from it stops it (a dead end)
             // a cut's line that ends in the whole paste too ends as it does there
             const id = lineId(from.entity_number, self);

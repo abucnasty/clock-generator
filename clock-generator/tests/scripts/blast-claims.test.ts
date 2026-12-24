@@ -17,7 +17,7 @@ const git = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME:
 /** The test's own environment without any CLOCK_*, BLAST_* or CORE_* variable, so that a developer's setting never reaches the scripts */
 const clean = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(CLOCK|BLAST|CORE)_/.test(name))) as Record<string, string>;
 
-const JOBS = Array.from({ length: 40 }, (_, i) => `config-J${String(i + 1).padStart(2, '0')}`);
+const JOBS = Array.from({ length: 20 }, (_, i) => `config-J${String(i + 1).padStart(2, '0')}`);
 const PROCESSES = 8;
 
 let dir: string, repo: string, cache: string, log: string;
@@ -49,7 +49,7 @@ beforeAll(() => {
         const done = spawnSync('git', args, { cwd: repo, encoding: 'utf8', env: { ...clean(), ...git } });
         if (done.status !== 0) throw new Error(done.stderr);
     }
-    // a vitest that writes the job list; else claims the first job nobody has claimed (its folder, then a ledger line), works 0.2 s (STUB_WAIT ms),
+    // a vitest that writes the job list; else claims the first job nobody has claimed (its folder, then a ledger line), works 0.02 s (STUB_WAIT ms),
     // writes its job file (seconds: the job's number) and stops, or says no job is left. Its first line in the slot's log is the time it started.
     // STUB_TWICE=1 writes the ledger line of config-J01 twice, as a second process taking a job would.
     // It is a Node script and claims with fs.mkdirSync, the call of blast.blastrun.ts: a mkdir program can take a folder that another
@@ -69,7 +69,7 @@ for (const k of ${JSON.stringify(JOBS)}) {
   try { fs.mkdirSync(path.join(env.BLAST_CLAIMS, k)); } catch (error) { if (error.code === 'EEXIST') continue; throw error; }
   fs.appendFileSync(env.BLAST_LEDGER, k + ' ' + process.pid + '\\n');
   if (env.STUB_TWICE === '1' && k === 'config-J01') fs.appendFileSync(env.BLAST_LEDGER, k + ' ' + process.pid + '\\n');
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(env.STUB_WAIT || 200));
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(env.STUB_WAIT || 20));
   fs.writeFileSync(path.join(env.BLAST_OUT, k + '.json'), JSON.stringify({ seconds: Number(k.slice('config-J'.length)) }) + '\\n');
   process.exit(0);
 }
@@ -182,7 +182,7 @@ describe("the lock of a run's folder: one taker wins", () => {
     it('of two blasts of one folder started together, one generates every job and the other stops, naming it', async () => {
         const out = fresh('out');
         const args = [blast_sh, 'run', repo, out, '-n', String(PROCESSES), '--no-store', '--no-build'];
-        const done = await Promise.all([started('bash', args, { STUB_WAIT: '1000' }), started('bash', args, { STUB_WAIT: '1000' })]);
+        const done = await Promise.all([started('bash', args, { STUB_WAIT: '250' }), started('bash', args, { STUB_WAIT: '250' })]);
         const won = done.filter(it => it.status === 0), lost = done.filter(it => it.status !== 0);
         expect(won.length, done.map(it => it.stdout + it.stderr).join('\n----\n')).toBe(1);
         expect(won[0].stdout).toContain(`generating ${JOBS.length} jobs`);

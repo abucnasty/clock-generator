@@ -163,7 +163,7 @@ describe('async build loading ownership', () => {
         { pending: 'open', newer: 'restore', change: hook => hook.library.restore({ meta: hook.library.current_meta, form: hook.config }) },
         // which a later load then loads
         { pending: 'cross-tab load', newer: 'cross-tab save', change: hook => changedElsewhere(withCopies(hook.config, 7)), then_loads: 7 },
-        { pending: 'cross-tab load', newer: 'dismiss', change: hook => hook.library.closeConflict() },
+        { pending: 'cross-tab load', newer: 'cross-tab save after its notice closed', change: hook => { hook.library.closeConflict(); changedElsewhere(withCopies(hook.config, 7)); }, then_loads: 7 },
     ])('drops the $pending whose check finishes after a newer $newer', async ({ pending, change, then_loads }) => {
         const { hook, first } = savedBuilds();
         if (pending === 'cross-tab load') changedElsewhere(withCopies(hook.config, 4));

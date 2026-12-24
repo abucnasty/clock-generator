@@ -15,7 +15,7 @@ Game recordings establish behavior for their recorded fixtures, not every possib
 | --- | --- | --- |
 | Batched swings | Baseline schedule grouped around the crafting cycle. | Keep. |
 | Fractional swings | Handles fractional hand counts. [Utility Science](../src/crafting/utility-science.generation.test.ts) selects it at 16.07 wakeups/minute versus 26.79 for batched swings. | Keep; share duplicate verification when no different clock results. |
-| Other output swing counts | Changes buffering and the window cycle. [Logistic Science](../src/crafting/logistic-science.generation.test.ts) selects three moving-supply swings or two backed-up swings; Agriculture selects two. The October 2026 removal trial confirms a current benefit from the farthest longer-cycle clock on iron bacteria. | Keep both shorter and longer cycles. |
+| Other output swing counts | Changes buffering and the window cycle. [Logistic Science](../src/crafting/logistic-science.generation.test.ts) keeps its planned count of 4 output swings; Agriculture selects two. The October 2026 removal trial confirms a current benefit from the farthest longer-cycle clock on iron bacteria. No clock is made at 3 or 5 swings beside the planned one: a clock at those counts is made only where the plan or the config sets the count. | Keep both shorter and longer cycles. |
 | Even hands | Synchronizes inserters sharing sources or mirrored machines. The [accumulator control](../src/crafting/candidates/time-division-windows.test.ts) recorded 576 items in each of 46 window cycles. | Keep. |
 | Observed windows | Derives windows from actual transfers, and holds when they pass the clock-only check, not when the run they were observed in does (#269: on the express moving undergrounds that run moves 560 of 528 at 3 output swings while the windows hold, natively too). Its clock-only checks judge each moving lane-phase start over its repeating cycle, not its first window cycle (#272: read off a run from one lane phase, the express mirrored moving over-the-hood windows held their first window cycle from every start but repeated six 112s and one 96 from nine of 64, as the game did; their padding now takes 3 ticks more, which holds 112 natively). The October 2026 removal trial worsens backed-up belted Utility from 0 to 10.71 wakeups/minute. [Production Science](../src/crafting/generate-blueprint.generation.test.ts) also has a regression where planned windows fail and observed windows pass. | Keep; share duplicate verification. |
 | Full-hand output | Avoids repeated partial grabs while allowing surplus to drain after blockage. [Automation Science with one output swing a cycle](../tests/game/builds/job-checks/variants.ts) (a job of the record) needs this search for a stable clock. The [Advanced Circuit 230 recording](../tests/game/builds/scaffold-recordings.game.test.ts) verified 16,192 items in each of two 12,672-tick repeats. | Keep. |
@@ -62,9 +62,7 @@ This costs at most one more check up to the long run for each source of each par
 sources one at a time, from the output upstream, and keeps the setting with the smallest number of wakeups for the full clock.
 
 The generator sets the sources from the recommended clock, and from each stable part whose wakeups a minute tie the recommended
-clock's. The environment variable `CLOCK_SEARCH_FROM_EVERY_START=1` starts it from every stable part. It is off by default and
-changes the selected clock of 15 of the 86 record jobs; the record is made with it off. A blast that sets it
-keys its entry by it (`scripts/blast/key.py`).
+clock's.
 
 The generator then checks that clock with every copy: the lanes the copies share, then the disturbance trials on the copies. Where it
 kept the recommended clock, it checks the recommended clock. These are the checks of the listing, made once for each clock. If the

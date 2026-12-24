@@ -125,7 +125,7 @@ function generatePlannedClockWith(given: Config, given_options: GenerateClockOpt
     }
     // where the planned windows do not hold, windows made from the hands and the sources take their place, if they do
     if (planned !== null && (options.verify_as_built !== true || (planned.stability_check.as_built?.holds ?? planned.stability_check.holds))) {
-        // beside a planned clock that holds as built, the windows made by arithmetic (decision 7). Not where it does not hold:
+        // beside a planned clock that holds as built, the windows made by arithmetic. Not where it does not hold:
         // a clock that holds there would stop the searches whose clocks are selected on such builds (the blocked output
         // fixture of stack 3 lost its shifted swings, 25.0 wake-ups a minute, to the arithmetic's 37.5)
         return options.verify_as_built === true ? improvePlannedClock(made, plan, planned, options, trialIsUnobserved) : planned;
@@ -274,7 +274,7 @@ function checkedArithmeticClock(made: MadeClocks, plan: UnclockedRun, windows: M
 }
 
 /**
- * Which of the two clocks of a plan whose planned clock holds as built is the primary (decision 7: the arithmetic maker
+ * Which of the two clocks of a plan whose planned clock holds as built is the primary (the arithmetic maker
  * beside the planning run), decided by what both are checked to do: the clock made by arithmetic where it holds as built,
  * wakes its inserters fewer times a minute, and gets back from every backpressure loss the planned clock gets back from;
  * the planned clock everywhere else
@@ -479,7 +479,7 @@ function repeatedGhostTrialWakeups(plan: UnclockedRun, options: GenerateClockOpt
     const check = all.stability_check.as_built;
     const ticks = plan.run.duration.ticks;
     const first_span_ticks = (DEFAULT_WARMUP_WINDOW_CYCLES + 1) * ticks;
-    if (check?.failed_start_offset === undefined || check.failed_start_offset <= 0 || check.taker_orders_checked !== undefined
+    if (check?.failed_start_offset === undefined || check.failed_start_offset <= 0
         || !Number.isInteger(ticks) || first_span_ticks >= (currentRunMemo()?.min_ticks ?? Infinity)
         || startPhaseProofOn() || (typeof process !== "undefined" && process.env?.CLOCK_PROOF_PHASES === "1")
         || all.chest_drills !== undefined || Object.keys(all.unplanned_inserter_clocks ?? {}).length > 0) return undefined;

@@ -77,17 +77,18 @@ export const JOB_CHECKS: Record<string, JobCheck[]> = {
     'fluid-copper-recording': [...FLUID_CHECKS, ...FLUID_RECORDING_CHECKS],
 };
 
-/** The files of the module, in the order they are hashed: this one, then those of job-checks/ by name */
-export function moduleFiles(): string[] {
-    const folder = path.join(__dirname, 'job-checks');
-    return [__filename, ...fs.readdirSync(folder).filter(file => file.endsWith('.ts')).sort().map(file => path.join(folder, file))];
+/** The files of the module in `folder`, in the order they are hashed: this one, then those of job-checks/ by name */
+export function moduleFiles(folder = __dirname): string[] {
+    const checks = path.join(folder, 'job-checks');
+    return [path.join(folder, path.basename(__filename)),
+        ...fs.readdirSync(checks).filter(file => file.endsWith('.ts')).sort().map(file => path.join(checks, file))];
 }
 
-/** The sha256 of each file's path from this file's folder and its text (record.py hashes the same way) */
-export function moduleSha256(): string {
+/** The sha256 of each file's path from the module's folder and its text (record.py hashes the same way) */
+export function moduleSha256(folder = __dirname): string {
     const hash = createHash('sha256');
-    for (const file of moduleFiles()) {
-        hash.update(path.relative(__dirname, file).split(path.sep).join('/'));
+    for (const file of moduleFiles(folder)) {
+        hash.update(path.relative(folder, file).split(path.sep).join('/'));
         hash.update('\0');
         hash.update(fs.readFileSync(file));
     }

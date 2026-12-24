@@ -138,7 +138,7 @@ const doesNothing = (): void => { };
 
 /** The value of a corpus text, made new each time it is read. Throws LiveMemberError on a live marker */
 export function decodeCorpus(text: string): unknown {
-    return revived(JSON.parse(text));
+    return decodeCorpusValue(JSON.parse(text));
 }
 
 /**
@@ -162,11 +162,22 @@ export function sameCodecValue(a: unknown, b: unknown): boolean {
         && sameCodecValue((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
 }
 
-function revived(value: unknown): unknown {
+/**
+ * As `decodeCorpus`, of a value that is parsed already. The value itself stays as it is: a part that holds a marker is made
+ * new, and a part that holds none is given back itself, not a copy. So every caller that reads one value shares its objects
+ * and lists: only read them, never write to them. A caller that has to change something copies it first.
+ */
+export function decodeCorpusValue(value: unknown): unknown {
     if (value === null || typeof value !== "object") return value;
     if (Array.isArray(value)) {
-        for (let index = 0; index < value.length; index++) value[index] = revived(value[index]);
-        return value;
+        let made: unknown[] | undefined;
+        for (let index = 0; index < value.length; index++) {
+            const entry = value[index];
+            if (entry === null || typeof entry !== "object") continue;
+            const read = decodeCorpusValue(entry);
+            if (read !== entry) (made ??= value.slice())[index] = read;
+        }
+        return made ?? value;
     }
     const object = value as Record<string, unknown>;
     const members = Object.keys(object);
@@ -174,13 +185,19 @@ function revived(value: unknown): unknown {
         const [marker] = members;
         const entry = object[marker];
         if (marker === "~" && typeof entry === "string" && NUMBER_MARKS.has(entry)) return NUMBER_MARKS.get(entry);
-        if (marker === "~map" && Array.isArray(entry)) return new Map(entry.map(pair => revived(pair) as [unknown, unknown]));
-        if (marker === "~set" && Array.isArray(entry)) return new Set(entry.map(revived));
+        if (marker === "~map" && Array.isArray(entry)) return new Map(entry.map(pair => decodeCorpusValue(pair) as [unknown, unknown]));
+        if (marker === "~set" && Array.isArray(entry)) return new Set(entry.map(decodeCorpusValue));
         if (marker === "~fn") return doesNothing;
         if (marker === "~live") throw new LiveMemberError(String(entry));
         throw new Error(`An unknown corpus marker: ${JSON.stringify(object)}`);
     }
-    // assigned in place: a member set to undefined stays a member, in its place
-    for (const member of members) object[member] = revived(object[member]);
-    return value;
+    let made: Record<string, unknown> | undefined;
+    for (const member of members) {
+        const entry = object[member];
+        if (entry === null || typeof entry !== "object") continue;
+        const read = decodeCorpusValue(entry);
+        // assigned over the copy: a member set to undefined stays a member, in its place
+        if (read !== entry) (made ??= { ...object })[member] = read;
+    }
+    return made ?? object;
 }

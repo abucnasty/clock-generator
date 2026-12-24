@@ -48,22 +48,21 @@ PATHS = ['clock-generator/src', 'clock-generator/resources', 'clock-generator/pa
 
 # CLOCK_* variables that change what a blast generates: keyed, by name and value. CLOCK_EXPLORE=1 is read by blast.blastrun.ts (not by the engine), which
 # then passes `explore_strategies`: the jobs also hold the explored clocks, so a run under it has an entry of its own and is never carried from another.
-# CLOCK_SEARCH_FROM_EVERY_START=1 is read by the engine (the starts of Coordinated Sources' local choice) and moves picks.
 # CLOCK_CONFIRM_CUT=0 is read by blast.blastrun.ts, which then passes `confirmation_cut` false: the confirmation cut, on by default, is off
 # CLOCK_CUT_WAIT_JUMP=0 runs the full cut wait even when a repeat is proved.
 # CLOCK_STAGES, CLOCK_COVERAGE and CLOCK_STAGED_POLICY are set by blast.sh from --stages and --coverage (never taken from the caller): the jobs run
 # the staged generation, whose job files hold `staged` too; the policy version is keyed with them.
-ENV_KEYED: list[str] = ['CLOCK_EXPLORE', 'CLOCK_SEARCH_FROM_EVERY_START', 'CLOCK_CORE_ADDON', 'CLOCK_CONFIRM_CUT', 'CLOCK_ORBIT_JUDGING', 'CLOCK_CUT_WAIT_JUMP', 'CLOCK_PROOF_CACHE_UNFILTERED',
+ENV_KEYED: list[str] = ['CLOCK_EXPLORE', 'CLOCK_CORE_ADDON', 'CLOCK_CONFIRM_CUT', 'CLOCK_ORBIT_JUDGING', 'CLOCK_CUT_WAIT_JUMP', 'CLOCK_PROOF_CACHE_UNFILTERED',
                         'CLOCK_STAGES', 'CLOCK_COVERAGE', 'CLOCK_STAGED_POLICY']
 # changes generation too, but the runner clears it (blast.sh runs every process with `env -u`), so it is never in effect
 ENV_CLEARED = ['CLOCK_PROOF_PHASES']
 # read by the harness or the scripts, not by generation: the game recording store (src/harness) and the sweep scripts' checkout;
 # the core's test harness, and the Find preview switch, which only adds observations to an opted-in maker log
 ENV_IGNORED = ['CLOCK_RECORDING_CACHE', 'CLOCK_RECORDING_CACHE_DIR', 'CLOCK_RECORDING_CACHE_LOG', 'CLOCK_GENERATOR_ROOT',
-               'CLOCK_CORE_REQUIRED', 'CLOCK_CORE_TESTS_OUT', 'CLOCK_FROZEN_LINES', 'CLOCK_FIND_PREVIEW']
+               'CLOCK_CORE_REQUIRED', 'CLOCK_CORE_TESTS_OUT', 'CLOCK_CORE_WASM', 'CLOCK_FROZEN_LINES', 'CLOCK_FIND_PREVIEW']
 
-# The add-on reads the batch thread count. Test-only inputs do not reach a blast.
-CORE_KEYED = ['CORE_BATCH_THREADS']
+# The add-on reads no setting of this kind. Test-only inputs do not reach a blast.
+CORE_KEYED: list[str] = []
 CORE_IGNORED = ['CORE_TEST_ADDON', 'CORE_TEST_DUMP', 'CORE_TEST_JOB', 'CORE_TEST_MORE', 'CORE_TEST_OUT']
 CORE_TREE = 'clock-generator-core'
 CORE_ADDON = 'clock-generator-core/target/engine-node.node'

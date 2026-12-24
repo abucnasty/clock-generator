@@ -8,7 +8,7 @@ import { canonicalVerificationJson as canonical } from "../../verification-signa
 export type Chest = Extract<Proposal, { kind: "proposal" }>;
 export type VerificationRequest = Readonly<{
     stage: "comparison" | "default" | "find" | "improve" | "full" | "optimize";
-    pass: "ordinary" | "unrestricted" | "short_attempt" | "outside" | `wait:${number}`;
+    pass: "ordinary" | "unrestricted" | "outside" | `wait:${number}`;
     wait: number | null;
     starts: "sampled" | "exhaustive";
 }>;

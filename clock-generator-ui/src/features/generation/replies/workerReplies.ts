@@ -1,6 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { LogMessage } from 'clock-generator/browser';
-import { advanceOrdinary, replaceAlternativeInRuns, reportFill, SHORT_PERIOD_CLOCK_ID, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
+import { advanceOrdinary, replaceAlternativeInRuns, reportFill, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
 import { proofClocksOf, type DispatchTicket, type RepeatedUnitsRecovery, type WorkerResponse } from '@/worker/types';
 import { addCoreCounts, totalTicks } from '@/worker/coreTally';
 import { settleSlot } from '@/worker/ordinaryTasks';
@@ -48,11 +48,8 @@ function ownsReply(fail: (message: string) => void, generation: Generation, work
         case 'primary-completed':
             if (worker !== generation.planner || !active.planned) return false;
             break;
-        case 'short-period-completed':
-            if (expected.id !== SHORT_PERIOD_CLOCK_ID) return false;
-            break;
         case 'task-completed':
-            if (response.taskId !== expected.id || expected.id === SHORT_PERIOD_CLOCK_ID || worker === generation.planner) return false;
+            if (response.taskId !== expected.id || worker === generation.planner) return false;
             break;
         case 'core-counts': {
             if (generation.counted.has(worker)) return false;
@@ -192,18 +189,6 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
             // the planning worker goes on with the primary alternative
             generation.idle = workers_ref.current.filter(it => it !== worker);
             dispatchGenerationTasks(deps, generation);
-            break;
-        }
-        case 'short-period-completed': {
-            const counts = takeCounts(generation, worker);
-            withRequestStats(response.run, counts);
-            if (response.ticket) {
-                delete response.proofReplays;
-                for (const clock of proofClocksOf(response.run)) delete clock.proofIdentity;
-            }
-            if (generation.capture !== undefined) generation.capture.short_period = structuredClone(response);
-            generation.short_run = response.run;
-            continueGeneration(deps, generation, worker);
             break;
         }
         case 'primary-completed': {

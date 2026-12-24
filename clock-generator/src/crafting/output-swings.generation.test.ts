@@ -1,15 +1,13 @@
-import { resumeStaged } from "./staged";
 import { rateDecimal } from "../config/setpoint-rate";
 import { describe, it, expect, beforeAll } from "vitest";
 import { generateClockForConfig } from "./generate-clock";
-import { generateClockAlternatives } from "./alternatives";
 import { type BlueprintGenerationResult } from "./plan/unclocked-run-types";
 import { type ClockAlternative } from "./alternatives-types";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { EntityId } from "../entities";
 import { OpenRange } from "../data-types";
-import { entityRouteProblems, productionScienceSharedPickup, quiet, withSearches } from "./generate-blueprint-test-helpers";
+import { clocksOfTasks, entityRouteProblems, productionScienceSharedPickup, quiet, withSearches } from "./generate-blueprint-test-helpers";
 import { clockOfPlan } from "./plan/unclocked-run";
 import { unclockedRun } from "./plan/unclocked-run-build";
 import { transitionsOf } from "./sequence/compact-history";
@@ -95,8 +93,9 @@ describe("generateClockForConfig", () => {
                 const windowsOf = (id: string) => alternatives.find(a => a.maker === id)?.result.clock_windows;
 
                 beforeAll(() => {
-                    // batched swings is stable, so observed windows are only made when they are asked for
-                    ({ alternatives } = generateClockAlternatives(withSearches(config)));
+                    // batched swings is stable, so observed windows are only made when they are asked for. The record has them as they are
+                    // after the tightening of the selected clock (record/config-UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT.json)
+                    alternatives = clocksOfTasks(withSearches(config), ["derived"]);
                 });
 
                 it.each(["planned-belt-slack", "derived"])("%s is stable", (id) => {
@@ -120,17 +119,6 @@ describe("generateClockForConfig", () => {
                 it("observed windows follow each inserter's activity", () => {
                     expect(windowsOf("derived")).toEqual({
                         "inserter:2": [{ start: 1, end: 49 }, { start: 169, end: 209 }],
-                        "inserter:1": [{ start: 194, end: 204 }],
-                        "inserter:3": [{ start: 26, end: 58 }, { start: 194, end: 215 }],
-                    });
-                });
-
-                it("tightens the selected observed windows in the full run", () => {
-                    const full = resumeStaged(config, "optimize", { logger: quiet }).legacy;
-                    const selected = full.alternatives[full.selected_index];
-                    expect(selected.maker).toBe("derived");
-                    expect(selected.result.clock_windows).toEqual({
-                        "inserter:2": [{ start: 1, end: 36 }, { start: 169, end: 204 }],
                         "inserter:1": [{ start: 194, end: 204 }],
                         "inserter:3": [{ start: 26, end: 58 }, { start: 194, end: 215 }],
                     });
@@ -164,12 +152,12 @@ describe("generateClockForConfig", () => {
         output_lanes[0]!.ingredient = { name: "processing-unit", quality: "normal" };
         output_lanes[1]!.ingredient = { name: "flying-robot-frame", quality: "normal" };
 
-        // the clock alternatives of the config, generated once for the describes below, which only read them: with
+        // the clock alternatives that the describes below read, generated once: with
         // the searches, which batched swings being stable would leave out
         let alternatives: ClockAlternative[];
 
         beforeAll(() => {
-            ({ alternatives } = generateClockAlternatives(withSearches(config)));
+            alternatives = clocksOfTasks(withSearches(config), ["uneven-output", "shifted-swings", "swings-2"]);
         });
 
         // enable ranges as the inserters see them (decider windows shifted by the circuit latency)

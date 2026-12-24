@@ -54,19 +54,12 @@ describe('the environment in the blast cache key', () => {
     it('does not count the variables the runner clears or the ones that do not reach generation', () => {
         const unset = engineOf().engine;
         for (const name of ['CLOCK_PROOF_PHASES', 'CLOCK_RECORDING_CACHE', 'CLOCK_RECORDING_CACHE_DIR', 'CLOCK_RECORDING_CACHE_LOG', 'CLOCK_GENERATOR_ROOT',
-            'CLOCK_CORE_TESTS_OUT', 'CLOCK_FROZEN_LINES']) {
+            'CLOCK_CORE_TESTS_OUT', 'CLOCK_CORE_WASM', 'CLOCK_FROZEN_LINES']) {
             expect(engineOf({ [name]: 'x' }).engine, name).toBe(unset);
         }
         for (const value of ['0', '1']) {
             expect(engineOf({ CLOCK_CORE_REQUIRED: value }).engine, `CLOCK_CORE_REQUIRED=${value}`).toBe(unset);
         }
-    });
-
-    it('keys the search from every start by name and value, so a run with it on never shares an entry with one with it off', () => {
-        const unset = engineOf();
-        const on = engineOf({ CLOCK_SEARCH_FROM_EVERY_START: '1' });
-        expect(on.env).toEqual({ CLOCK_SEARCH_FROM_EVERY_START: '1' });
-        expect(on.engine).not.toBe(unset.engine);
     });
 
     it('keys orbit judging separately from the default', () => {
@@ -194,11 +187,10 @@ describe('the environment in the blast cache key', () => {
         };
 
         it('rejects retired backend switches and unknown core variables', () => {
-            for (const name of ['CORE_ADAPTER', 'CORE_ADAPTER_PROVEN', 'CORE_ADAPTER_SKIP', 'CORE_SOMETHING_NEW']) {
+            for (const name of ['CORE_ADAPTER', 'CORE_ADAPTER_PROVEN', 'CORE_ADAPTER_SKIP', 'CORE_BATCH_THREADS', 'CORE_SOMETHING_NEW']) {
                 expect(key({ [name]: 'core' }).stderr).toContain(name);
                 expect(key({ [name]: 'core' }).status).not.toBe(0);
             }
-            expect(engineOf({ CORE_BATCH_THREADS: '2' }).env).toEqual({ CORE_BATCH_THREADS: '2' });
         });
 
         it('keys the selected add-on and pickup geometry source by content', () => {

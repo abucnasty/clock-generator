@@ -6,6 +6,7 @@
 // Delivering machine-pass input notices last-visited first and output notices first-visited first moves seven answers.
 // Counting output transfers on non-orbit repeats when record_histories is false moves 24 repeat_output_items from 0 to their true count.
 // Recording export-belt filler transfers when record_histories is false clears 12 bogus export_shortfalls (0/s) on PROCESSING_UNIT_80_CIRCUIT_EXPORT runs.
+// The state a failed loss trial saves (`failure`, execution/loss_failure.rs) is no result and is left out of the comparison.
 //
 //   CLOCK_FROZEN_LINES=<a new folder>  also writes frozen.txt and now.txt there, a line a run (job TAB seq TAB answer text), for
 //                                      `python3 -I clock-generator-core/scripts/answers_equal.py --lines frozen.txt now.txt`
@@ -51,6 +52,11 @@ test.skipIf(coreMissing() !== undefined)('the core gives every frozen answer aga
         delete answer.loop_ledger;
         return answer;
     };
+    const withoutFailures = (text: string) => {
+        const answer = decodeCorpus(text) as { fields?: { disturbance_trial?: { trials: { failure?: unknown }[] } } };
+        for (const trial of answer.fields?.disturbance_trial?.trials ?? []) delete trial.failure;
+        return answer;
+    };
     let losses = 0;
     try {
         requests.forEach((request, index) => {
@@ -66,7 +72,7 @@ test.skipIf(coreMissing() !== undefined)('the core gives every frozen answer aga
                 if (change !== undefined) different_with_jump.push(`${job} seq ${seq}: ${change}`);
             }
             now_lines.push(`${job}\t${seq}\t${text}`);
-            const found = firstDifference(decodeCorpus(frozen_text), decodeCorpus(text));
+            const found = firstDifference(decodeCorpus(frozen_text), withoutFailures(text));
             if (found !== undefined) differ.push(`${job} seq ${seq}: ${found}`);
         });
     } finally {

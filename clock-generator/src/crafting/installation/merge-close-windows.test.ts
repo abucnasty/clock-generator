@@ -5,7 +5,7 @@ import { generateClockAlternatives } from "../alternatives";
 import { runAlternativeOf } from "../alternatives-run-one";
 import { runTightenSelectedTask, tightenSelectedInputOf } from "../alternatives-tasks";
 import { windowDeciderCount, windowMergeCostOf } from "../alternatives-types";
-import { combineClockAlternativeRuns, SHORT_PERIOD_CLOCK_ID } from "../search";
+import { combineClockAlternativeRuns } from "../search";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { withMakerLog, type MakerLogEvent } from "../maker-log";
 import * as signals from "../clock-signals";
@@ -19,8 +19,21 @@ import * as unclocked from "../plan/unclocked-run";
 import * as generator from "../generate-clock";
 import * as trialLongRun from "../trial-long-run";
 
+const cached_offset_clocks = new Map<string, ReturnType<typeof unclocked.clockFromWindows>>();
 function clockWithOffset(offset: number, edge: "opening" | "closing" = "closing") {
-    return unclocked.clockFromWindows(config, mergeableAutomationWindows(offset, edge), period, quiet);
+    const key = `${offset}:${edge}`;
+    let result = cached_offset_clocks.get(key);
+    if (!result) {
+        result = unclocked.clockFromWindows(config, mergeableAutomationWindows(offset, edge), period, quiet);
+        cached_offset_clocks.set(key, result);
+    }
+    return result;
+}
+
+let cached_separated: ReturnType<typeof unclocked.clockFromWindows> | undefined;
+function separatedClock() {
+    cached_separated ??= unclocked.clockFromWindows(config, separatedAutomationWindows(), period, quiet);
+    return cached_separated;
 }
 
 function listedRun(result: ReturnType<typeof clockWithOffset>, id = "merge-test", keep_merge_cost?: true) {
@@ -88,17 +101,6 @@ describe("merging close enable windows", () => {
         expect(merged.assessment.wake_ups_per_minute).toBeLessThanOrEqual(baseline.stability_check.as_built!.wake_ups!.wake_ups_per_minute);
     });
 
-    it("keeps the assessed blueprint when a short clock has mergeable windows", () => {
-        const baseline = clockWithOffset(2);
-        expect(listedRun(baseline).merged_windows?.[0].deciders).toBe(2);
-
-        const short = listedRun(baseline, SHORT_PERIOD_CLOCK_ID);
-
-        expect(short.merged_windows).toBeUndefined();
-        expect(short.alternatives[0]).toMatchObject({ id: SHORT_PERIOD_CLOCK_ID, verdict: "stable" });
-        expect(short.alternatives[0].result.blueprint).toBe(baseline.blueprint);
-    });
-
     it("intersects windows whose opening edges are two ticks apart", () => {
         const baseline = clockWithOffset(2, "opening");
         expect(windowDeciderCount(baseline.blueprint)).toBe(3);
@@ -141,7 +143,7 @@ describe("merging close enable windows", () => {
         const run = listedRun(original);
         const merged = run.merged_windows?.[0];
         expect(merged?.deciders).toBe(2);
-        const result = unclocked.clockFromWindows(config, separatedAutomationWindows(), period, quiet);
+        const result = separatedClock();
         expect(listedRun(result).merged_windows).toBeUndefined();
 
         const task = tightenTask(run.alternatives[0], original, { merged_baseline: windowMergeCostOf(merged!) });
@@ -156,7 +158,7 @@ describe("merging close enable windows", () => {
 
     it("ships the verified merge when generation refuses a Slice 3 cut that separates its deciders", () => {
         const original = clockWithOffset(2);
-        const edited = unclocked.clockFromWindows(config, separatedAutomationWindows(), period, quiet);
+        const edited = separatedClock();
         const baseline = original.stability_check.as_built!;
         const { wake_ups } = baseline;
         const tightened = { ...edited, stability_check: { ...edited.stability_check, as_built: {

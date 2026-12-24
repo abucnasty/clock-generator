@@ -1,5 +1,4 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { SHORT_PERIOD_CLOCK_ID } from 'clock-generator/light';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
 import type { GeneratedFor } from '@/utils/resultsStaleness';
 import { copyBlueprintLabelOf, rateWarningOf } from '@/utils/rateWarning';
@@ -56,7 +55,6 @@ export function useClockCopy({
     const best_output = useMemo(() => best_clock && outputIdentity(best_clock), [best_clock]);
     const best_rate_warning = rateWarningOf(best_clock);
     const workflow_blueprint = copy_best_separately ? best_blueprint : blueprint_string;
-    const show_disabled_best = is_running && workflow_blueprint === null && alternatives.some(clock => clock.id === SHORT_PERIOD_CLOCK_ID);
 
     // what the rule editor checks a rule against: the selected clock while it is for this build, else the last check
     const clocks_are_for_this_build = generated_for !== null && !results_are_stale;
@@ -120,8 +118,8 @@ export function useClockCopy({
 
     return {
         stale_for, clocks_are_for_this_build, layout_install, selected_clock, selected_name, copy_label, copied: copy.copied || !copy_best_separately && best_copy.copied,
-        workflow_blueprint, show_disabled_best, workflow_rate_warning: copy_best_separately ? best_rate_warning : rate_warning,
-        workflow_label: copy_best_separately || show_disabled_best ? copyBlueprintLabelOf(best_clock, results_are_stale, true) : copy_label,
+        workflow_blueprint, workflow_rate_warning: copy_best_separately ? best_rate_warning : rate_warning,
+        workflow_label: copy_best_separately ? copyBlueprintLabelOf(best_clock, results_are_stale, true) : copy_label,
         workflow_copied: workflow_copy.copied || !copy_best_separately && best_copy.copied,
         checked_plan, rule_timing, manual_copy, setManualCopy, copy, workflow_copy, stale_copy,
     };

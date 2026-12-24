@@ -1,5 +1,5 @@
 use super::{Inventory, Item, Target};
-use crate::execution::repeat_certificate::{note_bonus_add, note_bonus_margin};
+use crate::execution::repeat_certificate::ThresholdSides;
 use crate::fluid::timeline::EventKind;
 use crate::scheduling::Scheduling;
 use crate::states::Reason;
@@ -18,8 +18,15 @@ pub const ITEM_INGREDIENT_SHORTAGE: u8 = MachineStatus::ItemIngredientShortage a
 pub const FULL_OUTPUT: u8 = MachineStatus::FullOutput as u8;
 pub const NO_FUEL: u8 = MachineStatus::NoFuel as u8;
 
-/// yield.ts PROGRESS_EPSILON
-pub(crate) const PROGRESS_EPSILON: f64 = 1e-9;
+/// Lets fractions of an item carried from craft to craft add up to a whole one despite rounding
+const CARRY_EPSILON: f64 = 1e-9;
+
+/// A bonus pays from this many seconds of recipe time below a full bar. A craft itself has no such tolerance.
+const BONUS_TOLERANCE_SECONDS: f64 = 1e-6;
+
+/// A bar short of full by less than this, in crafts, is a full one after rounding: its payout leaves 0, so that rounding
+/// does not add up from payout to payout and a repeated state can be bit-equal
+const BONUS_ROUNDING: f64 = 1e-9;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum InvKind {
@@ -41,6 +48,8 @@ pub struct InputView {
     pub item: Item,
     pub limit: f64,
     pub self_kept: bool,
+    /// Where the inventory keeps the item's record (`Inventory::get_near`)
+    pub near: usize,
 }
 
 /// A by-product (yield.ts ByProduct): its item, stack, expected amount a craft and carry slot
@@ -97,7 +106,8 @@ pub struct Burner {
 #[derive(Debug, Clone)]
 #[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
 pub struct Machine {
-    pub(crate) bonus_margin_index: Option<usize>,
+    /// How near the bonus bar came to paying in this bin; None where no repeat proof watches (`ThresholdMargins::start`)
+    pub(crate) bonus_margin: Option<ThresholdSides>,
     pub inventory: Inventory,
     pub fuel_inventory: Inventory,
     pub self_inventory: Inventory,
@@ -122,6 +132,8 @@ pub struct Machine {
     pub carry: Vec<f64>,
     /// A fluid product pays into the production counter directly.
     pub output_item: Option<Item>,
+    /// Where `inventory` keeps the main product's record (`Inventory::get_near`)
+    pub output_near: usize,
     pub output_amount: f64,
     pub output_stack_size: f64,
     pub amount_per_bonus: f64,
@@ -205,12 +217,13 @@ impl Machine {
         self.slot_of.iter().find(|(i, _)| *i == item).map(|(_, s)| *s as isize).unwrap_or(-1)
     }
 
+    #[inline]
     fn input_quantity(&self, input: usize) -> f64 {
         let view = &self.inputs[input];
         if view.self_kept {
-            self.self_inventory.get(view.item)
+            self.self_inventory.get_near(view.item, view.near)
         } else {
-            self.inventory.get(view.item)
+            self.inventory.get_near(view.item, view.near)
         }
     }
 
@@ -220,6 +233,7 @@ impl Machine {
     }
 
     /// Ingress.blockedAt (the memo by mutation generations left out: it gives what asking again gives)
+    #[inline]
     pub fn blocked_at(&self, slot: isize) -> bool {
         if slot < 0 {
             return true;
@@ -229,7 +243,7 @@ impl Machine {
             Slot::FuelAndIngredient(_) if self.fuel_is_below_limit() => return false,
             Slot::FuelAndIngredient(input) | Slot::Ingredient(input) => input,
         };
-        self.output_blocked() || self.input_quantity(input) >= self.inputs[input].limit
+        self.input_quantity(input) >= self.inputs[input].limit || self.output_blocked()
     }
 
     /// Ingress.takesNothing
@@ -248,8 +262,9 @@ impl Machine {
         answer
     }
 
+    #[inline]
     pub fn output_blocked(&self) -> bool {
-        self.output_views.iter().any(|&(item, blocked_at)| self.inventory.get(item) >= blocked_at)
+        self.output_views.iter().any(|&(item, blocked_at)| self.inventory.get_near(item, self.output_near) >= blocked_at)
     }
 
     pub(crate) fn ingredient_inventory(&self, item: Item) -> InvKind {
@@ -304,12 +319,13 @@ impl Machine {
     }
 
     // ---- Yield ----
+    #[inline]
     fn has_output_space_for(&self, amount: f64) -> bool {
         // a machine that places its results takes any number of stacks; one that discards never waits for room
         if self.places_results || self.discards_overflow {
             return true;
         }
-        self.output_item.is_none_or(|item| self.inventory.get(item) + amount <= self.output_stack_size)
+        self.output_item.is_none_or(|item| self.inventory.get_near(item, self.output_near) + amount <= self.output_stack_size)
     }
 
     /// Yield.resultStackWaits: a stack of one of its results waits in its output
@@ -336,7 +352,7 @@ impl Machine {
         }
         self.by_products.iter().all(|b| {
             let quantity = self.inventory.get(b.item);
-            let next = (self.carried(b.carry_slot) + b.amount_per_craft + PROGRESS_EPSILON).floor();
+            let next = (self.carried(b.carry_slot) + b.amount_per_craft + CARRY_EPSILON).floor();
             !(quantity >= b.max_stack_size || quantity + next > b.max_stack_size)
         })
     }
@@ -344,7 +360,7 @@ impl Machine {
     /// Whole items of the main product where it comes by chance, the fraction carried on
     fn whole_of_main_product(&mut self, expected: f64) -> f64 {
         let total = self.carried(0) + expected;
-        let whole = (total + PROGRESS_EPSILON).floor();
+        let whole = (total + CARRY_EPSILON).floor();
         self.carry[0] = libm::fmaximum(0.0, total - whole);
         whole
     }
@@ -361,7 +377,7 @@ impl Machine {
         for k in 0..self.by_products.len() {
             let ByProduct { item, amount_per_craft, carry_slot, .. } = self.by_products[k];
             let total = self.carried(carry_slot) + amount_per_craft;
-            let whole = (total + PROGRESS_EPSILON).floor();
+            let whole = (total + CARRY_EPSILON).floor();
             if whole > 0.0 {
                 self.inventory.add(item, whole);
                 self.notify_outputs(sched);
@@ -371,10 +387,14 @@ impl Machine {
         }
     }
 
+    /// Asked only while products are held. No side is then NaN and at most one is zero, so the plain minimum is the IEEE one.
+    #[inline]
     fn next_held_amount(&self) -> f64 {
-        libm::fminimum(self.pending_output, self.output_amount)
+        debug_assert!(self.pending_output > 0.0 && self.output_amount >= 0.0);
+        self.pending_output.min(self.output_amount)
     }
 
+    #[inline]
     pub fn holds_products(&self) -> bool {
         self.pending_output > 0.0 && !self.has_output_space_for(self.next_held_amount())
     }
@@ -383,11 +403,23 @@ impl Machine {
         self.bonus_ready() && !self.has_output_space_for(self.output_amount)
     }
 
+    /// How far the bonus bar is past the point it pays from, in seconds of recipe time
+    #[inline]
+    fn bonus_past_payout(&self) -> f64 {
+        self.bonus_progress * self.recipe_seconds + BONUS_TOLERANCE_SECONDS - self.recipe_seconds
+    }
+
     fn bonus_ready(&self) -> bool {
-        let threshold = 1.0 - PROGRESS_EPSILON;
-        let ready = self.bonus_progress >= threshold;
-        if let Some(index) = self.bonus_margin_index {
-            note_bonus_margin(index, self.bonus_progress - threshold, ready);
+        self.bonus_past_payout() >= 0.0
+    }
+
+    /// `bonus_ready`, its distance to the threshold noted. `release` and `lean_step` ask here: between them they ask at
+    /// every value the bar has in a visit, so every other ask would note a distance already noted
+    fn bonus_ready_noted(&mut self) -> bool {
+        let past = self.bonus_past_payout();
+        let ready = past >= 0.0;
+        if let Some(margin) = &mut self.bonus_margin {
+            margin.note(past / self.recipe_seconds, ready);
         }
         ready
     }
@@ -413,7 +445,7 @@ impl Machine {
         if !self.by_products_have_space() {
             return false;
         }
-        self.output_item.is_none_or(|item| !(self.inventory.get(item) >= self.ingredients_blocked_at))
+        self.output_item.is_none_or(|item| !(self.inventory.get_near(item, self.output_near) >= self.ingredients_blocked_at))
     }
 
     fn add_output(&mut self, amount: f64, sched: &mut Scheduling) {
@@ -440,7 +472,7 @@ impl Machine {
     }
 
     pub fn release(&mut self, sched: &mut Scheduling) {
-        while self.bonus_ready() && !self.bar_waits() {
+        while self.bonus_ready_noted() && !self.bar_waits() {
             if let Some(fluid) = &mut self.fluid_byproduct {
                 fluid.produced += fluid.bonus;
             }
@@ -452,10 +484,18 @@ impl Machine {
             if let Some(timeline) = sched.fluid_timeline.as_mut() {
                 timeline.craft(EventKind::BonusPayout);
             }
-            self.bonus_progress = libm::fmaximum(0.0, self.bonus_progress - 1.0);
+            let rest = self.bonus_progress - 1.0;
+            // below 0 where the bar paid early: what it lacked is owed
+            self.bonus_progress = if rest < 0.0 && rest > -BONUS_ROUNDING { 0.0 } else { rest };
             self.put_held_products_in_output(sched);
         }
         self.put_held_products_in_output(sched);
+    }
+
+    /// Whether `release` would write nothing: no full bar has room for its product and nothing held back fits. Once true,
+    /// more output or less room keeps it so; only a take, or progress of the bar, ends it
+    fn nothing_to_release(&self) -> bool {
+        (!self.bonus_ready() || self.bar_waits()) && (self.pending_output <= 0.0 || self.holds_products())
     }
 
     fn finish_craft(&mut self, sched: &mut Scheduling) {
@@ -470,7 +510,9 @@ impl Machine {
         if let Some(timeline) = sched.fluid_timeline.as_mut() {
             timeline.craft(EventKind::OrdinaryPayout);
         }
-        self.release(sched);
+        // the bars were released above and this craft only takes room, so no bar can pay here
+        self.put_held_products_in_output(sched);
+        debug_assert!(self.nothing_to_release());
         self.add_by_products(sched);
         self.products_finished += 1;
     }
@@ -480,8 +522,8 @@ impl Machine {
             return;
         }
         self.bonus_progress += craft_progress * self.bonus_per_craft;
-        if let Some(index) = self.bonus_margin_index {
-            note_bonus_add(index, self.bonus_progress);
+        if let Some(margin) = &mut self.bonus_margin {
+            margin.note_add(self.bonus_progress);
         }
     }
 
@@ -608,12 +650,12 @@ impl Machine {
         }
     }
 
-    /// Crafting.tick
-    pub fn crafting_tick(&mut self, sched: &mut Scheduling) {
+    /// Crafting.tick, called with nothing left to release: `status_change` releases before the status rule
+    fn crafting_tick(&mut self, sched: &mut Scheduling) {
+        debug_assert!(self.nothing_to_release());
         let recipe_seconds = self.recipe_seconds;
         let mut step = (self.crafting_speed * self.powered_share_now()) / 60.0;
         let mut worked = false;
-        self.release(sched);
         while step > 0.0 && !self.holds_products() && !self.bar_waits() {
             let mut seconds = self.seconds;
             if seconds <= 0.0 {
@@ -642,22 +684,15 @@ impl Machine {
     }
 
     /// A working machine's visit where a craft goes on through the tick, written without the asks that cannot change it;
-    /// false, with nothing written, where any test fails (the whole visit runs then). The caller holds that no inventory
-    /// of the machine or of its target was written since the machine's last visit and that no take decider is set, so
-    /// both places place nothing and the Wakes' output flag stands. Then, with a craft under way, nothing held back, the
-    /// bar under its product, the seen counts equal to the counts, a burner with its burning item above empty and its
-    /// buffer not below 0, a step above 0 that does not end the craft, and a burner's top-up of `wanted` no more than its
-    /// burning item has left (or none): the status rule keeps WORKING (not out of fuel, has fuel, keeps working, the bar
-    /// does not wait), `crafting_tick` adds the step to the craft and the bar and `spend` draws a tick and tops the buffer
-    /// up from the burning item without lighting another, and the Wakes write both last-tick flags false. The same
-    /// expressions in the same order as those calls, so the same bits.
+    /// false, with nothing written, where any test fails (the whole visit runs then). The caller holds that both places
+    /// place nothing. Then, with a craft under way, nothing held back, the bar under its product, a burner with its
+    /// burning item above empty and its buffer not below 0, a step above 0 that does not end the craft, and a burner's
+    /// top-up of `wanted` no more than its burning item has left (or none): the status rule keeps WORKING (not out of
+    /// fuel, has fuel, keeps working, the bar does not wait) whatever the inventories hold, `crafting_tick` adds the step
+    /// to the craft and the bar and `spend` draws a tick and tops the buffer up from the burning item without lighting
+    /// another, and the Wakes run as in any visit. The same expressions in the same order as those calls, so the same bits.
     pub fn lean_step(&mut self) -> bool {
-        if !(self.seconds > 0.0)
-            || self.pending_output > 0.0
-            || self.bonus_ready()
-            || self.craft_count != self.crafts_seen
-            || self.crafts_started != self.starts_seen
-        {
+        if !(self.seconds > 0.0) || self.pending_output > 0.0 || self.bonus_ready_noted() {
             return false;
         }
         if let Some(b) = &self.burner {
@@ -703,8 +738,7 @@ impl Machine {
             b.energy_buffer_mj = buffer;
             b.energy_remaining_mj = remaining;
         }
-        self.finished_craft_in_last_tick = false;
-        self.started_craft_in_last_tick = false;
+        self.wakes_end_of_tick();
         true
     }
 
@@ -955,7 +989,7 @@ mod tests {
     fn ts_ingress_routes_an_item_that_is_both_to_the_fuel_slot_while_below_its_limit() {
         let mut m = burner_machine(0.0);
         let mut s = no_scheduling();
-        m.inputs.push(InputView { item: 3, limit: 30.0, self_kept: false });
+        m.inputs.push(InputView { item: 3, limit: 30.0, self_kept: false, near: 0 });
         m.slots.push(Slot::FuelAndIngredient(2));
         m.slot_of.push((3, 2));
         assert!(!m.blocked_at(2) && !m.takes_nothing());
@@ -1093,6 +1127,36 @@ mod tests {
         assert_eq!(m.products_finished, 4);
         assert_eq!(m.inventory.get(1), 4.0);
         assert!((m.bonus_progress - 0.5).abs() < 5e-13);
+    }
+
+    /// The bar pays from 1e-6 s of recipe time below a full one, so the share of a craft it may lack depends on the recipe
+    #[test]
+    fn a_bar_pays_within_a_microsecond_of_recipe_time() {
+        for recipe_seconds in [0.0125, 0.5, 90.0] {
+            for (short_by, pays) in [(0.0, 1), (0.9e-6, 1), (1.1e-6, 0), (1e-3, 0)] {
+                let mut m = gear_machine(1.0, 50.0);
+                m.recipe_seconds = recipe_seconds;
+                m.bonus_progress = 1.0 - short_by / recipe_seconds;
+                assert!(!m.bar_waits());
+                m.release(&mut no_scheduling());
+                assert_eq!(m.products_finished, pays, "{recipe_seconds} s recipe, {short_by} s short");
+            }
+        }
+    }
+
+    /// A payout takes a whole craft off the bar, so what it lacked is owed: the bar never gains from paying early
+    #[test]
+    fn a_bar_that_pays_early_owes_what_it_lacked() {
+        let mut m = gear_machine(1.0, 50.0);
+        m.bonus_progress = 1.0 - 2f64.powi(-20);
+        m.release(&mut no_scheduling());
+        assert_eq!((m.products_finished, m.bonus_progress), (1, -2f64.powi(-20)));
+        m.advance_bonus(2.0);
+        m.release(&mut no_scheduling());
+        assert_eq!((m.products_finished, m.bonus_progress), (2, -2f64.powi(-20)));
+        m.bonus_progress = 1.0 - f64::EPSILON;
+        m.release(&mut no_scheduling());
+        assert_eq!((m.products_finished, m.bonus_progress), (3, 0.0));
     }
 
     #[test]

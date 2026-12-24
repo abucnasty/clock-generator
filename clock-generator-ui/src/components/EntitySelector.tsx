@@ -1,5 +1,5 @@
 import { Autocomplete, Box, Button, ButtonGroup, TextField, Typography, type SxProps, type Theme } from '@mui/material';
-import { Check } from '@mui/icons-material';
+import Check from '@mui/icons-material/Check';
 import { useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
 import { ENTITY_TYPE_LABELS, entitySelectorKey, entitySelectorDetail, searchEntityOptions, type EntitySelectorOption } from '../utils/entitySelector';

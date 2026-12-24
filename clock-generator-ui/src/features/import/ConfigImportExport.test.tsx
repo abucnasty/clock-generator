@@ -11,10 +11,11 @@ import type { BuildEntryHandle } from './configImportExportHelpers';
 import { SUBJECT_HEADING } from './questions/importPicture';
 import * as dialogs from '@/controls/AppDialog';
 import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
+import { preflightOf } from '@/worker/coreSession';
 import { REFUSED_CONFIG_ERRORS, type EngineAnswers, type EngineQuery, type PastedEntities, type WorkerRequest, type WorkerResponse } from '@/worker/types';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import ironScaffold from 'clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
-import { applyResearch, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, parseConfigFromJson, pasteRefusals, planRepeatedUnitConversion, withConfigFormat, recipeWithItemQuality, setpointOutputOfRecipe, type FactorioData, type ImportInputs } from 'clock-generator/browser';
+import { applyResearch, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, parseConfigFromJson, pasteRefusals, planRepeatedUnitConversion, withConfigFormat, recipeWithItemQuality, registerOutputLinesPreflight, setpointOutputOfRecipe, type FactorioData, type ImportInputs } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 // two units of one machine each: the split flows paste this. Its dialog is a sixth of the accumulator's, whose 54 machine rows
 // make every render and query of a case slow
@@ -27,6 +28,7 @@ import { NO_TARGET_NOTE, targetToFill } from '@/utils/pasteTarget';
 import { openProfileStore, PROFILES_KEY } from '@/utils/researchProfiles';
 import { researchChoiceOf } from '@/utils/researchLine';
 import { PASTE_PROMPTS } from '@/utils/wayIn';
+import { SHARE_FALLBACK_TEXT, shareLinkNotice } from '@/utils/shareLink';
 import molten from 'clock-generator/test-data/import/fluid-setpoint-mock.json';
 import ironFluidChain from 'clock-generator/test-data/import/fluid-rate/iron.json';
 import copperFluidChain from 'clock-generator/test-data/import/fluid-rate/copper.json';
@@ -223,7 +225,11 @@ function wrapWorker(wrap: (query: Parameters<EngineWorker>[0], worker: EngineWor
     validate.mockImplementation(query => wrap(query, worker));
     return worker;
 }
+const realSetTimeout = globalThis.setTimeout;
 function resetBuildEntry() {
+    // Shorten only planAsState.ts's 200ms Plan as debounce; fake-timer tests here and in PlanAs.test.tsx prove the wait itself.
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: TimerHandler, ms?: number, ...args: unknown[]) =>
+        realSetTimeout(fn, ms === 200 && new Error().stack?.includes('planAsState.ts') ? 0 : ms, ...args)) as typeof globalThis.setTimeout);
     // Happy DOM follows the mocked download links to blob URLs.
     if (window.location.href !== test_page) {
         (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(test_page);
@@ -302,6 +308,59 @@ it('shows a plain error when copying the configuration fails', async () => {
     } finally {
         writeText.mockRestore();
     }
+});
+
+describe('copying a share link', () => {
+    /** Letters that do not compress, so a name of them sets the length of the link */
+    const incompressible = (length: number) => {
+        let state = 1;
+        return Array.from({ length }, () => String.fromCharCode(97 + (state = state * 48271 % 2147483647) % 26)).join('');
+    };
+    /** Picks Copy share link for a build of that name, with the browser's answer to the copy; gives the link and what was notified */
+    async function copyShareLink(build_name: string, answer: () => Promise<void>) {
+        const user = userEvent.setup();
+        const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(answer);
+        onTestFinished(() => writeText.mockRestore());
+        const notify = vi.fn(() => 1);
+        props = { ...props, build_name, config: { setpoint: { item: fixtureItem('iron-plate'), items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [], chests: [] } };
+        render(<MessageActionsContext.Provider value={{ notify, dismiss: vi.fn(), announceMessage: vi.fn(), announce: vi.fn() }}>
+            <ConfigImportExport {...props} />
+        </MessageActionsContext.Provider>);
+        await user.click(screen.getByRole('button', { name: 'More options' }));
+        await user.click(screen.getByRole('menuitem', { name: 'Copy share link' }));
+        await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+        return { link: writeText.mock.calls[0][0], notify };
+    }
+    const refuse = () => Promise.reject(new Error('denied'));
+
+    it('warns about a long link in the dialog, between the text and the field, when the browser refuses to copy', async () => {
+        const { link, notify } = await copyShareLink(incompressible(4_000), refuse);
+        expect(shareLinkNotice(link.length)).toBe('long');
+        const dialog = await screen.findByRole('dialog', { name: 'Share link' });
+        const field = within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Share link' });
+        expect(field.value).toBe(link);
+        const warning = within(dialog).getByRole('alert');
+        expect(warning.textContent).toBe(`The link is ${link.length.toLocaleString('en-US')} characters long, too long for some chats (Discord allows 2,000). Save configuration file is the safer way to share it.`);
+        expect(warning.className).toContain('Warning');
+        const text = within(dialog).getByText(SHARE_FALLBACK_TEXT);
+        expect(text.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(warning.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(notify).not.toHaveBeenCalled();
+    });
+
+    it('shows no warning in the dialog for a link that is not long', async () => {
+        const { link } = await copyShareLink('Plates', refuse);
+        expect(shareLinkNotice(link.length)).toBe('ok');
+        const dialog = await screen.findByRole('dialog', { name: 'Share link' });
+        expect(within(dialog).queryByRole('alert')).toBeNull();
+    });
+
+    it('keeps the message after a long link is copied, and opens no dialog', async () => {
+        const { link, notify } = await copyShareLink(incompressible(4_000), () => Promise.resolve());
+        await waitFor(() => expect(notify).toHaveBeenCalledExactlyOnceWith({ severity: 'warning',
+            text: `Share link copied. It is ${link.length.toLocaleString('en-US')} characters long, too long for some chats (Discord allows 2,000). Save configuration file is the safer way to share it.` }));
+        expect(screen.queryByRole('dialog')).toBeNull();
+    });
 });
 
 // ---------------------------------------------------------------- a pasted blueprint
@@ -1348,6 +1407,7 @@ describe('a pasted blueprint', () => {
         });
 
         it.each(['checked', 'pending'] as const)('keeps Whole build and disables a split when Setpoint is cleared during or after Check (%s)', { timeout: 20_000 }, async check => {
+            if (check === 'pending') vi.mocked(globalThis.setTimeout).mockRestore();
             await answerWithRealWorker();
             const worker = validate.getMockImplementation()!;
             answerWithSplits([2]);
@@ -2801,6 +2861,9 @@ describe('a pasted blueprint', () => {
                 .map(query => (query as RepeatQuery).config.machines.length);
             await act(async () => { fireEvent.click(panel.getByLabelText(PART_1, radio_input)); });
             expect(panel.getByText('Section 1 picked: 4 machines')).toBeDefined();
+            // The page waits 200ms before asking Plan as so rapid changes do not flood the worker.
+            await act(async () => { await vi.advanceTimersByTimeAsync(199); });
+            expect(checkedMachineCounts()).toEqual([]);
             await checkPlan();
             // the check is of the cut's four machines, not of the paste's seven
             const split = panel.getByLabelText<HTMLInputElement>(split_label, radio_input);
@@ -3690,6 +3753,8 @@ describe('non-blocking output-end question on paste', () => {
 
     const setupPaste = () => {
         FactorioDataService.initialize(GAME);
+        // as the worker loads it: without the core's preflight the suggested rate does not read the output lines
+        registerOutputLinesPreflight(preflightOf(core_assets.module));
         window.localStorage.clear();
         window.localStorage.setItem(PROFILES_KEY, JSON.stringify({ version: 1, profiles: [], lastUsed: 'no-research' }));
         props.current_form = createDefaultConfig();

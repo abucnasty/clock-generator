@@ -3,7 +3,7 @@ import { EntitySettings } from '../../list/EntitySettings';
 import { memo, useContext, useId } from 'react';
 import { ConfigurationFocusContext } from '../../useConfigurationFocus';
 import { useConfigurationActions } from '../../useConfiguration';
-import { InfoOutlined } from '@mui/icons-material';
+import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import { Box, Tooltip, Typography } from '@mui/material';
 import {
     BELT_FORM_DEFAULT_STACK_SIZE,

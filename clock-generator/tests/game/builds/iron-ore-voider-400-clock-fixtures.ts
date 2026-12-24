@@ -167,7 +167,7 @@ export async function captureOreVoider(variant: OreVoiderCase): Promise<OreVoide
         const {recording, start} = await recordInFactorio({factorio: process.env.FACTORIO_PATH!, save: process.env.FACTORIO_HARNESS_SAVE!, config,
             clock: {blueprint: encodeBlueprintFile({blueprint: exported.blueprint}), schedule: exported.schedule}, blueprint: scaffoldOf(config_path),
             out: path.join(capture.directory, "recording.json"), work_dir: path.join(capture.directory, "game"),
-            // ruling 60's start (the harness's backpressure start): the four feeds are the cell's windowed inserters, so the recycler and the car start empty and the run counts from the clock's first tick
+            // the backpressure start: the four feeds are the cell's windowed inserters, so the recycler and the car start empty and the run counts from the clock's first tick
             ticks: 3600, warmup_ticks: 0, staged_start: {backpressure: {}}, settle_ticks: RUN_PROTOCOL.cap + 1, seed: [], unclocked: false,
             lua: composeProbeSource(path.join(__dirname, "iron-ore-voider-400-clock-probe.lua"),
                 {window_cycle_ticks, window: RUN_PROTOCOL.window, expected: expected_per_window, baseline: RUN_PROTOCOL.baseline, cap: RUN_PROTOCOL.cap}),
