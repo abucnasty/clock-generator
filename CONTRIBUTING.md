@@ -45,15 +45,28 @@ Start from the type's template in `.github/PULL_REQUEST_TEMPLATE/`: copy it, fil
 | `refactor.md`, `test.md`, `docs.md`, `chore.md`, `release.md` | the type of the same name |
 
 Fill every slot; a `{…}` placeholder left in shows a rule was skipped. The visible body fits on one screen, about 25
-lines: put longer lists in a `<details>` block. The slots that carry a rule:
+lines: put longer lists in a `<details>` block.
 
+Write whole sentences, also in lists, as you would tell a colleague. Give the reason in the same sentence ("since", "so").
+Use no semicolons, and no arrows outside a sketch. Name things as they look on the page or in the game, and give a code
+name only where a reviewer will look for it. Say what happens. Name an unchanged thing only where a reader would worry
+about it. Say openly what is in doubt or was not tested.
+
+The slots that carry a rule:
+
+- **Summary** (What moved in `docs.md`, What it covers in `test.md`): two to five sentences. The first says what the change
+  does for the user, or what was wrong. When only contributors notice the change, say what they notice, or that nobody
+  notices anything. Then say how it was and how it is: "Previously ... Now ...". Add a sketch only when it shows more than
+  the sentences. What else a reviewer needs goes below in a `<details>` block.
 - **Blast**: `zero-change`, `<N> jobs moved` with the jobs listed, `selective: <jobs>`, or `not run: <reason>`. The
   Blast column of [Choose checks for the change](#choose-checks-for-the-change) says when one is needed; where it says
   not needed, write `not run:` and the row. A pull request that says behavior is unchanged shows a zero-change blast:
   CI cannot prove that.
-- **Evidence**: the best there is, each shown before → after: a game recording that agrees with the simulator, the test
-  that failed and now passes, the jobs the blast moved, a screenshot of the UI. Write `factorio: not run` when no game
-  ran: a skipped game test is not game verification.
+- **Evidence**: the best there is: a game recording that agrees with the simulator, the test that failed and now passes,
+  the jobs the blast moved, a screenshot of the UI right after the sentence it shows. Give each result as a sentence with
+  its comparison: "after 62 ticks the chest has 94 scrap, previously 61". Write `factorio: not run` when no game ran: a
+  skipped game test is not game verification.
+- **Checks** (`chore.md`): the commands run, each result given as in Evidence.
 - **Impact**: the door (two-way, or one-way and what cannot be undone) and what it affects (whose builds, saved configs,
   CI time, or none).
 - **Version**: `none` for every pull request except a release, which carries the bump (see [Releasing](#releasing)) and
@@ -61,7 +74,7 @@ lines: put longer lists in a `<details>` block. The slots that carry a rule:
 - **Changelog** (every template except `release.md`): the exact entries, one a line below `**Changelog:**`, or
   `none: no user impact` on that line. An entry is `- <Added|Changed|Fixed|Removed>: <area>: <change>`
   (see [Changelogs](#changelogs)).
-- **Overview** (release): two to four lines on what the release changes for the user, by area, above the list of
+- **Overview** (release): two to four whole sentences on what the release changes for the user, by area, above the list of
   pull requests it ships.
 
 ### Changelogs
