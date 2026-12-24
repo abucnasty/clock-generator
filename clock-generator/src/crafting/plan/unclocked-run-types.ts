@@ -793,6 +793,6 @@ export interface BuildRun extends RunOutputCycle, TransferPlan {
      * (`EnableControlFactory.late_output_hands`): empty in a run where the plan's controls do not hold them
      */
     late_output_hands: ReadonlySet<string>;
-    /** With `fill_late_output_hands`: whether the run moves its output over the repeat its warm-up proved (`lateOutputHandsCheckOf`) */
+    /** In a planning run with late output hands: whether the run moves its output over the repeat its warm-up proved (`lateOutputHandsCheckOf`) */
     late_output_hands_check?: LateOutputHandsCheck;
 }

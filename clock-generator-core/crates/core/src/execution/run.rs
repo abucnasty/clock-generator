@@ -836,11 +836,12 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         crate::shadow::Shadow::begin(&world, in_context_order, w, (warm_up_ticks / w).floor())
     });
     let mut next_cycle_end = shadow.as_ref().and_then(|s| s.first_cycle_end(start));
-    // `outputDropsOf`, with `fill_late_output_hands`: what the output inserters had dropped at the warm-up's start and where
+    // `outputDropsOf`, in a planning run with late output hands: what the output inserters had dropped at the warm-up's start and where
     // each of its whole window cycles ends, read where the shadow reads (its watch: a whole-tick window cycle only)
     let dropped_now = |world: &World| outputs.iter().map(|&k| world.inserters[k].items_dropped).sum::<f64>();
-    let mut at_cycle_starts = if fill_late { vec![dropped_now(&world)] } else { Vec::new() };
-    let mut next_late_end = (fill_late && w.fract() == 0.0 && w > 0.0).then(|| start + w as i64);
+    let count_late = fill_late || !late_output_hands.is_empty();
+    let mut at_cycle_starts = if count_late { vec![dropped_now(&world)] } else { Vec::new() };
+    let mut next_late_end = (count_late && w.fract() == 0.0 && w > 0.0).then(|| start + w as i64);
     loop {
         if next_cycle_end == Some(world.tick) {
             if let Some(s) = shadow.as_mut() {
@@ -1344,7 +1345,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
 
     // checkOutput; what the output inserters had dropped when the recorded window cycle ended, before anything counts on
     // from it, gives the late output hands check
-    let late_output_hands_check = fill_late.then(|| late_output_hands_check_of(w, repeat_ticks, warm_up_ran, &at_cycle_starts, dropped(&world), plan.expected_output()));
+    let late_output_hands_check = count_late.then(|| late_output_hands_check_of(w, repeat_ticks, warm_up_ran, &at_cycle_starts, dropped(&world), plan.expected_output()));
     let actual = dropped(&world) - dropped_before;
     let expected = plan.total_expected_output();
     let full_output_stocks = full_output_chests(&world, &outputs, &labels);

@@ -11,6 +11,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ## [Unreleased]
 
+### Fixed
+- generation: builds like iron gear wheels with stack inserters of 16 get a stable clock again
+
 ## [0.34.1] - 2026-12-23
 
 ### Added
