@@ -349,14 +349,8 @@ impl World {
                 self.run_drill(d)?;
             }
         }
-        {
-            self.sched.begin_updates();
-        }
-        loop {
-            let next = {
-                self.sched.next_update_node()
-            };
-            let Some(member) = next else { break };
+        let mut next = self.sched.begin_tick_updates();
+        while let Some(member) = self.sched.next_tick_node(&mut next) {
             let i = self.sched.members[member].inserter;
             let status_before = self.inserters[i].status;
             #[cfg(feature = "wakecount")]
