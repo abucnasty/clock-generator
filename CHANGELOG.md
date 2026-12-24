@@ -28,6 +28,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ### Fixed
 - simulation: a productivity bonus now pays from 1 microsecond of recipe time before its bar is full
 - simulation: very fast mining drills mine more than 60 items a second, as in the game
+- simulation: drills with some speed bonuses no longer mine an item a tick early or late
 - ui: typing in another field right after the item picker opens stays in that field
 - ui: Results says when the clock you picked is gone from the list
 - ui: clocks with the same name in the list show what sets them apart
