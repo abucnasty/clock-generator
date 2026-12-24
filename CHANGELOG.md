@@ -13,7 +13,6 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Added
 - ui: set fuel and energy use of stone and steel furnaces, biochambers and captive biter spawners
-- ui: the import says when a second item shares a lane
 
 ### Changed
 - ui: the import says that circuit wires and combinators were removed
