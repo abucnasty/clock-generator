@@ -398,7 +398,7 @@ export function flowsOf(
             .filter(key => !applied.has(key) && !rejected.has(key) && (() => {
                     const answer = own(answers, key);
                     if (isItemRef(answer)) return !outside.has(key) || catalog.has(answer.name);
-                    return answer === null && key.startsWith("lane-item:") && !outside.has(key);
+                    return answer === null && key.startsWith("lane-item:");
                 })())
             .sort(compareText);
         const settled = solved.fills.size === filled.size && [...solved.fills].every(([key, item]) => sameItem(filled.get(key), item));

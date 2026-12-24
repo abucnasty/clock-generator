@@ -42,6 +42,7 @@ blueprint.
 
    A question is about a fact that the blueprint does not show: what a mining drill mines, what a lane of a belt holds,
    or if all the copies use one belt. **Import Selected** stays off while a question has no answer.
+   If a lane is empty, choose **Nothing**.
 
 7. If the dialog shows **Section to clock**, choose the section to make a clock for.
 
