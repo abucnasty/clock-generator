@@ -1,6 +1,6 @@
 import { isItemQuality, itemLabel as defaultItemLabel, type ItemRef, entityLabel, laneStack } from "clock-generator/light";
 import type { ImportBuild, ImportEntity, ImportNote, ImportProblem, ImportQuestion, ImportSpeed, NoteCode, OutputEndAnswer, ResearchBonuses } from 'clock-generator/browser';
-import { beltLaneLabel, entityLabelIn, nameInSentence, sentenceStart } from './entityLabel';
+import { beltLaneLabel, chestLabel, entityLabelIn, nameInSentence, sentenceStart } from './entityLabel';
 import { asksCopyOffset, copyOffsetShown } from './copyOffset';
 import { FLOW_DIRECTIONS } from './laneFacts';
 import { formatNumberText } from './numberText';
@@ -232,10 +232,12 @@ export function numbersUsedText(bonuses: ResearchBonuses): string {
 
 const LIST_KINDS = { machines: 'machine', drills: 'drill', inserters: 'inserter', belts: 'belt', chests: 'chest' } as const;
 
-/** What the dialog names an entity by: its row in the build ("Inserter 7"), else its game name; "The build" for none */
+/** What the dialog names an entity by: its row in the build ("Inserter 7", "Rocket silo 1"), else its game name; "The build" for none */
 export function entityName(entity: ImportEntity | undefined, nameOf: (id: string) => string): string {
     if (entity === undefined) return 'The build';
-    return entity.row ? entityLabel(LIST_KINDS[entity.row.list], entity.row.id) : nameOf(entity.name);
+    if (entity.row === undefined) return nameOf(entity.name);
+    const { list, id } = entity.row;
+    return entity.name === 'rocket-silo' ? chestLabel({ id, type: entity.name }) : entityLabel(LIST_KINDS[list], id);
 }
 
 /** "speed 199.75 (8 beacons, 4 modules)" */
@@ -327,6 +329,7 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'speeds:allowed-effects': 'a module gives an effect it does not take: the value is not checked in the game yet.',
     'speeds:module-request': 'the blueprint asks for modules it cannot hold as written.',
     'speeds:consumption-not-read': 'its energy use is not read from the game.',
+    'speeds:quality-modules': 'has quality modules. Their slower speed counts, but products of better quality are not modelled.',
     'speeds-problem:not-placed': 'its speed is not worked out: it is not placed.',
     'speeds-problem:no-data': 'its speed is not worked out: the site has no data for it.',
     'speeds-problem:beacon-not-square': 'a beacon that is not square: what it reaches is not worked out.',
@@ -431,8 +434,6 @@ export const IMPORT_CAUSE_WORDS = {
         switch (cause.code) {
             case 'unknown-recipe':
                 return `${name} uses recipe “${cause.recipe}”, which is missing from the recipe catalog. Choose a supported recipe in Factorio and paste again.`;
-            case 'quality-module':
-                return `Remove the quality modules from ${name} in Factorio, then paste again.`;
             case 'mixed-quality-lane': {
                 const items = new Intl.ListFormat('en', { type: 'conjunction' }).format(cause.items.map(itemLabel));
                 return `${name} carries ${items}. Put each quality on a separate lane.`;

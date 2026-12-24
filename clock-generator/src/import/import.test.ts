@@ -746,18 +746,12 @@ describe("input lane ends at the blueprint edge", () => {
     });
 });
 
-describe("installed quality modules in a paste", () => {
-    const items = (inventory: number, name = "quality-module", quality = "normal") => [
-        { id: { name, quality }, items: { in_inventory: [{ inventory, stack: 0 }] } },
-    ];
-    const machine = (number: number, x: number, y: number, recipe: string, extra: Raw = {}) =>
-        at(number, "assembling-machine-2", x, y, { recipe, ...extra });
+describe("the machines an unknown recipe reaches in a paste", () => {
+    const machine = (number: number, x: number, y: number, recipe: string) => at(number, "assembling-machine-2", x, y, { recipe });
     const arm = (number: number, x: number, y: number) => at(number, "fast-inserter", x, y, { direction: 0 });
-    const read = (entities: Raw[], inputs: Partial<ImportInputs> = {}) => importRaw(entities, "installed quality modules", inputs);
-    const owner = machine(73, 0.5, 0.5, "copper-cable", { items: items(4) });
-    const independent = [
-        at(91, "steel-chest", 20.5, -2.5), arm(92, 20.5, -1.5), machine(93, 20.5, 0.5, "iron-gear-wheel"),
-    ];
+    const read = (entities: Raw[], inputs: Partial<ImportInputs> = {}) => importRaw(entities, "unknown recipe", inputs);
+    const owner = machine(73, 0.5, 0.5, "modded-cable");
+    const cause = { code: "unknown-recipe", recipe: "modded-cable", entity_number: 73 };
 
     it("follows the owner through a belt and a buffer to its downstream consumer", () => {
         const build = read([
@@ -767,49 +761,99 @@ describe("installed quality modules in a paste", () => {
             arm(77, 1.5, 4.5), at(78, "steel-chest", 1.5, 5.5),
             arm(79, 1.5, 6.5), machine(80, 1.5, 8.5, "electronic-circuit"),
         ]);
-        expect(build).toMatchObject({ paste_causes: [{
-            code: "quality-module", entity_number: 73, dependencies: [74, 75, 76, 77, 78, 79, 80],
-        }] });
+        expect(build).toMatchObject({ paste_causes: [{ ...cause, dependencies: [74, 75, 76, 77, 78, 79, 80] }] });
     });
 
     it("retains whole-paste evidence when a unit cut removes the owner", () => {
-        const build = read([owner, ...independent], { ...NO_RESEARCH, selection: [93] });
+        const build = read([owner, at(91, "steel-chest", 20.5, -2.5), arm(92, 20.5, -1.5), machine(93, 20.5, 0.5, "iron-gear-wheel")], { selection: [93] });
         expect(build.selection?.units).toEqual([93]);
         expect(build.entities.map(e => e.entity_number)).toEqual([91, 92, 93]);
-        const paste_causes = [{ code: "quality-module", entity_number: 73, dependencies: [] }];
+        const paste_causes = [{ ...cause, dependencies: [] }];
         expect(build).toMatchObject({ paste_causes, whole: { paste_causes } });
     });
+});
 
-    it.each([
-        ["legendary quality module", items(4, "quality-module", "legendary"), true],
-        ["legendary speed module", items(4, "speed-module", "legendary"), false],
-        ["module out of inventory 4", items(1), false],
-    ] as const)("reads module category and inventory for a %s", (_name, requests, blocks) => {
-        const build = read([machine(73, 0.5, 0.5, "copper-cable", { items: requests })]);
-        expect(build).toMatchObject({ paste_causes: blocks ? [{ code: "quality-module", entity_number: 73 }] : [] });
+describe("installed quality modules in a paste", () => {
+    type Held = readonly [name: string, quality?: string];
+    /** The module request of an entity: one module a slot of the inventory (4 of a machine, 2 of a drill, 1 of a silo or a beacon) */
+    const modules = (inventory: number, held: readonly Held[]) => ({
+        items: held.map(([name, quality = "normal"], stack) => ({ id: { name, quality }, items: { in_inventory: [{ inventory, stack }] } })),
+    });
+    const QUALITY: Held = ["quality-module"];
+    const arm = (number: number, x: number, y: number) => at(number, "fast-inserter", x, y, { direction: 0 });
+    const stock = (number: number, x: number, y: number, name: string) =>
+        at(number, "infinity-chest", x, y, { infinity_settings: { filters: [{ index: 1, name, count: 50, mode: "at-least" }] } });
+    /** A crafting machine that takes from a chest and fills one; the machine is the third entity */
+    const line = (first: number, x: number, material: string, recipe: string, extra: Raw = {}) => [
+        stock(first, x, -2.5, material), arm(first + 1, x, -1.5),
+        at(first + 2, "assembling-machine-2", x, 0.5, { recipe, ...extra }), arm(first + 3, x, 2.5), at(first + 4, "steel-chest", x, 3.5),
+    ];
+    const cable = (extra: Raw = {}) => line(71, 0.5, "copper-plate", "copper-cable", extra);
+    const gear = line(91, 20.5, "iron-plate", "iron-gear-wheel");
+    const read = (entities: Raw[], inputs: Partial<ImportInputs> = {}) => importRaw(entities, "installed quality modules", inputs);
+    const qualityNotes = (build: ImportBuild) => build.notes.filter(n => n.code === "speeds:quality-modules");
+    const noteOf = (entity_number: number) => ({ code: "speeds:quality-modules", entity_number, please_check: false });
+
+    // assembling machine 2: speed 0.75, two slots; a quality module of any tier and quality: speed -0.05
+    it.each<[string, Held[], Raw[], number]>([
+        ["two modules", [QUALITY, QUALITY], [], 0.675], // 0.75 x (1 - 2 x 0.05)
+        ["a tier 3 module", [["quality-module-3"]], [], 0.7125], // 0.75 x (1 - 0.05)
+        ["a legendary module", [["quality-module", "legendary"]], [], 0.7125], // 0.75 x (1 - 0.05)
+        ["a speed module beside it", [QUALITY, ["speed-module"]], [], 0.8625], // 0.75 x (1 - 0.05 + 0.2)
+        // one beacon, efficiency 1.5, two speed modules: 0.75 x (1 - 2 x 0.05 + 1.5 x 2 x 0.2)
+        ["a beacon in reach", [QUALITY, QUALITY], [at(80, "beacon", 4.5, 0.5, modules(1, [["speed-module"], ["speed-module"]]))], 1.125],
+    ])("imports a crafting machine at the speed of %s, with one note", (_name, held, beacons, speed) => {
+        const build = read([...cable(modules(4, held)), ...beacons]);
+        expect(build.paste_causes).toEqual([]);
+        expect(build.machines).toHaveLength(1);
+        expect(build.machines[0].crafting_speed).toBeCloseTo(speed, 9);
+        expect(qualityNotes(build)).toEqual([noteOf(73)]);
     });
 
-    it("does not treat a transported quality module as an installed module", () => {
+    it("imports a mining drill at its negative speed bonus, with one note beside the one on its quality", () => {
         const build = read([
-            at(1, "infinity-chest", 0.5, 0.5, { infinity_settings: { filters: [{ index: 1, name: "quality-module", count: 10, mode: "at-least" }] } }),
-            arm(2, 0.5, 1.5), at(3, "steel-chest", 0.5, 2.5), ...independent,
+            at(1, "electric-mining-drill", 1.5, 4.5, { direction: 0, ...modules(2, [QUALITY, QUALITY, QUALITY]) }),
+            at(2, "electric-furnace", 1.5, 1.5, { recipe: "iron-plate" }),
         ]);
-        expect(build).toMatchObject({ paste_causes: [] });
+        expect(build.paste_causes).toEqual([]);
+        expect(build.drills.map(drill => drill.speed_bonus)).toEqual([-0.15]); // 3 x -0.05
+        expect(qualityNotes(build)).toEqual([noteOf(1)]);
+        expect(notesOf(build, "speeds:quality")).toEqual([1]);
     });
 
-    it.each([
-        ["electric-mining-drill", 2],
-        ["rocket-silo", 1],
-    ] as const)("recognizes the module inventory of a %s", (name, inventory) => {
-        const build = read([at(73, name, 0.5, 0.5, { items: items(inventory) }), ...independent]);
-        expect(build).toMatchObject({ paste_causes: [{ code: "quality-module", entity_number: 73 }] });
+    it("imports a rocket silo at its slower speed, with one note beside the one on its allowed effects", () => {
+        const build = read([
+            stock(1, 4.5, -1.5, "low-density-structure"), arm(2, 4.5, -0.5),
+            at(3, "rocket-silo", 4.5, 4.5, { recipe: "rocket-part", ...modules(1, [QUALITY, QUALITY, QUALITY, QUALITY]) }), ...gear,
+        ]);
+        expect(build.paste_causes).toEqual([]);
+        expect(chestRow(build, 3)).toMatchObject({ type: "rocket-silo", crafting_speed: 0.8 }); // 1 x (1 - 4 x 0.05)
+        expect(qualityNotes(build)).toEqual([noteOf(3)]);
+        expect(notesOf(build, "speeds:allowed-effects")).toEqual([3]);
     });
 
-    it("recognizes a drawn module owner without a machine row", () => {
-        const build = read([at(73, "assembling-machine-2", 0.5, 0.5, { items: items(4) }), ...independent]);
-        expect(build.entities.find(e => e.entity_number === 73)?.row).toBeUndefined();
-        expect(build.layout.not_clocked).toContainEqual(expect.objectContaining({ entity_number: 73 }));
-        expect(build).toMatchObject({ paste_causes: [{ code: "quality-module", entity_number: 73 }] });
+    it.each<[string, Raw[]]>([
+        ["a legendary speed module", cable(modules(4, [["speed-module", "legendary"]]))],
+        ["a quality module outside the module slots", cable(modules(1, [QUALITY]))],
+        ["a quality module that an inserter carries between chests", [stock(1, 0.5, 0.5, "quality-module"), arm(2, 0.5, 1.5), at(3, "steel-chest", 0.5, 2.5), ...gear]],
+        ["a machine without a recipe", [at(73, "assembling-machine-2", 0.5, 0.5, modules(4, [QUALITY])), ...gear]],
+        ["a drill that is left out", [at(1, "electric-mining-drill", 1.5, 4.5, { direction: 0, ...modules(2, [QUALITY]) }), ...gear]],
+    ])("gives no note and no cause for %s", (_name, entities) => {
+        const build = read(entities);
+        expect(build.paste_causes).toEqual([]);
+        expect(qualityNotes(build)).toEqual([]);
+    });
+
+    it("gives only the notes of the chosen section or product", () => {
+        const entities = [...cable(modules(4, [QUALITY, QUALITY])), ...gear];
+        expect(qualityNotes(read(entities))).toEqual([noteOf(73)]);
+        expect(qualityNotes(read(entities, { selection: [73] }))).toEqual([noteOf(73)]);
+        expect(qualityNotes(read(entities, { selection: [93] }))).toEqual([]);
+        const productOf = (name: string) => read(entities, { product: itemRef(name) });
+        expect(productOf("copper-cable").selection?.product).toEqual(itemRef("copper-cable"));
+        expect(qualityNotes(productOf("copper-cable"))).toEqual([noteOf(73)]);
+        expect(productOf("iron-gear-wheel").selection?.product).toEqual(itemRef("iron-gear-wheel"));
+        expect(qualityNotes(productOf("iron-gear-wheel"))).toEqual([]);
     });
 });
 

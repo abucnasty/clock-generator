@@ -57,7 +57,7 @@ export function pasteBlockers({ preview, writes_setpoint, blueprint, acknowledge
     }
     for (const cause of blueprint?.paste_causes ?? []) {
         causes.push({ code: cause.code, text: IMPORT_CAUSE_WORDS.paste(cause, itemLabel), progress: false,
-            ...(cause.code !== 'quality-module' && { names: [{ name: pasteCauseName(cause), entity: { entity_number: cause.entity_number } }] }) });
+            names: [{ name: pasteCauseName(cause), entity: { entity_number: cause.entity_number } }] });
     }
     if (blueprint !== null && blueprint.questions > 0) causes.push({ code: 'questions', text: IMPORT_CAUSE_WORDS.questions(blueprint.questions), progress: false });
     if (lane_rate_drafts > 0) causes.push({ code: 'lane-rate', text: `Correct the rate of ${lane_rate_drafts} ${lane_rate_drafts === 1 ? 'lane' : 'lanes'}.`, progress: false });
@@ -113,7 +113,7 @@ export function selectedPasteCauses(pasted: PastedBlueprint, repeat: RepeatView 
         return kept_rows === null || entity.row === undefined || kept_rows.has(`${entity.row.list}:${entity.row.id}`);
     };
     return causes.filter(cause => {
-        if (cause.code === 'quality-module' || cause.code === 'unknown-recipe') {
+        if (cause.code === 'unknown-recipe') {
             return cause.unresolved.length > 0 || [cause.entity_number, ...cause.dependencies].some(keepsEntity);
         }
         if (cause.code === 'mixed-quality-lane') return cause.pieces.some(keepsEntity);

@@ -55,6 +55,10 @@
     "./committed-data": {
       "types": "./tests/committed-data.d.cts",
       "default": "./tests/committed-data.cjs"
+    },
+    "./test-shards": {
+      "types": "./ci/shards.d.cts",
+      "default": "./ci/shards.cjs"
     }
   },
   "scripts": {

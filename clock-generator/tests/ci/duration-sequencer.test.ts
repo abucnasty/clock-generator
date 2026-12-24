@@ -3,7 +3,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TestSpecification } from 'vitest/node';
 import { readWorkflow } from './workflow';
-import DurationSequencer, { assignShards, estimatedSeconds, secondsOf } from '../../ci/duration-sequencer';
+import DurationSequencer from '../../ci/duration-sequencer';
+import { assignShards, estimatedSeconds, secondsOf } from '../../ci/shards.cjs';
 
 const package_root = path.resolve(__dirname, '../..');
 const repo_root = path.resolve(package_root, '..');

@@ -116,6 +116,8 @@ export const NOTE_CODES = [
     // the speeds: values with no game read, and its problems
     "speeds:beacon-mix", "speeds:quality", "speeds:effect-limit", "speeds:receiver-flags", "speeds:allowed-effects",
     "speeds:module-request", "speeds:consumption-not-read",
+    // a machine, drill or silo with quality modules: its speed is right, but the products of better quality are not modelled
+    "speeds:quality-modules",
     "speeds-problem:not-placed", "speeds-problem:no-data", "speeds-problem:beacon-not-square", "speeds-problem:unknown-quality",
     // the ids: where the import differs from the Sidecar's export, what is left out, and its problems
     "ids:crusher", "ids:splitter-drop", "ids:splitter-or-loader-lane",
@@ -145,6 +147,7 @@ export type NoteCode = (typeof NOTE_CODES)[number];
 
 /** The codes of a value that rests on no read of the game, or that the blueprint cannot show: the dialog marks them "please check" */
 export function isPleaseCheck(code: NoteCode): boolean {
+    if (code === "speeds:quality-modules") return false;
     return code === "circuit:filters" || code === "geometry:folded-lane-tie" || code === "inserter-left-out:splitter-supply"
         || ["unread:", "default:", "flows:", "speeds:", "filter-no-item:"].some((prefix) => code.startsWith(prefix));
 }
@@ -394,9 +397,10 @@ export interface ImportSelection {
     lanes: ImportCutLane[];
 }
 
-/** An installed quality module and the original blueprint numbers used to check a cut. */
-type QualityModuleCause = {
-    code: "quality-module";
+/** A machine whose recipe the game data does not have, and the original blueprint numbers used to check a cut. */
+type UnknownRecipeCause = {
+    code: "unknown-recipe";
+    recipe: string;
     entity_number: number;
     dependencies: number[];
     unresolved: number[];
@@ -421,9 +425,7 @@ export type MixedLaneCause = {
     pieces: number[];
 };
 
-type UnknownRecipeCause = Omit<QualityModuleCause, "code"> & { code: "unknown-recipe"; recipe: string };
-
-type PasteCause = UnknownRecipeCause | QualityModuleCause | PasteFilterCause | MixedLaneCause;
+type PasteCause = UnknownRecipeCause | PasteFilterCause | MixedLaneCause;
 
 /** An inserter left out because its pickup or drop reaches empty ground. */
 export interface GroundInserter {
