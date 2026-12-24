@@ -23,7 +23,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - simulation: drills with some speed bonuses no longer mine an item a tick early or late
 - simulation: a crafting speed typed with rounding counts as the game's exact speed
 - generation: a target at exactly a machine's maximum is no longer refused for rounding
-- simulation: a machine takes its next fuel item in the tick the last one runs out, as in the game
+- simulation: a machine takes its next fuel item in the tick the last one runs out
 
 ## [0.34.1] - 2026-12-23
 
