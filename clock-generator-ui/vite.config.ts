@@ -7,6 +7,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { defineConfig, loadEnv, searchForWorkspaceRoot, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { durationSequencer } from './scripts/duration-sequencer.ts'
 import { gameDataPlugin } from './scripts/game-data-plugin.ts'
 import { uiBoundaries } from './scripts/ui-boundaries.ts'
 
@@ -70,6 +71,9 @@ const muiImports = (): Plugin => ({
   },
 })
 
+// Tests only: `--shard` (CI) deals the test files out by their measured seconds instead of the hash of their paths
+const sequence = process.env.VITEST ? { sequencer: durationSequencer((await import('vitest/node')).BaseSequencer) } : undefined
+
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => {
   const enabled = loadEnv(mode, process.cwd()).VITE_KEPLER_COMPARE === '1'
@@ -111,6 +115,7 @@ export default defineConfig(({ command, mode }) => {
       fractional_loss: repositoryText('clock-generator-core/crates/core/tests/fixtures/fractional-loss.json'),
     } : undefined,
     setupFiles: ['src/test/setup.ts'],
+    sequence,
   },
   worker: {
     format: 'es',
