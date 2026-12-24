@@ -19,9 +19,9 @@ use super::ControlKind;
 use super::{
     Container, ContainerKind, DRILL_DISABLED_BY_CONTROL_BEHAVIOR, DRILL_WAITING_FOR_SPACE, Env, InserterPhase, Item, Machine, MachineStatus,
     SleepReason, Target, World, hand_reason, inserter_end_of_tick, next_due, phase_rule, phase_step,
-    shown_state, sleep_reason,
+    shown_state,
 };
-use super::inserter::{drop_room_for_stack, drop_takes_nothing, pickup_lines_still, pickup_waits_for_items};
+use super::inserter::{drop_room_for_stack, drop_takes_nothing, pickup_lines_still, pickup_waits_for_items, sleep_after_step};
 use crate::fluid::timeline::Timeline;
 #[cfg(feature = "wakecheck")]
 use super::inserter::shown_enabled_unkept;
@@ -209,7 +209,7 @@ impl World {
 
     /// InserterScheduling.completeUpdate (nobody observes). `linesStill` and `roomForStack` advance lanes, so they are
     /// asked only where the TypeScript's conditions reach them, in its order.
-    fn complete_update(&mut self, i: usize, member: usize) {
+    fn complete_update(&mut self, i: usize, member: usize, stayed: bool) {
         let World { inserters, machines, containers, sched, tick, belts, casting, .. } = self;
         let ins = &mut inserters[i];
         let picked = sched.updating == Some(member) && ins.items_picked_up > sched.updating_pickups_before;
@@ -218,7 +218,7 @@ impl World {
             return;
         }
         let mut env = Env { machines, containers, belts, sched, casting: casting.as_mut(), rule_read: None, tick: *tick };
-        let reason = sleep_reason(ins, &env);
+        let reason = sleep_after_step(ins, &env, stayed);
         let Some(reason) = reason else {
             env.sched.members[member].leaving = false;
             return;
@@ -387,7 +387,7 @@ impl World {
             // check mode runs the whole update and asks that it wrote nothing
             #[cfg(feature = "wakecheck")]
             let passed = passes.then(|| (self.inserters[i].clone(), self.sched.members[member].clone(), self.sched.nodes[member].clone()));
-            {
+            let stayed = {
                 let World { inserters, machines, containers, sched, tick, belts, leads, transfers, states, casting, .. } = self;
                 let mut env = Env { machines, containers, belts, sched, casting: casting.as_mut(), rule_read: None, tick: *tick };
                 let read = std::cell::Cell::new(0);
@@ -412,12 +412,11 @@ impl World {
                 #[cfg(feature = "wakecount")]
                 crate::wakecount::site(crate::wakecount::SITE_STEP);
                 phase_step(&mut inserters[i], &mut env)?;
-            }
-            {
-                #[cfg(feature = "wakecount")]
-                crate::wakecount::site(crate::wakecount::SITE_COMPLETE);
-                self.complete_update(i, member);
-            }
+                told.is_none()
+            };
+            #[cfg(feature = "wakecount")]
+            crate::wakecount::site(crate::wakecount::SITE_COMPLETE);
+            self.complete_update(i, member, stayed);
             #[cfg(feature = "wakecheck")]
             if let Some(before) = passed {
                 assert!(
@@ -568,7 +567,9 @@ impl World {
                 #[cfg(not(feature = "wakecount"))]
                 {
                     self.run_machine(m)?;
-                    self.wakes.crafting[m] = (self.machines[m].status == MachineStatus::Working).then(|| self.seal_of(m));
+                    if self.machines[m].target.is_some() {
+                        self.wakes.crafting[m] = (self.machines[m].status == MachineStatus::Working).then(|| self.seal_of(m));
+                    }
                     continue;
                 }
             }
@@ -607,7 +608,9 @@ impl World {
             // nothing else a visit of a machine not working can write changed
             let still = self.machines[m].status != MachineStatus::Working && self.seal_of(m) == seal && self.visit_marks(m) == marks;
             self.wakes.machines[m] = still.then_some(seal);
-            self.wakes.crafting[m] = (self.machines[m].status == MachineStatus::Working).then(|| self.seal_of(m));
+            if self.machines[m].target.is_some() {
+                self.wakes.crafting[m] = (self.machines[m].status == MachineStatus::Working).then(|| self.seal_of(m));
+            }
         }
         Ok(())
     }
@@ -673,7 +676,8 @@ impl World {
         if let Some(timeline) = self.sched.fluid_timeline.as_mut() {
             timeline.visit_machine(m);
         }
-        self.place(m)?;
+        let places = self.machines[m].target.is_some();
+        if places { self.place(m)?; }
         let from = self.machines[m].status;
         let to = self.machines[m].status_change(&mut self.sched);
         if to != from {
@@ -687,8 +691,8 @@ impl World {
                 states.machine_changed(m, self.tick, from as u8, to as u8, self.machines[m].reason_of(from, to, target));
             }
         }
-        self.machines[m].status_step(&mut self.sched);
-        self.place(m)?;
+        self.machines[m].step_after_rule(&mut self.sched);
+        if places { self.place(m)?; }
         self.machines[m].wakes_end_of_tick();
         self.machine_observed(m);
         Ok(())

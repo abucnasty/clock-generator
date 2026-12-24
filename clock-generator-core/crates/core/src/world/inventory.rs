@@ -41,6 +41,28 @@ impl Inventory {
         }
     }
 
+    /// Like get_near, check the expected record's item before using it.
+    /// The ordinary write handles a missing record or a rejected amount.
+    #[inline]
+    pub(super) fn add_near(&mut self, item: Item, amount: f64, near: usize) {
+        if !self.constant && amount >= 0.0 && self.records.get(near).is_some_and(|r| r.0 == item) {
+            self.wrote();
+            self.records[near].1 += amount;
+        } else {
+            self.add(item, amount);
+        }
+    }
+
+    #[inline]
+    pub(super) fn remove_near(&mut self, item: Item, amount: f64, near: usize) {
+        if !self.constant && amount >= 0.0 && self.records.get(near).is_some_and(|r| r.0 == item && r.1 >= amount) {
+            self.wrote();
+            self.records[near].1 -= amount;
+        } else {
+            self.remove(item, amount);
+        }
+    }
+
     pub fn add(&mut self, item: Item, amount: f64) {
         if self.constant {
             return;
@@ -88,4 +110,20 @@ impl Inventory {
             None => self.records.push((item, have - amount)),
         }
     }
+}
+
+#[test]
+fn writes_check_the_expected_slot_and_preserve_record_order_and_wake_counts() {
+    let mut stock = Inventory { records: vec![(9, 2.0), (8, 4.0)], constant: false, writes: u32::MAX };
+    stock.add_near(8, 1.0, 1);
+    stock.add_near(8, 1.0, 0);
+    stock.remove_near(9, 1.0, 1);
+    stock.remove_near(8, 0.0, 1);
+    stock.remove_near(2, 0.0, 99);
+    stock.add_near(3, 1.0, 0);
+    stock.constant = true;
+    stock.add_near(9, 8.0, 0);
+    stock.remove_near(8, 2.0, 1);
+    assert_eq!(stock.records, [(9, 1.0), (8, 6.0), (2, 0.0), (3, 1.0)]);
+    assert_eq!(stock.writes, 5);
 }
