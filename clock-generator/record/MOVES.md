@@ -8,6 +8,12 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: accept proven start phases in the Takt draft check (#1134)
+
+The Takt draft check accepted only the ordinary 12 start phases, so it refused a clock whose start phases were all proved.
+
+- variants-COPPER_CABLE_FAST_PROOF_PHASES: `takt_batches_observed_swings_2` is listed too (`stable`, holds, 4/s, window cycle 120 ticks, 0 wake-ups a minute), as in config-COPPER_CABLE_FAST. The selected clock and the other listed clock are unchanged.
+
 ## feature: stop trying clocks that builds do not select (#1251)
 
 The generator makes no simulator-only short-period clock, no clock that repeats after 2 or 3 times the primary's output cycles, and no other clock at 3 or 5 output swings. It also checks a clock with the takers of one machine in the default order alone, which moves no record.
