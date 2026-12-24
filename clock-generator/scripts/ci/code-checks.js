@@ -18,7 +18,7 @@ const checks = process.argv[2] ? JSON.parse(fs.readFileSync(process.argv[2], 'ut
     'test:typecheck': { command: ['npm', 'run', 'test:typecheck'], cwd: engine },
     'page check:icons': { command: ['npm', 'run', 'check:icons'], cwd: page },
     'page lint': { command: ['npm', 'run', 'lint'], cwd: page, after: 'build' },
-    'page type check': { command: ['npx', '--no-install', 'tsc', '-b'], cwd: page, after: 'build' },
+    'page type check': { command: ['npm', 'run', 'typecheck'], cwd: page, after: 'build' },
     'knip': { command: ['npm', 'run', 'knip'], cwd: engine, after: 'build' },
     'knip:prod': { command: ['npm', 'run', 'knip:prod'], cwd: engine, after: 'build' },
 };

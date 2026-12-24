@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run build -w clock-generator && npm run build:core && tsc -b && vite build",
+    "build": "npm run build -w clock-generator && npm run build:core && npm run typecheck && vite build",
+    "typecheck": "tsc -b tsconfig.app.json tsconfig.node.json",
     "build:core": "node ../clock-generator-core/scripts/build.mjs wasm",
     "build:core:local": "node ../clock-generator-core/scripts/build.mjs wasm --local",
     "lint": "node scripts/lint.mjs",
