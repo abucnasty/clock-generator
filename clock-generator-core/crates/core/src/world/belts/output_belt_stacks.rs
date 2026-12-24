@@ -47,6 +47,15 @@ impl LineStacks {
         self.entries.last().map(|s| self.absolute(s))
     }
 
+    /// The last stack through the drop point and the first one beyond.
+    /// A missing neighbor is outside the collision range of any drop.
+    pub(super) fn neighbors(&self, point: i64) -> [i64; 2] {
+        let i = self.entries.partition_point(|s| s.position - self.travel <= point);
+        let before = if i == 0 { i64::MIN } else { self.entries[i - 1].position - self.travel };
+        let after = self.get(i).map_or(i64::MAX, |s| s.position);
+        [before, after]
+    }
+
     /// Equal positions are ordered by id. Only the two new gaps can
     /// invalidate the guarantee that every stack can follow the head.
     pub(super) fn insert(&mut self, mut stack: JoinStack) {

@@ -301,3 +301,18 @@ fn joined_paths_keep_the_original_lines_positions_and_keys() {
         }
     }
 }
+
+#[test]
+fn the_two_neighbors_give_the_same_landings_as_the_whole_line() {
+    let mut rng = Rng(0x5f20_98ab);
+    for _ in 0..20_000 {
+        let point = 2 * STEP + rng.below(4 * GAP);
+        let head = rng.below(STEP);
+        let mut positions: Vec<_> = (0..rng.below(16)).map(|_| rng.below(8 * GAP)).collect();
+        positions.sort_unstable();
+        let stacks: LineStacks = positions.iter().enumerate().map(|(i, &position)| JoinStack { id: i as i64, position }).collect();
+        let near = stacks.neighbors(point);
+        assert_eq!(OutputBelt::landing_among(point, &near), OutputBelt::landing_among(point, &positions));
+        assert_eq!(side_load_spot(point, head, &near), side_load_spot(point, head, &positions));
+    }
+}
