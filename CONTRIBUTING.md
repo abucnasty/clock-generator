@@ -425,7 +425,7 @@ Three readers compare against these files:
 
 | Reader | What it compares | CI job |
 | --- | --- | --- |
-| `src/worker/core.samples.test.ts` (`npm run test:samples`) | the generation files | `UI samples` |
+| `src/worker/core.samples.test.ts` and `src/worker/coreUtility.samples.test.ts` (`npm run test:samples`) | the generation files | `UI samples` |
 | `src/worker/coreCheck.test.ts` (`npm run test:fast`) | the Check files | `UI build`, step "Unit tests" |
 | `scripts/generate-in-browser.mjs` (`npm run test:browser`) | the generation files without their last entry, in Chromium | `UI browser` |
 
