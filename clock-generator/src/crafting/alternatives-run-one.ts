@@ -161,11 +161,13 @@ const silent: Logger = { log: () => {}, warn: () => {}, error: () => {}, debug: 
 /**
  * The loss trials of a clock whose copies share a lane, from the copies alone: the build in the game is the copies, and each loss
  * tried on one copy is tried on them too. Without `loss` where they share none or one is not back after a loss (`fails`): the
- * trials of one copy then say what the clock does.
+ * trials of one copy then say what the clock does. So they do where results come by chance with a backlog of them to take up,
+ * which is tried on one copy only (`excessLossOf`).
  */
 function lossesOnCopies(on: Config, result: BlueprintGenerationResult): { loss?: DisturbanceTrialAssessment; fails: boolean } {
     const { ticks, exact_ticks } = result.simulation_duration;
     if (on.overrides?.disturbance_trials_on_copies === false) return { fails: false };
+    if (result.random_margins !== undefined && excessLossOf(result.random_margins.crafting) !== null) return { fails: false };
     const { copies_trial, holds } = verdictWithCopies({
         config: withExportedWiring(withInternalTerminalSwingCount(on, result.used_terminal_swing_count), result),
         windows: result.clock_windows, window_cycle_ticks: exact_ticks ?? ticks, expected_output_items: result.stability_check.expected_output_items,
