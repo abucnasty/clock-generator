@@ -30,6 +30,7 @@ import { freeSpanOf, type OutputBeltRun, type OutputHand } from '../output-belt-
 import { timelineOf } from './core-timeline';
 import { handOfItem, traitsOf } from '../../entities/traits/traits-of';
 import { decoded, finalHistoryOf, freshIdOf, rawTransfersOf, recordOf, registryOf, rememberLossWireWitnesses, stocksOf, transitionsOf } from './core-result-stock';
+import { wakeCountOf } from '../wake-count';
 import { rememberWireWitness } from '../assessment';
 import type { RunDerivations } from './core-result-stock';
 import { outputLinesEvidenceOf, type OutputLinesEvidence, type OutputLinesRouting } from './core-output-lines';
@@ -446,6 +447,7 @@ export function builtRunOf(config: Config, options: RunOptions, value: unknown, 
         fuel_levels: options.fuel_levels === true ? wire_fuel.parse(decoded(answer.fuel_levels)) : undefined,
         // `simulateClockOnly`'s run from a named start records its stock, as `builtRunOf` takes it
         ...stocksOf(options, answer.stock, fields.state_repeat),
+        ...(options.wake_count !== undefined && answer.wake_count !== undefined && { wake_count: wakeCountOf(answer.wake_count) }),
         ...(fields.output_dropped_at_first_tick !== undefined && { output_dropped_at_first_tick: fields.output_dropped_at_first_tick }),
         ...(options.raw_transfers === true && { raw_transfers: rawTransfersOf(answer.transfers) }),
         timeline_recording: options.timeline_recording === undefined ? undefined

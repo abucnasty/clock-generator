@@ -29,6 +29,7 @@ import type { ExportShortfall } from '../export-delivery';
 import type { Logger } from '../../common/logger';
 import type { FuelLevelSeries, FuelPlan } from '../fuel-view';
 import type { StockDetail, StockRecording } from '../machine-stock';
+import type { WakeCount, WakeCountRequest } from '../wake-count';
 import type { TimelineRecording, TimelineRecordingOptions } from '../timeline-recording';
 import type { DisturbanceTrialOptions, LossOutcome } from '../disturbance-trial';
 import type { SerializableTransferHistory } from '../sequence/transfer-history-serializer';
@@ -683,6 +684,8 @@ export interface RunOptions {
     detect_repeat?: boolean;
     /** With `detect_repeat` and `machine_stock`: also record the repeat after the one that ends the run, on a copy of its state (`BuildRun.next_repeat_stock`) */
     record_next_repeat?: true;
+    /** With `machine_stock`: the core counts the wake-ups of the recording (`BuildRun.wake_count`) */
+    wake_count?: WakeCountRequest;
     observe_repeat_proof?: true;
     /**
      * Sample the run at the listed window-cycle boundaries in increasing order. A stop index ends the
@@ -742,6 +745,8 @@ export interface BuildRun extends RunOutputCycle, TransferPlan {
     machine_stock: StockRecording | undefined;
     /** With `record_next_repeat`, on a run that ended at its repeat: `machine_stock` with the repeat after it and one tick more */
     next_repeat_stock?: StockRecording;
+    /** With the option `wake_count`: the counts over the repeat after the one that ended the run, else over what follows its first third */
+    wake_count?: WakeCount;
     /** With raw_transfers: each inserter's transfer records as the core logged them, by entity id, in the order they were made */
     raw_transfers?: ReadonlyMap<string, RawTransferRecord[]>;
     /** With machine_stock, the target items dropped on the recording's first executed tick. */

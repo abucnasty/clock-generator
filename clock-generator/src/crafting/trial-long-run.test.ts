@@ -12,6 +12,7 @@ import { runAsBuiltCheck } from "./trial-as-built";
 import { FREE_RUNNING_CHECK_TICKS, longRunInputsOf, longRunOfFreeRunningBuild } from "./trial-long-run";
 import type { InserterTimetableRecord } from "./timetable";
 import { wakeUpsAndCountersOfStock } from "./inserter-counters";
+import { longRunCounts, wakeCountOver } from "./wake-count";
 
 interface JobRecord { selected: string; selected_windows: Record<string, string>; alternatives: { id: string; window_cycle_ticks: number }[] }
 
@@ -43,6 +44,10 @@ describe("the rates and wake-ups of a long run that repeats", () => {
         expect(observed.stock).toEqual(again.machine_stock);
         expect(wakeUpsAndCountersOfStock(observed.stock, config, observed.from_tick, observed.to_tick))
             .toEqual(wakeUpsAndCountersOfStock(again.machine_stock!, config, observed.from_tick, observed.to_tick));
+        // the core counts them as they are counted here, each to the last bit, with the ledger of the fuller count
+        expect(wakeCountOver(long_run.wake_count?.count, observed)).toBeDefined();
+        const ledger = detail === "wake-ups" ? { period, clock_start: 3 - period } : undefined;
+        expect(longRunCounts(observed, config, long_run.wake_count, ledger)).toStrictEqual(longRunCounts(observed, config, undefined, ledger));
         // one run, whose timetable reaches the last tick of the stock the wake-ups are counted on
         expect(timetables).toHaveLength(1);
         for (const [index, record] of timetables[0].entries()) {

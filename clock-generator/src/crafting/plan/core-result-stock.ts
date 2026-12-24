@@ -108,7 +108,7 @@ export function membersAsked(options: RunOptions, unread = false, periodic_stock
     const planning = options.cold_start !== true;
     return { ...((!unread || planning) && { final_history: true, ...(options.without_transitions !== true && { transitions: true }) }), shadow: true, transfer_plan: true,
         output_cycle_plan: true, plan_marks: true,
-        ...(options.machine_stock === true && { stock: true, ...(periodic_stock ? { stock_periods: true } : { stock_runs: true }) }),
+        ...(options.machine_stock === true && { stock: true, ...(periodic_stock ? { stock_periods: true, stock_texts: true } : { stock_runs: true }) }),
         ...(options.fuel_levels === true && { fuel_levels: true }),
         ...(options.timeline_recording !== undefined && { timeline_recording: true }),
         ...(options.record_timetable === true && options.timetable_span_only === true && { timetable_runs: true }),
@@ -393,15 +393,24 @@ const CODED_MEMBERS: Record<"machines" | "inserters", Set<string>> = {
 };
 
 
+const isSeriesText = (member: unknown): member is string => typeof member === "string" && member.startsWith("[");
+
+
+/** A series of the periodic form, or its JSON text (`stock_texts`), which is read with it: most series are not read */
+function periodicSeriesOf(series: unknown, at: string, names: readonly unknown[] | null, through?: number): () => unknown[] {
+    return isSeriesText(series) ? () => seriesOfPeriods(JSON.parse(series), at, names, through)() : seriesOfPeriods(series, at, names, through);
+}
+
+
 /** An entity of the periodic stock (a machine or an inserter), its members in their order, as `stockEntityOf` reads the runs form */
 function periodicEntityOf(entity: unknown, at: string, names: readonly string[], items: readonly (ItemRef | null)[], coded: Set<string>, through?: number): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     for (const [key, member] of Object.entries(stockRecordOf(entity, at))) {
         if (key === "inputs" || key === "outputs") {
-            out[key] = inventorySeriesOf(member, `${at}.${key}`, (series, where) => seriesOfPeriods(series, where, null, through));
-        } else if (Array.isArray(member)) {
+            out[key] = inventorySeriesOf(member, `${at}.${key}`, (series, where) => periodicSeriesOf(series, where, null, through));
+        } else if (key !== "recipe" && isSeriesText(member) || Array.isArray(member)) {
             const table = key === "held_item" ? items : coded.has(key) ? names : null;
-            madeWhenRead(out, key, expandedWhileRead(seriesOfPeriods(member, `${at}.${key}`, table, through)));
+            madeWhenRead(out, key, expandedWhileRead(periodicSeriesOf(member, `${at}.${key}`, table, through)));
         } else if (member === null) {
             // as `stockEntityOf`: a member TypeScript holds undefined
             out[key] = undefined;

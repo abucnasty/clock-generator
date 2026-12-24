@@ -214,7 +214,7 @@ function keptListsAlarmsInOrder(inserters: readonly WatchingInserter[], machines
 function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, first: number, to_tick: number, onWake?: WakeListener,
     /** Told what holds from a tick up to another, exclusive */
     trace?: (tick: number, to: number, lists: number, awake: boolean, last_join: number) => void):
-    { woken_at_sink: number; woken_at_source: number; woken: number; away: number; alarms: number; enabled: number; waiting: number } {
+    Omit<WokenInserter, "inserter_id"> {
     const { source_machine_id: source, sink_machine_id: sink } = inserter;
     // its states as classes, the other takers' takes from its sink, its hand's emptyings: worked out once for both passes
     const { off, watched, taken_by, emptied, hand_sizes, events } = preparedOf(inserter, alarms);
@@ -450,7 +450,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         }
         tick = next - 1;
     }
-    return { woken_at_sink, woken_at_source, woken: woken_at_sink + woken_at_source, away, alarms: alarm_count, enabled, waiting };
+    return { woken_at_sink, woken_at_source, away, alarms: alarm_count, enabled, waiting };
 }
 
 
@@ -497,22 +497,38 @@ export function wakeUps(
     const first = Math.max(1, from_tick);
     const ticks = Math.max(0, to_tick - first);
     const true_starts_unknown = machines.filter(machine => machine.true_starts === undefined).map(machine => machine.machine_id);
-    const perMinute = (count: number) => ticks === 0 ? 0 : count * TICKS_PER_MINUTE / ticks;
-    const share = (count: number) => ticks === 0 ? 0 : count / ticks;
-
     const kept_alarms = keptListsAlarmsInOrder(inserters, machines, to_tick);
     const counted = inserters.map(inserter =>
         ({ inserter_id: inserter.inserter_id, ...countKeptLists(inserter, kept_alarms, first, to_tick, onWake, onAsleep && ((tick, to, lists) => {
             if (lists !== 0) onAsleep(inserter.inserter_id, tick, to);
         })) }));
+    return wakeUpsOfCounts(ticks, counted, true_starts_unknown);
+}
 
+
+/** What the rule "kept-lists" counts of one inserter (`countKeptLists`) */
+export interface WokenInserter {
+    inserter_id: string;
+    woken_at_sink: number;
+    woken_at_source: number;
+    away: number;
+    alarms: number;
+    enabled: number;
+    waiting: number;
+}
+
+
+/** The wake-ups a minute of inserters counted over `ticks` ticks */
+export function wakeUpsOfCounts(ticks: number, counted: readonly WokenInserter[], true_starts_unknown: string[]): WakeUps {
+    const perMinute = (count: number) => ticks === 0 ? 0 : count * TICKS_PER_MINUTE / ticks;
+    const share = (count: number) => ticks === 0 ? 0 : count / ticks;
     return {
         ticks,
-        wake_ups_per_minute: perMinute(counted.reduce((sum, it) => sum + it.woken, 0)),
+        wake_ups_per_minute: perMinute(counted.reduce((sum, it) => sum + it.woken_at_sink + it.woken_at_source, 0)),
         uncounted_per_minute: { "arm away": perMinute(counted.reduce((sum, it) => sum + it.away, 0)) },
         inserters: counted.map(it => ({
             inserter_id: it.inserter_id,
-            wake_ups_per_minute: perMinute(it.woken),
+            wake_ups_per_minute: perMinute(it.woken_at_sink + it.woken_at_source),
             input_wake_ups_per_minute: perMinute(it.woken_at_sink),
             output_wake_ups_per_minute: perMinute(it.woken_at_source),
             uncounted_per_minute: { "arm away": perMinute(it.away) },

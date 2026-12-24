@@ -1,4 +1,4 @@
-import { itemRef } from "../data/item-ref";
+import { ItemMap, itemRef } from "../data/item-ref";
 import { describe, expect, it } from "vitest";
 import path from "path";
 import { loadConfigFromFile } from "../config/loader";
@@ -29,7 +29,7 @@ function stockOf(states: string[], held: number[], crafts_at: number[] = [], ins
 
 function inserter(ends: Partial<CountedInserter> = {}): CountedInserter {
     return { inserter_id: "inserter:1", source_machine_id: "machine:1", sink_machine_id: null, return_ticks: 3,
-        pickup_kind: "machine", drop_kind: "belt", hand_size: 4, handSizeOf: () => 4, ...ends };
+        pickup_kind: "machine", drop_kind: "belt", hand_size: 4, hand_sizes: new ItemMap(), stack_size: 4, handSizeOf: () => 4, ...ends };
 }
 
 const BUILD = { copies: 1 };

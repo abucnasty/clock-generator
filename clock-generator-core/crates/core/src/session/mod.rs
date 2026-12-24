@@ -8,6 +8,7 @@ use crate::contracts::config::Config;
 use crate::contracts::options::{PrepareOptions, RunOptions};
 use crate::contracts::request::{Members, Operation, Request};
 use crate::contracts::response::{self, plan::transfer_plan_as_value, KindAnswer};
+use crate::recording::wake_count;
 use crate::run::{self, Prepared, RunInput};
 use crate::serialization::{json_numbers::codec_number, OrderedJsonValue};
 use serde::{Deserialize, Serialize, Serializer};
@@ -309,6 +310,13 @@ impl Answers {
     }
 }
 
+/// The answer of a run, with the counts of its recording where the options ask for them
+fn answer_text(outcome: &run::RunOutcome, admitted: &Admitted) -> String {
+    let counted = admitted.options.wake_count.as_ref().zip(outcome.stock.as_ref().and_then(|stock| stock.as_ref().ok()))
+        .and_then(|(request, stock)| wake_count::count(request, stock, outcome.fields.state_repeat.as_ref()));
+    response::outcome_text_with(outcome, admitted.members, response::Beside { wake_count: counted.as_ref(), ..Default::default() })
+}
+
 impl Session {
     fn output_swing_limit(&self, config_text: &str) -> Result<String, String> {
         let config = config::parse_config(config_text)?;
@@ -445,9 +453,9 @@ impl Session {
                         *work = crate::execution::outcome::LoopWork::stepped(work.credited);
                     }
                 }
-                let text = response::outcome_text(&outcome, admitted.members);
+                let text = answer_text(&outcome, admitted);
                 if admitted.options.log_timetable == Some(true) && outcome.timetable.take().is_some() {
-                    let bytes = response::outcome_text(&outcome, admitted.members).len();
+                    let bytes = answer_text(&outcome, admitted).len();
                     (text, outcome.answer_size.bytes(bytes))
                 } else {
                     let bytes = outcome.answer_size.bytes(text.len());
@@ -474,9 +482,9 @@ impl Session {
                         *work = crate::execution::outcome::LoopWork::stepped(work.credited);
                     }
                 }
-                let text = response::outcome_text(&outcome, admitted.members);
+                let text = answer_text(&outcome, admitted);
                 if admitted.options.log_timetable == Some(true) && outcome.timetable.take().is_some() {
-                    let bytes = response::outcome_text(&outcome, admitted.members).len();
+                    let bytes = answer_text(&outcome, admitted).len();
                     (text, outcome.answer_size.bytes(bytes))
                 } else {
                     let bytes = outcome.answer_size.bytes(text.len());
