@@ -76,13 +76,11 @@ describe("the repeated groups of machines of a build", () => {
         });
         try {
             const observations: VerificationEvent[] = [];
-            ({ result: generated, input: tighten_input } = observeVerification(event => observations.push(event), () => captureTightenSelectedInput(() => {
-                const { result, observed } = tracePlanner(() =>
-                    generateClockAlternatives(withSearches(build), { search_stage: "full", logger: quiet, makerLog: event => { events.push(event); },
-                        onLaneCheck: event => { lane_checks.push(event); } }));
-                planned = observed;
-                return result;
-            })));
+            const { result: captured, observed } = tracePlanner(() => observeVerification(event => observations.push(event), () => captureTightenSelectedInput(() =>
+                generateClockAlternatives(withSearches(build), { search_stage: "full", logger: quiet, makerLog: event => { events.push(event); },
+                    onLaneCheck: event => { lane_checks.push(event); } }))));
+            ({ result: generated, input: tighten_input } = captured);
+            planned = observed;
             expect(observations.some(e => e.kind === "starts" && e.plan.pass.kind === "continue" && e.diagnostics.coverage === "sampled")).toBe(true);
         } finally {
             checks.mockRestore();
