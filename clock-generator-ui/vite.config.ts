@@ -130,6 +130,8 @@ export default defineConfig(({ command, mode }) => {
       fractional_loss: repositoryText('clock-generator-core/crates/core/tests/fixtures/fractional-loss.json'),
     } : undefined,
     setupFiles: ['src/test/setup.ts'],
+    // Node has a localStorage of its own, undefined without a file to keep it in, and Vitest leaves it in place of the DOM's
+    execArgv: ['--no-experimental-webstorage'],
     sequence,
   },
   worker: {

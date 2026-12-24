@@ -95,7 +95,7 @@
   "type": "commonjs",
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/node": "^22.15.29",
+    "@types/node": "^26.6.12",
     "@types/pako": "^2.0.4",
     "@typescript/native": "npm:typescript@7.1.2",
     "eslint": "^10.17.0",

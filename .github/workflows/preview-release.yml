@@ -64,7 +64,7 @@ jobs:
       # no cache here: this run belongs to master, and so would every entry it saves
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
 
       - name: Rust 1.100.1
         run: rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.100.1
@@ -100,7 +100,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
 
       # outside the checkout, so that no file of the branch takes the place of one of master
       - uses: actions/download-artifact@v8
