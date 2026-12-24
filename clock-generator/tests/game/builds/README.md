@@ -233,8 +233,10 @@ mixed-item case (`over_hood_turbo_trace`, below).
 The record (`pickup-*` jobs, checked against these controls by `clock-controls.test.ts`) holds the selected window cycle times, verdicts and supply, and the per-job checks (`job-checks/fixtures.ts`) set them against
 these native controls for the three fixtures of `belt-pickup-clock-cases.ts` (`BELT_PICKUP_GENERATED`), each the only one
 to take its path through the generator. `belt-pickup-clock-mechanics.test.ts` checks the other 9 of the 12 without
-generating: the recorded controls against the fixture configs, and the simulator's first hands against the game's. A build whose steady-state recording holds while the generator finds a failing cold lane phase has
-to fail at the pinned phase (the pin's `as_built`; none of the 12 pins has one now). The loss trials run from the cold start
+generating: the recorded controls against the fixture configs, and the simulator's first hands against the game's. For each of the three they compare the cause given where the
+clock is not stable, the expected output of a window cycle, and the verdict, rate and supply with the pin and the game run. The two
+express fixtures with moving supply at an underground end (entrance and exit) have no game recording and are no record jobs: the
+controls hold the turbo tier only, so nothing here compares their clocks with the game. The loss trials run from the cold start
 alone, so a "no recovery" verdict is not set against a lane phase. A measured shortfall on any build still fails, and where a clock was recorded under
 its own supply, a baseline miss has to make the generator's own holds verdict false. Fresh generation also
 saves the selected rate, required supply and clock id in `generation-selection.json` when that metadata
@@ -553,7 +555,8 @@ baseline's whole window cycles is the target, every loss falls and is recovered,
   the start equals a plain staged start in effect, as for the grenade build below. The four same-item entrances give one run (same clock, same steady state, same recoveries), and so do the two exits of each mirroring state (backpressure and moving config:
   the exit's belt has backpressure in the game whatever the config says). Why the four same-item runs agree to the tick was not isolated.
 - **A waiver goes.** `front-entrance-turbo-unmirrored-moving-different-items` carried a stock-guard waiver (#691: output stock 30 against the baseline's lowest 32 at the last recovery). From this start
-  the stock guard holds (lowest 5, last 75), so the entry has no `known_differences` any more.
+  the stock guard holds (lowest 5, last 75), so the entry has no `known_differences` any more. `over-hood-turbo-unmirrored-moving-different-items` carried the other waiver of
+  #691 (25 against 32); its present recording ends at 41 against 32, so that entry has none either.
 - No probe text changed. `scripts/recording_count.py` now reads `staged: true, backpressure: true` in a case, or in the scenario builder for every case, as the backpressure start (before, only the missing-recordings fixtures read so).
 
 ```bash

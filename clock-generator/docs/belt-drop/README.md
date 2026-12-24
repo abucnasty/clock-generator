@@ -25,7 +25,7 @@ hood, open half) are used here.
   drop from a side lands on the lane **farther** from the inserter; a drop along the line, either way, on its right lane.
 - **An underground end**, in the probe's cells, takes `0,1,3,5,7,…`: the third stack comes a tick later than on a straight line. The exception is a drop from
   downstream of an entrance, across its hood onto its open half, which keeps `0,1,2,4,…`. Ten inserters that drop onto an underground end
-  on the scaffolds of three sample builds (Factorio 2.1.24) dropped at `0,1,2,4` instead. Which layouts give which is open
+  on the scaffolds of three sample builds (Factorio 2.1.24) dropped at `0,1,2,4` instead. Which layouts give which was not measured
   ([#678](https://github.com/abucnasty/clock-generator/issues/678)). A drop **into the hood** of an entrance puts
   every stack at the hood's mouth, where it goes below ground; a drop from downstream into the hood of an exit, where the line ends,
   takes two stacks and then none.
