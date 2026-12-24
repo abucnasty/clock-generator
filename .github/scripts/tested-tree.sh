@@ -4,7 +4,7 @@
 # Tells whether the tree of a commit was already tested by test.yml on a pull request of <repo>, so that the push run of
 # release.yml can skip its tests.
 #
-# On a pull request, the `changes` job of test.yml uploads an artifact named `tested-tree-<tree>`, where <tree> is the tree
+# On a pull request, the `docs` job of test.yml uploads an artifact named `tested-tree-<tree>`, where <tree> is the tree
 # of the merge commit that the run tested. This script takes the tree of <sha> (gh api repos/<repo>/commits/<sha>, the
 # same value as `git rev-parse <sha>^{tree}`) and looks for such an artifact. It accepts one only when
 #   - it is not expired;
