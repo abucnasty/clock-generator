@@ -33,8 +33,7 @@ export class ArithmeticWindowsNotApplicable extends Error { }
 
 /**
  * The refusal of a build whose output machine does not make a cycle's hands in the batch the arithmetic gives them, its
- * window lengthened to the hands the stock walk saw come late `MAX_BATCH_PASSES` times: the output swing estimate
- * (output-swing-estimate.ts) reads it as a count the batched windows fall behind at
+ * window lengthened to the hands the stock walk saw come late `MAX_BATCH_PASSES` times
  */
 export class ArithmeticBatchesFallBehind extends ArithmeticWindowsNotApplicable { }
 

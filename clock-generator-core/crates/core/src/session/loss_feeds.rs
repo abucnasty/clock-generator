@@ -41,7 +41,7 @@ pub(crate) fn answer(input: &RunInput) -> Result<String, String> {
         return Err("loss_feeds: a run of the phase crossings".into());
     };
     let feeds = feeds_of(&marks, &ids, outcome.loss_series.as_deref(), outcome.loss_args.as_ref().map(|a| a.bin_ticks))?;
-    Ok(response::outcome_text_with(&outcome, input.members, Some(&feeds)))
+    Ok(response::outcome_text_with(&outcome, input.members, response::Beside { loss_feeds: Some(&feeds), ..Default::default() }))
 }
 
 fn feeds_of(marks: &[Mark], ids: &[String], series: Option<&[crate::loss::TickSums]>, bin_ticks: Option<i64>) -> Result<Value, String> {

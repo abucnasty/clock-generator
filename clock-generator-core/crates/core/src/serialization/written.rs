@@ -23,3 +23,19 @@ impl<I: IntoIterator<Item: Serialize>> Serialize for List<I> {
 pub(crate) fn written(member: impl Serialize) -> Box<RawValue> {
     serde_json::value::to_raw_value(&member).expect("a record serializes")
 }
+
+/// A recorder's rows without a nested array for each tick.
+pub(crate) struct Triples<'a, A, B, C>(pub &'a [(A, B, C)]);
+
+impl<A: Serialize, B: Serialize, C: Serialize> Serialize for Triples<'_, A, B, C> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeSeq;
+        let mut triples = serializer.serialize_seq(Some(self.0.len() * 3))?;
+        for (a, b, c) in self.0 {
+            triples.serialize_element(a)?;
+            triples.serialize_element(b)?;
+            triples.serialize_element(c)?;
+        }
+        triples.end()
+    }
+}

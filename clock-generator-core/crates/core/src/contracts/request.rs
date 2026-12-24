@@ -116,6 +116,8 @@ pub struct Members {
     /// The stock in its periodic form (`codec::stock_as_periods`) in place of the old one; read only with `stock`; not
     /// with `stock_runs`
     pub stock_periods: bool,
+    /// Each series of the periodic form as its JSON text, for a caller that reads few of them; read only with `stock_periods`
+    pub stock_texts: bool,
     /// `fuel_levels`: each burner machine's fuel over the span (recording/fuel.rs), in a run with the option `fuel_levels`
     pub fuel_levels: bool,
     /// `timeline_recording`: each entity's signals and events over the span (recording/timeline.rs), in a run with the option
@@ -129,6 +131,8 @@ pub struct Members {
     pub copies: bool,
     /// Encode copies.made as the same flat pairs used at ladder ends.
     pub flat_counts: bool,
+    /// Index the takes by their recorder and encode stops and hands as triples.
+    pub flat_takes: bool,
     /// At a ladder stop, return just copies.output_belt alongside copies_at_ends.
     pub copies_belt: bool,
     /// The output cycle plan's numbers, the output inserters and machines, the target, the window cycle (execution/outcome.rs)
@@ -172,12 +176,14 @@ pub(crate) fn members_of(asked: Option<&OrderedJsonValue>) -> Result<Members, St
             "stock_runs" => &mut m.stock_runs,
             "timetable_runs" => &mut m.timetable_runs,
             "stock_periods" => &mut m.stock_periods,
+            "stock_texts" => &mut m.stock_texts,
             "fuel_levels" => &mut m.fuel_levels,
             "timeline_recording" => &mut m.timeline_recording,
             "shadow" => &mut m.shadow,
             "transfer_plan" => &mut m.transfer_plan,
             "copies" => &mut m.copies,
             "flat_counts" => &mut m.flat_counts,
+            "flat_takes" => &mut m.flat_takes,
             "copies_belt" => &mut m.copies_belt,
             "output_cycle_plan" => &mut m.output_cycle_plan,
             "plan_marks" => &mut m.plan_marks,

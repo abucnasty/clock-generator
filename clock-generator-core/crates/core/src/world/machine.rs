@@ -463,16 +463,33 @@ impl Machine {
         self.count_placed_in_output(amount);
     }
 
+    #[inline]
     fn put_held_products_in_output(&mut self, sched: &mut Scheduling) {
-        while self.pending_output > 0.0 && self.has_output_space_for(self.next_held_amount()) {
+        while self.pending_output > 0.0 {
             let amount = self.next_held_amount();
+            if !self.has_output_space_for(amount) {
+                break;
+            }
             self.add_output(amount, sched);
             self.pending_output -= amount;
         }
     }
 
+    #[inline]
     pub fn release(&mut self, sched: &mut Scheduling) {
-        while self.bonus_ready_noted() && !self.bar_waits() {
+        // No payout: avoid entering the product loop when there is nothing held.
+        // The margin still has to see every bar test.
+        if !self.bonus_ready_noted() {
+            if self.pending_output > 0.0 {
+                self.put_held_products_in_output(sched);
+            }
+            return;
+        }
+        self.release_ready_bar(sched);
+    }
+
+    fn release_ready_bar(&mut self, sched: &mut Scheduling) {
+        while self.has_output_space_for(self.output_amount) {
             if let Some(fluid) = &mut self.fluid_byproduct {
                 fluid.produced += fluid.bonus;
             }
@@ -488,6 +505,9 @@ impl Machine {
             // below 0 where the bar paid early: what it lacked is owed
             self.bonus_progress = if rest < 0.0 && rest > -BONUS_ROUNDING { 0.0 } else { rest };
             self.put_held_products_in_output(sched);
+            if !self.bonus_ready_noted() {
+                return;
+            }
         }
         self.put_held_products_in_output(sched);
     }

@@ -70,6 +70,9 @@ pub struct RunOptions {
     /// ticks, so every other member is the run's without this option; the stock's `ticks` past `recorded_ticks` are theirs.
     /// Not read with `prove_repeat_cycles`, whose stock ends at the proof
     pub record_next_repeat: Option<bool>,
+    /// Count the wake-ups and the inserter counters of the recorded stock (recording/wake_count.rs): the member `wake_count`
+    /// of the answer, absent where the recording does not hold what the count reads. Counting only reads the recording
+    pub wake_count: Option<crate::recording::wake_count::Request>,
     /// Record exact equality at the existing rounded repeat boundaries.
     pub observe_repeat_proof: Option<bool>,
     /// Certify the span from its ordinary end, up to this many window cycles from its origin.

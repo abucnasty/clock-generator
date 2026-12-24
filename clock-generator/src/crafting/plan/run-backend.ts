@@ -14,6 +14,7 @@ import { emitMakerLog } from "../maker-log";
 import type { OutputBeltRun } from "../output-belt-run";
 import { rememberProofRequest } from "../assessment";
 import type { RunMemo } from "./run-memo";
+import { withRegistriesKept } from "../sequence/config-registry";
 
 export class SimulatorExecutionError extends Error {
     /** Native jobs report a lost handle or a panic in the same envelope as a build refusal. */
@@ -344,7 +345,7 @@ export function withBackendMemo<T>(create: () => RunMemo, generate: () => T): T 
     active_memo = create();
     try {
         beginBackendProofCache();
-        return generate();
+        return withRegistriesKept(generate);
     } finally {
         active_memo = undefined;
         endBackendProofCache();
@@ -436,42 +437,11 @@ function recordWork(answer: any): void {
     feedTheShadow(answer.shadow);
 }
 
-/**
- * Whether the histories of a run of this config are asked whole where its caller copies the run (`firstClockSpan`) or the
- * run memo keeps it, as every run was before histories were left unread until read. The core refuses some whole requests
- * whose unread form it answers: the final history of a build with an inserter left always enabled
- * (`windowsOfThePlanWhereInsertersRunFree`, under a destroyed target or not). These are told from the config before the
- * run: a target counted destroyed, or an inserter the loop rule leaves always enabled (`alwaysEnabledInserters`: an
- * inserter from a machine of a loop of machines into a machine). There the refusal comes where it always came.
- */
-export function historiesAskedAtOnce(config: Config): boolean {
-    if (config.setpoint.counts === "destroyed") return true;
-    const machines = new Set(config.machines.map(machine => machine.id));
-    const between = config.inserters.flatMap(inserter => inserter.source.type === "machine" && inserter.sink.type === "machine"
-        ? [[inserter.source.id, inserter.sink.id] as const] : []);
-    if (between.length === 0) return false;
-    const reaches = (from: number, to: number): boolean => {
-        const seen = new Set<number>();
-        const queue = [from];
-        while (queue.length > 0) {
-            const at = queue.pop()!;
-            if (at === to) return true;
-            if (seen.has(at)) continue;
-            seen.add(at);
-            for (const [source, sink] of between) if (source === at) queue.push(sink);
-        }
-        return false;
-    };
-    const in_loops = new Set(between.filter(([source, sink]) => reaches(sink, source)).flat());
-    return config.inserters.some(inserter => inserter.source.type === "machine" && in_loops.has(inserter.source.id)
-        && inserter.sink.type === "machine" && machines.has(inserter.sink.id));
-}
-
-export function backendRun(config: Config, options: RunOptions, derive: RunDerivations, keeps?: (ticks: number) => boolean): BuildRun {
+export function backendRun(config: Config, options: RunOptions, derive: RunDerivations): BuildRun {
     const { to, counted } = session();
     // the maker log and a ledger that reads shadows leave a run unread too: a generation asks the same requests with a log
     // as without one
-    let unread = unread_scope && options.cold_start === true;
+    const unread = unread_scope && options.cold_start === true;
     unread_scope = false;
     const first = requestOf(config, options, membersAsked(options, unread, to.periodic_stock));
     if (first.live.length) throw new SimulatorExecutionError(`Cannot send ${first.live.join(", ")} to the simulator.`);
@@ -497,14 +467,8 @@ export function backendRun(config: Config, options: RunOptions, derive: RunDeriv
         requireAnswer(answer, inputs);
         return answer;
     };
-    let answer = ask(to, counted, first.text);
+    const answer = ask(to, counted, first.text);
     requireAnswer(answer, inputs);
-    // a run the memo keeps is asked whole at once where the config's histories are asked at once (`historiesAskedAtOnce`);
-    // any other kept run stays unread: its copies keep the history getters (run-memo.ts `handedOut`)
-    if (unread && keeps !== undefined && historiesAskedAtOnce(config) && keeps(Number(answer.fields?.ticks_simulated))) {
-        unread = false;
-        answer = wholeAnswer();
-    }
     const invalid = answerRefusalOf(answer, options, unread);
     if (invalid) throw new SimulatorExecutionError(invalid);
     // A short trial may only need its stability verdict. If its caller later reads a history, the whole request of this
@@ -563,7 +527,7 @@ function hookRun<T>(kind: "copies" | "alone" | "span" | "takes", input: CopiesSe
     const { to, counted } = session();
     const request = "ids" in input ? requestOf(input.config, input.options, { drops: true, flat_drops: true, shadow: true, output_lines: false })
         : copiesRequestOf(input, kind === "copies" ? { shadow: true, output_lines: false }
-            : { copies: true, shadow: true, flat_counts: true, ...(statesOutputLines(input.config) && { line_events: true }) });
+            : { copies: true, shadow: true, flat_counts: true, flat_takes: true, ...(statesOutputLines(input.config) && { line_events: true }) });
     if (request.live.length) throw new SimulatorExecutionError(`Cannot send ${request.live.join(", ")} to the simulator.`);
     const answer = ask(to, counted, request.text);
     requireAnswer(answer, () => budgetInputsOf(input.config, input.options));
@@ -652,7 +616,7 @@ function ladderCoreCalls<S, F>(to: RunBackend, counted: RunCounts, input: Ladder
     const lines = statesOutputLines(input.config as { output_lines?: unknown });
     const belt = stated || lines;
     for (;;) {
-        const members: Record<string, boolean> = stop_at === null ? { copies: true, shadow: true, flat_counts: true }
+        const members: Record<string, boolean> = stop_at === null ? { copies: true, shadow: true, flat_counts: true, flat_takes: true }
             : { shadow: true, ...(belt && { copies: true, copies_belt: true }) };
         if (lines) members.line_events = true;
         const request = ladderRequestOf(input, parts.window_cycles, stop_at, members);

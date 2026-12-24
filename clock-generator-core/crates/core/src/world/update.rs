@@ -130,16 +130,57 @@ impl World {
         }
     }
 
-    /// After the tick's last reader of the table: each inserter due now gets its next due tick
-    fn reschedule_wakes(&mut self) {
+    /// Shown state, opening edges and the next due tick depend only on this
+    /// inserter and its control. Read all three together before the machine
+    /// pass. Only the choice of members to alarm depends on that pass.
+    fn read_wakes(&mut self, game_states: bool) {
         let now = self.tick;
-        let mut min = i64::MAX;
-        for (due, ins) in self.wakes.due.iter_mut().zip(self.inserters.iter_mut()) {
-            if *due <= now {
-                *due = next_due(&mut ins.control, now);
-            }
-            min = min.min(*due);
+        self.wakes.opening.clear();
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::finish(self, self.wakes.min_due <= now);
+        if self.wakes.min_due > now {
+            return;
         }
+        let mut min = i64::MAX;
+        #[cfg(feature = "wakecount")]
+        let mut visits = 0;
+        for i in 0..self.wakes.due.len() {
+            let due = self.wakes.due[i];
+            if due > now {
+                min = min.min(due);
+                continue;
+            }
+            if !game_states {
+                #[cfg(feature = "wakecount")]
+                {
+                    crate::wakecount::site(crate::wakecount::SITE_WAKES);
+                    crate::wakecount::wakes_visit(self);
+                }
+                inserter_end_of_tick(&mut self.inserters[i], now);
+            }
+            #[cfg(feature = "wakecount")]
+            crate::wakecount::site(crate::wakecount::SITE_OPENING);
+            let ins = &mut self.inserters[i];
+            let c = &mut ins.control;
+            let member = self.sched.member_of[i];
+            if member != usize::MAX {
+                #[cfg(feature = "wakecount")]
+                { visits += 1; }
+                // A look-ahead game clock shows exactly its answer at now + 1.
+                if c.looks_ahead && (if c.is_game_clock { ins.enabled } else { c.enabled_kept(now, 1) })
+                    && !c.enabled_kept(now, 0)
+                {
+                    self.wakes.opening.push(member);
+                }
+            }
+            #[cfg(feature = "wakecount")]
+            crate::wakecount::site(crate::wakecount::SITE_DUE);
+            let next = next_due(c, now);
+            self.wakes.due[i] = next;
+            min = min.min(next);
+        }
+        #[cfg(feature = "wakecount")]
+        crate::wakecount::finish_visits(self, visits);
         self.wakes.min_due = min;
     }
 
@@ -235,82 +276,45 @@ impl World {
         }
     }
 
-    /// InserterScheduling.finishControls (nobody observes), on the wake list: only the members whose control is due can
-    /// have an opening edge; the others are passed over as the loop passes over a member with no edge.
-    /// Then each member due now gets its next due tick.
+    /// Machine notifications may have stirred a member already. Check this
+    /// after delivery, including an unordered edge even if no alarm is needed.
     fn finish_controls(&mut self) {
-        self.wakes_ready();
-        #[cfg(feature = "wakecount")]
-        crate::wakecount::finish(self, self.wakes.min_due <= self.tick);
-        #[cfg(feature = "wakecheck")]
-        let full = self.opening_of(false, Vec::new());
-        if self.wakes.min_due > self.tick {
-            #[cfg(feature = "wakecheck")]
-            assert!(full.is_empty(), "tick {}: an opening edge while no control is due: {full:?}", self.tick);
-            return;
+        #[cfg(not(feature = "wakecheck"))]
+        if self.wakes.opening.is_empty() { return; }
+        let opening = &mut self.wakes.opening;
+        let mut ordered = true;
+        opening.retain(|&member| {
+            let m = &self.sched.members[member];
+            ordered &= self.inserters[m.inserter].control.decider_build_order.is_some();
+            self.sched.events.is_some() || !self.sched.nodes[member].active || m.waits_on_anything() || m.leaving
+        });
+        // Restore scheduler order before the stable sort, including ties.
+        opening.sort_unstable();
+        if ordered && opening.len() > 1 {
+            let order = |member: &usize| self.inserters[self.sched.members[*member].inserter].control.decider_build_order.unwrap();
+            opening.sort_by(|a, b| order(a).partial_cmp(&order(b)).unwrap_or(std::cmp::Ordering::Equal));
         }
-        #[cfg(feature = "wakecount")]
-        crate::wakecount::site(crate::wakecount::SITE_OPENING);
-        let opening = std::mem::take(&mut self.wakes.opening);
-        let mut opening = self.opening_of(true, opening);
-        #[cfg(feature = "wakecount")]
-        crate::wakecount::site(crate::wakecount::SITE_OTHER);
         #[cfg(feature = "wakecheck")]
-        assert_eq!(full, opening, "tick {}: the wake list's opening edges differ from the full walk's", self.tick);
-        for member in opening.drain(..) {
+        assert_eq!(self.wakes.opening, self.full_opening(), "tick {}: opening edges differ from the full walk", self.tick);
+        for member in self.wakes.opening.drain(..) {
             self.sched.alarm_by(member, crate::scheduling::CAUSE_CONTROL_EDGE);
         }
-        self.wakes.opening = opening;
-        #[cfg(feature = "wakecount")]
-        crate::wakecount::site(crate::wakecount::SITE_DUE);
-        self.reschedule_wakes();
-        #[cfg(feature = "wakecount")]
-        crate::wakecount::site(crate::wakecount::SITE_OTHER);
     }
 
-    /// finishControls' members to alarm, in order, put in the empty list `opening`: over the members whose control is
-    /// due (`due_only`), a clock answering from its kept stretches; or over every member, worked out without them (check mode)
-    fn opening_of(&mut self, due_only: bool, mut opening: Vec<usize>) -> Vec<usize> {
-        debug_assert!(opening.is_empty(), "tick {}: members of an earlier tick would be alarmed again", self.tick);
-        let now = self.tick;
+    /// The full walk in scheduler order, without the due table or kept stretches.
+    #[cfg(feature = "wakecheck")]
+    fn full_opening(&self) -> Vec<usize> {
         let mut ordered = true;
-        #[cfg(feature = "wakecount")]
-        let mut visits = 0u64;
-        let World { sched, wakes, inserters, .. } = self;
-        for member in 0..sched.members.len() {
-            let m = &sched.members[member];
-            if due_only && wakes.due[m.inserter] > now {
-                continue;
-            }
-            #[cfg(feature = "wakecount")]
-            {
-                visits += 1;
-            }
-            let control = &mut inserters[m.inserter].control;
-            // observed, every member is stirred (`this.observing`): its Alarm changes nothing but is told
-            let stirred = sched.events.is_some() || !sched.nodes[member].active || m.waits_on_anything() || m.leaving;
-            let unordered = control.decider_build_order.is_none();
-            if !stirred && (!ordered || !unordered) {
-                continue;
-            }
-            let opens = control.looks_ahead
-                && if due_only {
-                    control.enabled_kept(now, 1) && !control.enabled_kept(now, 0)
-                } else {
-                    control.enabled_in(now, 1) && !control.enabled_in(now, 0)
-                };
-            if !opens {
-                continue;
-            }
-            if unordered {
-                ordered = false;
-            }
-            if stirred {
-                opening.push(member);
+        let mut opening = Vec::new();
+        for (member, m) in self.sched.members.iter().enumerate() {
+            let c = &self.inserters[m.inserter].control;
+            if c.looks_ahead && c.enabled_in(self.tick, 1) && !c.enabled_in(self.tick, 0) {
+                ordered &= c.decider_build_order.is_some();
+                if self.sched.events.is_some() || !self.sched.nodes[member].active || m.waits_on_anything() || m.leaving {
+                    opening.push(member);
+                }
             }
         }
-        #[cfg(feature = "wakecount")]
-        crate::wakecount::finish_visits(self, visits);
         if ordered && opening.len() > 1 {
             // a stable sort, ascending by decider build order (a - b in the TypeScript)
             let order = |member: &usize| self.inserters[self.sched.members[*member].inserter].control.decider_build_order.unwrap();
@@ -479,22 +483,10 @@ impl World {
                 inserter_end_of_tick(&mut self.inserters[i], self.tick);
             }
         } else {
-            // the Wakes on the wake list: only an inserter whose control or status is due can show another answer
             #[cfg(feature = "wakecount")]
             crate::wakecount::wakes(self);
-            #[cfg(feature = "wakecount")]
-            crate::wakecount::site(crate::wakecount::SITE_WAKES);
-            if self.wakes.min_due <= self.tick {
-                for k in 0..self.world_inserter_order.len() {
-                    let i = self.world_inserter_order[k];
-                    if self.wakes.due[i] <= self.tick {
-                        #[cfg(feature = "wakecount")]
-                        crate::wakecount::wakes_visit(self);
-                        inserter_end_of_tick(&mut self.inserters[i], self.tick);
-                    }
-                }
-            }
         }
+        self.read_wakes(game_states);
         #[cfg(feature = "wakecount")]
         crate::wakecount::site(crate::wakecount::SITE_OTHER);
         #[cfg(feature = "wakecheck")]
@@ -795,4 +787,35 @@ pub fn step(world: &mut World) -> Result<(), String> {
     world.run_tick()?;
     world.apply_disturbances();
     Ok(())
+}
+
+#[test]
+fn opening_edges_keep_member_order_and_wait_for_machine_notifications() {
+    use crate::scheduling::{Member, Scheduling};
+    use super::tests::{belt_machine, game_clock};
+
+    let mut world = belt_machine("iron-gear-wheel", 1);
+    world.inserters.resize(3, world.inserters[0].clone());
+    world.tick = 0;
+    for (orders, expected) in [
+        ([Some(2.0), Some(1.0), Some(3.0)], [0, 1, 2]),
+        ([Some(2.0), Some(1.0), None], [1, 0, 2]),
+        ([Some(1.0); 3], [1, 0, 2]),
+    ] {
+        let members = (0..3).rev().map(|i| Member::new(i, None, None, false, vec![], vec![], vec![])).collect();
+        world.sched = Scheduling::new(members, 0, 3, &[], 0, false, false);
+        for (member, order) in orders.into_iter().enumerate() {
+            let ins = &mut world.inserters[world.sched.members[member].inserter];
+            ins.control = game_clock(10, vec![1], vec![4], 0);
+            ins.control.decider_build_order = order;
+        }
+        world.controls_changed();
+        world.wakes_ready();
+        world.read_wakes(false);
+        // This member needs no alarm now, but an unordered clock on it
+        // still forces the other edges to follow scheduler order.
+        world.sched.activate_node(2);
+        world.finish_controls();
+        assert_eq!(world.sched.active_order(), expected);
+    }
 }

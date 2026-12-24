@@ -64,13 +64,11 @@ function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
     const memo = currentRunMemo();
     // A memo hit returns the saved run before dispatching another native request.
     const kept = memo !== undefined && RunMemo.accepts(options);
-    // where the memo may keep the run (by its ticks), the backend makes it whole at once only where the config's histories
-    // are asked at once (run-backend.ts `historiesAskedAtOnce`); a kept unread run asks them when a later caller reads them
+    // a kept unread run asks its histories when a later caller reads them
     const made = () => {
         // Preflight retains the generator's validation order before sending the request.
         assertTheRunChecks(configuration, options);
-        return backendRun(configuration, options, RUN_DERIVATIONS,
-            kept ? (ticks: number) => ticks >= memo!.min_ticks && ticks <= memo!.max_ticks : undefined);
+        return backendRun(configuration, options, RUN_DERIVATIONS);
     };
     if (memo === undefined || !kept) return made();
     // a run the memo hands out again simulates no tick: the tick ledger counts it as a run asked and not made
@@ -353,6 +351,8 @@ export interface TrialRun {
     machine_stock?: StockRecording;
     /** With the record_next_repeat option (`BuildRun.next_repeat_stock`) */
     next_repeat_stock?: StockRecording;
+    /** With the wake_count option (`BuildRun.wake_count`) */
+    wake_count?: BuildRun["wake_count"];
     /** With the disturbance_trial option: what the build made after each trial of the loss */
     disturbance_trial?: LossOutcome;
     /** With the detect_repeat option: the repeat that ended the recorded run early, when one was found */
@@ -363,12 +363,20 @@ export interface TrialRun {
 
 
 
+/** The facts by the registry of their machines, which the runs of a build share */
+const facts_of = new WeakMap<EntityRegistry, MachineFactsEntry[]>();
+
 /** The facts of every machine of a context, in its order: each machine's traits are built once, from the configuration it keeps, and projected */
 export function machineFactsOfRegistry(registry: EntityRegistry): MachineFactsEntry[] {
-    return registry.getAll().filter(Entity.isMachine).map(machine => ({
-        entity_id: machine.entity_id.id,
-        facts: machineFactsOfEntity(machine),
-    }));
+    let facts = facts_of.get(registry);
+    if (facts === undefined) {
+        facts = registry.getAll().filter(Entity.isMachine).map(machine => ({
+            entity_id: machine.entity_id.id,
+            facts: machineFactsOfEntity(machine),
+        }));
+        facts_of.set(registry, facts);
+    }
+    return facts;
 }
 
 
@@ -394,6 +402,7 @@ export function trialRunOf(run: BuildRun): TrialRun {
         fuel_levels: run.fuel_levels,
         machine_stock: run.machine_stock,
         ...(run.next_repeat_stock && { next_repeat_stock: run.next_repeat_stock }),
+        ...(run.wake_count && { wake_count: run.wake_count }),
         ...(run.timetable && { timetable: run.timetable }),
         disturbance_trial: run.disturbance_trial,
     }, run);

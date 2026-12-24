@@ -12,7 +12,6 @@ import { judgeCounterSpan } from './assessment';
 import { rotateRanges } from './clock';
 import { withoutInternalTerminalSwingCount } from './output-swing-pass';
 import { withOwnStabilityCheck } from './plan/run-memo';
-import { historiesAskedAtOnce } from './plan/run-backend';
 import { wholeCounterOf } from './plan/clock-window-cycle-limit';
 import { LCM_STABILITY_TOLERANCE, trial_wiring, withTrialWiring } from './plan/unclocked-run-types';
 import type { BlueprintGenerationResult, BuildRun, RunOptions, TrialConfig } from './plan/unclocked-run-types';
@@ -171,9 +170,8 @@ export function firstClockSpan(
         observation_span: judged.observation_span,
         ...(shortfalls.length > 0 && { export_shortfalls: shortfalls }),
     };
-    // the copy keeps the run's history getters: an unread history is asked only when a caller reads it; where the config's
-    // histories are asked at once (`historiesAskedAtOnce`), the copy reads them now, as every copy did before
-    return historiesAskedAtOnce(config) ? { ...run, stability_check } : withOwnStabilityCheck(run, stability_check);
+    // the copy keeps the run's history getters: an unread history is asked only when a caller reads it
+    return withOwnStabilityCheck(run, stability_check);
 }
 
 /**

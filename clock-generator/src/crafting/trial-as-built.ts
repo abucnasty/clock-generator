@@ -3,8 +3,7 @@ import type { Config } from '../config';
 import { OpenRange } from '../data-types';
 import type { Logger } from '../common/logger';
 import type { StockDetail, StockRecording } from './machine-stock';
-import { wakeUpsAndCountersOfStock, type WakeUpListeners } from './inserter-counters';
-import { withWakeLedger } from './tighten-wake-ledger';
+import { longRunCounts } from './wake-count';
 import { carryFindPreview, observeFindProduction, withdrawFindCheck } from './find-production-preview';
 import { currentReusableShortStarts } from './plan/run-memo';
 import { canonicalKey } from './plan/canonical-key';
@@ -216,10 +215,9 @@ function executeAsBuiltCheck(
             stock = stock_detail === "hands" ? undefined : long_run?.stock;
             if (long_run && stock) {
                 const rates = long_run.rateObservation();
-                const counts = (told?: WakeUpListeners) => wakeUpsAndCountersOfStock(rates.stock, config, rates.from_tick, rates.to_tick, told);
                 const clock_start = long_run.first_judged_tick - (long_run.clock_tick_at_first_judged ?? long_run.first_judged_tick);
-                const { counted, ledger } = stock_detail === "wake-ups" && Number.isInteger(window_cycle_ticks)
-                    ? withWakeLedger(rates.stock, rates.from_tick, rates.to_tick, window_cycle_ticks, clock_start, counts) : { counted: counts(), ledger: undefined };
+                const { counted, ledger } = longRunCounts(rates, config, long_run.wake_count,
+                    stock_detail === "wake-ups" && Number.isInteger(window_cycle_ticks) ? { period: window_cycle_ticks, clock_start } : undefined);
                 if (ledger !== undefined) check[wake_ledger] = ledger;
                 for_log?.keep(counted.wake_ups, rates.stock, rates.from_tick, rates.to_tick);
                 if (trace) trace.interval = rateInterval(rates.from_tick, rates.to_tick, rates.stock.ticks);

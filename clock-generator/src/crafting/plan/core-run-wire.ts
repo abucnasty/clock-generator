@@ -10,16 +10,6 @@ export const wire_item = z.custom<ItemRef>(isItemRef);
 const ids = z.array(z.string());
 const count = wire_number.optional();
 
-export const wire_transitions = z.object({
-    total_duration_ticks: wire_number,
-    reasons: z.array(z.object({ template: z.string(), args: z.array(z.union([z.string(), wire_number, wire_item])) })),
-    entities: z.array(z.object({
-        entity_id: z.string(), entity_type: z.enum(["inserter", "machine", "drill"]),
-        initial_status: z.string(), initial_factorio_state: z.string(),
-        tick: numbers, from: numbers, to: numbers, reason: numbers, state_tick: numbers, state: numbers,
-    })),
-});
-
 const wire_shortfall = z.object({
     belt_id: wire_number, item: wire_item, item_label: z.string(), expected_per_second: wire_number,
     delivered_per_second: wire_number, inserter_ids: numbers,

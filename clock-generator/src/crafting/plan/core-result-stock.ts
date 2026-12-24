@@ -6,7 +6,7 @@ import type { RawTransferRecord } from './unclocked-run-build';
 import type { BuildRun, RunOptions } from './unclocked-run-types';
 import { decodeCorpusValue } from './run-corpus';
 import { rememberFailureState, rememberWireWitness } from '../assessment';
-import { wire_item, wire_loss_outcome, wire_transitions } from './core-run-wire';
+import { wire_item, wire_loss_outcome } from './core-run-wire';
 import { OpenRange } from '../../data-types';
 import { EntityId, EntityType, type EntityRegistry } from '../../entities';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
@@ -108,7 +108,7 @@ export function membersAsked(options: RunOptions, unread = false, periodic_stock
     const planning = options.cold_start !== true;
     return { ...((!unread || planning) && { final_history: true, ...(options.without_transitions !== true && { transitions: true }) }), shadow: true, transfer_plan: true,
         output_cycle_plan: true, plan_marks: true,
-        ...(options.machine_stock === true && { stock: true, ...(periodic_stock ? { stock_periods: true } : { stock_runs: true }) }),
+        ...(options.machine_stock === true && { stock: true, ...(periodic_stock ? { stock_periods: true, stock_texts: true } : { stock_runs: true }) }),
         ...(options.fuel_levels === true && { fuel_levels: true }),
         ...(options.timeline_recording !== undefined && { timeline_recording: true }),
         ...(options.record_timetable === true && options.timetable_span_only === true && { timetable_runs: true }),
@@ -393,15 +393,24 @@ const CODED_MEMBERS: Record<"machines" | "inserters", Set<string>> = {
 };
 
 
+const isSeriesText = (member: unknown): member is string => typeof member === "string" && member.startsWith("[");
+
+
+/** A series of the periodic form, or its JSON text (`stock_texts`), which is read with it: most series are not read */
+function periodicSeriesOf(series: unknown, at: string, names: readonly unknown[] | null, through?: number): () => unknown[] {
+    return isSeriesText(series) ? () => seriesOfPeriods(JSON.parse(series), at, names, through)() : seriesOfPeriods(series, at, names, through);
+}
+
+
 /** An entity of the periodic stock (a machine or an inserter), its members in their order, as `stockEntityOf` reads the runs form */
 function periodicEntityOf(entity: unknown, at: string, names: readonly string[], items: readonly (ItemRef | null)[], coded: Set<string>, through?: number): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     for (const [key, member] of Object.entries(stockRecordOf(entity, at))) {
         if (key === "inputs" || key === "outputs") {
-            out[key] = inventorySeriesOf(member, `${at}.${key}`, (series, where) => seriesOfPeriods(series, where, null, through));
-        } else if (Array.isArray(member)) {
+            out[key] = inventorySeriesOf(member, `${at}.${key}`, (series, where) => periodicSeriesOf(series, where, null, through));
+        } else if (key !== "recipe" && isSeriesText(member) || Array.isArray(member)) {
             const table = key === "held_item" ? items : coded.has(key) ? names : null;
-            madeWhenRead(out, key, expandedWhileRead(seriesOfPeriods(member, `${at}.${key}`, table, through)));
+            madeWhenRead(out, key, expandedWhileRead(periodicSeriesOf(member, `${at}.${key}`, table, through)));
         } else if (member === null) {
             // as `stockEntityOf`: a member TypeScript holds undefined
             out[key] = undefined;
@@ -466,12 +475,36 @@ function markRecordedGetters<T extends object>(target: T, keys: readonly (keyof 
 }
 
 
+const wire_stock = z.object({
+    ticks: z.number(), detail: z.enum(["full", "loop-windows", "wake-ups", "hands", "hand-items", "hand-inputs"]).optional(),
+    machines: z.array(z.unknown()), inserters: z.array(z.unknown()),
+});
+
+
+/** A text of the core's answer: read by hand, as the rows are many and a schema costs more than what is made of them */
+function textOf(value: unknown, at: string): string {
+    if (typeof value !== "string") throw new Error(`the core's answer: ${at} is not a text`);
+    return value;
+}
+
+
+function listOf(value: unknown, at: string): readonly unknown[] {
+    if (!Array.isArray(value)) throw new Error(`the core's answer: ${at} is not a list`);
+    return value;
+}
+
+
+/** Numbers of the core's answer: the first tells what all are, as in `stockSeries` */
+function numbersOf(value: unknown, at: string): readonly number[] {
+    const list = listOf(value, at);
+    if (list.length > 0 && typeof list[0] !== "number") throw new Error(`the core's answer: ${at} holds no numbers`);
+    return list as readonly number[];
+}
+
+
 /** Read only each series the trial asks for, including for the narrower stock details. `through`: only the first ticks, as a run that ended there gives them. */
 export function verifiedStockOf(value: unknown, through?: number): StockRecording {
-    const { ticks, detail, machines, inserters } = z.object({
-        ticks: z.number(), detail: z.enum(["full", "loop-windows", "wake-ups", "hands", "hand-items", "hand-inputs"]).optional(),
-        machines: z.array(z.unknown()), inserters: z.array(z.unknown()),
-    }).parse(stockOf(value, through));
+    const { ticks, detail, machines, inserters } = wire_stock.parse(stockOf(value, through));
     const machineOf = (value: unknown): MachineStockSeries => {
         const row = stockRecordOf(value, "machine");
         const inventory = (value: unknown, at: string): ItemStockSeries[] => {
@@ -485,11 +518,11 @@ export function verifiedStockOf(value: unknown, through?: number): StockRecordin
                 return checked;
             });
         };
-        const machine_id = z.string().parse(row.machine_id);
+        const machine_id = textOf(row.machine_id, "a machine's id");
         const number = (key: string) => numberSeries(row[key], `${machine_id}.${key}`);
         const optional = (key: string) => Object.prototype.hasOwnProperty.call(row, key) ? { [key]: undefined } : {};
         const machine: MachineStockSeries = {
-            machine_id, recipe: z.string().parse(row.recipe),
+            machine_id, recipe: textOf(row.recipe, `${machine_id}.recipe`),
             inputs: inventory(row.inputs, `${machine_id}.inputs`), outputs: inventory(row.outputs, `${machine_id}.outputs`),
             ...optional("fuel"),
             get status() { return statusSeries(row.status, `${machine_id}.status`); },
@@ -507,7 +540,7 @@ export function verifiedStockOf(value: unknown, through?: number): StockRecordin
     };
     const inserterOf = (value: unknown): InserterHandSeries => {
         const row = stockRecordOf(value, "inserter");
-        const inserter_id = z.string().parse(row.inserter_id);
+        const inserter_id = textOf(row.inserter_id, "an inserter's id");
         const inserter: InserterHandSeries = {
             inserter_id,
             get held() { return numberSeries(row.held, `${inserter_id}.held`); },
@@ -546,11 +579,13 @@ export function stocksOf(options: RunOptions, stock: unknown, repeat: BuildRun["
 
 
 /** The text of a state change with each template slot replaced by its argument. */
-function reasonTextOf(reason: z.infer<typeof wire_transitions>["reasons"][number]): string {
-    const parts = reason.template.split("{}");
+function reasonTextOf(value: unknown): string {
+    const reason = recordOf(value);
+    const parts = textOf(reason.template, "a reason").split("{}");
+    const args = listOf(reason.args, "a reason's arguments");
     let text = parts[0];
     for (let index = 1; index < parts.length; index++) {
-        const arg = reason.args[index - 1];
+        const arg = args[index - 1];
         text += (isItemRef(arg) ? itemLabel(arg) : String(arg)) + parts[index];
     }
     return text;
@@ -558,24 +593,28 @@ function reasonTextOf(reason: z.infer<typeof wire_transitions>["reasons"][number
 
 
 export function transitionsOf(registry: EntityRegistry, transitions: unknown): CompactStateTransitionHistory {
-    const t = wire_transitions.parse(decoded(transitions));
-    const reason_ids: number[] = t.reasons.map(reason => reasonId(reasonTextOf(reason)));
-    const entities: CompactEntityStateTransitions[] = t.entities.map(e => {
-        const entity_id = freshIdOf(registry, e.entity_id);
+    const t = recordOf(decoded(transitions));
+    if (typeof t.total_duration_ticks !== "number") throw new Error("the core's transitions have no duration");
+    const reason_ids: number[] = listOf(t.reasons, "the reasons").map(reason => reasonId(reasonTextOf(reason)));
+    const entities: CompactEntityStateTransitions[] = listOf(t.entities, "the transitions").map(row => {
+        const e = recordOf(row);
+        const id = textOf(e.entity_id, "an entity's id");
+        const column = (name: string) => numbersOf(e[name], `${id}.${name}`);
+        const entity_id = freshIdOf(registry, id);
         const entity = registry.getEntityById(entity_id);
-        if (entity === null) throw new Error(`the core's transitions name ${e.entity_id}, which the config has not`);
+        if (entity === null) throw new Error(`the core's transitions name ${id}, which the config has not`);
         return {
             ...describedEntity(entity, entity_id, registry),
-            entity_type: e.entity_type,
-            initial_status: e.initial_status,
-            initial_factorio_state: e.initial_factorio_state,
+            entity_type: textOf(e.entity_type, `${id}.entity_type`) as CompactEntityStateTransitions["entity_type"],
+            initial_status: textOf(e.initial_status, `${id}.initial_status`),
+            initial_factorio_state: textOf(e.initial_factorio_state, `${id}.initial_factorio_state`),
             columns: {
-                tick: Int32Array.from(e.tick),
-                from: Uint8Array.from(e.from),
-                to: Uint8Array.from(e.to),
-                reason: Uint32Array.from(e.reason, local => reason_ids[local]),
-                state_tick: Int32Array.from(e.state_tick),
-                state: Uint8Array.from(e.state),
+                tick: new Int32Array(column("tick")),
+                from: new Uint8Array(column("from")),
+                to: new Uint8Array(column("to")),
+                reason: new Uint32Array(column("reason").map(local => reason_ids[local])),
+                state_tick: new Int32Array(column("state_tick")),
+                state: new Uint8Array(column("state")),
             },
         };
     });
@@ -589,15 +628,20 @@ export function transitionsOf(registry: EntityRegistry, transitions: unknown): C
  * before_run | null]` one with the key (`null` for undefined). Any other length is refused.
  */
 export function finalHistoryOf(registry: EntityRegistry, final_history: unknown): InventoryTransferHistory {
-    const entries = z.array(z.tuple([z.string(), z.array(z.union([
-        z.tuple([wire_item, z.number(), z.number(), z.number()]),
-        z.tuple([wire_item, z.number(), z.number(), z.number(), z.number().nullable()]),
-    ]))])).parse(decoded(final_history));
-    return new InventoryTransferHistory(new Map(entries.map(([id, transfers]) => [freshIdOf(registry, id), transfers.map((row): InventoryTransfer => {
-        const [item_name, start, end, amount] = row;
-        return { item_name, tick_range: OpenRange.from(start, end), amount,
-            ...(row.length === 5 && { pickup_tick_before_run: row[4] ?? undefined }) };
-    })])));
+    const at = "the final history";
+    return new InventoryTransferHistory(new Map(listOf(decoded(final_history), at).map(entry => {
+        const [id, transfers] = listOf(entry, at);
+        return [freshIdOf(registry, textOf(id, "an entity's id")), listOf(transfers, at).map((value): InventoryTransfer => {
+            const row = listOf(value, at);
+            const [item_name, start, end, amount, before] = row;
+            if ((row.length !== 4 && row.length !== 5) || !isItemRef(item_name) || typeof start !== "number" || typeof end !== "number"
+                || typeof amount !== "number" || (row.length === 5 && before !== null && typeof before !== "number")) {
+                throw new Error(`the core's final history has a row ${JSON.stringify(row)}`);
+            }
+            return { item_name, tick_range: OpenRange.from(start, end), amount,
+                ...(row.length === 5 && { pickup_tick_before_run: before as number | null ?? undefined }) };
+        })];
+    })));
 }
 
 

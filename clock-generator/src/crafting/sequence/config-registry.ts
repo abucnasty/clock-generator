@@ -8,15 +8,56 @@ import { withBurnedFuels } from "../../config/supplied-fuel";
 import { withBeltBuffers } from "../../config/modelled-chest";
 import { Belt, Chest, Entity, EntityId, EntityRegistry, Inserter, InserterFactory, Machine } from "../../entities";
 import { itemsPutInto, type PutIntoView } from "../../entities/chest/items-put-into";
+import { FactorioDataService } from "../../data/factorio-data-service";
 import { MiningDrill } from "../../entities/drill/mining-drill";
 import { laneFactsOfConfig } from "../../entities/traits/build-traits";
 import { type BuildCopies, copyEntriesOf, twinOf } from "./build-copies";
 
+interface KeptRegistry {
+    revision: number;
+    members: readonly (readonly [string, unknown])[];
+    registry: EntityRegistry;
+}
+
+/** The registries made while a generation runs, by the machine list of their config */
+let kept: WeakMap<object, KeptRegistry[]> | undefined;
+
+/**
+ * Keeps the registries made while `work` runs: a config whose members are the ones a registry was made of gets that
+ * registry again. `work` must not change a config in place.
+ */
+export function withRegistriesKept<T>(work: () => T): T {
+    if (kept !== undefined) return work();
+    kept = new WeakMap();
+    try {
+        return work();
+    } finally {
+        kept = undefined;
+    }
+}
+
 /**
  * The entities of a config: belts, machines, chests, inserters and drills, without any state; with `copies`, each later
- * copy's entities after the config's own (build-copies.ts)
+ * copy's entities after the config's own (build-copies.ts). It is only read: a generation shares it between its readers
  */
-export function createEntityRegistryFromConfig(given: Config, copies?: BuildCopies): EntityRegistry {
+export function createEntityRegistryFromConfig(config: Config, copies?: BuildCopies): EntityRegistry {
+    if (kept === undefined || copies !== undefined) return madeRegistry(config, copies);
+    const members = Object.entries(config);
+    const revision = FactorioDataService.data_revision;
+    const of_machines = kept.get(config.machines) ?? [];
+    const same = of_machines.find(it => it.revision === revision && it.members.length === members.length
+        && it.members.every(([name, value], index) => name === members[index][0] && value === members[index][1]));
+    if (same !== undefined) return same.registry;
+    const registry = madeRegistry(config);
+    if (of_machines.length >= MAX_KEPT_OF_MACHINES) of_machines.shift();
+    of_machines.push({ revision, members, registry });
+    kept.set(config.machines, of_machines);
+    return registry;
+}
+
+const MAX_KEPT_OF_MACHINES = 16;
+
+function madeRegistry(given: Config, copies?: BuildCopies): EntityRegistry {
     assertBlacklistedBeltSinks(given);
     // a burner that names no fuel burns the one the build supplies to it (supplied-fuel.ts); a later copy's entry keeps it.
     // An infinity chest that keeps what a belt pickup gives it is a chest of that item, in every copy (modelled-chest.ts)
