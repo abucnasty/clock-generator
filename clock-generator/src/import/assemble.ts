@@ -15,6 +15,7 @@ import { decodeBlueprint } from './decode';
 import { resolveInserterFilters } from './flows-helpers';
 import type { ImportBuild, ImportInputs, ImportOutcome, ImportUnit } from './outcome';
 import { productSections, removedEntities, selectedUnits, type TerminalProduct } from './parts';
+import { isCombinator } from './stored-blueprint';
 import { admitWorldEntities, worldOf } from './world';
 import { Notes, byNumber, circuitCutSupply, labsRefused, unavailableProduct, wholeEdgesOfPaste, worldDataOf } from './assemble-data';
 import { assemble } from './assemble-build';
@@ -57,6 +58,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     const input_notes = new Notes();
     for (const entry of invalid) input_notes.add("world:bad-entity", entry.entity_number, { subject_name: entry.name });
     for (const [number, duplicate] of duplicates) input_notes.add("world:duplicate-number", number, { duplicate });
+    if (decoded.circuit_wires || decoded.entities.some(isCombinator)) input_notes.add("circuit:removed", 0);
     const paste_notes = input_notes.list();
     const inserter_filters = resolveInserterFilters(entities, inputs.inserterFilters);
     const assembled = assemble(entities, inputs, data, world, paste_notes, inserter_filters, decoded);
@@ -118,6 +120,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
             ...(product !== undefined && { product }),
             units: kept.map(u => u.key), parts: [...new Set(kept.map(u => u.part))].sort(byNumber), lanes: cut.selection!.lanes,
         },
+        removed_entities: [...removedEntities(all_units, kept)].sort(byNumber),
         whole: {
             machines: whole.machines, drills: whole.drills, inserters: whole.inserters, belts: whole.belts, chests: whole.chests, layout: whole.layout, entities: whole.entities,
             paste_causes: whole.paste_causes,

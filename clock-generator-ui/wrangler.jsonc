@@ -1,6 +1,6 @@
 // The site on Cloudflare: a Worker named clock-generator with no code of its own, which serves the files of `npm run build`
 // (dist/) as static assets. release.yml deploys it with the wrangler CLI from this folder (`wrangler deploy` for
-// production, `wrangler versions upload --preview-alias master` for the preview of master); see
+// production, `wrangler versions upload --preview-alias master` for the preview of master), and preview-release.yml previews a release branch; see
 // docs/maintainer/site-and-sidecar-publishing.md. public/_headers, copied into dist/, sets how long browsers keep a file.
 {
   "name": "clock-generator",

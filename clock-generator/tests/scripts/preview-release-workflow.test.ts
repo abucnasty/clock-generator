@@ -1,0 +1,72 @@
+// .github/workflows/preview-release.yml: the job that builds a release branch has no secrets, and the job that has them runs
+// nothing of the branch.
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { readWorkflow } from '../ci/workflow';
+
+const workflows = path.resolve(__dirname, '../../../.github/workflows');
+const read = (name: string) => readWorkflow(fs.readFileSync(path.join(workflows, name), 'utf8'));
+const { on, env, jobs, steps, step, source } = read('preview-release.yml');
+const uses = (job: string) => steps(job).flatMap(item => item.uses ?? []);
+
+describe('preview-release.yml', () => {
+    it('is started by hand only, and works on master only', () => {
+        expect(Object.keys(on)).toEqual(['workflow_dispatch']);
+        expect(Object.keys(jobs)).toEqual(['build', 'upload']);
+        for (const id of ['build', 'upload']) expect(jobs[id].if, id).toContain("github.ref == 'refs/heads/master'");
+    });
+
+    it('builds the branch without environment, secrets or cache', () => {
+        expect(jobs.build.environment).toBeUndefined();
+        expect(source('build').body).not.toMatch(/secrets\./);
+        expect(uses('build')).toEqual(['actions/checkout@v4', 'actions/setup-node@v4', 'actions/upload-artifact@v4']);
+        expect(JSON.stringify(env)).not.toContain('secrets');
+    });
+
+    it('uploads from master, with the files of the branch outside the checkout', () => {
+        expect(jobs.upload.environment).toBe('cloudflare');
+        expect(uses('upload')).toEqual(['actions/checkout@v4', 'actions/setup-node@v4', 'actions/download-artifact@v4']);
+        const [checkout, , download] = steps('upload');
+        expect(checkout.with).not.toHaveProperty('ref');
+        expect(download.with!.path).toBe('${{ runner.temp }}/site');
+        const runs = steps('upload').map(item => item.run ?? '').join('\n');
+        expect(runs).not.toMatch(/npm (ci|run)|npx|node /);
+        expect(runs).not.toMatch(/wrangler deploy/);
+        expect(runs).toContain('wrangler versions upload --assets "$RUNNER_TEMP/site" --preview-alias "$ALIAS"');
+    });
+
+    it('puts no input into a script, only into its environment', () => {
+        for (const id of ['build', 'upload']) {
+            for (const { run } of steps(id)) expect(run ?? '').not.toContain('${{');
+        }
+    });
+
+    it('uses the wrangler of release.yml', () => {
+        expect(env.WRANGLER_VERSION).toBe(read('release.yml').env.WRANGLER_VERSION);
+    });
+
+    it('accepts release/<slug> only, and makes its alias', () => {
+        const check = (branch: string) => {
+            const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'preview-release-'));
+            try {
+                const output = path.join(folder, 'output');
+                fs.writeFileSync(output, '');
+                const { status } = spawnSync('bash', ['-ec', step('build', 'Check the name of the branch').run!], {
+                    env: { PATH: process.env.PATH, BRANCH: branch, GITHUB_OUTPUT: output },
+                });
+                return [status, fs.readFileSync(output, 'utf8').trim()];
+            } finally {
+                fs.rmSync(folder, { recursive: true });
+            }
+        };
+        expect(check('release/faster-generation')).toEqual([0, 'alias=release-faster-generation']);
+        const longest = `release/${'a'.repeat(39)}`;
+        expect(check(longest)).toEqual([0, `alias=release-${'a'.repeat(39)}`]);
+        for (const branch of [`${longest}a`, 'master', 'prod', 'release/', 'release/A', 'release/a/b', 'release/a-', 'release/a b', 'release/a\nb', '$(id)']) {
+            expect(check(branch), branch).toEqual([1, '']);
+        }
+    });
+});
