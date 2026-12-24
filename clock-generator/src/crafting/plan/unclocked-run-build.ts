@@ -353,6 +353,8 @@ export interface TrialRun {
     machine_stock?: StockRecording;
     /** With the record_next_repeat option (`BuildRun.next_repeat_stock`) */
     next_repeat_stock?: StockRecording;
+    /** With the wake_count option (`BuildRun.wake_count`) */
+    wake_count?: BuildRun["wake_count"];
     /** With the disturbance_trial option: what the build made after each trial of the loss */
     disturbance_trial?: LossOutcome;
     /** With the detect_repeat option: the repeat that ended the recorded run early, when one was found */
@@ -394,6 +396,7 @@ export function trialRunOf(run: BuildRun): TrialRun {
         fuel_levels: run.fuel_levels,
         machine_stock: run.machine_stock,
         ...(run.next_repeat_stock && { next_repeat_stock: run.next_repeat_stock }),
+        ...(run.wake_count && { wake_count: run.wake_count }),
         ...(run.timetable && { timetable: run.timetable }),
         disturbance_trial: run.disturbance_trial,
     }, run);
