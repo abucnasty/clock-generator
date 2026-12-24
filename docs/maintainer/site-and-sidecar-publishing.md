@@ -39,7 +39,7 @@ The `build` job builds the branch and has no secrets. The `upload` job has the s
 ## Tests that a pull request already passed
 
 The `tests` job of `release.yml` takes about 6.5 minutes, and the `test.yml` run of the pull request usually tested the
-same files. To save the time, each run of `test.yml` on a pull request uploads a small artifact. Its name is
+same files. To save the time, each run of `test.yml` on a pull request to `master` or `prod` uploads a small artifact. Its name is
 `tested-tree-<tree>`, where `<tree>` is the Git tree of the merge commit that the run tested. The artifact stays for 14
 days. The `lookup` job of `release.yml` starts first. It runs `.github/scripts/tested-tree.sh`, which gets the tree of the
 pushed commit and looks for an artifact with that name. The script accepts the artifact only if all these are true:
@@ -49,7 +49,7 @@ pushed commit and looks for an artifact with that name. The script accepts the a
 - The head repository of the run is this repository. A pull request from a fork can change the workflow and upload a
   false artifact, so the script does not trust it.
 
-A run that skipped the generation or record tests because the pull request changed documentation only is accepted. The
+A run without the generation or record tests because the pull request changed documentation only is accepted. The
 pull request passed under that rule. The script shows `tested` or `not tested` with the reason in the summary of the
 `lookup` job.
 

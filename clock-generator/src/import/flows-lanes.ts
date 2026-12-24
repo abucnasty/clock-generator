@@ -273,9 +273,10 @@ export function classifyReadLines(ctx: FlowsSolveContext, state: ClassifyReadLin
                     items = new ItemSet([loader_item]);
                     source = "takers";
                     fills.set(key, loader_item);
-                } else if (other_answer !== undefined && !waiting) {
+                } else if (other_answer !== undefined && !waiting && !(other_answer === null && takers.size === 0)) {
                     // Nothing drops onto the line and the other lane is answered. One item left fills this lane, none leaves it
-                    // empty; with more left it is asked with every item, as both lanes can hold the same one.
+                    // empty; with more left it is asked with every item, as both lanes can hold the same one. An empty other
+                    // lane of a line with no candidates says nothing of this one: it stays asked.
                     const left = [...takers].filter((x) => !sameItem(x, other_answer));
                     items = left.length > 1 ? takers : new ItemSet(left);
                     if (left.length === 0) source = "other-lane";

@@ -39,7 +39,6 @@ interface EditorProps {
     item_names: readonly string[];
     mined_item_names: readonly string[];
     session: Session;
-    narrow: boolean;
     onFocusLane: (lane: 1 | 2 | null) => void;
     back: (() => void) | null;
     back_to_review: boolean;
@@ -52,7 +51,7 @@ interface EditorProps {
  * The current subject below the picture: its heading with the belt's way, the other parts of the same belt as links, and
  * the paired editor. A subject a recheck took away is said so, with the scope and a link to the next requirement.
  */
-export function Editor({ stop, rows, pasted, pair, nameOf, answers, onAnswer, onClearAnswer, item_names, mined_item_names, session, narrow, onFocusLane, back, back_to_review, onGo, next_waits }: EditorProps) {
+export function Editor({ stop, rows, pasted, pair, nameOf, answers, onAnswer, onClearAnswer, item_names, mined_item_names, session, onFocusLane, back, back_to_review, onGo, next_waits }: EditorProps) {
     const state = session.stops.find(it => JSON.stringify(it.stop) === JSON.stringify(stop));
     const own = rows.filter(row => state?.keys.includes(row.key));
     const place = stop.kind === 'belt' || stop.kind === 'drill' ? stop.place : null;
@@ -84,7 +83,7 @@ export function Editor({ stop, rows, pasted, pair, nameOf, answers, onAnswer, on
         </Box>}
         {!gone && <ImportPairedEditor part={stop.kind === 'belt' ? stop.part : stop.kind === 'drill' ? 'drill' : 'key'} rows={own} pair={pair}
             laneItem={(first, lane) => laneItemAt(session.source, first, lane)} cut_lanes={pasted.selection?.lanes ?? []}
-            narrow={narrow} answers={answers} onAnswer={onAnswer} onClearAnswer={onClearAnswer} item_names={item_names} mined_item_names={mined_item_names}
+            answers={answers} onAnswer={onAnswer} onClearAnswer={onClearAnswer} item_names={item_names} mined_item_names={mined_item_names}
             drafts={session.drafts} onFocusLane={onFocusLane}
             onOpenDrill={() => { const drill = session.stops.find(it => it.stop.kind === 'drill'); if (drill) onGo(drill.stop); }} />}
         {next_waits && <Typography id="import-next-waits" variant="caption" color="text.secondary">Next waits for the open {holding_up === 1 ? 'field' : 'fields'} here.</Typography>}

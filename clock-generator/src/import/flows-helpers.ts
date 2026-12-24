@@ -210,11 +210,13 @@ export function knownLaneItem(flows: BuildFlows, line: number, lane: number): It
 
 
 /**
- * Whether a lane is settled empty: read as holding nothing beside a drop or an answered lane, with no question for it, no
- * wired circuit-recipe drop or other feed the flows cannot read reaching it, and no drill its line waits for
+ * Whether a lane is settled empty: answered with nothing, or read as holding nothing beside a drop or an answered lane,
+ * with no question for it, no wired circuit-recipe drop or other feed the flows cannot read reaching it, and no drill its
+ * line waits for
  */
 export function laneSettledEmpty(flows: BuildFlows, line: number, lane: number): boolean {
     const flow = flows.lanes.find((l) => l.line === line && l.lane === lane);
+    if (flow?.source === "answered") return flow.items.length === 0;
     if (flow === undefined || flow.waiting || flow.items.length !== 0 || flow.source !== "other-lane" || flow.unread_drop === true || flow.unsettled === true) return false;
     return !flows.questions.some((q) => q.key === `lane-item:${line}:${lane}`);
 }
