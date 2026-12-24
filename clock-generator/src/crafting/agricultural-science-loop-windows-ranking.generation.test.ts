@@ -27,11 +27,11 @@ describe("generateClockForConfig", () => {
             // feeders, and the case is made with egg biochambers at speed 80 and feeder hands of 8.
             //
             // The batched 5-swing clock (480 ticks) reads 100 windows with and without the feeders'. It holds but does not get back
-            // after nutrients stops arriving on the copies that share a lane (docs/stability.md): two copies show it as the five of
-            // the sample do. The 1- and 3-swing plans drop an extra output hand.
+            // after nutrients stops arriving on the copies that share a lane (docs/stability.md): the five copies of the
+            // sample show it, and two do not in the 16 trials of the loss. The 1- and 3-swing plans drop an extra output hand.
             const config: Config = {
                 ...sample,
-                setpoint: { ...sample.setpoint, copies: 2, items_per_second: 100 },
+                setpoint: { ...sample.setpoint, copies: 5, items_per_second: 250 },
                 machines: sample.machines.map(it => it.id === 3 || it.id === 4 ? { ...it, crafting_speed: 80 } : it),
                 inserters: sample.inserters.map(it => it.id === 9 || it.id === 10 ? { ...it, stack_size: 8 } : it),
             };
