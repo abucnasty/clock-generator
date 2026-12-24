@@ -9,11 +9,11 @@ simulated.
 
 ## Commands
 
-Install with `npm install`. The dev server needs the engine built (`npm run build` in `../clock-generator`) and the
+Install with `npm ci`, here or in the root folder: it installs the packages of the engine too. The dev server needs the engine built (`npm run build` in `../clock-generator`) and the
 WebAssembly simulator built (`npm run build:core`) first.
 
 - `npm run dev` starts the Vite dev server.
-- `npm run build` runs `build:deps` (installs and builds `../clock-generator`), `build:core` (compiles the WebAssembly
+- `npm run build` runs `build:deps` (builds `../clock-generator`), `build:core` (compiles the WebAssembly
   simulator from `../clock-generator-core`), `tsc -b` and `vite build` (including
   [the UI boundary check](scripts/ui-boundaries.ts)) into `dist/`.
 - `npm run lint` ([scripts/lint.mjs](scripts/lint.mjs)) runs, side by side, ESLint ([eslint.config.js](eslint.config.js)),

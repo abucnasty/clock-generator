@@ -72,7 +72,7 @@ describe('blast.sh: the lock and the temporary files', () => {
         locked = path.join(dir, 'locked');
         const files: Record<string, string> = {
             '.gitignore': 'clock-generator/tests/game/builds/.scratch/\n',
-            'clock-generator/resources/data.json': '{"a":1}', 'clock-generator/package-lock.json': '{}',
+            'clock-generator/resources/data.json': '{"a":1}', 'package-lock.json': '{}',
             'clock-generator/tsconfig.json': '{}', 'clock-generator/src/x.ts': 'export {}',
         };
         for (const [name, text] of Object.entries(files)) {
@@ -84,7 +84,8 @@ describe('blast.sh: the lock and the temporary files', () => {
             if (done.status !== 0) throw new Error(done.stderr);
         }
         // a vitest that writes the job list (two jobs), then claims and writes one job a call, then says no job is left
-        const vitest = path.join(repo, 'clock-generator/node_modules/.bin/vitest');
+        // in the root's node_modules; blast-claims.test.ts has it in the engine's
+        const vitest = path.join(repo, 'node_modules/.bin/vitest');
         fs.mkdirSync(path.dirname(vitest), { recursive: true });
         fs.writeFileSync(vitest, `#!/bin/bash
 echo "$BLAST_MODE $BLAST_OUT" >> "$STUB_LOG"
@@ -97,7 +98,7 @@ for k in config-A config-B; do
 done
 touch "$BLAST_OUT/.drained"
 `, { mode: 0o755 });
-        stubVitestApi(path.join(repo, 'clock-generator'));
+        stubVitestApi(repo);
         fs.mkdirSync(locked);
         fs.chmodSync(locked, 0o555);
     });

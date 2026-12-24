@@ -38,7 +38,9 @@ say() { echo "== $*"; }
 worktree() {
   [ -n "${1:-}" ] && [ -d "$1/clock-generator" ] || die "not a worktree with clock-generator/: ${1:-<none>}"
   W=$(cd "$1" && pwd -P); E="$W/clock-generator"
-  [ -x "$E/node_modules/.bin/vitest" ] || die "no node_modules in $E: run scripts/worktree/setup.sh $W"
+  # npm puts vitest in the engine's folder or, when the page has the same version, in the root's
+  VITEST="$E/node_modules/.bin/vitest"; [ -x "$VITEST" ] || VITEST="$W/node_modules/.bin/vitest"
+  [ -x "$VITEST" ] || die "no vitest for $E: run scripts/worktree/setup.sh $W"
   REV=$(git -C "$W" rev-parse --short=8 HEAD)
   DIRTY=$(git -C "$W" status --porcelain -- clock-generator/src clock-generator/resources | head -1)
 }
@@ -93,7 +95,7 @@ case "$cmd" in
       && cp "$BLAST/vitest.dist.config.ts" "$E/$SCRATCH/vitest.scratch-dist.config.ts" || die "could not install the scratch files"
     say "writing the inputs from $JOBS"
     (cd "$E" && env -u BLAST_OUT NO_COLOR=1 REPLAY_JOBS="$JOBS" REPLAY_INPUTS="$OUT/inputs" SCRATCH_INCLUDE=$SCRATCH/replay.configs.ts \
-      ./node_modules/.bin/vitest run --config $SCRATCH/vitest.scratch-dist.config.ts > "$OUT/inputs.log" 2>&1) \
+      "$VITEST" run --config $SCRATCH/vitest.scratch-dist.config.ts > "$OUT/inputs.log" 2>&1) \
       || die "the inputs pass failed ($OUT/inputs.log)"
     replay_all "$OUT/inputs" "$OUT/results" "$LOSSES"
     node -e 'const fs=require("fs");fs.writeFileSync(process.argv[1],JSON.stringify({rev:process.argv[2],jobs:process.argv[3],losses:process.argv[4]==="--losses",node:process.version,recorded:new Date().toISOString()},null,1))' \

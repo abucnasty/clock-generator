@@ -38,7 +38,7 @@ beforeAll(() => {
     log = path.join(dir, 'stub.log');
     const files: Record<string, string> = {
         '.gitignore': 'clock-generator/tests/game/builds/.scratch/\n',
-        'clock-generator/resources/data.json': '{"a":1}', 'clock-generator/package-lock.json': '{}',
+        'clock-generator/resources/data.json': '{"a":1}', 'package-lock.json': '{}',
         'clock-generator/tsconfig.json': '{}', 'clock-generator/src/x.ts': 'export {}',
         // the core a core-mode key holds
         'clock-generator-core/Cargo.toml': '[workspace]\n',

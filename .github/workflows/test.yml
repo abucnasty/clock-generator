@@ -118,13 +118,16 @@ jobs:
 
       # `npm ci` runs only when the cache holds no node_modules for these package files (exact key, no fallback to an older entry);
       # it saves the entry at once, before any tool writes into node_modules. The key is the same in every job of the engine.
+      # In this folder `npm ci` installs the engine's packages only, most of them into the root's node_modules.
       - name: Restore node_modules
         id: modules
         if: steps.due.outputs.due != 'false'
         uses: actions/cache/restore@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       - name: Install
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
@@ -134,8 +137,10 @@ jobs:
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # as for the generation tests: vitest starts the files that took longest in the run before. One series for each shard count and shard.
       - name: Durations of the last unit tests
@@ -195,46 +200,31 @@ jobs:
         with:
           node-version: 24
 
-      # `npm ci` runs only when the cache holds no node_modules for these package files (exact key, no fallback to an older entry);
-      # it saves the entry at once, before any tool writes into node_modules. The key is the same in every job of the engine.
+      # one install in the root serves the engine and the page. It runs only when the cache holds none for these package files (exact
+      # key, no fallback to an older entry), and is saved at once, before any tool writes into it. The key is the same in every job of the page.
       - name: Restore node_modules
         id: modules
         if: steps.due.outputs.due != 'false'
         uses: actions/cache/restore@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       - name: Install
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
+        working-directory: .
         run: npm ci
 
       - name: Save node_modules
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
-
-      - name: Restore node_modules of the UI
-        id: ui-modules
-        if: steps.due.outputs.due != 'false'
-        uses: actions/cache/restore@v6
-        with:
-          path: clock-generator-ui/node_modules
-          key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
-
-      - name: Install the UI
-        if: steps.due.outputs.due != 'false' && steps.ui-modules.outputs.cache-hit != 'true'
-        working-directory: clock-generator-ui
-        run: npm ci
-
-      - name: Save node_modules of the UI
-        if: steps.due.outputs.due != 'false' && steps.ui-modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: clock-generator-ui/node_modules
-          key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # knip, knip:prod, type checks, build and lint of the engine, and type check, lint and icons of the page, side by side on the
       # machine's 4 processors. All run to their end, and the last lines name those that failed
@@ -413,12 +403,15 @@ jobs:
 
       # `npm ci` runs only when the cache holds no node_modules for these package files (exact key, no fallback to an older entry);
       # it saves the entry at once, before any tool writes into node_modules. The key is the same in every job of the engine.
+      # In this folder `npm ci` installs the engine's packages only, most of them into the root's node_modules.
       - name: Restore node_modules
         id: modules
         uses: actions/cache/restore@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       - name: Install
         if: steps.modules.outputs.cache-hit != 'true'
@@ -428,8 +421,10 @@ jobs:
         if: steps.modules.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # builds the engine first: the generator reads the schema from dist/
       - name: Configuration file fields topic is current
@@ -501,13 +496,16 @@ jobs:
 
       # `npm ci` runs only when the cache holds no node_modules for these package files (exact key, no fallback to an older entry);
       # it saves the entry at once, before any tool writes into node_modules. The key is the same in every job of the engine.
+      # In this folder `npm ci` installs the engine's packages only, most of them into the root's node_modules.
       - name: Restore node_modules
         id: modules
         if: steps.due.outputs.due != 'false'
         uses: actions/cache/restore@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       - name: Install
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
@@ -517,8 +515,10 @@ jobs:
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # Vitest starts the files that took longest in the run before; without its results it starts the largest files,
       # and a short file that is one of the slowest, started last, runs alone for minutes. The results are saved at
@@ -644,13 +644,16 @@ jobs:
 
       # `npm ci` runs only when the cache holds no node_modules for these package files (exact key, no fallback to an older entry);
       # it saves the entry at once, before any tool writes into node_modules. The key is the same in every job of the engine.
+      # In this folder `npm ci` installs the engine's packages only, most of them into the root's node_modules.
       - name: Restore node_modules
         id: modules
         if: steps.due.outputs.due != 'false'
         uses: actions/cache/restore@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       - name: Install
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
@@ -660,8 +663,10 @@ jobs:
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # beside the compile of the Rust core; blast.sh does not build again
       - name: Build
@@ -806,51 +811,37 @@ jobs:
         with:
           load: wasm
 
-      # as in UI samples: `npm ci` runs only on a miss, in each of the two packages
-      - name: Restore node_modules of the engine
-        id: engine-modules
+      # one install in the root serves the engine and the page. It runs only when the cache holds none for these package files (exact
+      # key, no fallback to an older entry), and is saved at once, before any tool writes into it. The key is the same in every job of the page.
+      - name: Restore node_modules
+        id: modules
         if: steps.due.outputs.due != 'false'
         uses: actions/cache/restore@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
-      - name: Install the engine
-        if: steps.due.outputs.due != 'false' && steps.engine-modules.outputs.cache-hit != 'true'
-        working-directory: clock-generator
+      - name: Install
+        if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
+        working-directory: .
         run: npm ci
 
-      - name: Save node_modules of the engine
-        if: steps.due.outputs.due != 'false' && steps.engine-modules.outputs.cache-hit != 'true'
+      - name: Save node_modules
+        if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # the UI links to the built engine
       - name: Build the engine
         if: steps.due.outputs.due != 'false'
         working-directory: clock-generator
         run: npm run build
-
-      - name: Restore node_modules of the UI
-        id: modules
-        if: steps.due.outputs.due != 'false'
-        uses: actions/cache/restore@v6
-        with:
-          path: clock-generator-ui/node_modules
-          key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
-
-      - name: Install the UI
-        if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
-        run: npm ci
-
-      - name: Save node_modules of the UI
-        if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: clock-generator-ui/node_modules
-          key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
 
       # waits for the compile, and fails when there is no build
       - name: Rust core is ready
@@ -962,52 +953,37 @@ jobs:
         with:
           load: addon wasm
 
-      # `npm ci` runs only on a miss, in each of the two packages (see the engine's jobs); the keys are those of the jobs above
-      - name: Restore node_modules of the engine
-        id: engine-modules
+      # one install in the root serves the engine and the page. It runs only when the cache holds none for these package files (exact
+      # key, no fallback to an older entry), and is saved at once, before any tool writes into it. The key is the same in every job of the page.
+      - name: Restore node_modules
+        id: modules
         if: steps.due.outputs.due != 'false'
         uses: actions/cache/restore@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
-      - name: Install the engine
-        if: steps.due.outputs.due != 'false' && steps.engine-modules.outputs.cache-hit != 'true'
-        working-directory: clock-generator
+      - name: Install
+        if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
+        working-directory: .
         run: npm ci
 
-      - name: Save node_modules of the engine
-        if: steps.due.outputs.due != 'false' && steps.engine-modules.outputs.cache-hit != 'true'
+      - name: Save node_modules
+        if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # the tests load the built engine (clock-generator/dist), and the UI links to it
       - name: Build the engine
         if: steps.due.outputs.due != 'false'
         working-directory: clock-generator
         run: npm run build
-
-      - name: Restore node_modules of the UI
-        id: ui-modules
-        if: steps.due.outputs.due != 'false'
-        uses: actions/cache/restore@v6
-        with:
-          path: clock-generator-ui/node_modules
-          key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
-
-      - name: Install the UI
-        if: steps.due.outputs.due != 'false' && steps.ui-modules.outputs.cache-hit != 'true'
-        working-directory: clock-generator-ui
-        run: npm ci
-
-      - name: Save node_modules of the UI
-        if: steps.due.outputs.due != 'false' && steps.ui-modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: clock-generator-ui/node_modules
-          key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
 
       - name: Durations of the last sample tests
         if: steps.due.outputs.due != 'false'
@@ -1098,51 +1074,37 @@ jobs:
         with:
           load: wasm
 
-      # as in UI samples: `npm ci` runs only on a miss, in each of the two packages
-      - name: Restore node_modules of the engine
-        id: engine-modules
+      # one install in the root serves the engine and the page. It runs only when the cache holds none for these package files (exact
+      # key, no fallback to an older entry), and is saved at once, before any tool writes into it. The key is the same in every job of the page.
+      - name: Restore node_modules
+        id: modules
         if: steps.due.outputs.due != 'false'
         uses: actions/cache/restore@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
-      - name: Install the engine
-        if: steps.due.outputs.due != 'false' && steps.engine-modules.outputs.cache-hit != 'true'
-        working-directory: clock-generator
+      - name: Install
+        if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
+        working-directory: .
         run: npm ci
 
-      - name: Save node_modules of the engine
-        if: steps.due.outputs.due != 'false' && steps.engine-modules.outputs.cache-hit != 'true'
+      - name: Save node_modules
+        if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: clock-generator/node_modules
-          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
+          path: |
+            node_modules
+            clock-generator/node_modules
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # the UI links to the built engine
       - name: Build the engine
         if: steps.due.outputs.due != 'false'
         working-directory: clock-generator
         run: npm run build
-
-      - name: Restore node_modules of the UI
-        id: modules
-        if: steps.due.outputs.due != 'false'
-        uses: actions/cache/restore@v6
-        with:
-          path: clock-generator-ui/node_modules
-          key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
-
-      - name: Install the UI
-        if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
-        run: npm ci
-
-      - name: Save node_modules of the UI
-        if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: clock-generator-ui/node_modules
-          key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
 
       # the headless Chromium of the playwright version the lockfile pins
       - name: Chromium

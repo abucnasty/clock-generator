@@ -20,7 +20,7 @@ The generated blueprints use circuit network clocks to control when inserters ar
 ## Installation
 
 ```bash
-npm install
+npm ci   # the engine's packages only: it removes those of the page. In the root folder it installs both
 npm run build:core-addon
 npm run build   # tsc and scripts/engine-boundaries.js, into dist/
 ```
