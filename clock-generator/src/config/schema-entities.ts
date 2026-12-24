@@ -7,6 +7,7 @@ import { MiningDrillType } from '../common/entity-types';
 import { EnableControlMode, EntityReference, ComparisonOperator, ValueReferenceType, RuleOperator, TargetType } from '../common/enable-control-types';
 import { MachineStatus } from '../state/entity-status';
 import { COPIES_DECIMAL_ERROR, isShortDecimalCopies } from './copies-value';
+import { strictObject } from './zod-issues';
 import { ITEM_QUALITIES, type ItemQuality, type ItemRef, type RecipeRef } from '../data/item-ref';
 
 // ============================================================================
@@ -34,14 +35,14 @@ export const ItemQualitySchema = z.enum(ITEM_QUALITIES);
 const MachineQualitySchema = ItemQualitySchema;
 
 
-export const ItemRefSchema: z.ZodType<ItemRef, { name: string; quality?: ItemQuality }> = z.strictObject({
+export const ItemRefSchema: z.ZodType<ItemRef, { name: string; quality?: ItemQuality }> = strictObject({
     name: z.string().min(1).regex(/^[^/]+$/, "Item name must not contain '/'.")
         .describe("The prototype name of the item or fluid in the game data, for example \"iron-plate\"."),
     quality: ItemQualitySchema.default("normal").describe("The quality of the item; \"normal\" when left out."),
 });
 
 
-export const RecipeRefSchema: z.ZodType<RecipeRef, { name: string; quality?: ItemQuality }> = z.strictObject({
+export const RecipeRefSchema: z.ZodType<RecipeRef, { name: string; quality?: ItemQuality }> = strictObject({
     name: z.string().min(1).regex(/^[^/]+$/, "Recipe name must not contain '/'.")
         .describe("The prototype name of the recipe in the game data, for example \"iron-gear-wheel\". It cannot contain \"/\"."),
     quality: ItemQualitySchema.default("normal").describe("The quality of the recipe; \"normal\" when left out."),
@@ -139,7 +140,7 @@ export type TargetCounts = typeof TARGET_COUNTS[number];
 
 export const TargetProductionRateConfigSchema = z.object({
     item: ItemRefSchema.describe("The item or fluid that the setpoint counts."),
-    items_per_second: z.union([z.number().positive(), z.strictObject({
+    items_per_second: z.union([z.number().positive(), strictObject({
         numerator: z.number().int().positive().describe("A positive whole number, in lowest terms with the denominator."),
         denominator: z.number().int().positive().describe("The positive whole number that divides the numerator."),
     }).refine(isRatePair, "Use a reduced positive fraction.")]).describe("The rate of the setpoint for all copies together, in items per second, as a positive number or a reduced fraction. For a fluid, the rate is fluid units per second across all copies."),
@@ -490,10 +491,10 @@ const InserterBeltDropConfigSchema = z.object({
 const sideLoadedPickupField = (field: string) => z.custom<never>(() => false, { error: sideLoadedPickupRefusal(field) }).optional();
 
 
-const BeltPathPositionSchema = z.object({
+const BeltPathPositionSchema = strictObject({
     "1": z.number().finite().nonnegative().optional(),
     "2": z.number().finite().nonnegative().optional(),
-}).strict().refine(position => position["1"] !== undefined || position["2"] !== undefined);
+}).refine(position => position["1"] !== undefined || position["2"] !== undefined);
 
 
 const path_position_on_pickup_only = z.never({ error: "Path position belongs on a belt pickup." }).optional();

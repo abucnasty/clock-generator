@@ -81,7 +81,8 @@ function typeOf(node, field) {
     if (node.not !== undefined && Object.keys(node.not).length === 0) return { type: "not allowed", below: [] };
     if (node.const !== undefined) return { type: code(node.const), below: [] };
     if (node.enum !== undefined) return { type: `one of ${node.enum.map(code).join(", ")}`, below: [] };
-    const variants = node.anyOf ?? node.oneOf;
+    // plain types that a value can have are a list in `type`: `["string", "null"]`
+    const variants = node.anyOf ?? node.oneOf ?? (Array.isArray(node.type) ? node.type.map(type => ({ ...node, type })) : undefined);
     if (variants !== undefined) {
         const key = discriminator(variants);
         if (key !== undefined) {
