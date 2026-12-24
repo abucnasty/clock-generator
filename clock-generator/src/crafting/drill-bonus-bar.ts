@@ -1,4 +1,4 @@
-/** A bonus bar that makes an item and keeps less than this is emptied (docs/drills.md) */
+/** A bonus bar that makes an item and keeps this or less is emptied (docs/drills.md) */
 const BONUS_REMAINDER_DROPPED = 0.001;
 /** A bonus bar this close below a whole mining time makes the item (docs/drills.md) */
 const BONUS_WRAP_TOLERANCE = 0.0001;
@@ -24,7 +24,7 @@ export function moveBonusBar(bonus: BonusBar, step: number, mining_time: number)
         next -= mining_time;
         items += 1;
     }
-    if (items > 0 && next < BONUS_REMAINDER_DROPPED) {
+    if (items > 0 && next <= BONUS_REMAINDER_DROPPED) {
         next = 0;
     }
     bonus.bar = next;
