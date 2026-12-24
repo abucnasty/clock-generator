@@ -591,7 +591,9 @@ export function runAlternativeOfWithModel(
         const recovery_rows = trial.loss.recovery_proof_rows ?? [];
         const copies_rows = copiesRecoveryProofRows(copies_trial);
         const proof_ledger: ProofLedgerRow[] = [clockRunProofOf(settled), ...recovery_rows, ...copies_rows];
-        if (!judged_listing || recovery_rows.length === 0
+        // the losses the copies answered have no trials on one copy (`lossesOnCopies`)
+        const answered_on_copies = trial.loss.disturbance_trial?.survives === true && copies_rows.length > 0;
+        if (!judged_listing || (recovery_rows.length === 0 && !answered_on_copies)
             || (copies_trial !== null && (copies_trial.not_tried !== undefined || copies_rows.length === 0))) {
             proof_ledger.push({ part: "recovery", status: "not_tried" });
         }
@@ -661,7 +663,10 @@ export function runAlternativeOfWithModel(
                 const built = judgedClockOf(tried_as).config;
                 const losses = disturbanceTrialsOf(createEntityRegistryFromConfig(built), built.setpoint.item);
                 const excess = source.output_witness?.feed_gates || !source.random_margins ? null : excessLossOf(source.random_margins.crafting);
-                yield* ordinaryLossGroups(excess ? [...losses, excess] : losses);
+                // the losses the copies answered have no trials on one copy (`lossesOnCopies`)
+                if (tried_as.loss.recovery_proof_rows?.length || tried_as.loss.disturbance_trial?.survives !== true) {
+                    yield* ordinaryLossGroups(excess ? [...losses, excess] : losses);
+                }
                 const model = sharedLaneRunsOf(built, undefined, buildFeeders());
                 if (!model.lanes.some(lane => lane.shared)) return;
                 let copies_run = 0;
