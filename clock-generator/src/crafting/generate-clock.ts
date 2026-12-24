@@ -32,6 +32,7 @@ import { fillsAreObserved } from "./fill-report";
 import { equalShareTaktClock, settledTaktClock, taktWindowRoomApplies, taktWindowRoomClock } from "./plan/takt-window-room";
 import { checkTaktDraftWindows, checkTaktPlanningHands, checkedTaktClock, checkedTaktDraft, taktOutputHandsApply, TaktOutputHandsError } from "./plan/takt-output-hands";
 import { withConfirmationCut } from "./confirmation-cut";
+import { BackoffSteps } from "./backoff-steps";
 
 /** New budget-pruned results retain planner-unit requests separately from legacy final-taker aggregate reporting. */
 export function terminalCountForAlternativePlanning(result: Pick<BlueprintGenerationResult, 'used_terminal_swing_count' | 'swing_backoff_report' | 'primitive_round_robin_polling' | 'secondary_planning'>): number {
@@ -580,6 +581,7 @@ export function generateClockWithSwingBackoff(
     // its checks stop where its verdict is false whatever they find. The first count, a forced one, and every other way of
     // making the clock are given the options as they are
     const loop_options: GenerateClockOptions = generate === generateClockForConfig ? { ...options, backoff_count: true } : options;
+    let steps: BackoffSteps | null = null;
     const generateWithinBudget = (first: Config, in_loop: boolean = false): BlueprintGenerationResult | null => {
         let candidate = first;
         for (;;) {
@@ -590,6 +592,8 @@ export function generateClockWithSwingBackoff(
                 if (count <= 0) return null;
                 candidate = withCount(count);
             }
+            const floor = steps?.floor ?? 0;
+            if ((candidate.overrides?.terminal_swing_count ?? Infinity) <= floor) return null;
             let attempted = candidate;
             if (window_cycle_frontier !== undefined) {
                 const ceiling = candidate.overrides?.terminal_swing_count ?? Infinity;
@@ -597,6 +601,7 @@ export function generateClockWithSwingBackoff(
                 for (let next = window_cycle_frontier.next(); !next.done; next = window_cycle_frontier.next()) {
                     const { at_limit, ...window_cycle } = next.value;
                     if (window_cycle.terminal_swing_count > ceiling || !allowed(window_cycle.terminal_swing_count)) continue;
+                    if (window_cycle.terminal_swing_count <= floor) return null;
                     if (at_limit ?? (window_cycle.window_cycle_ticks >= window_cycle.limit_ticks)) window_cycle_rejections.push(window_cycle);
                     else { eligible = window_cycle.terminal_swing_count; break; }
                 }
@@ -720,13 +725,24 @@ export function generateClockWithSwingBackoff(
         expected_output_items: initial_result.stability_check.expected_output_items,
     };
 
-    for (let swings = initial_swing_count - 1; swings >= 1; swings--) {
-        if (!allowed(swings)) continue;
-        logger.log(`Attempting terminal_swing_count=${swings}...`);
-        const attempt_result = generateWithinBudget(withCount(swings), true);
-        if (attempt_result === null) break;
-        if ((window_cycle_frontier !== undefined || first_fractional_refusal !== undefined || first_output_share_refusal !== undefined || first_takt_refusal !== undefined)
-            && generated_count !== undefined) swings = generated_count;
+    const countsLowered = () => window_cycle_frontier !== undefined || first_fractional_refusal !== undefined
+        || first_output_share_refusal !== undefined || first_takt_refusal !== undefined;
+    steps = new BackoffSteps(initial_attempt);
+    // a leap can land on a count that holds: the counts leapt over are tried first, and the first that holds is the answer, as in single steps
+    let landed: { swings: number; result: BlueprintGenerationResult } | null = null;
+    // the counts the window cycle time allows are listed downwards only: the list from the landing down waits while the counts above are tried
+    let frontier_below: typeof window_cycle_frontier;
+    for (let asked = steps.next(), going_back = false; asked >= 1; asked = steps.next()) {
+        if (going_back !== (steps.floor > 0)) {
+            going_back = !going_back;
+            if (going_back) frontier_below = window_cycle_frontier;
+            window_cycle_frontier = going_back ? undefined : frontier_below;
+        }
+        if (!allowed(asked)) { steps.passOver(asked); continue; }
+        logger.log(`Attempting terminal_swing_count=${asked}...`);
+        const attempt_result = generateWithinBudget(withCount(asked), true);
+        if (attempt_result === null) { steps.refused(asked); continue; }
+        const swings = countsLowered() && generated_count !== undefined ? generated_count : asked;
 
         attempts.push({
             terminal_swing_count: swings,
@@ -742,11 +758,19 @@ export function generateClockWithSwingBackoff(
             + (estimated(swings) === undefined ? "" : `, estimate: ${estimated(swings)}`)
         );
 
-        if (attempt_result.stability_check.holds) {
+        const verdict = steps.tried(asked, attempts.at(-1)!);
+        // after the attempt: the counts leapt over are still tried where a refusal lowered the count the leap landed on
+        if (countsLowered()) steps.stopLeaping();
+        if (verdict === "taken") {
             stable_result = attempt_result;
             stable_swing_count = swings;
             break;
         }
+        if (attempt_result.stability_check.holds) landed = { swings, result: attempt_result };
+    }
+    if (stable_result === null && landed !== null) {
+        stable_result = landed.result;
+        stable_swing_count = landed.swings;
     }
 
     const swing_backoff_report: SwingBackoffReport = {
@@ -755,7 +779,7 @@ export function generateClockWithSwingBackoff(
         initial_terminal_swing_count: initial_swing_count,
         initial_attempt,
         stable_terminal_swing_count: stable_swing_count,
-        attempts,
+        attempts: attempts.sort((a, b) => b.terminal_swing_count - a.terminal_swing_count),
     };
 
     if (stable_result !== null) {
