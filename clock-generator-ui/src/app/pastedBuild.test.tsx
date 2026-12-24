@@ -112,9 +112,9 @@ it.each(['car', 'buffer-chest'] as const)('keeps the pasted blueprint through a 
     expect(file).toHaveProperty('format', 2);
 });
 
-it('converts the repeated copies after a check: each kept row keeps its own number', async () => {
+it.each(['car', 'cargo-wagon', 'buffer-chest'] as const)('converts the repeated copies after a check: each kept row keeps its own number (%s)', async chest => {
     await openPage();
-    await openFile(pastedUnits('buffer-chest'));
+    await openFile(pastedUnits(chest));
     await choose('More options', 'Check only');
     await click(await screen.findByRole('button', { name: 'Use 1 machine × 4 copies' }, { timeout: 10_000 }));
     const converted = await storedOnce(build => expect(build.machines).toHaveLength(1));

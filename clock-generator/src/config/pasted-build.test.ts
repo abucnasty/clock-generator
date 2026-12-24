@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { decodeBlueprintFileBrowser, encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
 import type { FactorioBlueprintFile } from "../blueprints/blueprint";
 import { sample } from "../../tests/configs/kepler-chest";
+import { ChestType } from "../common/entity-types";
 import { proposeChest } from "../crafting/kepler/propose";
 import { findRepeatedUnits } from "./copies-validator";
 import { parseConfig } from "./loader";
@@ -72,31 +73,42 @@ it("the Kepler clock of a build is the same with a pasted blueprint", () => {
 
 describe("repeated copies with entity numbers", () => {
     const units = [1, 2, 3, 4];
-    const build = (chest: "car" | "tank" | "cargo-wagon" | "buffer-chest"): Config => numbered({
+    /** Every chest that keeps what it is given, so that it belongs to its copy */
+    const KEEPING_CHESTS = Object.values(ChestType).filter(type => type !== ChestType.INFINITY_CHEST);
+    /** Each unit drops into chest `chestOf(id)` */
+    const build = (chest: typeof KEEPING_CHESTS[number], chestOf = (id: number) => id): Config => numbered({
         setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: units.map(id => ({ id, recipe: { name: "iron-gear-wheel", quality: "normal" }, crafting_speed: 1, productivity: 0 })),
         inserters: units.flatMap(id => [
             { id: 2 * id - 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id } },
-            { id: 2 * id, source: { type: "machine", id }, sink: { type: "chest", id } },
+            { id: 2 * id, source: { type: "machine", id }, sink: { type: "chest", id: chestOf(id) } },
         ]),
         belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 }, { ingredient: null, stack_size: 1 }] }],
         chests: units.map(id => ({ id, type: chest, ...(chest === "buffer-chest" && { storage_size: 48, item_filter: { name: "iron-gear-wheel", quality: "normal" } }) })),
     } as Config);
 
-    it.each(["car", "tank", "cargo-wagon", "buffer-chest"] as const)("are found with a %s each", chest => {
+    it.each(KEEPING_CHESTS)("are found with a %s each", chest => {
         expect(findRepeatedUnits(build(chest)).copies).toEqual(units.map(id => ({ machine_ids: [id] })));
     });
 
-    it("are converted, and each kept row keeps its number", () => {
-        const source = { ...build("buffer-chest"), pasted_build: { blueprint } };
+    // the units' chests stand in the opposite order, so a kept chest is not the row at its new place
+    it.each(KEEPING_CHESTS)("are converted with a %s each, and each kept row names its entity in the kept copy", chest => {
+        const source = { ...build(chest, id => 5 - id), pasted_build: { blueprint } };
+        const numbersOf = (rows: readonly { entity_number?: number }[]) => rows.map(row => row.entity_number);
         for (const split of [4, 2]) {
             const plan = planRepeatedUnitConversion(source, { split });
             if (plan.kind !== "available") throw new Error(plan.reason.message);
             const kept = 4 / split;
             expect(plan.candidate.machines).toEqual(source.machines.slice(0, kept));
-            expect(plan.candidate.inserters).toEqual(source.inserters.slice(0, 2 * kept));
+            expect(numbersOf(plan.candidate.inserters)).toEqual(numbersOf(source.inserters.slice(0, 2 * kept)));
             expect(plan.candidate.belts).toEqual(source.belts);
-            expect(plan.candidate.chests).toEqual(source.chests!.slice(0, kept));
+            expect(plan.candidate.chests).toEqual(source.chests!.slice(-kept).map((row, index) => ({ ...row, id: index + 1 })));
+            // the chest a kept inserter drops into is the one its own copy has in the blueprint
+            const chestNumberOf = (config: Config, sink: Config["inserters"][number]["sink"]) => config.chests!.find(row => row.id === sink.id)?.entity_number;
+            for (const inserter of plan.candidate.inserters.filter(row => row.sink.type === "chest")) {
+                const pasted = source.inserters.find(row => row.entity_number === inserter.entity_number)!;
+                expect(chestNumberOf(plan.candidate, inserter.sink)).toBe(chestNumberOf(source, pasted.sink));
+            }
             expect(plan.candidate.pasted_build).toEqual({ blueprint });
         }
     });

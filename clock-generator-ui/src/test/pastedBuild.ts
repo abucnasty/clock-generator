@@ -7,7 +7,7 @@ export const SAMPLE_BLUEPRINT = sampleScaffold.trim();
 
 /**
  * Four gear assemblers from one belt, each into a chest of its own, pasted from a blueprint: every row has the number of
- * its entity. Check passes and offers one assembler as 4 copies where the chests are buffer chests.
+ * its entity. Check passes and offers one assembler as 4 copies.
  */
 export function pastedUnits(chest: 'car' | 'cargo-wagon' | 'buffer-chest' = 'car'): Config {
     const units = Array.from({ length: 4 }, (_, index) => index + 1);
