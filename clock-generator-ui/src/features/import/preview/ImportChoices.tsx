@@ -21,7 +21,7 @@ import { copiesProblem } from '@/utils/copiesProblem';
 import { toWholeRow } from '@/utils/selectionIds';
 import { PLEASE_CHECK, productivityText, speedText } from '@/utils/blueprintPaste';
 import type { PastedBlueprint } from '@/worker/types';
-import { TARGET_CAPTION_ID, TARGET_MAXIMUM_ID, crossingText, machineNumbersOf, type BlueprintChange } from './pendingImport';
+import { TARGET_CAPTION_ID, TARGET_MAXIMUM_ID, TARGET_REPLACES_ID, crossingText, machineNumbersOf, type BlueprintChange } from './pendingImport';
 import type { ImportPreviewState } from './useImportPreviewState';
 
 interface ImportChoicesProps {
@@ -46,6 +46,10 @@ export function ImportChoices({ state, current_form, current_target, names, item
         modeled_fluid, selected_inserters, selected_machines,
     } = state;
     if (!pending_import || pending_import.reduction) return null;
+    const replaces = selected_selections.target && current_target.item !== null
+        ? replacesTargetNote({ ...current_target, item: current_target.item }, pending_import.fill !== null, itemLabel) : null;
+    const described_by = [...(pending_import.fill ? [TARGET_CAPTION_ID] : []), ...(replaces !== null ? [TARGET_REPLACES_ID] : []),
+        ...(pending_import.fill && !candidate && maximumTargetNote(pending_import.fill.source) ? [TARGET_MAXIMUM_ID] : [])].join(' ') || undefined;
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             <PickupGeometrySummary build={{ inserters: selected_inserters }} backed_up={null} />
@@ -64,16 +68,16 @@ export function ImportChoices({ state, current_form, current_target, names, item
                                 },
                             });
                         }} item_names={paste_setpoint_items} fluid={fluid_selected}
-                            checked={selected_selections.target} locked={candidate !== undefined || product_mode}
+                            checked={selected_selections.target} locked={candidate !== undefined || product_mode} clears={current_target.item !== null}
                             copies_locked={section_copies !== undefined && candidate !== undefined} fixed_item={product_mode} onToggle={toggleBlueprintTarget}
                             onDraftProblem={setSetpointDraft}
-                            described_by={pending_import.fill ? (!candidate && maximumTargetNote(pending_import.fill.source) ? `${TARGET_CAPTION_ID} ${TARGET_MAXIMUM_ID}` : TARGET_CAPTION_ID) : undefined} />
+                            described_by={described_by} />
                         : pending_import.fill && <FormControlLabel
                             control={
                                 <Checkbox
                                     checked={import_selections.target}
                                     onChange={() => toggleSelection('target')}
-                                    slotProps={{ input: { 'aria-describedby': maximumTargetNote(pending_import.fill.source) ? `${TARGET_CAPTION_ID} ${TARGET_MAXIMUM_ID}` : TARGET_CAPTION_ID } }}
+                                    slotProps={{ input: { 'aria-describedby': described_by } }}
                                 />
                             }
                             label={targetRowLabel(pending_import.fill.values, itemLabel)}
@@ -83,12 +87,12 @@ export function ImportChoices({ state, current_form, current_target, names, item
                             {fluid_selected ? (modeled_fluid ? MODELED_FLUID_SETPOINT_CAPTION : FLUID_SETPOINT_CAPTION) : candidate
                                 ? `Imports ${copiesText(candidate.setpoint.copies)} at ${formatRateText(candidate.setpoint.items_per_second)} total.`
                                 : targetRowCaption(pending_import.fill.source, pending_import.fill.belt_limit, pending_import.fill.build_limit)}
-                            {current_target.item !== null && ` ${candidate ? 'The chosen split replaces your current target.' : replacesTargetNote(current_target, itemLabel)}`}
                         </Typography>
                         {!candidate && maximumTargetNote(pending_import.fill.source) && <Typography id={TARGET_MAXIMUM_ID} variant="body2" color="text.secondary" sx={{ ml: 4 }}>
                             {maximumTargetNote(pending_import.fill.source)}
                         </Typography>}
                     </>}
+                    {replaces !== null && <Typography id={TARGET_REPLACES_ID} variant="body2" color="text.secondary" sx={{ ml: 4 }}>{replaces}</Typography>}
                     {!blueprint_ask_out && (show_paste_setpoint_refusal || (!pending_import.fill && current_target.item === null)) && <Typography variant="body2" color="text.secondary" sx={{ ml: 4 }}>
                         {show_paste_setpoint_refusal && paste_setpoint_refusal ? setpointRefusalWords(paste_setpoint_refusal, names) : NO_TARGET_NOTE}
                     </Typography>}
@@ -112,7 +116,7 @@ export function ImportChoices({ state, current_form, current_target, names, item
                     <Box key={row.category} data-paste-category={row.category}>
                         <FormControlLabel
                             control={<Checkbox checked={selected_selections[row.category]}
-                                onChange={() => toggleSelection(row.category)} disabled={row.incoming === 0}
+                                onChange={() => toggleSelection(row.category)} disabled={row.incoming === 0 && row.current === 0}
                                 slotProps={{ input: { 'aria-describedby': `paste-${row.category}-counts` } }} />}
                             label={`${title} (${row.incoming})`}
                         />
@@ -179,6 +183,8 @@ interface BlueprintSetpointRowProps {
     fluid?: boolean;
     /** A selected complete split always imports its setpoint. Editing a value first restores Whole build. */
     locked?: boolean;
+    /** The open build has a setpoint, which a ticked row with no item clears */
+    clears: boolean;
     copies_locked?: boolean;
     fixed_item?: boolean;
     onToggle: () => void;
@@ -223,7 +229,7 @@ function PasteCopiesField({ setpoint, disabled = false, onSetpointChange, onBad 
 }
 
 /** The one setpoint row of the confirm dialog of a pasted blueprint: its checkbox and the item, rate and copies it would write, which can be typed over */
-function BlueprintSetpointRow({ setpoint, onSetpointChange, item_names, checked, fluid = false, locked = false, copies_locked = false, fixed_item = false, onToggle, described_by, onDraftProblem }: BlueprintSetpointRowProps) {
+function BlueprintSetpointRow({ setpoint, onSetpointChange, item_names, checked, fluid = false, locked = false, clears, copies_locked = false, fixed_item = false, onToggle, described_by, onDraftProblem }: BlueprintSetpointRowProps) {
     const [bad, setBad] = useState({ rate: false, copies: false });
     const badRate = useCallback((rate: boolean) => setBad(current => current.rate === rate ? current : { ...current, rate }), []);
     const badCopies = useCallback((copies: boolean) => setBad(current => current.copies === copies ? current : { ...current, copies }), []);
@@ -232,7 +238,7 @@ function BlueprintSetpointRow({ setpoint, onSetpointChange, item_names, checked,
     // the row gone (another paste, the dialog closed), nothing it held stops an import
     useEffect(() => () => onDraftProblem?.(null), [onDraftProblem]);
     return <Box role="group" aria-label="Setpoint" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
-        <FormControlLabel control={<Checkbox checked={checked && setpoint.item !== null} onChange={onToggle} disabled={setpoint.item === null || locked}
+        <FormControlLabel control={<Checkbox checked={checked && (setpoint.item !== null || clears)} onChange={onToggle} disabled={(setpoint.item === null && !clears) || locked}
             slotProps={{ input: { 'aria-describedby': described_by } }} />} label="Setpoint" sx={{ mr: 0 }} />
         {!fixed_item && <ItemPickerField label="Setpoint item" input_aria_label="Setpoint item" value={setpoint.item} options={item_names} allow_fluids
             onChange={item => onSetpointChange({ ...setpoint, item })}

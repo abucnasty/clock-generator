@@ -84,10 +84,10 @@ export function maximumTargetNote(source: SuggestedTarget['source']): string | n
     return source === 'mod' ? 'At the maximum the clock has no room to go back to its rate after a supply stop or an output blockage; lower the rate for headroom.' : null;
 }
 
-/** Said under the row when Target Output is already set, so the row starts unticked */
-export function replacesTargetNote(current: TargetValues, name: (item: ItemRef) => string): string {
+/** Said under the ticked row over a build with a setpoint: the import writes another (`writes`), or none */
+export function replacesTargetNote(current: TargetValues<SetpointRate, ItemRef>, writes: boolean, name: (item: ItemRef) => string): string {
     const rate = formatRateText(current.items_per_second, { product_kind: productKindOf(current.item) });
-    return `Tick to replace your current target (${current.item === null ? 'no item' : nameInSentence(name(current.item))} at ${rate}).`;
+    return `${writes ? 'Replaces' : 'Clears'} your current setpoint (${nameInSentence(name(current.item))} at ${rate}).`;
 }
 
 export const NO_TARGET_NOTE = 'Could not tell what the build makes. Set the setpoint after importing.';

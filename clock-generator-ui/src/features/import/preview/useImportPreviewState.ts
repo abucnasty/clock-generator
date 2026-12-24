@@ -16,7 +16,7 @@ import { remapGroundInserters } from '@/utils/configForm/repeatedUnitConversion'
 import { leftOutLine, noteText } from '@/utils/blueprintPaste';
 import { pasteBlockers, selectedPasteCauses, type PasteState } from '@/utils/pasteBlockers';
 import { configKeyOf } from '@/utils/resultsStaleness';
-import { freshImportSelections, hasCurrentProduct, hasTypedValues, machineNumbersOf, sameUnits, withCandidateBuild, withUnitOverrides, type BlueprintSession, type MachineOverrides, type PendingImport } from './pendingImport';
+import { freshImportSelections, hasCurrentProduct, hasTypedValues, heldSetpoint, machineNumbersOf, sameUnits, withCandidateBuild, withUnitOverrides, type BlueprintSession, type MachineOverrides, type PendingImport } from './pendingImport';
 
 interface UseImportPreviewStateArgs {
     current_form: ConfigFormData;
@@ -49,7 +49,8 @@ export function useImportPreviewState({ current_form, current_target, item_names
     const writes_target = current_product || import_selections.target;
     const prospective_inserters = pending_import && preview?.counts.find(row => row.category === 'inserters')?.replacing ? pending_import.inserters : current_form.inserters;
     const prospective_machines = pending_import && preview?.counts.find(row => row.category === 'machines')?.replacing ? pending_import.machines : current_form.machines;
-    const prospective_target = writes_target && pending_import?.fill ? pending_import.fill.values : current_target;
+    // a ticked row with no item is written too: it clears the setpoint of the open build
+    const prospective_target = (writes_target ? pending_import?.fill?.values ?? blueprint?.setpoint : undefined) ?? current_target;
     const acknowledged_current = acknowledged?.incoming === pending_import && acknowledged?.current === current_form
         && acknowledged?.selections === import_selections;
     if (acknowledged && !acknowledged_current) setAcknowledged(null);
@@ -96,7 +97,9 @@ export function useImportPreviewState({ current_form, current_target, item_names
     let structure_source: RepeatedUnitSource | null = null;
     let simplification_config: Config | null = null;
     if (complete_preview && pending_import) {
+        // the whole build after import: the paste's rows alone, with the user's own generator settings
         const rows = {
+            ...(current_form.overrides !== undefined && { overrides: current_form.overrides }),
             machines: pending_import.machines,
             inserters: pending_import.inserters,
             belts: pending_import.belts,
@@ -105,24 +108,21 @@ export function useImportPreviewState({ current_form, current_target, item_names
         };
         if (no_suggestion) {
             if (rows.machines.length > 0) {
-                const settings = current_form.overrides === undefined ? {} : { overrides: current_form.overrides };
-                structure_source = { ...rows, ...settings,
+                structure_source = { ...rows,
                     ...(pending_import.output_lines != null && { output_lines: pending_import.output_lines }) };
                 if (writes_target && pending_import.fill && prospective_target.item !== null) {
-                    simplification_config = { ...rows, ...settings, setpoint: { ...prospective_target, item: prospective_target.item } };
+                    simplification_config = { ...rows, setpoint: { ...prospective_target, item: prospective_target.item } };
                 }
             }
         } else if (pending_import.fill && prospective_target.item !== null) {
-            simplification_config = { ...formDataToConfig(current_form), ...rows, setpoint: { ...prospective_target, item: prospective_target.item } };
+            simplification_config = { ...rows, setpoint: { ...prospective_target, item: prospective_target.item } };
         }
         if (simplification_config) {
             // Prove the split with the output lines of these pasted rows and the setpoint it will use.
             const lines = pending_import.output_lines;
             const output_lines = lines == null ? null
                 : outputLinesAtSetpoint(lines, pending_import.output_lines_item ?? null, simplification_config.setpoint);
-            if (output_lines === null) delete simplification_config.output_lines;
-            else simplification_config.output_lines = output_lines;
-            delete simplification_config.output_belt;
+            if (output_lines !== null) simplification_config.output_lines = output_lines;
             if (section_copies !== undefined) simplification_config.fluid_topology = pending_import.fluid_topology;
         }
     }
@@ -155,8 +155,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
             selected_plan.retained[list].find(row => (row.sourceId ?? row.sourceIndex + 1) === id)?.resultId),
         output_lines: candidate.output_lines ?? null, output_lines_item: candidate.output_lines === undefined ? null : candidate.setpoint.item } : pending_import;
     const selected_selections = candidate || current_product ? { ...import_selections, target: true } : import_selections;
-    const selected_policy = candidate ? 'complete-candidate' : 'selected-parts';
-    const selected_preview = selected_incoming ? pastePreview(current_form, selected_incoming, selected_selections, selected_policy) : null;
+    const selected_preview = selected_incoming ? pastePreview(current_form, selected_incoming, selected_selections) : null;
     const selected_blueprint_state = blueprint_state && pasted && pending_import && selected_incoming
         ? { ...blueprint_state, paste_causes: selectedPasteCauses(pasted,
             selected_plan === null ? null : { plan: selected_plan, source: pending_import, result: selected_incoming }) }
@@ -164,7 +163,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
     // the setpoint Import writes: the chosen split's, the fallback's or the whole build's, as Import would apply it. Its rate
     // is checked for the exact precision at its own Copies, never at those of a plan Import will not use; while a copy
     // section's split is being checked, which plan Import uses is not known yet
-    const written_setpoint = selected_selections.target ? selected_incoming?.fill?.values : undefined;
+    const written_setpoint = selected_selections.target ? selected_incoming?.fill?.values ?? blueprint?.setpoint : undefined;
     const setpoint_precision = written_setpoint && !(default_copy_plan && checking_plan)
         ? ratePrecisionProblem(written_setpoint.items_per_second, written_setpoint.copies) : null;
     // why Import is off: the causes of what Import would apply, the candidate's where a split is picked
@@ -176,10 +175,9 @@ export function useImportPreviewState({ current_form, current_target, item_names
     // the build after import, as Import makes it: the paste's rows where they replace, the current build's where they do not
     const importedForm = (): ConfigFormData | null => {
         if (!pending_import || !selected_incoming) return null;
-        const fill = selected_selections.target ? selected_incoming.fill : null;
-        return applyPaste(current_form, selected_incoming, selected_selections, fill?.values,
+        return applyPaste(current_form, selected_incoming, selected_selections, written_setpoint,
             blueprint ? { research: selected_plan ? researchForPlan(blueprint.pasted.research, selected_plan) : blueprint.pasted.research,
-                copy_offset: candidate ? candidate.setpoint.copy_offset ?? null : blueprint.pasted.copy_offset } : undefined, selected_policy);
+                copy_offset: candidate ? candidate.setpoint.copy_offset ?? null : blueprint.pasted.copy_offset } : undefined);
     };
     // the paste that the build after import keeps as a blueprint: only where every row of that build comes from it
     const pasteToStore = () => {
@@ -235,7 +233,8 @@ export function useImportPreviewState({ current_form, current_target, item_names
     const left_out: Partial<Record<ImportList, string | null>> = pasted && !pending_import?.reduction
         ? Object.fromEntries(IMPORT_LISTS.map(category => [category, leftOutLine(category, pasted)])) : {};
     const displayed_setpoint = candidate?.setpoint ?? blueprint?.setpoint;
-    const imported_copies = (selected_selections.target ? selected_incoming?.fill?.values.copies : undefined) ?? current_target.copies;
+    const imported_copies = (written_setpoint ?? current_target).copies;
+    const asked_copies = blueprint && heldSetpoint(blueprint, import_selections.target, current_target).copies;
     const fluid_products = pasted?.fluid_products ?? [];
     const paste_setpoint_refusal = pasted?.setpoint_refusal;
     const show_paste_setpoint_refusal = paste_setpoint_refusal !== undefined && (
@@ -277,7 +276,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
         selected_incoming, selected_selections, selected_preview,
         import_causes, can_import, importedForm, pasteToStore,
         notes_shown_as_causes, ground_inserters, requester_notes, clock_causes,
-        import_errors, later_progress, left_out, displayed_setpoint, imported_copies,
+        import_errors, later_progress, left_out, displayed_setpoint, imported_copies, asked_copies,
         pasted, paste_setpoint_refusal, show_paste_setpoint_refusal,
         paste_item_names, paste_setpoint_items, fluid_selected, modeled_fluid,
         selected_inserters, selected_machines, unit_outline, force_full_import,

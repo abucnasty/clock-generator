@@ -166,7 +166,7 @@ describe('the unresolved count', () => {
         drafts = withDraft(drafts, context, 'lane-export:10:1', null, { text: 'x', error: 'Enter a number.' });
         drafts = withDraft(drafts, context, 'lane-export:10:2', null, { text: '-3', error: 'Enter a rate above 0.' });
         expect(blockingDraftKeys(drafts, context, rows)).toEqual(['lane-export:10:2']);
-        const blockers = pasteBlockers({ preview: { counts: [{ replacing: true }], crossings: [], geometry_problem: null }, writes_setpoint: false,
+        const blockers = pasteBlockers({ preview: { counts: [{ replacing: true, incoming: 1 }], crossings: [], geometry_problem: null }, writes_setpoint: false,
             blueprint: { questions: unresolvedCount([asked[0]]), failed: false, asking: false }, acknowledged: false,
             lane_rate_drafts: blockingDraftKeys(drafts, context, rows).length });
         expect(blockers.map(cause => cause.code)).toEqual(['questions', 'lane-rate']);

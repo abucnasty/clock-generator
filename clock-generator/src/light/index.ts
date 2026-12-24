@@ -164,4 +164,4 @@ export { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, ou
 
 export { isBlockingQuestion, OUTPUT_END_ANSWERS, type ImportList, type OutputEndAnswer } from "../import/outcome";
 export { configurationFromImport, importReplaces, IMPORT_LISTS } from "../import/configuration-from-import";
-export type { ImportPolicy, ImportSelections } from "../import/configuration-from-import";
+export type { ImportSelections } from "../import/configuration-from-import";
