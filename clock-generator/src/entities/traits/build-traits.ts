@@ -2,6 +2,7 @@ import { ItemSet } from "../../data/item-ref";
 import { ItemMap, itemRef, type ItemRef } from "../../data/item-ref";
 import { machinePlacesResults } from "../../config/machine-prototype";
 import { withoutOutsideSupply } from "../../config/outside-supply";
+import { withGameSpeeds } from "../../config/game-speeds";
 import { withBurnedFuels } from "../../config/supplied-fuel";
 import { chestAsModelled } from "../../config/modelled-chest";
 import { BeltConfig, ChestConfig, Config } from "../../config/schema";
@@ -207,7 +208,9 @@ function inserterTraitsOf(
  * The ends an inserter of the config reads, from the game data: each belt's lanes, each machine's traits and products,
  * each chest with the items put into it, and the view inserterEndItems reads them through
  */
-function endsOf(config: Config) {
+function endsOf(given: Config) {
+    // a rounded crafting speed is the game's (game-speeds.ts)
+    const config = withGameSpeeds(given);
     const belt_lanes = new Map<number, readonly Lane[]>();
     config.belts.forEach((belt: BeltConfig) => belt_lanes.set(belt.id, lanesOf(belt)));
 

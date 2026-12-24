@@ -5,6 +5,7 @@
  * of quality, of the signals each and anything, or of the 32-bit range of a signal, which no clock here reaches.
  */
 import { FactorioBlueprint } from "../blueprints/blueprint";
+import { wire } from "../blueprints/components";
 
 type Signals = Map<string, number>;
 
@@ -53,16 +54,25 @@ export class CircuitReplay {
     private readonly on = new Map<number, boolean>();
     private sums = new Map<string, Signals>();
 
+    /** Throws on a wire between a red and a green connector */
     constructor(blueprint: Pick<FactorioBlueprint, "entities" | "wires">) {
         for (const entity of blueprint.entities) {
             this.behavior.set(entity.entity_number, (entity.control_behavior ?? {}) as Behavior);
             this.names.set(entity.entity_number, entity.name);
             this.on.set(entity.entity_number, (entity.control_behavior as Behavior | undefined)?.is_on !== false);
         }
-        for (const [from, from_connector, to, to_connector] of blueprint.wires) {
+        for (const connection of blueprint.wires) {
+            const [from, from_connector, to, to_connector] = connection;
+            if (wire.mixesColors(connection)) {
+                throw new Error(`A wire joins ${this.describe(from, from_connector)} and ${this.describe(to, to_connector)}`);
+            }
             this.parent.set(this.find(`${from}:${from_connector}`), this.find(`${to}:${to_connector}`));
         }
         this.sums = this.sumNetworks();
+    }
+
+    private describe(entity_number: number, connector: number): string {
+        return `the ${wire.connectorColor(connector)} connector ${connector} of ${this.names.get(entity_number) ?? "entity"} ${entity_number}`;
     }
 
     private find(node: string): string {
@@ -138,9 +148,10 @@ export class CircuitReplay {
                 : condition.constant ?? 0;
             return compare(condition.comparator, first, second);
         };
-        // conditions joined by "and" bind tighter than "or", which is how a condition joins the one before it unless it says otherwise
+        // conditions joined by "and" bind tighter than "or", which is how a condition joins the one before it unless it says otherwise;
+        // an empty list does not hold
         let result = false;
-        let group = true;
+        let group = conditions.length > 0;
         conditions.forEach((condition, index) => {
             if (index > 0 && condition.compare_type !== "and") {
                 result = result || group;
