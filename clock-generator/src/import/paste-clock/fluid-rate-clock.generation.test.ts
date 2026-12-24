@@ -394,7 +394,8 @@ describe("a molten setpoint through a passive caster pool", () => {
         const wrapper: typeof real = {
             ...real,
             core: { run(request) {
-                const { options }: { options: string } = JSON.parse(request);
+                const { kind, options }: { kind?: string; options: string } = JSON.parse(request);
+                if (kind === "held_series") return real.core.run(request);
                 const { disturbance_trial }: Pick<RunOptions, "disturbance_trial"> = JSON.parse(options);
                 if (tested || disturbance_trial?.loss.kind !== "none") return real.core.run(request);
                 tested = true;

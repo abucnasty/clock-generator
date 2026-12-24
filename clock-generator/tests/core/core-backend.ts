@@ -58,7 +58,8 @@ export function askingMembers<T>(
     const original = backend.core;
     backend.core = { run(request) {
         const asked: CoreTestRequest = JSON.parse(request);
-        if (matches && !matches(asked)) return original.run(request);
+        // a series read of a run already made has no options and no members
+        if (asked.kind === "held_series" || matches && !matches(asked)) return original.run(request);
         const answer = JSON.parse(original.run(JSON.stringify({ ...asked, members: { ...asked.members, ...members } })));
         if (answer.ok) {
             read(answer, asked);

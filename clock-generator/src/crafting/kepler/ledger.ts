@@ -100,6 +100,11 @@ export function withComparisonLedger<T extends Outcome>(
         if (backend && core) {
             backend.core = {
                 run(request) {
+                    // a series of a run already made: it steps no tick
+                    if (request.includes('"kind":"held_series"')) {
+                        if (stopped() || cost.failure) throw Error("Comparison stopped");
+                        return core.run(request);
+                    }
                     const answer = dispatch(() => core.run(request));
                     answered(answer);
                     return answer;

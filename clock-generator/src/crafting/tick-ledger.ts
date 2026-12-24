@@ -431,6 +431,13 @@ export function withTickPurpose<T>(purpose: TickPurpose, work: () => T, options:
     }
 }
 
+/** Counts work done later to the purpose running now: a run made again belongs to the question it first answered */
+export function tickPurposeKept(): <T>(work: () => T) => T {
+    if (scope === undefined) return work => work();
+    const { purpose } = scope;
+    return work => countedUnderPurpose(purpose, work, {});
+}
+
 /** The purposes of the work running now, outermost first, whether a ledger is open or not (see `runsThatMakeWindows`) */
 const purposes_running: TickPurpose[] = [];
 

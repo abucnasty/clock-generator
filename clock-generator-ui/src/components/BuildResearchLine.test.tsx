@@ -107,7 +107,8 @@ describe('the research line of an open build', () => {
                 const requests = await planCoreRequests(formDataToConfig(picked), core_assets);
                 return requests.flatMap(text => {
                     const { config } = JSON.parse(text) as { config?: string };
-                    if (config === undefined) return [];
+                    // a series read of a run already made has no config
+                    if (!config) return [];
                     const { drills } = JSON.parse(config) as Config;
                     return drills?.configs.map(drill => drill.target) ?? [];
                 });

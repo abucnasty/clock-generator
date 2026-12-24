@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { misses, sample, variants } from "../../../tests/configs/kepler-chest";
-import { checkColdTrace, checkDispatches } from "../../../tests/configs/kepler-trace";
+import { checkColdTrace, checkDispatches, readsHeldSeries } from "../../../tests/configs/kepler-trace";
 import { isolatedPair } from "../../../tests/configs/isolated-output-swing-pair";
 import { encodeBlueprintFile } from "../../blueprints/serde";
 import { decodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
@@ -64,7 +64,8 @@ test.each(native_variants)("native comparison and exact plain export for %s", (n
         const wire = checkDispatches(clock, core.mock.calls, core.mock.results.map(r => r.value));
         const [cost] = costs;
         expect(costs).toHaveLength(1);
-        expect(cost).toMatchObject({ attempts: core.mock.calls.length, dispatches: core.mock.calls.length,
+        const runs = core.mock.calls.filter(([text]) => !readsHeldSeries(text)).length;
+        expect(cost).toMatchObject({ attempts: runs, dispatches: runs,
             refused: 0, unknown: 0, outcome: "verified" });
         expect(cost.ledger!.rows.reduce((sum, row) => sum + row.ticks, 0)).toBe(wire.stepped);
         core.mockRestore();
@@ -236,7 +237,7 @@ test("native failures, incomplete coverage and altered exports never publish", (
             const run = core.run.bind(core);
             let calls = 0, cancelled = false;
             const inject = vi.spyOn(core, "run").mockImplementation(text => {
-                if (++calls === at) {
+                if (!readsHeldSeries(text) && ++calls === at) {
                     if (failure === "refusal") return '{"ok":false,"refused":"injected"}';
                     if (failure !== "cancelled") throw Error(failure);
                     cancelled = true;

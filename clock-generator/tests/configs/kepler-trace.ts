@@ -41,12 +41,16 @@ export function checkColdTrace(config: Config, { result }: ClockAlternative, arm
     return answer.loop_ledger;
 }
 
+/** A request for a series of a run already made: it runs nothing, so the comparison counts no dispatch for it */
+export const readsHeldSeries = (request: string): boolean => JSON.parse(request).kind === "held_series";
+
 /** Independently check actual core controls, including split ranges at wrap, and count exposed loop work. */
 export function checkDispatches(clock: ClockAlternative, calls: [string][], answers: string[]) {
     const shifts = new Set<number>();
     const { schedule, clock_windows } = clock.result;
     let stepped = 0, empty = 0, first_empty = 0, losses = 0;
     for (const [i, [text]] of calls.entries()) {
+        if (readsHeldSeries(text)) continue;
         const answer = JSON.parse(answers[i]);
         expect(answer.ok).toBe(true);
         for (const name of ["prepare", "fill", "backpressure_prepare", "warm_up", "span", "extra_span", "loss"]) {
