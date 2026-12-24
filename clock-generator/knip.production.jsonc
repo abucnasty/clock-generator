@@ -1,7 +1,7 @@
 {
   // knip --production (npm run knip:prod): the production code only, without the tests, so an export that only tests
   // read is reported. Plain `npm run knip` reads knip.json and checks tests and dev dependencies too.
-  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
   "entry": [
     "src/worker-engine/index.ts!",
     "src/search-route/index.ts!",
@@ -31,6 +31,20 @@
   // The files below hold exports that only tests read, or are files that only tests import, each with its reason.
   // A new dead file, or a dead export in a file not listed, fails the check.
   "ignoreIssues": {
+    // The six entries below re-export names that only tests import from them. A re-export that nothing imports still
+    // fails `npm run knip`.
+    // chestAcceptsItem and the entity schemas
+    "src/config/index.ts": ["exports"],
+    // exactWitnessTrial and five result types
+    "src/crafting/assessment/index.ts": ["exports", "types"],
+    // GROUP_GAP_TILES, validWitnessWires, witnessCircuitParity
+    "src/crafting/installation/index.ts": ["exports"],
+    // planBuild
+    "src/crafting/plan/allocation/index.ts": ["exports"],
+    // selectableAsStable, wakeLessFallbacksToRun
+    "src/crafting/search/index.ts": ["exports"],
+    // MiningDrillType
+    "src/entities/drill/index.ts": ["exports"],
     // Tier 2/3 kept: graph invariants, only tests import it
     "src/crafting/graph/invariants.ts": ["files"],
     // Tier 2/3 kept: graph snapshot, only tests import it

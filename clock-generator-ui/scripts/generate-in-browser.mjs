@@ -6,7 +6,8 @@
 // production build is what is deployed. The three worker reference cases run on each server's plain URL.
 // Three pages run at once, each in a browser context of its own.
 // Needs the engine built and the game data and examples copied, which `npm run build` does, and, once,
-// `npx playwright install --only-shell chromium`.
+// `PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install --only-shell chromium` (checkouts share the browsers, and without
+// the variable an install removes those of other Playwright versions).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { inflateSync } from 'node:zlib';
