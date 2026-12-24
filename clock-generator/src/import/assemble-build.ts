@@ -28,7 +28,7 @@ import { splitterFeedsOf } from './splitter-feeds';
 import { throttlesOf } from './throttles';
 import { tileOf, type BuildWorld, type Point } from './world';
 import { walkOutputLines } from './output-walk';
-import { BELT_LEFT_OUT_NOTES, BLOCKING_FILTERS, CHEST_TYPES, CIRCUIT_NOTES, DRILL_TYPES, FLOWS_UNREAD_NOTES, GEOMETRY_NOTES, ID_DIFFERENCE_NOTES, ID_PROBLEM_NOTES, LEFT_OUT_INSERTER_NOTES, Notes, PICKUP_NOTES, QUESTION_ORDER, RECYCLER_NOTES, SPEED_PROBLEM_NOTES, SPEED_UNREAD_NOTES, WORLD_NOTES, byNumber, compareText, flowsDataOf, geometryDataOf, hasRemovedDownstreamActorOnEdgeEnd, idsDataOf, itemsOfFilters, mergedOf, leftOutDrillsOf, notClockedOf, own, position, machinePasteCauses, speedDataOf, unknownRecipesOf, worstOf } from './assemble-data';
+import { BELT_LEFT_OUT_NOTES, BLOCKING_FILTERS, CHEST_TYPES, CIRCUIT_NOTES, DRILL_TYPES, FLOWS_UNREAD_NOTES, GEOMETRY_NOTES, ID_DIFFERENCE_NOTES, ID_PROBLEM_NOTES, LEFT_OUT_INSERTER_NOTES, Notes, PICKUP_NOTES, QUESTION_ORDER, RECYCLER_NOTES, SPEED_PROBLEM_NOTES, SPEED_UNREAD_NOTES, WORLD_NOTES, byNumber, compareText, flowsDataOf, geometryDataOf, hasRemovedDownstreamActorOnEdgeEnd, idsDataOf, itemsOfFilters, mergedOf, leftOutDrillsOf, notClockedOf, own, position, speedDataOf, unknownRecipeCauses, unknownRecipesOf, worstOf } from './assemble-data';
 import type { Cut, PickupRefusal } from './assemble-data';
 import { buildImportSpeeds, outputLinesOf, readEntityCounts, terminalsAtCut } from './assemble-output-lines';
 
@@ -693,6 +693,8 @@ export function assemble(
     for (const i of kept_inserters) row_of.set(i.entity_number, { list: "inserters", id: i.id });
     for (const c of kept_chests) row_of.set(c.entity_number, { list: "chests", id: c.id });
     for (const b of ids.belts) for (const n of b.lines) for (const piece of line_of.get(n)?.pieces ?? []) if (!row_of.has(piece)) row_of.set(piece, { list: "belts", id: b.id });
+    // the speeds also have entities that get no row, which their own notes tell of
+    for (const n of speeds.quality_module_owners ?? []) if (row_of.has(n)) notes.add("speeds:quality-modules", n);
     const ground_inserters: GroundInserter[] = [...ground_ends].sort(([a], [b]) => a - b).map(([entity_number, ground]) => {
         const { name, quality, position } = entity_of.get(entity_number)!;
         const { pickup, drop } = ends_of.get(entity_number)!;
@@ -729,7 +731,7 @@ export function assemble(
     const build: ImportBuild = {
         kind: "build",
         paste_causes: cut === undefined ? [
-            ...machinePasteCauses(speeds.quality_module_owners ?? [], unknownRecipesOf(listed.machines, machine_number, data), world, geometry, flows, flows_data, fluid_topology, paste_notes),
+            ...unknownRecipeCauses(unknownRecipesOf(listed.machines, machine_number, data), world, geometry, flows, flows_data, fluid_topology, paste_notes),
             ...entities.flatMap(e => world.entity(e.entity_number)?.prototype === "inserter"
                 ? inserter_filters.get(e.entity_number)?.causes ?? [] : []),
             ...flows.mixed_lanes,

@@ -109,7 +109,7 @@ export function selectedPasteCauses(pasted: PastedBlueprint, repeat: RepeatView 
         return kept_rows === null || entity.row === undefined || kept_rows.has(`${entity.row.list}:${entity.row.id}`);
     };
     return causes.filter(cause => {
-        if (cause.code === 'quality-module' || cause.code === 'unknown-recipe') {
+        if (cause.code === 'unknown-recipe') {
             return cause.unresolved.length > 0 || [cause.entity_number, ...cause.dependencies].some(keepsEntity);
         }
         if (cause.code === 'mixed-quality-lane') return cause.pieces.some(keepsEntity);
