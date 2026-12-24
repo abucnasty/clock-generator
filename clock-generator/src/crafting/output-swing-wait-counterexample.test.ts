@@ -3,10 +3,26 @@ import { expect, it } from "vitest";
 import { parseConfig } from "../config/loader";
 import { verdictWithCopies } from "./copies-verdict";
 import { clockFromWindows } from "./plan/unclocked-run";
+import { currentRunBackend } from "./plan/run-backend";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { outputSwingLimitOf } from "./plan/output-swing-limit";
 import { ladderInputsOf } from "./shared-lane-verdict";
 import { copiesSpanOf } from "./shared-lane-verdict-runs";
+
+/** The ladder asks for the events of the lines only; this asks for each hand with what held it up */
+function withWholeHands<T>(work: () => T): T {
+    const backend = currentRunBackend()!, original = backend.core;
+    backend.core = { ...original, run: request => {
+        const { members, ...asked } = JSON.parse(request);
+        delete members.line_events;
+        return original.run(JSON.stringify({ ...asked, members }));
+    } };
+    try {
+        return work();
+    } finally {
+        backend.core = original;
+    }
+}
 
 it("can judge zero wait on shared buffers whose downstream inserters miss free-cadence puts", async () => {
     const recipe = "copper-cable";
@@ -67,8 +83,8 @@ it("can judge zero wait on shared buffers whose downstream inserters miss free-c
     expect(judged?.output_lines?.waits).toEqual([]);
 
     const input = ladderInputsOf(config, windows, 256);
-    const { run } = copiesSpanOf(config, { rows: [], copies: { later: ["whole"] } },
-        input.windows, 256, input.window_cycles, quiet, input.ends);
+    const { run } = withWholeHands(() => copiesSpanOf(config, { rows: [], copies: { later: ["whole"] } },
+        input.windows, 256, input.window_cycles, quiet, input.ends));
     expect([run.from, run.to]).toEqual(judged?.output_lines?.window);
     type Hand = { copy: number; inserter: number; arrival: number; last: number | null; stacks: { put: number }[];
         blocked: number | null; free_cadence: boolean; queued: number | null; held: number | null };
