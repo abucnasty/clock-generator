@@ -28,7 +28,8 @@ WebAssembly simulator built (`npm run build:core`) first.
 - `npm run preview` serves the built `dist/`.
 - `npm run test:browser` ([scripts/generate-in-browser.mjs](scripts/generate-in-browser.mjs)) generates a clock for the
   logistic science example and checks the worker reference builds in headless Chromium, on the dev server and on the
-  built `dist/`, failing on any error the page or a worker reports. It needs `npm run build` first and, once,
+  built `dist/`, failing on any error the page or a worker reports. `npm run test:browser -- --part 1/2` runs one part of
+  its steps ([scripts/browser-steps.ts](scripts/browser-steps.ts)). It needs `npm run build` first and, once,
   `npx playwright install --only-shell chromium`.
 - Vite copies the game data and the example builds ("Try an example") from `../clock-generator/resources` into
   `public/` whenever it starts, for `dev` and `build` alike ([scripts/game-data-plugin.ts](scripts/game-data-plugin.ts)),
