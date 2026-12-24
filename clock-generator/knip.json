@@ -1,5 +1,5 @@
 {
-  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
     "src/worker-engine/index.ts",
     "src/search-route/index.ts",
@@ -32,5 +32,6 @@
     "tests/**/*.{ts,js}",
     "tests/committed-data.cjs"
   ],
+  "ignoreBinaries": ["sha256sum"],
   "ignoreExportsUsedInFile": true
 }

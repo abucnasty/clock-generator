@@ -204,13 +204,13 @@ export function NumberField({
                             notched={shrink_label || undefined}
                             inputRef={props.ref}
                             value={shown}
-                            onBlur={(e) => {
+                            onBlur={(e: React.FocusEvent<HTMLInputElement>) => {
                                 // the base handler reads the full text, so it runs before the shown text is rounded again
                                 if (draft) draft.onBlur?.();
                                 else if (rejected_text === undefined) props.onBlur?.(e);
                                 setFocused(false);
                             }}
-                            onChange={(e) => {
+                            onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
                                 edited_since_focus.current = true;
                                 const text = e.target.value;
                                 if (draft) {
@@ -221,7 +221,7 @@ export function NumberField({
                                 setRejected(null);
                                 props.onChange?.(e);
                             }}
-                            onFocus={(e) => {
+                            onFocus={(e: React.FocusEvent<HTMLInputElement>) => {
                                 edited_since_focus.current = false;
                                 props.onFocus?.(e);
                                 onInputFocus?.();

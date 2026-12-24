@@ -24,6 +24,10 @@ import { encodeShareLink } from '@/utils/shareLink';
 import { parseFormConfig } from '@/utils/configForm/formConfig';
 import type { EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from '@/worker/types';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
+import '@/test/fastPage';
+import { partOf } from '@/test/testPart';
+
+const part = partOf('App', 'edits');
 
 // These tests mount the full page and can switch builds and generate several times on a shared CI runner.
 vi.setConfig({ testTimeout: 20_000 });
@@ -211,7 +215,7 @@ const installGuide = () => screen.queryByRole('button', { name: 'Install guide' 
 const copyAction = () => Array.from(document.querySelectorAll('button, [role="button"]'))
     .filter(button => /^Copy/.test(button.textContent ?? '') && !isInaccessible(button));
 
-describe('the page\'s blueprint of a selected clock with no enable windows', () => {
+if (part === 'main') describe('the page\'s blueprint of a selected clock with no enable windows', () => {
     it('is not offered: no Install guide, no Copy', async () => {
         await generated(clock(true));
         expect({ installGuide: installGuide() !== null, copy: copyAction().length > 0 }).toEqual({ installGuide: false, copy: false });
@@ -229,7 +233,7 @@ async function switchBuild(label: string) {
     await click(within(openMenu()).getByText(label));
 }
 
-it.each(['Delete', 'Open shared'])('brings back the clock set aside for %s when the store has no record', async action => {
+if (part === 'main') it.each(['Delete', 'Open shared'])('brings back the clock set aside for %s when the store has no record', async action => {
     const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
     await generated({ ...clock(false), blueprintString: 'uncached-clock' });
     if (action === 'Delete') {
@@ -268,7 +272,7 @@ async function holdClockRead(kept: ResultsStore, at: 'first read' | 'retry') {
     return { reads, release: () => release() };
 }
 
-it('cannot mark a clock shown after a new mount moved to a blank build', async () => {
+if (part === 'main') it('cannot mark a clock shown after a new mount moved to a blank build', async () => {
     const { page_results: markers } = await vi.importActual<typeof import('./pageResults')>('./pageResults');
     vi.spyOn(page_results, 'writeShownMarker').mockImplementation(markers.writeShownMarker);
     const kept = await generateAndStoreClock();
@@ -287,7 +291,7 @@ it('cannot mark a clock shown after a new mount moved to a blank build', async (
     expect(touch).not.toHaveBeenCalled();
 });
 
-it('keeps the saved Results view until the startup retry resolves', async () => {
+if (part === 'main') it('keeps the saved Results view until the startup retry resolves', async () => {
     const kept = await generateAndStoreClock();
     cleanup();
     const savedView = () => readBuildViewContext(localStorage, 'default').view;
@@ -315,7 +319,7 @@ async function generateDuringRestore() {
     return { reads, release, id, before };
 }
 
-it('retries a superseded read exactly once on empty cancellation', async () => {
+if (part === 'main') it('retries a superseded read exactly once on empty cancellation', async () => {
     const { reads, release } = await generateDuringRestore();
     expect(reads).toHaveBeenCalledOnce();
     await click(header().getByRole('button', { name: 'Cancel' }));
@@ -324,7 +328,7 @@ it('retries a superseded read exactly once on empty cancellation', async () => {
     expect(clockName()).not.toBeNull();
 });
 
-it.each(['before', 'after'])('keeps a generation failure when a held read returns %s the failure', async order => {
+if (part === 'main') it.each(['before', 'after'])('keeps a generation failure when a held read returns %s the failure', async order => {
     const { reads, release, id, before } = await generateDuringRestore();
     if (order === 'before') await act(async () => release());
     await act(async () => failPlan!());
@@ -343,7 +347,7 @@ it.each(['before', 'after'])('keeps a generation failure when a held read return
     expect(document.body.textContent).not.toContain('Held plan failed');
 });
 
-it('leaves a new build without clocks when Undo returns from a build with stored results', async () => {
+if (part === 'main') it('leaves a new build without clocks when Undo returns from a build with stored results', async () => {
     await generateAndStoreClock();
     await switchBuild('New build');
     const blank = activeBuild();
@@ -358,7 +362,7 @@ it('leaves a new build without clocks when Undo returns from a build with stored
     expect(clockName()).toBeNull();
 });
 
-describe('the notice that another tab changed the build', () => {
+if (part === 'main') describe('the notice that another tab changed the build', () => {
     const copies = () => document.getElementById(ELEMENT_IDS.targetCopies) as HTMLInputElement;
     const rate = () => document.getElementById(ELEMENT_IDS.targetRate) as HTMLInputElement;
     const editCopies = (value: string) => act(async () => {
@@ -399,7 +403,7 @@ describe('the notice that another tab changed the build', () => {
     });
 });
 
-it('ignores an outstanding file after Reset and Undo return to identical build data', async () => {
+if (part === 'main') it('ignores an outstanding file after Reset and Undo return to identical build data', async () => {
     await generated(clock(false));
     const initial = clockName()!.textContent;
     let release: (() => void) | undefined;
@@ -418,7 +422,7 @@ it('ignores an outstanding file after Reset and Undo return to identical build d
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
 });
 
-it('restores a sampled clock on Reset and Undo without accepting a late proof or saving it', async () => {
+if (part === 'main') it('restores a sampled clock on Reset and Undo without accepting a late proof or saving it', async () => {
     const view = clock(false);
     const sample = { ...view, proofIdentity: { id: view.id, clock_sha256: 'original' },
         assessment: { ...view.assessment, proof_ledger: [
@@ -447,7 +451,7 @@ it('restores a sampled clock on Reset and Undo without accepting a late proof or
     expect(saveClock.mock.calls.at(-1)![0].alternatives[0].assessment.proof_ledger).toEqual(proof.proof_ledger);
 });
 
-it('shows the qualified setpoint as a pip in the Results header', async () => {
+if (part === 'main') it('shows the qualified setpoint as a pip in the Results header', async () => {
     const item = { name: 'iron-gear-wheel', quality: 'uncommon' } as const;
     localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(build({
         setpoint: { item, items_per_second: 1, copies: 1 },
@@ -459,7 +463,7 @@ it('shows the qualified setpoint as a pip in the Results header', async () => {
     expect(summary?.textContent).toMatch(/Uncommon iron gear wheel/i);
 });
 
-describe('the page footer', () => {
+if (part === 'main') describe('the page footer', () => {
     it.each(['Paste', 'Configure', 'Results'])('offers changelog, credits and support on %s', async (stage) => {
         if (stage === 'Results') {
             await generated(clock(false));
@@ -478,7 +482,7 @@ describe('the page footer', () => {
     });
 });
 
-describe('the blank build introduction', () => {
+if (part === 'main') describe('the blank build introduction', () => {
     it.each(['Build by hand', 'Hide this introduction'])('reveals Build check when choosing %s', async (action) => {
         const { container } = await mountApp();
         const intro = screen.getByRole('region', { name: 'Make a clock for your build' });
@@ -571,7 +575,7 @@ const assetOf = (kind: string, grade: string) => [`${kind}, ${grade[0].toUpperCa
 const keysOf = (row: SavedInserter) => ({ prototype: 'prototype' in row, quality: 'quality' in row });
 
 // each case drives the whole page; under the full suite's load one takes several seconds
-describe('a build file whose inserters omit kind and quality', () => {
+if (part === 'edits') describe('a build file whose inserters omit kind and quality', () => {
     beforeEach(captureDownloads);
 
     it('saves them omitted after an unrelated edit', async () => {
@@ -618,7 +622,7 @@ describe('a build file whose inserters omit kind and quality', () => {
     });
 });
 
-describe('the Build check after an inserter edit', () => {
+if (part === 'edits') describe('the Build check after an inserter edit', () => {
     beforeEach(() => {
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         validate = validateBuild;
@@ -725,7 +729,7 @@ describe('the Build check after an inserter edit', () => {
     });
 });
 
-describe('machines whose recipe the game data does not have', () => {
+if (part === 'edits') describe('machines whose recipe the game data does not have', () => {
     beforeEach(() => {
         captureDownloads();
         validate = validateBuild;
@@ -819,7 +823,7 @@ describe('machines whose recipe the game data does not have', () => {
     });
 });
 
-it.each([
+if (part === 'edits') it.each([
     ['iron-gear-wheel', 'The simulator can’t run basic oil processing yet. Leave its section out.'],
     ['petroleum-gas', 'Basic oil processing uses fluid inputs. This recipe’s petroleum gas can’t be counted yet. Leave its section out.'],
 ])('explains the oil refinery refusal in Build check for %s', async (name, message) => {
@@ -847,7 +851,7 @@ it.each([
     expect(await panel.findByRole('group', { name: `Item: ${message}` })).toBeDefined();
 });
 
-describe('qualified items', () => {
+if (part === 'edits') describe('qualified items', () => {
     const normal = { name: 'iron-plate', quality: 'normal' } as const;
     const uncommon = { name: 'iron-plate', quality: 'uncommon' } as const;
     const co_product = { name: 'jellynut-seed', quality: 'uncommon' } as const;
@@ -1005,7 +1009,7 @@ describe('qualified items', () => {
     });
 });
 
-describe('Undo of the highest rounded setpoint', () => {
+if (part === 'edits') describe('Undo of the highest rounded setpoint', () => {
     /** Opens a build whose machine makes 121.33 gear wheels a second, with this rate as its setpoint */
     async function openTooHigh(items_per_second: Config['setpoint']['items_per_second']) {
         answerQuery = async query => ['lookups', 'config-file', 'machine-facts'].includes(query.kind) ? queryWorker(query) : new Promise(() => {});
@@ -1051,7 +1055,7 @@ describe('Undo of the highest rounded setpoint', () => {
     });
 });
 
-it('withdraws a comparison when switching to a duplicate of the same build', async () => {
+if (part === 'main') it('withdraws a comparison when switching to a duplicate of the same build', async () => {
     vi.stubEnv('VITE_KEPLER_COMPARE', '1');
     try {
         await generated({ ...clock(false), qualification: { qualifies: true, labels: [] } });

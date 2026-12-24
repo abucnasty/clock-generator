@@ -43,17 +43,20 @@ manual runs and Release calls.
 | Gen summary | The result of the Gen shards | Pull requests to `master` or `prod`, and runs with `generation` set to `true`. Correct when the changes are only documentation. |
 | Rec 1/2 and Rec 2/2 | The samples and fixtures of the blast, in two shards | Pull requests to `master` or `prod` only |
 | Rec summary | Compares the results with the record in `clock-generator/record/` | Pull requests to `master` or `prod` only. Correct when the changes are only documentation. |
-| UI build | knip, fast tests of the UI (`npm run test:fast`) and saves the Rust core module when it compiled the module | Each run |
-| UI samples | The UI tests that make the clock of each sample | Each run |
-| UI browser | Production bundle (`vite build`) and **Generate** in headless Chromium, on the development server and on the production files | Each run |
+| `UI unit 1/2` and `UI unit 2/2` | Fast tests of the UI (`npm run test:fast`), in two shards. The first shard also runs knip. The second saves the Rust core module when it compiled the module. | Each run |
+| UI build | The result of the `UI unit` shards | Each run |
+| UI samples 1/2 and UI samples 2/2 | The UI tests that make the clock of each sample, in two shards | Each run |
+| UI samples | The result of the UI samples shards | Each run |
+| UI browser 1/2 and UI browser 2/2 | Production bundle (`vite build`) and **Generate** in headless Chromium, on the development server and on the production files, in two shards | Each run |
+| UI browser | The result of the UI browser shards | Each run |
 
-All jobs start at the same time. Only `Unit tests`, `Gen summary` and `Rec summary` start after the jobs whose results they show.
+All jobs start at the same time. Only `Unit tests`, `Gen summary`, `Rec summary`, `UI build`, `UI samples` and `UI browser` start after the jobs whose results they show.
 
 When a pull request to `master` or `prod` changes only documentation, each job runs `.github/scripts/job-due.sh` and stops
 after its first steps, without tests. The check is then correct. Documentation is Markdown files, `docs/` and
 `clock-generator/docs/`. Docs checks always runs all its steps.
 
-The jobs `Unit`, `Gen`, `Rec` and `UI samples` use the Node add-on of the Rust core. The jobs `UI build`, `UI samples` and
+The jobs `Unit`, `Gen`, `Rec` and `UI samples` use the Node add-on of the Rust core. The jobs `UI unit`, `UI samples` and
 `UI browser` use its WebAssembly module. Each job gets them from the cache. If the cache does not have them for the same
 sources, the job compiles them. If the compile fails, the job fails. A pull request to `master` compiles them the quick way: the same
 sources, in less time, but not the files that ship. All other runs compile them the way that ships.

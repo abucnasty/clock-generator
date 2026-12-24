@@ -99,7 +99,8 @@ it('steps both drill percentages by ten in the list (11)', async () => {
     for (const [label, patch] of [['Mining speed bonus (%)', { speed_bonus: 0.1 }], ['Productivity (%)', { productivity: 10 }]] as const) {
         const input = screen.getByLabelText(label);
         const field = within(input.closest('.MuiFormControl-root')!);
-        expect(field.getByRole('button', { name: 'Decrease' }).hasAttribute('disabled')).toBe(true);
+        // productivity ends at 0; a speed bonus goes below it, as slower modules make it
+        expect(field.getByRole('button', { name: 'Decrease' }).hasAttribute('disabled')).toBe(label === 'Productivity (%)');
         await user.click(field.getByRole('button', { name: 'Increase' }));
         expect(onUpdate).toHaveBeenLastCalledWith(0, patch);
     }

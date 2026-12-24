@@ -1,5 +1,6 @@
 {
-  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": ["src/globals.d.ts", "scripts/check-icons.mjs", "scripts/generate-in-browser.mjs"],
-  "ignoreDependencies": ["clock-generator"]
+  "ignoreDependencies": ["clock-generator"],
+  "ignoreExportsUsedInFile": { "interface": true, "type": true }
 }

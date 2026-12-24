@@ -73,11 +73,14 @@ function jobRuns(id: string, context: Context): boolean {
 
 const needs = (id: string) => [workflow.jobs[id].needs ?? []].flat();
 // the jobs that end early when a pull request changes documentation only, and the jobs that tell what became of the shards
-const suites = ['unit-shards', 'unit-checks', 'core', 'generation-shards', 'record-shards', 'ui', 'ui-samples', 'browser'];
+const suites = ['unit-shards', 'unit-checks', 'core', 'generation-shards', 'record-shards', 'ui-shards', 'ui-samples-shards', 'browser-shards'];
 const summaries: Record<string, string[]> = {
     unit: ['unit-shards', 'unit-checks'],
     generation: ['generation-shards'],
     record: ['record-shards'],
+    ui: ['ui-shards'],
+    'ui-samples': ['ui-samples-shards'],
+    browser: ['browser-shards'],
 };
 
 describe('test.yml on master pushes', () => {
@@ -178,7 +181,10 @@ describe('test.yml on master pushes', () => {
     });
 
     it('fails a summary unless every job it stands for ended with success', () => {
-        const names: Record<string, string> = { unit: 'Result of the unit tests', generation: 'Result of the generation tests', record: 'Result of the shards' };
+        const names: Record<string, string> = {
+            unit: 'Result of the unit tests', generation: 'Result of the generation tests', record: 'Result of the shards',
+            ui: 'Result of the unit tests of the page', 'ui-samples': 'Result of the sample tests of the page', browser: 'Result of the browser checks',
+        };
         for (const [id, jobs] of Object.entries(summaries)) {
             expect(needs(id)).toEqual(jobs);
             // the condition holds when a job before it failed, was cancelled or was skipped: GitHub adds no success() to it
@@ -199,6 +205,32 @@ describe('test.yml on master pushes', () => {
         }
     });
 
+    it('runs each suite in two shards that take one part of it each, and starts the next run with the durations of the same part', () => {
+        const part = '${{ matrix.shard }}/${{ strategy.job-total }}';
+        const runs: Record<string, [step: string, option: string, durations?: string]> = {
+            'unit-shards': ['Unit tests', `--shard=${part}`, 'Durations of the last unit tests'],
+            'generation-shards': ['Generation tests', `--shard=${part}`, 'Durations of the last generation tests'],
+            'record-shards': ['Generate the jobs of the shard', `--shard ${part}`],
+            'ui-shards': ['Unit tests', `npm run test:fast -- --shard=${part}`, 'Durations of the last unit tests'],
+            'ui-samples-shards': ['Sample tests', `npm run test:samples -- --shard=${part}`, 'Durations of the last sample tests'],
+            'browser-shards': ['Generate in a browser', `npm run test:browser -- --part ${part}`],
+        };
+        const sharded = Object.keys(workflow.jobs).filter(id => workflow.jobs[id].strategy);
+        expect(sharded.sort()).toEqual(Object.keys(runs).sort());
+        for (const [id, [step, option, durations]] of Object.entries(runs)) {
+            // a shard that is cancelled by the failure of the other would hide its own failures
+            expect.soft(workflow.jobs[id].strategy, id).toEqual({ 'fail-fast': false, matrix: { shard: [1, 2] } });
+            expect.soft(workflow.jobs[id].name, id).toContain(part);
+            expect.soft(workflow.step(id, step).run, id).toContain(option);
+            if (!durations) continue;
+            const cache = workflow.step(id, durations).with!;
+            expect.soft(cache['restore-keys'], id).toMatch(/-shard-durations-\$\{\{ strategy\.job-total \}\}-\$\{\{ matrix\.shard \}\}-$/);
+            expect.soft(cache.key, id).toBe(`${cache['restore-keys']}\${{ github.run_id }}-\${{ github.run_attempt }}`);
+        }
+        const series = Object.entries(runs).flatMap(([id, [, , durations]]) => durations ? [workflow.step(id, durations).with!['restore-keys']] : []);
+        expect(new Set(series).size).toBe(series.length);
+    });
+
     it('runs the summary of the shards wherever the shards run, and nowhere else', () => {
         for (const context of [push, release, manual, pr, prod_pr, { ...pr, 'github.base_ref': 'feature/x' }, { ...manual, 'inputs.generation': false }]) {
             for (const [id, jobs] of Object.entries(summaries)) for (const job of jobs) {
@@ -211,14 +243,14 @@ describe('test.yml on master pushes', () => {
 describe('the compiled Rust core in test.yml', () => {
     const loads: Record<string, string> = {
         'unit-shards': 'addon', core: 'addon', 'generation-shards': 'addon', 'record-shards': 'addon',
-        ui: 'wasm', browser: 'wasm', 'ui-samples': 'addon wasm',
+        'ui-shards': 'wasm', 'browser-shards': 'wasm', 'ui-samples-shards': 'addon wasm',
     };
     const wasm_jobs = Object.keys(loads).filter(id => loads[id].includes('wasm'));
     // the first step of each job that uses the core
     const uses_core: Record<string, string> = {
         'unit-shards': 'Unit tests', core: 'Save the Rust core add-on', 'generation-shards': 'Generation tests',
-        'record-shards': 'Generate the jobs of the shard', ui: 'Unused files, exports and dependencies', browser: 'Build the UI',
-        'ui-samples': 'Sample tests',
+        'record-shards': 'Generate the jobs of the shard', 'ui-shards': 'Unused files, exports and dependencies', 'browser-shards': 'Build the UI',
+        'ui-samples-shards': 'Sample tests',
     };
 
     it('lets no job wait for another, except the summaries, which hold no machine while they wait', () => {
@@ -410,12 +442,13 @@ describe('the compiled Rust core in test.yml', () => {
             .filter(step => /engine-node\.node|engine_wasm_session\.wasm/.test(String(step.with?.path))).map(step => [id, step.name, step.if, step.with!.key]));
         expect(saves).toEqual([
             ['core', 'Save the Rust core add-on', "steps.due.outputs.due != 'false' && steps.ready.outputs.same == 'true'", '${{ steps.rust-core.outputs.addon-key }}'],
-            ['ui', 'Save the Rust core module', "steps.due.outputs.due != 'false' && steps.ready.outputs.same == 'true'", '${{ steps.rust-core.outputs.wasm-key }}'],
+            // of the two shards one saves
+            ['ui-shards', 'Save the Rust core module', "steps.due.outputs.due != 'false' && matrix.shard == 2 && steps.ready.outputs.same == 'true'", '${{ steps.rust-core.outputs.wasm-key }}'],
         ]);
         expect(action.outputs['addon-key'].value).toBe('${{ steps.keys.outputs.addon }}');
         expect(action.outputs['wasm-key'].value).toBe('${{ steps.keys.outputs.wasm }}');
         // a step without a status function in its `if` does not run after a failed step
-        for (const [id, tests, save] of [['core', 'Tests', 'Save the Rust core add-on'], ['ui', 'Unit tests', 'Save the Rust core module']]) {
+        for (const [id, tests, save] of [['core', 'Tests', 'Save the Rust core add-on'], ['ui-shards', 'Unit tests', 'Save the Rust core module']]) {
             const names = workflow.steps(id).map(step => step.name);
             expect(names.indexOf(tests)).toBeGreaterThan(-1);
             expect(names.indexOf(save)).toBeGreaterThan(names.indexOf(tests));
@@ -428,7 +461,7 @@ describe('the compiled Rust core in test.yml', () => {
         expect(scripts.build).toBe('npm run build:deps && npm run build:core && tsc -b && vite build');
         expect(scripts['build:deps']).toBe('cd ../clock-generator && npm ci && npm run build');
         expect(read('.github/scripts/rust-core.sh')).toContain('wasm) cd "$ROOT/clock-generator-ui" && npm run build:core ;;');
-        for (const id of ['ui', 'browser']) {
+        for (const id of ['ui-shards', 'browser-shards']) {
             expect.soft(workflow.step(id, 'Install the engine'), id).toMatchObject({ run: 'npm ci', 'working-directory': 'clock-generator' });
             expect.soft(workflow.step(id, 'Build the engine'), id).toMatchObject({ run: 'npm run build', 'working-directory': 'clock-generator' });
         }
@@ -448,20 +481,20 @@ describe('the compiled Rust core in test.yml', () => {
         }
         expect(checks).toContain("command: ['npx', '--no-install', 'tsc', '-b'], cwd: page");
         expect(checks).not.toContain("'knip'], cwd: page");
-        expect(workflow.step('ui', 'Unused files, exports and dependencies').run).toBe('npm run knip');
-        const ui_step_names = workflow.steps('ui').map(step => step.name);
+        expect(workflow.step('ui-shards', 'Unused files, exports and dependencies')).toMatchObject({ if: "steps.due.outputs.due != 'false' && matrix.shard == 1", run: 'npm run knip' });
+        const ui_step_names = workflow.steps('ui-shards').map(step => step.name);
         expect(ui_step_names.indexOf('Unused files, exports and dependencies')).toBeGreaterThan(ui_step_names.indexOf('Rust core is ready'));
-        expect(workflow.step('browser', 'Build the UI').run).toBe('npx --no-install vite build');
-        expect(workflow.steps('ui').some(step => step.name === 'Build the UI')).toBe(false);
+        expect(workflow.step('browser-shards', 'Build the UI').run).toBe('npx --no-install vite build');
+        expect(workflow.steps('ui-shards').some(step => step.name === 'Build the UI')).toBe(false);
         expect(read('.github/workflows/release.yml').match(/npm run build$/gm)).toHaveLength(2);
         // Code checks and UI browser run under the same conditions as UI build on PR, master push and release
         for (const context of [pr, push, release]) {
-            for (const id of ['unit-checks', 'browser', 'ui']) expect.soft(jobRuns(id, context), id).toBe(true);
+            for (const id of ['unit-checks', 'browser-shards', 'ui-shards']) expect.soft(jobRuns(id, context), id).toBe(true);
         }
     });
 
     it('installs packages in the UI jobs only when the cache has none for these lock files', () => {
-        for (const id of ['unit-checks', 'ui', 'ui-samples', 'browser']) {
+        for (const id of ['unit-checks', 'ui-shards', 'ui-samples-shards', 'browser-shards']) {
             const steps = workflow.steps(id);
             const installs = steps.filter(step => /\bnpm (?:ci|install)\b/.test(step.run ?? ''));
             expect(installs, id).toHaveLength(2);
@@ -477,7 +510,7 @@ describe('the compiled Rust core in test.yml', () => {
     it('saves each cargo folder in one job, with the paths and the key it is restored with', () => {
         for (const [name, id, save, prefix, folder] of [
             ['Cargo folder of the add-on', 'core', 'Save the cargo folder of the add-on', 'cargo-addon-v2-', 'clock-generator-core/target/addon'],
-            ['Cargo folder of the module', 'ui', 'Save the cargo folder of the module', 'cargo-wasm-', 'clock-generator-core/target'],
+            ['Cargo folder of the module', 'ui-shards', 'Save the cargo folder of the module', 'cargo-wasm-', 'clock-generator-core/target'],
         ]) {
             const restore = actionStep(name);
             const saved = workflow.step(id, save);
@@ -489,6 +522,7 @@ describe('the compiled Rust core in test.yml', () => {
             expect.soft(restore.with!['restore-keys'], name).toBe(`${prefix}\${{ env.SIMULATOR_BUILD }}-\${{ runner.os }}-`);
             const output = `${restore.id}-key`;
             expect.soft(saved.with!.key, name).toBe(`\${{ steps.rust-core.outputs.${output} }}`);
+            if (id === 'ui-shards') expect.soft(saved.if, name).toContain(' && matrix.shard == 2 && ');
             expect.soft(saved.if, name).toContain(`steps.rust-core.outputs.${output} != ''`);
             const key = (hit: string, primary: string) => render(action.outputs[output].value, {
                 [`steps.${restore.id}.outputs.cache-hit`]: hit, [`steps.${restore.id}.outputs.cache-primary-key`]: primary,
