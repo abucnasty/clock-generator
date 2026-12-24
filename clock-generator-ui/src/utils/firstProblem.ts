@@ -1,4 +1,4 @@
-import { isPositiveRate, exceedsRatePrecision, RATE_PRECISION_ERROR, itemLabel as defaultItemLabel, type ItemRef, type SetpointRate, entityLabel } from 'clock-generator/light';
+import { isPositiveRate, exceedsRatePrecision, RATE_PRECISION_ERROR, itemLabel as defaultItemLabel, type ItemRef, type RecipeRef, type SetpointRate, entityLabel, unknownRecipeText } from 'clock-generator/light';
 import { COPIES_POSITIVE_PROBLEM, copiesProblem } from './copiesProblem';
 import type { InserterCoverageIssue } from 'clock-generator/browser';
 import type { CheckStatus } from './checkThenGenerate';
@@ -84,11 +84,20 @@ export interface Problem {
     text: string;
     /** Null for a next step that has nowhere to go */
     target: FocusTarget | null;
+    /** The text names an id as the build does: no id in it is said as its game name */
+    verbatim?: true;
+}
+
+/** The problem of a machine whose recipe the game data does not have, live and from the engine's check alike */
+export function unknownRecipeProblem(machine_id: number, recipe: RecipeRef): Problem {
+    return { text: `${entityLabel('machine', machine_id)} recipe: ${unknownRecipeText(recipe)}`, target: { kind: 'machine-recipe', machine_id }, verbatim: true };
 }
 
 interface ProblemsInput {
     setpoint: { item: ItemRef | null; items_per_second: SetpointRate; copies: number; counts?: TargetCounts };
-    machines: { id: number; recipe: import('clock-generator/light').RecipeRef | null }[];
+    machines: { id: number; recipe: RecipeRef | null }[];
+    /** Whether the game data does not have a recipe; left out while the data is not known */
+    isUnknownRecipe?: (recipe: RecipeRef) => boolean;
     /** The most the machines making (or, for a target that counts the item destroyed, destroying) the target item can make; null or left out while it is not known */
     machines_max?: MachinesMax | null;
     fluid?: boolean;
@@ -99,7 +108,7 @@ interface ProblemsInput {
  * make (which their recipes change). Coverage is collected separately by buildValidationIssues.
  * Empty when these field checks pass.
  */
-export function problemsOf({ setpoint, machines, machines_max = null, fluid = false }: ProblemsInput): Problem[] {
+export function problemsOf({ setpoint, machines, machines_max = null, fluid = false, isUnknownRecipe }: ProblemsInput): Problem[] {
     const problems: Problem[] = [];
     if (!setpoint.item) {
         problems.push({ text: PROBLEM_TEXT.noItem, target: { kind: 'target-item' } });
@@ -124,6 +133,8 @@ export function problemsOf({ setpoint, machines, machines_max = null, fluid = fa
                 text: PROBLEM_TEXT.machineWithoutRecipe(machine.id),
                 target: { kind: 'machine-recipe', machine_id: machine.id },
             });
+        } else if (isUnknownRecipe?.(machine.recipe)) {
+            problems.push(unknownRecipeProblem(machine.id, machine.recipe));
         }
     }
     // the engine's check refuses such a target too; said here, the player is sent to the field instead of a failed check

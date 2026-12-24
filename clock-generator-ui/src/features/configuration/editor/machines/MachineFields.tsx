@@ -1,4 +1,4 @@
-import { entityLabel } from 'clock-generator/light';
+import { entityLabel, unknownRecipeText } from 'clock-generator/light';
 import WarningAmber from '@mui/icons-material/WarningAmber';
 import { Box, ButtonBase, Tooltip, Typography } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
@@ -15,7 +15,7 @@ import { useGameNames } from '@/hooks/useGameNames';
 import { SELECT_NAMES } from '@/utils/a11yLabels';
 import type { MachineFormData } from '@/utils/configForm/formData';
 import {
-    burnsFuel, craftingMachineOf, craftingSpeedHint, FUEL_NO_QUALITY, fuelsOf, MACHINE_QUALITY_HELP, machineChoicePatch, machineSpeedText, prototypeSourceText,
+    burnsFuel, craftingMachineOf, craftingSpeedHint, FUEL_NO_QUALITY, fuelsOf, isUnknownRecipe, MACHINE_QUALITY_HELP, machineChoicePatch, machineSpeedText, prototypeSourceText,
     recipeNotMadeText, recipePatch,
 } from '@/utils/machinePrototype';
 
@@ -79,7 +79,7 @@ export function MachineIconPicker({ machine, onPatch, button_name, row_name, chi
 
 /**
  * The row's recipe among those its machine makes. The List row and the dialog pick it alike: a new recipe may also
- * choose the machine for it.
+ * choose the machine for it. A recipe that the game data does not have is marked.
  */
 export function MachineRecipeField({ machine, recipe_names, onPatch, input_aria_label, input_id, sx }: {
     machine: MachineFormData; recipe_names: string[]; onPatch: Patch; input_aria_label: string; input_id?: string; sx?: ComponentProps<typeof ItemPickerField>['sx'];
@@ -87,7 +87,8 @@ export function MachineRecipeField({ machine, recipe_names, onPatch, input_aria_
     const crafting_machines = useCraftingMachines();
     const recipes = useMachineRecipeOptions(machine.prototype, recipe_names);
     return <ItemPickerField kind="recipe" input_id={input_id} sx={sx} options={recipes.options} search_only_ids={recipes.search_only} value={machine.recipe}
-        onChange={value => onPatch(recipePatch(machine, value, crafting_machines))} label="Recipe" input_aria_label={input_aria_label} allow_custom />;
+        onChange={value => onPatch(recipePatch(machine, value, crafting_machines))} label="Recipe" input_aria_label={input_aria_label} allow_custom
+        error_text={machine.recipe && isUnknownRecipe(machine.recipe, crafting_machines) ? unknownRecipeText(machine.recipe) : undefined} />;
 }
 
 /** The hint under the Crafting Speed field: the machine's speed at its quality, and that modules and beacons change it */

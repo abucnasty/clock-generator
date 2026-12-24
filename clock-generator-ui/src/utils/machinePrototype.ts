@@ -1,4 +1,4 @@
-import { machineCanMake, machineForRecipe, prototypeTraitsOf } from 'clock-generator/light';
+import { machineCanMake, machineForRecipe, prototypeTraitsOf, type RecipeRef } from 'clock-generator/light';
 import type { CraftingMachineData, CraftingMachineInfo } from '../worker/types';
 import type { MachineFormData } from './configForm/formData';
 import { nameInSentence, sentenceStart } from './entityLabel';
@@ -133,6 +133,11 @@ export function craftingSpeedHint(row: Pick<MachineFormData, 'prototype' | 'qual
     if (machine === undefined) return `Modules, beacons and the machine's quality change a machine's speed. ${end}`;
     const quality = row.quality !== undefined && row.quality !== 'normal' ? ` (${qualityLabel(row.quality)})` : '';
     return `${machineName(machine.name)}${quality}: ${machineSpeedAtQuality(machine, row.quality)}× before modules and beacons, which change it. ${end}`;
+}
+
+/** Whether the game data does not have a recipe (a mod's); never before the lookups arrive */
+export function isUnknownRecipe(recipe: RecipeRef | null, data: CraftingMachineData): boolean {
+    return recipe !== null && data.machines.length > 0 && !Object.hasOwn(data.recipeCategories, recipe.name);
 }
 
 /** The machines of the data that can make a recipe, in the data's order */

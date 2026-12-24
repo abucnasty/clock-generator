@@ -1,4 +1,4 @@
-import { sameItem, outputLineAdvisoryGroups, type OutputLineFallbackFact, type SideLoadedDrop, entityLabel } from "clock-generator/light";
+import { sameItem, outputLineAdvisoryGroups, type OutputLineFallbackFact, type RecipeRef, type SideLoadedDrop, entityLabel } from "clock-generator/light";
 import type { InserterCoverageIssue, MachinePrototypeIssue, UncalibratedBeltPickup } from 'clock-generator/browser';
 import type { SetpointReason } from 'clock-generator/light';
 import { setpointRefusalWords } from './setpointRefusalText';
@@ -6,7 +6,7 @@ import type { GameNames } from './gameNames';
 import { advisoryLine, type Advisory } from './advisory';
 import type { ChestFormData, GroundInserterNote, InserterFormData } from './configForm/formData';
 import { entityLabelIn } from './entityLabel';
-import { coverageIssueElementId, focusIdOf, type FocusTarget, type Problem } from './firstProblem';
+import { coverageIssueElementId, focusIdOf, unknownRecipeProblem, type FocusTarget, type Problem } from './firstProblem';
 import { coverageHandledByChestIssue, outputChestIssueTitle, type OutputChestIssue } from './outputChestIssues';
 
 /** Structured check failures retain their identity when they cross the worker boundary. */
@@ -14,6 +14,8 @@ export type ValidationDiagnostic =
     | { kind: 'coverage'; issue: InserterCoverageIssue }
     /** `reason`: why the engine refused a setpoint (its code and data), which the page words in place of `message` */
     | { kind: 'field'; path: (string | number)[]; message: string; reason?: SetpointReason }
+    /** The game data does not have the recipe of a machine */
+    | { kind: 'unknown-recipe'; machine_id: number; recipe: RecipeRef }
     /** The engine refuses the build as a whole: its opening sentence, once, and each problem it found in its own words */
     | { kind: 'refusal'; opening?: string; problems: string[] }
     /** The engine refuses the inserters it names, by id, in the text it gives */
@@ -163,9 +165,10 @@ export function buildValidationIssues(input: Input): BuildValidationIssue[] {
         id, text, severity: 'error', blocks_generation: true, source: 'field', field_target,
         target: { kind: 'validation-issue', id },
     });
-    for (const problem of input.field_problems) {
-        if (problem.target) add(field(focusIdOf(problem.target), problem.text, problem.target));
-    }
+    const addProblem = ({ target, text, verbatim }: Problem) => {
+        if (target) add({ ...field(focusIdOf(target), text, target), ...(verbatim && { verbatim }) });
+    };
+    input.field_problems.forEach(addProblem);
     input.chest_issues.forEach(issue => add(chestValidationIssue(issue)));
     const addCoverage = (issue: InserterCoverageIssue) => {
         if (coverageHandledByChestIssue(issue, input.chest_issues, input.inserters)) return;
@@ -181,6 +184,8 @@ export function buildValidationIssues(input: Input): BuildValidationIssue[] {
     input.coverage.forEach(addCoverage);
     for (const diagnostic of input.failure?.diagnostics ?? []) {
         if (diagnostic.kind === 'coverage') { addCoverage(diagnostic.issue); continue; }
+        // the same issue as the live one, which keeps the first
+        if (diagnostic.kind === 'unknown-recipe') { addProblem(unknownRecipeProblem(diagnostic.machine_id, diagnostic.recipe)); continue; }
         if (diagnostic.kind === 'inserters') {
             // the same issue as the live refusal when it says the same, which keeps the first
             add({ id: 'inserter-scope', text: diagnostic.message, severity: 'error', blocks_generation: true, source: 'engine',

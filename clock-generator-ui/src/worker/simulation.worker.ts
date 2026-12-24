@@ -193,6 +193,8 @@ function handleValidate(request_id: number, given: Config): void {
             internal: isEngineRefusal(error) ? undefined : internalErrorOf(error),
             diagnostics: error instanceof clock_generator.InserterCoverageError
                 ? error.issues.map(issue => ({ kind: 'coverage' as const, issue }))
+                : error instanceof clock_generator.UnknownRecipeError
+                    ? error.machines.map(machine => ({ kind: 'unknown-recipe' as const, ...machine }))
                 // inserters that take from a belt and drop where a belt pickup cannot: the text once, and the inserters it names
                 : error instanceof clock_generator.BeltPickupSinkError
                     ? [{ kind: 'inserters' as const, ids: error.inserter_ids, message }]
@@ -299,6 +301,8 @@ function failureOf(error: unknown, fallback: string): { message: string; stack?:
     if (error instanceof clock_generator.FluidModelError) {
         return { message: FLUID_MODEL_MESSAGE[error.code] };
     }
+    // a recipe is named as the build names it, also where an item of that id has a game name
+    if (error instanceof clock_generator.UnknownRecipeError) return { message: error.message, stack: error.stack };
     return { message: error instanceof Error ? screenText(error.message) : fallback, stack: error instanceof Error ? error.stack : undefined };
 }
 

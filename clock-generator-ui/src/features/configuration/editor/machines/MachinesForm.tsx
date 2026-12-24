@@ -20,7 +20,7 @@ import { useEntityRows } from '@/hooks/useEntityRows';
 import { MachineIcon } from '@/components/MachineIcon';
 import { MachineIconPicker, MachineRecipeField, MachineSettingsFields, RecipeNotMadeNote } from './MachineFields';
 import { useCraftingMachines } from '@/hooks/useCraftingMachines';
-import { burnsFuel, craftingMachineOf, machineIconText, placesResults } from '@/utils/machinePrototype';
+import { burnsFuel, craftingMachineOf, isUnknownRecipe, machineIconText, placesResults } from '@/utils/machinePrototype';
 import { ResultTargetField } from '@/components/ResultTargetField';
 import type { ResultTargetBuild } from '@/utils/resultTarget';
 import { HelpCommand } from '@/controls/HelpButton';
@@ -128,7 +128,8 @@ function MachinesFormComponent({
                 </Box>
             )}
         >
-            {rate_view === 'target' && target_rates.error && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            {/* a machine with an unknown recipe is marked itself: the rates fail for that */}
+            {rate_view === 'target' && target_rates.error && !machines.some(machine => isUnknownRecipe(machine.recipe, crafting_machines)) && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
                 Rates at the setpoint unavailable: {target_rates.error}
             </Typography>}
             <SortableList item_keys={machines.map((m) => m._uuid)} onReorder={reorderMachines}>

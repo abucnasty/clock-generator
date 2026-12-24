@@ -64,6 +64,7 @@ export {
     SharedLaneSupplyIssue,
 } from '../config/errors';
 
+export { UnknownRecipeError } from '../config/unknown-recipe';
 export { validateCopies, findRepeatedUnits } from '../config/copies-validator';
 export type { RepeatedUnits } from '../config/copies-validator';
 export { planRepeatedUnitConversion, repeatedUnitStructure } from '../config/repeated-unit-conversion';
