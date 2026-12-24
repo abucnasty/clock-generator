@@ -30,7 +30,8 @@ describe("the rule count of a simulated run", () => {
         clock = alternatives.find(alternative => alternative.maker === "planned-belt-slack")!;
         expect(selected.maker).toBe("planned-belt-slack");
         expect(clock.verdict).toBe("stable");
-        expect(clock.ranking.recovery_window_cycles).toBe(3);
+        // of its copies, which share the lane; one copy is back after 3
+        expect(clock.ranking.recovery_window_cycles).toBe(7);
     }, 180_000);
 
     it("generates the clock itself when ruleCallsOfSample is not given the alternatives, and finds the same calls", () => {

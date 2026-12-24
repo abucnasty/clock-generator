@@ -119,6 +119,7 @@ fn _assert_all_inputs_classified(options: &RunOptions, members: &Members) {
         timetable_runs: _,
         stock_periods: _,
         stock_texts: _,
+        stock_held: _,
         line_events: _,
         flat_counts: _,
         flat_takes: _,

@@ -17,7 +17,7 @@ import { withChestDrillWindows } from './chest-drill-windows';
 import { makerLogOn } from './maker-log';
 import { runOfOneCopyForLog } from './one-copy-log';
 import { withTickPurpose } from './tick-ledger';
-import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clockBuildInputs, clockSeamInputs, firstClockSpan, startPhaseProofOn } from './trial-core';
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clockBuildInputs, clockSeamInputs, firstClockSpan, startPhaseProofOn, warmUpAtOutputOf } from './trial-core';
 import { clock_run_proof, finish_starts, wake_ledger, firstSpanCycles, type AsBuiltStabilityCheck } from "./assessment";
 import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, measuredAmountOf, stopsWhereItFallsOff, withLongRunsEndedWhereTheyFail } from './trial-long-run';
 import { exhaustiveStartPhases, overItsCycle, startShiftsOf } from './trial-start-phases';
@@ -27,16 +27,9 @@ import { recordStarts, recording, sourceOf } from "./search/verification/record"
 import { ordinaryPlan, type OrdinaryPass } from "./search/verification/ordinary-plan";
 import { activeOutputSwingPass } from "./output-swing-pass";
 import { checkStopsBeaten } from "./incumbent";
-import { lossMode } from "./provisional";
+import { lossMode, noteStartsLeft } from "./provisional";
 import { confirmationCutActive } from "./confirmation-cut";
 import { witnessDeciderOrderOn } from "./installation";
-
-/**
- * A start that screens a clock is judged once the build has moved its output in this many window cycles in a row, and for this
- * many ticks, not after the whole warm-up. The starts a clock is confirmed from are a dozen after the whole warm-up, as a build
- * can fall short later than this, and the rest after this one.
- */
-const START_WARM_UP_AT_OUTPUT = { window_cycles: 3, ticks: 6000 };
 
 /**
  * The clock-only check of a clock: the build driven only by the decider windows, first with the clock as planned and
@@ -302,11 +295,12 @@ function executeAsBuiltCheck(
         if (long_run_ticks === 0 && start_phases === AS_BUILT_START_PHASES && passed === undefined) sampled_start_owner = result;
         if (long_run_ticks > 0 && start_phases === FULL_CHECK_START_PHASES && passed_ticks === 0) sampled_start_owner = result;
     }
-    if (lossMode() === "assume" && strict && check.holds && stock !== undefined && trace === undefined && !proofEnabled()) {
+    if (lossMode() === "assume" && strict && check.holds && trace === undefined && !proofEnabled()) {
         const held = { ...check };
         check.start_phases_checked = total;
         check[finish_starts] = () => afterTheLongRun(config, decider_windows, window_cycle_ticks, logger, start_phases, undefined, long_run_ticks,
             { result: undefined, check: { ...held }, stock: undefined }, swings).check;
+        noteStartsLeft(check[finish_starts]);
         return { result, check, stock };
     }
     return afterTheLongRun(config, decider_windows, window_cycle_ticks, logger, start_phases, report, long_run_ticks,
@@ -347,8 +341,12 @@ function longRunMadeFirst(config: Config, windows: Map<string, OpenRange[]>, win
     return { expected, long_run, counts: () => counts ??= countsOf(long_run, config, stock_detail, window_cycle_ticks) };
 }
 
-/** A quick trial of a clock whose starts run its whole counter takes each start phase of this many; the check of a clock that is kept takes all */
+/** A quick trial of a clock whose starts run long, its whole counter or a long window cycle, takes each start phase of this many; the check of a clock that is kept takes all */
 const QUICK_COUNTER_START_EVERY = 3;
+const QUICK_LONG_START = { window_cycle_ticks: 5000, every: 6 };
+
+/** The same for the screen of a tightened clock: its confirmation takes all, and makes them last */
+const SCREEN_START_EVERY = 6;
 
 /** The count of the start phases a check reports its progress against (see runAsBuiltCheck) */
 function startPhaseTotalOf(window_cycle_ticks: number, counter: SubtickWindowCycle | null, start_phases: number): number {
@@ -506,9 +504,11 @@ function afterTheLongRun<R extends AsBuiltRun["result"] | undefined>(
     }
     if (trace) trace.mode = "sampled";
     const whole_warm_up_every = Math.max(1, Math.floor(start_phases / AS_BUILT_START_PHASES));
+    const start_every = strict ? (screening ? SCREEN_START_EVERY : 1)
+        : counter !== null ? QUICK_COUNTER_START_EVERY
+            : window_cycle_ticks >= QUICK_LONG_START.window_cycle_ticks ? QUICK_LONG_START.every : 1;
     for (const [at, offset] of start_shifts.entries()) {
-        // a start of a clock that repeats only over its whole counter runs that counter: a quick trial takes few of them
-        if (!strict && counter !== null && at % QUICK_COUNTER_START_EVERY !== QUICK_COUNTER_START_EVERY - 1) continue;
+        if (at % start_every !== start_every - 1) continue;
         // only its output count is read: the run is made with no final history and no transitions where the run backend
         // can leave them out (run-backend.ts `withMembersUnread`)
         const measured = (warm_up_to_output?: number) => withTickPurpose("start_phase", () => {
@@ -529,7 +529,7 @@ function afterTheLongRun<R extends AsBuiltRun["result"] | undefined>(
         });
         const failed = (run: ReturnType<typeof measured>) => !run.holds || (strict && measuredAmountOf(run)?.target_production.valid === false);
         const whole = !screening && at % whole_warm_up_every === 0;
-        let shifted = measured(whole ? undefined : Math.max(START_WARM_UP_AT_OUTPUT.window_cycles, Math.ceil(START_WARM_UP_AT_OUTPUT.ticks / window_cycle_ticks)));
+        let shifted = measured(whole ? undefined : warmUpAtOutputOf(window_cycle_ticks));
         // the short warm-up can end before the start-up of a build does: only the whole one can refuse a start
         if (!whole && failed(shifted)) shifted = measured();
         trace?.judged_offsets.push(offset);

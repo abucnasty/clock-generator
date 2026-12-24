@@ -13,6 +13,7 @@ import { UnclockedRun, DEFAULT_WARMUP_WINDOW_CYCLES, unclockedRun } from "./plan
 import { type GhostWindow, windowsWithoutGhostWakeUps } from "./plan/ghost-windows";
 import { ghostWakeUpsOfStock } from "./wake-ups";
 import { inserterEnds } from "./inserter-counters";
+import { withIncumbent } from "./incumbent";
 import { LONG_RUN_SETTLE_SHARE } from "./assessment";
 import type { AsBuiltRun } from "./trial-as-built";
 import { ArithmeticWindowsNotApplicable, batchedSwingsWindowsByArithmetic } from "./plan/batched-arithmetic";
@@ -116,7 +117,9 @@ function generatePlannedClockWith(given: Config, given_options: GenerateClockOpt
     if (refusal?.reason.code === "takt_output_hands" && refusal.reason.stage === "planning") {
         if (!planning_checked && refusal.reason.cycle === 0) {
             // This reason is only produced after the original ledger and a complete drop trace have been checked.
-            const draft = tryTaktRetry(plan, () => withConfirmationCut(undefined, () => recoveredTaktDraft(plan, options)));
+            // the draft is made on all its start phases, though a stable clock beats it: its hands are read from them, and the shaping
+            // against ghost wakeups can bring it below that clock
+            const draft = tryTaktRetry(plan, () => withIncumbent(undefined, false, () => withConfirmationCut(undefined, () => recoveredTaktDraft(plan, options))));
             if (draft !== null) return draft;
         }
         const settled = tryTaktRetry(plan, () => settledTaktClock(plan, options));

@@ -34,7 +34,7 @@ import { ExportedItem, ExportShortfall, exportShortfallsOfRun, exportedItemsOf }
 import { ResultsTaken, resultTakersOf, resultsTakenOf } from './results-taken';
 import { WakeUpsFromStarts, hasStockTheClockDoesNotSet, wakeUpsFromStarts } from './wake-ups-from-starts';
 import { withTickPurpose } from './tick-ledger';
-import { clockBuildInputs, clockBuildRun, fillersHeldOf, quietLogger, runClockOnBuild } from './trial-core';
+import { clockBuildInputs, clockBuildRun, fillersHeldOf, quietLogger, runClockOnBuild, warmUpAtOutputOf } from './trial-core';
 import type { ClockTrialOptions } from './trial-core';
 import { windowMap } from './installation';
 
@@ -42,7 +42,12 @@ import { windowMap } from './installation';
 export const FREE_RUNNING_CHECK_TICKS = 36000;
 
 /** Ticks of the long run of a clock tried in a search: what the search picks is run again for FREE_RUNNING_CHECK_TICKS */
-export const SCREEN_CHECK_TICKS = 12000;
+const SCREEN_CHECK_TICKS = 12000;
+
+/** The same for a window cycle: one to settle and two to judge where they are longer, but no more than the run of the pick */
+export function screenCheckTicksOf(window_cycle_ticks: number): number {
+    return Math.min(FREE_RUNNING_CHECK_TICKS, Math.max(SCREEN_CHECK_TICKS, LONG_RUN_SETTLE_SHARE * window_cycle_ticks));
+}
 
 /**
  * Ticks the long run lasts when it verifies a clock WITH the windows of the inserters of a loop (see
@@ -126,7 +131,7 @@ function stopOffOutputOf(window_cycles: number, window_cycle_ticks: number, repe
         : repeat === null ? undefined : { ticks: repeat.window_cycle_ticks, window_cycles: repeat.scale };
     if (bin === undefined) return undefined;
     const settled = Math.floor(window_cycles / LONG_RUN_SETTLE_SHARE);
-    const from_tick = Math.ceil(settled * window_cycle_ticks - 1e-9);
+    const from_tick = Math.max(0, Math.ceil(settled * window_cycle_ticks - 1e-9));
     // a clock of a whole window cycle is judged first on the cycle after its warm-up (`firstClockSpan`), which the long run starts with
     return { from_tick, bin_ticks: bin.ticks, expected: expected * bin.window_cycles, tolerance: hand, ...(bin.window_cycles === 1 && { first_bin: true as const }) };
 }
@@ -152,6 +157,8 @@ export function longRunInputsOf(config: Config, windows: Map<string, OpenRange[]
             ...(detect_repeat && stock_detail !== "hands" && { record_next_repeat: true }),
             ...(detect_repeat && wake_count !== undefined && { wake_count }),
             ...(observation_ticks !== undefined && { observation_ticks }),
+            // the run of a screen: the pick is run again after the whole warm-up
+            ...(check_ticks < FREE_RUNNING_CHECK_TICKS && { warm_up_to_output: warmUpAtOutputOf(window_cycle_ticks) }),
             stock_detail, record_histories: false, without_output_lines: true,
             // the one-copy log's timetable (`keepTimetable`): the core counts the run as the same run without it
             ...(record_timetable && { record_timetable: true, log_timetable: true }) });

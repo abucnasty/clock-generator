@@ -18,6 +18,8 @@ struct Envelope {
     copies: Option<OrderedJsonValue>,
     #[serde(default)]
     steps: Option<OrderedJsonValue>,
+    #[serde(default)]
+    held: Option<(u64, usize)>,
 }
 
 pub struct Request {
@@ -31,6 +33,8 @@ pub enum Operation {
     Prepare,
     OutputSwingLimit,
     Part(Vec<OrderedJsonValue>),
+    /// The series at this place of a recording the session keeps
+    HeldSeries(u64, usize),
 }
 
 impl Request {
@@ -55,6 +59,7 @@ impl Request {
             members,
             copies,
             steps,
+            held,
         } = envelope;
         let operation = match kind {
             None => {
@@ -69,6 +74,10 @@ impl Request {
             }
             Some(kind) => match kind.scalar().as_str() {
                 Some("output_swing_limit") if members.is_none() && copies.is_none() && steps.is_none() => Operation::OutputSwingLimit,
+                Some("held_series") => match held {
+                    Some((id, place)) => Operation::HeldSeries(id, place),
+                    None => return Err("request: a held_series request with no held series".into()),
+                },
                 Some(name @ ("prepare_only" | "part")) => {
                     if members.is_some() || copies.is_some() {
                         return Err(format!("request: a {name} request with members or copies"));
@@ -118,6 +127,9 @@ pub struct Members {
     pub stock_periods: bool,
     /// Each series of the periodic form as its JSON text, for a caller that reads few of them; read only with `stock_periods`
     pub stock_texts: bool,
+    /// Each series of the periodic form as its place; the session keeps the recording and gives a series when asked (the
+    /// kind `held_series`); read only with `stock_periods`
+    pub stock_held: bool,
     /// `fuel_levels`: each burner machine's fuel over the span (recording/fuel.rs), in a run with the option `fuel_levels`
     pub fuel_levels: bool,
     /// `timeline_recording`: each entity's signals and events over the span (recording/timeline.rs), in a run with the option
@@ -177,6 +189,7 @@ pub(crate) fn members_of(asked: Option<&OrderedJsonValue>) -> Result<Members, St
             "timetable_runs" => &mut m.timetable_runs,
             "stock_periods" => &mut m.stock_periods,
             "stock_texts" => &mut m.stock_texts,
+            "stock_held" => &mut m.stock_held,
             "fuel_levels" => &mut m.fuel_levels,
             "timeline_recording" => &mut m.timeline_recording,
             "shadow" => &mut m.shadow,

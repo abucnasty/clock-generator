@@ -58,6 +58,11 @@ impl<T: SameValue> Runs<T> {
         self.runs.last().map(|run| run.value)
     }
 
+    /// The bytes its runs take
+    pub fn bytes(&self) -> usize {
+        self.runs.capacity() * size_of::<Run<T>>()
+    }
+
     /// Each value with its count of ticks in a row
     pub fn iter(&self) -> impl Iterator<Item = (T, u32)> + '_ {
         self.runs.iter().map(|run| (run.value, run.count))

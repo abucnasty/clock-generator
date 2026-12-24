@@ -12,6 +12,7 @@ import { windowMap } from "./installation";
 import { currentRunBackend } from "./plan/run-backend";
 import { withRunMemo } from "./plan/run-memo";
 import { LOSSES_NOT_TRIED, withLossMode } from "./provisional";
+import * as copies from "./copies-verdict";
 import * as trial from "./trial";
 import { runAsBuiltCheck } from "./trial-as-built";
 import { AS_BUILT_START_PHASES } from "./trial-core";
@@ -46,13 +47,13 @@ describe("a generation that takes its clocks to hold while it searches", () => {
         const config = { ...sample, overrides: undefined, inserters: sample.inserters.map(inserter => ({ ...inserter, overrides: undefined })) } as Config;
         withRunMemo(() => {
             const { clock } = withLossMode("assume", () => verifiedPrimitiveRoundRobinPollingClock(config, { verify_as_built: true, logger: quiet }, 602));
-            const tries = vi.spyOn(trial, "disturbanceTrialVerdictOf");
+            const copiesTried = vi.spyOn(copies, "verdictWithCopies");
             const run = withLossMode("run", () => runAlternativeOf({ id: "primitive-grouped", label: "", description: "",
                 strategy: "round_robin_polling", run: () => clock! }, config, quiet))!;
-            expect(tries).toHaveBeenCalled();
+            expect(copiesTried).toHaveBeenCalled();
             const { disturbance_trial, holds } = run.alternatives[0].assessment;
             expect(holds).toBe(true);
-            expect(disturbance_trial).not.toBeNull();
+            expect(disturbance_trial).toMatchObject({ survives: true, on_copies: { survives: true } });
             expect(disturbance_trial).not.toHaveProperty("assumed");
         });
     }, 120_000);

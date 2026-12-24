@@ -17,8 +17,8 @@ import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { clockWindowsOf, type ClockWindow, type WindowRange } from './timetable';
 import type { TightenSelectedInput } from './tighten-selected-task';
 import { withTickPurpose } from './tick-ledger';
-import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, runClockOnBuild } from './trial-core';
-import { FREE_RUNNING_CHECK_TICKS, SCREEN_CHECK_TICKS, withLongRunsEndedWhereTheyFail } from './trial-long-run';
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, holdsOnBuild } from './trial-core';
+import { FREE_RUNNING_CHECK_TICKS, screenCheckTicksOf, withLongRunsEndedWhereTheyFail } from './trial-long-run';
 import { narrowingCanSave, type WakeLedger } from './tighten-wake-ledger';
 import { withLossMode, withStartsSettled } from './provisional';
 import { EntityRouteError } from './enable-control-router';
@@ -138,7 +138,7 @@ export function editedGroupsHoldMargin(config: Config, windows: SerializableCloc
             moved.set(id, OpenRange.reduceRanges(rotateRanges(baseline.get(id)!, period + shift, period)));
         }
         return withTickPurpose("margin_check", () =>
-            runClockOnBuild(config, moved, period, logger, { ...swings, factorio_states: false }).stability_check.holds);
+            holdsOnBuild(config, moved, period, logger, { ...swings, factorio_states: false }));
     }));
 }
 
@@ -220,7 +220,7 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
         if (!keepsDeciderGroups(deciders, deciderGroupsOf(candidate, selected.wired_inserters, selected.unplanned_inserter_clocks))) return null;
         const discardOnCost = tighteningScreen(below, keep);
         let passed_cheap_checks = false;
-        const run = verifiedCheck("screen", ...input(candidate, screen_phases, SCREEN_CHECK_TICKS), Object.assign((wakeups: number, long_run: AsBuiltRun) => {
+        const run = verifiedCheck("screen", ...input(candidate, screen_phases, screenCheckTicksOf(period)), Object.assign((wakeups: number, long_run: AsBuiltRun) => {
             if (discardOnCost(wakeups)) return true;
             passed_cheap_checks = passesCheapChecks(candidate, long_run, costKey({ wake_ups_per_minute: wakeups }));
             return !passed_cheap_checks;
@@ -231,7 +231,7 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
         if (cost === 0) {
             const margin = marginOf(proven, candidate, period);
             if (margin === null) return null;
-            const proof = verifiedCheck("screen", ...input(margin, screen_phases, SCREEN_CHECK_TICKS));
+            const proof = verifiedCheck("screen", ...input(margin, screen_phases, screenCheckTicksOf(period)));
             if (!proof.check.holds || proof.check.wake_ups?.wake_ups_per_minute !== 0 || !edgeIsSafe(margin, proof, false)) return null;
         }
         keepLedger(candidate, run);

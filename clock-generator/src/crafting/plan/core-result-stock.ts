@@ -103,12 +103,12 @@ export function mirroredErrorOf(refused: unknown): Error | undefined {
 
 
 /** Select recorder members required by this run. */
-export function membersAsked(options: RunOptions, unread = false, periodic_stock = false): Record<string, boolean> {
+export function membersAsked(options: RunOptions, unread = false, periodic_stock = false, held = true): Record<string, boolean> {
     // a planning run's callers read its final history (`unclockedRun`'s tail) and its plan: asked whole, with the plan's members
     const planning = options.cold_start !== true;
     return { ...((!unread || planning) && { final_history: true, ...(options.without_transitions !== true && { transitions: true }) }), shadow: true, transfer_plan: true,
         output_cycle_plan: true, plan_marks: true,
-        ...(options.machine_stock === true && { stock: true, ...(periodic_stock ? { stock_periods: true, stock_texts: true } : { stock_runs: true }) }),
+        ...(options.machine_stock === true && { stock: true, ...(periodic_stock ? { stock_periods: true, ...(held ? { stock_held: true } : { stock_texts: true }) } : { stock_runs: true }) }),
         ...(options.fuel_levels === true && { fuel_levels: true }),
         ...(options.timeline_recording !== undefined && { timeline_recording: true }),
         ...(options.record_timetable === true && options.timetable_span_only === true && { timetable_runs: true }),
@@ -396,21 +396,35 @@ const CODED_MEMBERS: Record<"machines" | "inserters", Set<string>> = {
 const isSeriesText = (member: unknown): member is string => typeof member === "string" && member.startsWith("[");
 
 
-/** A series of the periodic form, or its JSON text (`stock_texts`), which is read with it: most series are not read */
-function periodicSeriesOf(series: unknown, at: string, names: readonly unknown[] | null, through?: number): () => unknown[] {
+/** Gives a series the core kept (`stock_held`) by its place in the recording */
+export type HeldSeriesReader = (place: number) => unknown;
+const held_series_readers = new WeakMap<object, HeldSeriesReader>();
+
+/** Names the reader of a held stock's series: most are never read, so they are asked of the core one by one */
+export function readHeldSeriesBy(stock: object, read: HeldSeriesReader): void {
+    held_series_readers.set(stock, read);
+}
+
+
+const isSeriesPlace = (member: unknown): member is string => typeof member === "string" && /^@\d+$/.test(member);
+
+
+/** A series of the periodic form, its JSON text (`stock_texts`) or its place (`stock_held`), which is read with it: most series are not read */
+function periodicSeriesOf(series: unknown, at: string, names: readonly unknown[] | null, held: HeldSeriesReader | undefined, through?: number): () => unknown[] {
+    if (held !== undefined && isSeriesPlace(series)) return () => seriesOfPeriods(held(Number(series.slice(1))), at, names, through)();
     return isSeriesText(series) ? () => seriesOfPeriods(JSON.parse(series), at, names, through)() : seriesOfPeriods(series, at, names, through);
 }
 
 
 /** An entity of the periodic stock (a machine or an inserter), its members in their order, as `stockEntityOf` reads the runs form */
-function periodicEntityOf(entity: unknown, at: string, names: readonly string[], items: readonly (ItemRef | null)[], coded: Set<string>, through?: number): Record<string, unknown> {
+function periodicEntityOf(entity: unknown, at: string, names: readonly string[], items: readonly (ItemRef | null)[], coded: Set<string>, held: HeldSeriesReader | undefined, through?: number): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     for (const [key, member] of Object.entries(stockRecordOf(entity, at))) {
         if (key === "inputs" || key === "outputs") {
-            out[key] = inventorySeriesOf(member, `${at}.${key}`, (series, where) => periodicSeriesOf(series, where, null, through));
-        } else if (key !== "recipe" && isSeriesText(member) || Array.isArray(member)) {
+            out[key] = inventorySeriesOf(member, `${at}.${key}`, (series, where) => periodicSeriesOf(series, where, null, held, through));
+        } else if (key !== "recipe" && key !== "machine_id" && key !== "inserter_id" && (isSeriesText(member) || held !== undefined && isSeriesPlace(member)) || Array.isArray(member)) {
             const table = key === "held_item" ? items : coded.has(key) ? names : null;
-            madeWhenRead(out, key, expandedWhileRead(periodicSeriesOf(member, `${at}.${key}`, table, through)));
+            madeWhenRead(out, key, expandedWhileRead(periodicSeriesOf(member, `${at}.${key}`, table, held, through)));
         } else if (member === null) {
             // as `stockEntityOf`: a member TypeScript holds undefined
             out[key] = undefined;
@@ -430,12 +444,13 @@ function stockOfPeriods(stock: Record<string, unknown>, through?: number): unkno
     }
     if (!Array.isArray(items)) throw new Error("the core's stock: items is not a list");
     const item_table = items.map((item: unknown, index) => itemRefOrNullOf(item, `stock.items[${index}]`));
+    const held = held_series_readers.get(stock);
     const out: Record<string, unknown> = {};
     for (const [key, member] of Object.entries(stock)) {
-        if (key === "form" || key === "names" || key === "items") continue;
+        if (key === "form" || key === "names" || key === "items" || key === "held") continue;
         if (key === "machines" || key === "inserters") {
             if (!Array.isArray(member)) throw new Error(`the core's stock: ${key} is not a list`);
-            out[key] = member.map((entity, index) => periodicEntityOf(entity, `${key}[${index}]`, names, item_table, CODED_MEMBERS[key], through));
+            out[key] = member.map((entity, index) => periodicEntityOf(entity, `${key}[${index}]`, names, item_table, CODED_MEMBERS[key], held, through));
         } else {
             out[key] = decoded(member);
         }

@@ -7,7 +7,7 @@ use crate::ItemRef;
 use serde::ser::SerializeSeq;
 use serde::{Serialize, Serializer};
 use serde_json::Value;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
 enum Samples<'a> {
@@ -379,16 +379,29 @@ impl Names {
     }
 }
 
-/// A series of the periodic form, or the JSON text of it
+/// How the series of the periodic form are written
+#[derive(Clone, Copy)]
+pub(crate) enum SeriesForm<'a> {
+    Json,
+    /// Each as its JSON text (the member `stock_texts`); told the bytes that adds
+    Text(&'a Cell<usize>),
+    /// Each as its place among the series, `"@<n>"` (the member `stock_held`); told the names the codes index
+    Held(u64, &'a RefCell<Vec<String>>),
+}
+
+/// A series of the periodic form
 struct Periodic<'a> {
     runs: PeriodicRuns<'a>,
-    /// Told the bytes a text adds to its series
-    text: Option<&'a Cell<usize>>,
+    form: SeriesForm<'a>,
+    place: usize,
 }
 
 impl Serialize for Periodic<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        if let Some(added) = self.text {
+        if let SeriesForm::Held(..) = self.form {
+            return serializer.collect_str(&format_args!("@{}", self.place));
+        }
+        if let SeriesForm::Text(added) = self.form {
             let text = serde_json::to_string(&self.runs).map_err(serde::ser::Error::custom)?;
             // its quotes, and a backslash before each quote in it (the marker of a number JSON has not)
             added.set(added.get() + 2 + text.bytes().filter(|&byte| byte == b'"').count());
@@ -405,6 +418,8 @@ enum PeriodicRuns<'a> {
     Codes(&'a Runs<u8>, Vec<Val>),
     Items(&'a Runs<Option<usize>>),
     Flags(&'a Runs<bool>),
+    /// Any series but the one asked for
+    Passed,
 }
 
 impl Serialize for PeriodicRuns<'_> {
@@ -414,6 +429,7 @@ impl Serialize for PeriodicRuns<'_> {
             Self::Codes(v, codes) => pairs_of(v, |x| codes[x as usize]),
             Self::Items(v) => pairs_of(v, |i| Val::Code(i.map_or(0, |i| i as u32 + 1))),
             Self::Flags(v) => pairs_of(v, Val::Bool),
+            Self::Passed => return Err(serde::ser::Error::custom("a series passed over")),
         };
         write_period(&pairs, serializer)
     }
@@ -450,6 +466,9 @@ pub(super) struct Periods<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     detail: Option<&'static str>,
     form: &'static str,
+    /// What the session keeps the recording as, for `SeriesForm::Held`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    held: Option<u64>,
     inserters: Vec<BTreeMap<&'static str, Field<'a>>>,
     items: Vec<Option<&'a ItemRef>>,
     machines: Vec<BTreeMap<&'static str, Field<'a>>>,
@@ -457,62 +476,96 @@ pub(super) struct Periods<'a> {
     ticks: u64,
 }
 
+/// The JSON of the series a held recording wrote as `"@<place>"`; `names` as that writing told them
+pub(crate) fn held_series(s: &crate::stock::Stock, names: &[String], place: usize) -> Option<String> {
+    let picked = RefCell::new(None);
+    Periods::made(s, SeriesForm::Json, Names(names.to_vec()), Some((place, &picked)));
+    picked.into_inner().map(|runs| serde_json::to_string(&runs).expect("a series serializes"))
+}
+
 impl<'a> Periods<'a> {
-    /// `text`: each series as its JSON text (the member `stock_texts`), told the bytes that adds
-    pub(super) fn of(s: &'a crate::stock::Stock, text: Option<&'a Cell<usize>>) -> Self {
+    pub(super) fn of(s: &'a crate::stock::Stock, form: SeriesForm<'a>) -> Self {
+        Self::made(s, form, Names::default(), None)
+    }
+
+    /// `pick`: of the series only the one at this place, given apart
+    fn made(s: &'a crate::stock::Stock, form: SeriesForm<'a>, names: Names, pick: Option<(usize, &RefCell<Option<PeriodicRuns<'a>>>)>) -> Self {
         use Field::{Inventory, Text};
         use PeriodicRuns::{Flags, Items, Numbers};
-        let periodic = |runs| Periodic { runs, text };
-        let series = |runs| Field::Series(periodic(runs));
-        let mut names = Names::default();
+        let names = RefCell::new(names);
+        let places = Cell::new(0);
+        let made = |runs: &dyn Fn() -> PeriodicRuns<'a>| {
+            let place = places.replace(places.get() + 1);
+            let runs = match pick {
+                None => runs(),
+                Some((wanted, picked)) => {
+                    if wanted == place {
+                        *picked.borrow_mut() = Some(runs());
+                    }
+                    PeriodicRuns::Passed
+                }
+            };
+            Periodic { runs, form, place }
+        };
+        let numbers = |v: &'a Runs<f64>| made(&|| Numbers(v));
+        let series = |v: &'a Runs<f64>| Field::Series(numbers(v));
+        let named = |v: &'a Runs<u8>, name: fn(u8) -> &'static str| Field::Series(made(&|| names.borrow_mut().series(v, name)));
         let mut machines = Vec::with_capacity(s.machines.len());
         for (m, (id, recipe)) in s.machines.iter().zip(&s.machine_names) {
             let mut o = BTreeMap::new();
             o.insert("machine_id", Text(id));
             o.insert("recipe", Text(recipe));
-            o.insert("inputs", Inventory(inventory_series(m.inputs.iter().map(|(item, _, v)| (*item, periodic(Numbers(v)))), &s.items)));
-            o.insert("outputs", Inventory(inventory_series(m.outputs.iter().map(|(item, v)| (*item, periodic(Numbers(v)))), &s.items)));
+            o.insert("inputs", Inventory(inventory_series(m.inputs.iter().map(|(item, _, v)| (*item, numbers(v))), &s.items)));
+            o.insert("outputs", Inventory(inventory_series(m.outputs.iter().map(|(item, v)| (*item, numbers(v))), &s.items)));
             if let Some((_, v)) = &m.fuel_items {
-                o.insert("fuel", series(Numbers(v)));
+                o.insert("fuel", series(v));
             } else if s.full() {
                 o.insert("fuel", Field::Null);
             }
-            o.insert("status", series(names.series(&m.status, machine_status_name)));
+            o.insert("status", named(&m.status, machine_status_name));
             if s.detail != "hand-inputs" {
-                o.insert("products_finished", series(Numbers(&m.products_finished)));
-                o.insert("crafts_started", series(Numbers(&m.crafts_started)));
+                o.insert("products_finished", series(&m.products_finished));
+                o.insert("crafts_started", series(&m.crafts_started));
             }
             if let Some(v) = &m.fluid_produced {
-                o.insert("fluid_produced", series(Numbers(v)));
+                o.insert("fluid_produced", series(v));
             }
             if let Some(v) = &m.results_placed {
-                o.insert("results_placed", series(Numbers(v)));
+                o.insert("results_placed", series(v));
             }
             if let Some((taken, put_in)) = &m.fuel {
-                o.insert("fuel_taken", series(Numbers(taken)));
-                o.insert("fuel_put_in", series(Numbers(put_in)));
+                o.insert("fuel_taken", series(taken));
+                o.insert("fuel_put_in", series(put_in));
             }
-            o.insert("crafting_progress", series(Numbers(&m.crafting_progress)));
-            o.insert("bonus_progress", series(Numbers(&m.bonus_progress)));
+            o.insert("crafting_progress", series(&m.crafting_progress));
+            o.insert("bonus_progress", series(&m.bonus_progress));
             machines.push(o);
         }
         let mut inserters = Vec::with_capacity(s.inserters.len());
         for (k, a) in s.inserters.iter().enumerate() {
             let mut o = BTreeMap::new();
             o.insert("inserter_id", Text(&s.inserter_ids[k]));
-            o.insert("held", series(Numbers(&a.held)));
-            o.insert("held_item", series(Items(&a.held_item)));
-            o.insert("status", series(names.series(&a.status, inserter_status_name)));
-            o.insert("factorio_state", series(names.series(&a.factorio_state, |x| states::FACTORIO_STATE_NAMES[x as usize])));
-            o.insert("at_pickup", series(Flags(&a.at_pickup)));
+            o.insert("held", series(&a.held));
+            o.insert("held_item", Field::Series(made(&|| Items(&a.held_item))));
+            o.insert("status", named(&a.status, inserter_status_name));
+            o.insert("factorio_state", named(&a.factorio_state, |x| states::FACTORIO_STATE_NAMES[x as usize]));
+            o.insert("at_pickup", Field::Series(made(&|| Flags(&a.at_pickup))));
             if let Some(v) = &a.drop_room {
-                o.insert("drop_room", series(Flags(v)));
+                o.insert("drop_room", Field::Series(made(&|| Flags(v))));
             }
             inserters.push(o);
         }
+        let names = names.into_inner();
+        let held = if let SeriesForm::Held(id, told) = form {
+            told.replace(names.0.clone());
+            Some(id)
+        } else {
+            None
+        };
         Self {
             detail: (!s.full()).then_some(s.detail),
             form: "periods",
+            held,
             inserters,
             items: std::iter::once(None).chain(s.items.iter().map(Some)).collect(),
             machines,
@@ -525,7 +578,7 @@ impl<'a> Periods<'a> {
 /// The stock recording in its periodic form (asked as the member `stock_periods`).
 /// The hand codes index `items`, with null at 0. Status and game-state codes index `names`.
 pub fn stock_as_periods(s: &crate::stock::Stock) -> Value {
-    serde_json::to_value(Periods::of(s, None)).expect("stock serializes")
+    serde_json::to_value(Periods::of(s, SeriesForm::Json)).expect("stock serializes")
 }
 
 /// The reference expander of `stock_as_periods`: the same object `stock_as_value` gives (numbers in the codec's form,
@@ -748,8 +801,8 @@ mod tests {
         assert!(same(&back, &stock_as_value(&s)));
         // the same series as texts
         let added = Cell::new(0);
-        let text = serde_json::to_string(&Periods::of(&s, Some(&added))).unwrap();
-        assert_eq!(text.len() - added.get(), serde_json::to_string(&Periods::of(&s, None)).unwrap().len());
+        let text = serde_json::to_string(&Periods::of(&s, SeriesForm::Text(&added))).unwrap();
+        assert_eq!(text.len() - added.get(), serde_json::to_string(&Periods::of(&s, SeriesForm::Json)).unwrap().len());
         let mut texts: Value = serde_json::from_str(&text).unwrap();
         for (entity, series) in [("inserters", "held"), ("inserters", "factorio_state"), ("machines", "crafts_started"), ("machines", "fuel_put_in")] {
             let text: Value = serde_json::from_str(texts[entity][0][series].as_str().unwrap()).unwrap();

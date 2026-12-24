@@ -36,6 +36,35 @@ export function lossesAssumed(): number {
     return losses_assumed;
 }
 
+/** The start phases left to make are seldom many where a search ends with no clock that holds */
+const STARTS_LEFT_KEPT = 4;
+let assumed_here: { losses_before: number; starts_left: (() => { holds: boolean })[] } | undefined;
+
+/** Notes what `work` takes to pass, for `assumedRightly` */
+export function withAssumptionsNoted<T>(work: () => T): T {
+    const before = assumed_here;
+    assumed_here = { losses_before: losses_assumed, starts_left: [] };
+    try {
+        return work();
+    } finally {
+        assumed_here = before;
+    }
+}
+
+/** Notes a clock whose start phases a search leaves for the end */
+export function noteStartsLeft(finish: () => { holds: boolean }): void {
+    if (assumed_here !== undefined && assumed_here.starts_left.length <= STARTS_LEFT_KEPT) assumed_here.starts_left.push(finish);
+}
+
+/**
+ * Whether the checks a search took to pass do pass, where they are few start phases and no loss trial: its clocks are then what
+ * a search with every check gives.
+ */
+export function assumedRightly(): boolean {
+    return assumed_here !== undefined && losses_assumed === assumed_here.losses_before && assumed_here.starts_left.length <= STARTS_LEFT_KEPT
+        && withLossMode("run", () => assumed_here!.starts_left.every(finish => finish().holds));
+}
+
 /** What stands for the loss trials of a clock that are not run */
 export function lossesNotRun(): DisturbanceTrialAssessment {
     if (mode === "assume") losses_assumed++;

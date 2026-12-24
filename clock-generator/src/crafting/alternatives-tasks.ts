@@ -369,10 +369,17 @@ export function acceptsTightenedClock(selected: TightenSelectedInput, clock: Clo
 
 
 export function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, options: GenerateClockOptions,
-    export_count?: number, model: PreferenceModel = openOrdinaryModel()): ClockAlternativeRun | null {
+    export_count?: number, model: PreferenceModel = openOrdinaryModel(), selected_holds?: () => boolean): ClockAlternativeRun | null {
     // its checks of the shared lanes are the tightening's (lane-check-observer.ts)
-    return withLaneCheckScope("tighten", () => tightenSelectedOn(model, config, selected, options, export_count));
+    return withLaneCheckScope("tighten", () => tightenSelectedOn(model, config, selected, options, export_count, selected_holds));
 }
+
+
+/** A single tightened clock can fail where the next one holds */
+const FAILED_BEFORE_SELECTED_IS_TRIED = 2;
+
+/** Stops the tightening of a clock that does not hold itself */
+class SelectedClockFailed extends Error {}
 
 
 
@@ -380,13 +387,14 @@ export function tightenSelectedOnBuild(config: Config, selected: TightenSelected
 
 
 function tightenSelectedOn(model: PreferenceModel, config: Config, selected: TightenSelectedInput, options: GenerateClockOptions,
-    export_count?: number): ClockAlternativeRun | null {
+    export_count?: number, selected_holds?: () => boolean): ClockAlternativeRun | null {
     return timedMaker(TIGHTEN_SELECTED_MAKER, () => withoutShortStartMemo(() => {
         const logger = options.logger ?? default_logger;
         const needs_sampled_starts = hasStockTheClockDoesNotSet(createEntityRegistryFromConfig(config));
         const takt_step = taktStepOf(selected.clock_windows);
         const export_baseline = { combinators: export_count };
         let baseline_blueprint = selected.baseline_blueprint;
+        let failed = 0;
         try {
             // the last clock is held to the selected one, or to the clock its pass started from where that was accepted before (passesOf)
             const legacy_export = export_count === undefined && baseline_blueprint === undefined ? export_baseline : undefined;
@@ -397,6 +405,8 @@ function tightenSelectedOn(model: PreferenceModel, config: Config, selected: Tig
                     tightened_listing: selected, ...(uses_slice_three && { keep_merge_cost: true }), run: () => result,
                 }, config, logger, options.onProgressDetail, undefined, undefined, undefined, false);
                 const clock = run?.alternatives[0];
+                // where the clocks tightened from one not tried yet fail, that one often does too: the others are then not tried
+                if (clock !== undefined && clock.verdict !== selected.verdict && ++failed >= FAILED_BEFORE_SELECTED_IS_TRIED && selected_holds?.() === false) throw new SelectedClockFailed();
                 if (uses_slice_three && baseline_blueprint !== undefined) {
                     export_baseline.combinators = primaryBlueprintInExport(baseline_blueprint)?.entities.length;
                     baseline_blueprint = undefined;
@@ -415,7 +425,7 @@ function tightenSelectedOn(model: PreferenceModel, config: Config, selected: Tig
             }, run => tightenSelectedInputOf(run.alternatives[0], selected.output_swing_wait),
             run => clockCost((run.merged_windows?.[0] ?? run.alternatives[0]).ranking) ?? undefined);
         } catch (error) {
-            if (error instanceof EntityRouteError) return null;
+            if (error instanceof EntityRouteError || error instanceof SelectedClockFailed) return null;
             throw error;
         }
     }));

@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { config_paths } from "../../../config/config-paths";
 import { loadConfigFromFile } from "../../../config/loader";
+import { itemRef } from "../../../data/item-ref";
 import type { Config } from "../../../config/schema";
 import { generateClockAlternatives } from "../../alternatives";
 import { generateClockWithSwingBackoff } from "../../generate-clock";
@@ -73,4 +74,21 @@ test.each(["shift", "pitch"])("the confirmed %s candidate owns its final check",
         if (event.kind !== "starts") throw Error("missing trace");
         expect(event.diagnostics).toMatchObject({ cross_proposal: false, coverage: "sampled" });
     }
+});
+
+/** The voider with its ore from a belt that two copies share */
+const twoVoiders = async (): Promise<Config> => {
+    const sample = await loadConfigFromFile(config_paths.IRON_ORE_VOIDER_400_OVERBEACONED);
+    const lane = { ingredient: itemRef("iron-ore"), stack_size: 4, lane_end: { kind: "infinite" as const } };
+    return { ...sample, setpoint: { ...sample.setpoint, copies: 2, items_per_second: 40 },
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [lane, lane] }],
+        inserters: sample.inserters.filter(it => it.id <= 3).map(it => it.id === 3 ? { ...it, source: { type: "belt", id: 1 } } : it),
+        chests: sample.chests.filter(it => it.id === 1) };
+};
+
+test("a backlog of results that come by chance is tried on one copy, also where the copies share a lane", async () => {
+    const { alternatives, selected_index } = generateClockAlternatives(await twoVoiders(), { logger: quiet });
+    const { disturbance_trial, proof_ledger } = alternatives[selected_index].assessment;
+    expect(disturbance_trial).toMatchObject({ survives: true, on_copies: { survives: true } });
+    expect(proof_ledger!.some(row => row.part === "recovery" && row.status !== "not_tried" && row.copies_run === undefined && row.loss.startsWith("excess"))).toBe(true);
 });

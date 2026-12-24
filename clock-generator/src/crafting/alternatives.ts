@@ -32,7 +32,7 @@ import { currentRegionScope, withRegionScope, type RegionScope } from './candida
 import { clocksToLift, liftedClockOf, regionCutOf, regionStaggerEvents, type CutClock } from './region-layer';
 import { confirmationCutApplies, madeUnderConfirmationCut } from './confirmation-cut';
 import { clocksBeatenBy, withBeatenKept, withIncumbent } from './incumbent';
-import { assessedAgain, isAssumed, lossMode, withLossMode } from './provisional';
+import { assessedAgain, assumedRightly, isAssumed, lossMode, withAssumptionsNoted, withLossMode } from './provisional';
 import { withKeptMaker, withMakersKept } from './kept-makers';
 import { REGION_LAYER_LABEL, REGION_LAYER_MAKER, regionLayerInputOfWithModel, type RegionLayerInput } from './region-layer-task';
 import { EntityRouteError } from './enable-control-router';
@@ -295,29 +295,45 @@ function provisionalApplies(options: GenerateClockOptions): boolean {
  * tightened where it can be. A clock that does not get back is listed as that, and the clocks it beat are assessed in its place.
  */
 function settledRuns(runs: (ClockAlternativeRun | null)[], list: (runs: (ClockAlternativeRun | null)[]) => Pick<ClockAlternativesResult, "alternatives" | "selected_index">,
-    tighten: (input: TightenSelectedInput) => ClockAlternativeRun | null, logger: Logger): (ClockAlternativeRun | null)[] {
-    for (let tightened_before = true; ; tightened_before = false) {
+    tighten: (input: TightenSelectedInput, holds: () => boolean) => ClockAlternativeRun | null, logger: Logger, selected_was_tightened: boolean): (ClockAlternativeRun | null)[] {
+    for (let tightened_before = selected_was_tightened; ; tightened_before = false) {
         const { alternatives, selected_index } = list(runs);
         const selected = alternatives[selected_index];
         if (!isAssumed(selected)) {
+            if (assumedRightly()) return runs;
             if (selected !== undefined && selected.verdict !== "stable") throw new ProvisionalClockFailed("No clock");
             return withLossMode("skip", () => assessedAgain(runs, isAssumed));
         }
         const unmerged = unmergedOf(runs, selected);
         const merged = mergedWindowReplacementOf(runs, unmerged);
+        const tried = triedWhenAsked(runs, selected);
         const input = tightened_before ? undefined
             : tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(unmerged) }, merged && windowMergeCostOf(merged))?.input;
-        const tightened = input === undefined ? null : withLossMode("run", () => tighten(input));
+        const tightened = input === undefined ? null : withLossMode("run", () => tighten(input, tried.holds));
         const replaced = tightened === null ? runs : replaceAlternativeInRuns(runs, tightened, unmerged);
         if (replaced !== runs) {
             runs = replaced;
             continue;
         }
-        runs = withLossMode("run", () => assessedAgain(runs, clock => clock === selected));
-        if (eachListed(runs).some(clock => clock.id === selected.id && clock.verdict === "stable")) continue;
-        logger.log(`Clock "${selected.label}" does not get back from every loss`);
-        runs = [...runs, ...clocksBeatenBy(selected.id)];
+        runs = tried.runs(logger);
     }
+}
+
+/** The runs with a provisional clock tried, made once and only when asked for */
+function triedWhenAsked(runs: (ClockAlternativeRun | null)[], selected: ClockAlternative) {
+    let made: typeof runs | undefined;
+    const tried = () => made ??= withLossMode("run", () => assessedAgain(runs, clock => clock === selected));
+    const holds = () => eachListed(tried()).some(clock => clock.id === selected.id && clock.verdict === "stable");
+    return {
+        holds,
+        asked: () => made !== undefined,
+        /** With the clocks it beat where it does not get back */
+        runs(logger: Logger): typeof runs {
+            if (holds()) return tried();
+            logger.log(`Clock "${selected.label}" does not get back from every loss`);
+            return [...tried(), ...clocksBeatenBy(selected.id)];
+        },
+    };
 }
 
 /** The clock `clock` was merged from, where it is one with merged windows: tightening starts from that one */
@@ -339,7 +355,7 @@ function generateWithOutputSwingPasses(model: PreferenceModel, config: Config, o
         const generate = (from: NodeAttempt) => inStagedPass("unrestricted", () => generateAllAlternatives(model, config, options, owns_options, from, onArrival));
         if (!provisionalApplies(options)) return generate(attempt);
         return withMakersKept(() => { try {
-            const { value, events } = heldMakerLog(() => withBeatenKept(() => withLossMode("assume", () => generate(freshAttempt()))));
+            const { value, events } = heldMakerLog(() => withBeatenKept(() => withAssumptionsNoted(() => withLossMode("assume", () => generate(freshAttempt())))));
             events.forEach(event => emitMakerLog(() => event));
             return value;
         } catch (error) {
@@ -600,6 +616,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     }
 
     if (currentRegionScope() === undefined) noteStagedRanked(runs);
+    let selected_tightened = true;
     if (finding || options.search_stage === "improve") noteSlot(TIGHTEN_SELECTED_MAKER, "excluded", "this stage leaves clocks untightened");
     else if (currentRegionScope() === undefined && open) noteSlot(TIGHTEN_SELECTED_MAKER, "excluded", "layer 2 does no tightening: tightening belongs to Optimize");
     else if (currentRegionScope() === undefined) {
@@ -610,7 +627,8 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
             const input = task.input;
             const original = selected.result;
             const count = primaryExportBlueprint(original).entities.length;
-            const tightened = withLossMode("run", () => withoutFindPreview(() => tightenSelectedOnBuild(config, input, { ...options, onProgressDetail: undefined }, count, model)));
+            const tried = lossMode() === "assume" && isAssumed(selected) ? triedWhenAsked(runs, selected) : undefined;
+            const tightened = withLossMode("run", () => withoutFindPreview(() => tightenSelectedOnBuild(config, input, { ...options, onProgressDetail: undefined }, count, model, tried?.holds)));
             noteSlot(TIGHTEN_SELECTED_MAKER, "attempted", null, tightened !== null);
             if (tightened !== null && stagedCaptureOn()) {
                 // the clock tightening puts in place of the selected one: the selected clock stays in the staged pool
@@ -622,6 +640,9 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
                 const replaced = replaceAlternativeInRuns(runs, tightened, selected);
                 if (replaced !== runs) withoutFindPreview(() => reportClockArrival(tightened, onArrival));
                 runs = replaced;
+            } else if (tried?.asked()) {
+                runs = tried.runs(logger);
+                selected_tightened = tried.holds();
             }
             reply(task, tightened);
         } else noteSlot(TIGHTEN_SELECTED_MAKER, "inapplicable", selected === undefined ? "no clock is selected" : "the selected clock gives no tightening task");
@@ -629,7 +650,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
 
     const provisional = lossMode() === "assume" && !nested;
     if (provisional) runs = withoutFindPreview(() => settledRuns(runs, it => listedForFind(it, pass, model),
-        clock => tightenSelectedOnBuild(config, clock, { ...options, onProgressDetail: undefined }, undefined, model), logger));
+        (clock, holds) => tightenSelectedOnBuild(config, clock, { ...options, onProgressDetail: undefined }, undefined, model, holds), logger, selected_tightened));
 
     // the explored strategies last, from the same runs: the selection below is of the shipped runs only
     const explored = options.explore_strategies !== true ? undefined : withoutFindPreview(() => exploredRuns(model, { config, logger, report,
