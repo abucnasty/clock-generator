@@ -1,4 +1,4 @@
-import { canonicalRate, withConfigFormat, type ItemRef } from 'clock-generator/light';
+import { canonicalRate, withConfigFormat, withoutPastedBuild, type ItemRef } from 'clock-generator/light';
 import type { Config } from 'clock-generator/browser';
 import { cleanName, itemTitle } from './buildLibrary';
 import { copiesText, formatRateText } from './numberText';
@@ -86,9 +86,9 @@ async function inflate(bytes: Uint8Array, limit: number): Promise<Uint8Array | '
     return out;
 }
 
-/** The link that carries the build; `base` is the page's address without its hash */
+/** The link that carries the build, without its pasted blueprint; `base` is the page's address without its hash */
 export async function encodeShareLink(payload: { name: string | null; config: Config }, base: string): Promise<string> {
-    const json = JSON.stringify({ name: payload.name, config: withConfigFormat(canonicalRate(payload.config)) });
+    const json = JSON.stringify({ name: payload.name, config: withConfigFormat(withoutPastedBuild(canonicalRate(payload.config))) });
     const data = toBase64Url(await deflate(new TextEncoder().encode(json)));
     return `${base}#${SHARE_PARAM}=${SHARE_VERSION}.${data}`;
 }

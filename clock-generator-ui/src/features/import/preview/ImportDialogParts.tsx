@@ -27,7 +27,7 @@ export interface ConfigImportConfirmDialogProps {
 }
 
 /** The alerts of a short window: no padding above and below, so the question below them keeps its room */
-const DENSE_ALERT = { py: 0, '& .MuiAlert-icon, & .MuiAlert-message': { py: 0.5 } } as const;
+export const DENSE_ALERT = { py: 0, '& .MuiAlert-icon, & .MuiAlert-message': { py: 0.5 } } as const;
 
 /**
  * Why the paste stops, first: what keeps Import off, then what the clock generator refuses after import, then ground

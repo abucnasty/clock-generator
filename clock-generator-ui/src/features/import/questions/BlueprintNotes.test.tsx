@@ -23,7 +23,7 @@ const pasted = {
 
 describe('the import notes list', () => {
     it('shows a real value with its chip and leaves other notes in order', () => {
-        const notes = [...hidden, note('unread:flow-direction', 7), note('circuit:enable', 8), note('circuit:enable', 9)];
+        const notes = [...hidden, note('unread:flow-direction', 7), note('chest:linked', 8)];
         render(<BlueprintNotes pasted={{ ...pasted, notes }} />);
 
         const list = within(screen.getByRole('region', { name: 'Notes' }));
@@ -31,7 +31,7 @@ describe('the import notes list', () => {
         expect(rows).toHaveLength(2);
         expect(within(rows[0]).getByText('Belt 2: items flow east. Check Flow direction in the Layout view.')).toBeDefined();
         expect(within(rows[0]).getByText('please check')).toBeDefined();
-        expect(rows[1].textContent).toBe('Dropped the circuit conditions from 2 inserters upon import. The generated clock controls them.');
+        expect(rows[1].textContent).toContain('left out: the site does not read a linked chest.');
         expect(list.getAllByText('please check')).toHaveLength(1);
     });
 

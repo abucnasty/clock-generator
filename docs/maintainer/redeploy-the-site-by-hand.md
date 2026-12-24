@@ -18,13 +18,13 @@ before its end.
 
 ## Procedure
 
-NOTE: The `production` job runs from `master` only. A start from a different branch does the tests and does not
+NOTE: The `production` job runs from `prod` only. A start from a different branch does the tests and does not
 deploy.
 
-1. Start `release.yml` on `master`.
+1. Start `release.yml` on `prod`.
 
    ```bash
-   gh workflow run release.yml --ref master
+   gh workflow run release.yml --ref prod
    ```
 
    The workflow does the tests first, with the generation tests. A start by hand never makes a tag or a GitHub release,
@@ -40,7 +40,8 @@ deploy.
 The site of the users has the latest released version again.
 
 If a merge of a release stopped before it made the tag, a start by hand does not release it. Start the failed run again
-in GitHub (**Re-run failed jobs**).
+in GitHub (**Re-run failed jobs**). If GitHub refuses the tag, make the release by hand: see step 9 of
+[Release a version](release-a-version.md).
 
 ## Related information
 

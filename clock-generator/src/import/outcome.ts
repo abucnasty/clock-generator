@@ -97,10 +97,12 @@ export const NOTE_CODES = [
     "geometry:no-vectors", "geometry:bad-direction", "geometry:no-box", "geometry:bad-orientation", "geometry:folded-lane-tie",
     ...GEOMETRY_NOTE_FIELDS.map(field => `unread:${field}` as const),
     ...GEOMETRY_NOTE_FIELDS.map(field => `default:${field}` as const),
+    // the paste as a whole had circuit wires or combinators, which the import takes out
+    "circuit:removed",
     // the flows: values with no game read, what a circuit sets (a
     // recipe with no wire: the blueprint's; a recipe a wire sets: the machine is not read), the drills and recyclers left out
     "flows:mirrored-recycler", "flows:infinity-loader", "flows:drop-lane-outside-pin",
-    "circuit:recipe", "circuit:wired-recipe", "circuit:filters", "circuit:enable",
+    "circuit:recipe", "circuit:wired-recipe", "circuit:filters",
     "drill:no-target", "drill:two-targets", "drill:onto-belt", "drill:no-ore-item", "drill:no-data",
     "recycler:no-target", "recycler:two-targets", "recycler:no-data",
     // a furnace with no recipe whose output inserters do not show what it makes
@@ -497,6 +499,8 @@ export interface ImportBuild {
     products?: ImportProduct[];
     /** Null for the whole paste */
     selection: ImportSelection | null;
+    /** The entity numbers a selection or product took out of the paste, sorted, those of units not on offer included; empty for the whole paste */
+    removed_entities: number[];
     /** Null for the whole paste; with a selection, every other field is the cut's and this holds the whole paste's lists */
     whole: ImportWhole | null;
 }

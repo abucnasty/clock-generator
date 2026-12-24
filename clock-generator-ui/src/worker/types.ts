@@ -463,7 +463,7 @@ export interface PastedEntities {
  * and shows. It gives no guidance and picks no machine: the blueprint names each one.
  */
 export type PastedBlueprint = PastedEntities
-    & Pick<ImportBuild, 'questions' | 'notes' | 'read' | 'ignored' | 'research' | 'copy_offset' | 'layout' | 'entities' | 'speeds' | 'units' | 'parts' | 'products' | 'selection' | 'missing_circuit_recipes' | 'circuit_recipe_choices' | 'requester_blockers' | 'fluid_products' | 'paste_causes' | 'setpoint_refusal'>
+    & Pick<ImportBuild, 'questions' | 'notes' | 'read' | 'ignored' | 'research' | 'copy_offset' | 'layout' | 'entities' | 'speeds' | 'units' | 'parts' | 'products' | 'selection' | 'missing_circuit_recipes' | 'circuit_recipe_choices' | 'requester_blockers' | 'fluid_products' | 'paste_causes' | 'setpoint_refusal' | 'removed_entities'>
     & { whole: PastedWhole | null };
 
 
@@ -501,6 +501,8 @@ export type EngineQuery =
     | { kind: 'config-file'; config: unknown }
     /** A pasted text that is not JSON, read by the blueprint import, again after each answer and each change of the inputs */
     | { kind: 'pasted-blueprint'; text: string; inputs: ImportInputs }
+    /** The blueprint string that a build keeps of a pasted text, without the entities that the import's answer names as removed */
+    | { kind: 'stored-blueprint'; text: string; removed_entities: number[] }
     /** Another research profile put on a build, from the base its research block holds */
     | { kind: 'apply-research'; build: ResearchBuild; base: ResearchBase; choice: ResearchChoice }
     /** The values of a build that were changed by hand since its research was put on, and the rows research leaves alone */
@@ -575,6 +577,7 @@ export interface EngineAnswers {
     /** The checked build of a file or share link; one whose format is not read fails with `REFUSED_CONFIG_ERRORS`' message */
     'config-file': Config;
     'pasted-blueprint': { kind: 'problem'; problem: ImportProblem } | ({ kind: 'build' } & PastedBlueprint);
+    'stored-blueprint': string;
     'apply-research': { build: ResearchBuild; block: ResearchBlock };
     'research-differences': ResearchDifferences;
 }

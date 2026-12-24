@@ -147,6 +147,7 @@ export type {
 
 export { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf } from "../crafting/strategy-catalog";
 
+export { buildKeyOf, withoutPastedBuild } from "../config/pasted-build";
 export type { SetpointRate } from "../config/setpoint-rate";
 export { canonicalRate, compareRateToCapacity, exactRateUnits, exceedsRatePrecision, isPositiveRate, isRatePair, rateDecimal, rateText, RATE_PRECISION_ERROR } from "../config/setpoint-rate";
 

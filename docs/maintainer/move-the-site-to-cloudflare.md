@@ -21,8 +21,8 @@ on Vercel to `https://clock.abucnasty.dev`.
 1. In the Cloudflare dashboard, create an API token from the template **Edit Cloudflare Workers**. Give it access to the
    account and to the zone `abucnasty.dev` only.
 
-2. In the settings of the repository on GitHub, create the environment `cloudflare`. Let only the branch `master`
-   use it. Then set the token and the account ID as secrets of this environment.
+2. In the settings of the repository on GitHub, create the environment `cloudflare`. Let only the branches `master`
+   and `prod` use it. Then set the token and the account ID as secrets of this environment.
 
    ```bash
    gh secret set CLOUDFLARE_API_TOKEN --env cloudflare
@@ -44,7 +44,7 @@ on Vercel to `https://clock.abucnasty.dev`.
 
    The command makes the Worker `clock-generator`, its DNS record and its certificate on `clock.abucnasty.dev`. Until
    the next release, the new address has `master`. No user goes there yet. From now on, each push to `master` has a
-   preview, and `release.yml` can deploy production.
+   preview, and a push to `prod` can deploy production.
 
 4. Make sure that the site opens.
 

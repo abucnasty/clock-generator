@@ -18,7 +18,7 @@ function withoutStatusFunction(jobs: ReturnType<typeof readWorkflow>['jobs']) {
 
 describe('release.yml', () => {
     const text = fs.readFileSync(release_yml, 'utf8');
-    const { on, env, jobs, steps, step, source } = readWorkflow(text);
+    const { on, env, concurrency, jobs, steps, step, source } = readWorkflow(text);
     const scripts = (id: string) => steps(id).map(item => item.run).join('\n');
     const condition = (id: string) => jobs[id].if ?? '';
 
@@ -44,9 +44,16 @@ describe('release.yml', () => {
         expect(withoutStatusFunction(parsed.jobs)).toEqual(['production']);
     });
 
-    it('runs only for a push to master or by hand, so only master can release and deploy', () => {
-        expect(on).toEqual({ push: { branches: ['master'] }, workflow_dispatch: null });
-        expect(condition('production')).toContain("github.ref == 'refs/heads/master'");
+    it('runs for a push to master or prod or by hand, and releases and deploys only on prod', () => {
+        expect(on).toEqual({ push: { branches: ['master', 'prod'] }, workflow_dispatch: null });
+        for (const id of ['release', 'production']) {
+            expect(condition(id), id).toMatch(/^\$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/prod' && /);
+            expect(condition(id), id).not.toContain('master');
+        }
+    });
+
+    it('queues each branch by itself, so that a push to master cannot cancel a release that waits', () => {
+        expect(concurrency).toEqual({ group: 'release-${{ github.ref }}', 'cancel-in-progress': false });
     });
 
     describe('a release of the generator alone', () => {
@@ -57,7 +64,7 @@ describe('release.yml', () => {
             expect(text).not.toMatch(/uses:\s*\.\/\.github\/workflows\/(?!test\.yml)/);
         });
 
-        it('refuses a merge whose generator version already has a release', () => {
+        it('refuses a push whose generator version already has a release', () => {
             expect(find_step).toContain('gh release view "v$VERSION"');
             expect(find_step).toContain('Nothing to release');
             expect(find_step).toContain('exit 1');
@@ -67,7 +74,7 @@ describe('release.yml', () => {
             expect(find_step).toContain('echo "generator=true" >> "$GITHUB_OUTPUT"');
             const create = step('release', 'Create GitHub Release');
             expect(create.if).toBe("steps.new.outputs.generator == 'true'");
-            expect(create.run).toContain('gh release create "v$VERSION"');
+            expect(create.run).toContain('.github/scripts/create-release.sh "$VERSION" "$GITHUB_SHA"');
             expect(jobs.release.outputs?.released).toBe('${{ steps.release.outputs.released }}');
         });
 
@@ -75,10 +82,9 @@ describe('release.yml', () => {
             expect(step('release', 'Check versions are in sync').run).toContain('versions differ: clock-generator $GENERATOR, clock-generator-ui $UI');
         });
 
-        it('stays behind the gate of release merges', () => {
-            expect(scripts('release')).toContain('.github/scripts/release-gate.sh');
+        it('releases nothing on a run by hand, where the job succeeds with its steps skipped', () => {
             for (const name of ['Check versions are in sync', 'Find what is new']) {
-                expect(step('release', name).if, name).toBe("steps.gate.outputs.release == 'true'");
+                expect(step('release', name).if, name).toBe("github.event_name == 'push'");
             }
         });
 
@@ -115,6 +121,12 @@ describe('release.yml', () => {
             expect(condition('preview')).toContain("github.event_name == 'push'");
             expect(condition('preview')).toContain("github.ref == 'refs/heads/master'");
             expect(jobs.preview.needs).toEqual(['lookup', 'tests']);
+        });
+
+        it('restores no cache in a job that has secrets', () => {
+            for (const id of ['production', 'preview']) {
+                expect(steps(id).filter(({ uses }) => uses?.startsWith('actions/cache')), id).toEqual([]);
+            }
         });
     });
 

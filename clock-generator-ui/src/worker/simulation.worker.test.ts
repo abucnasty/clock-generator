@@ -2036,6 +2036,20 @@ describe('a pasted blueprint', () => {
         expect(second.guidance).toEqual(Option.none);
     });
 
+    it('gives the blueprint to store of a cut, and fails for one that a saved build could not be read back with', async () => {
+        const text = madeScaffold.trim();
+        const cut = await ask({ kind: 'pasted-blueprint', text, inputs: { research: JSON.parse(allResearchJson), answers: {}, selection: [100] } });
+        if (cut.kind !== 'build') throw new Error('no build');
+        const numbersOf = (blueprint: string) => decodeBlueprintFileBrowser(blueprint).blueprint!.entities.map(entity => entity.entity_number);
+        const stored = await ask({ kind: 'stored-blueprint', text, removed_entities: cut.removed_entities });
+        expect(cut.removed_entities.length).toBeGreaterThan(0);
+        expect(numbersOf(stored)).toEqual(numbersOf(text).filter(number => !cut.removed_entities.includes(number)));
+
+        const { blueprint } = decodeBlueprintFileBrowser(text);
+        const huge = pack({ blueprint: { ...blueprint, description: ' '.repeat(4_000_000) } });
+        expect(await queryWorker(91, { kind: 'stored-blueprint', text: huge, removed_entities: [] })).toMatchObject({ type: 'query-failed', message: expect.stringContaining('cannot be read back') });
+    });
+
     it('carries the output lines of each view, each walked on its own entities: the cut\'s and the whole paste\'s', async () => {
         // two units of gears, each dropping onto a tile of belt and a curve that side-load onto its own output line into a voiding loader
         const unit = (dy: number, first: number, recipe = 'iron-gear-wheel', input = 'iron-plate') => [

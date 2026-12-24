@@ -396,7 +396,9 @@ export function useOpenBuild(storage: BuildStorage) {
         const load = beginLoad();
         const id = id_ref.current;
         const checked = await checkSavedText(episode.text, 'It is not a build.', 'The check failed.');
-        if (!isCurrentLoad(load) || conflict_ref.current !== episode) { finishLoad(load); return false; }
+        // the click that starts this load also closes the notice, which ends the episode: only a newer save raises another
+        const now = conflict_ref.current;
+        if (!isCurrentLoad(load) || (now !== episode && now.status !== 'none')) { finishLoad(load); return false; }
         if (checked.kind !== 'ok') {
             setConflict((state) => nextConflict(state, { kind: 'closed' }));
             notify({ severity: 'error', text: otherTabProblemMessage(checked.problem) });
