@@ -7,7 +7,7 @@ import type { BuildRun, RunOptions } from "./unclocked-run-types";
 import type { LossOutcome } from "../disturbance-trial";
 import { encodeCorpus } from "./run-corpus";
 import { activeOutputSwingPass, internalTerminalSwingCount, NoAllowedOutputSwingCount } from "../output-swing-pass";
-import { withTickPurpose } from "../tick-ledger";
+import { tickPurposeKept, withTickPurpose } from "../tick-ledger";
 import { aloneReadOf, builtRunOf, copiesTakesOf, feedTheFills, feedTheLoops, feedTheShadow, madeAtEndsOf, outputBeltOf } from "./core-result";
 import { answerRefusalOf, budgetInputsOf, lossOutcomeOf, membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, readHeldSeriesBy, type BudgetInputs, type HeldSeriesReader, type RunDerivations } from "./core-result-stock";
 import { emitMakerLog } from "../maker-log";
@@ -461,6 +461,7 @@ function heldSeriesReaderOf(stock: any, job: () => RunBackend, counted: RunCount
     const read = new Map<number, unknown>();
     let texts: Map<string, unknown> | undefined;
     let places: Map<number, string> | undefined;
+    const underItsPurpose = tickPurposeKept();
     return place => {
         if (read.has(place)) return read.get(place);
         const started = now();
@@ -471,7 +472,7 @@ function heldSeriesReaderOf(stock: any, job: () => RunBackend, counted: RunCount
         }
         if (series === null) {
             if (texts === undefined) {
-                const answer = ask(job(), counted, again());
+                const answer = underItsPurpose(() => ask(job(), counted, again()));
                 if (answer.ok !== true) throw new SimulatorExecutionError(`The simulator refused a run it had made: ${answer.refused}`);
                 texts = seriesTextsOf(answer.stock);
                 places = new Map([...seriesTextsOf(stock)].map(([at, marker]) => [Number(String(marker).slice(1)), at]));
@@ -524,7 +525,7 @@ export function backendRun(config: Config, options: RunOptions, derive: RunDeriv
         readHeldSeriesBy(answer.stock, heldSeriesReaderOf(answer.stock, () => {
             if (installs !== installed) throw new SimulatorExecutionError("The simulator job that made this run is gone.");
             return currentRunBackend()!;
-        }, counted, () => JSON.stringify({ config: first.config_text, options: first.options_text, members: { stock: true, stock_periods: true, stock_texts: true } })));
+        }, counted, () => JSON.stringify({ config: first.config_text, options: first.options_text, members: { stock: true, stock_periods: true, stock_texts: true, shadow: true } })));
     }
     // A short trial may only need its stability verdict. If its caller later reads a history, the whole request of this
     // ask goes once to the same job.
