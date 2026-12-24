@@ -1808,6 +1808,7 @@ fn run_clock(
         beside.trace = Some(crate::copies_trace::Trace::finish(&mut world, &labels, &cold_plan_build, &lanes)?);
         beside.output_belt = belt.as_ref();
         beside.flat_counts = input.members.flat_counts;
+        beside.flat_takes = input.members.flat_takes;
         copies_made = Some(written(record.member(&items, beside)));
     } else if let Some(record) = world.copies_record.as_ref().filter(|_| input.members.copies) {
         beside.output_belt = world.belts.output_belt.as_ref().map(|belt| &belt.hands);
@@ -1820,8 +1821,10 @@ fn run_clock(
             }
             let compact = BeltOnly { output_belt: beside.output_belt.map(|hands| hands.member()) };
             answer_size.encoded(compact, record.member(&world.items, beside))
-        } else if input.members.flat_counts {
-            let compact = crate::copies_record::Beside { flat_counts: true, ..beside.clone() };
+        } else if input.members.flat_counts || input.members.flat_takes {
+            let compact = crate::copies_record::Beside {
+                flat_counts: input.members.flat_counts, flat_takes: input.members.flat_takes, ..beside.clone()
+            };
             answer_size.encoded(record.member(&world.items, compact), record.member(&world.items, beside))
         } else {
             written(record.member(&world.items, beside))

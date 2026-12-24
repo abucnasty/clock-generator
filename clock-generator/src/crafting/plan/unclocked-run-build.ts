@@ -64,13 +64,11 @@ function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
     const memo = currentRunMemo();
     // A memo hit returns the saved run before dispatching another native request.
     const kept = memo !== undefined && RunMemo.accepts(options);
-    // where the memo may keep the run (by its ticks), the backend makes it whole at once only where the config's histories
-    // are asked at once (run-backend.ts `historiesAskedAtOnce`); a kept unread run asks them when a later caller reads them
+    // a kept unread run asks its histories when a later caller reads them
     const made = () => {
         // Preflight retains the generator's validation order before sending the request.
         assertTheRunChecks(configuration, options);
-        return backendRun(configuration, options, RUN_DERIVATIONS,
-            kept ? (ticks: number) => ticks >= memo!.min_ticks && ticks <= memo!.max_ticks : undefined);
+        return backendRun(configuration, options, RUN_DERIVATIONS);
     };
     if (memo === undefined || !kept) return made();
     // a run the memo hands out again simulates no tick: the tick ledger counts it as a run asked and not made
@@ -365,12 +363,20 @@ export interface TrialRun {
 
 
 
+/** The facts by the registry of their machines, which the runs of a build share */
+const facts_of = new WeakMap<EntityRegistry, MachineFactsEntry[]>();
+
 /** The facts of every machine of a context, in its order: each machine's traits are built once, from the configuration it keeps, and projected */
 export function machineFactsOfRegistry(registry: EntityRegistry): MachineFactsEntry[] {
-    return registry.getAll().filter(Entity.isMachine).map(machine => ({
-        entity_id: machine.entity_id.id,
-        facts: machineFactsOfEntity(machine),
-    }));
+    let facts = facts_of.get(registry);
+    if (facts === undefined) {
+        facts = registry.getAll().filter(Entity.isMachine).map(machine => ({
+            entity_id: machine.entity_id.id,
+            facts: machineFactsOfEntity(machine),
+        }));
+        facts_of.set(registry, facts);
+    }
+    return facts;
 }
 
 

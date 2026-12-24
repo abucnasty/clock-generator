@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::config::{Config, Labels};
 use crate::copies::{LaneRow, COPY_NUMBER_STRIDE};
-use crate::serialization::written::list;
+use crate::serialization::written::{list, Triples};
 use crate::ItemRef;
 use crate::world::{Drop, Inserter, Item, Pickup, World, InserterPhase};
 
@@ -275,23 +275,7 @@ impl CopiesRecord {
     /// What `copyLaneTakes` returns, in its shape (no `output_belt`: a config that states one is refused before a run),
     /// and last `run_last_tick`, which `copiesRunOf` reads in place of `last_tick`; with the members in `beside`
     pub(crate) fn member<'a>(&'a self, items: &'a [ItemRef], beside: Beside<'a>) -> impl Serialize + 'a {
-        let rows = move || self.rows.iter().flat_map(move |(row, takers)| takers.iter().flatten().map(move |&at| (row, &self.takers[at])));
-        CopiesMember {
-            last_tick: rows().map(|(_, (_, _, d))| d.last_tick).fold(0, i64::max),
-            record: self,
-            run_last_tick: self.run_last_tick,
-            stops: list(self.stops.iter().map(move |s| Stopped {
-                copy: s.copy, inserter_id: &s.inserter_id,
-                pickups: list(s.pickups.iter().map(move |(item, ticks)| (&items[*item], ticks))),
-                stopped: list(s.stopped.iter().map(move |&(tick, item, stop)| Stop { item: &items[item], stop, tick })),
-            })),
-            taker_hands: list(self.takers.iter().map(move |(copy, id, d)| (format!("{copy}|{id}"), hands_of(&d.hands, items)))),
-            takes: list(rows().map(move |((belt_id, lane, item), (copy, inserter_id, d))| Take {
-                belt_id: *belt_id, copy: *copy, inserter_id, item, lane: *lane,
-                hands: list(d.hands.iter().filter(move |h| h.1.map(|i| &items[i]) == Some(item)).map(move |&h| hand_of(h, items))),
-            })),
-            beside,
-        }
+        CopiesMember { record: self, items, beside }
     }
 }
 
@@ -299,29 +283,30 @@ impl CopiesRecord {
 #[derive(Clone, Default)]
 pub(crate) struct Beside<'a> {
     pub(crate) flat_counts: bool,
+    pub(crate) flat_takes: bool,
     pub(crate) lanes: Option<Value>,
     pub(crate) output_belt: Option<&'a crate::output_belt_hands::Hands>,
     pub(crate) output_key: Option<Value>,
     pub(crate) trace: Option<Value>,
 }
 
-struct CopiesMember<'a, S, H, T> {
-    last_tick: i64,
+struct CopiesMember<'a> {
     record: &'a CopiesRecord,
-    run_last_tick: i64,
-    stops: S,
-    taker_hands: H,
-    takes: T,
+    items: &'a [ItemRef],
     beside: Beside<'a>,
 }
 
-impl<S: Serialize, H: Serialize, T: Serialize> Serialize for CopiesMember<'_, S, H, T> {
+impl Serialize for CopiesMember<'_> {
     fn serialize<W: serde::Serializer>(&self, serializer: W) -> Result<W::Ok, W::Error> {
         use serde::ser::SerializeMap;
         let mut member = serializer.serialize_map(None)?;
-        let Beside { flat_counts, lanes, output_belt, output_key, trace } = &self.beside;
+        let Beside { flat_counts, flat_takes, lanes, output_belt, output_key, trace } = &self.beside;
+        let (record, items) = (self.record, self.items);
+        let rows = || record.rows.iter().flat_map(|(row, takers)| takers.iter().flatten().map(move |&at| (row, at)));
+        let last_tick = rows().map(|(_, at)| record.takers[at].2.last_tick).fold(0, i64::max);
+        if *flat_takes { member.serialize_entry("items", items)?; }
         if let Some(lanes) = lanes { member.serialize_entry("lanes", lanes)?; }
-        member.serialize_entry("last_tick", &self.last_tick)?;
+        member.serialize_entry("last_tick", &last_tick)?;
         if *flat_counts {
             member.serialize_entry("made_flat", &self.record.made_flat())?;
         } else {
@@ -330,10 +315,33 @@ impl<S: Serialize, H: Serialize, T: Serialize> Serialize for CopiesMember<'_, S,
         }
         if let Some(belt) = output_belt { member.serialize_entry("output_belt", &belt.member())?; }
         if let Some(key) = output_key { member.serialize_entry("output_key", key)?; }
-        member.serialize_entry("run_last_tick", &self.run_last_tick)?;
-        member.serialize_entry("stops", &self.stops)?;
-        member.serialize_entry("taker_hands", &self.taker_hands)?;
-        member.serialize_entry("takes", &self.takes)?;
+        member.serialize_entry("run_last_tick", &record.run_last_tick)?;
+        if *flat_takes {
+            member.serialize_entry("stops", &list(record.stops.iter().map(|s| Stopped {
+                copy: s.copy, inserter_id: &s.inserter_id,
+                pickups: list(s.pickups.iter().map(|(item, ticks)| (&items[*item], ticks))), stopped: Triples(&s.stopped),
+            })))?;
+            member.serialize_entry("taker_hands", &list(record.takers.iter().map(|(copy, id, d)| (format!("{copy}|{id}"), Triples(&d.hands)))))?;
+            // Each take filters a recorder's hands to its item. Send its index instead of a second copy.
+            member.serialize_entry("takes", &list(rows().map(|((belt_id, lane, item), at)| {
+                let (copy, inserter_id, _) = &record.takers[at];
+                Take { belt_id: *belt_id, copy: *copy, inserter_id, item, lane: *lane, hands: at }
+            })))?;
+        } else {
+            member.serialize_entry("stops", &list(record.stops.iter().map(|s| Stopped {
+                copy: s.copy, inserter_id: &s.inserter_id,
+                pickups: list(s.pickups.iter().map(|(item, ticks)| (&items[*item], ticks))),
+                stopped: list(s.stopped.iter().map(|&(tick, item, stop)| Stop { item: &items[item], stop, tick })),
+            })))?;
+            member.serialize_entry("taker_hands", &list(record.takers.iter().map(|(copy, id, d)| (format!("{copy}|{id}"), hands_of(&d.hands, items)))))?;
+            member.serialize_entry("takes", &list(rows().map(|((belt_id, lane, item), at)| {
+                let (copy, inserter_id, d) = &record.takers[at];
+                Take {
+                    belt_id: *belt_id, copy: *copy, inserter_id, item, lane: *lane,
+                    hands: list(d.hands.iter().filter(move |h| h.1.map(|i| &items[i]) == Some(item)).map(|&h| hand_of(h, items))),
+                }
+            })))?;
+        }
         if let Some(trace) = trace { member.serialize_entry("trace", trace)?; }
         member.end()
     }

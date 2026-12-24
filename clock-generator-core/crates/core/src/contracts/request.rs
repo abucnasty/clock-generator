@@ -131,6 +131,8 @@ pub struct Members {
     pub copies: bool,
     /// Encode copies.made as the same flat pairs used at ladder ends.
     pub flat_counts: bool,
+    /// Index the takes by their recorder and encode stops and hands as triples.
+    pub flat_takes: bool,
     /// At a ladder stop, return just copies.output_belt alongside copies_at_ends.
     pub copies_belt: bool,
     /// The output cycle plan's numbers, the output inserters and machines, the target, the window cycle (execution/outcome.rs)
@@ -181,6 +183,7 @@ pub(crate) fn members_of(asked: Option<&OrderedJsonValue>) -> Result<Members, St
             "transfer_plan" => &mut m.transfer_plan,
             "copies" => &mut m.copies,
             "flat_counts" => &mut m.flat_counts,
+            "flat_takes" => &mut m.flat_takes,
             "copies_belt" => &mut m.copies_belt,
             "output_cycle_plan" => &mut m.output_cycle_plan,
             "plan_marks" => &mut m.plan_marks,

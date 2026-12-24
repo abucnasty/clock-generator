@@ -196,13 +196,49 @@ const wire_copies = z.object({
 
 const wire_without_made = wire_copies.omit({ made: true });
 
+const wire_flat_takes = wire_without_made.extend({
+    items: z.array(wire_item),
+    takes: z.array(wire_copies.shape.takes.element.extend({ hands: z.number().int().nonnegative() })),
+    stops: z.array(wire_copies.shape.stops.element.extend({ stopped: z.unknown() })),
+    taker_hands: z.array(z.tuple([z.string(), z.unknown()])),
+});
+
+function flatTakesOf(value: unknown): z.infer<typeof wire_without_made> {
+    const { items, takes, stops, taker_hands, ...rest } = wire_flat_takes.parse(value);
+    const hands = taker_hands.map(([id, flat]) => [id, handsOfTriples(flat, items)] as [string, z.infer<typeof wire_hand>[]]);
+    return {
+        ...rest,
+        taker_hands: hands,
+        takes: takes.map(({ hands: index, ...take }) => {
+            const recorder = hands[index];
+            if (recorder === undefined) throw new Error("missing recorder for the core's take");
+            return { ...take, hands: recorder[1].filter(hand => sameItem(hand.item, take.item)) };
+        }),
+        stops: stops.map(({ stopped: flat, ...row }) => {
+            if (!Array.isArray(flat) || flat.length % 3 !== 0) throw new Error("the core's stops are not triples");
+            const stopped = [];
+            for (let k = 0; k < flat.length; k += 3) {
+                const tick = flat[k], code = flat[k + 1], stop = flat[k + 2];
+                if (!Number.isFinite(tick) || !Number.isInteger(code) || code < 0 || code >= items.length
+                    || (stop !== "lane_empty" && stop !== "machine_full" && stop !== "other")) {
+                    throw new Error("invalid stop in the core's copies");
+                }
+                stopped.push({ tick, item: items[code], stop });
+            }
+            return { ...row, stopped };
+        }),
+    };
+}
+
 export function copiesTakesOf(value: unknown): CopyLaneTakes {
     if (value !== null && typeof value === "object" && "refused" in value) {
         throw new Error(`the core's copies refused: ${String(value.refused)}`);
     }
-    const flat = recordOf(value).made_flat;
-    const copies = flat === undefined ? wire_copies.parse(value)
-        : { ...wire_without_made.parse(value), made: madeAtEndsOf(flat) };
+    const { made_flat, items } = recordOf(value);
+    const copies = items === undefined && made_flat === undefined ? wire_copies.parse(value) : {
+        ...(items === undefined ? wire_without_made.parse(value) : flatTakesOf(value)),
+        made: made_flat === undefined ? wire_copies.shape.made.parse(recordOf(value).made) : madeAtEndsOf(made_flat),
+    };
     return {
         takes: copies.takes,
         made: copies.made,
