@@ -241,7 +241,7 @@ function shiftedCycleWindows(
     const describe = (candidate: ShiftedCycleCandidate) =>
         `output cycle ${candidate.cycle_index + 1} ${Math.abs(candidate.shift_ticks)} ticks ${candidate.shift_ticks < 0 ? "earlier" : "later"}`;
 
-    const { picked, pick, tried } = search<ShiftedCycleCandidate, QuickTrial & { result: TrialRun; run: AsBuiltRun }, Confirmed>({
+    const found = search<ShiftedCycleCandidate, QuickTrial & { result: TrialRun; run: AsBuiltRun }, Confirmed>({
         candidates,
         quick: (candidate, index) => {
             report?.(`Shift ${index + 1}/${candidates.length} (${describe(candidate)})`);
@@ -250,10 +250,11 @@ function shiftedCycleWindows(
         // candidates are listed per cycle in shift order; the shifts around the planned position are not used and end a run
         neighbours: (a, b) => a.selectable && b.selectable && a.cycle_index === b.cycle_index && Math.sign(a.shift_ticks) === Math.sign(b.shift_ticks),
         eligible: candidate => candidate.selectable,
-        tieBreak: (a, b) => Math.abs(a.candidate.shift_ticks) - Math.abs(b.candidate.shift_ticks),
+        order: (a, b) => Math.abs(a.shift_ticks) - Math.abs(b.shift_ticks),
         confirm: ({ candidate, quick }) => confirm(config, candidate.windows, window_cycle, logger, describe(candidate), report, quick.run),
     });
-    logger.log(`Phase-Shifted Batch: ${tried.filter(it => it.quick.holds).length} of ${candidates.length} shifts pass the quick trial`);
+    const { picked, pick, tried, tryAt } = found;
+    logger.log(`Phase-Shifted Batch: ${tried.filter(it => it.quick.holds).length} of ${tried.length} shifts tried pass the quick trial, ${candidates.length} in all`);
     if (picked === null || pick === null) {
         return null;
     }
@@ -261,14 +262,14 @@ function shiftedCycleWindows(
     // the range that works runs through the planned position, so its ends ignore the direction split used for ranking
     const edgeOf = (direction: 1 | -1): SearchRangeEdge => {
         let edge = index;
-        while (tried[edge + direction]?.quick.holds && candidates[edge + direction].cycle_index === candidate.cycle_index) {
+        while (candidates[edge + direction]?.cycle_index === candidate.cycle_index && tryAt(edge + direction).quick.holds) {
             edge += direction;
         }
         const beyond = candidates[edge + direction];
         return {
             setting: candidates[edge].shift_ticks,
             is_search_limit: beyond === undefined || beyond.cycle_index !== candidate.cycle_index,
-            notes: shiftEdgeNotes(tried[edge].quick.result, movedWindows(planned_windows, candidates[edge], cycle_ticks, window_cycle_ticks), config.machines, buildToNameOf(config)),
+            notes: shiftEdgeNotes(tryAt(edge).quick.result, movedWindows(planned_windows, candidates[edge], cycle_ticks, window_cycle_ticks), config.machines, buildToNameOf(config)),
         };
     };
     const planned = movedWindows(planned_windows, { ...candidate, shift_ticks: 0 }, cycle_ticks, window_cycle_ticks);
@@ -277,7 +278,7 @@ function shiftedCycleWindows(
         verified: picked,
         search: {
             kind: "shifted cycle",
-            candidates: tried.map(it => ({ row: it.candidate.cycle_index + 1, setting: it.candidate.shift_ticks, holds: it.quick.holds })),
+            candidates: found.tried.map(it => ({ row: it.candidate.cycle_index + 1, setting: it.candidate.shift_ticks, holds: it.quick.holds })),
             picked: { row: candidate.cycle_index + 1, setting: candidate.shift_ticks },
             planned_ticks: {
                 start: Math.min(...planned.map(it => it.start)),

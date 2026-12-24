@@ -52,17 +52,16 @@ interface Search<C, Q extends QuickTrial, R> {
     eligible?: (candidate: C) => boolean;
     /** True when the settings of a row go round: the last offset of a window length is next to the first (default: false) */
     wraps?: boolean;
-    /** The search's own order between candidates of the same margin: negative when `a` comes first */
-    tieBreak: (a: Tried<C, Q>, b: Tried<C, Q>) => number;
+    /** The search's own order between candidates of the same margin, where it reads their quick trials: negative when `a` comes first */
+    tieBreak?: (a: Tried<C, Q>, b: Tried<C, Q>) => number;
+    /**
+     * The same order where it reads the candidates alone and the rows do not wrap: they are then tried in it, each with its
+     * neighbours, and the search stops at the first pick confirmed, which is the one the whole search confirms first (see
+     * `search`). What the search did not try is not in `tried`.
+     */
+    order?: (a: C, b: C) => number;
     /** The confirming trial (see `confirm`); null when the candidate does not pass it */
     confirm: (pick: Tried<C, Q>) => R | null;
-    /**
-     * True when `tieBreak` orders candidates of the same margin as the list does and the rows do not wrap: the candidates
-     * are then tried in the list's order and the search stops at the first pick confirmed, which is the one the whole
-     * search confirms first (see `search`). Only for a search whose untried candidates nobody reads: `tried` then ends
-     * at the pick.
-     */
-    in_order?: boolean;
 }
 
 interface SearchResult<C, Q extends QuickTrial, R> {
@@ -70,8 +69,10 @@ interface SearchResult<C, Q extends QuickTrial, R> {
     picked: R | null;
     /** The candidate that was picked, when one was */
     pick: Tried<C, Q> | null;
-    /** Every candidate with its quick trial, in the order of the candidate list; up to the pick only, for a search `in_order` */
-    tried: Tried<C, Q>[];
+    /** The candidates tried so far, each with its quick trial, in the order of the candidate list: every one, except for a search with an `order` */
+    readonly tried: Tried<C, Q>[];
+    /** The candidate at a place of the list with its quick trial, which is made where the search did not make it */
+    tryAt: (index: number) => Tried<C, Q>;
 }
 
 /** The indexes of the row a candidate belongs to: the unbroken stretch of the list that `neighbours` puts with it */
@@ -116,34 +117,37 @@ export function search<C, Q extends QuickTrial, R>(it: Search<C, Q, R>): SearchR
         if (!confirmed.has(pick.index)) confirmed.set(pick.index, it.confirm(pick));
         return confirmed.get(pick.index)!;
     };
-    if (it.in_order === true && it.wraps !== true && MARGIN_WANTED === 1) {
+    const found = (picked: R | null, pick: Tried<C, Q> | null): SearchResult<C, Q, R> => ({ picked, pick, tryAt, get tried() { return tried.filter(() => true); } });
+    const { order } = it;
+    if (order !== undefined && it.wraps !== true && MARGIN_WANTED === 1) {
         // A candidate has the margin wanted once it and its neighbours on both sides of its row pass. Those come first in
-        // the ranking below, in the list's order, so the first found here is the first the ranking confirms, the next found
-        // the next; one confirmed ends the search with the same pick as trying every candidate first. Where none is
+        // the ranking below, in that order, so the first found here is the first the ranking confirms, the next
+        // found the next; one confirmed ends the search with the same pick as trying every candidate first. Where none is
         // confirmed, the rest are tried and ranked below, and the confirmations made here are not made again.
-        for (let index = 0; index < it.candidates.length; index++) {
-            const after = tryAt(index);
-            if (index < 2 || confirmed.size >= MAX_CONFIRMATIONS) continue;
-            const before = tried[index - 2], middle = tried[index - 1];
-            if (!before.quick.holds || !middle.quick.holds || !after.quick.holds || !(it.eligible?.(middle.candidate) ?? true)
-                || !it.neighbours(before.candidate, middle.candidate) || !it.neighbours(after.candidate, middle.candidate)) continue;
-            const result = confirmOnce(middle);
-            if (result !== null) {
-                return { picked: result, pick: middle, tried };
-            }
+        const failed = (index: number) => tried[index]?.quick.holds === false;
+        const ordered = it.candidates.map((candidate, index) => ({ candidate, index }))
+            .filter(({ candidate, index }) => index > 0 && index < it.candidates.length - 1 && (it.eligible?.(candidate) ?? true)
+                && it.neighbours(it.candidates[index - 1], candidate) && it.neighbours(it.candidates[index + 1], candidate))
+            .sort((a, b) => order(a.candidate, b.candidate));
+        for (const { index } of ordered) {
+            if (confirmed.size >= MAX_CONFIRMATIONS) break;
+            const places = [index, index + 1, index - 1];
+            if (places.some(failed) || !places.every(place => tryAt(place).quick.holds)) continue;
+            const result = confirmOnce(tryAt(index));
+            if (result !== null) return found(result, tryAt(index));
         }
     }
     it.candidates.forEach((_, index) => tryAt(index));
     const rank = (t: Tried<C, Q>) => Math.min(MARGIN_WANTED, marginOf(tried, t.index, it.neighbours, it.wraps ?? false));
     const ranked = tried.filter(t => t.quick.holds && (it.eligible?.(t.candidate) ?? true))
-        .sort((a, b) => rank(b) - rank(a) || it.tieBreak(a, b));
+        .sort((a, b) => rank(b) - rank(a) || (order !== undefined ? order(a.candidate, b.candidate) : it.tieBreak?.(a, b) ?? 0));
     for (const pick of ranked.slice(0, MAX_CONFIRMATIONS)) {
         const result = confirmOnce(pick);
         if (result !== null) {
-            return { picked: result, pick, tried };
+            return found(result, pick);
         }
     }
-    return { picked: null, pick: null, tried };
+    return found(null, null);
 }
 
 /**
