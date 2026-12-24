@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
  */
 function importsOf(source: string): string[] {
     const output = ts.transpileModule(source, {
-        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
     }).outputText;
     return [...output.matchAll(/require\((["'])([^"']+)\1\)/g)].map(it => it[2]);
 }
