@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expectedHandsOf, outputLinesEvidenceOf, plannedTerminalOf, type OutputLinesRouting } from "./core-result";
+import { expectedHandsOf, outputLinesEvidenceOf, plannedTerminalOf, type OutputLinesRouting } from "./core-output-lines";
 
 const drain = { line: "drain/20/1", belt: 2, lane: 1 };
 const end = { kind: "end", line: "drain/20/1" } as const;

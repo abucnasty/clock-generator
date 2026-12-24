@@ -22,7 +22,8 @@ import { subtickClockForWindowCycle, type SubtickWindowCycle } from '../common/s
 import { orbitJudgingOn } from './plan/run-backend';
 import { TARGET_RATE_TOLERANCE } from './search';
 import { SIMULATION_BUDGET_TICKS } from './plan/clock-window-cycle-limit';
-import type { FractionalSwings, RunOptions, SimulationStabilityCheck } from './plan/unclocked-run-types';
+import type { RunOptions, SimulationStabilityCheck } from './plan/unclocked-run-types';
+import type { FractionalSwings } from './plan/fractional-swings';
 import { provenRepeatBin } from './plan/unclocked-run-helpers';
 import { runBuild, trialRunOf, type TrialRun } from './plan/unclocked-run-build';
 import { CLOCK_STARTS, ClockStart, StartDependence, StartOutcome, cycleOf, startVerdictOf, startsReachingTarget } from './start-dependence';

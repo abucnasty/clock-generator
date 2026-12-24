@@ -1,7 +1,7 @@
 import { ItemSet, sameItem, type ItemRef } from '../data/item-ref';
 import { endsOfDrops } from '../config/output-lines-plan';
 import { outputLineDropKey, outputLineOf } from '../entities/belt/join/output-line';
-import type { OutputLinesEvidence } from './plan/core-result';
+import type { OutputLinesEvidence } from './plan/core-output-lines';
 import type { Config } from '../config/schema';
 import { default_logger, type Logger } from '../common/logger';
 import { laneLoads, laneLoadsWithSides, outputLinesLoads } from '../config/lane-capacity-validator';

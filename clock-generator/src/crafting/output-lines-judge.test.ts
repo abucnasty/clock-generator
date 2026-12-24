@@ -5,7 +5,7 @@ import type { OutputLines } from "../config/output-lines";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { verdictWithCopies } from "./copies-verdict";
 import { modelLanesOf } from "./shared-lane-lanes";
-import { outputLinesEvidenceOf, queuedHandsOf } from "./plan/core-result";
+import { outputLinesEvidenceOf, queuedHandsOf } from "./plan/core-output-lines";
 import { judgedWithLines, judgeSharedLanes, ladderInputsOf, linesJudgedIn, sharedLaneRunsOf, type JudgedLoss } from "./shared-lane-verdict";
 import { copiesSpanOf, deliveredRunOf, ladderRunOf, runAlone, shortfallsSpanOf, targetRatesOf, type RunOfCopies, type TargetRates } from "./shared-lane-verdict-runs";
 import { copyLaneTakes, type CopyMade } from "./shared-lane-verdict-types";

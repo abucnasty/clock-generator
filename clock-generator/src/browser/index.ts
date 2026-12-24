@@ -353,7 +353,7 @@ export type { JudgedKeyUnavailable as JudgedConfigUnavailable } from '../craftin
 export type { LaneCheckEvent, LaneCheckObserver, LaneCheckScope } from '../crafting/lane-check-observer';
 export { rowMembersOf } from '../crafting/shared-lane-model';
 export type { CopyLaneMembers, LaneRowLayout } from '../crafting/shared-lane-model';
-export type { OutputLinesStatus } from '../crafting/plan/core-result';
+export type { OutputLinesStatus } from '../crafting/plan/core-output-lines';
 export { deadlockRiskNote } from '../crafting/deadlock-risk';
 export { machineNameInText, machineNameOf } from '../crafting/machine-name';
 export type { MachineToName, MachineWords } from '../crafting/machine-name';

@@ -11,7 +11,7 @@ import { canonicalKey } from './plan/canonical-key';
 import { confirmationCutOf } from './confirmation-cut';
 import { orbitJudgingOn, withMembersUnread, currentRunMemo } from './plan/run-backend';
 import { wholeCounterOf } from './plan/clock-window-cycle-limit';
-import type { FractionalSwings } from './plan/unclocked-run-types';
+import type { FractionalSwings } from './plan/fractional-swings';
 import { measureSampledStart, measureShortStart, trialRunOf, type TrialRun } from './plan/unclocked-run-build';
 import { movingPickupPhaseStarts } from './moving-pickup-phase-starts';
 import { withChestDrillWindows } from './chest-drill-windows';

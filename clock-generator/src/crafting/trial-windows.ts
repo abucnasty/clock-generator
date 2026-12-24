@@ -14,7 +14,8 @@ import { windowRecords } from './installation';
 import { inLoopInserterWindows, loopInserterWindows, type OutOfLoopWindows } from './candidates/loop-windows';
 import { loopStockShortOf } from './candidates/loop-stock-bound';
 import { AS_BUILT_START_PHASES } from './trial-core';
-import { trial_wiring, type BlueprintGenerationResult, type FractionalSwings, type TrialConfig } from './plan/unclocked-run-types';
+import { trial_wiring, type BlueprintGenerationResult, type TrialConfig } from './plan/unclocked-run-types';
+import type { FractionalSwings } from './plan/fractional-swings';
 import { type AsBuiltStabilityCheck } from "./assessment";
 import { FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS } from './trial-long-run';
 

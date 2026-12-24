@@ -15,7 +15,8 @@ import type { CoordinatedSourcesInput } from './candidates/coordinated-sources-p
 import { coordinatedSourcesClock } from './candidates/coordinated-sources';
 import { onWindowCycles } from './search/ordinary/coordinated-sources';
 import { withNotAdmitted, type NotAdmittedPart } from './candidates/coordinated-sources-groups';
-import { BlueprintGenerationResult, GenerateClockOptions, fractionalSwingsOf } from './plan/unclocked-run-types';
+import { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run-types';
+import { fractionalSwingsOf } from './plan/fractional-swings';
 import { unclockedRun } from './plan/unclocked-run-build';
 import { withoutShortStartMemo, withRunMemo } from './plan/run-memo';
 import { CodedError, emitMakerLog, heldMakerLog, noteTaktStep, reasonOf, taktStepOf, timedMaker, type MakerLogEvent } from './maker-log';

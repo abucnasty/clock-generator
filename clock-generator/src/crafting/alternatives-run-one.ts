@@ -24,7 +24,8 @@ import { primitive_recovery_rows, verificationPlanningConfigOf } from './round-r
 import { verifiedCheck } from './trial-as-built';
 import { withConfirmationCut } from './confirmation-cut';
 import { clockOnlyRunOf, rebuildWindowBlueprints } from './plan/unclocked-run';
-import { BlueprintGenerationResult, SimulationStabilityCheck, fractionalSwingsOf } from './plan/unclocked-run-types';
+import { BlueprintGenerationResult, SimulationStabilityCheck } from './plan/unclocked-run-types';
+import { fractionalSwingsOf } from './plan/fractional-swings';
 import { clockedByConfig } from './plan/unclocked-run-helpers';
 import { CodedError, emitMakerLog, makerLogOn, noteClockCompletion, noteClockLanes, noteClockRun, noteTaktStep, reasonOf, reasonOfError, taktStepOf, timedCheck } from './maker-log';
 import { notMadeEvent } from './maker-log-events';

@@ -2,7 +2,7 @@ import type { Config } from "../../../config";
 import type { ClockAlternative } from "../../alternatives-types";
 import type { EntityRoute, EntityRoutes } from "../../enable-control-router";
 import { wholeCounterOf } from "../../plan/clock-window-cycle-limit";
-import { fractionalSwingsOf } from "../../plan/unclocked-run-types";
+import { fractionalSwingsOf } from "../../plan/fractional-swings";
 import { verificationPlanningConfigOf } from "../../round-robin-polling-primitive-policy";
 
 type Listing = Omit<ClockAlternative, "ranking">;
