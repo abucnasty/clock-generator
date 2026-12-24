@@ -34,7 +34,10 @@ import ironFluidChain from 'clock-generator/test-data/import/fluid-rate/iron.jso
 import copperFluidChain from 'clock-generator/test-data/import/fluid-rate/copper.json';
 import { fluidRateHandConfig } from 'clock-generator/test-data';
 import lava from 'clock-generator/test-data/import/fluid-setpoint-mixed-recipe.json';
-import { DrillsForm, SetpointForm } from '@/features/configuration';
+import by_product from 'clock-generator/test-data/import/by-product.json';
+import { startWorker } from '@/test/simulationWorker';
+import { applyRepeatedUnitConversion } from '@/utils/configForm/repeatedUnitConversion';
+import { BeltsForm, DrillsForm, SetpointForm } from '@/features/configuration';
 import { configurationActions, configured } from '@/test/configured';
 import { build } from '@/test/fixtures';
 import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
@@ -4331,5 +4334,102 @@ if (part === 'products') describe('non-blocking output-end question on paste', (
             await user.keyboard('{Enter}');
             expect(props.onApplyPaste).not.toHaveBeenCalled();
         });
+    });
+});
+
+if (part === 'products') describe('a by-product that leaves the build, on the real worker', () => {
+    let request: (data: WorkerRequest) => Promise<WorkerResponse>;
+    const blueprint_queries: Extract<EngineQuery, { kind: 'pasted-blueprint' }>[] = [];
+    const ask = async <K extends EngineQuery['kind']>(query: Extract<EngineQuery, { kind: K }>): Promise<EngineAnswers[K]> => {
+        const response = await request({ type: 'query', requestId: 1, query });
+        if (response.type !== 'answer') throw new Error(JSON.stringify(response));
+        return response.answer as EngineAnswers[K];
+    };
+    beforeAll(async () => {
+        request = await startWorker([]);
+        vi.unstubAllGlobals();
+    });
+    beforeEach(() => {
+        blueprint_queries.length = 0;
+        window.localStorage.clear();
+        window.localStorage.setItem(PROFILES_KEY, JSON.stringify({ version: 1, profiles: [], lastUsed: 'no-research' }));
+        setSetpoint({ item: fixtureItem('stone'), items_per_second: 2, copies: 1 });
+        validate.mockImplementation((query: EngineQuery) => {
+            if (query.kind === 'pasted-blueprint') blueprint_queries.push(query);
+            return ask(query);
+        });
+    });
+    const paste = async (entities: object[]) => {
+        const { user } = Render();
+        await pasteText(blueprintOf(entities));
+        return { user, dialog: await screen.findByRole('dialog', { name: 'Confirm Import from Factorio' }) };
+    };
+    /** Pastes the jellynut build beside another section, and imports it as the section that makes the jelly */
+    const importJelly = async () => {
+        const { user, dialog } = await paste([...by_product.jellynut, ...by_product.gears]);
+        await chooseProduct(user, dialog, await inScope(dialog).findByRole('radio', { name: /^jelly$/i }), 'jelly');
+        await waitFor(() => expect(apply().disabled).toBe(false));
+        expect(dialog.querySelector('[data-question^="lane-export:"]')).toBeNull();
+        return { user, form: await importNow(user) };
+    };
+    const rateRow = (dialog: HTMLElement) => dialog.querySelector<HTMLElement>('[data-question="lane-export:11:2"]');
+    const seedBelt = (form: ConfigFormData) => form.belts.find(belt => belt.lanes.some(lane => lane.ingredient?.name === 'jellynut-seed'))!;
+
+    it('imports without a rate question, and gives the lane no rate and an infinite end', async () => {
+        const belt = seedBelt((await importJelly()).form);
+        expect(belt.strategy ?? 'normal').toBe('normal');
+        expect(belt.lanes[1]).toMatchObject({ ingredient: fixtureItem('jellynut-seed'), lane_end: { kind: 'infinite' } });
+        expect(belt.lanes[1].consumption_per_second).toBeUndefined();
+    });
+
+    it('asks the rate for a setpoint that does not need the jelly, and drops the answer when the jelly is the setpoint again', async () => {
+        const { user, dialog } = await paste([...by_product.jellynut, ...by_product.jellynut_throttle]);
+        await waitFor(() => expect(apply().disabled).toBe(false));
+        const setpoint = () => inSettings(dialog).getByRole('checkbox', { name: 'Setpoint' });
+        await user.click(setpoint());
+        const row = await waitFor(() => editKey(dialog, 'lane-export:11:2'));
+        expect(apply().disabled).toBe(true);
+        await typeInto(user, within(row).getByRole('spinbutton'), '7.5');
+        await waitFor(() => expect(apply().disabled).toBe(false));
+        expect(blueprint_queries.at(-1)!.inputs.answers).toEqual({ 'lane-export:11:2': '7.5' });
+
+        await user.click(setpoint());
+        await waitFor(() => expect(blueprint_queries.at(-1)!.inputs.answers).toEqual({}));
+        await waitFor(() => expect(apply().disabled).toBe(false));
+        inReview(dialog);
+        expect(dialog.querySelector('[data-review-key="lane-export:11:2"]')).toBeNull();
+        expect(rateRow(dialog)).toBeNull();
+        expect(seedBelt(await importNow(user)).lanes[1].consumption_per_second).toBeUndefined();
+    });
+
+    it('checks a saved build with a rate that is much too high, converts its two units, and still shows the stored rate', async () => {
+        const { user, form: free } = await importJelly();
+        const free_config = formDataToConfig(free);
+        const rated = structuredClone(free);
+        const belt = seedBelt(rated);
+        belt.strategy = 'export';
+        belt.lanes[1] = { ingredient: belt.lanes[1].ingredient, stack_size: belt.lanes[1].stack_size, consumption_per_second: 7.5 };
+        const config = formDataToConfig(rated);
+
+        const most = await ask({ kind: 'target-rate-max', config });
+        expect(most).toEqual(await ask({ kind: 'target-rate-max', config: free_config }));
+        expect(most).not.toBeNull();
+        expect(await request({ type: 'validate', requestId: 2, config })).toMatchObject({ type: 'validated' });
+
+        // two units on the same belts, as copies that were built one by one
+        const unit = (end: { type: string; id: number }) => end.type === 'machine' ? { ...end, id: 2 } : end;
+        const two = configToFormData({ ...config, machines: [config.machines[0], { ...config.machines[0], id: 2 }],
+            inserters: [...config.inserters, ...config.inserters.map(inserter => ({ ...inserter, id: inserter.id! + 100, source: unit(inserter.source), sink: unit(inserter.sink) }))] } as typeof config);
+        const conversion = await ask({ kind: 'repeated-unit-conversion', config: formDataToConfig(two) });
+        if (conversion.kind !== 'available') throw new Error(conversion.reason.message);
+        const converted = applyRepeatedUnitConversion(two, conversion.plan)!;
+        expect(converted.setpoint.copies).toBe(2);
+        expect(seedBelt(converted).lanes[1].consumption_per_second).toBe(7.5);
+
+        cleanup();
+        render(configured(<BeltsForm belts={[belt]} inserters={rated.inserters} item_names={[]} />, { config: rated }));
+        await user.click(screen.getByRole('button', { name: `Entity details for Belt ${belt.id}` }));
+        await user.click(screen.getByRole('tab', { name: 'Lanes' }));
+        expect(screen.getAllByRole<HTMLInputElement>('spinbutton', { name: 'Consumed /s' }).map(field => field.value)).toEqual(['', '7.5']);
     });
 });
