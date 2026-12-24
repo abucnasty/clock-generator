@@ -19,6 +19,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Fixed
 - ui: pasting suggests an item for both belt lanes, also after one lane has it
+- ui: Generate says why it is off when Items per Second is over capacity
 
 ## [0.34.1] - 2026-12-23
 
