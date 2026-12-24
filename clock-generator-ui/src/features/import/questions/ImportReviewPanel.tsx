@@ -94,7 +94,7 @@ interface ImportReviewPanelProps {
 function FixedLane({ first, lane, item, itemLabel }: FixedBelt['lanes'][number] & { first: number; itemLabel: (item: ItemRef) => string }) {
     return <Box component="span" data-review-key={`fixed:${first}:${lane}`} sx={{ display: 'inline-flex', gap: 0.75, alignItems: 'center' }}
         aria-label={[`Item lane ${lane}`, itemLabel(item), STATE_TEXT.fixed.text].join(', ')}>
-        <Typography variant="caption" color="text.secondary">Item {lane}</Typography>
+        <Typography variant="caption" color="textSecondary">Item {lane}</Typography>
         <Typography variant="body2" component="span">{itemLabel(item)}</Typography>
         <StateMark state="fixed" />
     </Box>;
@@ -105,7 +105,7 @@ function KeyValue({ row, itemLabel }: { row: SessionRow; itemLabel: (item: ItemR
     const value = sessionValueText(row, itemLabel);
     return <Box component="span" data-review-key={row.key} data-answered={row.source === 'answered' ? '' : undefined} sx={{ display: 'inline-flex', gap: 0.75, alignItems: 'center' }}
         aria-label={[PART_TEXT[row.kind] + (row.lane === undefined ? '' : ` lane ${row.lane}`), value, STATE_TEXT[row.source].text].filter(Boolean).join(', ')}>
-        <Typography variant="caption" color="text.secondary">{PART_TEXT[row.kind]}{row.lane !== undefined && ` ${row.lane}`}</Typography>
+        <Typography variant="caption" color="textSecondary">{PART_TEXT[row.kind]}{row.lane !== undefined && ` ${row.lane}`}</Typography>
         <Typography variant="body2" component="span">{value}</Typography>
         <StateMark state={row.source} />
     </Box>;
@@ -201,7 +201,7 @@ export function ImportReviewPanel({ stops, rows, blocking_drafts, filter, onFilt
                     {summary.stop === null ? <span /> : <Button size="small" aria-label={`Edit ${summary.name}`} onClick={() => onEdit(summary.stop!)}>Edit</Button>}
                 </Box>)}
             </Box>}
-            {shown.length === 0 && <Typography variant="body2" color="text.secondary">Nothing here.</Typography>}
+            {shown.length === 0 && <Typography variant="body2" color="textSecondary">Nothing here.</Typography>}
             <Box component="ul" ref={subjects} aria-label="Subjects" sx={{ listStyle: 'none', m: 0, p: 0, height: shown.length * row_px, position: 'relative' }}>
                 {shown.slice(first, last).map((entry, index) => {
                     const at = { position: 'absolute', top: (first + index) * row_px, left: 0, right: 0, height: row_px, borderBottom: '1px solid', borderColor: 'divider', px: 0.5,

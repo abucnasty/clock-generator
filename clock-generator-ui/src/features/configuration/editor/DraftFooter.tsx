@@ -16,7 +16,7 @@ export function DraftFooter({ dirty, onCancel, onSave, children }: { dirty: bool
     }, []);
     return (
         <Box ref={bar_ref} sx={{ position: 'sticky', bottom: 0, zIndex: 1, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 1, px: 2, py: 1.5, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
-            {dirty && <Typography variant="body2" color="text.secondary" sx={{ mr: 1 }}>Unsaved changes</Typography>}
+            {dirty && <Typography variant="body2" color="textSecondary" sx={{ mr: 1 }}>Unsaved changes</Typography>}
             {children}
             <Button onClick={onCancel} color="inherit">Cancel</Button>
             <Button onClick={onSave} variant="contained" color="secondary" disabled={!dirty}>Save</Button>

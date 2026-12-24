@@ -95,7 +95,7 @@ function BeltsFormComponent({
                                 <strong>{strategy.label}:</strong> {strategy.description}
                             </Typography>
                         ))}
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" color="textSecondary">
                             Inserters putting items onto a belt are clocked for what the inserters in this build take off
                             it. Use an export belt when machines outside this build take items off it too.
                         </Typography>
@@ -105,7 +105,7 @@ function BeltsFormComponent({
             actions={<>
                 {input_ends !== null && input_ends.dead_end + input_ends.infinite + input_ends.unknown > 0 && (
                     <Box data-input-lanes="" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1 }}>
-                        <Typography variant="body2" color="text.secondary">{LANE_FACT_COPY.countLabel}</Typography>
+                        <Typography variant="body2" color="textSecondary">{LANE_FACT_COPY.countLabel}</Typography>
                         <Typography variant="body2">{inputLanesText(input_ends)}</Typography>
                         <HelpButton label="About lane ends">
                             <Typography variant="body2" sx={{ mb: 1 }}><strong>{LANE_FACT_COPY.ends.dead_end}:</strong> The lane stops. The items stay on it until a hand takes them.</Typography>
@@ -166,13 +166,13 @@ function BeltsFormComponent({
                     <InfoOutlined fontSize="small" sx={{ color: 'text.secondary', mt: 0.25 }} aria-hidden />
                     <Box>
                         <Typography variant="body2"><strong>{LANE_FACT_COPY.outputBeltLabel}</strong> {LANE_FACT_COPY.outputBeltStated}</Typography>
-                        <Typography variant="body2" color="text.secondary">{outputBeltSummary(output_belt)} {LANE_FACT_COPY.outputBeltKept}</Typography>
+                        <Typography variant="body2" color="textSecondary">{outputBeltSummary(output_belt)} {LANE_FACT_COPY.outputBeltKept}</Typography>
                     </Box>
                 </Box>
             )}
 
             {belts.length === 0 && (
-                <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
+                <Typography variant="body2" color="textSecondary" sx={{ textAlign: 'center', py: 2 }}>
                     No belts configured.
                 </Typography>
             )}

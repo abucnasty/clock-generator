@@ -125,7 +125,7 @@ function TransferPlanPanelComponent({ transfer_plan }: TransferPlanPanelProps) {
                 </Table>
                 </ScrollX>
                 <Box sx={{ px: 2, py: 1, borderTop: 1, borderColor: 'divider' }}>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" color="textSecondary">
                         Swings each output cycle can be fractions. The window cycle is the number of output cycles (the LCM)
                         after which they all come out whole.
                     </Typography>

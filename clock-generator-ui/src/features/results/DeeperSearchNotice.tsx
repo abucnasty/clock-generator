@@ -93,7 +93,7 @@ export function DeeperSearchNotice({ kind }: { kind: DeeperSearchNoticeKind }) {
                         label={<Typography variant="body2">{DEEPER_SEARCH_KEEP_ON}</Typography>}
                         sx={{ mt: 0.5, mr: 0 }}
                     />
-                    <Typography id={note_id} variant="caption" color="text.secondary" component="p">
+                    <Typography id={note_id} variant="caption" color="textSecondary" component="p">
                         {DEEPER_SEARCH_KEEP_ON_NOTE}
                     </Typography>
                 </>

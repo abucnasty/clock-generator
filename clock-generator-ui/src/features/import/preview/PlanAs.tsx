@@ -65,7 +65,7 @@ export function PlanAs({ config, checked, structure, setpoint_prompt, selected, 
             </RadioGroup>
         </FormControl>
         <PlanCounts before={before} after={after} />
-        {available.length > 0 && <Typography variant="caption" color="text.secondary">The layout frames each group. Gold frames show the groups used to make the clock. Faded frames show where they repeat.</Typography>}
+        {available.length > 0 && <Typography variant="caption" color="textSecondary">The layout frames each group. Gold frames show the groups used to make the clock. Faded frames show where they repeat.</Typography>}
         {structure && setpoint_prompt && <Typography variant="body2" sx={{ mt: 1 }}>{setpoint_prompt}</Typography>}
         {structure && checked?.kind === 'unavailable' && <Typography variant="body2" sx={{ mt: 1 }}>{checked.reason.message}</Typography>}
         {checked?.kind === 'available' && checked.splits.filter(split => split.kind === 'unavailable').map(split => {

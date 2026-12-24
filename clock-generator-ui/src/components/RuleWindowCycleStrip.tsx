@@ -44,7 +44,7 @@ const outlined_sx = { ...bar_sx, border: `1px solid ${WAKE_BAR_COLOR}`, [FORCED_
 function Track({ label, spans, window_cycle_ticks, outlined }: { label: string; spans: Span[]; window_cycle_ticks: number; outlined: boolean }) {
     return (
         <Box>
-            <Typography variant="caption" color="text.secondary" component="div">{label}</Typography>
+            <Typography variant="caption" color="textSecondary" component="div">{label}</Typography>
             <Box sx={track_sx} data-rule-strip-track={outlined ? 'clock' : 'rule'}>
                 {spans.map((span, index) => (
                     <Box
@@ -71,8 +71,8 @@ export function RuleWindowCycleStrip({ window_cycle_ticks, windows, reference }:
             <Track label="Your enable windows" spans={inWindowCycle(windows)} window_cycle_ticks={window_cycle_ticks} outlined={false} />
             {reference && <Track label="The clock's enable windows" spans={inWindowCycle(reference)} window_cycle_ticks={window_cycle_ticks} outlined />}
             <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                <Typography variant="caption" color="text.secondary">0</Typography>
-                <Typography variant="caption" color="text.secondary">{window_cycle_ticks - 1}</Typography>
+                <Typography variant="caption" color="textSecondary">0</Typography>
+                <Typography variant="caption" color="textSecondary">{window_cycle_ticks - 1}</Typography>
             </Box>
         </Box>
     );

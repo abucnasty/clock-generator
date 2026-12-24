@@ -47,13 +47,13 @@ export function CheckPlanSection({
         return checking_row;
     }
     if (check_status === 'invalid') {
-        return <Typography variant="body2" color="text.secondary">{CHECK_TEXT.planFailed}</Typography>;
+        return <Typography variant="body2" color="textSecondary">{CHECK_TEXT.planFailed}</Typography>;
     }
     if (!running && validation.status !== 'valid') {
         // never checked, the build was replaced, or a failed check is out of date: there is no plan to show
         return (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                <Typography variant="body2" color="text.secondary">{CHECK_TEXT.planEmpty}</Typography>
+                <Typography variant="body2" color="textSecondary">{CHECK_TEXT.planEmpty}</Typography>
                 {/* like the bar's Check only: with a problem in the build it says the problem, and goes to the bar's note */}
                 <Tooltip title={note?.text ?? CHECK_TEXT.checkOnlyTooltip} arrow describeChild>
                     {/* a disabled button fires no events, so the tooltip listens on the wrapper */}

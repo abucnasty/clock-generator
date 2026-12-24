@@ -137,11 +137,10 @@ export function AppDialogs({ builds, clock_copy, stale_changes, diagram,
         aria-labelledby="diagram-fullscreen-title"
         open={diagram.open}
         onClose={diagram.onClose}
-        slotProps={{ transition: {
-            onEnter: diagram.onEnter,
-            onExited: diagram.onExited,
-        } }}
-        PaperProps={{ sx: { bgcolor: 'background.default' } }}
+        slotProps={{
+            paper: { sx: { bgcolor: 'background.default' } },
+            transition: { onEnter: diagram.onEnter, onExited: diagram.onExited },
+        }}
         // a view of the build, not an edit of one entity: Ctrl/Cmd+Z undoes in it as on the page
         data-fullscreen-diagram=""
     >

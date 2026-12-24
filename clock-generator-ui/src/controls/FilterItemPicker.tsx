@@ -2,7 +2,7 @@ import { decimalInputToken } from '@/utils/numberText';
 import { NumberField } from './NumberField';
 import Check from '@mui/icons-material/Check';
 import Close from '@mui/icons-material/Close';
-import DeleteOutline from '@mui/icons-material/DeleteOutline';
+import DeleteOutline from '@mui/icons-material/DeleteOutlineOutlined';
 import Search from '@mui/icons-material/Search';
 import { Box, Typography, Popover, TextField, Button, ButtonBase, IconButton, InputAdornment, Tab, Tabs, Tooltip } from '@mui/material';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
@@ -167,7 +167,7 @@ export function FilterItemPicker({ anchor, label, initial_item, initial_quantity
                         label={<Tooltip title={group.label}><Box component="span" sx={{ display: 'flex' }}><FactorioIcon name={group.icon} recipe={recipe} size={28} alt="" /></Box></Tooltip>}
                         sx={{ minWidth: 46, p: 0.75, minHeight: 44 }} />)}
                 </Tabs>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
+                <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.75 }}>
                     {query.trim() ? 'Search results across all categories' : open_group?.label}
                 </Typography>
                 <Box role="group" aria-label={words.title} sx={{ mt: 1.5, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(36px, 1fr))', gap: 0.5, maxHeight: 'min(250px, max(72px, calc(100dvh - 310px)))', overflowY: 'auto', p: 0.5, bgcolor: 'action.hover' }}>
@@ -185,7 +185,7 @@ export function FilterItemPicker({ anchor, label, initial_item, initial_quantity
                 </Box>
                 {recipe && allow_custom && query.trim() && shown_items.length === 0 && <Button size="small" onClick={() => onApply({ name: query.trim(), quality: qualityOf(query.trim()) }, 1)}>Use recipe ID “{query.trim()}”</Button>}
                 {with_quality && <Box sx={{ mt: 1.25 }}>
-                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>Quality</Typography>
+                    <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mb: 0.5 }}>Quality</Typography>
                     <Box role="radiogroup" aria-label="Quality" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
                         {MACHINE_QUALITIES.map(option => {
                             const checked = (chosen?.quality ?? qualityOf(null)) === option;
@@ -195,13 +195,13 @@ export function FilterItemPicker({ anchor, label, initial_item, initial_quantity
                                 sx={{ textTransform: 'none', minWidth: 0, px: 1, py: 0.25 }}>{qualityLabel(option)}</Button>;
                         })}
                     </Box>
-                    {lock !== null && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{lock}</Typography>}
+                    {lock !== null && <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.5 }}>{lock}</Typography>}
                 </Box>}
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, my: 1.5, minWidth: 0 }}>
                     {chosen && (with_quality ? <ItemIcon item={chosen} recipe={recipe} size={28} alt="" /> : <FactorioIcon name={chosen.name} recipe={recipe} size={28} alt="" />)}
                     <Box sx={{ flex: 1, minWidth: 0 }}>
                         <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{chosen ? items ? <GameName id={chosen} with_quality_pip /> : labelOf(chosen) : words.above}</Typography>
-                        {item && detailOf?.(item) && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{detailOf(item)}</Typography>}
+                        {item && detailOf?.(item) && <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>{detailOf(item)}</Typography>}
                     </Box>
                     {quantity_label && <NumberField label={quantity_label} size="small" draft={{ text: quantity, onChange: setQuantity }}
                         error={!valid_quantity} helper_text={!valid_quantity ? `Whole number, at least ${min_quantity}` : undefined}

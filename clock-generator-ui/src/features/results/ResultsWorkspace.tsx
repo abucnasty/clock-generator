@@ -67,7 +67,7 @@ export const ResultsWorkspace = memo(function ResultsWorkspace() {
 
             {!has_results && !has_previews && !props.is_running && !props.error && (
                 <Paper variant="outlined" sx={{ p: 4, textAlign: 'center' }}>
-                    <Typography variant="body1" color="text.secondary">
+                    <Typography variant="body1" color="textSecondary">
                         {props.generation_assumptions ? 'This run made no clocks. Check the build or generate again.' : 'Nothing generated yet. Press Generate to make clocks for your build.'}
                     </Typography>
                 </Paper>

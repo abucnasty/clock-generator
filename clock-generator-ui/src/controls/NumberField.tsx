@@ -235,6 +235,10 @@ export function NumberField({
                             slotProps={{
                                 input: {
                                     ...props,
+                                    // the handlers above call these; the input slot would call them once more
+                                    onBlur: undefined,
+                                    onChange: undefined,
+                                    onFocus: undefined,
                                     onPaste: draft ? undefined : event => {
                                         edited_since_focus.current = true;
                                         const text = event.clipboardData.getData('text/plain');

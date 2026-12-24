@@ -33,7 +33,7 @@ export function ChangelogDialog({ open, onClose }: ChangelogDialogProps) {
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                         <Typography variant="h6" component="h3">v{release.version}</Typography>
                         {release.version === APP_VERSION && <Chip label="current" size="small" variant="outlined" />}
-                        <Typography variant="body2" color="text.secondary">{release.date}</Typography>
+                        <Typography variant="body2" color="textSecondary">{release.date}</Typography>
                     </Box>
                     {release.sections.map((section, index) => (
                         <Box key={`${section.title}-${index}`} sx={{ mb: 1.5 }}>

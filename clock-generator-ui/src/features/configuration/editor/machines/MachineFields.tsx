@@ -95,7 +95,7 @@ export function MachineRecipeField({ machine, recipe_names, onPatch, input_aria_
 function CraftingSpeedHint({ machine, sx }: { machine: Pick<MachineFormData, 'prototype' | 'quality'>; sx?: SxProps<Theme> }) {
     const data = useCraftingMachines();
     const { itemLabel } = useGameNames();
-    return <Typography variant="caption" color="text.secondary" sx={sx}>{craftingSpeedHint(machine, data, itemLabel)}</Typography>;
+    return <Typography variant="caption" color="textSecondary" sx={sx}>{craftingSpeedHint(machine, data, itemLabel)}</Typography>;
 }
 
 /** What a row says when its machine cannot make its recipe; nothing when it can */

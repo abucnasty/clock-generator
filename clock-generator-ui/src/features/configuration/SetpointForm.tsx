@@ -69,7 +69,7 @@ export function SetpointForm({ research_slot }: SetpointFormProps) {
                 '& .MuiInputBase-sizeSmall': { minHeight: 32 },
                 '& .MuiInputAdornment-positionEnd button svg': { fontSize: 16 },
                 '& .MuiAutocomplete-inputRoot.MuiInputBase-root': { py: 0.3 },
-                '& .MuiInputBase-inputSizeSmall:not(.MuiAutocomplete-input)': { py: 0.75 }, borderColor: 'var(--studio-frame)', containerType: 'inline-size', containerName: 'setpoint' }}>
+                '& :where(.MuiInputBase-sizeSmall) > .MuiInputBase-input:not(.MuiAutocomplete-input)': { py: 0.75 }, borderColor: 'var(--studio-frame)', containerType: 'inline-size', containerName: 'setpoint' }}>
             <Box sx={{ display: 'grid', gap: 1.25, alignItems: 'start', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
                 '@container setpoint (min-width: 780px)': { gridTemplateColumns: 'auto minmax(0, 1fr) 156px 185px 104px' } }}>
                 <Typography component="h2" variant="subtitle1" id={SETPOINT_HEADING_ID} tabIndex={-1}
@@ -105,7 +105,7 @@ export function SetpointForm({ research_slot }: SetpointFormProps) {
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 1, rowGap: 0.5, mt: 0.5 }}>
                 {show_copy_offset && (
                     <Box sx={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 0.75, rowGap: 0.5 }}>
-                        <Typography variant="caption" color="text.secondary" component="span">Next copy stands</Typography>
+                        <Typography variant="caption" color="textSecondary" component="span">Next copy stands</Typography>
                         {shown === 'diagonal' ? (
                             <Typography variant="caption" component="span" sx={{ fontWeight: 600 }}>{`${Math.abs(copy_offset!.x)} tiles ${copy_offset!.x < 0 ? 'west' : 'east'} and ${Math.abs(copy_offset!.y)} tiles ${copy_offset!.y < 0 ? 'north' : 'south'}`}</Typography>
                         ) : (
@@ -120,12 +120,12 @@ export function SetpointForm({ research_slot }: SetpointFormProps) {
                                 size="small"
                             />
                         )}
-                        <Typography variant="caption" color="text.secondary" component="span">tiles</Typography>
+                        <Typography variant="caption" color="textSecondary" component="span">tiles</Typography>
                         {shown !== 'diagonal' && (
                             <SelectField value={shown.side} input_aria_label="Side of the next copy" options={SIDES}
                                 onChange={side => updateSetpoint('copy_offset', copyOffsetOf(shown.tiles, side))} sx={{ minWidth: 76, '& .MuiSelect-select': { py: 0.4, fontSize: 13 } }} />
                         )}
-                        <Typography variant="caption" color="text.secondary" component="span">of this one</Typography>
+                        <Typography variant="caption" color="textSecondary" component="span">of this one</Typography>
                         <HelpButton label="About the next copy">
                             <Typography variant="body2" sx={{ mb: 1 }}>Where the next copy of the build stands, so that the drops of all the copies onto a shared belt can be checked. Leave it empty when the copies have belts of their own.</Typography>
                         </HelpButton>
@@ -144,7 +144,7 @@ export function SetpointForm({ research_slot }: SetpointFormProps) {
                         )}
                     </Box>
                 )}
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'inline-flex', alignItems: 'center', columnGap: 0.5 }}>
+                <Typography variant="caption" color="textSecondary" sx={{ display: 'inline-flex', alignItems: 'center', columnGap: 0.5 }}>
                     <Box component="span">{fluid ? (modeled_fluid ? MODELED_FLUID_SETPOINT_CAPTION : FLUID_SETPOINT_CAPTION) : itemsPerSecondHelper(items_per_second, copies)}</Box>
                     <HelpButton label="About copies">
                         <Typography variant="body2" sx={{ mb: 1 }}>Describe one build in the Build section: its machines, inserters, belts, and chests. Copies is how many identical builds you want to model.</Typography>
@@ -157,7 +157,7 @@ export function SetpointForm({ research_slot }: SetpointFormProps) {
                 {research_slot}
             </Box>
             {show_copy_offset && copy_offset_note && note_open && (
-                <Typography variant="body2" color="text.secondary" id={spacing_note_id} role={spacing_warning ? undefined : "status"} data-testid="copy-offset-note" sx={{ mt: 0.75, px: 1, py: 0.5, bgcolor: 'var(--studio-ruler)', borderLeft: '3px solid', borderColor: spacing_warning ? 'warning.main' : 'info.main', borderRadius: '0 4px 4px 0', fontSize: 12.5 }}>{copy_offset_note}</Typography>
+                <Typography variant="body2" color="textSecondary" id={spacing_note_id} role={spacing_warning ? undefined : "status"} data-testid="copy-offset-note" sx={{ mt: 0.75, px: 1, py: 0.5, bgcolor: 'var(--studio-ruler)', borderLeft: '3px solid', borderColor: spacing_warning ? 'warning.main' : 'info.main', borderRadius: '0 4px 4px 0', fontSize: 12.5 }}>{copy_offset_note}</Typography>
             )}
         </Paper>
     );

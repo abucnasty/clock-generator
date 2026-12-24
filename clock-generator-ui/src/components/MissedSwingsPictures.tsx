@@ -219,10 +219,10 @@ function WindowCyclesPicture({ rows, width, narrow, label, hatch }: { rows: Stri
 
 function Figure({ title, children, caption, extra }: { title: string; children: ReactNode; caption: string; extra?: ReactNode }) {
     return <Box component="figure" sx={{ m: 0, display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
-        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>{title}</Typography>
+        <Typography variant="caption" color="textSecondary" sx={{ fontWeight: 600 }}>{title}</Typography>
         {children}
         {extra}
-        {caption !== '' && <Typography component="figcaption" variant="caption" color="text.secondary">{caption}</Typography>}
+        {caption !== '' && <Typography component="figcaption" variant="caption" color="textSecondary">{caption}</Typography>}
     </Box>;
 }
 

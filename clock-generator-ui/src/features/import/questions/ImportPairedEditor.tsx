@@ -74,7 +74,7 @@ function ItemChoice({ row, columns, answers, onAnswer, item_names, mined_item_na
         <ItemPickerSuggestions labelled options={candidates} columns={columns} value={value} inferred={row.source === 'inferred' ? value : null}
             conflict={conflict && isItemRef(attempted) ? attempted : null} onChange={item => onAnswer(row.key, item)}
             nothing={drill ? undefined : { label: NOTHING, selected: row.value === null, conflict: conflict !== undefined && attempted === null, onChoose: () => onAnswer(row.key, null) }} />
-        {question.suggested_fuel !== undefined && <Typography variant="caption" color="text.secondary">
+        {question.suggested_fuel !== undefined && <Typography variant="caption" color="textSecondary">
             {SUGGESTED_FUEL} · <GameName id={question.suggested_fuel} icon_size={16} />
         </Typography>}
         <ItemPickerField label={outside === undefined && candidates.length > 0 ? ANOTHER_ITEM : PICK_AN_ITEM} input_aria_label={text} value={value}
@@ -99,7 +99,7 @@ function LaneRow({ pair, lane, state, item, nothing = false, children, question_
         onFocus={() => onFocusLane?.(lane)}
         sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, p: 1, border: '1px solid', borderColor: state === 'conflict' ? 'error.main' : 'divider', borderRadius: 1, minWidth: 0, flex: '1 1 0' }}>
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
-            <Typography variant="subtitle2" component="span">Lane {lane}{side && <Typography component="span" variant="body2" color="text.secondary"> · {side[0].toUpperCase() + side.slice(1)}</Typography>}</Typography>
+            <Typography variant="subtitle2" component="span">Lane {lane}{side && <Typography component="span" variant="body2" color="textSecondary"> · {side[0].toUpperCase() + side.slice(1)}</Typography>}</Typography>
             <StateMark state={state} />
             {question_key === undefined && item !== null && <GameName id={item} icon_size={18} with_quality_pip />}
         </Box>
@@ -171,7 +171,7 @@ export function ImportPairedEditor({ part, rows, pair, laneItem, cut_lanes, answ
                         {state === 'pending' && onOpenDrill && <Typography variant="body2">
                             Waiting for drill: <Link component="button" type="button" variant="body2" onClick={() => onOpenDrill(lanes_of.first)}>choose what the drill mines</Link>
                         </Typography>}
-                        {part === 'rates' && <Typography variant="body2" color="text.secondary">No export rate is asked for this lane.</Typography>}
+                        {part === 'rates' && <Typography variant="body2" color="textSecondary">No export rate is asked for this lane.</Typography>}
                         {supply}
                     </LaneRow>;
                 }

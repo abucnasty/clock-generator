@@ -20,7 +20,7 @@ export function ValidationPanel({ issues, children, focus_targets = true }: {
             '&:focus': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 1, px: 0.5, mb: single_advice ? 0 : 0.5 }}>
             <Typography component="h3" variant="subtitle1" sx={{ fontWeight: 600 }}>Build check</Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" color="textSecondary">
                 {[errors.length ? `${errors.length} ${errors.length === 1 ? 'error' : 'errors'}` : '', advice.length ? `${advice.length} ${advice.length === 1 ? 'advisory' : 'advisories'}` : ''].filter(Boolean).join(' · ')}
             </Typography>
         </Box>
@@ -31,7 +31,7 @@ export function ValidationPanel({ issues, children, focus_targets = true }: {
                 sx={{ p: issue.advisory ? 0.5 : 1, mb: 0.5, border: 1, borderColor: 'divider', borderLeft: 3, borderLeftColor: `${issue.severity}.main`,
                     '&:last-child': { mb: 0 }, '&:focus': { outline: '2px solid', outlineColor: `${issue.severity}.main`, outlineOffset: 2 } }}>
                 {/* an advisory line says it with its mark */}
-                {!issue.blocks_generation && !issue.advisory && <Typography variant="caption" color="text.secondary" component="p">Advisory · does not block generation</Typography>}
+                {!issue.blocks_generation && !issue.advisory && <Typography variant="caption" color="textSecondary" component="p">Advisory · does not block generation</Typography>}
                 {children(issue)}
             </Box>)}
         </Box>

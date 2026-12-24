@@ -73,7 +73,7 @@ function EntityList<T extends EntitySelectorOption, S extends string>({ options,
                 else if ((event.key === 'Enter' || event.key === ' ') && active_at !== null && rows[active_at] !== undefined) { event.preventDefault(); onChange(rows[active_at]); }
             }}
             sx={{ height, overflowY: 'auto', position: 'relative', border: 1, borderColor: 'divider', borderRadius: 1, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' } }}>
-            {rows.length === 0 && <Typography variant="body2" color="text.secondary" sx={{ p: 1 }}>No matching entities</Typography>}
+            {rows.length === 0 && <Typography variant="body2" color="textSecondary" sx={{ p: 1 }}>No matching entities</Typography>}
             <Box sx={{ height: rows.length * row_height, position: 'relative' }}>
                 {mounted.map(at => {
                     const option = rows[at];
@@ -85,7 +85,7 @@ function EntityList<T extends EntitySelectorOption, S extends string>({ options,
                         <RouteBadge option={option} />
                         <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
                             <Typography variant="body2" noWrap>{option.label} </Typography>
-                            {detail && <Typography variant="caption" color="text.secondary" noWrap>{detail}</Typography>}
+                            {detail && <Typography variant="caption" color="textSecondary" noWrap>{detail}</Typography>}
                         </Box>
                         <Typography variant="caption">{status_text[status(option)]}</Typography>
                     </Box>;
@@ -147,7 +147,7 @@ function SelectorField<T extends EntitySelectorOption>({ options, value, onChang
         noOptionsText="No matching entities"
         slotProps={{ popper: { role: 'region', 'aria-label': `${label} options` } }}
         renderInput={params => <TextField {...params} inputRef={input_ref} label={label} title={title} error={error} helperText={helper_text}
-            slotProps={{ htmlInput: { ...params.inputProps, 'aria-label': aria_label, 'aria-description': title }, input: { ...params.InputProps,
+            slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, 'aria-label': aria_label, 'aria-description': title }, input: { ...params.slotProps.input,
                 startAdornment: value ? <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, ml: 1 }}><RouteBadge option={value} />{show_content_icons && <ContentIcons option={value} max_icons={compact_value ? 5 : 2} />}</Box> : undefined,
             } }} />}
         renderOption={(props, option, { selected }) => {
@@ -166,7 +166,7 @@ function SelectorField<T extends EntitySelectorOption>({ options, value, onChang
                 <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
                     <Typography variant="body2">{option.label}</Typography>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}><ContentIcons option={option} size={16} />
-                        <Typography variant="caption" color="text.secondary" title={detail}>{visible_detail}</Typography></Box>
+                        <Typography variant="caption" color="textSecondary" title={detail}>{visible_detail}</Typography></Box>
                 </Box>
                 {selected && <Check aria-hidden sx={{ fontSize: 18, color: 'text.secondary', flexShrink: 0 }} />}
             </Box>;

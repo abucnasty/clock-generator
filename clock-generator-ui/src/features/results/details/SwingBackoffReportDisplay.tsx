@@ -80,7 +80,7 @@ export function SwingBackoffReportDisplay({ report, shows }: SwingBackoffReportD
                     rowSx={attempt => attempt.holds ? { backgroundColor: 'action.selected' } : undefined} columns={[
                         { header: <span title="Swings per output cycle">Output swings</span>, cell: (attempt, index) => <>
                             {attempt.terminal_swing_count}
-                            {index === 0 && <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>(initial)</Typography>}
+                            {index === 0 && <Typography component="span" variant="caption" color="textSecondary" sx={{ ml: 0.5 }}>(initial)</Typography>}
                         </> },
                         { header: 'Actual Items', align: 'right', cell: attempt => attempt.actual_output_items },
                         { header: 'Expected Items', align: 'right', cell: attempt => attempt.expected_output_items },

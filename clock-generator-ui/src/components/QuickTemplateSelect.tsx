@@ -143,7 +143,7 @@ export function QuickTemplateSelect({
                     <Typography id={heading_id} variant="subtitle2" component="h3">
                         {STEP_COPY.heading(chosen.name)}
                     </Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                    <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>
                         {chosen.description}
                     </Typography>
                     <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'flex-start' }}>

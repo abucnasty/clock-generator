@@ -1,5 +1,5 @@
 import { Box, FormControl, FormHelperText, InputLabel, MenuItem, Select, Typography, type FormControlProps, type SxProps, type Theme } from '@mui/material';
-import { useId, type ReactNode, type Ref } from 'react';
+import { useId, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 
 interface SelectFieldProps<T extends string | number> extends Omit<FormControlProps, 'children' | 'onChange' | 'variant' | 'size' | 'disabled'> {
     /** Omit this for a compact field with an accessible name only. */
@@ -37,8 +37,13 @@ interface SelectFieldProps<T extends string | number> extends Omit<FormControlPr
 export function OptionWithNote({ label, note }: { label: ReactNode; note: ReactNode }) {
     return <Box sx={{ whiteSpace: 'normal' }}>
         <Typography variant="body2">{label}</Typography>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{note}</Typography>
+        <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>{note}</Typography>
     </Box>;
+}
+
+/** A letter typed on a closed dropdown changes nothing: MUI would choose the first option that starts with it */
+function keepOnLetter(event: KeyboardEvent) {
+    if (event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey) event.preventDefault();
 }
 
 /** A small dropdown of a few choices, with a visible label when supplied. */
@@ -56,10 +61,10 @@ export function SelectField<T extends string | number>({ label, options, render 
                 const selected = options.find(option => String(option) === String(event.target.value));
                 if (selected !== undefined) onChange(selected);
             }}
-            SelectDisplayProps={input_aria_label ? { 'aria-labelledby': undefined, 'aria-label': input_aria_label } : undefined}
+            SelectDisplayProps={{ ...(input_aria_label && { 'aria-labelledby': undefined, 'aria-label': input_aria_label }), onKeyDownCapture: keepOnLetter }}
             inputProps={{ 'aria-describedby': [described_by, help_id].filter(Boolean).join(' ') || undefined }} startAdornment={start_adornment}
             displayEmpty={action} renderValue={selected => selected === ''
-                ? action ? <Typography variant="body2" color="text.secondary">{placeholder}</Typography> : null
+                ? action ? <Typography variant="body2" color="textSecondary">{placeholder}</Typography> : null
                 : render(selected)}>
             {options.map(option => <MenuItem key={option} value={option} disabled={disabled?.(option)}>{renderOption(option)}</MenuItem>)}
         </Select>

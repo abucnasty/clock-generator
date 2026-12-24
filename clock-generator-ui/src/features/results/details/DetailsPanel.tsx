@@ -46,7 +46,7 @@ export function DetailsPanel(props: DetailsPanelProps) {
                     { header: 'Value', align: 'right', cell: row => row.value },
                 ]} />
             {notes.length > 0 && <Box sx={{ mt: 1 }}>
-                {notes.map(line => <Typography key={line} variant="body2" color="text.secondary">{line}</Typography>)}
+                {notes.map(line => <Typography key={line} variant="body2" color="textSecondary">{line}</Typography>)}
             </Box>}
         </Disclosure>}
     </Box>;

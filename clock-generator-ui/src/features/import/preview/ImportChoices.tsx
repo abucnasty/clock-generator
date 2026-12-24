@@ -84,23 +84,23 @@ export function ImportChoices({ state, current_form, current_target, names, item
                             label={targetRowLabel(pending_import.fill.values, itemLabel)}
                         />}
                     {pending_import.fill && <>
-                        <Typography id={TARGET_CAPTION_ID} variant="body2" color="text.secondary" sx={{ ml: 4 }}>
+                        <Typography id={TARGET_CAPTION_ID} variant="body2" color="textSecondary" sx={{ ml: 4 }}>
                             {fluid_selected ? (modeled_fluid ? MODELED_FLUID_SETPOINT_CAPTION : FLUID_SETPOINT_CAPTION) : candidate
                                 ? `Imports ${copiesText(candidate.setpoint.copies)} at ${formatRateText(candidate.setpoint.items_per_second, { max_decimals: ALL_DECIMALS })} total.`
                                 : targetRowCaption(pending_import.fill.source, pending_import.fill.belt_limit, pending_import.fill.build_limit)}
                         </Typography>
-                        {!candidate && maximumTargetNote(pending_import.fill.source) && <Typography id={TARGET_MAXIMUM_ID} variant="body2" color="text.secondary" sx={{ ml: 4 }}>
+                        {!candidate && maximumTargetNote(pending_import.fill.source) && <Typography id={TARGET_MAXIMUM_ID} variant="body2" color="textSecondary" sx={{ ml: 4 }}>
                             {maximumTargetNote(pending_import.fill.source)}
                         </Typography>}
                     </>}
-                    {replaces !== null && <Typography id={TARGET_REPLACES_ID} variant="body2" color="text.secondary" sx={{ ml: 4 }}>{replaces}</Typography>}
-                    {!blueprint_ask_out && (show_paste_setpoint_refusal || (!pending_import.fill && current_target.item === null)) && <Typography variant="body2" color="text.secondary" sx={{ ml: 4 }}>
+                    {replaces !== null && <Typography id={TARGET_REPLACES_ID} variant="body2" color="textSecondary" sx={{ ml: 4 }}>{replaces}</Typography>}
+                    {!blueprint_ask_out && (show_paste_setpoint_refusal || (!pending_import.fill && current_target.item === null)) && <Typography variant="body2" color="textSecondary" sx={{ ml: 4 }}>
                         {show_paste_setpoint_refusal && paste_setpoint_refusal ? setpointRefusalWords(paste_setpoint_refusal, names) : NO_TARGET_NOTE}
                     </Typography>}
                 </Box>
             ) : (
                 !product_mode && current_target.item === null && (
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" color="textSecondary">
                         {NO_TARGET_NOTE}
                     </Typography>
                 )
@@ -121,12 +121,12 @@ export function ImportChoices({ state, current_form, current_target, names, item
                                 slotProps={{ input: { 'aria-describedby': `paste-${row.category}-counts` } }} />}
                             label={`${title} (${row.incoming})`}
                         />
-                        <Typography id={`paste-${row.category}-counts`} variant="body2" color="text.secondary" sx={{ ml: 4 }}>
+                        <Typography id={`paste-${row.category}-counts`} variant="body2" color="textSecondary" sx={{ ml: 4 }}>
                             {consequence}
                         </Typography>
-                        {left_out[row.category] && <Typography variant="body2" color="text.secondary" sx={{ ml: 4 }}>{left_out[row.category]}</Typography>}
+                        {left_out[row.category] && <Typography variant="body2" color="textSecondary" sx={{ ml: 4 }}>{left_out[row.category]}</Typography>}
                         {row.category === 'machines' && row.replacing && pending_import.blueprint
-                            && <>{candidate && <Typography variant="body2" color="text.secondary">Machine values after import. A change applies to that machine in every copy.</Typography>}
+                            && <>{candidate && <Typography variant="body2" color="textSecondary">Machine values after import. A change applies to that machine in every copy.</Typography>}
                                 {candidate && selected_plan && kept_of
                                     // a unit plan's value is the unit's: it stays with the plan and imports on that machine, which every copy repeats
                                     ? <BlueprintMachineValues pasted={pending_import.blueprint.pasted} machines={candidate.machines} kept={kept_of}
@@ -305,7 +305,7 @@ const MachineValuesRow = memo(function MachineValuesRow({ id, prototype, quality
     return <Box data-machine-values={id} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
         {prototype && <MachineIcon machine={{ prototype, quality }} size={20} />}
         <Typography variant="body2" sx={{ minWidth: 90 }}>{label}</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ flex: '1 1 320px' }}>
+        <Typography variant="body2" color="textSecondary" sx={{ flex: '1 1 320px' }}>
             {speedText(speed, row)}; {productivityText(productivity, row)}
             {check && <Chip component="span" size="small" label={PLEASE_CHECK} color="warning" variant="outlined" sx={{ ml: 1 }} />}
         </Typography>

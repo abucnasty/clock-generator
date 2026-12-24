@@ -408,6 +408,13 @@ export default defineConfig([
       'no-restricted-syntax': ['error', {
         selector: "ImportExpression[source.value='clock-generator'], ImportExpression[source.value='clock-generator/browser'], ImportExpression[source.value='clock-generator/worker-engine']",
         message: 'Only the simulation worker loads the engine.',
+      }, {
+        // both compile, and neither gives the text a colour
+        selector: "JSXOpeningElement[name.name=/^(Typography|DialogContentText)$/] > JSXAttribute[name.name='color'] Literal[value=/[.]/]",
+        message: "Name the colour as MUI does (color=\"textSecondary\", \"error\"), or set a palette path in sx.",
+      }, {
+        selector: "JSXOpeningElement[name.name=/^(Box|Stack)$/] > JSXAttribute[name.name='color']",
+        message: "Set the colour in sx: MUI passes this prop on as an HTML attribute.",
       }],
     },
   },

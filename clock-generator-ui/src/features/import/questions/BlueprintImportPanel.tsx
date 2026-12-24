@@ -370,7 +370,7 @@ export function BlueprintNotes({ pasted, copies = 1, shown_as_causes, collapsed 
             <Button size="small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide notes' : `Show ${notes.length === 1 ? 'the note' : `${notes.length} notes`}`}</Button>
         </Box>
         {groups.map(group => <Box key={group.kind} component="section" aria-label={`${group.kind} notes`}>
-            <Typography variant="caption" color="text.secondary">{sentenceStart(group.kind.replace(/-/g, ' '))} ({group.all})</Typography>
+            <Typography variant="caption" color="textSecondary">{sentenceStart(group.kind.replace(/-/g, ' '))} ({group.all})</Typography>
             <Box component="ul" sx={{ pl: 2.5, my: 0 }}>{group.notes.map(line)}</Box>
         </Box>)}
         {open && visible.length < ordered.length && <Button size="small" onClick={() => setPages(pages + 1)}>

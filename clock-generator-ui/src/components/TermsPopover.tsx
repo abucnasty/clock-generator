@@ -23,7 +23,7 @@ function Entries({ entries }: { entries: GlossaryEntry[] }) {
                         {entry.provisional && ` ${TERMS_COPY.provisional}`}
                         {entry.expert && ` ${TERMS_COPY.expert}`}
                     </Typography>
-                    <Typography component="dd" variant="body2" color="text.secondary" sx={{ m: 0 }}>
+                    <Typography component="dd" variant="body2" color="textSecondary" sx={{ m: 0 }}>
                         {entry.definition}
                     </Typography>
                 </Box>
