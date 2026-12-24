@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { search } from "./search";
 
 /** A search over candidates 0..n-1 in rows of `row` (0: one row), where `holds` and `confirms` say what each trial finds */
-function searchOf(holds: boolean[], confirms: boolean[], in_order: boolean, row = 0, eligible?: (c: number) => boolean) {
+function searchOf(holds: boolean[], confirms: boolean[], in_order: boolean, row = 0, eligible?: (c: number) => boolean, by = (a: number, b: number) => a - b) {
+    const order = in_order ? by : undefined;
     const quick: number[] = [];
     const confirmed: number[] = [];
     const result = search<number, { holds: boolean }, string>({
@@ -10,9 +11,9 @@ function searchOf(holds: boolean[], confirms: boolean[], in_order: boolean, row 
         quick: candidate => { quick.push(candidate); return { holds: holds[candidate] }; },
         neighbours: (a, b) => row === 0 || Math.floor(a / row) === Math.floor(b / row),
         eligible,
-        tieBreak: (a, b) => a.candidate - b.candidate,
+        tieBreak: (a, b) => by(a.candidate, b.candidate),
         confirm: ({ candidate }) => { confirmed.push(candidate); return confirms[candidate] ? `picked ${candidate}` : null; },
-        in_order,
+        order,
     });
     return { picked: result.picked, pick: result.pick?.candidate ?? null, quick, confirmed };
 }
@@ -31,8 +32,13 @@ describe("a search in order", () => {
             const confirms = Array.from({ length: n }, () => next() < 0.6);
             const row = next() < 0.5 ? 0 : 2 + Math.floor(next() * 4);
             const eligible = next() < 0.3 ? (c: number) => c % 3 !== 1 : undefined;
-            const whole = searchOf(holds, confirms, false, row, eligible);
-            const ordered = searchOf(holds, confirms, true, row, eligible);
+            // the smallest candidate first, or the one nearest a place in the list, as the smallest shift from the plan
+            const from = Math.floor(next() * n);
+            const by = next() < 0.5 ? undefined : (a: number, b: number) => Math.abs(a - from) - Math.abs(b - from) || a - b;
+            const whole = searchOf(holds, confirms, false, row, eligible, by);
+            const ordered = searchOf(holds, confirms, true, row, eligible, by);
+            expect(whole.quick).toHaveLength(n);
+            expect(new Set(ordered.quick).size).toBe(ordered.quick.length);
             expect({ picked: ordered.picked, pick: ordered.pick }).toEqual({ picked: whole.picked, pick: whole.pick });
             // a candidate is confirmed once at most, and never one the whole search would not confirm
             expect(new Set(ordered.confirmed).size).toBe(ordered.confirmed.length);
@@ -44,7 +50,7 @@ describe("a search in order", () => {
         const all = Array.from({ length: 12 }, () => true);
         const ordered = searchOf(all, all, true);
         expect(ordered.pick).toBe(1);
-        expect(ordered.quick).toEqual([0, 1, 2]);
+        expect(ordered.quick).toEqual([1, 2, 0]);
         expect(searchOf(all, all, false).quick).toHaveLength(12);
     });
 

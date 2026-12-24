@@ -97,7 +97,8 @@ describe("hand room in derived busy windows", () => {
         });
         expect(derived.end_padding_ticks).toBe(0);
         expect(derived.windows?.get(belt_inserter)).toEqual(ranges([14, 21]));
-        expect(quick.mock.calls[0][1].get(belt_inserter)).toEqual(ranges([14, 20]));
+        // the setting itself first, then its neighbours
+        expect(quick.mock.calls.map(([, windows]) => windows.get(belt_inserter))).toEqual([21, 22, 20].map(end => ranges([14, end])));
         expect(confirm.mock.calls.map(([, windows]) => windows.get(belt_inserter))).toEqual([ranges([14, 21])]);
         expect(derived.as_built).toEqual(check);
     });
@@ -116,7 +117,7 @@ describe("hand room in derived busy windows", () => {
         const derived = run(true);
 
         expect(quick.mock.calls.map(([, windows]) => windows.get(belt_inserter))).toEqual(
-            [20, 21, 22, 25, 26, 27].map(end => ranges([14, end])),
+            (failure === "zero padding" ? [21, 20, 22, 26, 27, 25] : [21, 22, 20, 26, 27, 25]).map(end => ranges([14, end])),
         );
         expect(confirm.mock.calls.map(([, windows]) => windows.get(belt_inserter))).toEqual(
             (failure === "confirmation" ? [21, 26] : [26]).map(end => ranges([14, end])),
@@ -136,7 +137,8 @@ describe("hand room in derived busy windows", () => {
         const { derived, quick } = await derive([history], 4, cycle);
 
         expect(derived.search.candidates[0]).toMatchObject({ setting: 0 });
-        expect(quick.mock.calls[0][1].get(belt_inserter)).toEqual(expected);
+        // setting 1 is tried first, then its neighbours 2 and 0
+        expect(quick.mock.calls[2][1].get(belt_inserter)).toEqual(expected);
     });
 
     it("rejects an emptied non-belt window without simulating it or reporting it as the best failed trial", async () => {
@@ -147,7 +149,8 @@ describe("hand room in derived busy windows", () => {
         expect(derived.search.picked).toBeNull();
         expect(quick).toHaveBeenCalledTimes(derived.search.candidates.length + 2);
         expect(quick.mock.calls[0][1].get(machine_inserter)).toEqual(ranges([8, 8]));
-        expect(quick.mock.calls[2][1].get(belt_inserter)).toEqual(ranges([14, 25]));
+        // setting 0 of the search with the full room comes after the settings with two neighbours, all of which fail
+        expect(quick.mock.calls.slice(2).map(([, windows]) => windows.get(belt_inserter))).toContainEqual(ranges([14, 25]));
         expect(derived.verification).toBe(result);
     });
 
@@ -158,7 +161,7 @@ describe("hand room in derived busy windows", () => {
 
         expect(derived.search.candidates.map(candidate => candidate.setting)).toEqual([0, 1, 2]);
         expect(derived.end_padding_ticks).toBe(1);
-        expect(quick.mock.calls[0][1]).toEqual(withWindowsLengthened(busy, new Map([[belt_inserter, 4]]), period));
+        expect(quick.mock.calls[2][1]).toEqual(withWindowsLengthened(busy, new Map([[belt_inserter, 4]]), period));
     });
 });
 

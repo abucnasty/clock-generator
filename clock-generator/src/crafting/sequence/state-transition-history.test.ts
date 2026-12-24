@@ -60,18 +60,35 @@ function historicalStates(history: SerializableStateTransitionHistory): Serializ
     };
 }
 
-function readHistory(sealed: CompactStateTransitionHistory, expected: unknown, name: string, index: number) {
+/** The value without its undefined properties: the legacy reader treated a missing optional property and undefined alike */
+function defined<T>(value: T): T {
+    if (Array.isArray(value)) return value.map(defined) as T;
+    if (value === null || typeof value !== "object") return value;
+    return Object.fromEntries(Object.entries(value).filter(([, it]) => it !== undefined).map(([key, it]) => [key, defined(it)])) as T;
+}
+
+const archived_states = new Map<unknown, SerializableStateTransitionHistory>();
+function archivedStates(archived: unknown): SerializableStateTransitionHistory {
+    let states = archived_states.get(archived);
+    if (states === undefined) archived_states.set(archived, states = defined(historicalStates(archived as SerializableStateTransitionHistory)));
+    return states;
+}
+
+/** Checks a history against the one archived history expected of it, or against the first of several that is equal to it, whose place is given */
+function readHistory(sealed: CompactStateTransitionHistory, expected: readonly unknown[], name: string, index: number): number {
     const expanded = expandStateTransitionHistory(sealed);
     const portable = expandStateTransitionHistory(structuredClone(toPortable(sealed)));
     if (!isDeepStrictEqual(expanded, portable)) expect(portable, `${name} portable run ${index}`).toEqual(expanded);
     // The drill-status replay checks working and waiting ticks against game recordings. The historical
     // fixture still checks drill control timing, internal transitions and the other entities' full histories.
-    const historical = historicalStates(expected as SerializableStateTransitionHistory);
-    const actual = historicalStates(expanded);
-    // The legacy reader treated a missing optional property and undefined alike, as toEqual does.
-    if (!isDeepStrictEqual(historical, actual)) expect(actual, `${name} run ${index}`).toEqual(historical);
+    const historical = expected.map(archivedStates);
+    const actual = defined(historicalStates(expanded));
+    const place = historical.findIndex(it => isDeepStrictEqual(it, actual));
+    // none is equal: show how it differs from the first of its length
+    if (place < 0) expect(actual, `${name} run ${index}`).toStrictEqual(historical.find(it => it.total_duration_ticks === actual.total_duration_ticks));
     read_back.unknown ||= expanded.entities.some(it => it.initial_status === "UNKNOWN" && it.transitions.length === 0 && it.factorio_states.length > 0);
     read_back.drill ||= expanded.entities.some(it => it.entity_type === "drill" && it.transitions.length > 0);
+    return place;
 }
 
 /** Identify simulator calls from stages added after the archive was recorded. */
@@ -96,11 +113,13 @@ function trackUnarchivedRequests() {
 }
 
 describe("a run's sealed state transition history, read back", () => {
-    it.each([
-        ["a machine chain", config_paths.LOGISTIC_SCIENCE_240, false],
-        ["drills into a furnace", config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT, false],
-        ["an inserter that does not move in some runs", config_paths.UTILITY_SCIENCE_120, true],
-    ])("equals what was serialized before, for every archived run in the generation of %s", async (_, path, backed) => {
+    // `not_made`: the archived runs that are not made now. The machine chain's are loss trials on one copy of a clock whose losses
+    // are now tried on the copies that share its lane.
+    it.each<[string, string, boolean, number[]]>([
+        ["a machine chain", config_paths.LOGISTIC_SCIENCE_240, false, [425, 426, 427, 428]],
+        ["drills into a furnace", config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT, false, []],
+        ["an inserter that does not move in some runs", config_paths.UTILITY_SCIENCE_120, true, []],
+    ])("equals what was serialized before, for every archived run in the generation of %s", async (_, path, backed, not_made) => {
         const config = await loadConfigFromFile(path);
         expect(reference.source).toBe("35a53566ed59862627622ba24fae5f9d9e3e568c");
         expect(reference.schedule_source).toBe("e220eafbec752211f035c7dae5a3f827ab8ad0a2");
@@ -108,6 +127,9 @@ describe("a run's sealed state transition history, read back", () => {
         const built = backed ? withUnstatedLaneEnds(config, "dead_end") : config;
         expect({config: built, options:{logger:"quiet"}}).toEqual(decodeCorpus(JSON.stringify(reference.inputs[name])));
         const expected = reference.rows[name];
+        // The checks of a clock are made in another order than when the archive was recorded (its long run comes before its loss
+        // trials), so each run is compared with an archived one that no earlier run was equal to, in whatever place.
+        const unread = expected.map(row => values[row]);
         let index = 0;
         let pending: CompactStateTransitionHistory | undefined;
         let failure: unknown;
@@ -115,7 +137,7 @@ describe("a run's sealed state transition history, read back", () => {
             const at = index++;
             if (!failure) {
                 // Assertions are reported after generation has returned, so its normal trial-failure handling cannot catch them.
-                try { readHistory(history, values[expected[at]], name, at); } catch (error) { failure = error; }
+                try { unread.splice(readHistory(history, unread, name, at), 1); } catch (error) { failure = error; }
             }
         };
         const registries = new Map<string, ReturnType<typeof createEntityRegistryFromConfig>>();
@@ -172,7 +194,8 @@ describe("a run's sealed state transition history, read back", () => {
         }
         if (failure) throw failure;
         expect(pending).toBeUndefined();
-        expect(index).toBe(expected.length);
+        expect(index + unread.length).toBe(expected.length);
+        expect(unread).toEqual(not_made.map(at => values[expected[at]]));
         // a whole generation with its loss trials: 30 s for the belt-fed build on a desktop, twice that on the GitHub runner
     }, 240_000);
 
@@ -182,7 +205,7 @@ describe("a run's sealed state transition history, read back", () => {
             runBuild(config, {logger: quiet, factorio_states: false})].map(run => run.state_transition_history);
         expect({config, options:[{logger:"quiet",simulate_window_cycles:2},{logger:"quiet",factorio_states:false}]})
             .toEqual(decodeCorpus(JSON.stringify(reference.inputs.electromagnetic)));
-        recorded.forEach((history, i) => readHistory(history, values[reference.rows.electromagnetic[i]], "electromagnetic", i));
+        recorded.forEach((history, i) => readHistory(history, [values[reference.rows.electromagnetic[i]]], "electromagnetic", i));
         expect(expandStateTransitionHistory(recorded[1]).entities.every(it => it.factorio_states.length === 0)).toBe(true);
     });
 
