@@ -2,8 +2,9 @@
 
 ## Pull requests
 
-A pull request's title and body become its merge commit, so together they are the history of the repository. Write them
-for someone reading that history later. These rules hold for every pull request, whoever writes it.
+An ordinary pull request is squashed: its commit on `master` has only the title with the number, and an empty body. A
+release into `prod` and its return into `master` keep a merge commit. The description stays on GitHub, where a release
+reads it. Write both for someone reading them later. These rules hold for every pull request, whoever writes it.
 
 ### Branch and type
 
@@ -22,9 +23,9 @@ does for the user, the person generating clocks:
 | `test` | adds or changes tests, fixtures or game coverage only | none |
 | `docs` | changes documentation only | none |
 | `chore` | changes tooling, CI or scripts: nothing the user sees | none |
-| `release` | prepares and dates a version | dates its section |
+| `release` | prepares and dates a version | writes its section |
 
-A pull request with an entry in the user changelog (`CHANGELOG.md`) is a `feature`, `fix` or `perf`.
+A pull request with an entry for the user changelog (`CHANGELOG.md`) is a `feature`, `fix` or `perf`.
 Split a pull request that mixes types when its parts can merge apart; otherwise give it the type with the most user
 impact: `fix`, then `feature`, then `perf`.
 
@@ -55,9 +56,11 @@ lines: put longer lists in a `<details>` block. The slots that carry a rule:
   ran: a skipped game test is not game verification.
 - **Impact**: the door (two-way, or one-way and what cannot be undone) and what it affects (whose builds, saved configs,
   CI time, or none).
-- **Version**: `none` for every pull request except a release: its changelog line waits under `[Unreleased]`
-  for a release pull request, which carries the bump (see [Releasing](#releasing)) and writes the generator version.
-- **Changelog**: `CHANGELOG.md` and the exact entry, or `none: no user impact`.
+- **Version**: `none` for every pull request except a release, which carries the bump (see [Releasing](#releasing)) and
+  writes the generator version.
+- **Changelog** (every template except `release.md`): the exact entries, one a line below `**Changelog:**`, or
+  `none: no user impact` on that line. An entry is `- <Added|Changed|Fixed|Removed>: <area>: <change>`
+  (see [Changelogs](#changelogs)).
 - **Overview** (release): two to four lines on what the release changes for the user, by area, above the list of
   pull requests it ships.
 
@@ -76,12 +79,16 @@ Changelogs and pull requests say "user", never "player".
 
   `- simulation: builds where several inserters share a single machine are now updated in the game's order`
 
-  Before a release, merge the entries under `[Unreleased]` into the few themes a user notices, one entry each.
+  Only two kinds of pull request change this file: one into `prod` (a release, an urgent fix included), and the return of
+  a release into `master` from `chore/return-<version>`. Every other one gives its entries in the Changelog slot of its
+  description, with the heading in front: `- Fixed: simulation: ...`. The release collects them and merges them into the
+  few themes a user notices, one entry each. `clock-generator/scripts/changelog/check.js` checks a pull request against
+  these rules.
 - `clock-generator-recorder/changelog.txt` is a developer log: one line per change, which may name recording fields.
   Recorder changes are `chore` or `test`.
 - In the [Rust engine changelog](clock-generator-core/CHANGELOG.md), add one concise `<area>: <change>` entry under the
-  appropriate category of the current version when a change matters to core maintainers or host integrators. Also update
-  the user changelog when the change affects generator users.
+  appropriate category of the current version when a change matters to core maintainers or host integrators. Also give an
+  entry for the user changelog in the description when the change affects generator users.
 
 ## Where files belong
 
@@ -99,6 +106,7 @@ Changelogs and pull requests say "user", never "player".
   - `native/run-lane.sh`: one Factorio lane over a list of game test cases, at most four harness Factorio processes on the machine; `native/expected-from-blast.py` and `native/check.cjs` check a capture's clocks against the blast's.
   - `docs/`: the documentation generators and checks (`npm run docs:fields`, `docs:game-labels`; see
     [docs/README.md](docs/README.md#checks)).
+  - `changelog/`: `check.js` checks the Changelog slot of a pull request, and `entries.js` lists the entries since the last release.
   - `worktree/setup.sh` gives a worktree its own `node_modules`; `worktree/orphans.sh` lists or stops a worktree's leftover vitest and harness Factorio processes.
 
 The [game verification guide](clock-generator/tests/game/README.md) explains setup, fixture conventions, capture commands and measured evidence.
@@ -367,6 +375,7 @@ is never loosened because a job fails it.
 | `Wasm build` | builds the Rust core's WebAssembly module, once for the three UI jobs | when the cache has no module for these sources ([below](#the-compiled-rust-core)) |
 | `Rust core` | `cargo test` of `clock-generator-core`; fails when `Core build` failed | every pull request that changes more than documentation |
 | `Docs checks` | The configuration file fields topic is current, the bold labels of the user topics are strings of the site or the game, and each relative link in the Markdown files names a file or folder that exists ([docs/README.md](docs/README.md#checks)) | every pull request |
+| `Changelog entry` | the Changelog slot of the description, and that only a release or its return changes `CHANGELOG.md` (its own workflow, `changelog.yml`) | every pull request, and each time its description is edited |
 
 **Master pushes.** Each push to `master` gets its own Test run for the pushed commit. Even a documentation change runs
 the `Unit tests`, Rust core, UI, docs and generation checks. Record checks run only on pull requests, so a change that affects
@@ -469,8 +478,8 @@ leaves it out, and the next release then conflicts with the last one.
 
 ### Everyday
 
-Typed pull requests merge into `master` unreleased. Each user-visible change puts its line under `[Unreleased]` in the
-changelog and writes `none` in its Version slot. `master` must stay shippable after every merge, because a
+Typed pull requests merge into `master` unreleased. Each user-visible change gives its entry in the Changelog slot of its
+description and writes `none` in its Version slot. `master` must stay shippable after every merge, because a
 release can start from any commit of it.
 
 ### A release
@@ -479,21 +488,23 @@ release can start from any commit of it.
    which later merges do not change. This is the UAT.
 2. Make the branch `release/<slug>` from that commit. If it does not contain `prod`, merge `prod` into it.
 3. Bump the generator version in `clock-generator` and `clock-generator-ui`, with their lock files.
-4. Date the section of the version in the changelog: `[Unreleased]` becomes the version.
+4. Write the dated section of the version in the changelog. `node clock-generator/scripts/changelog/entries.js` lists the entries
+   of the pull requests merged since the last release: merge them into the few themes a user notices. The lines that stand under
+   `[Unreleased]` are taken along into the section.
 5. Do not regenerate the [record](#the-record-of-the-blast-jobs): it holds no hash of a clock's text, so the version bump moves
    no file in it. A record that differs from the chosen commit stops the pull request.
-6. When the test finds a fault, fix it on `master` first, then `git cherry-pick -x` only that commit to the release branch and move
-   its changelog line to the dated section. Preview the branch, at an address that only a new start of this command changes:
+6. When the test finds a fault, fix it on `master` first, then `git cherry-pick -x` only that commit to the release branch and write
+   the entry of its description into the dated section. Preview the branch, at an address that only a new start of this command changes:
    `gh workflow run preview-release.yml -f branch=release/<slug>`.
 7. Check that the branch still contains `prod` (`git fetch origin && git merge-base --is-ancestor origin/prod HEAD`); if not, merge
    `prod` into it. Open a pull request into `prod` titled `release: x.y.z, ...`, with the `release.md` template.
 8. abucnasty merges it, with a merge commit. The merge releases.
-9. Return the version to `master`: make `chore/return-<version>` from `master` and run `git merge origin/prod`. In the changelog keep
-   the dated section, and under `[Unreleased]` only the lines that were not released. In any other file with a conflict keep what
-   `master` has. `git diff --stat origin/master` then shows the changelog and the version files only. Git can put a new line of `master`
-   into the dated section without a conflict, so read `git diff origin/prod -- CHANGELOG.md` too: it may differ under
-   `[Unreleased]` only. The `Closes #n` lines of the release go into this pull request, because GitHub closes an issue
-   only from a pull request into `master`. Merge the
+9. Return the version to `master`: make `chore/return-<version>` from `master` and run `git merge origin/prod`. Bring the
+   changelog back as `prod` has it: `git checkout origin/prod -- CHANGELOG.md`. In any other file with a conflict keep what
+   `master` has. `git diff --stat origin/master` then shows the changelog and the version files only. Check that nothing unreleased
+   gets lost: a line that `git diff origin/prod...origin/master -- CHANGELOG.md` adds under `[Unreleased]` was not released, so put
+   it back there. `git diff origin/prod -- CHANGELOG.md` may then show only such lines. The `Closes #n` lines of the release go
+   into this pull request, because GitHub closes an issue only from a pull request into `master`. Merge the
    pull request with a merge commit, never squashed.
 
 GitHub refuses the release when the workflow files of the released commit differ from those on `master`, because a workflow's own token may
@@ -503,8 +514,8 @@ not tag such a commit. The `release` job then fails, deploys nothing and prints 
 ### An urgent fix
 
 Fix it on `master` first. Then make `release/<slug>` from `prod`, not from `master`, cherry-pick the fix and go on
-with step 3 above. The release carries the fix and none of the unreleased work on `master`. A release branch that was open
-meanwhile then merges `prod` in before it goes on.
+with step 3 above. Its dated section holds the entry of the fix. The release carries the fix and none of the unreleased
+work on `master`. A release branch that was open meanwhile then merges `prod` in before it goes on.
 
 ### Run workflow
 

@@ -57,7 +57,7 @@ The clock generator and its UI (`clock-generator`, `clock-generator-ui`) share o
 section for the new version in `CHANGELOG.md`. Only the merge of a **release pull request** releases a version
 (`.github/workflows/release.yml`): from a branch `release/<slug>` into the protected branch `prod`.
 
-Every merge into `master` releases nothing: its changelog line waits under `[Unreleased]` for the next release pull request. On a
+Every merge into `master` releases nothing: its changelog entry waits in its description for the next release pull request. On a
 push to `prod`, a version with no release gets a tag and a GitHub release. A push where the generator has no new version fails.
 The steps are in [Releasing](CONTRIBUTING.md#releasing).
 
