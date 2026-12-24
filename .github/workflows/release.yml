@@ -191,8 +191,8 @@ jobs:
 
       # the Rust core's module, which the UI's `npm run build` compiles from clock-generator-core: a failed compile fails
       # the build, so nothing is deployed without it. Needs no file of the tag: a tag from before the core builds no module
-      - name: Rust 1.100.1
-        run: rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.100.1
+      - name: Rust 1.101.0
+        run: rustup toolchain install 1.101.0 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.101.0
 
       - name: Build and deploy
         env:
@@ -241,9 +241,9 @@ jobs:
 
       # the Rust core's module, which `npm run build` compiles from clock-generator-core: a failed compile fails the build,
       # so no preview goes up without it. No cache, as in `production`: a job with secrets builds from the commit alone
-      - name: Rust 1.100.1
+      - name: Rust 1.101.0
         if: steps.cloudflare.outputs.ready == 'true'
-        run: rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.100.1
+        run: rustup toolchain install 1.101.0 --profile minimal --target wasm32-unknown-unknown --no-self-update && rustup default 1.101.0
 
       # A version of the Worker that is not deployed: production keeps serving its own. Its address is the alias
       # master-clock-generator.<account subdomain>.workers.dev, which each push to master moves to its own version.
