@@ -1,7 +1,7 @@
 import ContentPaste from '@mui/icons-material/ContentPaste';
 import MoreVert from '@mui/icons-material/MoreVert';
 import { Alert, Box, Button, Tooltip, Typography, IconButton, TextField, useMediaQuery, useTheme } from '@mui/material';
-import { configFormatProblem, isItemRef, Option, retiredPeriodSettingsProblem, sameItem, type ItemRef } from 'clock-generator/light';
+import { configFormatProblem, isItemRef, Option, retiredPeriodSettingsProblem, sameItem, withoutPastedBuild, type ItemRef } from 'clock-generator/light';
 import { useRef, useState, useCallback, useImperativeHandle, useLayoutEffect } from 'react';
 import type { Config, ImportInputs } from 'clock-generator/browser';
 import { readConfigFile } from '@/utils/configForm/formConfig';
@@ -78,7 +78,7 @@ export function ConfigImportExport({
     const {
         pending_import, setPendingImport, import_selections, setImportSelections, reset, toggleSelection,
         setBlueprintAskOut, live_blueprint_ref, selected_incoming, selected_selections, selected_preview,
-        can_import, importedForm,
+        can_import, importedForm, pasteToStore,
     } = preview_state;
 
     // the Paste from Factorio dialog, open when the clipboard could not be used, with why
@@ -547,15 +547,33 @@ export function ConfigImportExport({
 
     useImperativeHandle(ref, () => ({ pasteFromFactorio: handlePasteFromFactorio, openExamples, retireEntry }), [handlePasteFromFactorio, openExamples, retireEntry]);
 
+    // the entry whose Import waits for its stored blueprint: another press asks nothing
+    const importing_ref = useRef<number | null>(null);
     // a plain function: what it applies is made anew at each render
-    const handleConfirmImport = () => {
+    const handleConfirmImport = async () => {
         // the one list of causes the button reads: Import applies nothing while it has any
-        if (!pending_import || !selected_incoming || !selected_preview || !can_import) return;
-        const next = importedForm();
-        if (next === null) return;
+        const request = entry_request_ref.current;
+        if (!pending_import || !selected_incoming || !selected_preview || !can_import || importing_ref.current === request) return;
+        const imported = importedForm();
+        if (imported === null) return;
         const parts = selected_preview.counts.filter(row => row.replacing)
             .map(row => countOf(row.incoming, row.category.slice(0, -1), row.category));
         if (selected_selections.target && selected_incoming.fill !== null) parts.unshift('Setpoint');
+
+        // the numbers of the rows and the blueprint they are of come and go together
+        let next = withoutPastedBuild(imported);
+        const paste = pasteToStore();
+        if (paste !== null) {
+            importing_ref.current = request;
+            try {
+                const blueprint = await askEngine({ kind: 'stored-blueprint', text: paste.text, removed_entities: paste.removed_entities });
+                next = { ...imported, pasted_build: { blueprint, ...(paste.changed && { changed: true }) } };
+            } catch (error) {
+                console.error('Stored blueprint error:', error);
+            }
+            // the dialog was closed or another build opened meanwhile
+            if (request !== entry_request_ref.current) return;
+        }
 
         retireEntry();
 
