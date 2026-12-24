@@ -345,6 +345,9 @@ function longRunMadeFirst(config: Config, windows: Map<string, OpenRange[]>, win
 const QUICK_COUNTER_START_EVERY = 3;
 const QUICK_LONG_START = { window_cycle_ticks: 5000, every: 6 };
 
+/** The same for the screen of a tightened clock: its confirmation takes all, and makes them last */
+const SCREEN_START_EVERY = 6;
+
 /** The count of the start phases a check reports its progress against (see runAsBuiltCheck) */
 function startPhaseTotalOf(window_cycle_ticks: number, counter: SubtickWindowCycle | null, start_phases: number): number {
     return counter === null ? Math.min(start_phases, Math.floor((window_cycle_ticks - 1) / Math.max(1, Math.floor(window_cycle_ticks / start_phases))) + 1)
@@ -501,10 +504,11 @@ function afterTheLongRun<R extends AsBuiltRun["result"] | undefined>(
     }
     if (trace) trace.mode = "sampled";
     const whole_warm_up_every = Math.max(1, Math.floor(start_phases / AS_BUILT_START_PHASES));
-    const quick_start_every = counter !== null ? QUICK_COUNTER_START_EVERY
-        : window_cycle_ticks >= QUICK_LONG_START.window_cycle_ticks ? QUICK_LONG_START.every : 1;
+    const start_every = strict ? (screening ? SCREEN_START_EVERY : 1)
+        : counter !== null ? QUICK_COUNTER_START_EVERY
+            : window_cycle_ticks >= QUICK_LONG_START.window_cycle_ticks ? QUICK_LONG_START.every : 1;
     for (const [at, offset] of start_shifts.entries()) {
-        if (!strict && at % quick_start_every !== quick_start_every - 1) continue;
+        if (at % start_every !== start_every - 1) continue;
         // only its output count is read: the run is made with no final history and no transitions where the run backend
         // can leave them out (run-backend.ts `withMembersUnread`)
         const measured = (warm_up_to_output?: number) => withTickPurpose("start_phase", () => {

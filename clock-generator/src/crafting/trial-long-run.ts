@@ -34,7 +34,7 @@ import { ExportedItem, ExportShortfall, exportShortfallsOfRun, exportedItemsOf }
 import { ResultsTaken, resultTakersOf, resultsTakenOf } from './results-taken';
 import { WakeUpsFromStarts, hasStockTheClockDoesNotSet, wakeUpsFromStarts } from './wake-ups-from-starts';
 import { withTickPurpose } from './tick-ledger';
-import { clockBuildInputs, clockBuildRun, fillersHeldOf, quietLogger, runClockOnBuild } from './trial-core';
+import { clockBuildInputs, clockBuildRun, fillersHeldOf, quietLogger, runClockOnBuild, warmUpAtOutputOf } from './trial-core';
 import type { ClockTrialOptions } from './trial-core';
 import { windowMap } from './installation';
 
@@ -157,6 +157,8 @@ export function longRunInputsOf(config: Config, windows: Map<string, OpenRange[]
             ...(detect_repeat && stock_detail !== "hands" && { record_next_repeat: true }),
             ...(detect_repeat && wake_count !== undefined && { wake_count }),
             ...(observation_ticks !== undefined && { observation_ticks }),
+            // the run of a screen: the pick is run again after the whole warm-up
+            ...(check_ticks < FREE_RUNNING_CHECK_TICKS && { warm_up_to_output: warmUpAtOutputOf(window_cycle_ticks) }),
             stock_detail, record_histories: false, without_output_lines: true,
             // the one-copy log's timetable (`keepTimetable`): the core counts the run as the same run without it
             ...(record_timetable && { record_timetable: true, log_timetable: true }) });
