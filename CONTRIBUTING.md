@@ -103,8 +103,9 @@ The `package.json` in the root folder names `clock-generator` and `clock-generat
   `npx -y npm@11.21.3 install --package-lock-only` in the root. An older npm drops fields that it does not know.
 - Leave `packageManager` and `devEngines` out of the root's `package.json`. With npm in either, `actions/setup-node` caches
   packages by itself, also in the jobs that hold the secrets of the site.
-- The engine has TypeScript 5 and 7 in one `node_modules`, and so does the page, because the command `tsc` has to be
-  version 7 in both. A test checks the lock file for it.
+- `typescript` is TypeScript 6 (`@typescript/typescript6`), for ESLint and the scripts, and `@typescript/native` is version 7.
+  The command `tsc` has to be version 7. The package behind version 6 brings a `tsc` too, and npm links that of the folder
+  that sorts first. A test checks the lock file for it.
 
 ## Where files belong
 

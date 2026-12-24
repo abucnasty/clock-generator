@@ -9,6 +9,7 @@ import { useGameNames } from '@/hooks/useGameNames';
 import { LinkedText } from '../questions/PictureLink';
 import { CLOCK_CAUSES_HEADING, connectedName, groundInserterName, groundInsertersGuidance, groundInsertersHeading, IMPORT_CAUSES_HEADING } from '@/utils/blueprintPaste';
 import { CLOCK_CAUSES_ID, GROUND_INSERTERS_ID, IMPORT_CAUSES_ID, IMPORT_LINE_ID, IMPORT_PROGRESS_ID, type BlueprintChange } from './pendingImport';
+import { DENSE_ALERT } from './denseAlert';
 import type { ImportPreviewState } from './useImportPreviewState';
 
 export interface ConfigImportConfirmDialogProps {
@@ -27,9 +28,6 @@ export interface ConfigImportConfirmDialogProps {
     /** Asks the import again with what the failed ask tried */
     retryBlueprint?: () => void;
 }
-
-/** The alerts of a short window: no padding above and below, so the question below them keeps its room */
-export const DENSE_ALERT = { py: 0, '& .MuiAlert-icon, & .MuiAlert-message': { py: 0.5 } } as const;
 
 /**
  * Why the paste stops, first: what keeps Import off, then what the clock generator refuses after import, then ground

@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Alert, Box, Button, Chip, Typography } from '@mui/material';
 import type { ImportCutLane, ImportEntity, ImportNote } from 'clock-generator/browser';
@@ -101,17 +101,13 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
         const place = followed === null ? null : links?.placeOf(followed.entity) ?? null;
         return place === null ? null : { place, request: followed!.request };
     }, [followed, links]);
-    useEffect(() => {
-        if (links === null) return;
-        links.show.current = (entity, name) => {
-            setFollowed({ entity, request: ++requests.current });
-            if (short) setMapOpen(true);
-            // on a phone Find a belt covers the picture
-            if (narrow) setFindOpen(false);
-            announceText(live.current, `Moved to ${name}`);
-        };
-        return () => { links.show.current = null; };
-    }, [links, short, narrow]);
+    useImperativeHandle(links?.show, () => (entity, name) => {
+        setFollowed({ entity, request: ++requests.current });
+        if (short) setMapOpen(true);
+        // on a phone Find a belt covers the picture
+        if (narrow) setFindOpen(false);
+        announceText(live.current, `Moved to ${name}`);
+    }, [short, narrow]);
 
     // a deliberate move puts the focus on the subject's heading and says where it went; an answer or a recheck moves nothing
     const moved = useRef(false);
@@ -175,10 +171,11 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
     const counted_units = preview ?? (boxed !== null && boxed === scope_key ? section_units : null);
     const shown_units = choosing_product && !sameItem(pasted.selection?.product, requested_product) ? product_scope : pasted.selection?.units;
     const taken_units = preview ?? shown_units ?? [];
+    const taken_keys = taken_units.join(',');
     const taken = useMemo(() => (picking || choosing_product) && taken_units.length > 0 ? new Map(pasted.units.filter(unit => taken_units.includes(unit.key)).flatMap(unit =>
         [...unit.machines, ...unit.chests, ...unit.drills, ...unit.inserters].flatMap(number => { const key = pictureKeyOf(picture, number); return key === null ? [] : [[key, unit.key] as const]; }))) : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [picking, choosing_product, taken_units.join(','), paste_key, pasted.units]);
+    [picking, choosing_product, taken_keys, paste_key, pasted.units]);
     const pickSection = (section: number) => {
         if (picking) {
             const part = pasted.parts[section - 1];
@@ -227,15 +224,11 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
     const toggleReview = () => go(() => current.kind === 'review' && session.back ? session.back() : session.goTo({ kind: 'review' }));
     const back_to_review = navigation.history.at(-1)?.stop.kind === 'review';
 
-    useEffect(() => {
-        if (first_blocker === undefined) return;
-        first_blocker.current = () => {
-            const stop = session.first_open;
-            if (stop === null) return;
-            if (JSON.stringify(stop) === stop_id) document.getElementById(SUBJECT_HEADING)?.focus();
-            else go(() => session.goTo(stop));
-        };
-        return () => { first_blocker.current = null; };
+    useImperativeHandle(first_blocker, () => () => {
+        const stop = session.first_open;
+        if (stop === null) return;
+        if (JSON.stringify(stop) === stop_id) document.getElementById(SUBJECT_HEADING)?.focus();
+        else go(() => session.goTo(stop));
     });
 
     // Escape closes Find a belt first, wherever the focus is in the dialog (the footer's Cancel too), before the dialog

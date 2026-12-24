@@ -26,7 +26,7 @@ npm run build   # tsc and scripts/engine-boundaries.js, into dist/
 ```
 
 `tsc` is TypeScript 7 (`@typescript/native`), here and in `../clock-generator-ui`. ESLint and the scripts that use the
-compiler's API load version 5 (`typescript`).
+compiler's API load version 6 (`typescript`, which is `@typescript/typescript6`).
 
 The native add-on requires the Rust toolchain described in the [core build instructions](../clock-generator-core/README.md#install-rust).
 

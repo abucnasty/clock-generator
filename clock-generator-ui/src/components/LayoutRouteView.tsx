@@ -163,6 +163,7 @@ export function LayoutRouteView({ route, layout, fill, outline = null, taken = n
         if (view === null) {
             const camera_framed = frameStretchOf(around, size);
             framed.current = { camera: camera_framed, choose: size => frameStretchOf(around, size) };
+            // eslint-disable-next-line react-hooks/set-state-in-effect -- it can move the parent's camera, which no render may do
             setView(camera_framed);
             return;
         }
@@ -179,6 +180,7 @@ export function LayoutRouteView({ route, layout, fill, outline = null, taken = n
         const choose = (size: ViewSize) => cameraTo(view, marked, scene.bounds, size, PAN_MARGIN);
         const shown = choose(size);
         framed.current = { camera: shown, choose };
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- it can move the parent's camera, which no render may do
         if (shown !== view) setView(shown);
     // the camera follows a new request only
     // eslint-disable-next-line react-hooks/exhaustive-deps

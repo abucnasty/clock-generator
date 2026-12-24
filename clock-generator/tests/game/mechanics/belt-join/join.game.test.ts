@@ -42,6 +42,7 @@ test("belt join: the game builds and records every selected copy", async context
         } catch (error) {
             if (!run.pck) throw error;
             // Startup errors can contain installation and save paths. The detailed server log stays in the retained game directory.
+            // eslint-disable-next-line preserve-caught-error -- a cause would print those paths
             throw new Error("Piece 6 recording failed. See the retained game directory and server log.");
         } finally {
             if (run.pck && fs.existsSync(info_file)) fs.copyFileSync(info_file, path.join(scratch, "info.json"));
