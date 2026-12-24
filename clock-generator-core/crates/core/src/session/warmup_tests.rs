@@ -241,6 +241,34 @@ fn a_run_takes_a_warm_up_with_the_recorders_it_asks_for() {
     }
 }
 
+/// The timetable is a recorder and no part of the key: a run without one goes on from a warm-up that recorded one, and a run
+/// with one makes its own warm-up after a run without. Each gives the answer of the run made whole.
+#[test]
+fn a_timetable_on_the_warm_up_changes_no_later_run() {
+    let cold = json!({"cold_start": true, "fill_start": true, "window_cycle_ticks": 240, "warmup_window_cycles": 9,
+        "simulate_window_cycles": 2, "machine_stock": true, "record_histories": true});
+    let members = Members { transitions: true, transfers: true, stock: true, shadow: true, ..Default::default() };
+    let mut two = gears();
+    two["setpoint"]["copies"] = json!(2);
+    let layout = json!({"rows": [], "copies": {"later": ["whole"]}}).to_string();
+    let copied = with(&cold, json!({"build_copies": {"later": ["whole"]}}));
+    for (config, options, copies) in [(gears(), &cold, None), (drill(), &cold, None), (drill(), &with(&cold, json!({"factorio_states": false})), None), (two, &copied, Some(&layout))] {
+        let ask = |timetable: bool| Asked {
+            config: config.to_string(), copies: copies.cloned(), members,
+            options: if timetable { with(options, json!({"record_timetable": true})) } else { options.clone() }.to_string(),
+        };
+        let [without, recorded] = [false, true].map(|timetable| answer(&mut session(0), &ask(timetable)).unwrap());
+        assert!(recorded.0["timetable"].as_array().is_some_and(|rows| !rows.is_empty()) && without.0["timetable"].is_null());
+        for (first, taken) in [(true, 1), (false, 0)] {
+            let mut kept = session(WARM_UPS_KEPT_BYTES);
+            for timetable in [first, !first] {
+                assert_eq!(&answer(&mut kept, &ask(timetable)).unwrap(), if timetable { &recorded } else { &without }, "{options}");
+            }
+            assert_eq!(kept.warm_ups_kept().0, taken, "{options}");
+        }
+    }
+}
+
 #[test]
 fn a_panic_forgets_the_kept_warm_ups() {
     let mut kept = session(WARM_UPS_KEPT_BYTES);
