@@ -66,6 +66,28 @@ describe('the environment in the engine state of a run folder', () => {
         expect(engineOf().engine).toBe(now);
     });
 
+    it('reads the settings of the build, which a commit from before the file of their own has in tsconfig.json', () => {
+        const gitIn = (...args: string[]) => {
+            const done = run('git', args, { ...clean(), ...git }, repo);
+            if (done.status !== 0) throw new Error(done.stderr);
+        };
+        const before = engineOf().engine;
+        gitIn('checkout', '-q', '-b', 'own-file');
+        gitIn('mv', 'clock-generator/tsconfig.json', 'clock-generator/tsconfig.build.json');
+        fs.writeFileSync(path.join(repo, 'clock-generator/tsconfig.json'), '{"extends":"./tsconfig.build.json"}');
+        gitIn('add', '-A');
+        gitIn('commit', '-q', '-m', 'the build settings in a file of their own');
+        // the same settings, so the same key
+        expect(engineOf().engine).toBe(before);
+        fs.writeFileSync(path.join(repo, 'clock-generator/tsconfig.build.json'), '{"compilerOptions":{}}');
+        const uncommitted = engineOf().engine;
+        expect(uncommitted).not.toBe(before);
+        gitIn('commit', '-q', '-a', '-m', 'other settings');
+        expect(engineOf().engine).not.toBe(before);
+        gitIn('checkout', '-q', 'main');
+        expect(engineOf().engine).toBe(before);
+    });
+
     it('keeps the key of an environment with none of them set what it was before the field', () => {
         const engine = engineOf();
         // the rest of the environment is not in it

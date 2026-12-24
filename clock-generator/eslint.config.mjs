@@ -142,7 +142,7 @@ export default defineConfig([
       ecmaVersion: 2020,
       globals: globals.node,
       parserOptions: {
-        project: './tsconfig.eslint.json',
+        projectService: true,
         tsconfigRootDir: import.meta.dirname,
       },
     },

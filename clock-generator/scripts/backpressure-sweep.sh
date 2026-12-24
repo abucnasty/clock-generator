@@ -1,7 +1,7 @@
 #!/bin/sh
 # scripts/backpressure-sweep.sh <out dir> [processes, default 6]
 # Every potential clock of every sample that holds its expected output, tried for backpressure loss (see
-# backpressure-sample.js): one JSON a sample. Build first (`npx tsc`), and run `free -g` first. Then
+# backpressure-sample.js): one JSON a sample. Build first (`npm run compile`), and run `free -g` first. Then
 # scripts/backpressure-table.py <out dir>.
 here=$(cd "$(dirname "$0")" && pwd)
 out=$(mkdir -p "$1" && cd "$1" && pwd)

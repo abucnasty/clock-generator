@@ -458,8 +458,7 @@ describe('the compiled Rust core in test.yml', () => {
     it('runs every part of the build script of the UI, which a release runs whole', () => {
         const { scripts } = JSON.parse(read('clock-generator-ui/package.json')) as { scripts: Record<string, string> };
         // a release has no caches of these jobs: after its `npm ci`, one command compiles, type-checks and bundles everything
-        expect(scripts.build).toBe('npm run build:deps && npm run build:core && tsc -b && vite build');
-        expect(scripts['build:deps']).toBe('cd ../clock-generator && npm run build');
+        expect(scripts.build).toBe('npm run build -w clock-generator && npm run build:core && tsc -b && vite build');
         expect(read('.github/scripts/rust-core.sh')).toContain('wasm) cd "$ROOT/clock-generator-ui" && npm run build:core ;;');
         for (const id of ['ui-shards', 'browser-shards']) {
             expect.soft(workflow.step(id, 'Install'), id).toMatchObject({ run: 'npm ci', 'working-directory': '.' });

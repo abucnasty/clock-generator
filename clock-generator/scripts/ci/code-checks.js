@@ -11,7 +11,7 @@ const page = path.resolve(engine, '..', 'clock-generator-ui');
 
 // `after` names a check further up that has to end first, whatever its result. The build writes dist/, so whatever looks there
 // waits for it: the page's lint and type check read the declarations, and Knip resolves the package's exports to its files.
-// tsconfig.eslint.json leaves out `dist/**`: with `dist`, ESLint would list that folder.
+// tsconfig.json leaves out `dist/**`: with `dist`, ESLint would list that folder.
 const checks = process.argv[2] ? JSON.parse(fs.readFileSync(process.argv[2], 'utf8')) : {
     'lint': { command: ['npm', 'run', 'lint'], cwd: engine },
     'build': { command: ['npm', 'run', 'build'], cwd: engine },
