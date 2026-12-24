@@ -90,7 +90,7 @@ describe("the warm-up of the start phases of a check", () => {
     it("is whole for the dozen a clock is confirmed from, also where the check can stop at the wake-ups", async () => {
         expect(await runsOf("starts")).toBe(0);
         expect(await runsOf((() => false) as never)).toBe(0);
-        // a screen takes the aligned start and one shifted one, which alone may end its warm-up early
-        expect(await runsOf(Object.assign(() => false, { screens: true }) as never, 2)).toBe(1);
+        // a screen takes the aligned start and two shifted ones, which alone may end their warm-up early
+        expect(await runsOf(Object.assign(() => false, { screens: true }) as never, 3)).toBe(2);
     }, 120_000);
 });
