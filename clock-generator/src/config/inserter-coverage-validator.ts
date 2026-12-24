@@ -13,6 +13,7 @@ import { filterRowsOf, infinityBeltVerdict } from './belt-buffer';
 import { chestAsModelled } from './modelled-chest';
 import { refusalOfFluidSetpoint } from './setpoint-check';
 import { reasonString } from './setpoint-refusal';
+import { unknownRecipeMachines } from './unknown-recipe';
 
 // ============================================================================
 // Item-source coverage helpers
@@ -85,6 +86,29 @@ function inserterCoversInputItem(
     return false;
 }
 
+/**
+ * Whether a machine with an unknown recipe may put the item into a machine, itself or through chests. What it makes is not
+ * known until its recipe is, so the item is not reported as missing: the unknown recipe is the one problem.
+ */
+function unknownRecipeMayGive(config: Config, unknown: ReadonlySet<number>, type: 'machine' | 'chest', id: number, item_name: ItemRef, visited = new Set<number>()): boolean {
+    if (unknown.size === 0) return false;
+    return config.machines.some(source => unknown.has(source.id) && source.result_target?.type === type && source.result_target.id === id)
+        || config.inserters.some(({ source, sink, ...inserter }) => {
+            if (sink.type !== type || sink.id !== id || filtersExclude(inserter, item_name)) return false;
+            if (source.type === 'machine') return unknown.has(source.id);
+            if (source.type !== 'chest' || visited.has(source.id)) return false;
+            visited.add(source.id);
+            return unknownRecipeMayGive(config, unknown, 'chest', source.id, item_name, visited);
+        });
+}
+
+/** Whether a machine with an unknown recipe may take the item out of a machine that places its results itself */
+function unknownRecipeMayTake(config: Config, unknown: ReadonlySet<number>, machine: MachineConfiguration, item_name: ItemRef): boolean {
+    return (machine.result_target?.type === 'machine' && unknown.has(machine.result_target.id))
+        || config.inserters.some(inserter => inserter.source.type === 'machine' && inserter.source.id === machine.id
+            && inserter.sink.type === 'machine' && unknown.has(inserter.sink.id) && !filtersExclude(inserter, item_name));
+}
+
 /** Returns true if this drill directly feeds `itemName` into machine `machineId`. */
 function drillCoversInputItem(
     drill: MiningDrillConfig,
@@ -141,6 +165,8 @@ function coverageForMachines(config: Config, checked_machines: MachineConfigurat
     const machines = config.machines;
     const output_transfers = new Map(deriveOutputTransfers(config).filter(summary => summary.source.type === 'machine').map(summary => [summary.source.id, summary]));
 
+    const unknown = new Set(unknownRecipeMachines(config).map(machine => machine.machine_id));
+
     for (const machine of checked_machines) {
         let recipe;
         try {
@@ -157,13 +183,13 @@ function coverageForMachines(config: Config, checked_machines: MachineConfigurat
         const fuel_item = machineFuelOf(machine, config);
         if (fuel_item) input_item_names.push(fuel_item);
         for (const item_name of new ItemSet(input_item_names)) {
-            const covered = sameItem(item_name, fuel_item) ? fuelReachesMachine(config, machine.id, item_name) :
+            const covered = unknownRecipeMayGive(config, unknown, 'machine', machine.id, item_name) || (sameItem(item_name, fuel_item) ? fuelReachesMachine(config, machine.id, item_name) :
                 config.inserters.some((ins) =>
                     inserterCoversInputItem(ins, machine.id, item_name, belts, chests, machines),
                 ) ||
                 drills.some((drill) => drillCoversInputItem(drill, machine.id, item_name)) ||
                 machines.some(source => source.result_target?.type === 'machine' && source.result_target.id === machine.id
-                    && recipeForItemTransfers(source.recipe).results.some(result => sameItem(result.name, item_name)));
+                    && recipeForItemTransfers(source.recipe).results.some(result => sameItem(result.name, item_name))));
 
             if (!covered) {
                 const fix_options: InserterFixOption[] = [];
@@ -238,7 +264,7 @@ function coverageForMachines(config: Config, checked_machines: MachineConfigurat
         for (const result of recipe.results) {
             const item_name = result.name;
             const covered = machinePlacesResults(machine)
-                ? handling?.results.find(result => sameItem(result.item_name, item_name))?.coverage === 'covered'
+                ? handling?.results.find(result => sameItem(result.item_name, item_name))?.coverage === 'covered' || unknownRecipeMayTake(config, unknown, machine, item_name)
                 : config.inserters.some(inserter => inserterCoversOutputItem(inserter, machine.id, item_name, config));
 
             if (!covered) {

@@ -62,7 +62,7 @@ describe('pasted side loads into separate outlets', () => {
         const form = applyPaste(createDefaultConfig(), {
             ...build, ...candidate, guidance: Option.none, suggested_target: Option.none, chests: candidate.chests ?? [], drills: candidate.drills?.configs ?? [],
             output_lines: candidate.output_lines ?? null,
-        }, selections, candidate.setpoint, { research: build.research, copy_offset: candidate.setpoint.copy_offset ?? null }, 'complete-candidate');
+        }, selections, candidate.setpoint, { research: build.research, copy_offset: candidate.setpoint.copy_offset ?? null });
         expect(form.output_lines).toEqual({
             ...lines, copies: split,
             drops: lines.drops.map((drop, i) => ({ ...drop, inserter: inserters[i], copy: copies[i] })),

@@ -10,7 +10,7 @@ import { config_paths } from "./config-paths";
 import type { Config } from "./schema";
 import type { OutputLines, OutputLinesGraph } from "./output-lines";
 import { plannedOutputLinesOf, registerOutputLinesPreflight, type DropEligibility } from "./output-lines-plan";
-import { laneCapacityIssues, lanesExactlyFull, laneLoadsWithSides, outputLinesLoads } from "./lane-capacity-validator";
+import { laneCapacityIssues, lanesExactlyFull, laneLoadsWithSides, laneSharedByCopiesWarning, lanesSharedByCopies, oneSideOverfilledWarning, outputLinesLoads, sidesOverfilledByOneCopy } from "./lane-capacity-validator";
 import { dropLines, uncheckedDrops } from "./drop-spacing-lines";
 import { suggestedTargetOf } from "./suggested-target";
 import { cutRegionConfig } from "../crafting/graph/region-config";
@@ -88,6 +88,29 @@ describe("lane capacity on the lines", () => {
         expect(laneLoadsWithSides(config).loads.filter(load => load.kind === "drop").map(load => load.inserter_ids)).toEqual([[3, 4]]);
         expect(outputLinesLoads(config).map(load => [load.belt_id, load.lanes, load.inserter_ids, load.items_per_second.toDecimal(), load.capacity_per_second.toDecimal()]))
             .toEqual([[1, [1], [3], 40, 120], [1, [2], [4], 40, 120]]);
+    });
+
+    it("reads no side on a belt that lists two lanes, for a warning, where a drop onto that belt is planned on the lines", async () => {
+        const military = await withLines(MILITARY, sectionOf("military-240.json"));
+        // each inserter drops on one side of its belt: 28 a second a copy (140 of 120 for the five), or 130 a copy on lanes that are per copy
+        const built = (items_per_second: number, sharing: "shared" | "per_copy"): Config => ({
+            ...military, setpoint: { ...military.setpoint, items_per_second },
+            belts: military.belts.map(belt => ({ ...belt, lanes: belt.lanes.map(lane => ({ ...lane, sharing })) as typeof belt.lanes })),
+            inserters: military.inserters.map(inserter => inserter.sink.type !== "belt" ? inserter
+                : { ...inserter, direction: 4, sink: { type: "belt", id: inserter.sink.id, belt_direction: 0 } }),
+        });
+        const warnings = () => [laneSharedByCopiesWarning(built(280, "shared")), oneSideOverfilledWarning(built(1300, "per_copy"))];
+        expect(warnings()).toEqual([expect.stringContaining("140 a second, of 120"), expect.stringContaining("130 a second, of 120")]);
+        // copy 2 of each inserter falls back, so that legacy planning keeps both inserters
+        preflightOf(drop => drop.copy === 2 ? "fallback" : "graph");
+        expect(plannedOutputLinesOf(military)!.inserters.size).toBe(0);
+        expect(warnings()).toEqual([null, null]);
+        // each inserter has a belt of its own: with only the drops of inserter 1 on the lines, the belt of inserter 2 is still read by its side
+        const [, onto] = [1, 2].map(id => military.inserters.find((it, index) => (it.id ?? index + 1) === id)!.sink.id);
+        preflightOf(drop => drop.inserter === 1 ? "graph" : "fallback");
+        expect([...plannedOutputLinesOf(military)!.inserters]).toEqual([1]);
+        expect(lanesSharedByCopies(built(280, "shared")).map(issue => [issue.belt_id, issue.inserter_ids])).toEqual([[onto, [2]]]);
+        expect(sidesOverfilledByOneCopy(built(1300, "per_copy")).map(issue => [issue.belt_id, issue.inserter_ids])).toEqual([[onto, [2]]]);
     });
 
     it("refuses a target the end lane cannot carry where the belt's two lanes could", async () => {

@@ -13,7 +13,7 @@ export { RESEARCH_TEMPLATES, researchTemplateOf, type ResearchTemplateId } from 
 export { BULK_CAPACITY_MAX, PROFILE_NAME_MAX, laneStack, researchedHand } from "../config/research-values";
 export { ChestType, chestName } from "../common/entity-types";
 export { entityLabel, type LabelKind } from "../common/entity-label";
-export { ITEM_QUALITIES, ItemMap, ItemSet, compareItems, isItemQuality, isItemRef, itemLabel, itemLabelInError, itemRef, itemRefOf, itemRefOrNullOf, sameItem, compareRecipes, isRecipeRef, recipeLabel, recipeLabelInError, recipeRef, recipeRefOf, RecipeMap, RecipeSet, sameRecipe } from "../data/item-ref";
+export { ITEM_QUALITIES, ItemMap, ItemSet, compareItems, isItemQuality, isItemRef, itemLabel, itemLabelInError, itemRef, itemRefOf, itemRefOrNullOf, sameItem, compareRecipes, isRecipeRef, recipeLabel, recipeLabelInError, recipeRef, recipeRefOf, RecipeMap, RecipeSet, sameRecipe, unknownRecipeText } from "../data/item-ref";
 export type { ItemRef, ItemQuality, RecipeRef } from "../data/item-ref";
 export { DEFAULT_DIRECT_MACHINE_STOP_MARGIN, drillStopMarginForResearch } from "../common/rule-constants";
 
@@ -164,4 +164,4 @@ export { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, ou
 
 export { isBlockingQuestion, OUTPUT_END_ANSWERS, type ImportList, type OutputEndAnswer } from "../import/outcome";
 export { configurationFromImport, importReplaces, IMPORT_LISTS } from "../import/configuration-from-import";
-export type { ImportPolicy, ImportSelections } from "../import/configuration-from-import";
+export type { ImportSelections } from "../import/configuration-from-import";

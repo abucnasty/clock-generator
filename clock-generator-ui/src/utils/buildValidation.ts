@@ -1,4 +1,4 @@
-import { sameItem, outputLineAdvisoryGroups, type OutputLineFallbackFact, type SideLoadedDrop, entityLabel } from "clock-generator/light";
+import { sameItem, outputLineAdvisoryGroups, type OutputLineFallbackFact, type RecipeRef, type SideLoadedDrop, entityLabel } from "clock-generator/light";
 import type { InserterCoverageIssue, MachinePrototypeIssue, UncalibratedBeltPickup } from 'clock-generator/browser';
 import type { SetpointReason } from 'clock-generator/light';
 import { setpointRefusalWords } from './setpointRefusalText';
@@ -6,7 +6,7 @@ import type { GameNames } from './gameNames';
 import { advisoryLine, type Advisory } from './advisory';
 import type { ChestFormData, GroundInserterNote, InserterFormData } from './configForm/formData';
 import { entityLabelIn } from './entityLabel';
-import { coverageIssueElementId, focusIdOf, type FocusTarget, type Problem } from './firstProblem';
+import { coverageIssueElementId, focusIdOf, unknownRecipeProblem, type FocusTarget, type Problem } from './firstProblem';
 import { coverageHandledByChestIssue, outputChestIssueTitle, type OutputChestIssue } from './outputChestIssues';
 
 /** Structured check failures retain their identity when they cross the worker boundary. */
@@ -14,6 +14,8 @@ export type ValidationDiagnostic =
     | { kind: 'coverage'; issue: InserterCoverageIssue }
     /** `reason`: why the engine refused a setpoint (its code and data), which the page words in place of `message` */
     | { kind: 'field'; path: (string | number)[]; message: string; reason?: SetpointReason }
+    /** The game data does not have the recipe of a machine */
+    | { kind: 'unknown-recipe'; machine_id: number; recipe: RecipeRef }
     /** The engine refuses the build as a whole: its opening sentence, once, and each problem it found in its own words */
     | { kind: 'refusal'; opening?: string; problems: string[] }
     /** The engine refuses the inserters it names, by id, in the text it gives */
@@ -24,8 +26,8 @@ export interface BuildValidationIssue extends Problem {
     severity: 'error' | 'warning' | 'info';
     blocks_generation: boolean;
     /**
-     * 'calibration': the engine's warning that a belt pickup's timing is not tested; 'lanes': its warning that the copies
-     * summed would ask a lane for more than it carries; 'machine': its warning that a machine's prototype disagrees with its
+     * 'calibration': the engine's warning that a belt pickup's timing is not tested; 'lanes': its warnings that the copies
+     * summed, or one copy's drops from one side, would ask a lane for more than it carries; 'machine': its warning that a machine's prototype disagrees with its
      * type or cannot make its recipe; 'drop': its note that a drop side-loads onto another belt. Each shown as an advisory line.
      * 'refusal': one problem of the refusal of a build no clock can hold, which is a refusal of the build as a whole.
      * 'import': an advisory about entities the paste left out.
@@ -137,6 +139,8 @@ interface Input {
     lane_shared_by_copies?: string | null;
     /** The inserters that drop onto those lanes */
     lane_shared_by_copies_inserters?: readonly number[];
+    /** The live warning for sides of belts that one copy's inserters overfill, with those inserters: advice, never blocking */
+    side_overfilled?: { text: string; inserters: readonly number[] };
     /** The live drops marked as side-loading onto another belt: a known limit, never blocking */
     side_loaded_drops?: readonly SideLoadedDrop[];
     output_line_fallbacks?: readonly OutputLineFallbackFact[];
@@ -163,9 +167,10 @@ export function buildValidationIssues(input: Input): BuildValidationIssue[] {
         id, text, severity: 'error', blocks_generation: true, source: 'field', field_target,
         target: { kind: 'validation-issue', id },
     });
-    for (const problem of input.field_problems) {
-        if (problem.target) add(field(focusIdOf(problem.target), problem.text, problem.target));
-    }
+    const addProblem = ({ target, text, verbatim }: Problem) => {
+        if (target) add({ ...field(focusIdOf(target), text, target), ...(verbatim && { verbatim }) });
+    };
+    input.field_problems.forEach(addProblem);
     input.chest_issues.forEach(issue => add(chestValidationIssue(issue)));
     const addCoverage = (issue: InserterCoverageIssue) => {
         if (coverageHandledByChestIssue(issue, input.chest_issues, input.inserters)) return;
@@ -181,6 +186,8 @@ export function buildValidationIssues(input: Input): BuildValidationIssue[] {
     input.coverage.forEach(addCoverage);
     for (const diagnostic of input.failure?.diagnostics ?? []) {
         if (diagnostic.kind === 'coverage') { addCoverage(diagnostic.issue); continue; }
+        // the same issue as the live one, which keeps the first
+        if (diagnostic.kind === 'unknown-recipe') { addProblem(unknownRecipeProblem(diagnostic.machine_id, diagnostic.recipe)); continue; }
         if (diagnostic.kind === 'inserters') {
             // the same issue as the live refusal when it says the same, which keeps the first
             add({ id: 'inserter-scope', text: diagnostic.message, severity: 'error', blocks_generation: true, source: 'engine',
@@ -230,6 +237,9 @@ export function buildValidationIssues(input: Input): BuildValidationIssue[] {
     if (input.lane_shared_by_copies) {
         advise('lanes-shared-by-copies', 'warning', 'lanes',
             { kind: 'lanes-shared-by-copies', inserters: [...input.lane_shared_by_copies_inserters ?? []], text: input.lane_shared_by_copies });
+    }
+    if (input.side_overfilled) {
+        advise('side-overfilled', 'warning', 'lanes', { kind: 'side-overfilled', ...input.side_overfilled });
     }
     if (input.side_loaded_drops?.length) {
         advise('side-loaded-drop', 'warning', 'drop', { kind: 'side-loaded-drop', drops: [...input.side_loaded_drops] });

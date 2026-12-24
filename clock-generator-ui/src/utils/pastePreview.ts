@@ -1,4 +1,4 @@
-import { configurationFromImport, entityLabel, IMPORT_LISTS, importReplaces, isItemRef, ItemSet, itemLabel, outputLinesAtSetpoint, refusedOutputLines, remapSplitterFeeds, type ImportList, type ImportPolicy, type ImportSelections, type ItemRef } from 'clock-generator/light';
+import { configurationFromImport, entityLabel, IMPORT_LISTS, importReplaces, isItemRef, ItemSet, itemLabel, outputLinesAtSetpoint, refusedOutputLines, remapSplitterFeeds, type ImportList, type ImportSelections, type ItemRef } from 'clock-generator/light';
 import type { ResearchBlock } from 'clock-generator/browser';
 import { sanitizePickupPathPositions, type ConfigFormData } from '@/utils/configForm/formData';
 import type { TargetValues } from '@/utils/pasteTarget';
@@ -15,10 +15,13 @@ export interface PasteReferenceWarning {
 }
 const endpoint_category = { machine: 'machines', belt: 'belts', chest: 'chests' } as const;
 
-/** Mirrors Apply's replacement policy without changing either input; ordinary pastes retain empty categories. */
-export function pastePreview(current: ConfigFormData, incoming: PastedEntities, selections: ImportSelections, policy: ImportPolicy = 'selected-parts') {
-    const existing = { ...current, drills: current.drills?.configs ?? [] };
-    const replacing = importReplaces(incoming, selections, policy);
+/** The build's rows by list, as a paste has them */
+const rowsOf = (form: ConfigFormData) => ({ ...form, drills: form.drills?.configs ?? [] });
+
+/** Mirrors Apply's replacement policy without changing either input. */
+export function pastePreview(current: ConfigFormData, incoming: PastedEntities, selections: ImportSelections) {
+    const existing = rowsOf(current);
+    const replacing = importReplaces(existing, incoming, selections);
     const counts = IMPORT_LISTS.map(category => ({
         category,
         current: existing[category].length,
@@ -117,8 +120,8 @@ function outputLinesAfterPaste(current: ConfigFormData, incoming: PastedEntities
  * blueprint also writes its research block and the step between copies, and marks its machines as the blueprint's.
  */
 export function applyPaste(current: ConfigFormData, incoming: PastedEntities, selections: ImportSelections,
-    target?: TargetValues, blueprint?: BlueprintPaste, policy: ImportPolicy = 'selected-parts'): ConfigFormData {
-    const asked = configurationFromImport({ selections, policy, incoming, target_supplied: target !== undefined, research: blueprint?.research });
+    target?: TargetValues, blueprint?: BlueprintPaste): ConfigFormData {
+    const asked = configurationFromImport({ selections, current: rowsOf(current), incoming, target_supplied: target !== undefined, research: blueprint?.research });
     // a selected target that is not supplied keeps the current setpoint: Apply never invents one
     const decision = asked.kind === 'ready' ? asked : asked.without;
     const replacing = (category: ImportList) => decision.replaced[category];

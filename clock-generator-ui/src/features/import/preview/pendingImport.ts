@@ -13,6 +13,8 @@ export const TARGET_CAPTION_ID = 'paste-target-caption';
 
 export const TARGET_MAXIMUM_ID = 'paste-target-maximum';
 
+export const TARGET_REPLACES_ID = 'paste-target-replaces';
+
 export const IMPORT_CAUSES_ID = 'paste-import-causes';
 
 export const CLOCK_CAUSES_ID = 'paste-clock-causes';
@@ -24,7 +26,7 @@ export const IMPORT_LINE_ID = 'paste-import-line';
 export const IMPORT_PROGRESS_ID = 'paste-import-progress';
 
 
-export const freshImportSelections = (): ImportSelections => ({ target: false, machines: true, drills: true, inserters: true, belts: true, chests: true });
+export const freshImportSelections = (): ImportSelections => ({ target: true, machines: true, drills: true, inserters: true, belts: true, chests: true });
 
 export const sameUnits = (a: readonly number[], b: readonly number[]): boolean => a.length === b.length && a.every(unit => b.includes(unit));
 
@@ -72,6 +74,14 @@ export function hasCurrentProduct(session: BlueprintSession): boolean {
         && sameItem(session.setpoint.item, choice.item);
 }
 
+/**
+ * The item and copies of the setpoint that holds after import, which the import is asked with: the row's where it is ticked
+ * (none where it has no item: Import then clears the setpoint), else the open build's; a build with no item asks with the row's
+ */
+export function heldSetpoint({ product, setpoint }: Pick<BlueprintSession, 'setpoint' | 'product'>, ticked: boolean, current: TargetValues): Pick<TargetValues, 'item' | 'copies'> {
+    if (product !== undefined) return { item: product, copies: setpoint.copies };
+    return { item: ticked || current.item === null ? setpoint.item : current.item, copies: ticked ? setpoint.copies : current.copies };
+}
 
 /** The entity number of each pasted machine, by its row id in the paste */
 export const machineNumbersOf = (pasted: PastedBlueprint): Map<number, number> =>

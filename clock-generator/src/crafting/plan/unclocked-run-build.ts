@@ -8,6 +8,7 @@ import { backendRun, orbitJudgingOn, currentRunMemo } from './run-backend';
 import type { Config } from '../../config';
 import { judgedStartOf } from '../../config/schema';
 import { assertInserterCoverage } from '../../config/inserter-coverage-validator';
+import { assertRecipesKnown } from '../../config/unknown-recipe';
 import { validateCopies } from '../../config/copies-validator';
 import { assertFlowAlongCopySpacing } from '../shared-lane-lanes';
 import { assertFeasible } from './feasibility/assert-feasible';
@@ -85,6 +86,7 @@ function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
 
 /** The build checks a generation and `validateConfig` both make first, in this order: each throws its own refusal */
 export function assertBuildChecks(config: Config): void {
+    assertRecipesKnown(config);
     assertOutputTransferGenerationSupported(config);
     assertInserterCoverage(config);
     validateCopies(config);

@@ -193,6 +193,8 @@ function handleValidate(request_id: number, given: Config): void {
             internal: isEngineRefusal(error) ? undefined : internalErrorOf(error),
             diagnostics: error instanceof clock_generator.InserterCoverageError
                 ? error.issues.map(issue => ({ kind: 'coverage' as const, issue }))
+                : error instanceof clock_generator.UnknownRecipeError
+                    ? error.machines.map(machine => ({ kind: 'unknown-recipe' as const, ...machine }))
                 // inserters that take from a belt and drop where a belt pickup cannot: the text once, and the inserters it names
                 : error instanceof clock_generator.BeltPickupSinkError
                     ? [{ kind: 'inserters' as const, ids: error.inserter_ids, message }]
@@ -299,6 +301,8 @@ function failureOf(error: unknown, fallback: string): { message: string; stack?:
     if (error instanceof clock_generator.FluidModelError) {
         return { message: FLUID_MODEL_MESSAGE[error.code] };
     }
+    // a recipe is named as the build names it, also where an item of that id has a game name
+    if (error instanceof clock_generator.UnknownRecipeError) return { message: error.message, stack: error.stack };
     return { message: error instanceof Error ? screenText(error.message) : fallback, stack: error instanceof Error ? error.stack : undefined };
 }
 
@@ -456,6 +460,7 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             const pickups_not_tested = clock_generator.uncalibratedBeltPickups(query.config);
             const lane_shared_by_copies = clock_generator.laneSharedByCopiesWarning(query.config);
             const lane_shared_by_copies_inserters = lane_shared_by_copies === null ? [] : insertersOf(() => clock_generator.lanesSharedByCopies(query.config));
+            const side_overfilled = clock_generator.oneSideOverfilledWarning(query.config);
             const side_loaded_drops = clock_generator.sideLoadedDrops(query.config);
             const fallbacks = new Map(query.config.output_lines?.fallbacks.map(row => [`${row.inserter}/${row.copy}`, outputLineFallbackFact(row)] as const));
             for (const row of clock_generator.outputLinesEligibilityOf(query.config) ?? []) {
@@ -472,6 +477,8 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             return {
                 issues: refusal === null ? liveCoverage(query.config) : [], refusal: screenNote(refusal), refusal_inserters, pickupsNotTested: pickups_not_tested,
                 laneSharedByCopies: screenNote(lane_shared_by_copies), laneSharedByCopiesInserters: lane_shared_by_copies_inserters, sideLoadedDrops: side_loaded_drops,
+                ...(side_overfilled !== null && { sideOverfilled: { text: screenText(side_overfilled),
+                    inserters: insertersOf(() => clock_generator.sidesOverfilledByOneCopy(query.config)) } }),
                 ...(fallbacks.size > 0 && { outputLineFallbacks: [...fallbacks.values()] }),
                 lanesExactlyFull: screenNote(lanes_exactly_full), lanesExactlyFullInserters: lanes_exactly_full_inserters,
                 copyGapNeeded: screenNote(copy_gap_needed), dropRoom: screenNote(drop_room),

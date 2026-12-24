@@ -2,7 +2,6 @@
 use super::controls::{always, control_of};
 use super::{Belt, Build, Inserter, NamedFilter, Res};
 use crate::belts::{Arm, Belt as BeltState, Belts, Lane, Motion, Stock, Traffic};
-use crate::fraction::Fraction;
 use crate::config::{FactorioGameData, RadiusTable};
 use crate::scheduling::{Member, Scheduling};
 use crate::world::{Burner, ByProduct, Container, ContainerKind, Control, CraftNeed, Drop, InputView, InvKind, Inserter as InserterState, InserterPhase, Inventory, Machine as MachineState, MachineStatus, Pickup, Slot, SlotCell, SlotFilter, Target, World};
@@ -650,26 +649,17 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 .iter()
                 .map(|n| Ok((item(n), m.limits[r.ingredients.iter().position(|(i, _)| i == n).ok_or("a looping ingredient that is no ingredient")?])))
                 .collect::<Res<Vec<_>>>()?;
-            // Energy.of: a tick of work burns the MJ a craft times the crafts a tick (CraftingRate's Fraction path)
-            let burner = match &m.burner {
-                None => None,
-                Some(b) => {
-                    let p = Fraction::parse;
-                    let ticks_per_craft = p(r.energy_required)?.div(&p(m.crafting_speed)?)?.mul(&p(60.0)?)?;
-                    let crafts_per_tick = p(1.0)?.div(&ticks_per_craft)?.to_decimal();
-                    Some(Burner {
-                        energy_remaining_mj: 0.0,
-                        energy_buffer_mj: 0.0,
-                        fuel_taken: 0.0,
-                        fuel_put_in: 0.0,
-                        fuel_item: item(&b.item),
-                        fuel_value_mj: b.fuel_value_mj,
-                        energy_per_tick: b.energy_per_craft_mj * crafts_per_tick,
-                        buffer_ticks: 16.0 / 15.0,
-                        fuel_limit: b.slot_limit,
-                    })
-                }
-            };
+            let burner = m.burner.as_ref().map(|b| Burner {
+                energy_remaining_j: 0.0,
+                energy_buffer_j: 0.0,
+                fuel_taken: 0.0,
+                fuel_put_in: 0.0,
+                fuel_item: item(&b.item),
+                fuel_value_j: b.fuel_value_j,
+                energy_per_tick: b.energy_per_tick_j,
+                buffer_ticks: 16.0 / 15.0,
+                fuel_limit: b.slot_limit,
+            });
             // Ingress: a slot each ingredient (fuel and ingredient where the fuel is one), then the fuel's own slot
             let fuel_item = m.burner.as_ref().map(|b| &b.item);
             let mut slots: Vec<Slot> = r.ingredients.iter().enumerate().map(|(k, (i, _))| if Some(i) == fuel_item { Slot::FuelAndIngredient(k) } else { Slot::Ingredient(k) }).collect();
