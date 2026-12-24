@@ -39,8 +39,11 @@ export function a11yThemeComponents(theme: Theme): ThemeOptions['components'] {
         MuiMenuItem: { styleOverrides: { root: inset_ring } },
         // a Switch clips what is drawn outside its thumb's box (overflow: hidden on its root): the ring goes inside it
         MuiSwitch: { styleOverrides: { switchBase: inset_ring } },
+        // MUI makes a group one Tab stop: `tabIndex` keeps a stop on each of its buttons
         // in a group the next button, drawn after it, would cover the side of the ring that overlaps it
-        MuiToggleButton: { styleOverrides: { root: { '&.Mui-focusVisible': { zIndex: 1 } } } },
+        MuiToggleButton: { defaultProps: { tabIndex: 0 }, styleOverrides: { root: { '&.Mui-focusVisible': { zIndex: 1 } } } },
+        // a dialog opened with the keyboard has the focus itself, and MUI sets `outline: 0` on it
+        MuiDialog: { styleOverrides: { paper: { '&:focus-visible': ring } } },
         MuiTypography: {
             defaultProps: {
                 // MUI makes a subtitle an h6, which would put every small label ("Latched Mode") in the page's outline.
