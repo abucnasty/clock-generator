@@ -6,8 +6,9 @@ import { ItemPickerField } from '@/controls/ItemPickerField';
 import { BlueprintImportPanel, BlueprintNotes } from './questions/BlueprintImportPanel';
 import { ImportProvider } from './questions/ImportProvider';
 import { withoutAnswer, withoutAnswers } from './questions/answers';
+import { CIRCUITS_REMOVED } from '@/utils/blueprintPaste';
 import { SUBJECT_HEADING } from './questions/importPicture';
-import { ChooseWhatToImport, CopyFallbackLine, ImportActions, PasteAlerts, PasteGuidance, type ConfigImportConfirmDialogProps } from './preview/ImportDialogParts';
+import { ChooseWhatToImport, CopyFallbackLine, DENSE_ALERT, ImportActions, PasteAlerts, PasteGuidance, type ConfigImportConfirmDialogProps } from './preview/ImportDialogParts';
 import { ImportChoices } from './preview/ImportChoices';
 import { PlanAs } from './preview/PlanAs';
 import { machineNumbersOf, overridesInEveryCopy } from './preview/pendingImport';
@@ -63,6 +64,8 @@ export function BlueprintConfirmDialog({
             cancel="Cancel" actions={<ImportActions state={state} handleConfirmImport={handleConfirmImport} first_blocker={first_blocker}
                 slot={<Box component="span" ref={setFooter} data-import-moves="" sx={{ display: 'contents' }} />} />}>
             <Box sx={{ flex: '0 0 auto', maxHeight: '30%', overflowY: 'auto', '& > .MuiAlert-root:last-of-type': { mb: 1 } }}>
+                {/* first, so that no longer alert below pushes it out of this box, which scrolls */}
+                {session?.pasted.notes.some(note => note.code === 'circuit:removed') && <Alert severity="info" sx={{ mb: 1, ...(short && DENSE_ALERT) }}>{CIRCUITS_REMOVED}</Alert>}
                 {session?.pasted.circuit_recipe_choices && <Alert severity="warning" sx={{ mb: 1 }}>
                     The model uses a fixed recipe for each machine below. The circuit may change the recipe in game.
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1.5 }}>

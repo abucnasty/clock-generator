@@ -284,8 +284,8 @@ const RUNS = {
     fuel(engine, job) {
         return () => {
             // the view of the fuel being consumed, as a clock's export makes it (a run of its own with the fuel clocks), on
-            // the plan's own clock; only builds with fuel inserters have one. Its history carries the reason table's
-            // numbers, which are this process's: it is hashed with its reasons as texts (toPortable)
+            // the plan's own clock; only builds with fuel inserters have one. toPortable leaves a history with a
+            // reason table of its own as it is, and gives one to that of an older engine
             const plan = engine.unclockedRun(job.config, { logger: quiet });
             const signals = new Signals();
             const has_fuel = [...plan.run.inserter_clocks.values()].some(clock => clock.kind === 'fuel');

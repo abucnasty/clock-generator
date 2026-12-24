@@ -35,6 +35,7 @@ const push = {
 const release = { ...push, 'github.workflow': 'Release', 'github.run_id': '103', 'inputs.generation': true };
 const manual = { ...push, 'github.event_name': 'workflow_dispatch', 'github.run_id': '104', 'inputs.generation': true };
 const pr = { ...push, 'github.event_name': 'pull_request', 'github.ref': 'refs/pull/42/merge', 'github.base_ref': 'master' };
+const prod_pr = { ...pr, 'github.base_ref': 'prod' };
 
 // Evaluate the subset of Actions expressions these fields use. An unknown term fails the test.
 function evaluate(expression: string, context: Context): string | boolean {
@@ -75,8 +76,8 @@ describe('test.yml on master pushes', () => {
         const branch_push = { ...push, 'github.ref': 'refs/heads/hotfix/1.0.0' };
         const branch_pr = { ...pr, 'github.base_ref': 'hotfix/1.0.0' };
         const tag_push = { ...push, 'github.ref': 'refs/tags/master' };
-        for (const context of [push, release, manual, pr, branch_push, branch_pr, tag_push]) {
-            const runs_generation = context === push || context === release || context === manual || context === pr;
+        for (const context of [push, release, manual, pr, prod_pr, branch_push, branch_pr, tag_push]) {
+            const runs_generation = [push, release, manual, pr, prod_pr].includes(context);
             expect(jobRuns('changes', context)).toBe(runs_generation);
             expect(jobRuns('generation', context)).toBe(runs_generation);
             expect(render(changes.env!.MASTER_PUSH, context)).toBe(String(context === push));
@@ -89,7 +90,7 @@ describe('test.yml on master pushes', () => {
         expect(before_diff).toMatch(/if \[ "\$MASTER_PUSH" = "true" \]; then\s+echo "generation=true" >> "\$GITHUB_OUTPUT"\s+echo .+ >> "\$GITHUB_STEP_SUMMARY"\s+exit 0/);
 
         const generation_due = { ...built, 'needs.changes.outputs.generation': 'true' };
-        for (const context of [push, release, manual, pr]) {
+        for (const context of [push, release, manual, pr, prod_pr]) {
             expect(jobRuns('generation-shards', { ...context, ...generation_due })).toBe(true);
         }
         expect(jobRuns('record-shards', { ...push, ...generation_due })).toBe(false);
@@ -134,8 +135,10 @@ describe('test.yml on master pushes', () => {
         };
         const all = Object.values(required_checks).sort();
         expect(workflow.jobs['docs-only'].name).toBe('${{ matrix.check }}');
-        expect(names({ ...pr, ...cached, 'needs.changes.outputs.generation': 'false' })).toEqual(all);
-        expect(names({ ...pr, ...cached, 'needs.changes.outputs.generation': 'true' })).toEqual(all);
+        for (const context of [pr, prod_pr]) {
+            expect(names({ ...context, ...cached, 'needs.changes.outputs.generation': 'false' })).toEqual(all);
+            expect(names({ ...context, ...cached, 'needs.changes.outputs.generation': 'true' })).toEqual(all);
+        }
         expect(jobRuns('docs-only', { ...pr, 'needs.changes.outputs.generation': '' })).toBe(false);
         for (const context of [push, release, manual]) {
             expect(jobRuns('docs-only', { ...context, 'needs.changes.outputs.generation': 'true' })).toBe(false);
@@ -147,7 +150,7 @@ describe('test.yml on master pushes', () => {
         for (const [id, name] of Object.entries(required_checks)) {
             const display_name = workflow.jobs[id].name ?? '';
             expect.soft(render(display_name, push), id).toBe(`Master push / ${name}`);
-            for (const context of [pr, manual, release]) {
+            for (const context of [pr, prod_pr, manual, release]) {
                 expect.soft(render(display_name, context), id).toBe(name);
             }
         }

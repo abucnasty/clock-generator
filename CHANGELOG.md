@@ -12,33 +12,32 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ## [Unreleased]
 
 ### Added
+- ui: set fuel and energy use of stone and steel furnaces, biochambers and captive biter spawners
+
+### Changed
+- ui: the import says that circuit wires and combinators were removed
+
+### Fixed
+- simulation: a crafting speed typed with rounding counts as the game's exact speed
+- ui: pasting suggests an item for both belt lanes, also after one lane has it
+
+## [0.34.1] - 2026-12-23
+
+### Added
 - ui: pasting draws the mining drills it leaves out, with the reason
 
 ### Changed
-- generation: builds with a recycler loop, and some others, generate clocks faster
-- generation: large builds use less memory while their clocks are generated
-- generation: builds whose copies share a belt with underground entrances generate clocks faster
-- generation: generation tries fewer clocks; a few builds get another selected clock, some with more wake-ups
-- generation: inserters that share a machine are checked in one order, no longer in several
-- generation: clocks are generated a little faster
-- generation: large builds, such as supercapacitors at high rates, generate clocks faster
-- generation: finding a clock with fewer inserter wake-ups takes less time on many builds
+- generation: clocks generate much faster than in 0.34.0, and large builds use less memory
+- generation: fewer clocks are tried; a few builds get another selected clock, some with more wake-ups
 - ui: pasting asks for a belt lane's item and supply on one screen
 
 ### Fixed
-- simulation: a productivity bonus now pays from 1 microsecond of recipe time before its bar is full
-- simulation: very fast mining drills mine more than 60 items a second, as in the game
-- simulation: a crafting speed typed with rounding counts as the game's exact speed
-- ui: typing in another field right after the item picker opens stays in that field
-- ui: Results says when the clock you picked is gone from the list
-- ui: clocks with the same name in the list show what sets them apart
-- ui: a long share link you copy by hand also warns about its length
-- ui: focus and selection in the layout view are easier to see
-- ui: pasting builds with beacons, mostly epic ones, rounds speeds as the game does
+- simulation: productivity bonuses and very fast mining drills follow the game more closely
+- ui: pasted builds with beacons get the same speeds as in the game
 - ui: repeated copies with cars, tanks, cargo wagons or rocket silos can become one copy
-
-### Removed
-- generation: short-period clocks, Takt Batches repeats, and other clocks with 3 or 5 output swings
+- ui: Results says when your picked clock is gone, and tells clocks with the same name apart
+- ui: "Load the other tab's version" now loads the build as the other tab saved it
+- ui: small fixes in the item picker, share links and layout view
 
 ## [0.34.0] - 2026-12-22
 

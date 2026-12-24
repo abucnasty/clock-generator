@@ -9,6 +9,7 @@ import { OpenRange } from "../data-types";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
 import * as exportWindows from "./chest-drill-windows";
 import { generateClockForConfig } from "./generate-clock";
+import type { AsBuiltStabilityCheck } from "./assessment";
 import { withMakerLog, type MakerLogEvent } from "./maker-log";
 import type { NotMadeClock } from "./why-not-stable";
 import { withQuietSampledStarts } from "./plan/run-memo";
@@ -16,6 +17,7 @@ import { currentRunMemo } from "./plan/run-backend";
 import { checkTaktPlanningHands, checkTaktRecordedAllowance, checkTaktReplayHands } from "./plan/takt-output-hands";
 import * as taktHands from "./plan/takt-output-hands";
 import { checkedClock, clockOfPlan } from "./plan/unclocked-run";
+import * as unclockedRuns from "./plan/unclocked-run";
 import { unclockedRun } from "./plan/unclocked-run-build";
 import * as tickLedger from "./tick-ledger";
 import * as trialWindows from "./trial-windows";
@@ -204,6 +206,59 @@ it.each([["swings-2", "kept"], ["swings-1", "refused"]] as const)("screens the T
             reason: expect.stringContaining("planning cycle 0 (360 ticks): utility-science-pack output dropped 224 against 192 items") }));
     }
 }, 60_000);
+
+describe("the start phases a Takt draft was checked from", () => {
+    const made = async (prove_start_phases: boolean) => {
+        const config = await loadConfigFromFile(config_paths.COPPER_CABLE_FAST);
+        const { context } = planClockAlternatives(config, { logger: quiet, prove_start_phases });
+        const draft = vi.spyOn(taktHands, "checkedTaktDraft");
+        try {
+            const run = runClockAlternativeTask(config, context, "swings-2", { logger: quiet, prove_start_phases });
+            return { run, draft_arguments: draft.mock.calls[0] };
+        } finally {
+            draft.mockRestore();
+        }
+    };
+
+    it("lists the clock when the proof checks every start phase", async () => {
+        const { run } = await made(true);
+        expect(run).not.toBeNull();
+        expect(run?.alternatives).toContainEqual(expect.objectContaining({
+            id: "takt_batches_observed_swings_2",
+            verdict: "stable",
+            result: expect.objectContaining({ stability_check: expect.objectContaining({
+                as_built: expect.objectContaining({ holds: true, start_phases_checked: 120, start_phases_proven: true }) }) }),
+        }));
+    }, 120_000);
+
+    it("accepts the ordinary start phases or more, or a proof, and refuses fewer", async () => {
+        const { draft_arguments } = await made(false);
+        expect(draft_arguments).toBeDefined();
+        const ordinary = taktHands.checkedTaktDraft(...draft_arguments);
+        const accepts = (check: Partial<AsBuiltStabilityCheck>) => {
+            const as_built = { ...ordinary.stability_check.as_built!, ...check };
+            const checked = vi.spyOn(unclockedRuns, "checkedClock").mockReturnValue({ ...ordinary,
+                stability_check: { ...ordinary.stability_check, as_built } });
+            try {
+                taktHands.checkedTaktDraft(...draft_arguments);
+                return true;
+            } catch (error) {
+                expect(error).toBeInstanceOf(taktHands.TaktOutputHandsError);
+                return false;
+            } finally {
+                checked.mockRestore();
+            }
+        };
+        expect(accepts({ start_phases_checked: 12 })).toBe(true);
+        expect(accepts({ start_phases_checked: 11 })).toBe(false);
+        expect(accepts({ start_phases_checked: 120, start_phases_proven: true })).toBe(true);
+        expect(accepts({ start_phases_checked: 120, start_phases_proven: false, unresolved_start_phases: 1 })).toBe(true);
+        // a window cycle of 8 ticks has no more start phases than these
+        expect(accepts({ start_phases_checked: 8, start_phases_proven: true })).toBe(true);
+        expect(accepts({ start_phases_checked: 8, start_phases_proven: false })).toBe(false);
+        expect(accepts({ holds: false, start_phases_checked: 120, start_phases_proven: true })).toBe(false);
+    }, 120_000);
+});
 
 it("refuses a Pitch Pickups alias of the same over-allowance Takt plan", async () => {
     const sample = await loadConfigFromFile(path.join(__dirname, "fixtures/takt-output-block.json"));

@@ -40,6 +40,10 @@ export const MapPositionSchema = z.object({ x: z.number().describe("The x coordi
 const DirectionSchema = z.number().int().min(0).max(15);
 
 
+/** The number of the entity a row stands for in the blueprint of `pasted_build` (pasted-build.ts); no clock reads it */
+export const EntityNumberSchema = z.number().int().positive();
+
+
 /** The qualities of the game, for the fields that name one */
 export const ItemQualitySchema = z.enum(ITEM_QUALITIES);
 
@@ -98,6 +102,7 @@ export const MachineConfigurationSchema = z.preprocess((input, ctx) => {
     position: MapPositionSchema.optional().describe("Where the machine is in the game, in tiles, from the blueprint."),
     direction: DirectionSchema.optional().describe("The direction the machine faces in the blueprint (0 north, 4 east, 8 south, 12 west)."),
     mirror: z.boolean().optional().describe("Whether the machine is mirrored in the blueprint."),
+    entity_number: EntityNumberSchema.optional().describe("The number of the machine in the blueprint of pasted_build."),
     /**
      * The machine or container a machine that places its results itself (a recycler, by its prototype's game data) puts them
      * into: the one that stands at its result spot, as a drill's `target`. Each tick the machine puts what waits in its
@@ -456,6 +461,7 @@ export const MiningDrillConfigSchema = z.object({
     /** Where the drill stands and the way it faces (MapPositionSchema, DirectionSchema). Sidecar exports them. */
     position: MapPositionSchema.optional().describe("Where the drill is in the game, in tiles, from the blueprint."),
     direction: DirectionSchema.optional().describe("The direction that the drill faces: 0 north, 4 east, 8 south, 12 west."),
+    entity_number: EntityNumberSchema.optional().describe("The number of the drill in the blueprint of pasted_build."),
 });
 
 
@@ -646,6 +652,7 @@ export const InserterConfigSchema = z.object({
     /** Where the inserter stands and the way it faces (MapPositionSchema, DirectionSchema). Sidecar exports them. */
     position: MapPositionSchema.optional().describe("Where the inserter is in the game, in tiles, from the blueprint."),
     direction: DirectionSchema.optional().describe("The direction that the inserter faces: 0 north, 4 east, 8 south, 12 west."),
+    entity_number: EntityNumberSchema.optional().describe("The number of the inserter in the blueprint of pasted_build."),
 });
 
 

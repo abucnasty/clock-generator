@@ -1786,7 +1786,7 @@ describe("circuit-controlled inserters in an encoded paste", () => {
     });
     const predicate = { first_signal: { type: "item", name: "iron-plate" }, comparator: ">", constant: 0 };
 
-    it("drops only the active inserter enable predicate and notes it once", () => {
+    it("reads an inserter as without its circuit condition, and gives the condition no note of its own", () => {
         const build = (behavior: Raw, wired = true) => run(blueprintOf([
             at(10, "infinity-chest", 0.5, -0.5, stocked(["iron-plate"])),
             at(20, "fast-inserter", 0.5, 0.5, { direction: 0, control_behavior: behavior }),
@@ -1794,12 +1794,9 @@ describe("circuit-controlled inserters in an encoded paste", () => {
             at(40, "constant-combinator", 10.5, 0.5),
         ], wired ? [[20, 1, 40, 1]] : []));
         const active = build({ circuit_enabled: true, circuit_condition: predicate });
-        const note = (b: ImportBuild) => b.notes.filter(n => String(n.code) === "circuit:enable").map(n => n.entity_number);
         expect(inserterRow(active, 20)).toBeDefined();
         expect(inserterRow(active, 20)).toEqual(inserterRow(build({}, false), 20));
-        expect(note(active)).toEqual([20]);
-        expect(note(build({ circuit_enabled: false, circuit_condition: predicate }))).toEqual([]);
-        expect(note(build({ circuit_read_hand_contents: true }))).toEqual([]);
+        expect(active.notes.filter(n => n.entity_number === 20)).toEqual(build({}).notes.filter(n => n.entity_number === 20));
     });
 
     const chestTransfer = (filters: Raw) => blueprintOf([

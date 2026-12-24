@@ -93,6 +93,7 @@ describe("the light entry", () => {
             "config/inserter-filters.ts",
             "config/output-line-advisories.ts",
             "config/output-lines-at-setpoint.ts",
+            "config/pasted-build.ts",
             "config/research-values.ts",
             "config/setpoint-rate.ts",
             "config/setpoint-refusal.ts",

@@ -60,6 +60,8 @@ export interface BuildEntryHandle {
     pasteFromFactorio: () => void;
     openExamples: () => void;
     retireEntry: () => void;
+    /** Stops an Import that waits for its stored blueprint; its dialog stays open */
+    stopImport: () => void;
 }
 
 
