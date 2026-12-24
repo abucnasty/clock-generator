@@ -55,7 +55,7 @@ function openTicks(ranges: readonly WindowRange[], period: number): Uint8Array {
 /**
  * Whether narrowing the windows `from`, whose run the ledger is of, to `to` can save a wake-up. It can where the run changes: an
  * inserter is busy or is woken in a tick it loses, or a window that a wake-up follows while the inserter is off now ends before
- * the inserter sleeps. A change saves none where no wake-up falls between the opening of a window it cuts and the next opening.
+ * the inserter sleeps.
  */
 export function narrowingCanSave(ledger: WakeLedger, from: SerializableClockWindows, to: SerializableClockWindows, period: number): boolean {
     return Object.entries(to).some(([id, ranges]) => {
@@ -66,29 +66,17 @@ export function narrowingCanSave(ledger: WakeLedger, from: SerializableClockWind
         const was = openTicks(from[id], period), is = openTicks(ranges, period);
         const before = (tick: number) => (tick + period - 1) % period;
         const after = (tick: number) => (tick + 1) % period;
-        const wokenFromItsOpening = (tick: number): boolean => {
-            let at = tick;
-            while (was[before(at)] && before(at) !== tick) at = before(at);
-            for (let steps = 0, closed = false; steps <= period; steps++, at = after(at)) {
-                if (wakes[at]) return true;
-                if (!was[at]) closed = true;
-                else if (closed) break;
-            }
-            return false;
-        };
-        let changes = false;
         for (let tick = 0; tick < period; tick++) {
             if (is[tick] && !was[tick]) return true;
-            if (was[tick] && !is[tick] && (busy[tick] || wakes[tick] || wakes[after(tick)])) changes = true;
+            if (was[tick] && !is[tick] && (busy[tick] || wakes[tick] || wakes[after(tick)])) return true;
             if (!was[tick] && wakes[tick]) {
                 let end = before(tick);
                 while (end !== tick && !was[end]) end = before(end);
                 if (is[end]) continue;
                 while (was[end] && !is[end] && end !== tick) end = before(end);
-                if (!was[end] || awake[end]) changes = true;
+                if (!was[end] || awake[end]) return true;
             }
         }
-        // one tick of each block of lost ticks: the blocks of a window share its opening
-        return changes && was.some((open, tick) => open === 1 && is[tick] === 0 && (tick === 0 || was[tick - 1] === 0 || is[tick - 1] === 1) && wokenFromItsOpening(tick));
+        return false;
     });
 }

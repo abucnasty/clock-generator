@@ -1,6 +1,7 @@
 //! Admission, dispatch and caches for one host job.
 pub(crate) mod part;
 mod loss_feeds;
+mod controls;
 pub(crate) mod warmup;
 
 use crate::config::{self, RadiusTable};
@@ -155,7 +156,7 @@ pub struct Session {
 /// A config read from its text, with its world key
 struct Build {
     config: Config,
-    world_key: String,
+    world_key: Arc<str>,
 }
 
 /// The builds a session keeps at most. A generation asks for a build several times in a row and seldom comes back to it.
@@ -166,6 +167,7 @@ const BUILDS_KEPT: usize = 64;
 #[derive(Default)]
 struct Builds {
     kept: HashMap<String, (Result<Arc<Build>, String>, u64)>,
+    controls: Option<controls::Pattern>,
     clock: u64,
     /// Configs parsed so far, the dropped ones too
     parsed: usize,
@@ -179,12 +181,17 @@ impl Builds {
             return build.clone();
         }
         let build = (|| {
+            if let Some(build) = self.controls.as_mut().and_then(|pattern| pattern.read(config_text)) {
+                return Ok(build);
+            }
             let mut input: OrderedJsonValue = serde_json::from_str(config_text).map_err(|e| format!("config text: {e}"))?;
             // The key includes undefined markers even though the simulator drops them.
             let world_key = ordered_world_key(&input);
             input.strip_undefined()?;
             let config = config::config_of_input(&input)?;
-            Ok(Arc::new(Build { config, world_key }))
+            let build = Arc::new(Build { config, world_key: world_key.into() });
+            self.controls = controls::Pattern::of(config_text, &build);
+            Ok(build)
         })();
         self.parsed += 1;
         if self.kept.len() >= BUILDS_KEPT {
