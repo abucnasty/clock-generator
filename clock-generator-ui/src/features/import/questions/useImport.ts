@@ -34,8 +34,8 @@ export interface ImportPanelState {
 export interface ImportPanelActions {
     onProfileChange: (id: string) => void;
     onAnswer: (key: string, value: string | ItemRef | null) => void;
-    /** Takes an answer away: the import's default or assumption applies again (Use default, a cleared supply) */
-    onClearAnswer?: (key: string) => void;
+    /** Takes an answer away: the import's default or assumption applies again (Use default, a cleared supply). An answer of null is not that: it says that a lane is empty */
+    onClearAnswer: (key: string) => void;
     /** Takes away answers whose question no longer applies, so the next ask does not send them */
     onStaleAnswers?: (keys: readonly string[]) => void;
     onFilterEdit?: (entity: number, items: ItemRef[]) => void;

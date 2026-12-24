@@ -2,7 +2,7 @@ import { itemRef } from 'clock-generator/light';
 import type { ImportCutLane, ImportQuestion } from 'clock-generator/browser';
 import { describe, expect, it } from 'vitest';
 import {
-    advance, beltPair, blockingDraftKeys, canGoBack, draftKey, goBack, jump, laneOrder, nextStop, openVisit,
+    advance, beltPair, blockingDraftKeys, canGoBack, draftKey, goBack, jump, laneSides, nextStop, openVisit,
     reconcileSeen, referenceOf, sessionRows, stopsOf, unresolvedCount, updateVisit,
     withDraft, withLanesSeenElsewhere, withoutDraft, type DraftStore, type SessionLayout, type SessionSource, type Stop,
 } from './importSessionModel';
@@ -59,17 +59,17 @@ function source(questions: ImportQuestion[], extra: Partial<SessionSource> = {})
 
 const seenOf = (...questions: ImportQuestion[]) => new Map(questions.map(it => [it.key, it]));
 
-describe('lane order on the picked stretch', () => {
+describe('lane sides on the picked stretch', () => {
     it('puts lane 1 on the left of the way of travel in all four directions', () => {
-        expect(laneOrder(4)).toMatchObject({ axis: 'rows', order: [1, 2], sides: ['top', 'bottom'], heading: 'east' });
-        expect(laneOrder(12)).toMatchObject({ axis: 'rows', order: [2, 1], sides: ['top', 'bottom'], heading: 'west' });
-        expect(laneOrder(0)).toMatchObject({ axis: 'columns', order: [1, 2], sides: ['screen left', 'screen right'], heading: 'north' });
-        expect(laneOrder(8)).toMatchObject({ axis: 'columns', order: [2, 1], sides: ['screen left', 'screen right'], heading: 'south' });
+        expect(laneSides(4)).toMatchObject({ sides: ['top', 'bottom'], heading: 'east' });
+        expect(laneSides(12)).toMatchObject({ sides: ['bottom', 'top'], heading: 'west' });
+        expect(laneSides(0)).toMatchObject({ sides: ['screen left', 'screen right'], heading: 'north' });
+        expect(laneSides(8)).toMatchObject({ sides: ['screen right', 'screen left'], heading: 'south' });
     });
 
-    it('numbers the rows with no direction where no side can be placed', () => {
-        expect(laneOrder(null)).toEqual({ axis: null, order: [1, 2], sides: null, heading: null });
-        expect(laneOrder(3)).toEqual({ axis: null, order: [1, 2], sides: null, heading: null });
+    it('names no side where none can be placed', () => {
+        expect(laneSides(null)).toEqual({ sides: null, heading: null });
+        expect(laneSides(3)).toEqual({ sides: null, heading: null });
     });
 
     it('takes a straight piece of the line before a curve, and a curve alone by its outgoing way with its turn', () => {
@@ -83,31 +83,31 @@ describe('lane order on the picked stretch', () => {
         expect(referenceOf(layout(), 50, { x: 8.5, y: 0.5 })).toMatchObject({ entity_number: 50 });
     });
 
-    it('orders a splitter by its own direction, on its own line', () => {
-        expect(beltPair(layout(), 6)).toMatchObject({ first: 60, order: [2, 1], heading: 'south', reference: { entity_number: 60 } });
+    it('names the sides of a splitter by its own direction, on its own line', () => {
+        expect(beltPair(layout(), 6)).toMatchObject({ first: 60, sides: ['screen right', 'screen left'], heading: 'south', reference: { entity_number: 60 } });
     });
 
-    it('orders the pair of a bent belt by the stretch picked on the map', () => {
+    it('names the sides of a bent belt by the stretch picked on the map', () => {
         const bent = layout({ route_pieces: [
             { entity_number: 51, name: 'transport-belt', line: 50, kind: 'belt', x: 8.5, y: 3.5, width: 1, height: 1, direction: 8, shape: 'straight' },
             { entity_number: 52, name: 'transport-belt', line: 50, kind: 'belt', x: 5.5, y: 5.5, width: 1, height: 1, direction: 12, shape: 'straight' },
             { entity_number: 53, name: 'transport-belt', line: 50, kind: 'belt', x: 2.5, y: 5.5, width: 1, height: 1, direction: 4, shape: 'straight' },
         ] } as Partial<SessionLayout>);
-        expect(beltPair(bent, 5)).toMatchObject({ heading: 'south', order: [2, 1], reference: { entity_number: 51 } });
-        expect(beltPair(bent, 5, { x: 5.5, y: 5.5 })).toMatchObject({ heading: 'west', axis: 'rows', order: [2, 1], reference: { entity_number: 52 } });
-        expect(beltPair(bent, 5, { x: 2.5, y: 5.5 })).toMatchObject({ heading: 'east', axis: 'rows', order: [1, 2], reference: { entity_number: 53 } });
+        expect(beltPair(bent, 5)).toMatchObject({ heading: 'south', sides: ['screen right', 'screen left'], reference: { entity_number: 51 } });
+        expect(beltPair(bent, 5, { x: 5.5, y: 5.5 })).toMatchObject({ heading: 'west', sides: ['bottom', 'top'], reference: { entity_number: 52 } });
+        expect(beltPair(bent, 5, { x: 2.5, y: 5.5 })).toMatchObject({ heading: 'east', sides: ['top', 'bottom'], reference: { entity_number: 53 } });
         expect(beltPair(bent, 5, { x: 40, y: 40 })).toMatchObject({ reference: { entity_number: 51 } });
     });
 
-    it('falls back to numbered rows for a belt with no placed piece', () => {
-        expect(beltPair(layout({ route_pieces: undefined }), 7)).toMatchObject({ first: 70, axis: null, order: [1, 2], reference: null });
+    it('names no side for a belt with no placed piece', () => {
+        expect(beltPair(layout({ route_pieces: undefined }), 7)).toMatchObject({ first: 70, sides: null, reference: null });
     });
 
-    it('gives the pair of a belt the order of its stretch', () => {
-        expect(beltPair(layout(), 1)).toMatchObject({ order: [1, 2], heading: 'east' });
-        expect(beltPair(layout(), 2)).toMatchObject({ order: [2, 1], heading: 'west' });
-        expect(beltPair(layout(), 3)).toMatchObject({ order: [1, 2], heading: 'north' });
-        expect(beltPair(layout(), 4)).toMatchObject({ order: [2, 1], heading: 'south' });
+    it('gives the pair of a belt the sides of its stretch', () => {
+        expect(beltPair(layout(), 1)).toMatchObject({ sides: ['top', 'bottom'], heading: 'east' });
+        expect(beltPair(layout(), 2)).toMatchObject({ sides: ['bottom', 'top'], heading: 'west' });
+        expect(beltPair(layout(), 3)).toMatchObject({ sides: ['screen left', 'screen right'], heading: 'north' });
+        expect(beltPair(layout(), 4)).toMatchObject({ sides: ['screen right', 'screen left'], heading: 'south' });
         expect(beltPair(layout(), 9)).toBeNull();
     });
 });
