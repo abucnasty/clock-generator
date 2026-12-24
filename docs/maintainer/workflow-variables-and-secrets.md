@@ -16,7 +16,7 @@ The variables, secrets and inputs that the workflows in `.github/workflows/` rea
 | `GITHUB_TOKEN` | Secret that GitHub Actions gives to each run | `release.yml`: `release`, as `GH_TOKEN`, with the permission `contents: write`. `production` reads the latest GitHub release with it. | None | Not possible: GitHub Actions always sets it. |
 | `branch` | Input of `preview-release.yml` | `preview-release.yml`: `build`, `upload` | `release/<slug>`, at most 47 characters. A different value stops the run. | Not possible: the input is necessary. |
 | `generation` | Input of `test.yml`: `true` or `false` | `test.yml`: `generation-shards` (Gen 1/2 and Gen 2/2), `generation` (Gen summary) | `true`: the generation tests start, also when the branch changes only documentation. `release.yml` gives `true`. | A start of `test.yml` by hand: `true`. A start from a different workflow: `false`. A pull request has no input: see the checks. |
-| `quick_core` | Input of `test.yml`: `true` or `false` | `test.yml`: all jobs that compile the Rust core | `true`: a run by hand compiles the Rust core the quick way, as a pull request to `master` does. It has no effect on `master`. | `false`: a run by hand compiles the Rust core the way that ships. |
+| `quick_core` | Input of `test.yml`: `true` or `false` | `test.yml`: all jobs that compile the Rust core | `true`: a run by hand compiles the Rust core the quick way, as a pull request to `master` does. It has no effect on `master` and `prod`. | `false`: a run by hand compiles the Rust core the way that ships. |
 
 `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are secrets of the GitHub environment `cloudflare`, not of the
 repository. Only runs from `master` and `prod` can use this environment. A job reads the secrets only

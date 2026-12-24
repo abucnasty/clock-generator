@@ -57,7 +57,7 @@ runs:
     - name: Shipping add-on from the cache
       id: shipping-addon
       if: contains(inputs.load, 'addon') && steps.keys.outputs.shipping-addon != ''
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: clock-generator-core/target/engine-node.node
         key: ${{ steps.keys.outputs.shipping-addon }}
@@ -65,7 +65,7 @@ runs:
     - name: Shipping module from the cache
       id: shipping-wasm
       if: contains(inputs.load, 'wasm') && steps.keys.outputs.shipping-wasm != ''
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: clock-generator-ui/src/worker/core/engine_wasm_session.wasm
         key: ${{ steps.keys.outputs.shipping-wasm }}
@@ -73,7 +73,7 @@ runs:
     - name: Add-on from the cache
       id: addon
       if: contains(inputs.load, 'addon') && steps.keys.outputs.addon != '' && steps.shipping-addon.outputs.cache-hit != 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: clock-generator-core/target/engine-node.node
         key: ${{ steps.keys.outputs.addon }}
@@ -81,7 +81,7 @@ runs:
     - name: Module from the cache
       id: wasm
       if: contains(inputs.load, 'wasm') && steps.keys.outputs.wasm != '' && steps.shipping-wasm.outputs.cache-hit != 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: clock-generator-ui/src/worker/core/engine_wasm_session.wasm
         key: ${{ steps.keys.outputs.wasm }}
@@ -91,7 +91,7 @@ runs:
     - name: Cargo folder of the add-on
       id: cargo-addon
       if: contains(inputs.load, 'addon') && steps.shipping-addon.outputs.cache-hit != 'true' && steps.addon.outputs.cache-hit != 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: |
           ~/.cargo/registry/index
@@ -104,7 +104,7 @@ runs:
     - name: Cargo folder of the module
       id: cargo-wasm
       if: contains(inputs.load, 'wasm') && steps.shipping-wasm.outputs.cache-hit != 'true' && steps.wasm.outputs.cache-hit != 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: |
           ~/.cargo/registry/index

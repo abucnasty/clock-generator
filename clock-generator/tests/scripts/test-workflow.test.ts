@@ -136,7 +136,7 @@ describe('test.yml on master pushes', () => {
             const due = steps.findIndex(step => step.id === 'due');
             expect.soft(steps[due]?.run, id).toBe('"$GITHUB_WORKSPACE/.github/scripts/job-due.sh"');
             // the script reads the parents of the merge commit
-            const checkout = steps.findIndex(step => step.uses === 'actions/checkout@v4');
+            const checkout = steps.findIndex(step => step.uses === 'actions/checkout@v7');
             expect.soft(checkout, id).toBeGreaterThan(-1);
             expect.soft(checkout, id).toBeLessThan(due);
             expect.soft(steps[checkout].with, id).toEqual({ 'fetch-depth': 2 });
@@ -249,13 +249,13 @@ describe('the compiled Rust core in test.yml', () => {
         expect(workflow.steps('unit-shards').find(step => step.name === 'Unit tests')!.env).toEqual({ CLOCK_CORE_REQUIRED: '1' });
     });
 
-    it('compiles the quick way on a pull request into master only, and by hand where that is asked for away from master', () => {
+    it('compiles the quick way on a pull request into master only, and by hand where that is asked for away from master and prod', () => {
         const asked = { 'inputs.quick_core': true };
         for (const context of [pr, { ...branch_manual, ...asked }]) {
             expect.soft(coreBuild(context), JSON.stringify(context)).toBe('quick');
         }
         for (const context of [
-            prod_pr, { ...pr, 'github.base_ref': 'feature/x' }, push, manual, branch_manual, { ...manual, ...asked }, { ...push, ...asked }, release,
+            prod_pr, { ...pr, 'github.base_ref': 'feature/x' }, push, manual, branch_manual, { ...manual, ...asked }, { ...manual, ...asked, 'github.ref': 'refs/heads/prod' }, { ...push, ...asked }, release,
             // a release of prod, a release run by hand, and any call by a pull request of another workflow
             { ...release, 'github.ref': 'refs/heads/prod' }, { ...release, 'github.event_name': 'workflow_dispatch' }, { ...pr, 'github.workflow': 'Release' },
         ]) {
@@ -280,8 +280,9 @@ describe('the compiled Rust core in test.yml', () => {
         // the way of compiling decides by itself: were such a pull request compiled quickly one day, it would leave no artifact
         expect(records(prod_pr, 'quick')).toEqual([false, false]);
         // the name that tested-tree.sh looks for, which no artifact of a quick run and none of the time before the two ways has
-        const upload = workflow.step('docs', 'Upload the tested tree').with!;
-        const name = render(String(upload.name), { 'env.CORE_BUILD': coreBuild(prod_pr), 'env.tree': '$TREE' });
+        const upload = workflow.step('docs', 'Upload the tested tree');
+        expect(upload.uses).toBe('actions/upload-artifact@v7');
+        const name = render(String(upload.with!.name), { 'env.CORE_BUILD': coreBuild(prod_pr), 'env.tree': '$TREE' });
         expect(name).toBe('tested-shipping-tree-$TREE');
         expect(read('.github/scripts/tested-tree.sh')).toContain(`local name=${name} `);
     });
@@ -361,7 +362,7 @@ describe('the compiled Rust core in test.yml', () => {
             ['Module from the cache', 'wasm', 'clock-generator-ui/src/worker/core/engine_wasm_session.wasm'],
         ]) {
             const restore = actionStep(name);
-            expect(restore.uses).toBe('actions/cache/restore@v4');
+            expect(restore.uses).toBe('actions/cache/restore@v6');
             expect(restore.with).toEqual({ path: file, key: `\${{ steps.keys.outputs.${kind} }}` });
             const context = { 'inputs.load': 'addon wasm', [`steps.keys.outputs.${kind}`]: 'some-key', [`steps.shipping-${kind}.outputs.cache-hit`]: '' };
             expect(evaluate(restore.if!, context)).toBe(true);
@@ -370,7 +371,7 @@ describe('the compiled Rust core in test.yml', () => {
             expect(evaluate(restore.if!, { ...context, [`steps.shipping-${kind}.outputs.cache-hit`]: 'true' })).toBe(false);
 
             const shipping = actionStep(`Shipping ${name.toLowerCase()}`);
-            expect(shipping).toMatchObject({ id: `shipping-${kind}`, uses: 'actions/cache/restore@v4', with: { path: file, key: `\${{ steps.keys.outputs.shipping-${kind} }}` } });
+            expect(shipping).toMatchObject({ id: `shipping-${kind}`, uses: 'actions/cache/restore@v6', with: { path: file, key: `\${{ steps.keys.outputs.shipping-${kind} }}` } });
             expect(shipping.with).not.toHaveProperty('restore-keys');
             expect(action.runs.steps.indexOf(shipping)).toBeLessThan(action.runs.steps.indexOf(restore));
             for (const key of ['', 'some-key']) {

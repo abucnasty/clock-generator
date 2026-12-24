@@ -15,7 +15,13 @@ const exclude = [
     '**/*.game.test.ts',
 ];
 // the tests read the game data from resources/, as the Node entry points do
-const setup_files = ['src/data/factorio-data-file.ts'];
+const setup_files = ['src/data/factorio-data-file.ts', 'tests/compile-cache.setup.ts'];
+/**
+ * Where Node keeps the compiled code of the modules it loads itself: dist/, node_modules/ and Vitest. Each test file has a
+ * process of its own and loads some 300 modules before its first test: without the cache, compiling them takes 80 ms of about
+ * 190, reading and parsing the game data 8 ms. Node checks the content of a module before it uses its entry.
+ */
+const compile_cache = process.env.NODE_COMPILE_CACHE ?? path.resolve(__dirname, 'node_modules/.cache/unit-compile-cache');
 // the replay files that run on the Rust core (tests/core/replays.json `on_core`)
 const core_replays = Object.keys((JSON.parse(fs.readFileSync(path.resolve(__dirname, 'tests/core/replays.json'), 'utf8')) as { on_core: Record<string, unknown> }).on_core);
 
@@ -80,6 +86,8 @@ export default defineConfig({
     test: {
         silent: true,
         maxWorkers: max_workers,
+        // set when a test process starts, so that it holds for Vitest's own modules too
+        env: { NODE_COMPILE_CACHE: compile_cache },
         // `--shard` deals the files out by their measured duration instead of the hash of their paths (CI)
         sequence: { sequencer: DurationSequencer },
         projects: [

@@ -40,7 +40,7 @@ on:
         type: boolean
         default: true
       quick_core:
-        description: Compile the Rust core as a pull request into master does (not on master)
+        description: Compile the Rust core as a pull request into master does (not on master or prod)
         type: boolean
         default: false
   workflow_call:
@@ -58,9 +58,9 @@ env:
   RUST_VERSION: 1.100.1
   # `npm ci` only prints what the audit finds, and it can take most of a minute
   npm_config_audit: 'false'
-  # `quick` for a pull request into master, and for a run by hand that asks for it on another branch than master; else `shipping`. A called run has
+  # `quick` for a pull request into master, and for a run by hand that asks for it on another branch than master and prod; else `shipping`. A called run has
   # the workflow name of its caller
-  CORE_BUILD: ${{ github.workflow == 'Test' && ((github.event_name == 'pull_request' && github.base_ref == 'master') || (inputs.quick_core && github.ref != 'refs/heads/master')) && 'quick' || 'shipping' }}
+  CORE_BUILD: ${{ github.workflow == 'Test' && ((github.event_name == 'pull_request' && github.base_ref == 'master') || (inputs.quick_core && github.ref != 'refs/heads/master' && github.ref != 'refs/heads/prod')) && 'quick' || 'shipping' }}
 
 # A new run of a pull request replaces the one before it. Any other run is a group of its own: a called run has the
 # github context of its caller (its event, ref and run id), and grouped by ref the tests of a release for a push
@@ -90,7 +90,7 @@ jobs:
       run:
         working-directory: clock-generator
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
@@ -103,7 +103,7 @@ jobs:
         id: due
         run: '"$GITHUB_WORKSPACE/.github/scripts/job-due.sh"'
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.due.outputs.due != 'false'
         with:
           node-version: 24
@@ -121,7 +121,7 @@ jobs:
       - name: Restore node_modules
         id: modules
         if: steps.due.outputs.due != 'false'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: clock-generator/node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
@@ -132,7 +132,7 @@ jobs:
 
       - name: Save node_modules
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: clock-generator/node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
@@ -140,7 +140,7 @@ jobs:
       # as for the generation tests: vitest starts the files that took longest in the run before. One series for each shard count and shard.
       - name: Durations of the last unit tests
         if: steps.due.outputs.due != 'false'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: clock-generator/node_modules/.vite/vitest
           key: unit-shard-durations-${{ strategy.job-total }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -178,7 +178,7 @@ jobs:
       run:
         working-directory: clock-generator
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
@@ -190,7 +190,7 @@ jobs:
         id: due
         run: '"$GITHUB_WORKSPACE/.github/scripts/job-due.sh"'
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.due.outputs.due != 'false'
         with:
           node-version: 24
@@ -200,7 +200,7 @@ jobs:
       - name: Restore node_modules
         id: modules
         if: steps.due.outputs.due != 'false'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: clock-generator/node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
@@ -211,7 +211,7 @@ jobs:
 
       - name: Save node_modules
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: clock-generator/node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
@@ -219,7 +219,7 @@ jobs:
       - name: Restore node_modules of the UI
         id: ui-modules
         if: steps.due.outputs.due != 'false'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: clock-generator-ui/node_modules
           key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
@@ -231,7 +231,7 @@ jobs:
 
       - name: Save node_modules of the UI
         if: steps.due.outputs.due != 'false' && steps.ui-modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: clock-generator-ui/node_modules
           key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
@@ -253,7 +253,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
@@ -265,7 +265,7 @@ jobs:
         id: due
         run: '"$GITHUB_WORKSPACE/.github/scripts/job-due.sh"'
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.due.outputs.due != 'false'
         with:
           node-version: 24
@@ -273,7 +273,7 @@ jobs:
       # before the compile starts: both use cargo's registry, and this one must not write into it while the compile reads it
       - name: Cargo registry and target folder
         if: steps.due.outputs.due != 'false'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry/index
@@ -311,14 +311,14 @@ jobs:
       # the cache, and is `false` when the run has no key (core-cache-key.sh)
       - name: Save the Rust core add-on
         if: steps.due.outputs.due != 'false' && steps.ready.outputs.same == 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: clock-generator-core/target/engine-node.node
           key: ${{ steps.rust-core.outputs.addon-key }}
 
       - name: Save the cargo folder of the add-on
         if: steps.due.outputs.due != 'false' && steps.rust-core.outputs.cargo-addon-key != ''
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             ~/.cargo/registry/index
@@ -375,7 +375,7 @@ jobs:
         working-directory: clock-generator
     steps:
       # the base of a pull request is the first parent of its merge commit
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
@@ -399,7 +399,7 @@ jobs:
 
       - name: Upload the tested tree
         if: github.event_name == 'pull_request' && github.base_ref == 'prod' && env.CORE_BUILD == 'shipping'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tested-${{ env.CORE_BUILD }}-tree-${{ env.tree }}
           path: ${{ runner.temp }}/tested-tree.txt
@@ -407,7 +407,7 @@ jobs:
           # a re-run of the same run uploads it again
           overwrite: true
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
 
@@ -415,7 +415,7 @@ jobs:
       # it saves the entry at once, before any tool writes into node_modules. The key is the same in every job of the engine.
       - name: Restore node_modules
         id: modules
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: clock-generator/node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
@@ -426,7 +426,7 @@ jobs:
 
       - name: Save node_modules
         if: steps.modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: clock-generator/node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
@@ -474,7 +474,7 @@ jobs:
       run:
         working-directory: clock-generator
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
@@ -486,7 +486,7 @@ jobs:
         id: due
         run: '"$GITHUB_WORKSPACE/.github/scripts/job-due.sh"'
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.due.outputs.due != 'false'
         with:
           node-version: 24
@@ -504,7 +504,7 @@ jobs:
       - name: Restore node_modules
         id: modules
         if: steps.due.outputs.due != 'false'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: clock-generator/node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
@@ -515,7 +515,7 @@ jobs:
 
       - name: Save node_modules
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: clock-generator/node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
@@ -528,7 +528,7 @@ jobs:
       # before this one is restored, so it never holds these results.
       - name: Durations of the last generation tests
         if: steps.due.outputs.due != 'false'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: clock-generator/node_modules/.vite/vitest
           key: generation-shard-durations-${{ strategy.job-total }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -554,7 +554,7 @@ jobs:
 
       - name: Generation timing report
         if: always() && steps.due.outputs.due != 'false'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: generation-test-results-${{ matrix.shard }}
           path: clock-generator/.scratch/test-results/generation.*
@@ -617,7 +617,7 @@ jobs:
     env:
       BLAST_GROUPS: config,pickup,overhood,front,blocked,containers,variants,fluid
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
@@ -629,7 +629,7 @@ jobs:
         id: due
         run: '"$GITHUB_WORKSPACE/.github/scripts/job-due.sh"'
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.due.outputs.due != 'false'
         with:
           node-version: 24
@@ -647,7 +647,7 @@ jobs:
       - name: Restore node_modules
         id: modules
         if: steps.due.outputs.due != 'false'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: clock-generator/node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
@@ -658,7 +658,7 @@ jobs:
 
       - name: Save node_modules
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: clock-generator/node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
@@ -682,7 +682,7 @@ jobs:
       # the job files (and the shard's list of jobs): the Rec summary joins them, and each holds the seconds its job took
       - name: Job files
         if: always() && steps.due.outputs.due != 'false'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: record-jobs-${{ matrix.shard }}
           path: |
@@ -723,7 +723,7 @@ jobs:
           fi
 
       # the merge commit of the pull request: its first parent is the base, its second the head
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
@@ -734,7 +734,7 @@ jobs:
 
       - name: Job files of the shards
         if: steps.due.outputs.due != 'false'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: record-jobs-*
           path: ${{ runner.temp }}/shards
@@ -772,7 +772,7 @@ jobs:
       run:
         working-directory: clock-generator-ui
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
@@ -784,7 +784,7 @@ jobs:
         id: due
         run: '"$GITHUB_WORKSPACE/.github/scripts/job-due.sh"'
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.due.outputs.due != 'false'
         with:
           node-version: 24
@@ -801,7 +801,7 @@ jobs:
       - name: Restore node_modules of the engine
         id: engine-modules
         if: steps.due.outputs.due != 'false'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: clock-generator/node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
@@ -813,7 +813,7 @@ jobs:
 
       - name: Save node_modules of the engine
         if: steps.due.outputs.due != 'false' && steps.engine-modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: clock-generator/node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
@@ -827,7 +827,7 @@ jobs:
       - name: Restore node_modules of the UI
         id: modules
         if: steps.due.outputs.due != 'false'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: clock-generator-ui/node_modules
           key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
@@ -838,7 +838,7 @@ jobs:
 
       - name: Save node_modules of the UI
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: clock-generator-ui/node_modules
           key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
@@ -857,7 +857,7 @@ jobs:
       # as for the engine's unit tests: vitest starts the files that took longest in the run before
       - name: Durations of the last unit tests
         if: steps.due.outputs.due != 'false'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: clock-generator-ui/node_modules/.vite/vitest
           key: ui-unit-durations-${{ github.run_id }}-${{ github.run_attempt }}
@@ -872,7 +872,7 @@ jobs:
       # the cache, and is `false` when the run has no key (core-cache-key.sh)
       - name: Save the Rust core module
         if: steps.due.outputs.due != 'false' && steps.ready.outputs.same == 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: clock-generator-ui/src/worker/core/engine_wasm_session.wasm
           key: ${{ steps.rust-core.outputs.wasm-key }}
@@ -880,7 +880,7 @@ jobs:
       # only the module was compiled here, so nothing of the add-on is in target/
       - name: Save the cargo folder of the module
         if: steps.due.outputs.due != 'false' && steps.rust-core.outputs.cargo-wasm-key != ''
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             ~/.cargo/registry/index
@@ -900,7 +900,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
@@ -912,7 +912,7 @@ jobs:
         id: due
         run: '"$GITHUB_WORKSPACE/.github/scripts/job-due.sh"'
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.due.outputs.due != 'false'
         with:
           node-version: 24
@@ -929,7 +929,7 @@ jobs:
       - name: Restore node_modules of the engine
         id: engine-modules
         if: steps.due.outputs.due != 'false'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: clock-generator/node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
@@ -941,7 +941,7 @@ jobs:
 
       - name: Save node_modules of the engine
         if: steps.due.outputs.due != 'false' && steps.engine-modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: clock-generator/node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
@@ -955,7 +955,7 @@ jobs:
       - name: Restore node_modules of the UI
         id: ui-modules
         if: steps.due.outputs.due != 'false'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: clock-generator-ui/node_modules
           key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
@@ -967,14 +967,14 @@ jobs:
 
       - name: Save node_modules of the UI
         if: steps.due.outputs.due != 'false' && steps.ui-modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: clock-generator-ui/node_modules
           key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
 
       - name: Durations of the last sample tests
         if: steps.due.outputs.due != 'false'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: clock-generator-ui/node_modules/.vite/vitest
           key: ui-samples-durations-${{ github.run_id }}-${{ github.run_attempt }}
@@ -1010,7 +1010,7 @@ jobs:
       run:
         working-directory: clock-generator-ui
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
@@ -1022,7 +1022,7 @@ jobs:
         id: due
         run: '"$GITHUB_WORKSPACE/.github/scripts/job-due.sh"'
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.due.outputs.due != 'false'
         with:
           node-version: 24
@@ -1039,7 +1039,7 @@ jobs:
       - name: Restore node_modules of the engine
         id: engine-modules
         if: steps.due.outputs.due != 'false'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: clock-generator/node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
@@ -1051,7 +1051,7 @@ jobs:
 
       - name: Save node_modules of the engine
         if: steps.due.outputs.due != 'false' && steps.engine-modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: clock-generator/node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
@@ -1065,7 +1065,7 @@ jobs:
       - name: Restore node_modules of the UI
         id: modules
         if: steps.due.outputs.due != 'false'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: clock-generator-ui/node_modules
           key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
@@ -1076,7 +1076,7 @@ jobs:
 
       - name: Save node_modules of the UI
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: clock-generator-ui/node_modules
           key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}

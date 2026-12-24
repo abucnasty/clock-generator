@@ -413,8 +413,8 @@ is built with it, and so is each run on `master`, each pull request into `prod` 
 source in parts side by side. It takes about half the time and gives a slightly slower core with the same results. A pull request into `master` takes the shipping build of `master` from the
 cache when there is one for its sources. Only when there is none, because it changes the core, does it compile the quick way. So a fault
 that only the shipping build has shows in the `master` run after the merge, before a release. The cache keys name the way, so a run that
-ships never finds a quick build. A run by hand compiles the shipping way, unless you start it on another branch than `master` with
-`-f quick_core=true`.
+ships never finds a quick build. A run by hand compiles the shipping way, unless you start it on another branch than `master` and `prod`
+with `-f quick_core=true`.
 
 [`core-cache-key.sh`](.github/scripts/core-cache-key.sh) makes the keys and lists what is in them. There is no fallback to a
 similar key. A new source folder, build setting or build script of the core belongs in that list; a job that compiles fails when
