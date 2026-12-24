@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import pako from "pako";
+import * as pako from "pako";
 import { describe, expect, it } from "vitest";
 import { itemRef } from "../data/item-ref";
 import type { FactorioData } from "../data/factorio-data-types";

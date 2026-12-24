@@ -4,7 +4,7 @@
  */
 import fs from "fs";
 import path from "path";
-import pako from "pako";
+import * as pako from "pako";
 import { describe, expect, it } from "vitest";
 import type { FactorioData } from "../data/factorio-data-types";
 import { worldDataOf } from "./assemble-data";
