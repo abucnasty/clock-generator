@@ -38,11 +38,19 @@ fn a_front_drop_on_a_shut_output_line_matches_the_turbo_stack_four_recording() {
         (3, &[(0, 192, 4.0)], 12.0),
         (4, &[], 16.0),
     ];
+    let cached = OneCopyLines::default();
     for (queue, expected, remaining) in captures {
         let (mut world, mut labels) = crate::config::world_of(&build, &data, &radius, false).unwrap();
-        let installed = install_one_copy(&mut world, &mut labels, &config).unwrap().installed.expect("the output lines install");
-        assert_eq!(installed.ids[0], "last");
+        let origin = queue * 200;
+        world.tick = origin;
+        let record = queue != 0;
+        assert_eq!(cached.install(&mut world, &mut labels, &config, record).unwrap().is_some(), record);
+        assert_eq!(labels.output_belt_lines[0], "last");
         let belt = world.belts.output_belt.as_mut().unwrap();
+        assert_eq!(belt.done, origin);
+        assert!(belt.lines.iter().all(|line| line.stacks.is_empty()));
+        assert!(belt.hands.evidence.is_some());
+        if !record { belt.hands.evidence = None; }
         belt.lines[0].stacks = (0..queue).map(|id| JoinStack { id, position: id * GAP }).collect();
         belt.next_id = queue;
 
@@ -50,7 +58,7 @@ fn a_front_drop_on_a_shut_output_line_matches_the_turbo_stack_four_recording() {
         let mut actual = Vec::new();
         let mut held = 16.0;
         for offset in 0..=145 {
-            world.tick = offset;
+            world.tick = origin + offset;
             if held == 0.0 {
                 held = 16.0;
             }

@@ -41,6 +41,7 @@ pub struct Prepared {
     pub plan: plan::Plan,
     /// The prepared planned build itself, with the counters it was made with (a planning run goes on from it)
     pub planned: Option<(World, config::Labels)>,
+    pub(crate) output_lines: crate::build::output_belt::OneCopyLines,
 }
 
 /// A planning history without warm-up begins with the game states last observed during preparation.
@@ -61,7 +62,7 @@ pub(super) fn prepared_with(build: &config::Build, input: &RunInput, tell: &mut 
         planned.leads = if input.options.pickup_leads()? { Some(Leads::of(&planned)) } else { None };
         planned.transfers = Some(Transfers::of(&planned));
         let plan = plan::destroyed_plan_of(&build.plan_build(), &setpoint, &overrides)?;
-        return Ok(Prepared { ticks: None, backpressure_ticks: None, plan, planned: Some((planned, labels)) });
+        return Ok(Prepared { ticks: None, backpressure_ticks: None, plan, planned: Some((planned, labels)), output_lines: Default::default() });
     }
     let (mut planned, labels) = input.options.world_of(build, input.data, input.radius, false, &[])?;
     // the counters of the recorded build (recordedBuildOf), on before the prepare: a planning run goes on from this build
@@ -92,7 +93,7 @@ pub(super) fn prepared_with(build: &config::Build, input: &RunInput, tell: &mut 
         }
     }
     let plan = plan::plan_of(&plan_build, &setpoint, &overrides, &crafts, fractional_swings, &mut backpressure)?;
-    Ok(Prepared { ticks: Some(ticks), backpressure_ticks, plan, planned: Some((planned, labels)) })
+    Ok(Prepared { ticks: Some(ticks), backpressure_ticks, plan, planned: Some((planned, labels)), output_lines: Default::default() })
 }
 
 /// `craftsWithBackpressure` (unclocked-run.ts 3024-3032): the config with every lane a dead end

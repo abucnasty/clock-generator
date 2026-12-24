@@ -7,7 +7,7 @@ use serde_json::Value;
 
 type Res<T> = Result<T, String>;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     pub belts: Vec<BeltConfig>,
@@ -26,7 +26,7 @@ pub struct Config {
     pub fluid_topology: Option<Value>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct SetpointConfig {
     pub item: ItemRef,
@@ -37,7 +37,7 @@ pub struct SetpointConfig {
     pub copy_offset: Option<Value>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct BeltConfig {
     pub id: u64,
@@ -49,7 +49,7 @@ pub struct BeltConfig {
     pub strategy: Option<Value>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct LaneConfig {
     #[serde(default)]
@@ -67,13 +67,13 @@ pub struct LaneConfig {
     pub supply_tiles: Option<f64>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct LaneEndConfig {
     pub kind: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct MachineConfig {
     pub id: u64,
@@ -92,7 +92,7 @@ pub struct MachineConfig {
     pub mirror: Option<bool>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct ChestConfig {
     pub id: u64,
@@ -115,21 +115,21 @@ pub struct ChestConfig {
     pub productivity: Option<f64>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(untagged)]
 pub enum ChestFilters {
     Buffer(ItemRef),
     Infinity(Vec<InfinityFilter>),
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct InfinityFilter {
     pub item_name: ItemRef,
     pub request_count: f64,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct SlotFilter {
     pub slot: f64,
@@ -137,7 +137,7 @@ pub struct SlotFilter {
     pub blocked: Option<bool>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct ChestContents {
     pub slot: Option<f64>,
@@ -156,7 +156,7 @@ pub struct DropSpot {
     pub front_end_position: Option<f64>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct BeltPathPosition {
     #[serde(rename = "1")]
@@ -174,7 +174,7 @@ pub struct SplitterFeed {
     pub item: ItemRef,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct End {
     pub id: u64,
@@ -216,14 +216,14 @@ pub struct EnableControl {
     pub decider_build_order: Option<f64>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct InserterOverrides {
     pub enable_control: Option<EnableControl>,
     pub animation: Option<Value>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct InserterConfig {
     pub id: Option<u64>,
@@ -241,13 +241,13 @@ pub struct InserterConfig {
 }
 
 /// The mining drills (schema.ts `DrillsConfigSchema`)
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct DrillsConfig {
     pub configs: Vec<DrillConfig>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct DrillConfig {
     pub id: u64,
@@ -264,7 +264,7 @@ pub struct DrillConfig {
     pub direction: Option<Value>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct DrillTargetConfig {
     /// "machine", "chest" or "belt"
@@ -303,7 +303,7 @@ fn drill_stop_margin<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Optio
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct DrillOverrides {
     pub enable_control: Option<EnableControl>,

@@ -725,7 +725,7 @@ fn run_clock(
                 // the config's output belt in a one-copy run (`withTheOutputBelt`): at tick 0, as both its places put it in
                 // install site: the cold run of one copy
                 if copies.is_none() && o.output_belt == Some(true) {
-                    lines_statuses = crate::output_belt_config::install_one_copy(&mut world, &mut labels, input.config)?.statuses.filter(|_| lines_asked);
+                    lines_statuses = prep.output_lines.install(&mut world, &mut labels, input.config, lines_asked)?;
                 }
                 // the rows' lanes, before the first tick (`on_context`: installSharedLanes)
                 if let Some(c) = copies {
@@ -803,7 +803,7 @@ fn run_clock(
                 // and drops every kept lean-step seal, so no wake mark or seal kept from the prepare outlives the install
                 // install site: the planned run of one copy
                 if copies.is_none() && o.output_belt == Some(true) {
-                    lines_statuses = crate::output_belt_config::install_one_copy(&mut world, &mut labels, input.config)?.statuses.filter(|_| lines_asked);
+                    lines_statuses = prep.output_lines.install(&mut world, &mut labels, input.config, lines_asked)?;
                     if !lines_asked {
                         if let Some(belt) = world.belts.output_belt.as_mut() { belt.hands.evidence = None; belt.join_paths(); }
                     }
