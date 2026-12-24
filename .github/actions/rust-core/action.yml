@@ -6,7 +6,7 @@ description: Restores the compiled Rust core from the cache, or starts to compil
 # compiles when the entry is gone since. A later step has to call `.github/scripts/rust-core.sh ready` before the core is
 # used: it waits for the compile and fails when there is no build.
 #
-# CORE_BUILD, which test.yml sets, is the way this run compiles: `shipping`, or `quick` on a pull request into master. Each way has keys of its own
+# SIMULATOR_BUILD, which test.yml sets, is the way this run compiles: `shipping`, or `quick` on a pull request into master. Each way has keys of its own
 # (the compiled core and cargo's folders), so no entry of one is ever found for the other, and a run that compiles the shipping way
 # asks for shipping entries only. A quick run asks first for the shipping build of the same sources, under its shipping key:
 # master saves that one, so a pull request that leaves the core alone compiles nothing and tests what ships. Only when there is
@@ -45,9 +45,9 @@ runs:
         LOAD: ${{ inputs.load }}
       run: |
         for kind in $LOAD; do
-          KEY=$("$GITHUB_WORKSPACE/.github/scripts/core-cache-key.sh" key "$kind" "$CORE_BUILD")
+          KEY=$("$GITHUB_WORKSPACE/.github/scripts/core-cache-key.sh" key "$kind" "$SIMULATOR_BUILD")
           echo "$kind=$KEY" | tee -a "$GITHUB_OUTPUT"
-          if [ "$CORE_BUILD" = quick ]; then
+          if [ "$SIMULATOR_BUILD" = quick ]; then
             KEY=$("$GITHUB_WORKSPACE/.github/scripts/core-cache-key.sh" key "$kind" shipping)
             echo "shipping-$kind=$KEY" | tee -a "$GITHUB_OUTPUT"
           fi
@@ -98,8 +98,8 @@ runs:
           ~/.cargo/registry/cache
           ~/.cargo/git/db
           clock-generator-core/target/addon
-        key: cargo-addon-v2-${{ env.CORE_BUILD }}-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
-        restore-keys: cargo-addon-v2-${{ env.CORE_BUILD }}-${{ runner.os }}-
+        key: cargo-addon-v2-${{ env.SIMULATOR_BUILD }}-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
+        restore-keys: cargo-addon-v2-${{ env.SIMULATOR_BUILD }}-${{ runner.os }}-
 
     - name: Cargo folder of the module
       id: cargo-wasm
@@ -111,8 +111,8 @@ runs:
           ~/.cargo/registry/cache
           ~/.cargo/git/db
           clock-generator-core/target
-        key: cargo-wasm-${{ env.CORE_BUILD }}-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
-        restore-keys: cargo-wasm-${{ env.CORE_BUILD }}-${{ runner.os }}-
+        key: cargo-wasm-${{ env.SIMULATOR_BUILD }}-${{ runner.os }}-${{ hashFiles('clock-generator-core/Cargo.lock', 'clock-generator-core/rust-toolchain.toml') }}
+        restore-keys: cargo-wasm-${{ env.SIMULATOR_BUILD }}-${{ runner.os }}-
 
     - name: Compile what the cache does not have
       shell: bash

@@ -114,7 +114,7 @@ describe('release.yml', () => {
                 const run = items.map(item => item.run ?? '').join('\n');
                 expect.soft(run.match(/npm run build$/gm), id).toHaveLength(1);
                 expect.soft(items.filter(({ uses }) => /cache|download-artifact|rust-core/.test(uses ?? '')), id).toEqual([]);
-                expect.soft(run, id).not.toContain('CORE_BUILD');
+                expect.soft(run, id).not.toContain('SIMULATOR_BUILD');
             }
         });
 

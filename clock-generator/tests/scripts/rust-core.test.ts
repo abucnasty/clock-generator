@@ -71,14 +71,14 @@ esac
     });
 
     it('compiles the shipping way without any setting, and the quick way with the settings of each build', () => {
-        for (const env of [undefined, { CORE_BUILD: 'shipping' }]) {
+        for (const env of [undefined, { SIMULATOR_BUILD: 'shipping' }]) {
             run(['start', 'addon', 'wasm'], env);
             expect(run(['ready', 'addon', 'wasm'], env).status).toBe(0);
             expect(read('build:core-addon.settings')).toBe(' \n');
             expect(read('build:core.settings')).toBe(' \n');
         }
         fs.rmSync(path.join(dir, 'checks'));
-        const quick = { CORE_BUILD: 'quick', ADDON_KEY: 'a', WASM_KEY: 'w' };
+        const quick = { SIMULATOR_BUILD: 'quick', ADDON_KEY: 'a', WASM_KEY: 'w' };
         run(['start', 'addon', 'wasm'], quick);
         expect(run(['ready', 'addon', 'wasm'], quick).status).toBe(0);
         expect(read('build:core-addon.settings')).toBe('thin-addon 4\n');
@@ -87,8 +87,8 @@ esac
     });
 
     it('compiles nothing when it does not know the way', () => {
-        run(['start', 'addon'], { CORE_BUILD: 'unknown' });
-        expect(run(['ready', 'addon'], { CORE_BUILD: 'unknown' }).status).toBe(1);
+        run(['start', 'addon'], { SIMULATOR_BUILD: 'unknown' });
+        expect(run(['ready', 'addon'], { SIMULATOR_BUILD: 'unknown' }).status).toBe(1);
         expect(fs.existsSync(path.join(repo, addon))).toBe(false);
     });
 

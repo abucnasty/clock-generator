@@ -5,6 +5,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { readWorkflow } from '../ci/workflow';
+import { python } from './python';
 
 const repository = path.resolve(__dirname, '../../..');
 const read = (file: string) => readFileSync(path.join(repository, file), 'utf8');
@@ -33,7 +34,7 @@ const pr = { ...push, 'github.event_name': 'pull_request', 'github.ref': 'refs/p
 const prod_pr = { ...pr, 'github.base_ref': 'prod' };
 const branch_manual = { ...manual, 'github.ref': 'refs/heads/chore/x' };
 /** The way a run compiles the Rust core */
-const coreBuild = (context: Context) => render(workflow.env.CORE_BUILD, context);
+const simulatorBuild = (context: Context) => render(workflow.env.SIMULATOR_BUILD, context);
 
 // Evaluate the subset of Actions expressions these fields use. An unknown term fails the test.
 function evaluate(expression: string, context: Context): string | boolean {
@@ -252,14 +253,14 @@ describe('the compiled Rust core in test.yml', () => {
     it('compiles the quick way on a pull request into master only, and by hand where that is asked for away from master and prod', () => {
         const asked = { 'inputs.quick_core': true };
         for (const context of [pr, { ...branch_manual, ...asked }]) {
-            expect.soft(coreBuild(context), JSON.stringify(context)).toBe('quick');
+            expect.soft(simulatorBuild(context), JSON.stringify(context)).toBe('quick');
         }
         for (const context of [
             prod_pr, { ...pr, 'github.base_ref': 'feature/x' }, push, manual, branch_manual, { ...manual, ...asked }, { ...manual, ...asked, 'github.ref': 'refs/heads/prod' }, { ...push, ...asked }, release,
             // a release of prod, a release run by hand, and any call by a pull request of another workflow
             { ...release, 'github.ref': 'refs/heads/prod' }, { ...release, 'github.event_name': 'workflow_dispatch' }, { ...pr, 'github.workflow': 'Release' },
         ]) {
-            expect.soft(coreBuild(context), JSON.stringify(context)).toBe('shipping');
+            expect.soft(simulatorBuild(context), JSON.stringify(context)).toBe('shipping');
         }
         const dispatch = (workflow.on as unknown as { workflow_dispatch: { inputs: Record<string, unknown> } }).workflow_dispatch;
         expect(dispatch.inputs.quick_core).toMatchObject({ type: 'boolean', default: false });
@@ -271,7 +272,7 @@ describe('the compiled Rust core in test.yml', () => {
         // the job runs on every pull request
         expect(workflow.jobs.docs.if).toBeUndefined();
         expect(workflow.steps('docs').find(step => step.uses?.startsWith('actions/checkout@'))!.with).toEqual({ 'fetch-depth': 2 });
-        const records = (context: Context, build = coreBuild(context)) => names.map(name => evaluate(workflow.step('docs', name).if!, { ...context, 'env.CORE_BUILD': build }));
+        const records = (context: Context, build = simulatorBuild(context)) => names.map(name => evaluate(workflow.step('docs', name).if!, { ...context, 'env.SIMULATOR_BUILD': build }));
         expect(records(prod_pr)).toEqual([true, true]);
         // `pr` is also the run of a pull request that got the base prod after it: a run keeps the base it started with
         for (const context of [pr, { ...pr, 'github.base_ref': 'feature/x' }, push, manual, release, { ...release, 'github.ref': 'refs/heads/prod' }]) {
@@ -282,14 +283,38 @@ describe('the compiled Rust core in test.yml', () => {
         // the name that tested-tree.sh looks for, which no artifact of a quick run and none of the time before the two ways has
         const upload = workflow.step('docs', 'Upload the tested tree');
         expect(upload.uses).toBe('actions/upload-artifact@v7');
-        const name = render(String(upload.with!.name), { 'env.CORE_BUILD': coreBuild(prod_pr), 'env.tree': '$TREE' });
+        const name = render(String(upload.with!.name), { 'env.SIMULATOR_BUILD': simulatorBuild(prod_pr), 'env.tree': '$TREE' });
         expect(name).toBe('tested-shipping-tree-$TREE');
         expect(read('.github/scripts/tested-tree.sh')).toContain(`local name=${name} `);
     });
 
+    it('gives the record jobs no variable that the key of a blast refuses', () => {
+        // key.py stops a blast under a CLOCK_* or CORE_* variable it does not know, and only pull requests run these jobs
+        const key = (env: Record<string, string>) => spawnSync(python, [path.join(repository, 'clock-generator/scripts/blast/key.py'), '--env'], { encoding: 'utf8', env });
+        for (const context of [pr, prod_pr]) {
+            // the value of a variable does not matter to the refusal, but the real one of the way of compiling is there
+            const env = { ...workflow.env, SIMULATOR_BUILD: simulatorBuild(context) };
+            for (const id of ['record-shards', 'record']) {
+                const job_env = { ...env, ...workflow.jobs[id].env };
+                for (const step of [{ env: {} }, ...workflow.steps(id)]) {
+                    const done = key({ ...job_env, ...step.env });
+                    expect.soft(done.stderr, id).toBe('');
+                    expect.soft(done.status, id).toBe(0);
+                }
+                // what a step writes there reaches each later step, and would not be in the variables above
+                expect.soft(JSON.stringify(workflow.steps(id)), id).not.toContain('GITHUB_ENV');
+            }
+        }
+        for (const file of ['.github/actions/rust-core/action.yml', '.github/scripts/rust-core.sh', '.github/scripts/core-cache-key.sh', '.github/scripts/job-due.sh', '.github/scripts/runner-usage.sh']) {
+            expect.soft(read(file), file).not.toContain('GITHUB_ENV');
+        }
+        // the rule itself: the script does refuse such a name
+        expect(key({ ...workflow.env, CORE_SOMETHING: '1' }).stderr).toContain('CORE_SOMETHING is set');
+    });
+
     it('sets the way in one place, and no workflow changes what cargo does by itself', () => {
         const files = ['test', 'release', 'preview-release'].map(name => `.github/workflows/${name}.yml`);
-        expect(files.map(file => read(file).match(/^\s*CORE_BUILD:/gm)?.length ?? 0)).toEqual([1, 0, 0]);
+        expect(files.map(file => read(file).match(/^\s*SIMULATOR_BUILD:/gm)?.length ?? 0)).toEqual([1, 0, 0]);
         for (const file of [...files, '.github/actions/rust-core/action.yml']) {
             expect.soft(read(file), file).not.toMatch(/CARGO_|RUSTFLAGS|quick-core|--local|build:core\S*:local/);
         }
@@ -306,7 +331,7 @@ describe('the compiled Rust core in test.yml', () => {
         try {
             mkdirSync(path.join(dir, '.github/scripts'), { recursive: true });
             writeFileSync(path.join(dir, '.github/scripts/core-cache-key.sh'), '#!/bin/sh\necho "$1-$2-$3"\n', { mode: 0o755 });
-            const env = { PATH: process.env.PATH, GITHUB_WORKSPACE: dir, GITHUB_OUTPUT: path.join(dir, 'output'), LOAD: load, CORE_BUILD: build };
+            const env = { PATH: process.env.PATH, GITHUB_WORKSPACE: dir, GITHUB_OUTPUT: path.join(dir, 'output'), LOAD: load, SIMULATOR_BUILD: build };
             const done = spawnSync('bash', ['-e', '-c', actionStep('Cache keys').run!], { encoding: 'utf8', env });
             expect(done.status).toBe(0);
             return readFileSync(path.join(dir, 'output'), 'utf8').trim().split('\n');
@@ -460,8 +485,8 @@ describe('the compiled Rust core in test.yml', () => {
             expect.soft(saved.with!.path, name).toBe(restore.with!.path);
             expect.soft(String(restore.with!.path).trim().split('\n').at(-1), name).toBe(folder);
             // both name the way of compiling, so that neither an exact nor a similar key finds a folder of the other
-            expect.soft(restore.with!.key.startsWith(`${prefix}\${{ env.CORE_BUILD }}-\${{ runner.os }}-`), name).toBe(true);
-            expect.soft(restore.with!['restore-keys'], name).toBe(`${prefix}\${{ env.CORE_BUILD }}-\${{ runner.os }}-`);
+            expect.soft(restore.with!.key.startsWith(`${prefix}\${{ env.SIMULATOR_BUILD }}-\${{ runner.os }}-`), name).toBe(true);
+            expect.soft(restore.with!['restore-keys'], name).toBe(`${prefix}\${{ env.SIMULATOR_BUILD }}-\${{ runner.os }}-`);
             const output = `${restore.id}-key`;
             expect.soft(saved.with!.key, name).toBe(`\${{ steps.rust-core.outputs.${output} }}`);
             expect.soft(saved.if, name).toContain(`steps.rust-core.outputs.${output} != ''`);

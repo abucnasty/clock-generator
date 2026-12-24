@@ -8,7 +8,7 @@
 # `rust` installs the Rust of clock-generator-core/rust-toolchain.toml, for `wasm` with its WebAssembly target. Two calls at
 # once are safe: one waits for the other.
 #
-# CORE_BUILD is the way to compile, `shipping` or `quick` (core-cache-key.sh says what they are). Without it: `shipping`.
+# SIMULATOR_BUILD is the way to compile, `shipping` or `quick` (core-cache-key.sh says what they are). Without it: `shipping`.
 #
 # `start` begins to compile what it is given, the add-on and the module side by side, and returns at once. Without a
 # name it does nothing: the job found all it needs in the cache. ADDON_KEY and WASM_KEY are the cache keys the job looked
@@ -27,7 +27,7 @@ usage() { sed -n '2,4s/^# /usage: /p' "$0" >&2; exit 2; }
 SCRIPTS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 ROOT=$(cd "$SCRIPTS/../.." && pwd -P)
 STATE=${RUNNER_TEMP:?}/rust-core
-CORE_BUILD=${CORE_BUILD:-shipping}
+SIMULATOR_BUILD=${SIMULATOR_BUILD:-shipping}
 [ $# -ge 1 ] || usage
 MODE=$1
 shift
@@ -61,7 +61,7 @@ rust() {
 build() {
   local settings
   # for this compile alone: the tests of the core in the same job keep the profiles of Cargo.toml
-  settings=$("$SCRIPTS/core-cache-key.sh" settings "$1" "$CORE_BUILD") || return 1
+  settings=$("$SCRIPTS/core-cache-key.sh" settings "$1" "$SIMULATOR_BUILD") || return 1
   # shellcheck disable=SC2086 # one word for each variable
   [ -z "$settings" ] || export $settings
   case $1 in
@@ -96,7 +96,7 @@ start() {
   exec 9> "$STATE/compiling"
   flock 9
   nohup "$SCRIPTS/rust-core.sh" compile "$@" > "$STATE/compile.log" 2>&1 < /dev/null &
-  echo "Compiling the $CORE_BUILD way beside the next steps: $*"
+  echo "Compiling the $SIMULATOR_BUILD way beside the next steps: $*"
 }
 
 ready() {
@@ -115,7 +115,7 @@ ready() {
         continue
       fi
       echo "Compiled ($kind) $(cat "$STATE/$kind.done") s after the start."
-      "$SCRIPTS/core-cache-key.sh" check "$kind" "$CORE_BUILD" "$(cat "$STATE/$kind.key")" || failed=1
+      "$SCRIPTS/core-cache-key.sh" check "$kind" "$SIMULATOR_BUILD" "$(cat "$STATE/$kind.key")" || failed=1
     fi
     built=$(file_of "$kind")
     if [ ! -s "$built" ]; then
