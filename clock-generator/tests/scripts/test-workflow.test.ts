@@ -566,7 +566,8 @@ describe('the compiled Rust core in test.yml', () => {
         expect(workflow.step('record-shards', 'Generate the jobs of the shard').run).toContain(' --no-build ');
     });
 
-    it('installs the version of rust-toolchain.toml', () => {
+    it('installs the version of rust-toolchain.toml, which .tool-versions gives asdf too', () => {
         expect(read('clock-generator-core/rust-toolchain.toml')).toContain(`channel = "${workflow.env.RUST_VERSION}"`);
+        expect(read('.tool-versions').split('\n')).toContain(`rust ${workflow.env.RUST_VERSION}`);
     });
 });

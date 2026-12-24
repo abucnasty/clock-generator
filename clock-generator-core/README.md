@@ -91,7 +91,7 @@ rustup toolchain install 1.101.0 --profile minimal --target wasm32-unknown-unkno
 
 Without rustup, use a Rust 1.101.0 that has the `wasm32-unknown-unknown` standard library. If that library is in a
 separate sysroot folder, set `CLOCK_GENERATOR_CORE_SYSROOT` to that folder. The build gives it to rustc as `--sysroot` for
-the WebAssembly build only.
+the WebAssembly build only. asdf takes the version from `.tool-versions` in the root of the repository.
 
 Without Rust, the site build stops with this line:
 
