@@ -4,7 +4,7 @@
 pub(crate) mod plan;
 pub(crate) mod stock;
 
-use self::stock::{stock_as_periods, Stock};
+use self::stock::{Periods, Stock};
 use self::plan::transfer_plan_as_value;
 use crate::{history, run, states};
 use crate::run::{Fields, FillReport, TransferHistory};
@@ -70,7 +70,7 @@ impl<'a> From<&'a states::Sealed> for Transitions<'a> {
 enum StockEncoding<'a> {
     Plain(Stock<'a, false>),
     Runs(Stock<'a, true>),
-    Periods(Value),
+    Periods(Periods<'a>),
 }
 
 #[derive(Serialize)]
@@ -173,7 +173,7 @@ pub(crate) fn outcome_text_with(o: &run::RunOutcome, members: run::Members, loss
         transitions: selected(&o.transitions, Transitions::from),
         stock: selected(&o.stock, |s| {
             if members.stock_periods {
-                StockEncoding::Periods(stock_as_periods(s))
+                StockEncoding::Periods(Periods::from(s))
             } else if members.stock_runs {
                 StockEncoding::Runs(Stock::from(s))
             } else {
