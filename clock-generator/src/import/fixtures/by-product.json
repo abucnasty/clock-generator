@@ -1,0 +1,44 @@
+{
+    "note": "A biochamber on jellynut processing, whose seeds leave on belt 11, and beside it a machine whose gears leave on belt 21. Each throttle takes from lane 2 of its belt, whose lane 1 is filled from a chest",
+    "jellynut": [
+        {"entity_number": 1, "name": "biochamber", "position": {"x": 1.5, "y": 1.5}, "recipe": "jellynut-processing"},
+        {"entity_number": 3, "name": "infinity-chest", "position": {"x": 0.5, "y": -1.5}, "infinity_settings": {"remove_unfiltered_items": false, "filters": [{"index": 1, "name": "jellynut", "count": 50, "mode": "at-least"}]}},
+        {"entity_number": 4, "name": "stack-inserter", "position": {"x": 0.5, "y": -0.5}, "direction": 0},
+        {"entity_number": 5, "name": "infinity-chest", "position": {"x": 2.5, "y": -1.5}, "infinity_settings": {"remove_unfiltered_items": false, "filters": [{"index": 1, "name": "nutrients", "count": 50, "mode": "at-least"}]}},
+        {"entity_number": 6, "name": "stack-inserter", "position": {"x": 2.5, "y": -0.5}, "direction": 0},
+        {"entity_number": 7, "name": "stack-inserter", "position": {"x": 0.5, "y": 3.5}, "direction": 0, "use_filters": true, "filters": [{"index": 1, "name": "jelly", "quality": "normal", "comparator": "="}]},
+        {"entity_number": 8, "name": "turbo-transport-belt", "position": {"x": 0.5, "y": 4.5}, "direction": 12},
+        {"entity_number": 10, "name": "turbo-transport-belt", "position": {"x": -0.5, "y": 4.5}, "direction": 12},
+        {"entity_number": 9, "name": "stack-inserter", "position": {"x": 2.5, "y": 3.5}, "direction": 0, "use_filters": true, "filters": [{"index": 1, "name": "jellynut-seed", "quality": "normal", "comparator": "="}]},
+        {"entity_number": 11, "name": "turbo-transport-belt", "position": {"x": 2.5, "y": 4.5}, "direction": 4},
+        {"entity_number": 12, "name": "turbo-transport-belt", "position": {"x": 3.5, "y": 4.5}, "direction": 4},
+        {"entity_number": 13, "name": "turbo-transport-belt", "position": {"x": 4.5, "y": 4.5}, "direction": 4},
+        {"entity_number": 14, "name": "turbo-transport-belt", "position": {"x": 5.5, "y": 4.5}, "direction": 4},
+        {"entity_number": 15, "name": "turbo-transport-belt", "position": {"x": 6.5, "y": 4.5}, "direction": 4},
+        {"entity_number": 16, "name": "turbo-transport-belt", "position": {"x": 7.5, "y": 4.5}, "direction": 4}
+    ],
+    "jellynut_throttle": [
+        {"entity_number": 17, "name": "stack-inserter", "position": {"x": 7.5, "y": 5.5}, "direction": 0},
+        {"entity_number": 18, "name": "infinity-chest", "position": {"x": 7.5, "y": 6.5}, "infinity_settings": {"remove_unfiltered_items": true}},
+        {"entity_number": 31, "name": "infinity-chest", "position": {"x": 3.5, "y": 6.5}, "infinity_settings": {"remove_unfiltered_items": false, "filters": [{"index": 1, "name": "jellynut", "count": 50, "mode": "at-least"}]}},
+        {"entity_number": 32, "name": "stack-inserter", "position": {"x": 3.5, "y": 5.5}, "direction": 8}
+    ],
+    "gears": [
+        {"entity_number": 2, "name": "assembling-machine-3", "position": {"x": 21.5, "y": 1.5}, "recipe": "iron-gear-wheel"},
+        {"entity_number": 19, "name": "infinity-chest", "position": {"x": 21.5, "y": -1.5}, "infinity_settings": {"remove_unfiltered_items": false, "filters": [{"index": 1, "name": "iron-plate", "count": 50, "mode": "at-least"}]}},
+        {"entity_number": 20, "name": "stack-inserter", "position": {"x": 21.5, "y": -0.5}, "direction": 0},
+        {"entity_number": 29, "name": "stack-inserter", "position": {"x": 21.5, "y": 3.5}, "direction": 0},
+        {"entity_number": 21, "name": "turbo-transport-belt", "position": {"x": 21.5, "y": 4.5}, "direction": 4},
+        {"entity_number": 22, "name": "turbo-transport-belt", "position": {"x": 22.5, "y": 4.5}, "direction": 4},
+        {"entity_number": 23, "name": "turbo-transport-belt", "position": {"x": 23.5, "y": 4.5}, "direction": 4},
+        {"entity_number": 24, "name": "turbo-transport-belt", "position": {"x": 24.5, "y": 4.5}, "direction": 4},
+        {"entity_number": 25, "name": "turbo-transport-belt", "position": {"x": 25.5, "y": 4.5}, "direction": 4},
+        {"entity_number": 26, "name": "turbo-transport-belt", "position": {"x": 26.5, "y": 4.5}, "direction": 4}
+    ],
+    "gears_throttle": [
+        {"entity_number": 27, "name": "stack-inserter", "position": {"x": 26.5, "y": 5.5}, "direction": 0},
+        {"entity_number": 28, "name": "infinity-chest", "position": {"x": 26.5, "y": 6.5}, "infinity_settings": {"remove_unfiltered_items": true}},
+        {"entity_number": 33, "name": "infinity-chest", "position": {"x": 22.5, "y": 6.5}, "infinity_settings": {"remove_unfiltered_items": false, "filters": [{"index": 1, "name": "iron-plate", "count": 50, "mode": "at-least"}]}},
+        {"entity_number": 34, "name": "stack-inserter", "position": {"x": 22.5, "y": 5.5}, "direction": 8}
+    ]
+}

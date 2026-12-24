@@ -2,6 +2,7 @@ import { compareItems } from "../data/item-ref";
 import { BeltConfig, ChestConfig, Config } from './schema';
 import { InserterConfig, MiningDrillConfig } from "./schema-entities";
 import { CopiesUnit } from './errors';
+import { withByProductLanes } from './by-product-lanes';
 import { assertInsertersInScope } from './inserter-scope';
 import { machineRuleOf } from './machine-prototype';
 import { unitsMakeTheirShare } from './speed-as-capacity';
@@ -230,6 +231,7 @@ export type UnitSpeed = 'with-speed' | 'as-capacity';
 export function findRepeatedUnits(config: Config, speed?: UnitSpeed): RepeatedUnits;
 export function findRepeatedUnits(config: UnitBuild, speed: 'with-speed', data?: FactorioData): RepeatedUnits;
 export function findRepeatedUnits(config: UnitBuild | Config, speed: UnitSpeed = 'as-capacity', data?: FactorioData): RepeatedUnits {
+    if ('setpoint' in config) config = withByProductLanes(config);
     const { nodes, edges, components } = unitsOf(config, true, data);
     const node_map = new Map(nodes.map(node => [node.key, node] as const));
     const machineIdsOf = (component: UnitNode[]) => component.filter(node => node.kind === 'machine').map(node => node.id).sort((a, b) => a - b);

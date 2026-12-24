@@ -109,6 +109,8 @@ A belt lane with a consumption rate (`consumption_per_second`, "Consumed /s" in 
 - in the window cycle of the first check, to within an item;
 - in each judged bin of the long run (and so from every start of the start-dependence check), to within a hand of the largest inserter that fills it, and over the judged part as a whole to within a hand, or, for a run proven to repeat, to within an item.
 
+A by-product's lane is no demand and cannot fall short, whatever rate it states: the engine reads it as a lane without one (`clock-generator/src/config/by-product-lanes.ts`, [lane ends](belt-pickup/lane-ends.md)).
+
 Only a shortfall counts. The simulator does not throttle an export belt (the free-running circuit export build puts 141 a second on its belt where the game, whose consumers take 80, lets 80 through), so a clock that puts more on it than the consumers take is not held against; one that takes what the build needs for its own target fails the target on its own. A clock that fails here is listed unstable, `assessment.holds` is false, and the shortfall is in `stability_check.as_built.export_shortfalls` (belt, item, what the consumers take, what it got, the inserters that fill it) and told on the result card ("export belt short", `why_not_stable`). The disturbance trials and the exhaustive start phases (`CLOCK_PROOF_PHASES=1`) hold the exports to it too, in the bins they judge the output on and from the runs they already make: a clock that is back at its expected output after a loss and gives an export belt less than its consumers take has not recovered.
 
 ### A build whose results come by chance
