@@ -134,6 +134,8 @@ generate() {
     die "$out holds jobs of another engine state (the worktree or BLAST_SETUP changed since); use a fresh folder"
   fi
   echo "$state" > "$out/.engine-state"
+  # the keyed environment the folder's jobs are made under, for a reader (a resume under another refused above)
+  python3 "$HERE/key.py" --env > "$out/.env.json" || { rm -rf "$out/.lock"; die "key.py --env failed"; }
   # a claim without its job file was left by a process that stopped: free it
   for c in "$out"/.claims/*; do [ -d "$c" ] && [ ! -f "$out/$(basename "$c").json" ] && rmdir "$c"; done
   # and a job file it was writing when it stopped (`cache.py claims` refuses one left after a run)

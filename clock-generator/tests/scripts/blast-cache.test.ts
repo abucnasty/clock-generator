@@ -100,10 +100,11 @@ touch "$BLAST_OUT/.drained"
         fs.chmodSync(locked, 0o555);
     });
 
-    it('locks the output folder of its own by default, and leaves the cache without a lock', () => {
+    it('locks the output folder of its own by default, leaves the cache without a lock and records the settings of the run', () => {
         const out = fresh('out');
-        const done = blast({}, 'run', repo, out, '-n', '1', '--no-store', '--no-build');
+        const done = blast({ CLOCK_ORBIT_JUDGING: '1' }, 'run', repo, out, '-n', '1', '--no-store', '--no-build');
         expect(done.status, done.stdout + done.stderr).toBe(0);
+        expect(JSON.parse(fs.readFileSync(path.join(out, '.env.json'), 'utf8'))).toEqual({ CLOCK_ORBIT_JUDGING: '1' });
         expect(fs.existsSync(path.join(out, '.generate.lock'))).toBe(true);
         expect(fs.existsSync(path.join(cache, '.generate.lock'))).toBe(false);
         expect(done.stdout).toContain('generating 2 jobs');

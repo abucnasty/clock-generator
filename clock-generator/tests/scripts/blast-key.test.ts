@@ -60,6 +60,15 @@ describe('the environment in the engine state of a run folder', () => {
         }
     });
 
+    it('prints the keyed variables that are set, for the record in the run folder', () => {
+        const env = (set: Record<string, string>) => run(python, [path.join(scripts_dir, 'key.py'), '--env'], { ...clean(), ...set });
+        expect(JSON.parse(env({ CLOCK_RECORDING_CACHE: 'x' }).stdout)).toEqual({});
+        expect(JSON.parse(env({ CLOCK_ORBIT_JUDGING: '1', CLOCK_CUT_WAIT_JUMP: '' }).stdout)).toEqual({ CLOCK_ORBIT_JUDGING: '1', CLOCK_CUT_WAIT_JUMP: '' });
+        const unknown = env({ CLOCK_SOMETHING_NEW: '1' });
+        expect(unknown.status).not.toBe(0);
+        expect(unknown.stderr).toContain('CLOCK_SOMETHING_NEW');
+    });
+
     it('keys orbit judging separately from the default', () => {
         const on = engineOf({ CLOCK_ORBIT_JUDGING: '1' });
         expect(on.engine).not.toBe(engineOf().engine);

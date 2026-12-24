@@ -21,6 +21,8 @@ usage: key.py --state <worktree> [<file>...]
                                       prints one sha256 of the working tree's engine as it is: HEAD's engine key, the
                                       uncommitted diff and untracked files of the key's paths, and the given files (a
                                       rule patch); blast.sh stamps a run folder with it, so a resume never mixes engines
+       key.py --env                   prints the keyed environment as JSON; blast.sh records it in the run folder (.env.json), so
+                                      that a reader sees the settings the jobs were made under
 
 The key's paths also hold clock-generator-core/.
 """
@@ -140,6 +142,9 @@ if __name__ == '__main__':
     try:
         if sys.argv[1] == '--state':
             print(state(sys.argv[2], sys.argv[3:]))
+            sys.exit(0)
+        if sys.argv[1:] == ['--env']:
+            print(json.dumps(environment(), sort_keys=True))
             sys.exit(0)
     except UnknownEnvironment as e:
         sys.exit(f'key.py: refusing: {e}')
