@@ -30,7 +30,7 @@ compiler's API load version 6 (`typescript`, which is `@typescript/typescript6`)
 
 | Settings | Read by |
 |----------|---------|
-| `tsconfig.build.json` | the build: the sources without their tests, into `dist/` |
+| `tsconfig.build.json` | the build: the sources without their tests, into `dist/`; Knip, to find the source of a built file |
 | `tsconfig.tests.json` | `npm run test:typecheck`: the sources and all tests |
 | `tsconfig.json` | ESLint and editors, which look for this name: every TypeScript file of the folder |
 
