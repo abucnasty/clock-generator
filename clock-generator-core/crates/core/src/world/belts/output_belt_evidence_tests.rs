@@ -5,7 +5,7 @@ use crate::output_belt_hands::{Blocker, HandRecord};
 
 /// A line with no stacks; its links are set by `belt_of`
 fn line(length: i64, feeds: Option<usize>, end: End) -> JoinLine {
-    JoinLine { length, feeds, end, side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: vec![], cap: 16 }
+    JoinLine { length, feeds, end, side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: Default::default(), cap: 16 }
 }
 
 /// The model of the lines, with each line's stacks at the positions given (ids from 1 in that order), the ups and senders
@@ -198,7 +198,7 @@ fn a_spot_a_gap_from_its_line_back_sees_the_stack_on_the_line_behind() {
     let mut belt = belt_of(lines, &[(1, &[spot - STEP]), (2, &[0])], vec![], vec![0, 1, 2], (1, 1, spot));
     assert!(!belt.has_room(1, 0));
     // with the stack behind moved off, the landing is a gap behind the own line's stack
-    belt.lines[2].stacks.clear();
+    belt.lines[2].stacks = Default::default();
     assert!(belt.put_down(1, 0));
     assert_eq!(belt.put, vec![(1, spot - STEP + GAP)]);
 }
@@ -270,7 +270,7 @@ fn a_side_head_refused_by_a_receiver_stack_moving_freely_is_blocked_by_the_side_
     belt.record_evidence(&[(TRAFFIC, 2, 1)]);
     // without the moving stack the head lands at 64
     let mut alone = belt.clone();
-    alone.lines[1].stacks.retain(|s| s.position == 0);
+    alone.lines[1].stacks.edit(|v| v.retain(|s| s.position == 0));
     drop_a_hand(&mut alone, 0, 4.0, -1, &[], 1);
     alone.advance_to(1);
     assert_eq!(alone.lines[1].stacks.iter().map(|s| s.position).collect::<Vec<_>>(), vec![0, 64]);
@@ -317,8 +317,8 @@ fn a_put_refused_at_a_line_start_by_another_stack_is_no_free_cadence() {
     assert!(belt.try_place_held(TRAFFIC, 1, 0, 8.0, 4.0));
     belt.advance_to(1);
     // the hand's stack set free at 20, and another stack at 50
-    let own = belt.lines[0].stacks[0].id;
-    belt.lines[0].stacks[0].position = 20;
+    let own = belt.lines[0].stacks.first().unwrap().id;
+    belt.lines[0].stacks.edit(|v| v[0].position = 20);
     belt.hands.evidence.as_mut().expect("recorded").slowed.remove(&own);
     let other = belt.next_id;
     belt.next_id += 1;
@@ -372,8 +372,8 @@ fn a_put_a_step_from_a_line_start_still_refused_without_the_own_stack_is_no_free
     assert!(belt.try_place_held(TRAFFIC, 1, 0, 8.0, 4.0));
     belt.advance_to(1);
     // the hand's stack set free at the start, and another stack at STEP + 1
-    let own = belt.lines[0].stacks[0].id;
-    belt.lines[0].stacks[0].position = 0;
+    let own = belt.lines[0].stacks.first().unwrap().id;
+    belt.lines[0].stacks.edit(|v| v[0].position = 0);
     belt.hands.evidence.as_mut().expect("recorded").slowed.remove(&own);
     let other = belt.next_id;
     belt.next_id += 1;
@@ -405,8 +405,8 @@ fn a_put_pushed_past_its_line_without_the_own_stack_is_no_free_cadence() {
     assert!(belt.try_place_held(TRAFFIC, 1, 0, 8.0, 4.0));
     belt.advance_to(1);
     // the hand's stack free at 100, and another stack one unit from the back
-    let own = belt.lines[0].stacks[0].id;
-    belt.lines[0].stacks[0].position = 100;
+    let own = belt.lines[0].stacks.first().unwrap().id;
+    belt.lines[0].stacks.edit(|v| v[0].position = 100);
     belt.hands.evidence.as_mut().expect("recorded").slowed.remove(&own);
     let other = belt.next_id;
     belt.next_id += 1;

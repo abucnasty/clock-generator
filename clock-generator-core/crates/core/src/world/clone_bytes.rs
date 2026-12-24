@@ -56,7 +56,7 @@ fn belt_bytes(belts: &Belts) -> usize {
     }).sum::<usize>();
     let output = belts.output_belt.as_ref().map_or(0, |belt| {
         let lines = belt.lines.iter().map(|line| {
-            slice_bytes(&line.ups) + slice_bytes(&line.senders) + slice_bytes(&line.stacks)
+            slice_bytes(&line.ups) + slice_bytes(&line.senders) + line.stacks.len() * std::mem::size_of::<crate::output_belt::JoinStack>()
         }).sum::<usize>();
         let hands = &belt.hands;
         let done = hands.done.iter().map(|(_, records)| slice_bytes(records)).sum::<usize>();

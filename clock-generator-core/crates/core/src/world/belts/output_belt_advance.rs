@@ -229,8 +229,8 @@ impl OutputBelt {
         self.resting = true;
         for k in 0..self.order.len() {
             let l = self.order[k];
-            for (i, motion) in shift.lines[l].iter().enumerate() {
-                let stack = &mut self.lines[l].stacks[i];
+            let mut stacks = std::mem::take(&mut self.lines[l].stacks).into_vec();
+            for (stack, motion) in stacks.iter_mut().zip(&shift.lines[l]) {
                 stack.position = motion.at(span);
                 let id = stack.id;
                 if motion.step == 0 {
@@ -239,6 +239,7 @@ impl OutputBelt {
                     self.resting = false;
                 }
             }
+            self.lines[l].stacks = stacks.into();
         }
         self.trace_new_holds();
         self.done += span;

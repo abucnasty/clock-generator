@@ -1372,7 +1372,7 @@ mod proof_ledger_tests {
                         splitter_input: None,
                         ups: vec![],
                         senders: vec![],
-                        stacks: vec![JoinStack { id: 1, position: 64 }],
+                        stacks: vec![JoinStack { id: 1, position: 64 }].into(),
                         cap: 8,
                     },
                     JoinLine {
@@ -1383,7 +1383,7 @@ mod proof_ledger_tests {
                         splitter_input: None,
                         ups: vec![0],
                         senders: vec![],
-                        stacks: vec![],
+                        stacks: Default::default(),
                         cap: 8,
                     },
                 ],
