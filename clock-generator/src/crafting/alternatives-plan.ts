@@ -208,7 +208,8 @@ function runWithParts(
         return sharedRun(model, definition, with_per_hand, config, logger, report, assessed, verification_cache, settle_unstable);
     });
     const planned_on = definition.repeat_lcm === undefined ? config : definition.planned_on ?? config;
-    return made === null ? { run: null, ...(checked_grouped_parts.length > 0 && { composition_parts: checked_grouped_parts }) }
+    const offered = parts.some(part => part.beaten) ? parts as CheckedGroupedPart[] : checked_grouped_parts;
+    return made === null ? { run: null, ...(offered.length > 0 && { composition_parts: offered }) }
         : { run: withParts(made, planned_on, parts) };
 }
 

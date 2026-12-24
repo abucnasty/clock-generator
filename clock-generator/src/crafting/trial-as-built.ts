@@ -26,6 +26,7 @@ import { bindJudgment, belongsToJudgment, inheritedInterval } from './search/ver
 import { recordStarts, recording, sourceOf } from "./search/verification/record";
 import { ordinaryPlan, type OrdinaryPass } from "./search/verification/ordinary-plan";
 import { activeOutputSwingPass } from "./output-swing-pass";
+import { checkStopsBeaten } from "./incumbent";
 import { confirmationCutActive } from "./confirmation-cut";
 import { witnessDeciderOrderOn } from "./installation";
 
@@ -242,6 +243,10 @@ function executeAsBuiltCheck(
         if (trace) trace.mode = "discarded";
         withdrawFindCheck(check, "dropped");
         return null;
+    }
+    if (long_run_ticks > 0 && check.holds && stock !== undefined && checkStopsBeaten(wakeups)) {
+        withdrawFindCheck(check, "dropped");
+        return { result, check, stock };
     }
     // the confirmation cut (confirmation-cut.ts), open only where GenerateClockOptions.confirmation_cut asks: a final check of
     // the hundred and twelve phases on a clock that costs more than a stable clock made before it checks the dozen

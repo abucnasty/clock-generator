@@ -10,7 +10,7 @@ export {
     costKey,
     signalsKey,
     searchesToRun,
-    stableClockOnOffer,
+    stableClockOnOffer, stableClockOnOfferWithModel,
     regionSearchIsNeeded,
     rankingWindowCount,
     combineClockAlternativeRuns,

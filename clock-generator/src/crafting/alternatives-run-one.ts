@@ -57,6 +57,8 @@ import { checkedLanesOf } from './checked-lanes';
 import { CheckedLanes } from './checked-lanes-types';
 import { buildToNameOf } from './build-names';
 import { copiesJudged, CopiesTrialVerdict } from './shared-lane-trial';
+import { beatenBy } from './incumbent';
+import { offerPart, type CoordinatedSourcesPart } from './candidates/coordinated-sources-parts';
 import { carryFindPreview, inFindMaker, noteFindJudgement, withdrawFindCheck, withdrawFindMaker } from './find-production-preview';
 import { deciderOrderMatches, mergeCloseWindows, windowMap } from './installation';
 import { acceptsWindowMerge, fastPercent, holds, keepsWindowMergeCost, outputCapacityPerSecond, sharedLaneLossNote, windowDeciderCount, windowMergeCostOf, withOutputSwings, withResolvedName, withSmallerTimeStudyMaker } from './alternatives-types';
@@ -157,6 +159,20 @@ function captureForStaged(capture: Omit<StagedCapture, "slot" | "layer" | "pass"
     if (stagedCaptureOn() && currentRegionScope() === undefined) captureStaged(capture);
 }
 
+/** What Coordinated Sources composes from of a clock that was not checked to its end (incumbent.ts) */
+function beatenPart(definition: AlternativeDefinition, config: Config, result: BlueprintGenerationResult): CoordinatedSourcesPart {
+    const { id, tuning_method } = strategyOf(definition.strategy, result, { destroyed_target: config.setpoint.counts === "destroyed",
+        ...(definition.settings !== undefined && { definition_settings: definition.settings }) });
+    return {
+        name: definition.id, alternative_id: definition.id, verdict: "stable", holds: true, beaten: true, counted: true,
+        wake_ups_per_minute: result.stability_check.as_built?.wake_ups?.wake_ups_per_minute ?? null,
+        window_cycle_ticks: result.simulation_duration.ticks, windows: result.clock_windows,
+        ...(id !== null && tuning_method !== null && { strategy: { id, tuning_method } }),
+        ...(result.metered_takers !== undefined && { metered_takers: result.metered_takers }),
+        ...(result.always_on_reasons !== undefined && { always_on: result.always_on_reasons }),
+    };
+}
+
 export function runAlternativeOf(
     definition: AlternativeDefinition,
     config: Config,
@@ -221,6 +237,13 @@ export function runAlternativeOfWithModel(
         logger.log(`Clock "${definition.label}" could not be generated: ${refusal.message}`);
         onNotMade?.({ id: definition.id, label: definition.label, reason: refusal.message, only_where_nothing_holds: true });
         if (onNotMade !== undefined) emitMakerLog(() => notMadeEvent(definition.id, refusal.reason));
+        return null;
+    }
+    const incumbent = holds(result) ? beatenBy(result.stability_check.as_built?.wake_ups?.wake_ups_per_minute) : undefined;
+    if (incumbent !== undefined) {
+        withdrawFindMaker(definition.id, "dropped");
+        logger.log(`Clock "${definition.label}" not tried further: ${incumbent.label} is stable with fewer wake-ups`);
+        offerPart(beatenPart(definition, config, result));
         return null;
     }
     const { id } = definition;

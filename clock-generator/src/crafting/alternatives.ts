@@ -1,7 +1,7 @@
 import { invokeNode } from "./search/node-entry";
 import { preparedInvocation, nodeAttempt, nodePass, richListing, type NodeAttempt } from "./search/node-host";
 import { recordPricing, verificationRequest } from "./search/verification/record";
-import { openOrdinaryModel, smallerAfterParent, signaturesOf, stagesFor, listedForFind, recommendationOf, listWithModel, type PreferenceModel, SMALLER_TIME_STUDY_MAKER } from "./search";
+import { openOrdinaryModel, stableClockOnOfferWithModel, smallerAfterParent, signaturesOf, stagesFor, listedForFind, recommendationOf, listWithModel, type PreferenceModel, SMALLER_TIME_STUDY_MAKER } from "./search";
 import { activeOutputSwingPass, withOutputSwingPass, withOutputWaitEvidence, outputSwingListingOf, type OutputSwingLimit, type OutputSwingListing, type OutputSwingPass, type OutputSwingReport, outputSwingLimitInsights } from './output-swing-pass';
 import { outputSwingLimitOf } from './plan/output-swing-limit';
 import type { Config } from '../config';
@@ -31,6 +31,7 @@ import { buildRegionsOf, withBuildRegions } from './graph/build-regions';
 import { currentRegionScope, withRegionScope, type RegionScope } from './candidates/region-lift';
 import { clocksToLift, liftedClockOf, regionCutOf, regionStaggerEvents, type CutClock } from './region-layer';
 import { confirmationCutApplies, madeUnderConfirmationCut } from './confirmation-cut';
+import { withIncumbent } from './incumbent';
 import { REGION_LAYER_LABEL, REGION_LAYER_MAKER, regionLayerInputOfWithModel, type RegionLayerInput } from './region-layer-task';
 import { EntityRouteError } from './enable-control-router';
 import { primaryExportBlueprint } from './installation';
@@ -409,6 +410,8 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     // The planner attaches an incumbent only to non-nested, non-exhaustive search tasks; this host only checks the build/option guard.
     const may_cut = confirmationCutApplies(config, options.confirmation_cut, nested);
     const skipped_searches: string[] = [];
+    /** The stable clock on offer from the runs so far, which a later clock has to beat to be selected */
+    const toBeat = () => options.check_every_clock === true || !may_cut || pass !== undefined ? undefined : stableClockOnOfferWithModel(model, runs, it => it.ranking);
     total = 1;
     // Replies extend the planner's ordered batches.
     for (const { group, admitted, skipped } of state.batches) {
@@ -437,7 +440,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
             const verified_before = new Map(verification_cache);
             let made_runs = 0;
             const cut = incumbent !== undefined && may_cut ? { maker: definition.id, incumbent, onCut: options.onConfirmationCut } : undefined;
-            const run = madeUnderConfirmationCut(cut, () => {
+            const run = withIncumbent(toBeat(), true, () => madeUnderConfirmationCut(cut, () => {
                 if (made_runs++ > 0) {
                     verification_cache.clear();
                     verified_before.forEach((verified, signature) => verification_cache.set(signature, verified));
@@ -450,7 +453,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
                     events.forEach(event => emitMakerLog(() => event));
                     held_not_made.forEach(onNotMade);
                 } };
-            });
+            }));
             completed++;
             runs[index] = run;
             ran.add(index);
@@ -504,10 +507,10 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         total++;
         report();
         const settings = { ...options, onProgressDetail: report, onNotMade };
-        const run = group === "composition" ? timedMaker(id, () =>
+        const run = withIncumbent(toBeat(), false, () => group === "composition" ? timedMaker(id, () =>
             runCoordinatedSourcesTaskWithModel(model, config, coordinatedSourcesInputOfWithModel(model, runs, ranked_ids, refused_parts), settings, input.assessed_signatures, plan.context.regions))
             : group === "region" ? runRegionLayerTaskWithModel(model, config, region_input!, settings, input.assessed_signatures)
-            : runTaktWitnessOnBuild(config, settings, input.assessed_signatures, model);
+            : runTaktWitnessOnBuild(config, settings, input.assessed_signatures, model));
         runs.push(run);
         run_slots.push(id);
         ran.add(runs.length - 1);

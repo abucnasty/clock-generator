@@ -459,6 +459,11 @@ export interface GenerateClockOptions {
      * site's coordinator sends the stable clock on offer (`runClockAlternativeTask`), never by a clock maker. Absent, never true.
      */
     confirmation_cut?: false;
+    /**
+     * Check and list every clock. By default a clock with more wake-ups than a stable clock made before it is dropped once its
+     * long run counted them (incumbent.ts)
+     */
+    check_every_clock?: true;
     /** Where the cut is on: called with each cut, for the cut log, and for a site task asked for its cuts (the worker's `reportCuts`) */
     onConfirmationCut?: (cut: ConfirmationCutEvent) => void;
     /**
