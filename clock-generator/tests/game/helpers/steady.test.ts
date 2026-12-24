@@ -96,8 +96,8 @@ describe("steady.lua: steady state at any place of the clock", () => {
 });
 
 // The output stock climbs through the baseline (32, 48, 64) and the loss empties it: at the tick of the recovery, 3,600 ticks or
-// more after the release, it is back at 25 and still climbing, as in the runs of #691. The clock makes 6,400 a minute against a
-// target of 6,300: a stock that climbs keeps some of what is made
+// more after the release, it is back at 25 and still climbing. The clock makes 6,400 a minute against a target of 6,300: a stock
+// that climbs keeps some of what is made
 describe("steady.lua: the output stock a loss leaves below the baseline's lowest (#691)", () => {
     const BASELINE = "since == nil and (t < 8000 and 32 or t < 9000 and 48 or 64)";
     const judged = async (after: string, options: {losses?: number; cap?: number} = {}) => {

@@ -233,9 +233,9 @@ mixed-item case (`over_hood_turbo_trace`, below).
 The record (`pickup-*` jobs, checked against these controls by `clock-controls.test.ts`) holds the selected window cycle times, verdicts and supply, and the per-job checks (`job-checks/fixtures.ts`) set them against
 these native controls for the three fixtures of `belt-pickup-clock-cases.ts` (`BELT_PICKUP_GENERATED`), each the only one
 to take its path through the generator. `belt-pickup-clock-mechanics.test.ts` checks the other 9 of the 12 without
-generating: the recorded controls against the fixture configs, and the simulator's first hands against the game's. For each of the three they compare the cause given where the
-clock is not stable, the expected output of a window cycle, and the verdict, rate and supply with the pin and the game run. The two
-express fixtures with moving supply at an underground end (entrance and exit) have no game recording and are no record jobs: the
+generating: the recorded controls against the fixture configs, and the simulator's first hands against the game's. For each of the three, the per-job
+checks compare the cause given where the clock is not stable and the expected output of a window cycle with the pin, and the verdict,
+rate and supply with the game run. The two express fixtures with moving supply at an underground entrance and exit have no game recording and are no record jobs: the
 controls hold the turbo tier only, so nothing here compares their clocks with the game. The loss trials run from the cold start
 alone, so a "no recovery" verdict is not set against a lane phase. A measured shortfall on any build still fails, and where a clock was recorded under
 its own supply, a baseline miss has to make the generator's own holds verdict false. Fresh generation also
