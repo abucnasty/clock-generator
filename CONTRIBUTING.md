@@ -74,8 +74,8 @@ The slots that carry a rule:
 - **Changelog** (every template except `release.md`): the exact entries, one a line below `**Changelog:**`, or
   `none: no user impact` on that line. An entry is `- <Added|Changed|Fixed|Removed>: <area>: <change>`
   (see [Changelogs](#changelogs)).
-- **Overview** (release): two to four whole sentences on what the release changes for the user, by area, above the list of
-  pull requests it ships.
+- **Overview** (release): two to four whole sentences on what the release changes for the user, in the order simulation,
+  generation, blueprint, ui, above the list of pull requests it ships.
 
 ### Changelogs
 

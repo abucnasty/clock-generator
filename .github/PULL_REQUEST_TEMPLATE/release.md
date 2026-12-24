@@ -1,6 +1,6 @@
 ## Overview
 
-{two to four whole sentences: what this release changes for the user, by area (simulation, generation, blueprint, ui)}
+{two to four whole sentences: what this release changes for the user, in the order simulation, generation, blueprint, ui}
 
 ## Shipped
 
