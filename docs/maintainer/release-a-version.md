@@ -32,7 +32,7 @@ can change during the test. A fix that cannot wait ships the same way, from `pro
 3. Set the next version in the two packages.
 
    ```bash
-   npx -y npm@11.19.0 version <version> --workspaces --no-git-tag-version --package-lock-only
+   npx -y npm@11.21.3 version <version> --workspaces --no-git-tag-version --package-lock-only
    ```
 
    The command changes `version` in `clock-generator/package.json` and in `clock-generator-ui/package.json`, and the two

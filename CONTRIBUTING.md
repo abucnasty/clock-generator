@@ -99,8 +99,8 @@ The `package.json` in the root folder names `clock-generator` and `clock-generat
   root, and those of which the engine needs another version into `clock-generator/node_modules`.
 - `npm ci` in `clock-generator/` installs only the engine's packages and removes the page's. The engine's checks run after
   it, and the page's do not until the next `npm ci` in the root.
-- After a change of a dependency, write the lock file with the npm version of CI, which the log of its install step names:
-  `npx -y npm@11.19.0 install --package-lock-only` in the root. An older npm drops fields that it does not know.
+- After a change of a dependency, write the lock file with the npm version of CI, which the "npm:" line of its log names:
+  `npx -y npm@11.21.3 install --package-lock-only` in the root. An older npm drops fields that it does not know.
 - Leave `packageManager` and `devEngines` out of the root's `package.json`. With npm in either, `actions/setup-node` caches
   packages by itself, also in the jobs that hold the secrets of the site.
 - The engine has TypeScript 5 and 7 in one `node_modules`, and so does the page, because the command `tsc` has to be

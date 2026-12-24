@@ -80,7 +80,7 @@ check() {
   local changed
   changed=$(git -C "$W" status --porcelain -- package-lock.json package.json clock-generator/package.json clock-generator-ui/package.json)
   if [ -n "$changed" ]; then echo "   BAD  package files changed: $changed"; bad=1; else echo "   ok   package.json files and package-lock.json unchanged"; fi
-  echo "   node $(node --version), npm $(npm --version) (CI uses npm 11.19.0; npm ci writes no lockfile)"
+  echo "   node $(node --version), npm $(npm --version) (CI uses npm 11.21.3; npm ci writes no lockfile)"
   [ "$bad" = 0 ] && echo "== ready" || echo "== NOT ready"
   return $bad
 }
