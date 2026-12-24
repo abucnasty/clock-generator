@@ -1715,7 +1715,7 @@ describe('a pasted blueprint', () => {
         it('blocks whole Apply by original owner', { timeout: 20_000 }, async () => {
             const { dialog } = await openPreview(textOf({ unknown: true, section_only: true }));
             expectImportBlocked();
-            expect(within(alertIn(dialog)).getByText(message())).toBeDefined();
+            expect(within(alertIn(dialog)).getByText(saying(message()))).toBeDefined();
         });
 
         it.each(['owner', 'independent', 'dependent', 'unmapped'] as const)('checks the sources of a cause before applying any repeated-unit split (%s)', { timeout: 20_000 }, async scenario => {
@@ -1753,7 +1753,7 @@ describe('a pasted blueprint', () => {
                 expect(props.onApplyPaste).toHaveBeenCalledTimes(1);
             } else {
                 expectImportBlocked();
-                expect(within(alertIn(dialog)).getByText(message(owner))).toBeDefined();
+                expect(within(alertIn(dialog)).getByText(saying(message(owner)))).toBeDefined();
             }
         });
 
@@ -1764,7 +1764,7 @@ describe('a pasted blueprint', () => {
             await chooseProduct(user, dialog, await within(dialog).findByRole('radio', { name: product }), product);
             expect(lastBlueprintQuery().inputs.setpoint?.item).toEqual(fixtureItem('copper-cable', qualified ? 'uncommon' : 'normal'));
             expectImportBlocked();
-            expect(within(alertIn(dialog)).getByText(message())).toBeDefined();
+            expect(within(alertIn(dialog)).getByText(saying(message()))).toBeDefined();
             await chooseProduct(user, dialog, inScope(dialog).getByRole('radio', { name: /^iron.gear.wheel$/i }), 'iron.gear.wheel');
             await applyWhenReady(user);
             expect(appliedForm().machines.map(machine => machine.recipe?.name)).toEqual(['iron-gear-wheel']);
@@ -1786,7 +1786,7 @@ describe('a pasted blueprint', () => {
             await answerWithRealWorker();
             const { user, dialog } = await openPreview(circuitCopies(2, false, qualityModules(4, 2)), data.names);
             expect(importAlert()).toBeNull();
-            expect(inSettings(dialog).queryByText(`Machine 1: ${words}`)).toBeNull();
+            expect(inSettings(dialog).queryByText(saying(`Machine 1: ${words}`))).toBeNull();
             await user.click(inSettings(dialog).getByRole('button', { name: 'Show 2 notes' }));
             expect(within(dialog).getByText('Speeds (2)')).toBeDefined();
             expect(qualityNotes(dialog)).toEqual([`Machine 1: ${words}`, `Machine 3: ${words}`]);
@@ -1801,7 +1801,7 @@ describe('a pasted blueprint', () => {
             await answerWithRealWorker();
             const { user, dialog } = await openPreview(circuitCopies(1, false, qualityModules(4, 2)), data.names);
             await user.click(inSettings(dialog).getByRole('button', { name: 'Show the note' }));
-            expect(within(dialog).getByText(`Machine 1: ${words}`)).toBeDefined();
+            expect(within(dialog).getByText(saying(`Machine 1: ${words}`))).toBeDefined();
             await applyWhenReady(user);
             expect(appliedForm().machines[0].crafting_speed).toBe(0.675);
         });
