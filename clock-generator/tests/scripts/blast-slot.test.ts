@@ -38,7 +38,8 @@ test('build', () => {
     }
     fs.copyFileSync(path.join(scripts_dir, 'blast.slot.mjs'), path.join(dir, SCRATCH, 'blast.slot.mjs'));
     fs.copyFileSync(path.join(scripts_dir, 'vitest.dist.config.ts'), path.join(dir, SCRATCH, 'vitest.scratch-dist.config.ts'));
-    fs.symlinkSync(path.resolve(__dirname, '../../node_modules'), path.join(dir, 'node_modules'));
+    // the node_modules that holds Vitest: the engine's or, when the page has the same version, the root's
+    fs.symlinkSync(path.resolve(require.resolve('vitest/package.json'), '../..'), path.join(dir, 'node_modules'));
 });
 afterAll(() => { fs.rmSync(dir, { recursive: true, force: true }); });
 

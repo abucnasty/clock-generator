@@ -79,6 +79,30 @@ describe('run-suite.py job environment', () => {
     });
 });
 
+describe('run-suite.py case names', () => {
+    it('picks a case with -t by its listed name, joined with " > ", and finds it in the report by its name joined with spaces', () => {
+        const out = fs.mkdtempSync(path.join(tmp, 'names-'));
+        fs.mkdirSync(path.join(out, 'json'));
+        const file = 'tests/game/builds/some-clock.game.test.ts';
+        fs.writeFileSync(path.join(out, 'list.json'), JSON.stringify([{ file: path.resolve(__dirname, '../..', file), name: 'some clock > swings (2)' }]));
+        const result = spawnSync(python, ['-I', '-B', '-c', [
+            'import importlib.util, json, sys',
+            'from pathlib import Path',
+            'spec = importlib.util.spec_from_file_location("run_suite", sys.argv[1])',
+            'module = importlib.util.module_from_spec(spec)',
+            'spec.loader.exec_module(module)',
+            'out = Path(sys.argv[2])',
+            'cases = module.load_cases(out / "list.json", [])',
+            '[job] = module.pack(cases, {}, 120)',
+            'report = {"testResults": [{"assertionResults": [{"fullName": "some clock swings (2)", "status": "passed", "duration": 2000}]}]}',
+            '(out / "json" / (job["id"] + ".json")).write_text(json.dumps(report))',
+            'print(json.dumps([job["pattern"], module.collect(job, out)]))',
+        ].join('\n'), script, out], { encoding: 'utf8', env: { PATH: process.env.PATH ?? '' } });
+        expect(result.stderr).toBe('');
+        expect(JSON.parse(result.stdout)).toEqual(['^(some clock > swings \\(2\\))$', [['some clock swings (2)', 'passed', 2]]]);
+    });
+});
+
 describe('run-suite.py guard folder', () => {
     it('refuses to start with no --guard-dir, no GUARD_DIR and no --no-guard: exit 1, one line naming all three', () => {
         const result = run(['--plan']);

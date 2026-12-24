@@ -51,6 +51,8 @@ export default defineConfig({
         exclude: [...configDefaults.exclude, 'dist/*'],
         setupFiles: ['src/data/factorio-data-file.ts', ...(process.env.SCRATCH_SETUP ?? '').split(',').filter(Boolean)],
         server: { deps: { external: [new RegExp(`^${dist.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`)] } },
+        // no transformed files kept on disk: Vitest would not see that engineFromBuild() now answers otherwise
+        fsModuleCache: false,
         testTimeout: 24 * 3600_000,
         silent: process.env.SCRATCH_SILENT !== '0',
     },

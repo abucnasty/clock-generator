@@ -115,7 +115,7 @@ grep -hv '^[[:space:]]*\(#\|$\)' "${LISTS[@]}" | while IFS="$(printf '\t')" read
   log="$ROOT/logs/$LANE/$(date +%H%M%S)-$(printf '%s' "$pattern" | tr -c 'A-Za-z0-9-' '_' | cut -c1-90).log"
   "$VITEST" run --config vitest.game.config.ts "$file" -t "$pattern" --reporter=verbose > "$log" 2>&1
   result=$(grep -E '^ +Tests ' "$log" | tail -1)
-  # vitest 4 counts -t-filtered tests as skipped: accept "<n> passed | <m> skipped (<t>)" or "<n> passed (<n>)", and
+  # vitest counts -t-filtered tests as skipped: accept "<n> passed | <m> skipped (<t>)" or "<n> passed (<n>)", and
   # reject any "failed"
   case "$result" in
     *failed*) echo "$(date +%T) CHECK  $pattern -> ${result:-no test summary} ($log)" ;;
