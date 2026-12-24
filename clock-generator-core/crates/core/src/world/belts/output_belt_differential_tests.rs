@@ -1,7 +1,7 @@
 use super::*;
 
 fn new_line(length: i64) -> JoinLine {
-    JoinLine { length, feeds: None, end: End::None, side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: vec![], cap: 8 }
+    JoinLine { length, feeds: None, end: End::None, side: None, splitter_input: None, ups: vec![], senders: vec![], stacks: Default::default(), cap: 8 }
 }
 
 pub(super) struct Rng(pub(super) u64);
@@ -30,7 +30,7 @@ fn random_belt(rng: &mut Rng, layout: i64, evidence: bool) -> OutputBelt {
             splitter_input: None,
             ups: vec![],
             senders: vec![],
-            stacks: vec![],
+            stacks: Default::default(),
             cap: 8,
         })
         .collect();
