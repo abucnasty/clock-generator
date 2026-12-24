@@ -1,6 +1,6 @@
 import type { ImportInputs } from 'clock-generator/browser';
 import { isItemRef, type ItemRef } from 'clock-generator/light';
-import { OUTPUT_END_ANSWER_TEXT, SHARING_ANSWER_TEXT } from '@/utils/blueprintPaste';
+import { NOTHING, OUTPUT_END_ANSWER_TEXT, SHARING_ANSWER_TEXT } from '@/utils/blueprintPaste';
 import { formatNumberText } from '@/utils/numberText';
 import type { SessionRow, Stop } from '@/utils/importSessionModel';
 import type { PastedBlueprint } from '@/worker/types';
@@ -42,7 +42,7 @@ export function circuitFilterRows(pasted: PastedBlueprint, filter_edits: ImportI
 export function sessionValueText(row: SessionRow, itemLabel: (item: ItemRef) => string): string {
     const value = row.value;
     if (value === undefined) return '';
-    if (value === null) return 'No item';
+    if (value === null) return row.kind === 'lane-item' ? NOTHING : 'No item';
     if (isItemRef(value)) return itemLabel(value);
     if (typeof value === 'number') return `${formatNumberText(value, { max_decimals: 2 })} a second`;
     if (row.kind === 'lane-sharing' && (value === 'shared' || value === 'per_copy')) return SHARING_ANSWER_TEXT[value];

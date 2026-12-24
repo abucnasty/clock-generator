@@ -6,7 +6,7 @@ import { isItemRef, RecipeSet, sameItem, type ItemRef } from 'clock-generator/li
 import { useGameNames } from '@/hooks/useGameNames';
 import { beltLaneLabel, entityListLabel } from '@/utils/entityLabel';
 import { regionColour } from '@/utils/layoutColours';
-import { IMPORT_CAUSE_WORDS, PLEASE_CHECK, PRODUCT_UNAVAILABLE } from '@/utils/blueprintPaste';
+import { IMPORT_CAUSE_WORDS, NOTHING, PLEASE_CHECK, PRODUCT_UNAVAILABLE } from '@/utils/blueprintPaste';
 import type { DraftAccess } from '@/utils/importSessionModel';
 import { pictureOf } from '@/utils/questionLayoutFeed';
 import type { PastedBlueprint } from '@/worker/types';
@@ -92,9 +92,11 @@ export function SupplyField({ lane, answer, onAnswer, onClearAnswer, drafts }: S
 }
 
 /** One lane where the selection is cut: where items come in (with the supply the user can state) or go out */
-function CutLane({ lane, asked, answer, onAnswer, onClearAnswer, onOpen, drafts }: {
+function CutLane({ lane, asked, nothing, answer, onAnswer, onClearAnswer, onOpen, drafts }: {
     lane: PartCutLane;
     asked: CutLaneAsk | null;
+    /** The user answered that the lane is empty */
+    nothing: boolean;
     answer: string | ItemRef | null | undefined;
     onAnswer: (key: string, value: string) => void;
     onClearAnswer?: (key: string) => void;
@@ -102,7 +104,7 @@ function CutLane({ lane, asked, answer, onAnswer, onClearAnswer, onOpen, drafts 
     onOpen?: (asked: CutLaneAsk) => void;
     drafts?: DraftAccess;
 }) {
-    const blank = lane.empty || asked === null ? <Typography variant="body2" color="text.secondary">{lane.empty ? 'empty' : 'item unknown'}</Typography>
+    const blank = lane.empty || asked === null ? <Typography variant="body2" color="text.secondary">{!lane.empty ? 'item unknown' : nothing ? NOTHING : 'empty'}</Typography>
         : onOpen ? <Link component="button" type="button" variant="body2" onClick={() => onOpen(asked)}>{ASK_WORDS[asked]}</Link>
         : <Typography variant="body2" color="text.secondary">{ASK_WORDS[asked]}</Typography>;
     const item = lane.item === null ? blank : <>
@@ -129,6 +131,7 @@ export function CutLanes({ lanes, questions, answers, onAnswer, onClearAnswer, o
         {lanes.map(lane => <CutLane key={`${lane.role}:${lane.line}:${lane.lane}`} lane={lane}
             asked={lane.awaits_drill_ore === true ? 'drill'
                 : questions.some(question => question.kind === 'lane-item' && question.subject.entity_number === lane.line && question.subject.lane === lane.lane) ? 'item' : null}
+            nothing={answers[`lane-item:${lane.line}:${lane.lane}`] === null}
             answer={lane.supply_key === undefined ? undefined : answers[lane.supply_key]} onAnswer={onAnswer} onClearAnswer={onClearAnswer}
             onOpen={onOpenLane && (asked => onOpenLane(lane, asked))} drafts={drafts} />)}
     </Box>;
