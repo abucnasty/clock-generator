@@ -42,7 +42,12 @@ import { windowMap } from './installation';
 export const FREE_RUNNING_CHECK_TICKS = 36000;
 
 /** Ticks of the long run of a clock tried in a search: what the search picks is run again for FREE_RUNNING_CHECK_TICKS */
-export const SCREEN_CHECK_TICKS = 12000;
+const SCREEN_CHECK_TICKS = 12000;
+
+/** The same for a window cycle: one to settle and two to judge where they are longer, but no more than the run of the pick */
+export function screenCheckTicksOf(window_cycle_ticks: number): number {
+    return Math.min(FREE_RUNNING_CHECK_TICKS, Math.max(SCREEN_CHECK_TICKS, LONG_RUN_SETTLE_SHARE * window_cycle_ticks));
+}
 
 /**
  * Ticks the long run lasts when it verifies a clock WITH the windows of the inserters of a loop (see
@@ -65,9 +70,7 @@ const LONG_RUN_MAX_WINDOW_CYCLES = 120;
 export function longRunWindowCyclesOf(window_cycle_ticks: number, check_ticks: number = FREE_RUNNING_CHECK_TICKS, exact?: Ratio): number {
     const max_window_cycles = Math.floor((SIMULATION_BUDGET_TICKS - 1) / window_cycle_ticks);
     // a longer check than the standard one is not cut short by the cap on window cycles, which short window cycles would hit first
-    // a shorter check than the standard one still settles for a window cycle and judges two, where the standard one does
-    const wanted_window_cycles = Math.max(Math.ceil(check_ticks / window_cycle_ticks),
-        Math.min(LONG_RUN_SETTLE_SHARE, Math.ceil(FREE_RUNNING_CHECK_TICKS / window_cycle_ticks)));
+    const wanted_window_cycles = Math.ceil(check_ticks / window_cycle_ticks);
     return longRunWindowCycles(window_cycle_ticks, subtickClockForWindowCycle(window_cycle_ticks, exact), Math.min(check_ticks > FREE_RUNNING_CHECK_TICKS ? wanted_window_cycles : Math.min(LONG_RUN_MAX_WINDOW_CYCLES, wanted_window_cycles), max_window_cycles), max_window_cycles);
 }
 
