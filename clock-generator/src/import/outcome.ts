@@ -365,6 +365,19 @@ export interface ImportCutLane {
     terminal_lanes?: { place: number; lane: number; capacity: number }[];
 }
 
+/** A lane that is imported with one item while the whole blueprint drops others onto it too */
+export interface SharedLane {
+    /** The first piece of the belt line */
+    line: number;
+    /** The line's "Belt N" of the whole paste */
+    place: number;
+    lane: 1 | 2;
+    /** The item the lane is imported with, the only one the clock counts */
+    item: ItemRef;
+    /** Sorted; at least one */
+    others: ItemRef[];
+}
+
 /** What a selection took, as the engine normalised it */
 export interface ImportSelection {
     /** The selected terminal item, even where it takes all the units of the paste. */
@@ -488,6 +501,8 @@ export interface ImportBuild {
     /** The entities the import does not read, by prototype name */
     ignored: { name: string; count: number }[];
     layout: ImportLayout;
+    /** By line, then lane, of this view of the paste; absent where no lane is shared */
+    shared_lanes?: SharedLane[];
     /** The accepted entries of the blueprint, by entity number: what the notes and questions name them by */
     entities: ImportEntity[];
     /** By list (machines, drills, chests), then id */

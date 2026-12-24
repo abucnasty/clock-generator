@@ -340,6 +340,7 @@ function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint'
         research: outcome.research,
         copy_offset: outcome.copy_offset,
         layout: outcome.layout,
+        ...(outcome.shared_lanes && { shared_lanes: outcome.shared_lanes }),
         entities: outcome.entities,
         speeds: outcome.speeds,
         units: outcome.units,

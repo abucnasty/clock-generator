@@ -5,6 +5,7 @@ import type { LaneFeedConflict } from './outcome';
 import type { BeltPiece, PlacedEntity } from './world';
 import { PHYSICAL_LANES, compareText, intersect, laneKey, listOf, own, sortedOf } from './flows-helpers';
 import type { BuildFlows, ChestFlow, DrillFlow, DropHand, Found, LeftOutDrill, MachineRecipe, OreStep, PieceLane, SectionSupplies, Solved, Tag } from './flows-helpers';
+import { laneDropsOf } from './shared-lanes';
 import { classifyReadLines, findSectionSupplies, type FlowInserter, type FlowsSolveContext } from './flows-lanes';
 
 /**
@@ -632,5 +633,6 @@ export function solveFlows(
         return feeds.some(item => bases.has(item.name)) && !feeds.some(item => lets(ins, item));
     })?.n;
     const sectionSupplies = (): SectionSupplies => findSectionSupplies(ctx, drop_hands, ingredients);
-    return { flows, fills, conflicts, internalItems, mixed_lanes, silo_filter_mismatch, sectionSupplies };
+    const laneDrops = () => laneDropsOf(ctx, handItems, products);
+    return { flows, fills, conflicts, internalItems, mixed_lanes, silo_filter_mismatch, sectionSupplies, laneDrops };
 }
