@@ -527,7 +527,7 @@ function hookRun<T>(kind: "copies" | "alone" | "span" | "takes", input: CopiesSe
     const { to, counted } = session();
     const request = "ids" in input ? requestOf(input.config, input.options, { drops: true, flat_drops: true, shadow: true, output_lines: false })
         : copiesRequestOf(input, kind === "copies" ? { shadow: true, output_lines: false }
-            : { copies: true, shadow: true, flat_counts: true, ...(statesOutputLines(input.config) && { line_events: true }) });
+            : { copies: true, shadow: true, flat_counts: true, flat_takes: true, ...(statesOutputLines(input.config) && { line_events: true }) });
     if (request.live.length) throw new SimulatorExecutionError(`Cannot send ${request.live.join(", ")} to the simulator.`);
     const answer = ask(to, counted, request.text);
     requireAnswer(answer, () => budgetInputsOf(input.config, input.options));
@@ -616,7 +616,7 @@ function ladderCoreCalls<S, F>(to: RunBackend, counted: RunCounts, input: Ladder
     const lines = statesOutputLines(input.config as { output_lines?: unknown });
     const belt = stated || lines;
     for (;;) {
-        const members: Record<string, boolean> = stop_at === null ? { copies: true, shadow: true, flat_counts: true }
+        const members: Record<string, boolean> = stop_at === null ? { copies: true, shadow: true, flat_counts: true, flat_takes: true }
             : { shadow: true, ...(belt && { copies: true, copies_belt: true }) };
         if (lines) members.line_events = true;
         const request = ladderRequestOf(input, parts.window_cycles, stop_at, members);
