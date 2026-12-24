@@ -345,8 +345,11 @@ function longRunMadeFirst(config: Config, windows: Map<string, OpenRange[]>, win
 const QUICK_COUNTER_START_EVERY = 3;
 const QUICK_LONG_START = { window_cycle_ticks: 5000, every: 6 };
 
-/** The same for the screen of a tightened clock: its confirmation takes all, and makes them last */
-const SCREEN_START_EVERY = 6;
+/**
+ * The same for the screen of a tightened clock: its confirmation takes all, and makes them last. Two shifted starts, not one: a cut
+ * that one passes and the confirmation refuses costs the pass its clock.
+ */
+const SCREEN_START_EVERY = 4;
 
 /** The count of the start phases a check reports its progress against (see runAsBuiltCheck) */
 function startPhaseTotalOf(window_cycle_ticks: number, counter: SubtickWindowCycle | null, start_phases: number): number {
