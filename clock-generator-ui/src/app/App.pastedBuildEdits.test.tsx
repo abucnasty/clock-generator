@@ -1,0 +1,156 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { Config } from 'clock-generator/browser';
+import { itemRef } from 'clock-generator/light';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import App from './App';
+import { MessageProvider } from '@/components/Messages';
+import { SAMPLE_BLUEPRINT } from '@/test/pastedBuild';
+import { startWorker } from '@/test/simulationWorker';
+import { buildKey, TAB_BUILD_KEY } from '@/utils/buildLibrary';
+import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
+
+// These tests mount the full page on the real worker and can check a build on a shared CI runner.
+vi.setConfig({ testTimeout: 20_000 });
+
+let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
+vi.mock('@/worker/coreClient', () => ({ generationCore: async () => ({ module: 'test' }) }));
+vi.mock('@/worker/engineClient', () => ({
+    askEngine: async (query: EngineQuery) => {
+        const response = await worker({ type: 'query', requestId: 1, query: structuredClone(query) });
+        if (response.type !== 'answer') throw new Error((response as { message: string }).message);
+        return response.answer;
+    },
+    createSimulationWorker: () => {
+        const port = {
+            onmessage: null as null | ((event: { data: WorkerResponse }) => void), onerror: null, terminate() {},
+            postMessage(message: WorkerRequest) {
+                const answer = message.type === 'initialize' ? Promise.resolve<WorkerResponse>({ type: 'initialized' }) : worker(message);
+                void answer.then(data => port.onmessage?.({ data }));
+            },
+        };
+        return port;
+    },
+    loadFactorioData: async () => '{}',
+}));
+
+beforeAll(async () => {
+    const start = await startWorker([]);
+    vi.unstubAllGlobals();
+    // one request at a time, so that each is given its own answer
+    let last: Promise<unknown> = Promise.resolve();
+    worker = request => {
+        const answer = last.then(() => start(request));
+        last = answer.catch(() => {});
+        return answer;
+    };
+});
+
+let blobs: Blob[];
+beforeEach(() => {
+    vi.stubGlobal('fetch', () => new Promise(() => {}));
+    blobs = [];
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(blob => { blobs.push(blob as Blob); return 'blob:saved'; });
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    localStorage.clear();
+    sessionStorage.clear();
+});
+afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+});
+
+const click = (element: Element) => act(async () => { fireEvent.click(element); });
+const header = () => within(document.querySelector('header')!);
+const choose = async (menu: string | RegExp, entry: string) => {
+    await click(header().getByLabelText(menu));
+    await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText(entry));
+};
+const activeKey = () => buildKey(sessionStorage.getItem(TAB_BUILD_KEY)!);
+const stored = () => JSON.parse(localStorage.getItem(activeKey()) ?? '{}') as Config;
+/** The build as the browser holds it, once `ready` */
+const storedOnce = (ready: (build: Config) => void) => waitFor(() => { ready(stored()); return stored(); }, { timeout: 5000 });
+
+const pasted_build = { blueprint: SAMPLE_BLUEPRINT };
+const changed_build = { ...pasted_build, changed: true };
+
+/** One circuit assembler pasted with iron plates on one lane of its belt: the copper cable has no way in */
+const circuits = (): Config => ({
+    setpoint: { item: itemRef('electronic-circuit'), items_per_second: 1, copies: 1 },
+    machines: [{ id: 1, recipe: itemRef('electronic-circuit'), crafting_speed: 1, productivity: 0, entity_number: 11 }],
+    inserters: [
+        { id: 1, source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 1, entity_number: 21 },
+        { id: 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 1, entity_number: 22 },
+    ],
+    belts: [{ id: 1, type: 'transport-belt', entity_number: 31, lanes: [{ ingredient: itemRef('iron-plate'), stack_size: 1 }, { ingredient: null, stack_size: 1 }] }],
+    chests: [{ id: 1, type: 'car', entity_number: 41 }],
+    research: {
+        profile: 'No research', template: 'no-research',
+        bonuses: { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} },
+        base: { machines: [], drills: [], silos: [], inserters: [{ id: 1 }, { id: 2 }], belts: [{ id: 1 }] },
+    },
+    pasted_build,
+} as unknown as Config);
+
+async function openPage() {
+    render(<MessageProvider><App /></MessageProvider>);
+    await act(async () => {});
+}
+async function openCircuits() {
+    await openPage();
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await act(async () => { fireEvent.change(input, { target: { files: [new File([JSON.stringify({ format: 2, ...circuits() })], 'build.json')] } }); });
+    return storedOnce(build => expect(build.pasted_build).toEqual(pasted_build));
+}
+const undo = async () => click(await screen.findByRole('button', { name: 'Undo' }, { timeout: 5000 }));
+/** Picks one of the repairs that Build check offers for the missing copper cable */
+async function repair(name: string) {
+    await click(await screen.findByRole('button', { name: /^(?:Other options|Add source)…$/ }, { timeout: 10_000 }));
+    await click(await screen.findByRole('menuitem', { name }));
+}
+
+it('leaves the build as pasted when a repair puts the item on an empty lane, and marks it when a repair adds an inserter', async () => {
+    await openCircuits();
+    await repair('Put it on the empty lane of Belt 1');
+    const filled = await storedOnce(build => expect(build.belts[0].lanes[1].ingredient).toEqual(itemRef('copper-cable')));
+    expect(filled.pasted_build).toEqual(pasted_build);
+    await undo();
+    await storedOnce(build => expect(build.belts[0].lanes[1].ingredient).toBeNull());
+
+    await repair('Add a new belt + inserter');
+    const added = await storedOnce(build => expect(build.belts).toHaveLength(2));
+    expect(added.pasted_build).toEqual(changed_build);
+    expect([...added.inserters, ...added.belts].map(row => row.entity_number)).toEqual([21, 22, undefined, 31, undefined]);
+    await undo();
+    expect((await storedOnce(build => expect(build.belts).toHaveLength(1))).pasted_build).toEqual(pasted_build);
+});
+
+it('keeps the mark of an edit through a reload and a configuration file, and Undo takes it back', async () => {
+    await openCircuits();
+    await click(await screen.findByRole('button', { name: 'Delete Inserter 2' }));
+    await storedOnce(build => expect(build.pasted_build).toEqual(changed_build));
+    await undo();
+    await storedOnce(build => expect(build.pasted_build).toEqual(pasted_build));
+
+    await click(await screen.findByRole('button', { name: 'Delete Inserter 2' }));
+    await storedOnce(build => expect(build.pasted_build).toEqual(changed_build));
+    cleanup();
+    await openPage();
+    await waitFor(() => expect(document.body.textContent).toContain('Inserters (1)'), { timeout: 5000 });
+    expect(stored().pasted_build).toEqual(changed_build);
+    await choose('More options', 'Save configuration file');
+    await waitFor(() => expect(blobs).toHaveLength(1));
+    expect((JSON.parse(await blobs[0].text()) as Config).pasted_build).toEqual(changed_build);
+});
+
+it('leaves the build as pasted when another research profile gives its values', async () => {
+    await openCircuits();
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Research profile' }));
+    await click(await screen.findByRole('option', { name: /^All research/ }));
+    await click(await screen.findByRole('button', { name: "Use the profile's" }, { timeout: 5000 }));
+    const researched = await storedOnce(build => expect(build.research?.profile).toBe('All research'));
+    expect(researched.belts[0].lanes[0].stack_size).toBe(4);
+    expect(researched.inserters[0].stack_size).toBeGreaterThan(1);
+    expect(researched.pasted_build).toEqual(pasted_build);
+});
