@@ -3,10 +3,12 @@
 
 usage:
   shard.py plan   <_jobs.json> <durations.json> <count>               the split: for each shard its jobs, job-seconds and estimated wall time
-  shard.py select <_jobs.json> <durations.json> <index>/<count> [--write <_shard.json>]
+  shard.py select <_jobs.json> <durations.json> <index>/<count> [--write <_shard.json>] [--list <_jobs.json>]
                                                                        prints the job names of shard <index> (1-based) as the comma list
                                                                        BLAST_ONLY takes; --write also leaves the shard's record of the
-                                                                       split (which shard, which of the jobs, the whole list) for `merge`
+                                                                       split (which shard, which of the jobs, the whole list) for `merge`;
+                                                                       --list leaves the shard's own job list, as the blast writes it
+                                                                       under that BLAST_ONLY
   shard.py merge  <out> <shard folder>...                             joins the folders of finished shards into <out>: the job files, and
                                                                        one _jobs.json of the whole list; refuses a shard that is missing or
                                                                        twice, shards of other splits, a job twice, missing or not in its shard
@@ -19,7 +21,7 @@ counts as the median job. Jobs go longest first onto the shard whose estimated w
 A shard runs its jobs WORKERS at a time (blast.sh -n, 4 on a runner with 4 vCPUs), each as a process of its own, longest first, so its
 wall time is that of list scheduling on WORKERS slots (`estimate`), never under its longest job.
 """
-import glob, heapq, json, os, shutil, sys
+import glob, hashlib, heapq, json, os, shutil, sys
 
 FORMAT = 'blast-shard-1'
 WORKERS = 4
@@ -108,16 +110,29 @@ def cmd_plan(args):
     print(f'slowest shard about {max(estimate([seconds[k] for k in s]) for s in shards):.1f} s of {sum(seconds.values()):.1f} job-s in all (the longest job: {max(seconds.values()):.1f} s)')
 
 
+def option(args, name):
+    """(the file the option names or None, the other arguments)"""
+    if name not in args:
+        return None, args
+    at = args.index(name)
+    if at + 1 >= len(args):
+        die(f'{name} takes a file')
+    return args[at + 1], args[:at] + args[at + 2:]
+
+
+def part_of(listing, keys):
+    """the job list of these keys alone, as blast.blastrun.ts writes it (writeJobList) when BLAST_ONLY names them"""
+    names = {job['key']: job['name'] for job in listing['jobs']}
+    jobs = [job for job in listing['jobs'] if job['key'] in keys]
+    hashed = json.dumps({'format': listing['format'], 'list': jobs}, separators=(',', ':'), ensure_ascii=False)
+    return {**listing, 'only': [names[k] for k in keys], 'count': len(jobs), 'jobs_sha256': hashlib.sha256(hashed.encode()).hexdigest(), 'jobs': jobs}
+
+
 def cmd_select(args):
-    write = None
-    if '--write' in args:
-        at = args.index('--write')
-        if at + 1 >= len(args):
-            die('--write takes a file')
-        write = args[at + 1]
-        args = args[:at] + args[at + 2:]
+    write, args = option(args, '--write')
+    own_list, args = option(args, '--list')
     if len(args) != 3:
-        die('select <_jobs.json> <durations.json> <index>/<count> [--write file]')
+        die('select <_jobs.json> <durations.json> <index>/<count> [--write file] [--list file]')
     index, count = parse_shard(args[2])
     listing, jobs, seconds, shards = split(args[0], args[1], count)
     mine = sorted(shards[index - 1])
@@ -125,6 +140,9 @@ def cmd_select(args):
         record = {'format': FORMAT, 'index': index, 'count': count, 'jobs': mine, 'all': sorted(jobs), 'jobs_sha256': listing.get('jobs_sha256')}
         with open(write, 'w') as out:
             json.dump(record, out, indent=1)
+    if own_list:
+        with open(own_list, 'w') as out:
+            json.dump(part_of(listing, mine), out, indent=1, ensure_ascii=False)
     print(','.join(jobs[k]['name'] for k in mine))
 
 
