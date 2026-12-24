@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, isInaccessible, render, screen, waitFor, within } from '@testing-library/react';
 import { decodeBlueprintFileBrowser, encodeBlueprintFileBrowser, type Config } from 'clock-generator/browser';
 import { withoutPastedBuild } from 'clock-generator/light';
 import grenadeClock from 'clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly-hand-clock.blueprint?raw';
@@ -10,6 +10,8 @@ import automationScaffold from 'clock-generator/resources/config-samples/science
 import copiesScaffold from 'clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.scaffold?raw';
 import siloScaffold from 'clock-generator/resources/config-samples/smelting/lithium-plate/lithium-plate-80-silo-chest.scaffold?raw';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import '@/test/fastPage';
+import { partOf } from '@/test/testPart';
 import App from './App';
 import { MessageProvider } from '@/components/Messages';
 import { entityNumbers } from '@/test/pastedBuild';
@@ -17,6 +19,8 @@ import { startWorker } from '@/test/simulationWorker';
 import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
 import { buildKey, LOAD_OTHER_TAB_LABEL, TAB_BUILD_KEY } from '@/utils/buildLibrary';
 import type { EngineQuery, WorkerRequest, WorkerResponse } from '@/worker/types';
+
+const part = partOf('App.pastedBuild', 'waiting', 'edges', 'over');
 
 // These tests mount the full page on the real worker and import whole sample builds on a shared CI runner.
 vi.setConfig({ testTimeout: 30_000 });
@@ -86,13 +90,40 @@ const choose = async (menu: string | RegExp, entry: string) => {
     await click(header().getByLabelText(menu));
     await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText(entry));
 };
-const undo = async () => click(await screen.findByRole('button', { name: 'Undo' }, SLOW));
+/** Clicks the Undo that a user can reach. Finding it by its role would compute the name of every button of the page */
+const undo = async () => {
+    const button = await waitFor(() => {
+        const found = screen.getByText('Undo', { selector: 'button' });
+        expect(isInaccessible(found)).toBe(false);
+        return found;
+    }, SLOW);
+    await click(button);
+};
 const activeKey = () => buildKey(sessionStorage.getItem(TAB_BUILD_KEY)!);
 const saved = (key = activeKey()) => JSON.parse(localStorage.getItem(key) ?? '{}') as Config;
 
 async function openPage() {
     render(<MessageProvider><App /></MessageProvider>);
     await waitFor(() => header().getByText('Paste from Factorio'), SLOW);
+}
+const storages = () => [localStorage, sessionStorage];
+type Contents = readonly (readonly [string, string])[];
+/** What the browser keeps after each `make` of `openMade` */
+const made = new Map<string, readonly Contents[]>();
+/** Opens the page on builds that the page itself imported and saved once, by `make`, for all tests that start from them */
+async function openMade(name: string, make: () => Promise<void>, shown: string) {
+    if (!made.has(name)) {
+        await openPage();
+        await make();
+        made.set(name, Object.freeze(storages().map(storage => Object.freeze(Object.entries<string>({ ...storage })))));
+        cleanup();
+    }
+    storages().forEach((storage, index) => {
+        storage.clear();
+        for (const [key, value] of made.get(name)![index]) storage.setItem(key, value);
+    });
+    await openPage();
+    await waitFor(() => expect(document.body.textContent).toContain(shown), SLOW);
 }
 const importButton = () => screen.getByText<HTMLButtonElement>('Import Selected', { selector: 'button' });
 const ready = () => waitFor(() => expect(importButton().disabled).toBe(false), SLOW);
@@ -189,7 +220,7 @@ function expectNothingStored(build: Config) {
 
 // ---------------------------------------------------------------- the tests
 
-it.each([
+if (part === 'main') it.each([
     ['drills, belts and chests', furnaceScaffold, { machines: 5, inserters: 8, belts: 2, chests: 2, drills: 3 }],
     ['a rocket silo as a chest', siloScaffold, { machines: 8, inserters: 16, belts: 1, chests: 3, drills: 0 }],
     ['a clock and its wires', grenadeClock, { machines: 5, inserters: 8, belts: 1, chests: 0, drills: 4 }],
@@ -209,7 +240,7 @@ it.each([
     expect(saved()).toEqual(build);
 });
 
-it.each([[1, 8], [2, 1]])('stores part %i of a paste without the entities of the other part', async (part, assemblers) => {
+if (part === 'main') it.each([[1, 8], [2, 1]])('stores part %i of a paste without the entities of the other part', async (part, assemblers) => {
     await openPage();
     const dialog = await paste(automationScaffold);
     await click(dialog.getByRole('button', { name: 'Change the section to clock' }));
@@ -223,7 +254,7 @@ it.each([[1, 8], [2, 1]])('stores part %i of a paste without the entities of the
     expect(assemblersOf(build.pasted_build!.blueprint)).toHaveLength(assemblers);
 });
 
-it('stores all copies of a paste turned into copies, each kept row on its own entity', async () => {
+if (part === 'main') it('stores all copies of a paste turned into copies, each kept row on its own entity', async () => {
     await openPage();
     await pickSplit(await paste(copiesScaffold));
     const build = await importIt();
@@ -234,7 +265,7 @@ it('stores all copies of a paste turned into copies, each kept row on its own en
     expect(build.pasted_build).not.toHaveProperty('changed');
 });
 
-it('takes the rows and the blueprint of a second paste, and of a Reset, back in one Undo, and never saves one without the other', async () => {
+if (part === 'main') it('takes the rows and the blueprint of a second paste, and of a Reset, back in one Undo, and never saves one without the other', async () => {
     await openPage();
     const first = await pasteAndImport(cableScaffold);
     const writes = vi.spyOn(localStorage, 'setItem');
@@ -251,7 +282,7 @@ it('takes the rows and the blueprint of a second paste, and of a Reset, back in 
     expect(saved()).toEqual(first);
 });
 
-it.each([
+if (part === 'edges') it.each([
     ['the user unticks a list', cableScaffold, automationScaffold, true],
     ['the user unticks a list that the paste has nothing for', furnaceScaffold, grenadeClock, false],
 ])('keeps no blueprint and no numbers where %s', async (_name, before, text, warns) => {
@@ -267,7 +298,7 @@ it.each([
     expect(stored_asks).toHaveLength(1);
 });
 
-it('marks the blueprint as changed by a typed speed or productivity, not by a value typed back or a setpoint', async () => {
+if (part === 'main') it('marks the blueprint as changed by a typed speed or productivity, not by a value typed back or a setpoint', async () => {
     await openPage();
     const changedBy = async (edit: (dialog: Dialog, speed: string) => Promise<void>) => {
         const dialog = await paste(cableScaffold);
@@ -289,7 +320,7 @@ it('marks the blueprint as changed by a typed speed or productivity, not by a va
     expect(same.pasted_build).not.toHaveProperty('changed');
 });
 
-it.each(['before', 'after'])('marks the blueprint as changed by a speed typed %s the paste is turned into copies', async when => {
+if (part === 'edges') it.each(['before', 'after'])('marks the blueprint as changed by a speed typed %s the paste is turned into copies', async when => {
     await openPage();
     const dialog = await paste(copiesScaffold);
     const pasted = Number(dialog.getByLabelText<HTMLInputElement>('Speed, Machine 1').value);
@@ -304,9 +335,9 @@ it.each(['before', 'after'])('marks the blueprint as changed by a speed typed %s
     expectRowsOnEntities(build);
 });
 
-it('imports without a blueprint and numbers when the worker cannot make the string', async () => {
+if (part === 'main') it('imports without a blueprint and numbers when the worker cannot make the string', async () => {
     await openPage();
-    await pasteAndImport(copiesScaffold);
+    await pasteAndImport(foundriesScaffold);
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     beforeStored = () => Promise.reject(new Error('no string'));
     const build = await pasteAndImport(cableScaffold);
@@ -315,9 +346,9 @@ it('imports without a blueprint and numbers when the worker cannot make the stri
     expect(error).toHaveBeenCalled();
 });
 
-it.each(['closes the dialog', 'opens another build'])('writes nothing when the user %s before the blueprint is there', async leave => {
+if (part === 'edges') it.each(['closes the dialog', 'opens another build'])('writes nothing when the user %s before the blueprint is there', async leave => {
     await openPage();
-    const first = await pasteAndImport(copiesScaffold);
+    const first = await pasteAndImport(foundriesScaffold);
     const key = activeKey();
     await paste(cableScaffold);
     await ready();
@@ -380,19 +411,19 @@ const WAITING_EDITS: Record<string, WaitingEdit> = {
         expectEdit: build => expect([build.machines.length, build.setpoint.copies]).toEqual([1, 11]),
     },
     'types a speed': {
-        text: copiesScaffold,
+        text: furnaceScaffold,
         edit: dialog => type(dialog, 'Speed, Machine 1', '7.5'),
         expectEdit: build => expect([build.machines[0].crafting_speed, build.pasted_build!.changed]).toEqual([7.5, true]),
     },
     'types a rate': {
-        text: copiesScaffold,
+        text: furnaceScaffold,
         edit: async dialog => { await typeOnly(rateField(dialog), '0.5'); fireEvent.blur(rateField(dialog)); },
         expectEdit: build => expect(build.setpoint.items_per_second).toBe(0.5),
     },
 };
-/** Pastes, over an empty build or over the build of `over`, and presses Import, whose blueprint is held */
-async function pressAndHold(text: string, over?: string) {
-    const before = over === undefined ? saved() : await pasteAndImport(over);
+/** Pastes over the open build and presses Import, whose blueprint is held */
+async function pressAndHold(text: string) {
+    const before = saved();
     stored_asks = [];
     const dialog = await paste(text);
     await ready();
@@ -404,7 +435,7 @@ async function pressAndHold(text: string, over?: string) {
     return { before, dialog, stored };
 }
 
-it.each(Object.keys(WAITING_EDITS))('imports the edited dialog when the user %s and presses again before the blueprint is there', async name => {
+if (part === 'waiting') it.each(Object.keys(WAITING_EDITS))('imports the edited dialog when the user %s and presses again before the blueprint is there', async name => {
     const { text, edit, expectEdit } = WAITING_EDITS[name];
     await openPage();
     const { before, dialog, stored } = await pressAndHold(text);
@@ -419,7 +450,7 @@ it.each(Object.keys(WAITING_EDITS))('imports the edited dialog when the user %s 
     expect(saved()).toEqual(before);
 });
 
-it.each(Object.keys(WAITING_EDITS))('keeps the dialog open with the edit when the user %s before the blueprint is there', async name => {
+if (part === 'waiting') it.each(Object.keys(WAITING_EDITS))('keeps the dialog open with the edit when the user %s before the blueprint is there', async name => {
     const { text, edit, expectEdit } = WAITING_EDITS[name];
     await openPage();
     const { before, dialog, stored } = await pressAndHold(text);
@@ -431,9 +462,9 @@ it.each(Object.keys(WAITING_EDITS))('keeps the dialog open with the edit when th
     expectEdit(await importIt());
 });
 
-it('keeps the dialog open when the blueprint comes while the user is still typing a rate', async () => {
+if (part === 'waiting') it('keeps the dialog open when the blueprint comes while the user is still typing a rate', async () => {
     await openPage();
-    const { before, dialog, stored } = await pressAndHold(copiesScaffold);
+    const { before, dialog, stored } = await pressAndHold(furnaceScaffold);
     await typeOnly(rateField(dialog), '0.5');
     await stored.release();
     expect(saved()).toEqual(before);
@@ -442,9 +473,9 @@ it('keeps the dialog open when the blueprint comes while the user is still typin
     expect((await importIt()).setpoint.items_per_second).toBe(0.5);
 });
 
-it('asks once and imports once when the user presses again without an edit', async () => {
+if (part === 'waiting') it('asks once and imports once when the user presses again without an edit', async () => {
     await openPage();
-    const { before, stored } = await pressAndHold(copiesScaffold);
+    const { before, stored } = await pressAndHold(furnaceScaffold);
     await click(importButton());
     await stored.release();
     await closed();
@@ -454,12 +485,20 @@ it('asks once and imports once when the user presses again without an edit', asy
     expect(saved()).toEqual(before);
 });
 
-it.each(['opens a saved build', 'deletes the build', "loads the other tab's version"])('writes nothing into the build being left when the user %s and the blueprint comes first', async leave => {
-    await openPage();
-    const other = await pasteAndImport(furnaceScaffold);
-    const other_key = activeKey();
-    await choose(/^Build: /, 'New build');
-    const { before, stored } = await pressAndHold(copiesScaffold, cableScaffold);
+/** The build of the copper cables open, and the one of the electric furnaces saved beside it */
+async function openTwoBuilds() {
+    await openMade('two builds', async () => {
+        await pasteAndImport(furnaceScaffold);
+        await choose(/^Build: /, 'New build');
+        await pasteAndImport(cableScaffold);
+    }, 'Machines (1)');
+    const other_key = Object.keys({ ...localStorage }).find(key => key !== activeKey() && saved(key).machines?.length === 5)!;
+    return { other: saved(other_key), other_key };
+}
+
+if (part === 'edges') it.each(['opens a saved build', 'deletes the build', "loads the other tab's version"])('writes nothing into the build being left when the user %s and the blueprint comes first', async leave => {
+    const { other, other_key } = await openTwoBuilds();
+    const { before, stored } = await pressAndHold(copiesScaffold);
     const key = activeKey();
     const theirs = { ...before, setpoint: { ...before.setpoint, copies: 3 } };
     const checked = hold();
@@ -490,12 +529,9 @@ it.each(['opens a saved build', 'deletes the build', "loads the other tab's vers
     }
 });
 
-it('imports on a new press after an opening that failed stopped the first one', async () => {
-    await openPage();
-    await pasteAndImport(furnaceScaffold);
-    const other_key = activeKey();
-    await choose(/^Build: /, 'New build');
-    const { stored } = await pressAndHold(copiesScaffold, cableScaffold);
+if (part === 'edges') it('imports on a new press after an opening that failed stopped the first one', async () => {
+    const { other_key } = await openTwoBuilds();
+    const { stored } = await pressAndHold(foundriesScaffold);
     localStorage.setItem(other_key, 'no build');
     await click(header().getByLabelText(/^Build: /));
     await click(within(document.querySelector<HTMLElement>('[role="menu"]')!).getByText(/furnace/i));
@@ -507,11 +543,12 @@ it('imports on a new press after an opening that failed stopped the first one', 
 
 /** The build of the electric furnaces, with drills, belts and chests, imported and then set to 3 copies */
 async function openFullBuild() {
-    await openPage();
-    await pasteAndImport(furnaceScaffold);
-    const copies = screen.getByLabelText<HTMLInputElement>(/^Copies/);
-    await act(async () => { fireEvent.change(copies, { target: { value: '3' } }); fireEvent.blur(copies); });
-    await waitFor(() => expect(saved().setpoint.copies).toBe(3), SLOW);
+    await openMade('the full build', async () => {
+        await pasteAndImport(furnaceScaffold);
+        const copies = screen.getByLabelText<HTMLInputElement>(/^Copies/);
+        await act(async () => { fireEvent.change(copies, { target: { value: '3' } }); fireEvent.blur(copies); });
+        await waitFor(() => expect(saved().setpoint.copies).toBe(3), SLOW);
+    }, 'Machines (5)');
     const build = saved();
     expect(rowCounts(build)).toEqual({ machines: 5, inserters: 8, belts: 2, chests: 2, drills: 3 });
     expect(build.setpoint).toMatchObject({ item: { name: 'electric-furnace' }, copies: 3 });
@@ -530,7 +567,7 @@ const GROUND_CHAIN = [
     { entity_number: 9, name: 'stack-inserter', position: { x: 3.5, y: 0.5 }, direction: 0 },
 ];
 
-it('replaces the whole open build, with its setpoint and copies, and Undo brings all of it back', async () => {
+if (part === 'over') it('replaces the whole open build, with its setpoint and copies, and Undo brings all of it back', async () => {
     const before = await openFullBuild();
     const dialog = await paste(foundriesScaffold);
     await ready();
@@ -548,7 +585,7 @@ it('replaces the whole open build, with its setpoint and copies, and Undo brings
     expect(saved()).toEqual(before);
 });
 
-it.each([
+if (part === 'over') it.each([
     ['Chests', 'chests', 2, false],
     // the kept drills put their ore into parts of the old build
     ['Drills', 'drills', 3, true],
@@ -569,7 +606,7 @@ it.each([
     expectNothingStored(build);
 });
 
-it('keeps the setpoint and the copies of the open build where the user unticks Setpoint', async () => {
+if (part === 'over') it('keeps the setpoint and the copies of the open build where the user unticks Setpoint', async () => {
     const before = await openFullBuild();
     const dialog = await paste(foundriesScaffold);
     await ready();
@@ -588,7 +625,7 @@ it('keeps the setpoint and the copies of the open build where the user unticks S
     expect(rowCounts(build)).toEqual(FOUNDRIES);
 });
 
-it.each([true, false])('clears the setpoint of the open build where the paste suggests none, only while Setpoint is ticked: %s', async ticked => {
+if (part === 'over') it.each([true, false])('clears the setpoint of the open build where the paste suggests none, only while Setpoint is ticked: %s', async ticked => {
     const before = await openFullBuild();
     const dialog = await paste(blueprintOf([
         { entity_number: 1, name: 'infinity-chest', position: { x: 0.5, y: -0.5 },
@@ -612,7 +649,7 @@ it.each([true, false])('clears the setpoint of the open build where the paste su
     expect(saved()).toEqual(before);
 });
 
-it('keeps Import off for a paste with no usable row, which would only empty the open build', async () => {
+if (part === 'over') it('keeps Import off for a paste with no usable row, which would only empty the open build', async () => {
     const before = await openFullBuild();
     const dialog = await paste(blueprintOf(GROUND_CHAIN));
     expect(dialog.getByText('5 in your build → 0 after import.')).toBeDefined();
@@ -622,7 +659,7 @@ it('keeps Import off for a paste with no usable row, which would only empty the 
     expect(saved()).toEqual(before);
 });
 
-it('keeps Import off where a typed setpoint would come with emptied lists only, and imports it alone once they are unticked', async () => {
+if (part === 'over') it('keeps Import off where a typed setpoint would come with emptied lists only, and imports it alone once they are unticked', async () => {
     const before = await openFullBuild();
     const dialog = await paste(blueprintOf(GROUND_CHAIN));
     await click(dialog.getByRole('button', { name: 'Setpoint item' }));
@@ -651,7 +688,7 @@ it('keeps Import off where a typed setpoint would come with emptied lists only, 
     expect(saved()).toEqual(before);
 });
 
-it('offers the copies of a paste without drills over a build with drills, and imports them alone', async () => {
+if (part === 'over') it('offers the copies of a paste without drills over a build with drills, and imports them alone', async () => {
     await openFullBuild();
     await pickSplit(await paste(copiesScaffold));
     const build = await importIt();

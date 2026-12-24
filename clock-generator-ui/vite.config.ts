@@ -52,6 +52,24 @@ const aliases = Object.entries(compilerOptions.paths).map(([name, [target]]) => 
   replacement: fileURLToPath(new URL(target.replace(/\/\*$/, ''), import.meta.url)),
 }))
 
+const muiSourceOf = (name: string) => existsSync(new URL(`./node_modules/@mui/material/${name}/index.js`, import.meta.url)) ? `@mui/material/${name}`
+  : ['alpha', 'useTheme', 'ThemeProvider'].includes(name) ? '@mui/material/styles' : '@mui/material'
+
+// Tests only: `import { Box } from '@mui/material'` loads Box from its own folder. The index loads all of MUI, which every
+// test file would do anew; the production build drops what it does not use by itself.
+const muiImports = (): Plugin => ({
+  name: 'mui-imports',
+  enforce: 'pre',
+  transform(code, id) {
+    if (id.includes('/node_modules/') || !code.includes(`'@mui/material'`)) return null
+    // as many lines as before, so that an error names the right one
+    return { map: null, code: code.replace(/^import \{([^}]*)\} from '@mui\/material';?/gm, (statement, list: string) => list.split(',')
+      .map(name => name.trim()).filter(name => name && !name.startsWith('type '))
+      .map(name => muiSourceOf(name).endsWith(`/${name}`) ? `import ${name} from '${muiSourceOf(name)}';` : `import { ${name} } from '${muiSourceOf(name)}';`)
+      .join(' ') + '\n'.repeat(statement.split('\n').length - 1)) }
+  },
+})
+
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => {
   const enabled = loadEnv(mode, process.cwd()).VITE_KEPLER_COMPARE === '1'
@@ -63,7 +81,7 @@ export default defineConfig(({ command, mode }) => {
   if (local_wasm_env && !existsSync(wasm_file)) {
     throw new Error(`CLOCK_CORE_WASM points to a missing file: ${wasm_file}. Build it with npm run build:core:local.`)
   }
-  const plugins = [...(local_wasm_env ? [localCoreWasm(wasm_file)] : []), react(), gameDataPlugin(), uiBoundaries()]
+  const plugins = [...(local_wasm_env ? [localCoreWasm(wasm_file)] : []), react(), gameDataPlugin(), uiBoundaries(), ...(process.env.VITEST ? [muiImports()] : [])]
   return {
   plugins,
   resolve: { alias: aliases },
