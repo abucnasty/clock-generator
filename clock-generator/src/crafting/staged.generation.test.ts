@@ -9,17 +9,20 @@ import { generateClockAlternatives } from "./alternatives";
 import { type ClockAlternativesResult } from "./alternatives-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { type MakerLogEvent } from "./maker-log";
-import { generateStaged, resumeStaged, type StagedResult } from "./staged";
+import { generateStaged, resumeStaged } from "./staged";
 import type { GenerateClockOptions } from "./plan/unclocked-run-types";
-import { isolatedPair } from "../../tests/configs/isolated-output-swing-pair";
 import { generatedWithMakerLog, type JobLoopLedger } from "../../tests/game/builds/blast-log";
+import { once } from "../../tests/crafting/once";
 import { inOwnSession, POLICY, deeper, ticksOf, deeperRun, stagedRun, expectStagedParts } from "../../tests/crafting/staged-runs";
+
+// read by the deeper-as-today test of that build and by the job ledger's, which makes its own runs to compare with it
+const longHandedAlone = once(async () => stagedRun(await loadConfigFromFile(config_paths.ELECTRONIC_CIRCUIT_LONG_HANDED)));
 
 describe("generateStaged, deeper-as-today", () => {
     it.each(["IRON_GEAR_WHEEL_BULK", "ELECTRONIC_CIRCUIT_LONG_HANDED"] as const)("equals today's fresh deeper run on %s, by value and by ticks", async name => {
         const config = await loadConfigFromFile(config_paths[name]);
         const today = deeperRun(config);
-        const { staged, events } = stagedRun(config);
+        const { staged, events } = name === "ELECTRONIC_CIRCUIT_LONG_HANDED" ? await longHandedAlone() : stagedRun(config);
         expect(staged.legacy).toStrictEqual({ ...today.result, find_note: staged.find_note });
         expect(staged.ledger.total - staged.stage_ticks.find).toBe(today.ticks);
         expect(staged.coverage).toBe("deeper-as-today");
@@ -36,10 +39,9 @@ interface Condition {
     readonly config: () => Promise<Config> | Config;
     readonly options?: GenerateClockOptions;
     readonly reached: (result: ClockAlternativesResult) => void;
-    /** What the staged result shows of it, where it shows something of its own */
-    readonly staged?: (staged: StagedResult) => void;
 }
 
+// the output-wait reporting is checked in staged-exhaustive.generation.test.ts, on the build with output wait passes
 const CONDITIONS: Record<string, Condition> = {
     "the start-dependence summaries (start_dependence_checked, start_dependence_note)": {
         config: async () => {
@@ -72,24 +74,11 @@ const CONDITIONS: Record<string, Condition> = {
         options: { explore_strategies: true },
         reached: result => expect(result.explored).toBeDefined(),
     },
-    "the output-wait reporting (output_swing_skipped, each clock's judged wait)": {
-        config: isolatedPair,
-        reached: result => {
-            // the accepted pass reports the counts it skipped: on this build none, so the field is there and empty
-            expect(result.output_swing_skipped).toEqual([]);
-            expect(result.alternatives.some(clock => clock.judged_output_wait !== undefined)).toBe(true);
-        },
-        // more than one pass at an output wait ran (0, 6 and 12 ticks on this build), each in a tick bucket of its own
-        staged: staged => {
-            const waits = staged.ledger.by_pass.filter(row => row.pass?.startsWith("wait:")).map(row => row.pass);
-            expect(waits.length).toBeGreaterThan(1);
-        },
-    },
 };
 
 describe("generateStaged, deeper-as-today, on every kept condition", () => {
     it.each(Object.keys(CONDITIONS))("equals today's fresh deeper run by value and by ticks: %s", async name => {
-        const { config: make, options = {}, reached, staged: shows } = CONDITIONS[name];
+        const { config: make, options = {}, reached } = CONDITIONS[name];
         const config = await make();
         const today = deeperRun(config, options);
         reached(today.result);
@@ -97,7 +86,6 @@ describe("generateStaged, deeper-as-today, on every kept condition", () => {
         expect(staged.legacy).toStrictEqual({ ...today.result, find_note: staged.find_note });
         expect(staged.ledger.total - staged.stage_ticks.find).toBe(today.ticks);
         expectStagedParts(staged);
-        shows?.(staged);
     }, 600_000);
 });
 
@@ -116,7 +104,7 @@ describe("generateStaged inside the blast's job ledger", () => {
     // inside another counts to the outer one
     it("keeps the ledger it keeps alone, quiet and logged, and the job's ledger counts every tick of it", async () => {
         const config = await loadConfigFromFile(config_paths.ELECTRONIC_CIRCUIT_LONG_HANDED);
-        const alone = stagedRun(config).staged;
+        const alone = (await longHandedAlone()).staged;
         const job = { key: "staged-job", group: "test", name: "staged-job" };
         const asJob = (env: Record<string, string>, out: string) => {
             let work: JobLoopLedger | undefined;

@@ -21,8 +21,9 @@ const builds = [
     ["two copies with output wait passes", isolatedPair],
 ] as const;
 
-it.each(builds)("settles one ordinary receipt across Find, fresh jobs and exhaustive passes, on %s", async (_name, make) => {
-    const config = await make();
+// on two copies with output wait passes: staged-exhaustive.generation.test.ts, which generates that build with this coverage
+it("settles one ordinary receipt across Find, fresh jobs and exhaustive passes, on a gear wheel assembler", async () => {
+    const config = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
     const route = vi.spyOn(router, "routeSearch");
     const session = vi.spyOn(sessions, "openTaskSession");
     const close = openNativeSession();
