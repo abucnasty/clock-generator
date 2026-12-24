@@ -274,9 +274,8 @@ fn best_period<K: PartialEq>(keys: &[K]) -> (usize, usize, usize, usize) {
                 k += 1;
             }
             pi[j] = k;
-        }
-        for len in 2..=e {
-            let p = len - pi[len - 1];
+            let len = j + 1;
+            let p = len - k;
             if len < 2 * p {
                 continue;
             }
@@ -309,31 +308,37 @@ fn periodic_series(pairs: &[(Val, u64)]) -> Value {
         return json!([]);
     }
     let runs = |ps: &[(Val, u64)]| Value::Array(ps.iter().flat_map(|&(v, n)| [v.value(), json!(n)]).collect());
-    let mut choices: Vec<(usize, usize, usize, usize, f64)> = Vec::new();
-    let (cost, s, p, r) = best_period(&pairs.iter().map(|&(v, n)| (v.bits(), n)).collect::<Vec<_>>());
-    if cost < m {
-        choices.push((cost, s, p, r, 0.0));
-    }
-    let numbers: Option<Vec<f64>> = pairs.iter().map(|&(v, _)| if let Val::Num(x) = v { x.is_finite().then_some(x) } else { None }).collect();
-    // a stepped period is searched for in a series that never falls (a counter): elsewhere the census found almost none
-    if let Some(xs) = numbers.filter(|xs| xs.windows(2).all(|w| w[1] >= w[0])) {
-        // the differences to the previous value with the counts; the first pair equals nothing
-        let diffs: Vec<Option<(u64, u64)>> = (0..m).map(|i| (i > 0).then(|| ((xs[i] - xs[i - 1]).to_bits(), pairs[i].1))).collect();
-        let (cost, s, p, r) = best_period(&diffs);
-        if cost < m {
-            let step = xs[s + p] - xs[s];
-            if step.is_finite() {
-                choices.push((cost, s, p, r, if step == 0.0 { 0.0 } else { step }));
+    let plain = best_period(&pairs.iter().map(|&(v, n)| (v.bits(), n)).collect::<Vec<_>>());
+    let mut best = plain;
+    let mut step = 0.0;
+
+    // Only counters need a stepped search. Reject falling and nonnumeric series
+    // before allocating their differences. The first pair equals nothing.
+    let number = |i: usize| match pairs[i].0 {
+        Val::Num(x) => x,
+        _ => f64::NAN,
+    };
+    if m >= 3 && (0..m).all(|i| number(i).is_finite() && (i == 0 || number(i) >= number(i - 1))) {
+        let diffs: Vec<_> = (0..m).map(|i| (i > 0).then(|| ((number(i) - number(i - 1)).to_bits(), pairs[i].1))).collect();
+        let candidate @ (cost, s, p, r) = best_period(&diffs);
+        // A tie goes to the plain period. Its keys already establish bit
+        // equality, but stepping has to be checked with the decoder's arithmetic.
+        if cost < plain.0 {
+            let delta = number(s + p) - number(s);
+            if delta.is_finite() && copies_hold(pairs, s, p, r, delta) {
+                best = candidate;
+                if delta != 0.0 {
+                    step = delta;
+                }
             }
         }
     }
-    choices.sort_by_key(|c| c.0);
-    for (_, s, p, r, step) in choices {
-        if copies_hold(pairs, s, p, r, step) {
-            return json!([runs(&pairs[..s]), runs(&pairs[s..s + p]), r, compact_number(step), runs(&pairs[s + r * p..])]);
-        }
+    let (cost, s, p, r) = best;
+    if cost < m {
+        Value::Array(vec![runs(&pairs[..s]), runs(&pairs[s..s + p]), r.into(), compact_number(step), runs(&pairs[s + r * p..])])
+    } else {
+        Value::Array(vec![runs(pairs), json!([]), 0.into(), 0.into(), json!([])])
     }
-    json!([runs(pairs), [], 0, 0, []])
 }
 
 /// The answer's name table: each text once, in the order first met
@@ -413,7 +418,11 @@ pub fn stock_as_periods(s: &crate::stock::Stock) -> Value {
         inserters.push(Value::Object(o));
     }
     let item_table: Vec<Option<&ItemRef>> = std::iter::once(None).chain(items.iter().map(Some)).collect();
-    let mut stock = json!({"ticks": s.ticks, "form": "periods", "names": names.0, "items": item_table, "machines": machines, "inserters": inserters});
+    // Move the finished series into the result. Passing them to json! would
+    // serialize the entire recording into a second tree of values.
+    let mut stock = json!({"ticks": s.ticks, "form": "periods", "names": names.0, "items": item_table});
+    stock["machines"] = Value::Array(machines);
+    stock["inserters"] = Value::Array(inserters);
     if !s.full() {
         stock["detail"] = json!(s.detail);
     }
