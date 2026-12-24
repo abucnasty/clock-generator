@@ -81,7 +81,7 @@ A stone furnace fed iron ore and coal from one chest burns coal. If the inserter
 
 For a crafting machine the model is the biochamber's, whose parts are the buffer of 16/15 ticks, the top-up after a tick that keeps working, the next item for the shortfall, and a craft in progress spending the buffer before the machine reports `no_fuel`. An inserter that fills it follows the slot's limit of 5 (the 3 second rule of the section above gives 5 for every burner here). `simulation.test.ts` holds the simulator to the recordings in every tick of the buffer, the burning item's energy, the items in the slot and the bar, for each burner and fuel of the steady run, the idle, run-out and spawner runs, and the drill runs.
 
-The simulator holds a crafting machine's energies in joules and works out the energy of a tick as the game does, in doubles: the usage of a tick times `1 + n / 10000`, where n is the bonus on energy usage in hundredths of a percent. It burns and lights without a tolerance. Only the question whether a machine is fuelled has one: 0.001 J or less counts as none.
+The simulator holds a crafting machine's energies in joules and works out the energy of a tick as the game does, in doubles: the usage of a tick times `1 + n / 10000`, where n is the bonus on energy usage in hundredths of a percent. It burns and lights without a tolerance. Only the question whether a machine is fuelled, for its status and for the start of a craft, has one: 0.001 J or less counts as none.
 
 The effectivity is applied as the fuel burned for a tick of work: the usage over it. It is unrecorded (1 on every burner of 2.1.21).
 

@@ -79,8 +79,9 @@ pub enum Slot {
     Fuel,
 }
 
-/// Less energy than this, in joules, is a rest from rounding: a machine that holds no more is not fuelled. Only the
-/// status asks with it; what is burned and when the next item is lit is compared without a tolerance, as in the game
+/// Less energy than this, in joules, is a rest from rounding: a machine that holds no more is not fuelled. The status,
+/// the start of a craft and the check of `lean_step` ask with it; what is burned and when the next item is lit is
+/// compared without a tolerance, as in the game
 const ENERGY_EPSILON: f64 = 1e-3;
 
 /// A burner's energy (components/burner-energy.ts) and its fuel slot (the fuel branches of components/ingress.ts). The
