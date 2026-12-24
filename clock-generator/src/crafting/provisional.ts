@@ -6,7 +6,7 @@ import type { ClockAlternative, ClockAlternativeRun } from "./alternatives-types
 /**
  * Provisional clocks: a search needs the loss trials of one clock only, the one it selects. While it searches, each clock
  * that holds is taken to hold from every start and to get back from every loss (`assume`). The clock selected is then tried (`run`). Where it gets back,
- * the clocks behind it cannot be selected and stay untried, and the listing says so (`skip`). Where it does not, the search
+ * the clocks behind it cannot be selected and stay untried, and the listing says so (`skip`). Where none gets back, the search
  * is made again with every trial.
  */
 export type LossMode = "run" | "assume" | "skip";
@@ -29,8 +29,16 @@ export function lossMode(): LossMode {
 
 export const LOSSES_NOT_TRIED = "the selected clock ranks before it";
 
+let losses_assumed = 0;
+
+/** How many clocks a search took to get back from every loss so far */
+export function lossesAssumed(): number {
+    return losses_assumed;
+}
+
 /** What stands for the loss trials of a clock that are not run */
 export function lossesNotRun(): DisturbanceTrialAssessment {
+    if (mode === "assume") losses_assumed++;
     return mode === "skip" ? { disturbance_trial: null, disturbance_trial_not_tried: LOSSES_NOT_TRIED }
         : { disturbance_trial: { survives: true, broken_by: [], recovered_after_window_cycles: 0, recovered_after_ticks: 0, assumed: true } };
 }

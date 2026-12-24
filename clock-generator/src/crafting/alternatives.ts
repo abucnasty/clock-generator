@@ -33,6 +33,7 @@ import { clocksToLift, liftedClockOf, regionCutOf, regionStaggerEvents, type Cut
 import { confirmationCutApplies, madeUnderConfirmationCut } from './confirmation-cut';
 import { clocksBeatenBy, withBeatenKept, withIncumbent } from './incumbent';
 import { assessedAgain, isAssumed, lossMode, withLossMode } from './provisional';
+import { withKeptMaker, withMakersKept } from './kept-makers';
 import { REGION_LAYER_LABEL, REGION_LAYER_MAKER, regionLayerInputOfWithModel, type RegionLayerInput } from './region-layer-task';
 import { EntityRouteError } from './enable-control-router';
 import { primaryExportBlueprint } from './installation';
@@ -337,7 +338,7 @@ function generateWithOutputSwingPasses(model: PreferenceModel, config: Config, o
         noteStagedActiveWait(null);
         const generate = (from: NodeAttempt) => inStagedPass("unrestricted", () => generateAllAlternatives(model, config, options, owns_options, from, onArrival));
         if (!provisionalApplies(options)) return generate(attempt);
-        try {
+        return withMakersKept(() => { try {
             const { value, events } = heldMakerLog(() => withBeatenKept(() => withLossMode("assume", () => generate(freshAttempt()))));
             events.forEach(event => emitMakerLog(() => event));
             return value;
@@ -345,7 +346,7 @@ function generateWithOutputSwingPasses(model: PreferenceModel, config: Config, o
             if (!(error instanceof ProvisionalClockFailed)) throw error;
             (options.logger ?? default_logger).log(`${error.message} gets back from every loss: every clock is tried.`);
             return generate(attempt);
-        }
+        } });
     }
     let wait: number | null = 0;
     let listing: OutputSwingListing | undefined;
@@ -491,7 +492,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
                 noteSlot(task.id, "deferred", "Find already has a qualifying clock");
                 continue;
             }
-            const definition = definitions[task.slot - 1];
+            const definition = withKeptMaker(definitions[task.slot - 1], plan.context);
             const { ticket, input } = dispatch(task.id, task.slot);
             const incumbent = input.confirmation_cut?.incumbent;
             const index = ticket.slot;

@@ -14,6 +14,7 @@ interface Incumbent {
 }
 
 let current: Incumbent | undefined;
+let checks_stopped = 0;
 
 export function withIncumbent<T>(clock: StableClockOnOffer | undefined, stops_checks: boolean, work: () => T): T {
     const before = current;
@@ -33,7 +34,14 @@ export function beatenBy(wake_ups_per_minute: number | undefined): StableClockOn
 
 /** Whether a check that holds so far on a clock an incumbent beats is to stop there */
 export function checkStopsBeaten(wake_ups_per_minute: number | undefined): boolean {
-    return current?.stops_checks === true && beatenBy(wake_ups_per_minute) !== undefined;
+    const stops = current?.stops_checks === true && beatenBy(wake_ups_per_minute) !== undefined;
+    if (stops) checks_stopped++;
+    return stops;
+}
+
+/** How many checks stopped at a beaten clock so far */
+export function checksStoppedBeaten(): number {
+    return checks_stopped;
 }
 
 interface BeatenClock {
