@@ -4,7 +4,7 @@ import ExpandLess from '@mui/icons-material/ExpandLess';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import type { ImportInputs } from 'clock-generator/browser';
 import { isItemRef, sameItem, type ItemRef } from 'clock-generator/light';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { useImportSession } from './useImportSession';
 import { openRowsOf, type SessionRow, type Stop, type StopState } from '@/utils/importSessionModel';
 import { laneItemAt } from '@/utils/questionLayoutFeed';
@@ -191,9 +191,11 @@ export function FindBelt({ id, lines, stops, onPick, onClose }: {
  * The picture's area: it takes the height the dialog leaves (measured, so the canvas fills it), folds to a strip on a short
  * window, and holds Find a belt at its right edge (wide) or over it (narrow)
  */
-export function ImportPictureArea({ folded, grows, title, arrow, expanded, short, onExpand, find, narrow, children }: {
+export function ImportPictureArea({ folded, grows, title, arrow, expanded, short, onExpand, find, narrow, shown = 0, children }: {
     folded: boolean; grows: boolean; title: string; arrow?: string; expanded: boolean; short: boolean; onExpand: () => void;
     find: ReactNode; narrow: boolean; children: (height: number) => ReactNode;
+    /** Counts the links followed to the picture: each scrolls it into view, as a short window can have it below the fold */
+    shown?: number;
 }) {
     const area = useRef<HTMLDivElement>(null);
     const [height, setHeight] = useState(400);
@@ -204,6 +206,7 @@ export function ImportPictureArea({ folded, grows, title, arrow, expanded, short
         observer.observe(element);
         return () => observer.disconnect();
     }, [folded]);
+    useEffect(() => { if (shown > 0) area.current?.scrollIntoView?.({ block: 'nearest' }); }, [shown]);
     const strip = short && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 44 }}>
         <Typography variant="body2" sx={{ flex: '1 1 auto' }}>{arrow && <span aria-hidden="true">{arrow} </span>}{title}</Typography>
         <Button size="small" onClick={onExpand} aria-expanded={expanded} startIcon={expanded ? <ExpandLess /> : <ExpandMore />}>{expanded ? 'Fold map' : 'Expand map'}</Button>
