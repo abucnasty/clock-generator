@@ -41,7 +41,7 @@ function expectKeptSummary(item: MissingRecordingCase, summary: AnyNativeSummary
     if (kept) expect(summary, `the run is the one ${CONTROLS_FILE} keeps for ${item.name}`).toEqual(kept);
 }
 
-describe.sequential("the selected clock of a record job from the staged start, with its losses", () => {
+describe("the selected clock of a record job from the staged start, with its losses", { concurrent: false }, () => {
     for (const item of MISSING_RECORDING_CASES) {
         test(`${item.name}: ${item.job}`, async context => {
             const factorio = process.env.FACTORIO_PATH, save = process.env.FACTORIO_HARNESS_SAVE;

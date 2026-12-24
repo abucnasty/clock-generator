@@ -13,9 +13,14 @@ declare module 'vitest' {
 if (typeof document !== 'undefined') {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     const { cleanup } = await import('@testing-library/react');
-    afterEach(cleanup);
+    const { stopAnnouncer } = await import('@/utils/announcer');
+    afterEach(() => {
+        cleanup();
+        // its timers would still run when the file's DOM is gone, and fail the run with "document is not defined"
+        stopAnnouncer();
+    });
 
-    // Built for happy-dom 20.14 internals: cache parsed MediaQueryItem lists (which read live window dimensions on
+    // Built for happy-dom 21.0 internals: cache parsed MediaQueryItem lists (which read live window dimensions on
     // .matches()) and skip single-rule stylesheets whose required top-level subject class is absent from the element
     // and its ancestors. Happy-dom's own parseCSSRules() and QuerySelector still match every kept rule. If a later
     // happy-dom release moves or changes these internals, fall back cleanly to unpatched happy-dom.

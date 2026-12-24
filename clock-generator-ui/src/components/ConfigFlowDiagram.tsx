@@ -6,14 +6,15 @@ import {
     ReactFlowProvider,
     Controls,
     Panel,
-    useStore,
+    useNodesStore,
+    useViewportStore,
     type NodeTypes,
     type NodeProps,
     type NodeMouseHandler,
     type Connection,
     type Edge,
-    type EdgeChange,
-    type ReactFlowState,
+    type EdgeChangeset,
+    type NodesStore,
 } from '@xyflow/react';
 import { Alert, Box, Button, IconButton, Menu, MenuItem, ToggleButton, Typography } from '@mui/material';
 import Add from '@mui/icons-material/Add';
@@ -22,7 +23,7 @@ import { themeTokens } from '../theme/runtimeTokens';
 import { decorateFlowEdge } from '../utils/decorateFlowEdge';
 import { useTheme, type Theme } from '@mui/material/styles';
 import { retainFlowMeasurements, useFlowMeasurements } from '../hooks/useMeasuredFlowNodes';
-import { useFlowFitBounds } from '../hooks/useFlowFitBounds';
+import { FIT_PADDING, useFlowFitBounds } from '../hooks/useFlowFitBounds';
 import { useGameNames } from '../hooks/useGameNames';
 import type { MachineFormData, BeltFormData, ChestFormData, InserterFormData, DrillFormData } from '@/utils/configForm/formData';
 import { buildFlowGraph, flowNodeEntity } from '../utils/buildFlowGraph';
@@ -60,14 +61,13 @@ const node_types: NodeTypes = {
 const canvasSizeSelector = (s: { width: number; height: number }) => `${s.width}x${s.height}`;
 
 /** The drawn size of all the nodes as one value: it changes when the machine facts are shown, hidden or loaded */
-const nodeSizesSelector = (s: ReactFlowState) => {
+const nodeSizesSelector = (s: NodesStore) => {
     let total = 0;
     for (const node of s.nodeLookup.values()) total += (node.measured.width ?? 0) + (node.measured.height ?? 0);
     return total;
 };
 
-/** A small margin, so the fitted graph is drawn as large as it can be */
-const FIT_VIEW_OPTIONS = { padding: 0.1 };
+const FIT_VIEW_OPTIONS = { padding: FIT_PADDING } as const;
 /**
  * Low enough that the whole of any build fits the canvas, the half-width one included (React Flow's default, 0.5, left
  * half of a large build outside it). The text of a big build is then small on screen; zoom in to read it.
@@ -184,8 +184,8 @@ function FlowContent({
 
     // Fit the graph again when the canvas changes size (the fullscreen dialog opening, a window resize), since the first
     // fit can run before the canvas has its final size. Never on an edit, which would move the map while you work on it.
-    const canvas_size = useStore(canvasSizeSelector);
-    const compact = useStore(state => state.transform[2] < 0.65);
+    const canvas_size = useViewportStore(canvasSizeSelector);
+    const compact = useViewportStore(state => state.transform[2] < 0.65);
     const fitted_size = useRef<string | null>(null);
     useEffect(() => {
         const previous = fitted_size.current;
@@ -197,7 +197,7 @@ function FlowContent({
 
     // Fit again when the nodes change size soon after the diagram opens (the machine facts load after the first fit) or
     // after the facts are shown or hidden; an edit later on leaves the view where it is.
-    const node_sizes = useStore(nodeSizesSelector);
+    const node_sizes = useNodesStore(nodeSizesSelector);
     const refit_until = useRef(0);
     const toggleDetailedMode = () => {
         refit_until.current = Date.now() + REFIT_WINDOW_MS;
@@ -221,7 +221,7 @@ function FlowContent({
         return decorateFlowEdge(edge, tokens, highlighted, selected_edge_ids.has(edge.id), routes.get(edge.id));
     }), [edges, focus, selected_edge_ids, tokens, routes]);
 
-    const handleEdgesChange = useCallback((changes: EdgeChange<Edge>[]) => {
+    const handleEdgesChange = useCallback((changes: EdgeChangeset<Edge>) => {
         setSelectedEdgeIds(prev => {
             const next = new Set(prev);
             let changed = false;
@@ -364,6 +364,9 @@ function FlowContent({
             nodesConnectable={true}
             elementsSelectable={true}
             edgesReconnectable={true}
+            elevateEdgesOnSelect={false}
+            // our tokens color the diagram in both themes, over React Flow's light defaults
+            forceColorMode="light"
             onConnect={handleConnect}
             onReconnect={handleReconnect}
             // no key deletes anything: an edge stands for an inserter, which Backspace used to remove without a word
