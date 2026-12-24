@@ -5,7 +5,7 @@
  * questions come too.
  */
 import fs from "fs";
-import pako from "pako";
+import * as pako from "pako";
 import path from "path";
 import { describe, expect, it } from "vitest";
 import { itemRef, type ItemRef } from "../data/item-ref";
@@ -331,7 +331,7 @@ describe("the rows the questions hold back", () => {
     });
 
     it("a lane filled from its sibling's answer stays listed as filled in a selected section, until it is answered itself", () => {
-        const { blueprint } = JSON.parse(pako.inflate(Buffer.from(twoLanesAsked().slice(1), "base64"), { to: "string" })) as { blueprint: { entities: { entity_number: number; position: Point }[] } };
+        const { blueprint } = JSON.parse(pako.inflate(Buffer.from(twoLanesAsked().slice(1), "base64"), { toText: true })) as { blueprint: { entities: { entity_number: number; position: Point }[] } };
         // with an output, and the same build again apart from it, so that a section is less than the paste
         const row = [...blueprint.entities,
             { entity_number: 9, name: "stack-inserter", position: { x: 5.5, y: 0.5 }, direction: 12 },

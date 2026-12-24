@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import pako from "pako";
+import * as pako from "pako";
 import { expect, it } from "vitest";
 import { coreMissing, openCoreForTests } from "../../tests/core/core-backend";
 import { askCorePart } from "../../tests/core/core-part";

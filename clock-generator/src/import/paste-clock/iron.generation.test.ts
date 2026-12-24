@@ -1,6 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
-import pako from "pako";
+import * as pako from "pako";
 import { describe, expect, it } from "vitest";
 import type { FactorioData } from "../../data/factorio-data-types";
 import { compareItems, itemRef, type ItemRef } from "../../data/item-ref";
