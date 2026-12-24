@@ -80,14 +80,7 @@ interface RecipeGroup {
 
 export function pastedMachineFacts(machine: MachineConfiguration, target?: ItemRef): ReturnType<typeof computeMachineFacts> | null {
     try {
-        return computeMachineFacts({
-            recipe: machine.recipe,
-            productivity: machine.productivity,
-            crafting_speed: machine.crafting_speed,
-            prototype: machine.prototype,
-            energy_consumption_bonus: machine.energy_consumption_bonus,
-            fuel: machine.fuel,
-        }, target);
+        return computeMachineFacts(machine, target);
     } catch {
         return null;
     }
