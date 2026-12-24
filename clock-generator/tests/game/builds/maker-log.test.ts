@@ -180,9 +180,13 @@ describe('the maker log of a blast job', () => {
     it('has one ticks event, with a row for each maker, purpose and stage, that adds up to every tick simulated', () => {
         const ticks = events.filter(it => it.event === 'ticks');
         expect(ticks).toHaveLength(1);
-        const rows = ticks[0].rows as { maker: string | null; purpose: string; stage: string; loop: string; runs: number; ticks: number }[];
+        const rows = ticks[0].rows as { maker: string | null; purpose: string; stage: string; loop: string; runs: number; ticks: number; credited_ticks?: number }[];
         expect(rows.length).toBeGreaterThan(0);
-        for (const row of rows) expect(Object.keys(row).sort()).toEqual(['left_out', 'loop', 'maker', 'purpose', 'runs', 'stage', 'ticks']);
+        for (const { credited_ticks, ...row } of rows) {
+            expect(Object.keys(row).sort()).toEqual(['left_out', 'loop', 'maker', 'purpose', 'runs', 'stage', 'ticks']);
+            // the ticks a run took from a warm-up already made, in the rows that have some: they are not among the simulated ones
+            if (credited_ticks !== undefined) expect(credited_ticks).toBeGreaterThan(0);
+        }
         expect(rows.reduce((sum, row) => sum + row.ticks, 0)).toBe(simulated_ticks);
         expect(simulated_ticks).toBeGreaterThan(0);
         expect(rows.filter(row => row.purpose === 'no_purpose')).toEqual([]);
@@ -328,11 +332,11 @@ it('times a listed unstable clock and the first holding clock before Done', asyn
     // fractional window cycle (480/7 ticks per hand) so the generation lists subtick clocks, unstable first and one holding later
     const config = withPlanningPeriod({ ...sample, setpoint: { ...sample.setpoint, items_per_second: 14 } }, 3);
     const events: MakerLogEvent[] = [];
-    let started = 0;
+    // from before the log starts its own count: a clock may be checked in the last millisecond before Done
+    const started = performance.now();
     let done = Infinity;
     const result = generateClockAlternatives(config, { logger: quiet, makerLog: event => events.push(event),
         onProgress: progress => {
-            if (!started) started = performance.now();
             if (progress.step === 'Done') done = (performance.now() - started) / 1000;
         },
     });
@@ -348,7 +352,8 @@ it('times a listed unstable clock and the first holding clock before Done', asyn
     expect(first_time.holds).toBe(false);
     expect(holding_time.holds).toBe(true);
     expect(first_time.seconds).toBeLessThan(holding_time.seconds);
-    expect(holding_time.seconds).toBeLessThan(done);
+    // the log rounds to a millisecond
+    expect(holding_time.seconds).toBeLessThanOrEqual(done + 0.0005);
 }, 240_000);
 
 it('puts stepped and left-out ticks and cut reasons in the job ledger with the maker log off', () => {
