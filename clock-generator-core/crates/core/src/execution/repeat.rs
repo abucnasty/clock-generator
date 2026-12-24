@@ -127,6 +127,20 @@ pub(super) struct CutWork {
     pub proved: bool,
 }
 
+impl CutWork {
+    pub fn add(&mut self, other: Self) {
+        let CutReasons { not_keyed, no_repeat, inexact_repeat, refused_quiet, jumped } = other.reasons;
+        let sums = &mut self.reasons;
+        sums.not_keyed += not_keyed;
+        sums.no_repeat += no_repeat;
+        sums.inexact_repeat += inexact_repeat;
+        sums.refused_quiet += refused_quiet;
+        sums.jumped += jumped;
+        self.left_out += other.left_out;
+        self.proved |= other.proved;
+    }
+}
+
 struct CutSample {
     elapsed: i64,
     dropped: f64,
