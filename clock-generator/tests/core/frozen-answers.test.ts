@@ -6,6 +6,7 @@
 // Delivering machine-pass input notices last-visited first and output notices first-visited first moves seven answers.
 // Counting output transfers on non-orbit repeats when record_histories is false moves 24 repeat_output_items from 0 to their true count.
 // Recording export-belt filler transfers when record_histories is false clears 12 bogus export_shortfalls (0/s) on PROCESSING_UNIT_80_CIRCUIT_EXPORT runs.
+// Sharing a container's items only among the inserters that carry them halves the window cycles of 12 steel answers.
 // The state a failed loss trial saves (`failure`, execution/loss_failure.rs) is no result and is left out of the comparison.
 //
 //   CLOCK_FROZEN_LINES=<a new folder>  also writes frozen.txt and now.txt there, a line a run (job TAB seq TAB answer text), for

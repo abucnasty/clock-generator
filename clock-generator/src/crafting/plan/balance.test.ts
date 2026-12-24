@@ -68,7 +68,7 @@ describe("a loop of machines that uses up everything it makes", () => {
         const science = registry.getAll().filter(Entity.isMachine).find(it => sameItem(it.output.item_name, itemRef("agricultural-science-pack")))!;
         const takers = outputPathOf(science, registry).feeders.map(it => ({ entity: it.entity_id.id, hand: 16 }));
         const seed = { counts: "made", item: itemRef("agricultural-science-pack"), outputs: [{ machine: science.entity_id.id, takers, feeders: [] }],
-            swings: fraction(1), hand: 16, idle_fillers: new Map() } as const;
+            swings: fraction(1), hand: 16 } as const;
         expect(() => balanceOf(facts, plannerGraphOf(facts), seed)).not.toThrow();
         expect(() => balanceOf(eggs, plannerGraphOf(eggs), seed)).toThrow(loopUsesAll("machine:4"));
     });
@@ -79,9 +79,8 @@ const rawOf = (file: string) => JSON.parse(fs.readFileSync(file, "utf8"));
 
 /**
  * Inserters that carry nothing: no filter, and their sink takes none of what their source gives. They have no edge of the
- * graph, yet the plan has always counted them: a container's fillers share what is taken from it among all of them, and
- * an inserter with no filter that takes the target out of its machine is one of its output inserters, with its own hand.
- * The figures are the demand walk's, which the balance replaced.
+ * graph and do not count among a container's fillers, which share each item among those that carry it. Yet an inserter with
+ * no filter that takes the target out of its machine is one of its output inserters, with its own hand.
  */
 describe("the balance with inserters that carry nothing", () => {
     const FIXTURES = {
@@ -133,17 +132,38 @@ describe("the balance with inserters that carry nothing", () => {
         expect(() => corePrepare(parsed, false)).toThrow("inserter:6: a belt pickup into neither a machine nor a buffer chest");
     });
 
-    it("an empty filler of a container counts among its fillers", async () => {
+    it("an empty filler of a container does not count among its fillers", async () => {
         const plan = await planOf(FIXTURES.steel_wagon_and_an_empty_filler(), false);
+        expect(plan).toEqual(await planOf(rawOf(config_paths.STEEL_PLATE_26_WAGON_CHEST), false));
         expect(plan).toMatchObject({
-            lcm: 18,
+            lcm: 6,
             transfers: ["inserter:3 steel-plate 38/1", "inserter:2 steel-plate 38/1", "inserter:1 iron-plate 95/2",
-                "inserter:4 iron-plate 95/6", "inserter:5 iron-ore 95/9"],
+                "inserter:4 iron-plate 95/2", "inserter:5 iron-ore 95/3"],
         });
-        expect((plan as { window_cycle_ticks: number }).window_cycle_ticks).toBeCloseTo(25255.384615384617, 6);
-        expect(await planOf(FIXTURES.steel_wagon_and_an_empty_filler(), true)).toEqual({
-            refused: "Cannot satisfy fractional swing constraint: sub-cycle 0 requires 47 swings, but maximum allowed is 4 due to insertion limits. "
-                + "Total swings: 765, cycle multiplier: 16.",
+        expect(await planOf(FIXTURES.steel_wagon_and_an_empty_filler(), true))
+            .toEqual(await planOf(rawOf(config_paths.STEEL_PLATE_26_WAGON_CHEST), true));
+    });
+});
+
+/** Held to the same figures by the Rust plan: container_share_tests.rs */
+describe("the balance of a container that several inserters fill", () => {
+    /** Hands a cycle by entity at one output swing: the steel furnace takes 5/4 hands of plates, of 5/6 hands of ore */
+    const handsOf = async (raw: unknown) => {
+        const { balance } = madeBalanceAt(await parseConfig(JSON.stringify(raw)) as Config, fraction(1));
+        return Object.fromEntries(balance.transfers.map(it => [it.entity, it.total.toString()]));
+    };
+
+    it("plans all of each item for the one inserter that carries it", async () => {
+        expect(await handsOf(rawOf(config_paths.STEEL_PLATE_26_WAGON_CHEST))).toEqual({
+            "inserter:3": "1", "inserter:2": "1", "inserter:1": "5/4", "inserter:4": "5/4", "inserter:5": "5/6",
+        });
+    });
+
+    it("shares an item among the two inserters that carry it, not the third that brings another", async () => {
+        const raw = rawOf(config_paths.STEEL_PLATE_26_WAGON_CHEST);
+        raw.inserters.push(raw.inserters[3]);
+        expect(await handsOf(raw)).toEqual({
+            "inserter:3": "1", "inserter:2": "1", "inserter:1": "5/4", "inserter:4": "5/8", "inserter:6": "5/8", "inserter:5": "5/6",
         });
     });
 });

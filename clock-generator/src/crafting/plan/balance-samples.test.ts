@@ -19,7 +19,8 @@ import { destroyedTargetBasisOf } from "./allocation/exhaust";
 
 /**
  * The oracle of the balance equations: every sample's transfers at several counts, recorded from the demand walk they
- * replaced (equal entry for entry, in its order, when both were there) and held to that record
+ * replaced (equal entry for entry, in its order, when both were there, but for a container that gets different items,
+ * which the walk shared among all its inserters) and held to that record
  */
 const SNAPSHOTS = path.join(__dirname, "__snapshots__");
 
@@ -84,16 +85,6 @@ function casesOf(config: Config): Case[] {
 
 const samples = Object.entries(config_paths);
 
-/**
- * Demands a cycle of today's plan carries less of than the feasibility demand needs, by sample, as `demand: carried <
- * needed`. A container that several inserters fill with different items passes on each item to an even share among all
- * of them, not among those that carry the item: the iron plate filler of the steel wagon hub plans half the plates the
- * steel furnace takes, and so the iron furnace half the ore it needs (the simulator judges the clock).
- */
-const KNOWN_SHORT: Record<string, readonly string[]> = {
-    STEEL_PLATE_26_WAGON_CHEST: ["input:machine:iron-plate#1: 65/6 < 65/3"],
-};
-
 describe("the balance equations of a cycle", () => {
     describe.each(samples)("of %s", (key, file) => {
         it("give every transfer the demand walk gave, in its order, and every hand of a period is whole", async () => {
@@ -143,7 +134,7 @@ describe("the balance equations of a cycle", () => {
                 const per_second = demand.edges.reduce((sum, edge) => sum.add(carriedOn(edge)), fraction(0)).multiply(60).divide(ticks);
                 if (per_second.subtract(demand.amount).get_numerator < 0) short.push(`${demand.key}: ${per_second} < ${demand.amount}`);
             }
-            expect(short).toEqual(KNOWN_SHORT[key] ?? []);
+            expect(short).toEqual([]);
         });
     });
 

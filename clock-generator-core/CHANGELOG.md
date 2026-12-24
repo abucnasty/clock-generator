@@ -97,6 +97,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - planning: an oversized whole-swing output cycle reaches the duration check for count backoff
 - execution: check sampled recovery on complete output counter cycles and report each copy's counts
 - belts: inserters other than the stack inserter place one item a drop at the belt's ticks
+- planning: share each item of a container only among the inserters that carry it
 
 ### Removed
 

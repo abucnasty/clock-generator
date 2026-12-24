@@ -495,8 +495,6 @@ struct Edge {
 struct View<'a> {
     build: &'a PlanBuild,
     edges: Vec<Edge>,
-    /// Inserters with no item, by the node they drop into
-    idle_fillers: Vec<(String, usize)>,
 }
 
 /// Transfers by entity in the order first listed; what is listed again of an entity is added to it
@@ -571,14 +569,7 @@ impl View<'_> {
         for d in &build.drills {
             edges.push(Edge { entity: d.key.clone(), item: d.item.clone(), via: Via::Placement, from: From::Machine(d.key.clone()), into: d.target.clone(), hand: f64::NAN });
         }
-        let mut idle_fillers: Vec<(String, usize)> = Vec::new();
-        for a in build.inserters.iter().filter(|a| a.items.is_empty()) {
-            match idle_fillers.iter_mut().find(|(k, _)| *k == a.sink) {
-                Some((_, n)) => *n += 1,
-                None => idle_fillers.push((a.sink.clone(), 1)),
-            }
-        }
-        View { build, edges, idle_fillers }
+        View { build, edges }
     }
 
     fn edges_of<'s>(&'s self, entity: &'s str) -> impl Iterator<Item = &'s Edge> {
@@ -701,28 +692,27 @@ impl View<'_> {
         }
     }
 
-    /// containerFillersOf: an even share among every inserter that drops into the container, idle ones too
+    /// containerFillersOf: item by item, an even share among the inserters that carry the item into the container
     fn container_fillers_of(&self, container: &str, downstream: &str, taken: &[(ItemRef, Fraction)], listing: &mut Listing, asked: &mut Asked) -> Res<()> {
         let fillers = self.fillers(container);
-        let idle = self.idle_fillers.iter().find(|(k, _)| k == container).map_or(0, |(_, n)| *n);
-        let sharing = (fillers.len() + idle) as f64;
-        for filler in fillers {
+        for filler in &fillers {
             let mut items: Vec<(ItemRef, Fraction)> = Vec::new();
             let mut total = parse(0.0)?;
             for (item, hands) in taken {
-                if !self.carries(&filler, item) {
+                if !self.carries(filler, item) {
                     continue;
                 }
+                let sharing = fillers.iter().filter(|f| self.carries(f, item)).count() as f64;
                 // the ratio of the hands as a number, as the plan has always counted it
-                let ratio = self.hand_of(downstream, item)? / self.hand_of(&filler, item)?;
+                let ratio = self.hand_of(downstream, item)? / self.hand_of(filler, item)?;
                 let hands = hands.div(&parse(sharing)?)?.mul(&parse(ratio)?)?;
                 items.push((item.clone(), hands));
                 total = total.add(&hands)?;
             }
             if !items.is_empty() {
-                let stack = self.hand_of(&filler, &items[0].0)?;
+                let stack = self.hand_of(filler, &items[0].0)?;
                 listing.add(Transfer { entity: filler.clone(), items: items.clone(), total, needed: None, stack })?;
-                self.fillers_of(&filler, &total, &items, listing, asked)?;
+                self.fillers_of(filler, &total, &items, listing, asked)?;
             }
         }
         Ok(())
@@ -2249,3 +2239,7 @@ pub fn belt_drop_ticks(speed: f64, belt_stack: f64, amount: f64) -> Res<f64> {
     let first_regular_n = (burst * speed / 120.0).ceil();
     Ok(1.0 + ((first_regular_n + drops - burst - 1.0) * 120.0 / speed).floor())
 }
+
+#[cfg(test)]
+#[path = "container_share_tests.rs"]
+mod container_share_tests;

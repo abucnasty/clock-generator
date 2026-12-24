@@ -10,8 +10,8 @@ import { itemLabel, ItemMap, ItemSet, sameItem, type ItemRef } from "../../data/
  *   over what a craft makes, times what the machine makes, split evenly among the inserters that bring it the item, over
  *   the edge's hand (a drill's in DRILL_ITEMS_PER_SWING items). A machine that places a result into the machine supplies
  *   all of that item, with no hand; a modelled fuel that comes with the ingredients is one more item a craft takes;
- * - an edge that fills a container moves its share of what every edge taking from the container moves, split evenly among
- *   the inserters that drop into the container, each at its own hand;
+ * - an edge that fills a container moves its share of what every edge taking from the container moves of its item, split
+ *   evenly among the inserters that carry the item into the container, each at its own hand;
  * - an edge that fills a lane moves its share of what every edge taking off the belt moves of its item, split evenly among
  *   the inserters that drop the item onto the belt, at its own hand; consumers outside the build that empty an export
  *   belt draw from its fillers too;
@@ -28,7 +28,8 @@ import { itemLabel, ItemMap, ItemSet, sameItem, type ItemRef } from "../../data/
  * so the system is solved with the fuel and without it.
  *
  * The demand walk this replaced eliminated every machine row at once. In exact fractions both give the same solution, and
- * on every sample and blast job they give the same fractions. They part, deliberately, where the walk's elimination grew
+ * on every sample and blast job they give the same fractions, but for a container that gets different items: the walk
+ * shared each item among all its inserters. They part, deliberately, where the walk's elimination grew
  * past what a fraction holds and was rounded: the circuit export build with its machines listed in the other order, at 97/13 output swings,
  * gave 184996821348687/9740259739640 hands of iron plate a cycle, where the rows solved loop by loop give 2716/143. Where
  * the exact figure itself does not fit a fraction (a denominator past 2^53, as an export's hands from a cycle of decimal
@@ -90,17 +91,8 @@ export interface SeedInserter {
     readonly hand: number;
 }
 
-/**
- * What the graph does not hold and the rows read: the inserters that carry nothing (their source gives none of what
- * their sink takes, and no filter names an item), which have no edge. Each still counts among the inserters that drop
- * into a container, which share what is taken from it evenly, by the container's node key.
- */
-interface SeedBase {
-    readonly idle_fillers: ReadonlyMap<string, number>;
-}
-
 /** What the target's edges move a cycle, for a target that counts an item made */
-interface MadeSeed extends SeedBase {
+interface MadeSeed {
     readonly counts: "made";
     readonly item: ItemRef;
     /**
@@ -119,14 +111,14 @@ interface MadeSeed extends SeedBase {
     readonly cycle_ticks?: number;
 }
 
-interface FluidSeed extends SeedBase {
+interface FluidSeed {
     readonly counts: "fluid";
     readonly outputs: readonly { readonly machine: string; readonly amount: Fraction }[];
     readonly cycle_ticks: number;
 }
 
 /** What the target's edges move a cycle, for a target that counts an item destroyed */
-export interface DestroyedSeed extends SeedBase {
+export interface DestroyedSeed {
     readonly counts: "destroyed";
     readonly item: ItemRef;
     /** Hands of the item brought into each machine a cycle */
@@ -188,8 +180,6 @@ interface BalanceView {
     readonly edges_of: ReadonlyMap<string, readonly GraphEdge[]>;
     /** Inserter and placement edges by the node they drop into (a lane's belt for a lane), in edge order */
     readonly into: ReadonlyMap<string, readonly GraphEdge[]>;
-    /** Inserters with no edge, by the container they drop into */
-    readonly idle_fillers: ReadonlyMap<string, number>;
     readonly splitter_feeders: ReadonlyMap<string, ItemMap<readonly string[]>>;
 }
 
@@ -199,7 +189,7 @@ function sinkOf(view: Pick<BalanceView, "node">, edge: GraphEdge): string {
     return node.kind === "lane" ? node.entity : node.key;
 }
 
-function viewOf(facts: PlannerFacts, graph: PlannerGraph, idle_fillers: ReadonlyMap<string, number>): BalanceView {
+function viewOf(facts: PlannerFacts, graph: PlannerGraph): BalanceView {
     const node = new Map(facts.nodes.map(it => [it.key, it]));
     const edges_of = new Map<string, GraphEdge[]>();
     const into = new Map<string, GraphEdge[]>();
@@ -213,7 +203,7 @@ function viewOf(facts: PlannerFacts, graph: PlannerGraph, idle_fillers: Readonly
         items.set(edge.item, edge.splitter_feeders);
         splitter_feeders.set(edge.entity, items);
     }
-    const view = { node, machines: facts.nodes.filter((it): it is MachineNode => it.kind === "machine"), edges_of, into, idle_fillers, splitter_feeders };
+    const view = { node, machines: facts.nodes.filter((it): it is MachineNode => it.kind === "machine"), edges_of, into, splitter_feeders };
     for (const edge of graph.edges) {
         pushTo(into, sinkOf(view, edge), edge);
     }
@@ -381,8 +371,8 @@ function fillersOf(view: BalanceView, entity: string, total: Fraction, items: re
 }
 
 /**
- * A container passes on what is taken from it: each inserter that drops into it moves its share of every item taken, an
- * even share among all of them, in its own hands
+ * A container passes on what is taken from it, item by item: each inserter that carries an item into it moves its share
+ * of what is taken of the item, an even share among those that carry the item, in its own hands
  */
 function containerFillersOf(
     view: BalanceView,
@@ -393,12 +383,12 @@ function containerFillersOf(
     asked: Asked,
 ): void {
     const fillers = entitiesOf((view.into.get(container) ?? []).filter(edge => edge.via === "inserter"));
-    const sharing = fillers.length + (view.idle_fillers.get(container) ?? 0);
     for (const filler of fillers) {
         const items: BalancedItem[] = [];
         let total = fraction(0);
         for (const take of taken) {
             if (!carries(view, filler, take.item)) continue;
+            const sharing = fillers.filter(it => carries(view, it, take.item)).length;
             // the ratio of the hands as a number, as the plan has always counted it
             const hands = take.hands.divide(sharing).multiply(downstreamHand(take.item) / handOf(view, filler, take.item));
             items.push({ item: take.item, hands });
@@ -677,7 +667,7 @@ function balanceDestroyed(view: BalanceView, seed: DestroyedSeed): Balance {
 
 /** The balance of a cycle: what every edge moves and every machine makes for what the target's edges move */
 export function balanceOf(facts: PlannerFacts, graph: PlannerGraph, seed: BalanceSeed): Balance {
-    const view = viewOf(facts, graph, seed.idle_fillers);
+    const view = viewOf(facts, graph);
     return seed.counts === "destroyed" ? balanceDestroyed(view, seed) : balanceMade(view, seed);
 }
 

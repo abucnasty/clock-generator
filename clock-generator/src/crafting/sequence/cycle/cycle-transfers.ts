@@ -32,15 +32,6 @@ export function transfersOfBalance(balance: Balance, registry: ReadableEntityReg
     }));
 }
 
-/** The inserters that carry nothing, which the graph has no edge of, counted by the entity they drop into */
-function idleFillersOf(registry: ReadableEntityRegistry): Map<string, number> {
-    const idle = new Map<string, number>();
-    for (const inserter of registry.getAll().filter(Entity.isInserter).filter(it => it.filtered_items.size === 0)) {
-        idle.set(inserter.sink.entity_id.id, (idle.get(inserter.sink.entity_id.id) ?? 0) + 1);
-    }
-    return idle;
-}
-
 /**
  * The balance of a cycle of a target that counts an item made: `swings` output swings of each output machine a cycle,
  * in hands of `output_stack_size`, split among the inserters that take the target out of the build; with `cycle_ticks`,
@@ -79,7 +70,6 @@ export function madeTargetBalance(
     const { facts, graph } = balanceBuildOf(config);
     return balanceOf(facts, graph, {
         counts: "made", item: output_machines[0].output.item_name, outputs, swings, output_shares, hand: output_stack_size, cycle_ticks,
-        idle_fillers: idleFillersOf(entity_registry),
     });
 }
 
@@ -88,7 +78,7 @@ export function fluidTargetBalance(
 ): Balance {
     const { facts, graph } = balanceBuildOf(config);
     return balanceOf(facts, graph, {
-        counts: "fluid", cycle_ticks, idle_fillers: idleFillersOf(registry),
+        counts: "fluid", cycle_ticks,
         outputs: machines.map(machine => ({ machine: machine.entity_id.id, amount: machine.output.amount_per_craft })),
     });
 }
@@ -136,6 +126,5 @@ export function destroyedTargetBalance(
         return { machine: machine.entity_id.id, bringing: bringing.map(it => it.entity_id.id), crafts, results };
     });
     const { facts, graph } = balanceBuildOf(config);
-    return balanceOf(facts, graph, { counts: "destroyed", item, hands: hands_per_machine, machines: seeds,
-        idle_fillers: idleFillersOf(entity_registry) });
+    return balanceOf(facts, graph, { counts: "destroyed", item, hands: hands_per_machine, machines: seeds });
 }
