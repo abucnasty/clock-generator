@@ -52,11 +52,11 @@ describe("the disturbance trials on the copies that share a dead-ended lane", ()
 
         const verdict = copiesDisturbanceTrial(config, windows, em_clock.window_cycle_ticks, 352, quiet)!;
         // the supplies are tried in the order the inserters meet them: the supercapacitors first, and that stop, run until the
-        // copies have stopped and restored at the place in the window cycle it came at, leaves copy 3 short for good
+        // copies have stopped and restored a quarter into the window cycle, leaves copy 3 short for good
         expect(verdict).toMatchObject({ survives: false, broken_by: "supercapacitor stops arriving", lanes: ["1/1", "1/2"], recovered_after_window_cycles: null,
-            trial: { cut_at: 0, until_stopped: true }, short: [{ copy: 3, items_per_window_cycle: [304, 304, 272] }] });
+            trial: { cut_at: 176, until_stopped: true }, short: [{ copy: 3, items_per_window_cycle: [288, 304, 288] }] });
         expect(verdict.text).toBe("Supercapacitor stops arriving at the entry of the supercapacitor lane, which the 11 copies share, and comes back. "
-            + "Copy 3 from the entry ends at 304, 304 and 272 a window cycle, where one copy makes 352.");
+            + "Copy 3 from the entry ends at 288, 304 and 288 a window cycle, where one copy makes 352.");
 
         // the accumulators stopped as in the game: copy 3 ends at 25 packs a second, 272 to 304 a window cycle, and the others at 352
         const { readings } = sharedLaneRunsOf(config);
