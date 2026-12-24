@@ -5,7 +5,7 @@ run-suite.py [options] [file filter ...]
 The whole local game suite (vitest.game.config.ts) as case-level jobs on every Factorio lane the guard allows.
 
 Vitest runs the cases of a file one after another, so a big file is one long job while the other lanes sit idle. This
-lists the suite's cases (`vitest list --json`), cuts them into jobs, orders the jobs longest first by the last known
+lists the suite's cases (`vitest list --no-static-parse --json`), cuts them into jobs, orders the jobs longest first by the last known
 duration of each case, and runs them on as many lanes as the guard's policy allows (machine.factorio_max, or -j). One
 combined result at the end: passed / failed / skipped / no result per case, and the exit code.
 
@@ -67,7 +67,7 @@ DEFAULT_DURATIONS = Path(__file__).resolve().parent / "case-seconds.json"
 JOB_OVERHEAD_SECONDS = 8
 UNKNOWN_CASE_SECONDS = 1.0
 MAX_CASES_PER_JOB = 40
-# test files whose cases must run in one job: file path (from clock-generator/) -> regex over the case's full name that
+# test files whose cases must run in one job: file path (from clock-generator/) -> regex over the case's listed name that
 # picks the group (cases with the same match stay together; None keeps the whole file). None today, see the docstring.
 KEEP_TOGETHER: dict[str, str | None] = {}
 
@@ -92,7 +92,8 @@ def js_escape(text: str) -> str:
 
 
 def full_name(listed: str) -> str:
-    """vitest list joins the suites and the test with ' > '; -t is matched against them joined with a space"""
+    """vitest list joins the suites and the test with ' > ', and -t is matched against that name; vitest's JSON report, and
+    with it the files of seconds and results, joins them with a space"""
     return listed.replace(" > ", " ")
 
 
@@ -107,7 +108,7 @@ def load_cases(path: Path, filters: list[str]) -> list[tuple[str, str]]:
         file = os.path.relpath(entry["file"], ROOT)
         if filters and not any(f in file for f in filters):
             continue
-        cases.append((file, full_name(entry["name"])))
+        cases.append((file, entry["name"]))
     return cases
 
 
@@ -267,17 +268,18 @@ class Runner:
 def collect(job: dict, out: Path) -> list[tuple[str, str, float]]:
     """(case, status, seconds) for each case of the job, from vitest's report; 'no result' when the report is missing"""
     report = out / "json" / (job["id"] + ".json")
+    names = [full_name(c) for c in job["cases"]]
     seen: dict[str, tuple[str, float]] = {}
     try:
         data = json.loads(report.read_text())
         for suite in data["testResults"]:
             for result in suite["assertionResults"]:
                 name = result["fullName"]
-                if name in job["cases"]:
+                if name in names:
                     seen[name] = (result["status"], (result.get("duration") or 0) / 1000)
     except (OSError, ValueError, KeyError):
         pass
-    return [(c, *seen.get(c, ("no result", 0.0))) for c in job["cases"]]
+    return [(name, *seen.get(name, ("no result", 0.0))) for name in names]
 
 
 def main() -> int:
@@ -307,9 +309,9 @@ def main() -> int:
     for sub in ("json", "logs", "guard", "events"):
         (out / sub).mkdir(parents=True, exist_ok=True)
 
-    # 1. the cases
+    # 1. the cases. Without --no-static-parse vitest reads the files without running them, and misses the names made in loops
     list_file = out / "list.json"
-    list_cmd = ["npx", "vitest", "list", "--config", "vitest.game.config.ts", f"--json={list_file}"]
+    list_cmd = ["npx", "vitest", "list", "--no-static-parse", "--config", "vitest.game.config.ts", f"--json={list_file}"]
     if guard:
         list_cmd = ["python3", str(guard / "guarded-run-budget.py"), args.owner, str(out / "guard" / "list"), "--wait", "14400", "--"] + list_cmd
     print("listing the game suite's cases ...", flush=True)
@@ -321,7 +323,7 @@ def main() -> int:
     if not cases:
         raise SystemExit("no case matches " + " ".join(args.filters))
     known = load_durations(args.durations)
-    seconds = {c: known[c] for c in cases if c in known}
+    seconds = {(f, n): known[f, full_name(n)] for f, n in cases if (f, full_name(n)) in known}
     jobs = pack(cases, seconds, args.chunk_seconds)
     check_patterns(jobs, cases)
 

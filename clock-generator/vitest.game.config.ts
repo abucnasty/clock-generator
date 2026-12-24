@@ -16,6 +16,8 @@ export default defineConfig({
     setupFiles: ['src/data/factorio-data-file.ts', 'tests/core/on-core.setup.ts'],
     env: { CLOCK_CORE_REQUIRED: '1' },
     fileParallelism: false,
+    // no transformed files kept on disk: each run reads the tests and the simulator as they are
+    fsModuleCache: false,
     silent: true,
   },
 });

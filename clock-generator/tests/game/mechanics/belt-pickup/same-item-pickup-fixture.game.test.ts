@@ -22,7 +22,7 @@ function simulatedHand(config: Config): string {
 }
 
 // Compare actual simulator grabs and the independently seeded lane-position replay against the game.
-describe.sequential("same-item moving pickup fixtures", () => {
+describe("same-item moving pickup fixtures", { concurrent: false }, () => {
     for (const speed of ["turbo", "express"] as const) for (const near_lane of [1, 2] as const) {
         for (const name of ["straight-belt", "underground-entrance", "underground-exit"]) {
             test(`${speed} ${name}, near lane ${near_lane}: reachable-stack rule predicts both lanes`, async context => {
