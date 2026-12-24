@@ -37,12 +37,20 @@ describe("a search in order", () => {
             const by = next() < 0.5 ? undefined : (a: number, b: number) => Math.abs(a - from) - Math.abs(b - from) || a - b;
             const whole = searchOf(holds, confirms, false, row, eligible, by);
             const ordered = searchOf(holds, confirms, true, row, eligible, by);
-            expect(whole.quick).toHaveLength(n);
+            const inRow = (a: number, b: number) => b >= 0 && b < n && (row === 0 || Math.floor(a / row) === Math.floor(b / row));
+            const alone = (c: number) => ![c - 1, c + 1].some(b => inRow(c, b) && holds[b]);
+            // only a candidate that could hold alone at most, both its neighbours failing, is left out
+            expect(Array.from({ length: n }, (_, c) => c).filter(c => !whole.quick.includes(c)).every(alone)).toBe(true);
             expect(new Set(ordered.quick).size).toBe(ordered.quick.length);
-            expect({ picked: ordered.picked, pick: ordered.pick }).toEqual({ picked: whole.picked, pick: whole.pick });
+            // the search in order may have met a candidate that holds alone, which the whole search leaves out
+            if (ordered.confirmed.every(c => whole.quick.includes(c))) {
+                expect({ picked: ordered.picked, pick: ordered.pick }).toEqual({ picked: whole.picked, pick: whole.pick });
+            } else {
+                expect(ordered.picked !== null || whole.picked === null).toBe(true);
+            }
             // a candidate is confirmed once at most, and never one the whole search would not confirm
             expect(new Set(ordered.confirmed).size).toBe(ordered.confirmed.length);
-            expect(ordered.confirmed.every(c => whole.confirmed.includes(c))).toBe(true);
+            expect(ordered.confirmed.every(c => whole.confirmed.includes(c) || !whole.quick.includes(c))).toBe(true);
         }
     });
 
@@ -52,6 +60,13 @@ describe("a search in order", () => {
         expect(ordered.pick).toBe(1);
         expect(ordered.quick).toEqual([1, 2, 0]);
         expect(searchOf(all, all, false).quick).toHaveLength(12);
+    });
+
+    it("tries every other candidate of a row first and none between two that fail", () => {
+        const holds = [false, true, false, false, false, true, true, false];
+        const { quick, pick } = searchOf(holds, holds, false);
+        expect(quick).toEqual([0, 2, 4, 6, 7, 5]);
+        expect(pick).toBe(5);
     });
 
     it("tries every candidate where none has its neighbours passing", () => {

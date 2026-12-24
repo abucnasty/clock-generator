@@ -32,6 +32,7 @@ import { fillsAreObserved } from "./fill-report";
 import { equalShareTaktClock, settledTaktClock, taktWindowRoomApplies, taktWindowRoomClock } from "./plan/takt-window-room";
 import { checkTaktDraftWindows, checkTaktPlanningHands, checkedTaktClock, checkedTaktDraft, taktOutputHandsApply, TaktOutputHandsError } from "./plan/takt-output-hands";
 import { withConfirmationCut } from "./confirmation-cut";
+import { BackoffSteps } from "./backoff-steps";
 
 /** New budget-pruned results retain planner-unit requests separately from legacy final-taker aggregate reporting. */
 export function terminalCountForAlternativePlanning(result: Pick<BlueprintGenerationResult, 'used_terminal_swing_count' | 'swing_backoff_report' | 'primitive_round_robin_polling' | 'secondary_planning'>): number {
@@ -711,13 +712,22 @@ export function generateClockWithSwingBackoff(
         expected_output_items: initial_result.stability_check.expected_output_items,
     };
 
-    for (let swings = initial_swing_count - 1; swings >= 1; swings--) {
-        if (!allowed(swings)) continue;
+    const countsLowered = () => window_cycle_frontier !== undefined || first_fractional_refusal !== undefined
+        || first_output_share_refusal !== undefined || first_takt_refusal !== undefined;
+    const steps = new BackoffSteps(initial_attempt);
+    // the counts from a leap's landing up are tried before it is taken: the first that holds is the answer, as in single steps
+    let landed: { swings: number; result: BlueprintGenerationResult } | null = null;
+    for (let swings = steps.next(); swings >= 1; swings = steps.next()) {
+        if (landed !== null && swings <= landed.swings) break;
+        if (!allowed(swings)) { steps.passOver(swings); continue; }
         logger.log(`Attempting terminal_swing_count=${swings}...`);
         const attempt_result = generateWithinBudget(withCount(swings), true);
         if (attempt_result === null) break;
-        if ((window_cycle_frontier !== undefined || first_fractional_refusal !== undefined || first_output_share_refusal !== undefined || first_takt_refusal !== undefined)
-            && generated_count !== undefined) swings = generated_count;
+        if (countsLowered()) {
+            steps.leaps = false;
+            if (generated_count !== undefined) swings = generated_count;
+            if (landed !== null && swings <= landed.swings) break;
+        }
 
         attempts.push({
             terminal_swing_count: swings,
@@ -732,11 +742,16 @@ export function generateClockWithSwingBackoff(
             `stable=${attempt_result.stability_check.holds}`
         );
 
-        if (attempt_result.stability_check.holds) {
+        if (steps.tried(attempts.at(-1)!) === "taken") {
             stable_result = attempt_result;
             stable_swing_count = swings;
             break;
         }
+        if (attempt_result.stability_check.holds) landed = { swings, result: attempt_result };
+    }
+    if (stable_result === null && landed !== null) {
+        stable_result = landed.result;
+        stable_swing_count = landed.swings;
     }
 
     const swing_backoff_report: SwingBackoffReport = {

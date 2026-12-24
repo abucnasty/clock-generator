@@ -76,17 +76,18 @@ interface SearchResult<C, Q extends QuickTrial, R> {
 }
 
 /** The indexes of the row a candidate belongs to: the unbroken stretch of the list that `neighbours` puts with it */
-function rowOf<C, Q extends QuickTrial>(tried: readonly Tried<C, Q>[], index: number, neighbours: (a: C, b: C) => boolean): { first: number; last: number } {
+function rowOf<C>(candidates: readonly C[], index: number, neighbours: (a: C, b: C) => boolean): { first: number; last: number } {
     let first = index;
     let last = index;
-    while (tried[first - 1] !== undefined && neighbours(tried[first - 1].candidate, tried[index].candidate)) first--;
-    while (tried[last + 1] !== undefined && neighbours(tried[last + 1].candidate, tried[index].candidate)) last++;
+    while (first > 0 && neighbours(candidates[first - 1], candidates[index])) first--;
+    while (last < candidates.length - 1 && neighbours(candidates[last + 1], candidates[index])) last++;
     return { first, last };
 }
 
 /** The passing neighbours a candidate has on one side, counted along its row of the candidate list, round the row when it wraps */
-function neighboursPassing<C, Q extends QuickTrial>(tried: readonly Tried<C, Q>[], index: number, direction: 1 | -1, neighbours: (a: C, b: C) => boolean, wraps: boolean): number {
-    const row = rowOf(tried, index, neighbours);
+function neighboursPassing<C, Q extends QuickTrial>(candidates: readonly C[], tried: readonly Tried<C, Q>[], index: number, direction: 1 | -1,
+    neighbours: (a: C, b: C) => boolean, wraps: boolean): number {
+    const row = rowOf(candidates, index, neighbours);
     const size = row.last - row.first + 1;
     let run = 0;
     for (let step = 1; step < size; step++) {
@@ -95,15 +96,15 @@ function neighboursPassing<C, Q extends QuickTrial>(tried: readonly Tried<C, Q>[
             if (!wraps) break;
             next = row.first + ((next - row.first) % size + size) % size;
         }
-        if (!tried[next].quick.holds) break;
+        if (tried[next]?.quick.holds !== true) break;
         run++;
     }
     return run;
 }
 
 /** The margin of a candidate: the fewer of its passing neighbours on either side */
-function marginOf<C, Q extends QuickTrial>(tried: readonly Tried<C, Q>[], index: number, neighbours: (a: C, b: C) => boolean, wraps = false): number {
-    return Math.min(neighboursPassing(tried, index, 1, neighbours, wraps), neighboursPassing(tried, index, -1, neighbours, wraps));
+function marginOf<C, Q extends QuickTrial>(candidates: readonly C[], tried: readonly Tried<C, Q>[], index: number, neighbours: (a: C, b: C) => boolean, wraps = false): number {
+    return Math.min(neighboursPassing(candidates, tried, index, 1, neighbours, wraps), neighboursPassing(candidates, tried, index, -1, neighbours, wraps));
 }
 
 /** The passing neighbours on each side a candidate needs to come before one without them; more are not preferred */
@@ -137,8 +138,16 @@ export function search<C, Q extends QuickTrial, R>(it: Search<C, Q, R>): SearchR
             if (result !== null) return found(result, tryAt(index));
         }
     }
-    it.candidates.forEach((_, index) => tryAt(index));
-    const rank = (t: Tried<C, Q>) => Math.min(MARGIN_WANTED, marginOf(tried, t.index, it.neighbours, it.wraps ?? false));
+    // every other candidate of a row first; one between two that fail is not tried: it could only hold alone, with no room
+    // to slip a step either way
+    it.candidates.forEach((_, index) => {
+        const { first, last } = rowOf(it.candidates, index, it.neighbours);
+        if ((index - first) % 2 === 0 || index === last) tryAt(index);
+    });
+    it.candidates.forEach((_, index) => {
+        if (tried[index] === undefined && (tried[index - 1].quick.holds || tried[index + 1].quick.holds)) tryAt(index);
+    });
+    const rank = (t: Tried<C, Q>) => Math.min(MARGIN_WANTED, marginOf(it.candidates, tried, t.index, it.neighbours, it.wraps ?? false));
     const ranked = tried.filter(t => t.quick.holds && (it.eligible?.(t.candidate) ?? true))
         .sort((a, b) => rank(b) - rank(a) || (order !== undefined ? order(a.candidate, b.candidate) : it.tieBreak?.(a, b) ?? 0));
     for (const pick of ranked.slice(0, MAX_CONFIRMATIONS)) {
