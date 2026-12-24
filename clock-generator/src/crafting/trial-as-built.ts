@@ -300,6 +300,9 @@ function executeAsBuiltCheck(
         { result, check, stock }, swings, sampled_start_owner, trace, !strict || discard !== undefined);
 }
 
+/** A quick trial of a clock whose starts run its whole counter takes each start phase of this many; the check of a clock that is kept takes all */
+const QUICK_COUNTER_START_EVERY = 3;
+
 /** The count of the start phases a check reports its progress against (see runAsBuiltCheck) */
 function startPhaseTotalOf(window_cycle_ticks: number, counter: SubtickWindowCycle | null, start_phases: number): number {
     return counter === null ? Math.min(start_phases, Math.floor((window_cycle_ticks - 1) / Math.max(1, Math.floor(window_cycle_ticks / start_phases))) + 1)
@@ -457,6 +460,8 @@ function afterTheLongRun<R extends AsBuiltRun["result"] | undefined>(
     if (trace) trace.mode = "sampled";
     const whole_warm_up_every = Math.max(1, Math.floor(start_phases / AS_BUILT_START_PHASES));
     for (const [at, offset] of start_shifts.entries()) {
+        // a start of a clock that repeats only over its whole counter runs that counter: a quick trial takes few of them
+        if (!strict && counter !== null && at % QUICK_COUNTER_START_EVERY !== QUICK_COUNTER_START_EVERY - 1) continue;
         // only its output count is read: the run is made with no final history and no transitions where the run backend
         // can leave them out (run-backend.ts `withMembersUnread`)
         const measured = (warm_up_to_output?: number) => withTickPurpose("start_phase", () => {
