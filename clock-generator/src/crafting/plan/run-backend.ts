@@ -562,7 +562,8 @@ function spanPartsOf(answer: any): { made: ReturnType<typeof madeAtEndsOf>; last
 function hookRun<T>(kind: "copies" | "alone" | "span" | "takes", input: CopiesSeamInput | AloneSeamInput, read: (answer: any, request: string) => T): T {
     const { to, counted } = session();
     const request = "ids" in input ? requestOf(input.config, input.options, { drops: true, shadow: true, output_lines: false })
-        : copiesRequestOf(input, kind === "copies" ? { shadow: true, output_lines: false } : { copies: true, shadow: true });
+        : copiesRequestOf(input, kind === "copies" ? { shadow: true, output_lines: false }
+            : { copies: true, shadow: true, flat_counts: true, ...(statesOutputLines(input.config) && { line_events: true }) });
     if (request.live.length) throw new SimulatorExecutionError(`Cannot send ${request.live.join(", ")} to the simulator.`);
     const answer = ask(to, counted, request.text);
     requireAnswer(answer, () => budgetInputsOf(input.config, input.options));
@@ -644,14 +645,15 @@ function ladderCoreCalls<S, F>(to: RunBackend, counted: RunCounts, input: Ladder
     let stop_at: number | null = 0;
     let calls = 0;
     let last: any;
-    // a config with an output belt or output lines: every call asks the `copies` member, whose belt hands, cut back to each
+    // a config with an output belt or output lines: every call asks for the belt hands, cut back to each
     // end's tick, are the span's (`copies_at_ends` gives no hands). Output lines of which no component installs give no hands:
     // the ladder goes on without the line
     const stated = (input.config as { output_belt?: unknown }).output_belt != null;
     const lines = statesOutputLines(input.config as { output_lines?: unknown });
     const belt = stated || lines;
     for (;;) {
-        const members: Record<string, boolean> = stop_at === null || belt ? { copies: true, shadow: true } : { shadow: true };
+        const members: Record<string, boolean> = stop_at === null ? { copies: true, shadow: true, flat_counts: true }
+            : { shadow: true, ...(belt && { copies_belt: true }) };
         if (lines) members.line_events = true;
         const request = ladderRequestOf(input, parts.window_cycles, stop_at, members);
         calls++;
@@ -662,7 +664,7 @@ function ladderCoreCalls<S, F>(to: RunBackend, counted: RunCounts, input: Ladder
         if (stated && last.copies?.output_belt === undefined) return { result: { spans }, calls, stop: "refused", last, refused: { reason: "copies.output_belt not given", at: calls, panic: false } };
         const hands = belt ? last.copies?.output_belt : undefined;
         // a rerun from tick 0 reaches the same ends: only the new ones are judged
-        for (let index = 0; index < entries.length; index++) {
+        for (let index = onEntry === undefined ? spans.length : 0; index < entries.length; index++) {
             const entry = entries[index];
             const last_tick = Number(entry.last_tick);
             const span = parts.spanOf(madeAtEndsOf(entry.made), last_tick, hands !== undefined ? outputBeltOf(hands, last_tick) : undefined, last.output_lines);

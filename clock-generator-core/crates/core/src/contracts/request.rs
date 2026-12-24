@@ -127,6 +127,10 @@ pub struct Members {
     pub transfer_plan: bool,
     /// What the lanes verdict reads of a run of the copies (`copyLaneTakes`; recording/copies.rs)
     pub copies: bool,
+    /// Encode copies.made as the same flat pairs used at ladder ends.
+    pub flat_counts: bool,
+    /// At a ladder stop, return just copies.output_belt alongside copies_at_ends.
+    pub copies_belt: bool,
     /// The output cycle plan's numbers, the output inserters and machines, the target, the window cycle (execution/outcome.rs)
     pub output_cycle_plan: bool,
     /// `fractionalStartOf`, `plannedTerminalSwingCount`, `plannedWithFractionalSwings` and each entity's total and
@@ -171,6 +175,8 @@ pub(crate) fn members_of(asked: Option<&OrderedJsonValue>) -> Result<Members, St
             "shadow" => &mut m.shadow,
             "transfer_plan" => &mut m.transfer_plan,
             "copies" => &mut m.copies,
+            "flat_counts" => &mut m.flat_counts,
+            "copies_belt" => &mut m.copies_belt,
             "output_cycle_plan" => &mut m.output_cycle_plan,
             "plan_marks" => &mut m.plan_marks,
             "drops" => &mut m.drops,

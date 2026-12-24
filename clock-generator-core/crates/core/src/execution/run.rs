@@ -1746,7 +1746,7 @@ fn run_clock(
         }
     });
     // the copies record goes in for `go_on_at` too; the member only where asked
-    let mut beside = crate::copies_record::Beside::default();
+    let mut beside = crate::copies_record::Beside { flat_counts: input.members.flat_counts, ..Default::default() };
     if input.members.copies && world.copies_record.is_some() && copies.is_some_and(|c| c.read_output_key) {
         let belt = world.belts.output_belt.as_mut().ok_or("output key requested without an output belt")?;
         let mut belt_key = vec![];
@@ -1782,6 +1782,11 @@ fn run_clock(
     } else if let Some(record) = world.copies_record.as_ref().filter(|_| input.members.copies) {
         beside.output_belt = world.belts.output_belt.as_ref().map(|belt| &belt.hands);
         copies_made = Some(written(record.member(&world.items, beside)));
+    } else if input.members.copies_belt && o.go_on_at.is_some() {
+        // Intermediate stops need only the belt hands. The made-only record above gives each end its counts.
+        #[derive(serde::Serialize)]
+        struct BeltOnly<B> { output_belt: B }
+        copies_made = world.belts.output_belt.as_ref().map(|belt| written(BeltOnly { output_belt: belt.hands.member() }));
     }
     let output_block_rows = o.output_block_trace.as_ref().map(|request|
         crate::output_block_trace::record(&mut world.clone(), &labels, &cold_plan_build, request)).transpose()?;

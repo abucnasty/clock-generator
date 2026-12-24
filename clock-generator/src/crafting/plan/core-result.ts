@@ -533,11 +533,15 @@ const wire_copies = z.object({
 });
 
 
+const wire_without_made = wire_copies.omit({ made: true });
+
 export function copiesTakesOf(value: unknown): CopyLaneTakes {
     if (value !== null && typeof value === "object" && "refused" in value) {
         throw new Error(`the core's copies refused: ${String(value.refused)}`);
     }
-    const copies = wire_copies.parse(value);
+    const flat = recordOf(value).made_flat;
+    const copies = flat === undefined ? wire_copies.parse(value)
+        : { ...wire_without_made.parse(value), made: madeAtEndsOf(flat) };
     return {
         takes: copies.takes,
         made: copies.made,

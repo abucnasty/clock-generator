@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { outputLinesEvidenceOf, queuedHandsOf } from "./core-result";
+import { copiesTakesOf, outputLinesEvidenceOf, queuedHandsOf } from "./core-result";
 
 it("reads the same deliveries and queues at every cut of compact output hands", () => {
     const terminal = { line: "out", belt: 2, lane: 1 };
@@ -22,4 +22,12 @@ it("reads the same deliveries and queues at every cut of compact output hands", 
         expect(queuedHandsOf(compact, to)).toEqual(queuedHandsOf(plain, to));
     }
     expect(() => queuedHandsOf({ ...compact, events: [[4, 1, 0, 1, 1, null, null, 5, null, 1, 5, 9]] }, 40)).toThrow();
+});
+
+it("reads flat production counts in the same order as the ordinary copies member", () => {
+    const common = { takes: [], last_tick: 15, stops: [], taker_hands: [] };
+    const row = { copy: 2, kind: "output_inserter", id: 5 };
+    const made = [{ ...row, counts: [{ tick: 7, amount: 4 }, { tick: 12, amount: 0.5 }] }];
+    expect(copiesTakesOf({ ...common, made_flat: [{ ...row, counts: [7, 4, 12, 0.5] }] })).toEqual(copiesTakesOf({ ...common, made }));
+    expect(() => copiesTakesOf({ ...common, made_flat: [{ ...row, counts: [7] }] })).toThrow();
 });
