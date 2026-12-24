@@ -1,11 +1,15 @@
 // `npm run lint`: ESLint, the item-ref guard and the package guard, side by side. Prints the output of each when it ends, and
 // fails when one of them does.
 import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const cwd = fileURLToPath(new URL('..', import.meta.url));
+// wherever npm put the package: in the root's node_modules or in this folder's
+const eslint = path.join(path.dirname(createRequire(import.meta.url).resolve('eslint/package.json')), 'bin/eslint.js');
 const checks = {
-    'ESLint': ['node_modules/eslint/bin/eslint.js', '.'],
+    'ESLint': [eslint, '.'],
     'item-ref guard': ['../clock-generator/scripts/item-ref-guard.js', 'tsconfig.app.json'],
     'package guard': ['../clock-generator/scripts/engine-boundaries.js', 'tsconfig.app.json'],
 };

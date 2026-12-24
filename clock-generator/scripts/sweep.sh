@@ -7,8 +7,7 @@
 #
 # Run it before and after a change to the simulator or the planner, then scripts/compare-sweeps.py.
 # For the sweep of another commit, build a worktree of it and name it:
-#   git worktree add .scratch/base <commit> && ln -s "$PWD/node_modules" .scratch/base/clock-generator/node_modules
-#   (cd .scratch/base/clock-generator && npx tsc)
+#   git worktree add .scratch/base <commit> && .scratch/base/clock-generator/scripts/worktree/setup.sh .scratch/base --no-ui
 #   CLOCK_GENERATOR_ROOT=.scratch/base/clock-generator scripts/sweep.sh .scratch/base-off
 # Keep results under .scratch/, which git ignores: /tmp is emptied on a reboot.
 here=$(cd "$(dirname "$0")" && pwd)

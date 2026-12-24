@@ -29,8 +29,15 @@ can change during the test. A fix that cannot wait ships the same way, from `pro
 
    The second command does nothing when the branch contains `prod`. If not, it merges `prod` into the branch.
 
-3. Set the next version in `clock-generator/package.json` and `clock-generator-ui/package.json`, and in their
-   `package-lock.json` files. The two packages must show the same version.
+3. Set the next version in the two packages.
+
+   ```bash
+   npx -y npm@11.19.0 version <version> --workspaces --no-git-tag-version --package-lock-only
+   ```
+
+   The command changes `version` in `clock-generator/package.json` and in `clock-generator-ui/package.json`, and the two
+   entries of these packages in the `package-lock.json` of the root folder. Make sure that `git diff` shows these four
+   lines and no other line. The `package.json` of the root folder has no version.
 
 4. List the changelog entries of the pull requests that were merged since the last release.
 

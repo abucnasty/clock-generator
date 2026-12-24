@@ -90,6 +90,22 @@ Changelogs and pull requests say "user", never "player".
   appropriate category of the current version when a change matters to core maintainers or host integrators. Also give an
   entry for the user changelog in the description when the change affects generator users.
 
+## Installing
+
+The `package.json` in the root folder names `clock-generator` and `clock-generator-ui` as npm workspaces, with one
+`package-lock.json` beside it.
+
+- `npm ci` in the root folder or in `clock-generator-ui/` installs the packages of both. Most go into `node_modules` in the
+  root, and those of which the engine needs another version into `clock-generator/node_modules`.
+- `npm ci` in `clock-generator/` installs only the engine's packages and removes the page's. The engine's checks run after
+  it, and the page's do not until the next `npm ci` in the root.
+- After a change of a dependency, write the lock file with the npm version of CI, which the log of its install step names:
+  `npx -y npm@11.19.0 install --package-lock-only` in the root. An older npm drops fields that it does not know.
+- Leave `packageManager` and `devEngines` out of the root's `package.json`. With npm in either, `actions/setup-node` caches
+  packages by itself, also in the jobs that hold the secrets of the site.
+- The engine has TypeScript 5 and 7 in one `node_modules`, and so does the page, because the command `tsc` has to be
+  version 7 in both. A test checks the lock file for it.
+
 ## Where files belong
 
 - `clock-generator-core/`: the simulator core in Rust, a cargo workspace. The site's build compiles its WebAssembly module, and Node generation and the blast load its native add-on. Building the UI needs Rust: see [its README](clock-generator-core/README.md).
@@ -107,7 +123,7 @@ Changelogs and pull requests say "user", never "player".
   - `docs/`: the documentation generators and checks (`npm run docs:fields`, `docs:game-labels`; see
     [docs/README.md](docs/README.md#checks)).
   - `changelog/`: `check.js` checks the Changelog slot of a pull request, and `entries.js` lists the entries since the last release.
-  - `worktree/setup.sh` gives a worktree its own `node_modules`; `worktree/orphans.sh` lists or stops a worktree's leftover vitest and harness Factorio processes.
+  - `worktree/setup.sh` gives a worktree its own `node_modules` ([installing](#installing)); `worktree/orphans.sh` lists or stops a worktree's leftover vitest and harness Factorio processes.
 
 The [game verification guide](clock-generator/tests/game/README.md) explains setup, fixture conventions, capture commands and measured evidence.
 
@@ -449,11 +465,11 @@ counts a blueprint string as different when only the generator's version in it i
 examples. The three examples are also blast jobs. So an engine change that moves them also moves the record, with its entry in
 `record/MOVES.md` ([the record](#the-record-of-the-blast-jobs)).
 
-**How.** From `clock-generator-ui/`, build the engine, install the UI's packages, build the Rust core's module, then refresh:
+**How.** From `clock-generator-ui/`, install the packages, build the engine and the Rust core's module, then refresh:
 
 ```bash
-npm run build:deps                  # the engine: npm ci and its build (dist/), which the UI loads
-npm ci                              # the UI's packages, Vitest among them
+npm ci                              # the packages of the engine and of the UI
+npm run build:deps                  # the engine's build (dist/), which the UI loads
 npm run build:core                  # the Rust core's module, src/worker/core/engine_wasm_session.wasm
 npm run refresh:worker-reference    # generates and checks the three examples, and writes the files that changed
 ```
@@ -501,7 +517,8 @@ release can start from any commit of it.
 1. Choose a commit of `master` and try it. The run summary of `release.yml` for that commit has an address for this commit only,
    which later merges do not change. This is the UAT.
 2. Make the branch `release/<slug>` from that commit. If it does not contain `prod`, merge `prod` into it.
-3. Bump the generator version in `clock-generator` and `clock-generator-ui`, with their lock files.
+3. Bump the generator version in `clock-generator` and `clock-generator-ui`: both `package.json` files and the two entries in the
+   root's `package-lock.json`. [Release a version](docs/maintainer/release-a-version.md) has the command.
 4. Write the dated section of the version in the changelog. `node clock-generator/scripts/changelog/entries.js` lists the entries
    of the pull requests merged since the last release: merge them into the few themes a user notices. The lines that stand under
    `[Unreleased]` are taken along into the section.

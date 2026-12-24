@@ -52,23 +52,39 @@ const aliases = Object.entries(compilerOptions.paths).map(([name, [target]]) => 
   replacement: fileURLToPath(new URL(target.replace(/\/\*$/, ''), import.meta.url)),
 }))
 
-const muiSourceOf = (name: string) => existsSync(new URL(`./node_modules/@mui/material/${name}/index.js`, import.meta.url)) ? `@mui/material/${name}`
-  : ['alpha', 'useTheme', 'ThemeProvider'].includes(name) ? '@mui/material/styles' : '@mui/material'
+// What `import { … } from '@mui/material'` names without a folder of its own
+const mui_shared: Record<string, string> = {
+  alpha: '@mui/material/styles', createTheme: '@mui/material/styles', ThemeProvider: '@mui/material/styles', useTheme: '@mui/material/styles',
+  useEventCallback: '@mui/material/utils',
+}
+const muiSourceOf = (name: string, folder: string) => {
+  if (existsSync(resolve(folder, name, 'index.js'))) return `@mui/material/${name}`
+  // the index would serve any name, and slow the tests down without a word
+  if (!mui_shared[name]) throw new Error(`mui-imports: ${folder} has no folder ${name}. Name its entry in mui_shared (vite.config.ts).`)
+  return mui_shared[name]
+}
 
 // Tests only: `import { Box } from '@mui/material'` loads Box from its own folder. The index loads all of MUI, which every
 // test file would do anew; the production build drops what it does not use by itself.
-const muiImports = (): Plugin => ({
-  name: 'mui-imports',
-  enforce: 'pre',
-  transform(code, id) {
-    if (id.includes('/node_modules/') || !code.includes(`'@mui/material'`)) return null
-    // as many lines as before, so that an error names the right one
-    return { map: null, code: code.replace(/^import \{([^}]*)\} from '@mui\/material';?/gm, (statement, list: string) => list.split(',')
-      .map(name => name.trim()).filter(name => name && !name.startsWith('type '))
-      .map(name => muiSourceOf(name).endsWith(`/${name}`) ? `import ${name} from '${muiSourceOf(name)}';` : `import { ${name} } from '${muiSourceOf(name)}';`)
-      .join(' ') + '\n'.repeat(statement.split('\n').length - 1)) }
-  },
-})
+const muiImports = (): Plugin => {
+  // wherever npm put the package: in the root's node_modules or in this folder's. Not found, this throws
+  const folder = dirname(createRequire(import.meta.url).resolve('@mui/material/package.json'))
+  const importOf = (name: string) => {
+    const source = muiSourceOf(name, folder)
+    return source.endsWith(`/${name}`) ? `import ${name} from '${source}';` : `import { ${name} } from '${source}';`
+  }
+  return {
+    name: 'mui-imports',
+    enforce: 'pre',
+    transform(code, id) {
+      if (id.includes('/node_modules/') || !code.includes(`'@mui/material'`)) return null
+      // as many lines as before, so that an error names the right one
+      return { map: null, code: code.replace(/^import \{([^}]*)\} from '@mui\/material';?/gm, (statement, list: string) => list.split(',')
+        .map(name => name.trim()).filter(name => name && !name.startsWith('type '))
+        .map(importOf).join(' ') + '\n'.repeat(statement.split('\n').length - 1)) }
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => {

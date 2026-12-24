@@ -25,8 +25,8 @@ With Node.js installed:
 
 ```bash
 cd clock-generator-ui
-npm install
-npm run build:deps   # installs and builds the engine in ../clock-generator
+npm ci               # the packages of the engine and of the site
+npm run build:deps   # builds the engine in ../clock-generator
 npm run dev          # the site at the address Vite prints
 ```
 
@@ -37,7 +37,7 @@ npm run dev          # the site at the address Vite prints
 
 See [Contributing](CONTRIBUTING.md) for resource organization and choosing checks appropriate to a change.
 
-In `clock-generator` (after `npm install`):
+In `clock-generator` (after `npm ci` in the root folder):
 
 ```bash
 npm test                 # the unit tests

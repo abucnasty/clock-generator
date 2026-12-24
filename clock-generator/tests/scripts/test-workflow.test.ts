@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -424,12 +424,12 @@ describe('the compiled Rust core in test.yml', () => {
 
     it('runs every part of the build script of the UI, which a release runs whole', () => {
         const { scripts } = JSON.parse(read('clock-generator-ui/package.json')) as { scripts: Record<string, string> };
-        // a release has no caches of these jobs: its one command installs, compiles, type-checks and bundles everything
+        // a release has no caches of these jobs: after its `npm ci`, one command compiles, type-checks and bundles everything
         expect(scripts.build).toBe('npm run build:deps && npm run build:core && tsc -b && vite build');
-        expect(scripts['build:deps']).toBe('cd ../clock-generator && npm ci && npm run build');
+        expect(scripts['build:deps']).toBe('cd ../clock-generator && npm run build');
         expect(read('.github/scripts/rust-core.sh')).toContain('wasm) cd "$ROOT/clock-generator-ui" && npm run build:core ;;');
         for (const id of ['ui', 'browser']) {
-            expect.soft(workflow.step(id, 'Install the engine'), id).toMatchObject({ run: 'npm ci', 'working-directory': 'clock-generator' });
+            expect.soft(workflow.step(id, 'Install'), id).toMatchObject({ run: 'npm ci', 'working-directory': '.' });
             expect.soft(workflow.step(id, 'Build the engine'), id).toMatchObject({ run: 'npm run build', 'working-directory': 'clock-generator' });
         }
         for (const id of wasm_jobs) {
@@ -460,18 +460,34 @@ describe('the compiled Rust core in test.yml', () => {
         }
     });
 
-    it('installs packages in the UI jobs only when the cache has none for these lock files', () => {
-        for (const id of ['unit-checks', 'ui', 'ui-samples', 'browser']) {
-            const steps = workflow.steps(id);
-            const installs = steps.filter(step => /\bnpm (?:ci|install)\b/.test(step.run ?? ''));
-            expect(installs, id).toHaveLength(2);
-            for (const install of installs) {
-                const [, modules] = /^steps\.due\.outputs\.due != 'false' && steps\.([\w-]+)\.outputs\.cache-hit != 'true'$/.exec(install.if!)!;
-                const restore = steps.find(step => step.id === modules)!;
-                expect.soft(restore.with!.key, id).toContain('package-lock.json');
-                expect.soft(restore.with, id).not.toHaveProperty('restore-keys');
+    it('installs packages once in a job, and only when the cache has none for these package files', () => {
+        const page = ['unit-checks', 'ui', 'ui-samples', 'browser'];
+        for (const [kind, ids] of Object.entries({ all: page, engine: ['unit-shards', 'docs', 'generation-shards', 'record-shards'] })) {
+            for (const id of ids) {
+                const steps = workflow.steps(id);
+                const installs = steps.filter(step => /\bnpm (?:ci|install)\b/.test(step.run ?? ''));
+                expect(installs, id).toHaveLength(1);
+                expect.soft(installs[0].if, id).toMatch(/(^| && )steps\.modules\.outputs\.cache-hit != 'true'$/);
+                // the page needs the packages of both folders; `npm ci` in the engine's folder, where its jobs run, installs only the engine's
+                expect.soft(installs[0]['working-directory'], id).toBe(kind === 'all' ? '.' : undefined);
+                const restore = steps.find(step => step.id === 'modules')!;
+                expect.soft(restore.with, id).toEqual({
+                    path: 'node_modules\nclock-generator/node_modules\n',
+                    key: `node-modules-${kind}-\${{ runner.os }}-\${{ runner.arch }}-node24-\${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}`,
+                });
+                expect.soft(workflow.step(id, 'Save node_modules').with, id).toEqual(restore.with);
             }
         }
+    });
+
+    it('has one lock file, and nothing that makes setup-node cache packages in a job with secrets', () => {
+        const root = JSON.parse(read('package.json')) as Record<string, unknown>;
+        expect(root.workspaces).toEqual(['clock-generator', 'clock-generator-ui']);
+        // with either field naming npm, setup-node 7 keeps a cache without being asked, also in the jobs that deploy the site
+        for (const field of ['packageManager', 'devEngines']) expect.soft(root, field).not.toHaveProperty(field);
+        // a version here would be one more to raise for a release
+        expect(root).not.toHaveProperty('version');
+        for (const folder of ['clock-generator', 'clock-generator-ui']) expect.soft(existsSync(path.join(repository, folder, 'package-lock.json')), folder).toBe(false);
     });
 
     it('saves each cargo folder in one job, with the paths and the key it is restored with', () => {

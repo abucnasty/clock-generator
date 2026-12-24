@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "npm run build:deps && npm run build:core && tsc -b && vite build",
-    "build:deps": "cd ../clock-generator && npm ci && npm run build",
+    "build:deps": "cd ../clock-generator && npm run build",
     "build:core": "node ../clock-generator-core/scripts/build.mjs wasm",
     "build:core:local": "node ../clock-generator-core/scripts/build.mjs wasm --local",
     "lint": "node scripts/lint.mjs",
@@ -34,7 +34,7 @@
     "@mui/icons-material": "^7.3.11",
     "@mui/material": "^7.3.11",
     "@xyflow/react": "^12.12.1",
-    "clock-generator": "file:../clock-generator",
+    "clock-generator": "*",
     "fp-ts": "2.16.11",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
