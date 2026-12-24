@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""cut-fixture.py <recordings folder> <output folder> [--check]
+"""cut-fixture.py <recordings folder> <output folder> [--check] [--set <name>]
 
 Cuts the belt-pickup recordings of every inserter kind (README.md: how they are recorded) into the traces the core
-replay reads (tests/core/replays/belt-pickup-kinds.test.ts). <recordings folder> holds one folder per set (full,
-underground, lanes, window, phases, sparse), each with one folder per game (oin-meta.json, oin-belt-pickups.jsonl.zst).
+replay reads (tests/core/replays/belt-pickup-kinds.test.ts). recorded-sets.json beside this script describes the sets.
+<recordings folder> holds one folder per set (its "recordings"), each with one folder per game (oin-meta.json,
+oin-belt-pickups.jsonl.zst). --set cuts one set, needs no other set's recordings and leaves the other sets' files alone.
 Writes <output folder>/<set>/<game>.json.zst, one file per game, and prints the bytes of each set and their sum. Over
-the cap it stops with exit code 1 before it writes anything. --check cuts and counts only. --self-test (alone) runs the
+the cap (with --set, the files of the other sets in <output folder> count too) it stops with exit code 1 before it
+writes anything. --check cuts and counts only. --self-test (alone) runs the
 hand-made checks of the departure marker and the clipped hand.
 
 A recording's sample t shows the game after its update t - 1; the inserter is let go at sample 0, so update 0 is its
@@ -43,9 +45,11 @@ import subprocess
 import sys
 
 CAP = 26_214_400  # 25 MiB
-SETS = (("matrix", "full"), ("underground", "underground"), ("one-lane", "lanes"), ("window", "window"), ("start-phase", "phases"), ("sparse", "sparse"))
-TRACES = {"matrix": 1760, "underground": 40, "one-lane": 40, "window": 12, "start-phase": 320, "sparse": 120}
-LAYOUT = {None: "side-straight", "belt": "side-straight", "entrance": "side-entrance", "exit": "side-exit"}
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "recorded-sets.json"), encoding="utf-8") as _file:
+    _DESCRIBED = json.load(_file)
+SETS = {it["name"]: it for it in _DESCRIBED["sets"]}
+# a recording made before the recorder wrote the place has none: a straight belt
+LAYOUT = {None: _DESCRIBED["layouts"]["belt"], **_DESCRIBED["layouts"]}
 
 
 class CutError(Exception):
@@ -90,11 +94,11 @@ def hands_of(held, hand_at):
 
 
 def last_sample(name, job, held):
-    if name == "sparse": return 3000
-    if name != "start-phase": return 600
+    last = SETS[name]["last"]
+    if isinstance(last, int): return last
     for s in range(1, len(held)):
-        if held[s] < held[s - 1]: return min(s + 10, 400)
-    raise CutError("no delivery in a start-phase recording")
+        if held[s] < held[s - 1]: return min(s + last["after_first_delivery"], last["at_most"])
+    raise CutError(f"no delivery in a {name} recording")
 
 
 def cut_cell(name, game, meta, ticks, index):
@@ -153,9 +157,9 @@ def complete(name, trace):
     """The completion rule of the trace's set"""
     deliveries = len(trace["hands"])
     key, feed_every = trace["key"], trace["settings"]["feed_every"]
-    if name == "start-phase":
+    if not isinstance(SETS[name]["last"], int):
         ok = deliveries >= 1 and trace["hands"][0][4] == key["hand"]
-    elif name == "sparse" and key["kind"] == "inserter" and key["quality"] == "normal" and key["hand"] > 1:
+    elif feed_every > 1 and key["kind"] == "inserter" and key["quality"] == "normal" and key["hand"] > 1:
         ok = deliveries == (1 if key["stack"] == 4 and feed_every in (21, 22, 25) else 0)
     else:
         ok = deliveries >= 5
@@ -200,21 +204,30 @@ def self_test():
 
 def main():
     if "--self-test" in sys.argv: self_test()
-    argv = [a for a in sys.argv[1:] if a != "--check"]
+    argv, chosen = [a for a in sys.argv[1:] if a != "--check"], list(SETS)
+    if "--set" in argv:
+        at = argv.index("--set")
+        chosen = argv[at + 1:at + 2]
+        del argv[at:at + 2]
+        if not chosen or chosen[0] not in SETS: sys.exit(f"--set takes one of {', '.join(SETS)}")
     if len(argv) != 2: sys.exit(__doc__)
     source, target = argv
     files, sizes, counts = {}, collections.Counter(), collections.Counter()
-    for name, folder in SETS:
+    for name in chosen:
+        folder = SETS[name]["recordings"]
         for game in sorted(os.listdir(f"{source}/{folder}")):
             meta, ticks = load(f"{source}/{folder}/{game}")
             traces = [cut_cell(name, game, meta, ticks, index) for index in range(len(meta["cells"]))]
             body = compressed(json.dumps({"game": meta["base"], "recorder": meta["mods"].get("clock-generator-recorder"), "traces": traces}, separators=(",", ":")))
             files[f"{name}/{game}.json.zst"] = body
             sizes[name] += len(body); counts[name] += len(traces)
-    for name, _ in SETS: print(f"{name}: {counts[name]} traces, {sizes[name]} bytes")
-    total = sum(sizes.values())
+    for name in chosen: print(f"{name}: {counts[name]} traces, {sizes[name]} bytes")
+    others = sum(os.path.getsize(f"{target}/{name}/{file}") for name in SETS if name not in chosen and os.path.isdir(f"{target}/{name}")
+                 for file in os.listdir(f"{target}/{name}"))
+    total = sum(sizes.values()) + others
     print(f"total: {total} bytes, cap {CAP}")
-    if dict(counts) != TRACES: sys.exit(f"the sets hold {dict(counts)}, not {TRACES}")
+    expected = {name: SETS[name]["traces"] for name in chosen}
+    if {name: counts[name] for name in chosen} != expected: sys.exit(f"the sets hold {dict(counts)}, not {expected}")
     if total > CAP: sys.exit(f"over the cap of {CAP} bytes: nothing written")
     if "--check" in sys.argv: return
     for path, body in files.items():

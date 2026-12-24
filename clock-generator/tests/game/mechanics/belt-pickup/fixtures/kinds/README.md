@@ -4,7 +4,8 @@ Factorio 2.1.24 (Space Age), recorder mod `clock-generator-recorder` 0.12.0, rec
 2026-12-09 and 2026-12-10. 2,292 traces of one inserter taking iron plates from a belt beside it into a chest that is
 emptied every tick. The replay (`tests/core/replays/belt-pickup-kinds*.test.ts`) runs each one on the core's tick. It builds
 every key with no belt pickup refused (the part option `any_belt_pickup`), so a key that the simulator does not run yet
-is still held against its recording; the table of the keys that run is `inserter-spec.ts` (`BELT_PICKUP_NOT_ADMITTED`).
+is still held against its recording; the table of the keys that run is `inserter-spec.ts` (`BELT_PICKUP_PLACES` and
+`BELT_PICKUP_NOT_ADMITTED`). [recorded-sets.json](recorded-sets.json) describes the sets to the replay and to the cutter.
 
 | Set | Folder | Traces | Samples kept | What varies |
 |---|---|---|---|---|
@@ -44,6 +45,34 @@ Each file is one game: `{game, recorder, traces}`. The fields of a trace are lis
   open 1 in sample u). The replay sets it before update u as a control that is on or off, of the game-clock kind,
   without look-ahead.
 
+## Replay
+
+Commands run from `clock-generator/`.
+
+| Command | What it replays |
+|---|---|
+| `npm test` | The everyday part: every trace of a set whose `everyday` is null, else the files its `everyday` names |
+| `npm run replay:belt-pickups` | Every trace. Run it when a place is admitted, and before a merge that changes the simulator or the pickup rules |
+| `BELT_PICKUP_RECORDINGS=<folder> npm test -- tests/core/replays/belt-pickup-kinds-folder.test.ts` | Every `.json.zst` in a folder anywhere, before it is committed. `BELT_PICKUP_FOLDER_REPORT=<file>` writes a line for each trace |
+
+Every run sends each key of the table through the generator and the core.
+
+## Add a recorded place
+
+1. Put the traces in a folder here and give the set an entry in `recorded-sets.json`: its `traces`, the last sample kept,
+   the layouts and lane uses it records in full (`places`), and its `everyday` part. For a new place that part is turbo
+   belts with stacks of 4: `{ "files": "turbo-s4-", "traces": <their number> }`. A layout the recorder names for the
+   first time also goes into `layouts`.
+2. Add the place to `BELT_PICKUP_PLACES` (`inserter-spec.ts`) and to `PLACES` (`belt_pickup_keys.rs` in the core), with the
+   same values. A place with fewer qualities, belts or belt stacks than the first one also gets its words for a refusal
+   (`limits`).
+3. List a recorded key that does not match in both tables (`BELT_PICKUP_NOT_ADMITTED`, `NOT_ADMITTED`). For the
+   legendary stack inserter list the trace in `BELT_PICKUP_KNOWN_MISMATCHES` instead.
+4. `clears_not_tested_warning` on the place ends the "not tested" warning of the legendary stack inserter there, except
+   for a hand that was not recorded and for a known mismatch.
+
+A lane use other than both, near or far, a mapped bend and the end of a straight belt need code of their own.
+
 ## Record again
 
 `node record-belt-pickups.js <built clock-generator folder> <new folder> --belt <tier> --stack <1..4> --supply
@@ -52,5 +81,6 @@ Each file is one game: `{game, recorder, traces}`. The fields of a trace are lis
 `--feed-every <N>` (sparse). The smaller sets take a cells file: the normal and the legendary inserter of each kind
 at the hand that all the research gives. The recorder here is the one that made the recordings but for the place it
 reads `.env` from; it was not run again after that change. Then `python3 -I cut-fixture.py <recordings> .` (`--check`
-counts only; `--self-test` runs the hand-made checks of the departure marker). The cutter stops before it writes
+counts only; `--set <name>` cuts one set and needs only its recordings; `--self-test` runs the hand-made checks of the
+departure marker). The cutter stops before it writes
 anything when the files sum to more than 26,214,400 bytes (25 MiB); they sum to 600,848.

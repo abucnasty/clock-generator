@@ -409,6 +409,7 @@
  "tests/core/replays/belt-pickup-clips.test.ts": 0.3,
  "tests/core/replays/belt-pickup-kinds-express.test.ts": 13.8,
  "tests/core/replays/belt-pickup-kinds-fast.test.ts": 13.3,
+ "tests/core/replays/belt-pickup-kinds-folder.test.ts": 0.5,
  "tests/core/replays/belt-pickup-kinds-transport.test.ts": 12.8,
  "tests/core/replays/belt-pickup-kinds-turbo.test.ts": 15.9,
  "tests/core/replays/belt-pickup-kinds.test.ts": 13.5,

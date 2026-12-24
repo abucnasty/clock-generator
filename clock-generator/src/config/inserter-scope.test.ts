@@ -13,7 +13,7 @@ import { Entity } from "../entities/entity";
 import { EntityId } from "../entities/entity-id";
 import { itemsPutInto } from "../entities/chest/items-put-into";
 import { assertInsertersInScope, beltPickupSinkRefusal, cellOf, cellOfFacts, insertersScopeProblem, type BeltPickupCell, type BeltPickupFacts } from "./inserter-scope";
-import { beltPickupKeyText, beltPickupRecordedKeys, type BeltPickupKey } from "../entities/inserter/metadata/inserter-spec";
+import { BELT_PICKUP_PLACES, beltPickupKeyText, beltPickupRecordedKeys, type BeltPickupKey, type BeltPickupPlace } from "../entities/inserter/metadata/inserter-spec";
 import { BeltPickupSinkError } from "./errors";
 import { createInserterCoverageValidator, validateInserterCoverage } from "./inserter-coverage-validator";
 import { config_paths } from "./config-paths";
@@ -248,6 +248,24 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
         expect(cellOfFacts(facts({ hand: 11 }), differ(key => key.hand === 10))).toMatchObject({ outcome: "hand not recorded" });
         expect(refusedAs(cellOfFacts(facts({ hand: 11 }), differ(key => key.kind === "bulk-inserter" && key.quality === "normal")))).toEqual(
             ["hand", expect.stringContaining("(no hand of 11, and this combination is not supported with a recorded hand). The nearest supported combination: an uncommon bulk-inserter with hand 12 on belt stack 4 of a turbo-transport-belt")]);
+    });
+
+    it("runs in a place that is recorded once the place has an entry, and only as recorded there", () => {
+        const [everywhere] = BELT_PICKUP_PLACES;
+        const added: BeltPickupPlace = { layout: "side-exit", lanes: "near", hands: { "bulk-inserter": [12] }, qualities: ["normal", "rare"], belts: ["fast-transport-belt"], stacks: [2], supplies: ["backed"],
+            limits: "the words of this place" };
+        const cell = (fields: Partial<BeltPickupFacts> = {}, end: "dead_end" | "infinite" | null = "dead_end", stack = 2) => cellOfFacts(facts({
+            layout: "side-exit", quality: "rare", belt: "fast-transport-belt", lanes: [{ item: itemRef("iron-plate"), stack, end }, { item: null, stack, end: null }], ...fields,
+        }), [], [everywhere, added]);
+        expect(cell()).toMatchObject({ outcome: "admitted", keys: [{ layout: "side-exit", lanes: "near", supply: "backed" }] });
+        expect(cell({ hand: 11 })).toMatchObject({ outcome: "hand not recorded", recorded_hands: [12] });
+        expect(refusedAs(cell({ quality: "epic" }))).toEqual(["not recorded", expect.stringContaining("(the words of this place). The nearest supported combination: a rare bulk-inserter with hand 12 on belt stack 2 of a fast-transport-belt")]);
+        // another belt stack, a supply that was not recorded, a lane that may have it, a hand recorded elsewhere, a kind that was not recorded here
+        for (const refused of [cell({}, "dead_end", 4), cell({}, "infinite"), cell({}, null), cell({ hand: 10 }), cell({ prototype: "fast-inserter", hand: 4 })]) {
+            expect(refused.outcome).toBe("refused");
+        }
+        // the far lane there has no entry
+        expect(refusedAs(cell({ near_lane: 2 }))).toEqual(["not recorded", expect.stringContaining("beside an underground belt, with its item on one lane only")]);
     });
 
     it("is judged on the hand it takes the item with: an item that stacks lower cuts the hand", () => {

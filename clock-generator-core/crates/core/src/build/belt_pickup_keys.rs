@@ -1,26 +1,64 @@
 //! The belt pickups recorded in the game (Factorio 2.1.24) for every inserter, and which of them the core runs. The
-//! same table as the generator's (inserter-spec.ts `BELT_PICKUP_RECORDED_HANDS`, `BELT_PICKUP_NOT_ADMITTED`; the lookup
+//! same table as the generator's (inserter-spec.ts `BELT_PICKUP_PLACES`, `BELT_PICKUP_NOT_ADMITTED`; the lookup
 //! inserter-scope.ts `cellOfFacts`): a test of the generator sends every key through both.
-//!
-//! Recorded beside a straight belt with the item on both lanes: each kind, in each quality, with each of its hands
-//! (the last is the hand that all the research gives), on each of the four belts, in belt stacks of 1 to 4, on a moving
-//! and on a backed-up lane. Recorded beside an underground belt's entrance and exit, and beside a straight belt with the
-//! item on one lane (near or far): normal and legendary quality, the research hand, a turbo belt, belt stacks of 4.
 
 use super::Belt;
 use crate::ItemRef;
-/// The recorded hands of each kind; the last is the research hand
-const RECORDED_HANDS: [(&str, &[f64]); 5] = [
+
+/// One recorded place: where the inserter takes from the belt, on which lanes the item lies, and what was recorded
+/// there. The recordings of a place hold every combination of its values.
+struct Place {
+    layout: &'static str,
+    /// both, near or far
+    lanes: &'static str,
+    /// The recorded inserters, each with the hands it was recorded with
+    hands: &'static [(&'static str, &'static [f64])],
+    qualities: &'static [&'static str],
+    belts: &'static [&'static str],
+    stacks: &'static [f64],
+    /// The recorded supplies: true a backed-up lane, false a moving one
+    backed: &'static [bool],
+}
+
+/// Every kind with each of its hands
+const EVERY_HAND: &[(&str, &[f64])] = &[
     ("inserter", &[1.0, 4.0]),
     ("long-handed-inserter", &[1.0, 4.0]),
     ("fast-inserter", &[1.0, 4.0]),
     ("bulk-inserter", &[10.0, 12.0]),
     ("stack-inserter", &[4.0, 15.0, 16.0]),
 ];
-const RECORDED_QUALITIES: [&str; 5] = ["normal", "uncommon", "rare", "epic", "legendary"];
+/// Every kind with the hand that all the research gives
+const RESEARCH_HAND: &[(&str, &[f64])] = &[
+    ("inserter", &[4.0]),
+    ("long-handed-inserter", &[4.0]),
+    ("fast-inserter", &[4.0]),
+    ("bulk-inserter", &[12.0]),
+    ("stack-inserter", &[16.0]),
+];
 /// The belts by the engine's belt speed (belt-speed.ts)
-const RECORDED_BELTS: [(f64, &str); 4] = [(15.0, "transport-belt"), (30.0, "fast-transport-belt"), (45.0, "express-transport-belt"), (60.0, "turbo-transport-belt")];
-const RECORDED_LAYOUTS: [&str; 3] = ["side-straight", "side-entrance", "side-exit"];
+const BELTS: [(f64, &str); 4] = [(15.0, "transport-belt"), (30.0, "fast-transport-belt"), (45.0, "express-transport-belt"), (60.0, "turbo-transport-belt")];
+
+const EVERY_COMBINATION: Place = Place {
+    layout: "side-straight",
+    lanes: "both",
+    hands: EVERY_HAND,
+    qualities: &["normal", "uncommon", "rare", "epic", "legendary"],
+    belts: &["transport-belt", "fast-transport-belt", "express-transport-belt", "turbo-transport-belt"],
+    stacks: &[1.0, 2.0, 3.0, 4.0],
+    backed: &[false, true],
+};
+const NORMAL_AND_LEGENDARY_ON_TURBO: Place =
+    Place { hands: RESEARCH_HAND, qualities: &["normal", "legendary"], belts: &["turbo-transport-belt"], stacks: &[4.0], ..EVERY_COMBINATION };
+
+/// The recorded places, one entry for each layout and lane use
+const PLACES: &[Place] = &[
+    Place { layout: "side-straight", lanes: "both", ..EVERY_COMBINATION },
+    Place { layout: "side-entrance", lanes: "both", ..NORMAL_AND_LEGENDARY_ON_TURBO },
+    Place { layout: "side-exit", lanes: "both", ..NORMAL_AND_LEGENDARY_ON_TURBO },
+    Place { layout: "side-straight", lanes: "near", ..NORMAL_AND_LEGENDARY_ON_TURBO },
+    Place { layout: "side-straight", lanes: "far", ..NORMAL_AND_LEGENDARY_ON_TURBO },
+];
 
 /// The recorded pickups in which the core's hand differs from the game's, by their key text: not admitted
 const NOT_ADMITTED: &[&str] = &[];
@@ -40,22 +78,30 @@ pub(super) struct BeltPickup<'a> {
     pub items: Vec<(&'a ItemRef, f64)>,
 }
 
-fn recorded_hands(kind: &str, straight_both: bool) -> &'static [f64] {
-    let hands = RECORDED_HANDS.iter().find(|(k, _)| *k == kind).map_or(&[][..], |(_, h)| *h);
-    if straight_both { hands } else { &hands[hands.len().saturating_sub(1)..] }
+impl Place {
+    fn hands_of(&self, kind: &str) -> Option<&'static [f64]> {
+        self.hands.iter().find(|(k, _)| *k == kind).map(|(_, hands)| *hands)
+    }
+}
+
+/// The hands recorded for a kind in any place, empty for a kind that was not recorded
+fn hands_of_kind(kind: &str) -> Vec<f64> {
+    PLACES.iter().filter_map(|place| place.hands_of(kind)).flatten().copied().collect()
+}
+
+/// The hands recorded for a kind in a layout and lane use. Where the kind was not recorded it is the largest hand
+/// recorded elsewhere.
+fn recorded_hands(kind: &str, layout: &str, lanes: &str) -> Vec<f64> {
+    PLACES.iter().find(|place| place.layout == layout && place.lanes == lanes).and_then(|place| place.hands_of(kind))
+        .map_or_else(|| hands_of_kind(kind).into_iter().max_by(f64::total_cmp).into_iter().collect(), <[f64]>::to_vec)
 }
 
 #[allow(clippy::too_many_arguments)]
 fn admitted(kind: &str, quality: &str, hand: f64, belt: &str, stack: f64, backed: bool, layout: &str, lanes: &str) -> bool {
-    let straight_both = layout == "side-straight" && lanes == "both";
-    if !RECORDED_LAYOUTS.contains(&layout) || (layout != "side-straight" && lanes != "both") || !recorded_hands(kind, straight_both).contains(&hand) {
-        return false;
-    }
-    let recorded = if straight_both {
-        RECORDED_QUALITIES.contains(&quality) && RECORDED_BELTS.iter().any(|(_, b)| *b == belt) && [1.0, 2.0, 3.0, 4.0].contains(&stack)
-    } else {
-        (quality == "normal" || quality == "legendary") && belt == "turbo-transport-belt" && stack == 4.0
-    };
+    let recorded = PLACES.iter().any(|place| {
+        place.layout == layout && place.lanes == lanes && place.hands_of(kind).is_some_and(|hands| hands.contains(&hand))
+            && place.qualities.contains(&quality) && place.belts.contains(&belt) && place.stacks.contains(&stack) && place.backed.contains(&backed)
+    });
     let text = format!("{quality} {kind} hand {hand}, {belt} stack {stack}, {}, {layout}, {lanes}", if backed { "backed" } else { "moving" });
     recorded && !NOT_ADMITTED.contains(&text.as_str())
 }
@@ -97,7 +143,7 @@ pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
     let carried: Vec<_> = p.lanes.iter().filter(|lane| p.items.iter().any(|(item, _)| Some(*item) == lane.0)).collect();
     let hand = carried.first().and_then(|lane| p.items.iter().find(|(item, _)| Some(*item) == lane.0))
         .or(p.items.first()).map_or(0.0, |i| i.1);
-    let belt = RECORDED_BELTS.iter().find(|(s, _)| *s == p.belt_speed).map(|(_, b)| *b);
+    let belt = BELTS.iter().find(|(s, _)| *s == p.belt_speed).map(|(_, b)| *b);
     let mut stacks: Vec<f64> = Vec::new();
     for l in &carried {
         if !stacks.contains(&l.1) {
@@ -114,7 +160,8 @@ pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
             belt.unwrap_or("a belt of no recorded speed"),
         ))
     };
-    if !RECORDED_HANDS.iter().any(|(k, _)| *k == p.kind) || !RECORDED_LAYOUTS.contains(&p.layout) {
+    let of_the_kind = hands_of_kind(p.kind);
+    if of_the_kind.is_empty() || !PLACES.iter().any(|place| place.layout == p.layout) {
         return refused();
     }
     let Some(belt) = belt else { return refused() };
@@ -149,12 +196,12 @@ pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
         return refused();
     }
     let admitted_at = |at: f64| supplies.iter().all(|&backed| admitted(p.kind, p.quality, at, belt, stacks[0], backed, p.layout, lanes));
-    let recorded = recorded_hands(p.kind, p.layout == "side-straight" && lanes == "both");
+    let recorded = recorded_hands(p.kind, p.layout, lanes);
     // a hand outside the recorded hands of the kind runs where a recorded hand does; one of them runs only as recorded
     let runs = if recorded.contains(&hand) {
         admitted_at(hand)
     } else {
-        !recorded_hands(p.kind, true).contains(&hand) && recorded.iter().any(|&at| admitted_at(at))
+        !of_the_kind.contains(&hand) && recorded.iter().any(|&at| admitted_at(at))
     };
     if runs { None } else { refused() }
 }
@@ -217,6 +264,13 @@ mod tests {
         assert_eq!(refusal(&one_lane), None);
         one_lane.near_lane = Some(2);
         assert_eq!(refusal(&one_lane), None, "the far lane, moving");
+    }
+
+    #[test]
+    fn a_layout_and_lane_use_has_one_place() {
+        for (at, place) in PLACES.iter().enumerate() {
+            assert!(!PLACES[..at].iter().any(|other| other.layout == place.layout && other.lanes == place.lanes), "{} {}", place.layout, place.lanes);
+        }
     }
 
     #[test]

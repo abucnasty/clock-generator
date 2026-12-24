@@ -171,30 +171,62 @@ export interface BeltPickupKey {
 }
 
 /**
- * The belt pickups recorded in the game for every inserter, and which of them the simulator runs.
- * The recordings and their replay: tests/core/replays/belt-pickup-kinds.test.ts.
- *
- * Recorded beside a straight belt with the item on both lanes: each of these kinds, in each quality, with each of its
- * hands below (the last is the hand that all the research gives), on each of the four belts, in belt stacks of 1 to 4,
- * on a moving and on a backed-up lane. Recorded beside an underground belt's entrance and exit, and beside a straight
- * belt with the item on one lane (near or far): normal and legendary quality, the research hand, a turbo belt, belt
- * stacks of 4, both supplies.
- *
- * A recorded pickup is admitted (the simulator runs it) unless BELT_PICKUP_NOT_ADMITTED lists it. The core holds the
- * same table (clock-generator-core, build/belt_pickup_keys.rs); a test sends every key through both.
+ * One recorded place: where the inserter takes from the belt, on which lanes the item lies, and what was recorded there.
+ * The recordings of a place hold every combination of its values.
  */
-export const BELT_PICKUP_RECORDED_HANDS: Readonly<Record<string, readonly number[]>> = {
+export interface BeltPickupPlace {
+    readonly layout: string;
+    readonly lanes: BeltPickupKey["lanes"];
+    /** The recorded inserters, each with the hands it was recorded with */
+    readonly hands: Readonly<Record<string, readonly number[]>>;
+    readonly qualities: readonly string[];
+    readonly belts: readonly string[];
+    readonly stacks: readonly number[];
+    readonly supplies: readonly BeltPickupSupply[];
+    /** What a refusal says was recorded, for a place with fewer qualities, belts or belt stacks than the straight belt with both lanes */
+    readonly limits?: string;
+    /**
+     * Set when the "not tested" warning of the legendary stack inserter goes in this place, for the hands and belt stacks
+     * recorded here that the simulator matches (config/pickup-calibration.ts)
+     */
+    readonly clears_not_tested_warning?: boolean;
+}
+
+/** The hands recorded for each kind. The last is the one that all the research gives. */
+const EVERY_HAND: BeltPickupPlace["hands"] = {
     "inserter": [1, 4],
     "long-handed-inserter": [1, 4],
     "fast-inserter": [1, 4],
     "bulk-inserter": [10, 12],
     "stack-inserter": [4, 15, 16],
 };
-export const BELT_PICKUP_RECORDED_QUALITIES: readonly string[] = ["normal", "uncommon", "rare", "epic", "legendary"];
-export const BELT_PICKUP_RECORDED_BELTS: readonly string[] = ["transport-belt", "fast-transport-belt", "express-transport-belt", "turbo-transport-belt"];
-export const BELT_PICKUP_RECORDED_STACKS: readonly number[] = [1, 2, 3, 4];
-/** The pickup layouts recorded for another inserter than the legendary stack inserter */
-export const BELT_PICKUP_RECORDED_LAYOUTS: readonly string[] = ["side-straight", "side-entrance", "side-exit"];
+const RESEARCH_HAND: BeltPickupPlace["hands"] = Object.fromEntries(Object.entries(EVERY_HAND).map(([kind, hands]) => [kind, hands.slice(-1)]));
+
+/** The belts from the slowest to the fastest */
+export const BELT_PICKUP_BELTS: readonly string[] = ["transport-belt", "fast-transport-belt", "express-transport-belt", "turbo-transport-belt"];
+
+const EVERY_COMBINATION = {
+    hands: EVERY_HAND, qualities: ["normal", "uncommon", "rare", "epic", "legendary"], belts: BELT_PICKUP_BELTS, stacks: [1, 2, 3, 4], supplies: ["moving", "backed"],
+} as const;
+const NORMAL_AND_LEGENDARY_ON_TURBO = {
+    hands: RESEARCH_HAND, qualities: ["normal", "legendary"], belts: ["turbo-transport-belt"], stacks: [4], supplies: ["moving", "backed"],
+    limits: "beside an underground belt, and with the item on one lane, only normal and legendary inserters on a turbo belt with belt stacks of 4",
+} as const;
+
+/**
+ * The belt pickups recorded in the game for every inserter, one entry for each layout and lane use. The recordings and
+ * their replay: tests/core/replays/belt-pickup-kinds.test.ts.
+ *
+ * A recorded pickup is admitted (the simulator runs it) unless BELT_PICKUP_NOT_ADMITTED lists it. The core holds the
+ * same table (clock-generator-core, build/belt_pickup_keys.rs), and a test sends every key through both.
+ */
+export const BELT_PICKUP_PLACES: readonly BeltPickupPlace[] = [
+    { layout: "side-straight", lanes: "both", ...EVERY_COMBINATION },
+    { layout: "side-entrance", lanes: "both", ...NORMAL_AND_LEGENDARY_ON_TURBO },
+    { layout: "side-exit", lanes: "both", ...NORMAL_AND_LEGENDARY_ON_TURBO },
+    { layout: "side-straight", lanes: "near", ...NORMAL_AND_LEGENDARY_ON_TURBO },
+    { layout: "side-straight", lanes: "far", ...NORMAL_AND_LEGENDARY_ON_TURBO },
+];
 
 export function beltPickupKeyText(key: BeltPickupKey): string {
     return `${key.quality} ${key.kind} hand ${key.hand}, ${key.belt} stack ${key.stack}, ${key.supply}, ${key.layout}, ${key.lanes}`;
@@ -206,41 +238,61 @@ export function beltPickupKeyText(key: BeltPickupKey): string {
  */
 export const BELT_PICKUP_NOT_ADMITTED: readonly string[] = [];
 
-/** The hands recorded for a kind in a layout and lane use: every recorded hand beside a straight belt with both lanes, else the research hand */
-export function beltPickupRecordedHands(kind: string, layout: string, lanes: BeltPickupKey["lanes"]): readonly number[] {
-    const hands = BELT_PICKUP_RECORDED_HANDS[kind] ?? [];
-    return layout === "side-straight" && lanes === "both" ? hands : hands.slice(-1);
+/** A recording of the legendary stack inserter in which the simulator differs from the game */
+export interface BeltPickupMismatch {
+    /** The pickup, by its key text */
+    readonly key: string;
+    /** The recording, by its id, and where it first differs */
+    readonly trace: string;
+    readonly sample: number;
+    readonly what: string;
+}
+
+/**
+ * The known mismatches of the legendary stack inserter. It is never refused, so it keeps generating there, and it keeps
+ * its "not tested" warning. For any other inserter a mismatch belongs in BELT_PICKUP_NOT_ADMITTED.
+ */
+export const BELT_PICKUP_KNOWN_MISMATCHES: readonly BeltPickupMismatch[] = [
+    { key: "legendary stack-inserter hand 16, fast-transport-belt stack 2, backed, side-straight, both", trace: "matrix/fast-s2-backed-lboth/52", sample: 34, what: "lane stock" },
+    { key: "legendary stack-inserter hand 15, fast-transport-belt stack 2, backed, side-straight, both", trace: "matrix/fast-s2-backed-lboth/53", sample: 34, what: "lane stock" },
+];
+
+/** The recorded place of a layout and lane use, undefined where nothing was recorded */
+export function beltPickupPlaceOf(layout: string, lanes: BeltPickupKey["lanes"], places: readonly BeltPickupPlace[] = BELT_PICKUP_PLACES): BeltPickupPlace | undefined {
+    return places.find(place => place.layout === layout && place.lanes === lanes);
+}
+
+/** The hands recorded for a kind in any place, smallest first; empty for a kind that was not recorded */
+export function beltPickupHandsOfKind(kind: string, places: readonly BeltPickupPlace[] = BELT_PICKUP_PLACES): readonly number[] {
+    return [...new Set(places.flatMap(place => place.hands[kind] ?? []))].sort((a, b) => a - b);
+}
+
+/** The hands recorded for a kind in a layout and lane use. Where the kind was not recorded it is the largest hand recorded elsewhere. */
+export function beltPickupRecordedHands(kind: string, layout: string, lanes: BeltPickupKey["lanes"], places: readonly BeltPickupPlace[] = BELT_PICKUP_PLACES): readonly number[] {
+    return beltPickupPlaceOf(layout, lanes, places)?.hands[kind] ?? beltPickupHandsOfKind(kind, places).slice(-1);
+}
+
+/** Whether the recordings of a place hold this pickup */
+export function beltPickupPlaceHolds(place: BeltPickupPlace, key: BeltPickupKey): boolean {
+    return place.layout === key.layout && place.lanes === key.lanes && (place.hands[key.kind] ?? []).includes(key.hand)
+        && place.qualities.includes(key.quality) && place.belts.includes(key.belt) && place.stacks.includes(key.stack) && place.supplies.includes(key.supply);
 }
 
 /** Whether the game recordings hold this pickup */
-export function beltPickupKeyRecorded(key: BeltPickupKey): boolean {
-    if (!BELT_PICKUP_RECORDED_LAYOUTS.includes(key.layout) || (key.layout !== "side-straight" && key.lanes !== "both")) return false;
-    if (!beltPickupRecordedHands(key.kind, key.layout, key.lanes).includes(key.hand)) return false;
-    if (key.layout === "side-straight" && key.lanes === "both") {
-        return BELT_PICKUP_RECORDED_QUALITIES.includes(key.quality) && BELT_PICKUP_RECORDED_BELTS.includes(key.belt)
-            && BELT_PICKUP_RECORDED_STACKS.includes(key.stack);
-    }
-    return (key.quality === "normal" || key.quality === "legendary") && key.belt === "turbo-transport-belt" && key.stack === 4;
+export function beltPickupKeyRecorded(key: BeltPickupKey, places: readonly BeltPickupPlace[] = BELT_PICKUP_PLACES): boolean {
+    return places.some(place => beltPickupPlaceHolds(place, key));
 }
 
 /** Whether the simulator runs this pickup: recorded, and not in the list of the pickups that differ from the game */
-export function beltPickupKeyAdmitted(key: BeltPickupKey, not_admitted: readonly string[] = BELT_PICKUP_NOT_ADMITTED): boolean {
-    return beltPickupKeyRecorded(key) && !not_admitted.includes(beltPickupKeyText(key));
+export function beltPickupKeyAdmitted(key: BeltPickupKey, not_admitted: readonly string[] = BELT_PICKUP_NOT_ADMITTED, places: readonly BeltPickupPlace[] = BELT_PICKUP_PLACES): boolean {
+    return beltPickupKeyRecorded(key, places) && !not_admitted.includes(beltPickupKeyText(key));
 }
 
 /** Every recorded pickup, each once */
-export function beltPickupRecordedKeys(): BeltPickupKey[] {
-    const keys: BeltPickupKey[] = [];
-    const places: [string, BeltPickupKey["lanes"]][] = [["side-straight", "both"], ["side-entrance", "both"], ["side-exit", "both"], ["side-straight", "near"], ["side-straight", "far"]];
-    for (const [layout, lanes] of places) for (const kind of Object.keys(BELT_PICKUP_RECORDED_HANDS)) for (const quality of BELT_PICKUP_RECORDED_QUALITIES) {
-        for (const hand of beltPickupRecordedHands(kind, layout, lanes)) for (const belt of BELT_PICKUP_RECORDED_BELTS) for (const stack of BELT_PICKUP_RECORDED_STACKS) {
-            for (const supply of ["moving", "backed"] as const) {
-                const key = { kind, quality, hand, belt, stack, supply, layout, lanes };
-                if (beltPickupKeyRecorded(key)) keys.push(key);
-            }
-        }
-    }
-    return keys;
+export function beltPickupRecordedKeys(places: readonly BeltPickupPlace[] = BELT_PICKUP_PLACES): BeltPickupKey[] {
+    return places.flatMap(({ layout, lanes, hands, qualities, belts, stacks, supplies }) => Object.entries(hands).flatMap(([kind, of_kind]) =>
+        qualities.flatMap(quality => of_kind.flatMap(hand => belts.flatMap(belt => stacks.flatMap(stack =>
+            supplies.map(supply => ({ kind, quality, hand, belt, stack, supply, layout, lanes }))))))));
 }
 
 /**

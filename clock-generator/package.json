@@ -76,6 +76,7 @@
     "test": "npm run compile && vitest run --project unit --project unit-source --project core-replay --project core-replay-source",
     "test:generation": "npm run compile && vitest run --project generation",
     "test:all": "npm run compile && vitest run",
+    "replay:belt-pickups": "npm run compile && BELT_PICKUP_REPLAY=all vitest run --project core-replay tests/core/replays/belt-pickup-kinds",
     "test:game": "vitest run --config vitest.game.config.ts",
     "test:game:watch": "FACTORIO_HARNESS_WATCH=1 vitest run --config vitest.game.config.ts tests/game/builds/scaffold-recordings.game.test.ts",
     "knip": "knip --tsConfig tsconfig.build.json",

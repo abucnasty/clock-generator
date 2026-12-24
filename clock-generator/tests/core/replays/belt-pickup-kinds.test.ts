@@ -1,9 +1,13 @@
+import { execFileSync } from "child_process";
 import fs from "fs";
 import { itemRef, type ItemRef } from "../../../src/data/item-ref";
+import { python } from "../../scripts/python";
 import { afterAll, describe, expect, test } from "vitest";
 import { askPartsOfConfig, type PartHand, type PartStep } from "../core-part";
-import { configOfKey, DEPARTURE_OFFSET, expectedSwings, KIND_SETS, keyText, kindTraces, productLaneDifference, replayKindTrace, type KindKey, type KindSet, type KindTrace } from "./belt-pickup-kinds";
-import { ADMISSION_SETS, all, BELT_TIERS, expectMatches, is, isLegacy, LEGACY_NOT_MATCHED, replayed, testTraces, tracesOnBelt, type KindBelt } from "./belt-pickup-kinds-of-belt";
+import {
+    configOfKey, DEPARTURE_OFFSET, expectedSwings, filesToReplay, KIND_SETS, keyText, kindTraces, RECORDED_SETS, RECORDER_LAYOUTS, REPLAY_ALL, replayKindTrace, type KindKey, type KindTrace,
+} from "./belt-pickup-kinds";
+import { ADMISSION_SETS, all, BELT_TIERS, expectMatches, is, isLegacy, knownMismatchOf, REPORT_HEADER, reportRow, testTraces, tracesOnBelt, type KindBelt } from "./belt-pickup-kinds-of-belt";
 import type { Config } from "../../../src/config";
 import { ConfigSchema } from "../../../src/config/schema";
 import { beltPickupSinkRefusal, cellOf } from "../../../src/config/inserter-scope";
@@ -14,7 +18,7 @@ import { validateConfig } from "../../../src/crafting/plan/validate-config";
 import { createEntityRegistryFromConfig } from "../../../src/crafting/sequence/config-registry";
 import { assertIsInserter } from "../../../src/entities/entity";
 import { EntityId } from "../../../src/entities/entity-id";
-import { BELT_PICKUP_NOT_ADMITTED, beltPickupKeyAdmitted, beltPickupKeyText, beltPickupRecordedKeys } from "../../../src/entities/inserter/metadata/inserter-spec";
+import { BELT_PICKUP_KNOWN_MISMATCHES, BELT_PICKUP_NOT_ADMITTED, BELT_PICKUP_PLACES, beltPickupKeyAdmitted, beltPickupKeyText, beltPickupRecordedKeys } from "../../../src/entities/inserter/metadata/inserter-spec";
 
 /**
  * Belt pickup by every inserter kind, against the game: each trace of the fixture (2,292 recordings of Factorio:
@@ -25,40 +29,38 @@ import { BELT_PICKUP_NOT_ADMITTED, beltPickupKeyAdmitted, beltPickupKeyText, bel
  *
  * The one pass condition: the table of the pickups that the simulator runs (inserter-spec.ts) lists a key when, and only
  * when, every recording that decides its admission matches; a key outside the table is refused by the generator and by
- * the core; the legendary stack inserter keeps generating whatever its recordings say (LEGACY_NOT_MATCHED lists those
- * that differ).
+ * the core; the legendary stack inserter keeps generating whatever its recordings say (BELT_PICKUP_KNOWN_MISMATCHES lists
+ * those that differ).
  *
  * The recordings that decide an admission are replayed by the file of their belt (belt-pickup-kinds-<tier>.test.ts, whose
  * tests are in belt-pickup-kinds-of-belt.ts). This file replays the sparse lanes; with a report asked for, every trace.
+ *
+ * recorded-sets.json (beside the recordings) says which part of each set the everyday tests replay.
+ * `npm run replay:belt-pickups` replays all.
  *
  * BELT_PICKUP_KINDS_REPORT=<file> writes, per trace, the first sample that differs and what differs there.
  * BELT_PICKUP_LEGACY_SAMPLES=<file> writes the two differing legacy traces' full core samples for comparison across revisions.
  */
 
 describe("the fixture", () => {
-    const RANGE: Record<KindSet, { traces: number; last: (trace: KindTrace) => boolean }> = {
-        "matrix": { traces: 1760, last: trace => trace.last === 600 },
-        "underground": { traces: 40, last: trace => trace.last === 600 },
-        "one-lane": { traces: 40, last: trace => trace.last === 600 },
-        "window": { traces: 12, last: trace => trace.last === 600 },
-        "start-phase": { traces: 320, last: trace => trace.last === Math.min(trace.hands[0][3] + 10, 400) },
-        "sparse": { traces: 120, last: trace => trace.last === 3000 },
-    };
+    /** The last sample a trace keeps, by its set */
+    const lastOf = ({ last }: typeof RECORDED_SETS[number], trace: KindTrace) => typeof last === "number" ? last
+        : Math.min(trace.hands[0][3] + last.after_first_delivery, last.at_most);
     const deliveries = (trace: KindTrace) => trace.hands.length;
 
-    for (const set of KIND_SETS) test(`${set}: every trace, with its sample range, complete`, () => {
-        const traces = kindTraces(set);
-        expect(traces.length).toBe(RANGE[set].traces);
+    for (const set of RECORDED_SETS) test(`${set.name}: every trace, with its sample range, complete`, () => {
+        const traces = kindTraces(set.name);
+        expect(traces.length).toBe(REPLAY_ALL || set.everyday === null ? set.traces : set.everyday.traces);
         expect(new Set(traces.map(trace => trace.id)).size, "one id a trace").toBe(traces.length);
         for (const trace of traces) {
-            expect(RANGE[set].last(trace), `${trace.id}: the last sample ${trace.last}`).toBe(true);
+            expect(trace.last, `${trace.id}: the last sample`).toBe(lastOf(set, trace));
             expect([trace.held.length, trace.lines.length], `${trace.id}: a held count and both lanes in every sample`).toEqual([trace.last + 1, trace.last + 1]);
             expect(trace.held[0], `${trace.id}: an empty hand at the release`).toBe(0);
-            const slow_basic = set === "sparse" && trace.key.kind === "inserter" && trace.key.quality === "normal" && trace.key.hand > 1;
-            if (set === "start-phase") expect(trace.hands[0][4], `${trace.id}: the first hand is complete`).toBe(trace.key.hand);
+            const slow_basic = trace.settings.feed_every > 1 && trace.key.kind === "inserter" && trace.key.quality === "normal" && trace.key.hand > 1;
+            if (typeof set.last !== "number") expect(trace.hands[0][4], `${trace.id}: the first hand is complete`).toBe(trace.key.hand);
             else if (slow_basic) expect(deliveries(trace), `${trace.id}: the deliveries of the normal basic inserter on a sparse lane`).toBe(trace.key.stack === 4 && [21, 22, 25].includes(trace.settings.feed_every) ? 1 : 0);
             else expect(deliveries(trace), `${trace.id}: at least five deliveries`).toBeGreaterThanOrEqual(5);
-            if (set === "window") expect(trace.open!.length).toBe(trace.last + 1);
+            if (trace.settings.window !== null) expect(trace.open!.length).toBe(trace.last + 1);
         }
     });
 
@@ -100,6 +102,18 @@ describe("the fixture", () => {
     });
 });
 
+describe("the part of the recordings that a run replays", () => {
+    const names = ["fast-s4-moving-lboth.json.zst", "turbo-s1-backed-l1.json.zst", "turbo-s4-backed-l1.json.zst", "README.md"];
+    const place = { ...RECORDED_SETS[0], everyday: { files: "turbo-s4-", traces: 55 } };
+    test("a set with an everyday part gives only the files of that part, and all files when all are asked for", () => {
+        expect(filesToReplay(place, names, false)).toEqual(["turbo-s4-backed-l1.json.zst"]);
+        expect(filesToReplay(place, names, true)).toEqual(names.slice(0, 3));
+    });
+    test("a set with no everyday part gives every file", () => {
+        expect(filesToReplay({ ...place, everyday: null }, names, false)).toEqual(names.slice(0, 3));
+    });
+});
+
 describe("the recorder and the cutter", () => {
     const folder = `${__dirname}/../../game/mechanics/belt-pickup/fixtures/kinds`;
     test("every place the recorder writes for a pickup is a layout of the cutter, the straight belt too", () => {
@@ -108,12 +122,12 @@ describe("the recorder and the cutter", () => {
         expect(written).not.toBeNull();
         const places: string[] = JSON.parse(`[${written![2]}]`);
         expect(places).toContain(written![1]);
-        const cutter = /^LAYOUT = \{(.+)\}$/m.exec(fs.readFileSync(`${folder}/cut-fixture.py`, "utf8"));
-        expect(cutter).not.toBeNull();
-        // a recording made before the recorder wrote the place has none: a straight belt
-        const layouts = Object.fromEntries(cutter![1].split(", ").map(pair => pair.split(": ").map(part => part.replace(/"/g, ""))));
-        expect(layouts).toEqual({ None: "side-straight", belt: "side-straight", entrance: "side-entrance", exit: "side-exit" });
-        expect(places.filter(place => layouts[place] === undefined)).toEqual([]);
+        // the cutter as Python loads it. A recording made before the recorder wrote the place has none: a straight belt
+        const load = "import json, runpy, sys; print(json.dumps([[place, layout] for place, layout in runpy.run_path(sys.argv[1])['LAYOUT'].items()]))";
+        const layouts = JSON.parse(execFileSync(python, ["-I", "-B", "-c", load, `${folder}/cut-fixture.py`], { encoding: "utf8" })) as [string | null, string][];
+        expect(layouts).toEqual([[null, "side-straight"], ...Object.entries(RECORDER_LAYOUTS)]);
+        expect(RECORDER_LAYOUTS).toMatchObject({ belt: "side-straight", entrance: "side-entrance", exit: "side-exit" });
+        expect(places.filter(place => RECORDER_LAYOUTS[place] === undefined)).toEqual([]);
     });
 });
 
@@ -200,17 +214,33 @@ function coreRuns(config: Config): boolean {
     }
 }
 
-testTraces([["sparse", kindTraces("sparse")]]);
+testTraces(RECORDED_SETS.filter(set => !set.decides_admission).map(set => [set.name, kindTraces(set.name)] as const));
 
 describe("the table of the belt pickups that the simulator runs", () => {
-    const keysOf = (sets: KindSet[]) => new Map(sets.flatMap(set => kindTraces(set)).map(trace => [keyText(trace.key), trace.key] as const));
+    const keysOf = (sets: readonly { name: string }[]) => new Map(sets.flatMap(set => kindTraces(set.name)).map(trace => [keyText(trace.key), trace.key] as const));
+
+    test("its places are those of the sets, each once", () => {
+        const text = ({ layout, lanes }: { layout: string; lanes: string }) => `${layout}, ${lanes}`;
+        const places = BELT_PICKUP_PLACES.map(text);
+        expect(new Set(places).size).toBe(places.length);
+        expect(RECORDED_SETS.flatMap(set => set.places).map(text).sort()).toEqual([...places].sort());
+        for (const set of RECORDED_SETS.filter(it => it.places.length > 0)) {
+            expect(new Set(kindTraces(set.name).map(trace => text(trace.key))), set.name).toEqual(new Set(set.places.map(text)));
+        }
+    });
 
     test("its recorded keys are the keys of the recordings, each once", () => {
-        const recorded = beltPickupRecordedKeys().map(beltPickupKeyText);
-        expect(new Set(recorded).size).toBe(recorded.length);
-        expect([...recorded].sort()).toEqual([...keysOf(["matrix", "underground", "one-lane"]).keys()].sort());
+        const recorded = beltPickupRecordedKeys();
+        const texts = recorded.map(beltPickupKeyText);
+        expect(new Set(texts).size).toBe(texts.length);
+        // of a set that is replayed in part, only the keys of that part are read here
+        const read = recorded.filter(key => {
+            const set = RECORDED_SETS.find(it => it.places.some(place => place.layout === key.layout && place.lanes === key.lanes))!;
+            return REPLAY_ALL || set.everyday === null || `${BELT_TIERS[key.belt as KindBelt]}-s${key.stack}-`.startsWith(set.everyday.files);
+        });
+        expect(read.map(beltPickupKeyText).sort()).toEqual([...keysOf(RECORDED_SETS.filter(set => set.places.length > 0)).keys()].sort());
         // the start-phase, window and sparse recordings add no key of their own
-        for (const key of keysOf(["start-phase", "window", "sparse"]).keys()) expect(recorded).toContain(key);
+        for (const key of keysOf(RECORDED_SETS.filter(set => set.places.length === 0)).keys()) expect(texts).toContain(key);
     });
 
     test("a key is admitted when, and only when, every recording that decides its admission matches", () => {
@@ -223,9 +253,12 @@ describe("the table of the belt pickups that the simulator runs", () => {
             expect(dealt_out.sort(), set).toEqual(kindTraces(set).map(trace => trace.id).sort());
         }
         for (const belt of belts) expect(tracesOnBelt("matrix", belt).every(is({ belt })), belt).toBe(true);
-        const deciding = ADMISSION_SETS.flatMap(set => kindTraces(set));
-        expect(BELT_PICKUP_NOT_ADMITTED.filter(text => !deciding.some(trace => keyText(trace.key) === text))).toEqual([]);
-        expect(LEGACY_NOT_MATCHED.filter(id => !deciding.some(trace => trace.id === id))).toEqual([]);
+        const recorded = new Set(beltPickupRecordedKeys().map(beltPickupKeyText));
+        expect([...BELT_PICKUP_NOT_ADMITTED, ...BELT_PICKUP_KNOWN_MISMATCHES.map(mismatch => mismatch.key)].filter(text => !recorded.has(text))).toEqual([]);
+        // a set that the everyday tests replay in part may leave out the recording of a mismatch
+        const read_in_full = new Set(RECORDED_SETS.filter(set => set.decides_admission && (REPLAY_ALL || set.everyday === null)).map(set => set.name));
+        const ids = new Set([...read_in_full].flatMap(set => kindTraces(set).map(trace => trace.id)));
+        expect(BELT_PICKUP_KNOWN_MISMATCHES.filter(({ trace }) => !ids.has(trace) && (REPLAY_ALL || read_in_full.has(trace.split("/")[0])))).toEqual([]);
         // the run with every lane a dead end rebuilds an admitted build: a moving key that runs also runs backed up
         for (const key of beltPickupRecordedKeys().filter(key => key.supply === "moving" && beltPickupKeyAdmitted(key))) {
             expect(beltPickupKeyAdmitted({ ...key, supply: "backed" }), beltPickupKeyText(key)).toBe(true);
@@ -236,12 +269,15 @@ describe("the table of the belt pickups that the simulator runs", () => {
         const near_of = new Map(ADMISSION_SETS.flatMap(set => kindTraces(set)).map(trace => [keyText(trace.key), trace.near] as const));
         const counts = { runs: 0, refused: 0 };
         for (const key of beltPickupRecordedKeys() as KindKey[]) {
-            const config = configOfKey(key, near_of.get(keyText(key))!);
+            // a key whose recording is not read in the everyday tests: either lane may be the near one
+            const config = configOfKey(key, near_of.get(keyText(key)) ?? 0);
             const expected = isLegacy(key) || beltPickupKeyAdmitted(key);
             expect([generatorRuns(config), coreRuns(config)], keyText(key)).toEqual([expected, expected]);
             counts[expected ? "runs" : "refused"]++;
         }
-        expect(counts).toEqual({ runs: 1840, refused: 0 });
+        expect(counts.refused).toBe(BELT_PICKUP_NOT_ADMITTED.length);
+        expect(counts.runs + counts.refused).toBe(beltPickupRecordedKeys().length);
+        expect(counts.runs).toBeGreaterThanOrEqual(1840);
     });
 
     describe("one config of each outcome through both", () => {
@@ -582,14 +618,6 @@ describe("a chest that fills stops the hand, and the fill finds the state that r
     });
 });
 
-describe("the product's own lanes give the recorded hands", () => {
-    // a pickup beside an underground belt's entrance or exit (a reach of half a tile), and one of an item on one lane
-    test.each(["underground", "one-lane"] as const)("%s", set => {
-        const differing = all(set).map(productLaneDifference).filter(Boolean);
-        expect(differing).toEqual([]);
-    }, 600_000);
-});
-
 describe("regressions, each tied to the held counts and departure samples of its traces", () => {
     test("bulk part hand leaves a dry lane", () => {
         // one stack of 4 every 30 ticks on each lane: 8 delivered; every 40 ticks, normal quality: 4 and 8
@@ -608,7 +636,7 @@ afterAll(() => {
     const legacy_file = process.env.BELT_PICKUP_LEGACY_SAMPLES;
     if (legacy_file) {
         const samples: string[] = [];
-        for (const trace of all("matrix", t => LEGACY_NOT_MATCHED.includes(t.id))) {
+        for (const trace of ADMISSION_SETS.flatMap(set => all(set, t => knownMismatchOf(t) !== undefined))) {
             let sample = 0;
             replayKindTrace(trace, {}, observation => samples.push(JSON.stringify([trace.id, ++sample, observation])));
         }
@@ -616,11 +644,6 @@ afterAll(() => {
     }
     const file = process.env.BELT_PICKUP_KINDS_REPORT;
     if (!file) return;
-    const rows = ["trace\tkey\tresult\tsample\twhat\tcore\tgame\tthe key"];
-    for (const set of KIND_SETS) for (const trace of kindTraces(set)) {
-        const { first } = replayed(trace);
-        const runs = isLegacy(trace.key) ? "legacy" : beltPickupKeyAdmitted(trace.key) ? "admitted" : "refused";
-        rows.push([trace.id, keyText(trace.key), first === null ? "match" : "differs", first?.sample ?? "", first?.what ?? "", first?.core ?? "", first?.game ?? "", runs].join("\t"));
-    }
+    const rows = [REPORT_HEADER, ...KIND_SETS.flatMap(set => kindTraces(set).map(reportRow))];
     fs.writeFileSync(file, rows.join("\n") + "\n");
 }, 600_000);

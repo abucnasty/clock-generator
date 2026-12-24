@@ -2,9 +2,11 @@ import { ItemSet, sameItem } from "../data/item-ref";
 import { type ItemRef } from "../data/item-ref";
 import { machineFuelOf } from "./supplied-fuel";
 import { effectiveHandSize } from "../entities/inserter/inserter";
-import { beltPickupCalibrationOf, configuredHandSize } from "../entities/inserter/metadata/inserter-spec";
+import {
+    BELT_PICKUP_KNOWN_MISMATCHES, BELT_PICKUP_PLACES, beltPickupCalibrationOf, beltPickupKeyText, beltPickupPlaceHolds, configuredHandSize, type BeltPickupPlace,
+} from "../entities/inserter/metadata/inserter-spec";
 import type { Logger } from "../common/logger";
-import { cellOf } from "./inserter-scope";
+import { beltPickupKeysOf, cellOf } from "./inserter-scope";
 import { modelLanesOf } from "../crafting/shared-lane-lanes";
 import { beltSpeedOf, laneItemsPerSecond } from "../entities/belt/belt-speed";
 import { chestAcceptsItem, recipeForItemTransfers } from "./output-transfer";
@@ -82,14 +84,28 @@ function otherInserterPickupsOf(config: Config, inserter: InserterConfig, insert
         recorded_hands, ...(lane_supply && { lane_supply }) }];
 }
 
+/**
+ * Whether the recordings of a place clear the legendary stack inserter's "not tested" warning for this pickup: the place
+ * says so (clears_not_tested_warning), it was recorded there with each supply its lanes may have, and none of these is a
+ * known mismatch.
+ */
+function clearedByRecordings(config: Config, inserter: InserterConfig, places: readonly BeltPickupPlace[]): boolean {
+    const clearing = places.filter(place => place.clears_not_tested_warning);
+    if (clearing.length === 0) return false;
+    const keys = beltPickupKeysOf(config, inserter);
+    return keys !== null && keys.every(key => clearing.some(place => beltPickupPlaceHolds(place, key))
+        && !BELT_PICKUP_KNOWN_MISMATCHES.some(mismatch => mismatch.key === beltPickupKeyText(key)));
+}
+
 /** The belt pickups of an inserter that are outside the calibration, one per item it takes off its belt */
-function uncalibratedPickupsOf(config: Config, inserter: InserterConfig, inserter_id: number): UncalibratedBeltPickup[] {
+function uncalibratedPickupsOf(config: Config, inserter: InserterConfig, inserter_id: number, places: readonly BeltPickupPlace[]): UncalibratedBeltPickup[] {
     const source = inserter.source;
     const belt = source.type === "belt" ? config.belts.find(it => it.id === source.id) : undefined;
     // the hand and the belt stack the calibration row was measured with (inserter-spec.ts); a kind outside it is refused
     const calibration = beltPickupCalibrationOf(inserter);
     if (belt === undefined) return [];
     if (calibration === null) return otherInserterPickupsOf(config, inserter, inserter_id, belt);
+    if (clearedByRecordings(config, inserter, places)) return [];
     const hand = configuredHandSize(inserter);
     const items = [...new ItemSet(belt.lanes.flatMap(lane => lane.ingredient === null ? [] : [lane.ingredient]))]
         .filter(item => !filtersExclude(inserter, item) && sinkTakes(config, inserter, item));
@@ -111,12 +127,12 @@ function uncalibratedPickupsOf(config: Config, inserter: InserterConfig, inserte
  * that was not recorded for its kind, a lane that the copies share, or a lane supplied with less than it carries; a
  * pickup that the lookup refuses gives none. Read from the config alone, so that the live editor can show it
  * while the build is half made: an inserter whose recipe, fuel or item the data does not know is left out, never thrown
- * on.
+ * on. `places` holds what was recorded; a test gives its own.
  */
-export function uncalibratedBeltPickups(config: Config): UncalibratedBeltPickup[] {
+export function uncalibratedBeltPickups(config: Config, places: readonly BeltPickupPlace[] = BELT_PICKUP_PLACES): UncalibratedBeltPickup[] {
     return config.inserters.flatMap((inserter, index) => {
         try {
-            return uncalibratedPickupsOf(config, inserter, inserter.id ?? index + 1);
+            return uncalibratedPickupsOf(config, inserter, inserter.id ?? index + 1, places);
         } catch {
             return [];
         }

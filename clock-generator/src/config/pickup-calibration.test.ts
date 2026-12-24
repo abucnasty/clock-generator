@@ -1,5 +1,6 @@
 import { itemRef as fixtureItem, type ItemRef } from '../data/item-ref';
 import { describe, expect, it } from "vitest";
+import { BELT_PICKUP_PLACES } from "../entities/inserter/metadata/inserter-spec";
 import { buildToNameOf } from "../crafting/build-names";
 import { ConfigSchema } from "./schema";
 import { Config } from "./index";
@@ -46,6 +47,23 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
         expect(uncalibratedBeltPickups(gears({ feeder: { stack_size } }))).toEqual([
             { inserter_id: 1, belt_id: 1, item: fixtureItem('iron-plate'), lane_stack_sizes: [], hand_size: stack_size, item_stack_size: null },
         ]);
+    });
+
+    it("are none in a recorded place that clears the warning, but for a hand not recorded and a known mismatch", () => {
+        const clearing = BELT_PICKUP_PLACES.map(place => ({ ...place, clears_not_tested_warning: place.layout === "side-straight" && place.lanes === "both" }));
+        const both = (stack_size: number, hand: number, belt = "turbo-transport-belt", kind = "infinite") => {
+            const made = gears({ lanes: [1, 2].map(() => ({ ingredient: fixtureItem('iron-plate'), stack_size })), feeder: { stack_size: hand } });
+            return ConfigSchema.parse({ ...made, belts: [{ ...made.belts[0], type: belt, lanes: made.belts[0].lanes.map(lane => ({ ...lane, lane_end: { kind } })) }] });
+        };
+        const warned = (config: Config) => uncalibratedBeltPickups(config, clearing).length;
+        expect([warned(both(2, 16)), warned(both(4, 15)), warned(both(1, 4))]).toEqual([0, 0, 0]);
+        expect(warned(both(4, 12)), "a hand not recorded").toBe(1);
+        expect(warned(both(2, 16, "fast-transport-belt", "dead_end")), "a known mismatch").toBe(1);
+        expect(warned(both(2, 16, "fast-transport-belt", "unknown")), "a lane that may be the known mismatch").toBe(1);
+        expect(warned(both(2, 16, "fast-transport-belt"))).toBe(0);
+        // the item on one lane: that place does not clear it
+        expect(warned(gears({ lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 2 }] }))).toBe(1);
+        expect(uncalibratedBeltPickups(both(2, 16)), "no place clears it").toHaveLength(1);
     });
 
     it("read the hand the simulator picks up with: an item that stacks to less than 16 cuts it", () => {

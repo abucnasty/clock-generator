@@ -6,6 +6,7 @@
 import fs from "fs";
 import path from "path";
 import { itemRef } from "../../../src/data/item-ref";
+import { pickupLengthForLayout, type BeltPickupLayout } from "../../../src/common/belt-pickup-layout";
 import { ConfigSchema } from "../../../src/config/schema";
 import type { Config } from "../../../src/config";
 import { game_fixture_paths } from "../../game/helpers/fixture-paths";
@@ -13,12 +14,35 @@ import { readCommittedJson } from "../../committed-data.cjs";
 import { encodeCorpus } from "../../../src/crafting/plan/run-corpus";
 import { askPartsOfEncodedSteps, type PartHand } from "../core-part";
 
-export const KIND_SETS = ["matrix", "underground", "one-lane", "window", "start-phase", "sparse"] as const;
-export type KindSet = typeof KIND_SETS[number];
+/** One set of recordings, as recorded-sets.json describes it to this replay and to the script that cuts the recordings */
+export interface RecordedSet {
+    /** The folder of its traces */
+    name: string;
+    /** The folder of its raw recordings, which the cutter reads */
+    recordings: string;
+    traces: number;
+    /** The last sample kept: a fixed one, or some samples after the first delivery */
+    last: number | { after_first_delivery: number; at_most: number };
+    /** The places whose keys this set records in full; none for a set that records keys of another set in another way */
+    places: { layout: string; lanes: string }[];
+    /** Whether its traces decide a key's admission */
+    decides_admission: boolean;
+    /** What the everyday tests replay: null for every trace, else the files whose name starts so, and their number of traces */
+    everyday: { files: string; traces: number } | null;
+}
+
+const described = JSON.parse(fs.readFileSync(path.join(game_fixture_paths.KINDS, "recorded-sets.json"), "utf8")) as { layouts: Record<string, string>; sets: RecordedSet[] };
+export const RECORDED_SETS: readonly RecordedSet[] = described.sets;
+/** The layout of each place that the recorder names */
+export const RECORDER_LAYOUTS = described.layouts;
+export const KIND_SETS = RECORDED_SETS.map(set => set.name);
+
+/** Set by `npm run replay:belt-pickups`: every recording is replayed, not the everyday part alone */
+export const REPLAY_ALL = process.env.BELT_PICKUP_REPLAY === "all";
 
 export interface KindKey {
     kind: string; quality: string; hand: number; belt: string; stack: number;
-    supply: "moving" | "backed"; layout: "side-straight" | "side-entrance" | "side-exit"; lanes: "both" | "near" | "far";
+    supply: "moving" | "backed"; layout: BeltPickupLayout; lanes: "both" | "near" | "far";
 }
 
 export interface KindTrace {
@@ -49,17 +73,29 @@ export const DEPARTURE_OFFSET = 0;
 const IRON = itemRef("iron-plate");
 const OTHER = itemRef("copper-plate");
 
-export function kindFiles(set: KindSet): string[] {
+export function recordedSet(name: string): RecordedSet {
+    const set = RECORDED_SETS.find(it => it.name === name);
+    if (set === undefined) throw new Error(`recorded-sets.json has no set "${name}"`);
+    return set;
+}
+
+/** The files of a set that a run replays, by their names */
+export function filesToReplay(set: RecordedSet, names: readonly string[], replay_all: boolean = REPLAY_ALL): string[] {
+    const { everyday } = set;
+    return names.filter(name => name.endsWith(".json.zst") && (replay_all || everyday === null || name.startsWith(everyday.files))).sort();
+}
+
+export function kindFiles(set: string): string[] {
     const folder = path.join(game_fixture_paths.KINDS, set);
-    return fs.readdirSync(folder).filter(name => name.endsWith(".json.zst")).sort().map(name => path.join(folder, name));
+    return filesToReplay(recordedSet(set), fs.readdirSync(folder)).map(name => path.join(folder, name));
 }
 
 export function readKindTraces(file: string): KindTrace[] {
     return (readCommittedJson(file) as { traces: KindTrace[] }).traces;
 }
 
-const loaded = new Map<KindSet, KindTrace[]>();
-export function kindTraces(set: KindSet): KindTrace[] {
+const loaded = new Map<string, KindTrace[]>();
+export function kindTraces(set: string): KindTrace[] {
     if (!loaded.has(set)) loaded.set(set, kindFiles(set).flatMap(readKindTraces));
     return loaded.get(set)!;
 }
@@ -76,7 +112,7 @@ export function configOfKey(key: KindKey, near: 0 | 1): Config {
         setpoint: { item: IRON, items_per_second: 1, copies: 1 },
         machines: [],
         belts: [{ id: 1, type: key.belt, lanes }],
-        inserters: [{ id: 1, source: { type: "belt", id: 1, near_lane: near + 1, pickup_length: key.layout === "side-straight" ? 1 : 0.5, pickup_layout: key.layout },
+        inserters: [{ id: 1, source: { type: "belt", id: 1, near_lane: near + 1, pickup_length: pickupLengthForLayout(key.layout), pickup_layout: key.layout },
             sink: { type: "chest", id: 1 }, prototype: key.kind, quality: key.quality, stack_size: key.hand, filters: [IRON] }],
         chests: [{ id: 1, type: "buffer-chest", storage_size: 48, item_filter: IRON, prototype: "steel-chest" }],
     }) as Config;
