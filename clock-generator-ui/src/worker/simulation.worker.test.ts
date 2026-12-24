@@ -598,6 +598,7 @@ it.each([
     const passes = vi.spyOn(tightener, 'tightenInPasses').mockImplementation(({ selected }, accept) =>
         accept(tightened, selected, baseline.counters, true));
     const canPrice = vi.spyOn(proof, 'hasPricedProof').mockReturnValue(true);
+    const named = vi.spyOn(await import('clock-generator/worker-engine'), 'clockHash');
     try {
         const { primary: run, proofReplays } = await primaryOf(config, false, request =>
             send(request.type === 'plan' && keepProofReplay ? { ...request, keepProofReplay: true } : request));
@@ -618,6 +619,8 @@ it.each([
         const identity = { id: merged?.id, clock_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) };
         if (searchDeeper) {
             expect(merged?.proofIdentity).toEqual(identity);
+            // the page names a clock with the generator's own hash
+            expect(named).toHaveReturnedWith(merged?.proofIdentity?.clock_sha256);
         } else {
             expect(merged?.proofIdentity).toBeUndefined();
         }
@@ -644,7 +647,7 @@ it.each([
         });
         expect(listed.windowMergeCost).toBeUndefined();
     } finally {
-        for (const mock of [canPrice, passes, mergeCheck, starts, primary]) mock.mockRestore();
+        for (const mock of [named, canPrice, passes, mergeCheck, starts, primary]) mock.mockRestore();
         await send({ type: 'core-end' });
     }
 }, 15_000);

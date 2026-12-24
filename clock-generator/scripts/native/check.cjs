@@ -1,15 +1,15 @@
 // check.cjs <expected-hashes.txt> <capture root or generation dir>...
 // Prints per case: hash check, selection, and (for a capture) baseline misses and recovered window cycles.
-// expected-hashes.txt: "<case name> <first 12 hex of sha256 of the clock's identity>" per line (clockIdentity: the
-// blueprint without its text or metadata, and the schedule; the engine's dist/ must be built), e.g. from a preflight
+// expected-hashes.txt: "<case name> <first 12 hex of the clock's hash>" per line (clockHash: of the
+// blueprint without its text or metadata, and the schedule, as JSON; the engine's dist/ must be built), e.g. from a preflight
 // (run-lane.sh -m generate) on the frozen head, checked against the blast's selected clocks before any native run.
 // A capture root is BELT_SPEED_CAPTURE_DIR (<root>/<lane>/<case>/generated-clock.json and summary.json); a
 // generation dir is BELT_CLOCK_GENERATION_DIR (<dir>/<case>.json).
-const fs = require("fs"), path = require("path"), crypto = require("crypto");
+const fs = require("fs"), path = require("path");
 const zlib = require("zlib");
-const { clockIdentity } = require(path.join(__dirname, "../../dist/crafting/clock-identity.js"));
+const { clockHash } = require(path.join(__dirname, "../../dist/crafting/clock-identity.js"));
 /** The identity of a clock kept as a blueprint string and its schedule (generated-clock.json) */
-const identityOf = clock => clockIdentity({
+const hashOf = clock => clockHash({
     blueprint: JSON.parse(zlib.inflateSync(Buffer.from(clock.blueprint.slice(1), "base64")).toString("utf8")).blueprint,
     schedule: clock.schedule,
 });
@@ -26,7 +26,7 @@ for (const root of roots) for (const entry of fs.readdirSync(root).sort()) {
     const clockFile = cacheFile ? full : path.join(full, "generated-clock.json");
     if (!fs.existsSync(clockFile)) continue;
     const prepared = JSON.parse(fs.readFileSync(clockFile, "utf8"));
-    const hash = crypto.createHash("sha256").update(JSON.stringify(identityOf(prepared.clock))).digest("hex").slice(0, 12);
+    const hash = hashOf(prepared.clock).slice(0, 12);
     const out = [name, hash === expected[name] ? "hash ok" : `HASH ${hash}, expected ${expected[name]}`,
         `${prepared.selection?.id} @${prepared.period} ${prepared.generationVerdict} holds ${prepared.selection?.holds} supply ${prepared.selection?.supply}`];
     if (!cacheFile) {

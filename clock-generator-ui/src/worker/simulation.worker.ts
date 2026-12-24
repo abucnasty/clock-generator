@@ -42,7 +42,7 @@ let game_data_text: string;
 /** The core's job of the generation this worker is in: opened at its first plan or task, dropped when the generation ends */
 let proof_run_id: number | undefined;
 const proof_ledgers = new Map<string, NonNullable<ClockAlternativeView['assessment']['proof_ledger']>>();
-const proof_identities = new WeakMap<ClockAlternativeView, Promise<ProofIdentity | undefined>>();
+const proof_identities = new WeakMap<ClockAlternativeView, ProofIdentity>();
 
 const LOG_FLUSH_INTERVAL_MS = 100;
 
@@ -102,7 +102,7 @@ async function handleInitialize(factorio_data: string, assets: CoreAssets | unde
     }
 }
 
-function toRunView(run: ClockAlternativeRun | null, config: Config, run_id: number, keep_proof_replay = false,
+function toRunView(run: ClockAlternativeRun | null, config: Config, keep_proof_replay = false,
     sources?: WeakMap<ClockAlternativeView, ClockAlternativeRun['alternatives'][number]>): ClockAlternativeRunView | null {
     return buildRunView({ sources,
         clock_generator,
@@ -110,8 +110,7 @@ function toRunView(run: ClockAlternativeRun | null, config: Config, run_id: numb
         insightView,
         proof_identities,
         proof_ledgers,
-        isCurrentRun: (id) => proof_run_id === id,
-    }, run, config, run_id, keep_proof_replay);
+    }, run, config, keep_proof_replay);
 }
 
 /** Runs one plan or task with streamed logs, core session, optional find observer and validated config; errors are posted instead of thrown */
@@ -167,7 +166,7 @@ async function runStreaming(
         }
         flushLogs();
         if (response.type === 'primary-completed' || response.type === 'task-completed') {
-            await completeProofs(clock_generator, response, proof_identities, keepProofReplay, request.config);
+            completeProofs(clock_generator, response, proof_identities, keepProofReplay, request.config);
         }
         postResponse(Object.assign(response, ticket));
     } catch (error) {
@@ -577,7 +576,7 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
                     ...(import.meta.env.VITE_KEPLER_COMPARE === '1' && { comparisonConfig: given }), tasks: can_cut ? [...tasks, region] : tasks, primarySignature: primary_signature,
                     assumptions: { startDependenceRequested: config.overrides?.check_start_dependence === true } });
             }, pass);
-            return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config, runId, request.keepProofReplay, capture?.sources), notMade: not_made.map(notMadeView),
+            return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config, request.keepProofReplay, capture?.sources), notMade: not_made.map(notMadeView),
                 ...(plan.composition_parts !== undefined && { compositionParts: plan.composition_parts }) };
         });
     }, 'primary');
@@ -612,10 +611,10 @@ function handleTask(request: TaskRequest): Promise<void> {
             clock_generator.publishFindRun(run);
             if (smaller_time_study !== undefined) clock_generator.publishFindRun(smaller_time_study.run);
             const smaller_time_study_view = smaller_time_study === undefined ? undefined : {
-                run: toRunView(smaller_time_study.run, config, runId, request.keepProofReplay, capture?.sources),
+                run: toRunView(smaller_time_study.run, config, request.keepProofReplay, capture?.sources),
                 ...(smaller_time_study.composition_parts !== undefined && { compositionParts: smaller_time_study.composition_parts }),
             };
-            return { type: 'task-completed', runId, taskId, run: toRunView(run, config, runId, request.keepProofReplay, capture?.sources), notMade: not_made.map(notMadeView), ...(reportCuts && { cuts }),
+            return { type: 'task-completed', runId, taskId, run: toRunView(run, config, request.keepProofReplay, capture?.sources), notMade: not_made.map(notMadeView), ...(reportCuts && { cuts }),
                 ...(composition_parts !== undefined && { compositionParts: composition_parts }),
                 ...(smaller_time_study_view !== undefined && { smallerTimeStudy: smaller_time_study_view }),
                 ...(context.output_swing_pass !== undefined && smaller_time_study_allowance !== undefined && { smallerTimeStudyAllowance: smaller_time_study_allowance }) };
@@ -631,7 +630,7 @@ function handleTaktWitness(request: Extract<WorkerRequest, { type: 'takt-witness
             { ...options, onNotMade: clock => not_made.push(clock) }, assessedSignatures);
         clock_generator.publishFindRun(run);
         return { type: 'task-completed', runId, taskId: clock_generator.TAKT_WITNESS_MAKER,
-            run: toRunView(run, clock_generator.withoutOutsideSupply(config), runId), notMade: not_made.map(notMadeView) };
+            run: toRunView(run, clock_generator.withoutOutsideSupply(config)), notMade: not_made.map(notMadeView) };
     }, clock_generator.TAKT_WITNESS_MAKER);
 }
 
@@ -640,7 +639,7 @@ function handleTightenSelected(request: Extract<WorkerRequest, { type: 'tighten-
     return runStreaming(request, (options, config) => {
         const run = clock_generator.runTightenSelectedTask(config, input, options);
         return { type: 'task-completed', runId, taskId: clock_generator.TIGHTEN_SELECTED_MAKER,
-            run: toRunView(run, clock_generator.withoutOutsideSupply(config), runId) };
+            run: toRunView(run, clock_generator.withoutOutsideSupply(config)) };
     });
 }
 
