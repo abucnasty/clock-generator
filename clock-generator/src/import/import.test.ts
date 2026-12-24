@@ -1078,6 +1078,13 @@ describe("the other lane of a line that no drop or loader feeds", () => {
         const unmarked = { ...one, layout: { ...one.layout, lines: one.layout.lines.map(({ filled_lanes: _filled, ...l }) => l) } };
         expect(unmarked).toEqual(at({ "lane-item:1:1": { name: "inserter", quality: "normal" }, "lane-item:1:2": { name: "transport-belt", quality: "normal" } }));
     });
+
+    it("imports a lane with candidates empty when it is answered with nothing, beside the item of the other lane", () => {
+        expect(at({ "lane-item:1:1": null }).questions.map(q => q.key)).toEqual(["lane-item:1:2"]);
+        const build = at({ "lane-item:1:1": null, "lane-item:1:2": itemRef("inserter") });
+        expect(build.questions).toEqual([]);
+        expect(build.belts.map(b => b.lanes.map(l => l.ingredient))).toEqual([[null, itemRef("inserter")]]);
+    });
 });
 
 describe("notes", () => {
@@ -1470,6 +1477,20 @@ describe("fuel lane choices in an encoded paste", () => {
         const agreed = paste(entities, { answers: { [keys[0]]: itemRef("jellynut"), [keys[1]]: itemRef("nutrients") } });
         expect(questions(agreed)).toEqual([]);
         expect(saved(agreed)).toEqual([{ name: "jellynut", quality: "normal" }, { name: "nutrients", quality: "normal" }]);
+    });
+
+    it("reports the same conflict for the answer of nothing, and none where another item has none", () => {
+        const answers = (item: ItemRef | null) => ({ [keys[0]]: item, [keys[1]]: null });
+        const both = [...line, ...taker(20, 2.5), ...taker(30, 7.5), ...feed(4.5)];
+        const conflict = questions(paste(both, { answers: answers(itemRef("nutrients")) }));
+        expect(conflict).toMatchObject([{ key: keys[0], feed_conflict: { entity_number: 41 } }]);
+        expect(questions(paste(both, { answers: answers(null) }))).toEqual(conflict);
+        // the drop is after the only pickup: no conflict, and both lanes are empty as answered
+        const after = [...line, ...taker(20, 2.5), ...feed(4.5)];
+        expect(questions(paste(after, { answers: answers(itemRef("nutrients")) }))).toEqual([]);
+        const empty = paste(after, { answers: answers(null) });
+        expect(questions(empty)).toEqual([]);
+        expect(saved(empty)).toBeUndefined();
     });
 
     it("keeps the physical questions and the answered fuel role in a section cut", () => {
@@ -2467,6 +2488,53 @@ describe("outside-fed lane questions", () => {
         expect(cut.machines.map(m => m.recipe.name)).toEqual(["iron-gear-wheel"]);
         expect(choices(cut)).toEqual(choices(whole));
         expect(choices(importLine(extra, { selection: [20], answers: { [key(1)]: itemRef("raw-fish") } }))).toEqual([]);
+    });
+
+    it.each([[1, 2], [2, 1]])("imports lane %i empty when it is answered with nothing, and still asks lane %i", (empty, other) => {
+        const answers = { [key(empty)]: null };
+        expect(choices(importLine([], { answers }))).toMatchObject([outside(other)]);
+        const settled = importLine([], { answers: { ...answers, [key(other)]: itemRef("raw-fish") } });
+        expect(choices(settled)).toEqual([]);
+        expect(physicalItems(settled)).toEqual([1, 2].map(lane => [lane, lane === empty ? null : itemRef("raw-fish")]));
+    });
+
+    describe("in a section", () => {
+        // the chest of the belt's taker supplies a gear machine, so the belt is where the section of that machine is cut
+        const sections = [at(12, "stack-inserter", 3.5, 1.5, { direction: 12 }), at(13, "assembling-machine-3", 5.5, 1.5, { recipe: "iron-gear-wheel" }),
+            at(30, "assembling-machine-3", 20.5, 0.5, { recipe: "copper-cable" })];
+        const section = (answers: ImportInputs["answers"]) => {
+            const cut = importLine(sections, { selection: [13], answers });
+            expect(cut.selection?.units).toEqual([13]);
+            return cut;
+        };
+
+        it("keeps the answer of nothing, and still asks the other lane", () => {
+            const cut = section({ [key(1)]: null, [key(2)]: itemRef("iron-plate") });
+            expect(choices(cut)).toEqual([]);
+            expect(physicalItems(cut)).toEqual([[1, null], [2, itemRef("iron-plate")]]);
+            expect(choices(section({ [key(1)]: null }))).toMatchObject([outside(2)]);
+        });
+
+        it("says that the cut lane is empty when both lanes are answered with nothing", () => {
+            const cut = section({ [key(1)]: null, [key(2)]: null });
+            expect(choices(cut)).toEqual([]);
+            expect(cut.selection?.lanes).toMatchObject([{ line: 1, lane: 1, role: "takes", item: null, empty: true }]);
+        });
+    });
+
+    it("leaves a belt out as one with no item when both lanes are answered with nothing", () => {
+        const build = importLine([], { answers: { [key(1)]: null, [key(2)]: null } });
+        expect(choices(build)).toEqual([]);
+        expect(physicalItems(build)).toBeUndefined();
+        expect(build.notes).toContainEqual(expect.objectContaining({ code: "belt-left-out:no-item", entity_number: 1 }));
+    });
+
+    it("still asks the other lane of a belt with no candidates that nothing can enter from outside", () => {
+        const extra = [at(30, "assembling-machine-3", 0.5, -1.5, { recipe: "copper-cable" })];
+        const asked = (answers: ImportInputs["answers"]) => choices(importLine(extra, { answers })).map(q => q.key);
+        expect(asked({ [key(1)]: null })).toEqual([key(2)]);
+        expect(asked({ [key(2)]: null })).toEqual([key(1)]);
+        expect(asked({ [key(1)]: null, [key(2)]: null })).toEqual([]);
     });
 
     it("keeps an upstream mouth with a downstream input loader", () => {

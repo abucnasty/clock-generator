@@ -1,5 +1,5 @@
 import { entityLabel } from 'clock-generator/light';
-import { laneOrder, referenceOf } from './importSessionModel';
+import { laneSides, referenceOf } from './importSessionModel';
 import { LAYOUT_TILE_PX } from './layoutBounds';
 import { footprintOf, stretchOf, type RoutePiece, type RouteScene, type TileRect } from './layoutRouteScene';
 
@@ -117,7 +117,7 @@ function beltSubjects(scene: RouteScene): RouteSubject[] {
         const stretch = stretchOf(scene, first);
         const reference = referenceOf({ route_pieces: stretch, lines: [] }, first);
         if (reference === null) return [];
-        const heading = laneOrder(reference.direction).heading;
+        const heading = laneSides(reference.direction).heading;
         return [{ key: `belt:${first}`, kind: 'belt' as const, x: reference.x, y: reference.y, order: place, first,
             label: heading === null ? `Belt ${place}` : `Belt ${place}, ${HEADINGS[heading]}` }];
     });

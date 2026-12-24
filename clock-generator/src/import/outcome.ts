@@ -347,7 +347,7 @@ export interface ImportCutLane {
     lane: 1 | 2;
     /** The item of the lane, null while its item is asked or the lane is empty. */
     item: ItemRef | null;
-    /** Present, and true, where the lane is settled empty: no question asks its item and no wired drop reaches it */
+    /** Present, and true, where the lane is settled empty: answered with nothing, or no question asks its item and no wired drop reaches it */
     empty?: true;
     /** Present when this blank lane is reached by ore from a drill with an open question. */
     awaits_drill_ore?: true;
