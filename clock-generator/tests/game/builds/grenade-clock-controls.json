@@ -139,7 +139,7 @@
         "commit": "038ed41a",
         "frozen_head": "038ed41a",
         "note": "recorded under the protocol in game ticks before the PR was opened; pr is set when it is",
-        "clock_sha256": "a0b0cff946b4d0fa1d461ff113344e42cb58a6d9c15ba37709729bcb147b7a71",
+        "clock_sha256": "2b0aa001031c05b712ffbb7cb407c903a550870198c9a8b3c0fd0ce78e68683c",
         "clock_basis": "capture"
       },
       "native": {
@@ -208,7 +208,7 @@
           "rate": 240,
           "supply": null
         },
-        "clock_sha256": "a0b0cff946b4d0fa1d461ff113344e42cb58a6d9c15ba37709729bcb147b7a71"
+        "clock_sha256": "2b0aa001031c05b712ffbb7cb407c903a550870198c9a8b3c0fd0ce78e68683c"
       }
     },
     "generated-full-build": {
@@ -217,7 +217,7 @@
         "commit": "214bd7ad",
         "frozen_head": "214bd7ad",
         "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
-        "clock_sha256": "a0b0cff946b4d0fa1d461ff113344e42cb58a6d9c15ba37709729bcb147b7a71",
+        "clock_sha256": "2b0aa001031c05b712ffbb7cb407c903a550870198c9a8b3c0fd0ce78e68683c",
         "clock_basis": "capture"
       },
       "native": {
@@ -286,7 +286,7 @@
           "rate": 240,
           "supply": null
         },
-        "clock_sha256": "a0b0cff946b4d0fa1d461ff113344e42cb58a6d9c15ba37709729bcb147b7a71"
+        "clock_sha256": "2b0aa001031c05b712ffbb7cb407c903a550870198c9a8b3c0fd0ce78e68683c"
       }
     }
   }

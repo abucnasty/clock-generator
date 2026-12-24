@@ -383,7 +383,7 @@ describe("the rule \"kept-lists\"", () => {
 
 /**
  * Ten settled window cycles of the sample metallurgic science build recorded in Factorio (fixtures/wake-ups-capture-
- * metallurgic-science-.json.zst, four machines and eight inserters, clock cec15038; four window cycles before them let the
+ * metallurgic-science-.json.zst, four machines and eight inserters, clock 46085e4f; four window cycles before them let the
  * lists settle), with the ticks the game woke each inserter from a machine's list and why, read in the running game.
  * Inserters 4 and 5 take tungsten ore from a backed-up turbo belt that inserter 7 takes from too; their machine refuses
  * the ore at its insertion limit, and they go to sleep on its input list only while both lines of the belt are still.

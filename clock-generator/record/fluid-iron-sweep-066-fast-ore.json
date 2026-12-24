@@ -1,5 +1,5 @@
 {
-  "format": "clock-record-3",
+  "format": "clock-record-4",
   "job": "fluid-iron-sweep-066-fast-ore",
   "group": "fluid",
   "name": "iron-sweep-066-fast-ore",
@@ -12,6 +12,6 @@
     "inserter:1": "1-1190,5401-6590,10801-11990,16201-17390"
   },
   "alternatives": [
-    {"id": "takt_batches_observed", "verdict": "stable", "holds": true, "rate": 25, "supply": null, "window_cycle_ticks": 21600, "wake_ups": 75, "descriptions_cut": 0, "clock_sha256": "77f21d9e40e2aea102924217bfaa75f6954900c9e6d6e834d2458d4e82a441e8", "windows_sha256": "90851681cd352e52c717c520b7451663a05bc55e396667ca3ddb0a61eff8d6b2", "results_sha256": "42d602b3df68be1064fc6ef2b153955d0b9317d3faff6b5a75970996f8c4f7eb"}
+    {"id": "takt_batches_observed", "verdict": "stable", "holds": true, "rate": 25, "supply": null, "window_cycle_ticks": 21600, "wake_ups": 75, "descriptions_cut": 0, "clock_sha256": "4e9dab8921031b886a705672788f87feff5f5ca615a05593fa83d8d6e9d3dbe0", "windows_sha256": "90851681cd352e52c717c520b7451663a05bc55e396667ca3ddb0a61eff8d6b2", "results_sha256": "42d602b3df68be1064fc6ef2b153955d0b9317d3faff6b5a75970996f8c4f7eb"}
   ]
 }

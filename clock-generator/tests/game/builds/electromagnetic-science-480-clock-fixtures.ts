@@ -12,7 +12,7 @@ export const EM480 = {
     cycle: 352,
     warmTicks: 11 * 352,
     stagedTicks: 5 * 352,
-    clockHash: "154bd348f9844d84c4788ed4da36f25568e9e71d2b3c5b2485cb39068160d7b5",
+    clockHash: "fecd5668c650fe88422ea431f857a9a2234efae67f3277930b7cf818439cbb27",
 };
 const anchor = {x: -496, y: -982};
 const key = ({x, y}: {x: number; y: number}) => `${x},${y}`;

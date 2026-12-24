@@ -216,8 +216,8 @@ recorded.
 
 Six turbo entries were recorded again on 2026-11-11 in Factorio 2.1.24 (frozen head `bb1598e8`), on the clocks the
 selection makes for them now. The three `-backed` electromagnetic entries run `takt_batches_swings_1` (352 ticks,
-`c9c84d5975c4`) in place of `takt_batches_observed` at 1056 ticks (`0d084222cf32`). The three moving same-item entries
-run `takt_batches_observed` (160 ticks, `67586738fd72`) in place of `takt_batches` (`4f119c4e514f`), which the generator
+`e1564393c273`) in place of `takt_batches_observed` at 1056 ticks (`0d084222cf32`). The three moving same-item entries
+run `takt_batches_observed` (160 ticks, `3a9e77352576`) in place of `takt_batches` (`4f119c4e514f`), which the generator
 no longer makes. All six hold their target and have recovery after each of the three disturbances.
 
 | Result | Cases | Interpretation |
@@ -280,7 +280,7 @@ every belt-fed window as long as a hand takes from the lanes at rest); the game 
 placement on it, as it did on the two clocks before (the subtick clock, then the one planned with the belts moving).
 The six turbo `-backed` side runs started at the window cycle's beginning (straight belt, underground entrance and exit,
 near lanes 1 and 2) were recorded again on 2026-11-11 in Factorio 2.1.24 (frozen head `bb1598e8`) on the clock the
-selection makes for them now (`takt_batches_swings_1`, 352 ticks, `c9c84d5975c4`), in place of `0d084222cf32`; the
+selection makes for them now (`takt_batches_swings_1`, 352 ticks, `e1564393c273`), in place of `0d084222cf32`; the
 simulator follows the game tick for tick on it from placement.
 
 - **The matrix, 48:** every electromagnetic side pickup fixture at 4 tiers × straight belt, underground entrance and
@@ -320,8 +320,8 @@ BELT_SPEED_CAPTURE_DIR=.scratch/belt-clock-cold-start-new \
 
 A game test does not store its clock: it generates the clock the generator selects and compares what the game does with
 a `native` summary in a `*-clock-controls.json` file. That summary was recorded on one clock, so every entry names it:
-`recorded.clock_sha256` is the sha256 of the clock's identity (`clockIdentity`: the exported blueprint without its text
-and metadata, and the schedule), `recorded.clock_basis` says how it is known (`capture`: a retained capture whose summary
+`recorded.clock_sha256` is the clock's hash (`clockHash`: the sha256 of the exported blueprint without its text
+and metadata, and the schedule, as JSON), `recorded.clock_basis` says how it is known (`capture`: a retained capture whose summary
 equals `native`; `history`: the pin has not changed since the commit that recorded `native`; `regenerated`: the clock
 generated on the engine of that commit; `built`: a hand-made clock, which no selection makes, so it has no pin and the
 hash is `builtClockIdentity` of the build's blueprint, recomputed by `clock-controls.test.ts`), and `generation.clock_sha256` is the clock the selection makes today, checked by
@@ -334,6 +334,13 @@ hash is `builtClockIdentity` of the build's blueprint, recomputed by `clock-cont
   clock hash, window cycle time, verdict, holds, rate and supply of the record job's clock with the pin's id, and the game's run agrees
   with that clock's verdict. A pin of a build that is a sample with an option set (belts backed up, an ingredient left out of the
   window cycle time) is of a job of the variants group (`variant-jobs.ts`), which lists the recording or test that qualifies each.
+- Up to record format `clock-record-3` a clock's hash was made from the encoded blueprint string, whose bytes depend on the
+  compression library. Every clock that is still generated has its new hash here. 59 recordings in the `*-history-controls.json`
+  files keep the older hash, because no job makes their clock any more: all 4 of `over-hood`, all 10 of `processing-unit-80-circuit-export`,
+  6 of the 8 of `front` and 39 of the 46 of `missing-recordings`. A short hash in this text that neither the
+  record nor a controls file has is of the older form too, and so are the keys of `cold_start.clocks`, which are only names. To
+  compare such a clock, compare its window cycle, id and windows; or hash the clock both ways on Node 24.13 (zlib 1.3.1): the
+  older form is the sha256 of `{blueprint, schedule}` as JSON with the encoded string of the stripped blueprint in `blueprint`.
 - A game test checks the hash of the clock it generated against the recorded one before it starts Factorio
   (`pickup-clock-capture.ts`; `BELT_CLOCK_CALIBRATE=1` skips the check to record a new summary).
 - The cold starts (`pickup-clock-start-controls.json`, `cold_start`) keep the same pair per clock:
@@ -388,9 +395,9 @@ supplies, fast unmirrored moving, normal mirrored at both supplies), and the cop
 keeps its no-recovery counterexample.
 Three turbo `-backed` entries were recorded again on 2026-11-11 in Factorio 2.1.24 (frozen head `bb1598e8`), on the
 clocks the selection makes for them now. Mirrored mixed-item runs `takt_batches_observed_swings_6` (960 ticks,
-`4a0f87000064`) in place of `takt_batches_observed` at 1120 ticks (`81526c4c472c`), which the generator no longer
+`1c64fa6b2aac`) in place of `takt_batches_observed` at 1120 ticks (`81526c4c472c`), which the generator no longer
 makes. Both same-item entries run `takt_batches_observed` again, with a new clock (`c87993796a6a` in place of
-`67c0b278f860`). All three hold their target and have recovery after each of the three disturbances.
+`bd1b27677395`). All three hold their target and have recovery after each of the three disturbances.
 
 These compact builds can keep producing through the ordinary runner's short outages using stored stock.
 Their three successive disturbances therefore last 24 window cycles, with machine inventories and clock state
@@ -472,13 +479,13 @@ the one machine is empty and fed by windowed inserters only, and no inserter has
 
 | Case | Clock (window cycle, hash) | Steady state | Losses recovered at | Baseline net output | Start before (steady state; losses recovered at) |
 | --- | --- | --- | --- | --- | --- |
-| `mirrored-backed-different-items` | takt_batches_observed_swings_6 (960, `4a0f8700`) | 6,480 | 14,668 (cut iron-plate), 21,421 (block output), 26,199 (cut copper-cable) | 288 of 288 | free warm-up: 6,480; 14,669, 21,422, 26,200 |
+| `mirrored-backed-different-items` | takt_batches_observed_swings_6 (960, `1c64fa6b`) | 6,480 | 14,668 (cut iron-plate), 21,421 (block output), 26,199 (cut copper-cable) | 288 of 288 | free warm-up: 6,480; 14,669, 21,422, 26,200 |
 | `mirrored-backed-same-item` | takt_batches_observed (960, `c8799379`) | 7,846 | 15,528 (cut iron-plate), 16,488 (block output), 17,478 (cut iron-plate) | 288 of 288 | free warm-up: 6,482; 14,569, 15,529, 16,519 |
-| `mirrored-moving-different-items` | takt_batches_observed (320, `71884f6c`) | 7,120 | 14,765 (cut iron-plate), 21,201 (block output), 21,569 (cut copper-cable) | 352 of 352 | free warm-up: 7,120; 14,766, 21,202, 21,568 |
+| `mirrored-moving-different-items` | takt_batches_observed (320, `69f7b6be`) | 7,120 | 14,765 (cut iron-plate), 21,201 (block output), 21,569 (cut copper-cable) | 352 of 352 | free warm-up: 7,120; 14,766, 21,202, 21,568 |
 | `mirrored-moving-same-item` | takt_batches_observed (960, `c8799379`) | 7,846 | 15,528 (cut iron-plate), 16,488 (block output), 17,478 (cut iron-plate) | 288 of 288 | free warm-up: 6,482; 14,569, 15,529, 16,519 |
-| `unmirrored-backed-different-items` | euclidean_swings (800, `8e8ac597`) | 6,800 | 12,137 (cut iron-plate), 15,322 (block output), 19,387 (cut copper-cable) | 320 of 320 | free warm-up: 6,803; 12,138, 15,323, 19,388 |
+| `unmirrored-backed-different-items` | euclidean_swings (800, `d774fe33`) | 6,800 | 12,137 (cut iron-plate), 15,322 (block output), 19,387 (cut copper-cable) | 320 of 320 | free warm-up: 6,803; 12,138, 15,323, 19,388 |
 | `unmirrored-backed-same-item` | takt_batches_observed (960, `c8799379`) | 7,846 | 15,528 (cut iron-plate), 16,488 (block output), 17,478 (cut iron-plate) | 288 of 288 | free warm-up: 6,482; 14,569, 15,529, 16,519 |
-| `unmirrored-moving-different-items` | takt_batches_observed (320, `d56fbdb9`) | 7,120 | 12,235 (cut iron-plate), 13,171 (block output), 15,735 (cut copper-cable) | 352 of 352 | free warm-up: 7,128; 10,920, 11,242, 15,096 |
+| `unmirrored-moving-different-items` | takt_batches_observed (320, `3a5d6c4c`) | 7,120 | 12,235 (cut iron-plate), 13,171 (block output), 15,735 (cut copper-cable) | 352 of 352 | free warm-up: 7,128; 10,920, 11,242, 15,096 |
 | `unmirrored-moving-same-item` | takt_batches_observed (960, `c8799379`) | 7,846 | 15,528 (cut iron-plate), 16,488 (block output), 17,478 (cut iron-plate) | 288 of 288 | free warm-up: 6,482; 14,569, 15,529, 16,519 |
 
 All hold: the net output over the baseline's whole window cycles is the target, every loss falls and is recovered, and the output stock guard holds. Four cases differ from their free warm-up run by a tick or two only
@@ -520,9 +527,9 @@ from moving lane-phase starts ([1,5] or [5,1]; [0,3]) that this exit cannot have
 
 Five turbo `-backed` entries were recorded again on 2026-11-11 in Factorio 2.1.24 (frozen head `bb1598e8`), on the
 clocks the selection makes for them now. The mirrored mixed-item entrance runs `takt_batches_observed_swings_6` (960
-ticks, `4a0f87000064`) in place of `takt_batches_observed` at 1120 ticks (`81526c4c472c`), which the generator no longer
+ticks, `1c64fa6b2aac`) in place of `takt_batches_observed` at 1120 ticks (`81526c4c472c`), which the generator no longer
 makes. Both same-item entrances run `takt_batches_observed` again, with a new clock (`c87993796a6a` in place of
-`67c0b278f860`). Both exits run `takt_batches_swings_1` (352 ticks; mirrored `fbc4f307ca61`, unmirrored `c9c84d5975c4`)
+`bd1b27677395`). Both exits run `takt_batches_swings_1` (352 ticks; mirrored `fbc4f307ca61`, unmirrored `e1564393c273`)
 in place of `takt_batches_observed` at 1056 ticks (`3baa1bc39202`, `0d084222cf32`). All five hold their target and
 have recovery after each of the three disturbances.
 
@@ -543,13 +550,13 @@ baseline's whole window cycles is the target, every loss falls and is recovered,
 
 | Job | Clock (window cycle) | Steady state | Losses recovered at | Free warm-up before (steady state; losses recovered at) |
 | --- | --- | --- | --- | --- |
-| `front-entrance-turbo-mirrored-backed-different-items` | Takt Batches Observed, 6 swings (960, `4a0f8700`) | 6,480 | 14,669 / 21,422 / 26,222 | 6,492; 14,670 / 21,423 / 26,223 |
-| `front-entrance-turbo-mirrored-moving-different-items` | Takt Batches Observed (320, `3b13c3ad`) | 7,122 | 14,765 / 21,203 / 21,567 | 7,120; 14,763 / 21,202 / 21,570 |
-| `front-entrance-turbo-unmirrored-backed-different-items` | Euclidean Swings (800, `8e8ac597`) | 6,800 | 12,139 / 15,322 / 19,388 | 6,804; 15,323 / 17,822 / 21,035 |
-| `front-entrance-turbo-unmirrored-moving-different-items` | Takt Batches Observed (320, `d56fbdb9`) | 7,120 | 12,222 / 15,464 / 19,323 | 7,120; 14,789 / 15,109 / 15,491 |
+| `front-entrance-turbo-mirrored-backed-different-items` | Takt Batches Observed, 6 swings (960, `1c64fa6b`) | 6,480 | 14,669 / 21,422 / 26,222 | 6,492; 14,670 / 21,423 / 26,223 |
+| `front-entrance-turbo-mirrored-moving-different-items` | Takt Batches Observed (320, `ceb48816`) | 7,122 | 14,765 / 21,203 / 21,567 | 7,120; 14,763 / 21,202 / 21,570 |
+| `front-entrance-turbo-unmirrored-backed-different-items` | Euclidean Swings (800, `d774fe33`) | 6,800 | 12,139 / 15,322 / 19,388 | 6,804; 15,323 / 17,822 / 21,035 |
+| `front-entrance-turbo-unmirrored-moving-different-items` | Takt Batches Observed (320, `3a5d6c4c`) | 7,120 | 12,222 / 15,464 / 19,323 | 7,120; 14,789 / 15,109 / 15,491 |
 | the four `front-entrance-turbo-*-same-item` (mirrored and unmirrored, backed and moving) | Takt Batches Observed (960, `c8799379`) | 7,847 | 15,529 / 16,489 / 17,478 | 6,888; 14,570 / 15,530 / 16,519 |
 | `front-exit-turbo-mirrored-backed-different-items` and `...-moving-config-...` | Takt Batches Swings 1 (352, `fbc4f307`) | 7,120 | 14,429 / 18,525 / 22,397 | 7,120; 14,430 / 18,526 / 22,526 |
-| `front-exit-turbo-unmirrored-backed-different-items` and `...-moving-config-...` | Takt Batches Swings 1 (352, `c9c84d59`) | 7,120 | 14,653 / 19,005 / 22,877 | 7,120; 14,654 / 18,878 / 22,750 |
+| `front-exit-turbo-unmirrored-backed-different-items` and `...-moving-config-...` | Takt Batches Swings 1 (352, `e1564393`) | 7,120 | 14,653 / 19,005 / 22,877 | 7,120; 14,654 / 18,878 / 22,750 |
 
 - **The fill moves nothing.** Every inserter of these builds has a window (the game's report of the opening, `opening.json`, says so), so the fill holds nothing back and no inserter moves in it:
   the start equals a plain staged start in effect, as for the grenade build below. The four same-item entrances give one run (same clock, same steady state, same recoveries), and so do the two exits of each mirroring state (backpressure and moving config:
@@ -705,13 +712,13 @@ the recording cache off and gives the same summary, tick for tick. The car and s
 | Job (case) | Clock (window cycle) | Copies built | Steady state | Losses recovered at | Start before (steady state; losses recovered at) |
 | --- | --- | --- | --- | --- | --- |
 | `IRON_PLATE_80_CAR_CHEST` (`car-selected-staged`) | `coordinated_sources` (144, `8a739e59`) | 1 of 1 | 7,201 | 14,509 (drill stopped), 14,511 (output block), 14,513 (drill stopped) | plain staged start: the same run |
-| `LITHIUM_PLATE_80_SILO_CHEST` (`lithium-silo-selected-staged`) | `coordinated_sources` (2,160, `2b115eb8`) | 1 of 1 | 5,760 | 13,853 (holmium cut), 18,497 (output block), 23,033 (holmium cut) | plain staged start: the same run |
-| `IRON_ORE_VOIDER_400_EXACT_SPEED` (`ore-voider-exact-speed`) | `time_division_windows` (144, `719cfc48`) | 1 of 1 | 7,200 | 10,815 (ore cut), 10,823 (output block) | free warm-up: 7,200; 10,816, 10,824 |
-| `IRON_ORE_VOIDER_400_OVERBEACONED` (`ore-voider-overbeaconed`) | `takt_batches_observed` (144, `d540d9e1`) | 1 of 1 | 7,200 | 10,816, 10,824 | free warm-up: 7,200; 10,817, 10,825 |
-| blocked output, stack size 1 (`blocked-output-turbo-stack-1`) | `takt_batches` (192, `21ebc2b1`) | 1 of 1 | 7,056 | 14,910 | free warm-up: 7,071; 15,103 |
-| blocked output, stack size 2 (`blocked-output-turbo-stack-2`) | `takt_batches_observed` (192, `1b12f1e0`) | 1 of 1 | 7,060 | 15,508 | free warm-up: 7,071; 15,509 |
+| `LITHIUM_PLATE_80_SILO_CHEST` (`lithium-silo-selected-staged`) | `coordinated_sources` (2,160, `36448b57`) | 1 of 1 | 5,760 | 13,853 (holmium cut), 18,497 (output block), 23,033 (holmium cut) | plain staged start: the same run |
+| `IRON_ORE_VOIDER_400_EXACT_SPEED` (`ore-voider-exact-speed`) | `time_division_windows` (144, `5bc790d2`) | 1 of 1 | 7,200 | 10,815 (ore cut), 10,823 (output block) | free warm-up: 7,200; 10,816, 10,824 |
+| `IRON_ORE_VOIDER_400_OVERBEACONED` (`ore-voider-overbeaconed`) | `takt_batches_observed` (144, `7e775374`) | 1 of 1 | 7,200 | 10,816, 10,824 | free warm-up: 7,200; 10,817, 10,825 |
+| blocked output, stack size 1 (`blocked-output-turbo-stack-1`) | `takt_batches` (192, `2968ad92`) | 1 of 1 | 7,056 | 14,910 | free warm-up: 7,071; 15,103 |
+| blocked output, stack size 2 (`blocked-output-turbo-stack-2`) | `takt_batches_observed` (192, `0917a36f`) | 1 of 1 | 7,060 | 15,508 | free warm-up: 7,071; 15,509 |
 | blocked output, stack size 3 (`blocked-output-turbo-stack-3`) | `phase_shifted_batch` (1,440, `aed3a5df`) | 1 of 1 | 6,802 | 15,622 | free warm-up: 6,803; 15,623 |
-| blocked output, stack size 4 (`blocked-output-turbo-stack-4`) | `takt_batches_observed` (192, `d6f9260c`) | 1 of 1 | 7,056 | 16,460 | free warm-up: 7,071; 16,461 |
+| blocked output, stack size 4 (`blocked-output-turbo-stack-4`) | `takt_batches_observed` (192, `c78d16da`) | 1 of 1 | 7,056 | 16,460 | free warm-up: 7,071; 16,461 |
 
 All hold: the net output over the baseline's whole window cycles is the target (car 4,800 of 4,800, silo 2,880 of 2,880, ore voider 24,000 of 24,000, blocked output 288 of 288 at stack sizes 1, 2 and 4 and 240 of
 240 at stack size 3), every loss falls and is recovered, and the output stock guard holds (the ore voider is judged by a count, as before: the ore destroyed and the share of crafts that gave ore back
@@ -987,12 +994,12 @@ net output is the target over whole clock cycles, the stock guard holds, and the
 
 | Job | Clock (window cycle) | Opening: machines at the lock | Clock cycles before / after the losses | Steady state | Last loss recovered |
 | --- | --- | --- | --- | --- | --- |
-| `PROCESSING_UNIT_15_CHEST_FED` | Euclidean Swings (384, `887d21be`) | the plant empty, its two inserters windowed | 9 / 9 | 7,073 | 19,009 |
+| `PROCESSING_UNIT_15_CHEST_FED` | Euclidean Swings (384, `434683ff`) | the plant empty, its two inserters windowed | 9 / 9 | 7,073 | 19,009 |
 | `LDS_240` | Takt Batches Observed, 6 swings (288, `f857f0f4`) | four foundries and the plastic plant empty | 12 / 12 | 7,056 | 18,548 |
 | `METALLURGIC_SCIENCE_45` | Time Study Windows Subtick (640, `6475d726`) | empty | 5 / 5 | 6,800 | 22,541 |
-| `ADVANCED_CIRCUIT_230` | Pitch Pickups Subtick (12,672 a clock cycle, `9cdc8d06`) | two cable foundries full (200 cables), the circuit plants and the plastic plant empty | 1 / 1 | 16,356 | 46,659 |
-| `ADVANCED_CIRCUIT_240` | Takt Batches Observed (528, `e45bff6b`) | as the 230 | 6 / 6 | 6,768 | 22,764 |
-| `ADVANCED_CIRCUIT_240_BACKED_UP` (variant) | the same clock (528, `e45bff6b`) | as the 230 | 6 / 6 | 6,768 | 22,764 |
+| `ADVANCED_CIRCUIT_230` | Pitch Pickups Subtick (12,672 a clock cycle, `4b6972d2`) | two cable foundries full (200 cables), the circuit plants and the plastic plant empty | 1 / 1 | 16,356 | 46,659 |
+| `ADVANCED_CIRCUIT_240` | Takt Batches Observed (528, `bc4e6a6b`) | as the 230 | 6 / 6 | 6,768 | 22,764 |
+| `ADVANCED_CIRCUIT_240_BACKED_UP` (variant) | the same clock (528, `bc4e6a6b`) | as the 230 | 6 / 6 | 6,768 | 22,764 |
 | `STONE_BRICK_120_DRILL_DIRECT_INSERT` | Batched Swings observed (144, `ecc4d93e`) | the furnace empty (the drill is held until the fill's opening) | 25 / 25 | 8,343 | 12,230 |
 
 - The lock opened 7,200 ticks after the build was placed.
@@ -1010,8 +1017,8 @@ nothing fills before the clock: the lock opened 7,200 ticks after the build was 
 
 | Job (case) | Clock (window cycle) | Steady state | Baseline (net, whole window cycle) | Losses recovered at |
 | --- | --- | --- | --- | --- |
-| `STEEL_PLATE_26_WAGON_CHEST` (`steel-wagon-selected-staged`) | Batched Swings, 1 output swing, subtick (11,520, `394630ea`) | 15,120 | 4,992 of 4,992 | 32,646 (drill), 38,163 (output block), 43,280 (drill) |
-| `STEEL_HUB_26_CONTAINER_OUTPUT` (`steel-hub-selected-staged`) | the same clock (11,520, `394630ea`) | 15,120 | 4,992 of 4,992 | the same run |
+| `STEEL_PLATE_26_WAGON_CHEST` (`steel-wagon-selected-staged`) | Batched Swings, 1 output swing, subtick (11,520, `fd2943e8`) | 15,120 | 4,992 of 4,992 | 32,646 (drill), 38,163 (output block), 43,280 (drill) |
+| `STEEL_HUB_26_CONTAINER_OUTPUT` (`steel-hub-selected-staged`) | the same clock (11,520, `fd2943e8`) | 15,120 | 4,992 of 4,992 | the same run |
 
 - The stock guard holds in both.
 
@@ -1026,8 +1033,8 @@ Each case was run twice and gives the same summary, tick for tick (the tick the 
 
 | Job (case) | Clock (window cycle) | Steady state | Baseline (net, whole window cycle) | Losses recovered at |
 | --- | --- | --- | --- | --- |
-| `containers-container-car-mixed`, `-tank-mixed`, `-wagon-legendary-mixed` | Takt Batches Observed (384, `3834ac13`) | 7,144 | 288 of 288 | 14,542 (iron plate cut), 18,382 (output block), 22,312 (copper cable cut) |
-| `containers-container-wagon-filtered`, `-wagon-legendary`, `-wagon-normal` | Takt Batches Observed (192, `8f2876cb`) | 7,056 | 288 of 288 | 14,536 (iron plate cut), 18,376 (output block), 22,216 (iron plate cut) |
+| `containers-container-car-mixed`, `-tank-mixed`, `-wagon-legendary-mixed` | Takt Batches Observed (384, `22256108`) | 7,144 | 288 of 288 | 14,542 (iron plate cut), 18,382 (output block), 22,312 (copper cable cut) |
+| `containers-container-wagon-filtered`, `-wagon-legendary`, `-wagon-normal` | Takt Batches Observed (192, `5005c6c9`) | 7,056 | 288 of 288 | 14,536 (iron plate cut), 18,376 (output block), 22,216 (iron plate cut) |
 
 - The lock opened about 7,200 ticks after the build was placed, and the stock guard holds in all six. Only the supply inserters from the infinity chests hold anything in the build tick; the inserter into the machine and the one out of it hold nothing.
 - `PROCESSING_UNIT_15_CHEST_FED` passes the same fill with a stack inserter at a full infinity chest as well; by reading the cases (no new run) the two things that differ are the sink (a machine, where the container builds drop into a chest) and the inserter's item filter (the container supplies name one, the plant's does not). Which of the two decides was not run.
@@ -1078,10 +1085,10 @@ tick; the probe runs there). A case with a Lua file of its own (`prelude`) puts 
 
 | Job (case) | Clock | Start | Window cycles before / after the losses | Steady state | Last loss recovered |
 | --- | --- | --- | --- | --- | --- |
-| `IRON_BACTERIA_380_CULTIVATION` (`iron-bacteria-380`, `-block`, `-nutrients`: one loss each) | Time Study Windows Subtick (1,728, `3f820d74`) | backpressure | 2 / 2 each | 7,056 | 14,348 (bioflux cut), 14,131 (output block), 14,621 (nutrients cut) |
+| `IRON_BACTERIA_380_CULTIVATION` (`iron-bacteria-380`, `-block`, `-nutrients`: one loss each) | Time Study Windows Subtick (1,728, `c537fd21`) | backpressure | 2 / 2 each | 7,056 | 14,348 (bioflux cut), 14,131 (output block), 14,621 (nutrients cut) |
 | `ROCKET_FUEL_60` | Takt Batches Observed (`482a9448`) | backpressure | 28 / 28 | 7,193 | 22,726 |
 | `ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP` (variant; `rocket-fuel-60-jelly-hands-15-backed-up` and `-nutrients`) | the variant's clock (`d978b5fd`) | backpressure | 56 / 56 each | 7,184 | 18,586 (all three in a row), 14,971 (nutrients cut alone) |
-| `AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER` | Takt Batches Observed (144, `782c7427`) | backpressure | 25 / 25 | 7,200 | 23,630 (cut copper plate 14,990, output block 19,310, cut gear wheels 23,630) |
+| `AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER` | Takt Batches Observed (144, `9c4fd9cb`) | backpressure | 25 / 25 | 7,200 | 23,630 (cut copper plate 14,990, output block 19,310, cut gear wheels 23,630) |
 | `ELECTRIC_FURNACE_20` | Takt Batches Observed (864, `c7c3a86f`) | backpressure, `settle_ticks` | 4 / 4 | 7,074 | 23,798 (cut advanced circuits 14,946, output block 20,034, cut advanced circuits 23,798) |
 
 All hold: every copy of the build makes its share of the target in every whole window cycle checked, and the output stock guard holds.
@@ -1118,18 +1125,18 @@ state to the first loss, and the whole window cycles of the last minute after th
 
 | Job (case) | Clock (window cycle) | Copies built | Window cycles per copy before / after the losses | Steady state | Last loss recovered | Result |
 | --- | --- | --- | --- | --- | --- | --- |
-| `AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING` (`automation-science-240-one-output-swing`) | Coordinated Sources (72, `37805909`) | 9 of 9 | 50 / 50 | 7,701 | 28,403 (gear wheel cut 18,159, output block 22,574, copper plate cut 28,403) | holds |
-| `AGRICULTURAL_SCIENCE_250` (`agricultural-science-250`) | Takt Batches Observed, 2 swings (960, `997b3c3c`) | 5 of 5 | 3 / 3 | 6,524 | 24,959 (bioflux cut 15,841, output block 19,572, nutrients cut 24,959) | holds |
+| `AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING` (`automation-science-240-one-output-swing`) | Coordinated Sources (72, `e531044d`) | 9 of 9 | 50 / 50 | 7,701 | 28,403 (gear wheel cut 18,159, output block 22,574, copper plate cut 28,403) | holds |
+| `AGRICULTURAL_SCIENCE_250` (`agricultural-science-250`) | Takt Batches Observed, 2 swings (960, `bfc2e963`) | 5 of 5 | 3 / 3 | 6,524 | 24,959 (bioflux cut 15,841, output block 19,572, nutrients cut 24,959) | holds |
 | `AGRICULTURAL_SCIENCE_250` (`agricultural-science-250-backed-up`) | the same clock | 5 of 5 | 3 / 3 | 6,524 | 24,959 | holds |
 | `IRON_BACTERIA_380_CULTIVATION` | see "Loop builds and the backpressure start" above | 1 of 1 | 2 / 2 each | 7,056 | 14,348 / 14,131 / 14,621 | holds |
-| `AUTOMATION_SCIENCE_240` (`automation-science-240`) | Coordinated Sources (72, `0bc638ab`) | 9 of 9 | 50 / 50 | 7,200 | 16,823 | holds: every copy, copy 2 over whole repeats; pinned |
+| `AUTOMATION_SCIENCE_240` (`automation-science-240`) | Coordinated Sources (72, `1c9d4d42`) | 9 of 9 | 50 / 50 | 7,200 | 16,823 | holds: every copy, copy 2 over whole repeats; pinned |
 | `ELECTROMAGNETIC_SCIENCE_330` (`electromagnetic-science-330`) | Takt Batches Observed (2,112, `c3b310df`) | 11 of 11 | 1 / 1 | 5,712 | 37,644 | holds: every copy, copies 1 and 3 over whole repeats; pinned |
 
 - **Agricultural science.** The sample states a dead end on each of its lanes, so its build with belts under backpressure is the sample itself, one record job: the same clock, the same result to the tick (as their scaffold pins say). The scaffold's four loaders
   drain the bioflux and nutrients belts and the packs go into infinity chests, so the case sets `block_sinks` (the output block fills those chests). All five copies make 800 in every window cycle judged.
 - **Automation science 240, copy 2.** In the case with three losses in a row the output block and the copper plate cut last 5 and 4 ticks (the gear wheel cut recovers over the target before it is over the baseline's lowest minute), and after them
   copy 2 settles into a cycle of five window cycles that makes 30 of 32 once and 34 once (a hand of 2 moves from one window cycle to the next); it makes 1,600 of 1,600 over the 50 window cycles of the last minute,
-  and is short by 2 in 10 of them. Each loss alone (`automation-science-240-gear`, `-block`, `-copper`, from the baseline) holds on all nine copies in every window cycle. A copy after a loss is judged over whole repeats (see the paragraph on `judgeAfterLoss` above): copy 2 makes 1,600 of 1,600 over the last 10 window cycles (two repeats of five), so the case with the three losses holds and is pinned (clock `0bc638ab`, run ends at tick 16,823).
+  and is short by 2 in 10 of them. Each loss alone (`automation-science-240-gear`, `-block`, `-copper`, from the baseline) holds on all nine copies in every window cycle. A copy after a loss is judged over whole repeats (see the paragraph on `judgeAfterLoss` above): copy 2 makes 1,600 of 1,600 over the last 10 window cycles (two repeats of five), so the case with the three losses holds and is pinned (clock `1c9d4d42`, run ends at tick 16,823).
 - **Electromagnetic science 330.** A window cycle is 2,112 ticks (one whole window cycle judged before the first loss: steady state 5,712, first loss 9,312). After the supercapacitor cut, one copy is short by one hand (16 of 1,056) in the
   last judged window cycle: copies 1 and 3 in the run of three losses (their window cycles alternate 1,040 and 1,072, and make 2,112 of 2,112 in two), copy 10 in the case of the cut alone (`electromagnetic-science-330-supercapacitors`).
   The accumulator cut (`-accumulators`) and the output block (`-block`) alone hold on all eleven copies. In the run of three the output block lasted 22 ticks. A copy after a loss is judged over whole repeats: copies 1 and 3 make 4,224 of 4,224 over the last two window cycles (one repeat of two) and the other nine copies 5,280 of 5,280 over five, so the case with the three losses holds and is pinned (clock `c3b310df`, run ends at tick 37,644, with a tail of 18,000 ticks after the last recovery).
@@ -1152,9 +1159,9 @@ logistic science build with direct insertion (`start: "backpressure"` in `missin
 | `PROCESSING_UNIT_80_CIRCUIT_EXPORT` and `..._BACKED_UP` (`generated-as-is`, `generated-backed-up`) | Coordinated Sources (24, `2194b533`; one run, cache off) | 1 of 1 | 7,200 | 14,756 (plastic bar cut), 18,417 (output block) | not run on this clock (`5259f325` from the backpressure start: 7,200; 15,145, 18,823) |
 | `UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN` (`generated-one-copy`) | Coordinated Sources (168, `53fb2eed`) | 1 of 3.5 | 7,130 | 16,102 (coal cut), 21,142 (output block), 26,350 (units cut) | free warm-up: 7,131; 16,439, 21,479, 26,687 |
 | `INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK` and `..._BACKED_UP` (`generated-three-copies`) | Coordinated Sources (72, `ba4e269d`) | 3 of 3 | 7,200 | 15,772 (ore cut), 15,909 (output block), 15,945 (circuits cut) | free warm-up: 7,200; 15,586, 15,763, 15,835 |
-| `GRENADE_240_FILLS_BELT_EXACTLY` (`generated-full-build`) | Round-Robin Polling (112, `a0b0cff9`) | 7 of 7 | 7,353 | 14,906 (foundries stopped), 19,678 (output block), 23,646 (drills stopped) | free warm-up: 7,354; 14,907, 19,679, 23,647 |
+| `GRENADE_240_FILLS_BELT_EXACTLY` (`generated-full-build`) | Round-Robin Polling (112, `2b0aa001`) | 7 of 7 | 7,353 | 14,906 (foundries stopped), 19,678 (output block), 23,646 (drills stopped) | free warm-up: 7,354; 14,907, 19,679, 23,647 |
 | `LOGISTIC_SCIENCE_240_DIRECT_INSERT` (generic case `logistic-science-240-direct-insert`) | Coordinated Sources (576, `539e717d`) | 1 of 6 | 7,056 | 14,599 (inserters cut), 19,015 (output block) | plain staged start: 7,056; 14,600, 19,016 |
-| `LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS` (`generated-one-copy`) | Euclidean Swings (96, `fdfe060f`) | 1 of 6 | 7,152 | 14,567 (inserters cut), 18,791 (output block) | free warm-up: 8,155; 15,624, 19,848 |
+| `LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS` (`generated-one-copy`) | Euclidean Swings (96, `f1a52a1a`) | 1 of 6 | 7,152 | 14,567 (inserters cut), 18,791 (output block) | free warm-up: 8,155; 15,624, 19,848 |
 
 All hold: the net output over the baseline's whole window cycles is the target (processing unit 4,800 of 4,800, utility 8,064 of 8,064, inserter 14,400 of 14,400, grenade 14,336 of 14,336,
 logistic 2,304 of 2,304 and 2,368 of 2,368), every loss falls and is recovered, and the output stock guard holds. On the inserter build each of the three copies makes its 4,800 over the
@@ -1184,10 +1191,10 @@ with equal summaries. They are pinned in [missing-recordings-clock-controls.json
 | Job (case) | Clock | Copies built | Steady state | Last loss recovered | Result |
 | --- | --- | --- | --- | --- | --- |
 | `UTILITY_SCIENCE_120` (`utility-science-120`) | Takt Batches Observed (672, `8c6d44c1`) | 1 of 7 | 7,135 | 25,951 (cut low density structure 15,871, output block 20,575, cut processing unit 25,951) | holds and recovers from all three; the record says "no recovery" |
-| `UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT` | Coordinated Sources (336, `4d76e238`) | 2 of 7 | 6,960 | 23,312 | holds: both copies 960 of 960 in each of 10 window cycles before and after the losses |
+| `UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT` | Coordinated Sources (336, `55ccb230`) | 2 of 7 | 6,960 | 23,312 | holds: both copies 960 of 960 in each of 10 window cycles before and after the losses |
 | `MILITARY_SCIENCE_240` | Coordinated Sources (80, `4c0ccc46`) | 5 of 5 | 7,200 | 23,713 | holds: each copy 2,880 of 2,880 |
-| `CHEMICAL_SCIENCE_240_SHARED_FOUNDRY` and `CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP` | Coordinated Sources (352, `1fa2ce23`) | 1 block (the job's one copy, 480/11 a second; 5.5 of them make 240/s) | 7,120 | 23,895 (cut sulfur 10,720, output block 15,095, cut advanced circuit 19,671) | holds: 2,560 of 2,560; the two jobs have the same clock and the same run |
-| `PRODUCTION_SCIENCE_120_TWO_BELTS` and `..._SHARED_PICKUP` | Euclidean Swings (336, `fdadf120`) | 1 of 7 | 6,960 | 21,697 (cut electric furnace 15,985, output block 16,070, cut productivity module 21,697) | holds: 960 of 960 in each of 10 window cycles before and after the losses; both jobs have the same clock and the same run |
+| `CHEMICAL_SCIENCE_240_SHARED_FOUNDRY` and `CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP` | Coordinated Sources (352, `e8b740d3`) | 1 block (the job's one copy, 480/11 a second; 5.5 of them make 240/s) | 7,120 | 23,895 (cut sulfur 10,720, output block 15,095, cut advanced circuit 19,671) | holds: 2,560 of 2,560; the two jobs have the same clock and the same run |
+| `PRODUCTION_SCIENCE_120_TWO_BELTS` and `..._SHARED_PICKUP` | Euclidean Swings (336, `c766758c`) | 1 of 7 | 6,960 | 21,697 (cut electric furnace 15,985, output block 16,070, cut productivity module 21,697) | holds: 960 of 960 in each of 10 window cycles before and after the losses; both jobs have the same clock and the same run |
 
 - **Utility science 120.** The record's verdict for the clock is "no recovery", from the loss of low density structures on the copies that share a lane. The scaffold holds one copy, so no lane is shared
   and the game recovers from the loss (as in "Utility science 120: the selected clock from the staged start" above, now from the backpressure start). The seven-copy scaffold of the jobs is recorded below, "The stamped scaffolds of the job's copies".
@@ -1221,9 +1228,9 @@ The selected clock of each job, from the backpressure start, every copy, the sta
 | Job (case) | Clock | Copies built | Steady state | Last loss recovered | Result |
 | --- | --- | --- | --- | --- | --- |
 | `UTILITY_SCIENCE_120` (`utility-science-120`) | Takt Batches Observed (672, `8c6d44c1`) | 7 of 7 | 7,135 | 21,919 (cut low density structure 16,225, output block 16,543, cut processing unit 21,919) | holds: each copy 960 of 960 in each of 5 window cycles before and after the losses; recovers from the low density structure stop, where the record says "no recovery" |
-| `UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT` (`utility-science-120-processing-unit-and-lds-on-one-belt`) | Coordinated Sources (336, `4d76e238`) | 7 of 7 | 6,960 | 19,576 | holds: each copy 960 of 960 in each of 10 window cycles before and after the losses |
+| `UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT` (`utility-science-120-processing-unit-and-lds-on-one-belt`) | Coordinated Sources (336, `55ccb230`) | 7 of 7 | 6,960 | 19,576 | holds: each copy 960 of 960 in each of 10 window cycles before and after the losses |
 | the same, the flying robot frame cut from the baseline (`...-frames`) | the same | 7 of 7 | 6,960 | 14,892 | holds, same result |
-| `PRODUCTION_SCIENCE_120_TWO_BELTS` (`production-science-120-two-belts`) and `..._SHARED_PICKUP` (`production-science-120-two-belts-shared-pickup`) | Euclidean Swings (336, `fdadf120`) | 7 of 7 | 6,960 | 16,682 (cut electric furnace 16,617, output block 16,637, cut productivity module 16,682) | holds: each copy 960 of 960 in each of 10 window cycles before and after the losses; the two jobs have the same clock and the same run |
+| `PRODUCTION_SCIENCE_120_TWO_BELTS` (`production-science-120-two-belts`) and `..._SHARED_PICKUP` (`production-science-120-two-belts-shared-pickup`) | Euclidean Swings (336, `c766758c`) | 7 of 7 | 6,960 | 16,682 (cut electric furnace 16,617, output block 16,637, cut productivity module 16,682) | holds: each copy 960 of 960 in each of 10 window cycles before and after the losses; the two jobs have the same clock and the same run |
 | `ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED` (`electromagnetic-science-240-recycler-belt-fed`) | Coordinated Sources (40, `3202663f`) | 5 of 5 | 7,200 | 15,175 | holds on each copy's stretch (2,880 to 2,907 of 2,880 before the losses, 2,885 to 2,899 after); the recyclers' returns are random, so a copy's window cycles fall short of 32 by a few items (12 to 19 of 90) |
 | the same, the output block from the baseline (`...-block`) | the same | 5 of 5 | 7,200 | 23,579 | holds on the stretch, each copy |
 | the same, the superconductor cut from the baseline (`...-superconductors`) | the same | 5 of 5 | 7,200 | 15,472 | **not pinned**: copy 5 makes 2,877 of 2,880 in the last minute after the cut (both runs); the other four make 2,881 to 2,909 |
@@ -1249,12 +1256,12 @@ the recording cache off, with equal summaries, and is pinned in [pickup-clock-co
 
 | Job (case) | Clock (window cycle) | Steady state | Losses recovered at | Start before (steady state; losses recovered at) |
 | --- | --- | --- | --- | --- |
-| electromagnetic, straight belt, backed and moving | Takt Batches Swings 1 (352, `c9c84d59`) | 7,120 | 14,653, 19,005, 22,877 | free warm-up: 7,120; 14,654, 18,878, 22,750 |
+| electromagnetic, straight belt, backed and moving | Takt Batches Swings 1 (352, `e1564393`) | 7,120 | 14,653, 19,005, 22,877 | free warm-up: 7,120; 14,654, 18,878, 22,750 |
 | electromagnetic, underground entrance, backed | same | 7,120 | 14,653, 19,005, 22,877 | free warm-up: 7,120; 14,782, 18,878, 23,230 |
 | electromagnetic, underground entrance, moving | same | 7,120 | 16,190, 20,414, 24,991 | free warm-up: 7,121; 16,192, 21,824, 25,695 |
 | electromagnetic, underground exit, backed | same | 7,120 | 14,653, 19,005, 23,101 | free warm-up: 7,120; 14,782, 18,878, 22,878 |
 | electromagnetic, underground exit, moving | same | 7,120 | 16,191, 21,823, 27,455 | free warm-up: 7,121; 16,192, 21,824, 26,112 |
-| same-item, all six | Takt Batches Observed (160, `67586738`) | 7,122 | 14,501, 18,341, 22,181 | free warm-up: 7,123; 14,502, 18,342, 22,182 |
+| same-item, all six | Takt Batches Observed (160, `3a9e7735`) | 7,122 | 14,501, 18,341, 22,181 | free warm-up: 7,123; 14,502, 18,342, 22,182 |
 
 All twelve hold: the net output over the baseline's whole window cycles is the target (1,760 of 1,760 for the electromagnetic builds, 352 of 352 for the same-item builds), every loss falls and is recovered,
 and the output stock guard holds. The one machine of each build is filled only by inserters with a window, so no inserter moves in the fill (`opening.json` beside each run): the start equals a plain staged start in effect, as for the grenade build above,
@@ -1266,7 +1273,7 @@ BELT_SPEED_CAPTURE_DIR=.scratch/judged-start-10 npm run test:game -- tests/game/
 ```
 
 `recording_count.py` reads the start of these cases from `staged: true, backpressure: true` in the code that builds their scenario (`capture_scenario_start`). The two front exit jobs of the electromagnetic clock
-(`front-exit-turbo-unmirrored-backed-different-items`, `front-exit-turbo-unmirrored-moving-config-different-items`) share the clock hash `c9c84d59` and read as holding from these recordings; their own cases in
+(`front-exit-turbo-unmirrored-backed-different-items`, `front-exit-turbo-unmirrored-moving-config-different-items`) share the clock hash `e1564393` and read as holding from these recordings; their own cases in
 `front-clock-controls.json` stay as they were recorded.
 
 ## The belt to steel chest to machine sample, from the backpressure start
@@ -1298,7 +1305,7 @@ from the backpressure start each took 31,106 ticks and gave the same summary. Th
 
 | Job | Clock (window cycle) | Loss | Ticks to fall below the baseline | Ticks to recover after release |
 | --- | --- | --- | ---: | ---: |
-| `STONE_BRICK_HALF_DRILL_BELT` | Coordinated Sources (2,880 ticks, `4d18b884`) | Stone cut | 1,309 | 3,505 |
+| `STONE_BRICK_HALF_DRILL_BELT` | Coordinated Sources (2,880 ticks, `a477c410`) | Stone cut | 1,309 | 3,505 |
 | | | Output block | 1,295 | 3,505 |
 
 The output block left five fewer bricks in the furnace's output stock. The lowest stock after the block was one brick, down from six

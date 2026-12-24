@@ -48,7 +48,7 @@ describe("the copper stops of Euclidean Swings on the nine copies of automation 
         const P = game.window_cycle_ticks;
         const loaded = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const config = { ...loaded, overrides: { ...loaded.overrides, terminal_swing_count: 1 } };
-        // Euclidean Swings 64237bf3, the clock the game ran
+        // Euclidean Swings 226831de, the clock the game ran
         const windows = new Map([["inserter:1", [OpenRange.from(1, 20)]],
             ["inserter:2", [OpenRange.from(1, 12), OpenRange.from(37, 48), OpenRange.from(73, 73)]]]);
         const [{ under, layouts }] = sharedLaneRunsOf(config).readings;
@@ -76,7 +76,7 @@ describe("the copper stops of Euclidean Swings on the nine copies of automation 
 });
 
 describe("the Time-Study Windows clock on the nine copies of automation science 240, as the copies' judge runs it", () => {
-    /** b1490c9f2c49 (216 ticks), no stop: probe ticks 2,379 to 13,998, the model's 2,592 to 14,211 (`offset` 213) */
+    /** 0aac88a2587f (216 ticks), no stop: probe ticks 2,379 to 13,998, the model's 2,592 to 14,211 (`offset` 213) */
     interface Run { window_cycle_ticks: number; offset: number; columns: string[]; rows: number[][] }
     const game = fixture<Run>("automation-science-240-time-study-windows-game.json.zst");
 

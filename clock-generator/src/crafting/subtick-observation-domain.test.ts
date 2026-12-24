@@ -1,11 +1,10 @@
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
-import { clockIdentity } from "./clock-identity";
+import { clockHash } from "./clock-identity";
 import { judgeCounterSpan } from "./assessment";
 import * as unclockedRun from "./plan/unclocked-run";
 import * as trialStartPhases from "./trial-start-phases";
@@ -34,8 +33,7 @@ it("judges the unchanged fractional export on complete physical counter spans", 
     const config = { ...sample, overrides: { ...sample.overrides, lcm: controls.lcm,
         terminal_swing_count: controls.terminal_swing_count } };
     const result = unclockedRun.clockFromWindows(config, controls.clock_windows, controls.window_cycle_ticks, logger);
-    const identity = createHash("sha256").update(JSON.stringify(clockIdentity(result.subtick ?? result))).digest("hex");
-    expect(identity).toBe(controls.provenance.clock_sha256);
+    expect(clockHash(result.subtick ?? result)).toBe(controls.provenance.clock_sha256);
     expect(result.subtick?.clock).toEqual(controls.physical_repeat);
     expect(result.stability_check.as_built?.holds).toBe(true);
     expect(result.clock_only_run?.observation_span).toEqual({ ticks: 640, window_cycles: 3, output_items: 480 });

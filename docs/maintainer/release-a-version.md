@@ -113,7 +113,7 @@ can change during the test. A fix that cannot wait ships the same way, from `pro
 
 The site of the users has the version, and `master` contains `prod`. If the version is not new, the `release` job stops
 with an error.
-The `production` job starts also when the `tests` job did not start because a pull request passed the tests
+The `production` job starts also when the `tests` job did not start because the release pull request passed the tests
 on the same files. Check that the job ran in the run: a skipped job there is a fault.
 
 ## Related information

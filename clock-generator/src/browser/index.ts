@@ -408,7 +408,7 @@ export type {
     ReturnWitnessScope,
 } from "../crafting/assessment";
 export { hasPricedProof, priceClockLedger } from "../crafting/priced-proof";
-export { clockIdentityInput } from "../crafting/clock-identity-input";
+export { clockHash } from "../crafting/clock-identity";
 
 export { compareKepler, type OrdinarySelection, type ComparisonRequest } from "../crafting/kepler/compare";
 export { inputKeyOf as keplerInputKey, exportKeyOf as keplerExportKey } from "../crafting/kepler/occurrence";

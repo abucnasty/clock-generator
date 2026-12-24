@@ -7,7 +7,7 @@
         "commit": "8e0cd17e",
         "frozen_head": "8e0cd17e",
         "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
-        "clock_sha256": "719cfc482830f08461177b8cd086e39d44271fdf480c4767780adfc0a7d90d61",
+        "clock_sha256": "5bc790d2f1ec90a931685d450999993e71d15db52ff17e2e0ddb2b1290732bdb",
         "clock_basis": "capture"
       },
       "native": {
@@ -103,7 +103,7 @@
           "rate": 400,
           "supply": null
         },
-        "clock_sha256": "719cfc482830f08461177b8cd086e39d44271fdf480c4767780adfc0a7d90d61"
+        "clock_sha256": "5bc790d2f1ec90a931685d450999993e71d15db52ff17e2e0ddb2b1290732bdb"
       }
     },
     "ore-voider-overbeaconed": {
@@ -112,7 +112,7 @@
         "commit": "8e0cd17e",
         "frozen_head": "8e0cd17e",
         "note": "recorded under the protocol in game ticks from the backpressure start, in Factorio 2.1.24",
-        "clock_sha256": "d540d9e19d7e0a96c8109a0922d9a9d1dac1ff4c51cc0ea42b07a2bd6a52c49f",
+        "clock_sha256": "7e7753744a9862140a9fe6b0b3866e2e37bbff2bdfa40e9156fd2c890984f787",
         "clock_basis": "capture"
       },
       "native": {
@@ -207,7 +207,7 @@
           "rate": 400,
           "supply": null
         },
-        "clock_sha256": "d540d9e19d7e0a96c8109a0922d9a9d1dac1ff4c51cc0ea42b07a2bd6a52c49f"
+        "clock_sha256": "7e7753744a9862140a9fe6b0b3866e2e37bbff2bdfa40e9156fd2c890984f787"
       }
     }
   }
