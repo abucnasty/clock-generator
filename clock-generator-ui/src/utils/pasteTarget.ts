@@ -69,7 +69,7 @@ export function targetRowCaption(source: SuggestedTarget['source'], belt_limit?:
     }
     return source === 'mod'
         ? 'From the Factorio export. This is the maximum output; you can lower the rate after importing.'
-        : 'Estimated maximum output of the imported machines. You can lower the rate in the Setpoint panel after importing.';
+        : 'Estimated maximum output of the imported machines, rounded down. You can lower the rate in the Setpoint panel after importing.';
 }
 
 /**

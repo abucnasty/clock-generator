@@ -9,6 +9,7 @@ import {
 } from '@/utils/blueprintPaste';
 import type { DraftAccess, SessionRow } from '@/utils/importSessionModel';
 import { STATE_TEXT, wordValue, type LaneState } from './importPanelWords';
+import { pictureNumberOf } from '@/utils/selectionIds';
 import { MINED_NO_QUALITY } from '@/utils/minedItems';
 import { GameName } from '@/controls/GameName';
 import { ItemPickerField, ItemPickerSuggestions } from '@/controls/ItemPickerField';
@@ -16,6 +17,7 @@ import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 import { ConfirmationChoiceField, LaneRateField, LaneSharingField } from '@/components/LaneFactFields';
 import { LinkedText } from './PictureLink';
 import { SupplyField } from './PartPicker';
+import { useImportState } from './useImport';
 
 type Answer = ImportInputs['answers'][string];
 
@@ -61,11 +63,14 @@ function ItemChoice({ row, columns, answers, onAnswer, item_names, mined_item_na
     row: SessionRow; columns?: readonly ItemRef[];
 }) {
     const { itemLabel } = useGameNames();
+    const { pasted } = useImportState();
     const question = row.question!;
     const candidates = question.candidates.filter(isItemRef);
     const value = isItemRef(row.value) ? row.value : null;
     const attempted = answers[row.key];
     const conflict = row.source === 'conflict' ? question.feed_conflict : undefined;
+    // the picture gives a loader and a belt piece no number of their own
+    const said = conflict?.source === 'inserter' ? { ...conflict, entity_number: pictureNumberOf(pasted, conflict.entity_number) } : conflict;
     const outside = outsideFeedText(question);
     const text = questionText(question, itemLabel);
     const drill = question.kind === 'drill-ore';
@@ -82,8 +87,8 @@ function ItemChoice({ row, columns, answers, onAnswer, item_names, mined_item_na
             priority={{ label: question.reason === 'fuel' ? POSSIBLE_ITEMS : FOUND_IN_BLUEPRINT, items: candidates }}
             options={[...new Set([...candidates.map(item => item.name), ...(drill ? mined_item_names : item_names)])]} clearable={false}
             no_quality={drill ? MINED_NO_QUALITY : undefined} onChange={item => { if (item !== null) onAnswer(row.key, item); }} />
-        {conflict && <Typography role="alert" variant="body2" color="error" sx={{ flexBasis: '100%' }}>
-            <LinkedText text={laneFeedConflictText(conflict, itemLabel)} names={conflict.both_reach ? [] : [{ name: laneFeedName(conflict), entity: { entity_number: conflict.entity_number } }]} />
+        {conflict && said && <Typography role="alert" variant="body2" color="error" sx={{ flexBasis: '100%' }}>
+            <LinkedText text={laneFeedConflictText(said, itemLabel)} names={conflict.both_reach ? [] : [{ name: laneFeedName(said), entity: { entity_number: conflict.entity_number } }]} />
         </Typography>}
     </Box>;
 }

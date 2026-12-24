@@ -442,7 +442,7 @@ describe('a pasted blueprint', () => {
         expect(causes(31)).toEqual([]);
     });
 
-    if (part === 'main') it.each(['iron', 'copper'])('blocks the unknown molten-%s recipe and names its original machine', async metal => {
+    if (part === 'main') it.each(['iron', 'copper'])('blocks the unknown molten-%s recipe and names its machine as the picture does', async metal => {
         const entities = [
             { entity_number: 11, name: 'foundry', position: { x: 0.5, y: 0.5 }, recipe: 'molten-' + metal },
             { entity_number: 21, name: 'foundry', position: { x: 7.5, y: 0.5 }, recipe: 'casting-' + metal },
@@ -451,7 +451,7 @@ describe('a pasted blueprint', () => {
         await pasteText(encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities } } as never));
         const dialog = await dialogOpen();
         const alert = within(dialog).getByRole('alert', { name: 'This paste cannot be imported yet:' });
-        expect(alert.textContent).toContain(`Machine 11 uses recipe “molten-${metal}”`);
+        expect(alert.textContent).toContain(`Machine 1 uses recipe “molten-${metal}”`);
         expect(apply().disabled).toBe(true);
         tryApply();
         expect(props.onApplyPaste).not.toHaveBeenCalled();
@@ -459,12 +459,13 @@ describe('a pasted blueprint', () => {
 
     if (part === 'main') it('keeps wired machines blocked until each fixed recipe is chosen and reloads the model', { timeout: 20_000 }, async () => {
         const { user } = Render(data.names);
-        const entities = [1, 2, 3].map(entity_number => ({
-            entity_number, name: 'foundry', position: { x: entity_number * 6 + 0.5, y: 0.5 },
-            ...(entity_number === 3 ? { recipe: 'casting-steel' } : { control_behavior: { set_recipe: true } }),
+        const entities = [71, 72, 73].map(entity_number => ({
+            entity_number, name: 'foundry', position: { x: (entity_number - 70) * 6 + 0.5, y: 0.5 },
+            ...(entity_number === 73 ? { recipe: 'casting-steel' } : { control_behavior: { set_recipe: true } }),
         }));
-        await pasteText(encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities, wires: [[1, 1, 2, 1]] } } as never));
+        await pasteText(encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities, wires: [[71, 1, 72, 1]] } } as never));
         const dialog = await dialogOpen();
+        // by the number the picture shows: the blueprint's while the machine has no recipe, its row's once it has one
         const field = (n: number) => within(dialog).getByRole('button', { name: `Machine ${n} recipe` });
         const choose = async (n: number) => {
             await user.click(field(n));
@@ -476,19 +477,21 @@ describe('a pasted blueprint', () => {
         };
         const notClocked = () => [...dialog.querySelectorAll('[data-not-clocked]')].map(row => row.getAttribute('data-not-clocked'));
         expect(apply().disabled).toBe(true);
-        expect(notClocked()).toEqual(['1', '2']);
-        await choose(1);
-        await vi.waitFor(() => expect(notClocked()).toEqual(['2']));
-        expect(dialog.textContent).toContain('Machine 2 gets its recipe from the circuit network');
-        expect(dialog.textContent).not.toContain('Machine 1 gets its recipe from the circuit network');
+        expect(notClocked()).toEqual(['71', '72']);
+        await choose(71);
+        await vi.waitFor(() => expect(notClocked()).toEqual(['72']));
+        expect(dialog.textContent).toContain('Machine 72 gets its recipe from the circuit network');
+        expect(dialog.textContent).not.toContain('Machine 71 gets its recipe from the circuit network');
+        expect(field(1)).toBeDefined();
         expect(apply().disabled).toBe(true);
-        await choose(2);
+        await choose(72);
         await vi.waitFor(() => expect(apply().disabled).toBe(false));
         expect(notClocked()).toEqual([]);
+        expect(Object.keys(lastBlueprintQuery().inputs.circuit_recipes!)).toEqual(['71', '72']);
         await act(async () => { fireEvent.contextMenu(field(1)); });
-        await vi.waitFor(() => expect(dialog.textContent).toContain('Machine 1 gets its recipe from the circuit network'));
+        await vi.waitFor(() => expect(dialog.textContent).toContain('Machine 71 gets its recipe from the circuit network'));
         expect(apply().disabled).toBe(true);
-        await choose(1);
+        await choose(71);
         await vi.waitFor(() => expect(apply().disabled).toBe(false));
         expect(dialog.textContent).toContain('The model uses a fixed recipe for each machine below. The circuit may change the recipe in game.');
         await clickImport();
@@ -713,7 +716,7 @@ describe('a pasted blueprint', () => {
         it('blocks a normal-quality ordered blacklist before Apply', async () => {
             await answerWithRealWorker();
             const { dialog } = await openPreview(beltBlacklist({ name: 'iron-plate', quality: 'normal', comparator: '>' }), data.names);
-            expect(within(alertIn(dialog)).queryByText(saying('The filter on Inserter 6 uses > for Iron plate. Choose an exact quality filter.'))).not.toBeNull();
+            expect(within(alertIn(dialog)).queryByText(saying('The filter on Inserter 2 uses > for Iron plate. Choose an exact quality filter.'))).not.toBeNull();
             expectImportBlocked();
         });
 
@@ -1101,14 +1104,16 @@ describe('a pasted blueprint', () => {
             ], { wires: [[75, 1, 76, 1]] }), data.names);
             const alert = alertIn(dialog);
             for (const [name, ...places] of [
-                ['Machine 71', [30.5, 0.5]], ['Machine 75', [40.5, 0.5]], ['Belt 83, lane 2', [0.5, 0.5], [1.5, 0.5], [2.5, 0.5], [3.5, 0.5]],
-                ['Inserter 89', [2.5, 1.5]], ['Inserter 91', [3.5, 1.5]],
+                ['Machine 1', [30.5, 0.5]], ['Machine 75', [40.5, 0.5]], ['Belt 1, lane 2', [0.5, 0.5], [1.5, 0.5], [2.5, 0.5], [3.5, 0.5]],
+                ['Inserter 3', [2.5, 1.5]], ['Inserter 4', [3.5, 1.5]],
             ] as const) {
                 await user.click(linkIn(alert, name));
                 expect(marked(dialog), name).toEqual(places);
                 expect(said(dialog)).toBe(`Moved to ${name}`);
             }
-            expect(alert.textContent).toContain('The filter on Inserter 89 names an unknown quality for Iron plate. Choose an exact quality filter.');
+            expect(alert.textContent).toContain('The filter on Inserter 3 names an unknown quality for Iron plate. Choose an exact quality filter.');
+            // the picture draws neither the machine without a recipe nor this chest by a row, so both keep the blueprint's number
+            expect(within(dialog).getByRole('button', { name: 'Machine 75 recipe' })).toBeDefined();
             expect(alert.textContent).toContain('Requester chest 94 cannot supply this build');
             expect(within(alert).queryByRole('button', { name: /Requester/ })).toBeNull();
         });
@@ -1170,7 +1175,7 @@ describe('a pasted blueprint', () => {
         });
 
         /** Two sections that drop on belt 71 to 84: 20 to 23 make copper cable, 30 to 33 iron gear wheels */
-        const sections = () => blueprintOf([...belts(71, 14, 0.5, 0.5),
+        const sections = (...more: object[]) => blueprintOf([...more, ...belts(71, 14, 0.5, 0.5),
             ...([[20, 1.5, 'copper-plate', 'copper-cable'], [30, 5.5, 'iron-plate', 'iron-gear-wheel']] as const).flatMap(([id, x, plate, recipe]) => [
                 at(id, 'infinity-chest', x, -5.5, stock(plate)), at(id + 1, 'stack-inserter', x, -4.5, { direction: 0 }),
                 at(id + 2, 'assembling-machine-3', x, -2.5, { recipe }), at(id + 3, 'stack-inserter', x, -0.5, { direction: 0 }),
@@ -1195,6 +1200,17 @@ describe('a pasted blueprint', () => {
             expect(marked(dialog)).toHaveLength(14);
             await user.click(linkIn(inSettings(dialog).getByRole('list', { name: 'Not clocked' }), 'Machine 12'));
             expect(marked(dialog)).toEqual([[30.5, 0.5]]);
+        });
+
+        it('name an entity of the chosen section by its number in the picture, which draws the whole paste', async () => {
+            const { user, dialog } = await openPreview(sections(at(28, 'infinity-chest', 6.5, -5.5, stock('iron-plate')),
+                at(29, 'stack-inserter', 6.5, -4.5, { direction: 0, use_filters: true, filters: [{ index: 1, name: 'iron-plate', quality: 'normal', comparator: '>' }] })), data.names);
+            await user.click(within(inScope(dialog).getByRole('radiogroup', { name: 'Section to clock' })).getByRole('radio', { name: 'Iron gear wheel' }));
+            await vi.waitFor(() => expect(lastBlueprintQuery().inputs.product).toEqual(fixtureItem('iron-gear-wheel')));
+            expect(blueprintAnswer(lastBlueprintQuery())).toMatchObject({ entities: expect.arrayContaining([expect.objectContaining({ entity_number: 29, row: { list: 'inserters', id: 1 } })]) });
+            await user.click(await within(alertIn(dialog)).findByRole('button', { name: 'Inserter 2' }));
+            expect(alertIn(dialog).textContent).toContain('The filter on Inserter 2 uses > for Iron plate.');
+            expect(marked(dialog)).toEqual([[6.5, -4.5]]);
         });
 
         it('lead from a refusal to what its inserters take from and drop into', async () => {
@@ -1296,12 +1312,12 @@ describe('a pasted blueprint', () => {
                 at(40, 'infinity-chest', 4.5, 2.5, stock('jellynut')), at(41, 'stack-inserter', 4.5, 1.5, { direction: 8 }), at(12, 'assembling-machine-2', 60.5, 0.5)]), data.names);
             inEditor(view.dialog);
             for (const lane of [1, 2]) await view.user.click(within(view.dialog.querySelector<HTMLElement>(`[data-question="lane-item:61:${lane}"]`)!).getByRole('button', { name: /^Nothing/ }));
-            return { ...view, link: () => linkIn(view.dialog, 'Inserter 41') };
+            return { ...view, link: () => linkIn(view.dialog, 'Inserter 3') };
         }
 
         it('lead from a lane\'s conflict by keyboard, keep the focus and the question, and lose the mark to a pick', async () => {
             const { user, dialog, link } = await openConflict();
-            expect(link().closest('[role="alert"]')!.textContent).toBe('Inserter 41 brings Jellynut to this lane. The selected item conflicts with that feed.');
+            expect(link().closest('[role="alert"]')!.textContent).toBe('Inserter 3 brings Jellynut to this lane. The selected item conflicts with that feed.');
             const shown = () => [document.getElementById(SUBJECT_HEADING)!.textContent, importLine(), lastBlueprintQuery().inputs.answers, asked('pasted-blueprint').length,
                 within(dialog).queryAllByRole<HTMLButtonElement>('button', { name: /^(Back|Next|Review)/ }).map(button => [button.textContent, button.disabled])];
             const before = shown();
@@ -1310,7 +1326,7 @@ describe('a pasted blueprint', () => {
             await user.keyboard('{Enter}');
             expect(document.activeElement).toBe(link());
             expect(marked(dialog)).toEqual([[4.5, 1.5]]);
-            expect(said(dialog)).toBe('Moved to Inserter 41');
+            expect(said(dialog)).toBe('Moved to Inserter 3');
             expect(shown()).toEqual(before);
             // the same link again, after the user moved the picture: said as a new text, and shown again
             const node = dialog.querySelector('#import-editor > [aria-live="polite"]')!.firstChild;
@@ -1319,7 +1335,7 @@ describe('a pasted blueprint', () => {
             await user.click(link());
             expect(middle(dialog)).toEqual({ x: 400, y: 200 });
             expect(dialog.querySelector('#import-editor > [aria-live="polite"]')!.firstChild).not.toBe(node);
-            expect(said(dialog)).toBe('Moved to Inserter 41');
+            expect(said(dialog)).toBe('Moved to Inserter 3');
             const diagram = within(dialog).getByRole('application');
             fireEvent.keyDown(diagram, { key: 'ArrowRight' });
             expect(markOf(dialog)).toBeNull();
@@ -1774,7 +1790,7 @@ describe('a pasted blueprint', () => {
                 ...(!options.section_only ? section(91, 20.5, 'iron-plate', 'iron-gear-wheel') : []),
             ]);
         };
-        const message = (number = 71) => `Machine ${number} uses recipe “modded-plate”, which is missing from the recipe catalog. Choose a supported recipe in Factorio and paste again.`;
+        const message = (number = 1) => `Machine ${number} uses recipe “modded-plate”, which is missing from the recipe catalog. Choose a supported recipe in Factorio and paste again.`;
 
         it('blocks whole Apply by original owner', { timeout: 20_000 }, async () => {
             const { dialog } = await openPreview(textOf({ unknown: true, section_only: true }));
@@ -1817,7 +1833,7 @@ describe('a pasted blueprint', () => {
                 expect(props.onApplyPaste).toHaveBeenCalledTimes(1);
             } else {
                 expectImportBlocked();
-                expect(within(alertIn(dialog)).getByText(saying(message(owner)))).toBeDefined();
+                expect(within(alertIn(dialog)).getByText(saying(message(owner === 3 ? 1 : 3)))).toBeDefined();
             }
         });
 
@@ -2740,7 +2756,7 @@ describe('a pasted blueprint', () => {
             paste_causes: [expect.objectContaining({ code: 'mixed-quality-lane', entity_number: 3, lane: 2, items: [{ name: "iron-plate", quality: "normal" }, { name: "iron-plate", quality: "uncommon" }] })],
         } });
         const { rerender, dialog } = await openPreview(text, data.names);
-        const reason = 'Belt 3, lane 2 carries Iron plate and Uncommon iron plate. Put each quality on a separate lane.';
+        const reason = 'Belt 1, lane 2 carries Iron plate and Uncommon iron plate. Put each quality on a separate lane.';
         expect(within(alertIn(dialog)).queryByText(saying(reason))).not.toBeNull();
         const lane = dialog.querySelector<HTMLElement>('[data-question="lane-item:3:2"]')!;
         for (const name of ['Iron plate', 'Uncommon iron plate']) {
@@ -3095,7 +3111,7 @@ describe('a pasted blueprint', () => {
             expect(row()).not.toBeNull();
             expect(row().getAttribute('aria-label')).toMatch(/^Belt 1, [a-z]+, lane 1, /);
             await answerLane(dialog, 1, 'nutrients');
-            const conflict = 'Inserter 41 brings jellynut to this lane. The selected item conflicts with that feed.';
+            const conflict = 'Inserter 3 brings jellynut to this lane. The selected item conflicts with that feed.';
             expect(within(row()).getByText(saying(conflict))).toBeTruthy();
             await answerLane(dialog, 2, 'nutrients');
             expect(fuelQuestion(dialog, 2).hasAttribute('data-answered')).toBe(true);
@@ -3105,7 +3121,7 @@ describe('a pasted blueprint', () => {
             expect(props.onApplyPaste).not.toHaveBeenCalled();
             await answerLane(dialog, 1, 'jellynut');
             expect(importSelected(dialog).disabled).toBe(false);
-            expect(within(row()).queryByText(saying(/inserter 41.*jellynut/i))).toBeNull();
+            expect(within(row()).queryByText(saying(/inserter 3 .*jellynut/i))).toBeNull();
         });
     });
 
@@ -3221,7 +3237,7 @@ describe('a pasted blueprint', () => {
             ]));
             inEditor(dialog);
             await user.click(nothing(dialog, first));
-            await lane(dialog, first).findByText(saying('Inserter 41 brings jellynut to this lane. The selected item conflicts with that feed.'));
+            await lane(dialog, first).findByText(saying('Inserter 3 brings jellynut to this lane. The selected item conflicts with that feed.'));
             expect(nothing(dialog, first).getAttribute('aria-label')).toBe('Nothing, conflicts with its feed');
             expect(nothing(dialog, first).getAttribute('aria-pressed')).toBe('false');
             expectImportBlocked();
