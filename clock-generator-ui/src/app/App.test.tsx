@@ -673,6 +673,7 @@ describe('the Build check after an inserter edit', () => {
         expect(issue(refusal)).not.toBeNull();
         expect(within(buildCheck()!).getByText('1 error')).toBeDefined();
         await generate();
+        expect(document.activeElement).toBe(issue(refusal));
         expect(validateBuild).not.toHaveBeenCalled();
         expect(planBuild).not.toHaveBeenCalled();
 
@@ -684,6 +685,17 @@ describe('the Build check after an inserter edit', () => {
         await checkPasses();
         const feeder = validateBuild.mock.lastCall![0].config.inserters[0];
         expect([feeder.prototype, feeder.quality, feeder.stack_size]).toEqual([undefined, undefined, undefined]);
+    });
+
+    it('moves the focus to Build check when the check that Generate starts refuses the build', async () => {
+        validate = request => ({ type: 'validation-failed', requestId: request.requestId, message: 'This build cannot be clocked.' });
+        await opened();
+        await generate();
+        await advance(200);
+        expect(buildCheck()).not.toBeNull();
+        expect(within(buildCheck()!).getByText(/This build cannot be clocked/)).toBeDefined();
+        expect(document.activeElement).toBe(buildCheck());
+        expect(planBuild).not.toHaveBeenCalled();
     });
 
     it('shows and clears the Normal bulk pickup advisory and permits Check with it present', async () => {
