@@ -17,6 +17,7 @@ import { ItemSet, itemLabel, sameItem } from "../../data/item-ref";
  * A cut that shares out an export is also refused where the feasibility pass cannot carry its share (`infeasible`).
  */
 import { FeasibilityError, type Config } from "../../config";
+import { withByProductLanes, withDemandsKept } from "../../config/by-product-lanes";
 import { gcdNumberSigned } from "../../data-types/fraction";
 import { assertFeasible, graphOf } from "../plan";
 import type { RegionOrbit } from "./regions";
@@ -61,7 +62,8 @@ function rateOver(rate: Config["setpoint"]["items_per_second"], n: number): Conf
 }
 
 /** The config of region `k` of the orbit (see the module) */
-export function cutRegionConfig(config: Config, orbit: RegionOrbit, k: number): RegionCut {
+export function cutRegionConfig(given: Config, orbit: RegionOrbit, k: number): RegionCut {
+    const config = withByProductLanes(given);
     const refuse = (reason: RegionCutRefusal, detail: string): RegionCut => ({ kind: "not_cut", reason, detail });
     if (config.output_belt !== undefined) return refuse("output_belt", "the output belt names output inserters by their number among all copies");
     // output lines a component of which may install name their drops by inserter and copy over the whole build; a section of
@@ -144,7 +146,7 @@ export function cutRegionConfig(config: Config, orbit: RegionOrbit, k: number): 
             ? { ...lane, consumption_per_second: exportOf(lane) / orbit.regions.length } : lane);
         return { ...belt, lanes: lanes as typeof belt.lanes };
     };
-    const cut: Config = {
+    const cut: Config = withDemandsKept({
         ...config,
         machines: config.machines.filter(machine => kept_entities.has(`machine:${machine.id}`)),
         inserters,
@@ -152,7 +154,7 @@ export function cutRegionConfig(config: Config, orbit: RegionOrbit, k: number): 
         ...(config.chests !== undefined && { chests: config.chests.filter(chest => chests.has(chest.id)) }),
         ...(config.drills !== undefined && { drills: { ...config.drills, configs: drills } }),
         setpoint: { ...config.setpoint, items_per_second: rateOver(config.setpoint.items_per_second, orbit.regions.length) },
-    };
+    });
     // Equal arm counts do not imply equal capacity on each belt: matching hands may drop onto different shared belts.
     // This is an optional planning input, so an infeasible share leaves the whole build's candidates in place.
     if (shared_exports.size > 0) {

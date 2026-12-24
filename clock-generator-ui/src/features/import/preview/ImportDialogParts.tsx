@@ -5,7 +5,9 @@ import type { GameNames } from '@/utils/gameNames';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import type { openProfileStore } from '@/utils/researchProfiles';
 import { GroundInserterList } from '@/components/AdvisoryLine';
-import { CLOCK_CAUSES_HEADING, groundInsertersGuidance, groundInsertersHeading, IMPORT_CAUSES_HEADING } from '@/utils/blueprintPaste';
+import { useGameNames } from '@/hooks/useGameNames';
+import { LinkedText } from '../questions/PictureLink';
+import { CLOCK_CAUSES_HEADING, connectedName, groundInserterName, groundInsertersGuidance, groundInsertersHeading, IMPORT_CAUSES_HEADING } from '@/utils/blueprintPaste';
 import { CLOCK_CAUSES_ID, GROUND_INSERTERS_ID, IMPORT_CAUSES_ID, IMPORT_LINE_ID, IMPORT_PROGRESS_ID, type BlueprintChange } from './pendingImport';
 import { DENSE_ALERT } from './denseAlert';
 import type { ImportPreviewState } from './useImportPreviewState';
@@ -32,25 +34,30 @@ export interface ConfigImportConfirmDialogProps {
  * inserters. `dense` (a short window) takes the padding out of the alert that keeps Import off.
  */
 export function PasteAlerts({ state, onRetry, dense = false }: { state: ImportPreviewState; onRetry?: () => void; dense?: boolean }) {
-    const { import_errors, clock_causes, ground_inserters } = state;
+    const { import_errors, clock_causes, ground_inserters, connectedEntity } = state;
+    const { itemLabel } = useGameNames();
     return <>
         {/* why the paste stops, first: what keeps Import off, then what the clock generator refuses after import */}
         {import_errors.length > 0 && <Alert severity="error" sx={{ mb: dense ? 1 : 2, ...(dense && DENSE_ALERT) }} aria-labelledby={`${IMPORT_CAUSES_ID}-heading`}>
             <Typography id={`${IMPORT_CAUSES_ID}-heading`} variant="subtitle2">{IMPORT_CAUSES_HEADING}</Typography>
             <Box component="ul" id={IMPORT_CAUSES_ID} tabIndex={-1} sx={{ pl: 2.5, my: 0, outline: 'none', '&:focus-visible': { outline: '2px solid', outlineColor: 'error.main' } }}>
-                {import_errors.map(cause => <li key={cause.text}>{cause.text}
+                {import_errors.map(cause => <li key={cause.text}><LinkedText text={cause.text} names={cause.names ?? []} />
                     {cause.code === 'failed' && onRetry && <Button size="small" color="inherit" onClick={onRetry} sx={{ ml: 1 }}>Retry</Button>}</li>)}
             </Box>
         </Alert>}
         {clock_causes.length > 0 && <Alert severity="error" sx={{ mb: 2 }} aria-labelledby={`${CLOCK_CAUSES_ID}-heading`}>
             <Typography id={`${CLOCK_CAUSES_ID}-heading`} variant="subtitle2">{CLOCK_CAUSES_HEADING}</Typography>
             <Box component="ul" sx={{ pl: 2.5, my: 0 }}>
-                {clock_causes.map((text, index) => <li key={index}>{text}</li>)}
+                {clock_causes.map((cause, index) => <li key={index}><LinkedText {...cause} /></li>)}
             </Box>
         </Alert>}
         {ground_inserters.length > 0 && <Alert severity="warning" sx={{ mb: 2 }} role="region" aria-labelledby={GROUND_INSERTERS_ID}>
             <Typography id={GROUND_INSERTERS_ID} variant="subtitle2">{groundInsertersHeading(ground_inserters)}:</Typography>
-            <GroundInserterList inserters={ground_inserters} />
+            <GroundInserterList inserters={ground_inserters} line={(row, text) => {
+                const connected = connectedEntity(row);
+                return <LinkedText text={text} names={[{ name: groundInserterName(row, itemLabel), entity: { entity_number: row.entity_number } },
+                    ...(connected ? [{ name: connectedName(row.connected!), entity: connected }] : [])]} />;
+            }} />
             <Typography variant="body2">{groundInsertersGuidance(ground_inserters)}</Typography>
         </Alert>}
     </>;

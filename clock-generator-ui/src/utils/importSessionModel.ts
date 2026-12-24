@@ -39,7 +39,7 @@ export type SessionLayout = ImportLayout & {
     unpaired_output_entrances?: readonly number[];
 };
 
-type BeltRows = readonly { id: number; lanes: readonly { ingredient: ItemRef | null }[] }[];
+type BeltRows = readonly { id: number; lanes: readonly { ingredient: ItemRef | null; lane_end?: { kind: string } }[] }[];
 
 /**
  * What the model reads of a pasted blueprint. `layout`, `questions` and `selection` are the selected result's: they decide
@@ -240,6 +240,9 @@ function stillApplies(source: SessionSource, question: ImportQuestion, answers: 
                 && (answered || inferredLaneDefault(source, question, answers) !== null);
         case 'lane-export': {
             if (!answered || line === undefined || lane === undefined) return false;
+            // an export states no end: the import gave this lane one, as a by-product's, and asks it no rate
+            const row = line.belt === null ? layout.held_back.belts.find(belt => belt.id === line.place) : source.belts.find(belt => belt.id === line.belt);
+            if (row?.lanes[line.lane_lines?.indexOf(lane) ?? -1]?.lane_end?.kind === 'infinite') return false;
             // the rate depends on the lane's item: a changed or unknown item drops it
             const item_answer = answers[`lane-item:${number}:${lane}`];
             const item = isItemRef(item_answer) ? item_answer : laneItemAt(source, number, lane);

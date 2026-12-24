@@ -22,14 +22,17 @@ export function groundInsertersHeading(rows: readonly GroundInserterNote[]): str
     return 'Inserters dropping onto and picking up from the ground were left out';
 }
 
+export const groundInserterName = (row: GroundInserterNote, itemLabel: (id: string) => string) => `${itemLabel(row.name)} ${row.entity_number}`;
+export const connectedName = ({ list, id }: NonNullable<GroundInserterNote['connected']>) => entityLabel(LIST_KINDS[list], id);
+
 export function groundInserterLine(row: GroundInserterNote, itemLabel: (id: string) => string): string {
     const action = {
         drop: 'drops onto the ground',
         pickup: 'picks up from the ground',
         both: 'picks up from and drops onto the ground',
     }[row.end];
-    const via = row.connected === undefined ? '' : ` (${row.end === 'drop' ? 'from' : 'into'} ${entityLabel(LIST_KINDS[row.connected.list], row.connected.id)})`;
-    return `${itemLabel(row.name)} ${row.entity_number}${via}: ${action}.`;
+    const via = row.connected === undefined ? '' : ` (${row.end === 'drop' ? 'from' : 'into'} ${connectedName(row.connected)})`;
+    return `${groundInserterName(row, itemLabel)}${via}: ${action}.`;
 }
 
 export function groundInsertersGuidance(rows: readonly GroundInserterNote[]): string {
@@ -131,13 +134,16 @@ export const FOUND_IN_BLUEPRINT = 'Found in the blueprint';
 export const POSSIBLE_ITEMS = 'Possible items';
 export const SUGGESTED_FUEL = 'Suggested fuel';
 
-export function laneFeedConflictText(conflict: NonNullable<ImportQuestion['feed_conflict']>, itemLabel: (item: ItemRef) => string): string {
+type LaneFeedConflict = NonNullable<ImportQuestion['feed_conflict']>;
+
+export const laneFeedName = ({ source, entity_number }: LaneFeedConflict) => `${{ inserter: 'Inserter', loader: 'Loader', belt: 'Belt entity' }[source]} ${entity_number}`;
+
+export function laneFeedConflictText(conflict: LaneFeedConflict, itemLabel: (item: ItemRef) => string): string {
     if (conflict.both_reach !== undefined) {
         const [one, other] = conflict.both_reach;
         return `${sentenceStart(itemLabel(one))} and ${nameInSentence(itemLabel(other))} both reach this lane, and the import can read only one item on it. Give each item its own lane, then paste again.`;
     }
-    const feed = { inserter: 'Inserter', loader: 'Loader', belt: 'Belt entity' }[conflict.source];
-    return `${feed} ${conflict.entity_number} brings ${itemLabel(conflict.item)} to this lane. The selected item conflicts with that feed.`;
+    return `${laneFeedName(conflict)} brings ${itemLabel(conflict.item)} to this lane. The selected item conflicts with that feed.`;
 }
 
 // ---- what was read
@@ -415,21 +421,28 @@ const WAIT_FOR_AN_ANSWER = 'wait for an answer';
 export const IMPORT_CAUSES_HEADING = 'This paste cannot be imported yet:';
 /** The heading of the clock generator's refusals of the build after import */
 export const CLOCK_CAUSES_HEADING = 'After import, the clock generator refuses this build:';
+/** What the words of a paste's cause call its entity */
+export function pasteCauseName(cause: ImportBuild['paste_causes'][number]): string {
+    if (cause.code === 'mixed-quality-lane') return beltLaneLabel(cause.entity_number, cause.lane);
+    return entityLabel(cause.code === 'filter-quality' || cause.code === 'filter-comparator' ? 'inserter' : 'machine', cause.entity_number);
+}
+
 /** The words of each cause that keeps Import off, but the failed ask's and the geometry problem's, which have their own */
 export const IMPORT_CAUSE_WORDS = {
     paste: (cause: ImportBuild['paste_causes'][number], itemLabel: (item: ItemRef | string) => string): string => {
+        const name = pasteCauseName(cause);
         switch (cause.code) {
             case 'unknown-recipe':
-                return `${entityLabel('machine', cause.entity_number)} uses recipe “${cause.recipe}”, which is missing from the recipe catalog. Choose a supported recipe in Factorio and paste again.`;
+                return `${name} uses recipe “${cause.recipe}”, which is missing from the recipe catalog. Choose a supported recipe in Factorio and paste again.`;
             case 'mixed-quality-lane': {
                 const items = new Intl.ListFormat('en', { type: 'conjunction' }).format(cause.items.map(itemLabel));
-                return `${beltLaneLabel(cause.entity_number, cause.lane)} carries ${items}. Put each quality on a separate lane.`;
+                return `${name} carries ${items}. Put each quality on a separate lane.`;
             }
             case 'filter-quality':
-                return `The filter on ${entityLabel('inserter', cause.entity_number)} names an unknown quality for ${itemLabel(cause.item)}. Choose an exact quality filter.`;
+                return `The filter on ${name} names an unknown quality for ${itemLabel(cause.item)}. Choose an exact quality filter.`;
             case 'filter-comparator': {
                 const item = isItemQuality(cause.quality) ? { name: cause.item, quality: cause.quality } : cause.item;
-                return `The filter on ${entityLabel('inserter', cause.entity_number)} uses ${cause.comparator} for ${itemLabel(item)}. Choose an exact quality filter.`;
+                return `The filter on ${name} uses ${cause.comparator} for ${itemLabel(item)}. Choose an exact quality filter.`;
             }
         }
     },

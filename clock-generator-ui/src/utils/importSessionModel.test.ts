@@ -301,6 +301,12 @@ describe('retention and reconciliation after a recheck', () => {
         expect(stale.sort()).toEqual(['drill-ore:100', 'lane-export:10:2', 'lane-item:10:1', 'lane-sharing:30', 'output-end:99']);
     });
 
+    it('drops the rate of a lane that the import gives an infinite end, as a by-product has', () => {
+        const by_product = [{ id: 5, lanes: [{ ingredient: iron }, { ingredient: iron, lane_end: { kind: 'infinite' } }] }];
+        const { seen: kept, stale } = reconcileSeen(seen, source([], { belts: by_product, layout: withBelt() }), answered);
+        expect([kept.has('lane-export:10:2'), stale]).toEqual([false, ['lane-export:10:2']]);
+    });
+
     it('drops a supply answer that the previous cut offered and the current one no longer does', () => {
         const lane: ImportCutLane = { line: 10, place: 1, lane: 1, item: iron, role: 'takes', capacity: 15, supply_key: 'lane-supply:10:1', target: false };
         const answers = { 'lane-supply:10:1': '7', 'lane-supply:20:1': '3' };

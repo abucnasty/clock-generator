@@ -9,7 +9,7 @@ import type { UnitOutline } from './layoutRegions';
  */
 interface Row { list: 'machines' | 'drills' | 'inserters' | 'belts' | 'chests'; id: number }
 
-type Entities = Pick<PastedBlueprint, 'entities'>;
+type Entities = { entities: readonly PastedBlueprint['entities'][number][] };
 type Identified = Entities & Pick<PastedBlueprint, 'whole'>;
 
 const sameRow = (a: Row | undefined, b: Row) => a !== undefined && a.list === b.list && a.id === b.id;
@@ -48,6 +48,39 @@ export function pictureKeyOf(whole: Picture, number: number): string | null {
     if (inserter !== undefined) return `inserter:${inserter.id}`;
     const drill = whole.layout.drills.find(line => line.entity_number === number);
     return drill === undefined ? null : `drill:${drill.place}`;
+}
+
+/** An entity as the record of a message holds it: by its number in the blueprint (of a belt, a piece), or a belt by its line's first piece */
+export type MessageEntity = { entity_number: number } | { line: number };
+
+/** Where the picture draws an entity: the key of its item in the scene, or a belt's line, with the piece a message names */
+export type PicturePlace = { key: string } | { line: number; piece?: number };
+
+/**
+ * Where the picture of the whole paste draws an entity; null where it does not. Beside what `pictureKeyOf` knows, it draws by
+ * entity number the machines and drills without a row, the inserters at the `ground` and the pieces of belts.
+ */
+export function placeInPicture(whole: Picture, ground: readonly { entity_number: number }[], entity: MessageEntity): PicturePlace | null {
+    const { layout } = whole;
+    if ('line' in entity) return layout.route_pieces?.some(piece => piece.line === entity.line) ? { line: entity.line } : null;
+    const number = entity.entity_number;
+    const isEntity = (row: { entity_number: number }) => row.entity_number === number;
+    if (layout.not_clocked.some(isEntity)) return { key: `not-clocked:${number}` };
+    if (layout.left_out_drills.some(isEntity)) return { key: `left-out-drill:${number}` };
+    if (ground.some(isEntity)) return { key: `ground:${number}` };
+    const piece = layout.route_pieces?.find(isEntity);
+    if (piece !== undefined) return { line: piece.line, piece: number };
+    // a drill has a place also where neither the lists nor the held-back rows draw it
+    const drill = layout.drills.find(isEntity);
+    if (drill?.drill === null && !layout.held_back.drills.some(held => held.id === drill.place)) return null;
+    const key = pictureKeyOf(whole, number);
+    return key === null ? null : { key };
+}
+
+/** The belt line under a hand of a pasted inserter: a belt row can hold several lines. Null where that hand reaches no line, or the inserter is none of the paste */
+export function lineUnderHand({ layout }: { layout: Pick<PastedBlueprint['layout'], 'inserter_lines'> }, inserter: number, slot: 'source' | 'sink'): MessageEntity | null {
+    const line = layout.inserter_lines.find(it => it.entity_number === inserter)?.[`${slot}_line`];
+    return line === undefined || line === null ? null : { line };
 }
 
 /** The entity number of what the picture drew at `kind` and `id`, the way back from a click; null for none */

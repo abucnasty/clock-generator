@@ -11,6 +11,7 @@ import { beltSpeedOf, laneItemsPerSecond } from '../entities/belt/belt-speed';
 import { applyResearch } from './apply-research';
 import type { BlueprintEntityRead } from './blueprint-entities';
 import type { DecodeOutcome } from './decode';
+import { askExportRates, byProductLanesOf, withExports } from './export-lanes';
 import { fluidTopologyOf } from './fluid-topology';
 import { modeledFluidProducts } from '../config/setpoint-refusal';
 import { flowsOf } from './flows';
@@ -149,27 +150,15 @@ export function assemble(
         }
         questions.push({ key, kind: "lane-sharing", subject: { label: `Belt ${belt_places.get(first)}`, entity_number: first }, candidates: [...SHARING_ANSWERS] });
     }
-    // the lanes that a throttle empties: each asks how many items a second leave it; an answer above 0 makes the lane an export at that rate.
+    // the lanes that a throttle empties: each but a by-product's asks how many items a second leave it; an answer above 0 makes the lane an export at that rate.
     // Only a lane whose one item is known is asked: not while its item is asked or depends on an answer, nor an empty lane
     const export_lanes = cut === undefined ? throttles
         : cut.discovering_products ? [] : cut_lanes.filter(l => l.role === "drops" && !sameItem(l.item, cut_target));
     const throttle_lanes = [...new Set(export_lanes.map((t) => `${t.line}:${t.lane}`))].map((key) => key.split(":").map(Number) as [number, 1 | 2])
         .filter(([first, lane]) => knownLaneItem(flows, first, lane) !== null);
     const rate_of = new Map<string, number>();
-    for (const [first, lane] of throttle_lanes) {
-        const key = `lane-export:${first}:${lane}`;
-        const text = own(answers, key);
-        const answer = !isItemRef(text) && typeof text === "string" ? Number(text) : NaN;
-        if (Number.isFinite(answer) && answer > 0) {
-            rate_of.set(`${first}:${lane}`, answer);
-            continue;
-        }
-        const item = knownLaneItem(flows, first, lane);
-        assert(item !== null, "An export rate requires an item");
-        questions.push({ key, kind: "lane-export", subject: { label: `Belt ${belt_places.get(first)}`, entity_number: first, lane, item }, candidates: [] });
-    }
+    const by_product_lanes = new Set<string>();
     const asksRate = (first: number, lane: number) => throttle_lanes.some(([f, l]) => f === first && l === lane);
-    questions.sort((a, b) => QUESTION_ORDER.indexOf(a.kind) - QUESTION_ORDER.indexOf(b.kind) || a.subject.entity_number - b.subject.entity_number || (a.subject.lane ?? 0) - (b.subject.lane ?? 0));
 
     // ------------------------------------------------ drills (g)
     const drill_flow = new Map(flows.drills.map((d) => [d.entity_number, d]));
@@ -205,9 +194,7 @@ export function assemble(
         const lanes = b.lanes.map((lane, index) => {
             const line = b.lane_lines?.[index] ?? null;
             const out: Record<string, unknown> = { ingredient: lane.ingredient, stack_size: 1 };
-            const rate = line === null ? undefined : lines.map((l) => rate_of.get(`${l.first}:${line}`)).find((r) => r !== undefined);
             const asked = line !== null && lines.some((l) => asksRate(l.first, line));
-            if (rate !== undefined && lane.ingredient !== null) out.consumption_per_second = rate;
             const takes = line !== null && cut_lanes.find(l => l.role === "takes" && l.lane === line && lines.some(b => b.first === l.line));
             // only a lane that shows a supply field takes a supply answer: not while its item waits for an answer, nor an
             // empty lane, nor one whose item the selected pickup's filters block
@@ -228,13 +215,12 @@ export function assemble(
             }
             return out;
         });
-        return {
+        return withExports({
             id: b.id,
             type: first.belt_type.value,
             ...(flow !== null && { flow_direction: flow }),
             lanes,
-            ...(lanes.some((l) => l.consumption_per_second !== undefined) && { strategy: "export" }),
-        } as unknown as BeltConfig;
+        } as unknown as BeltConfig, b, rate_of, by_product_lanes);
     };
     const belts: BeltConfig[] = ids.belts.map(beltRow);
 
@@ -544,6 +530,19 @@ export function assemble(
     const terminal = cut !== undefined && inputs.product !== undefined
         ? products.find(product => sameItem(product.item, inputs.product))
         : !picked_fluid && products.length === 1 ? products[0] : undefined;
+    // the lines, the drills and the inserters by number, and the rows the open questions keep out of the lists: built by the code of the written rows, with notes of no list
+    const numbered = questionLayoutOf({
+        world, geometry, flows, ids, places, entity_of, kept_inserters, kept_chests, omitted_inserters: omitted_supplies,
+        include_route_geometry: cut === undefined && inputs.omitRouteGeometry !== true,
+    });
+    // a rate is asked where the lane's item is a demand of the setpoint's item (by-product-lanes.ts): the rates can only lower the
+    // suggested rate, so the item that the import suggests is known without them
+    const export_target = cut_target ?? (needs_product || (products.length === 0 && fluid_products.length === 0) ? null
+        : terminal?.item ?? O.toNullable(inferSuggestedTarget(listed.machines, flows.internal_items, undefined, fluid_products))?.item ?? null);
+    const isByProduct = byProductLanesOf(listed, numbered, flows, i => inserterRow(i, new Notes()), export_target);
+    questions.push(...askExportRates(throttle_lanes, { flows, answers, belt_places, isByProduct }, rate_of, by_product_lanes));
+    questions.sort((a, b) => QUESTION_ORDER.indexOf(a.kind) - QUESTION_ORDER.indexOf(b.kind) || a.subject.entity_number - b.subject.entity_number || (a.subject.lane ?? 0) - (b.subject.lane ?? 0));
+    listed.belts = listed.belts.map((belt, index) => withExports(belt, ids.belts[index], rate_of, by_product_lanes));
     const outputs = {
         inserters: listed.inserters, belts: listed.belts,
         ...(terminal !== undefined && { target_producers: new Set(terminal.producers.map(producer => producer.id)) }),
@@ -633,11 +632,6 @@ export function assemble(
     const drop_positions: DropPosition[] = geometry.drops.map((d) => ({ inserter: d.inserter, x: ends_of.get(d.inserter)!.drop.x, y: ends_of.get(d.inserter)!.drop.y }));
     const output_firsts = [...new Set(geometry.drops.map((d) => line_of_piece.get(d.piece)).filter((n): n is number => n !== undefined))].sort(byNumber);
     const output_lines: OutputLine[] = output_firsts.map((first) => ({ first, pieces: [...line_of.get(first)!.pieces] }));
-    // the lines, the drills and the inserters by number, and the rows the open questions keep out of the lists: built by the code of the written rows, with notes of no list
-    const numbered = questionLayoutOf({
-        world, geometry, flows, ids, places, entity_of, kept_inserters, kept_chests, omitted_inserters: omitted_supplies,
-        include_route_geometry: cut === undefined && inputs.omitRouteGeometry !== true,
-    });
     // what the ids leave out gets its note at each ask, also while a question is open, unless an open question holds it back.
     // A drill can be waiting even when its target has no row to draw in the layout.
     const held_inserters = new Set(numbered.held.inserters.map((i) => i.entity_number));

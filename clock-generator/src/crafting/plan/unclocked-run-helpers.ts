@@ -23,6 +23,7 @@ import { mainProductRateOf, traitsOf } from '../../entities/traits/traits-of';
 import type { InventoryTransferHistory } from '../sequence/inventory-transfer-history';
 import { OutputCyclePlan, usesEqualOutputShares } from '../sequence/cycle/output-cycle';
 import type { Logger } from '../../common/logger';
+import { withByProductLanes } from '../../config/by-product-lanes';
 import { laneFactsOfConfig } from '../../entities/traits/build-traits';
 import { everyInputLaneIsDeadEnd, withEveryLaneEnd } from '../../entities/traits/lane-ends';
 import { beltPickupCalibrationOf } from '../../entities/inserter/metadata/inserter-spec';
@@ -399,7 +400,8 @@ export function serializeClockWindows(windows: Map<string, OpenRange[]>): Serial
  * hand of each ingredient before its output blocks where backpressure gives it two, so the plan had 2 output swings,
  * a window cycle of part ticks that no moving clock can be made for, and never reached 3, where observed windows hold.
  */
-function craftsWithBackpressure(config: Config, fractional_swings: boolean): Map<string, number> | null {
+function craftsWithBackpressure(given: Config, fractional_swings: boolean): Map<string, number> | null {
+    const config = withByProductLanes(given);
     if (everyInputLaneIsDeadEnd(config, laneFactsOfConfig(config)) || config.overrides?.terminal_swing_count !== undefined
         || fractional_swings || !config.inserters.some(inserter => inserter.source.type === "belt")) {
         return null;
