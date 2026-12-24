@@ -32,7 +32,7 @@ function fullHands(samples: Sample[]): string[] {
     return hands;
 }
 
-describe.sequential("backed-up pickup geometry", () => {
+describe("backed-up pickup geometry", { concurrent: false }, () => {
     for (const name of BACKED_UP_GEOMETRIES) {
         for (const item of BACKED_UP_ITEMS) {
             test(`${name}, ${item}: backed-up stacks fill a hand in consecutive ticks`, async context => {

@@ -84,8 +84,13 @@ const on_core = {
 export default defineConfig({
     plugins: [],
     test: {
+        // each project takes these settings over (Vitest's `extends`, on by default), so they hold for all tests
         silent: true,
         maxWorkers: max_workers,
+        // Vitest would clear the calls of every mock before each test, but a test may count calls made before it
+        clearMocks: false,
+        // no transformed files kept on disk: Vitest would not see that engineFromBuild() or source_tests now answers otherwise
+        fsModuleCache: false,
         // set when a test process starts, so that it holds for Vitest's own modules too
         env: { NODE_COMPILE_CACHE: compile_cache },
         // `--shard` deals the files out by their measured duration instead of the hash of their paths (CI)
