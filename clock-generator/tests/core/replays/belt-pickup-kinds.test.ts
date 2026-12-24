@@ -2,7 +2,8 @@ import fs from "fs";
 import { itemRef, type ItemRef } from "../../../src/data/item-ref";
 import { afterAll, describe, expect, test } from "vitest";
 import { askPartsOfConfig, type PartHand, type PartStep } from "../core-part";
-import { configOfKey, DEPARTURE_OFFSET, expectedSwings, KIND_SETS, keyText, kindTraces, productLaneDifference, replayKindTrace, type KindKey, type KindSet, type KindTrace, type Replayed } from "./belt-pickup-kinds";
+import { configOfKey, DEPARTURE_OFFSET, expectedSwings, KIND_SETS, keyText, kindTraces, productLaneDifference, replayKindTrace, type KindKey, type KindSet, type KindTrace } from "./belt-pickup-kinds";
+import { ADMISSION_SETS, all, BELT_TIERS, expectMatches, is, isLegacy, LEGACY_NOT_MATCHED, replayed, testTraces, tracesOnBelt, type KindBelt } from "./belt-pickup-kinds-of-belt";
 import type { Config } from "../../../src/config";
 import { ConfigSchema } from "../../../src/config/schema";
 import { beltPickupSinkRefusal, cellOf } from "../../../src/config/inserter-scope";
@@ -27,33 +28,12 @@ import { BELT_PICKUP_NOT_ADMITTED, beltPickupKeyAdmitted, beltPickupKeyText, bel
  * the core; the legendary stack inserter keeps generating whatever its recordings say (LEGACY_NOT_MATCHED lists those
  * that differ).
  *
+ * The recordings that decide an admission are replayed by the file of their belt (belt-pickup-kinds-<tier>.test.ts, whose
+ * tests are in belt-pickup-kinds-of-belt.ts). This file replays the sparse lanes; with a report asked for, every trace.
+ *
  * BELT_PICKUP_KINDS_REPORT=<file> writes, per trace, the first sample that differs and what differs there.
  * BELT_PICKUP_LEGACY_SAMPLES=<file> writes the two differing legacy traces' full core samples for comparison across revisions.
  */
-
-const replays = new Map<string, Replayed>();
-function replayed(trace: KindTrace): Replayed {
-    if (!replays.has(trace.id)) replays.set(trace.id, replayKindTrace(trace));
-    return replays.get(trace.id)!;
-}
-
-/** What a trace's first difference is, in one line; "match" for none */
-function verdict(trace: KindTrace): string {
-    const { first } = replayed(trace);
-    return first === null ? "match" : `sample ${first.sample}: ${first.what}: the core ${first.core}, the game ${first.game}`;
-}
-
-function expectMatches(traces: KindTrace[]): void {
-    expect(traces.length, "the traces of this regression").toBeGreaterThan(0);
-    const differing = traces.filter(trace => replayed(trace).first !== null).map(trace => `${trace.id} (${keyText(trace.key)}): ${verdict(trace)}`);
-    expect(differing, `${differing.length} of ${traces.length} traces differ from the game`).toEqual([]);
-}
-
-const all = (set: KindSet, where: (trace: KindTrace) => boolean = () => true) => kindTraces(set).filter(where);
-const is = (want: Partial<KindKey>) => (trace: KindTrace) => Object.entries(want).every(([name, value]) => trace.key[name as keyof KindKey] === value);
-/** The hand that all the research gives a kind */
-const RESEARCH_HAND: Record<string, number> = { "inserter": 4, "long-handed-inserter": 4, "fast-inserter": 4, "bulk-inserter": 12, "stack-inserter": 16 };
-const TURBO_4 = { belt: "turbo-transport-belt", stack: 4 } as const;
 
 describe("the fixture", () => {
     const RANGE: Record<KindSet, { traces: number; last: (trace: KindTrace) => boolean }> = {
@@ -193,16 +173,6 @@ describe("the replay steps on a hand-made lane", () => {
     });
 });
 
-/** The sets whose traces decide a key's admission: a sparse lane is one that no config states, so its traces are witnesses of the part-hand rule only */
-const ADMISSION_SETS: KindSet[] = ["matrix", "underground", "one-lane", "start-phase", "window"];
-const isLegacy = (key: KindKey) => key.kind === "stack-inserter" && key.quality === "legendary";
-/**
- * Legacy, not matched: the recordings of the legendary stack inserter in which the simulator differs from the game. It
- * keeps generating there, as before the other inserters were recorded, and is never refused: a fast belt, belt stacks
- * of 2, backed up, hands of 16 and 15 (the lane stock of sample 34).
- */
-const LEGACY_NOT_MATCHED = ["matrix/fast-s2-backed-lboth/52", "matrix/fast-s2-backed-lboth/53"];
-
 test("the recordings include the long-handed approaches at the moving stream phase", () => {
     const trace_ids = [
         "matrix/turbo-s1-moving-lboth/14",
@@ -230,18 +200,7 @@ function coreRuns(config: Config): boolean {
     }
 }
 
-describe("every trace against the game, by what the simulator does with its key", () => {
-    for (const set of KIND_SETS) describe(set, () => {
-        for (const trace of kindTraces(set)) test(`${trace.id}: ${keyText(trace.key)}`, () => {
-            if (LEGACY_NOT_MATCHED.includes(trace.id)) {
-                expect(isLegacy(trace.key)).toBe(true);
-                expect(replayed(trace).first).toMatchObject({ sample: 34, what: "lane stock" });
-            } else {
-                expect(verdict(trace)).toBe("match");
-            }
-        });
-    });
-});
+testTraces([["sparse", kindTraces("sparse")]]);
 
 describe("the table of the belt pickups that the simulator runs", () => {
     const keysOf = (sets: KindSet[]) => new Map(sets.flatMap(set => kindTraces(set)).map(trace => [keyText(trace.key), trace.key] as const));
@@ -255,14 +214,18 @@ describe("the table of the belt pickups that the simulator runs", () => {
     });
 
     test("a key is admitted when, and only when, every recording that decides its admission matches", () => {
-        const differing = new Map<string, string[]>();
-        for (const trace of ADMISSION_SETS.flatMap(set => kindTraces(set))) {
-            if (replayed(trace).first !== null) differing.set(keyText(trace.key), [...(differing.get(keyText(trace.key)) ?? []), trace.id]);
+        // each belt's own file holds its recordings against the table: every recording is in one of them, and so is every
+        // key and trace that the two lists of what does not match name
+        for (const tier of Object.values(BELT_TIERS)) expect(fs.existsSync(`${__dirname}/belt-pickup-kinds-${tier}.test.ts`), tier).toBe(true);
+        const belts = Object.keys(BELT_TIERS) as KindBelt[];
+        for (const set of ADMISSION_SETS) {
+            const dealt_out = belts.flatMap(belt => tracesOnBelt(set, belt).map(trace => trace.id));
+            expect(dealt_out.sort(), set).toEqual(kindTraces(set).map(trace => trace.id).sort());
         }
-        const not_matched = [...differing.keys()].sort();
-        const legacy = not_matched.filter(text => text.startsWith("legendary stack-inserter "));
-        expect(not_matched.filter(text => !legacy.includes(text))).toEqual([...BELT_PICKUP_NOT_ADMITTED].sort());
-        expect([...differing.values()].flat().sort()).toEqual([...LEGACY_NOT_MATCHED].sort());
+        for (const belt of belts) expect(tracesOnBelt("matrix", belt).every(is({ belt })), belt).toBe(true);
+        const deciding = ADMISSION_SETS.flatMap(set => kindTraces(set));
+        expect(BELT_PICKUP_NOT_ADMITTED.filter(text => !deciding.some(trace => keyText(trace.key) === text))).toEqual([]);
+        expect(LEGACY_NOT_MATCHED.filter(id => !deciding.some(trace => trace.id === id))).toEqual([]);
         // the run with every lane a dead end rebuilds an admitted build: a moving key that runs also runs backed up
         for (const key of beltPickupRecordedKeys().filter(key => key.supply === "moving" && beltPickupKeyAdmitted(key))) {
             expect(beltPickupKeyAdmitted({ ...key, supply: "backed" }), beltPickupKeyText(key)).toBe(true);
@@ -620,16 +583,6 @@ describe("a chest that fills stops the hand, and the fill finds the state that r
 });
 
 describe("the product's own lanes give the recorded hands", () => {
-    // the replay above feeds the recorded arrivals; a run builds a dead end's standing stacks or a full stream. Every
-    // matrix key that runs gives its recording on those lanes: on a moving lane, seeded with the recorded phase of the
-    // stream, the held count of every sample; on a backed-up lane the delivered hands (their sizes, the ticks of their
-    // grabs and the ticks between them).
-    for (const belt of ["transport-belt", "fast-transport-belt", "express-transport-belt", "turbo-transport-belt"]) for (const supply of ["backed", "moving"] as const) {
-        test(`${belt}, ${supply}`, () => {
-            const differing = all("matrix", is({ belt, supply })).map(productLaneDifference).filter(Boolean);
-            expect(differing).toEqual([]);
-        }, 600_000);
-    }
     // a pickup beside an underground belt's entrance or exit (a reach of half a tile), and one of an item on one lane
     test.each(["underground", "one-lane"] as const)("%s", set => {
         const differing = all(set).map(productLaneDifference).filter(Boolean);
@@ -638,9 +591,6 @@ describe("the product's own lanes give the recorded hands", () => {
 });
 
 describe("regressions, each tied to the held counts and departure samples of its traces", () => {
-    test("bulk hand 12, belt stack 4: 4, 4, 4", () => {
-        expectMatches(all("matrix", t => is({ kind: "bulk-inserter", hand: 12, ...TURBO_4 })(t) && ["legendary", "normal"].includes(t.key.quality)));
-    });
     test("bulk part hand leaves a dry lane", () => {
         // one stack of 4 every 30 ticks on each lane: 8 delivered; every 40 ticks, normal quality: 4 and 8
         expectMatches(all("sparse", t => is({ kind: "bulk-inserter", stack: 4 })(t) && (t.settings.feed_every === 30 || (t.settings.feed_every === 40 && t.key.quality === "normal"))));
@@ -651,13 +601,6 @@ describe("regressions, each tied to the held counts and departure samples of its
     test("normal basic inserter on a sparse lane", () => {
         // exactly one delivery at feed intervals 21, 22 and 25, none at the others and at belt stack 1
         expectMatches(all("sparse", is({ kind: "inserter", quality: "normal", hand: 4 })));
-    });
-    test("normal-quality gaps inside a hand", () => {
-        // moving turbo belt, stacks of 4: the normal bulk inserter grabs at 0, 1, 7 of a hand, the normal stack inserter at 0, 1, 7, 8
-        expectMatches(all("matrix", t => is({ quality: "normal", supply: "moving", ...TURBO_4 })(t) && ((t.key.kind === "bulk-inserter" && t.key.hand === 12) || (t.key.kind === "stack-inserter" && t.key.hand === 16))));
-    });
-    test("last grab to next first grab below legendary", () => {
-        expectMatches(all("matrix", t => is(TURBO_4)(t) && t.key.quality !== "legendary" && t.key.hand === RESEARCH_HAND[t.key.kind]));
     });
 });
 
@@ -680,4 +623,4 @@ afterAll(() => {
         rows.push([trace.id, keyText(trace.key), first === null ? "match" : "differs", first?.sample ?? "", first?.what ?? "", first?.core ?? "", first?.game ?? "", runs].join("\t"));
     }
     fs.writeFileSync(file, rows.join("\n") + "\n");
-});
+}, 600_000);
