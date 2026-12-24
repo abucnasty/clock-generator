@@ -245,11 +245,9 @@ export function productivityText(productivity: number, row: ImportSpeed | undefi
 
 export const PLEASE_CHECK = 'please check';
 export const NOTES_HEADING = 'Notes';
+/** The one sentence of the note `circuit:removed`: an alert at the top of the dialog, never a line of the notes */
+export const CIRCUITS_REMOVED = 'Circuit wires and combinators were removed on import.';
 
-/** The one note for every inserter whose circuit condition the import dropped: their count, never their rows */
-export const circuitEnableNote = (count: number) => count === 1
-    ? 'Dropped the circuit condition from 1 inserter upon import. The generated clock controls it.'
-    : `Dropped the circuit conditions from ${count} inserters upon import. The generated clock controls them.`;
 export const circuitFilterLabel = (number: number) => `${entityLabel('inserter', number)} filters`;
 export const circuitFilterCheck = (number: number) =>
     `${entityLabel('inserter', number)} gets its filters from the circuit network. Check the filters shown here and change them if needed.`;
@@ -269,7 +267,7 @@ const FIELD_WORDS: Record<string, string> = {
     'lane-item': 'what the lane holds',
 };
 
-const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${string}` | 'drop:side-loaded' | 'drop:output-line-fallback'>, string> = {
+const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${string}` | 'drop:side-loaded' | 'drop:output-line-fallback' | 'circuit:removed'>, string> = {
     'world:unknown-name': 'not read: the site has no data for it.',
     'world:bad-entity': 'not read: the blueprint gives it no place or direction the site can use.',
     'world:duplicate-number': 'not read: another entity of the blueprint has its number.',
@@ -290,7 +288,6 @@ const NOTE_WORDS: Record<Exclude<NoteCode, `unread:${string}` | `default:${strin
     'circuit:recipe': 'it is set to take its recipe from a circuit, and no wire reaches it. The site uses the recipe the blueprint holds.',
     'circuit:wired-recipe': 'not read: a circuit wire sets its recipe, so the site cannot tell what it makes.',
     'circuit:filters': 'a circuit sets its filters. The site uses the filters the blueprint holds.',
-    'circuit:enable': 'the generated clock controls it.',
     'drill:no-target': 'left out: it drops into nothing the site reads.',
     'drill:two-targets': 'left out: it drops where two entities stand.',
     'drill:onto-belt': 'left out: it drops onto a belt, which the site does not take from a mining drill.',
@@ -470,6 +467,7 @@ export function noteText(note: NoteWords, context?: NoteContext): string {
     if (note.code === 'drop:side-loaded') {
         return `it drops onto a ${note.value ?? '?'} tile belt buffer that side-loads onto another belt. Imported as an ordinary drop: where the other belt is busy, the game has less room than the clock generator assumes.`;
     }
+    if (note.code === 'circuit:removed') return '';
     if (note.code.startsWith('unread:')) return context === undefined ? '' : unreadNoteText(note, context);
     if (note.code.startsWith('default:')) {
         const field = note.code.slice('default:'.length);

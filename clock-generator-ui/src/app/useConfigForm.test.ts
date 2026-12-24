@@ -38,7 +38,7 @@ it('moves and deletes the machine named in Undo, even after renumbering', () => 
             }),
         };
     });
-    act(() => result.current.setConfig(form));
+    act(() => result.current.replaceConfig(form));
     act(() => result.current.undoable.reorderMachines(1, 0));
     expect(result.current.config.machines[0]._uuid).toBe(second._uuid);
     act(() => result.current.undoable.removeMachine(0));

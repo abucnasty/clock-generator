@@ -22,13 +22,14 @@ function chestRow(value: unknown): unknown {
     if (!row) return value;
     if (row.type === ChestType.INFINITY_CHEST && row.item_filter === undefined) return { ...row, item_filter: [] };
     if (row.type !== ChestType.BUFFER_CHEST) return row;
-    const { id, _uuid, prototype, position } = row;
+    const { id, _uuid, prototype, position, entity_number } = row;
     return {
         type: ChestType.BUFFER_CHEST, id, _uuid,
         storage_size: row.storage_size ?? 1,
         item_filter: row.item_filter ?? null,
         ...(prototype !== undefined && { prototype }),
         ...(position !== undefined && { position }),
+        ...(entity_number !== undefined && { entity_number }),
     };
 }
 
