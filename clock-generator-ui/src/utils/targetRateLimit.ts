@@ -209,6 +209,25 @@ export function maxRateText(rate: number, locale?: Intl.LocalesArgument, fluid =
     return `${formatNumberText(roundedDown(rate), { locale })}${fluid ? ' fluid/s' : '/s'}`;
 }
 
+/**
+ * Source of truth: the highest rounded setpoint under a most, for the button beside the problem line and for an import.
+ * Down to a whole number from 10 on, to one decimal from 1, to two from 0.01, and to 2 significant digits below. A most
+ * that is round but for float noise (120.99999999999999) is that round number, as the check of a target allows it
+ * (isAboveCapacity). 0 only where the most is not above 0.
+ */
+export function highestRoundedRate(most: number): number {
+    if (!(most > 0)) return 0;
+    const decimals = most >= 10 ? 0 : most >= 1 ? 1 : most >= 0.01 ? 2 : 1 - Math.floor(Math.log10(most));
+    const scale = 10 ** decimals;
+    const nearest = Math.round(most * scale);
+    return (isAboveCapacity(nearest / scale, most) ? nearest - 1 : nearest) / scale;
+}
+
+/** The highest rounded setpoint for all copies of a build; null while the most is not known, or not above 0 */
+export function highestSetpointOf(max: MachinesMax | null, copies: number): number | null {
+    return (max && highestRoundedRate(totalMachineCapacity(max, copies) ?? 0)) || null;
+}
+
 /** "Machine 1", "Machines 1 and 2", "Machines 1, 2 and 3" */
 function machinesText(ids: number[]): string {
     if (ids.length === 1) {

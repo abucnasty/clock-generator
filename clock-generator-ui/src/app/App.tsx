@@ -468,7 +468,7 @@ function App() {
     }, [checked_coverage, validation_issues, chest_issues, config.inserters, closeDiagramFullscreen, editOutputInserter, goToTarget]);
 
     const { undoable, duplicate, updateInsertersUndoable } = useUndoableActions({
-        offerUndo, removeEntity, reorderEntity, switchChestType, updateChest, duplicateEntity, updateInserters,
+        offerUndo, removeEntity, reorderEntity, switchChestType, updateChest, duplicateEntity, updateInserters, updateSetpoint,
     });
     const drill_configs = useMemo(() => config.drills?.configs ?? [], [config.drills]);
     // the build as the install dialog draws it, a small picture beside each row of its wiring reference
