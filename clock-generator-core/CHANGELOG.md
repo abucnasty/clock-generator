@@ -13,6 +13,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - contracts: the planning run option `belt_inputs_on_latch`, with `fill_late_output_hands`, also runs belt-fed inputs on their latch alone
 - contracts: the run option `record_next_repeat` also records the repeat after the detected one in the stock and the timetable
 - contracts: the run option `log_timetable` marks the maker log's timetable; a session counts that answer toward its bounds as the same run without it
+- contracts: a session keeps finished warm-ups, 6 MiB at most, and a later run with the same start goes on from one; the loop ledger names the ticks as `warmup_reused`
 - simulation: the drill warm-up replay also runs where a run records its timetable, and records the cycles it leaves out
 
 - planning: balance ingredient transfers across imported splitter routes

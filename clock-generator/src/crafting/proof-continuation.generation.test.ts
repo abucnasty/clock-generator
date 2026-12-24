@@ -9,7 +9,7 @@ import { generateClockAlternatives } from "./alternatives";
 import { type ClockAlternative } from "./alternatives-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import type { MakerLogEvent, MakerLogSink } from "./maker-log";
-import { runBackendCounts } from "./plan/run-backend";
+import { currentRunBackend, runBackendCounts } from "./plan/run-backend";
 import { withRunMemo } from "./plan/run-memo";
 import { clockProofReplayOf, type PricedProofSummary, type ProofLedgerRow } from "./assessment";
 import type { TickLedgerRow } from "./tick-ledger";
@@ -54,9 +54,32 @@ function proofPrepareTicks(events: readonly MakerLogEvent[]): number {
         .reduce((total, row) => total + row.ticks, 0);
 }
 
+/** Does the work, and adds up the warm-up ticks that its proof-pricing runs took from kept warm-ups */
+function countReusedWarmUp<T>(work: () => T) {
+    const backend = currentRunBackend()!;
+    const core = backend.core;
+    let reused_warm_up = 0;
+    backend.core = {
+        run: request => {
+            const answer = core.run(request);
+            const options = JSON.parse(JSON.parse(request).options ?? "{}");
+            if (options.disturbance_trial?.recover_to_certificate !== undefined || options.prove_repeat_cycles !== undefined) {
+                reused_warm_up += JSON.parse(answer).loop_ledger?.warm_up?.warmup_reused ?? 0;
+            }
+            return answer;
+        },
+    };
+    try {
+        return { listing: work(), reused_warm_up };
+    } finally {
+        backend.core = core;
+    }
+}
+
 interface ReferenceProof {
     proof: { priced_proof: PricedProofSummary; proof_ledger: readonly ProofLedgerRow[] } | undefined;
     events: MakerLogEvent[];
+    reused_warm_up: number;
     counts: ReturnType<typeof cacheCounts>;
 }
 
@@ -72,7 +95,7 @@ it("prices the selected clock with the same proofs as without saved recoveries, 
     let reference: Promise<ReferenceProof> | undefined;
     const on = run(budget, makerLog => {
         let original: ClockAlternative | undefined;
-        const listing = generateClockAlternatives(config, { search_stage: "full", logger: quiet, makerLog,
+        const { listing, reused_warm_up } = countReusedWarmUp(() => generateClockAlternatives(config, { search_stage: "full", logger: quiet, makerLog,
             onClockArrival(run) {
                 if (reference !== undefined) return;
                 original = run.alternatives.find(clock => clock.id === "takt_batches_observed");
@@ -91,11 +114,11 @@ it("prices the selected clock with the same proofs as without saved recoveries, 
                     worker.once("exit", code => reject(new Error(`Uncached proof worker exited without a result (code ${code})`)));
                 });
             },
-        });
+        }));
         const selected = listing.alternatives[listing.selected_index];
         expect(selected.id).toBe("takt_batches_observed");
         expect(original?.result).toBe(selected.result);
-        return { proof: decided(selected.assessment.priced_proof), priced_ledger: selected.assessment.proof_ledger };
+        return { proof: decided(selected.assessment.priced_proof), priced_ledger: selected.assessment.proof_ledger, reused_warm_up };
     });
     if (reference === undefined) throw new Error("Expected the selected clock's sampled ledger");
     const off = await reference;
@@ -108,7 +131,11 @@ it("prices the selected clock with the same proofs as without saved recoveries, 
     expect(on.result.priced_ledger).toEqual(off.proof?.proof_ledger);
     expect(on.result.proof.decision).toEqual(off_proof.decision);
     // The fresh reference job may need to prepare worlds that generation already prepared.
-    expect(on.result.proof.replay - proofPrepareTicks(on.events)).toEqual(off_proof.replay - proofPrepareTicks(off.events));
+    // Each side counts the warm-ups it took from its session: generation has one for the first run already, and the
+    // reference job has to simulate it. A reused fill is part of the prepare ticks, which are left out on both sides.
+    expect(on.result.reused_warm_up).toBeGreaterThan(0);
+    expect(on.result.proof.replay + on.result.reused_warm_up - proofPrepareTicks(on.events))
+        .toEqual(off_proof.replay + off.reused_warm_up - proofPrepareTicks(off.events));
     expect(off.counts?.saves ?? 0).toBe(0);
     expect(cacheEvents(off.events)).toEqual([]);
     const on_events = cacheEvents(on.events);

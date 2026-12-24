@@ -49,11 +49,11 @@ const sampledStartOf = (offset: number) => clockSeamInputs(gearConfig(), windows
     { factorio_states: false, main_clock_shift: offset });
 
 /** The start memos open where a request is asked: the sampled main-counter starts and the short start checks a quiet generation keeps */
-interface Asked<T> { result: T; requests: string[]; stepped: number; memos: Set<string> }
+interface Asked<T> { result: T; requests: string[]; stepped: number; reused: number; memos: Set<string> }
 
 const memosOpen = () => `sampled starts ${currentRunMemo()?.sampled_starts !== undefined}, short starts ${currentReusableShortStarts() !== undefined}`;
 
-/** The work at the core's boundary: every request asked of a fresh native session, and the loop ticks its answers stepped */
+/** The work at the core's boundary: every request asked of a fresh native session, and the loop ticks its answers stepped or took from a kept warm-up */
 function asked<T>(work: () => T): Asked<T> {
     const close = openNativeSession();
     const backend = currentRunBackend()!;
@@ -61,16 +61,20 @@ function asked<T>(work: () => T): Asked<T> {
     const requests: string[] = [];
     const memos = new Set<string>();
     let stepped = 0;
+    let reused = 0;
     const read = (text: string) => {
-        const answer = JSON.parse(text) as { ok?: boolean; loop_ledger?: Record<string, { stepped?: number } | null> };
-        if (answer.ok) for (const loop of Object.values(answer.loop_ledger ?? {})) stepped += loop?.stepped ?? 0;
+        const answer = JSON.parse(text) as { ok?: boolean; loop_ledger?: Record<string, { stepped?: number; warmup_reused?: number } | null> };
+        if (answer.ok) for (const loop of Object.values(answer.loop_ledger ?? {})) {
+            stepped += loop?.stepped ?? 0;
+            reused += loop?.warmup_reused ?? 0;
+        }
         return text;
     };
     backend.core = {
         run: request => { requests.push(request); memos.add(memosOpen()); return read(original.run(request)); },
     };
     try {
-        return { result: work(), requests, stepped, memos };
+        return { result: work(), requests, stepped, reused, memos };
     } finally {
         backend.core = original;
         close();
@@ -100,13 +104,18 @@ function quietForm(request: string): string {
     return JSON.stringify({ ...asked, options: JSON.stringify(options) });
 }
 
-function expectSameWork<T>(quiet: Asked<T>, log: Asked<T>) {
+/** The same result from the same requests, with the same start memos open */
+function expectSameRuns<T>(quiet: Asked<T>, log: Asked<T>) {
     expect(log.result).toEqual(quiet.result);
     expect([...log.memos], "the start memos open").toEqual([...quiet.memos]);
     expect(log.requests.length, "requests asked").toBe(quiet.requests.length);
     const first = log.requests.findIndex((request, index) => quietForm(request) !== quiet.requests[index]);
     expect(first === -1 ? null : { first, quiet: JSON.parse(quiet.requests[first] ?? "{}").options, log: JSON.parse(log.requests[first]).options },
         "the first request asked otherwise").toBeNull();
+}
+
+function expectSameWork<T>(quiet: Asked<T>, log: Asked<T>) {
+    expectSameRuns(quiet, log);
     expect(log.stepped).toBe(quiet.stepped);
 }
 
@@ -147,6 +156,12 @@ describe("the maker log keeps the start-phase checks a quiet generation keeps", 
         // the command's own generation keeps its start checks: both memos are open for every request
         expect([...quiet.memos]).toEqual(["sampled starts true, short starts true"]);
         expect(log.events.length).toBeGreaterThan(0);
-        expectSameWork(quiet, log);
+        expectSameRuns(quiet, log);
+        // The two sides may simulate different ticks. The log's one-copy run records its timetable from its start, so it cannot
+        // go on from a warm-up that an earlier run made without one, where the quiet run does. It then simulates that warm-up
+        // again: what it steps more is what the quiet side took over.
+        expect(log.stepped + log.reused).toBe(quiet.stepped + quiet.reused);
+        expect(quiet.reused).toBeGreaterThan(0);
+        expect(log.reused).toBeLessThanOrEqual(quiet.reused);
     }, 600_000);
 });

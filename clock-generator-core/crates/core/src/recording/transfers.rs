@@ -32,6 +32,11 @@ impl Leads {
         Leads { lifted, blocked: world.machines.iter().map(|m| m.output_blocked_after_last_tick).collect(), sink, given: 0 }
     }
 
+    pub(crate) fn warmup_clone_bytes(&self) -> usize {
+        use crate::world::clone_bytes::slice_bytes;
+        slice_bytes(&self.lifted) + slice_bytes(&self.blocked) + slice_bytes(&self.sink)
+    }
+
     /// `leadOf`: a hand from a belt entering its pickup after a wait at its machine, whose block was taken down in the tick
     /// before: the lead in ticks (1, else 0)
     pub(crate) fn told(&mut self, inserter: usize, t: Transition, tick: i64) -> i64 {
@@ -267,6 +272,30 @@ impl Transfers {
     /// The entities the log holds: every inserter, then every drill
     pub fn entities(&self) -> usize {
         self.entered_pickup.len() + self.drill_stop.len()
+    }
+
+    pub(crate) fn warmup_clone_bytes(&self) -> usize {
+        use crate::world::clone_bytes::{nested_bytes, slice_bytes};
+        let output_counts = self.output_counts.as_ref().map_or(0, |c| {
+            slice_bytes(&c.slot_of) + slice_bytes(&c.recorded) + slice_bytes(&c.seen) + slice_bytes(&c.first_recorded)
+        });
+        let export_transfers = self.export_transfers.as_ref().map_or(0, |e| {
+            slice_bytes(&e.slot_of) + slice_bytes(&e.inserter_of) + nested_bytes(&e.records)
+                + slice_bytes(&e.seen) + slice_bytes(&e.first_recorded)
+        });
+        let log = self.log.as_deref().map_or(0, nested_bytes);
+        slice_bytes(&self.entered_pickup)
+            + slice_bytes(&self.left_pickup_with)
+            + slice_bytes(&self.recorded)
+            + slice_bytes(&self.first_recorded)
+            + slice_bytes(&self.from_an_empty_pickup)
+            + output_counts
+            + export_transfers
+            + slice_bytes(&self.entered_pickup_at)
+            + slice_bytes(&self.left_pickup_item)
+            + log
+            + slice_bytes(&self.drill_stop)
+            + slice_bytes(&self.drill_enabled_at)
     }
 
     /// `DrillTransferTracker.onStatusChange` of drill `d` at the World's tick `tick` (in its control rule)
