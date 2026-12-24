@@ -55,14 +55,14 @@ export function MachineProductionSummary({ facts, target_rate, at_target = false
                     return <Tooltip key={index} title={label} arrow>
                         <Box component="span" tabIndex={0} role="img" aria-label={`${itemLabel(output.item_name)}: ${quantity} ${output.stochastic ? 'expected' : ''}`} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, borderRadius: 0.5 }}>
                             <CountedIcon name={output.item_name} quantity={quantity} />
-                            {output.stochastic && <Typography component="span" variant="caption" color="text.secondary">Expected</Typography>}
-                            {at_target && showing_capacity && <Typography component="span" variant="caption" color="text.secondary">Capacity</Typography>}
+                            {output.stochastic && <Typography component="span" variant="caption" color="textSecondary">Expected</Typography>}
+                            {at_target && showing_capacity && <Typography component="span" variant="caption" color="textSecondary">Capacity</Typography>}
                         </Box>
                     </Tooltip>;
                 })}
             </Box>
         </Box>
-        {target_rates_unavailable && <Typography component="span" variant="caption" color="text.secondary">Rate at the setpoint unavailable</Typography>}
+        {target_rates_unavailable && <Typography component="span" variant="caption" color="textSecondary">Rate at the setpoint unavailable</Typography>}
         {facts.fuel && <Tooltip title={`Consumes ${nameInSentence(itemLabel(facts.fuel.item_name))} as fuel: ${formatNumberText(facts.fuel.consumption_rate_per_second * share)}/s ${fuel_timing} (${formatNumberText(facts.fuel.amount_per_craft)} per craft).`} arrow>
             <Box component="span" tabIndex={0} role="img" aria-label={`Fuel: ${itemLabel(facts.fuel.item_name)}, ${formatNumberText(facts.fuel.consumption_rate_per_second * share)} per second ${fuel_timing}`} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, borderLeft: 1, borderColor: 'divider', pl: 0.75, borderRadius: 0.5 }}>
                 <LocalFireDepartmentOutlined aria-hidden sx={{ fontSize: 14 }} />

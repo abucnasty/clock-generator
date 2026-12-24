@@ -70,7 +70,7 @@ export function NoteChips({ label, kind, ids, icon, onClick }: {
 export function NoteFacts({ rows }: { rows: [string, string][] }) {
     return <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '9.5rem 1fr' }, columnGap: 2, rowGap: { xs: 0.25, sm: 1 } }}>
         {rows.map(([label, text]) => <Box key={label} sx={{ display: 'contents' }}>
-            <Typography component="dt" variant="overline" color="text.secondary" sx={{ lineHeight: 1.6, mt: { xs: 1, sm: 0 } }}>{label}</Typography>
+            <Typography component="dt" variant="overline" color="textSecondary" sx={{ lineHeight: 1.6, mt: { xs: 1, sm: 0 } }}>{label}</Typography>
             <Typography component="dd" variant="body2" sx={{ m: 0 }}>{text}</Typography>
         </Box>)}
     </Box>;

@@ -102,8 +102,8 @@ export const InserterEditor = memo(function InserterEditor({ focus, value, label
                 <FilterSlotSelector first_ref={filters_ref} compact={row} filters={value.filters} inferred_filters={inferred} item_names={item_names} priority={priority}
                     onFilterChange={(slot, item) => filterChange(setFilterSlot(value.filters, inferred.slice(0, 5), slot, item))}
                     onRemoveFilter={slot => filterChange(removeFilterSlot(value.filters, inferred.slice(0, 5), slot))} />
-                {!row && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>{usesAutomaticFilters(value.filters) ? inferred.length ? 'Automatic filters · From source and destination' : 'Automatic · No items inferred' : usesBlacklist(value) ? BLACKLIST_NOTE : 'Explicit · Set by hand'}</Typography>}
-                {row && usesBlacklist(value) && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{BLACKLIST_NOTE}</Typography>}
+                {!row && <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>{usesAutomaticFilters(value.filters) ? inferred.length ? 'Automatic filters · From source and destination' : 'Automatic · No items inferred' : usesBlacklist(value) ? BLACKLIST_NOTE : 'Explicit · Set by hand'}</Typography>}
+                {row && usesBlacklist(value) && <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>{BLACKLIST_NOTE}</Typography>}
                 {!usesAutomaticFilters(value.filters) && <Box sx={{ mt: row ? 0 : 1, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5 }}>
                     <Button size="small" color="inherit" onClick={() => {
                         // The return action disappears; slot zero survives the switch back to Automatic.
@@ -146,7 +146,7 @@ export const InserterEditor = memo(function InserterEditor({ focus, value, label
             <Box data-workbench-status="" sx={{ color: 'text.secondary', overflowWrap: 'anywhere', lineHeight: 1.25 }}>{route_summary}</Box>
             <Box data-workbench-actions="" sx={{ display: 'flex', alignItems: 'center' }}>{route_actions}</Box>
         </Box>
-        {drop_note && <Typography variant="caption" color="text.secondary" sx={{ pl: { md: 1 }, mt: 0.25 }}>{drop_note}</Typography>}
+        {drop_note && <Typography variant="caption" color="textSecondary" sx={{ pl: { md: 1 }, mt: 0.25 }}>{drop_note}</Typography>}
         {rowSettings ? rowSettings(advanced_fields) : advanced_fields}
     </>;
     const fields = <>
@@ -157,7 +157,7 @@ export const InserterEditor = memo(function InserterEditor({ focus, value, label
             {!row && <NearLaneSelect compact={row} source={value.source} belts={belts} entity_label={label} onChange={source => onChange({ source })} />}
         </Box>
         <Box sx={row ? PICKER_GROUP_SX : { display: 'contents' }}>
-            {row && <Typography variant="body2" color="text.secondary" sx={{ display: { xs: 'none', md: 'block' } }}>→</Typography>}
+            {row && <Typography variant="body2" color="textSecondary" sx={{ display: { xs: 'none', md: 'block' } }}>→</Typography>}
             {picker('sink', 'Destination')}
         </Box>
         {row && route_actions}

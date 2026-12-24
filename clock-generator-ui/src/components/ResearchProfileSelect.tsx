@@ -26,7 +26,7 @@ export function ResearchProfileSelect({ entries, value, onChange, label = 'Profi
         render={id => by_id.get(id)?.name ?? id}
         renderOption={id => <Box sx={{ display: 'flex', gap: 1, alignItems: 'baseline', justifyContent: 'space-between', width: '100%' }}>
             <span>{by_id.get(id)?.name ?? id}</span>
-            {by_id.get(id)?.is_template && <Typography variant="caption" color="text.secondary">Template</Typography>}
+            {by_id.get(id)?.is_template && <Typography variant="caption" color="textSecondary">Template</Typography>}
         </Box>} />;
     return compact ? <Box data-compact="" sx={{ display: 'inline-flex', minWidth: 160, maxWidth: 260 }}>{field}</Box> : field;
 }

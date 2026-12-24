@@ -63,7 +63,7 @@ function OverrideCountField({ id, label, help, value, onChange, description }: O
                 sx={{ width: '100%' }}
                 size="small"
             />
-            <Typography id={`${id}-help`} variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>
+            <Typography id={`${id}-help`} variant="caption" color="textSecondary" component="p" sx={{ mt: 0.5 }}>
                 {description}
             </Typography>
         </Box>
@@ -113,11 +113,11 @@ export function OverridesForm({
             slotProps={{ heading: { component: 'h2' }, region: { 'aria-labelledby': summary_id } }}
         >
             <AccordionSummary id={summary_id} expandIcon={<ExpandMore />}>
-                <Typography variant="subtitle1" fontWeight={700} component="span">
+                <Typography variant="subtitle1" component="span" sx={{ fontWeight: 700 }}>
                     Advanced
                     {/* it folds after Import, Paste and Reset: says that a build sets some all the same */}
                     {set_count > 0 && (
-                        <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 1 }}>
+                        <Typography component="span" variant="body2" color="textSecondary" sx={{ ml: 1 }}>
                             {/* read "Advanced, 1 set": a comma for the pause, the dot for the eye */}
                             <Box component="span" sx={VISUALLY_HIDDEN}>, </Box>
                             <span aria-hidden="true">· </span>
@@ -132,7 +132,7 @@ export function OverridesForm({
                     {imported_checks.check_start_dependence !== undefined && ` other-start checks ${imported_checks.check_start_dependence ? 'requested' : 'not requested'}.`}
                     {imported_checks.kick_start_items !== undefined && ` Kick start ${imported_checks.kick_start_items} items per self-feeding machine.`}
                 </Typography>}
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
                     These options allow you to manually override calculated values.
                     Leave empty to use automatic calculation.
                     <br />
@@ -166,7 +166,7 @@ export function OverridesForm({
                                 </Typography>
                             </HelpButton>
                         </Box>
-                        <Typography id={`${search_id}-help`} variant="caption" color="text.secondary" component="p">
+                        <Typography id={`${search_id}-help`} variant="caption" color="textSecondary" component="p">
                             Search even when a clock already holds the rate; generation takes longer.
                         </Typography>
                     </Box>
@@ -178,13 +178,13 @@ export function OverridesForm({
                             label="Judge from the cold start"
                             sx={{ mr: 0 }}
                         />
-                        <Typography id={`${start_id}-help`} variant="caption" color="text.secondary" component="p">
+                        <Typography id={`${start_id}-help`} variant="caption" color="textSecondary" component="p">
                             Off: the backpressure start. On: the cold start, with empty machines.
                         </Typography>
                     </Box>
                 </Box>
                 {plan_slot && <Box sx={{ mt: 2 }}>{plan_slot}</Box>}
-                <Typography variant="caption" color="text.secondary" sx={{ mb: 1 }}>
+                <Typography variant="caption" color="textSecondary" sx={{ mb: 1 }}>
                     {force.note}
                 </Typography>
             </AccordionDetails>

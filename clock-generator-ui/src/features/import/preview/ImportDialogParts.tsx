@@ -83,10 +83,10 @@ export function ImportActions({ state, handleConfirmImport, slot, first_blocker 
     return <>
         {/* the first cause beside the button it keeps off: the one cause said twice */}
         {first !== undefined && (first.progress
-            ? <Typography id={IMPORT_LINE_ID} variant="body2" color="text.secondary" role="status" sx={{ mr: 1 }}>{first.text}</Typography>
+            ? <Typography id={IMPORT_LINE_ID} variant="body2" color="textSecondary" role="status" sx={{ mr: 1 }}>{first.text}</Typography>
             : <Link id={IMPORT_LINE_ID} component="button" type="button" variant="body2" color="error" sx={{ mr: 1, textAlign: 'left' }} data-import-cause={first.code}
                 onClick={() => showCause(first.code, first_blocker?.current ?? null)}>{first.text}</Link>)}
-        {later_progress && <Typography id={IMPORT_PROGRESS_ID} variant="body2" color="text.secondary" role="status" sx={{ mr: 1 }}>
+        {later_progress && <Typography id={IMPORT_PROGRESS_ID} variant="body2" color="textSecondary" role="status" sx={{ mr: 1 }}>
             {later_progress.text}
         </Typography>}
         {slot}
@@ -123,7 +123,7 @@ export function PasteGuidance({ state, sx }: { state: ImportPreviewState; sx?: S
 /** Why a copy section imports with all its machines: its copies split was not chosen and none is being checked */
 export function CopyFallbackLine({ state, sx }: { state: ImportPreviewState; sx?: SxProps<Theme> }) {
     const { default_copy_plan, complete_preview, checking_plan, selected_plan, copy_fallback_reason } = state;
-    return default_copy_plan && complete_preview && !checking_plan && !selected_plan && <Typography variant="body2" color="text.secondary" sx={sx}>
+    return default_copy_plan && complete_preview && !checking_plan && !selected_plan && <Typography variant="body2" color="textSecondary" sx={sx}>
         {copy_fallback_reason} This section will import with all its machines.
     </Typography>;
 }

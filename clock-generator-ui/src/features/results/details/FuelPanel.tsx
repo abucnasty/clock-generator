@@ -89,7 +89,7 @@ function MachineTable({ machines, run }: { machines: FuelMachinePlan[]; run: Fue
             <ItemIcon item={machine.output_item} size={18} titled />
             <Box>
                 {entityLabel('machine', machine.machine_number)}
-                <Typography variant="caption" color="text.secondary" component="div"><GameName id={machine.recipe} kind="recipe" /></Typography>
+                <Typography variant="caption" color="textSecondary" component="div"><GameName id={machine.recipe} kind="recipe" /></Typography>
             </Box>
         </Box> },
         { header: 'Fuel', cell: machine => <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
@@ -213,7 +213,7 @@ function FuelClockRow({ inserter, identity, swings, duration_ticks, description_
                 <Typography variant="body2" noWrap sx={{ fontSize: '0.75rem' }}>
                     {entityLabel('inserter', inserter.inserter_number)}
                 </Typography>
-                <Typography variant="caption" color="text.secondary" noWrap sx={{ fontSize: '0.65rem' }}>
+                <Typography variant="caption" color="textSecondary" noWrap sx={{ fontSize: '0.65rem' }}>
                     every {inserter.modulus}
                 </Typography>
             </Box>
@@ -332,7 +332,7 @@ function FuelTimeline({ fuel, run, inserters }: { fuel: FuelViewData; run: FuelR
                                             {entityLabel('machine', machine.machine_number)} (<GameName id={machine.recipe} kind="recipe" />)
                                         </Typography>
                                     </Box>
-                                    <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block', fontSize: '0.65rem' }}>
+                                    <Typography variant="caption" color="textSecondary" noWrap sx={{ display: 'block', fontSize: '0.65rem' }}>
                                         <GameName id={machine.fuel_item} /> {formatNumberText(levels.min_level, { max_decimals: 1 })} to {formatNumberText(levels.max_level, { max_decimals: 1 })}
                                     </Typography>
                                 </Box>
@@ -371,14 +371,14 @@ function FuelPanelComponent({ fuel, inserters }: FuelPanelProps) {
 
             {/* inside Results' Details, under its Fuel tab: the cards are a level below the section */}
             <Panel title="Fuel consumption" level={3}>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>
                     A machine burns fuel only while it crafts, so it burns its crafting share of the rate over a window cycle.
                 </Typography>
                 <MachineTable machines={plan.machines} run={run} />
             </Panel>
 
             <Panel title="Fuel clocks" level={3}>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>
                     A fuel clock switches its inserter on for a few ticks (an enable window) as often as the fuel slot's limit
                     lasts, whatever the window cycle time is. The inserter only swings when the slot is below the limit, so most
                     enable windows pass without a swing. {exportedClockText(fuel)}
@@ -388,7 +388,7 @@ function FuelPanelComponent({ fuel, inserters }: FuelPanelProps) {
 
             {run && (
                 <Panel title="Fuel timeline" level={3} sx={{ mb: 0 }}>
-                    <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                    <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
                         The blueprint clock run for {run.window_cycles} window cycles: {durationText(run.durationTicks)}.
                         The dashed line is the fuel slot's limit.
                     </Typography>

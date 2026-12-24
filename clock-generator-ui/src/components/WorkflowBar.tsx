@@ -169,7 +169,7 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                             id={ELEMENT_IDS.blockReason}
                             tabIndex={-1}
                             variant="body2"
-                            color="text.secondary"
+                            color="textSecondary"
                             noWrap={in_bar}
                             title={in_bar ? note.text : undefined}
                             sx={{ '&:focus': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}
@@ -304,7 +304,7 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                             {selected_label && !identity && !note_in_bar && (
                                 <Typography
                                     variant="body2"
-                                    color="text.secondary"
+                                    color="textSecondary"
                                     noWrap
                                     title={selected_line ?? undefined}
                                     sx={{ maxWidth: 320, minWidth: 0, flex: '1 1 0', display: { xs: 'none', md: 'block' } }}
@@ -371,7 +371,7 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                             color={chip.color}
                         />
                     )}
-                    {blueprint_string && (stale_for || rate_warning) && <Typography id={copy_warning_id} variant="body2" color="warning.main">
+                    {blueprint_string && (stale_for || rate_warning) && <Typography id={copy_warning_id} variant="body2" color="warning">
                         {stale_for ? STALE_COPY_TOOLTIP : rate_warning}
                     </Typography>}
                 </Box>
@@ -417,7 +417,7 @@ function GenerationProgressStatus({ store }: { store: GenerationProgressStore })
                     : 'Starting the simulator...'}
             </Typography>
             {progress?.detail && (
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" color="textSecondary">
                     {progress.detail}
                 </Typography>
             )}

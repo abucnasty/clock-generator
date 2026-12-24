@@ -37,7 +37,7 @@ interface SelectFieldProps<T extends string | number> extends Omit<FormControlPr
 export function OptionWithNote({ label, note }: { label: ReactNode; note: ReactNode }) {
     return <Box sx={{ whiteSpace: 'normal' }}>
         <Typography variant="body2">{label}</Typography>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{note}</Typography>
+        <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>{note}</Typography>
     </Box>;
 }
 
@@ -59,7 +59,7 @@ export function SelectField<T extends string | number>({ label, options, render 
             SelectDisplayProps={input_aria_label ? { 'aria-labelledby': undefined, 'aria-label': input_aria_label } : undefined}
             inputProps={{ 'aria-describedby': [described_by, help_id].filter(Boolean).join(' ') || undefined }} startAdornment={start_adornment}
             displayEmpty={action} renderValue={selected => selected === ''
-                ? action ? <Typography variant="body2" color="text.secondary">{placeholder}</Typography> : null
+                ? action ? <Typography variant="body2" color="textSecondary">{placeholder}</Typography> : null
                 : render(selected)}>
             {options.map(option => <MenuItem key={option} value={option} disabled={disabled?.(option)}>{renderOption(option)}</MenuItem>)}
         </Select>

@@ -13,8 +13,8 @@ export function RunNotes({ stopped_early, pick_gone, clock_selected }: { stopped
     }
     return (
         <Box sx={{ mb: 2 }} data-run-notes="">
-            {stopped_early && <Typography variant="body2" color="text.secondary">{STOPPED_NOTE}</Typography>}
-            {pick_gone && <Typography variant="body2" color="text.secondary">{ANNOUNCEMENTS.pickGone(pick_gone.label, clock_selected)}</Typography>}
+            {stopped_early && <Typography variant="body2" color="textSecondary">{STOPPED_NOTE}</Typography>}
+            {pick_gone && <Typography variant="body2" color="textSecondary">{ANNOUNCEMENTS.pickGone(pick_gone.label, clock_selected)}</Typography>}
         </Box>
     );
 }

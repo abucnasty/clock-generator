@@ -68,7 +68,7 @@ export function Editor({ stop, rows, pasted, pair, nameOf, answers, onAnswer, on
     const first_open = session.first_open;
     return <Box role="region" aria-label="Question" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         <SubjectHeading text={nameOf(stop, own[0])} back={back} extra={<>
-            {heading && <Typography variant="body2" color="text.secondary">{heading}</Typography>}
+            {heading && <Typography variant="body2" color="textSecondary">{heading}</Typography>}
             {back_to_review && <Button size="small" onClick={() => back?.()}>Back to review</Button>}
         </>} />
         {parts.length > 1 && <Box component="nav" aria-label={`Parts of belt ${place}`} sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
@@ -86,7 +86,7 @@ export function Editor({ stop, rows, pasted, pair, nameOf, answers, onAnswer, on
             answers={answers} onAnswer={onAnswer} onClearAnswer={onClearAnswer} item_names={item_names} mined_item_names={mined_item_names}
             drafts={session.drafts} onFocusLane={onFocusLane}
             onOpenDrill={() => { const drill = session.stops.find(it => it.stop.kind === 'drill'); if (drill) onGo(drill.stop); }} />}
-        {next_waits && <Typography id="import-next-waits" variant="caption" color="text.secondary">Next waits for the open {holding_up === 1 ? 'field' : 'fields'} here.</Typography>}
+        {next_waits && <Typography id="import-next-waits" variant="caption" color="textSecondary">Next waits for the open {holding_up === 1 ? 'field' : 'fields'} here.</Typography>}
     </Box>;
 }
 

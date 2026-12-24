@@ -87,7 +87,7 @@ export function SupplyField({ lane, answer, onAnswer, onClearAnswer, drafts }: S
                 else onAnswer(lane.supply_key, '');
             }} />
         {!stated && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" />}
-        {!stated && <Typography variant="caption" color="text.secondary">the lane's capacity; what feeds it is not in the selection</Typography>}
+        {!stated && <Typography variant="caption" color="textSecondary">the lane's capacity; what feeds it is not in the selection</Typography>}
     </>;
 }
 
@@ -104,19 +104,19 @@ function CutLane({ lane, asked, nothing, answer, onAnswer, onClearAnswer, onOpen
     onOpen?: (asked: CutLaneAsk) => void;
     drafts?: DraftAccess;
 }) {
-    const blank = lane.empty || asked === null ? <Typography variant="body2" color="text.secondary">{!lane.empty ? 'item unknown' : nothing ? NOTHING : 'empty'}</Typography>
+    const blank = lane.empty || asked === null ? <Typography variant="body2" color="textSecondary">{!lane.empty ? 'item unknown' : nothing ? NOTHING : 'empty'}</Typography>
         : onOpen ? <Link component="button" type="button" variant="body2" onClick={() => onOpen(asked)}>{ASK_WORDS[asked]}</Link>
-        : <Typography variant="body2" color="text.secondary">{ASK_WORDS[asked]}</Typography>;
+        : <Typography variant="body2" color="textSecondary">{ASK_WORDS[asked]}</Typography>;
     const item = lane.item === null ? blank : <>
         <ItemIcon item={lane.item} size={20} alt="" /><Typography variant="body2" sx={{ minWidth: 120 }}><GameName id={lane.item} with_quality_pip /></Typography></>;
     return <Box data-cut-lane={lane.supply_key ?? `drops:${lane.line}:${lane.lane}`} sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
         <Typography variant="body2" sx={{ minWidth: 190 }}>{lane.role === 'takes' ? 'Takes from' : 'Drops on'} {laneText(lane)}</Typography>
         {item}
         {lane.role === 'takes' && hasSupply(lane) && <SupplyField lane={lane} answer={answer} onAnswer={onAnswer} onClearAnswer={onClearAnswer} drafts={drafts} />}
-        {lane.terminal_lanes?.map(terminal => <Typography key={`${terminal.place}/${terminal.lane}`} variant="caption" color="text.secondary">
+        {lane.terminal_lanes?.map(terminal => <Typography key={`${terminal.place}/${terminal.lane}`} variant="caption" color="textSecondary">
             {laneText(terminal)} carries {formatNumberText(terminal.capacity)} a second
         </Typography>)}
-        {lane.role === 'drops' && lane.target && <Typography variant="caption" color="text.secondary">the setpoint of this section</Typography>}
+        {lane.role === 'drops' && lane.target && <Typography variant="caption" color="textSecondary">the setpoint of this section</Typography>}
     </Box>;
 }
 
@@ -150,7 +150,7 @@ export function ProductPicker({ pasted, answers, onAnswer, onClearAnswer, onOpen
     return <Box data-part-picker="" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         {regions.includes('products') && <>
         <Typography variant="subtitle2">{heading}</Typography>
-        {selected === null && <Typography variant="caption" color="text.secondary">{within_section ? IMPORT_CAUSE_WORDS.sectionProduct : IMPORT_CAUSE_WORDS.product}</Typography>}
+        {selected === null && <Typography variant="caption" color="textSecondary">{within_section ? IMPORT_CAUSE_WORDS.sectionProduct : IMPORT_CAUSE_WORDS.product}</Typography>}
         <RadioGroup aria-label={heading} value={selected_index} onChange={(_, value) => onSelect(pasted.products?.[Number(value)]?.item ?? null)}>
             {pasted.products?.map((product, index) => <FormControlLabel key={index} value={index} control={<Radio size="small" />}
                 disabled={product.unavailable !== undefined}
@@ -223,7 +223,7 @@ export function PartPicker({ pasted, answers, onAnswer, onClearAnswer, onOpenLan
     return <Box data-part-picker="" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         {regions.includes('sections') && <>
         <Typography variant="subtitle2">Section to clock</Typography>
-        <Typography variant="caption" color="text.secondary">Pick a section here or on the layout. A box takes each group or copy with a machine centre inside.</Typography>
+        <Typography variant="caption" color="textSecondary">Pick a section here or on the layout. A box takes each group or copy with a machine centre inside.</Typography>
         <RadioGroup aria-label="Section to clock" value={value} onChange={(_, next) => onSelect(next === WHOLE ? [] : parts.find(part => `part:${part.key}` === next)?.units ?? [])}>
             <FormControlLabel value={WHOLE} control={<Radio size="small" />} label={`The whole paste (${machinesText(total)})`} />
             {parts.map((part, index) => <FormControlLabel key={part.key} value={`part:${part.key}`} control={<Radio size="small" />}
@@ -239,13 +239,13 @@ export function PartPicker({ pasted, answers, onAnswer, onClearAnswer, onOpenLan
         </Typography>
         </>}
         {regions.includes('groups') && <>
-        <Typography variant="caption" color="text.secondary">Inserters join machines in a group. A belt does not join groups.</Typography>
+        <Typography variant="caption" color="textSecondary">Inserters join machines in a group. A belt does not join groups.</Typography>
         {parts.map((part, index) => <Disclosure key={part.key} summary={`${part.copies === undefined ? 'Groups' : 'Copies'} in section ${index + 1}`}>
             {unitsOf(part).map((unit, ordinal) => <Box key={unit.key} data-unit-key={unit.key}>
                 <FormControlLabel control={<Checkbox size="small" checked={taken.includes(unit.key)} onChange={() => toggle(unit.key)}
                     slotProps={{ input: { 'aria-describedby': last_unit === unit.key ? note_id : undefined } }} />}
                     label={part.copies === undefined ? `Group ${ordinal + 1}: ${machineNames(machineIds(unit))}` : `Copy ${ordinal + 1} of ${part.copies}`} />
-                {last_unit === unit.key && <Typography id={note_id} variant="caption" color="text.secondary">{LAST_UNIT_NOTE}</Typography>}
+                {last_unit === unit.key && <Typography id={note_id} variant="caption" color="textSecondary">{LAST_UNIT_NOTE}</Typography>}
             </Box>)}
         </Disclosure>)}
         </>}

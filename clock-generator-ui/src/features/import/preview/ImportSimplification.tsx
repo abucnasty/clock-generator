@@ -48,7 +48,7 @@ export function ImportSimplification({ config, applied, onSimplify, onRestore, o
         <Button size="small" color="inherit" onClick={onRestore} sx={{ mt: 0.5 }}>Review full pasted build</Button>
     </Alert>;
     if (!config) return null;
-    if (pending) return <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Checking for a simpler version…</Typography>;
+    if (pending) return <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>Checking for a simpler version…</Typography>;
     // a refusal matters to an export of several copies, which Check will not take as it is; one copy needs no box
     if (checked?.kind === 'unavailable' && checked.repeatedGroups > 1) {
         const text = importedAsOneUnitText(checked, config);

@@ -50,14 +50,14 @@ export function MachineFactsAccordion({ facts, error, heading_level = 4, machine
     const rate_context = target_rate ? 'planned at target' : 'at maximum crafting speed';
     const details = (
             <AccordionDetails sx={{ pt: 0 }}>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mb: 1 }}>
                     {target_rate ? 'Planned rates at target, per machine in one copy of the build.' : 'Maximum rates while crafting continuously.'}
                 </Typography>
                 {/* Output Section */}
                 <Box sx={{ mb: 2 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1 }}>
                         <Output sx={{ fontSize: 18, color: 'text.secondary' }} />
-                        <Typography variant="subtitle2" color="text.secondary">
+                        <Typography variant="subtitle2" color="textSecondary">
                             Output
                         </Typography>
                     </Box>
@@ -95,7 +95,7 @@ export function MachineFactsAccordion({ facts, error, heading_level = 4, machine
                 <Box sx={{ mb: 2 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1 }}>
                         <Schedule sx={{ fontSize: 18, color: 'text.secondary' }} />
-                        <Typography variant="subtitle2" color="text.secondary">
+                        <Typography variant="subtitle2" color="textSecondary">
                             Timing
                         </Typography>
                     </Box>
@@ -149,7 +149,7 @@ export function MachineFactsAccordion({ facts, error, heading_level = 4, machine
                         <Box>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1 }}>
                                 <Input sx={{ fontSize: 18, color: 'text.secondary' }} />
-                                <Typography variant="subtitle2" color="text.secondary">
+                                <Typography variant="subtitle2" color="textSecondary">
                                     {target_rate ? 'Inputs at target' : 'Inputs'}
                                 </Typography>
                             </Box>
@@ -236,7 +236,7 @@ export function MachineFactsAccordion({ facts, error, heading_level = 4, machine
                     },
                 }}
             >
-                <Typography variant="body2" component="span" color="text.secondary">
+                <Typography variant="body2" component="span" color="textSecondary">
                     Machine Facts
                 </Typography>
                 <Tooltip title={`${target_rate ? 'Planned output at target' : 'The most this machine can make'}: ${output_rate_text}`} arrow describeChild>
@@ -289,10 +289,10 @@ function FactItem({ icon, label, value, tooltip }: FactItemProps) {
     const content = (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
             {icon && <ItemIcon item={icon} size={18} alt="" />}
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
                 {label}:
             </Typography>
-            <Typography variant="body2" fontWeight="medium">
+            <Typography variant="body2" sx={{ fontWeight: 'medium' }}>
                 {value}
             </Typography>
         </Box>

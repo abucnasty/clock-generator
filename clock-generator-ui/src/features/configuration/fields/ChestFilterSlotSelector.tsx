@@ -48,7 +48,7 @@ export function ChestFilterSlotSelector({ filters, item_names, onFilterChange, o
                 </FilterSlotTrigger>;
             })}
         </Box>
-        {filters.length > max_slots && <Typography variant="caption" color="text.secondary">+{filters.length - max_slots} more</Typography>}
+        {filters.length > max_slots && <Typography variant="caption" color="textSecondary">+{filters.length - max_slots} more</Typography>}
         {picker && <FilterItemPicker anchor={picker.anchor} label="Choose a chest filter"
             initial_item={filters[picker.slot]?.item_name ?? null} initial_quantity={filters[picker.slot]?.quantity ?? 1}
             quantity_label={show_quantity ? quantity_label : undefined} min_quantity={0} item_names={item_names} onClose={close}

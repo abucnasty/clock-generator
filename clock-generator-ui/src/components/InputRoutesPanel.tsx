@@ -100,25 +100,25 @@ export function InputRoutesPanel({ machine_id, build, getRecipeInfo, inputs, tra
     }
 
     return <Box>
-        <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>Configured connections; timing and throughput are checked separately.</Typography>
-        {loading && <Typography variant="body2" color="text.secondary">Checking input routes…</Typography>}
-        {transfers === null && !loading && <Typography variant="body2" color="text.secondary">Input route details unavailable</Typography>}
-        {relevant_summaries.some(summary => summary.status === 'unavailable') && <Typography variant="body2" color="text.secondary">Some input route details unavailable</Typography>}
-        {inputs.length === 0 ? <Typography variant="body2" color="text.secondary">No known inputs</Typography> : inputs.map((item, index) => {
+        <Typography variant="caption" color="textSecondary" component="div" sx={{ mb: 0.5 }}>Configured connections; timing and throughput are checked separately.</Typography>
+        {loading && <Typography variant="body2" color="textSecondary">Checking input routes…</Typography>}
+        {transfers === null && !loading && <Typography variant="body2" color="textSecondary">Input route details unavailable</Typography>}
+        {relevant_summaries.some(summary => summary.status === 'unavailable') && <Typography variant="body2" color="textSecondary">Some input route details unavailable</Typography>}
+        {inputs.length === 0 ? <Typography variant="body2" color="textSecondary">No known inputs</Typography> : inputs.map((item, index) => {
             const routes = rows.get(item) ?? [];
             return <Box key={index} role="group" aria-label={itemLabel(item)} sx={{ display: 'flex', gap: 1, py: 0.75, borderTop: 1, borderColor: 'divider' }}>
                 <ItemIcon item={item} size={24} alt="" />
                 <Box sx={{ minWidth: 0 }}><Typography variant="body2" sx={{ fontWeight: 600 }}><GameName id={item} with_quality_pip /></Typography>
                     {routes.length ? routes.map((route, index) => <Box key={`${route.label}-${route.inserter_id ?? index}`} sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
-                        <Typography variant="body2" color="text.secondary">{route.label}{route.label === 'From' ? ' ' : ': '}{route.detail}{route.inferred ? ' · configured' : ''}</Typography>
+                        <Typography variant="body2" color="textSecondary">{route.label}{route.label === 'From' ? ' ' : ': '}{route.detail}{route.inferred ? ' · configured' : ''}</Typography>
                         {route.inserter_id !== undefined && onEditInserter && <Button size="small" sx={{ minHeight: 26, p: 0 }} onClick={() => onEditInserter(route.inserter_id!)} aria-label={`Edit ${entityLabel('inserter', route.inserter_id)}`}><ArrowForward sx={{ fontSize: 14, mr: 0.25 }} />{entityLabel('inserter', route.inserter_id)}</Button>}
-                    </Box>) : <Typography variant="body2" color="text.secondary">{unavailable ? 'Input routes unavailable' : 'No known incoming route'}</Typography>}
+                    </Box>) : <Typography variant="body2" color="textSecondary">{unavailable ? 'Input routes unavailable' : 'No known incoming route'}</Typography>}
                 </Box>
             </Box>;
         })}
         {unassigned.length > 0 && <Box sx={{ mt: 1 }}><Typography variant="body2" sx={{ fontWeight: 600 }}>Unassigned configured connections</Typography>
             {unassigned.map((route, index) => <Box key={`${route.inserter_id}-${index}`} sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
-                <Typography variant="body2" color="text.secondary">{route.item && <><GameName id={route.item} icon_size={16} /> · </>}{route.label}: {route.detail}</Typography>
+                <Typography variant="body2" color="textSecondary">{route.item && <><GameName id={route.item} icon_size={16} /> · </>}{route.label}: {route.detail}</Typography>
                 {route.inserter_id !== undefined && onEditInserter && <Button size="small" sx={{ minHeight: 26, p: 0 }} onClick={() => onEditInserter(route.inserter_id!)} aria-label={`Edit ${entityLabel('inserter', route.inserter_id)}`}><ArrowForward sx={{ fontSize: 14, mr: 0.25 }} />{entityLabel('inserter', route.inserter_id)}</Button>}
             </Box>)}</Box>}
     </Box>;

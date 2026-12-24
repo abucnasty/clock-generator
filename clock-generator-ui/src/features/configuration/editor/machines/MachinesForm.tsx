@@ -118,7 +118,7 @@ function MachinesFormComponent({
             }}
             actions={(
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
-                <Typography variant="caption" color="text.secondary">Per machine · per copy</Typography>
+                <Typography variant="caption" color="textSecondary">Per machine · per copy</Typography>
                 <ToggleButtonGroup value={rate_view} exclusive size="small" color="standard" aria-label="Machine rate view"
                     onChange={(_, value: 'max' | 'target' | null) => { if (value) setRateView(value); }}>
                     <ToggleButton value="max" sx={{ px: 1, py: 0.5 }}>Max</ToggleButton>
@@ -129,7 +129,7 @@ function MachinesFormComponent({
             )}
         >
             {/* a machine with an unknown recipe is marked itself: the rates fail for that */}
-            {rate_view === 'target' && target_rates.error && !machines.some(machine => isUnknownRecipe(machine.recipe, crafting_machines)) && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            {rate_view === 'target' && target_rates.error && !machines.some(machine => isUnknownRecipe(machine.recipe, crafting_machines)) && <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
                 Rates at the setpoint unavailable: {target_rates.error}
             </Typography>}
             <SortableList item_keys={machines.map((m) => m._uuid)} onReorder={reorderMachines}>

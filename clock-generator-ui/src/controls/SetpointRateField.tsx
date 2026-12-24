@@ -60,7 +60,7 @@ export function SetpointRateField({ value, copies, onChange, onCommit, capacity_
                 if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); update(text, true); }
             }} />
         {problem && <Box sx={{ gridColumn: '1 / -1', order: 1, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1 }}>
-            <Typography id={problem_id} variant="caption" color="error.main">{problem}</Typography>
+            <Typography id={problem_id} variant="caption" color="error">{problem}</Typography>
             {offered !== null && <Button size="small" sx={{ textTransform: 'none' }} onClick={() => takeHighest(offered)}>
                 {offeredRateLabel(offered, { product_kind: fluid ? 'fluid' : undefined })}
             </Button>}

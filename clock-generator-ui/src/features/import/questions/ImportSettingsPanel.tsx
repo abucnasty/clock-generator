@@ -61,7 +61,7 @@ export function ImportSettingsPanel({ pasted, filter_edits, onFilterEdit, item_n
     return <Box role="region" aria-label="Import settings" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
         {heading}
         <Box data-research-details="">
-            <Typography variant="body2" color="text.secondary">Numbers used: {numbersUsedText(pasted.research.bonuses)}</Typography>
+            <Typography variant="body2" color="textSecondary">Numbers used: {numbersUsedText(pasted.research.bonuses)}</Typography>
             <Typography variant="body2">
                 {readText(pasted.read)}{not_read && ` ${not_read}`}
                 {not_read_names.size > 0 && ` The site has no data for ${[...not_read_names].map(name => itemLabel(name)).join(', ')}.`}

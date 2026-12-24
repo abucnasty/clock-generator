@@ -73,7 +73,7 @@ export function ItemPickerSuggestions({ options, value, onChange, labelFor = lab
         {nothing && <Button size="small" variant={nothing.selected ? 'contained' : 'outlined'} color={nothing.conflict ? 'error' : 'inherit'}
             aria-label={[labelFor(nothing.label), nothing.selected ? 'selected' : null, nothing.conflict ? CONFLICTS : null].filter(Boolean).join(', ')} aria-pressed={nothing.selected}
             data-column={width} onClick={nothing.onChoose} sx={{ gridColumn: width, justifyContent: 'flex-start', textTransform: 'none', whiteSpace: 'nowrap' }}>{nothing.label}</Button>}
-        {more > 0 && <Typography variant="caption" color="text.secondary" sx={{ gridColumn: '1 / -1', flexBasis: '100%' }}>{more} more in Another item</Typography>}
+        {more > 0 && <Typography variant="caption" color="textSecondary" sx={{ gridColumn: '1 / -1', flexBasis: '100%' }}>{more} more in Another item</Typography>}
     </Box></Box>;
 }
 

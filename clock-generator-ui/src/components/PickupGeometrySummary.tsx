@@ -28,28 +28,28 @@ export function PickupGeometrySummary({ build, onEdit, busy = false, saved_run =
     // Out-of-scope pickups are a subset of the unverified ones; a new capture may still support the rest
     const unverified_only = geometry.unverified.filter(id => !geometry.unsupported.includes(id));
     return <Box data-pickup-summary="" sx={{ my: compact ? 0 : 1, overflowWrap: 'anywhere' }}>
-        <Typography variant={compact ? 'caption' : 'body2'} color={compact && !geometry.unverified.length ? 'text.secondary' : undefined}>
+        <Typography variant={compact ? 'caption' : 'body2'} color={compact && !geometry.unverified.length ? 'textSecondary' : undefined}>
             {geometry.unverified.length && !unverified_only.length ? `${geometry.unverified.length} belt ${geometry.unverified.length === 1 ? 'pickup is not supported and blocks' : 'pickups are not supported and block'} generation.`
                 : geometry.unverified.length ? `${geometry.unverified.length} belt ${geometry.unverified.length === 1 ? 'pickup needs' : 'pickups need'} a supported capture before generation. Recorded unsupported or unclassified pickups are retained when this build is saved.`
                 : backed_up ? compact ? 'Belt pickups assume backpressure' : 'The simulation assumes backpressure at the belt pickups.'
                 : saved_run ? `Pickup type known for ${geometry.known === geometry.total ? `all ${geometry.total}` : `${geometry.known} of ${geometry.total}`} belt-fed ${geometry.total === 1 ? 'inserter' : 'inserters'}.`
                     : 'Straight belt is the default. Choose the belt shape and pickup approach.'}
         </Typography>
-        {geometry.unsupported.length > 0 && <Typography variant="body2" color="text.secondary">
+        {geometry.unsupported.length > 0 && <Typography variant="body2" color="textSecondary">
             Not supported: Inserter {detailsOf(geometry.unsupported).join(', ')}. {OUT_OF_SCOPE_PICKUP_SCOPE}
         </Typography>}
-        {unverified_only.length > 0 && <Typography variant="body2" color="text.secondary">
+        {unverified_only.length > 0 && <Typography variant="body2" color="textSecondary">
             Unverified: Inserter {detailsOf(unverified_only).join(', ')}. Paste the blueprint again when the geometry is supported.
         </Typography>}
         {geometry.missing.length > 0 && (saved_run || build.inserters.some(i => i.source.pickup_length === 0.5 && !i.source.pickup_layout)) && <>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
                 Pickup type is missing for {geometry.missing.length} {geometry.missing.length === 1 ? 'inserter' : 'inserters'}.
                 {' '}Choose a pickup layout before generating again. Saved results retain their original timing assumptions.
             </Typography>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
                 {geometry.missing.map(id => onEdit
                     ? <Button key={id} size="small" aria-disabled={busy || undefined} onClick={() => { if (!busy) onEdit(id); }}>Set pickup for {entityLabel('inserter', id)}</Button>
-                    : <Typography key={id} variant="body2" color="text.secondary">{entityLabel('inserter', id)}{id === geometry.missing.at(-1) ? '' : ','}</Typography>)}
+                    : <Typography key={id} variant="body2" color="textSecondary">{entityLabel('inserter', id)}{id === geometry.missing.at(-1) ? '' : ','}</Typography>)}
             </Box>
         </>}
     </Box>;

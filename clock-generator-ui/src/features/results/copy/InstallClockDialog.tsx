@@ -62,7 +62,7 @@ export function InstallClockDialog({ open, onClose, selected, blueprint_string, 
             {swings && <><Tooltip title={outputSwingDetail(selected)} describeChild><span tabIndex={0}>{swings}</span></Tooltip> · </>}
             {wakeUpsText(selected).value.replace(' a minute', ' wakeups/min')}
         </Typography>
-        <Typography variant="caption" color="text.secondary" component="p">{fullClockName(selected)}</Typography>
+        <Typography variant="caption" color="textSecondary" component="p">{fullClockName(selected)}</Typography>
         {warning && <Alert severity="warning" sx={{ mt: 1 }}>{warning}</Alert>}
         <Tabs value={tab} onChange={(_, value: 'guide' | 'wiring') => setTab(value)} aria-label="Installation help" sx={{ mt: 1, borderBottom: 1, borderColor: 'divider' }}>
             <Tab label="Guide" value="guide" {...tabProps(id, 'guide')} />

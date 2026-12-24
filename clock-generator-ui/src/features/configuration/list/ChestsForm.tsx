@@ -129,7 +129,7 @@ const STORAGE_SIZE_HELP = (
             alt="Example of chest slot limit in Factorio showing 8 slots available out of 48"
             sx={{ width: '100%', display: 'block', my: 1, border: (theme: Theme) => `1px solid ${themeTokens(theme).control.edge}` }}
         />
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
             <strong>Example:</strong> if your chest has 8 slots available (as shown above), enter "8" as the storage
             size. This tells the simulator how much buffer the inserters have to work with.
         </Typography>

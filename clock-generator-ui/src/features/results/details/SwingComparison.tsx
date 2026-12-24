@@ -150,7 +150,7 @@ export function SwingComparison({ data }: { data: SwingComparisonData }) {
                 })}
             </svg>
             </ScrollX>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" color="textSecondary">
                 Top row of each lane is the plan, bottom row the blueprint clock. Inserters that swing identically share a lane.
             </Typography>
         </Box>

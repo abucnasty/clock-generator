@@ -98,7 +98,7 @@ function SiloFields({ chest, item_names, onChange, name, field_sx }: {
             <ProductivityField value={chest.productivity ?? null} placeholder="0"
                 onValueChange={value => set({ productivity: value ?? undefined })} sx={field_sx} />
         </Box>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" color="textSecondary">
             The rocket part&apos;s ingredients go into the input slots, up to the insertion limit its crafting speed sets; any other
             item, and all of them at another recipe quality, goes into the rocket, up to the weight it lifts. No rocket is
             built, so productivity changes nothing yet.
@@ -123,7 +123,7 @@ function RowList({ title, note, add_label, onAdd, children }: {
     return <Box role="group" aria-label={title} sx={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
             <Typography variant="subtitle2" component="span">{title}</Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ flex: '1 1 200px' }}>{note}</Typography>
+            <Typography variant="caption" color="textSecondary" sx={{ flex: '1 1 200px' }}>{note}</Typography>
             <Button size="small" color="inherit" startIcon={<Add />} onClick={onAdd}>{add_label}</Button>
         </Box>
         {children}

@@ -41,15 +41,15 @@ function EdgeReasons({ title, edge }: { title: string; edge: ShiftRangeEdge }) {
                 {title}: {describeShift(edge.shift_ticks)}
             </Typography>
             {edge.notes.map(note => (
-                <Typography key={note} variant="body2" color="text.secondary">• {note}</Typography>
+                <Typography key={note} variant="body2" color="textSecondary">• {note}</Typography>
             ))}
             {edge.is_search_limit && (
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" color="textSecondary">
                     • Nothing further was tried: the moved enable windows would meet the same inserters' other enable windows.
                 </Typography>
             )}
             {edge.notes.length === 0 && !edge.is_search_limit && (
-                <Typography variant="body2" color="text.secondary">• Nothing was waiting at this place; one step further does not hold the expected output.</Typography>
+                <Typography variant="body2" color="textSecondary">• Nothing was waiting at this place; one step further does not hold the expected output.</Typography>
             )}
         </Box>
     );
@@ -134,7 +134,7 @@ export function ShiftRangePanel({ options }: ShiftRangePanelProps) {
                         <Typography
                             key={ticks}
                             variant="caption"
-                            color="text.secondary"
+                            color="textSecondary"
                             sx={{ position: 'absolute', left: percent(ticks), transform: 'translateX(-50%)', whiteSpace: 'nowrap' }}
                         >
                             {ticks === 0 ? 'planned' : `${ticks > 0 ? '+' : ''}${ticks}`}
@@ -164,7 +164,7 @@ export function ShiftRangePanel({ options }: ShiftRangePanelProps) {
             </Box>
             </Box>
 
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ mt: 2 }}>
                 {options.moved === 'swings' && options.plannedTicks
                     ? <>This clock moves the swings planned in clock ticks {options.plannedTicks.start}–{options.plannedTicks.end} ({options.movedDescription}) together, </>
                     : <>This clock moves {options.movedDescription} </>}

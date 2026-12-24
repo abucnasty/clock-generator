@@ -199,7 +199,7 @@ export function AppConfigureView() {
             >
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
                     <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'var(--studio-title)' }}>Build layout</Typography>
-                    <Typography variant="caption" color="text.secondary">Click an entity to edit</Typography>
+                    <Typography variant="caption" color="textSecondary">Click an entity to edit</Typography>
                     <div ref={setLayoutZoomSlot} />
                 </Box>
                 <EditableLayout
