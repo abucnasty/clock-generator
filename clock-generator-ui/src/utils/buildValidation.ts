@@ -24,8 +24,8 @@ export interface BuildValidationIssue extends Problem {
     severity: 'error' | 'warning' | 'info';
     blocks_generation: boolean;
     /**
-     * 'calibration': the engine's warning that a belt pickup's timing is not tested; 'lanes': its warning that the copies
-     * summed would ask a lane for more than it carries; 'machine': its warning that a machine's prototype disagrees with its
+     * 'calibration': the engine's warning that a belt pickup's timing is not tested; 'lanes': its warnings that the copies
+     * summed, or one copy's drops from one side, would ask a lane for more than it carries; 'machine': its warning that a machine's prototype disagrees with its
      * type or cannot make its recipe; 'drop': its note that a drop side-loads onto another belt. Each shown as an advisory line.
      * 'refusal': one problem of the refusal of a build no clock can hold, which is a refusal of the build as a whole.
      * 'import': an advisory about entities the paste left out.
@@ -137,6 +137,8 @@ interface Input {
     lane_shared_by_copies?: string | null;
     /** The inserters that drop onto those lanes */
     lane_shared_by_copies_inserters?: readonly number[];
+    /** The live warning for sides of belts that one copy's inserters overfill, with those inserters: advice, never blocking */
+    side_overfilled?: { text: string; inserters: readonly number[] };
     /** The live drops marked as side-loading onto another belt: a known limit, never blocking */
     side_loaded_drops?: readonly SideLoadedDrop[];
     output_line_fallbacks?: readonly OutputLineFallbackFact[];
@@ -230,6 +232,9 @@ export function buildValidationIssues(input: Input): BuildValidationIssue[] {
     if (input.lane_shared_by_copies) {
         advise('lanes-shared-by-copies', 'warning', 'lanes',
             { kind: 'lanes-shared-by-copies', inserters: [...input.lane_shared_by_copies_inserters ?? []], text: input.lane_shared_by_copies });
+    }
+    if (input.side_overfilled) {
+        advise('side-overfilled', 'warning', 'lanes', { kind: 'side-overfilled', ...input.side_overfilled });
     }
     if (input.side_loaded_drops?.length) {
         advise('side-loaded-drop', 'warning', 'drop', { kind: 'side-loaded-drop', drops: [...input.side_loaded_drops] });

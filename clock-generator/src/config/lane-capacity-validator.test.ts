@@ -1,6 +1,6 @@
 import { itemRef as fixtureItem } from '../data/item-ref';
 import { describe, it, expect } from 'vitest';
-import { assertLaneCapacity, describeOnePerCopyFeed, laneCapacityIssues, onePerCopyFeeds, laneLoads, laneRateIssues, lanesExactlyFull, lanesExactlyFullWarning, lanesSharedByCopies, laneSharedByCopiesWarning, sharedLaneSupplyIssues, warnLanesSharedByCopies } from './lane-capacity-validator';
+import { assertLaneCapacity, describeOnePerCopyFeed, laneCapacityIssues, onePerCopyFeeds, laneLoads, laneRateIssues, lanesExactlyFull, lanesExactlyFullWarning, lanesSharedByCopies, laneSharedByCopiesWarning, oneSideOverfilledWarning, sharedLaneSupplyIssues, sidesOverfilledByOneCopy, warnLanesSharedByCopies } from './lane-capacity-validator';
 import { LaneCapacityError, LaneRateError, SharedLaneSupplyError } from './errors';
 import { FeasibilityError } from './feasibility-errors';
 import { Config, ConfigSchema } from './schema';
@@ -272,8 +272,15 @@ describe('the side a drop lands on, on an either-lane belt', () => {
         expect(laneSharedByCopiesWarning(gears({ items_per_second: 160, copies: 3, input: 'chest', side: RIGHT_SIDE }))).toBe(
             'If the 3 copies share the iron gear wheel lane (lane 1 of belt 2), they drop 1.33 times what it carries (3 × 53.33 = 160 a second, of 120). '
             + 'This is only a warning. If each copy has a lane of its own, set the lane to per copy.');
-        // the left side lands on lane 2, which the belt leaves empty: the warning names lane 1, where the belt lists its item
-        expect(warned(gears({ items_per_second: 160, copies: 3, input: 'chest', side: LEFT_SIDE }))).toEqual([[2, [1], [2], 53.33, 120]]);
+        // the left side lands on lane 2, which the belt leaves empty: the warning names that lane
+        expect(warned(gears({ items_per_second: 160, copies: 3, input: 'chest', side: LEFT_SIDE }))).toEqual([[2, [2], [2], 53.33, 120]]);
+        expect(laneSharedByCopiesWarning(gears({ items_per_second: 160, copies: 3, input: 'chest', side: LEFT_SIDE }))).toContain(
+            'If the 3 copies share lane 2 of the iron gear wheel belt (belt 2), they drop 1.33 times what it carries');
+        // and so where the drops name no spot on a belt that lists its item on lane 1 only
+        const listed = belt(2, ['iron-gear-wheel', '']);
+        expect(warned(gears({ items_per_second: 160, copies: 3, input: 'chest', output: listed, side: LEFT_SIDE }))).toEqual([[2, [2], [2], 53.33, 120]]);
+        expect(warned(gears({ items_per_second: 160, copies: 3, input: 'chest', output: listed, side: RIGHT_SIDE }))).toEqual([[2, [1], [2], 53.33, 120]]);
+        expect(warned(gears({ items_per_second: 160, copies: 3, input: 'chest', output: listed }))).toEqual([[2, [1], [2], 53.33, 120]]);
     });
 
     it('says nothing when each side is within a lane', () => {
@@ -302,20 +309,24 @@ describe('the side a drop lands on, on an either-lane belt', () => {
     it('reads the side on an either-lane belt, whose drops name no lane', () => {
         // the drops onto an either-lane belt name no lane, whichever side they are on (`drop_lane` is not read)
         const drop_lane = 1;
-        expect(warned(gears({ items_per_second: 160, copies: 3, input: 'chest', side: LEFT_SIDE, drop_lane }))).toEqual([[2, [1], [2], 53.33, 120]]);
+        expect(warned(gears({ items_per_second: 160, copies: 3, input: 'chest', side: LEFT_SIDE, drop_lane }))).toEqual([[2, [2], [2], 53.33, 120]]);
         expect(warned(gears({ items_per_second: 160, copies: 3, input: 'chest', side: RIGHT_SIDE, drop_lane }))).toEqual([[2, [1], [2], 53.33, 120]]);
         expect(warned(gears({ items_per_second: 210, copies: 3, machines: 2, input: 'chest', drop_lane,
             side: machine => machine === 1 ? RIGHT_SIDE : LEFT_SIDE }))).toEqual([]);
         expect(warned(gears({ items_per_second: 160, copies: 3, input: 'chest', drop_lane }))).toEqual([]);
     });
 
-    it('does not read the side on a belt that lists two lanes, or where the configuration states its output belt', () => {
+    it('reads the side on a belt that lists two lanes where the drop names none, and never where the configuration states its output belt', () => {
         const two = belt(2, ['iron-gear-wheel', 'iron-gear-wheel']);
-        expect(warned(gears({ items_per_second: 160, copies: 3, input: 'chest', output: two, side: LEFT_SIDE }))).toEqual([]);
-        expect(warned(gears({ items_per_second: 180, copies: 3, input: 'chest', output: two, side: LEFT_SIDE, drop_lane: 1 }))).toEqual([[2, [1], [2], 60, 120]]);
-        const stated = { ...gears({ items_per_second: 160, copies: 3, input: 'chest', side: RIGHT_SIDE }),
-            output_belt: { stretches: [{ points: [{ x: 0, y: 0 }] }] } } as unknown as Config;
-        expect(warned(stated)).toEqual([]);
+        expect(warned(gears({ items_per_second: 160, copies: 3, input: 'chest', output: two, side: LEFT_SIDE }))).toEqual([[2, [2], [2], 53.33, 120]]);
+        expect(warned(gears({ items_per_second: 160, copies: 3, input: 'chest', output: two, side: LEFT_SIDE, drop_lane: 1 }))).toEqual([[2, [1], [2], 53.33, 120]]);
+        expect(warned(gears({ items_per_second: 160, copies: 3, input: 'chest', output: two }))).toEqual([]);
+        for (const output of [undefined, two]) {
+            const stated = (copies: number) => ({ ...gears({ items_per_second: 130 * copies, copies, input: 'chest', output, side: RIGHT_SIDE }),
+                output_belt: { stretches: [{ points: [{ x: 0, y: 0 }] }] } }) as unknown as Config;
+            expect(warned(stated(1))).toEqual([]);
+            expect(oneSideOverfilledWarning(stated(1))).toBeNull();
+        }
     });
 
     it('takes a lane that is per copy as both sides of an either-lane belt', () => {
@@ -332,18 +343,66 @@ describe('the side a drop lands on, on an either-lane belt', () => {
         expect(laneSharedByCopiesWarning(config)).toContain('(2 × 130 = 260 a second, of 120)');
         expect(laneCapacityIssues(config)).toEqual([]);
         expect(lanesExactlyFull(config)).toEqual([]);
-        // one copy of it: no warning and no refusal
+        // the copies' warning tells of the lane, though one copy alone is over it too
+        expect(oneSideOverfilledWarning(config)).toBeNull();
+        // one copy of it: a warning of its own and no refusal
         const one = gears({ items_per_second: 130, copies: 1, machines: 2, input: 'chest', side: RIGHT_SIDE });
         expect(warned(one)).toEqual([]);
+        expect(sidesOverfilledByOneCopy(one).map(issue => issue.inserter_ids)).toEqual([[2, 4]]);
         expect(laneCapacityIssues(one)).toEqual([]);
     });
 
-    it('gives no warning for two copies over one side of a lane that is per copy', () => {
-        for (const side of [RIGHT_SIDE, LEFT_SIDE]) {
+    it('warns of each copy, not of the copies, over one side of a lane that is per copy', () => {
+        for (const [side, lane] of [[RIGHT_SIDE, 'the iron gear wheel lane (lane 1 of belt 2)'], [LEFT_SIDE, 'lane 2 of the iron gear wheel belt (belt 2)']] as const) {
             const config = perCopy(gears({ items_per_second: 260, copies: 2, machines: 2, input: 'chest', side }));
             expect(warned(config)).toEqual([]);
+            expect(oneSideOverfilledWarning(config)).toBe(`The inserters of each copy drop 1.08 times what ${lane} carries (130 a second, of 120). `
+                + 'This is only a warning. Put some of them on the other side of the belt.');
             expect(laneCapacityIssues(config)).toEqual([]);
         }
+    });
+
+    describe('one copy over one side', () => {
+        const two = belt(2, ['iron-gear-wheel', 'iron-gear-wheel']);
+        const text = (lane: string) => `The inserters drop 1.08 times what ${lane} carries (130 a second, of 120). `
+            + 'This is only a warning. Put some of them on the other side of the belt.';
+
+        it.each([
+            ['its item on lane 1 only', undefined, 'lane 2 of the iron gear wheel belt (belt 2)'],
+            ['its item on both lanes', two, 'the iron gear wheel lane (lane 2 of belt 2)'],
+        ])('is warned of, and not refused, on a belt with %s', (_, output, left_lane) => {
+            const one = (side?: Side) => gears({ items_per_second: 130, input: 'chest', output, side });
+            expect(oneSideOverfilledWarning(one(RIGHT_SIDE))).toBe(text('the iron gear wheel lane (lane 1 of belt 2)'));
+            expect(oneSideOverfilledWarning(one(LEFT_SIDE))).toBe(text(left_lane));
+            expect(() => assertLaneCapacity(one(LEFT_SIDE))).not.toThrow();
+            expect(laneSharedByCopiesWarning(one(RIGHT_SIDE))).toBeNull();
+            // exactly full is not over
+            expect(oneSideOverfilledWarning(gears({ items_per_second: 120, input: 'chest', output, side: RIGHT_SIDE }))).toBeNull();
+            const warnings: string[] = [];
+            warnLanesSharedByCopies(one(RIGHT_SIDE), { log: () => { }, warn: (message: string) => warnings.push(message), error: () => { }, debug: () => { } });
+            expect(warnings).toEqual([oneSideOverfilledWarning(one(RIGHT_SIDE))]);
+        });
+
+        it('is left to the refusal where the drops name the lane', () => {
+            const given = gears({ items_per_second: 130, input: 'chest', output: two, side: RIGHT_SIDE, drop_lane: 1 });
+            expect(() => assertLaneCapacity(given)).toThrow(LaneCapacityError);
+            expect(oneSideOverfilledWarning(given)).toBeNull();
+        });
+
+        it.each([['its item on lane 1 only', undefined], ['its item on both lanes', two]])('is not said where both sides fit or a side is not known, on a belt with %s', (_, output) => {
+            expect(oneSideOverfilledWarning(gears({ items_per_second: 200, machines: 2, input: 'chest', output,
+                side: machine => machine === 1 ? RIGHT_SIDE : LEFT_SIDE }))).toBeNull();
+            for (const side of [undefined, { direction: 8, belt_direction: 0 }, { ...RIGHT_SIDE, drop_capture: { status: 'side-loaded' as const, tiles: 3 } }]) {
+                expect(oneSideOverfilledWarning(gears({ items_per_second: 130, input: 'chest', output, side }))).toBeNull();
+            }
+        });
+
+        it('is told once where the copies are also over both lanes with a drop of unknown side', () => {
+            // each copy: 130 on lane 1 and 65 of unknown side, on a belt that is per copy
+            const config = perCopy(gears({ items_per_second: 585, copies: 3, machines: 3, input: 'chest', side: machine => machine === 3 ? undefined : RIGHT_SIDE }));
+            expect(sidesOverfilledByOneCopy(config).map(issue => [issue.lanes, issue.inserter_ids])).toEqual([[[1], [2, 4]]]);
+            expect(warned(config)).toEqual([]);
+        });
     });
 
     it('holds the drops of a known side to their lane and those of an unknown side to both', () => {
@@ -361,20 +420,30 @@ describe('the side a drop lands on, on an either-lane belt', () => {
             side: machine => machine === 3 ? LEFT_SIDE : RIGHT_SIDE }))).toEqual([[2, [1], [2, 4, 6], 90, 120]]);
     });
 
+    it('warns of no other sample than utility science 320', async () => {
+        const said: string[] = [];
+        for (const [name, file] of Object.entries(config_paths)) {
+            const config = await loadConfigFromFile(file);
+            if (laneSharedByCopiesWarning(config) !== null || oneSideOverfilledWarning(config) !== null) said.push(name);
+        }
+        expect(said).toEqual(['UTILITY_SCIENCE_320_METERED_TAKERS']);
+    });
+
     describe('on the utility science 320 sample', () => {
-        // belt 3 lists its item on both lanes and its drops name no spot: they are read as both lanes, 160 of 240
-        it('warns of the lane of belt 4', async () => {
+        // belt 3 lists its item on both lanes and its drops name no spot: they face so that they land on lane 2
+        it('warns of the lane of belt 4 and of lane 2 of belt 3', async () => {
             const config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS);
-            expect(warned(config)).toEqual([[4, [1], [1, 4, 13], 53.33, 120]]);
+            expect(warned(config)).toEqual([[3, [2], [11, 18, 19], 53.33, 120], [4, [1], [1, 4, 13], 53.33, 120]]);
             expect(laneSharedByCopiesWarning(config)).toBe(
-                'If the 3 copies share the utility science pack lane (lane 1 of belt 4), they drop 1.33 times what it carries (3 × 53.33 = 160 a second, of 120). '
+                'If the 3 copies share the utility science pack lane (lane 2 of belt 3), they drop 1.33 times what it carries (3 × 53.33 = 160 a second, of 120). '
+                + 'If the 3 copies share the utility science pack lane (lane 1 of belt 4), they drop 1.33 times what it carries (3 × 53.33 = 160 a second, of 120). '
                 + 'This is only a warning. If each copy has a lane of its own, set the lane to per copy.');
         });
 
-        it('gives the Build check the inserters of belt 4', async () => {
+        it('gives the Build check the inserters of both belts', async () => {
             // the live editor's chips are the inserters of the issues, each once, in order
             const config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS);
-            expect([...new Set(lanesSharedByCopies(config).flatMap(issue => issue.inserter_ids))].sort((a, b) => a - b)).toEqual([1, 4, 13]);
+            expect([...new Set(lanesSharedByCopies(config).flatMap(issue => issue.inserter_ids))].sort((a, b) => a - b)).toEqual([1, 4, 11, 13, 18, 19]);
         });
     });
 });

@@ -455,6 +455,7 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             const pickups_not_tested = clock_generator.uncalibratedBeltPickups(query.config);
             const lane_shared_by_copies = clock_generator.laneSharedByCopiesWarning(query.config);
             const lane_shared_by_copies_inserters = lane_shared_by_copies === null ? [] : insertersOf(() => clock_generator.lanesSharedByCopies(query.config));
+            const side_overfilled = clock_generator.oneSideOverfilledWarning(query.config);
             const side_loaded_drops = clock_generator.sideLoadedDrops(query.config);
             const fallbacks = new Map(query.config.output_lines?.fallbacks.map(row => [`${row.inserter}/${row.copy}`, outputLineFallbackFact(row)] as const));
             for (const row of clock_generator.outputLinesEligibilityOf(query.config) ?? []) {
@@ -471,6 +472,8 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             return {
                 issues: refusal === null ? liveCoverage(query.config) : [], refusal: screenNote(refusal), refusal_inserters, pickupsNotTested: pickups_not_tested,
                 laneSharedByCopies: screenNote(lane_shared_by_copies), laneSharedByCopiesInserters: lane_shared_by_copies_inserters, sideLoadedDrops: side_loaded_drops,
+                ...(side_overfilled !== null && { sideOverfilled: { text: screenText(side_overfilled),
+                    inserters: insertersOf(() => clock_generator.sidesOverfilledByOneCopy(query.config)) } }),
                 ...(fallbacks.size > 0 && { outputLineFallbacks: [...fallbacks.values()] }),
                 lanesExactlyFull: screenNote(lanes_exactly_full), lanesExactlyFullInserters: lanes_exactly_full_inserters,
                 copyGapNeeded: screenNote(copy_gap_needed), dropRoom: screenNote(drop_room),
