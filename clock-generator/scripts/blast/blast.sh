@@ -59,7 +59,7 @@
 #                                           `checks`, tests/game/builds/record-job-checks.ts: what a test of the build used to check on the result and
 #                                           the record does not hold): a table of job, check and the expected and actual values, exit 1 on any failure, judged like the properties
 #
-# The worktree may be another checkout than this script's: blast.blastrun.ts, blast.digest.ts and the two vitest configs beside this
+# The worktree may be another checkout than this script's: blast.blastrun.ts, blast.digest.ts, blast.slot.mjs and the vitest config beside this
 # script are copied into its tests/game/builds/.scratch/ (gitignored) and run there, so a worktree from before these
 # scripts can be measured too. A run refuses, naming the variable, when the environment holds a CLOCK_* or CORE_* variable that key.py has on no list.
 #
@@ -104,19 +104,25 @@ worktree() {
   mkdir -p "$E/$SCRATCH"
   cp "$HERE/blast.blastrun.ts" "$E/$TEST" \
     && cp "$HERE/blast.digest.ts" "$E/$SCRATCH/blast.digest.ts" \
-    && cp "$HERE/vitest.src.config.ts" "$E/$SCRATCH/vitest.scratch-src.config.ts" \
+    && cp "$HERE/blast.slot.mjs" "$E/$SCRATCH/blast.slot.mjs" \
     && cp "$HERE/vitest.dist.config.ts" "$E/$SCRATCH/vitest.scratch-dist.config.ts" || die "could not copy the blast test into $E/$SCRATCH"
 }
 
-# the job list of the worktree, from src/, for --shard: sets KEYDIR, a temporary folder that holds _jobs.json
+# writes the job list as the built engine makes it into $1/_jobs.json, its log into $2 (the pass also checks that dist/ is not stale)
 list_jobs() {
-  mkdir -p "$CACHE" || die "could not make $CACHE"
-  KEYDIR=$(mktemp -d "$CACHE/.blast-key.XXXXXX") || die "could not make a folder under $CACHE"
+  (cd "$E" && env -u CLOCK_PROOF_PHASES NO_COLOR=1 SCRATCH_INCLUDE=$TEST SCRATCH_SETUP="${BLAST_SETUP:-}" BLAST_MODE=jobs BLAST_OUT="$1" \
+    ./node_modules/.bin/vitest run --config $SCRATCH/vitest.scratch-dist.config.ts > "$2" 2>&1) && [ -f "$1/_jobs.json" ]
+}
+
+# this shard's jobs, by name, as BLAST_ONLY takes them, and its job list in $1; every shard computes the whole split from the same two files
+choose_shard() {
+  mkdir -p "$CACHE" && KEYDIR=$(mktemp -d "$CACHE/.blast-key.XXXXXX") || { echo "blast.sh: could not make a folder under $CACHE" >&2; return 1; }
   trap 'rm -rf "$KEYDIR"' EXIT
-  (cd "$E" && env -u CLOCK_PROOF_PHASES -u BLAST_ONLY NO_COLOR=1 SCRATCH_INCLUDE=$TEST BLAST_MODE=jobs BLAST_OUT="$KEYDIR" \
-    ./node_modules/.bin/vitest run --config $SCRATCH/vitest.scratch-src.config.ts > "$KEYDIR/jobs-pass.log" 2>&1) \
-    || die "the job-list pass failed ($KEYDIR/jobs-pass.log)"
-  [ -f "$KEYDIR/_jobs.json" ] || die "the job-list pass wrote no _jobs.json ($KEYDIR/jobs-pass.log)"
+  list_jobs "$KEYDIR" "$1/.logs/jobs-pass.log" || { echo "blast.sh: the job-list pass of the built engine failed ($1/.logs/jobs-pass.log)" >&2; return 1; }
+  BLAST_ONLY=$(python3 "$HERE/shard.py" select "$KEYDIR/_jobs.json" "${BLAST_DURATIONS:-$HERE/../../ci/record-durations.json}" "$SHARD" \
+    --write "$1/_shard.json" --list "$1/_jobs.json") || return 1
+  export BLAST_ONLY
+  say "shard $SHARD: $(echo "$BLAST_ONLY" | tr ',' '\n' | wc -l) jobs"
 }
 
 # generates every job of the list into $1 with $2 processes
@@ -143,14 +149,13 @@ generate() {
   if [ "$build" = 1 ]; then say "npm run build ($E)"; (cd "$E" && npm run --silent build) || { rm -rf "$out/.lock"; die "npm run build failed"; }; fi
   # the job list as the built engine makes it, for the processes below and for the check that dist/ is not stale. It is the
   # list of BLAST_ONLY (and BLAST_GROUPS, BLAST_SKIP) when one is set: a deliberate subset is complete when its jobs are done.
-  # A list made under another BLAST_ONLY is made again
+  # A list made under another BLAST_ONLY is made again. A shard's list is its part of the whole list, which is made once
+  if [ -n "$SHARD" ]; then choose_shard "$out" || { rm -rf "$out/.lock"; exit 1; }; fi
   if [ -f "$out/_jobs.json" ] && [ "$(python3 -c "import json,sys; print(','.join(json.load(open(sys.argv[1])).get('only') or []))" "$out/_jobs.json")" != "${BLAST_ONLY:-}" ]; then
     rm -f "$out/_jobs.json"
   fi
   if [ ! -f "$out/_jobs.json" ]; then
-    (cd "$E" && env -u CLOCK_PROOF_PHASES NO_COLOR=1 SCRATCH_INCLUDE=$TEST SCRATCH_SETUP="${BLAST_SETUP:-}" BLAST_MODE=jobs BLAST_OUT="$out" \
-      ./node_modules/.bin/vitest run --config $SCRATCH/vitest.scratch-dist.config.ts > "$out/.logs/jobs-pass.log" 2>&1) \
-      && [ -f "$out/_jobs.json" ] || { rm -rf "$out/.lock"; die "the job-list pass of the built engine failed ($out/.logs/jobs-pass.log)"; }
+    list_jobs "$out" "$out/.logs/jobs-pass.log" || { rm -rf "$out/.lock"; die "the job-list pass of the built engine failed ($out/.logs/jobs-pass.log)"; }
   fi
   # the jobs of the list that have no result yet; if the change reaches few, no more processes than jobs
   missing=$(python3 "$HERE/cache.py" missing "$out" "$out/_jobs.json")
@@ -175,14 +180,17 @@ generate() {
   # the slots start together: a claim is a folder that only one process can make (mkdir), so no two processes take one job;
   # `cache.py claims` checks it after the run
   for i in $(seq 1 "$n"); do
-    # each of the n slots runs one process per job (BLAST_ONE), until none is left; three failures in a row end the slot
-    (fails=0
+    # each of the n slots runs one Vitest that makes a job after another, each in a fork of its own (blast.slot.mjs), until none is left. A failure
+    # ends it and the slot starts it again; three failures in a row, with no job made between them, end the slot
+    (fails=0; made="$out/.logs/proc$i.made"
      while [ ! -e "$out/.drained" ] && [ "$fails" -lt 3 ]; do
+       rm -f "$made"
        if (cd "$E" && env -u CLOCK_PROOF_PHASES NO_COLOR=1 SCRATCH_INCLUDE=$TEST SCRATCH_SETUP="${BLAST_SETUP:-}" BLAST_MODE=generate BLAST_ONE=1 \
-             BLAST_OUT="$out" BLAST_CLAIMS="$out/.claims" BLAST_LEDGER="$out/.logs/claims.log" BLAST_ORDER="$ordered" \
-             ./node_modules/.bin/vitest run --config $SCRATCH/vitest.scratch-dist.config.ts) >> "$out/.logs/proc$i.log" 2>&1
-       then fails=0; else fails=$((fails + 1)); fi
+             BLAST_OUT="$out" BLAST_CLAIMS="$out/.claims" BLAST_LEDGER="$out/.logs/claims.log" BLAST_ORDER="$ordered" BLAST_MADE="$made" \
+             node $SCRATCH/blast.slot.mjs) >> "$out/.logs/proc$i.log" 2>&1
+       then fails=0; elif [ -e "$made" ]; then fails=1; else fails=$((fails + 1)); fi
      done
+     rm -f "$made"
      [ "$fails" -lt 3 ]) &
     PIDS+=($!)
   done
@@ -255,11 +263,7 @@ case "$cmd" in
     mkdir -p "$out"; out=$(cd "$out" && pwd -P)
     if [ "${BLAST_LOG:-}" = 1 ] && [ ! -d "$out/maker-log" ] && ls "$out"/[!_]*.json > /dev/null 2>&1; then die "--log: $out holds jobs made without a log; use a new folder"; fi
     if [ -n "$SHARD" ]; then
-      # this shard's jobs, by name, as BLAST_ONLY takes them; every shard computes the whole split from the same two files
       [ -z "${BLAST_ONLY:-}" ] || die "--shard and BLAST_ONLY both choose the jobs"
-      list_jobs; BLAST_ONLY=$(python3 "$HERE/shard.py" select "$KEYDIR/_jobs.json" "${BLAST_DURATIONS:-$HERE/../../ci/record-durations.json}" "$SHARD" --write "$out/_shard.json") || exit 1
-      export BLAST_ONLY
-      say "shard $SHARD: $(echo "$BLAST_ONLY" | tr ',' '\n' | wc -l) jobs"
     fi
     generate "$out" "$N" "$BUILD" || die "the run is incomplete; rerun the same command to resume"
     ;;

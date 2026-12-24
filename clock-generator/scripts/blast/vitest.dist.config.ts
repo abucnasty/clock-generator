@@ -21,15 +21,20 @@ function staleBuilds(dir = src): string[] {
 }
 function engineFromBuild(): Plugin {
     let checked = false;
+    const assertFresh = () => {
+        const stale = staleBuilds();
+        if (stale.length > 0) throw new Error(`dist/ is missing or older than ${stale.length} source files (${stale.slice(0, 3).join(', ')}): run npm run build`);
+    };
     return {
         name: 'engine-from-build',
         enforce: 'pre',
+        // blast.slot.mjs checks again before each build
+        api: { assertFresh },
         async resolveId(source, importer, options) {
             const id = importer ? (await this.resolve(source, importer, { ...options, skipSelf: true }))?.id : source;
             if (!id || !id.startsWith(src + path.sep) || id.endsWith('.test.ts')) return null;
             if (!checked) {
-                const stale = staleBuilds();
-                if (stale.length > 0) throw new Error(`dist/ is missing or older than ${stale.length} source files (${stale.slice(0, 3).join(', ')}): run npm run build`);
+                assertFresh();
                 checked = true;
             }
             return builtFileOf(id);

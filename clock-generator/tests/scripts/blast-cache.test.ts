@@ -6,6 +6,7 @@ import os from 'os';
 import path from 'path';
 import { spawnSync } from 'child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { stubVitestApi } from './stub-vitest';
 
 const scripts_dir = path.resolve(__dirname, '../../scripts/blast');
 const cache_py = path.join(scripts_dir, 'cache.py');
@@ -96,6 +97,7 @@ for k in config-A config-B; do
 done
 touch "$BLAST_OUT/.drained"
 `, { mode: 0o755 });
+        stubVitestApi(path.join(repo, 'clock-generator'));
         fs.mkdirSync(locked);
         fs.chmodSync(locked, 0o555);
     });
