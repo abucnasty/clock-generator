@@ -58,13 +58,14 @@ describe("the disturbance trials on the copies that share a dead-ended lane", ()
         expect(verdict.text).toBe("Supercapacitor stops arriving at the entry of the supercapacitor lane, which the 11 copies share, and comes back. "
             + "Copy 3 from the entry ends at 288, 304 and 288 a window cycle, where one copy makes 352.");
 
-        // the accumulators stopped as in the game: copy 3 ends at 25 packs a second, 272 to 304 a window cycle, and the others at 352
+        // the accumulators stopped about as long as in the game, 2,070 ticks from the start of a window cycle (the 16 trials of a
+        // generation stop them for 697, 1,394 and 2,091 ticks, and miss it): copy 3 ends at 25 packs a second, 272 to 304 a window cycle, and the others at 352
         const { readings } = sharedLaneRunsOf(config);
         const accumulator = lossOutcomeOnSharedLanes(readings[0].under, windowsByRange(windows), em_clock.window_cycle_ticks, readings[0].layouts[0], 1, quiet,
-            { loss: { kind: "supply", item: { name: "accumulator", quality: "normal" } }, window_cycle_ticks: em_clock.window_cycle_ticks, expected_output_items: 352 });
+            { loss: { kind: "supply", item: { name: "accumulator", quality: "normal" } }, window_cycle_ticks: em_clock.window_cycle_ticks, expected_output_items: 352, places: [0], shares: [0.75] });
         const last = accumulator.trials[accumulator.trials.length - 1];
         expect(accumulator.recovers).toBe(false);
-        expect(last.copies!.filter(it => !it.recovers)).toEqual([{ copy: 3, recovers: false, ends_in: [304, 272, 304] }]);
+        expect(last.copies!.filter(it => !it.recovers)).toEqual([{ copy: 3, recovers: false, ends_in: [288, 304, 288] }]);
         expect(last.copies!.filter(it => it.recovers).every(it => it.ends_in.every(items => items === 352))).toBe(true);
     });
 });

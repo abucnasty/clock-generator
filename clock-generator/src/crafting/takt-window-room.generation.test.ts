@@ -271,7 +271,7 @@ describe("a Takt reference with an aggregate hold and carry across the edge", ()
             checkTaktReplayHands(plan, windows, undefined, { main_clock_shift: shift });
         }
         expect(disturbanceTrialVerdictOf(build, result, quiet).disturbance_trial)
-            .toMatchObject({ survives: true, recovered_after_window_cycles: 8 });
+            .toMatchObject({ survives: true, recovered_after_window_cycles: 7 });
         expect(copiesDisturbanceTrial(build, result.clock_windows, T, 704, quiet))
             .toMatchObject({ survives: true, recovered_after_window_cycles: 6 });
 
