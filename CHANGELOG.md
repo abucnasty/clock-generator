@@ -14,6 +14,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ### Changed
 - ui: the import says that circuit wires and combinators were removed
 
+### Fixed
+- simulation: a machine takes its next fuel item in the tick the last one runs out, as in the game
+
 ## [0.34.1] - 2026-12-23
 
 ### Added

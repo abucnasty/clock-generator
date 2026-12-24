@@ -50,12 +50,14 @@ struct Machine {
 struct BurnerOf {
     item: ItemRef,
     supplied: bool,
-    fuel_value_mj: f64,
+    fuel_value_j: f64,
     /// Fuel items a craft burns (FuelConsumption.amount_per_craft)
     per_craft: f64,
     /// Fuel items a tick burns while crafting (FuelConsumption.rate_per_tick)
     per_tick: f64,
-    energy_per_craft_mj: f64,
+    /// The energy a tick of work draws, in joules: what the machine burns when it is run, in the game's order of
+    /// calculation. The planner's figures above are another road to it, and may differ in the last bit
+    energy_per_tick_j: f64,
     slot_limit: f64,
 }
 
@@ -95,13 +97,14 @@ fn burner_of(data: &FactorioGameData, id: &str, prototype: &Value, m: &MachineCo
         let fields = &data["item_prototype"][item];
         let burns = fields.get("fuel_categories").and_then(Value::as_array).is_some_and(|l| l.iter().any(|c| c.as_str().is_some_and(|c| categories.contains(&c))));
         if let (Some(value), true) = (fields.get("fuel_value").and_then(Value::as_str), burns) {
-            fuels.push((ItemRef::normal(item.clone()), energy_value(value, 'J')? / 1e6));
+            fuels.push((ItemRef::normal(item.clone()), energy_value(value, 'J')?));
         }
     }
-    let usage_kw = energy_value(prototype["energy_usage"].as_str().ok_or(format!("{id}: no energy_usage"))?, 'W')? / 1000.0;
+    let usage_w = energy_value(prototype["energy_usage"].as_str().ok_or(format!("{id}: no energy_usage"))?, 'W')?;
+    let usage_kw = usage_w / 1000.0;
     // machineFuelOf, BurnerEnergySource.selectFuel: with no fuel named, the first of the data's order the build supplies,
     // else the first
-    let (item, fuel_value_mj) = match &m.fuel {
+    let (item, fuel_value_j) = match &m.fuel {
         None => fuels.iter().find(|(i, _)| supplied(i)).or(fuels.first()).cloned().ok_or(format!("{id}: a burner with no fuel in the game data"))?,
         Some(item) => {
             let fuel = fuels.iter().find(|(candidate, _)| candidate.name == item.name).ok_or_else(|| {
@@ -111,6 +114,7 @@ fn burner_of(data: &FactorioGameData, id: &str, prototype: &Value, m: &MachineCo
             (item.clone(), fuel.1)
         }
     };
+    let fuel_value_mj = fuel_value_j / 1e6;
     // FuelConsumption.fromCraftingSpeed
     let bonus = libm::fmaximum(m.energy_consumption_bonus.unwrap_or(0.0), -80.0);
     let kw = usage_kw * (100.0 + bonus) / 100.0 / effectivity;
@@ -118,9 +122,11 @@ fn burner_of(data: &FactorioGameData, id: &str, prototype: &Value, m: &MachineCo
     let seconds_per_craft = energy_required / m.crafting_speed;
     let per_craft = items_per_second * seconds_per_craft;
     let per_tick = items_per_second / 60.0;
+    // the game holds the bonus as a whole number of hundredths of a percent
+    let energy_per_tick_j = usage_w / 60.0 * (1.0 + (bonus * 100.0).round() / 10_000.0) / effectivity;
     // FuelSlot.create
     let slot_limit = libm::fmaximum(5.0, (per_tick * (16.0 / 15.0) * 180.0 - 1e-9).ceil());
-    Ok(BurnerOf { supplied: supplied(&item), item, fuel_value_mj, per_craft, per_tick, energy_per_craft_mj: per_craft * fuel_value_mj, slot_limit })
+    Ok(BurnerOf { supplied: supplied(&item), item, fuel_value_j, per_craft, per_tick, energy_per_tick_j, slot_limit })
 }
 
 /// OverloadMultiplier.fromCraftingSpeed.
@@ -1979,6 +1985,101 @@ mod tests {
         assert!(!machine.blocked_at(slot));
     }
 
+    /// A burner that works all the time, in the game's order: the ticks in which it takes a fuel item, and those of them in
+    /// which the item before ran out as the buffer got full
+    fn fuel_ticks<T>(tick: T, buffer: T, item: T, ticks: usize) -> (Vec<usize>, Vec<usize>)
+    where
+        T: Copy + Default + PartialOrd + std::ops::Add<Output = T> + std::ops::Sub<Output = T>,
+    {
+        let (mut held, mut left, mut taken, mut ties) = (T::default(), T::default(), vec![], vec![]);
+        for t in 0..ticks {
+            if t > 0 {
+                held = held - tick;
+            }
+            while left <= buffer - held {
+                if left == buffer - held {
+                    ties.push(t);
+                }
+                held = held + left;
+                left = item;
+                taken.push(t);
+            }
+            left = left - (buffer - held);
+            held = buffer;
+        }
+        (taken, ties)
+    }
+
+    /// Biochamber ticks with its ingredients kept up and its product taken away, `fuel(t)` nutrients put in before tick t:
+    /// the ticks in which it took one, and the machine. Each tick goes the short way where it may, as in the world, and
+    /// must leave what the whole visit leaves.
+    fn burn_nutrients(bonus: f64, ticks: usize, fuel: impl Fn(usize) -> f64) -> (Vec<usize>, crate::world::Machine) {
+        let mut world = machine_for_acceptance("nutrients-from-yumako-mash", json!({
+            "prototype": "biochamber", "crafting_speed": 2, "productivity": 0, "energy_consumption_bonus": bonus
+        }));
+        let nutrients = world.machines[0].burner.as_ref().unwrap().fuel_item;
+        let (mut taken, mut lean_ticks) = (vec![], 0);
+        for t in 0..ticks {
+            let World { machines, sched, .. } = &mut world;
+            let machine = &mut machines[0];
+            for k in 0..machine.inputs.len() {
+                machine.inventory.set(machine.inputs[k].item, 100.0);
+            }
+            machine.inventory.set(machine.output_item.unwrap(), 0.0);
+            machine.fuel_inventory.add(nutrients, fuel(t));
+            let before = machine.burner.as_ref().unwrap().fuel_taken;
+            let mut whole = machine.clone();
+            whole.run_tick(sched);
+            if machine.status == crate::world::MachineStatus::Working && machine.lean_step() {
+                lean_ticks += 1;
+            } else {
+                machine.run_tick(sched);
+            }
+            assert_eq!(format!("{machine:?}"), format!("{whole:?}"), "tick {t}");
+            let items = machine.burner.as_ref().unwrap().fuel_taken - before;
+            taken.extend(std::iter::repeat_n(t, items as usize));
+        }
+        assert!(lean_ticks > ticks / 2, "{lean_ticks} of {ticks} ticks went the short way");
+        (taken, world.machines.remove(0))
+    }
+
+    /// Factorio 2.1.24 lights the next item in the update in which the last one runs out, also when the buffer gets full in it
+    #[test]
+    fn a_biochamber_takes_its_nutrients_in_the_ticks_of_the_game() {
+        let ticks = 1100;
+        for (hundredths, tied) in [(130_624_i64, vec![]), (130_625, vec![16, 272, 528, 784, 1040]), (130_626, vec![])] {
+            // in joules times 60 x 10,000 x 15, all whole numbers
+            let usage = 500_000 * (10_000 + hundredths);
+            let exact = fuel_ticks(usage * 15, usage * 16, 2_000_000 * 60 * 10_000 * 15, ticks);
+            let tick = 500_000.0 / 60.0 * (1.0 + hundredths as f64 / 10_000.0);
+            let doubles = fuel_ticks(tick, 16.0 / 15.0 * tick, 2_000_000.0, ticks);
+            assert_eq!(exact.1, tied, "+{hundredths}");
+            // in doubles the energy of the tie's tick is one rounding above 117,187.5 J: the item is spent just before
+            assert_eq!(doubles.0, exact.0, "+{hundredths}");
+            let (taken, _) = burn_nutrients(hundredths as f64 / 100.0, ticks, |t| if t == 0 { 100.0 } else { 0.0 });
+            assert_eq!(taken, exact.0, "+{hundredths}");
+        }
+    }
+
+    #[test]
+    fn a_tie_with_an_empty_fuel_slot_takes_the_item_that_arrives_after_it() {
+        let one_and = |second: usize| move |t: usize| if t == 0 || t == second { 1.0 } else { 0.0 };
+        let (taken, machine) = burn_nutrients(1306.25, 17, one_and(17));
+        assert_eq!((taken, machine.status), (vec![0], crate::world::MachineStatus::Working));
+        assert_eq!(burn_nutrients(1306.25, 30, one_and(17)).0, [0, 17]);
+        // the full buffer of the tie pays for tick 17 and a fifteenth of tick 18; the machine then waits
+        assert_eq!(burn_nutrients(1306.25, 30, one_and(22)).0, [0, 22]);
+    }
+
+    /// 2 MJ pay for 240 ticks: the second craft ends a rounding short, and what rounding leaves is no fuel for it
+    #[test]
+    fn a_biochamber_on_one_nutrient_waits_for_fuel_at_the_end_of_its_second_craft() {
+        let (taken, machine) = burn_nutrients(0.0, 300, |t| if t == 0 { 1.0 } else { 0.0 });
+        let short = machine.recipe_seconds - machine.seconds;
+        assert_eq!((taken, machine.craft_count, machine.status), (vec![0], 1, crate::world::MachineStatus::NoFuel));
+        assert!(short > 0.0 && short < 1e-12, "{short} s short");
+    }
+
     /// The stock and counters before a real recorder samples a tick. Electric science uses the same
     /// electromagnetic-330 entities as the generator's independent timeline test.
     #[test]
@@ -2063,7 +2164,7 @@ mod tests {
         let ids = ["machine:1".to_owned()];
         let put = |world: &mut World, items, energy| {
             world.machines[0].fuel_inventory.set(nutrients, items);
-            world.machines[0].burner.as_mut().unwrap().energy_remaining_mj = energy;
+            world.machines[0].burner.as_mut().unwrap().energy_remaining_j = energy * 1e6;
         };
         put(&mut world, 2.0, 0.5);
         assert_eq!(FuelLevels::of(&world).series(&ids)[0].start_level, 2.25);

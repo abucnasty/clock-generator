@@ -79,21 +79,23 @@ pub enum Slot {
     Fuel,
 }
 
-/// burner-energy.ts ENERGY_EPSILON
-const ENERGY_EPSILON: f64 = 1e-9;
+/// Less energy than this, in joules, is a rest from rounding: a machine that holds no more is not fuelled. Only the
+/// status asks with it; what is burned and when the next item is lit is compared without a tolerance, as in the game
+const ENERGY_EPSILON: f64 = 1e-3;
 
-/// A burner's energy (components/burner-energy.ts) and its fuel slot (the fuel branches of components/ingress.ts)
+/// A burner's energy (components/burner-energy.ts) and its fuel slot (the fuel branches of components/ingress.ts). The
+/// energies are in joules, as the game holds them, so that its sums and differences round as the game's do
 #[derive(Debug, Clone)]
 #[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
 pub struct Burner {
-    pub energy_remaining_mj: f64,
-    pub energy_buffer_mj: f64,
+    pub energy_remaining_j: f64,
+    pub energy_buffer_j: f64,
     /// Fuel items taken from the slot, a running total
     pub fuel_taken: f64,
     /// Ingress.fuel_put_in: hands' drops into the fuel slot, a running total
     pub fuel_put_in: f64,
     pub fuel_item: Item,
-    pub fuel_value_mj: f64,
+    pub fuel_value_j: f64,
     pub energy_per_tick: f64,
     /// fuel-slot.ts ENERGY_BUFFER_TICKS, 16 / 15 as the TypeScript's double
     pub buffer_ticks: f64,
@@ -566,22 +568,22 @@ impl Machine {
 
     // ---- Energy: ElectricEnergy (burner None) or BurnerEnergy ----
 
-    /// Energy in the burning item plus the items waiting in the fuel slot, in MJ
+    /// Energy in the burning item plus the items waiting in the fuel slot, in joules
     fn fuel_energy(&self, b: &Burner) -> f64 {
-        b.energy_remaining_mj + self.fuel_inventory.get(b.fuel_item) * b.fuel_value_mj
+        b.energy_remaining_j + self.fuel_inventory.get(b.fuel_item) * b.fuel_value_j
     }
 
     fn powered_share_now(&self) -> f64 {
         match &self.burner {
             None => self.powered_share,
-            Some(b) => libm::fminimum(1.0, b.energy_buffer_mj / b.energy_per_tick),
+            Some(b) => libm::fminimum(1.0, b.energy_buffer_j / b.energy_per_tick),
         }
     }
 
     fn has_fuel(&self) -> bool {
         match &self.burner {
             None => true,
-            Some(b) => b.energy_buffer_mj + self.fuel_energy(b) > ENERGY_EPSILON,
+            Some(b) => b.energy_buffer_j + self.fuel_energy(b) > ENERGY_EPSILON,
         }
     }
 
@@ -590,7 +592,7 @@ impl Machine {
         if self.fuel_energy(b) > ENERGY_EPSILON {
             return false;
         }
-        let buffer = b.energy_buffer_mj;
+        let buffer = b.energy_buffer_j;
         if self.seconds > 0.0 && buffer > ENERGY_EPSILON {
             return false;
         }
@@ -601,7 +603,7 @@ impl Machine {
     fn spend(&mut self, worked: bool, sched: &mut Scheduling) {
         let Some(b) = &self.burner else { return };
         let energy_per_tick = b.energy_per_tick;
-        let mut buffer = b.energy_buffer_mj;
+        let mut buffer = b.energy_buffer_j;
         if worked {
             buffer -= libm::fminimum(buffer, energy_per_tick);
         }
@@ -609,30 +611,41 @@ impl Machine {
             let wanted = self.burner.as_ref().unwrap().buffer_ticks * energy_per_tick - buffer;
             buffer += self.burn_fuel(wanted, sched);
         }
-        self.burner.as_mut().unwrap().energy_buffer_mj = buffer;
+        self.burner.as_mut().unwrap().energy_buffer_j = buffer;
     }
 
-    /// BurnerEnergy.burnFuel: up to `energy` MJ, lighting the next fuel item when the burning one runs out
+    /// Up to `energy` joules from the burning item, the next one lit as soon as it runs out: also where it runs out with
+    /// the last of `energy`
     fn burn_fuel(&mut self, energy: f64, sched: &mut Scheduling) -> f64 {
-        let b = self.burner.as_ref().unwrap();
-        let mut required = libm::fminimum(energy, self.fuel_energy(b));
+        if !(energy > 0.0) {
+            return 0.0;
+        }
+        let mut required = energy;
         let mut burned = 0.0;
-        while required > ENERGY_EPSILON {
+        self.light_next_item_if_spent(sched);
+        while required > 0.0 {
             let b = self.burner.as_mut().unwrap();
-            if b.energy_remaining_mj <= ENERGY_EPSILON {
-                let (item, value) = (b.fuel_item, b.fuel_value_mj);
-                b.energy_remaining_mj = value;
-                b.fuel_taken += 1.0;
-                self.fuel_inventory.remove(item, 1.0);
-                self.notify_inputs(sched); // on_fuel_taken -> MachineNotifications.fuelTaken
+            if !(b.energy_remaining_j > 0.0) {
+                break; // the fuel slot is empty
             }
-            let b = self.burner.as_mut().unwrap();
-            let spent = libm::fminimum(required, b.energy_remaining_mj);
-            b.energy_remaining_mj -= spent;
+            let spent = libm::fminimum(required, b.energy_remaining_j);
+            b.energy_remaining_j -= spent;
             required -= spent;
             burned += spent;
+            self.light_next_item_if_spent(sched);
         }
         burned
+    }
+
+    fn light_next_item_if_spent(&mut self, sched: &mut Scheduling) {
+        let b = self.burner.as_mut().unwrap();
+        if b.energy_remaining_j > 0.0 || !(self.fuel_inventory.get(b.fuel_item) > 0.0) {
+            return;
+        }
+        b.energy_remaining_j = b.fuel_value_j;
+        b.fuel_taken += 1.0;
+        self.fuel_inventory.remove(b.fuel_item, 1.0);
+        self.notify_inputs(sched); // on_fuel_taken -> MachineNotifications.fuelTaken
     }
 
     /// Crafting.statusRule: out of fuel first, then working while a craft can go on
@@ -687,7 +700,7 @@ impl Machine {
     /// false, with nothing written, where any test fails (the whole visit runs then). The caller holds that both places
     /// place nothing. Then, with a craft under way, nothing held back, the bar under its product, a burner with its
     /// burning item above empty and its buffer not below 0, a step above 0 that does not end the craft, and a burner's
-    /// top-up of `wanted` no more than its burning item has left (or none): the status rule keeps WORKING (not out of
+    /// top-up of `wanted` less than its burning item has left (or none): the status rule keeps WORKING (not out of
     /// fuel, has fuel, keeps working, the bar does not wait) whatever the inventories hold, `crafting_tick` adds the step
     /// to the craft and the bar and `spend` draws a tick and tops the buffer up from the burning item without lighting
     /// another, and the Wakes run as in any visit. The same expressions in the same order as those calls, so the same bits.
@@ -696,7 +709,7 @@ impl Machine {
             return false;
         }
         if let Some(b) = &self.burner {
-            if !(b.energy_remaining_mj > ENERGY_EPSILON) || !(b.energy_buffer_mj >= 0.0) {
+            if !(b.energy_remaining_j > ENERGY_EPSILON) || !(b.energy_buffer_j >= 0.0) {
                 return false;
             }
         }
@@ -710,19 +723,20 @@ impl Machine {
         if !(rest > step) {
             return false;
         }
-        // `spend(true)`: `burn_fuel(wanted)` asks for `min(wanted, fuel_energy)`, which is `wanted` where the burning item
-        // alone holds it; one pass of its loop then burns it all from that item
+        // `spend(true)`: where the burning item holds more than `wanted`, one pass of the loop of `burn_fuel(wanted)` burns
+        // it all from that item and lights no other; an item that holds just `wanted` runs out, and the whole visit lights
+        // the next
         let energy = match &self.burner {
             None => None,
             Some(b) => {
                 let energy_per_tick = b.energy_per_tick;
-                let mut buffer = b.energy_buffer_mj;
+                let mut buffer = b.energy_buffer_j;
                 buffer -= libm::fminimum(buffer, energy_per_tick);
                 let wanted = b.buffer_ticks * energy_per_tick - buffer;
-                let mut remaining = b.energy_remaining_mj;
+                let mut remaining = b.energy_remaining_j;
                 let mut burned = 0.0;
-                if wanted > ENERGY_EPSILON {
-                    if !(wanted <= remaining) {
+                if wanted > 0.0 {
+                    if !(wanted < remaining) {
                         return false;
                     }
                     remaining -= wanted;
@@ -735,8 +749,8 @@ impl Machine {
         self.seconds = seconds + step;
         self.advance_bonus(step / recipe_seconds);
         if let (Some((buffer, remaining)), Some(b)) = (energy, self.burner.as_mut()) {
-            b.energy_buffer_mj = buffer;
-            b.energy_remaining_mj = remaining;
+            b.energy_buffer_j = buffer;
+            b.energy_remaining_j = remaining;
         }
         self.wakes_end_of_tick();
         true
@@ -887,16 +901,16 @@ mod tests {
     }
 
     fn close(a: f64, b: f64) -> bool {
-        (a - b).abs() < 1e-12
+        (a - b).abs() < 1e-12 * b.abs().max(1.0)
     }
 
     #[test]
     fn ts_burner_pays_for_the_part_of_a_tick_its_buffer_holds() {
         let mut m = burner_machine(1.0);
         assert_eq!(m.powered_share_now(), 0.0);
-        m.burner.as_mut().unwrap().energy_buffer_mj = PER_TICK / 15.0;
+        m.burner.as_mut().unwrap().energy_buffer_j = PER_TICK / 15.0;
         assert!(close(m.powered_share_now(), 1.0 / 15.0));
-        m.burner.as_mut().unwrap().energy_buffer_mj = PER_TICK * BUFFER_TICKS;
+        m.burner.as_mut().unwrap().energy_buffer_j = PER_TICK * BUFFER_TICKS;
         assert_eq!(m.powered_share_now(), 1.0);
     }
 
@@ -907,10 +921,10 @@ mod tests {
         m.fuel_inventory.add(3, 1.0);
         assert!(m.has_fuel());
         m.fuel_inventory.remove(3, 1.0);
-        m.burner.as_mut().unwrap().energy_remaining_mj = 0.5;
+        m.burner.as_mut().unwrap().energy_remaining_j = 5e5;
         assert!(m.has_fuel());
-        m.burner.as_mut().unwrap().energy_remaining_mj = 0.0;
-        m.burner.as_mut().unwrap().energy_buffer_mj = PER_TICK / 15.0;
+        m.burner.as_mut().unwrap().energy_remaining_j = 0.0;
+        m.burner.as_mut().unwrap().energy_buffer_j = PER_TICK / 15.0;
         assert!(m.has_fuel());
     }
 
@@ -922,7 +936,7 @@ mod tests {
         m.spend(false, &mut s);
         let b = m.burner.as_ref().unwrap();
         assert_eq!(m.fuel_inventory.get(3), 1.0);
-        assert!(close(b.energy_buffer_mj, PER_TICK * BUFFER_TICKS) && close(b.energy_remaining_mj, 2.0 - PER_TICK * BUFFER_TICKS));
+        assert!(close(b.energy_buffer_j, PER_TICK * BUFFER_TICKS) && close(b.energy_remaining_j, 2e6 - PER_TICK * BUFFER_TICKS));
         assert_eq!((b.fuel_taken, m.powered_share_now()), (1.0, 1.0));
     }
 
@@ -932,17 +946,17 @@ mod tests {
         let mut s = no_scheduling();
         keeps_working(&mut m, true);
         m.spend(false, &mut s);
-        let remaining = m.burner.as_ref().unwrap().energy_remaining_mj;
+        let remaining = m.burner.as_ref().unwrap().energy_remaining_j;
         keeps_working(&mut m, false);
         m.spend(true, &mut s);
         let b = m.burner.as_ref().unwrap();
-        assert!(close(b.energy_buffer_mj, PER_TICK / 15.0));
-        assert_eq!(b.energy_remaining_mj, remaining);
+        assert!(close(b.energy_buffer_j, PER_TICK / 15.0));
+        assert_eq!(b.energy_remaining_j, remaining);
         assert!(close(m.powered_share_now(), 1.0 / 15.0));
         keeps_working(&mut m, true);
         m.spend(true, &mut s);
         let b = m.burner.as_ref().unwrap();
-        assert!(close(b.energy_buffer_mj, PER_TICK * BUFFER_TICKS) && close(b.energy_remaining_mj, remaining - PER_TICK * BUFFER_TICKS));
+        assert!(close(b.energy_buffer_j, PER_TICK * BUFFER_TICKS) && close(b.energy_remaining_j, remaining - PER_TICK * BUFFER_TICKS));
     }
 
     #[test]
@@ -950,31 +964,55 @@ mod tests {
         let mut m = burner_machine(1.0);
         let mut s = no_scheduling();
         keeps_working(&mut m, true);
-        m.burner.as_mut().unwrap().energy_remaining_mj = PER_TICK / 3.0;
+        m.burner.as_mut().unwrap().energy_remaining_j = PER_TICK / 3.0;
         m.spend(false, &mut s);
         let b = m.burner.as_ref().unwrap();
         assert_eq!(m.fuel_inventory.get(3), 0.0);
-        assert!(close(b.energy_buffer_mj, PER_TICK * BUFFER_TICKS) && close(b.energy_remaining_mj, 2.0 + PER_TICK / 3.0 - PER_TICK * BUFFER_TICKS));
+        assert!(close(b.energy_buffer_j, PER_TICK * BUFFER_TICKS) && close(b.energy_remaining_j, 2e6 + PER_TICK / 3.0 - PER_TICK * BUFFER_TICKS));
         let mut m = burner_machine(0.0);
         keeps_working(&mut m, true);
-        m.burner.as_mut().unwrap().energy_remaining_mj = PER_TICK / 3.0;
+        m.burner.as_mut().unwrap().energy_remaining_j = PER_TICK / 3.0;
         m.spend(false, &mut s);
         let b = m.burner.as_ref().unwrap();
-        assert!(close(b.energy_buffer_mj, PER_TICK / 3.0) && close(b.energy_remaining_mj, 0.0));
+        assert!(close(b.energy_buffer_j, PER_TICK / 3.0) && close(b.energy_remaining_j, 0.0));
+    }
+
+    /// An item that holds just what the buffer lacks runs out as the buffer gets full
+    #[test]
+    fn a_burner_lights_the_next_item_as_the_last_one_fills_its_buffer() {
+        for (slot, taken, remaining) in [(2.0, 1.0, 2e6), (0.0, 0.0, 0.0)] {
+            let mut m = burner_machine(slot);
+            let mut s = no_scheduling();
+            m.status = MachineStatus::Working;
+            m.seconds = 1.0;
+            m.crafting_speed = 1.0;
+            let b = m.burner.as_mut().unwrap();
+            b.energy_buffer_j = PER_TICK;
+            b.energy_remaining_j = PER_TICK * BUFFER_TICKS;
+            let mut short = m.clone();
+            if !short.lean_step() {
+                short.run_tick(&mut s);
+            }
+            m.run_tick(&mut s);
+            assert_eq!(format!("{short:?}"), format!("{m:?}"));
+            let b = m.burner.as_ref().unwrap();
+            assert_eq!((b.energy_buffer_j, b.energy_remaining_j), (PER_TICK * BUFFER_TICKS, remaining));
+            assert_eq!((b.fuel_taken, m.fuel_inventory.get(3)), (taken, slot - taken));
+        }
     }
 
     #[test]
     fn ts_burner_is_out_of_fuel_unless_a_craft_underway_can_spend_what_is_left() {
         let mut m = burner_machine(0.0);
         assert!(m.out_of_fuel());
-        m.burner.as_mut().unwrap().energy_buffer_mj = PER_TICK / 15.0;
+        m.burner.as_mut().unwrap().energy_buffer_j = PER_TICK / 15.0;
         assert!(m.out_of_fuel());
         m.seconds = 1.0;
         assert!(!m.out_of_fuel());
         m.seconds = 0.0;
-        m.burner.as_mut().unwrap().energy_buffer_mj = PER_TICK;
+        m.burner.as_mut().unwrap().energy_buffer_j = PER_TICK;
         assert!(!m.out_of_fuel());
-        m.burner.as_mut().unwrap().energy_buffer_mj = 0.0;
+        m.burner.as_mut().unwrap().energy_buffer_j = 0.0;
         m.fuel_inventory.add(3, 1.0);
         assert!(!m.out_of_fuel());
         assert_eq!(m.status_rule(), MachineStatus::ItemIngredientShortage);
