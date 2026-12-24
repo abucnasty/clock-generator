@@ -369,9 +369,9 @@ export function acceptsTightenedClock(selected: TightenSelectedInput, clock: Clo
 
 
 export function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, options: GenerateClockOptions,
-    export_count?: number, model: PreferenceModel = openOrdinaryModel(), selected_holds?: () => boolean): ClockAlternativeRun | null {
+    export_count?: number, model: PreferenceModel = openOrdinaryModel(), selectedHolds?: () => boolean): ClockAlternativeRun | null {
     // its checks of the shared lanes are the tightening's (lane-check-observer.ts)
-    return withLaneCheckScope("tighten", () => tightenSelectedOn(model, config, selected, options, export_count, selected_holds));
+    return withLaneCheckScope("tighten", () => tightenSelectedOn(model, config, selected, options, export_count, selectedHolds));
 }
 
 
@@ -387,7 +387,7 @@ class SelectedClockFailed extends Error {}
 
 
 function tightenSelectedOn(model: PreferenceModel, config: Config, selected: TightenSelectedInput, options: GenerateClockOptions,
-    export_count?: number, selected_holds?: () => boolean): ClockAlternativeRun | null {
+    export_count?: number, selectedHolds?: () => boolean): ClockAlternativeRun | null {
     return timedMaker(TIGHTEN_SELECTED_MAKER, () => withoutShortStartMemo(() => {
         const logger = options.logger ?? default_logger;
         const needs_sampled_starts = hasStockTheClockDoesNotSet(createEntityRegistryFromConfig(config));
@@ -406,7 +406,7 @@ function tightenSelectedOn(model: PreferenceModel, config: Config, selected: Tig
                 }, config, logger, options.onProgressDetail, undefined, undefined, undefined, false);
                 const clock = run?.alternatives[0];
                 // where the clocks tightened from one not tried yet fail, that one often does too: the others are then not tried
-                if (clock !== undefined && clock.verdict !== selected.verdict && ++failed >= FAILED_BEFORE_SELECTED_IS_TRIED && selected_holds?.() === false) throw new SelectedClockFailed();
+                if (clock !== undefined && clock.verdict !== selected.verdict && ++failed >= FAILED_BEFORE_SELECTED_IS_TRIED && selectedHolds?.() === false) throw new SelectedClockFailed();
                 if (uses_slice_three && baseline_blueprint !== undefined) {
                     export_baseline.combinators = primaryBlueprintInExport(baseline_blueprint)?.entities.length;
                     baseline_blueprint = undefined;

@@ -195,7 +195,7 @@ export function activeFeeds(stock: StockRecording, outputs: ReadonlySet<string>,
         const { held, held_item } = arm;
         let last: ItemRef | null = null;
         held_item.forEach((item, tick) => {
-            if (item === null || item === last || held[tick] <= 0) return;
+            if (item === null || sameItem(item, last) || held[tick] <= 0) return;
             items.add(item);
             last = item;
         });
