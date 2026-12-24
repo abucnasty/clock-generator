@@ -473,67 +473,57 @@ impl SharedLane {
     /// Every stack not in the settled head moves up to its limit, head first, each limit read after the stack ahead moved
     /// this tick; the settled head grows while the walked stacks end at their limit without a gap.
     ///
-    /// A run of stacks that each move their whole step (`x` the bits of `old + speed`) is walked in an inner loop whose
-    /// limit is the stack ahead's `old + speed - STACK_SPACING`: the same bits as the `x - STACK_SPACING` the walk reads
-    /// (the stack ahead's x is that sum, bit for bit), worked out from the stack ahead's old x, not from its new one. So no
-    /// stack waits for the one ahead of it to finish its min and max; the first stack that does not move its whole step
-    /// ends the run and gives the next limit from its x, as before.
-    #[inline(never)]
+    /// After the first stack with room to spare, no more stacks can settle.
+    /// Try four whole steps at once. Each new position must fit behind the
+    /// preceding sum minus the spacing, exactly the limit in the scalar walk.
+    #[inline]
     fn move_stacks(&mut self) -> bool {
         #[cfg(test)]
         if tests::FULL_WALK.with(|f| f.get()) {
             return self.move_stacks_reference();
         }
+        let mut index = self.settled.0;
+        let stacks = &mut self.stacks;
+        if index == stacks.len() { return false; }
+        let speed = self.speed;
         let mut moved = false;
-        let mut settled = self.settled.0;
-        let n = self.stacks.len();
-        if settled < n {
-            let speed = self.speed;
-            let stacks = &mut self.stacks[..];
-            // the limit of the first walked stack; then each stack's limit is the x it gives the stack behind it, carried
-            // here instead of read back from the lane (the value the reference reads, the same subtraction)
-            let mut limit = if settled == 0 { self.end } else { stacks[settled - 1].0 - STACK_SPACING };
-            let mut index = settled;
-            while index < n {
-                let old = stacks[index].0;
-                let full = old + speed;
-                let x = step_to(old, full, limit);
-                if x != old {
-                    moved = true;
-                }
-                stacks[index].0 = x;
-                if index == settled && x >= limit {
-                    settled += 1;
-                }
-                index += 1;
-                if x.to_bits() != full.to_bits() {
-                    limit = x - STACK_SPACING;
+        let mut limit = if index == 0 { self.end } else { stacks[index - 1].0 - STACK_SPACING };
+        while index < stacks.len() {
+            let old = stacks[index].0;
+            let x = step_to(old, old + speed, limit);
+            stacks[index].0 = x;
+            moved |= x != old;
+            index += 1;
+            let settled = x >= limit;
+            limit = x - STACK_SPACING;
+            if !settled { break; }
+            self.settled.0 = index;
+        }
+        while index < stacks.len() {
+            if let Some(group) = stacks[index..].first_chunk_mut::<4>() {
+                let full = [group[0].0 + speed, group[1].0 + speed, group[2].0 + speed, group[3].0 + speed];
+                // A positive last position also rules out signed zeros in
+                // every preceding sum. Leave all other cases to step_to.
+                if speed >= 0.0 && full[3] > 0.0 && full[0] <= limit
+                    && full[1] <= full[0] - STACK_SPACING && full[2] <= full[1] - STACK_SPACING
+                    && full[3] <= full[2] - STACK_SPACING
+                {
+                    for (stack, x) in group.iter_mut().zip(full) {
+                        moved |= x != stack.0;
+                        stack.0 = x;
+                    }
+                    limit = full[3] - STACK_SPACING;
+                    index += 4;
                     continue;
                 }
-                // a run of whole steps: the stack ahead's x is `ahead`, bit for bit
-                let mut ahead = full;
-                while index < n {
-                    let old = stacks[index].0;
-                    let full = old + speed;
-                    let limit_here = ahead - STACK_SPACING;
-                    let x = step_to(old, full, limit_here);
-                    if x != old {
-                        moved = true;
-                    }
-                    stacks[index].0 = x;
-                    if index == settled && x >= limit_here {
-                        settled += 1;
-                    }
-                    index += 1;
-                    if x.to_bits() != full.to_bits() {
-                        limit = x - STACK_SPACING;
-                        break;
-                    }
-                    ahead = full;
-                }
             }
+            let old = stacks[index].0;
+            let x = step_to(old, old + speed, limit);
+            stacks[index].0 = x;
+            moved |= x != old;
+            index += 1;
+            limit = x - STACK_SPACING;
         }
-        self.settled = SettledHead(settled);
         moved
     }
 
