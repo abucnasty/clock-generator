@@ -276,6 +276,16 @@ describe('an advisory as one line with a detail window', () => {
         expect(within(window).getByText('The clock may not match the game.')).toBeDefined();
     });
 
+    it('shows drops over one side of a belt as a line with its inserters, and the whole warning in the window', async () => {
+        const text = 'The inserters drop 1.08 times what the iron gear wheel lane (lane 1 of belt 2) carries (130 a second, of 120). '
+            + 'This is only a warning. Put some of them on the other side of the belt.';
+        const { user, panel } = advisories({ side_overfilled: { text, inserters: [2, 4] } });
+        const line = within(panel).getByRole('group', { name: 'Inserters drop more than one side of a belt carries' });
+        expect(within(line).getAllByRole('listitem').map(chip => chip.textContent)).toEqual(['2', '4']);
+        await user.click(within(line).getByRole('button', { name: 'Details' }));
+        expect(within(screen.getByRole('dialog', { name: 'Inserters drop more than one side of a belt carries' })).getByText(text)).toBeDefined();
+    });
+
     it('shows the other kinds as lines too, with their inserters or machines as chips and their words in the window', async () => {
         const shared = 'If the 3 copies share the iron plate lane (lane 1 of belt 1), they drop 1.46 times what it carries (3 × 48 = 144 a second, of 99). '
             + 'This is only a warning. If each copy has a lane of its own, set the lane to per copy.';

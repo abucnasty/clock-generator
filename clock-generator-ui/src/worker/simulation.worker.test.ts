@@ -434,7 +434,8 @@ const nothing_live: LiveCoverage = { issues: [], refusal: null, refusal_inserter
 const listed = (live: LiveCoverage, machines: { id: number }[], failure?: { message: string; diagnostics?: ValidationDiagnostic[] }) => buildValidationIssues({
     field_problems: [], chests: [], inserters: [], chest_issues: [], machines, failure,
     coverage: live.issues, scope_refusal: live.refusal, scope_refusal_inserters: live.refusal_inserters, pickups_not_tested: live.pickupsNotTested,
-    lane_shared_by_copies: live.laneSharedByCopies, lane_shared_by_copies_inserters: live.laneSharedByCopiesInserters, side_loaded_drops: live.sideLoadedDrops, output_line_fallbacks: live.outputLineFallbacks,
+    lane_shared_by_copies: live.laneSharedByCopies, lane_shared_by_copies_inserters: live.laneSharedByCopiesInserters,
+    side_overfilled: live.sideOverfilled, side_loaded_drops: live.sideLoadedDrops, output_line_fallbacks: live.outputLineFallbacks,
     lanes_exactly_full: live.lanesExactlyFull, lanes_exactly_full_inserters: live.lanesExactlyFullInserters, copy_gap_needed: live.copyGapNeeded,
     machine_prototypes: live.machinePrototypes, coverageText: issue => `${issue.kind} ${issue.item_name}`,
 });
@@ -1541,6 +1542,20 @@ describe('live advice on a gear assembler, which does not block', () => {
         expect(await validate(62, config)).toMatchObject({ type: 'validation-failed',
             message: expect.stringContaining('The 100 copies share lane 1 of belt 1. Together they take 100 × 1.5 = 150 a second from it. '
                 + 'Its supply rate is 120 a second. Set the lane to per copy if the copies do not share it. If they share it, use a smaller number of copies.') });
+    });
+
+    it('warns live, and does not block, of drops over one side of a belt that have room on the other side', async () => {
+        // 130 gears a second from the right side of a belt that runs north, onto a lane that carries 120
+        const fed = gears({ items_per_second: 130 });
+        const config = { ...fed, machines: [{ ...fed.machines[0], crafting_speed: 1000 }], chests: [],
+            inserters: [fed.inserters[0], { ...fed.inserters[1], direction: 4, sink: { type: 'belt', id: 2, belt_direction: 0, drop: { position: 1 } } }],
+            belts: [...fed.belts, { id: 2, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem("iron-gear-wheel"), stack_size: 4 }, { ingredient: null, stack_size: 4 }] }] } as Config;
+        const live = await coverageOf(config);
+        expect(live.laneSharedByCopies).toBeNull();
+        expect(listed(live, config.machines).filter(issue => issue.source === 'lanes')).toEqual([expect.objectContaining({
+            text: 'Inserters drop more than one side of a belt carries', severity: 'warning', blocks_generation: false,
+            advisory: { kind: 'side-overfilled', inserters: [2], text: 'The inserters drop 1.08 times what the iron gear wheel lane (lane 1 of belt 2) carries '
+                + '(130 a second, of 120). This is only a warning. Put some of them on the other side of the belt.' } })]);
     });
 
     it('says nothing of a pickup from 4-item belt stacks, and notes a drop the Sidecar marked as side-loading', async () => {

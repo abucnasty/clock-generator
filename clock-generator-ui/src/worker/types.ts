@@ -528,6 +528,8 @@ export interface LiveCoverage {
     laneSharedByCopies: string | null;
     /** The inserters that drop onto those lanes; empty without the warning */
     laneSharedByCopiesInserters: number[];
+    /** The engine's warning for sides of belts that the inserters of one copy overfill, with those inserters; it does not block. Left out where there is none */
+    sideOverfilled?: { text: string; inserters: number[] };
     /** The engine's drops marked as side-loading onto another belt, a known limit, which the site words; they do not block */
     sideLoadedDrops: SideLoadedDrop[];
     outputLineFallbacks?: OutputLineFallbackFact[];
