@@ -530,7 +530,8 @@ function clockWithPickupsFromTheirEntry(made: MadeClocks, plan: UnclockedRun, op
  * by output inserters deviate from the expected amount by more than SWING_STABILITY_TOLERANCE
  * (e.g. half-frequency due to excessive output blocking) — this function retries with
  * progressively lower terminal_swing_count values (initial → initial-1 → … → 1) until a
- * stable result is found or all options are exhausted.
+ * stable result is found or all options are exhausted. Where the attempts are far from the expected
+ * amount, the counts between two of them are not tried (BackoffSteps).
  *
  * Backoff is skipped when `config.overrides.terminal_swing_count` is set: that count is forced as-is.
  *
