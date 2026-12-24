@@ -62,13 +62,25 @@ function placedOutOfLoopWindows(
             pickup_phase_cycles, "hands", swings).check;
         return check.holds && check.failed_start_offset === undefined;
     };
-    // in order, until OUT_OF_LOOP_PHASE_RUN places in a row pass: the middle one is the pick
+    // the first OUT_OF_LOOP_PHASE_RUN places in a row that pass, each run of places tried from its last one: a place that
+    // fails rules out every run it is in. The middle one is the pick
     const started = Date.now();
-    const passes: boolean[] = [];
-    for (const phase of phases) {
-        passes.push(passesAt(phase));
-        if (passes.length >= OUT_OF_LOOP_PHASE_RUN && passes.slice(-OUT_OF_LOOP_PHASE_RUN).every(it => it)) break;
+    const tried = new Map<number, boolean>();
+    const passesPlace = (k: number) => {
+        if (!tried.has(k)) tried.set(k, passesAt(phases[k]));
+        return tried.get(k)!;
+    };
+    let first = 0;
+    for (let k = first + OUT_OF_LOOP_PHASE_RUN - 1; k < phases.length && k >= first;) {
+        if (passesPlace(k)) {
+            k--;
+        } else {
+            first = k + 1;
+            k = first + OUT_OF_LOOP_PHASE_RUN - 1;
+        }
     }
+    const run_found = first + OUT_OF_LOOP_PHASE_RUN <= phases.length;
+    const passes = phases.map((_, k) => run_found ? k >= first && k < first + OUT_OF_LOOP_PHASE_RUN : passesPlace(k));
     // else the longest run of places that pass, around the slot, the first of the longest
     let best: { from: number; length: number } | null = null;
     for (let from = 0; from < passes.length; from++) {
@@ -79,7 +91,7 @@ function placedOutOfLoopWindows(
         if (best === null || length > best.length) best = { from, length };
     }
     const picked = best === null ? null : phases[(best.from + Math.floor(best.length / 2)) % phases.length];
-    logger.log(`Loop enable windows placed one a hand: of the places every ${OUT_OF_LOOP_PHASE_STEP_TICKS} ticks of ${slot} tried (${passes.length}, `
+    logger.log(`Loop enable windows placed one a hand: of the places every ${OUT_OF_LOOP_PHASE_STEP_TICKS} ticks of ${slot} tried (${tried.size}, `
         + `${((Date.now() - started) / 1000).toFixed(1)} s), ` + (picked === null ? "none passes" : `${phases.filter((_, k) => passes[k]).join(", ")} pass; at ${picked}`));
     return picked === null ? proposal : at(picked);
 }

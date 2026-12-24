@@ -163,6 +163,8 @@ pub struct StopOffOutput {
     pub bin_ticks: u32,
     pub expected: f64,
     pub tolerance: f64,
+    /// The span's first bin is off where it comes to more than one item over or under `expected`
+    pub first_bin: Option<bool>,
 }
 
 /// `go_on_at` on the wire: the window cycles at whose ends the run is asked (`window_cycles`, as TypeScript's), and

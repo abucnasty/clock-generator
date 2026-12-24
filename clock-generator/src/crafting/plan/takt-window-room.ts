@@ -161,16 +161,21 @@ export function handsOfStock(stock: Pick<StockRecording, "inserters">, only: Rea
         if (!only.has(series.inserter_id)) continue;
         let open: { item: ItemRef; items: number } | null = null;
         let previous = 0;
-        series.held.forEach((held, index) => {
-            const item = series.held_item[index];
-            if (held > 0 && open === null && item !== null) open = { item, items: held };
-            if (held > 0 && open !== null) open.items = Math.max(open.items, held);
-            if (previous > 0 && held === 0 && open !== null) {
+        // each a reader of the recording: read once
+        const { held: hand, held_item } = series;
+        for (let index = 0; index < hand.length; index++) {
+            const held = hand[index];
+            if (held === previous && (held === 0 || open !== null)) continue;
+            if (held > 0) {
+                const item: ItemRef | null = open === null ? held_item[index] : null;
+                if (item !== null) open = { item, items: held };
+                else if (open !== null) open.items = Math.max(open.items, held);
+            } else if (previous > 0 && open !== null) {
                 hands.push({ inserter: series.inserter_id, item: open.item, items: open.items, drop: index });
                 open = null;
             }
             previous = held;
-        });
+        }
     }
     return hands;
 }
@@ -204,8 +209,13 @@ export function outputOfCycle(stock: Pick<StockRecording, "inserters">, outputs:
     let items = k === 0 ? first_tick_drops : 0;
     for (const series of stock.inserters) {
         if (!outputs.has(series.inserter_id)) continue;
-        for (let t = 1; t < series.held.length; t++) {
-            if (series.held[t] < series.held[t - 1] && cycleOfIndex(t, period) === k) items += series.held[t - 1] - series.held[t];
+        const held = series.held;
+        for (let t = Math.max(1, Math.floor(k * period)); t < held.length; t++) {
+            if (held[t] < held[t - 1]) {
+                const cycle = cycleOfIndex(t, period);
+                if (cycle > k) break;
+                if (cycle === k) items += held[t - 1] - held[t];
+            }
         }
     }
     return items;
@@ -414,8 +424,9 @@ function matchesPlanningPrefix(discovery: BuildRun, run: BuildRun, arms: ArmSets
         && arms.roster.every(id => {
             const expected = discovery.machine_stock!.inserters.find(arm => arm.inserter_id === id);
             const actual = stock.inserters.find(arm => arm.inserter_id === id);
-            return expected !== undefined && actual !== undefined && actual.held.length === end
-                && actual.held.every((held, index) => held === expected.held[index] && sameItem(actual.held_item[index], expected.held_item[index]));
+            if (expected === undefined || actual === undefined || actual.held.length !== end) return false;
+            const { held, held_item } = expected, actual_item = actual.held_item;
+            return actual.held.every((items, index) => items === held[index] && sameItem(actual_item[index], held_item[index]));
         });
 }
 

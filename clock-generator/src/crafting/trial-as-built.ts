@@ -19,7 +19,7 @@ import { runOfOneCopyForLog } from './one-copy-log';
 import { withTickPurpose } from './tick-ledger';
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clockBuildInputs, clockSeamInputs, firstClockSpan, startPhaseProofOn } from './trial-core';
 import { clock_run_proof, finish_starts, wake_ledger, firstSpanCycles, type AsBuiltStabilityCheck } from "./assessment";
-import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, measuredAmountOf, withLongRunsEndedWhereTheyFail } from './trial-long-run';
+import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, measuredAmountOf, stopsWhereItFallsOff, withLongRunsEndedWhereTheyFail } from './trial-long-run';
 import { exhaustiveStartPhases, overItsCycle, startShiftsOf } from './trial-start-phases';
 import { rateInterval, sampledOffsetsOf, type StartTrace } from './search/verification/coverage';
 import { bindJudgment, belongsToJudgment, inheritedInterval } from './search/verification/provenance';
@@ -62,6 +62,8 @@ type AsBuiltCheckInputs = [config: Config, decider_windows: Map<string, OpenRang
 type LongRunDiscard = ((wakeups: number, run: AsBuiltRun) => boolean) & {
     /** The check only screens the clock: another one confirms it before it is listed, from start phases warmed up whole */
     screens?: true;
+    /** Whether a clock with these wake-ups is discarded whatever else its check finds */
+    costsTooMuch?: (wakeups: number) => boolean;
 };
 
 type CheckThrough = "long-run" | "starts" | LongRunDiscard;
@@ -132,8 +134,19 @@ function executeAsBuiltCheck(
     const counter = wholeCounterOf(window_cycle_ticks, swings.exact_window_cycle);
     // the count the progress is reported against: as it always was where no whole counter is checked
     const total = startPhaseTotalOf(window_cycle_ticks, counter, start_phases);
+    const ahead = trace === undefined && passed === undefined && long_run_ticks > 0
+        ? longRunMadeFirst(config, decider_windows, window_cycle_ticks, logger, long_run_ticks, stock_detail, swings) : undefined;
+    if (ahead !== undefined) {
+        const { long_run } = ahead;
+        // nothing but this is read of a screened clock that does not keep up (`withLongRunsEndedWhereTheyFail`)
+        if (!long_run.keeps_up) return { get result(): never { throw new Error("A screened clock that does not hold has no first span"); },
+            check: { holds: false, actual_output_items: long_run.output_items_per_window_cycle, start_phases_checked: 1 } };
+        const made = stock_detail === "hands" ? undefined : ahead.counts();
+        if (made !== undefined && typeof through === "function" && through.costsTooMuch?.(made.counted.wake_ups.wake_ups_per_minute) === true) return null;
+    }
     const result = passed !== undefined ? passed.run.result
         : withTickPurpose("first_span", () => firstClockSpan(config, decider_windows, window_cycle_ticks, logger, swings));
+    if (stopsWhereItFallsOff()) rememberExpected(config, window_cycle_ticks, swings, result.stability_check.expected_output_items);
     trace?.judged_offsets.push(0);
     const check: AsBuiltStabilityCheck = {
         holds: result.stability_check.holds,
@@ -205,7 +218,8 @@ function executeAsBuiltCheck(
             // for the maker log only: the timetable and the ledger of the run whose wakeups are counted, read and never changed
             const for_log = makerLogOn() && stock_detail !== "hands" ? runOfOneCopyForLog(config, decider_windows, window_cycle_ticks) : undefined;
             // no long run when none is asked for (a quick trial of a search)
-            const long_run = long_run_ticks > 0 ? longRunOfFreeRunningBuild(config, decider_windows, window_cycle_ticks, result.stability_check.expected_output_items, logger, long_run_ticks, swings, stock_detail,
+            const taken = ahead?.expected === result.stability_check.expected_output_items ? ahead : undefined;
+            const long_run = taken !== undefined ? taken.long_run : long_run_ticks > 0 ? longRunOfFreeRunningBuild(config, decider_windows, window_cycle_ticks, result.stability_check.expected_output_items, logger, long_run_ticks, swings, stock_detail,
                 for_log?.keepTimetable, true) : null;
             observeFindProduction(check, config, swings.exact_window_cycle ?? window_cycle_ticks, decider_windows, long_run);
             if (strict && orbitJudgingOn()) {
@@ -215,9 +229,7 @@ function executeAsBuiltCheck(
             stock = stock_detail === "hands" ? undefined : long_run?.stock;
             if (long_run && stock) {
                 const rates = long_run.rateObservation();
-                const clock_start = long_run.first_judged_tick - (long_run.clock_tick_at_first_judged ?? long_run.first_judged_tick);
-                const { counted, ledger } = longRunCounts(rates, config, long_run.wake_count,
-                    stock_detail === "wake-ups" && Number.isInteger(window_cycle_ticks) ? { period: window_cycle_ticks, clock_start } : undefined);
+                const { counted, ledger } = taken?.counts() ?? countsOf(long_run, config, stock_detail, window_cycle_ticks);
                 if (ledger !== undefined) check[wake_ledger] = ledger;
                 for_log?.keep(counted.wake_ups, rates.stock, rates.from_tick, rates.to_tick);
                 if (trace) trace.interval = rateInterval(rates.from_tick, rates.to_tick, rates.stock.ticks);
@@ -299,6 +311,40 @@ function executeAsBuiltCheck(
     }
     return afterTheLongRun(config, decider_windows, window_cycle_ticks, logger, start_phases, report, long_run_ticks,
         { result, check, stock }, swings, sampled_start_owner, trace, !strict || discard?.screens === true);
+}
+
+type LongRun = NonNullable<ReturnType<typeof longRunOfFreeRunningBuild>>;
+
+/** The wake-ups, the counters and the wake ledger of a long run */
+function countsOf(long_run: LongRun, config: Config, stock_detail: StockDetail, window_cycle_ticks: number) {
+    const clock_start = long_run.first_judged_tick - (long_run.clock_tick_at_first_judged ?? long_run.first_judged_tick);
+    return longRunCounts(long_run.rateObservation(), config, long_run.wake_count,
+        stock_detail === "wake-ups" && Number.isInteger(window_cycle_ticks) ? { period: window_cycle_ticks, clock_start } : undefined);
+}
+
+/** The output a window cycle of a screened config is to give, by window cycle and swings: the first check of its first clock says it */
+const expected_outputs = new WeakMap<Config, Map<string, number>>();
+const expectedKeyOf = (window_cycle_ticks: number, swings: FractionalSwings) => JSON.stringify([window_cycle_ticks, swings]);
+
+function rememberExpected(config: Config, window_cycle_ticks: number, swings: FractionalSwings, expected: number): void {
+    const known = expected_outputs.get(config) ?? new Map<string, number>();
+    known.set(expectedKeyOf(window_cycle_ticks, swings), expected);
+    expected_outputs.set(config, known);
+}
+
+/**
+ * The long run of a screened clock, made before its first check: most screened clocks fail or cost too much there, and need no
+ * other run. Undefined where the check is no screen, or what a window cycle is to give is not known yet.
+ */
+function longRunMadeFirst(config: Config, windows: Map<string, OpenRange[]>, window_cycle_ticks: number, logger: Logger, long_run_ticks: number,
+    stock_detail: StockDetail, swings: FractionalSwings) {
+    if (!stopsWhereItFallsOff() || orbitJudgingOn() || makerLogOn()) return undefined;
+    const expected = expected_outputs.get(config)?.get(expectedKeyOf(window_cycle_ticks, swings));
+    if (expected === undefined) return undefined;
+    const long_run = longRunOfFreeRunningBuild(config, windows, window_cycle_ticks, expected, logger, long_run_ticks, swings, stock_detail, undefined, true);
+    if (long_run === null) return undefined;
+    let counts: ReturnType<typeof countsOf> | undefined;
+    return { expected, long_run, counts: () => counts ??= countsOf(long_run, config, stock_detail, window_cycle_ticks) };
 }
 
 /** A quick trial of a clock whose starts run its whole counter takes each start phase of this many; the check of a clock that is kept takes all */

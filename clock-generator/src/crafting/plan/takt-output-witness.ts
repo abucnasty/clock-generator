@@ -207,13 +207,14 @@ function nativeMatches(run: TrialRun, masks: ReadonlyMap<string, Uint8Array>, ma
 
 
 function handEvidence(arm: InserterHandSeries, first: number, period: number) {
+    const { held, held_item } = arm;
     const ticks = new Set<number>();
     const bins = [new ItemMap<{ picked: number; landed: number }>(), new ItemMap<{ picked: number; landed: number }>()];
     for (let i = 0; i < 2 * period; i++) {
         const index = first + i;
-        const change = arm.held[index] - arm.held[index - 1];
+        const change = held[index] - held[index - 1];
         if (change === 0) continue;
-        const item = arm.held_item[change > 0 ? index : index - 1];
+        const item = held_item[change > 0 ? index : index - 1];
         if (item === null) continue;
         const bin = bins[Math.floor(i / period)];
         const counts = bin.get(item) ?? { picked: 0, landed: 0 };
@@ -434,6 +435,7 @@ function failedFeed(run: TrialRun, drafts: readonly FeedDraft[], masks: Readonly
         const hand = stock.inserters.find(row => row.inserter_id === id);
         const arm = witness.plan.run.entity_registry.getEntityByIdOrThrow(witness.plan.entity_ids.get(id)!);
         if (hand === undefined || !Entity.isInserter(arm)) continue;
+        const { held } = hand;
         for (let i = begin; i < end && i < (first_miss?.opening ?? Infinity); i++) {
             const phase = maskPhase(i);
             if (!effective[phase] || effective[phaseOf(phase - 1, period)]) continue;
@@ -443,7 +445,7 @@ function failedFeed(run: TrialRun, drafts: readonly FeedDraft[], masks: Readonly
             while (until < stock.ticks && !effective[maskPhase(until)]) until++;
             if (until >= stock.ticks) continue;
             let landed = 0;
-            for (let j = i; j < until; j++) landed += Math.max(0, hand.held[j - 1] - hand.held[j]);
+            for (let j = i; j < until; j++) landed += Math.max(0, held[j - 1] - held[j]);
             if (landed !== ledger.items / ledger.hands) {
                 first_miss = { opening: i, sink: arm.source.entity_id.id, product: ledger.item, close };
                 break;

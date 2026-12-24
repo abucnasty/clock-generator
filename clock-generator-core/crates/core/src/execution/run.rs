@@ -1396,6 +1396,10 @@ fn run_clock(
         if state_repeat.is_some() {
             break;
         }
+        if stop_off.is_some_and(|it| it.first_bin == Some(true) && ticks == i64::from(it.bin_ticks)
+            && (dropped(&world) - dropped_before - it.expected).abs() > LCM_STABILITY_TOLERANCE) {
+            break;
+        }
         if let Some(asked) = stop_off.filter(|it| ticks >= i64::from(it.from_tick) && (ticks - i64::from(it.from_tick)) % i64::from(it.bin_ticks) == 0) {
             let now = dropped(&world);
             if let Some((from, last, bins)) = &mut judged_bins {

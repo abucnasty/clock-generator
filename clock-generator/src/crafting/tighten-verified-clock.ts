@@ -223,7 +223,7 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
             if (discardOnCost(wakeups)) return true;
             passed_cheap_checks = passesCheapChecks(candidate, long_run, costKey({ wake_ups_per_minute: wakeups }));
             return !passed_cheap_checks;
-        }, { screens: true as const }));
+        }, { screens: true as const, costsTooMuch: discardOnCost }));
         if (!run?.check.holds || run.check.wake_ups === undefined) return null;
         const cost = costKey(run.check.wake_ups);
         if (!keep(cost, below) || !(passed_cheap_checks || passesCheapChecks(candidate, run, cost))) return null;

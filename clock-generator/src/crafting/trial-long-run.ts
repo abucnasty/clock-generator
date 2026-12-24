@@ -103,7 +103,8 @@ function orbitHorizon(config: Config, window_cycle_ticks: number, repeat: Subtic
 }
 
 let stops_where_it_falls_off = false;
-const stopsWhereItFallsOff = () => stops_where_it_falls_off;
+/** Whether the checks being made are read only for whether the build keeps up */
+export const stopsWhereItFallsOff = () => stops_where_it_falls_off;
 
 /** Make checks that are read only for whether the build keeps up: a long run ends where its output falls off what is expected */
 export function withLongRunsEndedWhereTheyFail<T>(check: () => T): T {
@@ -122,7 +123,9 @@ function stopOffOutputOf(window_cycles: number, window_cycle_ticks: number, repe
         : repeat === null ? undefined : { ticks: repeat.window_cycle_ticks, window_cycles: repeat.scale };
     if (bin === undefined) return undefined;
     const settled = Math.floor(window_cycles / LONG_RUN_SETTLE_SHARE);
-    return { from_tick: Math.ceil(settled * window_cycle_ticks - 1e-9), bin_ticks: bin.ticks, expected: expected * bin.window_cycles, tolerance: hand };
+    const from_tick = Math.ceil(settled * window_cycle_ticks - 1e-9);
+    // a clock of a whole window cycle is judged first on the cycle after its warm-up (`firstClockSpan`), which the long run starts with
+    return { from_tick, bin_ticks: bin.ticks, expected: expected * bin.window_cycles, tolerance: hand, ...(bin.window_cycles === 1 && { first_bin: true as const }) };
 }
 
 type LongRunStart = FractionalSwings & Pick<ClockTrialOptions, "competing_takers_order" | "decider_order" | "main_clock_shift">;

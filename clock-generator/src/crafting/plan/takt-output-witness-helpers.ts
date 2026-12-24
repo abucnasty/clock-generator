@@ -192,7 +192,13 @@ export function activeFeeds(stock: StockRecording, outputs: ReadonlySet<string>,
         const id = arm.inserter_id;
         if (outputs.has(id) || auxiliary.has(id)) continue;
         const items = new ItemSet();
-        arm.held_item.forEach((item, tick) => { if (item !== null && arm.held[tick] > 0) items.add(item); });
+        const { held, held_item } = arm;
+        let last: ItemRef | null = null;
+        held_item.forEach((item, tick) => {
+            if (item === null || item === last || held[tick] <= 0) return;
+            items.add(item);
+            last = item;
+        });
         if (items.size === 0) continue;
         if ([...items].some(item => allowed.get(id)?.has(item) !== true)) {
             return witnessRefusal(`${id} moved an item outside the verified supply routes.`, { inserter: id, shift });
