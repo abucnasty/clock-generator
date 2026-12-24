@@ -121,10 +121,13 @@ function smallestRepeat(outputs) {
  *   (see wholeRepeats), the net output is judged over the last whole number of repeats of those cycles, so a hand in transit at the
  *   end of a part of a repeat is not counted as lost. No repeat seen, or one that fits the cycles exactly: all the whole cycles;
  * - the stock guard: the output stock at the end of the run is no lower than the lowest it was at any tick of those cycles.
- *   A run that asked for a tail (steady.lua `tail`: it goes on after its last recovery) is judged by the stock after settling
+ *   A run with a tail (steady.lua: it goes on after its last recovery, because it asked for that or because that recovery found the
+ *   stock below this lowest) is judged by the stock after settling
  *   instead (judgeStockAfterTail): the stock a disturbance leaves is read once it has settled, not at the tick of the recovery
  *   (abucnasty, 2026-11-03; #587: the guard compares levels that follow the same disturbance). A run with no tail, and every
- *   summary recorded before the tail, is judged as before.
+ *   summary recorded before the tail, is judged by its end. The lowest is taken over the whole baseline, also where the stock
+ *   still climbs in it: a later, higher lowest would fail a stock that is still climbing back at the end (#691). So a stock that
+ *   settles between that lowest and a higher level it had climbed to is not told apart from one that lost nothing.
  * A build judged by a count has no output stock: its net output is the count, and the guard does not apply (stock null).
  * @param {RunRecord} run
  * @param {number} target products a second, as exact as known (the fraction is taken of it)
