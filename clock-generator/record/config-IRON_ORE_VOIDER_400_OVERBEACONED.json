@@ -1,5 +1,5 @@
 {
-  "format": "clock-record-3",
+  "format": "clock-record-4",
   "job": "config-IRON_ORE_VOIDER_400_OVERBEACONED",
   "group": "config",
   "name": "IRON_ORE_VOIDER_400_OVERBEACONED",
@@ -15,7 +15,7 @@
     "inserter:1": "1-47,56-99,105-135"
   },
   "alternatives": [
-    {"id": "takt_batches_observed", "verdict": "stable", "holds": true, "rate": 400, "supply": null, "window_cycle_ticks": 144, "wake_ups": 0, "descriptions_cut": 0, "clock_sha256": "d540d9e19d7e0a96c8109a0922d9a9d1dac1ff4c51cc0ea42b07a2bd6a52c49f", "windows_sha256": "fa65d5183d0a64f9a1f8a9b6b3a712bc31115ebbffc6640b8040ad717610b7b1", "results_sha256": "d14aa9ee936731b809d8c80cf79d91287c311b5b8782313bc6aad6f949970443"},
-    {"id": "time_division_windows", "verdict": "stable", "holds": true, "rate": 400, "supply": null, "window_cycle_ticks": 144, "wake_ups": 0, "descriptions_cut": 0, "clock_sha256": "719cfc482830f08461177b8cd086e39d44271fdf480c4767780adfc0a7d90d61", "windows_sha256": "697ceea34661a16ef20eaa11b3ae4aa41730c0ee363ba5c8dbfe5af1bb73a944", "results_sha256": "180d7ce9e501184e56040169801fc0cddd8075f7e16588ca0724c4fb325b0b77"}
+    {"id": "takt_batches_observed", "verdict": "stable", "holds": true, "rate": 400, "supply": null, "window_cycle_ticks": 144, "wake_ups": 0, "descriptions_cut": 0, "clock_sha256": "7e7753744a9862140a9fe6b0b3866e2e37bbff2bdfa40e9156fd2c890984f787", "windows_sha256": "fa65d5183d0a64f9a1f8a9b6b3a712bc31115ebbffc6640b8040ad717610b7b1", "results_sha256": "d14aa9ee936731b809d8c80cf79d91287c311b5b8782313bc6aad6f949970443"},
+    {"id": "time_division_windows", "verdict": "stable", "holds": true, "rate": 400, "supply": null, "window_cycle_ticks": 144, "wake_ups": 0, "descriptions_cut": 0, "clock_sha256": "5bc790d2f1ec90a931685d450999993e71d15db52ff17e2e0ddb2b1290732bdb", "windows_sha256": "697ceea34661a16ef20eaa11b3ae4aa41730c0ee363ba5c8dbfe5af1bb73a944", "results_sha256": "180d7ce9e501184e56040169801fc0cddd8075f7e16588ca0724c4fb325b0b77"}
   ]
 }

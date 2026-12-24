@@ -319,8 +319,8 @@ describe("the logistic science build of 11 copies on two dead-ended lanes", () =
 });
 
 // The automation science 240 build states its output belt. In the game (three recordings of the whole build) the clock
-// takt_batches_observed of the build (4cc378b0763b) leaves copies 4 and 8 short: their side belts fill at their joins onto
-// the output belt, and their output inserters wait. Under Time-Study Windows (b1490c9f2c49) the game's copy 4 makes 96 and
+// takt_batches_observed of the build (11f9f0a4365f) leaves copies 4 and 8 short: their side belts fill at their joins onto
+// the output belt, and their output inserters wait. Under Time-Study Windows (0aac88a2587f) the game's copy 4 makes 96 and
 // 80 packs in turn, for good (two recordings): its join is full every other window cycle.
 describe("a copy short because its side belt is full at its join onto the output belt", async () => {
     // from the cold start, as measured (the backpressure start's fill adds a window cycle the check counts: 85 of 340 hands)

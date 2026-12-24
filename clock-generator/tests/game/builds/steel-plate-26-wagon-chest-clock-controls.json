@@ -7,7 +7,7 @@
         "commit": "038ed41a",
         "frozen_head": "038ed41a",
         "note": "recorded under the protocol in game ticks before the PR was opened; pr is set when it is",
-        "clock_sha256": "3361983fb092a8c283349a73f7a3d8dce327b4f6fe34b4f591befb4f00866b12",
+        "clock_sha256": "e58bfb53578a2eb4011dce5dc8481a7653bf4004706119db488be4f9dd2fa3fd",
         "clock_basis": "capture"
       },
       "native": {
@@ -76,7 +76,7 @@
           "rate": 26,
           "supply": null
         },
-        "clock_sha256": "3361983fb092a8c283349a73f7a3d8dce327b4f6fe34b4f591befb4f00866b12"
+        "clock_sha256": "e58bfb53578a2eb4011dce5dc8481a7653bf4004706119db488be4f9dd2fa3fd"
       }
     },
     "steel-wagon-belt-slack-fill-last": {
@@ -85,7 +85,7 @@
         "commit": "038ed41a",
         "frozen_head": "038ed41a",
         "note": "recorded under the protocol in game ticks before the PR was opened; pr is set when it is",
-        "clock_sha256": "3361983fb092a8c283349a73f7a3d8dce327b4f6fe34b4f591befb4f00866b12",
+        "clock_sha256": "e58bfb53578a2eb4011dce5dc8481a7653bf4004706119db488be4f9dd2fa3fd",
         "clock_basis": "capture"
       },
       "native": {
@@ -154,7 +154,7 @@
           "rate": 26,
           "supply": null
         },
-        "clock_sha256": "3361983fb092a8c283349a73f7a3d8dce327b4f6fe34b4f591befb4f00866b12"
+        "clock_sha256": "e58bfb53578a2eb4011dce5dc8481a7653bf4004706119db488be4f9dd2fa3fd"
       }
     },
     "steel-wagon-selected-staged": {
@@ -163,7 +163,7 @@
         "commit": "b27a5340",
         "frozen_head": "b27a5340",
         "note": "recorded again after the backpressure start began to hold the mining drill until the opening, in Factorio 2.1.24; pr is set when the PR is opened",
-        "clock_sha256": "394630eae08f05d03550efdc63ac2122ebf46c722595b6283be45d3d9485899c",
+        "clock_sha256": "fd2943e8fc20b9ff60e184deb5df6f40d9519b8e9f392dc5bc7f10590832e443",
         "clock_basis": "capture"
       },
       "native": {
@@ -232,7 +232,7 @@
           "rate": 26,
           "supply": null
         },
-        "clock_sha256": "394630eae08f05d03550efdc63ac2122ebf46c722595b6283be45d3d9485899c"
+        "clock_sha256": "fd2943e8fc20b9ff60e184deb5df6f40d9519b8e9f392dc5bc7f10590832e443"
       }
     },
     "steel-hub-selected-staged": {
@@ -241,7 +241,7 @@
         "commit": "b27a5340",
         "frozen_head": "b27a5340",
         "note": "recorded again after the backpressure start began to hold the mining drill until the opening, in Factorio 2.1.24; pr is set when the PR is opened",
-        "clock_sha256": "394630eae08f05d03550efdc63ac2122ebf46c722595b6283be45d3d9485899c",
+        "clock_sha256": "fd2943e8fc20b9ff60e184deb5df6f40d9519b8e9f392dc5bc7f10590832e443",
         "clock_basis": "capture"
       },
       "native": {
@@ -310,7 +310,7 @@
           "rate": 26,
           "supply": null
         },
-        "clock_sha256": "394630eae08f05d03550efdc63ac2122ebf46c722595b6283be45d3d9485899c"
+        "clock_sha256": "fd2943e8fc20b9ff60e184deb5df6f40d9519b8e9f392dc5bc7f10590832e443"
       }
     }
   }

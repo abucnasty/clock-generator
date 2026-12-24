@@ -7,7 +7,7 @@
     "commit": "038ed41a",
     "frozen_head": "038ed41a",
     "note": "recorded under the protocol in game ticks before the PR was opened; pr is set when it is",
-    "clock_sha256": "15a6523219f3bbce0fa277c4a2e7567d7d02fd694d8dee2ee2975a565a7f7eed",
+    "clock_sha256": "8c68f363b8f074687f01c8ac5461f1ab72062d757b80c981ba5e61d067413c11",
     "clock_basis": "capture"
    },
    "native": {
@@ -76,7 +76,7 @@
      "rate": 80,
      "supply": "backed_up"
     },
-    "clock_sha256": "15a6523219f3bbce0fa277c4a2e7567d7d02fd694d8dee2ee2975a565a7f7eed"
+    "clock_sha256": "8c68f363b8f074687f01c8ac5461f1ab72062d757b80c981ba5e61d067413c11"
    }
   }
  }

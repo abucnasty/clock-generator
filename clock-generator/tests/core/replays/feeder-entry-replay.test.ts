@@ -40,7 +40,7 @@ describe("the feeders' entry onto the copper lane of automation science 240 (#73
         // the sample states its scaffold's feeders, the lanes' entries
         const loaded = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const config = { ...loaded, overrides: { ...loaded.overrides, terminal_swing_count: 1 } };
-        // pitch_pickups 0f8a8504, the clock the game ran
+        // pitch_pickups 3c4b9b99, the clock the game ran
         const windows = new Map([["inserter:1", [OpenRange.from(1, 24)]], ["inserter:2", [OpenRange.from(0, 3), OpenRange.from(36, 39)]]]);
         const [{ under, layouts }] = sharedLaneRunsOf(config).readings;
         const copper_row = layouts[0].rows.findIndex(row => sameItem(under.belts.find(belt => belt.id === row.belt_id)!.lanes[row.lane - 1].ingredient, fixtureItem(COPPER)));

@@ -67,7 +67,7 @@ export interface Row2Tick {
  * rule of the run is still asserted, and the stock after the tail must still settle flat and above zero.
  */
 export const ROW2_STOCK_STEP = {
-    clock: "4d18b884c3fe56e608cba80aa61b2c2b6764e081b9992c95c0d86cb13a038453",
+    clock: "a477c4101fb2bde72eeeba8a3f7d1d136d9796dbcd983db47684896f35cd09c5",
     stock_guard: "Accepted as a known difference: the output block leaves a permanent step of -5 bricks in the furnace's output stock. "
         + "The clock brings exactly 48 stone a cycle (no stone headroom). The step is the 3 bricks the stuck output arm did not take, less the 8 bricks of stone "
         + "(16 stone) the stone arm did not take while the furnace stood full, and the stock never reaches 0, so nothing rebuilds it. The simulator predicts the "
