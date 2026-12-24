@@ -1,4 +1,4 @@
-import pureEntries from './pure-entries.json'
+import pureEntries from './pure-entries.json' with { type: 'json' }
 import { fileURLToPath } from 'node:url'
 import { normalizePath, type Plugin } from 'vite'
 
