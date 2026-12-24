@@ -386,12 +386,12 @@ is never loosened because a job fails it.
 | `Unit 1/2` and `Unit 2/2` and `Code checks`, then `Unit tests` | `npm test` (the units, `clock-controls.test.ts` among them) dealt out by `ci/unit-durations.json`; knip, knip:prod, typecheck, build and lint of `clock-generator`, plus typecheck, lint and icons of `clock-generator-ui`, side by side in `Code checks` (`npm run checks`) | every pull request that changes more than documentation |
 | `Gen 1/2` and `Gen 2/2`, then `Gen summary` | the `*.generation.test.ts` files, dealt out by `ci/generation-durations.json` | pull requests to `master` or `prod` that change more than documentation, and releases |
 | `Rec 1/2` and `Rec 2/2`, then `Rec summary` | all blast jobs, joined and compared with `record/`, with the properties, the per-job checks and the never-worse rule | pull requests to `master` or `prod` that change more than documentation |
-| `UI build`, `UI samples`, `UI browser` | knip and the UI fast tests (`UI build`), sample tests (`UI samples`), and production bundle plus Chromium check (`UI browser`), each with the Rust core's module ([below](#the-compiled-rust-core)) | every pull request that changes more than documentation |
+| `UI unit 1/2` and `UI unit 2/2`, then `UI build`; `UI samples 1/2` and `UI samples 2/2`, then `UI samples`; `UI browser 1/2` and `UI browser 2/2`, then `UI browser` | knip (in the first shard) and the UI fast tests (`UI build`) and sample tests (`UI samples`), dealt out by `clock-generator-ui/scripts/test-durations.json`; production bundle plus Chromium check (`UI browser`), its steps dealt out by `scripts/browser-steps.ts`. Each with the Rust core's module ([below](#the-compiled-rust-core)) | every pull request that changes more than documentation |
 | `Rust core` | `cargo test` of `clock-generator-core`; also fails when the Node add-on does not compile | every pull request that changes more than documentation |
 | `Docs checks` | The configuration file fields topic is current, the bold labels of the user topics are strings of the site or the game, and each relative link in the Markdown files names a file or folder that exists ([docs/README.md](docs/README.md#checks)) | every pull request |
 | `Changelog entry` | the Changelog slot of the description, and that only a release or its return changes `CHANGELOG.md` (its own workflow, `changelog.yml`) | every pull request, and each time its description is edited |
 
-All jobs start at once. Only `Unit tests`, `Gen summary` and `Rec summary` follow others: the jobs whose results they report. When a
+All jobs start at once. Only `Unit tests`, `Gen summary`, `Rec summary`, `UI build`, `UI samples` and `UI browser` follow others: the jobs whose results they report. When a
 pull request to `master` or `prod` changes documentation only, each job finds that out by itself
 ([`job-due.sh`](.github/scripts/job-due.sh)) and ends with success after its first steps. `Docs checks` runs in full.
 
@@ -406,22 +406,23 @@ link if available and the first failing job. Check the latest `master`, fix a co
 pull request and check its push run.
 
 **Drafts.** A draft pull request runs the same checks as an open one, and marking it ready starts no second run. GitHub's
-free plan runs 20 jobs at once. Test starts 12 jobs for a pull request, and then the three summaries.
+free plan runs 20 jobs at once. Test starts 15 jobs for a pull request, and then the six summaries.
 
 The rulesets of `master` ("Protect Master Branch") and `prod` list `Rec summary` among their
 required checks, so a record that moved without a file, a property problem or an unnamed worse selected clock stops a merge. After a change to the jobs, refresh `ci/record-durations.json` (above); after a change to the generation tests,
 `node scripts/ci/update-generation-durations.js <dir of the downloaded generation-test-results-* artifacts of a run>` (a median of several runs is
-steadier than one).
+steadier than one). After a change to the UI's tests, `node scripts/ci/update-page-durations.js <logs of the UI unit and UI samples jobs of a run>` does
+the same for theirs; the script says how to get the logs. Old durations make one shard slower than the other, and never leave a test out.
 
 #### The compiled Rust core
 
-The jobs `Unit`, `Gen`, `Rec` and `UI samples` load the Rust core's Node add-on, and the three UI jobs its WebAssembly module. Each
+The jobs `Unit`, `Gen`, `Rec` and `UI samples` load the Rust core's Node add-on, and the UI jobs its WebAssembly module. Each
 job takes them from a cache when nothing they are built from has changed. Else it compiles them itself, beside its other
 first steps ([`rust-core`](.github/actions/rust-core/action.yml), [`rust-core.sh`](.github/scripts/rust-core.sh)). So the same compile
 runs in several jobs, and no job holds a machine while it waits for another. The step "Rust core is ready" waits for the
 compile before the tests, and a compile that failed fails the job.
 
-`Rust core` saves a new add-on in the cache and `UI build` a new module, each after its tests passed. The other jobs do
+`Rust core` saves a new add-on in the cache and `UI unit 2/2` a new module, each after its tests passed. The other jobs do
 not wait for the Rust tests, so only `Rust core` tells that one failed: it has to be a required check in the ruleset.
 
 There are two ways to compile it. The **shipping** way uses the profiles of `clock-generator-core/Cargo.toml` as they are: all that ships
@@ -455,7 +456,7 @@ Three readers compare against these files:
 | Reader | What it compares | CI job |
 | --- | --- | --- |
 | `src/worker/core.samples.test.ts` and `src/worker/coreUtility.samples.test.ts` (`npm run test:samples`) | the generation files | `UI samples` |
-| `src/worker/coreCheck.test.ts` (`npm run test:fast`) | the Check files | `UI build`, step "Unit tests" |
+| `src/worker/coreCheck.test.ts` (`npm run test:fast`) | the Check files | `UI unit`, step "Unit tests" |
 | `scripts/generate-in-browser.mjs` (`npm run test:browser`) | the generation files without their last entry, in Chromium | `UI browser` |
 
 The browser check is the strictest. A member that is missing on one side and `undefined` on the other is a difference there. No reader

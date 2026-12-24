@@ -14,14 +14,14 @@ name: Test
 # Prefix the nine names that would otherwise match required checks.
 #
 # No job waits for another before it tests, so all start at once, and runs that share GitHub's 20 machines cannot block each
-# other: a queue only delays. Only the summary jobs (`unit`, `generation`, `record`) follow others, and they hold no machine
+# other: a queue only delays. Only the summary jobs (`unit`, `generation`, `record`, `ui`, `ui-samples`, `browser`) follow others, and they hold no machine
 # while they wait. A required check that is skipped counts as passing, so no job that makes one is skipped on a pull request to
 # master or prod, and each fails when what it needs is missing.
 #
 # The compiled Rust core comes from a cache when nothing it is built from has changed (.github/scripts/core-cache-key.sh says what
 # that is). Each job that loads the add-on or the module looks it up itself and else compiles it beside its other steps
 # (.github/actions/rust-core), also when it runs again and the entry is gone since. The step "Rust core is ready" waits for that
-# compile and fails the job when it failed. `core` saves a new add-on and `ui` a new module, only after their own tests
+# compile and fails the job when it failed. `core` saves a new add-on and the second of `ui-shards` a new module, only after their own tests
 # passed. An entry of master serves every pull request, an entry of a pull request only that one. A call of this workflow (a
 # release) has no key: its jobs compile everything and save no build.
 #
@@ -769,10 +769,19 @@ jobs:
           git -C "$root" diff -U0 HEAD^1 HEAD -- clock-generator/record/MOVES.md | sed -n 's/^+\([^+].*\)$/\1/p' > "$RUNNER_TEMP/moves-added.txt"
           python3 scripts/blast/record.py worse --base "$base/clock-generator/record" --moves "$RUNNER_TEMP/moves-added.txt" --summary "$GITHUB_STEP_SUMMARY"
 
-  ui:
-    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI build
+  # The page's unit tests, in shards: the page's Vitest deals its files out as the engine's does (clock-generator/ci/shards.cjs), by the
+  # seconds in clock-generator-ui/scripts/test-durations.json. Refresh them with
+  # clock-generator/scripts/ci/update-page-durations.js from the logs of a run. What is done once is in one shard: knip in the
+  # first, the saves of the Rust core module in the second.
+  ui-shards:
+    name: UI unit ${{ matrix.shard }}/${{ strategy.job-total }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      # every shard finishes, so that a pull request shows all its failures at once
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     defaults:
       run:
         working-directory: clock-generator-ui
@@ -842,27 +851,28 @@ jobs:
 
       # after the engine build and the Rust core's module, which vite.config.ts reads when knip loads it
       - name: Unused files, exports and dependencies
-        if: steps.due.outputs.due != 'false'
+        if: steps.due.outputs.due != 'false' && matrix.shard == 1
         run: npm run knip
 
-      # as for the engine's unit tests: vitest starts the files that took longest in the run before
+      # as for the engine's unit tests: vitest starts the files that took longest in the run before. They set the order in a shard
+      # only, not which files it has
       - name: Durations of the last unit tests
         if: steps.due.outputs.due != 'false'
         uses: actions/cache@v6
         with:
           path: clock-generator-ui/node_modules/.vite/vitest
-          key: ui-unit-durations-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: ui-unit-durations-
+          key: ui-unit-shard-durations-${{ strategy.job-total }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ui-unit-shard-durations-${{ strategy.job-total }}-${{ matrix.shard }}-
 
-      # all but the tests that generate the clock of every sample, which are the job after this one
+      # all but the tests that generate the clock of every sample, which are the shards after these
       - name: Unit tests
         if: steps.due.outputs.due != 'false'
-        run: npm run test:fast -- --reporter=default
+        run: npm run test:fast -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
 
-      # this job saves the module for all three UI jobs, after its own tests passed; `same` is not set when the module came from
+      # this shard saves the module for all UI jobs, after its own tests passed; `same` is not set when the module came from
       # the cache, and is `false` when the run has no key (core-cache-key.sh)
       - name: Save the Rust core module
-        if: steps.due.outputs.due != 'false' && steps.ready.outputs.same == 'true'
+        if: steps.due.outputs.due != 'false' && matrix.shard == 2 && steps.ready.outputs.same == 'true'
         uses: actions/cache/save@v6
         with:
           path: clock-generator-ui/src/worker/core/engine_wasm_session.wasm
@@ -870,7 +880,7 @@ jobs:
 
       # only the module was compiled here, so nothing of the add-on is in target/
       - name: Save the cargo folder of the module
-        if: steps.due.outputs.due != 'false' && steps.rust-core.outputs.cargo-wasm-key != ''
+        if: steps.due.outputs.due != 'false' && matrix.shard == 2 && steps.rust-core.outputs.cargo-wasm-key != ''
         uses: actions/cache/save@v6
         with:
           path: |
@@ -884,12 +894,39 @@ jobs:
         if: always()
         run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" report'
 
+  # The check "UI build": one name for the shards, whatever their number. It fails unless every shard ended with success. A shard
+  # does so without a test when the pull request changes documentation only (job-due.sh).
+  ui:
+    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI build
+    needs: ui-shards
+    # not skipped with the shards: it is the job that tells what became of them
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Result of the unit tests of the page
+        env:
+          SHARDS: ${{ needs.ui-shards.result }}
+        run: |
+          set -eu
+          if [ "$SHARDS" != "success" ]; then
+            echo "::error::The unit tests of the page did not pass: the shards ended $SHARDS."
+            exit 1
+          fi
+          echo "The unit tests of the page passed in every shard, or were not due." | tee -a "$GITHUB_STEP_SUMMARY"
+
   # The UI tests that generate the clock of every sample (about a minute for the original pink science sample alone),
-  # beside the UI build instead of in it: they need the engine built and the UI's modules, nothing of the UI build.
-  ui-samples:
-    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI samples
+  # beside the page's unit tests instead of in them: they need the engine built and the UI's modules. In shards, dealt out as the
+  # unit tests are.
+  ui-samples-shards:
+    name: UI samples ${{ matrix.shard }}/${{ strategy.job-total }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      # every shard finishes, so that a pull request shows all its failures at once
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -953,8 +990,8 @@ jobs:
         uses: actions/cache@v6
         with:
           path: clock-generator-ui/node_modules/.vite/vitest
-          key: ui-samples-durations-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: ui-samples-durations-
+          key: ui-samples-shard-durations-${{ strategy.job-total }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ui-samples-shard-durations-${{ strategy.job-total }}-${{ matrix.shard }}-
 
       # waits for the compile, and fails when there is no build
       - name: Rust core is ready
@@ -965,11 +1002,32 @@ jobs:
       - name: Sample tests
         if: steps.due.outputs.due != 'false'
         working-directory: clock-generator-ui
-        run: npm run test:samples -- --reporter=default
+        run: npm run test:samples -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
 
       - name: Peak memory and processor time
         if: always()
         run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" report'
+
+  # The check "UI samples": one name for the shards, whatever their number. It fails unless every shard ended with success. A shard
+  # does so without a test when the pull request changes documentation only (job-due.sh).
+  ui-samples:
+    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI samples
+    needs: ui-samples-shards
+    # not skipped with the shards: it is the job that tells what became of them
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Result of the sample tests of the page
+        env:
+          SHARDS: ${{ needs.ui-samples-shards.result }}
+        run: |
+          set -eu
+          if [ "$SHARDS" != "success" ]; then
+            echo "::error::The sample tests of the page did not pass: the shards ended $SHARDS."
+            exit 1
+          fi
+          echo "The sample tests of the page passed in every shard, or were not due." | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Generate in the UI in headless Chromium, on the dev server and on the production build, failing on any error the
   # page or a worker reports. The UI's unit tests run under Node and the UI build runs nothing, so neither saw #258 read
@@ -977,11 +1035,16 @@ jobs:
   # "process is not defined" while every check passed. On the production build it also generates three examples with the
   # Rust core off and on, one worker each: the whole check took 207 s on a 16-core machine (92 s of it the core part). The
   # limit allows twice that on the runner's 4 vCPUs, with the install, the Chromium and the build (the Rust core's module
-  # cold) before it, and margin.
-  browser:
-    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI browser
+  # cold) before it, and margin. The steps are dealt out to the shards by their seconds (clock-generator-ui/scripts/browser-steps.ts).
+  browser-shards:
+    name: UI browser ${{ matrix.shard }}/${{ strategy.job-total }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      # every shard finishes, so that a pull request shows all its failures at once
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     defaults:
       run:
         working-directory: clock-generator-ui
@@ -1061,8 +1124,29 @@ jobs:
 
       - name: Generate in a browser
         if: steps.due.outputs.due != 'false'
-        run: npm run test:browser
+        run: npm run test:browser -- --part ${{ matrix.shard }}/${{ strategy.job-total }}
 
       - name: Peak memory and processor time
         if: always()
         run: '"$GITHUB_WORKSPACE/.github/scripts/runner-usage.sh" report'
+
+  # The check "UI browser": one name for the shards, whatever their number. It fails unless every shard ended with success. A shard
+  # does so without a test when the pull request changes documentation only (job-due.sh).
+  browser:
+    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.workflow == 'Test' && 'Master push / ' || '' }}UI browser
+    needs: browser-shards
+    # not skipped with the shards: it is the job that tells what became of them
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Result of the browser checks
+        env:
+          SHARDS: ${{ needs.browser-shards.result }}
+        run: |
+          set -eu
+          if [ "$SHARDS" != "success" ]; then
+            echo "::error::The browser checks did not pass: the shards ended $SHARDS."
+            exit 1
+          fi
+          echo "The browser checks passed in every shard, or were not due." | tee -a "$GITHUB_STEP_SUMMARY"
