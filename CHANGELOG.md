@@ -26,6 +26,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasted builds with beacons get the same speeds as in the game
 - ui: repeated copies with cars, tanks, cargo wagons or rocket silos can become one copy
 - ui: Results says when your picked clock is gone, and tells clocks with the same name apart
+- ui: "Load the other tab's version" now loads the build as the other tab saved it
 - ui: small fixes in the item picker, share links and layout view
 
 ## [0.34.0] - 2026-12-22
