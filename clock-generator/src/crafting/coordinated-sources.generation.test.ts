@@ -118,8 +118,7 @@ describe("the per-branch clock of a build where the local choice keeps the recom
             const memo = currentRunMemo()!;
             return [memo.shared_lane_check_hits, memo.copies_trial_hits];
         });
-        // the listing asks for the losses on the copies first, and for its judgement after them
-        expect(hits).toEqual([4, 4]);
+        expect(hits).toEqual([1, 1]);
     });
 });
 
@@ -132,10 +131,10 @@ describe("the per-branch clock of a build whose clocks have two window cycles", 
         expect(new Set(window_cycles).size).toBe(2);
         const ticksOf = (run: ClockAlternativeRun | null) => run?.alternatives.map(it => [it.id, it.result.simulation_duration.ticks]);
 
-        // a clock made on each of the two window cycles, each judged by the maker and then twice by the listing: its losses, then the whole
+        // a clock made on each of the two window cycles, each judged by the maker and then by the listing
         const both = composedWithHits(config, input, signatures);
         expect(ticksOf(both.run)).toEqual([["coordinated_sources", window_cycles[0]]]);
-        expect(both.hits).toEqual([4, 4]);
+        expect(both.hits).toEqual([2, 2]);
 
         // the clock of the other window cycle is listed in its place, and nothing is in not_made
         const other = composed(config, input, [...signatures, both.run!.signature]);
@@ -163,8 +162,7 @@ describe("the per-branch clock made from given parts", () => {
     it("is judged with the copies once: the listing's judgement of the clock made is the maker's", () => {
         const { run, hits } = composedWithHits(made.config, made.input, made.signatures);
         expect(run?.alternatives.map(it => it.id)).toEqual(["coordinated_sources"]);
-        // the listing asks twice: for the losses, then for the whole judgement
-        expect(hits).toEqual([2, 2]);
+        expect(hits).toEqual([1, 1]);
     });
 
     it("is in not_made where it is the same clock as one made before it", () => {

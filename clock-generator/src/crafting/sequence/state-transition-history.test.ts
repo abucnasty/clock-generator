@@ -113,13 +113,11 @@ function trackUnarchivedRequests() {
 }
 
 describe("a run's sealed state transition history, read back", () => {
-    // `not_made`: the archived runs that are not made now. The machine chain's are loss trials on one copy of a clock whose losses
-    // are now tried on the copies that share its lane.
-    it.each<[string, string, boolean, number[]]>([
-        ["a machine chain", config_paths.LOGISTIC_SCIENCE_240, false, [425, 426, 427, 428]],
-        ["drills into a furnace", config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT, false, []],
-        ["an inserter that does not move in some runs", config_paths.UTILITY_SCIENCE_120, true, []],
-    ])("equals what was serialized before, for every archived run in the generation of %s", async (_, path, backed, not_made) => {
+    it.each<[string, string, boolean]>([
+        ["a machine chain", config_paths.LOGISTIC_SCIENCE_240, false],
+        ["drills into a furnace", config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT, false],
+        ["an inserter that does not move in some runs", config_paths.UTILITY_SCIENCE_120, true],
+    ])("equals what was serialized before, for every archived run in the generation of %s", async (_, path, backed) => {
         const config = await loadConfigFromFile(path);
         expect(reference.source).toBe("35a53566ed59862627622ba24fae5f9d9e3e568c");
         expect(reference.schedule_source).toBe("e220eafbec752211f035c7dae5a3f827ab8ad0a2");
@@ -194,8 +192,8 @@ describe("a run's sealed state transition history, read back", () => {
         }
         if (failure) throw failure;
         expect(pending).toBeUndefined();
-        expect(index + unread.length).toBe(expected.length);
-        expect(unread).toEqual(not_made.map(at => values[expected[at]]));
+        expect(index).toBe(expected.length);
+        expect(unread).toEqual([]);
         // a whole generation with its loss trials: 30 s for the belt-fed build on a desktop, twice that on the GitHub runner
     }, 240_000);
 

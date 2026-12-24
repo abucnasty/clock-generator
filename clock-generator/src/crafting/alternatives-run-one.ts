@@ -156,28 +156,6 @@ const WITNESS_COPY_CHECKS: CopiesChecks = {
     },
 };
 
-const silent: Logger = { log: () => {}, warn: () => {}, error: () => {}, debug: () => {} };
-
-/**
- * The loss trials of a clock whose copies share a lane, from the copies alone: the build in the game is the copies, and each loss
- * tried on one copy is tried on them too. Without `loss` where they share none or one is not back after a loss (`fails`): the
- * trials of one copy then say what the clock does. So they do where results come by chance with a backlog of them to take up,
- * which is tried on one copy only (`excessLossOf`).
- */
-function lossesOnCopies(on: Config, result: BlueprintGenerationResult): { loss?: DisturbanceTrialAssessment; fails: boolean } {
-    const { ticks, exact_ticks } = result.simulation_duration;
-    if (on.overrides?.disturbance_trials_on_copies === false) return { fails: false };
-    if (result.random_margins !== undefined && excessLossOf(result.random_margins.crafting) !== null) return { fails: false };
-    const { copies_trial, holds } = verdictWithCopies({
-        config: withExportedWiring(withInternalTerminalSwingCount(on, result.used_terminal_swing_count), result),
-        windows: result.clock_windows, window_cycle_ticks: exact_ticks ?? ticks, expected_output_items: result.stability_check.expected_output_items,
-    }, () => true, true, "", silent, result.output_witness?.feed_gates ? WITNESS_COPY_CHECKS : undefined);
-    if (copies_trial === null || !holds || copies_trial.not_tried !== undefined) return { fails: !holds };
-    const { recovered_after_window_cycles } = copies_trial;
-    return { fails: false, loss: { disturbance_trial: { survives: true, broken_by: [], recovered_after_window_cycles,
-        recovered_after_ticks: recovered_after_window_cycles === null ? null : recovered_after_window_cycles * ticks } } };
-}
-
 /** Captures a clock for a staged generation's pool (`staged-capture.ts`): never a cut group's own clock inside the region step */
 function captureForStaged(capture: Omit<StagedCapture, "slot" | "layer" | "pass">): void {
     if (stagedCaptureOn() && currentRegionScope() === undefined) captureStaged(capture);
@@ -313,15 +291,14 @@ export function runAlternativeOfWithModel(
     const cached = completed?.signature === signature && completed.disturbance_trial.assumed === undefined ? { disturbance_trial: completed.disturbance_trial,
         disturbance_trial_not_tried: undefined, start_dependence: completed.start_dependence, recovery_proof_rows: completed[primitive_recovery_rows] }
         : verification_cache?.get(signature);
-    const on_copies = cached || !held || lossMode() !== "run" ? undefined : lossesOnCopies(definition.planned_on ?? config, result);
     let loss: DisturbanceTrialAssessment = cached
         ? { disturbance_trial: cached.disturbance_trial, disturbance_trial_not_tried: cached.disturbance_trial_not_tried, recovery_proof_rows: cached.recovery_proof_rows }
-        : !held ? { disturbance_trial: null } : on_copies?.loss ?? (result.output_witness?.feed_gates
+        : !held ? { disturbance_trial: null } : result.output_witness?.feed_gates
             ? witnessDisturbanceVerdict(definition.planned_on ?? config, result, logger, report)
-            : disturbanceTrialVerdictOf(definition.planned_on ?? config, result, logger, report));
+            : disturbanceTrialVerdictOf(definition.planned_on ?? config, result, logger, report);
     // the start phases last: a clock that does not get back from a loss needs none of them
     if (lossMode() === "run" && startsPending(result)) {
-        if (held && loss.disturbance_trial?.survives !== false && on_copies?.fails !== true) {
+        if (held && loss.disturbance_trial?.survives !== false) {
             result = withStartsSettled(result);
             held = holds(result);
             if (!held) loss = { disturbance_trial: null };
@@ -593,9 +570,7 @@ export function runAlternativeOfWithModel(
         const recovery_rows = trial.loss.recovery_proof_rows ?? [];
         const copies_rows = copiesRecoveryProofRows(copies_trial);
         const proof_ledger: ProofLedgerRow[] = [clockRunProofOf(settled), ...recovery_rows, ...copies_rows];
-        // the losses the copies answered have no trials on one copy (`lossesOnCopies`)
-        const answered_on_copies = trial.loss.disturbance_trial?.survives === true && copies_rows.length > 0;
-        if (!judged_listing || (recovery_rows.length === 0 && !answered_on_copies)
+        if (!judged_listing || recovery_rows.length === 0
             || (copies_trial !== null && (copies_trial.not_tried !== undefined || copies_rows.length === 0))) {
             proof_ledger.push({ part: "recovery", status: "not_tried" });
         }
@@ -665,10 +640,7 @@ export function runAlternativeOfWithModel(
                 const built = judgedClockOf(tried_as).config;
                 const losses = disturbanceTrialsOf(createEntityRegistryFromConfig(built), built.setpoint.item);
                 const excess = source.output_witness?.feed_gates || !source.random_margins ? null : excessLossOf(source.random_margins.crafting);
-                // the losses the copies answered have no trials on one copy (`lossesOnCopies`)
-                if (tried_as.loss.recovery_proof_rows?.length || tried_as.loss.disturbance_trial?.survives !== true) {
-                    yield* ordinaryLossGroups(excess ? [...losses, excess] : losses);
-                }
+                yield* ordinaryLossGroups(excess ? [...losses, excess] : losses);
                 const model = sharedLaneRunsOf(built, undefined, buildFeeders());
                 if (!model.lanes.some(lane => lane.shared)) return;
                 let copies_run = 0;
@@ -711,7 +683,7 @@ export function runAlternativeOfWithModel(
         };
         const optimized = mergeCloseWindows(on, result, logger, verifyMerge, candidate => {
             if (windowDeciderCount(candidate.blueprint) >= kept.deciders) return null;
-            const loss = (lossMode() === "run" ? lossesOnCopies(on, candidate).loss : undefined) ?? disturbanceTrialVerdictOf(on, candidate, logger, report);
+            const loss = disturbanceTrialVerdictOf(on, candidate, logger, report);
             if (loss.disturbance_trial?.survives !== true) return null;
             const start_dependence = config.overrides?.check_start_dependence === true
                 ? startDependenceVerdictOf(on, candidate, true, logger, report) : null;

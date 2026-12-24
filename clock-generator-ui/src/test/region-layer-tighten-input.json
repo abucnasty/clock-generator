@@ -695,8 +695,8 @@
   "disturbance_trial": {
     "survives": true,
     "broken_by": [],
-    "recovered_after_window_cycles": 15,
-    "recovered_after_ticks": 4860,
+    "recovered_after_window_cycles": 12,
+    "recovered_after_ticks": 3888,
     "on_copies": {
       "survives": true,
       "lanes": [

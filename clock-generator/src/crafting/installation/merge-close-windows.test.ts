@@ -296,8 +296,7 @@ describe("merging close enable windows", () => {
                 broken_by: "Supply stops", recovered_after_window_cycles: null } };
         });
         const listed = list(baseline);
-        // once before the trials on one copy, once after them
-        expect(replaced.mock.calls).toEqual([[true], [true]]);
+        expect(replaced).toHaveBeenCalledExactlyOnceWith(true);
         expect(listed.deciders).toBe(3);
         expect(listed.result.clock_windows).toEqual(baseline.clock_windows);
         expect(listed.assessment.disturbance_trial?.on_copies?.survives).toBe(true);
