@@ -15,6 +15,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - contracts: the run option `log_timetable` marks the maker log's timetable; a session counts that answer toward its bounds as the same run without it
 - contracts: a session keeps finished warm-ups, 6 MiB at most, and a later run with the same start goes on from one; the loop ledger names the ticks as `warmup_reused`
 - simulation: a run that does not record its output hands moves the output lines that feed each other as one path; records and state keys still name each line
+- simulation: a tick visits the inserters on the update list without a copy of it, and reads all wake-ups in one pass
 - simulation: the drill warm-up replay also runs where a run records its timetable, and records the cycles it leaves out
 
 - planning: balance ingredient transfers across imported splitter routes

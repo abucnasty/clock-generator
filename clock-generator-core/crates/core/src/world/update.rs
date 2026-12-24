@@ -19,9 +19,9 @@ use super::ControlKind;
 use super::{
     Container, ContainerKind, DRILL_DISABLED_BY_CONTROL_BEHAVIOR, DRILL_WAITING_FOR_SPACE, Env, InserterPhase, Item, Machine, MachineStatus,
     SleepReason, Target, World, hand_reason, inserter_end_of_tick, next_due, phase_rule, phase_step,
-    shown_state,
+    shown_state, sleep_reason,
 };
-use super::inserter::{drop_room_for_stack, drop_takes_nothing, pickup_lines_still, pickup_waits_for_items, sleep_after_step};
+use super::inserter::{drop_room_for_stack, drop_takes_nothing, pickup_lines_still, pickup_waits_for_items};
 use crate::fluid::timeline::Timeline;
 #[cfg(feature = "wakecheck")]
 use super::inserter::shown_enabled_unkept;
@@ -218,7 +218,7 @@ impl World {
             return;
         }
         let mut env = Env { machines, containers, belts, sched, casting: casting.as_mut(), rule_read: None, tick: *tick };
-        let reason = sleep_after_step(ins, &env, stayed);
+        let reason = sleep_reason(ins, &env, stayed);
         let Some(reason) = reason else {
             env.sched.members[member].leaving = false;
             return;
