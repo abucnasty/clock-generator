@@ -63,7 +63,7 @@ fn belt_bytes(belts: &Belts) -> usize {
         let evidence = hands.evidence.as_ref().map_or(0, |e| e.continuation_clone_bytes(belt.next_id.max(0) as usize));
         (slice_bytes(&belt.put) + slice_bytes(&belt.order) + slice_bytes(&belt.lines) + lines
             + slice_bytes(&belt.splitters) + slice_bytes(&belt.drops) + slice_bytes(&belt.ends.loaders)
-            + slice_bytes(&belt.ends.cuts) + slice_bytes(&belt.ends.pending) + slice_bytes(&hands.drops)
+            + slice_bytes(&belt.ends.sections) + slice_bytes(&belt.ends.cuts) + slice_bytes(&belt.ends.pending) + slice_bytes(&hands.drops)
             + slice_bytes(&hands.done) + done).saturating_add(evidence)
     });
     (slice_bytes(&belts.belts) + slice_bytes(&belts.lanes) + slice_bytes(&belts.traffics)

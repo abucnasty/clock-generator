@@ -561,7 +561,7 @@ function spanPartsOf(answer: any): { made: ReturnType<typeof madeAtEndsOf>; last
 
 function hookRun<T>(kind: "copies" | "alone" | "span" | "takes", input: CopiesSeamInput | AloneSeamInput, read: (answer: any, request: string) => T): T {
     const { to, counted } = session();
-    const request = "ids" in input ? requestOf(input.config, input.options, { drops: true, shadow: true, output_lines: false })
+    const request = "ids" in input ? requestOf(input.config, input.options, { drops: true, flat_drops: true, shadow: true, output_lines: false })
         : copiesRequestOf(input, kind === "copies" ? { shadow: true, output_lines: false }
             : { copies: true, shadow: true, flat_counts: true, ...(statesOutputLines(input.config) && { line_events: true }) });
     if (request.live.length) throw new SimulatorExecutionError(`Cannot send ${request.live.join(", ")} to the simulator.`);
@@ -653,7 +653,7 @@ function ladderCoreCalls<S, F>(to: RunBackend, counted: RunCounts, input: Ladder
     const belt = stated || lines;
     for (;;) {
         const members: Record<string, boolean> = stop_at === null ? { copies: true, shadow: true, flat_counts: true }
-            : { shadow: true, ...(belt && { copies_belt: true }) };
+            : { shadow: true, ...(belt && { copies: true, copies_belt: true }) };
         if (lines) members.line_events = true;
         const request = ladderRequestOf(input, parts.window_cycles, stop_at, members);
         calls++;

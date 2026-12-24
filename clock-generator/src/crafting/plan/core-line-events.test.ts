@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { copiesTakesOf, outputLinesEvidenceOf, queuedHandsOf } from "./core-result";
+import { aloneReadOf, copiesTakesOf, outputLinesEvidenceOf, queuedHandsOf } from "./core-result";
 
 it("reads the same deliveries and queues at every cut of compact output hands", () => {
     const terminal = { line: "out", belt: 2, lane: 1 };
@@ -30,4 +30,17 @@ it("reads flat production counts in the same order as the ordinary copies member
     const made = [{ ...row, counts: [{ tick: 7, amount: 4 }, { tick: 12, amount: 0.5 }] }];
     expect(copiesTakesOf({ ...common, made_flat: [{ ...row, counts: [7, 4, 12, 0.5] }] })).toEqual(copiesTakesOf({ ...common, made }));
     expect(() => copiesTakesOf({ ...common, made_flat: [{ ...row, counts: [7] }] })).toThrow();
+});
+
+it("reads drops and pickups with null hands and different item qualities in the named recorders", () => {
+    const item = { name: "iron-plate", quality: "rare" } as const;
+    const row = { id: "inserter:1", hand_sizes: [[item, 7]], hand_ends: [12], last_tick: 15 };
+    const plain = { drops: [{ ...row, hands: [{ tick: 4, item: null, items: 2 }, { tick: 12, item, items: 7 }],
+        pickups: [{ tick: 8, item, items: 7 }] }] };
+    const compact = (code: number) => ({ drops: { items: [{ ...item, quality: "normal" }, item],
+        rows: [{ ...row, hands: [4, null, 2, 12, code, 7], pickups: [8, code, 7] }] } });
+    const read = (answer: unknown) => aloneReadOf(answer, [row.id], [row.id]);
+    expect(read(compact(1)).recorders).toEqual(read(plain).recorders);
+    expect(read(compact(1)).handOf(row.id, item)).toBe(7);
+    expect(() => read(compact(2))).toThrow();
 });

@@ -296,7 +296,7 @@ impl CopiesRecord {
 }
 
 /// The members a run of the copies adds to its record
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Beside<'a> {
     pub(crate) flat_counts: bool,
     pub(crate) lanes: Option<Value>,
