@@ -6,14 +6,14 @@ id: site-and-sidecar-publishing
 # How the site is published
 
 `release.yml` releases the clock generator and deploys the site to Cloudflare, at <https://clock.abucnasty.dev>.
-It starts the tests of `test.yml` first, unless a pull request already passed them on the same files (see
-[Tests that a pull request already passed](#tests-that-a-pull-request-already-passed)). If a test is not correct, the
+It starts the tests of `test.yml` first, unless a push to `master` already passed them on the same files (see
+[Tests that master already passed](#tests-that-master-already-passed)). If a test is not correct, the
 workflow does not release or deploy.
 
 ## A push to master
 
-Each push to `master` starts Test and Release independently. Test checks the pushed commit even when Release reuses a
-pull request result. Release does not wait for this separate Test run or use it as evidence for deployment.
+Each push to `master` starts Test and Release. Test checks the pushed commit. Release waits for this Test run, and uploads the
+preview when the run passed. If the run did not pass, Release runs the tests itself first.
 
 The `preview` job of `release.yml` uploads `master` as a version of the Worker that is not
 deployed, with `wrangler versions upload --preview-alias master`. Its address is
@@ -36,26 +36,25 @@ that branch.
 The `build` job builds the branch and has no secrets. The `upload` job has the secrets. It uploads the files that the
 `build` job made, with `wrangler.jsonc` from `master`, and runs no code of the branch.
 
-## Tests that a pull request already passed
+## Tests that master already passed
 
-The `tests` job of `release.yml` takes about 6.5 minutes, and the `test.yml` run of the pull request usually tested the
-same files. To save the time, each run of `test.yml` on a pull request to `master` or `prod` uploads a small artifact. Its name is
-`tested-tree-<tree>`, where `<tree>` is the Git tree of the merge commit that the run tested. The artifact stays for 14
-days. The `lookup` job of `release.yml` starts first. It runs `.github/scripts/tested-tree.sh`, which gets the tree of the
-pushed commit and looks for an artifact with that name. The script accepts the artifact only if all these are true:
+The `tests` job of `release.yml` takes about 6.5 minutes. To save the time, the `lookup` job starts first and looks for a run that
+tested the same files. It runs `.github/scripts/tested-tree.sh`, which gets the Git tree of the pushed commit. The script looks for
+that tree in the newest 100 runs of `test.yml` for a push to `master`. It accepts a run only if the run passed.
 
-- The artifact has not expired.
-- Its workflow run is `.github/workflows/test.yml`, on the event `pull_request`, and it ended with success.
-- The head repository of the run is this repository. A pull request from a fork can change the workflow and upload a
-  false artifact, so the script does not trust it.
+A run of a pull request does not count. It can test a quick build of the Rust core, which is not the file that ships. A run by hand
+does not count, because it can leave out the generation tests.
 
-A run without the generation or record tests because the pull request changed documentation only is accepted. The
-pull request passed under that rule. The script shows `tested` or `not tested` with the reason in the summary of the
-`lookup` job.
+- On a push to `master`, `test.yml` and `release.yml` start at the same time. The `lookup` job waits until the Test run is complete, for
+  40 minutes at most.
+- On a push to `prod`, the `lookup` job does not wait. The files of a release have a new version, so `master` did not test
+  them. The `tests` job runs.
+
+The script shows `tested` or `not tested` with the reason in the summary of the `lookup` job.
 
 If the tree is tested, the `tests` job does not start. The `release` and `preview` jobs start when the tests passed, or
 when they did not start because the tree is tested. They do not start when the tests failed or were cancelled. If the
-script finds no artifact, or cannot read GitHub, the tests run as before.
+script finds no such run, or cannot read GitHub, the tests run.
 
 The `production` job needs the `release` job, and the two run on `prod` only. `production` starts when the `release` job succeeded, also when the
 `tests` job did not start because the tree is tested. It does not start when the `release` job failed, was skipped or
@@ -64,8 +63,8 @@ was cancelled. Its `if` line has a status function (`!cancelled()`) for this rea
 `clock-generator/tests/scripts/release-workflow.test.ts` checks that each job of `release.yml` that needs another job has
 a status function. It also checks that `PREVIEW_COMMIT` is set on the build line of the `preview` job and nowhere else in `release.yml`.
 
-When the squash merge and the tested pull request merge commit have the same Git tree, Release can reuse the result.
-If other merges changed the tree, Release runs its own tests alongside Test. A manual Release run always runs its tests.
+A manual Release run always runs its tests. Each job that deploys compiles the Rust core itself with `npm run build`, from the
+commit that it deploys. It uses no cache.
 
 ## Which merges release
 
@@ -75,8 +74,8 @@ a commit of `master`, or at `prod` for a fix that cannot wait. The names and tit
 A merge into `master` has a preview deployment and no release.
 
 The release branch contains `prod` when its pull request opens. Thus the merge has no conflict, and its files are those
-that the pull request tested. GitHub does not make sure of this: it is a step of the procedure. If `prod` changed after the
-checks, the files of the merge are new, and `release.yml` runs its tests before it releases. After the release, a pull request brings `prod` back into `master` with a merge commit.
+that the pull request tested. GitHub does not make sure of this: it is a step of the procedure. `release.yml` runs its tests on
+the merge before it releases. After the release, a pull request brings `prod` back into `master` with a merge commit.
 
 ## A new version
 

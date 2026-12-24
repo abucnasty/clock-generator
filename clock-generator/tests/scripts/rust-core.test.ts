@@ -37,13 +37,22 @@ describe('rust-core.sh', () => {
         write('repo/clock-generator-core/Cargo.toml', '');
         write('repo/.github/scripts/rust-core.sh', fs.readFileSync(path.join(scripts, 'rust-core.sh'), 'utf8'), 0o755);
         // the real check has its own tests; this one notes what it is asked, and fails for the key `bad`
-        write('repo/.github/scripts/core-cache-key.sh', '#!/bin/sh\necho "$*" >> "$STUB/checks"\n[ "$3" != bad ]\n', 0o755);
+        write('repo/.github/scripts/core-cache-key.sh', `#!/bin/sh
+if [ "$1" = settings ]; then
+  [ "$3" != unknown ] || exit 2
+  [ "$3" != quick ] || printf 'CARGO_PROFILE_X_LTO=thin-%s\\nCARGO_PROFILE_X_CODEGEN_UNITS=4\\n' "$2"
+  exit 0
+fi
+echo "$*" >> "$STUB/checks"
+[ "$4" != bad ]
+`, 0o755);
         write('bin/rustup', '#!/bin/sh\necho "$*" >> "$STUB/rustup.calls"\n[ -z "$RUSTUP_FAILS" ]\n', 0o755);
         // builds the file of its script, after the file `go` is there when HOLD is set
         write('bin/npm', `#!/bin/sh
 [ -z "$HOLD" ] || timeout 15 sh -c 'until [ -e "$STUB/go" ]; do sleep 0.05; done'
 [ "$NPM_FAILS" != "$2" ] || { echo "error[E0308]: mismatched types"; exit 1; }
 [ "$NPM_DIES" != "$2" ] || kill -9 $PPID
+echo "$CARGO_PROFILE_X_LTO $CARGO_PROFILE_X_CODEGEN_UNITS" > "$STUB/$2.settings"
 case $2 in
   build:core-addon) mkdir -p ../clock-generator-core/target; echo new > ../${addon} ;;
   build:core) mkdir -p src/worker/core; echo new > src/worker/core/engine_wasm_session.wasm ;;
@@ -57,8 +66,30 @@ esac
         expect(run(['ready', 'addon', 'wasm']).status).toBe(0);
         expect(read(`repo/${addon}`)).toBe('new\n');
         expect(read(`repo/${wasm}`)).toBe('new\n');
-        expect(read('checks')).toBe('check addon a\ncheck wasm w\n');
+        expect(read('checks')).toBe('check addon shipping a\ncheck wasm shipping w\n');
         expect(read('rustup.calls')).toContain('--target wasm32-unknown-unknown');
+    });
+
+    it('compiles the shipping way without any setting, and the quick way with the settings of each build', () => {
+        for (const env of [undefined, { CORE_BUILD: 'shipping' }]) {
+            run(['start', 'addon', 'wasm'], env);
+            expect(run(['ready', 'addon', 'wasm'], env).status).toBe(0);
+            expect(read('build:core-addon.settings')).toBe(' \n');
+            expect(read('build:core.settings')).toBe(' \n');
+        }
+        fs.rmSync(path.join(dir, 'checks'));
+        const quick = { CORE_BUILD: 'quick', ADDON_KEY: 'a', WASM_KEY: 'w' };
+        run(['start', 'addon', 'wasm'], quick);
+        expect(run(['ready', 'addon', 'wasm'], quick).status).toBe(0);
+        expect(read('build:core-addon.settings')).toBe('thin-addon 4\n');
+        expect(read('build:core.settings')).toBe('thin-wasm 4\n');
+        expect(read('checks')).toBe('check addon quick a\ncheck wasm quick w\n');
+    });
+
+    it('compiles nothing when it does not know the way', () => {
+        run(['start', 'addon'], { CORE_BUILD: 'unknown' });
+        expect(run(['ready', 'addon'], { CORE_BUILD: 'unknown' }).status).toBe(1);
+        expect(fs.existsSync(path.join(repo, addon))).toBe(false);
     });
 
     it('returns before the compile ends, and waits for it in `ready`', () => {

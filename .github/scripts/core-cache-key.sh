@@ -1,14 +1,21 @@
 #!/usr/bin/env bash
-# core-cache-key.sh key <addon|wasm>
-# core-cache-key.sh check <addon|wasm> <key>
+# core-cache-key.sh key <addon|wasm> <shipping|quick>
+# core-cache-key.sh check <addon|wasm> <shipping|quick> <key>
+# core-cache-key.sh settings <addon|wasm> <shipping|quick>
 #
 # The cache key of the compiled Rust core in test.yml: `addon` is the Node add-on (clock-generator-core/target/engine-node.node),
 # `wasm` the module of the site (clock-generator-ui/src/worker/core/engine_wasm_session.wasm).
 #
+# The second name is the way of compiling. `shipping` is the way of the site and of the add-on that users run: the profiles
+# of clock-generator-core/Cargo.toml as they are. `quick` is the same source compiled in parts side by side, which takes less than half
+# the time and gives a slightly slower core with the same results: for the Test runs of pull requests only. The key
+# holds the way by name, so no lookup for one of them can find a build of the other. `settings` prints the variables that a
+# compile needs for it, one `NAME=value` a line, and nothing for `shipping`.
+#
 # `key` prints the key. A cached build is used in place of a new one, so the key holds everything that goes into the build:
 # the runner (system, processor type, image and its version), the version of Rust, the cargo profile, and one hash over the
-# files of the commit (their paths and contents), the npm script that builds, and the variables that change what cargo
-# does. It is exact: never look it up with a shorter key to fall back to. Raise VERSION when the way of building changes
+# files of the commit (their paths and contents), the npm script that builds, the variables that change what cargo
+# does, and the `settings`. It is exact: never look it up with a shorter key to fall back to. Raise VERSION when the way of building changes
 # in a way that none of these shows.
 #
 # `check` runs after a build, in the job that built. It fails when Rust is not the version of the key, or when cargo read
@@ -23,10 +30,12 @@ set -euo pipefail
 
 # 2: each job compiles for itself, the add-on and the module side by side (rust-core.sh)
 VERSION=2
-usage() { sed -n '2,3s/^# /usage: /p' "$0" >&2; exit 2; }
-[ $# -ge 2 ] || usage
+usage() { sed -n '2,4s/^# /usage: /p' "$0" >&2; exit 2; }
+[ $# -ge 3 ] || usage
 MODE=$1
 KIND=$2
+BUILD=$3
+case $BUILD in shipping | quick) ;; *) usage ;; esac
 ROOT=$(git rev-parse --show-toplevel)
 CORE=clock-generator-core
 
@@ -36,6 +45,7 @@ case $KIND in
   addon)
     PATHS+=("$CORE/crates/job" "$CORE/crates/node")
     PROFILE=addon
+    VARIABLES=CARGO_PROFILE_ADDON
     PACKAGE=clock-generator/package.json
     SCRIPT=build:core-addon
     DEPS=$CORE/target/addon/libengine_node.d
@@ -43,6 +53,7 @@ case $KIND in
   wasm)
     PATHS+=("$CORE/crates/wasm-session")
     PROFILE=wasm32-release
+    VARIABLES=CARGO_PROFILE_RELEASE
     PACKAGE=clock-generator-ui/package.json
     SCRIPT=build:core
     DEPS=$CORE/target/wasm32-unknown-unknown/release/engine_wasm_session.d
@@ -50,13 +61,20 @@ case $KIND in
   *) usage ;;
 esac
 
+settings() {
+  if [ "$BUILD" = quick ]; then
+    # four parts: a runner has four processors
+    printf '%s\n' "${VARIABLES}_LTO=thin" "${VARIABLES}_CODEGEN_UNITS=4"
+  fi
+}
+
 key() {
   local files script settings hash
   files=$(git -C "$ROOT" ls-tree -r HEAD -- "${PATHS[@]}")
   script=$(git -C "$ROOT" show "HEAD:$PACKAGE" | jq -er --arg name "$SCRIPT" '.scripts[$name]')
   settings=$(env -0 | { grep -zE '^(CARGO|RUST|CLOCK_GENERATOR_CORE_)' || true; } | sort -z | sha256sum)
-  hash=$(printf '%s\n' "$files" "$script" "$settings" | sha256sum | cut -d ' ' -f 1)
-  echo "rust-core-$KIND-v$VERSION-${RUNNER_OS:?}-${RUNNER_ARCH:?}-${ImageOS:?}-${ImageVersion:?}-rust${RUST_VERSION:?}-$PROFILE-$hash"
+  hash=$(printf '%s\n' "$files" "$script" "$settings" "$(settings)" | sha256sum | cut -d ' ' -f 1)
+  echo "rust-core-$KIND-$BUILD-v$VERSION-${RUNNER_OS:?}-${RUNNER_ARCH:?}-${ImageOS:?}-${ImageVersion:?}-rust${RUST_VERSION:?}-$PROFILE-$hash"
 }
 
 check() {
@@ -89,7 +107,8 @@ check() {
 }
 
 case $MODE in
-  key) [ $# = 2 ] || usage; key ;;
-  check) [ $# = 3 ] || usage; check "$3" ;;
+  key) [ $# = 3 ] || usage; key ;;
+  check) [ $# = 4 ] || usage; check "$4" ;;
+  settings) [ $# = 3 ] || usage; settings ;;
   *) usage ;;
 esac

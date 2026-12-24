@@ -408,7 +408,15 @@ compile before the tests, and a compile that failed fails the job.
 `Rust core` saves a new add-on in the cache and `UI build` a new module, each after its tests passed. The other jobs do
 not wait for the Rust tests, so only `Rust core` tells that one failed: it has to be a required check in the ruleset.
 
-[`core-cache-key.sh`](.github/scripts/core-cache-key.sh) makes both keys and lists what is in them. There is no fallback to a
+There are two ways to compile it. The **shipping** way uses the profiles of `clock-generator-core/Cargo.toml` as they are: all that ships
+is built with it, and so is each run on `master` and each release. The **quick** way compiles the same source in parts side by side. It takes less
+than half the time and gives a slightly slower core with the same results. A pull request takes the shipping build of `master` from the
+cache when there is one for its sources. Only when there is none, because it changes the core, does it compile the quick way. So a fault
+that only the shipping build has shows in the `master` run after the merge, before a release. The cache keys name the way, so a run that
+ships never finds a quick build. A run by hand compiles the shipping way, unless you start it on another branch than `master` with
+`-f quick_core=true`.
+
+[`core-cache-key.sh`](.github/scripts/core-cache-key.sh) makes the keys and lists what is in them. There is no fallback to a
 similar key. A new source folder, build setting or build script of the core belongs in that list; a job that compiles fails when
 cargo read a file that the key does not hold. A pull request reads the entries of `master` and its own. A release has no key and
 builds its own. You can re-run one job alone: it looks the cache up again, and compiles when the entry is gone.
@@ -472,12 +480,13 @@ versions and nothing else. Only a push to `prod` releases and deploys, and only 
 On a push to `prod`, `release.yml` tags and releases a generator version that has no release yet, and deploys that tag to
 production. A push where the generator version is not new fails.
 
-Release saves its own test run when the pushed tree matches a tree already tested by a successful same-repository pull
-request (`.github/scripts/tested-tree.sh`). On a lookup miss, Release runs its tests. The standalone Test run checks every
-push to `master` independently of that lookup.
+Release saves its own test run when the Test run of a push to `master` passed on the same tree
+(`.github/scripts/tested-tree.sh`). On a push to `master` it waits for that run before it uploads the preview. On a lookup miss, Release
+runs its tests: a release has a new version, so its tree was never on `master`. The run of a pull request does not count, because it may
+have tested a [quick build of the Rust core](#the-compiled-rust-core).
 
 The two merge commits matter. A release branch contains `prod` when its pull request opens, so the merge has no conflict and
-gives the files that were tested. GitHub does not check this. If `prod` moved after the checks, the files of the merge are new, and Release runs its tests
+gives the files that were tested. GitHub does not check this. Release runs its tests on the merge
 before it releases, without the record check. The return puts `prod` into the history of `master`. A squashed return
 leaves it out, and the next release then conflicts with the last one.
 
