@@ -8,6 +8,17 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: count a rounded crafting speed as the game's exact one
+
+A crafting speed typed with rounding (such as 86.1655 for the game's 86.16550000000001) counts as the game's exact speed. Only the proof data
+of these five jobs moved: the results hash of their alternatives. No selected clock, verdict, rate, period, wake-up count or window changed.
+
+- config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK — results hash of 11 alternatives moved (86.1655 counts as 86.16550000000001); `coordinated_sources` stays selected at 240 a second, period 72 ticks.
+- variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP — results hash of 11 alternatives moved, the same cause; `coordinated_sources` stays selected at 240 a second, period 72 ticks.
+- variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS — results hash of 8 alternatives moved, the same cause; `coordinated_sources` stays selected at 220 a second, period 48 ticks.
+- config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN — results hash of 3 alternatives moved (63.007813 counts as 63.00781250000001); `coordinated_sources` stays selected at 480 a second, period 168 ticks.
+- variants-SUPERCAPACITOR_960_11_WITNESS — results hash of 1 alternative moved (83.9155 and 92.388 count as their game values); `takt_batches_observed_witness` stays selected at 87.2727 a second, period 10648 ticks.
+
 ## feature: stop trying clocks that builds do not select (#1251)
 
 The generator makes no simulator-only short-period clock, no clock that repeats after 2 or 3 times the primary's output cycles, and no other clock at 3 or 5 output swings. It also checks a clock with the takers of one machine in the default order alone, which moves no record.
