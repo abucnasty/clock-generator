@@ -5,7 +5,7 @@ const ts = require("typescript");
 
 const browserEntries = ["browser", "light", "worker-engine", "search-route"];
 const root = path.resolve(__dirname, "..");
-const project = path.resolve(process.argv[2] ?? "tsconfig.json");
+const project = path.resolve(process.argv[2] ?? "tsconfig.build.json");
 const { config, error } = ts.readConfigFile(project, ts.sys.readFile);
 if (error) throw Error(ts.flattenDiagnosticMessageText(error.messageText, "\n"));
 const { fileNames, options } = ts.parseJsonConfigFileContent(config, ts.sys, path.dirname(project));

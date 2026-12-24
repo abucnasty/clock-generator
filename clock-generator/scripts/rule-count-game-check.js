@@ -7,7 +7,7 @@
 // A): the same build, unclocked and clocked, counted the rule's way from recordings of the game and from the
 // simulator's runs of its config, per group. SAMPLE names the sample (default ADVANCED_CIRCUIT_240: machine-to-machine
 // inputs and outputs that take part hands). The first window cycle of each recording is left out, as the scaffold
-// tests leave it out. Run the game under the harness lock, one at a time. Needs `npx tsc` first.
+// tests leave it out. Run the game under the harness lock, one at a time. Needs `npm run compile` first.
 //
 // A run is timed in game ticks, as the game tests are (scripts/game-run.js): after the warm-up a build runs until its final
 // machines have made the target amount over the trailing minute, which is printed (for the unclocked build it only says how

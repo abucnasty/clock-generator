@@ -10,7 +10,7 @@
 // products_finished), as the series' recording_check.py cuts it.
 // Prints a JSON line a machine and a table: starts a minute by the method and by the balance, ticks only in one or the
 // other, and the difference in % (base: the balance). The miss line is 5 a minute or 5%, whichever is larger.
-// Needs `npx tsc` first.
+// Needs `npm run compile` first.
 const fs = require("fs");
 const path = require("path");
 const { dist } = require("./lib");

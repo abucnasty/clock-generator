@@ -120,7 +120,8 @@ export default defineConfig([
       ecmaVersion: 2020,
       globals: globals.browser,
       parserOptions: {
-        project: './tsconfig.eslint.json',
+        // the types come from the nearest tsconfig.json. With references in it, ESLint opens each file by itself, which is slower
+        projectService: true,
         tsconfigRootDir: import.meta.dirname,
       },
     },

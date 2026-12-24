@@ -471,7 +471,7 @@ examples. The three examples are also blast jobs. So an engine change that moves
 
 ```bash
 npm ci                              # the packages of the engine and of the UI
-npm run build:deps                  # the engine's build (dist/), which the UI loads
+npm run build -w clock-generator    # the engine's build (dist/), which the UI loads
 npm run build:core                  # the Rust core's module, src/worker/core/engine_wasm_session.wasm
 npm run refresh:worker-reference    # generates and checks the three examples, and writes the files that changed
 ```

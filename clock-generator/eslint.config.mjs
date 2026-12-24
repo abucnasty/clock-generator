@@ -142,7 +142,8 @@ export default defineConfig([
       ecmaVersion: 2020,
       globals: globals.node,
       parserOptions: {
-        project: './tsconfig.eslint.json',
+        // the types come from the nearest tsconfig.json. A second one below this folder makes ESLint load the engine twice
+        projectService: true,
         tsconfigRootDir: import.meta.dirname,
       },
     },
