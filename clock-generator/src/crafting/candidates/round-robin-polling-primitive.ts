@@ -1,7 +1,7 @@
 import { planningPeriodOf } from "../../config/planning-period";
 import { sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
-import { compareRateToCapacity, composedPeriod, rateText } from "../../config/setpoint-rate";
+import { compareRateToCapacity, composedPeriod, isAboveCapacity, rateText } from "../../config/setpoint-rate";
 import { ratioOf } from "../../entities/traits/ratio";
 import assert from "../../common/assert";
 import type { Config } from "../../config/schema";
@@ -95,7 +95,7 @@ export function constructPrimitiveRoundRobinPolling(config: Config): PrimitiveRo
         assert(!capacity.above, `The current configuration cannot meet the setpoint of ${rateText(target.exact_setpoint)} items/second. Total output capacity is ${capacity.bound} items/second.`);
     } else {
         const capacity = capacities.reduce((sum, part) => sum.add(part), fraction(0)).multiply(target.copies);
-        assert(capacity.toDecimal() >= target.total_production_rate.amount_per_second.toDecimal(), "The current configuration cannot meet the setpoint.");
+        assert(!isAboveCapacity(target.total_production_rate.amount_per_second.toDecimal(), capacity.toDecimal()), "The current configuration cannot meet the setpoint.");
     }
     const cycle = OutputCyclePlan.create(target, registry, config, fraction(1), config.overrides);
     const output_paths = output_machines.map(machine => outputPathOf(machine, registry));

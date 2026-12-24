@@ -397,10 +397,10 @@
         "recipe_or_resource": "iron-plate",
         "prototype": "electric-furnace",
         "prototype_type": "furnace",
-        "speed": 86.1655,
+        "speed": 86.16550000000001,
         "energy_required": 3.2,
         "ticks_per_craft": 2.2282700152613284,
-        "crafts_per_tick": 0.4487786458333333,
+        "crafts_per_tick": 0.4487786458333334,
         "productivity": 50,
         "bonus_per_craft": 0.5,
         "ticks_per_bonus": 1.1141350076306642,
@@ -411,14 +411,14 @@
               "quality": "normal"
             },
             "per_craft": 1,
-            "per_second": 26.92671875,
-            "per_tick": 0.4487786458333333
+            "per_second": 26.926718750000003,
+            "per_tick": 0.4487786458333334
           }
         ],
-        "insertion_duration_ticks": 49.02194033574923,
+        "insertion_duration_ticks": 49.02194033574922,
         "crafts_per_second": {
-          "numerator": 172331,
-          "denominator": 6400
+          "numerator": 8616550000000001,
+          "denominator": 320000000000000
         }
       },
       "yield": {
@@ -438,8 +438,8 @@
               "denominator": 2
             },
             "per_second": {
-              "numerator": 516993,
-              "denominator": 12800
+              "numerator": 43650735441415,
+              "denominator": 1080729165869
             },
             "main": true,
             "stochastic": false
@@ -505,10 +505,10 @@
         "recipe_or_resource": "iron-plate",
         "prototype": "electric-furnace",
         "prototype_type": "furnace",
-        "speed": 86.1655,
+        "speed": 86.16550000000001,
         "energy_required": 3.2,
         "ticks_per_craft": 2.2282700152613284,
-        "crafts_per_tick": 0.4487786458333333,
+        "crafts_per_tick": 0.4487786458333334,
         "productivity": 50,
         "bonus_per_craft": 0.5,
         "ticks_per_bonus": 1.1141350076306642,
@@ -519,14 +519,14 @@
               "quality": "normal"
             },
             "per_craft": 1,
-            "per_second": 26.92671875,
-            "per_tick": 0.4487786458333333
+            "per_second": 26.926718750000003,
+            "per_tick": 0.4487786458333334
           }
         ],
-        "insertion_duration_ticks": 49.02194033574923,
+        "insertion_duration_ticks": 49.02194033574922,
         "crafts_per_second": {
-          "numerator": 172331,
-          "denominator": 6400
+          "numerator": 8616550000000001,
+          "denominator": 320000000000000
         }
       },
       "yield": {
@@ -546,8 +546,8 @@
               "denominator": 2
             },
             "per_second": {
-              "numerator": 516993,
-              "denominator": 12800
+              "numerator": 43650735441415,
+              "denominator": 1080729165869
             },
             "main": true,
             "stochastic": false

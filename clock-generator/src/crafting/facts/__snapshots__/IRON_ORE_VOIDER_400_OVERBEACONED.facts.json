@@ -23,7 +23,7 @@
         "recipe_or_resource": "iron-ore-recycling",
         "prototype": "recycler",
         "prototype_type": "furnace",
-        "speed": 26.634375,
+        "speed": 26.634375000000002,
         "energy_required": 0.03125,
         "ticks_per_craft": 0.0703977472720873,
         "crafts_per_tick": 14.205,
