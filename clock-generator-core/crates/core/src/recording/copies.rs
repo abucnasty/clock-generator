@@ -278,7 +278,7 @@ impl CopiesRecord {
         let rows = move || self.rows.iter().flat_map(move |(row, takers)| takers.iter().flatten().map(move |&at| (row, &self.takers[at])));
         CopiesMember {
             last_tick: rows().map(|(_, (_, _, d))| d.last_tick).fold(0, i64::max),
-            made: self.made(|counts| list(counts.map(|(tick, amount)| Amount { amount, tick }))),
+            record: self,
             run_last_tick: self.run_last_tick,
             stops: list(self.stops.iter().map(move |s| Stopped {
                 copy: s.copy, inserter_id: &s.inserter_id,
@@ -298,15 +298,16 @@ impl CopiesRecord {
 /// The members a run of the copies adds to its record
 #[derive(Default)]
 pub(crate) struct Beside<'a> {
+    pub(crate) flat_counts: bool,
     pub(crate) lanes: Option<Value>,
     pub(crate) output_belt: Option<&'a crate::output_belt_hands::Hands>,
     pub(crate) output_key: Option<Value>,
     pub(crate) trace: Option<Value>,
 }
 
-struct CopiesMember<'a, M, S, H, T> {
+struct CopiesMember<'a, S, H, T> {
     last_tick: i64,
-    made: M,
+    record: &'a CopiesRecord,
     run_last_tick: i64,
     stops: S,
     taker_hands: H,
@@ -314,14 +315,19 @@ struct CopiesMember<'a, M, S, H, T> {
     beside: Beside<'a>,
 }
 
-impl<M: Serialize, S: Serialize, H: Serialize, T: Serialize> Serialize for CopiesMember<'_, M, S, H, T> {
+impl<S: Serialize, H: Serialize, T: Serialize> Serialize for CopiesMember<'_, S, H, T> {
     fn serialize<W: serde::Serializer>(&self, serializer: W) -> Result<W::Ok, W::Error> {
         use serde::ser::SerializeMap;
         let mut member = serializer.serialize_map(None)?;
-        let Beside { lanes, output_belt, output_key, trace } = &self.beside;
+        let Beside { flat_counts, lanes, output_belt, output_key, trace } = &self.beside;
         if let Some(lanes) = lanes { member.serialize_entry("lanes", lanes)?; }
         member.serialize_entry("last_tick", &self.last_tick)?;
-        member.serialize_entry("made", &self.made)?;
+        if *flat_counts {
+            member.serialize_entry("made_flat", &self.record.made_flat())?;
+        } else {
+            let made = self.record.made(|counts| list(counts.map(|(tick, amount)| Amount { amount, tick })));
+            member.serialize_entry("made", &made)?;
+        }
         if let Some(belt) = output_belt { member.serialize_entry("output_belt", &belt.member())?; }
         if let Some(key) = output_key { member.serialize_entry("output_key", key)?; }
         member.serialize_entry("run_last_tick", &self.run_last_tick)?;

@@ -307,6 +307,46 @@ function handAt(hand: z.infer<typeof wire_line_hand>, to: number): HandAt {
 }
 
 
+/** A ladder's compact rows have a nine-field header and a triple per stack.
+ * Read one hand at a time, cutting events at the same tick as handAt. */
+function* handsAt(member: Readonly<Record<string, unknown>>, to: number): Generator<HandAt> {
+    if (member.events === undefined) {
+        for (const hand of z.array(wire_line_hand).parse(member.hands)) {
+            if (hand.arrival < to) yield handAt(hand, to);
+        }
+        return;
+    }
+    const terminals = z.array(z.object({ line: z.string(), belt: wire_number.optional(), lane: wire_number.optional() })).parse(member.terminals);
+    const number = (v: unknown): number => {
+        if (typeof v !== "number") throw new Error("the core's output line event needs a number");
+        return v;
+    };
+    const by = (v: unknown) => v === null || number(v) >= to ? null : v as number;
+    const terminalOf = (v: unknown) => {
+        const terminal = terminals[number(v)];
+        if (terminal === undefined) throw new Error("the core's output line event has an unknown line");
+        return terminal;
+    };
+    if (!Array.isArray(member.events)) throw new Error("the core's output line events are not an array");
+    for (const row of member.events) {
+        if (!Array.isArray(row) || row.length < 9 || row.length % 3 !== 0) throw new Error("invalid output line event");
+        const arrival = number(row[3]);
+        if (arrival >= to) continue;
+        const queued = by(row[5]), held = by(row[6]);
+        const join = row[8] === null || (queued === null && held === null) ? null : wire_join.parse(row[8]);
+        const stacks: HandAt["stacks"] = [];
+        for (let i = 9; i < row.length; i += 3) {
+            const put = number(row[i]);
+            if (put >= to) continue;
+            const merged = by(row[i + 1]);
+            const terminal = merged === null || row[i + 2] === null ? null : terminalOf(row[i + 2]);
+            stacks.push({ put, merged, terminal });
+        }
+        yield { inserter: number(row[0]), copy: number(row[1]), line: terminalOf(row[2]).line, arrival,
+            last: by(row[4]), queued, held, crossed: by(row[7]), join, stacks };
+    }
+}
+
 /**
  * The hands of the core's member that met a queue before tick `to` (a queue refusal of a put, or a placed stack held before
  * a merge), as they stood then: each with the puts of its stacks and the tick it crossed (null where not before `to`). The
@@ -314,10 +354,15 @@ function handAt(hand: z.infer<typeof wire_line_hand>, to: number): HandAt {
  * travel after its placement and counts at its puts.
  */
 export function queuedHandsOf(member: unknown, to: number): { inserter: number; copy: number; puts: number[]; crossed: number | null }[] {
-    const { hands } = recordOf(member);
-    if (!Array.isArray(hands)) return [];
-    return z.array(wire_line_hand).parse(hands).filter(it => it.arrival < to).map(it => handAt(it, to)).filter(hand => hand.queued !== null || hand.held !== null)
-        .map(hand => ({ inserter: hand.inserter, copy: hand.copy, puts: hand.stacks.map(it => it.put), crossed: hand.crossed }));
+    const source = recordOf(member);
+    if (source.events === undefined && !Array.isArray(source.hands)) return [];
+    const queued = [];
+    for (const hand of handsAt(source, to)) {
+        if (hand.queued !== null || hand.held !== null) {
+            queued.push({ inserter: hand.inserter, copy: hand.copy, puts: hand.stacks.map(it => it.put), crossed: hand.crossed });
+        }
+    }
+    return queued;
 }
 
 
@@ -344,7 +389,7 @@ export interface OutputLinesReading {
  * - `misses`: each key of `reading.missed` with the join and tick of its own first wait in the window.
  */
 export function outputLinesEvidenceOf(value: unknown, window: [number, number], reading: OutputLinesReading = {}): OutputLinesEvidence {
-    const member = z.object({ statuses: z.array(wire_line_status), hands: z.array(wire_line_hand),
+    const member = z.object({ statuses: z.array(wire_line_status),
         window: z.tuple([wire_number, wire_number]).optional() }).parse(value);
     const [from, to] = window;
     // the core gives every event before its own window's end: a reading past it would miss what came after
@@ -370,11 +415,17 @@ export function outputLinesEvidenceOf(value: unknown, window: [number, number], 
     const waits: OutputLinesWait[] = [];
     const terminals_by_drop = new Map<string, { belt?: number; lane?: number }>();
     const hand_counts = new Map<string, { delivered: number; held: number }>();
-    for (const raw of member.hands) {
-        if (!(raw.arrival < to)) continue;
-        const hand = handAt(raw, to);
-        const reached = [...hand.stacks].filter(it => it.terminal !== null).sort((a, b) => a.merged! - b.merged!).pop()?.terminal ?? null;
-        const planned = section === undefined ? null : plannedTerminalOf(section, hand.line);
+    const planned_by_line = new Map<string, string | null>();
+    for (const hand of handsAt(recordOf(value), to)) {
+        let latest: HandAt["stacks"][number] | undefined;
+        for (const stack of hand.stacks) {
+            if (stack.terminal !== null && (latest === undefined || stack.merged! >= latest.merged!)) latest = stack;
+        }
+        const reached = latest?.terminal ?? null;
+        if (reached === null && section !== undefined && !planned_by_line.has(hand.line)) {
+            planned_by_line.set(hand.line, plannedTerminalOf(section, hand.line));
+        }
+        const planned = planned_by_line.get(hand.line) ?? null;
         const terminal: { line: string; belt?: number; lane?: number } | null = reached ?? (planned === null ? null : { line: planned });
         const where: { belt?: number; lane?: number } = terminal === null ? {} : terminal.belt !== undefined ? { belt: terminal.belt, lane: terminal.lane! } : lanes.get(terminal.line) ?? {};
         const starts = [hand.queued, hand.held].filter((tick): tick is number => tick !== null);
@@ -482,11 +533,15 @@ const wire_copies = z.object({
 });
 
 
+const wire_without_made = wire_copies.omit({ made: true });
+
 export function copiesTakesOf(value: unknown): CopyLaneTakes {
     if (value !== null && typeof value === "object" && "refused" in value) {
         throw new Error(`the core's copies refused: ${String(value.refused)}`);
     }
-    const copies = wire_copies.parse(value);
+    const flat = recordOf(value).made_flat;
+    const copies = flat === undefined ? wire_copies.parse(value)
+        : { ...wire_without_made.parse(value), made: madeAtEndsOf(flat) };
     return {
         takes: copies.takes,
         made: copies.made,

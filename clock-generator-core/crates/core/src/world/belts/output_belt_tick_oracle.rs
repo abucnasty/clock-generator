@@ -47,7 +47,7 @@ impl OutputBelt {
                 let taken: Vec<i64> = self.lines[l].stacks.iter().filter(|s| s.position < LOADER_TAKE_POSITION).map(|s| s.id).collect();
                 taken.into_iter().for_each(|id| self.forget(id));
                 let line = &mut self.lines[l];
-                line.stacks.retain(|s| s.position >= LOADER_TAKE_POSITION);
+                line.stacks.edit(|v| v.retain(|s| s.position >= LOADER_TAKE_POSITION));
                 line.end = End::Loader;
             }
         }
@@ -55,7 +55,7 @@ impl OutputBelt {
 
     /// join-model.ts `move`
     fn oracle_move_line(&mut self, l: usize) {
-        let stacks = std::mem::take(&mut self.lines[l].stacks);
+        let stacks = std::mem::take(&mut self.lines[l].stacks).into_vec();
         let (side, splitter_input, end, feeds) = {
             let line = &self.lines[l];
             (line.side, line.splitter_input, line.end, line.feeds)
@@ -99,6 +99,6 @@ impl OutputBelt {
             }
             keep.push(JoinStack { id: stack.id, position });
         }
-        self.lines[l].stacks = keep;
+        self.lines[l].stacks = keep.into();
     }
 }

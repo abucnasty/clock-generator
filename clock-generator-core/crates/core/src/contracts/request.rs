@@ -127,6 +127,10 @@ pub struct Members {
     pub transfer_plan: bool,
     /// What the lanes verdict reads of a run of the copies (`copyLaneTakes`; recording/copies.rs)
     pub copies: bool,
+    /// Encode copies.made as the same flat pairs used at ladder ends.
+    pub flat_counts: bool,
+    /// At a ladder stop, return just copies.output_belt alongside copies_at_ends.
+    pub copies_belt: bool,
     /// The output cycle plan's numbers, the output inserters and machines, the target, the window cycle (execution/outcome.rs)
     pub output_cycle_plan: bool,
     /// `fractionalStartOf`, `plannedTerminalSwingCount`, `plannedWithFractionalSwings` and each entity's total and
@@ -141,6 +145,8 @@ pub struct Members {
     /// `output_lines` of a run of the hand section (`output_belt`): each installed drop's status `hand`, the judged window
     /// and no hands. By default, record the member when the config states `output_lines`.
     pub output_lines: Option<bool>,
+    /// Encode output line evidence as compact event rows for the ladder judge.
+    pub line_events: bool,
     /// `loss_feeds`: what each cut of the loss trials did (session/loss_feeds.rs): every inserter's pickups from the cut to the
     /// restore, and the crafts finished in the cut's last bin. It keeps the run's loss series, so it is asked of a run of few
     /// trials; refused on a run of the copies
@@ -169,11 +175,14 @@ pub(crate) fn members_of(asked: Option<&OrderedJsonValue>) -> Result<Members, St
             "shadow" => &mut m.shadow,
             "transfer_plan" => &mut m.transfer_plan,
             "copies" => &mut m.copies,
+            "flat_counts" => &mut m.flat_counts,
+            "copies_belt" => &mut m.copies_belt,
             "output_cycle_plan" => &mut m.output_cycle_plan,
             "plan_marks" => &mut m.plan_marks,
             "drops" => &mut m.drops,
             "wake_activations" => &mut m.wake_activations,
             "loss_feeds" => &mut m.loss_feeds,
+            "line_events" => &mut m.line_events,
             "output_lines" => {
                 m.output_lines = Some(on);
                 continue;
