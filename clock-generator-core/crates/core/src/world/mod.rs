@@ -367,16 +367,16 @@ pub(crate) mod tests {
     }
 
     // ---- mirrored from src/simulation/components/energy.test.ts ("BurnerEnergy") ----
-    // a tick of work takes 1/120 MJ; a nutrient (item 3) is 2 MJ. The crafting's answers: a craft underway keeps the
+    // a tick of work takes 1/120 MJ (in joules here); a nutrient (item 3) is 2 MJ. The crafting's answers: a craft underway keeps the
     // machine working; with none underway and no ingredients it does not
-    pub(super) const PER_TICK: f64 = 1.0 / 120.0;
+    pub(super) const PER_TICK: f64 = 1e6 / 120.0;
     pub(super) const BUFFER_TICKS: f64 = 16.0 / 15.0;
 
     pub(super) fn burner_machine(nutrients: f64) -> Machine {
         let mut m = electric_machine();
         m.fuel_inventory.add(3, nutrients);
         m.burner = Some(Burner {
-            energy_remaining_mj: 0.0, energy_buffer_mj: 0.0, fuel_taken: 0.0, fuel_put_in: 0.0, fuel_item: 3, fuel_value_mj: 2.0,
+            energy_remaining_j: 0.0, energy_buffer_j: 0.0, fuel_taken: 0.0, fuel_put_in: 0.0, fuel_item: 3, fuel_value_j: 2e6,
             energy_per_tick: PER_TICK, buffer_ticks: BUFFER_TICKS, fuel_limit: 2.0,
         });
         m

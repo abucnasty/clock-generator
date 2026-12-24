@@ -342,7 +342,7 @@ fn write_row(world: &World, cap: usize, out: &mut Vec<f64>) {
         out.push(m.products_finished as f64);
         out.push(m.results_placed);
         if let Some(burner) = &m.burner {
-            out.extend_from_slice(&[burner.energy_remaining_mj, burner.energy_buffer_mj, burner.fuel_taken, burner.fuel_put_in]);
+            out.extend_from_slice(&[burner.energy_remaining_j / 1e6, burner.energy_buffer_j / 1e6, burner.fuel_taken, burner.fuel_put_in]);
         }
     }
     for ins in &world.inserters {
