@@ -104,6 +104,8 @@ pub struct Ends {
     pub pending: Vec<(usize, End)>,
     /// The item the belt takes away (`outputBeltOfOneCopy`'s `item`: the setpoint's), where put in from a config
     pub item: Option<usize>,
+    /// Original line index to path and half-open interval, for records and keys.
+    pub(crate) sections: Vec<(usize, i64, i64)>,
 }
 
 /// join-model.ts `land`'s rule: where a side loader's stack, `head` along its line, lands on the receiving lane among the
@@ -112,8 +114,12 @@ pub struct Ends {
 /// TypeScript's passes until nothing moves: the spot only grows, so a stack passed once is never met again
 fn side_load_spot(point: i64, head: i64, near: &[i64]) -> Option<i64> {
     debug_assert!(near.is_sorted(), "the receiving lane's stacks out of order");
+    side_load_among(point, head, near.iter().copied())
+}
+
+fn side_load_among(point: i64, head: i64, near: impl Iterator<Item = i64>) -> Option<i64> {
     let mut spot = point - STEP + head;
-    for &position in near {
+    for position in near {
         if spot - GAP < position && (position <= spot || position <= point) {
             spot = position + GAP;
         }
@@ -126,6 +132,64 @@ fn insert(line: &mut JoinLine, stack: JoinStack) {
 }
 
 impl OutputBelt {
+    /// An unbranched in-line path moves front to back before any of its side
+    /// senders. At a boundary the next stack sees the same gap in either
+    /// coordinate system. A line at least a gap long keeps a transfer out of
+    /// reach of its far end until the next tick. Keep separate lines where
+    /// splitters or the evidence recorder need to name the actual joins.
+    pub(crate) fn join_paths(&mut self) {
+        if self.hands.evidence.is_some() || !self.splitters.is_empty() || !self.ends.sections.is_empty()
+            || !self.put.is_empty() || !self.lines.iter().any(|l| l.feeds.is_some())
+            || self.lines.iter().any(|l| l.length < GAP || l.ups.len() > 1 || !l.stacks.is_empty())
+        {
+            return;
+        }
+        let mut sections = vec![(0, 0, 0); self.lines.len()];
+        for &l in &self.order {
+            let line = &self.lines[l];
+            let (root, start) = match line.feeds {
+                Some(next) => (sections[next].0, sections[next].2),
+                None => (l, 0),
+            };
+            let Some(end) = line.length.checked_add(start) else { return };
+            sections[l] = (root, start, end);
+        }
+        for &l in &self.order {
+            let (root, _, end) = sections[l];
+            self.lines[root].length = end;
+            if self.lines[l].ups.is_empty() {
+                // A side load can land just past the back of the last line.
+                sections[l].2 = i64::MAX;
+            }
+            self.lines[l].ups.clear();
+            if let Some((receiver, point)) = &mut self.lines[l].side {
+                let (path, offset, _) = sections[*receiver];
+                *receiver = path;
+                *point += offset;
+            }
+        }
+        for (_, line, spot) in &mut self.drops {
+            let (root, start, _) = sections[*line];
+            *line = root;
+            *spot += start;
+        }
+        self.order.retain(|&l| self.lines[l].feeds.is_none());
+        self.ends.sections = sections;
+    }
+
+    pub(crate) fn recorded_put(&self, (line, position): (usize, i64)) -> (usize, i64) {
+        if self.ends.sections.is_empty() { return (line, position); }
+        let (l, &(_, start, _)) = self.ends.sections.iter().enumerate()
+            .find(|&(_, &(root, start, end))| root == line && start <= position && position < end)
+            .expect("a put on a path is on one of its lines");
+        (l, position - start)
+    }
+
+    pub(crate) fn recorded_stacks(&self, l: usize) -> impl ExactSizeIterator<Item = JoinStack> + '_ {
+        let (root, start, end) = self.ends.sections.get(l).copied().unwrap_or((l, 0, i64::MAX));
+        self.lines[root].stacks.section(start, end)
+    }
+
     /// Apply the events of the next movement in the layout's order. A transfer can change the gap that another
     /// line sees in this same tick, so changes of membership are resolved at the event tick.
     fn move_at_event(&mut self) {
@@ -155,7 +219,8 @@ impl OutputBelt {
             self.move_event_line(self.order[k]);
         }
         self.trace_new_holds();
-        for l in 0..self.lines.len() {
+        for k in 0..self.order.len() {
+            let l = self.order[k];
             if self.lines[l].end == End::Opening {
                 self.resting = false;
                 let taken: Vec<i64> = self.lines[l].stacks.iter().filter(|s| s.position < LOADER_TAKE_POSITION).map(|s| s.id).collect();
@@ -272,8 +337,15 @@ impl OutputBelt {
     /// join-model.ts `land`
     fn land(&mut self, sender: usize, stack: JoinStack) -> bool {
         let (receiver, point) = self.lines[sender].side.expect("a sender");
-        let near = self.receiving_lane(receiver, point - STEP + stack.position - GAP, point + GAP - 1);
-        let Some(mut spot) = side_load_spot(point, stack.position, &near) else { return false };
+        let low = point - STEP + stack.position - GAP;
+        let spot = if self.ends.sections.is_empty() {
+            side_load_spot(point, stack.position, &self.receiving_lane(receiver, low, point + GAP - 1))
+        } else {
+            // The entire path is already in position order.
+            let near = self.lines[receiver].stacks.section(low, point + GAP);
+            side_load_among(point, stack.position, near.map(|s| s.position + low))
+        };
+        let Some(mut spot) = spot else { return false };
         let mut line = receiver;
         while spot >= self.lines[line].length && !self.lines[line].ups.is_empty() {
             spot -= self.lines[line].length;
@@ -355,7 +427,17 @@ impl OutputBelt {
     fn landing(&mut self, at: i64, tick: i64) -> Option<(usize, i64)> {
         self.advance_to(tick);
         let (line, spot) = self.drop_of(at);
-        let mut positions: Vec<i64> = self.nearby(line, spot).into_iter().map(|(p, _)| p).collect();
+        let mut positions: Vec<i64> = if !self.ends.sections.is_empty() && spot >= 2 * STEP {
+            // The landing starts at spot - STEP and is refused by spot + GAP.
+            // Only stacks within a gap and a step on either side can affect it.
+            let low = spot - STEP - GAP;
+            let high = spot + GAP + STEP;
+            let stacks = self.lines[line].stacks.section(low, high);
+            let puts = self.put.iter().filter(|&&(l, p)| l == line && (low..high).contains(&p)).map(|&(_, p)| p);
+            stacks.map(|s| s.position + low).chain(puts).collect()
+        } else {
+            self.nearby(line, spot).into_iter().map(|(p, _)| p).collect()
+        };
         positions.sort_unstable();
         self.landing_on(line, spot, &positions)
     }
@@ -487,18 +569,19 @@ impl OutputBelt {
         }
         out.push(self.ends.cuts.len() as u64);
         out.extend(self.ends.cuts.iter().map(|c| c.1.code() as u64));
-        let mut put = self.put.clone();
+        let mut put: Vec<_> = self.put.iter().map(|&p| self.recorded_put(p)).collect();
         put.sort_unstable();
         out.push(put.len() as u64);
         for (line, position) in put {
             out.push(line as u64);
             out.push(position as u64);
         }
-        for (k, line) in self.lines.iter().enumerate() {
-            if line.stacks.is_empty() {
+        for k in 0..self.lines.len() {
+            let stacks = self.recorded_stacks(k);
+            if stacks.len() == 0 {
                 continue;
             }
-            let mut positions: Vec<i64> = line.stacks.iter().map(|s| s.position).collect();
+            let mut positions: Vec<i64> = stacks.map(|s| s.position).collect();
             positions.sort_unstable();
             out.push(k as u64);
             out.push(positions.len() as u64);

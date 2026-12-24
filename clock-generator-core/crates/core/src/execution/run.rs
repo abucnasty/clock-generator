@@ -672,7 +672,7 @@ fn run_clock(
                     }
                 }
                 if !lines_asked {
-                    if let Some(belt) = world.belts.output_belt.as_mut() { belt.hands.evidence = None; }
+                    if let Some(belt) = world.belts.output_belt.as_mut() { belt.hands.evidence = None; belt.join_paths(); }
                 }
                 // `runAlone`'s recorders (`recordInserters`, on_context), where asked: before the fill, as the copies record
                 if o.record_timetable == Some(true) && !span_timetable {
@@ -734,7 +734,7 @@ fn run_clock(
                 if copies.is_none() && o.output_belt == Some(true) {
                     lines_statuses = crate::output_belt_config::install_one_copy(&mut world, &mut labels, input.config)?.statuses.filter(|_| lines_asked);
                     if !lines_asked {
-                        if let Some(belt) = world.belts.output_belt.as_mut() { belt.hands.evidence = None; }
+                        if let Some(belt) = world.belts.output_belt.as_mut() { belt.hands.evidence = None; belt.join_paths(); }
                     }
                 }
                 // useControls on a live list, in the context's order: the swap, then `controlSwapped` alarms the member
