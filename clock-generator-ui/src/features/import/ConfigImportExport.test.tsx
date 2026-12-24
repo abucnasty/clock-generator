@@ -34,7 +34,7 @@ import ironFluidChain from 'clock-generator/test-data/import/fluid-rate/iron.jso
 import copperFluidChain from 'clock-generator/test-data/import/fluid-rate/copper.json';
 import { fluidRateHandConfig } from 'clock-generator/test-data';
 import lava from 'clock-generator/test-data/import/fluid-setpoint-mixed-recipe.json';
-import { SetpointForm } from '@/features/configuration';
+import { DrillsForm, SetpointForm } from '@/features/configuration';
 import { configurationActions, configured } from '@/test/configured';
 import { build } from '@/test/fixtures';
 import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
@@ -388,7 +388,6 @@ describe('a pasted blueprint', () => {
     const two_units = twoUnitScaffold.trim();
     /** Plan as of two_units: its two copies of a unit of one machine */
     const UNIT_SPLIT = '1 group × 2 copies: 1 machines';
-    const quality_module = { items: [{ id: { name: 'quality-module' }, items: { in_inventory: [{ inventory: 4, stack: 0 }] } }] };
     /** The worker's answer to a blueprint query, from the import itself */
     const blueprintAnswer = (query: BlueprintQuery) => {
         const outcome = importBlueprint(query.text, query.inputs, data);
@@ -744,7 +743,7 @@ describe('a pasted blueprint', () => {
                 .toEqual([expect.objectContaining({ item_name: { name: "iron-plate", quality: "normal" } })]);
         });
 
-        function blueprint(settings: { filters?: 'empty' | 'stored'; recipe?: 'missing' | 'fixed' | 'saved'; single_product?: boolean; blacklist?: boolean; modules?: boolean } = {}) {
+        function blueprint(settings: { filters?: 'empty' | 'stored'; recipe?: 'missing' | 'fixed' | 'saved'; single_product?: boolean; blacklist?: boolean; unknown?: boolean } = {}) {
             const stock = (name: string) => ({ infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name, count: 50, mode: 'at-least' }] } });
             const arm = (is_circuit: boolean) => ({
                 direction: 0,
@@ -764,7 +763,8 @@ describe('a pasted blueprint', () => {
                 at(3, 'assembling-machine-2', 0.5, 2.5, { recipe: first_recipe }),
                 at(11, 'infinity-chest', 20.5, -0.5, stock('iron-plate')),
                 at(12, 'fast-inserter', 20.5, 0.5, arm(true)),
-                at(13, 'assembling-machine-2', 20.5, 2.5, { recipe: 'iron-gear-wheel', ...(settings.modules && quality_module) }),
+                at(13, 'assembling-machine-2', 20.5, 2.5, { recipe: 'iron-gear-wheel' }),
+                ...(settings.unknown ? [at(30, 'assembling-machine-2', 30.5, 2.5, { recipe: 'modded-gear' })] : []),
             ];
             if (settings.recipe) entities.push(
                 at(40, 'assembling-machine-2', 40.5, 2.5, {
@@ -897,11 +897,11 @@ describe('a pasted blueprint', () => {
             expect(lastBlueprintQuery().inputs).not.toMatchObject({ inserterFilters: { 12: [fixtureItem('iron-ore')] } });
         });
 
-        it.each([false, true])('keeps Import blocked during a filter re-read (quality module: %s)', { timeout: 20_000 }, async modules => {
+        it.each([false, true])('keeps Import blocked during a filter re-read (unknown recipe: %s)', { timeout: 20_000 }, async unknown => {
             setSetpoint({ item: fixtureItem("iron-plate"), items_per_second: 1, copies: 1 });
             const worker = validate.getMockImplementation()!;
             answerBlueprints(withoutSuggestion);
-            const { user, dialog } = await openPreview(blueprint({ single_product: true, modules }));
+            const { user, dialog } = await openPreview(blueprint({ single_product: true, unknown }));
             await untickSetpoint(user, dialog);
             expect(inSettings(dialog).queryByRole('group', { name: 'Inserter 2 filters' })).not.toBeNull();
             const releases: (() => void)[] = [];
@@ -909,13 +909,13 @@ describe('a pasted blueprint', () => {
                 if (query.kind === 'pasted-blueprint') await new Promise<void>(resolve => { releases.push(resolve); });
                 return worker(query);
             });
-            if (modules) {
+            if (unknown) {
                 // Start another edit before the held-item change. Its older reply will arrive after the re-ask.
                 await pickItem(dialog, /Filter 1: iron-plate/, /copper-ore/);
             }
             clearSlot(dialog, /Filter 2: Stone/i);
             expect(lastBlueprintQuery().inputs.setpoint?.item).toEqual(fixtureItem("iron-plate"));
-            const first = modules ? 1 : 0;
+            const first = unknown ? 1 : 0;
             expect(releases).toHaveLength(first + 1);
             const setpoint = setpointRow(dialog);
             expect(setpoint.getByRole<HTMLInputElement>('button', { name: 'Setpoint item' }).value).toBe('');
@@ -924,11 +924,11 @@ describe('a pasted blueprint', () => {
             await act(async () => { releases[first](); });
             expect(releases).toHaveLength(first + 2);
             expect(lastBlueprintQuery().inputs.setpoint?.item).not.toEqual({ name: "iron-plate", quality: "normal" });
-            expect(lastBlueprintQuery().inputs).toMatchObject({ inserterFilters: { 12: [fixtureItem(modules ? 'copper-ore' : 'iron-plate')] } });
+            expect(lastBlueprintQuery().inputs).toMatchObject({ inserterFilters: { 12: [fixtureItem(unknown ? 'copper-ore' : 'iron-plate')] } });
             expectImportBlocked();
             await act(async () => { releases[first + 1](); });
             await settled();
-            if (modules) {
+            if (unknown) {
                 await act(async () => { releases[0](); });
                 expect(slot(dialog, /Filter 1: copper-ore/)).toBeDefined();
                 expectImportBlocked();
@@ -1377,9 +1377,9 @@ describe('a pasted blueprint', () => {
     /**
      * A blueprint of copies of one unit of two machines, written as the game's JSON. A copy, top to bottom: an infinity chest
      * of copper plates, an assembler of copper cable, an assembler of electronic circuits that takes the cable and iron plates
-     * from an infinity chest beside it, and a chest for the circuits.
+     * from an infinity chest beside it, and a chest for the circuits. `machine` is more of each cable assembler.
      */
-    function circuitCopies(copies: number, parallel = false, quality_owner?: number): string {
+    function circuitCopies(copies: number, parallel = false, machine: object = {}): string {
         const entities: object[] = [];
         const add = (name: string, x: number, y: number, more: object = {}) => entities.push({ entity_number: entities.length + 1, name, position: { x, y }, ...more });
         const plates = (item: string) => ({ infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: item, count: 50, mode: 'at-least' }] } });
@@ -1388,7 +1388,7 @@ describe('a pasted blueprint', () => {
             // an inserter's direction is the side it picks up from: 0 north, 4 east
             add('infinity-chest', x, -1.5, plates('copper-plate'));
             add('fast-inserter', x, -0.5, { direction: 0 });
-            add('assembling-machine-2', x, 1.5, { recipe: 'copper-cable', ...(copy === quality_owner && quality_module) });
+            add('assembling-machine-2', x, 1.5, { recipe: 'copper-cable', ...machine });
             add('fast-inserter', x, 3.5, { direction: 0 });
             add('assembling-machine-2', x, 5.5, { recipe: 'electronic-circuit' });
             add('fast-inserter', x + 2, 5.5, { direction: 4 });
@@ -1456,8 +1456,9 @@ describe('a pasted blueprint', () => {
         return send;
     }
 
-    if (part === 'products') describe('installed quality modules in a paste', () => {
-        const textOf = (options: { modules?: boolean; no_recipe?: boolean; unknown_arm?: boolean; section_only?: boolean; unit_picker?: boolean; qualified?: boolean } = {}) => {
+    if (part === 'products') describe('an unknown recipe in a paste', () => {
+        /** Two lines, copper cable and gears; `unknown` puts a machine with an unknown recipe upstream of the cable machine */
+        const textOf = (options: { unknown?: boolean; section_only?: boolean; qualified?: boolean } = {}) => {
             const section = (first: number, x: number, material: string, recipe: string, settings: object = {}, quality = 'normal') => [
                 { entity_number: first, name: 'infinity-chest', position: { x, y: -2.5 },
                     infinity_settings: { filters: [{ index: 1, name: material, quality, count: 50, mode: 'at-least' }] } },
@@ -1466,30 +1467,28 @@ describe('a pasted blueprint', () => {
                 at(first + 3, 'fast-inserter', x, 2.5, { direction: 0 }),
                 at(first + 4, 'steel-chest', x, 3.5),
             ];
+            const cable = section(71, 0.5, 'copper-plate', 'copper-cable', options.qualified ? { recipe_quality: 'uncommon' } : {}, options.qualified ? 'uncommon' : 'normal');
             return blueprintOf([
-                ...section(71, 0.5, 'copper-plate', 'copper-cable', {
-                    ...(options.modules && quality_module), ...(options.no_recipe && { recipe: undefined }),
-                    ...(options.qualified && { recipe_quality: 'uncommon' }),
-                }, options.qualified ? 'uncommon' : 'normal').slice(0, options.unit_picker ? 3 : 5),
+                ...(options.unknown ? [at(71, 'assembling-machine-2', 0.5, -3.5, { recipe: 'modded-plate' }), ...cable.slice(1)] : cable),
                 ...(!options.section_only ? section(91, 20.5, 'iron-plate', 'iron-gear-wheel') : []),
-                ...(options.unknown_arm ? [at(101, 'fast-inserter', 3.5, 0.5, { direction: 2 })] : []),
             ]);
         };
-        const message = (number = 73) => `Remove the quality modules from Machine ${number} in Factorio, then paste again.`;
+        const message = (number = 71) => `Machine ${number} uses recipe “modded-plate”, which is missing from the recipe catalog. Choose a supported recipe in Factorio and paste again.`;
 
-        it.each([{ modules: true, section_only: true }, { modules: true, no_recipe: true }])('blocks whole Apply by original owner even when the owner is omitted from the section or has no recipe (%j)', { timeout: 20_000 }, async options => {
-            const { dialog } = await openPreview(textOf(options));
+        it('blocks whole Apply by original owner', { timeout: 20_000 }, async () => {
+            const { dialog } = await openPreview(textOf({ unknown: true, section_only: true }));
             expectImportBlocked();
             expect(within(alertIn(dialog)).getByText(message())).toBeDefined();
         });
 
-        it.each(['owner', 'independent', 'dependent', 'unmapped'] as const)('checks quality-module sources before applying any repeated-unit split (%s)', { timeout: 20_000 }, async scenario => {
+        it.each(['owner', 'independent', 'dependent', 'unmapped'] as const)('checks the sources of a cause before applying any repeated-unit split (%s)', { timeout: 20_000 }, async scenario => {
+            const owner = scenario === 'owner' ? 3 : 12;
             const read = (query: BlueprintQuery) => {
                 const answer = blueprintAnswer(query);
-                // The importer test exercises this route across a belt and chest. Supply that worker evidence here
+                // A copy with an unknown recipe is no copy of the other. Supply the cause as worker evidence here,
                 // so the two structurally identical units are still offered by the repeat planner.
-                return scenario === 'dependent' && answer.kind === 'build' ? { ...answer, paste_causes: [
-                    { code: 'quality-module' as const, entity_number: 12, dependencies: [5], unresolved: [] },
+                return answer.kind === 'build' ? { ...answer, paste_causes: [
+                    { code: 'unknown-recipe' as const, recipe: 'modded-plate', entity_number: owner, dependencies: scenario === 'dependent' ? [5] : [], unresolved: [] },
                 ] } : answer;
             };
             answerWithSplits([2], read);
@@ -1506,11 +1505,7 @@ describe('a pasted blueprint', () => {
                 }
                 return conversion;
             });
-            const { user, dialog } = await openPreview(circuitCopies(2, false, scenario === 'owner' ? 0 : 1));
-            if (scenario !== 'owner') {
-                // Restore matching speeds so the repeat proof chooses the first copy by order.
-                await typeInto(user, inSettings(dialog).getByRole('spinbutton', { name: 'Speed, Machine 3' }), '0.75');
-            }
+            const { user, dialog } = await openPreview(circuitCopies(2));
             const split = await inSettings(dialog).findByRole('radio', { name: '1 group × 2 copies: 2 machines' });
             expect(kept).toHaveBeenCalledWith([1, 2]);
             if (scenario === 'independent') expect(apply().disabled).toBe(true);
@@ -1521,13 +1516,13 @@ describe('a pasted blueprint', () => {
                 expect(props.onApplyPaste).toHaveBeenCalledTimes(1);
             } else {
                 expectImportBlocked();
-                expect(within(alertIn(dialog)).getByText(message(scenario === 'owner' ? 3 : 12))).toBeDefined();
+                expect(within(alertIn(dialog)).getByText(message(owner))).toBeDefined();
             }
         });
 
-        it.each([false, true])('blocks only the product that keeps a quality-module owner for normal and qualified items (qualified: %s)', { timeout: 20_000 }, async qualified => {
+        it.each([false, true])('blocks only the product downstream of the owner for normal and qualified items (qualified: %s)', { timeout: 20_000 }, async qualified => {
             await answerWithRealWorker();
-            const { user, dialog } = await openPreview(textOf({ modules: true, qualified }), data.names);
+            const { user, dialog } = await openPreview(textOf({ unknown: true, qualified }), data.names);
             const product = qualified ? 'Uncommon copper cable' : 'Copper cable';
             await chooseProduct(user, dialog, await within(dialog).findByRole('radio', { name: product }), product);
             expect(lastBlueprintQuery().inputs.setpoint?.item).toEqual(fixtureItem('copper-cable', qualified ? 'uncommon' : 'normal'));
@@ -1536,6 +1531,90 @@ describe('a pasted blueprint', () => {
             await chooseProduct(user, dialog, inScope(dialog).getByRole('radio', { name: /^iron.gear.wheel$/i }), 'iron.gear.wheel');
             await applyWhenReady(user);
             expect(appliedForm().machines.map(machine => machine.recipe?.name)).toEqual(['iron-gear-wheel']);
+        });
+    });
+
+    if (part === 'products') describe('installed quality modules in a paste', () => {
+        /** `count` quality modules in the module inventory of an entity: 4 of a machine, 2 of a drill, 1 of a silo */
+        const qualityModules = (inventory: number, count: number) =>
+            ({ items: [{ id: { name: 'quality-module' }, items: { in_inventory: Array.from({ length: count }, (_, stack) => ({ inventory, stack })) } }] });
+        const words = 'has quality modules. Their slower speed counts, but products of better quality are not modelled.';
+        /** The lines of the notes on quality modules, each without "please check" */
+        const qualityNotes = (dialog: HTMLElement) => {
+            withNotes(dialog);
+            return [...dialog.querySelectorAll('[data-note="speeds:quality-modules"]')].map(line => line.textContent);
+        };
+
+        it('imports two equal copies at their slower speed, with a note for each and the repeated units still offered', { timeout: 20_000 }, async () => {
+            await answerWithRealWorker();
+            const { user, dialog } = await openPreview(circuitCopies(2, false, qualityModules(4, 2)), data.names);
+            expect(importAlert()).toBeNull();
+            expect(inSettings(dialog).queryByText(`Machine 1: ${words}`)).toBeNull();
+            await user.click(inSettings(dialog).getByRole('button', { name: 'Show 2 notes' }));
+            expect(within(dialog).getByText('Speeds (2)')).toBeDefined();
+            expect(qualityNotes(dialog)).toEqual([`Machine 1: ${words}`, `Machine 3: ${words}`]);
+            await user.click(await inSettings(dialog).findByRole('radio', { name: '1 group × 2 copies: 2 machines' }));
+            expect(qualityNotes(dialog)).toEqual([`Machine 1: ${words}`, `Machine 3: ${words}`]);
+            await applyWhenReady(user);
+            // assembling machine 2 with two modules: 0.75 x (1 - 2 x 0.05)
+            expect(appliedForm().machines.map(machine => machine.crafting_speed)).toEqual([0.675, 0.75]);
+        });
+
+        it('imports one machine at its slower speed after its note is read', { timeout: 20_000 }, async () => {
+            await answerWithRealWorker();
+            const { user, dialog } = await openPreview(circuitCopies(1, false, qualityModules(4, 2)), data.names);
+            await user.click(inSettings(dialog).getByRole('button', { name: 'Show the note' }));
+            expect(within(dialog).getByText(`Machine 1: ${words}`)).toBeDefined();
+            await applyWhenReady(user);
+            expect(appliedForm().machines[0].crafting_speed).toBe(0.675);
+        });
+
+        it('names a rocket silo in front of its note', { timeout: 20_000 }, async () => {
+            await answerWithRealWorker();
+            const { dialog } = await openPreview(blueprintOf([
+                at(3, 'rocket-silo', 4.5, 4.5, { recipe: 'rocket-part', ...qualityModules(1, 4) }), at(2, 'fast-inserter', 4.5, -0.5, { direction: 0 }),
+                at(1, 'assembling-machine-2', 4.5, -2.5, { recipe: 'low-density-structure' }),
+            ]), data.names);
+            expect(importAlert()).toBeNull();
+            expect(qualityNotes(dialog)).toEqual([`Rocket silo 1: ${words}`]);
+        });
+
+        it('shows and keeps the negative speed bonus of an imported drill in its field', { timeout: 20_000 }, async () => {
+            await answerWithRealWorker();
+            const { user, dialog } = await openPreview(blueprintOf([
+                at(1, 'electric-mining-drill', 1.5, 4.5, { direction: 0, ...qualityModules(2, 3) }),
+                at(2, 'electric-furnace', 1.5, 1.5, { recipe: 'iron-plate' }),
+                at(3, 'fast-inserter', 1.5, -0.5, { direction: 8 }), at(4, 'steel-chest', 1.5, -1.5),
+            ]), data.names);
+            expect(qualityNotes(dialog)).toEqual([`Drill 1: ${words}`]);
+            await applyWhenReady(user);
+            const form = appliedForm();
+            expect(form.drills?.configs[0].speed_bonus).toBe(-0.15); // 3 x -0.05
+            cleanup();
+            const updated = vi.fn();
+            const Drills = () => {
+                const [drills, setDrills] = useState(form.drills!.configs);
+                const updateDrill = (index: number, patch: Partial<typeof drills[number]>) => {
+                    updated(patch);
+                    setDrills(rows => rows.map((row, at_index) => at_index === index ? { ...row, ...patch } : row));
+                };
+                return configured(<DrillsForm drills={drills} mined_item_names={['iron-ore']} machines={form.machines} belts={[]} chests={form.chests} inserters={form.inserters} />,
+                    { config: form, actions: { ...configurationActions(), updateDrill } });
+            };
+            render(<Drills />);
+            await user.click(screen.getByRole('button', { name: 'Entity details for Drill 1' }));
+            const field = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Mining speed bonus (%)' });
+            await user.click(field);
+            await user.tab();
+            expect(field.value).toBe('-15');
+            expect(field.getAttribute('aria-invalid')).toBeNull();
+            expect(updated).not.toHaveBeenCalled();
+            await user.clear(field);
+            await user.paste('-20');
+            await user.tab();
+            expect(field.value).toBe('-20');
+            expect(field.getAttribute('aria-invalid')).toBeNull();
+            expect(updated).toHaveBeenLastCalledWith({ speed_bonus: -0.2 });
         });
     });
 

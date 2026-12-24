@@ -189,6 +189,8 @@ describe('the blueprint paste\'s words', () => {
 
     it('names entity rows and condenses contiguous selections into ranges', () => {
         expect(entityName({ entity_number: 4, name: 'stack-inserter', row: { list: 'inserters', id: 7 } }, name)).toBe('Inserter 7');
+        expect(entityName({ entity_number: 6, name: 'rocket-silo', row: { list: 'chests', id: 1 } }, name)).toBe('Rocket silo 1');
+        expect(entityName({ entity_number: 7, name: 'steel-chest', row: { list: 'chests', id: 2 } }, name)).toBe('Chest 2');
         expect(entityName({ entity_number: 5, name: 'beacon' }, name)).toBe('Beacon');
         expect(entityName(undefined, name)).toBe('The build');
         expect(idsText([1, 2, 3, 5, 7, 8])).toBe('1 to 3, 5, 7 and 8');
@@ -236,9 +238,9 @@ it.each([
     expect(noteText({ code })).toBe(words);
 });
 
-it('tells the user how to fix a quality module on its original blueprint entity', () => {
-    expect(IMPORT_CAUSE_WORDS.paste({ code: 'quality-module', entity_number: 42, dependencies: [], unresolved: [] }, name))
-        .toBe('Remove the quality modules from Machine 42 in Factorio, then paste again.');
+it('tells the user how to fix an unknown recipe on its original blueprint entity', () => {
+    expect(IMPORT_CAUSE_WORDS.paste({ code: 'unknown-recipe', recipe: 'modded-plate', entity_number: 42, dependencies: [], unresolved: [] }, name))
+        .toBe('Machine 42 uses recipe “modded-plate”, which is missing from the recipe catalog. Choose a supported recipe in Factorio and paste again.');
 });
 
 it('preserves capitals in names of items requested at an unsupported quality', () => {
