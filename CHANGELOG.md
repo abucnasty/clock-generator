@@ -17,6 +17,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ### Changed
 - ui: the import says that circuit wires and combinators were removed
 
+### Fixed
+- ui: pasting suggests an item for both belt lanes, also after one lane has it
+
 ## [0.34.1] - 2026-12-23
 
 ### Added
