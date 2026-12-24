@@ -22,6 +22,13 @@ describe("item-ref guard", () => {
     it("fails if the program has no ItemRef declaration", () => {
         const { status, stdout, stderr } = check("no-item-ref.json");
         expect(status).toBe(1);
-        expect(stdout + stderr).toContain("no ItemRef declaration");
+        expect(stdout + stderr).toBe("item-ref guard: no ItemRef declaration\n");
+    });
+
+    it("stops on settings that TypeScript cannot read whole, such as a missing base file", () => {
+        const { status, stderr } = check("missing-base.json");
+        expect(status).toBe(1);
+        expect(stderr).toContain("no-such-file.json");
+        expect(stderr).not.toContain("no ItemRef declaration");
     });
 });
