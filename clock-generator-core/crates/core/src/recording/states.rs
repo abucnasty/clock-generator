@@ -268,6 +268,29 @@ impl States {
         }
     }
 
+    pub(crate) fn warmup_clone_bytes(&self) -> usize {
+        use crate::world::clone_bytes::slice_bytes;
+        let col_bytes = |cols: &[Columns]| {
+            slice_bytes(cols)
+                + cols.iter().map(|c| {
+                    slice_bytes(&c.tick)
+                        + slice_bytes(&c.from)
+                        + slice_bytes(&c.to)
+                        + slice_bytes(&c.reason)
+                        + slice_bytes(&c.state_tick)
+                        + slice_bytes(&c.state)
+                }).sum::<usize>()
+        };
+        col_bytes(&self.inserters)
+            + col_bytes(&self.machines)
+            + col_bytes(&self.drills)
+            + slice_bytes(&self.last_inserter)
+            + slice_bytes(&self.last_machine)
+            + slice_bytes(&self.last_drill)
+            + slice_bytes(&self.drill_before)
+            + slice_bytes(&self.reasons)
+    }
+
     /// A change of an inserter's phase with no reason (`world::hand_reason` gave none), told while recording: nothing is
     /// recorded for it, and the seal refuses the history by name
     pub fn unexplained(&mut self, k: usize, tick: i64, from_phase: u8, to_phase: u8) {

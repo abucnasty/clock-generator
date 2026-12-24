@@ -1,6 +1,7 @@
 //! Admission, dispatch and caches for one host job.
 pub(crate) mod part;
 mod loss_feeds;
+pub(crate) mod warmup;
 
 use crate::config::{self, RadiusTable};
 use crate::contracts::config::Config;
@@ -124,6 +125,7 @@ pub struct Admitted {
     prepared_here: bool,
     members: Members,
     copies: Option<crate::copies::Copies>,
+    warmup_key: Option<warmup::WarmupBaseKey>,
 }
 
 pub struct Session {
@@ -132,6 +134,7 @@ pub struct Session {
     configs: Builds,
     prepared: HashMap<String, Prepared>,
     answers: Answers,
+    warmups: warmup::WarmupCache,
 }
 
 /// A config read from its text, with its world key
@@ -254,7 +257,19 @@ impl Session {
     }
 
     pub fn new(data: config::FactorioGameData, radius: RadiusTable) -> Session {
-        Session { data, radius, configs: Builds::default(), prepared: HashMap::new(), answers: Answers::default() }
+        Session { data, radius, configs: Builds::default(), prepared: HashMap::new(), answers: Answers::default(), warmups: warmup::WarmupCache::bounded() }
+    }
+
+    pub fn set_warmup_cache_limit(&mut self, limit: usize) {
+        self.warmups.set_limit(limit);
+    }
+
+    pub fn set_warmup_cache_byte_limit(&mut self, byte_limit: Option<usize>) {
+        self.warmups.set_byte_limit(byte_limit);
+    }
+
+    pub fn warmup_cache_stats(&self) -> &warmup::WarmupCacheStats {
+        self.warmups.stats()
     }
 
     /// `run_unkept` with reuse of completed answers. The request, game data and pickup geometry determine the result.
@@ -291,7 +306,7 @@ impl Session {
     /// the shared lanes and the output belt then reads it, as `installSharedLanes` does
     pub fn run_unkept(&mut self, config_text: &str, options_text: &str, copies_text: Option<&str>, members: Members) -> Result<String, String> {
         let admitted = self.admit(config_text, options_text, copies_text, members)?;
-        self.run_admitted(&admitted)
+        self.run_admitted_counted(&admitted).map(|(text, _)| text)
     }
 
     /// The first half of `run`, the only one that changes the session: the copies made, the config parsed (kept), the
@@ -331,17 +346,52 @@ impl Session {
                 prepared_here = true;
             }
         }
-        Ok(Admitted { build, options: opts, key, prepared_here, members, copies })
+        let warmup_key = if self.warmups.enabled() && !members.loss_feeds {
+            Some(warmup::WarmupBaseKey::of(config_text, options_text, copies_text, members)?)
+        } else {
+            None
+        };
+        Ok(Admitted { build, options: opts, key, prepared_here, members, copies, warmup_key })
     }
 
     /// The second half of `run`: the run's ticks and its answer, reading the session only
     pub fn run_admitted(&self, admitted: &Admitted) -> Result<String, String> {
-        self.run_admitted_counted(admitted).map(|(text, _)| text)
+        self.run_admitted_inner(admitted, None).map(|(text, _)| text)
     }
 
     /// `run_admitted`, with the bytes its answers' bounds count for the text: its length, or for a run that records the
     /// maker log's timetable (`log_timetable`) the length of the same answer without the timetable
-    fn run_admitted_counted(&self, admitted: &Admitted) -> Result<(String, usize), String> {
+    fn run_admitted_counted(&mut self, admitted: &Admitted) -> Result<(String, usize), String> {
+        let warmup_cache = admitted.warmup_key.as_ref().map(|k| (&mut self.warmups, k));
+        let Session { data, radius, prepared, .. } = self;
+        let counted = |text: String| { let bytes = text.len(); (text, bytes) };
+        let cfg = &admitted.build.config;
+        let feeds = admitted.members.loss_feeds;
+        let input = RunInput { config: cfg, options: &admitted.options, data, radius,
+            prepared: prepared.get(&admitted.key), loss_series: feeds, members: admitted.members, copies: admitted.copies.as_ref() };
+        if feeds {
+            return loss_feeds::answer(&input).map(counted);
+        }
+        Ok(match crate::execution::run::clock_run_with_warmup_cache(&input, None, warmup_cache)? {
+            run::ClockResult::Run(mut outcome) => {
+                if admitted.prepared_here && input.prepared.is_some() {
+                    for work in [&mut outcome.loop_ledger.prepare, &mut outcome.loop_ledger.backpressure_prepare].into_iter().flatten() {
+                        *work = crate::execution::outcome::LoopWork::stepped(work.credited);
+                    }
+                }
+                let text = response::outcome_text(&outcome, admitted.members);
+                if admitted.options.log_timetable == Some(true) && outcome.timetable.take().is_some() {
+                    let bytes = response::outcome_text(&outcome, admitted.members).len();
+                    (text, bytes)
+                } else {
+                    counted(text)
+                }
+            }
+            run::ClockResult::PhaseCrossings(rows) => counted(response::phase_crossings_text(rows)),
+        })
+    }
+
+    fn run_admitted_inner(&self, admitted: &Admitted, _unused: Option<()>) -> Result<(String, usize), String> {
         let counted = |text: String| { let bytes = text.len(); (text, bytes) };
         let cfg = &admitted.build.config;
         let feeds = admitted.members.loss_feeds;
@@ -412,6 +462,7 @@ impl Session {
     /// Forgets every prepared world (after a run that panicked, whose preparation may have been cut short)
     pub fn forget_prepared(&mut self) {
         self.prepared.clear();
+        self.warmups.clear();
     }
 
     /// Configs parsed and worlds prepared so far. A config dropped past `BUILDS_KEPT` and asked again is parsed, and counted, again

@@ -74,6 +74,28 @@ fn belt_bytes(belts: &Belts) -> usize {
 }
 
 impl World {
+    /// Heap allocation bytes of a cloned World excluding diagnostic recorders, plus recorder bytes separately.
+    /// Returns `(total_world_bytes_including_inline, recorders_bytes)` or `None` when an unbounded trace is attached.
+    pub(crate) fn warmup_clone_bytes(&self) -> Option<(usize, usize)> {
+        if self.sched.fluid_timeline.is_some()
+            || self.copies_record.as_ref().is_some_and(|record| record.trace.is_some())
+        {
+            return None;
+        }
+        let core = self.core_clone_bytes();
+        let leads = self.leads.as_ref().map_or(0, crate::recording::transfers::Leads::warmup_clone_bytes);
+        let transfers = self.transfers.as_ref().map_or(0, crate::recording::transfers::Transfers::warmup_clone_bytes);
+        let states = self.states.as_ref().map_or(0, crate::states::States::warmup_clone_bytes);
+        let copies = self.copies_record.as_ref().map_or(0, |copies| copies.continuation_clone_bytes());
+        let drops = self.drops_record.as_ref().map_or(0, |drops| drops.warmup_clone_bytes());
+        let timetable = self.timetable.as_ref().map_or(0, |rows| {
+            slice_bytes(rows) + rows.iter().map(|row| row.continuation_clone_bytes()).sum::<usize>()
+        });
+        let recorders = leads.saturating_add(transfers).saturating_add(states)
+            .saturating_add(copies).saturating_add(drops).saturating_add(timetable);
+        Some((std::mem::size_of::<Self>().saturating_add(core).saturating_add(recorders), recorders))
+    }
+
     pub(crate) fn continuation_clone_bytes(&self) -> usize {
         // Diagnostic recorders outside normal recovery can contain unbounded traces. A
         // world with such a recorder has no finite reservation here, so it replays.
@@ -82,6 +104,14 @@ impl World {
             || self.copies_record.as_ref().is_some_and(|record| record.trace.is_some()) {
             return usize::MAX;
         }
+        let copies = self.copies_record.as_ref().map_or(0, |copies| copies.continuation_clone_bytes());
+        let timetable = self.timetable.as_ref().map_or(0, |rows| {
+            slice_bytes(rows) + rows.iter().map(|row| row.continuation_clone_bytes()).sum::<usize>()
+        });
+        self.core_clone_bytes().saturating_add(copies).saturating_add(timetable)
+    }
+
+    fn core_clone_bytes(&self) -> usize {
         let item_names = self.items.iter().map(|item| item.name.len()).sum::<usize>();
         let containers = self.containers.iter().map(|container| {
             let storage = match &container.kind {
@@ -123,15 +153,11 @@ impl World {
         let casting = self.casting.as_ref().map_or(0, |stock| {
             slice_bytes(&stock.ports) + slice_bytes(&stock.pools) + slice_bytes(&stock.phase_fixed) + slice_bytes(&stock.dry)
         });
-        let copies = self.copies_record.as_ref().map_or(0, |copies| copies.continuation_clone_bytes());
-        let timetable = self.timetable.as_ref().map_or(0, |rows| {
-            slice_bytes(rows) + rows.iter().map(|row| row.continuation_clone_bytes()).sum::<usize>()
-        });
         (slice_bytes(&self.items) + item_names + slice_bytes(&self.containers) + containers
             + slice_bytes(&self.machines) + machines + slice_bytes(&self.inserters) + inserters
             + slice_bytes(&self.world_inserter_order) + slice_bytes(&self.drills) + drills
             + self.sched.continuation_clone_bytes() + slice_bytes(&self.disturb) + self.wakes.continuation_clone_bytes()
-            + casting + copies + timetable).saturating_add(belt_bytes(&self.belts))
+            + casting).saturating_add(belt_bytes(&self.belts))
     }
 }
 

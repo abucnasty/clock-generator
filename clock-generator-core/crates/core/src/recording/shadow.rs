@@ -49,6 +49,14 @@ impl Shadow {
         s
     }
 
+    pub(crate) fn warmup_clone_bytes(&self) -> usize {
+        use crate::world::clone_bytes::{nested_bytes, slice_bytes};
+        slice_bytes(&self.outputs)
+            + nested_bytes(&self.warm_up)
+            + self.judged_start.as_deref().map_or(0, slice_bytes)
+            + self.judged.as_deref().map_or(0, slice_bytes)
+    }
+
     fn read(&self, world: &World) -> Vec<f64> {
         self.outputs.iter().map(|&k| world.inserters[k].items_dropped).collect()
     }

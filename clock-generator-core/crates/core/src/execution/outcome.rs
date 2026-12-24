@@ -136,6 +136,9 @@ pub(crate) struct LoopWork {
     /// The part of this call's loss replay resumed from a generation-owned continuation.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub continuation_credited: u64,
+    /// Warm-up or fill ticks skipped by restoring a kept post-warm-up world in this session.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub warmup_reused: u64,
 }
 
 fn is_zero(n: &u64) -> bool { *n == 0 }
@@ -157,6 +160,7 @@ impl LoopWork {
         self.credited += self.stepped + if credit_left_out { self.left_out } else { 0 };
         self.stepped = 0;
         self.continuation_credited = 0;
+        self.warmup_reused = 0;
         self.left_out = 0;
         self.proved = false;
     }
