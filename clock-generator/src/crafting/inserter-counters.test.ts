@@ -82,6 +82,19 @@ describe("inserter counters", () => {
         expect(count.extra_grabs_per_minute).toBe(0);
     });
 
+    it("counts each grab of a repeat once where a hand is carried from one repeat into the next", () => {
+        //                1  2  3  4  5  6
+        const repeat =   [1, 4, 4, 0, 0, 1];
+        const held = [1, ...repeat, ...repeat];
+        // each repeat fills the carried hand in its second tick and begins the next hand in its last
+        for (const [from, through] of [[1, 7], [7, 13], [1, 13]]) {
+            const { counters } = countersOfStock(stockOf(held.map(() => WORKING), held), [inserter()], from, BUILD, through);
+            expect(counters.inserters[0].grabs_per_minute).toBe(perMinute(2, 6));
+            expect(counters.inserters[0].swings_per_minute).toBe(perMinute(1, 6));
+            expect(counters.inserters[0].extra_grabs_per_minute).toBe(perMinute(1, 6));
+        }
+    });
+
     it("does not end a swing at a part hand dropped that stays above empty", () => {
         const held = [0, 0, 4, 4, 2, 2, 0, 0];
         const { counters } = of(stockOf(held.map(() => WORKING), held));
