@@ -22,13 +22,13 @@ describe('preview-release.yml', () => {
     it('builds the branch without environment, secrets or cache', () => {
         expect(jobs.build.environment).toBeUndefined();
         expect(source('build').body).not.toMatch(/secrets\./);
-        expect(uses('build')).toEqual(['actions/checkout@v4', 'actions/setup-node@v4', 'actions/upload-artifact@v4']);
+        expect(uses('build')).toEqual(['actions/checkout@v7', 'actions/setup-node@v7', 'actions/upload-artifact@v7']);
         expect(JSON.stringify(env)).not.toContain('secrets');
     });
 
     it('uploads from master, with the files of the branch outside the checkout', () => {
         expect(jobs.upload.environment).toBe('cloudflare');
-        expect(uses('upload')).toEqual(['actions/checkout@v4', 'actions/setup-node@v4', 'actions/download-artifact@v4']);
+        expect(uses('upload')).toEqual(['actions/checkout@v7', 'actions/setup-node@v7', 'actions/download-artifact@v8']);
         const [checkout, , download] = steps('upload');
         expect(checkout.with).not.toHaveProperty('ref');
         expect(download.with!.path).toBe('${{ runner.temp }}/site');
