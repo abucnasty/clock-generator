@@ -15,7 +15,7 @@
 // BLAST_MODE (generate, the default, or jobs: write _jobs.json only), BLAST_ONLY (comma list of job names),
 // BLAST_GROUPS (default config,fluid; also pickup,overhood,front,blocked,containers,variants), BLAST_SKIP (comma list of
 // jobs to leave out; none by default), BLAST_ONE (1:
-// the process runs the first job nobody has claimed and stops, and leaves <BLAST_OUT>/.drained when none is left: blast.sh
+// the process runs the first job nobody has claimed and stops, and leaves <BLAST_OUT>/.drained when none is left: blast.slot.mjs
 // starts a process for every job, so that no job meets what an earlier one left in the engine's memory, a memo for one),
 // BLAST_LEDGER (a file: the process appends `<job> <pid>` for each job it claims; blast.sh's claims check reads it),
 // BLAST_ORDER (a file of seconds by job that orders the jobs before ci/record-durations.json does; see measuredSeconds),
