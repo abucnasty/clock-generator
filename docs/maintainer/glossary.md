@@ -90,8 +90,8 @@ _Avoid_: map, floor plan, plan view
 
 **Not clocked** (provisional):
 A machine of a pasted blueprint that the import gives no row: it has no recipe, a circuit wire sets its recipe, the site
-has no data for it, or the site makes no clock for it (a crusher, a captive biter spawner). The **Layout** draws it at its
-place, as a grey hatched box with its reason, and the line of what is not read names it. Nothing selects or counts it.
+has no data for it, or the site makes no clock for it (a crusher). The **Layout** draws it at its place, as a grey hatched
+box with its reason, and the line of what is not read names it. Nothing selects or counts it.
 _Avoid_: unclocked (the **Unclocked run** is another thing)
 
 **Region** (provisional):

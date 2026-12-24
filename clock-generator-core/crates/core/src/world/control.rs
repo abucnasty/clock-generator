@@ -1,4 +1,4 @@
-use super::{Container, InvKind, Item, Machine, MachineStatus, World};
+use super::{Container, InvKind, Item, Machine, World};
 
 /// A window clock whose position and inclusive bounds stay in floating-point ticks.
 #[derive(Debug, Clone, PartialEq)]
@@ -269,7 +269,7 @@ fn node_ask(nodes: &mut [Node], i: usize, machines: &[Machine], containers: &[Co
 /// What a preparation latch waits for
 #[derive(Debug, Clone, PartialEq)]
 pub enum Base {
-    /// A machine's status is FULL_OUTPUT
+    /// A machine's output is full (`Machine::output_is_full`)
     OutputFull(usize),
     /// A finite container is full (`isFull()`)
     Full(usize),
@@ -322,7 +322,7 @@ impl Control {
         }
         if let ControlKind::Latch { latched, base } = &mut self.kind {
             let holds = match base {
-                Base::OutputFull(m) => machines[*m].status == MachineStatus::FullOutput,
+                Base::OutputFull(m) => machines[*m].output_is_full(),
                 Base::Full(c) => containers[*c].is_full(),
                 Base::FullOf { container, items } if items.is_empty() => containers[*container].is_full(),
                 Base::FullOf { container, items } => items.iter().all(|&item| containers[*container].is_full_for(item)),

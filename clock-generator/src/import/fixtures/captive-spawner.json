@@ -1,0 +1,10 @@
+{
+    "note": "A captive biter spawner between two chests: bioflux comes from the north chest and the eggs go into the south one. The spawner's blueprint row names no recipe",
+    "spawner": {"entity_number": 3, "name": "captive-biter-spawner", "position": {"x": 2.5, "y": 2.5}},
+    "around": [
+        {"entity_number": 1, "name": "infinity-chest", "position": {"x": 2.5, "y": -1.5}, "infinity_settings": {"remove_unfiltered_items": false, "filters": [{"index": 1, "name": "bioflux", "count": 50, "mode": "at-least"}]}},
+        {"entity_number": 2, "name": "bulk-inserter", "position": {"x": 2.5, "y": -0.5}, "direction": 0},
+        {"entity_number": 4, "name": "bulk-inserter", "position": {"x": 2.5, "y": 5.5}, "direction": 0},
+        {"entity_number": 5, "name": "infinity-chest", "position": {"x": 2.5, "y": 6.5}, "infinity_settings": {"remove_unfiltered_items": true}}
+    ]
+}

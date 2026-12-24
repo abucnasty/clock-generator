@@ -18,7 +18,7 @@ import { productSections, removedEntities, selectedUnits, type TerminalProduct }
 import { sharedLanesOf } from './shared-lanes';
 import { isCombinator } from './stored-blueprint';
 import { admitWorldEntities, worldOf } from './world';
-import { Notes, byNumber, circuitCutSupply, labsRefused, unavailableProduct, wholeEdgesOfPaste, worldDataOf } from './assemble-data';
+import { Notes, byNumber, circuitCutSupply, labsRefused, own, unavailableProduct, wholeEdgesOfPaste, worldDataOf } from './assemble-data';
 import { assemble } from './assemble-build';
 
 
@@ -32,8 +32,11 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     const { entities: admitted, invalid, duplicates } = admitWorldEntities(decoded.entities);
     const recipe_choices: NonNullable<ImportBuild["circuit_recipe_choices"]> = [];
     const options_by_machine = new Map<string, string[]>();
-    // Model only the explicit choice. Never read a live circuit value as a fixed recipe.
-    const entities = admitted.map(entity => {
+    const entities = admitted.map(read => {
+        // A machine whose recipe the game fixes makes it, also where the blueprint names none.
+        const fixed_recipe = read.recipe ? undefined : own(data.crafting_machine, read.name)?.fixed_recipe;
+        const entity = fixed_recipe === undefined ? read : { ...read, recipe: fixed_recipe };
+        // Model only the explicit choice. Never read a live circuit value as a fixed recipe.
         if (!entity.wired || entity.control_behavior?.set_recipe !== true || entity.recipe) return entity;
         const machine = data.crafting_machine[entity.name];
         if (machine?.type !== "assembling-machine") return entity;

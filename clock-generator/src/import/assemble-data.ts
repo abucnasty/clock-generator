@@ -119,13 +119,14 @@ export function speedDataOf(data: FactorioData): SpeedData {
 }
 
 
-/** The ids' slice: each crafting machine's type, burner fuel categories and subgroup, as the game data holds them */
+/** The ids' slice: each crafting machine's type, burner fuel categories, subgroup and fixed recipe, as the game data holds them */
 export function idsDataOf(data: FactorioData): IdsData {
     return {
         crafting_machines: Object.fromEntries(Object.entries(data.crafting_machine).map(([name, row]) => [name, {
             type: row.type,
             burner_fuel_categories: row.burner_fuel_categories ?? [],
             subgroup: row.subgroup,
+            ...(row.fixed_recipe !== undefined && { fixed_recipe: row.fixed_recipe }),
         }])),
     };
 }

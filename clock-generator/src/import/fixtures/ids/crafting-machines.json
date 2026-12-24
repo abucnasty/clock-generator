@@ -40,7 +40,8 @@
       "burner_fuel_categories": [
         "food"
       ],
-      "subgroup": "agriculture"
+      "subgroup": "agriculture",
+      "fixed_recipe": "biter-egg"
     },
     "centrifuge": {
       "type": "assembling-machine",
