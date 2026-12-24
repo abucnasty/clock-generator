@@ -43,8 +43,8 @@ manual runs and Release calls.
 | Gen summary | The result of the Gen shards | Pull requests to `master` or `prod`, and runs with `generation` set to `true`. Correct when the changes are only documentation. |
 | Rec 1/2 and Rec 2/2 | The samples and fixtures of the blast, in two shards | Pull requests to `master` or `prod` only |
 | Rec summary | Compares the results with the record in `clock-generator/record/` | Pull requests to `master` or `prod` only. Correct when the changes are only documentation. |
-| UI unit 1/2 and UI unit 2/2 | Fast tests of the UI (`npm run test:fast`), in two shards. The first shard also runs knip. The second saves the Rust core module when it compiled the module. | Each run |
-| UI build | The result of the UI unit shards | Each run |
+| `UI unit 1/2` and `UI unit 2/2` | Fast tests of the UI (`npm run test:fast`), in two shards. The first shard also runs knip. The second saves the Rust core module when it compiled the module. | Each run |
+| UI build | The result of the `UI unit` shards | Each run |
 | UI samples 1/2 and UI samples 2/2 | The UI tests that make the clock of each sample, in two shards | Each run |
 | UI samples | The result of the UI samples shards | Each run |
 | UI browser 1/2 and UI browser 2/2 | Production bundle (`vite build`) and **Generate** in headless Chromium, on the development server and on the production files, in two shards | Each run |

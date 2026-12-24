@@ -396,7 +396,7 @@ The rulesets of `master` ("Protect Master Branch") and `prod` list `Rec summary`
 required checks, so a record that moved without a file, a property problem or an unnamed worse selected clock stops a merge. After a change to the jobs, refresh `ci/record-durations.json` (above); after a change to the generation tests,
 `node scripts/ci/update-generation-durations.js <dir of the downloaded generation-test-results-* artifacts of a run>` (a median of several runs is
 steadier than one). After a change to the UI's tests, `node scripts/ci/update-page-durations.js <logs of the UI unit and UI samples jobs of a run>` does
-the same for theirs; the script says how to get the logs. Old durations make the shards end further apart, and never leave a test out.
+the same for theirs; the script says how to get the logs. Old durations make one shard slower than the other, and never leave a test out.
 
 #### The compiled Rust core
 
