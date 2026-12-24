@@ -634,5 +634,5 @@ export function solveFlows(
     })?.n;
     const sectionSupplies = (): SectionSupplies => findSectionSupplies(ctx, drop_hands, ingredients);
     const laneDrops = () => laneDropsOf(ctx, handItems, products);
-    return { flows, fills, conflicts, internalItems, mixed_lanes, silo_filter_mismatch, sectionSupplies, laneDrops };
+    return { flows, fills, conflicts, proven_feeds, internalItems, mixed_lanes, silo_filter_mismatch, sectionSupplies, laneDrops };
 }

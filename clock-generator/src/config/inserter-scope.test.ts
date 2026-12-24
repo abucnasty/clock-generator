@@ -18,6 +18,7 @@ import { BeltPickupSinkError } from "./errors";
 import { createInserterCoverageValidator, validateInserterCoverage } from "./inserter-coverage-validator";
 import { config_paths } from "./config-paths";
 import { loadConfigFromFile } from "./loader";
+import { pasteRefusals } from "./paste-refusals";
 import { setGameWords, type TextWords } from "../crafting/entity-name";
 import { beltPickupItemsOf } from "./belt-buffer";
 import { beltPickupNotTestedNote, uncalibratedBeltPickups } from "./pickup-calibration";
@@ -199,6 +200,42 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
         expect(refusedAs(cellOfFacts(facts({ prototype: "burner-inserter" })))[0]).toBe("kind");
         expect(refusedAs(cellOfFacts(facts({ belt: "foo-belt" })))).toEqual(["belt tier", expect.stringContaining("(no foo-belt)")]);
         expect(refusedAs(cellOfFacts(facts({ belt: null })))).toEqual(["unknown", expect.stringContaining("the build does not say which belt this is")]);
+    });
+
+    describe("beside an underground belt, with its item on one lane only", () => {
+        const beside = (pickup_layout: string, near_lane: number, feeder: object, lanes = [lane("iron-plate"), lane("", 4, null)]) =>
+            fed({ quality: "normal", source: { type: "belt", id: 1, pickup_layout, pickup_length: pickup_layout === "side-straight" ? 1 : 0.5, near_lane }, ...feeder }, lanes);
+        const says = (article: string, inserter: string) => `Inserter 1: ${article} ${inserter} beside an underground belt, with its item on one lane only, `
+            + "is not supported yet. Use a legendary stack inserter here.";
+
+        it.each([
+            { feeder: { prototype: "inserter" }, layout: "side-entrance", near: 1, text: says("a", "normal inserter") },
+            { feeder: { prototype: "fast-inserter", quality: "uncommon" }, layout: "side-exit", near: 1, text: says("an", "uncommon fast inserter") },
+            { feeder: { prototype: "long-handed-inserter", quality: "epic" }, layout: "side-entrance", near: 2, text: says("an", "epic long-handed inserter") },
+            { feeder: { prototype: "bulk-inserter", quality: "legendary" }, layout: "side-exit", near: 2, text: says("a", "legendary bulk inserter") },
+            { feeder: { prototype: "stack-inserter", quality: "rare" }, layout: "side-exit", near: 1, text: says("a", "rare stack inserter") },
+            // the hand and the belt stack do not matter
+            { feeder: { prototype: "bulk-inserter", stack_size: 7 }, layout: "side-entrance", near: 1, text: says("a", "normal bulk inserter") },
+            { feeder: { prototype: "bulk-inserter" }, layout: "side-entrance", near: 1, stack: 2, text: says("a", "normal bulk inserter") },
+        ])("names the inserter and what to use instead: $text ($layout, near lane $near)", ({ feeder, layout, near, stack = 4, text }) => {
+            const config = beside(layout, near, feeder, [lane("iron-plate", stack), lane("", 4, null)]);
+            expect(insertersScopeProblem(config)).toBe(text);
+            expect(() => validateConfig(config)).toThrow(new Error(text));
+            expect(pasteRefusals(config)).toEqual([{ inserter_ids: [1], text, kind: "scope" }]);
+        });
+
+        it("keeps the reason of each refusal", () => {
+            const one_lane = { layout: "side-exit", lanes: [facts().lanes[0], { item: null, stack: 4, end: null }] };
+            expect(refusedAs(cellOfFacts(facts(one_lane)))[0]).toBe("not recorded");
+            expect(refusedAs(cellOfFacts(facts({ ...one_lane, hand: 10 })))[0]).toBe("hand");
+        });
+
+        it("keeps the words of its neighbours: both lanes there, and one lane of a straight belt", () => {
+            expect(insertersScopeProblem(beside("side-exit", 1, { prototype: "bulk-inserter", quality: "rare" }, [lane("iron-plate"), lane("iron-plate")])))
+                .toMatch(/^Inserter 1: picking up from a belt with a rare bulk-inserter .*The nearest supported combination: /);
+            expect(insertersScopeProblem(beside("side-straight", 1, { prototype: "bulk-inserter", quality: "rare" })))
+                .toMatch(/^Inserter 1: picking up from a belt with a rare bulk-inserter .*The nearest supported combination: /);
+        });
     });
 
     it("is refused by quality, belt tier or hand where the table of the pickups that differ says so", () => {
@@ -1702,17 +1739,9 @@ describe("the schema for a recycler placing results into a silo", () => {
         ],
     });
 
-    it("accepts uncommon results as cargo in a silo with the normal recipe", () => {
-        expect(recycler("normal").success).toBe(true);
-    });
-
-    it("refuses uncommon results trapped in the uncommon recipe's input slots", () => {
-        expect(recycler("uncommon")).toMatchObject({
-            success: false,
-            error: { issues: [expect.objectContaining({
-                path: ["chests", 1, "recipe_quality"],
-                message: expect.stringContaining("whose rocket part recipe takes them at uncommon quality"),
-            })] },
-        });
+    it.each(["normal", "uncommon"] as const)("leaves the recycler to the check after it with the %s recipe, which refuses it in one sentence", quality => {
+        const parsed = recycler(quality);
+        expect(parsed.success).toBe(true);
+        expect(() => validateConfig(parsed.data as Config)).toThrow(new Error("Machine 1 drops straight into rocket silo 2. The clock generator cannot clock that yet."));
     });
 });

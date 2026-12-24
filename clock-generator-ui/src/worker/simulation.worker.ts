@@ -473,7 +473,9 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             const copy_gap_needed = clock_generator.copyGapNeededNote(query.config);
             const drop_room = clock_generator.dropRoomNote(query.config);
             const machine_prototypes = clock_generator.machinePrototypeIssues(query.config);
-            const refusal_inserters = clock_generator.beltPickupSinkRefusal(query.config)?.inserter_ids ?? [];
+            // the ids are those of the whole text: beside a sentence about a rocket silo they would mark inserters it is not about
+            const sink_refusal = clock_generator.beltPickupSinkRefusal(query.config);
+            const refusal_inserters = sink_refusal !== null && sink_refusal.message === refusal ? sink_refusal.inserter_ids : [];
             return {
                 issues: refusal === null ? liveCoverage(query.config) : [], refusal: screenNote(refusal), refusal_inserters, pickupsNotTested: pickups_not_tested,
                 laneSharedByCopies: screenNote(lane_shared_by_copies), laneSharedByCopiesInserters: lane_shared_by_copies_inserters, sideLoadedDrops: side_loaded_drops,
