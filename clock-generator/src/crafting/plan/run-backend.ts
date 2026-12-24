@@ -14,6 +14,7 @@ import { emitMakerLog } from "../maker-log";
 import type { OutputBeltRun } from "../output-belt-run";
 import { rememberProofRequest } from "../assessment";
 import type { RunMemo } from "./run-memo";
+import { withRegistriesKept } from "../sequence/config-registry";
 
 export class SimulatorExecutionError extends Error {
     /** Native jobs report a lost handle or a panic in the same envelope as a build refusal. */
@@ -344,7 +345,7 @@ export function withBackendMemo<T>(create: () => RunMemo, generate: () => T): T 
     active_memo = create();
     try {
         beginBackendProofCache();
-        return generate();
+        return withRegistriesKept(generate);
     } finally {
         active_memo = undefined;
         endBackendProofCache();

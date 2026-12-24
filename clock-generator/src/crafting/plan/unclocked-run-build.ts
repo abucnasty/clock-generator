@@ -363,12 +363,20 @@ export interface TrialRun {
 
 
 
+/** The facts by the registry of their machines, which the runs of a build share */
+const facts_of = new WeakMap<EntityRegistry, MachineFactsEntry[]>();
+
 /** The facts of every machine of a context, in its order: each machine's traits are built once, from the configuration it keeps, and projected */
 export function machineFactsOfRegistry(registry: EntityRegistry): MachineFactsEntry[] {
-    return registry.getAll().filter(Entity.isMachine).map(machine => ({
-        entity_id: machine.entity_id.id,
-        facts: machineFactsOfEntity(machine),
-    }));
+    let facts = facts_of.get(registry);
+    if (facts === undefined) {
+        facts = registry.getAll().filter(Entity.isMachine).map(machine => ({
+            entity_id: machine.entity_id.id,
+            facts: machineFactsOfEntity(machine),
+        }));
+        facts_of.set(registry, facts);
+    }
+    return facts;
 }
 
 
