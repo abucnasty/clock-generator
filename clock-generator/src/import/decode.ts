@@ -312,13 +312,13 @@ function readBlueprint(blueprint: Json): DecodeOutcome {
 /**
  * The entities of a pasted blueprint string, or the reason it has none. It takes no game data and does not know what
  * kind of thing an entity is. It never throws: any text gives an outcome, and the same text gives the same outcome.
- * Safe to run in a web worker.
+ * Safe to run in a web worker. A string that unpacks to more than `max_bytes` is no blueprint.
  */
-export function decodeBlueprint(text: string): DecodeOutcome {
+export function decodeBlueprint(text: string, max_bytes?: number): DecodeOutcome {
     try {
         const trimmed = typeof text === "string" ? text.trim() : "";
         if (!trimmed.startsWith("0")) return { kind: "problem", problem: "not-a-blueprint" };
-        const file: unknown = decodeBlueprintFileBrowser(trimmed);
+        const file: unknown = decodeBlueprintFileBrowser(trimmed, max_bytes);
         if (!isRecord(file)) return { kind: "problem", problem: "not-a-blueprint" };
         if (has(file, "blueprint_book")) return { kind: "problem", problem: "book" };
         if (has(file, "upgrade_planner") || has(file, "deconstruction_planner")) return { kind: "problem", problem: "planner" };

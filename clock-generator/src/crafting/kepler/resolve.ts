@@ -1,5 +1,6 @@
 import type { Config } from "../../config/schema";
 import type { InserterConfig } from "../../config";
+import { withoutPastedBuild } from "../../config/pasted-build";
 import { FactorioDataService as data } from "../../data";
 import { itemRef, sameItem } from "../../data/item-ref";
 import { configuredHandSize, fullResearchHandSize, inserterSpecFor } from "../../entities/inserter/metadata/inserter-spec";
@@ -27,7 +28,8 @@ function ordinaryArm(arm: InserterConfig): boolean {
 }
 
 // The loader has already validated the Config. Keep the graph and both physical lanes in their original order.
-function bind(config: Readonly<Config>) {
+function bind(given: Readonly<Config>) {
+    const config = withoutPastedBuild(given);
     const { setpoint, machines, belts, chests, inserters } = config;
     if (!chests || !only(config, "setpoint", "machines", "belts", "chests", "inserters", "research", "format")
         || !only(setpoint, "item", "items_per_second", "copies", "counts") || !sameItem(setpoint.item, items.product)

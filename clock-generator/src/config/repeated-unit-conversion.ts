@@ -1,4 +1,5 @@
 import { canonicalRate } from "./setpoint-rate";
+import { buildKeyOf, withoutPastedBuild } from "./pasted-build";
 import { Config, ConfigSchema, RepeatedUnitConfigSchema } from './schema';
 import { remapSplitterFeeds } from './splitter-feeds';
 import { findRepeatedUnits } from './copies-validator';
@@ -425,7 +426,8 @@ function unitMembers(config: RepeatedUnitSource, component: Component): Conversi
 }
 
 /** Exact ordered repeats of the pasted rows. Each divisor is a proposal for a later candidate Check. */
-export function repeatedUnitStructure(source: RepeatedUnitSource): RepeatedUnitStructure | null {
+export function repeatedUnitStructure(given: RepeatedUnitSource): RepeatedUnitStructure | null {
+    const source = withoutPastedBuild(given);
     if (source.machines.length === 0) return null;
     try {
         const rows = { ...source, setpoint: undefined };
@@ -580,7 +582,9 @@ function convertOutputLines(section: OutputLines, config: Config, groups: Iterab
  * cut into that many copies of `multiplicity / split` units each; by default into one unit times the whole multiplicity.
  */
 export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitConversionOptions = {}): RepeatedUnitConversionResult {
-    const config = canonicalRate(given);
+    // copies have different entity numbers: the proof reads the build without them, and the candidate's rows keep their own
+    const with_pasted = canonicalRate(given);
+    const config = withoutPastedBuild(with_pasted);
     try {
         const analysis = analyze(config);
         const groups = groupedUnits(config, analysis);
@@ -652,7 +656,7 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
         const endpoint = <T extends End>(end: T): T => ({ ...end, id: mapped(end.type === 'machine' ? 'machines' : end.type === 'belt' ? 'belts' : 'chests', end.id) });
         const copies = multipliedCopies(config.setpoint.copies, split);
         if (copies === undefined) refuse('copies-not-representable', 'The multiplied Copies value cannot be represented exactly.');
-        const candidate = clone(config);
+        const candidate = clone(with_pasted);
         candidate.machines = retained.machines.map(it => ({ ...candidate.machines[it.sourceIndex], id: it.resultId }));
         candidate.inserters = retained.inserters.map(it => {
             const row = candidate.inserters[it.sourceIndex];
@@ -679,19 +683,20 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
             delete candidate.setpoint.copy_offset;
             if (offset !== undefined) candidate.setpoint.copy_offset = offset;
         }
-        if (!ConfigSchema.safeParse(candidate).success) refuse('copies-not-representable', 'The multiplied Copies value is outside the supported schema.');
+        const candidate_build = withoutPastedBuild(candidate);
+        if (!ConfigSchema.safeParse(candidate_build).success) refuse('copies-not-representable', 'The multiplied Copies value is outside the supported schema.');
         // the kept units repeat exactly multiplicity / split times by the proof's own count, never more: a split that keeps
         // units which are copies of each other again (two groups alike but for the belt each takes from) is no such cut
-        const repeats = split === 1 ? multiplicity : multiplicityOf(groupedUnits(candidate, analyze(candidate)));
+        const repeats = split === 1 ? multiplicity : multiplicityOf(groupedUnits(candidate_build, analyze(candidate_build)));
         if (Math.max(1, repeats) !== multiplicity / split) {
             refuse('candidate-still-repeated', `The retained groups repeat ${Math.max(1, repeats)} times. This split needs ${multiplicity / split} repetitions.`);
         }
         // the unit kept is checked with its speeds: speed is read as a capacity on the whole build only, where copies differ in it
-        if (split === multiplicity && findRepeatedUnits(candidate, 'with-speed').gcd > 1) {
+        if (split === multiplicity && findRepeatedUnits(candidate_build, 'with-speed').gcd > 1) {
             refuse('candidate-still-repeated', 'The retained composition still contains repetition under the existing Copies check.');
         }
         const units = orderedComponents(analysis).map(component => ({ ...unitMembers(config, component), kept: kept_units.has(component) }));
-        return { kind: 'available', sourceConfigKey: JSON.stringify(config), multiplicity, split,
+        return { kind: 'available', sourceConfigKey: buildKeyOf(config), multiplicity, split,
             previousCopies: config.setpoint.copies, copies, candidate, retained, units };
     } catch (error) {
         if (!(error instanceof Refusal)) throw error;

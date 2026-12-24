@@ -23,11 +23,26 @@ export function encodeBlueprintFileBrowser(blueprint: FactorioBlueprintFile): st
     return "0" + base64;
 }
 
+/** The inflated bytes; it throws as soon as they pass `max_bytes`, so a small string cannot unpack to gigabytes */
+function inflate(bytes: Uint8Array, max_bytes: number): Uint8Array {
+    const inflator = new pako.Inflate();
+    const keep = inflator.onData.bind(inflator);
+    let size = 0;
+    inflator.onData = chunk => {
+        size += (chunk as Uint8Array).length;
+        if (size > max_bytes) throw new RangeError(`The blueprint unpacks to more than ${max_bytes} bytes.`);
+        keep(chunk);
+    };
+    inflator.push(bytes);
+    if (inflator.err) throw new Error(inflator.msg);
+    return inflator.result as Uint8Array;
+}
+
 /**
  * Decode a Factorio blueprint string to a blueprint file (Browser version).
- * Uses pako for decompression, compatible with browser environments.
+ * Uses pako for decompression, compatible with browser environments. It throws when the string unpacks to more than `max_bytes`.
  */
-export function decodeBlueprintFileBrowser(blueprint_string: string): FactorioBlueprintFile {
+export function decodeBlueprintFileBrowser(blueprint_string: string, max_bytes = Infinity): FactorioBlueprintFile {
     // Remove the version prefix ("0")
     const base64 = blueprint_string.slice(1);
 
@@ -39,7 +54,7 @@ export function decodeBlueprintFileBrowser(blueprint_string: string): FactorioBl
     }
 
     // Inflate and decode
-    const inflated = pako.inflate(bytes);
+    const inflated = inflate(bytes, max_bytes);
     const json_string = new TextDecoder().decode(inflated);
 
     return JSON.parse(json_string) as FactorioBlueprintFile;

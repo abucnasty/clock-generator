@@ -1,5 +1,5 @@
 import { formatCopies, formatRateText, formatRateValue } from './numberText';
-import { itemLabel as defaultItemLabel, sameItem, type ItemRef, type LabelKind } from 'clock-generator/light';
+import { itemLabel as defaultItemLabel, sameItem, withoutPastedBuild, type ItemRef, type LabelKind } from 'clock-generator/light';
 import { productKindOf } from './fluids';
 import type { Config } from 'clock-generator/browser';
 import type { ChestType } from 'clock-generator/light';
@@ -86,9 +86,11 @@ function entityChanges(kind: LabelKind, many: string, generated: { id?: number }
  * What changed in the build since the clocks were made for `generated`, in the form's words and in the form's order:
  * "Recipe (logistic-science-pack → automation-science-pack)", "Items per second (240 → 200)", "Copies (1 → 2)", "Counts (Items made → Items destroyed)", then
  * per kind of entity (a drill's productivity is its own) with the lane ends that changed after the belts, drills turned on or off, the deeper search, the other overrides, and
- * "other settings" for anything else. `itemLabel` gives an item's game name.
+ * "other settings" for anything else. The pasted blueprint kept with a build is no change of it. `itemLabel` gives an item's game name.
  */
-export function buildChangesOf(generated: Config, current: Config, itemLabel: (item: ItemRef) => string = defaultItemLabel): string[] {
+export function buildChangesOf(generated_config: Config, current_config: Config, itemLabel: (item: ItemRef) => string = defaultItemLabel): string[] {
+    const generated = withoutPastedBuild(generated_config);
+    const current = withoutPastedBuild(current_config);
     const changes: string[] = [];
     const before = generated.setpoint;
     const after = current.setpoint;

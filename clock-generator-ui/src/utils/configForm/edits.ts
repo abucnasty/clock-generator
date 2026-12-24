@@ -15,7 +15,7 @@ import {
 
 // Plain edits of the form state: each takes the state and returns the edited state, for `setConfig`
 
-type EntityRow = Pick<DrillFormData, 'id' | '_uuid'>;
+type EntityRow = Pick<DrillFormData, 'id' | '_uuid' | 'entity_number'>;
 
 function nextRowId(items: readonly { id: number }[]): number {
     return Math.max(1, ...items.map((item) => item.id + 1));
@@ -48,7 +48,7 @@ export function nextId(prev: ConfigFormData, kind: EntityKind): number {
     return nextRowId(kind === 'drills' ? prev.drills?.configs ?? [] : prev[kind]);
 }
 
-/** Append a deep copy without changing references to the original entity. */
+/** Append a deep copy without changing references to the original entity. The copy stands for no entity of the pasted blueprint. */
 export function duplicateEntity(prev: ConfigFormData, kind: EntityKind, index: number): ConfigFormData {
     // A second inserter needs its own physical drop position; copying that position would invent geometry.
     if (kind === 'inserters' && prev.inserters[index]?.sink.drop !== undefined) return prev;
@@ -56,6 +56,7 @@ export function duplicateEntity(prev: ConfigFormData, kind: EntityKind, index: n
         const item = list[index];
         if (!item) return undefined;
         const copy: T = { ...structuredClone(item), id: nextRowId(list), _uuid: crypto.randomUUID() };
+        delete copy.entity_number;
         return { items: [...list, copy] };
     });
 }
@@ -263,9 +264,14 @@ function containerFromMemory(type: ChestType, id: number, uuid: string, memory: 
     return { type, id, _uuid: uuid, ...Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) };
 }
 
-/** The same chest conversion for a dialog draft and the committed form. */
+/** The same chest conversion for a dialog draft and the committed form. The row still stands for the same entity. */
 export function switchedChest(chest: ChestFormData, new_type: ChestType, disposal = false): ChestFormData {
     if (chest.type === new_type) return chest;
+    const switched = chestOfType(chest, new_type, disposal);
+    return chest.entity_number === undefined ? switched : { ...switched, entity_number: chest.entity_number };
+}
+
+function chestOfType(chest: ChestFormData, new_type: ChestType, disposal: boolean): ChestFormData {
     if (isContainerChest(chest)) {
         const settings = { ...chest._chest_settings, container: containerMemory(chest) };
         if (new_type !== ChestType.BUFFER_CHEST && new_type !== ChestType.INFINITY_CHEST) {
