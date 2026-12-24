@@ -30,14 +30,20 @@ static ALLOCATOR: Counting = Counting;
 #[test]
 fn the_counted_bytes_are_near_the_bytes_held() {
     let samples = format!("{}/../../../clock-generator/resources/config-samples", env!("CARGO_MANIFEST_DIR"));
-    for sample in ["intermediates/productivity-module/productivity-module-80-chest-chain", "science/electromagnetic/electromagnetic-330",
-        "intermediates/electric-furnace/electric-furnace-20", "science/automation/automation-240"] {
+    let alone = r#"{"warmup_window_cycles":10,"simulate_window_cycles":1}"#;
+    let on_its_output_belt = r#"{"warmup_window_cycles":10,"simulate_window_cycles":1,"output_belt":true}"#;
+    // without the member the lines keep the recorder of their hands, whose bytes are counted by a bound
+    let joined = Some(false);
+    for (sample, options, output_lines) in [("intermediates/productivity-module/productivity-module-80-chest-chain", alone, None),
+        ("science/electromagnetic/electromagnetic-330", alone, None), ("intermediates/electric-furnace/electric-furnace-20", alone, None),
+        ("science/automation/automation-240", alone, None),
+        ("science/electromagnetic/electromagnetic-480", on_its_output_belt, joined)] {
         let mut config: Value = serde_json::from_str(&std::fs::read_to_string(format!("{samples}/{sample}.json")).unwrap()).unwrap();
-        config.as_object_mut().unwrap().remove("format");
+        for member in ["format", "research"] { config.as_object_mut().unwrap().remove(member); }
         let data = serde_json::from_str(include_str!("../../../../clock-generator/resources/data-filtered.json")).unwrap();
         let mut session = Session::new(data, RadiusTable::builtin());
-        let members = Members { transitions: true, shadow: true, ..Default::default() };
-        session.run(&config.to_string(), r#"{"warmup_window_cycles":10,"simulate_window_cycles":1}"#, None, members).unwrap();
+        let members = Members { transitions: true, shadow: true, output_lines, ..Default::default() };
+        session.run(&config.to_string(), options, None, members).unwrap();
         let (_, kept, counted) = session.warm_ups_kept();
         assert_eq!(kept, 1, "{sample}");
         let before = LIVE.load(Ordering::SeqCst);

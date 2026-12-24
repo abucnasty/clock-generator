@@ -284,3 +284,28 @@ fn a_warm_up_over_the_limit_is_not_kept() {
     small.run(&gears().to_string(), r#"{"warmup_window_cycles":2}"#, None, Members::default()).unwrap();
     assert_eq!(small.warm_ups_kept(), (0, 0, 0));
 }
+
+/// A build on its output lines: a run that does not read its hands joins the lines before its first tick, and one that
+/// does keeps them apart. Each goes on from the warm-up of the other kind as from its own.
+#[test]
+fn joined_output_lines_go_on_from_a_kept_warm_up() {
+    let mut config = sample(include_str!(
+        "../../../../../clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-480.json"
+    ));
+    config.as_object_mut().unwrap().remove("research");
+    let config = config.to_string();
+    let ask = |output_lines: bool, cycles: u32| Asked {
+        config: config.clone(), copies: None, members: Members { output_lines: Some(output_lines), transitions: true, ..Members::default() },
+        options: json!({"output_belt": true, "warmup_window_cycles": 4, "simulate_window_cycles": cycles}).to_string(),
+    };
+    let requests = [ask(false, 1), ask(false, 2), ask(true, 1), ask(false, 3), ask(true, 2)];
+    let alone: Vec<_> = requests.iter().map(|asked| answer(&mut session(0), asked).unwrap()).collect();
+    assert!(!alone[2].0["output_lines"].is_null(), "the lines are not in the run");
+    for order in [[0, 1, 2, 3, 4], [2, 0, 4, 1, 3], [4, 3, 2, 1, 0]] {
+        let mut kept = session(WARM_UPS_KEPT_BYTES);
+        for k in order {
+            assert_eq!(answer(&mut kept, &requests[k]).unwrap(), alone[k], "request {k} in {order:?}");
+        }
+        assert!(kept.warm_ups_kept().0 >= 3, "{order:?}");
+    }
+}

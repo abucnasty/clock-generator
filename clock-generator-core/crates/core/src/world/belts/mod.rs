@@ -1022,6 +1022,75 @@ mod tests {
         assert!(lane.positions.is_empty());
     }
 
+    /// The lane as it moved and landed stacks before it relied on their order: it sorted them each time
+    fn sorted_advance(lane: &mut Traffic, tick: i64) {
+        let travel = (tick - lane.tick) as f64 * lane.speed;
+        if travel == 0.0 {
+            return;
+        }
+        let mut limit = lane.end_units.unwrap_or(f64::INFINITY);
+        sort_descending(&mut lane.positions);
+        for p in lane.positions.iter_mut() {
+            *p = libm::fmaximum(*p, libm::fminimum(*p + travel, limit));
+            limit = *p - STACK_SPACING;
+        }
+        if lane.end_units.is_none() {
+            let last = lane.last_spot_units + OPEN_LANE_TAIL;
+            lane.positions.retain(|&p| p <= last);
+        }
+        lane.tick = tick;
+    }
+
+    fn sorted_place(lane: &mut Traffic, tick: i64, spot_ticks: f64) -> bool {
+        lane.register_spot(spot_ticks);
+        sorted_advance(lane, tick);
+        let spot = lane.spot_units(spot_ticks);
+        let mut landing = libm::fminimum(spot + lane.speed, lane.end_units.unwrap_or(f64::INFINITY));
+        let mut ahead = lane.positions.clone();
+        sort_descending(&mut ahead);
+        for a in ahead {
+            if a >= landing - lane.speed {
+                landing = libm::fminimum(landing, a - STACK_SPACING);
+            }
+        }
+        let refused = landing <= spot - DROP_REACH || lane.end_units.is_some_and(|end| spot >= end - 256.0 && landing < end - 256.0);
+        if !refused {
+            lane.positions.push(landing);
+        }
+        !refused
+    }
+
+    #[test]
+    fn a_lane_moves_and_lands_stacks_as_one_that_sorts_them_each_time() {
+        let mut seed = 0x9e37_79b9_u64;
+        let mut below = |n: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % n
+        };
+        let bits = |lane: &Traffic| (lane.positions.iter().map(|p| p.to_bits()).collect::<Vec<_>>(), lane.tick, lane.last_spot_units.to_bits());
+        let (mut placed, mut refused, mut unordered) = (0, 0, 0);
+        for case in 0..600 {
+            let mut lane = Traffic::new([8.0, 24.0, 32.0, 0.0][case % 4]);
+            // a line's end at 0 stops stacks at a zero whose sign the key of a state would show
+            lane.end_units = [None, Some(0.0), Some(256.0), Some(1024.0)][case / 4 % 4];
+            let mut sorted = lane.clone();
+            let mut tick = 0;
+            for _ in 0..120 {
+                tick += below(4) as i64;
+                // several hands on one lane drop at spots of their own, also in the same tick
+                let spot = below(40) as f64 - 20.0;
+                let landed = lane.try_place(tick, spot);
+                assert_eq!(landed, sorted_place(&mut sorted, tick, spot), "case {case}, tick {tick}, spot {spot}");
+                assert_eq!(bits(&lane), bits(&sorted), "case {case}, tick {tick}, spot {spot}");
+                if landed { placed += 1 } else { refused += 1 }
+                unordered += usize::from(lane.positions.windows(2).any(|pair| pair[0] < pair[1]));
+            }
+        }
+        assert!(placed > 1_000 && refused > 1_000 && unordered > 100, "{placed} placed, {refused} refused, {unordered} out of order");
+    }
+
     fn backpressure(speed: f64, length_tiles: f64, stack_size: f64) -> Stock {
         let length = length_tiles * 256.0;
         let n = (length / 64.0).ceil() as usize + 1;
