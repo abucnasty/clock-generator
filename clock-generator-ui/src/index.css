@@ -45,3 +45,9 @@ body {
 .react-flow__nodesselection-rect:focus-visible {
   outline: none;
 }
+
+/* React Flow closes the hand only once the pointer has moved. This closes it on the press, except on what does not pan
+   and while Shift selects. */
+.react-flow__pane.draggable:not(.selection):active:not(:has(.nopan:active))::before {
+  cursor: grabbing;
+}
