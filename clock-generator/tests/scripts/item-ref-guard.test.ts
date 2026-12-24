@@ -13,7 +13,7 @@ describe("item-ref guard", () => {
             const rule = line.match(/\/\/ unsafe: (\w+)$/)?.[1];
             return rule ? [`${index + 1} ${rule}`] : [];
         });
-        const { status, stdout, stderr } = check("tsconfig.json");
+        const { status, stdout, stderr } = check("item-ref.json");
         expect(status).toBe(1);
         const found = [...(stdout + stderr).matchAll(/cases\.ts:(\d+):\d+ (\w+)/g)].map(([, line, rule]) => `${line} ${rule}`);
         expect(found).toEqual(expected);
