@@ -10,6 +10,7 @@ use crate::contracts::request::{Members, Operation, Request};
 use crate::contracts::response::{self, plan::transfer_plan_as_value, KindAnswer};
 use crate::run::{self, Prepared, RunInput};
 use crate::serialization::{json_numbers::codec_number, OrderedJsonValue};
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -27,15 +28,28 @@ impl Request {
 
 /// A config without its `enable_control` members (the windows and clocks), as text with sorted keys: its world
 pub fn world_key(config: &Value) -> String {
-    fn strip(v: &Value) -> Value {
-        match v {
-            Value::Object(o) => Value::Object(o.iter().filter(|(k, _)| *k != "enable_control")
-                .map(|(k,v)| (k.clone(),strip(v))).collect()),
-            Value::Array(a) => Value::Array(a.iter().map(strip).collect()),
-            other => other.clone(),
+    let input = OrderedJsonValue::deserialize(config).expect("a JSON value");
+    ordered_world_key(&input)
+}
+
+// Sort references for the key alone. The config decoder still sees the caller's
+// original member order for iteration and diagnostics.
+fn ordered_world_key(input: &OrderedJsonValue) -> String {
+    struct WorldKey<'a>(&'a OrderedJsonValue);
+    impl Serialize for WorldKey<'_> {
+        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            match self.0 {
+                OrderedJsonValue::Object(o) => {
+                    let mut entries: Vec<_> = o.0.iter().filter(|(key, _)| key != "enable_control").collect();
+                    entries.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+                    serializer.collect_map(entries.into_iter().map(|(key, value)| (key, WorldKey(value))))
+                }
+                OrderedJsonValue::Array(a) => serializer.collect_seq(a.iter().map(WorldKey)),
+                OrderedJsonValue::Scalar(value) => value.serialize(serializer),
+            }
         }
     }
-    strip(config).to_string()
+    serde_json::to_string(&WorldKey(input)).expect("a world key serializes")
 }
 
 /// What one prepared planned build is kept for: the world and the options that change the plan or the planned build a
@@ -165,9 +179,12 @@ impl Builds {
             return build.clone();
         }
         let build = (|| {
-            let config = config::parse_config(config_text)?;
-            let value: Value = serde_json::from_str(config_text).map_err(|e| format!("config text: {e}"))?;
-            Ok(Arc::new(Build { config, world_key: world_key(&value) }))
+            let mut input: OrderedJsonValue = serde_json::from_str(config_text).map_err(|e| format!("config text: {e}"))?;
+            // The key includes undefined markers even though the simulator drops them.
+            let world_key = ordered_world_key(&input);
+            input.strip_undefined()?;
+            let config = config::config_of_input(&input)?;
+            Ok(Arc::new(Build { config, world_key }))
         })();
         self.parsed += 1;
         if self.kept.len() >= BUILDS_KEPT {

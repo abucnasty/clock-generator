@@ -324,7 +324,7 @@ pub(crate) fn config_input(text: &str) -> Res<OrderedJsonValue> {
 }
 
 pub(crate) fn config_of_input(input: &OrderedJsonValue) -> Res<Config> {
-    check_conditions(&input.clone().value())?;
+    check_conditions(input)?;
     let config: Config = input.decode().map_err(|e| format!("config member: {e}"))?;
     for drill in config.drills.iter().flat_map(|drills| &drills.configs) {
         if drill.target.stop_margin.is_some() && drill.target.kind != "machine" {
@@ -396,13 +396,13 @@ mod format_two_tests {
     }
 }
 
-fn check_conditions(value: &Value) -> Res<()> {
+fn check_conditions(value: &OrderedJsonValue) -> Res<()> {
     // The schema accepts explicit condition rules. The core does not compile their expression trees.
-    if let Some(inserters) = value.get("inserters").and_then(Value::as_array) {
+    if let Some(inserters) = value.field("inserters").array() {
         for (i, inserter) in inserters.iter().enumerate() {
-            let control = inserter.pointer("/overrides/enable_control");
-            if control.and_then(|c| c.get("mode")).and_then(Value::as_str) == Some("CONDITIONAL") {
-                let id = inserter.get("id").and_then(Value::as_u64).unwrap_or(i as u64 + 1);
+            let control = inserter.field("overrides").field("enable_control");
+            if control.member("mode").as_str() == Some("CONDITIONAL") {
+                let id = inserter.member("id").as_u64().unwrap_or(i as u64 + 1);
                 return Err(format!("inserter:{id}: an explicit CONDITIONAL rule_set is unsupported"));
             }
         }
