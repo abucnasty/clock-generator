@@ -1,5 +1,6 @@
 import { canonicalRate } from "./setpoint-rate";
 import { buildKeyOf, withoutPastedBuild } from "./pasted-build";
+import { withByProductLanes } from "./by-product-lanes";
 import { Config, ConfigSchema, RepeatedUnitConfigSchema } from './schema';
 import { remapSplitterFeeds } from './splitter-feeds';
 import { findRepeatedUnits } from './copies-validator';
@@ -586,9 +587,10 @@ function convertOutputLines(section: OutputLines, config: Config, groups: Iterab
  * cut into that many copies of `multiplicity / split` units each; by default into one unit times the whole multiplicity.
  */
 export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitConversionOptions = {}): RepeatedUnitConversionResult {
-    // copies have different entity numbers: the proof reads the build without them, and the candidate's rows keep their own
+    // copies have different entity numbers: the proof reads the build without them, and the candidate's rows keep their own.
+    // So does a by-product's lane its rate (by-product-lanes.ts)
     const with_pasted = canonicalRate(given);
-    const config = withoutPastedBuild(with_pasted);
+    const config = withByProductLanes(withoutPastedBuild(with_pasted));
     try {
         const analysis = analyze(config);
         const groups = groupedUnits(config, analysis);
@@ -687,7 +689,7 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
             delete candidate.setpoint.copy_offset;
             if (offset !== undefined) candidate.setpoint.copy_offset = offset;
         }
-        const candidate_build = withoutPastedBuild(candidate);
+        const candidate_build = withByProductLanes(withoutPastedBuild(candidate));
         if (!ConfigSchema.safeParse(candidate_build).success) refuse('copies-not-representable', 'The multiplied Copies value is outside the supported schema.');
         // the kept units repeat exactly multiplicity / split times by the proof's own count, never more: a split that keeps
         // units which are copies of each other again (two groups alike but for the belt each takes from) is no such cut
@@ -700,7 +702,7 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
             refuse('candidate-still-repeated', 'The retained composition still contains repetition under the existing Copies check.');
         }
         const units = orderedComponents(analysis).map(component => ({ ...unitMembers(config, component), kept: kept_units.has(component) }));
-        return { kind: 'available', sourceConfigKey: buildKeyOf(config), multiplicity, split,
+        return { kind: 'available', sourceConfigKey: buildKeyOf(given), multiplicity, split,
             previousCopies: config.setpoint.copies, copies, candidate, retained, units };
     } catch (error) {
         if (!(error instanceof Refusal)) throw error;

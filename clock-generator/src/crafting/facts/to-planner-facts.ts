@@ -1,5 +1,6 @@
 import { isItemRef, sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
+import { withByProductLanes } from "../../config/by-product-lanes";
 import { exactRateUnits } from "../../config/setpoint-rate";
 import { Config } from "../../config/schema";
 import { InserterConfig } from "../../config";
@@ -192,7 +193,8 @@ function placementEdges(entity: string, placement: PlacementTrait | null): Place
  * config's layout (which entity an inserter takes from and drops into, where it drops on a belt). It reads no simulation
  * state.
  */
-export function toPlannerFacts(config: Config): PlannerFacts {
+export function toPlannerFacts(given: Config): PlannerFacts {
+    const config = withByProductLanes(given);
     const traits = buildTraits(config);
     const nodes: PlannerNode[] = [
         ...config.belts.flatMap(belt => ([1, 2] as const).map(lane => laneNode(traits[laneKey(belt.id, lane)] as LaneTraits))),
