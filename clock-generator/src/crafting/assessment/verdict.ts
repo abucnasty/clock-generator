@@ -112,6 +112,7 @@ export function clockVerdictOf(assessment: ClockAssessment): ClockVerdict {
 
 // The retained judgment carries its observation through as-built check copies. The assessment serializes it.
 export const clock_run_proof = Symbol("clock run proof");
+export const finish_starts = Symbol("finish the start phases");
 
 export function clockRunProofOf(result: SimulationStabilityCheck): ClockRunProof {
     const check = result.as_built ?? result;
@@ -125,6 +126,8 @@ export function firstSpanCycles(check: Pick<SimulationStabilityCheck, "repeat_ou
 
 export interface AsBuiltStabilityCheck {
     [clock_run_proof]?: ClockRunProof;
+    /** The start phases are taken to hold (provisional.ts): makes them, and gives the check with them. Never on a clock a generation selects. */
+    [finish_starts]?: () => AsBuiltStabilityCheck;
     fluid_balance?: SimulationStabilityCheck["fluid_balance"];
     /** Clock windows alone reach expected output from the sampled clock/lane phases and over the long run. */
     holds: boolean;

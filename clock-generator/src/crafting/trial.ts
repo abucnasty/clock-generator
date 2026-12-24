@@ -1,3 +1,4 @@
+import { lossMode, lossesNotRun } from "./provisional";
 import { verifiedCheck } from "./trial-as-built";
 import { recording, recordLosses } from "./search/verification/record";
 import { windowCycleTicks, type WindowCycle } from '../common/subtick-window-cycle';
@@ -116,6 +117,7 @@ function assessLosses(
         if (errors === "throw") throw error;
         // a clock whose key cannot be made is tried as before, and fails in the trial if it cannot be tried
     }
+    if (lossMode() !== "run" && memo !== undefined && key !== undefined) return memo.triedDisturbance(key) ?? lossesNotRun();
     // A previously unavailable legacy trial is not a completed strict assessment.
     const assess = () => {
         onAttempt?.();

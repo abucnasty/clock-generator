@@ -124,6 +124,15 @@ export class RunMemo {
         return verdict;
     }
 
+    /** The verdict kept for a clock already tried; undefined for one that is not */
+    triedDisturbance(key: string): DisturbanceTrialAssessment | undefined {
+        return this.losses.get(key);
+    }
+
+    triedOnCopies(key: string): CopiesTrialVerdict | null | undefined {
+        return this.copies_trials.get(key);
+    }
+
     /**
      * The verdict of the trials of a clock on the copies that share a lane (shared-lane-trial.ts): the one kept, or the one
      * `tried` makes (null where none is made). The alternatives that list one clock more than once, and a maker that judged the

@@ -1,3 +1,4 @@
+import { lossMode } from './provisional';
 import type { WindowCycle } from "../common/subtick-window-cycle";
 /**
  * A clock's verdict with the copies that share a lane (docs/stability.md, "Copies that share a lane"): the check of the lanes
@@ -175,6 +176,10 @@ export function verdictWithCopies(
     const lane_check = sharedLaneCheckOf(memo === undefined || keys.shared_lanes === null ? judge : () => memo.sharedLaneCheck(keys.shared_lanes!, judge), label, logger);
     if (!trials_on_copies || lane_check.losses.length > 0 || !oneCopySurvives()) {
         return { lane_check, copies_trial: null, holds: holdsWithCopies(lane_check, null), judgedConfig };
+    }
+    if (lossMode() !== "run" && memo !== undefined && keys.trials !== null) {
+        const copies_trial = memo.triedOnCopies(keys.trials) ?? null;
+        return { lane_check, copies_trial, holds: holdsWithCopies(lane_check, copies_trial), judgedConfig };
     }
     const tried = () => timedCheck("copies_trial", () => withTickPurpose("trial_copies", () =>
         checks.trials(config, windows, window_cycle_ticks, expected_output_items, logger), { claim: true }));

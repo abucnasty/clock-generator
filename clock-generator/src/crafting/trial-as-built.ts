@@ -18,7 +18,7 @@ import { makerLogOn } from './maker-log';
 import { runOfOneCopyForLog } from './one-copy-log';
 import { withTickPurpose } from './tick-ledger';
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clockBuildInputs, clockSeamInputs, firstClockSpan, startPhaseProofOn } from './trial-core';
-import { clock_run_proof, firstSpanCycles, type AsBuiltStabilityCheck } from "./assessment";
+import { clock_run_proof, finish_starts, firstSpanCycles, type AsBuiltStabilityCheck } from "./assessment";
 import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, measuredAmountOf } from './trial-long-run';
 import { exhaustiveStartPhases, overItsCycle, startShiftsOf } from './trial-start-phases';
 import { rateInterval, sampledOffsetsOf, type StartTrace } from './search/verification/coverage';
@@ -27,6 +27,7 @@ import { recordStarts, recording, sourceOf } from "./search/verification/record"
 import { ordinaryPlan, type OrdinaryPass } from "./search/verification/ordinary-plan";
 import { activeOutputSwingPass } from "./output-swing-pass";
 import { checkStopsBeaten } from "./incumbent";
+import { lossMode } from "./provisional";
 import { confirmationCutActive } from "./confirmation-cut";
 import { witnessDeciderOrderOn } from "./installation";
 
@@ -275,6 +276,13 @@ function executeAsBuiltCheck(
         if (long_run_ticks === 0 && start_phases === AS_BUILT_START_PHASES && passed === undefined) sampled_start_owner = result;
         if (long_run_ticks > 0 && start_phases === FULL_CHECK_START_PHASES && passed_ticks === 0) sampled_start_owner = result;
     }
+    if (lossMode() === "assume" && strict && check.holds && stock !== undefined && trace === undefined && !proofEnabled()) {
+        const held = { ...check };
+        check.start_phases_checked = total;
+        check[finish_starts] = () => afterTheLongRun(config, decider_windows, window_cycle_ticks, logger, start_phases, undefined, long_run_ticks,
+            { result: undefined, check: { ...held }, stock: undefined }, swings).check;
+        return { result, check, stock };
+    }
     return afterTheLongRun(config, decider_windows, window_cycle_ticks, logger, start_phases, report, long_run_ticks,
         { result, check, stock }, swings, sampled_start_owner, trace);
 }
@@ -371,7 +379,7 @@ function finishCheck(
  * (or the proof of every phase, with CLOCK_PROOF_PHASES=1 or `prove_start_phases`), stopping at the first that fails. `decider_windows` are the
  * check's own (with the drills into chests).
  */
-function afterTheLongRun(
+function afterTheLongRun<R extends AsBuiltRun["result"] | undefined>(
     config: Config,
     decider_windows: Map<string, OpenRange[]>,
     window_cycle_ticks: number,
@@ -379,11 +387,11 @@ function afterTheLongRun(
     start_phases: number,
     report: ((checked: number, total: number) => void) | undefined,
     long_run_ticks: number,
-    { result, check, stock }: AsBuiltRun,
+    { result, check, stock }: Omit<AsBuiltRun, "result"> & { result: R },
     swings: FractionalSwings,
     sampled_start_owner?: TrialRun,
     trace?: StartTrace,
-): AsBuiltRun {
+): Omit<AsBuiltRun, "result"> & { result: R } {
     const counter = wholeCounterOf(window_cycle_ticks, swings.exact_window_cycle);
     const start_shifts = startShiftsOf(window_cycle_ticks, counter, start_phases);
     const total = startPhaseTotalOf(window_cycle_ticks, counter, start_phases);

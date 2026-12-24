@@ -25,7 +25,7 @@ export {
 } from "./shared-lanes";
 export { assessTargetProduction, type TargetProduction } from "./target-production";
 export {
-    clockRunProofOf, clockVerdictOf, clock_run_proof, copiesRecoveryCoverage, exactWitnessTrial, firstSpanCycles,
+    clockRunProofOf, clockVerdictOf, clock_run_proof, finish_starts, copiesRecoveryCoverage, exactWitnessTrial, firstSpanCycles,
     needsSampledCounterRecovery, aggregateRecoveryCoverage, recoveredOnSampledCounter, recoveryTrialPasses,
     withSampledCounterRecovery,
     type AsBuiltStabilityCheck, type ClockAssessment, type ClockVerdict, type RecoveryCoverage, type StartUpShortfall,
