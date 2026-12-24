@@ -9,11 +9,29 @@ use std::io::Read;
 const DATA: &str = include_str!("../../../../../clock-generator/resources/data-filtered.json");
 
 fn trials(fixture: &[u8]) -> Vec<Value> {
+    trials_of(&request_of(fixture))
+}
+
+/// The same loss with the places of its cuts stated, which gives every trial a cut of its own instead of one for all: the
+/// losses then last as long as when the fixture was recorded
+fn trials_with_own_cuts(fixture: &[u8]) -> Vec<Value> {
+    let mut request: Value = serde_json::from_str(&request_of(fixture)).unwrap();
+    let mut options: Value = serde_json::from_str(request["options"].as_str().unwrap()).unwrap();
+    options["disturbance_trial"]["places"] = json!([0.0, 0.25, 0.5, 0.75]);
+    request["options"] = json!(options.to_string());
+    trials_of(&request.to_string())
+}
+
+fn request_of(fixture: &[u8]) -> String {
     let mut text = String::new();
     ruzstd::decoding::StreamingDecoder::new(fixture).unwrap().read_to_string(&mut text).unwrap();
+    text
+}
+
+fn trials_of(text: &str) -> Vec<Value> {
     let data = serde_json::from_str(DATA).unwrap();
     let mut session = crate::session::Session::new(data, RadiusTable::builtin());
-    let answer = crate::request::Request::read(&text).and_then(|request| request.run(&mut session)).unwrap();
+    let answer = crate::request::Request::read(text).and_then(|request| request.run(&mut session)).unwrap();
     let mut answer: Value = serde_json::from_str(&answer).unwrap();
     let trials: Vec<Value> = serde_json::from_value(answer["fields"]["disturbance_trial"]["trials"].take()).unwrap();
     for trial in &trials {
@@ -48,7 +66,7 @@ fn a_copy_that_stops_for_good_shows_the_hand_that_blocks_it() {
 /// of the 16 gears. The end of the trial does not show it.
 #[test]
 fn a_copy_short_now_and_then_shows_the_cycle_it_fell_short_in() {
-    let trials = trials(include_bytes!("../../tests/fixtures/recovery-failure-automation-240-copies.json.zst"));
+    let trials = trials_with_own_cuts(include_bytes!("../../tests/fixtures/recovery-failure-automation-240-copies.json.zst"));
     assert_eq!(trials.len(), 5, "the trials before it recover");
     let failure = &trials[4]["failure"];
     assert_eq!((&failure["copy"], &failure["stopped_first"]), (&json!(2.0), &Value::Null));
@@ -103,7 +121,7 @@ fn a_target_that_burns_what_the_hand_carries_shows_its_fuel() {
 /// plates. It brings the rest in the next window and plates again after that, and the machine runs out of gears.
 #[test]
 fn a_window_that_closes_on_a_part_full_hand_tells_what_the_hand_waited_for() {
-    let trials = trials(include_bytes!("../../tests/fixtures/recovery-failure-automation-240-full-output.json.zst"));
+    let trials = trials_with_own_cuts(include_bytes!("../../tests/fixtures/recovery-failure-automation-240-full-output.json.zst"));
     let log = entity(&trials.last().unwrap()["failure"], "hands", "inserter:100001");
     let [hand] = log["closed_part_full"].as_array().unwrap().as_slice() else { panic!("{log}") };
     assert_eq!((&hand["hand"], &hand["waits_for"]), (&json!({"copper-plate": 8.0}), &json!("target_output")));
