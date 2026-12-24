@@ -8,7 +8,7 @@ pub const DRILL_WORKING: u8 = 0;
 pub const DRILL_DISABLED_BY_CONTROL_BEHAVIOR: u8 = 1;
 pub const DRILL_WAITING_FOR_SPACE: u8 = 2;
 
-/// components/mining.ts: a bonus bar that makes an item and keeps less than this is emptied; one this close below a
+/// components/mining.ts: a bonus bar that makes an item and keeps this or less is emptied; one this close below a
 /// whole mining time makes the item
 const BONUS_REMAINDER_DROPPED: f64 = 0.001;
 const BONUS_WRAP_TOLERANCE: f64 = 0.0001;
@@ -69,7 +69,7 @@ fn move_bonus_bar(bar: &mut f64, step: f64, mining_time: f64) -> f64 {
         next -= mining_time;
         items += 1.0;
     }
-    if items > 0.0 && next < BONUS_REMAINDER_DROPPED {
+    if items > 0.0 && next <= BONUS_REMAINDER_DROPPED {
         next = 0.0;
     }
     *bar = next;
@@ -352,6 +352,17 @@ mod tests {
         for t in 1..=4 {
             bar = tick(bar, 0.0005, 1.0).0;
             assert!((bar - 0.0005 * t as f64).abs() < 5e-16);
+        }
+    }
+
+    /// 0.001 over a mining time is no double at the game's mining times (0.5 s and up): one of 1/512 holds it exactly
+    #[test]
+    fn a_bonus_bar_drops_a_rest_of_exactly_a_thousandth() {
+        let (time, bit) = (1.0 / 512.0, f64::powi(2.0, -61));
+        for (rest, kept) in [(0.001 - bit, 0.0), (0.001, 0.0), (0.001 + bit, 0.001 + bit)] {
+            let mut bar = rest;
+            assert_eq!(move_bonus_bar(&mut bar, time, time), 1.0, "{rest}");
+            assert_eq!(bar, kept, "{rest}");
         }
     }
 }
