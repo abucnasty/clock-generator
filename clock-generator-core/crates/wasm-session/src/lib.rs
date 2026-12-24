@@ -22,7 +22,7 @@
 //! buffer. After a trap the instance's state is not to be trusted (a borrow left open): the host makes a new instance and
 //! opens its jobs again (the session's caches change no answer).
 //!
-//! No `unsafe` block; the unsafe_code lint is not forbidden here only because it counts `#[no_mangle]`.
+//! No `unsafe` block; the unsafe_code lint is not forbidden here only because it counts `#[unsafe(no_mangle)]`.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
