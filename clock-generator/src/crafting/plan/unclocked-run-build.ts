@@ -427,8 +427,7 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
         ...(options.equal_output_shares === true && { equal_output_shares: true }),
         ...(options.pickup_start !== undefined && { pickup_start: options.pickup_start }) };
     const first = withTickPurpose("planning", () => runBuild(config, asked));
-    const run = withTickPurpose("planning", () => withLateOutputHandsFilled(config, asked, first, logger));
-    const planning_inputs: RunOptions = run === first ? asked : { ...asked, fill_late_output_hands: true };
+    const { run, planning_inputs } = withTickPurpose("planning", () => withLateOutputHandsFilled(config, asked, first, logger));
     // Throws LaneCapacityError if one unit asks a belt lane for more than it carries; after the run, so the planner's
     // own refusal of the target comes first
     assertLaneCapacity(config, usesEqualOutputShares(run.output_cycle_plan) ? run.output_cycle_plan : undefined);
@@ -472,32 +471,43 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
 /**
  * The plan of a build whose planning run falls short of its output while an output inserter's hand is filled only after
  * the window it gets (`EnableControlFactory.late_output_hands`), made once more with such inserters held to their
- * planned hand alone from the window cycle's start, and the belt- and chest-fed inputs of their machines that one window cannot feed
+ * planned hand alone from the window cycle's start, and the chest-fed inputs of their machines that one window cannot feed
  * on their latch alone (`fill_late_output_hands`): kept where it moves its output over the repeat its warm-up proved
- * (`LateOutputHandsCheck`), else the first plan stands. The first plan is judged over its own repeat too: one that drops a
- * hand only every other window cycle can move its whole output in the one that is recorded. A plan that moves its output
- * is never made again.
+ * (`LateOutputHandsCheck`). Where it is not kept and a belt feeds a machine, a third plan runs such belt-fed inputs on
+ * their latch too (`belt_inputs_on_latch`), kept on the same condition; else the first plan stands. The first plan is
+ * judged over its own repeat too: one that drops a hand only every other window cycle can move its whole output in the
+ * one that is recorded. A plan that moves its output is never made again.
  */
-function withLateOutputHandsFilled(config: Config, asked: RunOptions, run: BuildRun, logger: Logger): BuildRun {
+function withLateOutputHandsFilled(config: Config, asked: RunOptions, run: BuildRun, logger: Logger): Pick<UnclockedRun, "run"> & { planning_inputs: RunOptions } {
     const short = (check: SimulationStabilityCheck) => check.actual_output_items < check.expected_output_items;
     const first = run.late_output_hands_check;
     const short_over_repeat = first?.output_items !== undefined && first.expected_items !== undefined
         && !first.holds && first.output_items < first.expected_items;
     if (run.late_output_hands.size === 0 || !short(run.stability_check) && !short_over_repeat) {
-        return run;
+        return { run, planning_inputs: asked };
     }
-    const filled = runBuild(config, { ...asked, fill_late_output_hands: true });
-    const check = filled.late_output_hands_check;
-    const kept = check?.holds === true;
-    const over_repeat = check?.output_items === undefined
-        ? `no repeat counted (window cycles of the repeat: ${check?.repeat_window_cycles ?? "none proved"})`
-        : `${check.output_items} of ${check.expected_items} over a repeat of ${check.repeat_window_cycles} window cycles`;
     const moved = short(run.stability_check) ? `${run.stability_check.actual_output_items} of ${run.stability_check.expected_output_items}`
         : `${first?.output_items} of ${first?.expected_items} over a repeat of ${first?.repeat_window_cycles} window cycles`;
-    logger.log(`Planning run: ${moved} with the hands of `
-        + `${Array.from(run.late_output_hands).join(", ")} filled after their windows; planned again with those hands filled from the window `
-        + `cycle's start: ${over_repeat}, ${kept ? "kept" : "not kept"}`);
-    return kept ? filled : run;
+    const late_hands = Array.from(run.late_output_hands).join(", ");
+    const belt_fed = run.entity_registry.getAll().some(entity => Entity.isInserter(entity)
+        && EntityId.isBelt(entity.source.entity_id) && EntityId.isMachine(entity.sink.entity_id));
+    const filled_late: RunOptions = { ...asked, fill_late_output_hands: true };
+    const replans = [
+        { planning_inputs: filled_late, freed: "" },
+        ...(belt_fed ? [{ planning_inputs: { ...filled_late, belt_inputs_on_latch: true as const }, freed: " and their machines' belt-fed inputs on their latch alone" }] : []),
+    ];
+    for (const { planning_inputs, freed } of replans) {
+        const filled = runBuild(config, planning_inputs);
+        const check = filled.late_output_hands_check;
+        const kept = check?.holds === true;
+        const over_repeat = check?.output_items === undefined
+            ? `no repeat counted (window cycles of the repeat: ${check?.repeat_window_cycles ?? "none proved"})`
+            : `${check.output_items} of ${check.expected_items} over a repeat of ${check.repeat_window_cycles} window cycles`;
+        logger.log(`Planning run: ${moved} with the hands of ${late_hands} filled after their windows; planned again with those hands `
+            + `filled from the window cycle's start${freed}: ${over_repeat}, ${kept ? "kept" : "not kept"}`);
+        if (kept) return { run: filled, planning_inputs };
+    }
+    return { run, planning_inputs: asked };
 }
 
 

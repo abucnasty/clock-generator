@@ -592,6 +592,11 @@ export interface RunOptions {
      * (`BuildRun.late_output_hands_check`).
      */
     fill_late_output_hands?: true;
+    /**
+     * With `fill_late_output_hands`, run the belt-fed inputs that one window cannot feed on their latch alone too: asked
+     * for by the third planning run of `unclockedRun` only, where the second is not kept.
+     */
+    belt_inputs_on_latch?: true;
     /** Logger for output messages (defaults to console) */
     logger?: Logger;
     /**
