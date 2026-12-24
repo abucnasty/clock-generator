@@ -568,7 +568,9 @@ impl World {
                 #[cfg(not(feature = "wakecount"))]
                 {
                     self.run_machine(m)?;
-                    self.wakes.crafting[m] = (self.machines[m].status == MachineStatus::Working).then(|| self.seal_of(m));
+                    if self.machines[m].target.is_some() {
+                        self.wakes.crafting[m] = (self.machines[m].status == MachineStatus::Working).then(|| self.seal_of(m));
+                    }
                     continue;
                 }
             }
@@ -607,7 +609,9 @@ impl World {
             // nothing else a visit of a machine not working can write changed
             let still = self.machines[m].status != MachineStatus::Working && self.seal_of(m) == seal && self.visit_marks(m) == marks;
             self.wakes.machines[m] = still.then_some(seal);
-            self.wakes.crafting[m] = (self.machines[m].status == MachineStatus::Working).then(|| self.seal_of(m));
+            if self.machines[m].target.is_some() {
+                self.wakes.crafting[m] = (self.machines[m].status == MachineStatus::Working).then(|| self.seal_of(m));
+            }
         }
         Ok(())
     }
@@ -673,7 +677,8 @@ impl World {
         if let Some(timeline) = self.sched.fluid_timeline.as_mut() {
             timeline.visit_machine(m);
         }
-        self.place(m)?;
+        let places = self.machines[m].target.is_some();
+        if places { self.place(m)?; }
         let from = self.machines[m].status;
         let to = self.machines[m].status_change(&mut self.sched);
         if to != from {
@@ -687,8 +692,8 @@ impl World {
                 states.machine_changed(m, self.tick, from as u8, to as u8, self.machines[m].reason_of(from, to, target));
             }
         }
-        self.machines[m].status_step(&mut self.sched);
-        self.place(m)?;
+        self.machines[m].step_after_rule(&mut self.sched);
+        if places { self.place(m)?; }
         self.machines[m].wakes_end_of_tick();
         self.machine_observed(m);
         Ok(())

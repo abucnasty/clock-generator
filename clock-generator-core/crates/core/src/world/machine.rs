@@ -671,21 +671,28 @@ impl Machine {
     }
 
     /// Crafting.tick, called with nothing left to release: `status_change` releases before the status rule
-    fn crafting_tick(&mut self, sched: &mut Scheduling) {
+    fn crafting_tick(&mut self, sched: &mut Scheduling, mut ready: bool) {
         debug_assert!(self.nothing_to_release());
         let recipe_seconds = self.recipe_seconds;
         let mut step = (self.crafting_speed * self.powered_share_now()) / 60.0;
         let mut worked = false;
-        while step > 0.0 && !self.holds_products() && !self.bar_waits() {
+        // A fresh Working decision just checked the bar, held products and
+        // fuel, and the ingredients when starting a craft. A second craft
+        // in the same tick must ask again after the preceding payout.
+        while step > 0.0 {
+            if !ready && (self.holds_products() || self.bar_waits()) {
+                break;
+            }
             let mut seconds = self.seconds;
             if seconds <= 0.0 {
-                if !self.can_start_craft() || !self.has_fuel() {
+                if !ready && (!self.can_start_craft() || !self.has_fuel()) {
                     self.record_casting_shortage(sched);
                     break;
                 }
                 self.consume(sched);
                 seconds = 0.0;
             }
+            ready = false;
             worked = true;
             let rest = recipe_seconds - seconds;
             if rest > step {
@@ -776,7 +783,7 @@ impl Machine {
     /// status's step. The world places before and after it (`World::run_machine`).
     pub fn work(&mut self, sched: &mut Scheduling) {
         self.status_change(sched);
-        self.status_step(sched);
+        self.step_after_rule(sched);
     }
 
     /// Held products to the output, then the status rule, the status written: the status it gives
@@ -789,10 +796,20 @@ impl Machine {
         to
     }
 
-    /// The status's step: a working machine's crafting tick
+    /// Immediately after status_change, with no intervening machine writes.
+    pub(super) fn step_after_rule(&mut self, sched: &mut Scheduling) {
+        if self.status == MachineStatus::Working {
+            debug_assert_eq!(self.status_rule(), MachineStatus::Working);
+            self.crafting_tick(sched, true);
+        } else {
+            self.status_step(sched);
+        }
+    }
+
+    /// The status's step, including its own checks when called on its own.
     pub fn status_step(&mut self, sched: &mut Scheduling) {
         if self.status == MachineStatus::Working {
-            self.crafting_tick(sched);
+            self.crafting_tick(sched, false);
         } else if self.status == MachineStatus::ItemIngredientShortage && self.seconds <= 0.0 {
             self.record_casting_shortage(sched);
         }
@@ -1057,6 +1074,27 @@ mod tests {
         assert_eq!(m.total_crafted, 4.0);
     }
 
+    #[test]
+    fn a_working_decision_is_good_for_the_first_craft_only() {
+        for speed in [1.0, 30.0, 75.0] {
+            for plates in [0.0, 2.0, 4.0, 10.0] {
+                let mut fast = gear_machine(speed, 20.0);
+                fast.inventory.add(0, plates);
+                let mut checked = fast.clone();
+                for _ in 0..65 {
+                    fast.work(&mut no_scheduling());
+                    checked.status_change(&mut no_scheduling());
+                    checked.status_step(&mut no_scheduling());
+                    let state = |m: &Machine| (
+                        m.status, m.crafts_started, m.craft_count, m.products_finished, m.total_crafted.to_bits(),
+                        m.inventory.get(0).to_bits(), m.inventory.get(1).to_bits(), m.seconds.to_bits(), m.bonus_progress.to_bits(),
+                    );
+                    assert_eq!(state(&fast), state(&checked));
+                }
+            }
+        }
+    }
+
     // ---- mirrored from src/simulation/components/crafting.test.ts, "Crafting: a working tick" ----
 
     #[test]
@@ -1064,10 +1102,10 @@ mod tests {
         let mut m = gear_machine(1.0, 0.0);
         let mut s = no_scheduling();
         m.inventory.add(0, 1.0);
-        m.crafting_tick(&mut s);
+        m.crafting_tick(&mut s, false);
         assert_eq!((m.crafts_started, m.seconds / m.recipe_seconds), (0, 0.0));
         m.inventory.add(0, 1.0);
-        m.crafting_tick(&mut s);
+        m.crafting_tick(&mut s, false);
         assert_eq!(m.crafts_started, 1);
         assert_eq!(m.inventory.get(0), 0.0);
         assert!((m.seconds / m.recipe_seconds - 1.0 / 30.0).abs() < 5e-13);
@@ -1078,8 +1116,8 @@ mod tests {
         let mut m = gear_machine(30.0, 0.0);
         let mut s = no_scheduling();
         m.inventory.add(0, 4.0);
-        m.crafting_tick(&mut s);
-        m.crafting_tick(&mut s);
+        m.crafting_tick(&mut s, false);
+        m.crafting_tick(&mut s, false);
         assert_eq!((m.crafts_started, m.craft_count, m.total_crafted), (2, 2, 2.0));
         assert_eq!(m.inventory.get(1), 2.0);
         assert_eq!(m.results_placed, 0.0);
@@ -1090,7 +1128,7 @@ mod tests {
         let mut m = gear_machine(75.0, 20.0);
         let mut s = no_scheduling();
         m.inventory.add(0, 10.0);
-        m.crafting_tick(&mut s);
+        m.crafting_tick(&mut s, false);
         assert_eq!((m.crafts_started, m.craft_count), (3, 2));
         assert!((m.seconds / m.recipe_seconds - 0.5).abs() < 5e-13);
         assert_eq!(m.inventory.get(0), 4.0);
@@ -1103,7 +1141,7 @@ mod tests {
         let mut m = gear_machine(75.0, 20.0);
         let mut s = no_scheduling();
         m.inventory.add(0, 4.0);
-        m.crafting_tick(&mut s);
+        m.crafting_tick(&mut s, false);
         assert_eq!((m.crafts_started, m.craft_count, m.seconds / m.recipe_seconds), (2, 2, 0.0));
         assert_eq!(m.inventory.get(1), 2.0);
         assert!((m.bonus_progress - 2.0 * 0.2).abs() < 5e-13);
