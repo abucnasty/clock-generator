@@ -259,11 +259,11 @@ pub struct TransferPlan {
     pub crafting_shares: Res<Vec<(String, f64)>>,
     /// `late_output_hands` (`EnableControlFactory.late_output_hands`): the ids, sorted
     pub late_output_hands: Vec<String>,
-    /// `late_output_hands_check` (`lateOutputHandsCheckOf`), only in a run with `fill_late_output_hands`
+    /// `late_output_hands_check` (`lateOutputHandsCheckOf`), only in a planning run with late output hands, filled or not
     pub late_output_hands_check: Option<LateOutputHandsCheck>,
 }
 
-/// `LateOutputHandsCheck`: what a planning run with its late output hands filled moved over the repeat its warm-up proved
+/// `LateOutputHandsCheck`: what a planning run with late output hands moved over the repeat its warm-up proved
 #[derive(Debug, Clone, PartialEq)]
 pub struct LateOutputHandsCheck {
     /// The window cycles the warm-up's state repeats over; none where it proved no repeat
