@@ -492,11 +492,7 @@ function withLateOutputHandsFilled(config: Config, asked: RunOptions, run: Build
     const belt_fed = run.entity_registry.getAll().some(entity => Entity.isInserter(entity)
         && EntityId.isBelt(entity.source.entity_id) && EntityId.isMachine(entity.sink.entity_id));
     const filled_late: RunOptions = { ...asked, fill_late_output_hands: true };
-    const replans = [
-        { planning_inputs: filled_late, freed: "" },
-        ...(belt_fed ? [{ planning_inputs: { ...filled_late, belt_inputs_on_latch: true as const }, freed: " and their machines' belt-fed inputs on their latch alone" }] : []),
-    ];
-    for (const { planning_inputs, freed } of replans) {
+    for (const planning_inputs of [filled_late, ...(belt_fed ? [{ ...filled_late, belt_inputs_on_latch: true as const }] : [])]) {
         const filled = runBuild(config, planning_inputs);
         const check = filled.late_output_hands_check;
         const kept = check?.holds === true;
@@ -504,7 +500,7 @@ function withLateOutputHandsFilled(config: Config, asked: RunOptions, run: Build
             ? `no repeat counted (window cycles of the repeat: ${check?.repeat_window_cycles ?? "none proved"})`
             : `${check.output_items} of ${check.expected_items} over a repeat of ${check.repeat_window_cycles} window cycles`;
         logger.log(`Planning run: ${moved} with the hands of ${late_hands} filled after their windows; planned again with those hands `
-            + `filled from the window cycle's start${freed}: ${over_repeat}, ${kept ? "kept" : "not kept"}`);
+            + `filled from the window cycle's start${planning_inputs.belt_inputs_on_latch ? " and belt-fed inputs on their latch alone" : ""}: ${over_repeat}, ${kept ? "kept" : "not kept"}`);
         if (kept) return { run: filled, planning_inputs };
     }
     return { run, planning_inputs: asked };

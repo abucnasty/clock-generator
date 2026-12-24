@@ -587,15 +587,11 @@ export interface RunOptions {
     /**
      * Hold each output inserter whose hand its machine fills only after the window it gets otherwise to its planned hand
      * alone, from the window cycle's start until the hand is full, and run the chest-fed inputs of its machine that one
-     * window cannot feed on their latch alone (`EnableControlFactory`): asked for by the second planning run of
-     * `unclockedRun` only, where the first falls short. Such a run also counts its output over its warm-up's repeat
-     * (`BuildRun.late_output_hands_check`).
+     * window cannot feed on their latch alone (`EnableControlFactory`): asked for by `unclockedRun` where its first planning
+     * run falls short. Such a run also counts its output over its warm-up's repeat (`BuildRun.late_output_hands_check`).
      */
     fill_late_output_hands?: true;
-    /**
-     * With `fill_late_output_hands`, run the belt-fed inputs that one window cannot feed on their latch alone too: asked
-     * for by the third planning run of `unclockedRun` only, where the second is not kept.
-     */
+    /** With `fill_late_output_hands`, free the belt-fed inputs too: asked for where a run without it is not kept */
     belt_inputs_on_latch?: true;
     /** Logger for output messages (defaults to console) */
     logger?: Logger;
