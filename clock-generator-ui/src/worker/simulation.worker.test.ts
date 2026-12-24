@@ -30,6 +30,7 @@ import { targetToFill } from '@/utils/pasteTarget';
 import { effectiveInserterStackSize } from '@/utils/inserterMetadata';
 import { withPickupType } from '@/utils/pickupGeometry';
 import { decodeShareLink, encodeShareLink, readShareHash } from '@/utils/shareLink';
+import { problemsOf } from '@/utils/firstProblem';
 import { buildValidationIssues, refusedInserterIdsOf, type ValidationDiagnostic } from '@/utils/buildValidation';
 import { timelineRequestFor } from '@/utils/timelineRequest';
 import { furnaceBuild } from '@/test/furnaceBuild';
@@ -436,6 +437,26 @@ const listed = (live: LiveCoverage, machines: { id: number }[], failure?: { mess
     lane_shared_by_copies: live.laneSharedByCopies, lane_shared_by_copies_inserters: live.laneSharedByCopiesInserters, side_loaded_drops: live.sideLoadedDrops, output_line_fallbacks: live.outputLineFallbacks,
     lanes_exactly_full: live.lanesExactlyFull, lanes_exactly_full_inserters: live.lanesExactlyFullInserters, copy_gap_needed: live.copyGapNeeded,
     machine_prototypes: live.machinePrototypes, coverageText: issue => `${issue.kind} ${issue.item_name}`,
+});
+
+it('names every machine with an unknown recipe in Check and Generate, each once with its live problem', async () => {
+    const sample = sampleConfig(utilityMeteredSample);
+    // heavy-oil is a fluid with a game name, and no recipe
+    const names: Record<number, string> = { 3: 'foobar-mod', 7: 'heavy-oil' };
+    const config = { ...sample, machines: sample.machines.map(machine => names[machine.id] ? { ...machine, recipe: fixtureItem(names[machine.id], 'rare') } : machine) };
+    const texts = Object.entries(names).map(([id, name]) => `Machine ${id} recipe: ${name} is not in the game data. Choose another recipe.`);
+    const refused = await send({ type: 'validate', requestId: 1, config });
+    if (refused.type !== 'validation-failed') throw new Error('The check passed.');
+    expect(refused).toMatchObject({ message: texts.join('\n'), internal: undefined });
+    const live = await ask({ kind: 'inserter-coverage', config });
+    expect(listed(live, config.machines)).toEqual([]);
+    const field_problems = problemsOf({ setpoint: config.setpoint, machines: config.machines, isUnknownRecipe: recipe => Object.values(names).includes(recipe.name) });
+    for (const problems of [[], field_problems]) {
+        const issues = buildValidationIssues({ field_problems: problems, chests: [], inserters: [], chest_issues: [], coverage: live.issues, machines: config.machines,
+            coverageText: issue => issue.kind, failure: refused });
+        expect(issues.map(issue => [issue.text, issue.field_target])).toEqual(texts.map((text, index) => [text, { kind: 'machine-recipe', machine_id: [3, 7][index] }]));
+    }
+    expect(await send({ type: 'plan', runId: 1, config, streamLogs: false })).toMatchObject({ type: 'error', message: texts.join('\n') });
 });
 
 /** Plans a generation of the config; the last response the worker posts for it is the primary clock */

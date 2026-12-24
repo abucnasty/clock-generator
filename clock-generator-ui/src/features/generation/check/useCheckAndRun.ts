@@ -11,6 +11,7 @@ import { barNoteOf, focusBarNote, focusProblemTarget, PROBLEM_TEXT, problemsOf }
 import type { FocusTarget } from '@/utils/firstProblem';
 import { afterCheck, decideCheckOnly, decideGenerate, startsRun } from '@/utils/checkThenGenerate';
 import type { CheckOutcome, CheckStatus } from '@/utils/checkThenGenerate';
+import { isUnknownRecipe } from '@/utils/machinePrototype';
 import { configKeyOf } from '@/utils/resultsStaleness';
 import { withDeeperSearch } from '@/utils/deeperSearch';
 import { nextStepOf } from '@/utils/nextStep';
@@ -21,7 +22,7 @@ import type { ConfigFormData } from '@/utils/configForm/formData';
 import { formDataToConfig } from '@/utils/configForm/configMapping';
 import { applyRepeatedUnitConversion } from '@/utils/configForm/repeatedUnitConversion';
 import { askEngine } from '@/worker/engineClient';
-import type { LiveCoverage, RecipeLookup, RepeatedUnitsRecovery, ValidatedResponse } from '@/worker/types';
+import type { CraftingMachineData, LiveCoverage, RecipeLookup, RepeatedUnitsRecovery, ValidatedResponse } from '@/worker/types';
 import type { useOutputTransfers } from '@/hooks/useOutputTransfers';
 import type { OutputChestIssue } from '@/utils/outputChestIssues';
 import type { WorkflowView } from '@/components/WorkflowBar';
@@ -56,6 +57,7 @@ interface UseCheckAndRunArgs {
     resource_names: string[];
     item_names: string[];
     getRecipeInfo: RecipeLookup;
+    crafting_machines: CraftingMachineData;
     blank_build: boolean;
     built_by_hand: boolean;
     blueprint_string: string | null;
@@ -82,7 +84,7 @@ export function useCheckAndRun({
     config, engine_config, config_key, is_initialized, is_running,
     run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, checked_plan,
     chest_issues, output_generation_issues, game_names,
-    resource_names, item_names, getRecipeInfo, blank_build, built_by_hand, blueprint_string,
+    resource_names, item_names, getRecipeInfo, crafting_machines, blank_build, built_by_hand, blueprint_string,
     results_are_stale, view, goToTarget, goToCheckError, showResults, cancelRestore, withdrawUndo, isEditing,
     validate, cancel, runSimulation, updateOverrides, captureBuildMutation, commitBuildReplacement,
     offerUndoOfBuild, onBuildReplaced,
@@ -116,7 +118,10 @@ export function useCheckAndRun({
     const machines_only_max = useMachinesMax(config.setpoint.item, machines_with_return, target_counts);
     // the engine's own limit, which counts the inserters and belts too, as the check that refuses a target above it does
     const feasible_max = useTargetRateMax(engine_config, is_initialized);
-    const machines_max = useMemo(() => rateMaxOf(machines_only_max, feasible_max, config.setpoint.items_per_second), [machines_only_max, feasible_max, config.setpoint.items_per_second]);
+    // a machine with an unknown recipe might make the target: the most the others make says nothing of the build then
+    const has_unknown_recipe = config.machines.some(machine => isUnknownRecipe(machine.recipe, crafting_machines));
+    const machines_max = useMemo(() => has_unknown_recipe ? null : rateMaxOf(machines_only_max, feasible_max, config.setpoint.items_per_second),
+        [has_unknown_recipe, machines_only_max, feasible_max, config.setpoint.items_per_second]);
     const { destroyedItemNames, eligibleOutputs, configuredOutputs, machineRecipes } = useMemo(() => {
         const inputs = new ItemSet();
         const eligible = new ItemSet();
@@ -159,6 +164,7 @@ export function useCheckAndRun({
             machines: config.machines,
             machines_max,
             fluid: fluid_setpoint,
+            isUnknownRecipe: recipe => isUnknownRecipe(recipe, crafting_machines),
         }).concat(output_generation_issues.map(issue => ({ text: issue.message,
                     target: { kind: 'machine-result-target', machine_id: issue.machine_id } as FocusTarget }))),
         coverage: checked_coverage?.issues ?? [], scope_refusal: checked_coverage?.refusal, scope_refusal_inserters: checked_coverage?.refusal_inserters, pickups_not_tested: checked_coverage?.pickupsNotTested,
@@ -176,9 +182,9 @@ export function useCheckAndRun({
             : error && generation_recovery ? { message: error } : undefined,
     }).map(issue => ({
         ...issue,
-        text: nameIdsInText(game_names, issue.text),
+        text: issue.verbatim ? issue.text : nameIdsInText(game_names, issue.text),
         lead: issue.lead === undefined ? undefined : nameIdsInText(game_names, issue.lead),
-    })), [config.setpoint, config.machines, config.chests, config.inserters, config.belts, config._ground_inserters, checked_coverage, checked_plan, chest_issues, machines_max, fluid_setpoint, game_names, refused_validation, error, generation_recovery, output_generation_issues, repeated_copies_text]);
+    })), [config.setpoint, config.machines, config.chests, config.inserters, config.belts, config._ground_inserters, checked_coverage, checked_plan, chest_issues, machines_max, fluid_setpoint, game_names, refused_validation, error, generation_recovery, output_generation_issues, repeated_copies_text, crafting_machines]);
     const problems = useMemo(() => validation_issues.filter(issue => issue.blocks_generation), [validation_issues]);
     const invalid_rate = problems.some(problem => problem.field_target?.kind === 'target-rate');
     // the inserters the engine's refusal names, live or from the last check: their rows are outlined while it stands

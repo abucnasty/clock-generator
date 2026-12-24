@@ -156,6 +156,23 @@ it('applies a search-only recipe, such as a recycling recipe, picked from its ti
     expect(onPatch).toHaveBeenCalledWith(0, expect.objectContaining({ recipe: fixtureItem('processing-unit-recycling') }));
 });
 
+it('says that the rates at the target failed, but not where an unknown recipe is why', async () => {
+    vi.mocked(askEngine).mockImplementation(async query => {
+        if (query.kind === 'machine-target-rates') throw new Error('No rates.');
+        return new Promise(() => {});
+    });
+    const form = ironPlateForm();
+    const crafting_machines = { machines: [{ name: 'electric-furnace', type: 'furnace', crafting_categories: ['smelting'], burner_fuel_categories: [], crafting_speed: 2 }],
+        recipeCategories: { 'iron-plate': ['smelting'] } };
+    for (const [name, shown] of [['iron-plate', 1], ['foobar-mod', 0]] as const) {
+        const { user, unmount } = show(rowsOf({ ...form, machines: form.machines.map(machine => ({ ...machine, recipe: fixtureItem(name) })) }), { crafting_machines });
+        await user.click(screen.getByRole('button', { name: 'At target' }));
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 200)); });
+        expect(screen.queryAllByText('Rates at the setpoint unavailable: No rates.'), name).toHaveLength(shown);
+        unmount();
+    }
+});
+
 it('selects and previews an uncommon machine recipe', async () => {
     vi.mocked(askEngine).mockImplementation(() => new Promise(() => {}));
     const form = ironPlateForm();
