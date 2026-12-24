@@ -4,16 +4,19 @@
 
 ## Shipped
 
-{one line per merged pull request, from `git log --first-parent --format='- %s' <last tag>..`}
+{one line per merged pull request, from `git log --first-parent --format='- %s' <last tag>..`. An urgent fix: only the fixes}
 
 **Version and date:** {generator version, the changelog section dated}
 
 ## Checklist
 
-- [ ] UAT on the preview of `master`: {who tested which builds, and when}
+- [ ] Into `prod`, from {the commit of `master` | `prod`}, and with these fixes copied after it: {commits, or none}
+- [ ] The branch contains `prod`: `git merge-base --is-ancestor origin/prod HEAD`
+- [ ] UAT on the preview of that commit or of this branch: {address, who tested which builds, and when}
 - [ ] Generator bumped in `clock-generator` and `clock-generator-ui`, with both lock files
 - [ ] Changelog section dated
-- [ ] Record unchanged: the pull request changes no file in `clock-generator/record/`
+- [ ] Record: no file in `clock-generator/record/` differs from the commit this branch was made from
+- [ ] Merge with a merge commit, then return `prod` to `master` the same way
 
 ## Impact
 
