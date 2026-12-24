@@ -45,3 +45,16 @@ body {
 .react-flow__nodesselection-rect:focus-visible {
   outline: none;
 }
+
+/* React Flow writes its default colors with `light-dark()`, which is newer than the browsers of our build target. There
+   the color would be missing, so the ones that the diagrams use are set here to their light values. */
+.react-flow {
+  --xy-background-color-default: transparent;
+  --xy-edge-stroke-default: #b1b1b7;
+  --xy-edge-stroke-selected-default: #555;
+  --xy-handle-background-color-default: #1a192b;
+  --xy-handle-border-color-default: #fff;
+  --xy-selection-background-color-default: rgba(0, 89, 220, 0.08);
+  --xy-selection-border-default: 1px dotted rgba(0, 89, 220, 0.8);
+  --xy-controls-button-border-color-default: #eee;
+}
