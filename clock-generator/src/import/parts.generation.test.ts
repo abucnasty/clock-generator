@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import pako from "pako";
+import * as pako from "pako";
 import { expect, it } from "vitest";
 import { parseConfig } from "../config/loader";
 import { generateClockAlternatives } from "../crafting/alternatives";

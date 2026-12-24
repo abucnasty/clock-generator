@@ -1,4 +1,4 @@
-import pako from 'pako';
+import { deflate, Inflate } from 'pako';
 import { FactorioBlueprintFile } from './blueprint';
 
 /** Bytes passed to one `String.fromCharCode` call; an argument list has a limit, and a worker's stack is small */
@@ -11,7 +11,8 @@ const BASE64_CHUNK_BYTES = 0x8000;
 export function encodeBlueprintFileBrowser(blueprint: FactorioBlueprintFile): string {
     const json_string = JSON.stringify(blueprint);
 
-    const deflated = pako.deflate(new TextEncoder().encode(json_string));
+    // zlib's own hash: pako's default finds other matches, so the same blueprint would become another string
+    const deflated = deflate(new TextEncoder().encode(json_string), { legacyHash: true });
 
     // Convert Uint8Array to base64, in chunks: one argument per byte overflows the stack of a web worker
     let binary = '';
@@ -25,17 +26,17 @@ export function encodeBlueprintFileBrowser(blueprint: FactorioBlueprintFile): st
 
 /** The inflated bytes; it throws as soon as they pass `max_bytes`, so a small string cannot unpack to gigabytes */
 function inflate(bytes: Uint8Array, max_bytes: number): Uint8Array {
-    const inflator = new pako.Inflate();
+    const inflator = new Inflate();
     const keep = inflator.onData.bind(inflator);
     let size = 0;
     inflator.onData = chunk => {
-        size += (chunk as Uint8Array).length;
+        size += chunk.length;
         if (size > max_bytes) throw new RangeError(`The blueprint unpacks to more than ${max_bytes} bytes.`);
         keep(chunk);
     };
     inflator.push(bytes);
     if (inflator.err) throw new Error(inflator.msg);
-    return inflator.result as Uint8Array;
+    return inflator.result;
 }
 
 /**
