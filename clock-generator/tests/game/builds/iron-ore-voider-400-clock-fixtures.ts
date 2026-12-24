@@ -10,7 +10,8 @@ import { generateClockAlternatives } from "../../../src/crafting/alternatives";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";
 import {recordInFactorio} from "../../../src/harness/factorio-harness";
 import {composeProbeSource} from "../helpers/probe-source";
-import {clockHash, NativeRunSummary, readControls, runHolds} from "./clock-controls";
+import {clockHash} from "../../../src/crafting/clock-identity";
+import {NativeRunSummary, readControls, runHolds} from "./clock-controls";
 import {RUN_PROTOCOL, runSummary} from "./pickup-clock-capture";
 
 /**

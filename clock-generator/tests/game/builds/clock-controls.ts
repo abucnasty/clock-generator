@@ -232,9 +232,6 @@ export function expectedNativeSummary(controls: string, name: string): AnyNative
     return (Array.isArray(entry) ? entry : [entry]).find(it => it?.recorded.pr === Number(pr))?.native;
 }
 
-/** The hash the pins use */
-export {clockHash} from "../../../src/crafting/clock-identity";
-
 /**
  * The entries of a family's controls whose recording and pin name different clocks, as lines to read: an entry with a
  * `native` summary has the hash of the clock it was recorded on, and it is the hash of its pin: a pin that moved is

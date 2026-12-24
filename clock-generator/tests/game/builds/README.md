@@ -320,8 +320,8 @@ BELT_SPEED_CAPTURE_DIR=.scratch/belt-clock-cold-start-new \
 
 A game test does not store its clock: it generates the clock the generator selects and compares what the game does with
 a `native` summary in a `*-clock-controls.json` file. That summary was recorded on one clock, so every entry names it:
-`recorded.clock_sha256` is the sha256 of the clock's identity (`clockIdentity`: the exported blueprint without its text
-and metadata, and the schedule), `recorded.clock_basis` says how it is known (`capture`: a retained capture whose summary
+`recorded.clock_sha256` is the clock's hash (`clockHash`: the sha256 of the exported blueprint without its text
+and metadata, and the schedule, as JSON), `recorded.clock_basis` says how it is known (`capture`: a retained capture whose summary
 equals `native`; `history`: the pin has not changed since the commit that recorded `native`; `regenerated`: the clock
 generated on the engine of that commit; `built`: a hand-made clock, which no selection makes, so it has no pin and the
 hash is `builtClockIdentity` of the build's blueprint, recomputed by `clock-controls.test.ts`), and `generation.clock_sha256` is the clock the selection makes today, checked by
