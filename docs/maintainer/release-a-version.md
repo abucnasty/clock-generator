@@ -86,7 +86,16 @@ can change during the test. A fix that cannot wait ships the same way, from `pro
     different file has a conflict, keep the text of `master`. Then make sure that `git diff --stat origin/master` shows
     only `CHANGELOG.md` and the four version files.
 
-11. Open a pull request into `master` with the title `chore: return <version> to master`. Merge it with a merge commit.
+    Read the changelog against `prod` also, because Git can put a new line of `master` into the section of the version
+    without a conflict. The command must show differences below `[Unreleased]` only.
+
+    ```bash
+    git diff origin/prod -- CHANGELOG.md
+    ```
+
+11. Open a pull request into `master` with the title `chore: return <version> to master`. Put `Closes #n` in its text
+    for each issue that the release closes: GitHub closes an issue only from a pull request into `master`. Merge it with
+    a merge commit.
 
     CAUTION: Do not squash this pull request. If you do, the next release has a conflict with `prod`.
 

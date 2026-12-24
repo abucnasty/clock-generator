@@ -490,7 +490,10 @@ release can start from any commit of it.
 8. abucnasty merges it, with a merge commit. The merge releases.
 9. Return the version to `master`: make `chore/return-<version>` from `master` and run `git merge origin/prod`. In the changelog keep
    the dated section, and under `[Unreleased]` only the lines that were not released. In any other file with a conflict keep what
-   `master` has. `git diff --stat origin/master` then shows the changelog and the version files only. Merge the
+   `master` has. `git diff --stat origin/master` then shows the changelog and the version files only. Git can put a new line of `master`
+   into the dated section without a conflict, so read `git diff origin/prod -- CHANGELOG.md` too: it may differ under
+   `[Unreleased]` only. The `Closes #n` lines of the release go into this pull request, because GitHub closes an issue
+   only from a pull request into `master`. Merge the
    pull request with a merge commit, never squashed.
 
 GitHub refuses the release when the workflow files of the released commit differ from those on `master`, because a workflow's own token may

@@ -16,7 +16,7 @@
 - [ ] Generator bumped in `clock-generator` and `clock-generator-ui`, with both lock files
 - [ ] Changelog section dated
 - [ ] Record: no file in `clock-generator/record/` differs from the commit this branch was made from
-- [ ] Merge with a merge commit, then return `prod` to `master` the same way
+- [ ] Merge with a merge commit, then return `prod` to `master` the same way, with `Closes #n` there for: {issues, or none}
 
 ## Impact
 
