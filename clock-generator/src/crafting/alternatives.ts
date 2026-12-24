@@ -1,7 +1,7 @@
 import { invokeNode } from "./search/node-entry";
 import { preparedInvocation, nodeAttempt, nodePass, richListing, type NodeAttempt } from "./search/node-host";
 import { recordPricing, verificationRequest } from "./search/verification/record";
-import { openOrdinaryModel, stableClockOnOfferWithModel, smallerAfterParent, signaturesOf, stagesFor, listedForFind, recommendationOf, listWithModel, type PreferenceModel, SMALLER_TIME_STUDY_MAKER } from "./search";
+import { openOrdinaryModel, eachRun, stableClockOnOfferWithModel, smallerAfterParent, signaturesOf, stagesFor, listedForFind, recommendationOf, listWithModel, type PreferenceModel, SMALLER_TIME_STUDY_MAKER } from "./search";
 import { activeOutputSwingPass, withOutputSwingPass, withOutputWaitEvidence, outputSwingListingOf, type OutputSwingLimit, type OutputSwingListing, type OutputSwingPass, type OutputSwingReport, outputSwingLimitInsights } from './output-swing-pass';
 import { outputSwingLimitOf } from './plan/output-swing-limit';
 import type { Config } from '../config';
@@ -16,7 +16,7 @@ import { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocke
 import { freshRunBackend, currentRunMemo } from './plan/run-backend';
 import { withQuietSampledStarts, withRunMemo } from './plan/run-memo';
 import { stageLogs, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, timedMaker, withMakerLog } from './maker-log';
-import { TIGHTEN_SELECTED_MAKER, replaceAlternativeInRuns } from './tighten-selected-task';
+import { TIGHTEN_SELECTED_MAKER, mergedWindowReplacementOf, replaceAlternativeInRuns, tightenSelectedTaskOf, type TightenSelectedInput } from './tighten-selected-task';
 import { TAKT_WITNESS_MAKER } from './takt-witness-task';
 import { resultEvents } from './maker-log-events';
 import { withStartPhaseProof } from './trial-core';
@@ -31,7 +31,9 @@ import { buildRegionsOf, withBuildRegions } from './graph/build-regions';
 import { currentRegionScope, withRegionScope, type RegionScope } from './candidates/region-lift';
 import { clocksToLift, liftedClockOf, regionCutOf, regionStaggerEvents, type CutClock } from './region-layer';
 import { confirmationCutApplies, madeUnderConfirmationCut } from './confirmation-cut';
-import { withIncumbent } from './incumbent';
+import { clocksBeatenBy, withBeatenKept, withIncumbent } from './incumbent';
+import { assessedAgain, isAssumed, lossMode, withLossMode } from './provisional';
+import { withKeptMaker, withMakersKept } from './kept-makers';
 import { REGION_LAYER_LABEL, REGION_LAYER_MAKER, regionLayerInputOfWithModel, type RegionLayerInput } from './region-layer-task';
 import { EntityRouteError } from './enable-control-router';
 import { primaryExportBlueprint } from './installation';
@@ -40,14 +42,14 @@ import { withOtherClocks } from './other-clocks';
 import { inFindMaker, nextFindPreviewPass, withFindPreview, withoutFindPreview, type FindPreviewObserver } from './find-production-preview';
 import { fillsAreObserved } from './fill-report';
 import { captureStaged, inStagedOutside, inStagedPass, inStagedSlot, noteStagedActiveWait, noteStagedRanked, noteStagedRuns, noteStagedSlot, stagedCaptureOn, stagedGatesOpen, type StagedCapture } from './staged-capture';
-import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, localFeedsField, ownedProgressIsUnobserved, quietOptions, quiet_fractional_generator, runnable, shouldRecordProof, withSmallerTimeStudyAllowance } from './alternatives-types';
+import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, localFeedsField, ownedProgressIsUnobserved, quietOptions, quiet_fractional_generator, runnable, shouldRecordProof, windowMergeCostOf, withSmallerTimeStudyAllowance } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativesResult, QuietAlternativeOptions } from './alternatives-types';
 import { alternativeDefinitions } from './alternatives-definitions';
 import type { VerificationAssessment } from './alternatives-definitions';
 import { runAlternativeOfWithModel } from './alternatives-run-one';
 import { planClockAlternativesWithModel, reportClockArrival, runAlternative, runPendingSmallerTimeStudy } from './alternatives-plan';
 import type { ClockArrival } from './alternatives-plan';
-import { runCoordinatedSourcesTaskWithModel, runTaktWitnessOnBuild, startDependenceSummary, tightenSelectedOnBuild, whyNotStableOf } from './alternatives-tasks';
+import { runCoordinatedSourcesTaskWithModel, runTaktWitnessOnBuild, startDependenceSummary, tightenSelectedInputOf, tightenSelectedOnBuild, whyNotStableOf } from './alternatives-tasks';
 
 
 const REGION_LAYER_DESCRIPTION = "The build has repeated groups of machines. This clock was made for one group alone and is used on every group, "
@@ -253,7 +255,7 @@ function generateWithStartPhaseProof(model: PreferenceModel, config: Config, opt
             invokeNode(() => preparedInvocation(build, options, model.version), () => withSelectedProof(withFindPreview(preview, () => {
             const attempt = nodeAttempt(original);
             // Keep progress reads on the caller's options, including callbacks installed during generation.
-            return generateWithOutputSwingPasses(model, build, options, owns_options, attempt, run => options.onClockArrival?.(run));
+            return generateWithOutputSwingPasses(model, build, options, owns_options, attempt, run => options.onClockArrival?.(run), () => nodeAttempt(original));
         }), config, options)));
     }), undefined, undefined, shouldRecordProof(config, options))),
         { repeat_check: options.maker_log_repeat_check === true }, result => result.alternatives)));
@@ -279,12 +281,72 @@ function withSelectedProof(result: ClockAlternativesResult, config: Config, opti
     return { ...result, alternatives };
 }
 
+/** Stops a provisional generation whose selected clock does not get back from every loss */
+class ProvisionalClockFailed extends Error {}
+
+/** A staged generation and one that asks for every clock try each clock as it is made */
+function provisionalApplies(options: GenerateClockOptions): boolean {
+    return options.check_every_clock !== true && options.search_stage === undefined && options.explore_strategies !== true
+        && currentRunMemo() !== undefined && !stagedGatesOpen() && !stagedCaptureOn();
+}
+
+/**
+ * The runs of a provisional generation with the clock they select tried: the first in the ranking that gets back from every loss,
+ * tightened where it can be. A clock that does not get back is listed as that, and the clocks it beat are assessed in its place.
+ */
+function settledRuns(runs: (ClockAlternativeRun | null)[], list: (runs: (ClockAlternativeRun | null)[]) => Pick<ClockAlternativesResult, "alternatives" | "selected_index">,
+    tighten: (input: TightenSelectedInput) => ClockAlternativeRun | null, logger: Logger): (ClockAlternativeRun | null)[] {
+    for (let tightened_before = true; ; tightened_before = false) {
+        const { alternatives, selected_index } = list(runs);
+        const selected = alternatives[selected_index];
+        if (!isAssumed(selected)) {
+            if (selected !== undefined && selected.verdict !== "stable") throw new ProvisionalClockFailed("No clock");
+            return withLossMode("skip", () => assessedAgain(runs, isAssumed));
+        }
+        const unmerged = unmergedOf(runs, selected);
+        const merged = mergedWindowReplacementOf(runs, unmerged);
+        const input = tightened_before ? undefined
+            : tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(unmerged) }, merged && windowMergeCostOf(merged))?.input;
+        const tightened = input === undefined ? null : withLossMode("run", () => tighten(input));
+        const replaced = tightened === null ? runs : replaceAlternativeInRuns(runs, tightened, unmerged);
+        if (replaced !== runs) {
+            runs = replaced;
+            continue;
+        }
+        runs = withLossMode("run", () => assessedAgain(runs, clock => clock === selected));
+        if (eachListed(runs).some(clock => clock.id === selected.id && clock.verdict === "stable")) continue;
+        logger.log(`Clock "${selected.label}" does not get back from every loss`);
+        runs = [...runs, ...clocksBeatenBy(selected.id)];
+    }
+}
+
+/** The clock `clock` was merged from, where it is one with merged windows: tightening starts from that one */
+function unmergedOf(runs: readonly (ClockAlternativeRun | null)[], clock: ClockAlternative): ClockAlternative {
+    for (const run of eachRun(runs)) {
+        const index = Object.entries(run.merged_windows ?? {}).find(([, merged]) => merged === clock)?.[0];
+        if (index !== undefined) return run.alternatives[Number(index)];
+    }
+    return clock;
+}
+
+const eachListed = (runs: readonly (ClockAlternativeRun | null)[]) => [...eachRun(runs)].flatMap(run => [...run.alternatives, ...Object.values(run.merged_windows ?? {})]);
+
 function generateWithOutputSwingPasses(model: PreferenceModel, config: Config, options: GenerateClockOptions, owns_options: boolean,
-    attempt: NodeAttempt, onArrival: ClockArrival): ClockAlternativesResult {
+    attempt: NodeAttempt, onArrival: ClockArrival, freshAttempt: () => NodeAttempt = () => attempt): ClockAlternativesResult {
     const limit = outputSwingLimitOf(config);
     if (limit === undefined || options.fractional_swings === true) {
         noteStagedActiveWait(null);
-        return inStagedPass("unrestricted", () => generateAllAlternatives(model, config, options, owns_options, attempt, onArrival));
+        const generate = (from: NodeAttempt) => inStagedPass("unrestricted", () => generateAllAlternatives(model, config, options, owns_options, from, onArrival));
+        if (!provisionalApplies(options)) return generate(attempt);
+        return withMakersKept(() => { try {
+            const { value, events } = heldMakerLog(() => withBeatenKept(() => withLossMode("assume", () => generate(freshAttempt()))));
+            events.forEach(event => emitMakerLog(() => event));
+            return value;
+        } catch (error) {
+            if (!(error instanceof ProvisionalClockFailed)) throw error;
+            (options.logger ?? default_logger).log(`${error.message} gets back from every loss: every clock is tried.`);
+            return generate(attempt);
+        } });
     }
     let wait: number | null = 0;
     let listing: OutputSwingListing | undefined;
@@ -410,8 +472,8 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     // The planner attaches an incumbent only to non-nested, non-exhaustive search tasks; this host only checks the build/option guard.
     const may_cut = confirmationCutApplies(config, options.confirmation_cut, nested);
     const skipped_searches: string[] = [];
-    /** The stable clock on offer from the runs so far, which a later clock has to beat to be selected */
-    const toBeat = () => options.check_every_clock === true || !may_cut || pass !== undefined ? undefined : stableClockOnOfferWithModel(model, runs, it => it.ranking);
+    /** The stable clock on offer from the runs so far, which a later clock has to beat to be selected. Layer 2 of an exhaustive generation checks every clock. */
+    const toBeat = () => options.check_every_clock === true || open || !may_cut || pass !== undefined ? undefined : stableClockOnOfferWithModel(model, runs, it => it.ranking);
     total = 1;
     // Replies extend the planner's ordered batches.
     for (const { group, admitted, skipped } of state.batches) {
@@ -430,7 +492,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
                 noteSlot(task.id, "deferred", "Find already has a qualifying clock");
                 continue;
             }
-            const definition = definitions[task.slot - 1];
+            const definition = withKeptMaker(definitions[task.slot - 1], plan.context);
             const { ticket, input } = dispatch(task.id, task.slot);
             const incumbent = input.confirmation_cut?.incumbent;
             const index = ticket.slot;
@@ -510,7 +572,8 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         const run = withIncumbent(toBeat(), false, () => group === "composition" ? timedMaker(id, () =>
             runCoordinatedSourcesTaskWithModel(model, config, coordinatedSourcesInputOfWithModel(model, runs, ranked_ids, refused_parts), settings, input.assessed_signatures, plan.context.regions))
             : group === "region" ? runRegionLayerTaskWithModel(model, config, region_input!, settings, input.assessed_signatures)
-            : runTaktWitnessOnBuild(config, settings, input.assessed_signatures, model));
+            // the witness reads how the clock it times gets back from a loss
+            : withLossMode("run", () => runTaktWitnessOnBuild(config, settings, input.assessed_signatures, model)));
         runs.push(run);
         run_slots.push(id);
         ran.add(runs.length - 1);
@@ -547,7 +610,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
             const input = task.input;
             const original = selected.result;
             const count = primaryExportBlueprint(original).entities.length;
-            const tightened = withoutFindPreview(() => tightenSelectedOnBuild(config, input, { ...options, onProgressDetail: undefined }, count, model));
+            const tightened = withLossMode("run", () => withoutFindPreview(() => tightenSelectedOnBuild(config, input, { ...options, onProgressDetail: undefined }, count, model)));
             noteSlot(TIGHTEN_SELECTED_MAKER, "attempted", null, tightened !== null);
             if (tightened !== null && stagedCaptureOn()) {
                 // the clock tightening puts in place of the selected one: the selected clock stays in the staged pool
@@ -563,6 +626,10 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
             reply(task, tightened);
         } else noteSlot(TIGHTEN_SELECTED_MAKER, "inapplicable", selected === undefined ? "no clock is selected" : "the selected clock gives no tightening task");
     }
+
+    const provisional = lossMode() === "assume" && !nested;
+    if (provisional) runs = withoutFindPreview(() => settledRuns(runs, it => listedForFind(it, pass, model),
+        clock => tightenSelectedOnBuild(config, clock, { ...options, onProgressDetail: undefined }, undefined, model), logger));
 
     // the explored strategies last, from the same runs: the selection below is of the shipped runs only
     const explored = options.explore_strategies !== true ? undefined : withoutFindPreview(() => exploredRuns(model, { config, logger, report,
@@ -582,13 +649,13 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         slot: { id: found.id, index: position(found.slot) }, pass: pass?.wait ?? null,
         ticks: arrival_ticks[position(found.slot)], clock: found.clock, labels: found.labels,
     } : null;
-    const ranked = state.result ? richListing(state, runs, position) : listedForFind(runs, pass, model, !nested);
+    const ranked = state.result && !provisional ? richListing(state, runs, position) : listedForFind(runs, pass, model, !nested);
     // each clock's "what changes it" names another clock of this result that holds with all the copies (checked-lanes.ts)
     const combined = { ...ranked, alternatives: withOtherClocks(ranked.alternatives, ranked.selected_index, config.setpoint.copies) };
     // a layer 2 pass lists nothing: the log's result events are those of the generation's own selection
     if (makerLogOn() && !open) for (const event of resultEvents(config, combined, logger)) emitMakerLog(() => event);
     return {
-        ...combined, find_note, recommendation: state.result ? state.result.recommendation : recommendationOf(combined),
+        ...combined, find_note, recommendation: state.result && !provisional ? state.result.recommendation : recommendationOf(combined),
         ...(plan.context.output_swing_skipped === undefined ? {} : { output_swing_skipped: plan.context.output_swing_skipped }),
         lanes: buildLanesOf(config),
         ...localFeedsField(config, logger),

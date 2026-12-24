@@ -9,14 +9,17 @@ import type { InserterCounters } from './inserter-counters';
 import type { StockRecording } from './machine-stock';
 import { clockOfPlan, exportClock } from './plan/unclocked-run';
 import { unclockedRun } from './plan/unclocked-run-build';
-import { type BlueprintGenerationResult, type FractionalSwings, type GenerateClockOptions, withTrialWiring } from './plan/unclocked-run-types';
+import { type BlueprintGenerationResult, type GenerateClockOptions, withTrialWiring } from './plan/unclocked-run-types';
+import type { FractionalSwings } from './plan/fractional-swings';
 import { costKey } from './search';
+import { wake_ledger } from './assessment';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { clockWindowsOf, type ClockWindow, type WindowRange } from './timetable';
 import type { TightenSelectedInput } from './tighten-selected-task';
 import { withTickPurpose } from './tick-ledger';
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, runClockOnBuild } from './trial-core';
 import { FREE_RUNNING_CHECK_TICKS } from './trial-long-run';
+import { narrowingCanSave, type WakeLedger } from './tighten-wake-ledger';
 import { EntityRouteError } from './enable-control-router';
 import { deciderGroupsOf, keepsDeciderGroups, windowMap } from './installation';
 import { beltInputs, canCloseWindow, closingOccurrences, endsAt, hasLateOpenings, mod, proposeTightenedWindows, rangesOf, withLateOpenings } from './tighten-verified-clock-proposals';
@@ -205,15 +208,22 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
         edgeIsSafe(candidate, run, cost === 0) && (cost !== 0 || marginOf(proven, candidate, period) !== null) && holdsMargin(candidate);
     // the runs of the cheapest screened clocks: more than one only on a tie
     const best_runs = new Map<SerializableClockWindows, { cost: number; run: RecordedCapture }>();
-    const checkpoints = screenTightening(clock_windows, groups, baseline_cost, (candidate, below) => {
+    const ledgers = new WeakMap<SerializableClockWindows, WakeLedger>();
+    const keepLedger = (windows: SerializableClockWindows, { check }: Pick<AsBuiltRun, "check">) => {
+        if (check[wake_ledger] !== undefined) ledgers.set(windows, check[wake_ledger]);
+    };
+    keepLedger(clock_windows, capture);
+    const checkpoints = screenTightening(clock_windows, groups, baseline_cost, (candidate, below, best) => {
+        const ledger = ledgers.get(best);
+        if (ledger !== undefined && !narrowingCanSave(ledger, best, candidate, period)) return null;
         if (!keepsDeciderGroups(deciders, deciderGroupsOf(candidate, selected.wired_inserters, selected.unplanned_inserter_clocks))) return null;
         const discardOnCost = tighteningScreen(below, keep);
         let passed_cheap_checks = false;
-        const run = verifiedCheck("screen", ...input(candidate, screen_phases), (wakeups, long_run) => {
+        const run = verifiedCheck("screen", ...input(candidate, screen_phases), Object.assign((wakeups: number, long_run: AsBuiltRun) => {
             if (discardOnCost(wakeups)) return true;
             passed_cheap_checks = passesCheapChecks(candidate, long_run, costKey({ wake_ups_per_minute: wakeups }));
             return !passed_cheap_checks;
-        });
+        }, { screens: true as const }));
         if (!run?.check.holds || run.check.wake_ups === undefined) return null;
         const cost = costKey(run.check.wake_ups);
         if (!keep(cost, below) || !(passed_cheap_checks || passesCheapChecks(candidate, run, cost))) return null;
@@ -223,6 +233,7 @@ function screenPass({ config, selected, options, logger, recorded, original, leg
             const proof = verifiedCheck("screen", ...input(margin, screen_phases));
             if (!proof.check.holds || proof.check.wake_ups?.wake_ups_per_minute !== 0 || !edgeIsSafe(margin, proof, false)) return null;
         }
+        keepLedger(candidate, run);
         if (keeps_best_run && run.stock !== undefined && [...best_runs.values()].every(it => cost <= it.cost)) {
             for (const [windows, it] of best_runs) if (cost < it.cost) best_runs.delete(windows);
             best_runs.set(candidate, { cost, run: { stock: run.stock, check: run.check } });

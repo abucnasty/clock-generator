@@ -27,7 +27,8 @@ import * as trial from "./trial";
 
 const maker = "time_study_smaller";
 const expected_id = "time_study_windows_lcm_2";
-const options = { logger: quiet };
+// every clock is checked to its end, as the site's own tasks do
+const options = { logger: quiet, check_every_clock: true as const };
 
 const makeStudy = study.timeStudyWindowsClock;
 const makeSignature = trial.clockVerificationSignature;
@@ -440,7 +441,7 @@ describe("a refused smaller Time Study", () => {
             extra.length = 0;
             const log = vi.fn();
             const events: MakerLogEvent[] = [];
-            const made = generateClockAlternatives(cable_config, { logger: { ...quiet, log },
+            const made = generateClockAlternatives(cable_config, { ...options, logger: { ...quiet, log },
                 ...(log_enabled && { makerLog: (event: MakerLogEvent) => { events.push(event); } }) });
             expect(extra.map(call => call.requested)).toEqual([[2, 5]]);
             expect(listing(made)).toEqual(baseline);

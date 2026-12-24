@@ -38,11 +38,15 @@ describe("the exhaustive coverage where the smaller Time Study runs", () => {
     it("reports lane checks in both layers", () => {
         expect(lanes.slice(0, find_lanes.length)).toEqual(find_lanes);
         const following = lanes.slice(find_lanes.length);
-        // each layer checks the lanes of every clock it made, once and in the order it made them
+        // each layer checks the lanes of every clock it made, once: the pool lists the clocks that only layer 2 made after the others
         const madeIn = (layer: 1 | 2) => result.pool.filter(entry => entry.provenance.some(it => it.layer === layer && it.kind === "made")).map(entry => entry.id);
         expect(madeIn(1)).toContain("time_study_windows_lcm_2");
         expect(madeIn(2)).toEqual(expect.arrayContaining(madeIn(1)));
-        expect(following).toEqual([...madeIn(1), ...madeIn(2)]);
+        // layer 1 stops at a clock that a stable one beats; layer 2 checks each to its end
+        expect(madeIn(1)).not.toContain("time_study_windows");
+        expect(madeIn(2)).toContain("time_study_windows");
+        expect(following.slice(0, madeIn(1).length)).toEqual(madeIn(1));
+        expect(following.slice(madeIn(1).length).sort()).toEqual(madeIn(2).sort());
     });
 });
 

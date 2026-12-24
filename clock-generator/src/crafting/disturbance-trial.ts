@@ -531,6 +531,8 @@ export function reportOf(
 
 /** What the trials found about one clock, in the words a list of clocks needs */
 export interface DisturbanceTrialVerdict {
+    /** Not tried yet: taken to survive while a search runs (provisional.ts); never on a clock a generation returns */
+    assumed?: true;
     /** The clock gets back to its expected output after every loss of its build */
     survives: boolean;
     /** The losses it does not get back from, as lossLabel words them: "coal stops arriving" */

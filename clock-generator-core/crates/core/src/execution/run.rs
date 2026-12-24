@@ -35,6 +35,23 @@ const LONG_RUN_MAX_TICKS: i64 = 108_000;
 
 /// `DEFAULT_WARMUP_WINDOW_CYCLES` (unclocked-run.ts 1296)
 const DEFAULT_WARMUP_WINDOW_CYCLES: f64 = 10.0;
+/// The window cycles in a row, up to now, in which the output inserters dropped the expected output (`warm_up_to_output`)
+struct AtOutput {
+    asked: u32,
+    expected: f64,
+    cycles: u32,
+    dropped: f64,
+}
+
+impl AtOutput {
+    /// At the end of a window cycle: whether the build has settled at its output
+    fn settled(&mut self, dropped: f64) -> bool {
+        let at_rate = (dropped - self.dropped - self.expected).abs() < 1e-6;
+        self.dropped = dropped;
+        self.cycles = if at_rate { self.cycles + 1 } else { 0 };
+        self.cycles >= self.asked
+    }
+}
 
 /// `LCM_STABILITY_TOLERANCE` (unclocked-run.ts 100)
 pub(super) const LCM_STABILITY_TOLERANCE: f64 = 1.0;
@@ -932,6 +949,10 @@ fn run_clock(
             // each of its whole window cycles ends, read where the shadow reads (its watch: a whole-tick window cycle only)
             let dropped_now = |world: &World| outputs.iter().map(|&k| world.inserters[k].items_dropped).sum::<f64>();
             let mut at_cycle_starts = if fill_late { vec![dropped_now(&world)] } else { Vec::new() };
+            let mut at_output = o.warm_up_to_output.filter(|_| !planning && !has_reader && !orbit_judging && !fill_late && !full_warmup && !judge_settled_fluid
+                && !lines_asked && w.fract() == 0.0 && w > 0.0 && copies.is_none() && o.timeline_recording.is_none()
+                && o.go_on_at.is_none() && !outputs.is_empty())
+                .map(|asked| AtOutput { asked, expected: plan.total_expected_output(), cycles: 0, dropped: dropped_now(&world) });
             let mut next_late_end = (fill_late && w.fract() == 0.0 && w > 0.0).then(|| start + w as i64);
             loop {
                 if next_cycle_end == Some(world.tick) {
@@ -946,6 +967,10 @@ fn run_clock(
                 }
                 let ticks = world.tick - start;
                 if world.tick as f64 >= end || boundaries.stop_at == Some(ticks) {
+                    break;
+                }
+                if boundaries.repeat.is_none() && ticks > 0 && ticks % w as i64 == 0
+                    && at_output.as_mut().is_some_and(|at| at.settled(dropped_now(&world))) {
                     break;
                 }
                 if boundaries.should_key(ticks, bin) {
@@ -1655,7 +1680,7 @@ fn run_clock(
             let switch_build = cold_plan_build.as_ref().unwrap_or(&plan_build);
             let jump = o.cut_wait_jump != Some(false) && !reads_after_loss(input, &world, has_reader, lines_asked);
             let (outcome, series) = super::loss::loss_trials_with_jump(&mut world, &labels, switch_build,
-                &in_context_order, &trial, &args, lanes.as_deref(), orbit_judging, input.loss_series, &mut tell, jump)?;
+                &in_context_order, &trial, &args, lanes.as_deref(), orbit_judging, input.loss_series, &mut tell, jump, !has_reader)?;
             (Some(outcome), Some(args), series, pickups)
         }
     };

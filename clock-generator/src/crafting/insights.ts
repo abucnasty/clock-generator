@@ -22,7 +22,7 @@ import type { BuildRegions } from './graph/build-regions';
 import { joinedRegionsOfConfig } from './graph/regions';
 import { beltNameInText, capitalized, chestNameInText, drillNameInText, lanesInSentence, listedInText, NO_BUILD, theName, type BuildToName } from './entity-name';
 import { carriedItemsOf } from '../entities/traits/build-traits';
-import type { OutputLinesEvidence } from './plan/core-result';
+import type { OutputLinesEvidence } from './plan/core-output-lines';
 import { OUTPUT_BELT_MISS_COPY, OUTPUT_LINE_ADVISORY_COPY, UNMAPPED_SIDE_LOAD_ADVICE, UNMAPPED_SIDE_LOAD_TITLE, UNMAPPED_SIDE_LOAD_WHY, outputDropName, outputLineAdvisoryGroups, outputLineFallbackFact } from '../config/output-line-advisories';
 import { outputLineDropKey } from '../entities/belt/join/output-line';
 import { dropTicks, entityNamer, insertionLimitsInsight, itemInText, loopingRecipeInsight, outputHandInsight, planVersusClockInsight, round, spareTimeInsight, wakeUpsInsight } from './insights-core';

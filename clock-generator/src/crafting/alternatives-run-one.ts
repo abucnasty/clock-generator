@@ -24,7 +24,8 @@ import { primitive_recovery_rows, verificationPlanningConfigOf } from './round-r
 import { verifiedCheck } from './trial-as-built';
 import { withConfirmationCut } from './confirmation-cut';
 import { clockOnlyRunOf, rebuildWindowBlueprints } from './plan/unclocked-run';
-import { BlueprintGenerationResult, SimulationStabilityCheck, fractionalSwingsOf } from './plan/unclocked-run-types';
+import { BlueprintGenerationResult, SimulationStabilityCheck } from './plan/unclocked-run-types';
+import { fractionalSwingsOf } from './plan/fractional-swings';
 import { clockedByConfig } from './plan/unclocked-run-helpers';
 import { CodedError, emitMakerLog, makerLogOn, noteClockCompletion, noteClockLanes, noteClockRun, noteTaktStep, reasonOf, reasonOfError, taktStepOf, timedCheck } from './maker-log';
 import { notMadeEvent } from './maker-log-events';
@@ -57,7 +58,8 @@ import { checkedLanesOf } from './checked-lanes';
 import { CheckedLanes } from './checked-lanes-types';
 import { buildToNameOf } from './build-names';
 import { copiesJudged, CopiesTrialVerdict } from './shared-lane-trial';
-import { beatenBy } from './incumbent';
+import { beatenBy, keepBeaten } from './incumbent';
+import { assess_again, lossMode, withStartsSettled, type AssessableClock } from './provisional';
 import { offerPart, type CoordinatedSourcesPart } from './candidates/coordinated-sources-parts';
 import { carryFindPreview, inFindMaker, noteFindJudgement, withdrawFindCheck, withdrawFindMaker } from './find-production-preview';
 import { deciderOrderMatches, mergeCloseWindows, windowMap } from './installation';
@@ -214,7 +216,7 @@ export function runAlternativeOfWithModel(
     const copies = config.setpoint.copies ?? 1;
     let result: BlueprintGenerationResult;
     try {
-        result = withSmallerTimeStudyMaker(definition.id, () => inFindMaker(definition.id, () => definition.run()));
+        result = withStartsSettled(withSmallerTimeStudyMaker(definition.id, () => inFindMaker(definition.id, () => definition.run())));
     } catch (error) {
         if (error instanceof NoAllowedOutputSwingCount) {
             withdrawFindMaker(definition.id, "skipped");
@@ -244,8 +246,10 @@ export function runAlternativeOfWithModel(
         withdrawFindMaker(definition.id, "dropped");
         logger.log(`Clock "${definition.label}" not tried further: ${incumbent.label} is stable with fewer wake-ups`);
         offerPart(beatenPart(definition, config, result));
+        keepBeaten(incumbent, () => runAlternativeOfWithModel(model, definition, config, logger, undefined, undefined, undefined, undefined, settle_unstable));
         return null;
     }
+    const first_result = result;
     const { id } = definition;
     const signature = clockVerificationSignature(definition.planned_on ?? config, result);
     const merged = assessed?.has(signature) === true;
@@ -256,6 +260,12 @@ export function runAlternativeOfWithModel(
     const compare_merged = merged && comparison?.assessMerged(result) === true;
     const list = (alternative: ClockAlternative, merged_windows?: ClockAlternative): ClockAlternativeRun => {
         // the pool of a staged generation holds every clock made, before the alias filter below drops it
+        if (lossMode() === "assume" && held) {
+            const again: Pick<AssessableClock, typeof assess_again> = { [assess_again]: () => runAlternativeOfWithModel(model,
+                { ...definition, run: () => first_result }, config, logger, undefined, undefined, undefined, undefined, settle_unstable) };
+            alternative = { ...alternative, ...again };
+            if (merged_windows !== undefined) merged_windows = { ...merged_windows, ...again };
+        }
         captureForStaged(merged ? { kind: "alias", maker: id, signature, clock: alternative, aliases: signature } : { kind: "made", maker: id, signature, clock: alternative });
         if (merged_windows !== undefined) captureForStaged({ kind: "window_merge", maker: id, signature, clock: merged_windows, replaces: alternative });
         if (!merged) {
@@ -276,7 +286,8 @@ export function runAlternativeOfWithModel(
     // where the exported clock does not; in game, recordings matched the clock-only check
     let held = originally_held;
     const completed = result.primitive_round_robin_polling?.verification;
-    const cached = completed?.signature === signature ? { disturbance_trial: completed.disturbance_trial,
+    // the verification of a provisional clock is only taken to pass
+    const cached = completed?.signature === signature && completed.disturbance_trial.assumed === undefined ? { disturbance_trial: completed.disturbance_trial,
         disturbance_trial_not_tried: undefined, start_dependence: completed.start_dependence, recovery_proof_rows: completed[primitive_recovery_rows] }
         : verification_cache?.get(signature);
     let loss: DisturbanceTrialAssessment = cached
@@ -418,6 +429,8 @@ export function runAlternativeOfWithModel(
      */
     const from_starts_of = new Map<Trial, WakeUpsFromStarts | null>();
     const fromStarts = (trial: Trial, exact: boolean): WakeUpsFromStarts | null => {
+        // a clock of a search ranks by the wake-ups of its long run; the one selected is counted from the starts
+        if (lossMode() !== "run") return null;
         if (!from_starts_of.has(trial)) {
             const remembered = trial === exact_trial ? cached?.wake_ups_from_starts : undefined;
             let made: WakeUpsFromStarts | null;

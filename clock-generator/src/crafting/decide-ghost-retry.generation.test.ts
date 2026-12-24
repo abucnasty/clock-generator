@@ -95,7 +95,7 @@ it("reports every shifted start to a callback supplied by the options object", a
     const config = await gearsOfThree();
     const reports: GenerationProgress[] = [];
     const report = (progress: GenerationProgress) => { reports.push(progress); };
-    const options = new Proxy({ logger: quiet }, {
+    const options = new Proxy({ logger: quiet, check_every_clock: true as const }, {
         get(target, key, receiver) {
             return key === "onProgress" ? report : Reflect.get(target, key, receiver);
         },

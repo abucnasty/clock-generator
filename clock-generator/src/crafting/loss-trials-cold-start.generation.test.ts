@@ -40,7 +40,7 @@ describe("the loss trials of a build with moving lane phases", () => {
 describe("the loss trials of a whole generation with moving lane phases", () => {
     let result: ClockAlternativesResult;
     beforeAll(() => {
-        result = generateClockAlternatives(row(2), { logger: quiet });
+        result = generateClockAlternatives(row(2), { logger: quiet, check_every_clock: true });
     });
 
     it("are run on every clock that holds: each has its verdict, and none ranks as a clock the trials could not be run on", () => {

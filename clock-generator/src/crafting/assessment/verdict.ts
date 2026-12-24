@@ -9,6 +9,7 @@ import type { SimulationStabilityCheck } from "../plan/unclocked-run-types";
 import type { ResultsTaken } from "../results-taken";
 import type { StartDependence } from "../start-dependence";
 import type { LongRunLimit } from "../trial-long-run";
+import type { WakeLedger } from "../tighten-wake-ledger";
 import type { WakeUps } from "../wake-ups-types";
 import type { WakeUpsFromStarts } from "../wake-ups-from-starts";
 import type { OutputReason } from "./long-run";
@@ -112,6 +113,8 @@ export function clockVerdictOf(assessment: ClockAssessment): ClockVerdict {
 
 // The retained judgment carries its observation through as-built check copies. The assessment serializes it.
 export const clock_run_proof = Symbol("clock run proof");
+export const finish_starts = Symbol("finish the start phases");
+export const wake_ledger = Symbol("where the wake-ups fall");
 
 export function clockRunProofOf(result: SimulationStabilityCheck): ClockRunProof {
     const check = result.as_built ?? result;
@@ -125,6 +128,10 @@ export function firstSpanCycles(check: Pick<SimulationStabilityCheck, "repeat_ou
 
 export interface AsBuiltStabilityCheck {
     [clock_run_proof]?: ClockRunProof;
+    /** The start phases are taken to hold (provisional.ts): makes them, and gives the check with them. Never on a clock a generation selects. */
+    [finish_starts]?: () => AsBuiltStabilityCheck;
+    /** Where in the window cycle the wake-ups of the long run fell, for tightening */
+    [wake_ledger]?: WakeLedger;
     fluid_balance?: SimulationStabilityCheck["fluid_balance"];
     /** Clock windows alone reach expected output from the sampled clock/lane phases and over the long run. */
     holds: boolean;
@@ -238,6 +245,9 @@ export interface StartUpShortfall {
     items: number;
 }
 
+/** The bins of a trial without a repeat that a witness is judged on: what the loss trials of the longest window cycles hold */
+const WITNESS_BINS = 4;
+
 /** A witness promises whole hands in every judged counter bin: a full copy's `expected`, a partial copy its own target. */
 export function exactWitnessTrial(trial: TrialCountAtRate & { proven: boolean }, copies: readonly (TrialCountAtRate & Pick<CopyAfterLoss, "part">)[] | undefined,
     expected: number): boolean {
@@ -246,9 +256,9 @@ export function exactWitnessTrial(trial: TrialCountAtRate & { proven: boolean },
         const counter = copy.ends_in_on_the_clock ?? (judged.length === 1 ? trial.ends_in_on_the_clock : undefined);
         if (judged.length > 1 && counter === undefined) return false;
         const tail = counter ?? copy.ends_in;
-        const bins = trial.proven ? tail : tail.slice(-8);
+        const bins = trial.proven ? tail : tail.slice(-WITNESS_BINS);
         const target = ("part" in copy ? copy.part?.expected_per_bin : undefined) ?? expected;
-        return copy.recovers && bins.length >= (trial.proven ? 1 : 8) && bins.every(items => items === target);
+        return copy.recovers && bins.length >= (trial.proven ? 1 : WITNESS_BINS) && bins.every(items => items === target);
     });
 }
 

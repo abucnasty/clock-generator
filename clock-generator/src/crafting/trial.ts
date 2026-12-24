@@ -1,3 +1,4 @@
+import { lossMode, lossesNotRun } from "./provisional";
 import { verifiedCheck } from "./trial-as-built";
 import { recording, recordLosses } from "./search/verification/record";
 import { windowCycleTicks, type WindowCycle } from '../common/subtick-window-cycle';
@@ -9,7 +10,8 @@ import { Duration } from '../data-types';
 import type { Logger } from '../common/logger';
 import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, LATE_AFTER_WINDOW_CYCLES, MAX_RECOVERY_WINDOW_CYCLES, verdictOf, recoveryProofRows } from './disturbance-trial';
 import { currentRunMemo } from './plan/run-backend';
-import { fractionalSwingsOf, type BlueprintGenerationResult } from './plan/unclocked-run-types';
+import { type BlueprintGenerationResult } from './plan/unclocked-run-types';
+import { fractionalSwingsOf } from './plan/fractional-swings';
 import { alwaysEnabledByConfig } from './plan/unclocked-run-helpers';
 import { clock_run_proof, type RecoveryProof, type AsBuiltStabilityCheck, type ClockAssessment } from './assessment';
 import { CLOCK_STARTS, StartDependence } from './start-dependence';
@@ -116,6 +118,7 @@ function assessLosses(
         if (errors === "throw") throw error;
         // a clock whose key cannot be made is tried as before, and fails in the trial if it cannot be tried
     }
+    if (lossMode() !== "run" && memo !== undefined && key !== undefined) return memo.triedDisturbance(key) ?? lossesNotRun();
     // A previously unavailable legacy trial is not a completed strict assessment.
     const assess = () => {
         onAttempt?.();

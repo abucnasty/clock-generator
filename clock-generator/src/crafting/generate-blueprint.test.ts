@@ -110,8 +110,9 @@ describe("generateClockForConfig", () => {
             const windowsOf = (id: string) => alternatives.find(a => a.maker === id)?.result.clock_windows;
 
             beforeAll(() => {
-                // batched swings is stable, so observed windows are only made when they are asked for
-                ({ alternatives } = generateClockAlternatives(withSearches(config)));
+                // batched swings is stable, so observed windows are only made when they are asked for, and only listed
+                // when a clock that cannot win is checked to its end as well
+                ({ alternatives } = generateClockAlternatives(withSearches(config), { check_every_clock: true }));
             }, 180_000);
 
             it("names why every inserter and drill a clock leaves always on is", () => {

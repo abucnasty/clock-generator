@@ -1,4 +1,5 @@
 import { costKey, type StableClockOnOffer } from "./search";
+import type { ClockAlternativeRun } from "./alternatives-types";
 
 /**
  * The incumbent: the stable clock a search has to beat. A clock whose long run counts more wake-ups a minute than a stable
@@ -13,6 +14,7 @@ interface Incumbent {
 }
 
 let current: Incumbent | undefined;
+let checks_stopped = 0;
 
 export function withIncumbent<T>(clock: StableClockOnOffer | undefined, stops_checks: boolean, work: () => T): T {
     const before = current;
@@ -32,5 +34,41 @@ export function beatenBy(wake_ups_per_minute: number | undefined): StableClockOn
 
 /** Whether a check that holds so far on a clock an incumbent beats is to stop there */
 export function checkStopsBeaten(wake_ups_per_minute: number | undefined): boolean {
-    return current?.stops_checks === true && beatenBy(wake_ups_per_minute) !== undefined;
+    const stops = current?.stops_checks === true && beatenBy(wake_ups_per_minute) !== undefined;
+    if (stops) checks_stopped++;
+    return stops;
+}
+
+/** How many checks stopped at a beaten clock so far */
+export function checksStoppedBeaten(): number {
+    return checks_stopped;
+}
+
+interface BeatenClock {
+    by: string;
+    again: () => ClockAlternativeRun | null;
+}
+
+let beaten: BeatenClock[] | undefined;
+
+/** Keeps the clocks an incumbent beats while `work` runs, to list them after all where that incumbent is found not to be stable */
+export function withBeatenKept<T>(work: () => T): T {
+    const before = beaten;
+    beaten = [];
+    try {
+        return work();
+    } finally {
+        beaten = before;
+    }
+}
+
+export function keepBeaten(by: StableClockOnOffer, again: () => ClockAlternativeRun | null): void {
+    beaten?.push({ by: by.id, again });
+}
+
+/** The clocks the clock `id` beat, assessed now; each is given once */
+export function clocksBeatenBy(id: string): ClockAlternativeRun[] {
+    const freed = beaten?.filter(it => it.by === id) ?? [];
+    beaten = beaten?.filter(it => it.by !== id);
+    return freed.flatMap(it => it.again() ?? []);
 }

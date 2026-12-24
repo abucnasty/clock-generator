@@ -156,7 +156,7 @@ export function verifiedPrimitiveRoundRobinPollingClock(
             || starts.starts.length !== CLOCK_STARTS.length || CLOCK_STARTS.some(start => !starts.starts.some(outcome => outcome.id === start.id && outcome.reaches_target)))) {
             event.reason = "the requested starts were unsuccessful or incomplete"; continue;
         }
-        policy.verification = { signature: clockVerificationSignature(derived, result), disturbance_trial: loss.disturbance_trial, start_dependence: starts,
+        if (loss.disturbance_trial.assumed === undefined) policy.verification = { signature: clockVerificationSignature(derived, result), disturbance_trial: loss.disturbance_trial, start_dependence: starts,
             [primitive_recovery_rows]: loss.recovery_proof_rows };
         event.stage = "accepted";
         holding.push(result);

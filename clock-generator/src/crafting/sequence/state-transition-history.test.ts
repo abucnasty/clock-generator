@@ -152,9 +152,9 @@ describe("a run's sealed state transition history, read back", () => {
                 // history at the judged end. Other requests seal their history immediately.
                 if (request.copies && options.go_on_at) pending = sealed;
                 else compare(sealed);
-            // Replay the archived schedule with full hand room outside observed windows and every start confirmed.
+            // Replay the archived schedule with full hand room outside observed windows, every start confirmed and every clock checked to its end.
             }, () => {
-                const generated = generateClockAlternatives(built, {logger: quiet, confirmation_cut: false, time_study_hand_room_outside: true});
+                const generated = generateClockAlternatives(built, {logger: quiet, confirmation_cut: false, time_study_hand_room_outside: true, check_every_clock: true});
                 if (path === config_paths.UTILITY_SCIENCE_120) expect(generated.skipped_searches).toEqual(SEARCH_LABELS);
                 return generated;
             }, request => {

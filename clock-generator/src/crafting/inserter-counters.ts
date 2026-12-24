@@ -9,7 +9,7 @@ import { StockRecording } from "./machine-stock";
 import { beltLinesOf } from "./belt-lines";
 import { windowDecidersOf } from "./installation";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
-import { InserterEnds, wakeUpsOfStock } from "./wake-ups";
+import { InserterEnds, wakeUpsOfStock, type SleepListener } from "./wake-ups";
 import { armAwayOf, returnTicksOf, WakeUps, WATCHED_END } from "./wake-ups-types";
 
 /**
@@ -183,14 +183,20 @@ export function inserterEnds(config: Config): InserterEnds[] {
     return countedInserters(config).map(({ pickup_kind, drop_kind, hand_size, pickup_has_backpressure, ...ends }) => ends);
 }
 
+export interface WakeUpListeners {
+    onWake: (inserter_id: string, tick: number) => void;
+    onAsleep: SleepListener;
+}
+
 /** The wake-ups and counters of a simulated run over [from_tick, to_tick), with stock before and after for context. */
-export function wakeUpsAndCountersOfStock(stock: StockRecording, config: Config, from_tick: number, to_tick = stock.ticks): { wake_ups: WakeUps; counters: InserterCounters } {
-    return countersOfStock(stock, countedInserters(config), from_tick, { copies: config.setpoint.copies ?? 1 }, to_tick);
+export function wakeUpsAndCountersOfStock(stock: StockRecording, config: Config, from_tick: number, to_tick = stock.ticks,
+    told?: WakeUpListeners): { wake_ups: WakeUps; counters: InserterCounters } {
+    return countersOfStock(stock, countedInserters(config), from_tick, { copies: config.setpoint.copies ?? 1 }, to_tick, told);
 }
 
 /** `wakeUpsAndCountersOfStock` for inserters already read from the config */
 export function countersOfStock(stock: StockRecording, counted: readonly CountedInserter[], from_tick: number,
-    build: { copies: number }, through_tick = stock.ticks): { wake_ups: WakeUps; counters: InserterCounters } {
+    build: { copies: number }, through_tick = stock.ticks, told?: WakeUpListeners): { wake_ups: WakeUps; counters: InserterCounters } {
     const recorded = new Map(stock.inserters.map(series => [series.inserter_id, series]));
     const machines = new Map(stock.machines.map(machine => [machine.machine_id, machine]));
     const by_id = new Map(counted.map(inserter => [inserter.inserter_id, inserter]));
@@ -198,6 +204,7 @@ export function countersOfStock(stock: StockRecording, counted: readonly Counted
     const first = Math.max(1, from_tick);
     const to_tick = Math.min(through_tick, stock.ticks);
     const wake_ups = wakeUpsOfStock({ ...stock, ticks: to_tick }, counted, from_tick, (inserter_id, tick, end) => {
+        told?.onWake(inserter_id, tick);
         if (end !== "source") {
             return;
         }

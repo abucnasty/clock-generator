@@ -11,8 +11,8 @@ describe("the searches only run when they are needed", () => {
     describe("where a clock made without a search is stable", () => {
         it("lists the clocks made without a search in the same order either way", async () => {
             const config = await loadConfigFromFile(config_paths.COPPER_CABLE_FAST);
-            const searched = generateClockAlternatives(withSearches(config), {logger: quiet});
-            const ordinary = generateClockAlternatives(config, {logger: quiet});
+            const searched = generateClockAlternatives(withSearches(config), {check_every_clock: true, logger: quiet});
+            const ordinary = generateClockAlternatives(config, {check_every_clock: true, logger: quiet});
             const by_default = ordinary.alternatives.filter(it => !SEARCH_MAKERS.includes(it.maker) && it.maker !== "time_study_smaller").map(it => it.id);
             expect(by_default).toHaveLength(3);
             expect(searched.alternatives.filter(it => SEARCH_MAKERS.includes(it.maker)).map(it => it.maker)).toEqual(["derived", "full-hand"]);

@@ -252,6 +252,8 @@ export interface PreparedInserter {
     readonly emptied: Int32Array | null;
     /** The most its hand holds of each item, as `hand_size_of` gave it */
     readonly hand_sizes: ItemMap<number>;
+    /** 1 in a tick in which something the rule reads of it changes; it is as long as the run and one more */
+    readonly events: Uint8Array;
 }
 
 

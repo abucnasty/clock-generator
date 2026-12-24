@@ -37,7 +37,7 @@ import { MAX_SAMPLED_START_KEY_CHARACTERS, sampledStartInputs, type SampledStart
 import { shortStartKey, type ShortStartMemo } from './short-start-memo';
 import { countRunMemoHit, runsThatMakeWindows, withSampledRunWork, withTickPurpose } from '../tick-ledger';
 import { withTrialWiring } from './unclocked-run-types';
-import { setFractionalStart } from './unclocked-run-types';
+import { setFractionalStart } from './fractional-swings';
 import type { BuildRun, GenerateClockOptions, RunOptions, SimulationStabilityCheck } from './unclocked-run-types';
 import { alwaysEnabledByConfig, outputsOfBuild, windowsFromHistory } from './unclocked-run-helpers';
 import type { PickupStart } from './unclocked-run-helpers';
@@ -92,11 +92,39 @@ export function assertBuildChecks(config: Config): void {
     assertFeasible(config);
 }
 
+/** The builds that passed `assertTheRunChecks` last, by what the checks read of them */
+const passed_builds = new Set<string>();
+const MAX_PASSED_BUILDS = 32;
+
+/** A config without the ticks its clocks open at, which no check of a build reads: the trials of a clock differ in nothing else */
+function buildTextOf(config: Config, cold_start: boolean): string {
+    const unclocked = <T extends { overrides?: { enable_control?: { mode: string } } }>(it: T) =>
+        it.overrides?.enable_control === undefined ? it : { ...it, overrides: { ...it.overrides, enable_control: it.overrides.enable_control.mode } };
+    return JSON.stringify([FactorioDataService.data_revision, cold_start, { ...config, inserters: config.inserters.map(unclocked),
+        ...(config.drills !== undefined && { drills: { ...config.drills, configs: config.drills.configs.map(unclocked) } }) }]);
+}
+
 /**
  * Preserve the generator's validation order and user-facing diagnostics before native simulation.
- * Callers can change a config in place, so the target and its outputs are checked each time.
+ * Callers can change a config in place, so its text is compared each time.
  */
 function assertTheRunChecks(config: Config, options: Pick<RunOptions, "cold_start" | "logger">): void {
+    // the check of the result hands of a target that is destroyed writes to the caller's log
+    if (config.setpoint.counts === "destroyed") return checkTheRun(config, options);
+    const build = buildTextOf(config, options.cold_start === true);
+    if (passed_builds.delete(build)) {
+        passed_builds.add(build);
+        return;
+    }
+    checkTheRun(config, options);
+    passed_builds.add(build);
+    for (const oldest of passed_builds) {
+        if (passed_builds.size <= MAX_PASSED_BUILDS) break;
+        passed_builds.delete(oldest);
+    }
+}
+
+function checkTheRun(config: Config, options: Pick<RunOptions, "cold_start" | "logger">): void {
     assertBuildChecks(config);
     const registry = createEntityRegistryFromConfig(config);
     const outputs = outputsOfBuild(config, registry);
@@ -126,7 +154,7 @@ const RUN_DERIVATIONS = {
 
 
 
-const sampled_options = new Set(["cold_start", "without_output_lines", "fill_start", "output_belt", "window_cycle_ticks", "factorio_states", "fractional_swings", "orbit_judging"]);
+const sampled_options = new Set(["cold_start", "without_output_lines", "fill_start", "output_belt", "window_cycle_ticks", "factorio_states", "fractional_swings", "orbit_judging", "warm_up_to_output"]);
 
 
 

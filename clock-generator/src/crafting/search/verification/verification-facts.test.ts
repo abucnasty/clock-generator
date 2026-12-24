@@ -410,7 +410,7 @@ it("binds only effective as-built inputs when a confirmed check supplies the lon
         const run = checks.verifiedCheck("confirm", search, windows, 216, quiet, spans.FULL_CHECK_START_PHASES);
         expect(run.check.holds).toBe(true);
         const reuse = (on: typeof base = config, controls = windows, period = 216, pickup = false,
-            swings: import("../../plan/unclocked-run-types").FractionalSwings = {}) => {
+            swings: import("../../plan/fractional-swings").FractionalSwings = {}) => {
             checks.verifiedCheck("check", on, controls, period, quiet, 4, undefined, undefined,
                 { run, long_run_ticks: losses.FREE_RUNNING_CHECK_TICKS }, pickup, undefined, swings);
             const last = events.at(-1);

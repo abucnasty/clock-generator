@@ -41,6 +41,8 @@ function normalNames(value: unknown): unknown {
             .replace(/\b[Uu]ncommon |\/uncommon|,quality=uncommon/g, "");
     }
     if (Array.isArray(value)) return value.map(normalNames);
+    // numbers name no item: an array of bytes stays the array it is
+    if (ArrayBuffer.isView(value)) return value;
     if (value instanceof Map) return new Map([...value].map(([key, entry]) => [normalNames(key), normalNames(entry)]));
     if (value !== null && typeof value === "object") {
         return Object.fromEntries(Reflect.ownKeys(value)
