@@ -4,7 +4,7 @@ import { isItemRef, OUTPUT_END_ANSWERS, sameItem, type ItemRef, type OutputEndAn
 import type { ReactNode } from 'react';
 import { useGameNames } from '@/hooks/useGameNames';
 import {
-    ANOTHER_ITEM, FOUND_IN_BLUEPRINT, laneFeedConflictText, OUTPUT_END_ANSWER_TEXT, outsideFeedText, PICK_AN_ITEM, POSSIBLE_ITEMS, questionText,
+    ANOTHER_ITEM, FOUND_IN_BLUEPRINT, laneFeedConflictText, NOTHING, OUTPUT_END_ANSWER_TEXT, outsideFeedText, PICK_AN_ITEM, POSSIBLE_ITEMS, questionText,
     SHARING_ANSWER_TEXT, SUGGESTED_FUEL,
 } from '@/utils/blueprintPaste';
 import type { DraftAccess, SessionRow } from '@/utils/importSessionModel';
@@ -30,14 +30,12 @@ export function StateMark({ state }: { state: LaneState }) {
 
 const OUTPUT_END_OPTIONS: readonly { value: OutputEndAnswer; label: string }[] = OUTPUT_END_ANSWERS.map(value => ({ value, label: OUTPUT_END_ANSWER_TEXT[value] }));
 
-/** The two lanes of the belt in the order of the stretch: the side of each, and the belt's way */
+/** The two lanes of the belt: the side of lane 1 and of lane 2 on its stretch, and the belt's way */
 export interface PairLayout {
     place: number;
     first: number;
-    order: readonly [1 | 2, 1 | 2];
     sides: readonly [string, string] | null;
     heading: string | null;
-    axis: 'rows' | 'columns' | null;
 }
 
 interface EditorProps {
@@ -73,7 +71,8 @@ function ItemChoice({ row, columns, answers, onAnswer, item_names, mined_item_na
     return <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
         {outside !== undefined && <Typography variant="body2" sx={{ flexBasis: '100%' }}>{outside}</Typography>}
         <ItemPickerSuggestions labelled options={candidates} columns={columns} value={value} inferred={row.source === 'inferred' ? value : null}
-            conflict={conflict && isItemRef(attempted) ? attempted : null} onChange={item => onAnswer(row.key, item)} />
+            conflict={conflict && isItemRef(attempted) ? attempted : null} onChange={item => onAnswer(row.key, item)}
+            nothing={drill ? undefined : { label: NOTHING, selected: row.value === null, conflict: conflict !== undefined && attempted === null, onChoose: () => onAnswer(row.key, null) }} />
         {question.suggested_fuel !== undefined && <Typography variant="caption" color="text.secondary">
             {SUGGESTED_FUEL} · <GameName id={question.suggested_fuel} icon_size={16} />
         </Typography>}
@@ -86,14 +85,13 @@ function ItemChoice({ row, columns, answers, onAnswer, item_names, mined_item_na
     </Box>;
 }
 
-/** One lane of a pair: its heading (number, side, state) and its field, a group named the way the drawing names it */
-function LaneRow({ pair, lane, state, item, children, question_key, onFocusLane }: {
-    pair: PairLayout; lane: 1 | 2; state: LaneState; item: ItemRef | null; children?: ReactNode; question_key?: string; onFocusLane?: (lane: 1 | 2 | null) => void;
+/** One lane of a pair: its heading (number, side, state) and its field, a group named the way the drawing names it; `nothing` where the user answered that it is empty */
+function LaneRow({ pair, lane, state, item, nothing = false, children, question_key, onFocusLane }: {
+    pair: PairLayout; lane: 1 | 2; state: LaneState; item: ItemRef | null; nothing?: boolean; children?: ReactNode; question_key?: string; onFocusLane?: (lane: 1 | 2 | null) => void;
 }) {
     const { itemLabel } = useGameNames();
-    const index = pair.order.indexOf(lane);
-    const side = pair.sides?.[index] ?? null;
-    const name = [`Belt ${pair.place}`, pair.heading, `lane ${lane}`, side, item === null ? null : itemLabel(item), STATE_TEXT[state].text.toLowerCase()].filter(Boolean).join(', ');
+    const side = pair.sides?.[lane - 1] ?? null;
+    const name = [`Belt ${pair.place}`, pair.heading, `lane ${lane}`, side, item !== null ? itemLabel(item) : nothing ? NOTHING : null, STATE_TEXT[state].text.toLowerCase()].filter(Boolean).join(', ');
     return <Box role="group" aria-label={name} data-question={question_key} data-answered={state === 'answered' ? '' : undefined} data-lane={lane}
         onFocus={() => onFocusLane?.(lane)}
         sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, p: 1, border: '1px solid', borderColor: state === 'conflict' ? 'error.main' : 'divider', borderRadius: 1, minWidth: 0, flex: '1 1 0' }}>
@@ -115,15 +113,15 @@ function settledLane(cut: readonly ImportCutLane[], first: number, lane: 1 | 2, 
 /** The pair of a belt the picture does not have, from its rows: its lanes by number, with no side or way */
 function pairOfRows(rows: readonly SessionRow[]): PairLayout | null {
     const subject = rows[0]?.subject;
-    return subject === undefined || subject.place === null ? null : { place: subject.place, first: subject.first, order: [1, 2], sides: null, heading: null, axis: null };
+    return subject === undefined || subject.place === null ? null : { place: subject.place, first: subject.first, sides: null, heading: null };
 }
 
-/** The pair's box: a fieldset named by the belt and its way, rows stacked for an east or west stretch, side by side for north or south */
-function Pair({ pair, narrow, children }: { pair: PairLayout; narrow: boolean; children: ReactNode }) {
+/** The pair's box: a fieldset named by the belt and its way, lane 1 above lane 2 */
+function Pair({ pair, children }: { pair: PairLayout; children: ReactNode }) {
     return <Box component="fieldset" sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}>
         {/* the heading above says the belt and its way; the legend names the group for a screen reader */}
         <Box component="legend" sx={VISUALLY_HIDDEN}>{[`Belt ${pair.place}`, pair.heading].filter(Boolean).join(', ')}</Box>
-        <Box sx={{ display: 'flex', flexDirection: pair.axis === 'columns' && !narrow ? 'row' : 'column', gap: 1 }}>{children}</Box>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>{children}</Box>
     </Box>;
 }
 
@@ -135,24 +133,22 @@ interface ImportPairedEditorProps extends EditorProps {
     /** The item of a lane the import gives (no question): fixed */
     laneItem: (first: number, lane: 1 | 2) => ItemRef | null;
     cut_lanes: readonly ImportCutLane[];
-    /** Phone width: north and south lanes stack, screen left first */
-    narrow?: boolean;
     onOpenDrill?: (line: number) => void;
 }
 
 /**
- * The editor below the picture: one subject at a time. A belt's items or rates are a pair, in the order of the stretch the
- * drawing shows, each lane with its own state and its own answer, and its supply below its item; sharing, output ends and
+ * The editor below the picture: one subject at a time. A belt's items or rates are a pair, lane 1 above
+ * lane 2, each lane with its own state and its own answer, and its supply below its item; sharing, output ends and
  * drills are one field each.
  * Every control is the shared one; nothing is answered here that the user did not choose.
  */
-export function ImportPairedEditor({ part, rows, pair, laneItem, cut_lanes, narrow = false, answers, onAnswer, onClearAnswer, item_names, mined_item_names, drafts, onFocusLane, onOpenDrill }: ImportPairedEditorProps) {
+export function ImportPairedEditor({ part, rows, pair, laneItem, cut_lanes, answers, onAnswer, onClearAnswer, item_names, mined_item_names, drafts, onFocusLane, onOpenDrill }: ImportPairedEditorProps) {
     const { itemLabel } = useGameNames();
     const choice = { answers, onAnswer, item_names, mined_item_names };
     const lanes_of = pair ?? (part === 'items' ? pairOfRows(rows) : null);
     if ((part === 'items' || part === 'rates') && lanes_of !== null) {
         const kind = part === 'items' ? 'lane-item' : 'lane-export';
-        const lane_rows = lanes_of.order.map(lane => {
+        const lane_rows = ([1, 2] as const).map(lane => {
             const supply_row = part === 'items' ? rows.find(row => row.kind === 'lane-supply' && row.lane === lane) : undefined;
             const cut = supply_row && cut_lanes.find(it => it.supply_key === supply_row.key);
             const supply = supply_row && cut && <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', mt: 0.5 }}>
@@ -164,7 +160,7 @@ export function ImportPairedEditor({ part, rows, pair, laneItem, cut_lanes, narr
         // the suggestions of both lanes line up in one set of columns
         const columns = lane_rows.flatMap(({ row }) => row?.question?.candidates.filter(isItemRef) ?? [])
             .filter((item, index, all) => all.findIndex(other => sameItem(other, item)) === index);
-        return <Pair pair={lanes_of} narrow={narrow}>
+        return <Pair pair={lanes_of}>
             {lane_rows.map(({ lane, row, supply, known: item }) => {
                 if (row === undefined) {
                     const state = part === 'items' ? settledLane(cut_lanes, lanes_of.first, lane, item) : (item === null ? 'empty' : 'fixed');
@@ -177,7 +173,7 @@ export function ImportPairedEditor({ part, rows, pair, laneItem, cut_lanes, narr
                     </LaneRow>;
                 }
                 const row_item = part === 'items' ? (isItemRef(row.value) ? row.value : null) : row.item ?? null;
-                return <LaneRow key={lane} pair={lanes_of} lane={lane} state={row.source} item={row_item} question_key={row.key} onFocusLane={onFocusLane}>
+                return <LaneRow key={lane} pair={lanes_of} lane={lane} state={row.source} item={row_item} nothing={part === 'items' && row.value === null} question_key={row.key} onFocusLane={onFocusLane}>
                     {part === 'items' ? <ItemChoice row={row} columns={columns} {...choice} />
                         : <RateChoice row={row} drafts={drafts} onAnswer={onAnswer} />}
                     {supply}
