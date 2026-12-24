@@ -7,7 +7,6 @@ pub(crate) mod stock;
 use self::stock::{Periods, Stock};
 use self::plan::transfer_plan_as_value;
 use crate::{history, run, states};
-use crate::recording::wake_count::WakeCount;
 use crate::run::{Fields, FillReport, TransferHistory};
 use crate::serialization::json_numbers::{codec_number, number, Number};
 use crate::serialization::{undefined, written::list};
@@ -152,7 +151,7 @@ struct Answer<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     loss_feeds: Option<&'a Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    wake_count: Option<&'a WakeCount>,
+    wake_count: Option<&'a RawValue>,
     // Keep this last so a cached answer can replace just the small ledger.
     loop_ledger: &'a crate::execution::outcome::LoopLedger,
 }
@@ -168,11 +167,14 @@ pub(crate) struct Beside<'a> {
     /// session/loss_feeds.rs
     pub loss_feeds: Option<&'a Value>,
     /// recording/wake_count.rs
-    pub wake_count: Option<&'a WakeCount>,
+    pub wake_count: Option<&'a RawValue>,
+    /// Told the bytes that writing the series as texts adds
+    pub text_bytes: Option<&'a std::cell::Cell<usize>>,
 }
 
 /// `outcome_text` with the members of `beside`
 pub(crate) fn outcome_text_with(o: &run::RunOutcome, members: run::Members, beside: Beside) -> String {
+    let no_bytes = std::cell::Cell::new(0);
     let answer = Answer {
         ok: true,
         fields: fields_as_codec(&o.fields),
@@ -185,7 +187,7 @@ pub(crate) fn outcome_text_with(o: &run::RunOutcome, members: run::Members, besi
         transitions: selected(&o.transitions, Transitions::from),
         stock: selected(&o.stock, |s| {
             if members.stock_periods {
-                StockEncoding::Periods(Periods::of(s, members.stock_texts))
+                StockEncoding::Periods(Periods::of(s, members.stock_texts.then(|| beside.text_bytes.unwrap_or(&no_bytes))))
             } else if members.stock_runs {
                 StockEncoding::Runs(Stock::from(s))
             } else {
