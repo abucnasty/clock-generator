@@ -35,6 +35,9 @@ const LONG_RUN_MAX_TICKS: i64 = 108_000;
 
 /// `DEFAULT_WARMUP_WINDOW_CYCLES` (unclocked-run.ts 1296)
 const DEFAULT_WARMUP_WINDOW_CYCLES: f64 = 10.0;
+/// A run of a window cycle this long is warm once whole window cycles in a row gave the expected output for this many ticks, two at least
+const LONG_WINDOW_CYCLE_TICKS: f64 = 10_000.0;
+const LONG_WARM_UP_AT_OUTPUT_TICKS: f64 = 30_000.0;
 /// The window cycles in a row, up to now, in which the output inserters dropped the expected output (`warm_up_to_output`)
 struct AtOutput {
     asked: u32,
@@ -949,7 +952,9 @@ fn run_clock(
             // each of its whole window cycles ends, read where the shadow reads (its watch: a whole-tick window cycle only)
             let dropped_now = |world: &World| outputs.iter().map(|&k| world.inserters[k].items_dropped).sum::<f64>();
             let mut at_cycle_starts = if fill_late { vec![dropped_now(&world)] } else { Vec::new() };
-            let mut at_output = o.warm_up_to_output.filter(|_| !planning && !has_reader && !orbit_judging && !fill_late && !full_warmup && !judge_settled_fluid
+            let cycles_at_output = if w >= LONG_WINDOW_CYCLE_TICKS { Some(((LONG_WARM_UP_AT_OUTPUT_TICKS / w).ceil() as u32).max(2)) }
+                else { o.warm_up_to_output.filter(|_| !planning) };
+            let mut at_output = cycles_at_output.filter(|_| !has_reader && !orbit_judging && !fill_late && !full_warmup && !judge_settled_fluid
                 && !lines_asked && w.fract() == 0.0 && w > 0.0 && copies.is_none() && o.timeline_recording.is_none()
                 && o.go_on_at.is_none() && !outputs.is_empty())
                 .map(|asked| AtOutput { asked, expected: plan.total_expected_output(), cycles: 0, dropped: dropped_now(&world) });

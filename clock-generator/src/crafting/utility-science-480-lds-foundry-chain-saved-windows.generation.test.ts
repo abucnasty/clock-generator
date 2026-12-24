@@ -79,7 +79,7 @@ describe("a saved clock for a shorter period, on the utility science 480 sample"
         expect(per_second).toBeCloseTo(480, 6);
     });
 
-    it("gets back from the coal loss whose bins read 792 and 744: every window cycle on the clock holds 768", () => {
+    it("gets back from the coal loss whose bins read 800 and 736: every window cycle on the clock holds 768", () => {
         const report = disturbanceTrialOf(config, result.clock_windows, WINDOW_CYCLE, result.stability_check.expected_output_items, quiet);
         const coal = report.losses.find(outcome => outcome.loss.kind === "supply" && outcome.loss.item.name === "coal" && outcome.loss.item.quality === "normal")!;
         // The bins start at the tick the coal is back, which is not where the clock counts 1: a hand drops on one side of a
@@ -87,11 +87,11 @@ describe("a saved clock for a shorter period, on the utility science 480 sample"
         // which sets the cut and the share of each bin: the bins were 764/772, then 784/752 with the cut at 168.
         const counted = coal.trials.filter(trial => trial.ends_in_on_the_clock !== undefined);
         expect(counted).toHaveLength(1);
-        expect(counted[0]).toMatchObject({cut_at: 84, restore_at: 130, loss_ticks: 718, proven: true, recovers: true,
-            recovered_after_bins: 10, ends_in: [792, 744, 792, 744], ends_in_on_the_clock: [768, 768, 768, 768]});
+        expect(counted[0]).toMatchObject({cut_at: 168, restore_at: 273, loss_ticks: 777, proven: true, recovers: true,
+            recovered_after_bins: 2, ends_in: [800, 736, 800, 736], ends_in_on_the_clock: [768, 768, 768, 768]});
         expect(coal.recovers).toBe(true);
         const disturbance_trial = verdictOf(report);
-        expect(disturbance_trial).toEqual({survives: true, broken_by: [], recovered_after_window_cycles: 12, recovered_after_ticks: 4032});
+        expect(disturbance_trial).toEqual({survives: true, broken_by: [], recovered_after_window_cycles: 10, recovered_after_ticks: 3360});
         const verdict = clockVerdictOf({ holds: true, disturbance_trial, items_per_second: 480, wake_ups_per_minute: null, start_dependence: null });
         expect(verdict).toBe("stable");
     });

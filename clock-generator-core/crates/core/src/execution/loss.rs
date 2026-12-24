@@ -43,6 +43,8 @@ const MULTI_CYCLE_HOLD_BINS: f64 = 2.0;
 /// than this was seen on clocks of up to 1920 ticks, not on longer ones.
 const SETTLED_TICKS: f64 = 48_000.0;
 const SETTLED_WINDOW_CYCLES: (f64, f64) = (4.0, 40.0);
+/// The same for a build whose items spoil: a chain of them can run on for longer than `SETTLED_TICKS` before it breaks
+const SETTLED_TICKS_WITH_SPOILAGE: f64 = 80_000.0;
 /// `LOSS_PLACES`, `LOSS_SHARES`
 const LOSS_PLACES: [f64; 4] = [0.0, 0.25, 0.5, 0.75];
 const LOSS_SHARES: [f64; 4] = [0.25, 0.5, 0.75, 1.0];
@@ -1296,7 +1298,8 @@ pub(super) fn loss_trials_with_jump(
     let branch_dropped = |world: &World, g: usize| -> Vec<f64> { members[g].iter().map(|ks| dropped_of(world, ks)).collect() };
     let limit_ticks = opts.loss_limit_ticks.map_or(f64::INFINITY, |l| libm::fmaximum(1.0, l.ceil() - 1.0));
     let max_loss_ticks = libm::fminimum(limit_ticks, (MAX_LOSS_TICKS / opts.window_cycle_ticks).clamp(MIN_MAX_LOSS_WINDOW_CYCLES, MAX_LOSS_WINDOW_CYCLES) * opts.window_cycle_ticks).ceil();
-    let settled_cycles = (SETTLED_TICKS / opts.window_cycle_ticks).ceil().clamp(SETTLED_WINDOW_CYCLES.0, SETTLED_WINDOW_CYCLES.1);
+    let settled_ticks = if opts.loss_limit_ticks.is_some() { SETTLED_TICKS_WITH_SPOILAGE } else { SETTLED_TICKS };
+    let settled_cycles = (settled_ticks / opts.window_cycle_ticks).ceil().clamp(SETTLED_WINDOW_CYCLES.0, SETTLED_WINDOW_CYCLES.1);
     let (hold_cycles, scout_ticks) = if orbit_judging && opts.loss != Loss::None {
         scout_loss_hold(world, args)?
     } else if matches!(opts.loss, Loss::Supply { .. } | Loss::Output { .. }) {

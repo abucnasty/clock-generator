@@ -9,7 +9,7 @@ import type { StockDetail } from "./machine-stock";
 import { runOfOneCopyOf, withMakerLog } from "./maker-log";
 import { runBuild } from "./plan/unclocked-run-build";
 import { runAsBuiltCheck } from "./trial-as-built";
-import { FREE_RUNNING_CHECK_TICKS, longRunInputsOf, longRunOfFreeRunningBuild } from "./trial-long-run";
+import { FREE_RUNNING_CHECK_TICKS, longRunInputsOf, longRunOfFreeRunningBuild, withLongRunsEndedWhereTheyFail } from "./trial-long-run";
 import type { InserterTimetableRecord } from "./timetable";
 import { wakeUpsAndCountersOfStock } from "./inserter-counters";
 import { longRunCounts, wakeCountOver } from "./wake-count";
@@ -128,5 +128,40 @@ describe("the rates and wake-ups of a long run that repeats", () => {
         expect(kept.ticks_before_stock).toBe(starts);
         const { from_tick, to_tick } = long_run.rateObservation();
         expect(kept.timetable).toMatchObject({ from_tick: from_tick + starts, to_tick: to_tick + starts });
+    });
+});
+
+describe("the long run of a clock that is only screened", () => {
+    /** The clock of the sample with the windows of its input inserter `ticks` shorter; one output hand of 16, and 32 items a window cycle */
+    const clockOf = async (ticks: number) => {
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
+        const { windows, period } = recordedClock("AUTOMATION_SCIENCE_240");
+        const clock = new Map([...windows, ["inserter:1", windows.get("inserter:1")!.map(it => OpenRange.from(it.start_inclusive, it.end_inclusive - ticks))]]);
+        return { config, clock, period };
+    };
+
+    it("is the whole long run where the clock keeps up, and ends after its first window cycle where that is short", async () => {
+        const runsOf = async (ticks: number) => {
+            const { config, clock, period } = await clockOf(ticks);
+            const run = () => longRunOfFreeRunningBuild(config, clock, period, 32, quiet)!;
+            return { whole: run(), screened: withLongRunsEndedWhereTheyFail(run) };
+        };
+        const kept = await runsOf(0);
+        expect([kept.whole.keeps_up, kept.screened.keeps_up, kept.screened.judged]).toEqual([true, true, kept.whole.judged]);
+        expect(kept.screened.stock).toEqual(kept.whole.stock);
+        const short = await runsOf(13);
+        expect([short.whole.keeps_up, short.screened.keeps_up]).toEqual([false, false]);
+        expect([short.whole.stock.ticks, short.screened.stock.ticks]).toEqual([144, 72]);
+    });
+
+    it("ends at the first bin off by more than a hand, and not before, where a later window cycle falls off", async () => {
+        const ticksOf = async (ticks: number, stops: boolean) => {
+            const { config, clock, period } = await clockOf(ticks);
+            const { built, first } = longRunInputsOf(config, clock, period, quiet, FREE_RUNNING_CHECK_TICKS, {}, "full")!;
+            return runBuild(built, { ...first, ...(stops && { stop_off_output: { from_tick: 0, bin_ticks: period, expected: 32, tolerance: 16 } }) }).machine_stock!.ticks;
+        };
+        expect(await ticksOf(0, true)).toBe(await ticksOf(0, false));
+        // its window cycles give 32, 0, 32 and 32 items
+        expect([await ticksOf(10, false), await ticksOf(10, true)]).toEqual([288, 144]);
     });
 });

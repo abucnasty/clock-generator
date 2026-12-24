@@ -56,23 +56,32 @@ describe('shortest lower swing counts first parity against Node on the same WebA
         return [...new Set(ids)].sort();
     }
 
-    async function generateOnNode(config: Config) {
+    /** The page's tasks check every clock to its end; with `check_every_clock` the engine's generation does so too */
+    async function generateOnNode(config: Config, check_every_clock?: true) {
         const engine = await import('clock-generator/browser');
         const job = openCoreJob(core.module, factorioData);
         engine.installRunBackend({ core: job, periodic_stock: true });
         try {
-            return engine.generateClockAlternatives(config, { logger: { log() {}, warn() {}, error() {}, debug() {} } });
+            return engine.generateClockAlternatives(config, { ...(check_every_clock && { check_every_clock }), logger: { log() {}, warn() {}, error() {}, debug() {} } });
         } finally {
             engine.installRunBackend(undefined);
             job.close();
         }
     }
 
+    /** The generation that stops at beaten clocks selects the same clock */
+    async function expectSameSelection(config: Config, selected: { id: string; result: { clock_windows: unknown } }) {
+        const ordinary = await generateOnNode(config);
+        const ordinary_selected = ordinary.alternatives[ordinary.selected_index];
+        expect(ordinary_selected.id).toBe(selected.id);
+        expect(ordinary_selected.result.clock_windows).toEqual(selected.result.clock_windows);
+    }
+
     it('matches Node on a long lower-count list (Stone brick half drill belt)', async () => {
         const config = ConfigSchema.parse(JSON.parse(stoneBrickSample));
         const tasks: string[] = [];
         const { results, listed } = await generate(config, core, 1, undefined, request => tasks.push(request.taskId));
-        const cli = await generateOnNode(config);
+        const cli = await generateOnNode(config, true);
         const summary = results[0].at(-1) as { selected: string | null; order: string[] };
         const cli_selected = cli.alternatives[cli.selected_index];
         const worker_selected = selectedClockView(results[0], summary.selected!);
@@ -81,6 +90,7 @@ describe('shortest lower swing counts first parity against Node on the same WebA
         expect(summary.selected).toBe('coordinated_sources');
         expect(worker_selected.clockWindows).toEqual(cli_selected.result.clock_windows);
         expect(worker_selected.assessment.wake_ups_per_minute).toBe(cli_selected.assessment.wake_ups_per_minute);
+        await expectSameSelection(config, cli_selected);
         expect(worker_selected.assessment.wake_ups_per_minute).toBe(1.1538461538461537);
 
         expect(listed[0]).toEqual(cli.alternatives.map(it => it.id));
@@ -105,7 +115,7 @@ describe('shortest lower swing counts first parity against Node on the same WebA
         expect(planned.tasks.some(task => task.deferred_lower_swings === true)).toBe(false);
         expect(tasks).toContain('swings-1');
 
-        const cli = await generateOnNode(config);
+        const cli = await generateOnNode(config, true);
         const summary = results[0].at(-1) as { selected: string | null; order: string[] };
         const cli_selected = cli.alternatives[cli.selected_index];
         const worker_selected = selectedClockView(results[0], summary.selected!);
@@ -113,6 +123,7 @@ describe('shortest lower swing counts first parity against Node on the same WebA
         expect(summary.selected).toBe(cli_selected.id);
         expect(worker_selected.clockWindows).toEqual(cli_selected.result.clock_windows);
         expect(worker_selected.assessment.wake_ups_per_minute).toBe(cli_selected.assessment.wake_ups_per_minute);
+        await expectSameSelection(config, cli_selected);
         expect(listed[0]).toEqual(cli.alternatives.map(it => it.id));
         expect(summary.order).toEqual(cli.order.map(index => cli.alternatives[index].id));
     }, 900_000);
