@@ -13,7 +13,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Added
 - ui: pasting draws the mining drills it leaves out, with the reason
-- ui: set the fuel and energy use of stone furnaces, steel furnaces, biochambers and captive biter spawners
+- ui: set fuel and energy use of stone and steel furnaces, biochambers and captive biter spawners
 
 ### Changed
 - generation: builds with a recycler loop, and some others, generate clocks faster
