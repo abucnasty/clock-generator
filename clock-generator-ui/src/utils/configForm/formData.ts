@@ -18,7 +18,7 @@ export interface MachineFormData {
     recipe: Config['machines'][number]['recipe'] | null;
     productivity: number;
     crafting_speed: number;
-    /** Energy consumption effect in percent; only used by machines burning nutrients (biochambers). */
+    /** Energy consumption effect in percent; only used by burner machines, which burn a fuel (a biochamber burns nutrients). */
     energy_consumption_bonus?: number;
     fuel?: Config['machines'][number]['fuel'];
     /**
