@@ -329,16 +329,18 @@ describe('the compiled Rust core in test.yml', () => {
             expect.soft(workflow.steps(id).some(step => step.run === 'npm run build:core'), id).toBe(false);
         }
         // the type check, lint and icon check run once for the commit in Code checks; knip stays in UI build because vite.config.ts reads the WASM module; UI browser bundles it
-        expect(workflow.step('unit-checks', 'Type-check the UI')).toMatchObject({
-            run: 'npx --no-install tsc -b', 'working-directory': 'clock-generator-ui',
-        });
-        expect(workflow.step('unit-checks', 'UI lint')).toMatchObject({
-            run: 'npm run lint', 'working-directory': 'clock-generator-ui',
-        });
-        expect(workflow.step('unit-checks', 'UI icons')).toMatchObject({
-            run: 'npm run check:icons', 'working-directory': 'clock-generator-ui',
-        });
-        expect(workflow.steps('unit-checks').some(step => step.run === 'npm run knip' && step['working-directory'] === 'clock-generator-ui')).toBe(false);
+        expect(workflow.step('unit-checks', 'Code checks').run).toBe('npm run checks');
+        const { scripts: engine_scripts } = JSON.parse(read('clock-generator/package.json')) as { scripts: Record<string, string> };
+        expect(engine_scripts.checks).toBe('node scripts/ci/code-checks.js');
+        const checks = read('clock-generator/scripts/ci/code-checks.js');
+        for (const [cwd, ...names] of [
+            ['engine', 'knip', 'knip:prod', 'test:typecheck', 'build', 'lint'],
+            ['page', 'lint', 'check:icons'],
+        ]) {
+            for (const name of names) expect.soft(checks, `${cwd} ${name}`).toContain(`command: ['npm', 'run', '${name}'], cwd: ${cwd}`);
+        }
+        expect(checks).toContain("command: ['npx', '--no-install', 'tsc', '-b'], cwd: page");
+        expect(checks).not.toContain("'knip'], cwd: page");
         expect(workflow.step('ui', 'Unused files, exports and dependencies').run).toBe('npm run knip');
         const ui_step_names = workflow.steps('ui').map(step => step.name);
         expect(ui_step_names.indexOf('Unused files, exports and dependencies')).toBeGreaterThan(ui_step_names.indexOf('Rust core is ready'));

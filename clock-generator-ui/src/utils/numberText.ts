@@ -11,6 +11,8 @@ import { copiesProblem } from './copiesProblem';
 const RATE_DECIMALS = 2;
 /** Decimals of a tick count, and of the other small facts of a machine */
 export const TICK_DECIMALS = 3;
+/** Decimals that print every digit of a rate, for a place that names the exact rate it sets or imports */
+export const ALL_DECIMALS = 20;
 /** Decimals a number field shows while it is not focused */
 export const FIELD_DECIMALS = 3;
 
@@ -174,6 +176,11 @@ export function shownNumberText(args: {
 /** The most a machine can make: "max 22.97/s" */
 export function maxRateLabel(rate: number, locale?: Intl.LocalesArgument, product_kind?: 'fluid'): string {
     return `max ${formatRateText(rate, { locale, product_kind })}`;
+}
+
+/** The button that sets a rate, which it names with every digit: "Use 121/s" */
+export function offeredRateLabel(rate: number, options: { locale?: Intl.LocalesArgument; product_kind?: 'fluid' } = {}): string {
+    return `Use ${formatRateText(rate, { ...options, max_decimals: ALL_DECIMALS })}`;
 }
 
 /** Under Items per Second: the target is the total for every copy, and what one copy makes of it */

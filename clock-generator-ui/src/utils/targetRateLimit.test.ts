@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { configSampleFiles } from 'clock-generator/test-data';
 import { itemRef } from 'clock-generator/light';
 import type { TargetCounts } from './targetCounts';
-import { isTargetAboveMax, machinesMaxOf, maxRateText, rateMaxOf, targetRateLineOf, totalMachineCapacity, type MachinesMax, resultComesBack } from './targetRateLimit';
+import { highestRoundedRate, highestSetpointOf, isTargetAboveMax, machinesMaxOf, maxRateText, rateMaxOf, targetRateLineOf, totalMachineCapacity, type MachinesMax, resultComesBack } from './targetRateLimit';
 import { installBrowserSimulatorForTests } from '../test/browserSimulator';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
 import {
@@ -20,6 +20,7 @@ import {
 import oreVoiderExact from 'clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-exact-speed.json';
 import oreVoiderOverbeaconed from 'clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-overbeaconed.json';
 import { targetToFill } from './pasteTarget';
+import { offeredRateLabel } from './numberText';
 import { configToFormData } from './configForm/configMapping';
 
 /**
@@ -127,6 +128,47 @@ describe('maxRateText', () => {
         for (const { rate, text } of cases) {
             expect(maxRateText(rate, 'en-US')).toBe(text);
         }
+    });
+});
+
+describe('the highest rounded setpoint', () => {
+    it.each([
+        // at 10 or more, a whole number
+        [121.33, 121, 'Use 121/s'], [121, 121, 'Use 121/s'], [120.99999999999999, 121, 'Use 121/s'], [12345.6, 12345, 'Use 12345/s'],
+        [10.99, 10, 'Use 10/s'], [10, 10, 'Use 10/s'], [9.999999999999998, 10, 'Use 10/s'],
+        // below 10, one decimal
+        [9.99, 9.9, 'Use 9.9/s'], [1.8000000000000003, 1.8, 'Use 1.8/s'], [1.7999999999999998, 1.8, 'Use 1.8/s'],
+        [1.01, 1, 'Use 1/s'], [1, 1, 'Use 1/s'], [0.9999999999999999, 1, 'Use 1/s'],
+        // below 1, two decimals
+        [0.999, 0.99, 'Use 0.99/s'], [0.29, 0.29, 'Use 0.29/s'], [0.2899999999999999, 0.29, 'Use 0.29/s'],
+        [0.0101, 0.01, 'Use 0.01/s'], [0.01, 0.01, 'Use 0.01/s'], [0.009999999999999998, 0.01, 'Use 0.01/s'],
+        // below 0.01, two significant digits
+        [0.00999, 0.0099, 'Use 0.0099/s'], [0.0099, 0.0099, 'Use 0.0099/s'], [0.00745, 0.0074, 'Use 0.0074/s'],
+        [0.001239, 0.0012, 'Use 0.0012/s'], [0.001, 0.001, 'Use 0.001/s'], [0.000099999, 0.000099, 'Use 0.000099/s'],
+    ])('rounds %d down to %d, which the button names (%s) and the check of the target takes', (most, rounded, label) => {
+        expect(highestRoundedRate(most)).toBe(rounded);
+        expect(highestRoundedRate(rounded)).toBe(rounded);
+        expect(offeredRateLabel(rounded, { locale: 'en-US' })).toBe(label);
+        for (const copies of [1, 3, 11, 0.5]) {
+            const max: MachinesMax = { machine_ids: [1], per_copy: most / copies };
+            const highest = highestSetpointOf(max, copies);
+            expect(highest).toBe(rounded);
+            expect(isTargetAboveMax(highest!, copies, max)).toBe(false);
+        }
+    });
+
+    it('stays above 0 and accepted over all sizes, and gives none where nothing is made', () => {
+        for (let most = 1.37e-8; most < 1e7; most *= 1.0937) {
+            const highest = highestRoundedRate(most);
+            expect(highest).toBeGreaterThan(0);
+            expect(isTargetAboveMax(highest, 1, { machine_ids: [1], per_copy: most })).toBe(false);
+        }
+        for (const per_copy of [0, -2]) expect(highestSetpointOf({ machine_ids: [1], per_copy }, 1)).toBeNull();
+    });
+
+    it("writes the number in the user's locale without grouping, with the unit of a fluid", () => {
+        expect(offeredRateLabel(0.0099, { locale: 'de-DE' })).toBe('Use 0,0099/s');
+        expect(offeredRateLabel(12345, { locale: 'de-DE', product_kind: 'fluid' })).toBe('Use 12345 fluid/s');
     });
 });
 
@@ -436,7 +478,7 @@ describe('agreement with the engine', () => {
             expect(isTargetAboveMax(most + 0.001, 1, max)).toBe(true);
             expectNoClockCanHold(refusalOf(withRate(config, most + 0.001)));
             const filled = targetToFill({ target: { item: config.setpoint.item, items_per_second: max.per_copy, copies: 1 }, source: 'inferred' }).items_per_second;
-            expect(filled).toBe(Math.floor(most * 1000) / 1000);
+            expect(filled).toBe(highestRoundedRate(most));
             expect(isTargetAboveMax(filled, 1, max)).toBe(false);
         });
     });

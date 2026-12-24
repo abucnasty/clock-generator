@@ -622,7 +622,7 @@ it.each([true, false])('clears the setpoint of the open build where the paste su
         { entity_number: 3, name: 'steel-chest', position: { x: 0.5, y: 1.5 } },
     ]));
     await ready();
-    expect(dialog.getByText(/^Clears your current setpoint \(electric furnace at 11\.2\d*\/s\)\.$/)).toBeDefined();
+    expect(dialog.getByText(/^Clears your current setpoint \(electric furnace at 11\/s\)\.$/)).toBeDefined();
     if (!ticked) {
         await click(box(dialog, 'Setpoint'));
         await ready();

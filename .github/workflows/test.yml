@@ -204,28 +204,6 @@ jobs:
           path: clock-generator/node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator/package.json', 'clock-generator/package-lock.json') }}
 
-      - name: Unused files, exports and dependencies
-        if: steps.due.outputs.due != 'false'
-        run: npm run knip
-
-      # without the tests, so an export only tests read is reported (knip.production.jsonc lists the files allowed)
-      - name: Unused production files and exports
-        if: steps.due.outputs.due != 'false'
-        run: npm run knip:prod
-
-      - name: Type-check simulator and game tests (no Factorio needed)
-        if: steps.due.outputs.due != 'false'
-        run: npm run test:typecheck
-
-      - name: Build
-        if: steps.due.outputs.due != 'false'
-        run: npm run build
-
-      - name: Lint
-        if: steps.due.outputs.due != 'false'
-        run: npm run lint
-
-      # the UI's static checks run here beside the unit shards instead of ahead of the UI unit tests; the engine is built above
       - name: Restore node_modules of the UI
         id: ui-modules
         if: steps.due.outputs.due != 'false'
@@ -246,21 +224,11 @@ jobs:
           path: clock-generator-ui/node_modules
           key: node-modules-ui-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('clock-generator-ui/package.json', 'clock-generator-ui/package-lock.json') }}
 
-      - name: Type-check the UI
+      # knip, knip:prod, type checks, build and lint of the engine, and type check, lint and icons of the page, side by side on the
+      # machine's 4 processors. All run to their end, and the last lines name those that failed
+      - name: Code checks
         if: steps.due.outputs.due != 'false'
-        working-directory: clock-generator-ui
-        run: npx --no-install tsc -b
-
-      - name: UI lint
-        if: steps.due.outputs.due != 'false'
-        working-directory: clock-generator-ui
-        run: npm run lint
-
-      # public/icons holds the icons the page always draws, and no file it never asks for
-      - name: UI icons
-        if: steps.due.outputs.due != 'false'
-        working-directory: clock-generator-ui
-        run: npm run check:icons
+        run: npm run checks
 
       - name: Peak memory and processor time
         if: always()

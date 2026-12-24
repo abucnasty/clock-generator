@@ -1,19 +1,20 @@
 import { useCallback, useMemo } from 'react';
 import type { ChestType } from 'clock-generator/browser';
+import type { SetpointRate } from 'clock-generator/light';
 import type { EntityKind, InserterFormData } from '@/utils/configForm/formData';
 import { chestLabel } from '@/utils/entityLabel';
-import { describeChestSwitch, removalMessage, removedDeleteLabel, reorderMessage } from '@/utils/undoSnapshot';
+import { describeChestSwitch, describeConfigEdit, removalMessage, removedDeleteLabel, reorderMessage } from '@/utils/undoSnapshot';
 import type { useConfigForm } from './build/useConfigForm';
 import type { useUndo } from '@/hooks/useUndo';
 
 type FormHook = ReturnType<typeof useConfigForm>;
 
 type UseUndoableActionsArgs = Pick<FormHook,
-    'removeEntity' | 'reorderEntity' | 'switchChestType' | 'updateChest' | 'duplicateEntity' | 'updateInserters'
+    'removeEntity' | 'reorderEntity' | 'switchChestType' | 'updateChest' | 'duplicateEntity' | 'updateInserters' | 'updateSetpoint'
 > & { offerUndo: ReturnType<typeof useUndo>['offerUndo'] };
 
 export function useUndoableActions({
-    offerUndo, removeEntity, reorderEntity, switchChestType, updateChest, duplicateEntity, updateInserters,
+    offerUndo, removeEntity, reorderEntity, switchChestType, updateChest, duplicateEntity, updateInserters, updateSetpoint,
 }: UseUndoableActionsArgs) {
     // the actions that throw part of the build away offer Undo, just before they are applied
     const undoable = useMemo(() => {
@@ -39,12 +40,17 @@ export function useUndoableActions({
             removeChest: removal('chests'),
             removeDrill: removal('drills'),
             switchChestType: (index: number, type: ChestType, disposal = false) => { offerUndo((form) => describeChestSwitch(form, index, type)); switchChestType(index, type, disposal); },
+            // offered before the edit, so the typing just before or after it in the rate field is another step
+            setRate: (items_per_second: SetpointRate) => {
+                offerUndo(form => describeConfigEdit(form, { ...form, setpoint: { ...form.setpoint, items_per_second } }).message);
+                updateSetpoint('items_per_second', items_per_second);
+            },
             enableChestRemoval: (index: number) => {
                 offerUndo(form => `Enabled output removal for ${chestLabel(form.chests[index])}.`);
                 updateChest(index, { remove_unfiltered_items: true });
             },
         };
-    }, [offerUndo, removeEntity, reorderEntity, switchChestType, updateChest]);
+    }, [offerUndo, removeEntity, reorderEntity, switchChestType, updateChest, updateSetpoint]);
 
     const duplicate = useMemo(() => ({
         machines: (index: number) => duplicateEntity('machines', index),
