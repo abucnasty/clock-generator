@@ -25,6 +25,9 @@ npm run build:core-addon
 npm run build   # tsc and scripts/engine-boundaries.js, into dist/
 ```
 
+`tsc` is TypeScript 7 (`@typescript/native`), here and in `../clock-generator-ui`. ESLint and the scripts that use the
+compiler's API load version 5 (`typescript`).
+
 The native add-on requires the Rust toolchain described in the [core build instructions](../clock-generator-core/README.md#install-rust).
 
 ## Scripts
@@ -33,6 +36,7 @@ The native add-on requires the Rust toolchain described in the [core build instr
 |--------|--------------|
 | `npm run build` | Compiles `src/` into `dist/` and checks package boundaries ([engine-boundaries.js](scripts/engine-boundaries.js)) |
 | `npm run lint` | Runs ESLint and [item-ref-guard.js](scripts/item-ref-guard.js) |
+| `npm run checks` | Runs the code checks of this folder and of `../clock-generator-ui` side by side ([code-checks.js](scripts/ci/code-checks.js)); needs both installed |
 | `npm test` | Builds the engine, then runs the `unit`, `unit-source`, `core-replay` and `core-replay-source` projects ([vitest.config.ts](vitest.config.ts)) |
 | `npm run test:typecheck` | Type-check simulator and game tests without running Factorio |
 | `npm run probe -- --help` | Retained raw mechanic captures using shared Lua helpers |

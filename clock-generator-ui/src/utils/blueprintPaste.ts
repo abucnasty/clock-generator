@@ -120,10 +120,12 @@ export const OUTPUT_END_ANSWER_TEXT: Record<OutputEndAnswer, string> = {
 
 export const ANOTHER_ITEM = 'Another item';
 export const PICK_AN_ITEM = 'Pick an item';
+/** The answer that a lane is empty */
+export const NOTHING = 'Nothing';
 
 export function outsideFeedText(question: ImportQuestion): string | undefined {
     if (question.kind !== 'lane-item' || question.reason !== 'outside-feed') return undefined;
-    return `Items can enter ${question.subject.label}, lane ${question.subject.lane}, from outside the blueprint. Pick the item it carries.`;
+    return `Items can enter ${question.subject.label}, lane ${question.subject.lane}, from outside the blueprint. Pick the item it carries, or ${NOTHING}.`;
 }
 export const FOUND_IN_BLUEPRINT = 'Found in the blueprint';
 export const POSSIBLE_ITEMS = 'Possible items';

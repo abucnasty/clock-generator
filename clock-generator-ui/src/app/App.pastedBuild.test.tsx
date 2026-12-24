@@ -209,6 +209,31 @@ it.each([
     expect(saved()).toEqual(build);
 });
 
+it('imports a lane answered with Nothing empty, and keeps it empty over a reload', async () => {
+    const entity = (entity_number: number, name: string, x: number, y: number, more: object = {}) => ({ entity_number, name, position: { x, y }, ...more });
+    // a belt of the two ingredients of the machine: each lane is asked
+    const dialog = (await openPage(), await paste(encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities: [
+        ...[0.5, 1.5].map((y, i) => entity(i + 1, 'transport-belt', 0.5, y, { direction: 8 })),
+        entity(3, 'stack-inserter', 1.5, 0.5, { direction: 12 }), entity(4, 'assembling-machine-3', 3.5, 0.5, { recipe: 'logistic-science-pack' }),
+        entity(5, 'stack-inserter', 5.5, 0.5, { direction: 12 }), entity(6, 'steel-chest', 6.5, 0.5),
+    ] } } as never)));
+    await click(dialog.getByRole('button', { name: 'Next: Belt 1' }));
+    const lane = (number: number) => within(dialog.getByRole('group', { name: new RegExp(`^Belt 1, south, lane ${number},`) }));
+    await click(lane(1).getByRole('button', { name: 'Nothing' }));
+    await waitFor(() => expect(lane(1).getByRole('button', { name: 'Nothing, selected' })).toBeDefined(), SLOW);
+    expect(importButton().disabled).toBe(true);
+    await click(lane(2).getByRole('button', { name: 'Inserter' }));
+    const build = await importIt();
+    const ingredients = () => saved().belts.map(belt => belt.lanes.map(({ ingredient }) => ingredient));
+    expect(ingredients()).toEqual([[null, { name: 'inserter', quality: 'normal' }]]);
+
+    cleanup();
+    await openPage();
+    await waitFor(() => expect(document.body.textContent).toContain('Machines (1)'), SLOW);
+    expect(saved()).toEqual(build);
+    expect(ingredients()).toEqual([[null, { name: 'inserter', quality: 'normal' }]]);
+});
+
 it.each([[1, 8], [2, 1]])('stores part %i of a paste without the entities of the other part', async (part, assemblers) => {
     await openPage();
     const dialog = await paste(automationScaffold);
@@ -597,7 +622,7 @@ it.each([true, false])('clears the setpoint of the open build where the paste su
         { entity_number: 3, name: 'steel-chest', position: { x: 0.5, y: 1.5 } },
     ]));
     await ready();
-    expect(dialog.getByText(/^Clears your current setpoint \(electric furnace at 11\.2\d*\/s\)\.$/)).toBeDefined();
+    expect(dialog.getByText(/^Clears your current setpoint \(electric furnace at 11\/s\)\.$/)).toBeDefined();
     if (!ticked) {
         await click(box(dialog, 'Setpoint'));
         await ready();

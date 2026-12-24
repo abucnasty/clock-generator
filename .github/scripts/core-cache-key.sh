@@ -13,14 +13,16 @@
 #
 # `check` runs after a build, in the job that built. It fails when Rust is not the version of the key, or when cargo read
 # a source file that the key does not hold. It writes `same=true|false` to GITHUB_OUTPUT: whether this job has the key it was
-# given. It has another one when GitHub gave the two jobs different runner images: the build is good for its own run then, but
-# must not be saved under that key.
+# given. The job that builds also looked the key up, so GitHub cannot have given the two different runner images. It has another
+# one when no key was worked out, as in a release, or when a step between the two changed a setting of cargo: the build is good
+# for its own job then, but must not be saved under that key.
 #
 # Reads the commit that is checked out (HEAD), RUST_VERSION, and RUNNER_OS, RUNNER_ARCH, ImageOS and ImageVersion, which
 # GitHub sets on its runners. Needs git and jq.
 set -euo pipefail
 
-VERSION=1
+# 2: each job compiles for itself, the add-on and the module side by side (rust-core.sh)
+VERSION=2
 usage() { sed -n '2,3s/^# /usage: /p' "$0" >&2; exit 2; }
 [ $# -ge 2 ] || usage
 MODE=$1
