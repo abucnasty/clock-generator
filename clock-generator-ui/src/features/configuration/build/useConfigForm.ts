@@ -1,3 +1,4 @@
+import { withoutPastedBuild } from 'clock-generator/light';
 import type { Config } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import { removeEntity, reorderEntity } from '@/utils/configForm/rowEdits';
@@ -42,19 +43,21 @@ export function useConfigForm(storage: BuildStorage) {
         setConfig(configToFormData(imported, prototype_source));
     }, [setConfig]);
 
-    const engine_config = useMemo(() => formDataToConfig(config), [config]);
+    const saved_config = useMemo(() => formDataToConfig(config), [config]);
+    // checks and clocks are of the build alone: the pasted blueprint kept with it goes into its files only
+    const engine_config = useMemo(() => withoutPastedBuild(saved_config), [saved_config]);
 
     // Before validation, let the player export the saved build even if worker startup fails.
     const exportable_config = useMemo((): Config | null => {
         if (unchecked === null) {
-            return engine_config;
+            return saved_config;
         }
         try {
             return formDataToConfig(unchecked);
         } catch {
             return null;
         }
-    }, [unchecked, engine_config]);
+    }, [unchecked, saved_config]);
 
     return { ...build, ...edits, importConfig, engine_config, exportable_config };
 }

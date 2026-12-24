@@ -1,7 +1,7 @@
 import { completeProofs, ticketOf, withEvidence } from './workerEvidence';
 import { verifyComparison, type KeplerOpen } from './keplerSession';
 import type { KeplerRequest, CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, TaskRequest, WorkerRequest, WorkerResponse, PricedProofRequest, ProofIdentity } from './types';
-import { canonicalRate, isItemRef, Option, outputLineFallbackFact } from 'clock-generator/light';
+import { buildKeyOf, canonicalRate, isItemRef, Option, outputLineFallbackFact, withoutPastedBuild } from 'clock-generator/light';
 import { FLUIDS } from '../utils/fluids';
 import { missingDataSections, type InternalError } from '../utils/internalError';
 /**
@@ -237,10 +237,10 @@ function internalErrorOf(error: unknown): InternalError {
 
 /**
  * The build as the engine reads it: a setpoint that the site's picker named by a recipe counts that recipe's main product.
- * The form keeps the name it was given, so only what goes to the engine is read this way.
+ * The form keeps the name it was given, so only what goes to the engine is read this way. No clock reads the pasted blueprint.
  */
 function engineBuildOf(config: Config): Config {
-    return canonicalRate(config);
+    return withoutPastedBuild(canonicalRate(config));
 }
 
 /** Planning and Check share the strict schema; editable persisted drafts do not bypass spatial constraints. */
@@ -285,7 +285,7 @@ function checkRepeatedUnitConversion(config: Config): CheckedRepeatedUnitConvers
 function repeatedUnitsRecoveryOf(units: readonly { machine_ids: readonly number[] }[], config: Config): RepeatedUnitsRecovery {
     const checked = checkRepeatedUnitConversion(config);
     return {
-        kind: 'repeated-units', sourceConfigKey: JSON.stringify(canonicalRate(config)),
+        kind: 'repeated-units', sourceConfigKey: buildKeyOf(config),
         detectedCopies: units.length, configuredCopies: config.setpoint.copies,
         units: units.map(unit => ({ machine_ids: [...unit.machine_ids] })),
         conversion: checked.kind === 'available'
@@ -363,12 +363,12 @@ function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint'
     };
 }
 
-/** The saved form state, and why it cannot be loaded, or null when it can */
+/** The saved form state, without a pasted blueprint that cannot be read, and why it cannot be loaded, or null when it can */
 function savedConfig(config: unknown): EngineAnswers['saved-config'] {
     const refused = clock_generator.configFormatProblem(config);
     if (refused !== null) return { problem: refused === 'old' ? 'made before this format' : 'made by a newer version of the site', form: config, refused };
     // the format is of the saved text; the form state loaded has none
-    const { format: _format, ...form } = config as Record<string, unknown>;
+    const { format: _format, ...form } = clock_generator.withReadablePastedBuild(config) as Record<string, unknown>;
     void _format;
     const editable = withoutDestroyedFluidSetpoint(form);
     const result = parseFormConfig(clock_generator.ConfigSchema, editable);
@@ -382,7 +382,7 @@ function savedConfig(config: unknown): EngineAnswers['saved-config'] {
 function configFile(config: unknown): EngineAnswers['config-file'] {
     const refused = clock_generator.configFormatProblem(config);
     if (refused !== null) throw new Error(REFUSED_CONFIG_ERRORS[refused]);
-    const result = parseFormConfig(clock_generator.ConfigSchema, withoutDestroyedFluidSetpoint(config));
+    const result = parseFormConfig(clock_generator.ConfigSchema, withoutDestroyedFluidSetpoint(clock_generator.withReadablePastedBuild(config)));
     if (!result.success) {
         throw new clock_generator.ConfigValidationError(result.error);
     }

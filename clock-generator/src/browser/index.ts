@@ -32,6 +32,7 @@ export {
     ConfigParseResult,
 } from '../config/config-browser';
 
+export { withReadablePastedBuild } from '../config/readable-pasted-build';
 export { suggestedTargetOf } from '../config/suggested-target';
 export { CONFIG_FORMAT, configFormatMessage, configFormatProblem, RETIRED_PERIOD_SETTINGS, retiredPeriodSettingMessage, retiredPeriodSettingsOf, retiredPeriodSettingsProblem, retiredPeriodSettingsSentence, withConfigFormat } from '../config/format';
 export type { ConfigFormatProblem, RetiredPeriodSetting } from '../config/format';

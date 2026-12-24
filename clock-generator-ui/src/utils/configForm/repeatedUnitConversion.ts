@@ -1,5 +1,5 @@
 import type { Config, ConversionEntityKind, RepeatedUnitConversionPlan } from 'clock-generator/browser';
-import { remapSplitterFeeds } from 'clock-generator/light';
+import { remapSplitterFeeds, withoutPastedBuild } from 'clock-generator/light';
 import { sanitizePickupPathPositions, type ConfigFormData, type GroundInserterNote } from './formData';
 import { formDataToConfig } from './configMapping';
 import { configKeyOf } from '../resultsStaleness';
@@ -80,7 +80,7 @@ export function applyRepeatedUnitConversion(form: ConfigFormData, plan: Repeated
         });
         // This verifies all candidate rows, references, globals, target and field presence as exported.
         const exported = formDataToConfig(next);
-        return sameRecords(exported, plan.candidate) && configKeyOf(exported) === configKeyOf(plan.candidate) ? next : null;
+        return sameRecords(withoutPastedBuild(exported), withoutPastedBuild(plan.candidate)) && configKeyOf(exported) === configKeyOf(plan.candidate) ? next : null;
     } catch {
         return null;
     }
