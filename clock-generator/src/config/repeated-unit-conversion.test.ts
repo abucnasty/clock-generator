@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { itemRef, sameItem } from '../data/item-ref';
-import { Config, ConfigSchema } from './schema';
+import { ChestType } from '../common/entity-types';
+import { ChestConfig, Config, ConfigSchema } from './schema';
 import { findRepeatedUnits } from './copies-validator';
 import { planRepeatedUnitConversion, repeatedUnitStructure, type RepeatedUnitSource } from './repeated-unit-conversion';
 import { validateConfig } from '../crafting/plan/validate-config';
@@ -471,6 +472,52 @@ describe('complete repeated-unit conversion', () => {
         source.inserters.push({ id: 21, source: { type: 'chest', id: 3 }, sink: { type: 'belt', id: 4 } });
         expect(planRepeatedUnitConversion(source)).toMatchObject({ kind: 'unavailable', reason: { code: 'unassigned-entities',
             message: 'Belts 3 and 4 are filled from chests, and no group takes from them.', belts: [3, 4] } });
+    });
+
+    /** Every chest of the schema that keeps what it is given: all but the infinity chest */
+    const KEEPING_CHESTS = Object.values(ChestType).filter(type => type !== ChestType.INFINITY_CHEST);
+    const keepingChest = (type: typeof KEEPING_CHESTS[number], id: number): ChestConfig => type === ChestType.BUFFER_CHEST
+        ? { id, type, storage_size: 48, item_filter: { name: "iron-gear-wheel", quality: "normal" } } : { id, type };
+
+    it.each(KEEPING_CHESTS)('converts copies that each drop into a %s of their own', type => {
+        const source = eightUnits();
+        source.belts.pop();
+        source.chests = source.machines.map(machine => keepingChest(type, machine.id));
+        source.inserters.forEach((inserter, index) => { if (index % 2 === 1) inserter.sink = { type: 'chest', id: (index + 1) / 2 }; });
+        const plan = planRepeatedUnitConversion(source);
+        expect(plan).toMatchObject({ kind: 'available', multiplicity: 8, copies: 4 });
+        if (plan.kind !== 'available') return;
+        expect(plan.candidate.inserters).toEqual(source.inserters.slice(0, 2));
+        expect(plan.candidate.chests).toEqual([source.chests[0]]);
+        expect(plan.units[1]).toEqual({ machines: [2], inserters: [3, 4], chests: [2], drills: [], kept: false });
+        expect(repeatedUnitStructure(source)?.splits).toEqual([2, 4, 8]);
+        expect(() => validateConfig(plan.candidate)).not.toThrow();
+        // a chest that two units drop into joins them: seven units and one of another kind are no copies
+        source.inserters[3].sink = { type: 'chest', id: 1 };
+        expect(planRepeatedUnitConversion(source)).toMatchObject({ kind: 'unavailable' });
+    });
+
+    it.each(KEEPING_CHESTS)('converts copies that each pass their gears through a %s onto the shared belt', type => {
+        const source = eightUnits();
+        source.chests = source.machines.map(machine => keepingChest(type, machine.id));
+        source.inserters.forEach((inserter, index) => { if (index % 2 === 1) inserter.sink = { type: 'chest', id: (index + 1) / 2 }; });
+        source.inserters.push(...source.machines.map(({ id }) => ({ id: 16 + id, source: { type: 'chest' as const, id }, sink: { type: 'belt' as const, id: 2 },
+            stack_size: 1, filters: [{ name: "iron-gear-wheel", quality: "normal" as const }] })));
+        const plan = planRepeatedUnitConversion(source);
+        expect(plan).toMatchObject({ kind: 'available', multiplicity: 8, copies: 4 });
+        if (plan.kind !== 'available') return;
+        expect(plan.retained.inserters.map(it => it.sourceId)).toEqual([1, 2, 17]);
+        expect(plan.candidate.chests).toEqual([source.chests[0]]);
+    });
+
+    it('tells copies apart by what their cars hold and by their slot filters', () => {
+        for (const difference of [{ contents: [{ slot: 1, item: { name: "iron-gear-wheel", quality: "normal" as const }, count: 5 }] }, { slot_filters: [{ slot: 1, blocked: true as const }] }]) {
+            const source = eightUnits();
+            source.chests = source.machines.map(({ id }) => ({ id, type: 'car' as const, ...(id === 3 && difference) }));
+            source.inserters.forEach((inserter, index) => { if (index % 2 === 1) inserter.sink = { type: 'chest', id: (index + 1) / 2 }; });
+            source.belts.pop();
+            expect(planRepeatedUnitConversion(source)).toMatchObject({ kind: 'unavailable' });
+        }
     });
 
     it('refuses units of a machine that places its results into a container', () => {

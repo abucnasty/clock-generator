@@ -3,9 +3,9 @@ import type { Config } from './schema';
 /**
  * Outside supply: what puts items onto a belt from outside the build. It is an inserter that takes from a chest nothing
  * drops into (no inserter, no machine that places its results into it, no drill) and drops onto a belt, in no machine's
- * subsystem. A chest that is not a buffer chest (an infinity chest, a car, a tank, a cargo wagon, a rocket silo) is never
- * part of a subsystem, so every such inserter from it is outside supply. A buffer chest is: it is outside the build only
- * when every inserter that takes from it drops onto a belt. A chest something drops into is part of the build's flow, and
+ * subsystem. Every such inserter from a chest that is not a buffer chest (an infinity chest, a car, a tank, a cargo wagon,
+ * a rocket silo) is outside supply. A buffer chest is part of a subsystem: it is outside the build only when every inserter
+ * that takes from it drops onto a belt. A chest something drops into is part of the build's flow, and
  * an inserter from it is a member of the build.
  *
  * The conversion to one copy leaves outside supply out of the one copy (repeated-unit-conversion.ts), and a run of the
