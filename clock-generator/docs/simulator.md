@@ -362,7 +362,7 @@ An entrance at or upstream of where the lane starts is left out. Any other lane 
 samples of automation science 240, electromagnetic science 330, logistic science 240 and military science 240 state
 their scaffolds' entrances. On the nine copies of automation science 240, a run from the game's state at a copper stop
 follows every copy of the game through the 6,525 ticks recorded after the stop, and the copper lane waits where and
-when the game's waits, every time (55 waits). Under the Time-Study Windows clock (b1490c9f2c49) the run equals the
+when the game's waits, every time (55 waits). Under the Time-Study Windows clock (0aac88a2587f) the run equals the
 game's on every tick of 11,620, and copy 4 makes 96 and 80 packs in turn, as in the game; as one line it settles at 96.
 The takes of one tick go onto the list downstream first, which fits these recordings; the game's own order of them is
 not established. A wait at a joint of two plain belts (x 390.0 on that scaffold, gears) is not modelled.
@@ -438,10 +438,10 @@ Recorded on AUTOMATION_SCIENCE_240, nine copies (Factorio 2.1.24, 2026-11-11):
   exit's line. Copy 4's stacks take 414 ticks from its join to the splitter, through the lane change. Copy 8's take 120.
   Copy 9's take 122 from its drop. Copy 5's take 84 from its drop tile to copy 6's join.
 - The lane change gives 414 only when the side load lands on the entrance's own line, the upstream half of its tile.
-- Two clocks leave copies short in the game: 4cc378b0763b and 73f5b0448482. On both, copies 4 and 8 are short, and the
+- Two clocks leave copies short in the game: 11f9f0a4365f and 73f5b0448482. On both, copies 4 and 8 are short, and the
   other copies hold. The output inserters of copies 4 and 8 take more than 5 ticks from the first stack to the last in
   80 of 320 hands. The game has 15 of 61 and 14 of 60. Only the third hand of a window is held. On the selected clock
-  (b1490c9f2c49) every copy holds, as in the game.
+  (0aac88a2587f) every copy holds, as in the game.
 - The infinite end was shut at clock value 54 for 864 ticks on the selected clock. The engine gave the game's packs in every
   window cycle on copies 1, 2, 4 and 6. On each other copy, 2 or 3 window cycles are different by 4 to 16 packs. The packs lost
   are the game's on all nine copies. Copy 5 stops 613 ticks after the cut, the game 608. Copy 9 stops at 493, the game

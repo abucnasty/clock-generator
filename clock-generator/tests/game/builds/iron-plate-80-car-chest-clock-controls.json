@@ -7,7 +7,7 @@
         "commit": "c507b0f1",
         "frozen_head": "c507b0f1",
         "note": "recorded under the protocol in game ticks on the engine of this head, in Factorio 2.1.24 on 2026-11-17 with a tail of 14,400 ticks after the last recovery (#587: the stock guard reads the stock after settling); the clock is the one of the recording before, the same clock_sha256",
-        "clock_sha256": "ada70e1e95f6344645551b76515f3357c953fe28f1586020cc05de38d6143723",
+        "clock_sha256": "9291ef4acf257d6632279f66c0b551e363682b8ecbf70df10304357e74c0e0d8",
         "clock_basis": "capture"
       },
       "native": {
@@ -89,7 +89,7 @@
           "rate": 80,
           "supply": null
         },
-        "clock_sha256": "ada70e1e95f6344645551b76515f3357c953fe28f1586020cc05de38d6143723"
+        "clock_sha256": "9291ef4acf257d6632279f66c0b551e363682b8ecbf70df10304357e74c0e0d8"
       }
     },
     "car-derived-takers-last": {
@@ -98,7 +98,7 @@
         "commit": "c507b0f1",
         "frozen_head": "c507b0f1",
         "note": "recorded under the protocol in game ticks on the engine of this head, in Factorio 2.1.24 on 2026-11-17 with a tail of 14,400 ticks after the last recovery (#587: the stock guard reads the stock after settling); the clock is the one of the recording before, the same clock_sha256",
-        "clock_sha256": "ada70e1e95f6344645551b76515f3357c953fe28f1586020cc05de38d6143723",
+        "clock_sha256": "9291ef4acf257d6632279f66c0b551e363682b8ecbf70df10304357e74c0e0d8",
         "clock_basis": "capture"
       },
       "native": {
@@ -180,7 +180,7 @@
           "rate": 80,
           "supply": null
         },
-        "clock_sha256": "ada70e1e95f6344645551b76515f3357c953fe28f1586020cc05de38d6143723"
+        "clock_sha256": "9291ef4acf257d6632279f66c0b551e363682b8ecbf70df10304357e74c0e0d8"
       }
     },
     "car-swings-2": {
@@ -189,7 +189,7 @@
         "commit": "c507b0f1",
         "frozen_head": "c507b0f1",
         "note": "recorded under the protocol in game ticks on the engine of this head, in Factorio 2.1.24 on 2026-11-17 with a tail of 14,400 ticks after the last recovery (#587: the stock guard reads the stock after settling); the clock is the one of the recording before, the same clock_sha256",
-        "clock_sha256": "c034828da0e279f66be23750884f519b8b467b5313a2da0b5c07daa789e3f0bb",
+        "clock_sha256": "15d94e92a115187288f6cd66fd4117b9128d43d76c08e8ea930fa1b65b8d9e3a",
         "clock_basis": "capture"
       },
       "native": {
@@ -271,7 +271,7 @@
           "rate": 80,
           "supply": null
         },
-        "clock_sha256": "c034828da0e279f66be23750884f519b8b467b5313a2da0b5c07daa789e3f0bb"
+        "clock_sha256": "15d94e92a115187288f6cd66fd4117b9128d43d76c08e8ea930fa1b65b8d9e3a"
       }
     },
     "car-swings-2-takers-last": {
@@ -280,7 +280,7 @@
         "commit": "c507b0f1",
         "frozen_head": "c507b0f1",
         "note": "recorded under the protocol in game ticks on the engine of this head, in Factorio 2.1.24 on 2026-11-17 with a tail of 14,400 ticks after the last recovery (#587: the stock guard reads the stock after settling); the clock is the one of the recording before, the same clock_sha256",
-        "clock_sha256": "c034828da0e279f66be23750884f519b8b467b5313a2da0b5c07daa789e3f0bb",
+        "clock_sha256": "15d94e92a115187288f6cd66fd4117b9128d43d76c08e8ea930fa1b65b8d9e3a",
         "clock_basis": "capture"
       },
       "native": {
@@ -362,7 +362,7 @@
           "rate": 80,
           "supply": null
         },
-        "clock_sha256": "c034828da0e279f66be23750884f519b8b467b5313a2da0b5c07daa789e3f0bb"
+        "clock_sha256": "15d94e92a115187288f6cd66fd4117b9128d43d76c08e8ea930fa1b65b8d9e3a"
       }
     },
     "car-swings-1": {
@@ -371,7 +371,7 @@
         "commit": "c507b0f1",
         "frozen_head": "c507b0f1",
         "note": "recorded under the protocol in game ticks on the engine of this head, in Factorio 2.1.24 on 2026-11-17 with a tail of 14,400 ticks after the last recovery (#587: the stock guard reads the stock after settling); the clock is the one of the recording before, the same clock_sha256",
-        "clock_sha256": "2076db78e3f81019464ac681875c38570f79c30a628d0373e906624b99abd6b0",
+        "clock_sha256": "e98039492e8fb105acf68c161214a3d259c26982f26ad00adad4d3f3bca12c02",
         "clock_basis": "capture"
       },
       "native": {
@@ -453,7 +453,7 @@
           "rate": 80,
           "supply": null
         },
-        "clock_sha256": "2076db78e3f81019464ac681875c38570f79c30a628d0373e906624b99abd6b0"
+        "clock_sha256": "e98039492e8fb105acf68c161214a3d259c26982f26ad00adad4d3f3bca12c02"
       },
       "known_differences": {
         "stock_guard": "#587: after the last drill stop the furnaces' output stock settles at a lower, steady level and stays there: 48 at every whole clock cycle of the 14,402 ticks that follow (lowest tick 43), below the baseline's lowest of 70; net output, steady state and every recovery hold. Not a drain; the reason for the level is not found"
@@ -465,7 +465,7 @@
         "commit": "c40336dcae639899d06b48cc317907bd5d0ce9e2",
         "frozen_head": "c40336dcae639899d06b48cc317907bd5d0ce9e2",
         "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
-        "clock_sha256": "6da151b9dbd43da42f608c3acc4eb8b5fc3d9864b7a37a10638d9c11a77c3375",
+        "clock_sha256": "69435c64732ae9fee2196888ab28915dc4cea22360ee3e5b4baae21af4dd2839",
         "clock_basis": "capture"
       },
       "native": {
@@ -547,7 +547,7 @@
           "rate": 80,
           "supply": null
         },
-        "clock_sha256": "6da151b9dbd43da42f608c3acc4eb8b5fc3d9864b7a37a10638d9c11a77c3375"
+        "clock_sha256": "69435c64732ae9fee2196888ab28915dc4cea22360ee3e5b4baae21af4dd2839"
       }
     }
   }
