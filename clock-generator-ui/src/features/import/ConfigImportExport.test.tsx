@@ -986,6 +986,61 @@ describe('a pasted blueprint', () => {
         });
     });
 
+    describe('the warning on a lane that a second item shares', () => {
+        const chest = (id: number, x: number, y: number, item: string) => [
+            at(id, 'infinity-chest', x, y - 1, { infinity_settings: { filters: [{ index: 1, name: item, count: 50, mode: 'at-least' }] } }),
+            at(id + 1, 'stack-inserter', x, y, { direction: 0 }),
+        ];
+        const maker = (id: number, x: number, plate: string, recipe: string) => [
+            ...chest(id, x, -4.5, plate), at(id + 2, 'assembling-machine-3', x, -2.5, { recipe }), at(id + 3, 'stack-inserter', x, -0.5, { direction: 0 }),
+        ];
+        const cable = maker(20, 1.5, 'copper-plate', 'copper-cable');
+        const circuits = [at(50, 'stack-inserter', 11.5, 1.5, { direction: 0 }), at(51, 'assembling-machine-3', 11.5, 3.5, { recipe: 'electronic-circuit' })];
+        const paste = (...parts: object[][]) => blueprintOf([
+            ...Array.from({ length: 14 }, (_, i) => at(i + 1, 'turbo-transport-belt', i + 0.5, 0.5, { direction: 4 })), ...cable, ...parts.flat()]);
+        const sentence = (others: string, item: string) =>
+            `Belt 1, lane 2 also carries ${others}. The clock counts only ${item}, so the lane has less room than it assumes.`;
+        const answerLane = (user: User, dialog: HTMLElement, item: string) =>
+            user.click(within(editKey(dialog, 'lane-item:1:2')).getByRole('button', { name: new RegExp(`^${item}`) }));
+
+        it('follows the answer at the top of the dialog, says it once, and holds up nothing', async () => {
+            await answerWithRealWorker();
+            const { user, dialog } = await openPreview(paste(chest(30, 5.5, -0.5, 'iron-plate'), circuits), data.names);
+            expect(dialog.textContent).not.toContain('also carries');
+            await answerLane(user, dialog, 'Copper cable');
+            const line = await within(dialog).findByText(sentence('iron plate', 'copper cable'));
+            expect(line.closest('[role="alert"]')?.className).toContain('MuiAlert-colorWarning');
+            expect(line.compareDocumentPosition(within(dialog).getByRole('application')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            withNotes(dialog);
+            expect(dialog.textContent!.split('also carries')).toHaveLength(2);
+            await answerLane(user, dialog, 'Iron plate');
+            await within(dialog).findByText(sentence('copper cable', 'iron plate'));
+            expect(dialog.textContent!.split('also carries')).toHaveLength(2);
+            expect(importAlert()).toBeNull();
+            expect((await appliedWhenReady(user)).belts[0].lanes.map(lane => lane.ingredient)).toEqual([null, fixtureItem('iron-plate')]);
+        });
+
+        it('follows the section to clock', async () => {
+            const { user, dialog } = await openPreview(paste(maker(30, 5.5, 'iron-plate', 'iron-gear-wheel')), data.names);
+            expect(dialog.textContent).not.toContain('also carries');
+            const choose = (item: string) => user.click(within(inScope(dialog).getByRole('radiogroup', { name: 'Section to clock' })).getByRole('radio', { name: item }));
+            await choose('Copper cable');
+            await within(dialog).findByText(sentence('iron gear wheel', 'copper cable'));
+            await choose('Iron gear wheel');
+            await within(dialog).findByText(sentence('copper cable', 'iron gear wheel'));
+            expect((await appliedWhenReady(user)).machines).toHaveLength(1);
+        });
+
+        it('names all of several items, and goes when the belts are not imported', async () => {
+            const { user, dialog } = await openPreview(paste(chest(30, 5.5, -0.5, 'iron-plate'), chest(40, 8.5, -0.5, 'iron-stick'), circuits), data.names);
+            await answerLane(user, dialog, 'Copper cable');
+            const text = sentence('iron plate and iron stick', 'copper cable');
+            await within(dialog).findByText(text);
+            await user.click(inSettings(dialog).getByRole('checkbox', { name: /^Belts/ }));
+            expect(within(dialog).queryByText(text)).toBeNull();
+        });
+    });
+
     describe('terminal product choice', () => {
         const instruction = 'This blueprint has more than one product. Choose one as the setpoint.';
         const source = (n: number, x: number, y: number, item: string) => at(n, 'infinity-chest', x, y, {

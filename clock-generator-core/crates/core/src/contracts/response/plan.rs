@@ -32,7 +32,7 @@ pub fn transfer_plan_as_value(t: &crate::run::TransferPlan) -> Value {
         },
         "late_output_hands": t.late_output_hands,
     });
-    // only in a run with `fill_late_output_hands` (a trailing key): `{repeat_window_cycles, output_items, expected_items,
+    // only in a run with late output hands, filled or not (a trailing key): `{repeat_window_cycles, output_items, expected_items,
     // holds}`, each count unset where it was not made
     if let Some(c) = &t.late_output_hands_check {
         let count = |x: Option<f64>| x.map_or_else(undefined, codec_number);

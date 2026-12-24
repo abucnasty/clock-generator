@@ -36,6 +36,19 @@ function connectorId(color: WireColor, side: CircuitSide): number {
     return (side === "input" ? 1 : 3) + (color === "green" ? 1 : 0);
 }
 
+/** The colour of a circuit connector. Power connectors, 5 and higher, have none. */
+function connectorColor(connector: number): WireColor | undefined {
+    if (![1, 2, 3, 4].includes(connector)) return undefined;
+    return connector % 2 === 1 ? "red" : "green";
+}
+
+/** Whether a wire joins a red and a green connector: the game pastes such a blueprint without an error, but leaves the wire out */
+function mixesColors([, from_connector, , to_connector]: BlueprintWire): boolean {
+    const from = connectorColor(from_connector);
+    const to = connectorColor(to_connector);
+    return from !== undefined && to !== undefined && from !== to;
+}
+
 function connect(color: WireColor, from: WireEndpoint, to: WireEndpoint): WireConnection {
     return { color, from, to };
 }
@@ -63,4 +76,6 @@ export const wire = {
     redChain: (endpoints: WireEndpoint[]) => chain("red", endpoints),
     greenChain: (endpoints: WireEndpoint[]) => chain("green", endpoints),
     toBlueprintWire,
+    connectorColor,
+    mixesColors,
 };

@@ -248,6 +248,15 @@ export const NOTES_HEADING = 'Notes';
 /** The one sentence of the note `circuit:removed`: an alert at the top of the dialog, never a line of the notes */
 export const CIRCUITS_REMOVED = 'Circuit wires and combinators were removed on import.';
 
+type SharedLane = NonNullable<ImportBuild['shared_lanes']>[number];
+
+/** The warning at the top of the dialog on a lane that carries more than the item it is imported with */
+export function sharedLaneText({ place, lane, item, others }: SharedLane, itemLabel: (item: ItemRef) => string): string {
+    const nameOf = (it: ItemRef) => nameInSentence(itemLabel(it));
+    const also = new Intl.ListFormat('en', { type: 'conjunction' }).format(others.map(nameOf));
+    return `${beltLaneLabel(place, lane)} also carries ${also}. The clock counts only ${nameOf(item)}, so the lane has less room than it assumes.`;
+}
+
 export const circuitFilterLabel = (number: number) => `${entityLabel('inserter', number)} filters`;
 export const circuitFilterCheck = (number: number) =>
     `${entityLabel('inserter', number)} gets its filters from the circuit network. Check the filters shown here and change them if needed.`;

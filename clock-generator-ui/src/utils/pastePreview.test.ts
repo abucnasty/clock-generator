@@ -450,9 +450,14 @@ describe('targetToFill', () => {
         expect(targetToFill(suggestion(0.29)).items_per_second).toBe(0.29);
         expect(targetToFill(suggestion(240)).items_per_second).toBe(240);
 
-        expect(targetToFill(suggestion(22.9689999999)).items_per_second).toBe(22.968);
+        // the maximum of crafting speed 1.0375, as the game holds it
+        expect(targetToFill(suggestion(2.0749999999999997)).items_per_second).toBe(2.075);
+
+        // a billionth under a value of 3 decimals is that value, as the check of the target allows it; more is not
+        expect(targetToFill(suggestion(22.969 * (1 - 0.9e-9))).items_per_second).toBe(22.969);
+        expect(targetToFill(suggestion(22.969 * (1 - 1.1e-9))).items_per_second).toBe(22.968);
         expect(targetToFill(suggestion(0.0009999999)).items_per_second).toBe(0);
-        for (const max of [22.96875, 1.8000000000000003, 0.29, 3.3333333, 7.9999999999]) {
+        for (const max of [22.96875, 1.8000000000000003, 0.29, 3.3333333, 7.99999999]) {
             expect(targetToFill(suggestion(max)).items_per_second).toBeLessThanOrEqual(max);
         }
     });

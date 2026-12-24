@@ -19,6 +19,7 @@ import { itemLabel, ItemSet, sameItem, type ItemRef } from "../../../data/item-r
  * - C6, an export belt: what its consumers take against what its fillers can put onto it.
  * - C7, the target destroyed: the machines' crafts times what a craft destroys, and the edges that bring it in.
  */
+import { CAPACITY_ROUNDING_PARTS } from "../../../config/setpoint-rate";
 import { FeasibilityCarriers, FeasibilityIssue, FeasibilityLane, FeasibilityLimit, FeasibilityRule, FeasibilitySource, FeasibilityTaker } from "../../../config";
 import Fraction, { fraction } from "../../../data-types/fraction";
 import type { LaneNode, OutputLane } from "../../../data-types/planner-facts";
@@ -48,7 +49,7 @@ export interface Cut {
  * less than that may be noise. A billionth leaves every true shortfall of a build a refusal: the least any sample or
  * test shows is a 480th (241 of 240)
  */
-const FLOAT_MARGIN = fraction(1, 1_000_000_000);
+const FLOAT_MARGIN = fraction(1, CAPACITY_ROUNDING_PARTS);
 
 /** Whether a cut refuses: its need is strictly above a known capacity, by more than the floats' noise */
 export const refuses = (cut: Cut): boolean => cut.capacity !== null && above(cut.need, cut.capacity.add(cut.capacity.multiply(FLOAT_MARGIN)));

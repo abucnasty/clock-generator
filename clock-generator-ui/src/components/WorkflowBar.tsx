@@ -280,7 +280,7 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                             </Button>
                         </Box>
                     </Tooltip>
-                    <Tooltip title={refused ? CHECK_TEXT.generateRefusedTooltip : note?.text ?? CHECK_TEXT.generateTooltip} arrow describeChild placement="top" slotProps={{ popper: { disablePortal: true } }}>
+                    <Tooltip title={refused ? CHECK_TEXT.generateRefusedTooltip : note?.text ?? (invalid_rate ? CHECK_TEXT.generateRefusedTooltip : CHECK_TEXT.generateTooltip)} arrow describeChild placement="top" slotProps={{ popper: { disablePortal: true } }}>
                         <span>
                             {/* filled only when it is the next step (generateFilled); a blank build has problems, so there
                                 the next step is the recipe (or the intro card's Paste) and Generate is outlined */}
@@ -290,9 +290,9 @@ export function WorkflowBar({ identity, entry_action, menu, setpoint_summary, hi
                                 size="small"
                                 onClick={onGenerate}
                                 color={generate_filled ? 'secondary' : 'inherit'}
-                                // refused: the count chip beside the buttons says what, and the tooltip why it is off
+                                // refused, or a rate that cannot be used: the count chip beside the buttons says what, and the tooltip why it is off
                                 disabled={busy || refused || invalid_rate}
-                                aria-describedby={note || refused ? ELEMENT_IDS.blockReason : undefined}
+                                aria-describedby={note || refused || invalid_rate ? ELEMENT_IDS.blockReason : undefined}
                                 startIcon={is_loading || checking === 'generate' ? <CircularProgress size={16} color="inherit" aria-hidden /> : undefined}
                             >
                                 {is_loading ? CHECK_TEXT.generating : checking === 'generate' ? CHECK_TEXT.checking : CHECK_TEXT.generate}

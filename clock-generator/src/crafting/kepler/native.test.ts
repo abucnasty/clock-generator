@@ -184,12 +184,14 @@ test("native failures, incomplete coverage and altered exports never publish", (
         check(compare(() => encoded), costs, routing, 19);
     };
     rejectReplay(book, "book");
-    for (const problem of ["extra arm", "missing description", "delay", "missing nested tags"]) {
+    for (const problem of ["extra arm", "missing description", "delay", "missing nested tags", "mixed wire colours"]) {
         const blueprint = structuredClone(original);
         const arm = blueprint.entities.find(e => e.tags?.clock_generator.inserters)!;
         if (problem === "extra arm") arm.tags!.clock_generator.inserters!.push(2);
         if (problem === "missing description") delete arm.player_description;
         if (problem === "missing nested tags") Object.assign(arm, { tags: {} });
+        // joins two outputs that nothing reads, so only the wire itself is wrong
+        if (problem === "mixed wire colours") blueprint.wires.push([arm.entity_number, 3, arm.entity_number, 4]);
         if (problem === "delay") {
             for (const condition of arm.control_behavior!.decider_conditions!.conditions!) {
                 if (condition.constant !== undefined) Object.assign(condition, { constant: condition.constant + 1 });

@@ -39,17 +39,19 @@ function decider(x: number, y: number, behavior: ControlBehaviorBuilder, descrip
 
 export function validWitnessWires({ entities, wires }: Pick<FactorioBlueprint, "entities" | "wires">): boolean {
     const positions = new Map(entities.map(entity => [entity.entity_number, entity.position]));
-    return wires.every(([from, from_connector, to, to_connector]) => {
+    return wires.every(connection => {
+        const [from, from_connector, to, to_connector] = connection;
         const a = positions.get(from);
         const b = positions.get(to);
         return a !== undefined && b !== undefined && [1, 2, 3, 4].includes(from_connector)
-            && [1, 2, 3, 4].includes(to_connector) && from_connector % 2 === to_connector % 2
+            && [1, 2, 3, 4].includes(to_connector) && !wire.mixesColors(connection)
             && (a.x - b.x) ** 2 + (a.y - b.y) ** 2 <= 81;
     });
 }
 
 export function witnessCircuitParity(blueprint: FactorioBlueprint, program: WitnessProgram,
     schedule: SignalPerInserterBlueprint["schedule"]): boolean {
+    if (blueprint.wires.some(wire.mixesColors)) return false;
     const replay = new CircuitReplay(blueprint);
     const numbers = new Map(schedule.inserter_combinators.map(row => [row.inserter_ids[0], row.entity_number]));
     const gates = program.gates.map(gate => {

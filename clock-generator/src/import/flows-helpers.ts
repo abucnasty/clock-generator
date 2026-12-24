@@ -2,6 +2,7 @@ import type { BlueprintEntityRead } from './blueprint-entities';
 import { ITEM_QUALITIES, ItemSet, compareItems, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import type { BuildGeometry } from './geometry-paths';
 import type { LaneFeedConflict, LaneItemQuestionReason, MixedLaneCause, PasteFilterCause, RequesterBlocker } from './outcome';
+import type { LaneDrops } from './shared-lanes';
 import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, tileOf, turnedVector } from './world';
 
 /** A vector as the game data writes it: a pair, or an object with x and y */
@@ -299,6 +300,7 @@ export type Solved = {
     conflicts: ReadonlyMap<string, LaneFeedConflict>;
     internalItems: () => ItemSet;
     sectionSupplies: () => SectionSupplies;
+    laneDrops: () => LaneDrops;
     mixed_lanes: MixedLaneCause[];
     silo_filter_mismatch?: number;
 };
@@ -446,16 +448,16 @@ export function walkBeltLane(
 }
 
 
-const CARDINAL = [0, 4, 8, 12];
+export const CARDINAL = [0, 4, 8, 12];
 
-function stepFrom(tile: Tile, direction: number, distance = 1): Tile {
+export function stepFrom(tile: Tile, direction: number, distance = 1): Tile {
     const offset = turnedVector({ x: 0, y: -distance }, direction);
     return { x: tile.x + offset.x, y: tile.y + offset.y };
 }
 
 
 /** A loader can push into this port under the same direction rules used for belts in world.ts. */
-function loaderDropLanes(piece: BeltPiece, direction: number): readonly PhysicalLane[] {
+export function loaderDropLanes(piece: BeltPiece, direction: number): readonly PhysicalLane[] {
     const inline = piece.direction === direction;
     const opposite = (piece.direction + 8) % 16 === direction;
     if (piece.kind === "splitter") return inline ? PHYSICAL_LANES : [];
@@ -464,6 +466,13 @@ function loaderDropLanes(piece: BeltPiece, direction: number): readonly Physical
     // A belt's only input from the side would make a curve, which carries both lanes.
     if (piece.kind === "belt" && piece.inputs.length === 0) return PHYSICAL_LANES;
     return [direction === (piece.direction + 4) % 16 ? 1 : 2];
+}
+
+
+/** The tiles at a loader's two ends. A one-tile loader has a footprint and direction, but the belt graph has no piece for it. */
+export function loaderEndsOf(world: BuildWorld, entity: PlacedEntity): { front: Tile; back: Tile } | null {
+    return world.piece(entity.entity_number)?.loader
+        ?? (entity.prototype === "loader-1x1" ? { front: entity.tiles[0], back: entity.tiles[0] } : null);
 }
 
 
@@ -516,8 +525,7 @@ export function outsideFeedPaths(
         }
         if (!entity.placed || !CARDINAL.includes(entity.direction)) continue;
         const loader = world.piece(entity.entity_number);
-        // A one-tile loader has a footprint and direction, but the belt graph has no piece for it.
-        const ends = loader?.loader ?? (entity.prototype === "loader-1x1" ? { front: entity.tiles[0], back: entity.tiles[0] } : null);
+        const ends = loaderEndsOf(world, entity);
         if (ends === null) continue;
         const direction = entity.direction;
         const output = (loader?.end ?? reads.get(entity.entity_number)?.type) === "output";
