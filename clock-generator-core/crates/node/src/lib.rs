@@ -5,10 +5,11 @@
 //! - `runJob(handle, request)`: `request` = `{"config": <config codec text>, "options": <options codec text>}` (both JSON
 //!   strings, so the core parses the caller's exact bytes), for a run of the copies `"copies": <layout text>` (the
 //!   `SharedLaneLayout` `runOnSharedLanes` is given, `{rows, copies: {later}}`), with `"members":
-//!   {"transfers", "final_history", "transitions", "stock", "stock_runs", "stock_periods", "shadow", "transfer_plan",
-//!   "copies"}` (each a boolean) where the caller reads those
+//!   {"transfers", "final_history", "transitions", "stock", "stock_runs", "stock_periods", "stock_texts", "shadow",
+//!   "transfer_plan", "copies"}` (each a boolean) where the caller reads those
 //!   (`contracts::request::members_of`; `stock_runs` gives the stock as run lists, `stock_periods` in its periodic form,
-//!   `codec::stock_as_periods`, not both); the result is the answer text (`answer_text::outcome_text`), or
+//!   `codec::stock_as_periods`, not both; `stock_texts` gives each series of that form as its JSON text); the
+//!   result is the answer text (`answer_text::outcome_text`), or
 //!   `{"ok":false,"refused":<reason>,"panic":<bool>}`. Nothing throws across the boundary: a refusal of the core, a bad
 //!   request and a panic of the core (caught: the profile `addon` unwinds) all come back as a refusal.
 //! - `outputLinesPreflight(config)`: the eligible status of each drop of a config's output lines, from the config alone

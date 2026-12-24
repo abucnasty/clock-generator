@@ -185,7 +185,7 @@ pub(crate) fn outcome_text_with(o: &run::RunOutcome, members: run::Members, besi
         transitions: selected(&o.transitions, Transitions::from),
         stock: selected(&o.stock, |s| {
             if members.stock_periods {
-                StockEncoding::Periods(Periods::from(s))
+                StockEncoding::Periods(Periods::of(s, members.stock_texts))
             } else if members.stock_runs {
                 StockEncoding::Runs(Stock::from(s))
             } else {
