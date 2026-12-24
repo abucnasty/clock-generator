@@ -175,6 +175,13 @@ describe('nameIdsInText', () => {
         expect(nameIdsInText(NAMES, `Machine 1 (${WATER_BARREL}) takes ${WATER_BARREL}`)).toBe('Machine 1 (Fill Water barrel) takes Water barrel');
         expect(nameIdsInText(few, 'It needs iron-plate to make iron-gear-wheel, not unknown-id or inserter')).toBe('It needs Iron plate to make Iron gear wheel, not unknown-id or inserter');
     });
+
+    it('leaves the values that a field of a configuration file takes as the file has them', () => {
+        const chests = names({ 'infinity-chest': 'Infinity chest', 'cargo-wagon': 'Cargo wagon' }, {});
+        const text = 'chests[0].type: Expected one of: buffer-chest, infinity-chest, cargo-wagon';
+        expect(nameIdsInText(chests, text)).toBe(text);
+        expect(nameIdsInText(chests, `${text}\nChest 2 (cargo-wagon)`)).toBe(`${text}\nChest 2 (Cargo wagon)`);
+    });
 });
 
 describe('hiddenRecipeIds', () => {

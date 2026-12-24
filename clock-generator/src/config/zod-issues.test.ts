@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parseConfigFromObject } from "./config-browser";
 import { ConfigValidationError } from "./errors";
 import { FluidTopologySchema } from "./fluid-topology";
 import { ConfigSchema } from "./schema";
@@ -49,8 +50,42 @@ describe("the text of a config error", () => {
         expect(texts(config(setpoint({ items_per_second: { numerator: 1, denominator: 2, extra: 1 } })))).toEqual(["setpoint.items_per_second: Invalid input"]);
     });
 
-    it("is the same for a type that no option has", () => {
-        expect(texts(config({ chests: [{ type: "wooden", id: 1 }] }))).toEqual(["chests[0].type: Invalid input"]);
+    it("names the allowed values for a type that no option has", () => {
+        const chests = "Expected one of: buffer-chest, infinity-chest, car, tank, cargo-wagon, rocket-silo";
+        expect(texts(config({ chests: [{ type: "wooden", id: 1 }] }))).toEqual([`chests[0].type: ${chests}`]);
+        expect(texts(config({ chests: [{ id: 1 }] }))).toEqual([`chests[0].type: ${chests}`]);
+        expect(() => parseConfigFromObject(config({ chests: [{ type: "wooden", id: 1 }] }))).toThrow(`Configuration check failed at 'chests[0].type': ${chests}`);
+    });
+
+    it("names the allowed values wherever a field says which kind an entry is", () => {
+        const machine = { type: "machine", id: 1 };
+        const inserter = (more: object) => ({ source: machine, sink: machine, stack_size: 1, ...more });
+        const enabled = (enable_control: object) => config({ inserters: [inserter({ overrides: { enable_control } })] });
+        const drill = { id: 1, type: "electric-mining-drill", mined_item_name: item("iron-ore"), speed_bonus: 0, productivity: 0, target: { type: "lab", id: 1 } };
+        const recycler = { id: 1, recipe: item("iron-gear-wheel-recycling"), crafting_speed: 1, productivity: 0, result_target: { type: "drill", id: 1 } };
+        const cases: [object, string][] = [
+            [config({ inserters: [inserter({ source: { type: "lab", id: 1 }, sink: { id: 1 } })] }),
+                "inserters[0].source.type: \"lab\" is not supported yet: labs are not modelled: they consume no recipe\ninserters[0].sink.type: Expected one of: belt, machine, chest"],
+            [config({ inserters: [inserter({ source: { type: "drill", id: 1 } })] }), "inserters[0].source.type: Expected one of: belt, machine, chest"],
+            [enabled({ mode: "NEVER" }), "inserters[0].overrides.enable_control.mode: Expected one of: AUTO, ALWAYS, CLOCKED, CONDITIONAL"],
+            [config({ drills: { configs: [{ ...drill, target: { type: "tank", id: 1 } }] } }), "drills.configs[0].target.type: Expected one of: machine, chest, belt"],
+            [config({ machines: [recycler] }), "machines[0].result_target.type: Expected one of: chest, machine"],
+            [config({ inserters: [inserter({ source: { type: "belt", id: 1, pickup_capture: { status: "open" } } })] }),
+                "inserters[0].source.pickup_capture.status: Expected one of: supported, unsupported, unclassified"],
+        ];
+        for (const [raw, expected] of cases) expect(texts(raw)).toEqual(expected.split("\n"));
+        const capacity = FluidTopologySchema.safeParse({ segments: [{ id: "a", capacity: { kind: "guessed" } }] });
+        expect(capacity.error!.issues.map(issue => issue.message)).toContain("Expected one of: known, unresolved");
+    });
+
+    it("is of the union around it where such a field is in an option of another union", () => {
+        const lanes = [{ ...lane(null), lane_end: { kind: "open" } }, lane(null)];
+        expect(texts(config({ belts: [{ ...belt(item("iron-plate")), lanes }] }))).toEqual(["belts[0]: Invalid input"]);
+        const rule = { left: { type: "TIME" }, operator: ">", right: { type: "CONSTANT", value: 1 } };
+        const enable_control = { mode: "CONDITIONAL", rule_set: { operator: "AND", rules: [rule] } };
+        const machine = { type: "machine", id: 1 };
+        expect(texts(config({ inserters: [{ source: machine, sink: machine, stack_size: 1, overrides: { enable_control } }] })))
+            .toEqual(["inserters[0].overrides.enable_control.rule_set.rules[0]: Invalid input"]);
     });
 
     it("calls an infinite number a number", () => {

@@ -43,8 +43,12 @@ export function pairOf<Value extends z.ZodType>(value: Value) {
 function textOf(issue: z.core.$ZodRawIssue): string | undefined {
     // errors.ts reads these two fields of the issue as well, so they change on the issue and not in the text alone
     const fields = issue as { inclusive?: boolean; received?: string };
-    // a `type`, `kind`, `mode` or `status` that no option has
-    if (issue.code === "invalid_union") return "Invalid input";
+    if (issue.code === "invalid_union") {
+        // a `type`, `kind`, `mode` or `status` that no option has comes with the values it can have, any other union without them.
+        // The page finds the list by these words, to leave the values as they are (nameIdsInText in clock-generator-ui)
+        const { options: allowed } = issue as { options?: unknown[] };
+        return allowed?.length ? `Expected one of: ${allowed.map(String).join(", ")}` : "Invalid input";
+    }
     if (issue.code === "invalid_type" && (issue.input === Infinity || issue.input === -Infinity)) {
         if (fields.received !== undefined) fields.received = "Infinity";
         return `Invalid input: expected ${issue.expected}, received number`;

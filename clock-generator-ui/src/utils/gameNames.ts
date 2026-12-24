@@ -41,13 +41,14 @@ export function iconName(names: GameNames, id: string): string {
     return own(names.item, id) ?? own(names.recipe, id) ?? itemName(names, id);
 }
 
-const NAME_TOKEN = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>()[\]{}]+|[\w.%+@/\\-]*\/[\w.%+@/\\-]+|\(([^()]+)\)|\b[a-z0-9]+(?:[-_][a-z0-9]+)+\b/g;
+const NAME_TOKEN = /Expected one of: .*|\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>()[\]{}]+|[\w.%+@/\\-]*\/[\w.%+@/\\-]+|\(([^()]+)\)|\b[a-z0-9]+(?:[-_][a-z0-9]+)+\b/g;
 
 /**
  * Text the engine wrote with ids in it, with each known id said as its game name: "Machine 1 (logistic-science-pack)" is
  * "Machine 1 (Logistic science pack)", and "needs iron-plate" is "needs Iron plate". An id of one word is named only in
  * brackets, so that "inserter" in a sentence stays a word; anything unknown is left as it is. In brackets the id is a recipe's
- * (a machine's), outside them an item's (a recipe's where there is no such item).
+ * (a machine's), outside them an item's (a recipe's where there is no such item). The values that a field of a configuration
+ * file takes ("Expected one of: ", from zod-issues.ts of the engine) stay as they are, since the file has to state them so.
  */
 export function nameIdsInText(names: GameNames, text: string): string {
     const known = (id: string) => Object.hasOwn(names.recipe, id) || Object.hasOwn(names.item, id);
