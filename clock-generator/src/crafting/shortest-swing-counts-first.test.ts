@@ -385,8 +385,10 @@ describe("shortest swing counts first", () => {
                 return originalForConfig(given, opts);
             });
 
+            // every clock is checked to its end, so that each count that was made is listed
             const result = generateClockAlternatives(config, {
                 ...options,
+                check_every_clock: true,
                 logger: { log: msg => logs.push(msg), warn: () => {}, error: () => {}, debug: () => {} },
             });
 

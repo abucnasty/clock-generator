@@ -87,7 +87,7 @@ describe("request-local duplicate verification", () => {
         const sample = await loadConfigFromFile(config_paths.PROCESSING_UNIT_15_CHEST_FED);
         const with_starts = {...sample, overrides: {...sample.overrides, check_start_dependence: true}};
         const starts = vi.spyOn(trial, "startDependenceVerdictOf");
-        const generated = generateClockAlternatives(with_starts, {logger: quiet});
+        const generated = generateClockAlternatives(with_starts, {logger: quiet, check_every_clock: true});
         const keys = starts.mock.calls.map(([config, result]) => signature(config, result));
         expect(keys.length).toBeGreaterThan(1);
         expect(new Set(keys).size).toBe(keys.length);
