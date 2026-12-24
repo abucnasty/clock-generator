@@ -71,7 +71,13 @@ function asked<T>(work: () => T): Asked<T> {
         return text;
     };
     backend.core = {
-        run: request => { requests.push(request); memos.add(memosOpen()); return read(original.run(request)); },
+        run: request => {
+            // The log reads more series of the runs it is given (`held_series`): each is a read of a run already made
+            if (JSON.parse(request).kind === "held_series") return original.run(request);
+            requests.push(request);
+            memos.add(memosOpen());
+            return read(original.run(request));
+        },
     };
     try {
         return { result: work(), requests, stepped, memos };

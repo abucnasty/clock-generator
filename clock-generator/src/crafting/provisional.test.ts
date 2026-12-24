@@ -61,7 +61,7 @@ describe("a generation that takes its clocks to hold while it searches", () => {
 
 describe("the warm-up of the start phases of a check", () => {
     /** The runs a check of the selected clock asks for, and how many of them may end their warm-up at the output */
-    async function runsOf(through: Parameters<typeof runAsBuiltCheck>[11]) {
+    async function runsOf(through: Parameters<typeof runAsBuiltCheck>[11], start_phases = AS_BUILT_START_PHASES) {
         const config = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
         const generated = generateClockAlternatives(config, { logger: quiet });
         const { result } = generated.alternatives[generated.selected_index];
@@ -69,25 +69,28 @@ describe("the warm-up of the start phases of a check", () => {
         const backend = currentRunBackend()!, original = backend.core;
         let all = 0, short = 0;
         backend.core = { run: request => {
+            const { kind, options } = JSON.parse(request);
+            if (kind === "held_series") return original.run(request);
             all++;
-            if (JSON.parse(JSON.parse(request).options).warm_up_to_output !== undefined) short++;
+            if (JSON.parse(options).warm_up_to_output !== undefined) short++;
             return original.run(request);
         } };
         try {
             const run = runAsBuiltCheck({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, windowMap(result.clock_windows),
                 result.simulation_duration.ticks, quiet, AS_BUILT_START_PHASES, undefined, undefined, undefined, false, "loop-windows", {}, through as "starts");
-            expect(run.check).toMatchObject({ holds: true, start_phases_checked: AS_BUILT_START_PHASES });
+            expect(run.check).toMatchObject({ holds: true, start_phases_checked: start_phases });
         } finally {
             backend.core = original;
             close();
         }
-        expect(all).toBeGreaterThan(AS_BUILT_START_PHASES);
+        expect(all).toBeGreaterThan(start_phases);
         return short;
     }
 
     it("is whole for the dozen a clock is confirmed from, also where the check can stop at the wake-ups", async () => {
         expect(await runsOf("starts")).toBe(0);
         expect(await runsOf((() => false) as never)).toBe(0);
-        expect(await runsOf(Object.assign(() => false, { screens: true }) as never)).toBe(AS_BUILT_START_PHASES - 1);
+        // a screen takes the aligned start and one shifted one, which alone may end its warm-up early
+        expect(await runsOf(Object.assign(() => false, { screens: true }) as never, 2)).toBe(1);
     }, 120_000);
 });

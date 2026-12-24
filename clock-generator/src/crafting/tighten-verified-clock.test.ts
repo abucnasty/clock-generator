@@ -77,8 +77,7 @@ const coordinatedSelected = (period: number, clock_windows: SerializableClockWin
     },
 } as TightenSelectedInput);
 
-const holdingShifts = () => vi.spyOn(trialCore, "runClockOnBuild").mockImplementation(() =>
-    ({ stability_check: { holds: true } }) as ReturnType<typeof trialCore.runClockOnBuild>);
+const holdingShifts = () => vi.spyOn(trialCore, "holdsOnBuild").mockReturnValue(true);
 
 /** Export stubs that put the windows they get on a clock with these decider groups. */
 function stubExport(period: number, deciders: number[][]) {
@@ -271,10 +270,10 @@ it.each([-1, 1, 0])("requires both edited-group shifts to hold (failed shift %s)
     const config = await loadConfigFromFile(config_paths.ACCUMULATOR_320);
     const unchanged = [{ start: 11, end: 14 }];
     const windows = { "inserter:1": [{ start: 4, end: 8 }], "inserter:2": unchanged };
-    const run = vi.spyOn(trialCore, "runClockOnBuild").mockImplementation((_, moved) => {
+    const run = vi.spyOn(trialCore, "holdsOnBuild").mockImplementation((_, moved) => {
         const ranges = windowRangesOf(moved);
         const shift = ranges["inserter:1"][0].start - 4;
-        return { stability_check: { holds: shift !== failed && JSON.stringify(ranges["inserter:2"]) === JSON.stringify(unchanged) } } as ReturnType<typeof trialCore.runClockOnBuild>;
+        return shift !== failed && JSON.stringify(ranges["inserter:2"]) === JSON.stringify(unchanged);
     });
     try {
         expect(editedGroupsHoldMargin(config, windows, [["inserter:1"]], 24, quiet, {})).toBe(failed === 0);
@@ -974,7 +973,7 @@ function throughWorker(sends_blueprint: boolean, switch_ons: readonly [number, n
     const planClock = vi.spyOn(unclocked, "clockOfPlan").mockReturnValue(clock);
     const exporter = vi.spyOn(unclocked, "exportClock");
     const recovery = vi.spyOn(trials, "disturbanceTrialVerdictOf").mockReturnValue({ disturbance_trial: null });
-    const shifts = vi.spyOn(trialCore, "runClockOnBuild").mockReturnValue({ stability_check: { holds: true } } as ReturnType<typeof trialCore.runClockOnBuild>);
+    const shifts = vi.spyOn(trialCore, "holdsOnBuild").mockReturnValue(true);
     const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockImplementation(stock => ({
         from_tick: period, to_tick: stock.ticks, ticks: 2 * period, wake_ups: 1, wake_ups_per_minute: 150,
         rows: stock.inserters.map(({ inserter_id }) => ledgerRow(inserter_id)),
@@ -1115,9 +1114,9 @@ describe("tightening retention", () => {
             }
             return { result: {} as checks.AsBuiltRun["result"], check: checkOf(150, through !== undefined || confirmed), stock: stockFor(cut) };
         });
-        const margin = vi.spyOn(trialCore, "runClockOnBuild").mockImplementation(() => {
+        const margin = vi.spyOn(trialCore, "holdsOnBuild").mockImplementation(() => {
             events.push("shift");
-            return { stability_check: { holds: true } } as ReturnType<typeof trialCore.runClockOnBuild>;
+            return true;
         });
         const plan = vi.spyOn(unclockedRunBuild, "unclockedRun").mockReturnValue(
             { run: { duration: { ticks: period }, stability_check: {} } } as unknown as ReturnType<typeof unclockedRunBuild.unclockedRun>);
@@ -1435,7 +1434,7 @@ describe("late openings in the passes", () => {
             from_tick: period, to_tick: 3 * period, ticks: 2 * period, wake_ups: 2, wake_ups_per_minute: 100,
             rows: Object.keys(initial).map(id => ledgerRow(id)),
         });
-        const margin = vi.spyOn(trialCore, "runClockOnBuild").mockReturnValue({ ...history, stability_check: { ...history.stability_check, holds: true } });
+        const margin = vi.spyOn(trialCore, "holdsOnBuild").mockReturnValue(true);
         const planner = vi.spyOn(unclockedRunBuild, "unclockedRun").mockReturnValue(plan);
         const plannedClock = vi.spyOn(unclocked, "clockOfPlan").mockReturnValue(clock);
         const loss = vi.spyOn(trials, "disturbanceTrialVerdictOf").mockReturnValue({
