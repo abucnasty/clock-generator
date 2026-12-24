@@ -21,7 +21,7 @@ import { itemsPerSecondHelper } from '@/utils/numberText';
 import { FLUID_SETPOINT_CAPTION, MODELED_FLUID_SETPOINT_CAPTION } from '@/utils/pasteTarget';
 import { setpointRefusalWords } from '@/utils/setpointRefusalText';
 import { COUNTS_CHOICES, COUNTS_TEXT, countsOf } from '@/utils/targetCounts';
-import { targetRateLineOf } from '@/utils/targetRateLimit';
+import { highestSetpointOf, targetRateLineOf } from '@/utils/targetRateLimit';
 import { useConfigurationActions, useConfigurationState } from './useConfiguration';
 
 interface SetpointFormProps {
@@ -41,7 +41,7 @@ export function SetpointForm({ research_slot }: SetpointFormProps) {
         setpoint_reason: reason,
         checked_coverage,
     } = useConfigurationState();
-    const { updateSetpoint } = useConfigurationActions();
+    const { updateSetpoint, undoable } = useConfigurationActions();
     const { item, items_per_second, copies, copy_offset } = config.setpoint;
     const counts = countsOf(config.setpoint);
     const fluid = isFluidSetpoint(config.setpoint);
@@ -89,7 +89,8 @@ export function SetpointForm({ research_slot }: SetpointFormProps) {
                     input_aria_label={TARGET_ITEM_NAME}
                 />
                 <SetpointRateField value={items_per_second} copies={copies} onChange={value => updateSetpoint('items_per_second', value)} fluid={fluid}
-                    capacity_problem={targetRateLineOf({ items_per_second, copies, max: machines_max, counts, fluid })} />
+                    capacity_problem={targetRateLineOf({ items_per_second, copies, max: machines_max, counts, fluid })}
+                    highest={highestSetpointOf(machines_max, copies)} onUseHighest={undoable.setRate} />
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
                     <SelectField fullWidth label={COUNTS_TEXT.label} value={counts} options={COUNTS_CHOICES.map(choice => choice.value)}
                         render={value => COUNTS_CHOICES.find(choice => choice.value === value)?.label}

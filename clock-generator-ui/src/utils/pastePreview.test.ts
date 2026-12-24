@@ -442,24 +442,18 @@ const suggestion = (items_per_second: number, source: 'mod' | 'inferred' = 'infe
 });
 
 describe('targetToFill', () => {
-    it('sets the ceiling to a feasible decimal without losing an exact boundary', () => {
-        expect(targetToFill(suggestion(22.96875)).items_per_second).toBe(22.968);
-        expect(targetToFill(suggestion(22.968749)).items_per_second).toBe(22.968);
-
-        expect(targetToFill(suggestion(1.8000000000000003)).items_per_second).toBe(1.8);
-        expect(targetToFill(suggestion(0.29)).items_per_second).toBe(0.29);
-        expect(targetToFill(suggestion(240)).items_per_second).toBe(240);
-
-        // the maximum of crafting speed 1.0375, as the game holds it
-        expect(targetToFill(suggestion(2.0749999999999997)).items_per_second).toBe(2.075);
-
-        // a billionth under a value of 3 decimals is that value, as the check of the target allows it; more is not
-        expect(targetToFill(suggestion(22.969 * (1 - 0.9e-9))).items_per_second).toBe(22.969);
-        expect(targetToFill(suggestion(22.969 * (1 - 1.1e-9))).items_per_second).toBe(22.968);
-        expect(targetToFill(suggestion(0.0009999999)).items_per_second).toBe(0);
-        for (const max of [22.96875, 1.8000000000000003, 0.29, 3.3333333, 7.99999999]) {
-            expect(targetToFill(suggestion(max)).items_per_second).toBeLessThanOrEqual(max);
+    it('rounds the ceiling by the rule of the highest rounded setpoint, and keeps an exact boundary', () => {
+        for (const [most, filled] of [[121.333, 121], [22.96875, 22], [240, 240], [1.8000000000000003, 1.8], [2.0749999999999997, 2], [0.29, 0.29], [0.001239, 0.0012]]) {
+            expect(targetToFill(suggestion(most)).items_per_second).toBe(filled);
         }
+        // a billionth under a round value is that value, as the check of the target allows it; more is not
+        expect(targetToFill(suggestion(23 * (1 - 0.9e-9))).items_per_second).toBe(23);
+        expect(targetToFill(suggestion(23 * (1 - 1.1e-9))).items_per_second).toBe(22);
+    });
+
+    it('rounds the total of several copies as it is', () => {
+        const { target, source } = suggestion(121.333);
+        expect(targetToFill({ target: { ...target, copies: 3 }, source })).toMatchObject({ items_per_second: 121, copies: 3 });
     });
 
     it('keeps the target recipe, copy count and any export spacing', () => {
@@ -479,6 +473,9 @@ describe('the words of the Setpoint row', () => {
             .toBe('Setpoint: Logistic science pack, up to 22.968/s, 1 copy');
         expect(targetRowLabel({ item: fixtureItem("iron-gear-wheel"), items_per_second: 240, copies: 11 }, name))
             .toBe('Setpoint: iron-gear-wheel, up to 240/s, 11 copies');
+        for (const rate of [0.0012, 0.0099, 1.23456]) {
+            expect(targetRowLabel({ item: fixtureItem("iron-gear-wheel"), items_per_second: rate, copies: 1 }, name)).toBe(`Setpoint: iron-gear-wheel, up to ${rate}/s, 1 copy`);
+        }
     });
 
     it('explains the maximum rate and that it can be lowered after import', () => {

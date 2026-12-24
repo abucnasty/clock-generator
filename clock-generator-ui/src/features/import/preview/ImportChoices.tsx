@@ -2,7 +2,7 @@ import { Alert, Box, Checkbox, Chip, FormControlLabel, Typography } from '@mui/m
 import { rateText, sameItem, type ItemRef, type SetpointRate, entityLabel } from 'clock-generator/light';
 import type { ImportSpeed } from 'clock-generator/browser';
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { copiesText, formatRateText } from '@/utils/numberText';
+import { ALL_DECIMALS, copiesText, formatRateText } from '@/utils/numberText';
 import type { GameNames } from '@/utils/gameNames';
 import { setpointRefusalWords } from '@/utils/setpointRefusalText';
 import { FLUID_SETPOINT_CAPTION, MODELED_FLUID_SETPOINT_CAPTION, maximumTargetNote, NO_TARGET_NOTE, replacesTargetNote, targetRowCaption, targetRowLabel, type TargetValues } from '@/utils/pasteTarget';
@@ -85,7 +85,7 @@ export function ImportChoices({ state, current_form, current_target, names, item
                     {pending_import.fill && <>
                         <Typography id={TARGET_CAPTION_ID} variant="body2" color="text.secondary" sx={{ ml: 4 }}>
                             {fluid_selected ? (modeled_fluid ? MODELED_FLUID_SETPOINT_CAPTION : FLUID_SETPOINT_CAPTION) : candidate
-                                ? `Imports ${copiesText(candidate.setpoint.copies)} at ${formatRateText(candidate.setpoint.items_per_second)} total.`
+                                ? `Imports ${copiesText(candidate.setpoint.copies)} at ${formatRateText(candidate.setpoint.items_per_second, { max_decimals: ALL_DECIMALS })} total.`
                                 : targetRowCaption(pending_import.fill.source, pending_import.fill.belt_limit, pending_import.fill.build_limit)}
                         </Typography>
                         {!candidate && maximumTargetNote(pending_import.fill.source) && <Typography id={TARGET_MAXIMUM_ID} variant="body2" color="text.secondary" sx={{ ml: 4 }}>

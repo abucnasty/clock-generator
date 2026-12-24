@@ -1,9 +1,10 @@
 import type { ItemRef, SetpointRate } from 'clock-generator/light';
 import type { SuggestedTarget } from 'clock-generator/browser';
-import { copiesText, formatNumberText, formatRateText } from './numberText';
+import { ALL_DECIMALS, copiesText, formatNumberText, formatRateText } from './numberText';
 import { productKindOf } from './fluids';
 import { nameInSentence } from './entityLabel';
-import { entityLabel, isAboveCapacity } from 'clock-generator/light';
+import { entityLabel } from 'clock-generator/light';
+import { highestRoundedRate } from './targetRateLimit';
 
 export const FLUID_SETPOINT_CAPTION = 'The clock assumes fluid can always leave the machine.';
 export const MODELED_FLUID_SETPOINT_CAPTION = 'The clock uses fluid made and used over each period.';
@@ -17,30 +18,25 @@ export interface TargetValues<Rate extends SetpointRate = SetpointRate, Item ext
     copy_offset?: { x: number; y: number };
 }
 
-/** Decimals the target a paste fills in keeps */
+/** Decimals of what the machines make, in the captions */
 const TARGET_DECIMALS = 3;
 
 /**
- * The target a paste fills in: the suggestion's rate floored to 3 decimals. The suggestion is the most the machines
- * make, so it is never rounded up past what the check of a target allows (isAboveCapacity): float noise, over the value
- * (1.8000000000000003) or under it (2.0749999999999997), goes. The gap to the next copy comes with it where the export
- * states one.
+ * The target a paste fills in: the suggestion's rate, the most the machines make in all its copies, as the highest rounded
+ * setpoint. The gap to the next copy comes with it where the export states one.
  */
 export function targetToFill(suggestion: SuggestedTarget): TargetValues<number, ItemRef> {
-    const scale = 10 ** TARGET_DECIMALS;
-    const max = suggestion.target.items_per_second;
-    const nearest = Math.round(max * scale);
-    const { item, copies, copy_offset } = suggestion.target;
-    return { item, items_per_second: (isAboveCapacity(nearest / scale, max) ? nearest - 1 : nearest) / scale, copies,
+    const { item, items_per_second, copies, copy_offset } = suggestion.target;
+    return { item, items_per_second: highestRoundedRate(items_per_second), copies,
         ...(copy_offset !== undefined && { copy_offset: { x: copy_offset.x, y: copy_offset.y } }) };
 }
 
 /**
  * The Target Output row of the paste's confirm dialog, with the recipe's name given by `name`: "Target Output: Logistic
- * science pack, up to 22.968/s, 1 copy"
+ * science pack, up to 22/s, 1 copy"
  */
 export function targetRowLabel(target: TargetValues, name: (item: ItemRef) => string): string {
-    const rate = formatRateText(target.items_per_second, { max_decimals: TARGET_DECIMALS, product_kind: productKindOf(target.item) });
+    const rate = formatRateText(target.items_per_second, { max_decimals: ALL_DECIMALS, product_kind: productKindOf(target.item) });
     return `Setpoint: ${target.item === null ? 'No item' : name(target.item)}, up to ${rate}, ${copiesText(target.copies)}`;
 }
 
