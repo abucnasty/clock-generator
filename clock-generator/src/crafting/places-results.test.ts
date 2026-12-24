@@ -5,6 +5,7 @@ import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { Entity } from '../entities';
 import { PartScenario } from '../../tests/core/part-scenario';
 import { CraftingStatus } from '../../tests/state/phase-codes';
+import { validateConfig } from './plan/validate-config';
 import { OutputCyclePlan } from './sequence/cycle/output-cycle';
 import { TargetProductionRate } from './target-production-rate';
 import { fraction } from '../data-types/fraction';
@@ -187,12 +188,9 @@ async function scrapIntoSilo(recipe_quality?: string, productivity = 0): Promise
 }
 
 describe('a rocket silo as the result target', () => {
-    it('is refused where its rocket part recipe is of normal quality and takes some of the results', async () => {
-        // recorded: processing units and low density structure fill its input slots, and the recycler stops for good
-        await expect(parseConfig(await scrapIntoSilo())).rejects.toThrow('Machine 1 places Item "Processing unit" (normal quality) and Item "Low density structure" (normal quality) into rocket silo 2, '
-            + 'whose rocket part recipe takes them at normal quality');
-        await expect(parseConfig(await scrapIntoSilo('normal'))).rejects.toThrow("Set the silo's `recipe_quality` to another quality");
-        await expect(parseConfig(await scrapIntoSilo('uncommon'))).resolves.toBeDefined();
+    it.each([undefined, 'normal', 'uncommon'])('is refused before a clock, whatever the quality of its rocket part recipe (%s)', async recipe_quality => {
+        const config = await parseConfig(await scrapIntoSilo(recipe_quality));
+        expect(() => validateConfig(config)).toThrow(new Error('Machine 1 drops straight into rocket silo 2. The clock generator cannot clock that yet.'));
     });
 
     it('takes results too rare for their hands to come out whole in a clock period: each set of takers gets a window a period', async () => {

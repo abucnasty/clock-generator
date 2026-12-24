@@ -1,6 +1,6 @@
 import { isItemQuality, itemLabel as defaultItemLabel, type ItemRef, entityLabel, laneStack } from "clock-generator/light";
 import type { ImportBuild, ImportEntity, ImportNote, ImportProblem, ImportQuestion, ImportSpeed, NoteCode, OutputEndAnswer, ResearchBonuses } from 'clock-generator/browser';
-import { beltLaneLabel, entityLabelIn, nameInSentence } from './entityLabel';
+import { beltLaneLabel, entityLabelIn, nameInSentence, sentenceStart } from './entityLabel';
 import { asksCopyOffset, copyOffsetShown } from './copyOffset';
 import { FLOW_DIRECTIONS } from './laneFacts';
 import { formatNumberText } from './numberText';
@@ -132,6 +132,10 @@ export const POSSIBLE_ITEMS = 'Possible items';
 export const SUGGESTED_FUEL = 'Suggested fuel';
 
 export function laneFeedConflictText(conflict: NonNullable<ImportQuestion['feed_conflict']>, itemLabel: (item: ItemRef) => string): string {
+    if (conflict.both_reach !== undefined) {
+        const [one, other] = conflict.both_reach;
+        return `${sentenceStart(itemLabel(one))} and ${nameInSentence(itemLabel(other))} both reach this lane, and the import can read only one item on it. Give each item its own lane, then paste again.`;
+    }
     const feed = { inserter: 'Inserter', loader: 'Loader', belt: 'Belt entity' }[conflict.source];
     return `${feed} ${conflict.entity_number} brings ${itemLabel(conflict.item)} to this lane. The selected item conflicts with that feed.`;
 }

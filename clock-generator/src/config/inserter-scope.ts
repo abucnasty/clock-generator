@@ -110,6 +110,12 @@ function nearestAdmitted(wanted: readonly BeltPickupKey[], not_admitted: readonl
     return best?.key ?? null;
 }
 
+/** The inserters of the recorded pickups, as the game names them in a sentence */
+const INSERTER_WORDS: Readonly<Record<string, string>> = {
+    "inserter": "inserter", "fast-inserter": "fast inserter", "long-handed-inserter": "long-handed inserter",
+    "bulk-inserter": "bulk inserter", "stack-inserter": "stack inserter",
+};
+
 const LEGENDARY_STACK_INSERTER_ADVICE = "take from this belt with a legendary stack inserter";
 
 /**
@@ -151,6 +157,11 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
         problem: `picking up from a belt with ${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind} (hand ${hand}, belt stack ${stacks.join(" and ") || "none"}, `
             + `${facts.belt ?? "a belt of no stated prototype"}) is not supported yet: ${why}. ${advice}`,
     });
+    /** The refusal of a pickup whose combination is at fault: beside an underground belt, with the item on one lane, no other advice helps */
+    const combinationRefused = (reason: BeltPickupRefusal, why: string, advice: string): BeltPickupCell =>
+        carried.length === 1 && (facts.layout === "side-entrance" || facts.layout === "side-exit") ? { outcome: "refused", reason,
+            problem: `${/^[aeiou]/.test(facts.quality) ? "an" : "a"} ${facts.quality} ${INSERTER_WORDS[facts.prototype]} beside an underground belt, `
+                + "with its item on one lane only, is not supported yet. Use a legendary stack inserter here." } : refused(reason, why, advice);
     const notRecorded = (what: string) => `this combination is not in the game recordings (${what})`;
     if (BELT_PICKUP_RECORDED_HANDS[facts.prototype] === undefined) return refused("kind", notRecorded(`no ${facts.prototype}`));
     if (!BELT_PICKUP_RECORDED_LAYOUTS.includes(facts.layout)) return refused("layout", notRecorded(`no pickup layout "${facts.layout}" for this inserter`));
@@ -181,15 +192,15 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
     if (recorded_hands.includes(hand)) {
         const keys = keysAt(hand);
         if (admittedAt(hand)) return { outcome: "admitted", keys };
-        if (keys.every(beltPickupKeyRecorded)) return refused("not matched", "this combination does not match the game recordings", nearestText(keys));
-        return refused("not recorded", notRecorded(facts.layout === "side-straight" && lanes === "both"
+        if (keys.every(beltPickupKeyRecorded)) return combinationRefused("not matched", "this combination does not match the game recordings", nearestText(keys));
+        return combinationRefused("not recorded", notRecorded(facts.layout === "side-straight" && lanes === "both"
             ? BELT_PICKUP_RECORDED_STACKS.includes(stacks[0]) ? `no ${facts.quality} quality` : `no belt stack of ${stacks[0]}`
             : "beside an underground belt, and with the item on one lane, only normal and legendary inserters on a turbo belt with belt stacks of 4"), nearestText(keys));
     }
     // a hand outside the recorded hands of the kind runs where a recorded hand does; one of them runs only as recorded
     const of_the_kind = BELT_PICKUP_RECORDED_HANDS[facts.prototype].includes(hand);
     if (!of_the_kind && recorded_hands.some(admittedAt)) return { outcome: "hand not recorded", item: items[0], hand, recorded_hands };
-    return refused("hand", notRecorded(of_the_kind ? `no hand of ${hand} here` : `no hand of ${hand}, and this combination is not supported with a recorded hand`),
+    return combinationRefused("hand", notRecorded(of_the_kind ? `no hand of ${hand} here` : `no hand of ${hand}, and this combination is not supported with a recorded hand`),
         recorded_hands.length === 0 ? LEGENDARY_STACK_INSERTER_ADVICE : nearestText(keysAt(recorded_hands[recorded_hands.length - 1])));
 }
 
@@ -269,13 +280,30 @@ export function assertInserterInScope(id: number, inserter: ScopedInserter, conf
     if (problem) throw new Error(`Inserter ${id}: ${problem}`);
 }
 
-type ScopedDrill = Pick<MiningDrillConfig, "mined_item_name" | "target">;
+type ScopedDrill = Pick<MiningDrillConfig, "id" | "mined_item_name" | "target">;
 
 /** The entities the belt-to-non-machine check reads from an import or a config. */
 interface BeltPickupSinkConfig extends BeltPickupCellConfig {
     inserters: readonly ScopedInserter[];
     machines?: readonly (NonNullable<BeltPickupCellConfig["machines"]>[number] & Pick<MachineConfiguration, "result_target">)[];
     drills?: readonly ScopedDrill[] | { configs: readonly ScopedDrill[] };
+}
+
+/** A machine or a mining drill that drops straight into a rocket silo, and the sentence that refuses it */
+export interface SiloDropRefusal {
+    entity: { kind: "machine" | "drill"; id: number };
+    text: string;
+}
+
+/** The refusals of what drops straight into a rocket silo, which the simulator does not run: the machines, then the drills, each by id */
+export function siloDropRefusals(config: Pick<BeltPickupSinkConfig, "machines" | "drills" | "chests">): SiloDropRefusal[] {
+    const drills = config.drills === undefined ? [] : "configs" in config.drills ? config.drills.configs : config.drills;
+    const refusalsOf = (kind: SiloDropRefusal["entity"]["kind"], rows: readonly { id: number; target?: { type: string; id: number } }[]) => rows
+        .filter(({ target }) => target?.type === "chest" && config.chests?.find(chest => chest.id === target.id)?.type === "rocket-silo")
+        .sort((a, b) => a.id - b.id)
+        .map(({ id, target }) => ({ entity: { kind, id },
+            text: `${kind === "machine" ? "Machine" : "Drill"} ${id} drops straight into rocket silo ${target!.id}. The clock generator cannot clock that yet.` }));
+    return [...refusalsOf("machine", (config.machines ?? []).map(({ id, result_target }) => ({ id, target: result_target }))), ...refusalsOf("drill", drills)];
 }
 
 /**
@@ -583,11 +611,21 @@ function siloBeltPickupProblem(config: BeltPickupCellConfig, inserter: ScopedIns
 }
 
 /**
- * The refusal of the first inserter that is out of scope, named by its id, or null when none is. A belt pickup by a
- * prototype or quality the model does not run at all is refused for that. The live editor shows it in place of the
- * coverage check, as Check does.
+ * What of a build is out of scope, or null when nothing is: each machine and drill that drops straight into a rocket silo,
+ * then the refusal of the inserters. The live editor shows it in place of the coverage check, as Check does.
  */
 export function insertersScopeProblem(config: BeltPickupSinkConfig): string | null {
+    const texts = siloDropRefusals(config).map(refusal => refusal.text);
+    const problem = firstInserterProblem(config);
+    if (problem !== null) texts.push(problem);
+    return texts.length === 0 ? null : texts.join(" ");
+}
+
+/**
+ * The refusal of the first inserter that is out of scope, named by its id, or null when none is. A belt pickup by a
+ * prototype or quality the model does not run at all is refused for that.
+ */
+function firstInserterProblem(config: BeltPickupSinkConfig): string | null {
     // the whole build's refusal first: a pickup kind's advice (take from this belt with a legendary stack inserter) does not fit an inserter that drops where a belt pickup cannot
     const belt_to_non_machine = beltPickupSinkRefusal(config);
     if (belt_to_non_machine) return belt_to_non_machine.message;
@@ -611,7 +649,8 @@ export function insertersScopeProblem(config: BeltPickupSinkConfig): string | nu
  * a side-loaded pickup lacks an ingredient, and the coverage check would ask for an inserter to bring it.
  */
 export function assertInsertersInScope(config: BeltPickupSinkConfig): void {
-    const belt_to_non_machine = beltPickupSinkRefusal(config);
+    // beside a silo sentence the inserters are named in the text alone: the error's ids would mark them for the whole text
+    const belt_to_non_machine = siloDropRefusals(config).length > 0 ? null : beltPickupSinkRefusal(config);
     if (belt_to_non_machine) throw belt_to_non_machine;
     const problem = insertersScopeProblem(config);
     if (problem) throw new Error(problem);

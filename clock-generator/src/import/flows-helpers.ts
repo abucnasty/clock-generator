@@ -300,6 +300,8 @@ export type Solved = {
     flows: BuildFlows;
     fills: ReadonlyMap<string, ItemRef>;
     conflicts: ReadonlyMap<string, LaneFeedConflict>;
+    /** By lane key, what drops and loaders are proven to bring there; an answer given to the run can stand behind an item */
+    proven_feeds: ReadonlyMap<string, ItemSet>;
     internalItems: () => ItemSet;
     sectionSupplies: () => SectionSupplies;
     laneDrops: () => LaneDrops;
