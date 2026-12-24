@@ -1,12 +1,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { automationScienceAt } from "../../tests/automation-science-at";
 import { pastedConfigOf } from "../../tests/paste-suites";
 import { requestOf } from "../crafting/plan/run-backend";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { Chest, Entity, EntityId } from "../entities";
 import { buildTraits, type MachineTraits } from "../entities/traits/build-traits";
 import { computeMachineFacts, machineFactsOfEntity } from "../entities/traits/machine-facts-of";
+import { constructPrimitiveRoundRobinPolling } from "../crafting/candidates/round-robin-polling-primitive";
+import { validateConfig } from "../crafting/plan/validate-config";
 import { parseConfigFromObject } from "./config-browser";
 import { config_paths } from "./config-paths";
 import type { Config } from "./schema";
@@ -104,5 +107,27 @@ describe("the crafting speed that a build is calculated with", () => {
             "military-240.json: 63.0078125 -> 63.00781250000001",
             "utility-480-lds-foundry-chain.json: 63.007813 -> 63.00781250000001",
         ]);
+    });
+});
+
+describe("a target at the maximum of a typed speed whose double in the game is a little lower", () => {
+    const primitiveRefusal = (config: Config): string => {
+        try { constructPrimitiveRoundRobinPolling(config); return ""; } catch (error) { return String(error); }
+    };
+
+    it.each([
+        [5.1375, 1.0275, { numerator: 411, denominator: 400 }],
+        [5.45, 1.09, { numerator: 109, denominator: 100 }],
+        [4.7, 0.94, { numerator: 47, denominator: 50 }],
+        [5.0125, 1.0025, { numerator: 401, denominator: 400 }],
+    ])("is accepted at speed %s, and 0.001 more is refused", (speed, most, exact) => {
+        for (const rate of [most, exact]) {
+            expect(() => validateConfig(automationScienceAt(speed, rate))).not.toThrow();
+            expect(primitiveRefusal(automationScienceAt(speed, rate))).not.toContain("cannot meet the setpoint");
+        }
+        for (const rate of [most + 0.001, { ...exact, numerator: exact.numerator + 2 }]) {
+            expect(() => validateConfig(automationScienceAt(speed, rate))).toThrow("No clock can hold this build's setpoint");
+            expect(primitiveRefusal(automationScienceAt(speed, rate))).toContain("cannot meet the setpoint");
+        }
     });
 });

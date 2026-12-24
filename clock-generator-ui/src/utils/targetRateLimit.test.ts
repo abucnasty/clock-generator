@@ -19,6 +19,7 @@ import {
 } from 'clock-generator/browser';
 import oreVoiderExact from 'clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-exact-speed.json';
 import oreVoiderOverbeaconed from 'clock-generator/resources/config-samples/recycling/iron-ore/iron-ore-voider-400-overbeaconed.json';
+import { targetToFill } from './pasteTarget';
 import { configToFormData } from './configForm/configMapping';
 
 /**
@@ -226,39 +227,38 @@ describe('rateMaxOf', () => {
     });
 });
 
-it('distinguishes a higher rational target from an equal displayed capacity', () => {
+it('takes a rational target within a billionth of the capacity as the capacity, and one further above it as above', () => {
     const bound = { numerator: 7, denominator: 6 };
-    const above = { numerator: 8400000000000300, denominator: 7200000000000257 };
+    const above = { numerator: 1_166_666_669, denominator: 1_000_000_000 };
     const max = { per_copy_ratio: bound, per_copy: 7 / 6, machine_ids: [1] };
-    expect(above.numerator / above.denominator).toBe(max.per_copy);
+    expect(isTargetAboveMax({ numerator: 8400000000000300, denominator: 7200000000000257 }, 1, max)).toBe(false);
     expect(isTargetAboveMax(bound, 1, max)).toBe(false);
     expect(isTargetAboveMax(above, 1, max)).toBe(true);
 });
 
-it('uses the lower exact worker bound even if its displayed value matches the machines', () => {
+it('uses the lower exact worker bound even if it is within a few billionths of the machines\'', () => {
     const bound = { numerator: 7, denominator: 6 };
-    const above = { numerator: 8400000000000300, denominator: 7200000000000257 };
+    const above = { numerator: 1_166_666_669, denominator: 1_000_000_000 };
     const machine = { machine_ids: [1], per_copy: 7 / 6, per_copy_ratio: above };
     const worker = { current: true, max: { per_copy: bound, per_copy_per_second: 7 / 6, limit: null } };
     const max = rateMaxOf(machine, worker, above);
     expect(isTargetAboveMax(bound, 1, max)).toBe(false);
     expect(isTargetAboveMax(above, 1, max)).toBe(true);
-    expect(targetRateLineOf({ items_per_second: above, copies: 1, max })).toContain('7/6');
+    expect(targetRateLineOf({ items_per_second: above, copies: 1, max })).toBe('At most 1.16/s. Lower the rate or raise Copies. Describe only one copy of the build.');
 });
 
-it('checks the worker ceiling when the machines report only a matching decimal', () => {
+it('checks the worker ceiling of a rational target when the machines report only a matching decimal', () => {
     const bound = { numerator: 7, denominator: 6 };
-    const above = { numerator: 8400000000000300, denominator: 7200000000000257 };
+    const above = { numerator: 1_166_666_669, denominator: 1_000_000_000 };
     const machines = machinesMaxOf(fixtureItem("iron-gear-wheel"), [gears(1, 7 / 6)]);
     const worker = { current: true, max: { per_copy: bound, per_copy_per_second: 7 / 6, limit: null } };
-    expect(above.numerator / above.denominator).toBe(7 / 6);
     expect(rateMaxOf(machines, worker, 7 / 6)).toBe(machines);
     const max = rateMaxOf(machines, worker, above);
     expect(isTargetAboveMax(bound, 1, max)).toBe(false);
     expect(targetRateLineOf({ items_per_second: bound, copies: 1, max })).toBeNull();
     expect(isTargetAboveMax(above, 1, max)).toBe(true);
     expect(targetRateLineOf({ items_per_second: above, copies: 1, max }))
-        .toMatch(/7\/6 items\/s.*8400000000000300\/7200000000000257 items\/s/);
+        .toBe(atMost('1.16/s: Machine 1 makes 1.16/s'));
 });
 
 describe('agreement with the engine', () => {
@@ -425,6 +425,19 @@ describe('agreement with the engine', () => {
             const max = rateMaxOf(machines, feasible);
             expect(max).toBe(machines);
             expect(line(20, 1, max)).toBe(atMost('12.6/s: Machine 1 makes 12.6/s'));
+        });
+
+        it.each([[5.1375, 1.0275], [5.45, 1.09], [4.7, 0.94], [5.0125, 1.0025]])('lets the page and the engine take the target that speed %s makes, and neither takes 0.001 more', (speed, most) => {
+            const config = build(speed, 'normal');
+            const max = machinesMaxOf(config.setpoint.item, [{ id: 1, facts: computeMachineFacts(config.machines[0]) }])!;
+            expect(max.per_copy).toBeLessThan(most);
+            expect(isTargetAboveMax(most, 1, max)).toBe(false);
+            expect(refusalOf(withRate(config, most))).toBeUndefined();
+            expect(isTargetAboveMax(most + 0.001, 1, max)).toBe(true);
+            expectNoClockCanHold(refusalOf(withRate(config, most + 0.001)));
+            const filled = targetToFill({ target: { item: config.setpoint.item, items_per_second: max.per_copy, copies: 1 }, source: 'inferred' }).items_per_second;
+            expect(filled).toBe(Math.floor(most * 1000) / 1000);
+            expect(isTargetAboveMax(filled, 1, max)).toBe(false);
         });
     });
 

@@ -104,7 +104,18 @@ export function exactCycleLcm(a: number, b: number, rate: Ratio): number {
     return checked(x / gcdBigSigned(x, y) * y, 1n, message).get_numerator;
 }
 
-/** Compare to the sum of per-copy capacities without narrowing the sum. */
+/**
+ * Source of truth: how far a target may be over the most a build makes and still count as that most, as one part in this
+ * many. A capacity comes from doubles (the game's crafting speed, a recipe's yield), whose noise is some 1e-16 of it: a
+ * target typed as the exact decimal may be that much over. The planner's checks, the feasibility pass (checks.ts) and
+ * the page's limit all read it.
+ */
+export const CAPACITY_ROUNDING_PARTS = 1_000_000_000;
+
+/** Whether a rate is above a capacity by more than the rounding of the capacity (CAPACITY_ROUNDING_PARTS) */
+export const isAboveCapacity = (rate: number, capacity: number): boolean => rate > capacity * (1 + 1 / CAPACITY_ROUNDING_PARTS);
+
+/** Compare to the sum of per-copy capacities without narrowing the sum. `above` is by more than the capacity's rounding, as isAboveCapacity's; `below` and `equal` are exact. */
 export function compareRateToCapacity(rate: Ratio, parts: readonly Ratio[], copies: number) {
     let sum = { n: 0n, d: 1n };
     for (const part of parts) {
@@ -114,6 +125,7 @@ export function compareRateToCapacity(rate: Ratio, parts: readonly Ratio[], copi
     const c = ratioOf(fraction(copies));
     const total = reduce(sum.n * BigInt(c.numerator), sum.d * BigInt(c.denominator));
     const difference = BigInt(rate.numerator) * total.d - BigInt(rate.denominator) * total.n;
-    return { above: difference > 0n, equal: difference === 0n,
+    const rounding = BigInt(rate.denominator) * total.n;
+    return { above: difference * BigInt(CAPACITY_ROUNDING_PARTS) > rounding, below: difference < 0n, equal: difference === 0n,
         bound: total.d === 1n ? String(total.n) : `${total.n}/${total.d}` };
 }
