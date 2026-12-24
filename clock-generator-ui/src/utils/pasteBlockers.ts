@@ -1,13 +1,16 @@
-import { isItemRef, itemLabel as defaultItemLabel, type ItemRef } from 'clock-generator/light';
+import { entityLabel, isItemRef, itemLabel as defaultItemLabel, type ItemRef } from 'clock-generator/light';
 import type { ImportBuild, RepeatedUnitConversionPlan } from 'clock-generator/browser';
 import type { PastedBlueprint } from '../worker/types';
-import { BLUEPRINT_FAILED_PROMPT, entitiesByNumber, IMPORT_CAUSE_WORDS } from './blueprintPaste';
+import type { NamedEntity } from './entityMentions';
+import { BLUEPRINT_FAILED_PROMPT, entitiesByNumber, IMPORT_CAUSE_WORDS, pasteCauseName } from './blueprintPaste';
 
 /** A reason Import stays off, in its words; `progress` where it is a wait, not a fault */
 interface ImportCause {
     code: 'failed' | 'circuit-recipe' | 'requester' | ImportBuild['paste_causes'][number]['code'] | 'questions' | 'lane-rate' | 'product' | 'asking' | 'geometry' | 'crossings' | 'setpoint' | 'nothing';
     text: string;
     progress: boolean;
+    /** The entity of the paste that the words name */
+    names?: readonly NamedEntity[];
 }
 
 /** What decides whether a paste can be imported: the preview of what Import would apply, and the state of the paste */
@@ -47,13 +50,14 @@ export function pasteBlockers({ preview, writes_setpoint, blueprint, acknowledge
     const causes: ImportCause[] = [];
     if (blueprint?.failed) causes.push({ code: 'failed', text: BLUEPRINT_FAILED_PROMPT.text, progress: false });
     for (const number of blueprint?.missing_circuit_recipes ?? []) {
-        causes.push({ code: 'circuit-recipe', text: IMPORT_CAUSE_WORDS.missingCircuitRecipe(number), progress: false });
+        causes.push({ code: 'circuit-recipe', text: IMPORT_CAUSE_WORDS.missingCircuitRecipe(number), progress: false, names: [{ name: entityLabel('machine', number), entity: { entity_number: number } }] });
     }
     for (const blocker of blueprint?.requester_blockers ?? []) {
         causes.push({ code: 'requester', text: IMPORT_CAUSE_WORDS.requester(blocker, itemLabel), progress: false });
     }
     for (const cause of blueprint?.paste_causes ?? []) {
-        causes.push({ code: cause.code, text: IMPORT_CAUSE_WORDS.paste(cause, itemLabel), progress: false });
+        causes.push({ code: cause.code, text: IMPORT_CAUSE_WORDS.paste(cause, itemLabel), progress: false,
+            ...(cause.code !== 'quality-module' && { names: [{ name: pasteCauseName(cause), entity: { entity_number: cause.entity_number } }] }) });
     }
     if (blueprint !== null && blueprint.questions > 0) causes.push({ code: 'questions', text: IMPORT_CAUSE_WORDS.questions(blueprint.questions), progress: false });
     if (lane_rate_drafts > 0) causes.push({ code: 'lane-rate', text: `Correct the rate of ${lane_rate_drafts} ${lane_rate_drafts === 1 ? 'lane' : 'lanes'}.`, progress: false });

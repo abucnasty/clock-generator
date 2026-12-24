@@ -2,6 +2,7 @@ import { entityLabel } from 'clock-generator/light';
 import { laneSides, referenceOf } from './importSessionModel';
 import { LAYOUT_TILE_PX } from './layoutBounds';
 import { footprintOf, stretchOf, type RoutePiece, type RouteScene, type TileRect } from './layoutRouteScene';
+import type { PicturePlace } from './selectionIds';
 
 /** Where the picture stands: a tile at (tx, ty) is drawn at (tx · zoom · LAYOUT_TILE_PX + x, ty · zoom · LAYOUT_TILE_PX + y) */
 export interface RouteCamera { x: number; y: number; zoom: number }
@@ -65,6 +66,32 @@ export function panToShow(camera: RouteCamera, rect: TileRect, { width, height }
     const dx = shift(rect.min_x + camera.x / scale, rect.max_x + camera.x / scale, width);
     const dy = shift(rect.min_y + camera.y / scale, rect.max_y + camera.y / scale, height);
     return dx === 0 && dy === 0 ? camera : { ...camera, x: camera.x + dx, y: camera.y + dy };
+}
+
+/** The tiles a question about a belt is framed by: two and a half each way round its reference */
+export const aroundPiece = ({ x, y }: { x: number; y: number }): TileRect => footprintOf({ x, y, width: 5, height: 5 });
+
+/** What a place covers (a belt: each piece of its stretch), what of it must be in view, and what a view that zooms in frames */
+interface PlacedTiles { key: string; rects: TileRect[]; near: TileRect; around: TileRect }
+
+/** The tiles of a place; a belt is shown at the piece the place names, else at its stretch's reference. Null where the scene has none */
+export function placedIn(scene: RouteScene, place: PicturePlace): PlacedTiles | null {
+    if ('key' in place) {
+        const rect = scene.items.find(item => item.key === place.key)?.rect;
+        return rect === undefined ? null : { key: place.key, rects: [rect], near: rect, around: rect };
+    }
+    const stretch = stretchOf(scene, place.line);
+    const piece = scene.by_entity.get(place.piece ?? referenceOf({ route_pieces: stretch, lines: [] }, place.line)?.entity_number ?? -1);
+    return piece === undefined ? null : { key: `belt:${place.line}`, rects: stretch.map(footprintOf), near: footprintOf(piece), around: aroundPiece(piece) };
+}
+
+/** The camera that shows a place: a view closer than the whole build keeps its zoom and pans the least, any other zooms in */
+export function cameraTo(view: RouteCamera | null, { near, around }: PlacedTiles, bounds: TileRect | null, size: ViewSize, margin: number): RouteCamera {
+    const whole = routeFitOf(bounds, size);
+    if (view !== null && whole !== null && view.zoom > whole.camera.zoom) return panToShow(view, near, size, margin);
+    const framed = frameStretchOf(around, size);
+    // a small view cannot hold a large entity at the scale of a question
+    return panToShow(framed, near, size, 0) === framed ? framed : routeFitOf(near, size)!.camera;
 }
 
 /**

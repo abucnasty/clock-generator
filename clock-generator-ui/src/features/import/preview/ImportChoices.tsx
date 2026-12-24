@@ -22,6 +22,7 @@ import { toWholeRow } from '@/utils/selectionIds';
 import { PLEASE_CHECK, productivityText, speedText } from '@/utils/blueprintPaste';
 import type { PastedBlueprint } from '@/worker/types';
 import { TARGET_CAPTION_ID, TARGET_MAXIMUM_ID, TARGET_REPLACES_ID, crossingText, machineNumbersOf, type BlueprintChange } from './pendingImport';
+import { PictureLink } from '../questions/PictureLink';
 import type { ImportPreviewState } from './useImportPreviewState';
 
 interface ImportChoicesProps {
@@ -169,7 +170,7 @@ export function ImportChoices({ state, current_form, current_target, names, item
                 </Box>
             </Disclosure>
             {requester_notes.map(note => <Typography key={note.entity_number} variant="body2">
-                Requester chest {note.entity_number} is treated as having its requested items available.
+                <PictureLink name={`Requester chest ${note.entity_number}`} entity={{ entity_number: note.entity_number }} /> is treated as having its requested items available.
             </Typography>)}
         </Box>
     );

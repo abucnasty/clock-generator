@@ -8,6 +8,7 @@ import { circuitFilterCheck, circuitFilterLabel, entitiesByNumber, GROUPED_NOTE,
 import { removeFilterSlot, setFilterSlot } from '@/utils/inserterFilters';
 import type { PastedBlueprint } from '@/worker/types';
 import { circuitFilterRows } from './importPanelWords';
+import { PictureLink } from './PictureLink';
 
 /** The Import settings button: a warning count where circuit filters wait to be checked, so they are never hidden */
 export function ImportSettingsButton({ checks, open, onClick }: { checks: number; open: boolean; onClick: () => void }) {
@@ -25,7 +26,7 @@ function NoRowList({ label, entity, rows }: { label: string; entity: 'machine' |
     if (rows.length === 0) return null;
     return <Box component="ul" aria-label={label} sx={{ m: 0, pl: 2.5 }}>
         {rows.map(row => <Typography key={row.entity_number} component="li" variant="body2" {...(entity === 'machine' && { 'data-not-clocked': row.entity_number })}>
-            {entityLabel(entity, row.entity_number)}, {row.words}
+            <PictureLink name={entityLabel(entity, row.entity_number)} entity={{ entity_number: row.entity_number }} />, {row.words}
         </Typography>)}
     </Box>;
 }

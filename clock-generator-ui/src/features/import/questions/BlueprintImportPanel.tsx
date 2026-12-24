@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Alert, Box, Button, Chip, Typography } from '@mui/material';
 import type { ImportCutLane, ImportEntity, ImportNote } from 'clock-generator/browser';
@@ -18,7 +18,8 @@ import { FactorioIcon } from '@/controls/FactorioIcon';
 import { WithQuality } from '@/controls/QualityBadge';
 import { PartPicker, ProductPicker, type CutLaneAsk } from './PartPicker';
 import { partTintsOf } from '@/utils/partTints';
-import { entityAtPicture, outlineToWhole, pictureKeyOf } from '@/utils/selectionIds';
+import { announceText } from '@/utils/announcer';
+import { entityAtPicture, outlineToWhole, pictureKeyOf, type MessageEntity } from '@/utils/selectionIds';
 import { LayoutView } from '@/components/LayoutView';
 import type { LayoutRouteMode } from '@/components/LayoutRouteView';
 import { ResearchProfileSelect } from '@/components/ResearchProfileSelect';
@@ -26,6 +27,8 @@ import { ImportReviewPanel } from './ImportReviewPanel';
 import { ImportSettingsButton, ImportSettingsPanel } from './ImportSettingsPanel';
 import { circuitFilterRows, HEADING_ARROW, PART_WORDS } from './importPanelWords';
 import { fixedBeltsOf, reviewSummariesOf, routeAnswersOf, SUBJECT_HEADING, useImportPicture } from './importPicture';
+import { PictureLink } from './PictureLink';
+import { PictureLinksContext } from './usePictureLinks';
 import { DefaultsList, Editor, FindBelt, ImportPictureArea, SubjectHeading } from './ImportPanelParts';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
 
@@ -89,6 +92,26 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
         }
     }, [rows, itemLabel]);
 
+    // the entity of the link followed last, marked in the picture until the user moves on; each following is a request of its own
+    const links = useContext(PictureLinksContext);
+    const [followed, setFollowed] = useState<{ entity: MessageEntity; request: number } | null>(null);
+    const requests = useRef(0);
+    const mark = useMemo(() => {
+        const place = followed === null ? null : links?.placeOf(followed.entity) ?? null;
+        return place === null ? null : { place, request: followed!.request };
+    }, [followed, links]);
+    useEffect(() => {
+        if (links === null) return;
+        links.show.current = (entity, name) => {
+            setFollowed({ entity, request: ++requests.current });
+            if (short) setMapOpen(true);
+            // on a phone Find a belt covers the picture
+            if (narrow) setFindOpen(false);
+            announceText(live.current, `Moved to ${name}`);
+        };
+        return () => { links.show.current = null; };
+    }, [links, short, narrow]);
+
     // a deliberate move puts the focus on the subject's heading and says where it went; an answer or a recheck moves nothing
     const moved = useRef(false);
     const go = (move: () => void) => { moved.current = true; move(); };
@@ -96,6 +119,7 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
     useEffect(() => {
         if (!moved.current) return;
         moved.current = false;
+        setFollowed(null);
         document.getElementById(SUBJECT_HEADING)?.focus();
         const open = openRowsOf(rows, session.blocking_drafts).length;
         if (live.current) live.current.textContent = `Moved to ${nameOf(current)}, ${open} open ${open === 1 ? 'answer' : 'answers'}`;
@@ -142,6 +166,7 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
             const keys = unitsOfMachines(ids);
             // a box that holds no machine keeps the selection
             if (keys.length === 0) return;
+            setFollowed(null);
             setBoxed(keys.join(','));
             selectUnits(keys);
         },
@@ -180,7 +205,9 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
             ...(navigation.current.reference !== null && { reference: navigation.current.reference }),
         },
         answers: answers_map, view: navigation.current.view, onViewChange: view => session.update({ view }),
+        mark, onFocusMove: () => setFollowed(null),
         onActivate: (subject, pick) => {
+            setFollowed(null);
             if (subject.kind === 'section' && subject.id !== undefined) { pickSection(subject.id); return; }
             if (subject.kind === 'machine' && subject.id !== undefined) { if (view === 'scope') pickMachine(subject.id); return; }
             if (subject.kind === 'drill') { go(() => session.goTo({ kind: 'drill', place: subject.order })); return; }
@@ -252,7 +279,7 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
             <a href="#import-find" onClick={event => { event.preventDefault(); setFindOpen(true); requestAnimationFrame(() => document.querySelector<HTMLElement>('#import-find input')?.focus()); }}>Find by name</a>
         </Box>
         <ImportPictureArea folded={map_folded} grows={!lower_grows} title={nameOf(current)} arrow={active_pair?.heading ? HEADING_ARROW[active_pair.heading] : undefined}
-            onExpand={() => setMapOpen(open => !open)} expanded={map_open} short={short}
+            onExpand={() => setMapOpen(open => !open)} expanded={map_open} short={short} shown={followed?.request}
             find={find_open ? <FindBelt id="import-find" lines={lines} stops={stops} onPick={place => { openBelt(place); if (narrow) setFindOpen(false); }} onClose={() => setFindOpen(false)} /> : null}
             narrow={narrow}>
             {height => <LayoutView unit_outline={outline} part_tints={part_tints} box={box} taken={taken} machines={feed.machines} inserters={feed.inserters} belts={feed.belts}
@@ -368,7 +395,9 @@ function NoteLine({ note, text, entity }: { note: ImportNote; text: string; enti
     }
     const supply_omission = note.code === 'inserter-left-out:unused-supply' || note.code === 'inserter-left-out:splitter-supply';
     const name = supply_omission ? `Inserter ${note.entity_number} in the blueprint` : entityName(entity, itemLabel);
-    const words = note.code === 'unread:copy-offset' ? sentenceStart(text) : `${name}: ${text}`;
+    // an entry the import does not read can have the number of one it reads
+    const named = entity !== undefined && note.subject_name === undefined ? <PictureLink name={name} entity={{ entity_number: note.entity_number }} /> : name;
+    const words = note.code === 'unread:copy-offset' ? sentenceStart(text) : <>{named}: {text}</>;
     return <Box component="li" data-note={note.code} sx={{ mb: 0.25 }}>
         <Typography variant="body2" component="span">
             {entity && <Box component="span" sx={{ verticalAlign: 'middle', mr: 0.5, display: 'inline-flex' }}>

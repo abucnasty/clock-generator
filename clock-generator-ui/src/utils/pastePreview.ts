@@ -56,7 +56,7 @@ export function pastePreview(current: ConfigFormData, incoming: PastedEntities, 
     const geometry_problem = spatial_crossing
         ? `${entityLabel('inserter', spatial_crossing.owner_id)} has an imported drop position tied to its route. Import its inserters and referenced entities together, or open a complete edited configuration file; this selection would reuse geometry with different entities.`
         : null;
-    return { counts, crossings, geometry_problem };
+    return { counts, crossings, geometry_problem, geometry_inserter: spatial_crossing?.owner_id };
 }
 
 /** Whether every row of the build after import comes from the paste: no list is left out, and no row of the current build stays */
