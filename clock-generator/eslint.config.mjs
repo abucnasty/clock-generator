@@ -131,7 +131,7 @@ function baseNamingRules() {
 
 export default defineConfig([
   // .scratch: files that a local blast generates; Git ignores them too
-  globalIgnores(['dist', '**/.scratch']),
+  globalIgnores(['dist', 'dist-page', '**/.scratch']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [
@@ -139,7 +139,7 @@ export default defineConfig([
       tseslint.configs.recommended,
     ],
     languageOptions: {
-      ecmaVersion: 2020,
+      ecmaVersion: 2022,
       globals: globals.node,
       parserOptions: {
         // the types come from the nearest tsconfig.json. A second one below this folder makes ESLint load the engine twice

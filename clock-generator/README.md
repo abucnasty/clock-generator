@@ -31,11 +31,12 @@ compiler's API load version 6 (`typescript`, which is `@typescript/typescript6`)
 | Settings | Read by |
 |----------|---------|
 | `tsconfig.build.json` | the build: the sources without their tests, into `dist/`; Knip, to find the source of a built file |
+| `tsconfig.page.json` | the production build of the page ([page-build.cjs](ci/page-build.cjs)), which compiles the engine once more, as ES modules, into `dist-page/` |
 | `tsconfig.tests.json` | `npm run test:typecheck`: the sources and all tests |
 | `tsconfig.json` | ESLint and editors, which look for this name: every TypeScript file of the folder |
 
-No build empties `dist/`. The build of a source that was deleted or renamed stays there until you remove `dist/`; the next build
-writes it anew.
+No build empties `dist/` or `dist-page/`. The build of a source that was deleted or renamed stays there until you remove the folder;
+the next build writes it anew.
 
 The native add-on requires the Rust toolchain described in the [core build instructions](../clock-generator-core/README.md#install-rust).
 

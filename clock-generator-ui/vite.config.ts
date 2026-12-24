@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { defineConfig, loadEnv, searchForWorkspaceRoot, type Plugin } from 'vite'
+import { buildForPage } from 'clock-generator/page-build'
+import { defineConfig, loadEnv, normalizePath, searchForWorkspaceRoot, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { durationSequencer } from './scripts/duration-sequencer.ts'
 import { gameDataPlugin } from './scripts/game-data-plugin.ts'
@@ -21,10 +22,9 @@ const preview_commit = /^[0-9a-f]{7,40}$/.test(process.env.PREVIEW_COMMIT ?? '')
 const shipped_wasm = fileURLToPath(new URL('./src/worker/core/engine_wasm_session.wasm', import.meta.url))
 
 // Bind comparison workers to the generator and planning code used by this build.
-function revision(path: string, enabled: boolean, wasm_file: string) {
+function revision(path: string, enabled: boolean, wasm_file: string, engine: string) {
   if (!enabled) return 'disabled'
-  const entry = createRequire(import.meta.url).resolve('clock-generator')
-  const root = new URL('./' + path, pathToFileURL(entry))
+  const root = pathToFileURL(resolve(engine, path) + '/')
   const hash = createHash('sha256')
   for (const file of readdirSync(root, { recursive: true, encoding: 'utf8' }).sort()) {
     if (file.endsWith('.js')) hash.update(JSON.stringify([file, createHash('sha256').update(readFileSync(new URL(file, root))).digest('hex')]))
@@ -101,15 +101,19 @@ export default defineConfig(({ command, mode }) => {
   if (local_wasm_env && !existsSync(wasm_file)) {
     throw new Error(`CLOCK_CORE_WASM points to a missing file: ${wasm_file}. Build it with npm run build:core:local.`)
   }
+  // The production build bundles a build of the engine of its own, brought up to date here (clock-generator/ci/page-build.cjs)
+  const page_build = command === 'build' ? buildForPage() : undefined
+  const engine = page_build?.folder ?? dirname(createRequire(import.meta.url).resolve('clock-generator'))
+  const engine_aliases = (page_build?.entries ?? []).map(({ name, file }) => ({ find: new RegExp(`^${name}$`), replacement: normalizePath(file) }))
   const plugins = [...(local_wasm_env ? [localCoreWasm(wasm_file)] : []), react(), gameDataPlugin(), uiBoundaries(), ...(process.env.VITEST ? [muiImports()] : [])]
   return {
   plugins,
-  resolve: { alias: aliases },
+  resolve: { alias: [...aliases, ...engine_aliases] },
   ...(local_wasm_env ? { server: { fs: { allow: [searchForWorkspaceRoot(process.cwd()), dirname(wasm_file)] } } } : {}),
   define: {
-    ORDINARY_ENGINE_REVISION: JSON.stringify(revision('', true, wasm_file)),
-    KEPLER_ENGINE: JSON.stringify(revision('', enabled, wasm_file)),
-    KEPLER_PLANNING: JSON.stringify(revision('crafting/plan/', enabled, wasm_file)),
+    ORDINARY_ENGINE_REVISION: JSON.stringify(revision('', true, wasm_file, engine)),
+    KEPLER_ENGINE: JSON.stringify(revision('', enabled, wasm_file, engine)),
+    KEPLER_PLANNING: JSON.stringify(revision('crafting/plan/', enabled, wasm_file, engine)),
     APP_VERSION: JSON.stringify(package_json.version),
     CHANGELOG_TEXT: JSON.stringify(changelog),
     PREVIEW_COMMIT: JSON.stringify(preview_commit),

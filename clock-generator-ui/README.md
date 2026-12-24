@@ -16,6 +16,8 @@ WebAssembly simulator built (`npm run build:core`) first.
 - `npm run build` runs the build of `../clock-generator`, `build:core` (compiles the WebAssembly
   simulator from `../clock-generator-core`), `typecheck` and `vite build` (including
   [the UI boundary check](scripts/ui-boundaries.ts)) into `dist/`.
+  `vite build` first brings `../clock-generator/dist-page/` up to date, the engine as ES modules, and bundles that one: Vite
+  drops the parts of it that the page never calls. The dev server and the tests run the engine's `dist/`.
 - `npm run typecheck` checks the app (`tsconfig.app.json`) and the settings of Vite with their scripts (`tsconfig.node.json`).
   `tsconfig.json` is for ESLint and editors, which look for this name: every TypeScript file of the folder.
 - `npm run lint` ([scripts/lint.mjs](scripts/lint.mjs)) runs, side by side, ESLint ([eslint.config.js](eslint.config.js)),

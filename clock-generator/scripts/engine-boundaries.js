@@ -225,7 +225,7 @@ if (base !== root) {
     }
 
     const kinds = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
-    const pending = new Set(ts.sys.readDirectory(base, kinds, ["node_modules", "dist"]));
+    const pending = new Set(ts.sys.readDirectory(base, kinds, ["node_modules", "dist", "dist-page"]));
     const productFiles = new Set([...pending].filter(file => {
         const name = path.relative(base, file).split(path.sep).join("/");
         return name.startsWith("src/") && !/(?:\.d\.ts$|\.(?:test|spec)\.[^.]+$|\/(?:test|tests|__tests__)\/)/.test(name);

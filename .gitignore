@@ -21,6 +21,7 @@ node_modules/
 
 # Build output of the generator and the UI
 dist
+dist-page
 
 # TypeScript cache
 *.tsbuildinfo
