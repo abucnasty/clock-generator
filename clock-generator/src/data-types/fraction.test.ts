@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+// The version is pinned: Fraction reads a decimal digit by digit as this one does. A later one reads the nearest simple
+// fraction (68.89999866485596 as 72246885/1048576), and the generator would calculate with other numbers.
 import * as Library from "fractionability";
 import Fraction, { fraction } from "./fraction";
 
