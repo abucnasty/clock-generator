@@ -32,6 +32,10 @@ The flow direction is a fact of the belt, not of each lane: `flow_direction` on 
 An export lane can have a secondary setpoint (`consumption_per_second`). That rate tells what goes off the end of the
 lane. Thus the lane states no lane end, and its end is an infinite end.
 
+The secondary setpoint of a by-product has no effect: the generator reads that lane as one with an infinite end and no
+rate. An item is a by-product when inserters take it straight from machines that also make an item that the setpoint needs, it is not
+the main result of these machines, and no machine of the build takes it in. The import asks no rate for such a lane.
+
 ## The end of a lane that states none
 
 The generator finds the role of each lane from the inserters, item by item
