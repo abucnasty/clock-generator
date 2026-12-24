@@ -583,6 +583,10 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     if fill_late && !planning {
         return Err("run option fill_late_output_hands outside a planning run".into());
     }
+    let belt_inputs_on_latch = o.belt_inputs_on_latch == Some(true);
+    if belt_inputs_on_latch && !fill_late {
+        return Err("run option belt_inputs_on_latch without fill_late_output_hands".into());
+    }
     let outputs: Vec<usize> = plan
         .all_output_inserters
         .iter()
@@ -697,7 +701,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         }
         // useControls on a live list, in the context's order: the swap, then `controlSwapped` alarms the member
         let configured = build.configured_controls(exact_period.filter(|_| o.exact_window_cycle.is_some()), plan)?;
-        let planned = planning::controls_of(&world, &labels, &build.plan_build(), plan, &inserter_clocks, relative_start, fill_late, &configured)?;
+        let planned = planning::controls_of(&world, &labels, &build.plan_build(), plan, &inserter_clocks, relative_start, fill_late, belt_inputs_on_latch, &configured)?;
         late_output_hands = planned.late_output_hands;
         for (k, control) in planned.inserters.into_iter().enumerate() {
             use_control(&mut world.inserters[k], control, false);

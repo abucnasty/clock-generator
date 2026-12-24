@@ -102,9 +102,11 @@ pub struct RunOptions {
     pub pickup_start: Option<String>,
     /// Hold the output inserters whose hand is filled late to their planned hand alone, and count the output over the
     /// warm-up's repeat (`RunOptions.fill_late_output_hands`): only `true`
-    /// is asked. Refused by name: a chest-fed input on its latch alone, the count over a proven repeat, a run that is
-    /// not a planning run
+    /// is asked. Refused by name in a run that is not a planning run
     pub fill_late_output_hands: Option<bool>,
+    /// With `fill_late_output_hands`, also run the belt-fed inputs that one window cannot feed on their latch alone
+    /// (`RunOptions.belt_inputs_on_latch`): only `true` is asked. Refused by name without `fill_late_output_hands`
+    pub belt_inputs_on_latch: Option<bool>,
     /// The output machines keep their main product at the start (`RunOptions.keep_output_buffers`, `setUpTheStart`,
     /// unclocked-run.ts 1102-1120): read in a planning run only; a cold run that asks it is refused by name (no run does)
     pub keep_output_buffers: Option<bool>,

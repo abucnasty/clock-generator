@@ -33,7 +33,7 @@ fn from_start_and_duration(start: f64, duration: f64) -> Range {
 
 /// `computeSimulationMode` of an inserter that takes from a machine is NORMAL (`trimEndsToAvoidBackSwingWakeLists`)
 pub(crate) fn output_mode_is_normal(world: &World, labels: &Labels, b: &PlanBuild, plan: &Plan, a: &PlanInserter) -> Res<bool> {
-    let f = Factory { world, labels, b, plan, cycle: plan.total_duration_ticks.to_decimal(), fractional: false, fill_late: false };
+    let f = Factory { world, labels, b, plan, cycle: plan.total_duration_ticks.to_decimal(), fractional: false, fill_late: false, belt_inputs_on_latch: false };
     let (mi, m) = f.machine(&a.source).ok_or(format!("{}: its source {} is not a machine of the build", a.key, a.source))?;
     Ok(f.output_mode(a, mi, m)? == Mode::Normal)
 }
@@ -67,6 +67,8 @@ struct Factory<'a> {
     fractional: bool,
     /// `RunOptions.fill_late_output_hands`
     fill_late: bool,
+    /// `RunOptions.belt_inputs_on_latch`
+    belt_inputs_on_latch: bool,
 }
 
 impl<'a> Factory<'a> {
@@ -474,10 +476,11 @@ pub fn controls_of(
     unplanned: &[crate::plan::InserterClock],
     relative_start: i64,
     fill_late: bool,
+    belt_inputs_on_latch: bool,
     configured: &std::collections::HashMap<String, Control>,
 ) -> Res<PlannerControls> {
     let fractional = plan.cycle_multiplier.is_some();
-    let f = Factory { world, labels, b, plan, cycle: plan.total_duration_ticks.to_decimal(), fractional, fill_late };
+    let f = Factory { world, labels, b, plan, cycle: plan.total_duration_ticks.to_decimal(), fractional, fill_late, belt_inputs_on_latch };
     // `alwaysEnabledInserters`: the inserters between the machines of a loop of machines
     let free = always_enabled(b);
     let mut inserters = Vec::new();
@@ -606,7 +609,7 @@ fn output_hand_filled_late(f: &Factory, key: &str) -> Res<(String, bool)> {
     Ok((machine, late))
 }
 
-/// `feedsALateOutputHandOnItsLatch` of a chest-fed input of a terminal machine, with `fill_late_output_hands`: one planned
+/// `feedsALateOutputHandOnItsLatch` of a belt- or chest-fed input of a terminal machine, with `fill_late_output_hands`: one planned
 /// item, more of it in an output cycle than the machine takes in up to its automated insertion limit and one hand, and an
 /// output inserter of that machine whose hand is filled late; never under a target that counts an item destroyed (the
 /// core makes no exhaust plan)
@@ -725,12 +728,14 @@ fn control_of(f: &Factory, a: &PlanInserter, tree: &mut Tree, relative_start: i6
             // An idle pickup has no transfer to schedule. Leave it enabled like a pickup into a chest.
             return Ok(tree.push(Node::Fixed(true)));
         }
-        // a belt into a machine: its window into a terminal machine, then the refill (the factory 222-266)
+        // a belt into a machine: its window into a terminal machine, then the refill (the factory 222-266); the refill alone
+        // where the input feeds a late output hand (`feedsALateOutputHandOnItsLatch`, with `belt_inputs_on_latch`)
         let t = transfer?;
         let terminal = f.plan.output_machines.contains(&m.key);
         let fractional_items = t.items.len() > 1 && t.items.iter().any(|(_, x)| x.denominator() > 1.0);
         let mut children = Vec::new();
-        if !f.fractional && terminal && !fractional_items {
+        let on_latch = f.belt_inputs_on_latch && feeds_a_late_output_hand_on_its_latch(f, t, m)?;
+        if !f.fractional && terminal && !fractional_items && !on_latch {
             children.push(to_machine_window(f, a, mi, m, tree)?);
         }
         if f.plan.swings_overridden && terminal && fractional_items {
