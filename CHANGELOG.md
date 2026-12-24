@@ -24,6 +24,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: large builds, such as supercapacitors at high rates, generate clocks faster
 - generation: finding a clock with fewer inserter wake-ups takes less time on many builds
 - ui: pasting asks for a belt lane's item and supply on one screen
+- ui: the import says that circuit wires and combinators were removed
 
 ### Fixed
 - simulation: a productivity bonus now pays from 1 microsecond of recipe time before its bar is full

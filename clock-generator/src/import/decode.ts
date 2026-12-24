@@ -25,7 +25,7 @@ export type GameVersion = { major: number; minor: number; patch: number; build: 
 
 export type DecodeOutcome =
     | { kind: "problem"; problem: DecodeProblem }
-    | { kind: "blueprint"; version: GameVersion | null; entities: BlueprintEntityRead[]; tiles?: BlueprintTile[] };
+    | { kind: "blueprint"; version: GameVersion | null; entities: BlueprintEntityRead[]; tiles?: BlueprintTile[]; circuit_wires?: true };
 
 export type BlueprintTile = { name: string; position: { x: number; y: number } };
 
@@ -289,18 +289,24 @@ function wiredOf(wires: unknown): Set<number> {
     return wired;
 }
 
+/** Whether a row of `wires` is a circuit wire: its connectors are 1 to 4, and those of a power wire are 5 and higher */
+export const isCircuitWire = (row: readonly unknown[]): boolean =>
+    [row[1], row[3]].some(connector => typeof connector === "number" && connector >= 1 && connector <= 4);
+
 function readBlueprint(blueprint: Json): DecodeOutcome {
     const version = optional(blueprint, "version", readVersion) ?? null;
     if (version !== null && version.major < 2) return { kind: "problem", problem: "game-version" };
     const raw = optional(blueprint, "entities", requireList) ?? [];
-    const wired = wiredOf(field(blueprint, "wires"));
+    const wires = field(blueprint, "wires");
+    const wired = wiredOf(wires);
+    const circuit_wires = Array.isArray(wires) && wires.some(row => Array.isArray(row) && isCircuitWire(row));
     const entities = raw.map(readEntity).map((e) => (wired.has(e.entity_number) ? { ...e, wired: true as const } : e)).sort((a, b) => compareNumbers(a.entity_number, b.entity_number));
     if (entities.length === 0) return { kind: "problem", problem: "no-entities" };
     const raw_tiles = field(blueprint, "tiles");
     const tiles = Array.isArray(raw_tiles) ? raw_tiles.filter((tile: unknown): tile is BlueprintTile =>
         isRecord(tile) && typeof tile.name === "string" && isRecord(tile.position)
         && Number.isInteger(tile.position.x) && Number.isInteger(tile.position.y)) : [];
-    return { kind: "blueprint", version, entities, ...(tiles.length > 0 && { tiles }) };
+    return { kind: "blueprint", version, entities, ...(tiles.length > 0 && { tiles }), ...(circuit_wires && { circuit_wires }) };
 }
 
 /**
