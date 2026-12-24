@@ -106,7 +106,7 @@ jobs:
       - uses: actions/setup-node@v7
         if: steps.due.outputs.due != 'false'
         with:
-          node-version: 24
+          node-version: 26
 
       # from the cache, or compiled beside the next steps (see .github/actions/rust-core)
       - name: Rust core
@@ -127,7 +127,7 @@ jobs:
           path: |
             node_modules
             clock-generator/node_modules
-          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       - name: Install
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
@@ -140,7 +140,7 @@ jobs:
           path: |
             node_modules
             clock-generator/node_modules
-          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # as for the generation tests: vitest starts the files that took longest in the run before. One series for each shard count and shard.
       - name: Durations of the last unit tests
@@ -198,7 +198,7 @@ jobs:
       - uses: actions/setup-node@v7
         if: steps.due.outputs.due != 'false'
         with:
-          node-version: 24
+          node-version: 26
 
       # one install in the root serves the engine and the page. It runs only when the cache holds none for these package files (exact
       # key, no fallback to an older entry), and is saved at once, before any tool writes into it. The key is the same in every job of the page.
@@ -211,7 +211,7 @@ jobs:
             node_modules
             clock-generator/node_modules
             clock-generator-ui/node_modules
-          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       - name: Install
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
@@ -226,7 +226,7 @@ jobs:
             node_modules
             clock-generator/node_modules
             clock-generator-ui/node_modules
-          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # knip, knip:prod, type checks, build and lint of the engine, and type check, lint and icons of the page, side by side on the
       # machine's 4 processors. All run to their end, and the last lines name those that failed
@@ -260,7 +260,7 @@ jobs:
       - uses: actions/setup-node@v7
         if: steps.due.outputs.due != 'false'
         with:
-          node-version: 24
+          node-version: 26
 
       # before the compile starts: both use cargo's registry, and this one must not write into it while the compile reads it
       - name: Cargo registry and target folder
@@ -401,7 +401,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
 
       # `npm ci` runs only when the cache holds no node_modules for these package files (exact key, no fallback to an older entry);
       # it saves the entry at once, before any tool writes into node_modules. The key is the same in every job of the engine.
@@ -413,7 +413,7 @@ jobs:
           path: |
             node_modules
             clock-generator/node_modules
-          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       - name: Install
         if: steps.modules.outputs.cache-hit != 'true'
@@ -426,7 +426,7 @@ jobs:
           path: |
             node_modules
             clock-generator/node_modules
-          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # builds the engine first: the generator reads the schema from dist/
       - name: Configuration file fields topic is current
@@ -486,7 +486,7 @@ jobs:
       - uses: actions/setup-node@v7
         if: steps.due.outputs.due != 'false'
         with:
-          node-version: 24
+          node-version: 26
 
       # from the cache, or compiled beside the next steps (see .github/actions/rust-core)
       - name: Rust core
@@ -507,7 +507,7 @@ jobs:
           path: |
             node_modules
             clock-generator/node_modules
-          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       - name: Install
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
@@ -520,7 +520,7 @@ jobs:
           path: |
             node_modules
             clock-generator/node_modules
-          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # Vitest starts the files that took longest in the run before; without its results it starts the largest files,
       # and a short file that is one of the slowest, started last, runs alone for minutes. The results are saved at
@@ -634,7 +634,7 @@ jobs:
       - uses: actions/setup-node@v7
         if: steps.due.outputs.due != 'false'
         with:
-          node-version: 24
+          node-version: 26
 
       # from the cache, or compiled beside the next steps (see .github/actions/rust-core)
       - name: Rust core
@@ -655,7 +655,7 @@ jobs:
           path: |
             node_modules
             clock-generator/node_modules
-          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       - name: Install
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
@@ -668,7 +668,7 @@ jobs:
           path: |
             node_modules
             clock-generator/node_modules
-          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
+          key: node-modules-engine-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # beside the compile of the Rust core; blast.sh does not build again
       - name: Build
@@ -803,7 +803,7 @@ jobs:
       - uses: actions/setup-node@v7
         if: steps.due.outputs.due != 'false'
         with:
-          node-version: 24
+          node-version: 26
 
       # from the cache, or compiled beside the next steps (see .github/actions/rust-core)
       - name: Rust core
@@ -824,7 +824,7 @@ jobs:
             node_modules
             clock-generator/node_modules
             clock-generator-ui/node_modules
-          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       - name: Install
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
@@ -839,7 +839,7 @@ jobs:
             node_modules
             clock-generator/node_modules
             clock-generator-ui/node_modules
-          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # the UI links to the built engine
       - name: Build the engine
@@ -947,7 +947,7 @@ jobs:
       - uses: actions/setup-node@v7
         if: steps.due.outputs.due != 'false'
         with:
-          node-version: 24
+          node-version: 26
 
       # from the cache, or compiled beside the next steps (see .github/actions/rust-core)
       - name: Rust core
@@ -968,7 +968,7 @@ jobs:
             node_modules
             clock-generator/node_modules
             clock-generator-ui/node_modules
-          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       - name: Install
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
@@ -983,7 +983,7 @@ jobs:
             node_modules
             clock-generator/node_modules
             clock-generator-ui/node_modules
-          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # the tests load the built engine (clock-generator/dist), and the UI links to it
       - name: Build the engine
@@ -1070,7 +1070,7 @@ jobs:
       - uses: actions/setup-node@v7
         if: steps.due.outputs.due != 'false'
         with:
-          node-version: 24
+          node-version: 26
 
       # from the cache, or compiled beside the next steps (see .github/actions/rust-core)
       - name: Rust core
@@ -1091,7 +1091,7 @@ jobs:
             node_modules
             clock-generator/node_modules
             clock-generator-ui/node_modules
-          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       - name: Install
         if: steps.due.outputs.due != 'false' && steps.modules.outputs.cache-hit != 'true'
@@ -1106,7 +1106,7 @@ jobs:
             node_modules
             clock-generator/node_modules
             clock-generator-ui/node_modules
-          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
+          key: node-modules-all-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}
 
       # the UI links to the built engine
       - name: Build the engine

@@ -504,7 +504,7 @@ describe('the compiled Rust core in test.yml', () => {
                 const restore = steps.find(step => step.id === 'modules')!;
                 expect.soft(restore.with, id).toEqual({
                     path: `node_modules\nclock-generator/node_modules\n${kind === 'all' ? 'clock-generator-ui/node_modules\n' : ''}`,
-                    key: `node-modules-${kind}-\${{ runner.os }}-\${{ runner.arch }}-node24-\${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}`,
+                    key: `node-modules-${kind}-\${{ runner.os }}-\${{ runner.arch }}-node26-\${{ hashFiles('package.json', 'package-lock.json', 'clock-generator/package.json', 'clock-generator-ui/package.json') }}`,
                 });
                 expect.soft(workflow.step(id, 'Save node_modules').with, id).toEqual(restore.with);
             }

@@ -1,4 +1,4 @@
-/** Node's file reading and environment, which the page's code does not have the types of: the tests run in Node 22 or later */
+/** Node's file reading and environment, which the page's code does not have the types of: the tests run in Node 26 */
 const { process } = globalThis as unknown as {
     process: {
         cwd(): string;

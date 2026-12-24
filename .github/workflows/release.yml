@@ -187,7 +187,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
 
       # the Rust core's module, which the UI's `npm run build` compiles from clock-generator-core: a failed compile fails
       # the build, so nothing is deployed without it. Needs no file of the tag: a tag from before the core builds no module
@@ -237,7 +237,7 @@ jobs:
       - uses: actions/setup-node@v7
         if: steps.cloudflare.outputs.ready == 'true'
         with:
-          node-version: 24
+          node-version: 26
 
       # the Rust core's module, which `npm run build` compiles from clock-generator-core: a failed compile fails the build,
       # so no preview goes up without it. No cache, as in `production`: a job with secrets builds from the commit alone

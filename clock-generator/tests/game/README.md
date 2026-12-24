@@ -12,7 +12,7 @@ ordinary CI runs simulator tests and type-checks this code without producing new
 
 ## Setup
 
-Use Node 24+ and install dependencies with `npm ci` from the root folder. Copy `.env.example` to `.env` if
+Use Node 26 and install dependencies with `npm ci` from the root folder. Copy `.env.example` to `.env` if
 needed; preserve an existing `.env`. Set `FACTORIO_PATH` to an executable or install directory and
 `FACTORIO_HARNESS_SAVE=resources/clock_generator_staging.zip`. Use Factorio with the staging save's dependencies
 (including Space Age for these pickups). Current pickup calibration used Factorio 2.1.21, legendary stack inserters,
