@@ -30,7 +30,8 @@ WebAssembly simulator built (`npm run build:core`) first.
   logistic science example and checks the worker reference builds in headless Chromium, on the dev server and on the
   built `dist/`, failing on any error the page or a worker reports. `npm run test:browser -- --part 1/2` runs one part of
   its steps ([scripts/browser-steps.ts](scripts/browser-steps.ts)). It needs `npm run build` first and, once,
-  `npx playwright install --only-shell chromium`.
+  `PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install --only-shell chromium`. Checkouts share the browsers, and without
+  the variable an install removes those of other Playwright versions.
 - Vite copies the game data and the example builds ("Try an example") from `../clock-generator/resources` into
   `public/` whenever it starts, for `dev` and `build` alike ([scripts/game-data-plugin.ts](scripts/game-data-plugin.ts)),
   and the dev server copies them again and reloads the page when they change.
