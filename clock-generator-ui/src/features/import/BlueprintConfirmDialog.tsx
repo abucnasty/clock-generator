@@ -6,9 +6,12 @@ import { ItemPickerField } from '@/controls/ItemPickerField';
 import { BlueprintImportPanel, BlueprintNotes } from './questions/BlueprintImportPanel';
 import { ImportProvider } from './questions/ImportProvider';
 import { withoutAnswer, withoutAnswers } from './questions/answers';
+import { LinkedText, PictureLinks } from './questions/PictureLink';
+import { beltLaneLabel } from '@/utils/entityLabel';
 import { CIRCUITS_REMOVED, sharedLaneText } from '@/utils/blueprintPaste';
 import { SUBJECT_HEADING } from './questions/importPicture';
-import { ChooseWhatToImport, CopyFallbackLine, DENSE_ALERT, ImportActions, PasteAlerts, PasteGuidance, type ConfigImportConfirmDialogProps } from './preview/ImportDialogParts';
+import { ChooseWhatToImport, CopyFallbackLine, ImportActions, PasteAlerts, PasteGuidance, type ConfigImportConfirmDialogProps } from './preview/ImportDialogParts';
+import { DENSE_ALERT } from './preview/denseAlert';
 import { ImportChoices } from './preview/ImportChoices';
 import { PlanAs } from './preview/PlanAs';
 import { machineNumbersOf, overridesInEveryCopy } from './preview/pendingImport';
@@ -65,12 +68,14 @@ export function BlueprintConfirmDialog({
             onEntered={() => focusSubject(SUBJECT_HEADING)} onExited={handleConfirmExited}
             cancel="Cancel" actions={<ImportActions state={state} handleConfirmImport={handleConfirmImport} first_blocker={first_blocker}
                 slot={<Box component="span" ref={setFooter} data-import-moves="" sx={{ display: 'contents' }} />} />}>
+            <PictureLinks pasted={session && !pending_import?.reduction ? session.pasted : null} ground={ground_inserters}>
             {/* a short window's 30% has no room for the sentence on circuits and a warning on a lane under it */}
             <Box sx={{ flex: '0 0 auto', maxHeight: shared_lanes.length > 0 ? 'max(30%, 132px)' : '30%', overflowY: 'auto', '& > .MuiAlert-root:last-of-type': { mb: 1 } }}>
                 {/* first, so that no longer alert below pushes it out of this box, which scrolls */}
                 {session?.pasted.notes.some(note => note.code === 'circuit:removed') && <Alert severity="info" sx={{ mb: 1, ...(short && DENSE_ALERT) }}>{CIRCUITS_REMOVED}</Alert>}
                 {shared_lanes.length > 0 && <Alert severity="warning" sx={{ mb: 1, ...(short && DENSE_ALERT) }}>
-                    {shared_lanes.map(row => <Box key={`${row.line}:${row.lane}`}>{sharedLaneText(row, itemLabel)}</Box>)}
+                    {shared_lanes.map(row => <Box key={`${row.line}:${row.lane}`}>
+                        <LinkedText text={sharedLaneText(row, itemLabel)} names={[{ name: beltLaneLabel(row.place, row.lane), entity: { line: row.line } }]} /></Box>)}
                 </Alert>}
                 {session?.pasted.circuit_recipe_choices && <Alert severity="warning" sx={{ mb: 1 }}>
                     The model uses a fixed recipe for each machine below. The circuit may change the recipe in game.
@@ -126,6 +131,7 @@ export function BlueprintConfirmDialog({
                     </>} />
                 </ImportProvider>
             )}
+            </PictureLinks>
         </AppDialog>
     );
 }

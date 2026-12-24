@@ -13,10 +13,11 @@ import { LAYOUT_GROUND } from '../utils/layoutColours';
 import type { Layout } from '../utils/layoutOf';
 import { locatorViewportOf, paintRouteScene, routeLocatorOf, type RouteAnswer } from '../utils/layoutRouteCanvas';
 import {
-    firstSubjectOf, frameStretchOf, laneOfPick, lanePickable, nextSubjectOf, panToShow, routeFitOf, routeSubjectsOf, zoomAbout,
-    type RouteActive, type RouteCamera, type RouteSubject,
+    aroundPiece, cameraTo, firstSubjectOf, frameStretchOf, laneOfPick, lanePickable, nextSubjectOf, panToShow, placedIn, routeFitOf, routeSubjectsOf, zoomAbout,
+    type RouteActive, type RouteCamera, type RouteSubject, type ViewSize,
 } from '../utils/layoutRouteCamera';
 import { footprintOf, queryRouteScene, routeSceneOf, stretchOf, unitExtentsOf, type RouteSceneInput, type ScenePictures, type TileRect } from '../utils/layoutRouteScene';
+import type { PicturePlace } from '../utils/selectionIds';
 import type { RegionTints } from '../utils/layoutRegions';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { useRouteIcons } from '../hooks/useRouteIcons';
@@ -44,6 +45,10 @@ export interface LayoutRouteMode {
     subjects: 'questions' | 'scope';
     /** The belt of the current question, the lane its editor has in focus and the visit's reference tile */
     active?: RouteActive | null;
+    /** An entity a message links to: ringed, and brought into view once for each `request` */
+    mark?: { place: PicturePlace; request: number } | null;
+    /** The keyboard's focus went to another subject */
+    onFocusMove?(): void;
     /** What the answers say, by a line's first piece or an entrance's entity number: a change repaints only */
     answers?: ReadonlyMap<number, RouteAnswer>;
     /** The camera, where the owner keeps it (null: Fit); absent, the view keeps its own */
@@ -97,7 +102,7 @@ function makeCanvas(width: number, height: number) {
 }
 
 export function LayoutRouteView({ route, layout, fill, outline = null, taken = null, pictures, height, box, empty, zoom_slot }: LayoutRouteViewProps) {
-    const { route_pieces, lines, drills, unpaired_output_entrances, subjects: mode, active = null, answers, onActivate } = route;
+    const { route_pieces, lines, drills, unpaired_output_entrances, subjects: mode, active = null, mark = null, answers, onActivate } = route;
     // built once per paste: an answer, the camera or the active belt never rebuild it
     const scene = useMemo(() => routeSceneOf({ pieces: route_pieces, lines, entrances: unpaired_output_entrances, layout, tints: fill, drills, pictures }),
         [route_pieces, lines, unpaired_output_entrances, layout, fill, drills, pictures]);
@@ -145,8 +150,8 @@ export function LayoutRouteView({ route, layout, fill, outline = null, taken = n
     const picked = active?.reference;
     const active_visit = active_first === null ? null : `${active_first}@${picked?.x ?? ''},${picked?.y ?? ''}`;
     const last_visit = useRef<string | null>(null);
-    // the frame this view chose for the first question
-    const framed = useRef<{ camera: RouteCamera; around: TileRect } | null>(null);
+    // the camera this view chose for the first question or a mark, and how it is chosen for a size
+    const framed = useRef<{ camera: RouteCamera; choose: (size: ViewSize) => RouteCamera } | null>(null);
     useEffect(() => {
         // leaving the belts forgets the visit: coming back to the same belt frames it again
         if (active_first === null) { last_visit.current = null; return; }
@@ -154,10 +159,11 @@ export function LayoutRouteView({ route, layout, fill, outline = null, taken = n
         last_visit.current = active_visit;
         const reference = referenceOf({ route_pieces: stretchOf(scene, active_first), lines: [] }, active_first, picked);
         if (reference === null) return;
-        const around: TileRect = { min_x: reference.x - 2.5, min_y: reference.y - 2.5, max_x: reference.x + 2.5, max_y: reference.y + 2.5 };
+        const around = aroundPiece(reference);
         if (view === null) {
             const camera_framed = frameStretchOf(around, size);
-            framed.current = { camera: camera_framed, around };
+            framed.current = { camera: camera_framed, choose: size => frameStretchOf(around, size) };
+            // eslint-disable-next-line react-hooks/set-state-in-effect -- it can move the parent's camera, which no render may do
             setView(camera_framed);
             return;
         }
@@ -167,12 +173,24 @@ export function LayoutRouteView({ route, layout, fill, outline = null, taken = n
     // the camera follows a change of the active belt or its reference only
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [active_visit, scene]);
+    // after the belt's frame, so that a mark wins where the view mounts with both
+    const marked = useMemo(() => mark === null ? null : placedIn(scene, mark.place), [scene, mark]);
+    useEffect(() => {
+        if (marked === null) return;
+        const choose = (size: ViewSize) => cameraTo(view, marked, scene.bounds, size, PAN_MARGIN);
+        const shown = choose(size);
+        framed.current = { camera: shown, choose };
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- it can move the parent's camera, which no render may do
+        if (shown !== view) setView(shown);
+    // the camera follows a new request only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [mark?.request]);
     // the frame is chosen again each time the view is measured (first laid out, then the dialog's rows settle), unless the
     // user has moved since
     useEffect(() => {
         const first_frame = framed.current;
         if (measured === null || first_frame === null || view !== first_frame.camera) return;
-        const again = frameStretchOf(first_frame.around, size);
+        const again = first_frame.choose(size);
         if (again.x === view.x && again.y === view.y && again.zoom === view.zoom) return;
         first_frame.camera = again;
         setView(again);
@@ -242,6 +260,7 @@ export function LayoutRouteView({ route, layout, fill, outline = null, taken = n
             if (next === null) return;
             event.preventDefault();
             setFocusKey(next.key);
+            if (next !== focus) route.onFocusMove?.();
             const shown = panToShow(camera, next.rect ?? footprintOf({ x: next.x, y: next.y, width: 1, height: 1 }), size, PAN_MARGIN);
             if (shown !== camera) setView(shown);
         } else if (key === 'Enter' || key === ' ') {
@@ -394,7 +413,7 @@ export function LayoutRouteView({ route, layout, fill, outline = null, taken = n
                     onPointerLeave={() => { if (box_drag.current === null) { drag.current = null; setHover(null); } }} onPointerCancel={() => endBox(true)}>
                     <canvas ref={canvas} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
                     <LayoutRouteOverlay scene={scene} camera={camera} size={size} active={active} subjects={subjects} focus={focus} hover={hover?.rect ?? null} marquee={marquee} mode={mode}
-                        answers={answers} frames={unit_frames} taken={taken_frames} preview={previewRects(machine_centres, previewed)} obstacles={locator_box} />
+                        answers={answers} frames={unit_frames} taken={taken_frames} preview={previewRects(machine_centres, previewed)} obstacles={locator_box} marked={marked} />
                 </div>
                 <span id={description_id} aria-live="polite" style={VISUALLY_HIDDEN} data-route-focus="">{focus?.label ?? ''}</span>
                 <span id={guide_id} style={VISUALLY_HIDDEN} data-route-guide="">{mode === 'scope' ? SCOPE_GUIDE : QUESTION_GUIDE}</span>

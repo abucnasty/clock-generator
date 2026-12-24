@@ -336,7 +336,7 @@ export function roundRobinPollingClock(
     options: GenerateClockOptions = {},
     rejected_reference?: TaktOutputHandsError,
 ): BlueprintGenerationResult | null {
-    let made = plan;
+    let made: UnclockedRun;
     let finished: BlueprintGenerationResult | null = null;
     let kept: HoldingWay | null = null;
     const holding: HoldingWay[] = [];

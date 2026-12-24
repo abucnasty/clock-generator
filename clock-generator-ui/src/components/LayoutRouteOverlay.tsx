@@ -10,6 +10,7 @@ import { footprintOf, stretchOf, undergroundLinksOf, type RouteScene, type TileR
 const CURRENT = '#ffb300';
 const FOCUS_RING = '#4fc3f7';
 const HOVER = '#ffffff';
+const MARK = '#ffffff';
 const TAKEN = '#4fc3f7';
 const INK = '#1a1a1a';
 const WARNING = '#ff6b5e';
@@ -37,6 +38,8 @@ interface OverlayProps {
     taken: readonly { unit: number; rect: TileRect }[];
     /** The machines the box being drawn holds, outlined while it is drawn */
     preview: readonly TileRect[];
+    /** The entity a message links to: its box, or the pieces of its belt */
+    marked: { key: string; rects: readonly TileRect[] } | null;
     /** Boxes on the view the tags keep clear of: the locator */
     obstacles?: readonly CalloutObstacle[];
 }
@@ -52,7 +55,7 @@ const ARROWS: Record<number, string> = { 0: '↑', 4: '→', 8: '↓', 12: '←'
  * the hover outline, the few callout tags, the box being drawn and the keyboard's focus ring. Nothing here takes focus or a
  * pointer; the diagram's one tab stop handles both.
  */
-export function LayoutRouteOverlay({ scene, camera, size, active, subjects, focus, hover, marquee, mode, answers, frames, taken, preview, obstacles = [] }: OverlayProps) {
+export function LayoutRouteOverlay({ scene, camera, size, active, subjects, focus, hover, marquee, mode, answers, frames, taken, preview, marked, obstacles = [] }: OverlayProps) {
     const scale = camera.zoom * LAYOUT_TILE_PX;
     const box = (rect: TileRect, pad = 0) => ({ x: rect.min_x * scale + camera.x - pad, y: rect.min_y * scale + camera.y - pad, width: (rect.max_x - rect.min_x) * scale + 2 * pad, height: (rect.max_y - rect.min_y) * scale + 2 * pad });
     const at = (point: { x: number; y: number }) => ({ x: point.x * scale + camera.x, y: point.y * scale + camera.y });
@@ -97,6 +100,10 @@ export function LayoutRouteOverlay({ scene, camera, size, active, subjects, focu
             ))}
             {marquee !== null && <rect data-layout-box="" x={marquee.x0} y={marquee.y0} width={marquee.x1 - marquee.x0} height={marquee.y1 - marquee.y0} fill="#4fc3f7" fillOpacity={0.15}
                 stroke="#4fc3f7" strokeWidth={2} strokeDasharray="6 4" />}
+            {marked !== null && <g data-route-mark={marked.key} fill="none">
+                {[{ stroke: INK, width: 7 }, { stroke: MARK, width: 3 }].map(({ stroke, width }) => marked.rects.map((rect, index) =>
+                    <rect key={`${stroke}-${index}`} {...box(rect, 3)} rx={4} stroke={stroke} strokeWidth={width} />))}
+            </g>}
             {focus !== null && <rect data-route-ring="" {...box(focus.rect ?? { min_x: focus.x - 0.5, min_y: focus.y - 0.5, max_x: focus.x + 0.5, max_y: focus.y + 0.5 }, 4)}
                 rx={4} fill="none" stroke={FOCUS_RING} strokeWidth={3} />}
         </svg>

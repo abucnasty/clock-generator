@@ -1,7 +1,7 @@
 import { relative, sep } from 'node:path'
 import type { BaseSequencer, TestSpecification } from 'vitest/node'
 import { filesOfShard } from 'clock-generator/test-shards'
-import durations from './test-durations.json'
+import durations from './test-durations.json' with { type: 'json' }
 
 /**
  * `--shard` deals the test files out by their measured seconds, as in the engine's tests. test-durations.json holds them by
