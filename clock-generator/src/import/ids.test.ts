@@ -24,39 +24,44 @@ const read = (file: string) => fs.readFileSync(file, "utf8");
 
 type MachineFixture = { source: string; machines: Record<string, IdsMachineData> };
 const MACHINES = JSON.parse(read(path.join(FIXTURES, "crafting-machines.json"))) as MachineFixture;
-const IDS_DATA: IdsData = { crafting_machines: MACHINES.machines };
+/** An agriculture machine that the rule does not know: it burns no nutrients and the game fixes no recipe for it. The game has none */
+const BREEDER: IdsMachineData = { type: "assembling-machine", subgroup: "agriculture", burner_fuel_categories: ["food"] };
+const IDS_DATA: IdsData = { crafting_machines: { ...MACHINES.machines, breeder: BREEDER } };
 
-/** The 14 of the 16 crafting machines that the export numbers: all but the crusher and the captive biter spawner */
+/** The 15 of the 16 crafting machines that the import numbers: all but the crusher */
 const NUMBERED_MACHINES = [
-    "assembling-machine-1", "assembling-machine-2", "assembling-machine-3", "biochamber", "centrifuge", "chemical-plant", "cryogenic-plant",
+    "assembling-machine-1", "assembling-machine-2", "assembling-machine-3", "biochamber", "captive-biter-spawner", "centrifuge", "chemical-plant", "cryogenic-plant",
     "electric-furnace", "electromagnetic-plant", "foundry", "oil-refinery", "recycler", "steel-furnace", "stone-furnace",
 ];
 
 describe("the data gate", () => {
-    it("numbers 14 of the 16 crafting machines and leaves out the crusher and the captive biter spawner", () => {
+    it("numbers 15 of the 16 crafting machines and leaves out the crusher", () => {
         const names = Object.keys(MACHINES.machines);
         expect(names).toHaveLength(16);
         const gated = names.filter((name) => numbersMachine(MACHINES.machines[name]));
         expect(gated).toEqual(NUMBERED_MACHINES);
-        expect(names.filter((name) => !gated.includes(name))).toEqual(["captive-biter-spawner", "crusher"]);
+        expect(names.filter((name) => !gated.includes(name))).toEqual(["crusher"]);
     });
 
     it("keeps only the fields of the slice, and the subgroup of the repository's data is the cut's", () => {
         const raw = JSON.parse(read(path.join(ENGINE, "resources", "data-filtered.json"))) as { crafting_machine: Record<string, IdsMachineData> };
         for (const [name, row] of Object.entries(MACHINES.machines)) {
-            expect(Object.keys(row).sort()).toEqual(["burner_fuel_categories", "subgroup", "type"]);
-            expect({ name, subgroup: raw.crafting_machine[name].subgroup, type: raw.crafting_machine[name].type, burner: raw.crafting_machine[name].burner_fuel_categories }).toEqual({
+            expect(Object.keys(row).sort()).toEqual(["burner_fuel_categories", ...(name === "captive-biter-spawner" ? ["fixed_recipe"] : []), "subgroup", "type"]);
+            const { subgroup, type, burner_fuel_categories: burner, fixed_recipe } = raw.crafting_machine[name];
+            expect({ name, subgroup, type, burner, fixed_recipe }).toEqual({
                 name,
                 subgroup: row.subgroup,
                 type: row.type,
                 burner: row.burner_fuel_categories,
+                fixed_recipe: row.fixed_recipe,
             });
         }
     });
 
-    it("numbers an agriculture machine only where it burns nutrients, and a lab never", () => {
+    it("numbers an agriculture machine only where it burns nutrients or its recipe is fixed, and a lab never", () => {
         expect(numbersMachine({ type: "assembling-machine", subgroup: "agriculture", burner_fuel_categories: ["nutrients"] })).toBe(true);
-        expect(numbersMachine({ type: "assembling-machine", subgroup: "agriculture", burner_fuel_categories: ["food"] })).toBe(false);
+        expect(numbersMachine(BREEDER)).toBe(false);
+        expect(numbersMachine({ ...BREEDER, fixed_recipe: "biter-egg" })).toBe(true);
         expect(numbersMachine({ type: "lab", subgroup: "production-machine", burner_fuel_categories: [] })).toBe(false);
         expect(numbersMachine({ type: "furnace", subgroup: "space-platform", burner_fuel_categories: [] })).toBe(false);
     });
@@ -69,7 +74,7 @@ const UNIT_ROWS: Record<string, PrototypeRow> = {
     "electric-furnace": { type: "furnace", tile_width: 3, tile_height: 3 },
     recycler: { type: "furnace", tile_width: 2, tile_height: 4 },
     lab: { type: "lab", tile_width: 3, tile_height: 3 },
-    "captive-biter-spawner": { type: "assembling-machine", tile_width: 3, tile_height: 3 },
+    breeder: { type: "assembling-machine", tile_width: 3, tile_height: 3 },
     crusher: { type: "assembling-machine", tile_width: 3, tile_height: 3 },
     biochamber: { type: "assembling-machine", tile_width: 3, tile_height: 3 },
     "steel-chest": { type: "container", tile_width: 1, tile_height: 1 },
@@ -164,13 +169,13 @@ const question = (line_first: number, lane: 1 | 2, candidates: string[]): BuildF
 const withWorld = (list: WorldEntity[]) => worldOf(list, UNIT_ROWS);
 
 describe("machines", () => {
-    // 10 assembling machine with a recipe, 4 furnace with a recipe (from the flows), 12 lab, 13 spawner, 14 crusher, 15 biochamber, 16 assembling machine with no recipe, 17 furnace with no recipe,
+    // 10 assembling machine with a recipe, 4 furnace with a recipe (from the flows), 12 lab, 13 a machine the rule does not know, 14 crusher, 15 biochamber, 16 assembling machine with no recipe, 17 furnace with no recipe,
     // 18 assembling machine whose recipe a circuit with no wire sets (the blueprint's recipe holds), 19 one whose recipe a circuit wire sets
     const list = [
         spot(10, "assembling-machine-2", 1.5, 1.5),
         spot(4, "electric-furnace", 5.5, 1.5),
         spot(12, "lab", 9.5, 1.5),
-        spot(13, "captive-biter-spawner", 13.5, 1.5),
+        spot(13, "breeder", 13.5, 1.5),
         spot(14, "crusher", 17.5, 1.5),
         spot(15, "biochamber", 21.5, 1.5),
         spot(16, "assembling-machine-2", 25.5, 1.5),
@@ -182,7 +187,7 @@ describe("machines", () => {
     const entities = reads([
         { n: 10, name: "assembling-machine-2", recipe: "iron-gear-wheel" },
         { n: 12, name: "lab" },
-        { n: 13, name: "captive-biter-spawner", recipe: "biter-egg" },
+        { n: 13, name: "breeder", recipe: "biter-egg" },
         { n: 14, name: "crusher", recipe: "ice-melting" },
         { n: 15, name: "biochamber", recipe: "nutrients-from-spoilage" },
         { n: 16, name: "assembling-machine-2" },
@@ -207,7 +212,7 @@ describe("machines", () => {
         ]);
     });
 
-    it("numbers none for a machine with no recipe, a recipe a circuit wire sets, a furnace with no recipe, a lab, a spawner and a crusher", () => {
+    it("numbers none for a machine with no recipe, a recipe a circuit wire sets, a furnace with no recipe, a lab, a machine the rule does not know and a crusher", () => {
         const numbered = ids.machines.map((m) => m.entity_number);
         for (const n of [16, 19, 17, 12, 13, 14]) expect(numbered).not.toContain(n);
         expect(ids.problems).toEqual([]);
@@ -571,15 +576,15 @@ describe("differences from the export", () => {
     const world = withWorld([
         spot(1, "crusher", 1.5, 1.5),
         spot(2, "assembling-machine-2", 5.5, 1.5),
-        spot(3, "captive-biter-spawner", 9.5, 1.5),
+        spot(3, "breeder", 9.5, 1.5),
         spot(4, "turbo-splitter", 12, 20.5, { direction: 4 }),
         spot(5, "stack-inserter", 14.5, 1.5),
         spot(6, "turbo-transport-belt", 16.5, 20.5, { direction: 4 }),
         spot(7, "stack-inserter", 18.5, 1.5),
     ]);
 
-    it("gives a crusher with a recipe its code, and a captive biter spawner none", () => {
-        const result = idsOf(world, reads([{ n: 1, name: "crusher", recipe: "ice-melting" }, { n: 3, name: "captive-biter-spawner", recipe: "biter-egg" }]), geometryWith([]), flowsWith(), IDS_DATA);
+    it("gives a crusher with a recipe its code, and an agriculture machine the rule does not know none", () => {
+        const result = idsOf(world, reads([{ n: 1, name: "crusher", recipe: "ice-melting" }, { n: 3, name: "breeder", recipe: "biter-egg" }]), geometryWith([]), flowsWith(), IDS_DATA);
         expect(result.machines).toEqual([]);
         expect(result.differences).toEqual([{ code: "crusher", entity_number: 1 }]);
     });

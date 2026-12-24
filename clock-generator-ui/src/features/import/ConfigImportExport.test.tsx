@@ -35,6 +35,7 @@ import copperFluidChain from 'clock-generator/test-data/import/fluid-rate/copper
 import { fluidRateHandConfig } from 'clock-generator/test-data';
 import lava from 'clock-generator/test-data/import/fluid-setpoint-mixed-recipe.json';
 import by_product from 'clock-generator/test-data/import/by-product.json';
+import captive_spawner from 'clock-generator/test-data/import/captive-spawner.json';
 import { startWorker } from '@/test/simulationWorker';
 import { applyRepeatedUnitConversion } from '@/utils/configForm/repeatedUnitConversion';
 import { BeltsForm, DrillsForm, SetpointForm } from '@/features/configuration';
@@ -1915,6 +1916,31 @@ describe('a pasted blueprint', () => {
             expect(field.value).toBe('-20');
             expect(field.getAttribute('aria-invalid')).toBeNull();
             expect(updated).toHaveBeenLastCalledWith({ speed_bonus: -0.2 });
+        });
+    });
+
+    if (part === 'products') describe('a captive biter spawner in a paste', () => {
+        const paste = (more: object = {}) => blueprintOf([{ ...captive_spawner.spawner, ...more }, ...captive_spawner.around]);
+
+        it('imports the machine with its recipe, its two inserters and the eggs as the setpoint', { timeout: 20_000 }, async () => {
+            await answerWithRealWorker();
+            const { user, dialog } = await openPreview(paste(), data.names);
+            expect(importAlert()).toBeNull();
+            withNotes(dialog);
+            expect(within(dialog).queryAllByText(saying(/not clocked/))).toEqual([]);
+            const form = await appliedWhenReady(user);
+            expect(form.machines).toMatchObject([{ prototype: 'captive-biter-spawner', recipe: fixtureItem('biter-egg'), crafting_speed: 1, productivity: 0 }]);
+            expect(form.machines[0].fuel).toBeUndefined();
+            expect(form.inserters.map(({ source, sink }) => [source.type, sink.type])).toEqual([['chest', 'machine'], ['machine', 'chest']]);
+            expect(form.setpoint).toMatchObject({ item: fixtureItem('biter-egg'), items_per_second: 0.5 });
+        });
+
+        it('shows the speed of a legendary one with its calculation', { timeout: 20_000 }, async () => {
+            await answerWithRealWorker();
+            const { dialog } = await openPreview(paste({ quality: 'legendary' }), data.names);
+            inSettings(dialog);
+            expect(dialog.querySelector('[data-machine-values="1"]')?.textContent)
+                .toContain('speed 2.5 (0 beacons, 0 modules); productivity 0 % = base 0 + modules 0 + research 0');
         });
     });
 

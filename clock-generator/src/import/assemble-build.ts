@@ -443,7 +443,7 @@ export function assemble(
             notes.based(line.belt_type.basis, "belt-type", n);
             if (line.flow_direction) notes.based(line.flow_direction.basis, "flow-direction", n);
             for (const p of line.pickups) {
-                // a lane that a throttle empties is asked its rate, and has no end to note
+                // a lane that a throttle empties has no end to note: it is asked its rate or, for a by-product, has an infinite end
                 for (const lane of [1, 2] as const) {
                     if (asksRate(n, lane)) continue;
                     const { basis, value } = p.lane_ends[lane - 1];

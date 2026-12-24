@@ -270,6 +270,15 @@ impl Machine {
         self.output_views.iter().any(|&(item, blocked_at)| self.inventory.get_near(item, self.output_near) >= blocked_at)
     }
 
+    /// Whether the preparation takes the output for full: by the status, but for a machine that loses what does not fit,
+    /// which never stops for its output, by a whole stack of its product
+    pub fn output_is_full(&self) -> bool {
+        if self.discards_overflow {
+            return self.output_item.is_some_and(|item| self.inventory.get(item) >= self.output_stack_size);
+        }
+        self.status == MachineStatus::FullOutput
+    }
+
     pub(crate) fn ingredient_inventory(&self, item: Item) -> InvKind {
         if self.self_ingredients.contains(&item) {
             InvKind::SelfIngredients
@@ -1287,5 +1296,22 @@ mod tests {
         let mut s = no_scheduling();
         m.finish_craft(&mut s);
         assert_eq!((m.inventory.get(1), m.pending_output, m.total_crafted), (100.0, 0.0, 5.0));
+    }
+
+    /// The preparation's question: a spawner's status never says its output is full, so a whole stack does
+    #[test]
+    fn a_machine_that_loses_its_extra_products_is_full_with_a_whole_stack_whatever_its_status() {
+        for status in [MachineStatus::Working, MachineStatus::ItemIngredientShortage, MachineStatus::FullOutput, MachineStatus::NoFuel] {
+            let mut m = gear_machine(1.0, 0.0);
+            m.status = status;
+            m.output_stack_size = 100.0;
+            for (held, whole_stack) in [(99.0, false), (100.0, true)] {
+                m.inventory.set(1, held);
+                m.discards_overflow = true;
+                assert_eq!(m.output_is_full(), whole_stack, "{status:?}, {held} held");
+                m.discards_overflow = false;
+                assert_eq!(m.output_is_full(), status == MachineStatus::FullOutput, "{status:?}, {held} held");
+            }
+        }
     }
 }

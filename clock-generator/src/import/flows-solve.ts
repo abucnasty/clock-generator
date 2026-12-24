@@ -218,7 +218,8 @@ export function solveFlows(
         const need = ingredients(ins.sink.entity_number);
         if (need === null || !requesterPickup(ins)) return need;
         const fuels = listOf(own(data.crafting_machines, ins.sink.name)?.burner_fuels);
-        const fuel = soleFuelOf(fuels, need);
+        // a recipe that takes no item leaves the machine its fuel alone, where it burns one
+        const fuel = need.size === 0 && fuels.length === 1 ? fuels[0] : soleFuelOf(fuels, need);
         if (fuel !== null) need.add(fuel);
         return need;
     };

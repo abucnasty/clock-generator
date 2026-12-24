@@ -323,7 +323,7 @@ Here is a complete configuration for a utility science pack build. An item and a
 The `generateClockForConfig` function executes three distinct steps:
 
 #### 1. **Prepare Phase**
-- Simulates until all machines reach output-blocked state
+- Simulates until all machines reach output-blocked state (a machine whose recipe takes no ingredient, until its output holds a whole stack)
 - Establishes steady-state inventory levels
 - Determines the crafting cycle baseline
 
