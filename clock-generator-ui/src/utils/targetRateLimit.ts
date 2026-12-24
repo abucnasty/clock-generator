@@ -1,4 +1,4 @@
-import { sameItem, type ItemRef, compareRateToCapacity, isPositiveRate, rateDecimal, rateText, fraction, entityLabel } from 'clock-generator/light';
+import { sameItem, type ItemRef, compareRateToCapacity, isAboveCapacity, isPositiveRate, rateDecimal, fraction, entityLabel } from 'clock-generator/light';
 import type { Ratio, SetpointRate } from 'clock-generator/light';
 import { copiesProblem } from './copiesProblem';
 import type { SerializableMachineFacts } from 'clock-generator/browser';
@@ -42,8 +42,7 @@ export function rateMaxOf(machines: MachinesMax | null, feasible: FeasibleMax, r
     const same = machines !== null && Math.abs(machines.per_copy - found.per_copy_per_second) <= 1e-9 * found.per_copy_per_second;
     const parts = machines && capacityParts(machines);
     if (typeof rate === 'object' && parts) {
-        const compared = compareRateToCapacity(found.per_copy, parts, 1);
-        if (compared.above || compared.equal) return machines;
+        if (!compareRateToCapacity(found.per_copy, parts, 1).below) return machines;
     } else if (same && machines) {
         if (typeof rate === 'object') {
             return { ...machines, per_copy: found.per_copy_per_second, per_copy_ratio: found.per_copy };
@@ -172,7 +171,7 @@ export function totalMachineCapacity(max: MachinesMax, copies: number): number |
     }
 }
 
-/** Same comparison as planOutputCycle for supported values; unsupported arithmetic must not crash the editable form. */
+/** Same comparison as planOutputCycle for supported values (isAboveCapacity); unsupported arithmetic must not crash the editable form. */
 export function isTargetAboveMax(items_per_second: SetpointRate, copies: number, max: MachinesMax | null): boolean {
     if (!max || !isPositiveRate(items_per_second) || copiesProblem(copies)) return false;
     const parts = capacityParts(max);
@@ -181,10 +180,10 @@ export function isTargetAboveMax(items_per_second: SetpointRate, copies: number,
     }
     const capacity = totalMachineCapacity(max, copies);
     if (capacity === null) return false;
-    if (typeof items_per_second !== 'number') return rateDecimal(items_per_second) > capacity;
+    if (typeof items_per_second !== 'number') return isAboveCapacity(rateDecimal(items_per_second), capacity);
     try {
         const target = fraction(items_per_second).divide(60).multiply(60).toDecimal();
-        return Number.isFinite(target) && target > capacity;
+        return Number.isFinite(target) && isAboveCapacity(target, capacity);
     } catch {
         // The existing Check/Generate worker reports its validation error without losing the imported or saved form.
         return false;
@@ -239,13 +238,7 @@ export function targetRateLineOf(
     }
     const capacity = totalMachineCapacity(max, copies);
     if (capacity === null) return null;
-    const unit = fluid ? 'fluid/s' : 'items/s';
     const maximum = (rate: number) => maxRateText(rate, locale, fluid);
-    const parts = capacityParts(max);
-    if (typeof items_per_second !== 'number' && parts && rateDecimal(items_per_second) === capacity) {
-        const bound = compareRateToCapacity(items_per_second, parts, copies).bound;
-        return `At most ${bound} ${unit}. Lower the rate from ${rateText(items_per_second)} ${unit} or raise Copies.`;
-    }
     if (max.other_limit !== undefined) {
         const total = maximum(capacity);
         if (max.other_limit === '') return `At most ${total}. Lower the rate or raise Copies. Describe only one copy of the build.`;

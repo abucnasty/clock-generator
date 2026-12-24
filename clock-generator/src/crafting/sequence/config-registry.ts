@@ -4,6 +4,7 @@ import assert from "../../common/assert";
 import { orderByMachineDependencies } from "../../common/order-by-machine-dependencies";
 import type { Config } from "../../config";
 import { assertBlacklistedBeltSinks } from "../../config/inserter-scope";
+import { withGameSpeeds } from "../../config/game-speeds";
 import { withBurnedFuels } from "../../config/supplied-fuel";
 import { withBeltBuffers } from "../../config/modelled-chest";
 import { Belt, Chest, Entity, EntityId, EntityRegistry, Inserter, InserterFactory, Machine } from "../../entities";
@@ -19,8 +20,9 @@ import { type BuildCopies, copyEntriesOf, twinOf } from "./build-copies";
 export function createEntityRegistryFromConfig(given: Config, copies?: BuildCopies): EntityRegistry {
     assertBlacklistedBeltSinks(given);
     // a burner that names no fuel burns the one the build supplies to it (supplied-fuel.ts); a later copy's entry keeps it.
-    // An infinity chest that keeps what a belt pickup gives it is a chest of that item, in every copy (modelled-chest.ts)
-    const config = withBeltBuffers(withBurnedFuels(given));
+    // An infinity chest that keeps what a belt pickup gives it is a chest of that item, in every copy (modelled-chest.ts).
+    // A rounded crafting speed is the game's (game-speeds.ts)
+    const config = withBeltBuffers(withBurnedFuels(withGameSpeeds(given)));
     const made = config.setpoint.counts === "destroyed" ? undefined : config.setpoint.item;
     const entity_registry = new EntityRegistry();
 

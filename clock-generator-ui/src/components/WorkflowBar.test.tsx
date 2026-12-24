@@ -4,6 +4,7 @@ import { expect, it, onTestFinished, vi } from 'vitest';
 import { pageWidth, show } from '../test/fixtures';
 import { buildValidationIssues, isRefused } from '../utils/buildValidation';
 import { CHECK_TEXT } from '../utils/checkThenGenerate';
+import { PROBLEM_TEXT } from '../utils/firstProblem';
 import { GenerationProvider, type GenerationState } from '@/features/generation';
 import { WorkflowBar } from './WorkflowBar';
 
@@ -74,6 +75,17 @@ it('turns Generate off while the build is refused, says why, and counts each pro
     expect(await screen.findByText(CHECK_TEXT.generateRefusedTooltip)).toBeDefined();
     fireEvent.click(generate);
     expect(onGenerate).not.toHaveBeenCalled();
+});
+
+it('says why Generate is off for a rate over capacity, and points at the error count', async () => {
+    const problems = buildValidationIssues({ ...none,
+        field_problems: [{ text: PROBLEM_TEXT.rateAboveMax(240), target: { kind: 'target-rate' } }] });
+    const { user } = show(<Bar {...bar()} problems={problems} invalid_rate />);
+    const generate = screen.getByRole('button', { name: 'Generate' });
+    expect((generate as HTMLButtonElement).disabled).toBe(true);
+    expect(generate.getAttribute('aria-describedby')).toBe(screen.getByText('1 check error').closest('[id]')?.id);
+    await user.hover(generate.parentElement!);
+    expect((await screen.findByRole('tooltip')).textContent).toBe(CHECK_TEXT.generateRefusedTooltip);
 });
 
 it('turns Generate on again once the build has changed and the refusal is gone', async () => {
