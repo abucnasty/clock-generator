@@ -266,17 +266,43 @@ impl Scheduling {
         n.pending_phase = -1;
     }
 
-    pub fn begin_updates(&mut self) {
+    /// In a world tick only the current member can leave. New members attach
+    /// before the front, so the original suffix stays linked in its initial
+    /// order. Only same-tick additions need queueing in `walk`.
+    pub(super) fn begin_tick_updates(&mut self) -> Option<usize> {
         assert!(!self.open, "Update phase is already open");
         self.open = true;
         self.phase += 1;
         self.walk.clear();
-        let mut node = self.front;
+        self.cursor = 0;
+        self.front
+    }
+
+    #[inline]
+    pub(super) fn next_tick_node(&mut self, next: &mut Option<usize>) -> Option<usize> {
+        let Some(node) = *next else { return self.next_update_node() };
+        debug_assert!(self.nodes[node].active && self.nodes[node].pending_phase != self.phase);
+        *next = self.nodes[node].next;
+        self.mark_updated(node);
+        Some(node)
+    }
+
+    /// A phase stepped by the part interface can remove arbitrary members
+    /// and inspect the remaining walk, so snapshot it in full.
+    pub fn begin_updates(&mut self) {
+        let mut node = self.begin_tick_updates();
         while let Some(n) = node {
             self.walk.push(n);
             node = self.nodes[n].next;
         }
-        self.cursor = 0;
+    }
+
+    #[inline]
+    fn mark_updated(&mut self, node: usize) {
+        if self.same_tick {
+            self.nodes[node].updated_phase = self.phase;
+        }
+        self.tell(EVENT_UPDATE, node, CAUSE_OTHER);
     }
 
     pub fn next_update_node(&mut self) -> Option<usize> {
@@ -287,10 +313,7 @@ impl Scheduling {
             if !self.nodes[node].active || self.nodes[node].pending_phase == self.phase {
                 continue;
             }
-            if self.same_tick {
-                self.nodes[node].updated_phase = self.phase;
-            }
-            self.tell(EVENT_UPDATE, node, CAUSE_OTHER);
+            self.mark_updated(node);
             return Some(node);
         }
         None
@@ -620,6 +643,31 @@ mod tests {
         assert_eq!(s.next_update_node(), Some(2));
         assert_eq!(s.next_update_node(), None);
         s.end_updates();
+    }
+
+    #[test]
+    fn a_tick_walk_matches_the_snapshot_when_members_leave_and_wake() {
+        for same_tick in [false, true] {
+            let mut direct = Scheduling::new(members(5), 1, 5, &[0, 1, 2], 0, same_tick, false);
+            let mut snapshot = direct.clone();
+            for _ in 0..3 {
+                let mut next = direct.begin_tick_updates();
+                snapshot.begin_updates();
+                loop {
+                    let member = direct.next_tick_node(&mut next);
+                    assert_eq!(member, snapshot.next_update_node());
+                    let Some(m) = member else { break };
+                    for s in [&mut direct, &mut snapshot] {
+                        s.deactivate_node(m);
+                        s.activate_node((m + 3) % 5);
+                        s.activate_node(m);
+                    }
+                }
+                direct.end_updates();
+                snapshot.end_updates();
+                assert_eq!(direct.active_order(), snapshot.active_order());
+            }
+        }
     }
 
     #[test]
