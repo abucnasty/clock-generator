@@ -380,6 +380,8 @@ export interface CraftingMachineInfo {
     type: string;
     crafting_categories: string[];
     burner_fuel_categories: string[];
+    /** The items its burner takes, in the game data's order; only a burner has it */
+    burner_fuels?: string[];
     /** Base crafting speed, which picks the machine for a recipe */
     crafting_speed: number;
     /** Where it places its results itself, from its centre in tiles: only a machine that does (the recycler) has it */
