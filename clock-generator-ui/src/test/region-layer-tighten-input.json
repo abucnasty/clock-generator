@@ -186,7 +186,7 @@
     "kind": "backed_up"
   },
   "period": 324,
-  "wake_ups": 500,
+  "wake_ups": 633.3333333333334,
   "clock_windows": {
     "inserter:1": [
       {
@@ -282,93 +282,93 @@
     ],
     "inserter:2": [
       {
-        "start": 23,
-        "end": 40
+        "start": 14,
+        "end": 41
       },
       {
-        "start": 131,
-        "end": 148
+        "start": 122,
+        "end": 149
       },
       {
-        "start": 239,
-        "end": 256
+        "start": 230,
+        "end": 257
       }
     ],
     "inserter:12": [
       {
-        "start": 23,
-        "end": 40
+        "start": 14,
+        "end": 41
       },
       {
-        "start": 131,
-        "end": 148
+        "start": 122,
+        "end": 149
       },
       {
-        "start": 239,
-        "end": 256
+        "start": 230,
+        "end": 257
       }
     ],
     "inserter:3": [
       {
-        "start": 59,
-        "end": 76
+        "start": 50,
+        "end": 77
       },
       {
-        "start": 167,
-        "end": 184
+        "start": 158,
+        "end": 185
       },
       {
-        "start": 275,
-        "end": 292
+        "start": 266,
+        "end": 293
       }
     ],
     "inserter:20": [
       {
-        "start": 59,
-        "end": 76
+        "start": 50,
+        "end": 77
       },
       {
-        "start": 167,
-        "end": 184
+        "start": 158,
+        "end": 185
       },
       {
-        "start": 275,
-        "end": 292
+        "start": 266,
+        "end": 293
       }
     ],
     "inserter:10": [
       {
         "start": 0,
-        "end": 4
+        "end": 5
       },
       {
-        "start": 95,
-        "end": 112
+        "start": 86,
+        "end": 113
       },
       {
-        "start": 203,
-        "end": 220
+        "start": 194,
+        "end": 221
       },
       {
-        "start": 311,
+        "start": 302,
         "end": 323
       }
     ],
     "inserter:21": [
       {
         "start": 0,
-        "end": 4
+        "end": 5
       },
       {
-        "start": 95,
-        "end": 112
+        "start": 86,
+        "end": 113
       },
       {
-        "start": 203,
-        "end": 220
+        "start": 194,
+        "end": 221
       },
       {
-        "start": 311,
+        "start": 302,
         "end": 323
       }
     ],
@@ -695,8 +695,8 @@
   "disturbance_trial": {
     "survives": true,
     "broken_by": [],
-    "recovered_after_window_cycles": 16,
-    "recovered_after_ticks": 5184,
+    "recovered_after_window_cycles": 15,
+    "recovered_after_ticks": 4860,
     "on_copies": {
       "survives": true,
       "lanes": [
@@ -708,7 +708,7 @@
         "5/2"
       ],
       "expected_output_items": 576,
-      "recovered_after_window_cycles": 18
+      "recovered_after_window_cycles": 15
     }
   },
   "beside_sources": {

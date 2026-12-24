@@ -36,13 +36,13 @@ function separatedClock() {
     return cached_separated;
 }
 
-function listedRun(result: ReturnType<typeof clockWithOffset>, id = "merge-test", keep_merge_cost?: true) {
+function listedRun(result: ReturnType<typeof clockWithOffset>, id = "merge-test", keep_merge_cost?: true, on = config) {
     return runAlternativeOf({ id, label: "Test clock", description: "", strategy: "time_study_windows", keep_merge_cost, run: () => result },
-        config, quiet)!;
+        on, quiet)!;
 }
 
-function list(result: ReturnType<typeof clockWithOffset>) {
-    return combineClockAlternativeRuns([listedRun(result)], clock => clock.ranking, true).alternatives[0];
+function list(result: ReturnType<typeof clockWithOffset>, on = config) {
+    return combineClockAlternativeRuns([listedRun(result, undefined, undefined, on)], clock => clock.ranking, true).alternatives[0];
 }
 
 function countMergedWakeUps(baseline: ReturnType<typeof clockWithOffset>, delta = 0, raise_inserter_signals = false) {
@@ -248,7 +248,8 @@ describe("merging close enable windows", () => {
             return { ...verdict, disturbance_trial: { ...loss, recovered_after_ticks } };
         });
 
-        const listed = list(baseline);
+        // the losses are tried on one copy, whose recovery is the one given above
+        const listed = list(baseline, { ...config, overrides: { ...config.overrides, disturbance_trials_on_copies: false } });
 
         expect(recoveries).toEqual([period, 2 * period]);
         expect(listed.deciders).toBe(3);
@@ -295,7 +296,8 @@ describe("merging close enable windows", () => {
                 broken_by: "Supply stops", recovered_after_window_cycles: null } };
         });
         const listed = list(baseline);
-        expect(replaced).toHaveBeenCalledExactlyOnceWith(true);
+        // once before the trials on one copy, once after them
+        expect(replaced.mock.calls).toEqual([[true], [true]]);
         expect(listed.deciders).toBe(3);
         expect(listed.result.clock_windows).toEqual(baseline.clock_windows);
         expect(listed.assessment.disturbance_trial?.on_copies?.survives).toBe(true);

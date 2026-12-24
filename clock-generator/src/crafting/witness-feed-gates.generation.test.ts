@@ -20,6 +20,8 @@ import { withTickPurpose } from "./tick-ledger";
 const period = oracle.period;
 /** Settled bins each run is judged on */
 const BINS = 4;
+/** Window cycles the reference has run when its stock is taken: a run this long is warm once its output holds, before its machines are full (as after the ten window cycles of a whole warm-up and two more) */
+const FILLED = 8;
 const terminal_machines = ["machine:1", "machine:3", "machine:5", "machine:7"];
 const producers_by_sink = new Map([["machine:3", "machine:6"], ["machine:5", "machine:2"]]);
 const pairs = terminal_machines.flatMap(sink => {
@@ -51,7 +53,7 @@ it("checks every terminal ingredient in settled, drained and empty starts", () =
     }
     const { ceiling, drainedStock, emptyStock } = (() => {
         const reference = sample(new Map([...protected_windows].filter(([id]) => terminal.has(id))),
-            { record_timetable: true, align_fill: true, simulate_window_cycles: BINS + 2 });
+            { record_timetable: true, align_fill: true, simulate_window_cycles: BINS + FILLED });
         const ref_stock = reference.machine_stock!;
         const ref_start = gridStart(reference);
         const ref_end = ref_start + BINS * period;
@@ -73,7 +75,7 @@ it("checks every terminal ingredient in settled, drained and empty starts", () =
             0, 0, 34, 0,
         ]);
         const producers = new Set(pairs.flatMap(pair => [...pair.producers]));
-        const boundary = 2 * period - 1;
+        const boundary = FILLED * period - 1;
         const startStock = (isEmpty: (id: string) => boolean) => Object.fromEntries(ref_stock.machines.map(row => {
             const empty = isEmpty(row.machine_id);
             const merged = new ItemMap([...row.outputs, ...row.inputs].map(({ item, series }) => [item, series]));

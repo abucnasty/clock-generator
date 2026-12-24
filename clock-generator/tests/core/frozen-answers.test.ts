@@ -7,6 +7,7 @@
 // Counting output transfers on non-orbit repeats when record_histories is false moves 24 repeat_output_items from 0 to their true count.
 // Recording export-belt filler transfers when record_histories is false clears 12 bogus export_shortfalls (0/s) on PROCESSING_UNIT_80_CIRCUIT_EXPORT runs.
 // A loss trial that ends once the build has settled at its output moves 1 answer: two bins instead of three, and the ticks of the third.
+// A run of a window cycle of 10,000 ticks or more that is warm once its output holds moves 1 answer: its warm-up ticks alone.
 // A session keeps finished warm-ups: a run that starts from one steps none of its fill and warm-up, and its ledger says how many
 // it took over (`warmup_reused`). That count has to be what the frozen run stepped; the row is then read as if it was run.
 // The state a failed loss trial saves (`failure`, execution/loss_failure.rs) is no result and is left out of the comparison.

@@ -268,14 +268,12 @@ describe("generateClockForConfig", () => {
                 expect(uneven.description).toContain("Output swing 2 starts 17 ticks earlier than planned.");
             });
 
-            it("lists every position tried with whether it passed", () => {
+            it("lists the positions tried, up to the pick with both neighbours", () => {
                 const candidates = uneven.result.search!.candidates;
                 expect(new Set(candidates.map(it => it.row))).toEqual(new Set([2]));
-                expect(candidates.filter(it => it.holds).map(it => it.setting))
-                    .toEqual([-70, -52, -35, -17, 17, 35, 52, 70]);
-                // 52 works since a machine at its output block crafts the ingredients that reach it, as in game
-                expect(candidates.filter(it => !it.holds).map(it => it.setting))
-                    .toEqual([-105, -87, 87, 105]);
+                // the smallest move comes first, and the search ends at the first one whose neighbours pass and that is confirmed
+                expect(candidates.map(({ setting, holds }) => ({ setting, holds })))
+                    .toEqual([-35, -17, 17].map(setting => ({ setting, holds: true })));
             });
 
             it("observes the input windows again for the moved swing", () => {
@@ -321,15 +319,12 @@ describe("generateClockForConfig", () => {
                 });
             });
 
-            it("lists the range of shifts that work, the planned position included", () => {
+            it("lists the shifts tried: the pick and its neighbours", () => {
                 const candidates = shifted.result.search!.candidates;
                 expect(new Set(candidates.map(it => it.row))).toEqual(new Set([2]));
-                const stable = candidates.filter(it => it.holds).map(it => it.setting);
-                // one unbroken range, checked every 5 ticks; the trimmed windows leave less room to shift on both
-                // sides: -65 to 35, where the untrimmed windows reached -65 to 60 (-60 to 30 while a hand after a
-                // craft start came a tick late)
-                expect(stable).toEqual(Array.from({ length: 21 }, (_, n) => -65 + 5 * n));
-                expect(candidates.some(it => !it.holds)).toBe(true);
+                // the range that works, -65 to 35, is told by its two ends (see the next test)
+                expect(candidates.map(({ setting, holds }) => ({ setting, holds })))
+                    .toEqual([-30, -25, -20].map(setting => ({ setting, holds: true })));
             });
 
             it("says which machine limit ends the range on each side", () => {

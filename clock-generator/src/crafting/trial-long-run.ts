@@ -42,7 +42,12 @@ import { windowMap } from './installation';
 export const FREE_RUNNING_CHECK_TICKS = 36000;
 
 /** Ticks of the long run of a clock tried in a search: what the search picks is run again for FREE_RUNNING_CHECK_TICKS */
-export const SCREEN_CHECK_TICKS = 12000;
+const SCREEN_CHECK_TICKS = 12000;
+
+/** The same for a window cycle: one to settle and two to judge where they are longer, but no more than the run of the pick */
+export function screenCheckTicksOf(window_cycle_ticks: number): number {
+    return Math.min(FREE_RUNNING_CHECK_TICKS, Math.max(SCREEN_CHECK_TICKS, LONG_RUN_SETTLE_SHARE * window_cycle_ticks));
+}
 
 /**
  * Ticks the long run lasts when it verifies a clock WITH the windows of the inserters of a loop (see
@@ -126,7 +131,7 @@ function stopOffOutputOf(window_cycles: number, window_cycle_ticks: number, repe
         : repeat === null ? undefined : { ticks: repeat.window_cycle_ticks, window_cycles: repeat.scale };
     if (bin === undefined) return undefined;
     const settled = Math.floor(window_cycles / LONG_RUN_SETTLE_SHARE);
-    const from_tick = Math.ceil(settled * window_cycle_ticks - 1e-9);
+    const from_tick = Math.max(0, Math.ceil(settled * window_cycle_ticks - 1e-9));
     // a clock of a whole window cycle is judged first on the cycle after its warm-up (`firstClockSpan`), which the long run starts with
     return { from_tick, bin_ticks: bin.ticks, expected: expected * bin.window_cycles, tolerance: hand, ...(bin.window_cycles === 1 && { first_bin: true as const }) };
 }

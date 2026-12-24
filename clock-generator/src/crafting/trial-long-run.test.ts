@@ -9,7 +9,7 @@ import type { StockDetail } from "./machine-stock";
 import { runOfOneCopyOf, withMakerLog } from "./maker-log";
 import { runBuild } from "./plan/unclocked-run-build";
 import { runAsBuiltCheck } from "./trial-as-built";
-import { FREE_RUNNING_CHECK_TICKS, longRunInputsOf, longRunOfFreeRunningBuild, withLongRunsEndedWhereTheyFail } from "./trial-long-run";
+import { FREE_RUNNING_CHECK_TICKS, longRunInputsOf, longRunOfFreeRunningBuild, longRunWindowCyclesOf, screenCheckTicksOf, withLongRunsEndedWhereTheyFail } from "./trial-long-run";
 import type { InserterTimetableRecord } from "./timetable";
 import { wakeUpsAndCountersOfStock } from "./inserter-counters";
 import { longRunCounts, wakeCountOver } from "./wake-count";
@@ -132,6 +132,23 @@ describe("the rates and wake-ups of a long run that repeats", () => {
 });
 
 describe("the long run of a clock that is only screened", () => {
+    // one window cycle would leave the clock unchecked and its wake-ups uncounted, so that no clock of the search passes
+    it.each([[200, 60, 120], [6000, 3, 6], [9600, 3, 4], [12000, 3, 3], [17000, 3, 3], [20000, 2, 2], [40000, 1, 1]])(
+        "settles and is judged at a window cycle of %d ticks as the long run of a clock that is confirmed is", (period, screened, confirmed) => {
+            expect(longRunWindowCyclesOf(period, screenCheckTicksOf(period))).toBe(screened);
+            expect(longRunWindowCyclesOf(period)).toBe(confirmed);
+        });
+
+    it("runs where its two window cycles are judged from tick 0", async () => {
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
+        const { windows, period } = recordedClock("AUTOMATION_SCIENCE_240");
+        const times = Math.ceil(18_000 / period);
+        const repeated = new Map([...windows].map(([id, ranges]) => [id, Array.from({ length: times }, (_, n) =>
+            ranges.map(it => OpenRange.from(it.start_inclusive + n * period, it.end_inclusive + n * period))).flat()]));
+        const long_run = withLongRunsEndedWhereTheyFail(() => longRunOfFreeRunningBuild(config, repeated, times * period, 32 * times, quiet));
+        expect(long_run?.keeps_up).toBe(true);
+    });
+
     /** The clock of the sample with the windows of its input inserter `ticks` shorter; one output hand of 16, and 32 items a window cycle */
     const clockOf = async (ticks: number) => {
         const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);

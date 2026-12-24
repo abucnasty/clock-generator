@@ -28,9 +28,10 @@ type CoreAnswer = {
     priced_span?: unknown;
 };
 
+/** The undisturbed trial of one copy, whose rows come first, or of the copies where they alone were tried */
 function pilotOf(ledger: readonly ProofLedgerRow[]): RecoveryProof | undefined {
     return ledger.find((row): row is RecoveryProof => row.part === "recovery" && row.status !== "not_tried"
-        && row.loss === "none" && row.copies_run === undefined && proofRecipeOf(row) !== undefined);
+        && row.loss === "none" && proofRecipeOf(row) !== undefined);
 }
 
 export function hasPricedProof(ledger: readonly ProofLedgerRow[] | undefined): boolean {
