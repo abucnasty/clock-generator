@@ -1,6 +1,7 @@
 //! Admission, dispatch and caches for one host job.
 pub(crate) mod part;
 mod loss_feeds;
+pub(crate) mod warmup;
 
 use crate::config::{self, RadiusTable};
 use crate::contracts::config::Config;
@@ -124,6 +125,8 @@ pub struct Admitted {
     prepared_here: bool,
     members: Members,
     copies: Option<crate::copies::Copies>,
+    /// What its warm-up is kept by; none where the run neither takes nor keeps one
+    warm_up: Option<Arc<warmup::WarmUpInputs>>,
 }
 
 pub struct Session {
@@ -132,6 +135,7 @@ pub struct Session {
     configs: Builds,
     prepared: HashMap<String, Prepared>,
     answers: Answers,
+    warm_ups: warmup::WarmUps,
 }
 
 /// A config read from its text, with its world key
@@ -254,7 +258,17 @@ impl Session {
     }
 
     pub fn new(data: config::FactorioGameData, radius: RadiusTable) -> Session {
-        Session { data, radius, configs: Builds::default(), prepared: HashMap::new(), answers: Answers::default() }
+        Session { data, radius, configs: Builds::default(), prepared: HashMap::new(), answers: Answers::default(), warm_ups: warmup::WarmUps::default() }
+    }
+
+    /// The bytes the finished warm-ups may hold from here on; with 0 every run makes its own
+    pub fn limit_kept_warm_ups(&mut self, bytes: usize) {
+        self.warm_ups.limit_bytes(bytes);
+    }
+
+    /// The runs that started from a kept warm-up so far, the warm-ups kept and their bytes with their keys'
+    pub fn warm_ups_kept(&self) -> (u64, usize, usize) {
+        self.warm_ups.sizes()
     }
 
     /// `run_unkept` with reuse of completed answers. The request, game data and pickup geometry determine the result.
@@ -275,15 +289,23 @@ impl Session {
             }
             return Ok(response::reused_outcome_text(&text));
         }
-        let admitted = self.admit(config_text, options_text, copies_text, members)?;
+        let mut admitted = self.admit(config_text, options_text, copies_text, members)?;
+        if self.warm_ups.is_on() && !members.loss_feeds {
+            admitted.warm_up = Some(warmup::WarmUpInputs::of(config_text, options_text, copies_text, members)?);
+        }
         let (text, text_bytes) = self.run_admitted_counted(&admitted)?;
+        #[cfg(feature = "wakecheck")]
+        {
+            let again = self.run_unkept(config_text, options_text, copies_text, members);
+            assert!(again.as_deref().is_ok_and(|again| response::same_answer(&response::reused_outcome_text(again), &response::reused_outcome_text(&text))), "a run from a kept warm-up differs from its run made again");
+        }
         let log_option_bytes = if admitted.options.log_timetable == Some(true) { LOG_TIMETABLE_OPTION_BYTES } else { 0 };
         let size = key.bytes().saturating_sub(log_option_bytes) + text_bytes;
         self.answers.keep(key, &text, size);
         Ok(text)
     }
 
-    /// A run from its config's and options' codec texts (the options as entered at the seam: the start rule applied,
+    /// A run that takes nothing kept but the prepared build, from its config's and options' codec texts (the options as entered at the seam: the start rule applied,
     /// `logger`, `debug` and `debug_steps` left out), for a run of the copies its layout's text (`SharedLaneLayout`:
     /// `{rows, copies: {later}}`, the config expanded here from the run's one-copy config), and the members asked for;
     /// its answer text (`response::outcome_text`), or the reason it is refused.
@@ -331,26 +353,27 @@ impl Session {
                 prepared_here = true;
             }
         }
-        Ok(Admitted { build, options: opts, key, prepared_here, members, copies })
+        Ok(Admitted { build, options: opts, key, prepared_here, members, copies, warm_up: None })
     }
 
-    /// The second half of `run`: the run's ticks and its answer, reading the session only
-    pub fn run_admitted(&self, admitted: &Admitted) -> Result<String, String> {
+    /// The second half of `run`: the run's ticks and its answer. Of the session it changes only the kept warm-ups
+    pub fn run_admitted(&mut self, admitted: &Admitted) -> Result<String, String> {
         self.run_admitted_counted(admitted).map(|(text, _)| text)
     }
 
     /// `run_admitted`, with the bytes its answers' bounds count for the text: its length, or for a run that records the
     /// maker log's timetable (`log_timetable`) the length of the same answer without the timetable
-    fn run_admitted_counted(&self, admitted: &Admitted) -> Result<(String, usize), String> {
+    fn run_admitted_counted(&mut self, admitted: &Admitted) -> Result<(String, usize), String> {
+        let Session { data, radius, prepared, warm_ups, .. } = self;
         let counted = |text: String| { let bytes = text.len(); (text, bytes) };
         let cfg = &admitted.build.config;
         let feeds = admitted.members.loss_feeds;
-        let input = RunInput { config: cfg, options: &admitted.options, data: &self.data, radius: &self.radius,
-            prepared: self.prepared.get(&admitted.key), loss_series: feeds, members: admitted.members, copies: admitted.copies.as_ref() };
+        let input = RunInput { config: cfg, options: &admitted.options, data: &*data, radius: &*radius,
+            prepared: prepared.get(&admitted.key), loss_series: feeds, members: admitted.members, copies: admitted.copies.as_ref() };
         if feeds {
             return loss_feeds::answer(&input).map(counted);
         }
-        Ok(match run::clock_run(&input, None)? {
+        Ok(match crate::execution::run::clock_run_from_kept_warm_ups(&input, admitted.warm_up.as_ref().map(|inputs| (warm_ups, inputs)))? {
             run::ClockResult::Run(mut outcome) => {
                 if admitted.prepared_here && input.prepared.is_some() {
                     for work in [&mut outcome.loop_ledger.prepare, &mut outcome.loop_ledger.backpressure_prepare].into_iter().flatten() {
@@ -409,9 +432,11 @@ impl Session {
         part::answer(Some(&configs.read(config_text)?.config), options_text, steps, data, radius)
     }
 
-    /// Forgets every prepared world (after a run that panicked, whose preparation may have been cut short)
+    /// Forgets every prepared world and every kept warm-up (after a run that panicked, whose preparation may have been cut
+    /// short)
     pub fn forget_prepared(&mut self) {
         self.prepared.clear();
+        self.warm_ups.clear();
     }
 
     /// Configs parsed and worlds prepared so far. A config dropped past `BUILDS_KEPT` and asked again is parsed, and counted, again

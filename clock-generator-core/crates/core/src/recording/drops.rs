@@ -30,6 +30,15 @@ impl DropsRecord {
         Ok(DropsRecord { every: labels.inserters.iter().enumerate().map(|(k, (id, _))| (id.clone(), Drops::of(k, &world.inserters[k]))).collect() })
     }
 
+    pub(crate) fn warmup_clone_bytes(&self) -> usize {
+        use crate::world::clone_bytes::slice_bytes;
+        std::mem::size_of::<Self>()
+            + slice_bytes(&self.every)
+            + self.every.iter().map(|(id, d)| {
+                id.len() + slice_bytes(&d.hands) + slice_bytes(&d.pickups) + slice_bytes(&d.hand_ends)
+            }).sum::<usize>()
+    }
+
     /// One tick, after the inserters' update and before the machines
     pub fn tick(&mut self, world: &World) {
         let tick = world.tick;

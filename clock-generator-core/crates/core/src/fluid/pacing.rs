@@ -771,6 +771,7 @@ pub(crate) struct Counts {
     dry: bool,
 }
 
+#[derive(Clone)]
 pub(crate) struct Observed {
     pub balance: Value,
     pub drawn: f64,
