@@ -8,3 +8,4 @@
 
 **Door:** {two-way | one-way: what cannot be undone}
 **Affects:** {CI time, contributors, or none}
+**Changelog:** none: no user impact

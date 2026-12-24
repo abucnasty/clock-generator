@@ -9,3 +9,4 @@
 factorio: {what ran, or not run}
 
 **CI cost:** {time added to the slowest shard, or none}
+**Changelog:** none: no user impact
