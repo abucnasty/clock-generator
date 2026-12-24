@@ -27,7 +27,7 @@ import { recordStarts, recording, sourceOf } from "./search/verification/record"
 import { ordinaryPlan, type OrdinaryPass } from "./search/verification/ordinary-plan";
 import { activeOutputSwingPass } from "./output-swing-pass";
 import { checkStopsBeaten } from "./incumbent";
-import { lossMode } from "./provisional";
+import { lossMode, noteStartsLeft } from "./provisional";
 import { confirmationCutActive } from "./confirmation-cut";
 import { witnessDeciderOrderOn } from "./installation";
 
@@ -295,11 +295,12 @@ function executeAsBuiltCheck(
         if (long_run_ticks === 0 && start_phases === AS_BUILT_START_PHASES && passed === undefined) sampled_start_owner = result;
         if (long_run_ticks > 0 && start_phases === FULL_CHECK_START_PHASES && passed_ticks === 0) sampled_start_owner = result;
     }
-    if (lossMode() === "assume" && strict && check.holds && stock !== undefined && trace === undefined && !proofEnabled()) {
+    if (lossMode() === "assume" && strict && check.holds && trace === undefined && !proofEnabled()) {
         const held = { ...check };
         check.start_phases_checked = total;
         check[finish_starts] = () => afterTheLongRun(config, decider_windows, window_cycle_ticks, logger, start_phases, undefined, long_run_ticks,
             { result: undefined, check: { ...held }, stock: undefined }, swings).check;
+        noteStartsLeft(check[finish_starts]);
         return { result, check, stock };
     }
     return afterTheLongRun(config, decider_windows, window_cycle_ticks, logger, start_phases, report, long_run_ticks,
