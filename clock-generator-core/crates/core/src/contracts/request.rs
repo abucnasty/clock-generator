@@ -127,6 +127,13 @@ pub struct Members {
     pub transfer_plan: bool,
     /// What the lanes verdict reads of a run of the copies (`copyLaneTakes`; recording/copies.rs)
     pub copies: bool,
+    /// `copies` compact (recording/copies.rs `CopiesMember`): what the copies made as the flat pairs of `copies_at_ends`
+    /// (`made_flat` in place of `made`), the items once, each hand and stop as three values, and a take's hands by their place
+    /// in `taker_hands`
+    pub flat_copies: bool,
+    /// At an end of a ladder run that is not its last, `copies` as its `output_belt` alone: `copies_at_ends` gives the counts.
+    /// Read only with `copies` and the option `go_on_at`
+    pub copies_belt: bool,
     /// The output cycle plan's numbers, the output inserters and machines, the target, the window cycle (execution/outcome.rs)
     pub output_cycle_plan: bool,
     /// `fractionalStartOf`, `plannedTerminalSwingCount`, `plannedWithFractionalSwings` and each entity's total and
@@ -135,12 +142,17 @@ pub struct Members {
     /// What the lane check's run of one copy alone reads: a drop recorder on every inserter and its hands by item
     /// (`runAlone`'s `recordInserters`; recording/drops.rs)
     pub drops: bool,
+    /// `drops` compact: the items once, and each hand and pickup as three numbers (recording/drops.rs `flat_member`)
+    pub flat_drops: bool,
     /// `wake_activations`: the span's update list observed, each Activation it made with its cause (world/scheduling.rs
     /// `Event`); observing changes no state, so the run is the same without it
     pub wake_activations: bool,
     /// `output_lines` of a run of the hand section (`output_belt`): each installed drop's status `hand`, the judged window
     /// and no hands. By default, record the member when the config states `output_lines`.
     pub output_lines: Option<bool>,
+    /// `output_lines` compact: a row for each hand and the lines once (build/output_belt.rs `line_events`), without what the
+    /// judge of the copies does not read
+    pub line_events: bool,
     /// `loss_feeds`: what each cut of the loss trials did (session/loss_feeds.rs): every inserter's pickups from the cut to the
     /// restore, and the crafts finished in the cut's last bin. It keeps the run's loss series, so it is asked of a run of few
     /// trials; refused on a run of the copies
@@ -169,11 +181,15 @@ pub(crate) fn members_of(asked: Option<&OrderedJsonValue>) -> Result<Members, St
             "shadow" => &mut m.shadow,
             "transfer_plan" => &mut m.transfer_plan,
             "copies" => &mut m.copies,
+            "flat_copies" => &mut m.flat_copies,
+            "copies_belt" => &mut m.copies_belt,
             "output_cycle_plan" => &mut m.output_cycle_plan,
             "plan_marks" => &mut m.plan_marks,
             "drops" => &mut m.drops,
+            "flat_drops" => &mut m.flat_drops,
             "wake_activations" => &mut m.wake_activations,
             "loss_feeds" => &mut m.loss_feeds,
+            "line_events" => &mut m.line_events,
             "output_lines" => {
                 m.output_lines = Some(on);
                 continue;

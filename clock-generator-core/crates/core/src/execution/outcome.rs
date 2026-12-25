@@ -191,6 +191,8 @@ impl LoopLedger {
 }
 
 pub struct RunOutcome {
+    /// What its compact members count toward the bounds of a session's kept answers
+    pub(crate) answer_size: crate::session::AnswerSize,
     pub fields: Fields,
     pub loops: Loops,
     pub(crate) loop_ledger: LoopLedger,

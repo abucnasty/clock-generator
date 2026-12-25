@@ -7,7 +7,7 @@ See the [Rust engine changelog](CHANGELOG.md) for changes to the simulator and i
 
 A job's session keeps the answers it gave and gives a kept answer again when the job asks the same run again. It keeps
 at most 32 MiB of requests and answers, keeps no answer larger than 4 MiB, and drops the answer asked least recently
-first.
+first. An answer in a compact form counts as many bytes as the same answer in the ordinary form.
 
 ## Contents
 

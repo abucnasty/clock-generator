@@ -8,7 +8,8 @@ import type { LossOutcome } from "../disturbance-trial";
 import { encodeCorpus } from "./run-corpus";
 import { activeOutputSwingPass, internalTerminalSwingCount, NoAllowedOutputSwingCount } from "../output-swing-pass";
 import { withTickPurpose } from "../tick-ledger";
-import { aloneReadOf, builtRunOf, copiesTakesOf, feedTheFills, feedTheLoops, feedTheShadow, madeAtEndsOf, outputBeltOf } from "./core-result";
+import { madeAtEndsOf } from "./core-copies-wire";
+import { aloneReadOf, builtRunOf, copiesTakesOf, feedTheFills, feedTheLoops, feedTheShadow, outputBeltOf } from "./core-result";
 import { answerRefusalOf, budgetInputsOf, lossOutcomeOf, membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, type BudgetInputs, type RunDerivations } from "./core-result-stock";
 import { emitMakerLog } from "../maker-log";
 import type { OutputBeltRun } from "../output-belt-run";
@@ -561,8 +562,9 @@ function spanPartsOf(answer: any): { made: ReturnType<typeof madeAtEndsOf>; last
 
 function hookRun<T>(kind: "copies" | "alone" | "span" | "takes", input: CopiesSeamInput | AloneSeamInput, read: (answer: any, request: string) => T): T {
     const { to, counted } = session();
-    const request = "ids" in input ? requestOf(input.config, input.options, { drops: true, shadow: true, output_lines: false })
-        : copiesRequestOf(input, kind === "copies" ? { shadow: true, output_lines: false } : { copies: true, shadow: true });
+    const request = "ids" in input ? requestOf(input.config, input.options, { drops: true, flat_drops: true, shadow: true, output_lines: false })
+        : copiesRequestOf(input, kind === "copies" ? { shadow: true, output_lines: false }
+            : { copies: true, shadow: true, flat_copies: true, ...(statesOutputLines(input.config) && { line_events: true }) });
     if (request.live.length) throw new SimulatorExecutionError(`Cannot send ${request.live.join(", ")} to the simulator.`);
     const answer = ask(to, counted, request.text);
     requireAnswer(answer, () => budgetInputsOf(input.config, input.options));
@@ -644,14 +646,16 @@ function ladderCoreCalls<S, F>(to: RunBackend, counted: RunCounts, input: Ladder
     let stop_at: number | null = 0;
     let calls = 0;
     let last: any;
-    // a config with an output belt or output lines: every call asks the `copies` member, whose belt hands, cut back to each
-    // end's tick, are the span's (`copies_at_ends` gives no hands). Output lines of which no component installs give no hands:
-    // the ladder goes on without the line
+    // a config with an output belt or output lines: every call asks for the belt's hands (the `copies` member, whole at the last
+    // end), which, cut back to each end's tick, are the span's (`copies_at_ends` gives no hands). Output lines of which no
+    // component installs give no hands: the ladder goes on without the line
     const stated = (input.config as { output_belt?: unknown }).output_belt != null;
     const lines = statesOutputLines(input.config as { output_lines?: unknown });
     const belt = stated || lines;
     for (;;) {
-        const members: Record<string, boolean> = stop_at === null || belt ? { copies: true, shadow: true } : { shadow: true };
+        const members: Record<string, boolean> = stop_at === null ? { copies: true, shadow: true, flat_copies: true }
+            : { shadow: true, ...(belt && { copies: true, copies_belt: true }) };
+        if (lines) members.line_events = true;
         const request = ladderRequestOf(input, parts.window_cycles, stop_at, members);
         calls++;
         last = ask(to, counted, request.text);

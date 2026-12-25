@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use crate::config::Labels;
 use crate::copies_record::{hands_of, Drops};
-use crate::serialization::written::list;
+use crate::serialization::written::{list, Triples};
 use crate::world::World;
 
 /// The recorders of a run asked for `drops`: (the inserter's id, its recorder), in the World's inserter order
@@ -59,6 +59,28 @@ impl DropsRecord {
             last_tick: d.last_tick,
             pickups: hands_of(&d.pickups, items),
         }))
+    }
+
+    /// `member` compact (`members.flat_drops`): `{items, rows}`, the rows as there with each hand and pickup as `tick, item,
+    /// items` in one flat list, the item by its place in `items` or null for an empty hand
+    pub(crate) fn flat_member<'a>(&'a self, world: &'a World) -> impl Serialize + 'a {
+        #[derive(Serialize)]
+        struct FlatDrops<'a, R> {
+            items: &'a [crate::ItemRef],
+            rows: R,
+        }
+        let items = &world.items;
+        FlatDrops {
+            items,
+            rows: list(self.every.iter().map(|(id, d)| DropsMember {
+                hand_ends: &d.hand_ends,
+                hand_sizes: list(items.iter().zip(&world.inserters[d.inserter].hand_size_of)),
+                hands: Triples(&d.hands),
+                id,
+                last_tick: d.last_tick,
+                pickups: Triples(&d.pickups),
+            })),
+        }
     }
 }
 

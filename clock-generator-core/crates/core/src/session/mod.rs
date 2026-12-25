@@ -1,8 +1,11 @@
 //! Admission, dispatch and caches for one host job.
+mod answer_size;
 pub(crate) mod part;
 mod loss_feeds;
 mod controls;
 pub(crate) mod warmup;
+
+pub(crate) use answer_size::AnswerSize;
 
 use crate::config::{self, RadiusTable};
 use crate::contracts::config::Config;
@@ -385,8 +388,9 @@ impl Session {
         self.run_admitted_counted(admitted).map(|(text, _)| text)
     }
 
-    /// `run_admitted`, with the bytes its answers' bounds count for the text: its length, or for a run that records the
-    /// maker log's timetable (`log_timetable`) the length of the same answer without the timetable
+    /// `run_admitted`, with the bytes its answers' bounds count for the text: its length with the compact members in their
+    /// ordinary form (`AnswerSize`), or for a run that records the maker log's timetable (`log_timetable`) the length of the
+    /// same answer without the timetable
     fn run_admitted_counted(&mut self, admitted: &Admitted) -> Result<(String, usize), String> {
         let Session { data, radius, prepared, warm_ups, .. } = self;
         let counted = |text: String| { let bytes = text.len(); (text, bytes) };
@@ -407,9 +411,10 @@ impl Session {
                 let text = response::outcome_text(&outcome, admitted.members);
                 if admitted.options.log_timetable == Some(true) && outcome.timetable.take().is_some() {
                     let bytes = response::outcome_text(&outcome, admitted.members).len();
-                    (text, bytes)
+                    (text, outcome.answer_size.bytes(bytes))
                 } else {
-                    counted(text)
+                    let bytes = outcome.answer_size.bytes(text.len());
+                    (text, bytes)
                 }
             }
             run::ClockResult::PhaseCrossings(rows) => counted(response::phase_crossings_text(rows)),
