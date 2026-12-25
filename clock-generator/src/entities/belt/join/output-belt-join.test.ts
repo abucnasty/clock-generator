@@ -33,7 +33,7 @@ function entered(copy: number): Map<string, number> {
 describe("the output belt as the lines of the join model", () => {
     it("lands a side load onto an underground entrance on the entrance's own line, the upstream half of its tile", () => {
         expect(line("stretch 2 left lane: the tile of the side load of stretch 1")).toEqual({ id: "stretch 2 left lane: the tile of the side load of stretch 1",
-            length: 128, feeds: "stretch 2 left lane: the tile of the side load of stretch 1 (its tunnel half)" });
+            length: 128, feeds: "stretch 2 left lane: the tile of the side load of stretch 1 (its tunnel half)", entrance: "own half" });
         expect(line("stretch 2 left lane: the tile of the side load of stretch 1 (its tunnel half)")?.length).toBe(128);
         expect(join.layout.side_loads).toContainEqual({ sender: "stretch 1 right lane: side load of copy 4 to its side load onto stretch 2",
             receiver: "stretch 2 left lane: the tile of the side load of stretch 1", lane: "upstream", entity: "underground-entrance" });

@@ -44,7 +44,7 @@ pub use stacks::LineStacks;
 
 #[path = "output_belt_splitter.rs"]
 mod splitter;
-pub(crate) use splitter::{cut_before, NO_CUT};
+pub(crate) use splitter::{cut_before, EntranceEnd, NO_CUT};
 
 /// A line of the model (join-model.ts `Line`), its links as indices into the lines
 #[derive(Debug, Clone)]
