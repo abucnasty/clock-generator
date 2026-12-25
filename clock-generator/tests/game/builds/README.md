@@ -35,6 +35,13 @@ uses it. Setup, selective execution and artifact retention are in the [game veri
   A hand counts as blocked when its drop span exceeds five ticks. A free hand drops at +0, +1, +2 and +4 ticks.
   The capture of all 212 transport lines is held as evidence while the order of updates at lone underground exits is investigated.
   Replay matched every stack on ticks 0–125 and 713–1,760. Four stacks first differed on tick 126.
+- [`agricultural-science-250-clock-stop.game.test.ts`](agricultural-science-250-clock-stop.game.test.ts) stops the clock of agricultural science
+  with its Clock lock for 300 ticks and starts it again, on five copies.
+  After a stop at window tick 455 the build makes no more packs, because its two egg biochambers have used their eggs.
+  Three minutes after that stop, 18 eggs in each of them bring it back to 800 packs a window cycle.
+  After a stop at window tick 230 it recovers by itself.
+  The eggs go in before the nutrients of the stopped build spoil (5 minutes). A later repair is not recorded.
+  `agricultural-science-250-clock-stop.test.ts` compares both recordings with the simulator, without a game.
 
 From `clock-generator/`, select a file or case:
 
