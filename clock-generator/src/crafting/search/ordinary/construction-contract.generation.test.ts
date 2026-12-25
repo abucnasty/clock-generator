@@ -7,7 +7,7 @@ import { runCoordinatedSourcesTask } from "../../alternatives-tasks";
 import { quiet, sharedPlan } from "../../candidates/coordinated-sources-groups";
 import type { CoordinatedSourcesPart } from "../../candidates/coordinated-sources-parts";
 import * as polling from "../../candidates/round-robin-polling";
-import type { SerializableClockWindows } from "../../clock";
+import type { SerializableClockWindows } from "../../clock/clock";
 import { proposeChest } from "../../kepler/propose";
 import { withMakerLog, type MakerLogEvent } from "../../run-log/maker-log";
 

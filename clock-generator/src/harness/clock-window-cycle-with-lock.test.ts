@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { encodeBlueprintFile } from "../blueprints/serde";
-import { generateClockForConfig } from "../crafting/generate-clock";
+import { generateClockForConfig } from "../crafting/generate/generate-clock";
 import { quiet } from "../crafting/generate-blueprint-test-helpers";
 import { ClockSchedule } from "../crafting/installation";
 import { clockOfBlueprintString, clockWindowCycleTicks } from "./factorio-harness-blueprint";

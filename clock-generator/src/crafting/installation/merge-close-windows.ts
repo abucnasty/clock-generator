@@ -2,7 +2,7 @@ import type { Config } from "../../config";
 import { EnableControlMode } from "../../common/enable-control-types";
 import type { Logger } from "../../common/logger";
 import type { OpenRange } from "../../data-types";
-import type { SerializableClockWindows } from "../clock";
+import type { SerializableClockWindows } from "../clock/clock";
 import type { BlueprintGenerationResult, ClockOnlyRun } from "../plan/unclocked-run-types";
 import type { AsBuiltRun } from "../trial-as-built";
 import { windowMap } from "./windows";

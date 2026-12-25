@@ -3,7 +3,7 @@ import { pastedOneItem, TAKER } from "../../../tests/import/paste-clock/one-item
 import { ConfigSchema } from "../../config/schema";
 import { insertersScopeProblem } from "../../config/inserter-scope";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
-import { generateClockForConfig } from "../../crafting/generate-clock";
+import { generateClockForConfig } from "../../crafting/generate/generate-clock";
 import { itemRef } from "../../data/item-ref";
 
 type Paste = Parameters<typeof pastedOneItem>[0];

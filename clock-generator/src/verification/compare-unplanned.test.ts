@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { test_config_paths } from "../../tests/configs/paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { ParsedConfig } from "../config/schema";
-import { generateClockForConfig } from "../crafting/generate-clock";
+import { generateClockForConfig } from "../crafting/generate/generate-clock";
 import { type BlueprintGenerationResult } from "../crafting/plan/unclocked-run-types";
 import { FactorioDataService } from "../data";
 import { Machine } from "../entities";

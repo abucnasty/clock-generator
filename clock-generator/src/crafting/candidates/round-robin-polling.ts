@@ -15,7 +15,7 @@ import { isWakeLessLongRunPeriod } from '../trial-long-run';
 import { runClockOnBuild } from '../trial-core';
 import { dropTieBreak, type DropTieBreak } from '../../config/drop-spacing';
 import type { TurnGroup } from '../installation';
-import type { AlwaysOnReason } from '../enable-control-router';
+import type { AlwaysOnReason } from '../clock/enable-control-router';
 import { sharedItemDeadlockRisks } from '../deadlock-risk';
 import { rankingWindowCount } from '../search';
 import { targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';

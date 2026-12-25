@@ -20,7 +20,7 @@ import { combineClockAlternativeRuns } from "./search";
 import { coordinatedSourcesInputOf } from "./candidates/coordinated-sources-parts";
 import { runCoordinatedSourcesTask } from "./alternatives-tasks";
 import { type BlueprintGenerationResult } from "./plan/unclocked-run-types";
-import { CircuitReplay } from "./circuit-replay";
+import { CircuitReplay } from "./clock/circuit-replay";
 
 /** The science outputs of the assemblers, which the output step clocks */
 const SCIENCE_OUTPUTS = [1, 4, 13];

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { generateClockForConfig } from "./generate-clock";
+import { generateClockForConfig } from "./generate/generate-clock";
 import { drawWindowTicks } from "./candidates/loop-windows";
 import { type BlueprintGenerationResult } from "./plan/unclocked-run-types";
 import { loadConfigFromFile } from "../config/loader";

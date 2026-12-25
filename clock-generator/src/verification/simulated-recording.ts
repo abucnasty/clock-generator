@@ -2,7 +2,7 @@ import type { ItemStockSeries } from "../crafting/wake-ups/machine-stock";
 import { Config } from "../config";
 import { withBurnedFuels } from "../config/supplied-fuel";
 import { simulateClockOnly } from "../crafting/trial-long-run";
-import { SerializableClockWindows } from "../crafting/clock";
+import { SerializableClockWindows } from "../crafting/clock/clock";
 import { StockRecording } from "../crafting/wake-ups/machine-stock";
 import { configuredHandSize, EntityId, Machine } from "../entities";
 import { FACTORIO_MACHINE_STATE } from "../state/factorio-state-names";

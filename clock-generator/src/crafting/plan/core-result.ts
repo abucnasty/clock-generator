@@ -16,7 +16,7 @@ import { fractionOf, ratioOf } from '../../entities/traits/ratio';
 import { Entity, EntityId, type EntityRegistry, type Inserter, type Machine } from '../../entities';
 import { createEntityRegistryFromConfig, orderInsertersDownstreamFirst } from '../sequence/config-registry';
 import Fraction from '../../data-types/fraction';
-import { TargetProductionRate } from '../target-production-rate';
+import { TargetProductionRate } from '../generate/target-production-rate';
 import { EntityTransferCountMap, type EntityTransferCount } from '../sequence/cycle/swing-counts';
 import type { SwingDistributionMap } from '../sequence/cycle/swing-distribution';
 import { markMachineOutputShares, markPlannedWithFractionalSwings, OutputCyclePlan, setPlannedTerminalSwingCount } from '../sequence/cycle/output-cycle';
@@ -25,7 +25,7 @@ import type { CompactStateTransitionHistory } from '../sequence/compact-history'
 import type { InventoryTransferHistory } from '../sequence/inventory-transfer-history';
 import type { InserterClock } from '../sequence/unplanned-inserter-clock';
 import { beginShadow, beginTickLoop, countCutReasons, tickLedgerReadsShadows, type CutReasons, type TickLoop } from '../run-log/tick-ledger';
-import { reportFill, type FillReport } from '../fill-report';
+import { reportFill, type FillReport } from '../generate/fill-report';
 import { freeSpanOf, type OutputBeltRun, type OutputHand } from '../output-belt-run';
 import { copiesOfWire, dropsOfWire } from './core-copies-wire';
 import { handsAt, lastTerminalOf } from './core-line-hands';

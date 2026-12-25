@@ -26,12 +26,6 @@ export function toWholeRow(pasted: Identified, row: Row): Row | null {
     return number === null ? null : rowOf(pasted.whole ?? pasted, number);
 }
 
-/** The cut's row for a whole row; null for an entity the selection took out */
-export function toCutRow(pasted: Identified, row: Row): Row | null {
-    const number = toEntityNumber(pasted.whole ?? pasted, row);
-    return number === null ? null : rowOf(pasted, number);
-}
-
 /** What the picture draws, as the question layout feed numbers it */
 type Picture = Pick<PastedBlueprint, 'entities' | 'layout'>;
 

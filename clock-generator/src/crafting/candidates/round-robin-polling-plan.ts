@@ -11,7 +11,7 @@ import type { EntityTransferCountMap, EntityTransferCount, OutputPath } from '..
 import { SwingDistribution } from '../sequence/cycle/swing-distribution';
 import type { GuardedTaker } from '../plan/unclocked-run-types';
 import { isByProductOnlyInserter, unplannedInserterClocks, type InserterClock } from '../sequence/unplanned-inserter-clock';
-import { laneHandRoomTicks } from '../clock';
+import { laneHandRoomTicks } from '../clock/clock';
 import type { DropTieBreak } from '../../config/drop-spacing';
 import type { TurnGroup } from '../installation';
 import { turnOffsets } from './taker-turns';

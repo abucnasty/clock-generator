@@ -17,9 +17,9 @@ import { planningPeriodOf, type PlanningOverrides } from "../../config/planning-
  */
 import type { Config } from "../../config";
 import { OpenRange } from "../../data-types";
-import type { SerializableClockWindows } from "../clock";
+import type { SerializableClockWindows } from "../clock/clock";
 import type { Logger } from "../../common/logger";
-import type { AlwaysOnReason } from "../enable-control-router";
+import type { AlwaysOnReason } from "../clock/enable-control-router";
 import type { RegionOrbit } from "../graph/regions";
 import { inserterKeysOf } from "../graph/region-config";
 import { completedClockCheck } from "../plan/unclocked-run";
@@ -33,7 +33,7 @@ import { noteMakerCopiesVerdict, verdictWithCopies, withLaneFeeders, type LaneFe
 import { withLaneCheckScope } from "../lane-check-observer";
 import type { InputJointStage, InputWindowJudge } from "./metered-input-windows";
 import { enabledTicks, shiftedWindows } from "./staggered-input-windows";
-import type { SourceControl } from "../strategy-catalog";
+import type { SourceControl } from "../clock/strategy-catalog";
 import { windowMap } from "../installation";
 
 const entityOf = (node: string): string => node.split("/")[0];

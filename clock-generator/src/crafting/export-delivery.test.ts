@@ -7,8 +7,8 @@ import { OpenRange } from "../data-types";
 import { buildAsBuiltConfig } from "./trial-core";
 import { clockFromWindows } from "./plan/unclocked-run";
 import { runBuild } from "./plan/unclocked-run-build";
-import { generateClockForConfig } from "./generate-clock";
-import { type SerializableClockWindows } from "./clock";
+import { generateClockForConfig } from "./generate/generate-clock";
+import { type SerializableClockWindows } from "./clock/clock";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 // Gears are the target; a second machine makes copper cable, which two inserters put on belt 2, an export belt of two

@@ -5,7 +5,7 @@ import { withUnstatedLaneEnds } from "../../entities/traits/lane-ends";
 import { generateClockAlternatives } from "../alternatives";
 import { quiet, SEARCH_LABELS } from "../generate-blueprint-test-helpers";
 import * as makers from "../run-log/maker-log";
-import { TIGHTEN_SELECTED_MAKER } from "../tighten-selected-task";
+import { TIGHTEN_SELECTED_MAKER } from "../generate/tighten-selected-task";
 import { runBuild } from "../plan/unclocked-run-build";
 import * as searchEligibility from "../search/verification/eligibility";
 import { expandStateTransitionHistory, toPortable } from "./compact-history";

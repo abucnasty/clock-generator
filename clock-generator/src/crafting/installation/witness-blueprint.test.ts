@@ -12,7 +12,7 @@ import type { ReadableEntityRegistry } from "../../entities";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import type { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { EntityTransferCountMap } from "../sequence/cycle/swing-counts";
-import { TargetProductionRate } from "../target-production-rate";
+import { TargetProductionRate } from "../generate/target-production-rate";
 import { deciderBuildOrderOf } from "../trial-core";
 import { witnessDeciderBuildOrder, witnessDeciderOrderOn, withWitnessDeciderOrder } from "./decider-order";
 import { createWitnessBlueprint, validWitnessWires, witnessCircuitParity } from "./witness-blueprint";

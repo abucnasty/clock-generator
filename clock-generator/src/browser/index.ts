@@ -102,29 +102,29 @@ export { machineFuelOf } from '../config/supplied-fuel';
 // Blueprint Generation
 // ============================================================================
 
-export type { ClockStrategy, StrategyId, StrategyRef } from "../crafting/clock-strategy";
-export { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf } from "../crafting/strategy-catalog";
-export type { StrategyCatalogRow, TuningMethod, Selection, EnableControlStrategyRouter, EnableControl, SourceControl, ClockRouting, ClockSettings, SettingChip, OutputCountSetting, WindowCycleSetting, SharedWindowsSetting, LoopsSetting, DrillWindowsSetting, BeltPickupSetting } from "../crafting/strategy-catalog";
-export { generateClockForConfig, generateClockWithSwingBackoff } from '../crafting/generate-clock';
+export type { ClockStrategy, StrategyId, StrategyRef } from "../crafting/clock/clock-strategy";
+export { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf } from "../crafting/clock/strategy-catalog";
+export type { StrategyCatalogRow, TuningMethod, Selection, EnableControlStrategyRouter, EnableControl, SourceControl, ClockRouting, ClockSettings, SettingChip, OutputCountSetting, WindowCycleSetting, SharedWindowsSetting, LoopsSetting, DrillWindowsSetting, BeltPickupSetting } from "../crafting/clock/strategy-catalog";
+export { generateClockForConfig, generateClockWithSwingBackoff } from '../crafting/generate/generate-clock';
 export { validateConfig, ConfigValidation } from '../crafting/plan/validate-config';
 export { planClockAlternatives, runClockAlternativeTask, runClockAlternativeTaskWithParts } from '../crafting/alternatives-plan';
 export { runCoordinatedSourcesTask, runTaktWitnessTask, runTightenSelectedTask, tightenSelectedInputOf } from '../crafting/alternatives-tasks';
 export { COORDINATED_SOURCES_MAKER, windowMergeCostOf, ClockAlternative, ClockAlternativesResult, ClockAlternativeRun, ClockAlternativeContext, ClockAlternativeTask, ClockAlternativesPlan } from '../crafting/alternatives-types';
-export { TIGHTEN_SELECTED_MAKER } from '../crafting/tighten-selected-task';
+export { TIGHTEN_SELECTED_MAKER } from '../crafting/generate/tighten-selected-task';
 export { TAKT_WITNESS_MAKER } from '../crafting/takt-witness-task';
 export { REGION_LAYER_MAKER, regionLayerInputOf, regionLayerTaskOf, RegionLayerInput } from '../crafting/region-layer-task';
 export { CoordinatedSourcesInput, CoordinatedSourcesPart } from '../crafting/candidates/coordinated-sources-parts';
 export { combineClockAlternativeRuns, nothingQualifies, type FindQualification, ClockRanking, rankingOf } from '../crafting/search';
-export { clockBeltLabel, ClockBelt, SerializableClockWindows } from '../crafting/clock';
+export { clockBeltLabel, ClockBelt, SerializableClockWindows } from '../crafting/clock/clock';
 export { BlueprintGenerationResult, GenerationProgress, ClockOnlyRun, FuelConsumptionView, GenerateClockOptions, SimulationStabilityCheck, SwingAttemptResult, SwingBackoffReport } from '../crafting/plan/unclocked-run-types';
 export { SearchReport, SearchCandidate, SearchRangeEdge } from '../crafting/candidates/search';
-export { AlwaysOnReason, AlwaysOnReasons } from '../crafting/enable-control-router';
+export { AlwaysOnReason, AlwaysOnReasons } from '../crafting/clock/enable-control-router';
 
 export { generateClockAlternatives, runRegionLayerTask } from '../crafting/alternatives';
 export type { SmallerTimeStudyAllowanceState } from '../crafting/alternatives-types';
 export type { CheckedGroupedPart } from '../crafting/candidates/coordinated-sources-parts';
 export type { ConfirmationCutEvent, TaskConfirmationCut } from '../crafting/confirmation-cut';
-export { observeFills } from '../crafting/fill-report';
+export { observeFills } from '../crafting/generate/fill-report';
 export { regionCutOf } from '../crafting/region-layer';
 export type { StableClockOnOffer } from '../crafting/search';
 
@@ -337,8 +337,8 @@ export {
 export { Machine } from '../entities/machine';
 export { computeMachineFacts } from '../entities/traits/machine-facts-of';
 export type { ComputeMachineFactsParams } from '../entities/traits/machine-facts-of';
-export { computeMachineTargetRates } from '../crafting/machine-target-rates';
-export type { MachineTargetRate } from '../crafting/machine-target-rates';
+export { computeMachineTargetRates } from '../crafting/generate/machine-target-rates';
+export type { MachineTargetRate } from '../crafting/generate/machine-target-rates';
 export { targetRateMaxOf, type TargetRateMax } from '../crafting/plan/max-rate';
 export type { ClockInsight, MachineFactsEntry, SwingComparison } from '../crafting/insights-core';
 export type { DisturbanceTrialVerdict, TrialCount } from '../crafting/disturbance-trial';
@@ -393,7 +393,7 @@ export type { TickLedgerRow, TickStage } from "../crafting/run-log/tick-ledger";
 
 export { outputSwingLimitOf } from "../crafting/plan/output-swing-limit";
 export { outputArmsOf } from "../crafting/sequence/cycle/target-ends";
-export type { JudgedOutputWait, OutputSwingListing, OutputSwingPass, OutputSwingReport } from "../crafting/output-swing-pass";
+export type { JudgedOutputWait, OutputSwingListing, OutputSwingPass, OutputSwingReport } from "../crafting/generate/output-swing-pass";
 export { clockProofReplayOf, restoreClockProofReplay, type ClockProofReplay, ClockAssessment, ClockVerdict, clockVerdictOf, ClockProof, clockProofOf, AsBuiltStabilityCheck } from "../crafting/assessment";
 export type {
     RecoveryFailure,
@@ -409,7 +409,7 @@ export type {
     ReturnWitnessScope,
 } from "../crafting/assessment";
 export { hasPricedProof, priceClockLedger } from "../crafting/priced-proof";
-export { clockHash } from "../crafting/clock-identity";
+export { clockHash } from "../crafting/clock/clock-identity";
 
 export { compareKepler, type OrdinarySelection, type ComparisonRequest } from "../crafting/kepler/compare";
 export { inputKeyOf as keplerInputKey, exportKeyOf as keplerExportKey } from "../crafting/kepler/occurrence";

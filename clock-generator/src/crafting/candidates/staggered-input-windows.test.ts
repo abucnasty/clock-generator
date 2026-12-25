@@ -2,7 +2,7 @@ import path from "path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../../config/loader";
 import type { Config } from "../../config/schema";
-import type { SerializableClockWindows } from "../clock";
+import type { SerializableClockWindows } from "../clock/clock";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { unclockedRun, type UnclockedRun } from "../plan/unclocked-run-build";
 import type { InputJointStage, InputWindowJudge } from "./metered-input-windows";

@@ -1383,11 +1383,10 @@ const gears = ({ stack_size = 4, ...target }: { stack_size?: number } & Partial<
     belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem("iron-plate"), stack_size, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size }] }],
     chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
 } as Config);
-/** gears() on a fast belt with 2-item stacks, its pickup in front of an underground entrance: the simulator's hand differs from the game's there */
+/** gears() on 2-item belt stacks with a hand of 12, which the game recordings do not hold */
 const untestedPickup = (target: Partial<Config['setpoint']> = {}): Config => {
-    const { inserters: [feeder, ...others], belts: [belt], ...config } = gears({ stack_size: 2, ...target });
-    return { ...config, belts: [{ ...belt, type: 'fast-transport-belt' }],
-        inserters: [{ ...feeder, source: { type: 'belt', id: 1, pickup_length: 0.5, pickup_layout: 'front-entrance' } }, ...others] };
+    const { inserters: [feeder, ...others], ...config } = gears({ stack_size: 2, ...target });
+    return { ...config, inserters: [{ ...feeder, stack_size: 12 }, ...others] };
 };
 
 if (part === 'main') describe('inserters that take from a belt into chests (#650)', () => {
@@ -1600,7 +1599,7 @@ if (part === 'main') describe('live advice on a gear assembler, which does not b
         const config = ConfigSchema.parse({
             ...untestedPickup({ item: fixtureItem("iron-gear-wheel", "uncommon") }),
             machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'uncommon' },   crafting_speed: 1, productivity: 0 }],
-            belts: [{ id: 1, type: 'fast-transport-belt', lanes: [{ ingredient: fixtureItem("iron-plate", "uncommon"), stack_size: 2, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size: 2 }] }],
+            belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem("iron-plate", "uncommon"), stack_size: 2, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size: 2 }] }],
         });
         expect(await coverageOf(config)).toMatchObject({ pickupsNotTested: [{ item: { name: "iron-plate", quality: "uncommon" } }] });
         expect(await validate(64, config)).toMatchObject({ type: 'validated' });
@@ -1615,12 +1614,12 @@ if (part === 'main') describe('live advice on a gear assembler, which does not b
     });
 
     /** The engine's warning for untestedPickup() in the generation log */
-    const pickup_not_tested = 'Not tested: The inserter (inserter 1) that takes iron plate picks up iron plate from the iron plate belt (belt 1) in 2-item belt stacks. The clock may not match the game.';
+    const pickup_not_tested = 'Not tested: The inserter (inserter 1) that takes iron plate picks up iron plate from the iron plate belt (belt 1) in 2-item belt stacks with a 12-item hand. The clock may not match the game.';
 
     it('warns live of a belt pickup of untested timing with the engine\'s data, which the site words, and Check goes on', async () => {
         const config = untestedPickup();
         const live = await coverageOf(config);
-        const pickups = [{ inserter_id: 1, belt_id: 1, item: fixtureItem('iron-plate'), lane_stack_sizes: [2], hand_size: null, item_stack_size: null }];
+        const pickups = [{ inserter_id: 1, belt_id: 1, item: fixtureItem('iron-plate'), lane_stack_sizes: [2], hand_size: 12, item_stack_size: null }];
         expect(live).toEqual({ ...nothing_live, pickupsNotTested: pickups });
         expect(listed(live, config.machines).map(({ source, severity, blocks_generation, text, advisory }) => ({ source, severity, blocks_generation: blocks_generation, text, advisory })))
             .toEqual([{ source: 'calibration', severity: 'warning', blocks_generation: false, text: 'Belt pickup not tested', advisory: { kind: 'pickup-not-tested', pickups } }]);

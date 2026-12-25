@@ -11,7 +11,7 @@ import { planClockAlternatives } from "./alternatives-plan";
 import { runAlternativeOf } from "./alternatives-run-one";
 import { type AlternativeDefinition } from "./alternatives-types";
 import { roundRobinPollingClock } from "./candidates/round-robin-polling";
-import { generateClockForConfig, generateClockWithSwingBackoff } from "./generate-clock";
+import { generateClockForConfig, generateClockWithSwingBackoff } from "./generate/generate-clock";
 import type { StockRecording } from "./wake-ups/machine-stock";
 import { withMakerLog, type MakerLogEvent } from "./run-log/maker-log";
 import { resultEvents } from "./run-log/maker-log-events";

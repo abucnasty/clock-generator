@@ -6,7 +6,7 @@ import { Config } from "./index";
 import { createEntityRegistryFromConfig } from "../crafting/sequence/config-registry";
 import { validateConfig } from "../crafting/plan/validate-config";
 import { generateClockAlternatives } from "../crafting/alternatives";
-import { computeMachineTargetRates } from "../crafting/machine-target-rates";
+import { computeMachineTargetRates } from "../crafting/generate/machine-target-rates";
 
 const base = () => ({
     setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },

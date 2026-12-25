@@ -5,12 +5,12 @@ import { config_paths } from "../config/config-paths";
 import type { Config } from "../config";
 import { fraction } from "../data-types/fraction";
 import { runClockAlternativeTask } from "./alternatives-plan";
-import * as generation from "./generate-clock";
-import { SecondaryPlanningInvariantError, secondaryPlanningCountOf, verificationPlanningConfigOf, verificationTerminalCountOf, withSecondaryPlanningProvenance } from "./round-robin-polling-primitive-policy";
+import * as generation from "./generate/generate-clock";
+import { SecondaryPlanningInvariantError, secondaryPlanningCountOf, verificationPlanningConfigOf, verificationTerminalCountOf, withSecondaryPlanningProvenance } from "./candidates/round-robin-polling-primitive-policy";
 import type { BlueprintGenerationResult } from "./plan/unclocked-run-types";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { OutputCyclePlan, plannedTerminalSwingCount } from "./sequence/cycle/output-cycle";
-import { TargetProductionRate } from "./target-production-rate";
+import { TargetProductionRate } from "./generate/target-production-rate";
 import * as trial from "./trial";
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };

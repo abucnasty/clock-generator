@@ -8,13 +8,15 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
-## feature: take items in front of and over an underground belt with every electric inserter
+## fix: turn the legendary stack inserter's arm in front of an underground entrance
 
-The clocks of these four jobs now have the insight that says a belt pickup is not tested: in front of an underground entrance, on a moving turbo belt
-with stacks of 4, the hand of the legendary stack inserter differs from the game's at some start ticks. Only the results hash of their listed clocks moved.
+In front of an underground entrance the arm of the legendary stack inserter now turns and extends as every other inserter's does, and its
+recordings there match the game. Its pickups start up to 2 ticks later, so only the results hash of some listed clocks moved.
 No selected clock, verdict, rate, window cycle, wakeup count or window changed.
 
-- front-front-entrance-turbo-mirrored-moving-different-items, front-front-entrance-turbo-mirrored-moving-same-item, front-front-entrance-turbo-unmirrored-moving-different-items, front-front-entrance-turbo-unmirrored-moving-same-item: the insights of every listed clock.
+- front-front-entrance-turbo-mirrored-backed-different-items, front-front-entrance-turbo-unmirrored-backed-different-items: the listed clock takt_batches_observed_swings_2.
+- front-front-entrance-turbo-mirrored-moving-different-items, front-front-entrance-turbo-unmirrored-moving-different-items: the listed clock takt_batches_observed; in the mirrored job also takt_batches_observed_swings_1.
+- front-front-entrance-turbo-mirrored-moving-same-item, front-front-entrance-turbo-unmirrored-moving-same-item: the listed clocks takt_batches_observed_swings_1, takt_batches_observed_swings_2 and takt_batches_observed_swings_4.
 
 ## fix: land drops on occupied belts where the game does
 

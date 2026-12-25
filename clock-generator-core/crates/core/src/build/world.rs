@@ -780,10 +780,15 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                     let lengths = (0..b.lanes.len()).map(|lane| src.lane_length(lane) * 256.0);
                     radius.pickup(&src.layout, src.near_lane.unwrap_or(1), lengths)?
                 };
+                // the legendary stack inserter whose near lane the config leaves out goes for its items in their own order
+                let first_lane = src.near_lane.map(|near| usize::from(near) - 1).or_else(|| {
+                    let first = a.items.first().filter(|_| a.kind.0 == "stack-inserter" && a.kind.1 == "legendary")?;
+                    b.lanes.iter().position(|lane| lane.item.as_ref() == Some(first))
+                });
                 Pickup::Belt {
                     belt: bi,
                     stocks: pickup_stock[k].clone(),
-                    lane_order: if src.near_lane == Some(2) { vec![1, 0] } else { vec![0, 1] },
+                    lane_order: if first_lane == Some(1) { vec![1, 0] } else { vec![0, 1] },
                     radius: pickup_radius,
                     side_straight: src.layout == "side-straight",
                     sink_is_chest,

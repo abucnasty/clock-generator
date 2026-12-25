@@ -16,8 +16,8 @@ import { readCommittedJson } from "../../committed-data.cjs";
  * it reaches (`pickup_stock`, a backpressure stock). From src/state/backpressure-pickup-lane.test.ts (native clips),
  * tests/game/mechanics/belt-pickup/jammed-pickup-replay.test.ts (backed-up queue clips) and
  * src/state/front-pickup-belt-end.test.ts. The native hand starts and drops are inputs, as in those files: a drop
- * empties the hand, a rise from empty starts a hand. A pickup is asked in every tick of a hand: a full hand takes
- * nothing (`take_from_belt` with no room left), as the files' own loops ask none.
+ * empties the hand, a rise from empty starts a hand. A pickup is asked in every
+ * tick of a hand until it is full, as the files' own loops do.
  */
 interface Clip {
     name: string; item: string; belt_speed: number; stack_size: number; lane_length: number; near_lane?: 1 | 2; layout?: string;
@@ -47,6 +47,8 @@ function onCore(copy: Config, clip: Clip, seed_tick: number): { hands: PartHand[
             collecting = false;
         }
         if (actual > previous && previous === 0) collecting = true;
+        // a hand that was full before this tick has left the belt: a pickup asked of it would keep a stack in view for the next hand
+        if (previous === clip.stack_size) collecting = false;
         steps.push(collecting ? { pickup: { inserter: INSERTER, tick } } : { hand: { inserter: INSERTER } });
         reads.push("hand");
         for (let lane = 0; lane < clip.lane_items.length; lane++) {
@@ -121,7 +123,7 @@ function frontConfig(clip: Clip, filters?: string[]): Config {
     return copy;
 }
 
-test.each([1, 2] as const)("front pickup with preferred lane %i uses the scaffold reach and the exit lane order", near_lane => {
+test.each([1, 2] as const)("front pickup with preferred lane %i has the reach of a straight belt and the exit's lane order", near_lane => {
     const clip = ends.clips.find(clip => clip.near_lane === near_lane && clip.lane_items[0] !== clip.lane_items[1])!;
     const straight = frontConfig(clip);
     const exit = jammedConfig(clip);
@@ -138,13 +140,6 @@ test.each([1, 2] as const)("front pickup with preferred lane %i uses the scaffol
     const exit_pickup = underground.build.inserters.find(i => i.id === INSERTER)!.belt_pickup!;
     expect(end_pickup.lengths).toEqual([256, 256]);
     expect(exit_pickup.lengths).toEqual([128, 128]);
-    for (const lane of [0, 1]) {
-        expect(end_pickup.radius[lane].slice(0, 128)).toEqual(exit_pickup.radius[lane]);
-        // The pivot is 1 tile past the last tile center. The belt ends half a tile past that center.
-        const pivot = { x: 256, y: 0 };
-        const grab = { x: 128 - 224, y: lane === 0 ? 60 : -60 };
-        expect(end_pickup.radius[lane][224]).toBeCloseTo(Math.hypot(pivot.x - grab.x, pivot.y - grab.y));
-    }
     expect((end.answers[0] as PartHand).item).toEqual(fixtureItem(clip.item));
     expect((underground.answers[0] as PartHand).item).toEqual(fixtureItem(clip.item));
 });

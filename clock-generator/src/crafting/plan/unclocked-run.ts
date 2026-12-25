@@ -19,8 +19,8 @@ import {
     SubtickClock, windowMap, withWitnessDeciderOrder, type TurnGroup,
 } from '../installation';
 import type { FactorioBlueprint } from '../../blueprints/blueprint';
-import { CraftingMargin, RandomAmountMargin, randomAmountMargins } from '../random-margins';
-import { EXHAUST_CHECK_WINDOW_CYCLES } from '../exhaust';
+import { CraftingMargin, RandomAmountMargin, randomAmountMargins } from '../candidates/random-margins';
+import { EXHAUST_CHECK_WINDOW_CYCLES } from '../candidates/exhaust';
 import type { WindowTransferHistory } from '../sequence/inventory-transfer-history';
 import { default_logger, type Logger } from '../../common/logger';
 import { FuelPlan, fuelPlan } from '../fuel-view';
@@ -30,11 +30,11 @@ import { laneFactsOfConfig } from '../../entities/traits/build-traits';
 import { everyInputLaneIsDeadEnd } from '../../entities/traits/lane-ends';
 import type { TimeStudyWindowsReport } from '../candidates/time-study-windows';
 import type { SearchReport } from '../candidates/search';
-import { ClockBelt, backpressureHandTicks, fuelRoomTicks, laneHandRoomTicks, withWindowsAtLeast, withWindowsLengthened } from '../clock';
+import { ClockBelt, backpressureHandTicks, fuelRoomTicks, laneHandRoomTicks, withWindowsAtLeast, withWindowsLengthened } from '../clock/clock';
 import { subtickClockForWindowCycle } from '../../common/subtick-window-cycle';
-import { chestDrillClockLine, chestDrillWindows } from '../chest-drill-windows';
+import { chestDrillClockLine, chestDrillWindows } from '../generate/chest-drill-windows';
 import { withFindProductionTrial, withdrawFindCheck } from '../run-log/find-production-preview';
-import { AlwaysOnReason, alwaysOnReasonsOf, classifyEntities } from '../enable-control-router';
+import { AlwaysOnReason, alwaysOnReasonsOf, classifyEntities } from '../clock/enable-control-router';
 import { withTickPurpose } from '../run-log/tick-ledger';
 import { AS_BUILT_START_PHASES, runClockOnBuild } from '../trial-core';
 import { FREE_RUNNING_CHECK_TICKS } from '../trial-long-run';

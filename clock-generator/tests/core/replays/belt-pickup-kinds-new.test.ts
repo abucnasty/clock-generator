@@ -17,8 +17,6 @@ const DIFFERS: Record<string, Record<number, number>> = {
     "long-all-bend-right-upstream-turbo-4-moving-both": { 2: 75, 3: 75, 32: 3, 33: 3, 43: 3, 44: 3 },
     // a normal basic inserter, an uncommon and a rare stack inserter
     "long-all-bend-right-open-side-turbo-4-moving-both": { 0: 91, 1: 91, 43: 7, 44: 7, 46: 7, 47: 7 },
-    // the legendary stack inserter with a hand of 15, whose arm has a model of its own
-    "long-all-front-straight-end-turbo-4-backed-both-mirror-yes": { 53: 17 },
 };
 
 const folder = path.join(game_fixture_paths.KINDS, "new");

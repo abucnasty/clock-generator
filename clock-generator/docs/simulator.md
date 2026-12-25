@@ -137,7 +137,8 @@ history from repeat detection once the hand is empty/full, since the next hand i
 This matches all 198 side-pickup arrival phases and all 96 ordinary/reflected repeated-hand controls, including
 the normal moving entrance's four delayed phases. Sixteen fresh controls check all eight normal entrance
 phases from both physical near sides. This collection constraint is calibrated for through supply and
-legendary stack inserters; the other inserters have an [arm that turns and extends](#the-arm-that-turns-and-extends).
+legendary stack inserters. At some places these inserters, and at every place the other ones, have an
+[arm that turns and extends](#the-arm-that-turns-and-extends).
 Collection replay alone does not establish generated-clock parity; absolute arrival from placement is the startup
 contract below, for side and over-the-hood pickups (front pickups are measured from their first hand only).
 Generated clocks are checked in the game separately: the ordinary side pickups, the over-the-hood exit and the
@@ -147,7 +148,9 @@ front entrance and exit each have native clock controls ([experiments](belt-pick
 
 Every electric inserter but the legendary stack inserter has an arm that turns and extends, at every belt pickup
 ([turning_arm.rs](../../clock-generator-core/crates/core/src/world/belts/turning_arm.rs)). The legendary stack inserter
-has it only at a bend that states `pickup_lane_lines`.
+has it beside an underground exit, in front of an underground entrance, in front of the last tile of a straight belt and
+at a bend that states `pickup_lane_lines`. At the other places it keeps its calibrated arm. With the calibrated arm, its
+recordings match in front of an exit, over the hood of an exit and beside an entrance. On a straight belt all but two match.
 
 - In each update the arm turns and extends together, each at the speed of its prototype and quality.
 - It goes straight to the stack furthest upstream in reach on the preferred lane, or on the other lane when the preferred
@@ -167,7 +170,8 @@ further ahead.
 | Over the hood of an exit | 60, each lane on its own side | 384 at the lane end, less upstream |
 | At a bend | On the lane's arc | On the lane's arc, which has a radius of 188 (outer lane) or 68 (inner lane) |
 
-In line with the belt the preferred lane is lane 1, for a mirrored inserter lane 2. At a bend that states its lines it is the
+In line with the belt the preferred lane is lane 1, for a mirrored inserter lane 2. When a config names no near lane, the
+legendary stack inserter first takes the first of its items, on whichever lane it is. At a bend that states its lines it is the
 outer lane for an upstream or open-side pickup and the inner lane where the belt ends. This order holds from the first
 search of a run on.
 
@@ -219,9 +223,9 @@ first one included, with no arm arrival, drop or later lane state taken from the
   `overrides.kick_start_items` once. The clock starts with the run, at its tick 0; there is no free run before it. Every
   inserter starts at rest with an empty hand over its pickup and goes through its phases (pickup, swing, drop, swing
   back) from the first tick.
-- **The arm.** A new hand needs no travel to its first stack: the calibrated legendary stack inserter's collection
-  reach starts each hand at the first stack it collects, and moves at the prototype's extension speed between the
-  grabs of one hand (above).
+- **The arm.** With the calibrated arm of the legendary stack inserter a new hand needs no travel to its first stack: its
+  collection reach starts each hand at the first stack it collects, and moves at the prototype's extension speed between
+  the grabs of one hand (above). An arm that turns and extends starts at its rest place and travels to its first stack.
 - **A backed-up supply** is a full queue of full stacks, a quarter tile apart, at rest at the endpoint: the same at every
   start, so it has no phase.
 - **A moving supply** has every slot of each pickup lane filled, moving at the tier's speed `u` (in 1/32 tile a tick:
@@ -661,11 +665,11 @@ A recycler places its results itself: its prototype has a `vector_to_place_resul
 - **A rocket silo as its result target** takes its results as an inserter's drop would, by item and by its rocket part recipe's quality: at another quality than the build's items every result goes into the rocket inventory, by weight. At normal quality the recipe's own ingredients go into its input slots, where no inserter takes them out (recorded on scrap: processing units and low density structure to a stack and 64, and the recycler stopped for good in 24 minutes). The simulator does not run a machine or a drill that drops straight into a silo, whatever the quality: such a build loads, and Build check and Generate refuse it.
 - **Quality** is one roll a craft for all its results (75.7% normal, 21.9% uncommon from four legendary quality modules); items have no quality in the generator, so a build with quality modules is imported at its slower speed and its products of better quality are not modelled, and a build of mixed qualities is not modelled.
 
-A target that counts the item a recycler destroys (`setpoint.counts: "destroyed"`) is counted at the inserters that bring it in from outside the build, and is planned by arithmetic: the crafts are what is brought over what a craft uses less what comes back into it (4/3 crafts an ore brought for iron ore), every result is taken out of the result target at its expected amount, and the window cycle is the fewest hands brought that last whole ticks. The windows that take a result out of the result target get room for its spread: what a window cycle gives over its expected amount in all but 1 in 740 window cycles, the binomial's own quantile at 0.99865 less its mean, from that result's own chance and the window cycle's rolls (a craft and each productivity payout; `src/crafting/random-margins.ts`). That is the share three standard deviations cover of a normal amount; for a small count the binomial's tail is heavier, and on scrap holmium ore crossed the 3-sigma line about four times as often as 3 sigma says (10 or more in 378 crafts at 1/100: 0.0053 against 0.00135; the quantile is 11). What a machine's crafting has to spare against what comes back is reported, with the ticks over which it covers what comes back at that share, within which the container takes up the rest. The plan makes every taker's hands whole in one window cycle where that window cycle is 24,000 ticks or fewer and the container holds what it gives of every result in all but 1 in 740 window cycles (the ore voider: 144 ticks, 8 of the car's 80 slots); the simulator then runs that window cycle as any other.
+A target that counts the item a recycler destroys (`setpoint.counts: "destroyed"`) is counted at the inserters that bring it in from outside the build, and is planned by arithmetic: the crafts are what is brought over what a craft uses less what comes back into it (4/3 crafts an ore brought for iron ore), every result is taken out of the result target at its expected amount, and the window cycle is the fewest hands brought that last whole ticks. The windows that take a result out of the result target get room for its spread: what a window cycle gives over its expected amount in all but 1 in 740 window cycles, the binomial's own quantile at 0.99865 less its mean, from that result's own chance and the window cycle's rolls (a craft and each productivity payout; `src/crafting/candidates/random-margins.ts`). That is the share three standard deviations cover of a normal amount; for a small count the binomial's tail is heavier, and on scrap holmium ore crossed the 3-sigma line about four times as often as 3 sigma says (10 or more in 378 crafts at 1/100: 0.0053 against 0.00135; the quantile is 11). What a machine's crafting has to spare against what comes back is reported, with the ticks over which it covers what comes back at that share, within which the container takes up the rest. The plan makes every taker's hands whole in one window cycle where that window cycle is 24,000 ticks or fewer and the container holds what it gives of every result in all but 1 in 740 window cycles (the ore voider: 144 ticks, 8 of the car's 80 slots); the simulator then runs that window cycle as any other.
 
 #### Results that come by small chances
 
-Where no such window cycle exists (scrap at +300%: holmium ore at 0.04 of a hand a feed cycle of 480 ticks; scrap without productivity: 100 cycles, 48,000 ticks, more than its silo holds), the inserters that take the same results out of the container get one window a window cycle, worked out by arithmetic before anything is simulated (`src/crafting/exhaust.ts`):
+Where no such window cycle exists (scrap at +300%: holmium ore at 0.04 of a hand a feed cycle of 480 ticks; scrap without productivity: 100 cycles, 48,000 ticks, more than its silo holds), the inserters that take the same results out of the container get one window a window cycle, worked out by arithmetic before anything is simulated (`src/crafting/candidates/exhaust.ts`):
 
 - **The window cycle** is the longest whole number of feed cycles, up to 24,000 ticks, whose results the container holds at its worst moment in all but 1 in 740 window cycles. The worst moment is just before an opening, each result counted over the whole feed cycles since its window last opened. What a container holds is measured as the game limits it: a rocket silo's rocket inventory by the weight the rocket lifts, a car, tank or cargo wagon by its slots, each item's own filtered slots first. The share is the quantile of the sum, each result's count a binomial of its rolls (a craft and each productivity payout), the results counted as independent; one roll gives at most one of scrap's results, so their counts are negatively correlated and the sum spreads less than that.
 - **Each window** takes, in full hands, what its results give a window cycle at that share, or their expected count and a 32nd of the backlog a lost output leaves where that is more (the container full of the lightest of them and a stack of each waiting in the machine, which the window then drains within the 32 window cycles a disturbance trial gives before the 8 it has to hold). Each inserter there may hold a part hand from the window before, and each result may have a part hand left in the container: up to (inserters + results − 1) × (hand − 1) more. A window of h hands is (h − 1) hand cycles and one tick long, as an inserter starts a hand in every hand cycle of a window.

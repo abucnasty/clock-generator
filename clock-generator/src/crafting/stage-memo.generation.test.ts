@@ -6,7 +6,7 @@ import { generateQuietClockAlternatives } from "./alternatives";
 import { RunMemo } from "./plan/run-memo";
 import { SampledStartMemo } from "./plan/sampled-start-memo";
 import { canonicalKey } from "./plan/canonical-key";
-import { observeFills } from "./fill-report";
+import { observeFills } from "./generate/fill-report";
 import { watchNativeTicks } from "../../tests/core/core-backend";
 
 /** A run that the simulator was asked for: the ticks its answer covers and the ticks that it executed for it */

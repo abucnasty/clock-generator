@@ -233,6 +233,3 @@ export function createAppTheme(mode: ResolvedColorScheme): Theme {
     if (!theme) { theme = buildTheme(mode); themes.set(mode, theme); }
     return theme;
 }
-
-/** Backward-compatible reference for existing dark-theme contract tests. */
-export const app_theme = createAppTheme('dark');

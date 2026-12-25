@@ -25,8 +25,6 @@ const gears = (fields: { lanes?: { ingredient: ItemRef | null; stack_size: numbe
         .map(lane => lane.ingredient === null ? lane : { ...lane, lane_end: { kind: "infinite" } }) }],
     chests: [{ id: 1, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
 });
-/** In front of an underground belt's entrance, where the legendary stack inserter has known mismatches on a moving belt */
-const FRONT = { source: { type: "belt", id: 1, pickup_layout: "front-entrance", pickup_length: 0.5 } };
 const warnings = () => {
     const warned: string[] = [];
     return { warned, logger: { log() { }, warn: (message: string) => { warned.push(message); }, error() { }, debug() { } } };
@@ -39,9 +37,9 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
         expect(beltPickupNotTestedNote([])).toBeNull();
     });
 
-    it.each([1, 2, 3])("include an item taken in %i-item belt stacks", stack_size => {
-        expect(uncalibratedBeltPickups(gears({ lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size }], feeder: FRONT, belt: "fast-transport-belt" }))).toEqual([
-            { inserter_id: 1, belt_id: 1, item: fixtureItem('iron-plate'), lane_stack_sizes: [stack_size], hand_size: null, item_stack_size: null },
+    it.each([1, 2, 3])("include an item taken in %i-item belt stacks with a hand not recorded", stack_size => {
+        expect(uncalibratedBeltPickups(gears({ lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size }], feeder: { stack_size: 12 } }))).toEqual([
+            { inserter_id: 1, belt_id: 1, item: fixtureItem('iron-plate'), lane_stack_sizes: [stack_size], hand_size: 12, item_stack_size: null },
         ]);
     });
 
@@ -84,7 +82,7 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
         }
     });
 
-    it("in line with an underground belt are the known mismatches, a belt stack that was not recorded and a hand that was not", () => {
+    it("are none in line with an underground belt, but for a hand not recorded", () => {
         const at = (pickup_layout: string, stack_size: number, hand: number, belt: string, kind: string) => {
             const made = gears({ lanes: [1, 2].map(() => ({ ingredient: fixtureItem('iron-plate'), stack_size })), belt,
                 feeder: { source: { type: "belt", id: 1, near_lane: 1, pickup_layout, pickup_length: 0.5 }, stack_size: hand } });
@@ -94,14 +92,10 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
             expect(at(layout, stack, hand, "transport-belt", "dead_end"), `${layout}, belt stack ${stack}, hand ${hand}`).toEqual([]);
         }
         expect(at("over-hood-exit", 2, 16, "transport-belt", "infinite")).toEqual([]);
-        expect(at("front-entrance", 3, 16, "turbo-transport-belt", "infinite")).toEqual([]);
-        expect(at("front-entrance", 3, 16, "express-transport-belt", "infinite")).toEqual([]);
-        expect(at("over-hood-exit", 4, 12, "turbo-transport-belt", "dead_end"), "a hand not recorded").toHaveLength(1);
-        // a hand of 16 on belt stacks of 4 too, where the recording differs
-        for (const belt of ["transport-belt", "fast-transport-belt", "turbo-transport-belt"]) {
-            expect(beltPickupNotTestedNote(at("front-entrance", 4, 16, belt, "infinite"))).toBe("Not tested: Inserter 1 picks up iron plate from belt 1. The clock may not match the game.");
+        for (const belt of ["transport-belt", "fast-transport-belt", "express-transport-belt", "turbo-transport-belt"]) for (const stack of [1, 2, 3, 4]) for (const hand of [4, 15, 16]) {
+            expect(at("front-entrance", stack, hand, belt, "infinite"), `${belt}, belt stack ${stack}, hand ${hand}`).toEqual([]);
         }
-        expect(at("front-entrance", 4, 16, "express-transport-belt", "infinite")).toEqual([]);
+        expect(at("over-hood-exit", 4, 12, "turbo-transport-belt", "dead_end"), "a hand not recorded").toHaveLength(1);
     });
 
     it("read the hand the simulator picks up with: an item that stacks to less than 16 cuts it", () => {
@@ -146,7 +140,7 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
             machines: [{ id: 1, prototype: "biochamber", recipe: { name: "yumako-processing", quality: 'normal' as const }, crafting_speed: 1, productivity: 0 }],
             inserters: [
                 { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 } },
-                { id: 2, source: { ...FRONT.source, id: 2 }, sink: { type: "machine", id: 1 } },
+                { id: 2, source: { type: "belt", id: 2 }, sink: { type: "machine", id: 1 }, stack_size: 12 },
             ],
             belts: [
                 { id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "yumako", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] },
@@ -154,7 +148,7 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
             ],
         });
         expect(uncalibratedBeltPickups(fuel).map(pickup => describeUncalibratedPickup(pickup))).toEqual([
-            "Inserter 2 picks up nutrients from belt 2 in 2-item belt stacks.",
+            "Inserter 2 picks up nutrients from belt 2 in 2-item belt stacks with a 12-item hand.",
         ]);
     });
 

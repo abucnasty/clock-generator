@@ -14,7 +14,7 @@ import { InserterClock, clockWindowsOverWindowCycle, fuelOnlyInserters, isByProd
 import { OpenRange } from '../../data-types';
 import { Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from '../../entities';
 import { Chest } from '../../entities/chest/chest';
-import { TargetProductionRate } from '../target-production-rate';
+import { TargetProductionRate } from '../generate/target-production-rate';
 import Fraction, { fraction } from '../../data-types/fraction';
 import { mergedClockTicks } from '../installation';
 import { EntityTransferCountMap, SerializableTransferPlan } from '../sequence/cycle/swing-counts';
@@ -27,7 +27,7 @@ import { withByProductLanes } from '../../config/by-product-lanes';
 import { laneFactsOfConfig } from '../../entities/traits/build-traits';
 import { everyInputLaneIsDeadEnd, withEveryLaneEnd } from '../../entities/traits/lane-ends';
 import { beltPickupCalibrationOf } from '../../entities/inserter/metadata/inserter-spec';
-import { SerializableClockWindows, fuelHandRoomTicks } from '../clock';
+import { SerializableClockWindows, fuelHandRoomTicks } from '../clock/clock';
 import { subtickClockForWindowCycle } from '../../common/subtick-window-cycle';
 import { fractional_starts } from './fractional-starts';
 import type { EntityEnableControlOverrideMap } from './unclocked-run-types';

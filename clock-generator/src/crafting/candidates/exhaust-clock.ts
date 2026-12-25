@@ -4,7 +4,7 @@ import { Entity } from "../../entities";
 import { checkedClock, clockOfPlan, withRoomForRandomAmounts } from "../plan/unclocked-run";
 import { BlueprintGenerationResult, GenerateClockOptions } from "../plan/unclocked-run-types";
 import { UnclockedRun } from "../plan/unclocked-run-build";
-import { exhaustWindowRanges, takesResultOf } from "../exhaust";
+import { exhaustWindowRanges, takesResultOf } from "./exhaust";
 import { evenWindows } from "./time-division-windows";
 
 /**

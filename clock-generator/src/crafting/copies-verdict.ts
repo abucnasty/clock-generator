@@ -6,12 +6,12 @@ import type { WindowCycle } from "../common/subtick-window-cycle";
  */
 import { Config } from "../config";
 import { Logger } from "../common/logger";
-import type { SerializableClockWindows } from "./clock";
-import { EntityRouteError } from "./enable-control-router";
+import type { SerializableClockWindows } from "./clock/clock";
+import { EntityRouteError } from "./clock/enable-control-router";
 import { makerLogOn, timedCheck } from "./run-log/maker-log";
 import { withTickPurpose } from "./run-log/tick-ledger";
 import { currentRunMemo } from "./plan/run-backend";
-import { SecondaryPlanningInvariantError } from "./round-robin-polling-primitive-policy";
+import { SecondaryPlanningInvariantError } from "./candidates/round-robin-polling-primitive-policy";
 import { copiesCheckKeys, copiesDisturbanceTrial, CopiesTrialVerdict, sharedLaneJudgedKeyOf } from "./shared-lane-trial";
 import { judgedConfigHashOf, judgedConfigHashOfKey, type JudgedConfigHash } from "./judged-config-hash";
 import { emitLaneCheck, laneCheckObserved } from "./lane-check-observer";

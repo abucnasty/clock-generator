@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { Config } from "../config/schema";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
-import { SerializableClockWindows } from "./clock";
+import { SerializableClockWindows } from "./clock/clock";
 import { automationRow } from "../test-data/automation-row";
 import { judgeSharedLanes, ladderInputsOf, rateOpenCaseOfBuild, sharedLaneRunsOf } from "./shared-lane-verdict";
 import { BehindTarget, CopyMade } from "./shared-lane-verdict-types";

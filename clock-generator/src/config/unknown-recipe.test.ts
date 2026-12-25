@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { generateClockForConfig } from "../crafting/generate-clock";
-import { computeMachineTargetRates } from "../crafting/machine-target-rates";
+import { generateClockForConfig } from "../crafting/generate/generate-clock";
+import { computeMachineTargetRates } from "../crafting/generate/machine-target-rates";
 import { validateConfig } from "../crafting/plan/validate-config";
 import { config_paths } from "./config-paths";
 import { validateInserterCoverage } from "./inserter-coverage-validator";

@@ -14,7 +14,7 @@ import { assertFlowAlongCopySpacing } from '../shared-lane-lanes';
 import { assertFeasible } from './feasibility/assert-feasible';
 import { assertLaneCapacity } from '../../config/lane-capacity-validator';
 import { InserterClock, byProductOnlyInserters, fuelOnlyInserters } from '../sequence/unplanned-inserter-clock';
-import { fillsAreObserved } from '../fill-report';
+import { fillsAreObserved } from '../generate/fill-report';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import type { Duration, OpenRange } from '../../data-types';
 import { Entity, EntityRegistry, EntityId } from '../../entities';

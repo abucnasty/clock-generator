@@ -1,9 +1,20 @@
 {
   // knip --production (npm run knip:prod): the app without its tests (src/test/**, *.test.*) and tooling (scripts/),
-  // so an export that only tests read is reported. Plain `npm run knip` reads knip.json.
+  // so an export that only tests read is reported, unless its own file uses it too. Plain `npm run knip` reads knip.json.
   "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
   "entry": ["src/globals.d.ts!"],
   "project": ["**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!", "!src/test/**!", "!scripts/**!"],
   "ignoreDependencies": ["clock-generator"],
-  "ignoreExportsUsedInFile": { "interface": true, "type": true }
+  "ignoreExportsUsedInFile": true,
+  // The files below hold exports that only tests read, each with its reason. A dead export in a file not listed fails the check.
+  "ignoreIssues": {
+    // ITEM_COLOR_COUNT: only a test reads it, and it needs the private ITEM_COLORS
+    "src/components/colors.ts": ["exports"],
+    // GenerationState: only WorkflowBar.test.tsx takes it from here, as lint forbids it the file inside the feature
+    "src/features/generation/index.ts": ["types"],
+    // stopAnnouncer: the test setup resets the announcer with it, and it needs the module's private timers and region
+    "src/utils/announcer.ts": ["exports"],
+    // clearTimelineRecordingCache: a test empties the cache with it, and it needs the module's private cache
+    "src/worker/timelineClient.ts": ["exports"]
+  }
 }

@@ -3,7 +3,7 @@ import type { Stage } from "./stages";
 import { scheduledTask } from "./gates";
 import { hasListedIdCollision, type ListedClockRun, SMALLER_TIME_STUDY_MAKER } from "../rank";
 import { TAKT_WITNESS_MAKER } from "../../takt-witness-task";
-import { TIGHTEN_SELECTED_MAKER } from "../../tighten-selected-task";
+import { TIGHTEN_SELECTED_MAKER } from "../../generate/tighten-selected-task";
 
 /** Full canonical values. A null proof explicitly records absence. */
 export interface Evidence {

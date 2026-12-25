@@ -34,7 +34,7 @@ A clock in `alternatives`:
 | `window_cycle_ticks` | the window cycle time in ticks |
 | `wake_ups` | inserter wakeups a minute, to three decimals; null where the clock has none |
 | `descriptions_cut` | how many descriptions Factorio's 500-byte limit cut (0 in all but one clock of the first record) |
-| `clock_sha256` | the hash of the exported clock's identity (what its combinators do: the blueprint without its text, and the schedule, as JSON; `clockHash` in `src/crafting/clock-identity.ts`): the hash a game recording is tied to. A change of a description, or of the engine's version, does not move it |
+| `clock_sha256` | the hash of the exported clock's identity (what its combinators do: the blueprint without its text, and the schedule, as JSON; `clockHash` in `src/crafting/clock/clock-identity.ts`): the hash a game recording is tied to. A change of a description, or of the engine's version, does not move it |
 | `windows_sha256` | the hash of all this clock's windows (the selected one's are in `selected_windows`) |
 | `results_sha256` | the digest of what the clock hash leaves out: label, description, insights, verdict, assessment, the simulation's histories, the clock-only run, the fuel view and, where available, the native and as-built fluid verdicts. It does not move with the "Made by" line or the version either |
 

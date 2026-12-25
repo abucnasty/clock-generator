@@ -12,7 +12,7 @@ import { describe, expect, test } from 'vitest';
 import { loadCore, openCoreJob } from '../../src/node';
 import type { Config } from '../../src/config/schema';
 import { parseConfig } from '../../src/config/loader';
-import type { SerializableClockWindows } from '../../src/crafting/clock';
+import type { SerializableClockWindows } from '../../src/crafting/clock/clock';
 import { quiet } from '../../src/crafting/generate-blueprint-test-helpers';
 import { decodeCorpus } from '../../src/crafting/plan/run-corpus';
 import { checkedLanesOf } from '../../src/crafting/checked-lanes';
