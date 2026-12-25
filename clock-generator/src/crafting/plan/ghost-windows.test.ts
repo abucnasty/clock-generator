@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { OpenRange } from "../../data-types";
-import type { StockRecording } from "../machine-stock";
-import type { GhostWakeUp } from "../wake-ups";
+import type { StockRecording } from "../wake-ups/machine-stock";
+import type { GhostWakeUp } from "../wake-ups/wake-ups";
 import { windowsWithoutGhostWakeUps } from "./ghost-windows";
 
 const OFF = "disabled_by_control_behavior";

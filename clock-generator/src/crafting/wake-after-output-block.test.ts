@@ -7,7 +7,7 @@ import { type SerializableClockWindows } from "./clock";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
-import type { StockRecording } from "./machine-stock";
+import type { StockRecording } from "./wake-ups/machine-stock";
 import { SIMULATED_TICK_TO_CLOCK_POSITION } from "../verification/simulated-recording";
 import { quiet } from "./generate-blueprint-test-helpers";
 

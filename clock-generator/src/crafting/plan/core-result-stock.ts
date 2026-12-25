@@ -21,7 +21,7 @@ import { InventoryTransferHistory } from '../sequence/inventory-transfer-history
 import type { InventoryTransfer } from '../sequence/inventory-transfer';
 import type { LossOutcome } from '../disturbance-trial';
 import { reasonId } from '../../state/reason-table';
-import type { InserterHandSeries, ItemStockSeries, MachineStockSeries, StockRecording } from '../machine-stock';
+import type { InserterHandSeries, ItemStockSeries, MachineStockSeries, StockRecording } from '../wake-ups/machine-stock';
 import { ClockWindowCycleLimitError } from './clock-window-cycle-limit';
 import { outputShareRefusal } from '../sequence/cycle/output-shares';
 import { FluidModelError } from '../../config/fluid-topology';

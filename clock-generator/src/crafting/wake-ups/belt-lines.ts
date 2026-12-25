@@ -1,5 +1,5 @@
-import type { ItemRef } from "../data/item-ref";
-import { BeltSpeed, Entity, Inserter, ReadableEntityRegistry } from "../entities";
+import type { ItemRef } from "../../data/item-ref";
+import { BeltSpeed, Entity, Inserter, ReadableEntityRegistry } from "../../entities";
 import type { BeltLineTakers } from "./wake-ups-types";
 
 /**

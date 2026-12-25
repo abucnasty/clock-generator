@@ -7,10 +7,10 @@ import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { OpenRange } from '../data-types';
 import { Entity } from '../entities';
 import { Logger, default_logger } from '../common/logger';
-import type { StockDetail, StockRecording } from './machine-stock';
-import { wakeUpsOfCounts, wakeUpsOfStock } from './wake-ups';
-import { countedInserters, inserterEnds, type CountedInserter } from './inserter-counters';
-import { wakeCountOver, wakeCountRequestOf, type WakeCount } from './wake-count';
+import type { StockDetail, StockRecording } from './wake-ups/machine-stock';
+import { wakeUpsOfCounts, wakeUpsOfStock } from './wake-ups/wake-ups';
+import { countedInserters, inserterEnds, type CountedInserter } from './wake-ups/inserter-counters';
+import { wakeCountOver, wakeCountRequestOf, type WakeCount } from './wake-ups/wake-count';
 import {
     LONG_RUN_MAX_TICKS, LONG_RUN_SETTLE_SHARE, SINGLE_COPY_SCOPE, assessTargetProduction,
     attachRowWitness, judgeLongRun, judgeProvenCycle, longRunWindowCycles, outputReasonOf,
@@ -31,7 +31,7 @@ import { withChestDrillWindows } from './chest-drill-windows';
 import type { FullOutputChest } from './full-output-chests';
 import { ExportedItem, ExportShortfall, exportShortfallsOfRun, exportedItemsOf } from './export-delivery';
 import { ResultsTaken, resultTakersOf, resultsTakenOf } from './results-taken';
-import { WakeUpsFromStarts, hasStockTheClockDoesNotSet, wakeUpsFromStarts } from './wake-ups-from-starts';
+import { WakeUpsFromStarts, hasStockTheClockDoesNotSet, wakeUpsFromStarts } from './wake-ups/wake-ups-from-starts';
 import { withTickPurpose } from './tick-ledger';
 import { clockBuildInputs, clockBuildRun, fillersHeldOf, quietLogger, runClockOnBuild } from './trial-core';
 import type { ClockTrialOptions } from './trial-core';

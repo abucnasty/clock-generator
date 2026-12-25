@@ -32,7 +32,7 @@ import { TaktOutputHandsError } from './plan/takt-output-hands';
 import { TargetProductionRate } from './target-production-rate';
 import { DisturbanceTrialAssessment } from './trial';
 import { isWakeLessLongRunPeriod } from './trial-long-run';
-import type { WakeUpsFromStarts } from './wake-ups-from-starts';
+import type { WakeUpsFromStarts } from './wake-ups/wake-ups-from-starts';
 import { notTriedSentence } from './why-not-stable';
 import { isInternalError } from './copies-verdict';
 import { confirmationCutNote } from './confirmation-cut';

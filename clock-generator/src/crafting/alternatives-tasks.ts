@@ -7,7 +7,7 @@ import { InserterCoverageError, LaneCapacityError } from '../config/errors';
 import { FeasibilityError, type Config } from '../config';
 import { withoutOutsideSupply } from '../config/outside-supply';
 import { primaryBlueprintInExport } from './installation';
-import type { InserterCounters } from './inserter-counters';
+import type { InserterCounters } from './wake-ups/inserter-counters';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { default_logger } from '../common/logger';
 import { isFluidSetpoint } from '../config/setpoint-check';
@@ -26,7 +26,7 @@ import { canTightenSelected, TIGHTEN_SELECTED_MAKER, type TightenSelectedInput }
 import { tightenInPasses } from './tighten-verified-clock';
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible } from './takt-witness-task';
 import { madeCompositionEvent, notMadeEvent } from './maker-log-events';
-import { hasStockTheClockDoesNotSet } from './wake-ups-from-starts';
+import { hasStockTheClockDoesNotSet } from './wake-ups/wake-ups-from-starts';
 import { startDependenceNotChecked } from './start-dependence';
 import { NotMadeClock, WhyNotStable, whyNotStable, whyNotStableClockOf } from './why-not-stable';
 import { withBuildFeeders } from './copies-verdict';
