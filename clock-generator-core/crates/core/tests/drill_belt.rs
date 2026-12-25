@@ -1,5 +1,5 @@
 use engine::config::{build_of, parse_config, world_of, FactorioGameData, RadiusTable};
-use engine::world::{ClockMemo, Control, ControlKind, World};
+use engine::world::{ClockMemo, Control, ControlKind, Target, World};
 use ruzstd::decoding::StreamingDecoder;
 use std::io::Read;
 use serde_json::{json, Value};
@@ -120,6 +120,58 @@ fn pickup_gets_its_stone_from_the_drill_and_can_back_up_its_lane() {
     for _ in 0..240 { world.run_tick().unwrap(); }
     assert!(world.inserters[pickup].items_picked_up >= 16.0, "pickup: {:?}", world.inserters[pickup]);
     assert!(world.drills[0].results_placed > placed);
+}
+
+/// On a full lane the drill waits at the stack that the pickup takes next: its own next stack is there after the same update,
+/// as in the recordings of a drill and an inserter that meet on one tile.
+#[test]
+fn a_drill_drops_in_the_update_in_which_the_pickup_takes_the_stack_at_its_spot() {
+    // the world with a full, still lane and its drill stopped, the pickup free from tick 4001 on
+    let full = || {
+        let mut world = world();
+        let pickup = world.inserters.iter().position(|arm| arm.from_belt).unwrap();
+        world.inserters[pickup].control = Control {
+            is_game_clock: true, looks_ahead: true, decider_build_order: None,
+            kind: ControlKind::Clock {
+                window_cycle_ticks: 6000, scale: 1, starts: vec![4000], ends: vec![6000], offset: 0, dark_until: 0, memo: ClockMemo::default(),
+            },
+        };
+        world.drills[0].control = Control::always();
+        for _ in 0..3990 { world.run_tick().unwrap(); }
+        world.drills[0].control = Control::never();
+        (world, pickup)
+    };
+    let stacks = |world: &mut World| {
+        let tick = world.tick;
+        let lane = &mut world.belts.shared_lanes[0];
+        lane.advance_to(tick);
+        lane.stacks.clone()
+    };
+    let (mut world, pickup) = full();
+    let before = stacks(&mut world);
+    for _ in 0..500 {
+        if world.inserters[pickup].items_picked_up > 0.0 { break; }
+        world.run_tick().unwrap();
+    }
+    assert_eq!(world.inserters[pickup].items_picked_up, 4.0);
+    let first_take = world.tick;
+    let after = stacks(&mut world);
+    let taken = before.iter().find(|stack| !after.contains(stack)).unwrap().0;
+
+    let (mut world, pickup) = full();
+    let Target::Belt { spot, stack, .. } = &mut world.drills[0].target else { panic!("a drill onto a belt") };
+    *spot = taken;
+    let stack = *stack;
+    let ore = world.drills[0].item;
+    world.drills[0].held.add(ore, stack);
+    world.drills[0].control = Control::always();
+    let placed = world.drills[0].results_placed;
+    while world.tick < first_take - 1 { world.run_tick().unwrap(); }
+    assert_eq!((world.drills[0].results_placed, world.drills[0].status), (placed, engine::world::DRILL_WAITING_FOR_SPACE));
+    world.run_tick().unwrap();
+    assert_eq!(world.inserters[pickup].items_picked_up, stack);
+    assert_eq!(world.drills[0].results_placed, placed + stack);
+    assert_eq!(stacks(&mut world), before);
 }
 
 #[test]
