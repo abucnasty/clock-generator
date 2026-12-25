@@ -1,4 +1,6 @@
 import { describe, expect, test } from "vitest";
+import { config_paths } from "../config/config-paths";
+import { loadConfigFromFile } from "../config/loader";
 import type { WakeListener } from "../crafting/wake-ups";
 import type { EntityMatch } from "./entity-matching";
 import { parseRecording } from "./recording";
@@ -56,4 +58,24 @@ describe("recorded machine bindings in wake-ups", () => {
         expect(result.inserters[0].input_wake_ups_per_minute).toBe(sink ? 3600 / 7 : 0);
         expect(result.wake_ups_per_minute).toBe(((source ? 1 : 0) + (sink ? 1 : 0)) * 3600 / 7);
     });
+});
+
+test("a part hand from a container is woken by the machine it puts into, one from an infinity chest is not", async () => {
+    // inserter 1 takes from the car, inserter 3 from an infinity chest, both into the recycler
+    const config = await loadConfigFromFile(config_paths.IRON_ORE_VOIDER_400_OVERBEACONED);
+    const taker = (id: number, chest: number) => ({
+        id, name: "stack-inserter", source: { type: "chest", id: chest }, sink: { type: "machine", id: 1 }, stack_size: 16,
+        samples: { held_count: [0, 0, 5, 5, 5, 5], held_item: [[0, ""], [2, "iron-ore"]], status: [[0, "working"], [2, "waiting_for_more_items"]] },
+    });
+    const voider = parseRecording({
+        format: "clock-generator-recording", version: 1, start_game_tick: 0, sample_count: 6, config: { inserters: [], belts: [] },
+        machines: [{ id: 1, name: "recycler", recipe: "iron-ore-recycling", samples: {
+            status: [[0, "working"]], crafting_progress: [], bonus_progress: [], inputs: {}, outputs: {}, products_finished: [0, 0, 0, 0, 0, 0], crafts_started: [0, 0, 0, 0, 1, 1],
+        } }],
+        inserters: [taker(1, 1), taker(3, 2)],
+    });
+    const match = { ...matchWith([[1, 1]]), inserters: new Map([[1, 1], [3, 3]]), unmatched_recorded_inserters: [], unmatched_config_inserters: [2, 4, 5, 6] };
+    const events: Parameters<WakeListener>[] = [];
+    wakeUpsOfRecording(voider, match, 0, 6, config, (...event) => events.push(event));
+    expect(events).toEqual([["inserter:1", 4, "sink", "machine"]]);
 });
