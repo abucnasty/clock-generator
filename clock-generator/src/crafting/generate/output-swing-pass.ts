@@ -1,5 +1,5 @@
 import type { Config, ConfigOverrides } from "../../config";
-import type { ClockInsight } from "../insights-core";
+import type { ClockInsight } from "../explain/insights-core";
 import type { ClockRanking } from "../search";
 import type { OutputLinesEvidence } from "../plan/core-result";
 

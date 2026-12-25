@@ -1,8 +1,8 @@
-import { type PlanningOverrides } from "../config/planning-period";
+import { type PlanningOverrides } from "../../config/planning-period";
 import { describe, expect, it } from "vitest";
-import { Config } from "../config";
-import { config_paths } from "../config/config-paths";
-import { loadConfigFromFile } from "../config/loader";
+import { Config } from "../../config";
+import { config_paths } from "../../config/config-paths";
+import { loadConfigFromFile } from "../../config/loader";
 import { DROP_ROOM_NOT_ESTIMATED, dropRoomNote, estimatedWindowCycle } from "./drop-room-note";
 
 const grenade = async (change?: (config: Config) => void): Promise<Config> => {

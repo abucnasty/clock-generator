@@ -16,7 +16,7 @@ import { combineClockAlternativeRuns, wakeLessFallbacksToRun } from "./search";
 import {TAKT_WITNESS_MAKER, taktWitnessTaskOf} from "./alternatives/takt-witness-task";
 import {quiet} from "./generate-blueprint-test-helpers";
 import * as generation from "./generate/generate-clock";
-import type {NotMadeClock} from "./why-not-stable";
+import type {NotMadeClock} from "./explain/why-not-stable";
 import {canRoundRobinPollingShorten, hasInsertersOutsideRoundRobinPlan} from "./candidates/round-robin-polling";
 import { isWakeLessSwingsCandidate } from "./alternatives/alternatives-definitions";
 import { isWakeLessLongRunPeriod } from "./trial/trial-long-run";

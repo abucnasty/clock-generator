@@ -6,7 +6,7 @@ import type { ExportShortfall } from "../trial/export-delivery";
 import type { FullOutputChest } from "../trial/full-output-chests";
 import type { InserterCounters } from "../wake-ups/inserter-counters";
 import type { SimulationStabilityCheck } from "../plan/unclocked-run-types";
-import type { ResultsTaken } from "../results-taken";
+import type { ResultsTaken } from "../explain/results-taken";
 import type { StartDependence } from "../trial/start-dependence";
 import type { LongRunLimit } from "../trial/trial-long-run";
 import type { WakeUps } from "../wake-ups/wake-ups-types";

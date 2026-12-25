@@ -24,7 +24,7 @@ import { materializeReturnWitnesses, proofRequested, releaseReturnWitnessInterni
 import { priceClockLedger } from '../trial/priced-proof';
 import type { ClockStrategy, DefinitionSettings } from '../clock/clock-strategy';
 import { exploredClocksOf, isExplored } from './explore';
-import type { NotMadeClock } from '../why-not-stable';
+import type { NotMadeClock } from '../explain/why-not-stable';
 import { currentLaneFeeders, withBuildFeeders } from '../shared-lanes/copies-verdict';
 import { withLaneCheckObserver, withLaneCheckScope } from '../shared-lanes/lane-check-observer';
 import { buildRegionsOf, withBuildRegions } from '../graph/build-regions';
