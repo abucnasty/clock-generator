@@ -623,6 +623,8 @@ export type VerificationAssessment = DisturbanceTrialAssessment & Pick<ClockAsse
 export interface HandRoomComparison {
     assessMerged: (result: BlueprintGenerationResult) => boolean;
     alternative?: ClockAlternative;
+    /** The clock was dropped, since a stable clock beats it (incumbent.ts), and is one that `assessMerged` asks for */
+    beaten?: true;
 }
 
 

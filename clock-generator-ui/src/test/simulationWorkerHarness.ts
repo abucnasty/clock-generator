@@ -119,7 +119,7 @@ function answerPlan(tasks: ClockAlternativeTask[], primary: ClockAlternativeRunV
     return runId;
 }
 /** The worker running this task of the run finishes it, with these clocks (none when null) */
-function finishTask(run_id: number, task_id: string, run: ClockAlternativeRunView | null, extra: Pick<TaskCompletedResponse, 'notMade' | 'compositionParts' | 'smallerTimeStudy'> = {}) {
+function finishTask(run_id: number, task_id: string, run: ClockAlternativeRunView | null, extra: Pick<TaskCompletedResponse, 'notMade' | 'compositionParts' | 'smallerTimeStudy' | 'beaten'> = {}) {
     const { worker } = dispatched.filter(({ message }) => message.runId === run_id && message.taskId === task_id).at(-1)!;
     worker.send({ type: 'task-completed', runId: run_id, taskId: task_id, run, ...extra });
 }

@@ -258,6 +258,7 @@ export function runAlternativeOfWithModel(
         withdrawFindMaker(definition.id, "dropped");
         logger.log(`Clock "${definition.label}" not checked further: ${better.label} is stable with fewer wake-ups`);
         noteBeaten(wake_ups);
+        if (comparison?.assessMerged(result)) comparison.beaten = true;
         offerPart(beatenPart(definition, config, result, wake_ups));
         return null;
     }

@@ -1706,6 +1706,22 @@ describe('the check of the selected clock', () => {
         expect(latest().pending_alternatives).toEqual([]);
     });
 
+    it('has a search made again in full, before the next selection, where the clock that beat its clock is refused', async () => {
+        await startGeneration();
+        const search = task('derived', 'Time-Study Windows', { only_when_needed: true });
+        const run_id = answerPlan([search], { signature: 'p', alternatives: [checked('first', 10), checked('last', 90)] },
+            { context: { window_cycle_ticks: 120 } as ClockAlternativeContext });
+        expect(taskRequests(run_id).map(it => it.confirmationCut?.incumbent.id)).toEqual(['first']);
+        finishTask(run_id, search.id, null, { beaten: 20 });
+        const sent = new Map<object, number>();
+        expect(finishCheck(run_id, { answer: 'falls_short', loss }, sent)).toBe(10);
+        expect(taskRequests(run_id).map(it => [it.taskId, it.confirmationCut?.incumbent.id])).toEqual([['derived', 'first'], ['derived', undefined]]);
+        finishTask(run_id, search.id, { signature: 'd', alternatives: [checked('second', 20)] });
+        expect(finishCheck(run_id, { answer: 'holds' }, sent)).toBe(20);
+        expect(latest().is_running).toBe(false);
+        expect(selected().id).toBe('second');
+    });
+
     it('drops an answer that comes after a cancel', async () => {
         await startGeneration();
         const run_id = planSelection([checked('first', 10)]);

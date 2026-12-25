@@ -139,7 +139,7 @@ export function runAlternative(
         const not_made: NotMadeClock[] = [];
         const { value, events } = heldMakerLog(() => runWithParts(model, trial, config, logger, report, assessed, verification_cache,
             onNotMade && (clock => not_made.push(clock)), settle_unstable, comparison));
-        return { value, compared: comparison.alternative, keep: () => {
+        return { value, compared: comparison.alternative, beaten: comparison.beaten, keep: () => {
             events.forEach(event => emitMakerLog(() => event));
             not_made.forEach(clock => onNotMade?.(clock));
         } };
@@ -148,6 +148,13 @@ export function runAlternative(
     const tight = check(definition, roomInside);
     const narrowed_run = tight.value.run;
     const narrowed = narrowed_run?.alternatives[0] ?? tight.compared;
+    if (tight.beaten) {
+        // the clock with the room outside its windows can have fewer wake-ups than the one that was dropped
+        const wide = check({ ...definition, run: runWider }, () => false);
+        const kept = wide.value.run?.alternatives[0]?.verdict === "stable" ? wide : tight;
+        kept.keep();
+        return kept.value;
+    }
     if (!narrowed_run || !narrowed || !roomInside(narrowed.result)) {
         tight.keep();
         return tight.value;
