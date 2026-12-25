@@ -417,3 +417,117 @@ fn metallurgic_science_45_reopens_the_ore_gate_in_the_tick_of_the_plate_take() {
     assert!(eligible.len() == 1 && eligible.get(&Some(0)).is_some_and(|&n| n >= 6), "eligible reopenings by ore lag: {eligible:?}");
     assert!(exception.keys().all(|&lag| lag != Some(0)), "one-pack reopenings by ore lag: {exception:?}");
 }
+
+/// Two loaders and a taker at a chest of one stack, 100 plates. The taker, held off, is let go by the test
+fn shared_chest() -> (World, crate::config::Labels, [usize; 3]) {
+    let (gear, plate) = (item("iron-gear-wheel"), item("iron-plate"));
+    let (mut world, labels) = world_of_config(json!({
+        "setpoint": {"item": gear, "items_per_second": 1, "copies": 1},
+        "machines": [{"id": 1, "recipe": gear, "crafting_speed": 1, "productivity": 0}],
+        "chests": [
+            {"id": 1, "type": "buffer-chest", "storage_size": 1, "item_filter": plate},
+            {"id": 2, "type": "infinity-chest", "item_filter": [{"item_name": plate, "request_count": 100}]},
+            {"id": 3, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true}
+        ],
+        "inserters": [
+            {"id": 1, "source": {"type": "chest", "id": 2}, "sink": {"type": "chest", "id": 1}, "stack_size": 12, "filters": [plate]},
+            {"id": 2, "source": {"type": "chest", "id": 2}, "sink": {"type": "chest", "id": 1}, "stack_size": 12, "filters": [plate]},
+            {"id": 3, "source": {"type": "chest", "id": 1}, "sink": {"type": "machine", "id": 1}, "stack_size": 4, "filters": [plate]},
+            {"id": 4, "source": {"type": "machine", "id": 1}, "sink": {"type": "chest", "id": 3}, "stack_size": 1, "filters": [gear]}
+        ],
+        "belts": []
+    }));
+    let arms = ["1", "2", "3"].map(|id| inserter(&labels, id));
+    for arm in arms { world.inserters[arm].control = Control::always(); }
+    (world, labels, arms)
+}
+
+fn chest_of(world: &World, arm: usize) -> usize {
+    match world.inserters[arm].drop { Drop::Container { container } => container, _ => panic!("a loader drops into the chest") }
+}
+
+fn held(world: &World, arm: usize) -> f64 {
+    world.inserters[arm].held.map_or(0.0, |(_, quantity)| quantity)
+}
+
+/// The chest full and both loaders asleep over it, `first` the longer
+fn both_asleep(first: usize) -> (World, crate::config::Labels, [usize; 3]) {
+    let (mut world, labels, arms) = shared_chest();
+    world.inserters[arms[2]].control = Control::never();
+    let second = 1 - first;
+    let kept = std::mem::replace(&mut world.inserters[arms[second]].control, Control::never());
+    for _ in 0..200 { world.run_tick().unwrap(); }
+    world.inserters[arms[second]].control = kept;
+    world.controls_changed();
+    world.sched.alarm(world.sched.member_of[arms[second]]);
+    for _ in 0..200 { world.run_tick().unwrap(); }
+    assert!(!active(&world, arms[0]) && !active(&world, arms[1]), "both loaders are asleep");
+    (world, labels, arms)
+}
+
+fn let_the_taker_go(world: &mut World, arms: &[usize; 3]) {
+    world.inserters[arms[2]].control = Control::always();
+    world.controls_changed();
+    world.sched.alarm(world.sched.member_of[arms[2]]);
+}
+
+/// As recorded in the game: a take wakes every loader in sleep at the full chest, each acts a tick later, and the one
+/// longest in sleep acts first, whichever was built first
+#[test]
+fn a_take_wakes_every_loader_for_the_next_tick_the_longest_asleep_first() {
+    for first in [0, 1] {
+        let (mut world, _, arms) = both_asleep(first);
+        let second = 1 - first;
+        let (chest, plates) = (chest_of(&world, arms[0]), item_by_name(&world, "iron-plate"));
+        assert_eq!(world.containers[chest].inventory.get(plates), 100.0);
+        let before = [0, 1].map(|k| held(&world, arms[k]));
+        // eight hands of 12 and 4 of the ninth fill the chest, and the other fetches nothing for a full one
+        assert_eq!((before[first], before[second]), (8.0, 0.0));
+        let_the_taker_go(&mut world, &arms);
+        let mut ticks = 0;
+        while held(&world, arms[2]) == 0.0 { world.run_tick().unwrap(); ticks += 1; assert!(ticks < 60); }
+        // the tick of the take: 4 plates are out and no loader has acted
+        assert_eq!(world.containers[chest].inventory.get(plates), 96.0, "loader {first} first");
+        assert_eq!([0, 1].map(|k| held(&world, arms[k])), before);
+        assert!(active(&world, arms[0]) && active(&world, arms[1]), "both are awake");
+        world.run_tick().unwrap();
+        // the 4 plates of room go to the first; the other finds none and falls asleep again
+        assert_eq!(world.containers[chest].inventory.get(plates), 100.0);
+        assert_eq!(held(&world, arms[first]), before[first] - 4.0);
+        assert_eq!(held(&world, arms[second]), before[second]);
+        assert!(!active(&world, arms[second]));
+    }
+}
+
+/// Which loader is longest in sleep decides what comes later, so it is part of the state a repeat is found by
+#[test]
+fn the_order_in_a_containers_wake_list_is_in_the_repeat_key() {
+    let (mut world, ..) = both_asleep(0);
+    let chest = world.sched.sleepers.iter().position(|s| s.for_room.is_some_and(|c| world.sched.channels[c].size == 2)).expect("the list with both");
+    let list = world.sched.sleepers[chest].for_room.unwrap();
+    let mut turned = world.clone();
+    for member in world.sched.waiters(list) { turned.sched.register_entry(member, &[list]); }
+    assert_ne!(world.sched.waiters(list), turned.sched.waiters(list));
+    let key_of = |world: &mut World| {
+        let mut key = crate::world::repeat_key::StateKey::default();
+        crate::world::repeat_key::key_into(world, false, &mut key).unwrap();
+        key
+    };
+    let own = key_of(&mut world);
+    assert!(own == key_of(&mut world.clone()), "a copy has the same key");
+    assert!(own != key_of(&mut turned), "the other order has another");
+}
+
+/// A run that goes on from a copy, as from a finished warm-up, does what the run itself does
+#[test]
+fn a_copy_keeps_who_sleeps_at_a_container() {
+    let (mut world, _, arms) = both_asleep(1);
+    let mut copy = world.clone();
+    for run in [&mut world, &mut copy] { let_the_taker_go(run, &arms); }
+    for _ in 0..300 {
+        world.run_tick().unwrap();
+        copy.run_tick().unwrap();
+        assert_eq!(arms.map(|arm| (held(&world, arm), active(&world, arm))), arms.map(|arm| (held(&copy, arm), active(&copy, arm))), "tick {}", world.tick);
+    }
+    assert!(world.machines[0].crafts_started > 0 || held(&world, arms[2]) > 0.0);
+}

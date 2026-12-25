@@ -91,6 +91,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- simulation: an inserter that waits at a container is in sleep, and a take or a drop there wakes it for the next tick
 - planning: an inserter that does not wait for a full hand may take several results of a machine out of its result target
 - simulation: stacks land on occupied belts by the rule recorded in the game, for inserters, drills and feeders
 - simulation: a drill that still holds a full drop does not mine

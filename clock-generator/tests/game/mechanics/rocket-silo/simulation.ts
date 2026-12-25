@@ -38,7 +38,7 @@ export function simulateCell(cell: SiloCell, from: number, to: number, order?: n
     const items = [...new Set([...(cell.cargo ?? []).map(([item]) => item), ...inserters.flatMap(({source}) => source === "belt" ? ["iron-plate"] : source === "silo" ? [] : [source.chest])])];
     // the cargo is taken out item by item, so what it holds in the order's row is read from a run up to there
     const leaves = order === undefined ? "" : simulateCell(cell, from, order).at(-1)!.cargo;
-    const gate = (k: number, enabled: boolean): PartStep => ({control: {inserter: `inserter:${k + 1}`, enabled, looks_ahead: false, game_clock: false}});
+    const gate = (k: number, enabled: boolean): PartStep => ({control: {inserter: `inserter:${k + 1}`, enabled, looks_ahead: true, game_clock: false}});
     const steps: PartStep[] = [];
     inserters.forEach(({hand, release}, k) => {
         steps.push(gate(k, release === undefined && hand !== undefined));

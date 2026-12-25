@@ -528,6 +528,23 @@ The observers and the shown-enabled step of a tick visit the inserters in anothe
 
 One limit is left. The simulator does not model the order of a loaded save: it starts from the order of the build. So that order matters only for a recording that was made from a save.
 
+### Waiting at a container
+
+An inserter that finds a chest, a car, a tank, a wagon or a rocket silo full, or that finds nothing there to take, is in sleep from that update on. A container has two wake lists: the inserters that wait for items and the inserters that wait for room (`Sleepers` in `clock-generator-core/crates/core/src/world/scheduling.rs`).
+
+- **Waking.** A drop wakes every inserter that waits for items, and a take every inserter that waits for room, also those that then find nothing for them. Each acts in the next tick, whichever was built first.
+- **The order.** The inserters woken by one drop or take join the front of the update list. The one longest in sleep acts first, before the inserters that never slept. An inserter that its circuit switches on joins at the front too.
+- **By a drill or a machine.** What a drill or a recycler puts into the container wakes those who wait for items in the same way.
+- **An infinity chest** has no lists: it is never full, and what it gives never runs out.
+
+Recorded in Factorio 2.1.24 (`tests/game/mechanics/waiting-loaders/`): 25 builds with one filling and one emptying inserter, and 14 of 16 builds with several inserters, are equal to the simulator in contents and hands from the first take or drop on. In the other two a drill brings the first items. The simulator's drill drops a tick before the game's, and the taker acts a tick after the drop in both.
+
+Limits:
+
+- **The tick of the arrival.** An inserter that arrives in the tick of the take or drop is still awake, and its place in the update list decides. The recordings do not tell "built last" from "set free last" there, so that order is not settled for the game.
+- **Not recorded:** a tank with several inserters, several inserters that wait at a full car or an empty wagon, and two items in shared slots.
+- **Drills keep their own rule.** A drill that waits for room has no place in these lists and drops a tick after the take, where the game's drops in the tick of the take. Of two drills at one full container only the first in the config drops (`tests/game/mechanics/rocket-silo-fillers/`).
+
 ### When a waiting inserter acts
 
 An inserter that waits for space in a machine is in sleep, and acts in the tick after the one that wakes it. Two things wake it: the machine starts a craft (it takes its ingredients), or another inserter takes the machine's products. So when the output inserter takes a machine down from its output block, an inserter that was waiting to put into it takes its first items one tick later. The simulator makes one exception: where the machine finished a craft in the tick before the products were taken, the inserter takes them in the tick they are taken (3,756 of 3,756 cases on the scaffolds, Factorio 2.1.21). Other recordings show the first items one tick after the take in that case too (6,576 of 6,576), so the exception is not settled for the game. In the game, whether an inserter acts in the tick of the take depends on where the update list puts it: an inserter that the craft start of the machine woke is updated before the output inserter, finds the block still there and goes back to sleep, and the take wakes it for the next tick. An inserter whose arm comes back in that tick is not held up. In the simulator this is the update list ([The update list](#the-update-list)): an inserter that is woken while the tick walks the list is updated in the next tick, and one that is on the list already is updated in the tick it is walked.
@@ -578,7 +595,7 @@ Since 0.20.0 a car, a tank, a cargo wagon and a rocket silo are chests of mixed 
 - **What an inserter takes.** The item of the last slot that holds one it may take, from that slot and then the slots before it; a hand that holds some of an item takes only more of it.
 - **Blocked slots.** A slot filter `{slot, blocked: true}` is a slot that inserters cannot fill, as the game's No item and Deconstruction planner filters make it. It adds no capacity and no item. Sidecar exports both game filters as blocked slots, and a config that names either as a slot's item is read as blocked.
 - **A rocket silo.** The ingredients of its fixed rocket part recipe go into its input slots, a whole hand at a time while the slot holds less than the automated insertion limit (2 at crafting speed 1). Any other item, and the ingredients when the recipe is of another quality, go into its rocket inventory while the rocket lifts their weight (1,000,000; the game holds weights in 1/65536 parts). An inserter takes only from the rocket inventory. No craft is run.
-- **Two inserters in one tick** (a known limit, listed in `src/rules-of-the-game/index.ts`). Which of two inserters acting on one container in the same tick goes first follows the order they were built in, the last built first, as for the clock deciders above; the simulator serves the inserter its update list puts first ([The update list](#the-update-list)), which at the start of a run is the one with the highest config id. Built the other way, two of the five builds split the container differently in the game. The placement rules hold in both orders.
+- **Two inserters in one tick** (a known limit, listed in `src/rules-of-the-game/index.ts`). Which of two inserters acting on one container in the same tick goes first follows the order they were built in, the last built first, as for the clock deciders above; the simulator serves the inserter its update list puts first ([The update list](#the-update-list)), which at the start of a run is the one with the highest config id. An inserter that waits at the container is not part of this: it acts a tick after the take or drop that wakes it ([Waiting at a container](#waiting-at-a-container)). Built the other way, two of the five builds split the container differently in the game. The placement rules hold in both orders.
 - A car or wagon that comes last in a line fills up or runs dry.
 - **A train that arrives and leaves** is not modelled: the simulator's wagon always stands beside its inserters. In the
   game, inserters fill and empty a wagon only while its train waits at its station or stands in manual mode, and stop at

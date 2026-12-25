@@ -479,6 +479,11 @@ pub(crate) fn set_gates(world: &mut World, gates: &[Gate], item: usize, on: bool
                 world.belts.belts[k].refused[item] = on;
                 continue;
             }
+            Gate::ContainerRefused(c) if !on => {
+                world.containers[c].refused.retain(|&i| i != item);
+                world.container_changed(c);
+                continue;
+            }
             Gate::ContainerWithheld(c) => &mut world.containers[c].withheld,
             Gate::ContainerRefused(c) => &mut world.containers[c].refused,
         };
@@ -1530,6 +1535,7 @@ pub(super) fn loss_trials_with_jump(
                         let room = world.containers[container].accepts_item(item, count);
                         if room > 0.0 {
                             world.containers[container].insert(item, room)?;
+                            world.container_changed(container);
                         }
                     }
                     _ => {

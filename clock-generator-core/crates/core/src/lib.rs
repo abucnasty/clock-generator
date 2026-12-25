@@ -132,7 +132,7 @@ pub mod scheduling {
     pub use crate::world::scheduling::{
         CAUSE_CONTROL_EDGE, CAUSE_CONTROL_SWAP, CAUSE_HAND_TRANSFER, CAUSE_MACHINE, CAUSE_NAMES,
         CAUSE_OTHER, Channel, EVENT_ACTIVATION, EVENT_ALARM, EVENT_DEACTIVATION, EVENT_NAMES, EVENT_UPDATE,
-        Event, LISTED_ASLEEP_FOR_ITEMS, LISTED_ELSEWHERE, LISTED_UPDATE_LIST, Member, Node, Scheduling,
+        Event, LISTED_ASLEEP_FOR_ITEMS, LISTED_ELSEWHERE, LISTED_UPDATE_LIST, Member, Node, Scheduling, Sleeper, Sleepers,
         WaitList,
     };
 }
