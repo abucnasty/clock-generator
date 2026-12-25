@@ -504,7 +504,8 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
         case 'repeated-unit-structure':
             return clock_generator.repeatedUnitStructure(query.source);
         case 'lane-roles':
-            return laneRolesAnswer(query.config, clock_generator.laneFactsOfConfig(query.config));
+            return laneRolesAnswer(query.config, clock_generator.laneFactsOfConfig(query.config),
+                query.config.setpoint.item ? clock_generator.byProductRuleOf(query.config, query.config.setpoint.item) : undefined);
         case 'saved-config':
             return savedConfig(query.config);
         case 'config-file':
