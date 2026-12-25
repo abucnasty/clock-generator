@@ -437,14 +437,12 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 p.shared.end_units = Some(end_units);
                 if let Some(first) = p.first_drop_units {
                     // Traffic::landing_at keeps stacks within a strict quarter tile of a drop.
-                    // Insertion can compress a gap behind the new stack, but only where the
-                    // follower is more than one tick of travel away. Movement preserves that gap.
                     let span = (end_units - first) + 64.0;
-                    let capacity = (span / p.shared.speed.min(64.0)).ceil();
-                    if !(0.0..usize::MAX as f64).contains(&capacity) {
+                    let capacity = crate::world::belts::most_stacks(span, p.shared.speed);
+                    if capacity == usize::MAX {
                         return Err(format!("The traffic record of lane {} of belt {} is too wide", li + 1, belts[bi].0));
                     }
-                    traffic_cap = traffic_cap.max(capacity as usize);
+                    traffic_cap = traffic_cap.max(capacity);
                 }
             }
             traffics.push(p.shared);
@@ -931,7 +929,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             traffics,
             stocks,
             shared_caps: shared_lanes.iter().map(|lane| crate::belts::SharedCaps {
-                stacks: (lane.end / 64.0) as usize + 1, ..Default::default()
+                stacks: lane.most_stacks(), ..Default::default()
             }).collect(),
             shared_lanes,
             traffic_cap,
