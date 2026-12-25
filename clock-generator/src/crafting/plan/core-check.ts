@@ -8,11 +8,16 @@ import type { ConfigValidation } from "./validate-config";
 import { FluidModelError } from "../../config/fluid-topology";
 
 /**
- * Whether a refusal of the simulator names a case that it does not run yet: its text says "not ported". That is a feature
- * the generator does not have, not a fault of the build.
+ * Whether a refusal of the simulator names a case that it does not run yet: its text says "not ported", or it is the one
+ * written for the user. That is a feature the generator does not have, not a fault of the build.
  */
 export function isMissingFeature(message: string): boolean {
-    return message.includes("not ported");
+    return message.includes("not ported") || isResultsTooSlow(message);
+}
+
+/** Whether a refusal is the planner's of results too slow for whole hands (`results_too_slow` in the core's plan.rs) */
+function isResultsTooSlow(message: string): boolean {
+    return /^Machine \d+ makes some of its results too slowly to fill an inserter's hand each cycle\./.test(message);
 }
 
 /** The core's prepare: each machine's crafts by id, in the registry's order, and the ticks it ran */
@@ -57,6 +62,20 @@ export function corePrepare(config: Config, every_lane_dead_end: boolean): CoreP
     return { crafts: answer.crafts, ticks: answer.ticks };
 }
 
+/**
+ * Asks the simulator to plan a build whose target counts an item destroyed, as a generation does first, and throws its
+ * refusal of results too slow for whole hands. The plan is arithmetic: nothing is prepared. Every other refusal is left
+ * to the generation.
+ */
+export function assertResultsNotTooSlow(config: Config): void {
+    const { answer, counts } = askPrepare(config, false, true);
+    if (answer.ok !== true) return;
+    if (answer.plan === null || typeof answer.plan !== "object") throw malformed();
+    counts.answered++;
+    const refused = "refused" in answer.plan ? answer.plan.refused : undefined;
+    if (typeof refused === "string" && isResultsTooSlow(refused)) throw new Error(refused);
+}
+
 /** Check uses the same fluid cycle and transfer arithmetic as a generation. */
 export function coreFluidCheck(config: Config): ConfigValidation {
     const { plan } = preparedAnswer(config, false, true);
@@ -69,7 +88,10 @@ export function coreFluidCheck(config: Config): ConfigValidation {
     return { ...plan, counts: "made" } as ConfigValidation;
 }
 
-function preparedAnswer(config: Config, every_lane_dead_end: boolean, plan: boolean): CorePrepared & { plan?: unknown } {
+interface PrepareAnswer { ok: unknown; refused?: unknown; kind?: unknown; ticks?: unknown; crafts?: unknown; plan?: unknown }
+
+/** Sends one prepare-only request. Throws where the simulator itself failed; a refusal of the build is in the answer. */
+function askPrepare(config: Config, every_lane_dead_end: boolean, plan: boolean): { answer: PrepareAnswer; counts: PrepareOnlyCounts } {
     const to = currentRunBackend();
     if (to === undefined) throw new SimulatorExecutionError("The simulator is not initialized for Check.");
     const request = prepareOnlyRequestOf(config, every_lane_dead_end, plan);
@@ -88,12 +110,18 @@ function preparedAnswer(config: Config, every_lane_dead_end: boolean, plan: bool
     }
     if (answer === null || typeof answer !== "object" || !("ok" in answer)) throw malformed();
     if (answer.ok === false && "refused" in answer && typeof answer.refused === "string") {
-        throw SimulatorExecutionError.fromRefusal(answer.refused, "panic" in answer && answer.panic)
-            ?? FluidModelError.fromRefusal(answer.refused) ?? new Error(answer.refused);
+        const failure = SimulatorExecutionError.fromRefusal(answer.refused, "panic" in answer && answer.panic);
+        if (failure !== undefined) throw failure;
+    } else if (answer.ok !== true || !("kind" in answer) || answer.kind !== "prepare_only") {
+        throw malformed();
     }
-    if (answer.ok !== true || !("kind" in answer) || answer.kind !== "prepare_only" ||
-        !("ticks" in answer) || !countOf(answer.ticks) || !("crafts" in answer) ||
-        !Array.isArray(answer.crafts) || !answer.crafts.every(craftOf)) throw malformed();
+    return { answer, counts };
+}
+
+function preparedAnswer(config: Config, every_lane_dead_end: boolean, plan: boolean): CorePrepared & { plan?: unknown } {
+    const { answer, counts } = askPrepare(config, every_lane_dead_end, plan);
+    if (typeof answer.refused === "string") throw FluidModelError.fromRefusal(answer.refused) ?? new Error(answer.refused);
+    if (!countOf(answer.ticks) || !Array.isArray(answer.crafts) || !answer.crafts.every(craftOf)) throw malformed();
     feedTheLoops({ prepare: answer.ticks });
     counts.answered++;
     return { crafts: answer.crafts, ticks: answer.ticks, ...("plan" in answer && { plan: answer.plan }) };
