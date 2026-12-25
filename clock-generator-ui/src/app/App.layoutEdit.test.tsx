@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { build, infinityChest, machine, pageWidth } from '@/test/fixtures';
 import { LEGACY_BUILD_KEY } from '@/utils/buildLibrary';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
+import { formDataToConfig } from '@/utils/configForm/configMapping';
+import { encodeShareLink } from '@/utils/shareLink';
 import { MessageProvider } from '@/components/Messages';
 import App from './App';
 
@@ -30,6 +32,7 @@ vi.mock('@/worker/engineClient', () => ({
             void _format;
             return { problem: null, form };
         }
+        if (query.kind === 'config-file') return query.config;
         if (query.kind === 'lookups') {
             return { recipeNames: ['iron-gear-wheel'], hiddenRecipes: [], itemNames: ['iron-plate', 'iron-gear-wheel'], resourceNames: [],
                 names: { item: {}, recipe: {} }, recipes: new Map([['iron-gear-wheel', { ingredients: ['iron-plate'], results: ['iron-gear-wheel'] }]]),
@@ -191,4 +194,126 @@ it('keeps Machines selected when expanding Advanced from the default section', a
     fireEvent.click(within(advanced).getByRole('button', { name: /Advanced/ }));
     expect(sections.getByRole('button', { name: /^Machines/, pressed: true })).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Add chest' })).toBeNull();
+});
+
+// The page holds the selection, and each open edit dialog holds the entity it was opened for
+describe('the selected entity and the entity of the edit dialog', () => {
+    const at = (x: number) => ({ prototype: 'assembling-machine-3', position: { x, y: 0.5 } });
+    const rows = [machine(1, at(3.5)), machine(2, at(9.5))];
+    const saveRows = () => localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(build({ machines: rows })));
+    const buildPanel = () => document.querySelector<HTMLElement>('[data-build-anchor="build"]')!;
+    const fullscreen = () => document.querySelector<HTMLElement>('[data-fullscreen-diagram]')!;
+    const node = (host: HTMLElement, id: number) => host.querySelector<HTMLElement>(`.react-flow__node[data-id="machine-${id}"]`)!;
+    const box = (host: HTMLElement, id: number) => host.querySelector<HTMLElement>(`svg[aria-label="The layout of the build"] [role="button"][aria-label="Machine ${id}"]`)!;
+    const selected = (host: HTMLElement) => /Selected: [^.]*\./.exec(host.textContent)?.[0] ?? null;
+    /** Every edit dialog on the page, one that is fading out too, by its title */
+    const editors = () => [...document.querySelectorAll('#entity-edit-title')].map(title => title.textContent);
+    const editor = () => within(document.querySelector<HTMLElement>('[aria-labelledby="entity-edit-title"]')!);
+    const press = (name: string) => fireEvent.click(editor().getByRole('button', { name, hidden: true }));
+    const setSpeed = (value: string) => {
+        const speed = editor().getByRole('spinbutton', { name: 'Crafting Speed' });
+        fireEvent.change(speed, { target: { value } });
+        fireEvent.blur(speed);
+    };
+    const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    /** The page on a build of two machines, in a view, with timers that hold a closing dialog half faded */
+    async function openView(view: 'Layout view' | 'Diagram view') {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        onTestFinished(() => { vi.useRealTimers(); });
+        saveRows();
+        await mountApp();
+        fireEvent.click(within(buildPanel()).getByLabelText(view));
+        return view === 'Layout view' ? box : node;
+    }
+    const views = ['Layout view', 'Diagram view'] as const;
+
+    it.each(views)('keeps the saved entity in the dialog that fades out, while the page selects nothing (%s)', async view => {
+        const pick = await openView(view);
+        fireEvent.click(pick(buildPanel(), 2));
+        expect(selected(buildPanel())).toBe('Selected: Machine 2.');
+        setSpeed('2');
+        press('Save');
+        // the row changed, so the page drops its selection at once
+        expect(selected(buildPanel())).toBeNull();
+        await pass(50);
+        expect(editors()).toEqual(['Machine 2']);
+        expect(editor().getByRole('spinbutton', { name: 'Crafting Speed', hidden: true })).toHaveProperty('value', '2');
+        // Undo while it still fades puts the row back, and neither the selection nor the dialog
+        fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+        expect(savedSpeeds()).toEqual([1]);
+        expect(editors()).toEqual(['Machine 2']);
+        expect(selected(buildPanel())).toBeNull();
+        await pass(300);
+        expect(editors()).toEqual([]);
+    });
+
+    it.each(views)('shows "Entity not found." without a title while the dialog of a deleted entity fades out (%s)', async view => {
+        const pick = await openView(view);
+        fireEvent.click(pick(buildPanel(), 1));
+        press('Delete entity');
+        expect(savedMachines()).toHaveLength(1);
+        expect(selected(buildPanel())).toBeNull();
+        await pass(50);
+        // not Machine 1, which is the number that the next machine has now
+        expect(editors()).toEqual(['']);
+        expect(editor().getByText('Entity not found.')).toBeDefined();
+        fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+        expect(pick(buildPanel(), 2)).not.toBeNull();
+        expect(editors()).toEqual(['']);
+        expect(selected(buildPanel())).toBeNull();
+        await pass(300);
+        expect(editors()).toEqual([]);
+    });
+
+    it('shares the selection between the page\'s diagram and the fullscreen one, and opens one dialog', async () => {
+        await openView('Diagram view');
+        fireEvent.click(node(buildPanel(), 1));
+        press('Cancel');
+        await pass(300);
+        fireEvent.click(within(buildPanel()).getByRole('button', { name: 'Fullscreen' }));
+        await pass(300);
+        expect(selected(fullscreen())).toBe('Selected: Machine 1.');
+        fireEvent.click(node(fullscreen(), 2));
+        expect(editors()).toEqual(['Machine 2']);
+        expect([selected(buildPanel()), selected(fullscreen())]).toEqual(['Selected: Machine 2.', 'Selected: Machine 2.']);
+        press('Cancel');
+        await pass(300);
+        fireEvent.click(screen.getByRole('button', { name: 'Exit fullscreen' }));
+        await pass(300);
+        // the selection made in the other view stays, and opens nothing by itself
+        fireEvent.click(within(buildPanel()).getByLabelText('Layout view'));
+        expect(selected(buildPanel())).toBe('Selected: Machine 2.');
+        expect(editors()).toEqual([]);
+        fireEvent.click(box(buildPanel(), 1));
+        expect(editors()).toEqual(['Machine 1']);
+        expect(selected(buildPanel())).toBe('Selected: Machine 1.');
+    });
+
+    it.each([
+        ['closes the dialog of the page\'s diagram', 'diagram', []],
+        ['keeps the fullscreen diagram\'s dialog open, on the new build\'s entity of the same number', 'fullscreen', ['Machine 1']],
+        ['keeps the dialog of the layout beside the list open, on the new build\'s entity of the same number', 'dock', ['Machine 1']],
+    ] as const)('when a share link opens another build, %s', async (_name, place, after) => {
+        if (place === 'dock') {
+            pageWidth(1366);
+            onTestFinished(() => pageWidth(1024));
+        }
+        saveRows();
+        await mountApp();
+        if (place !== 'dock') fireEvent.click(within(buildPanel()).getByLabelText('Diagram view'));
+        if (place === 'fullscreen') fireEvent.click(within(buildPanel()).getByRole('button', { name: 'Fullscreen' }));
+        const host = () => place === 'dock' ? document.querySelector<HTMLElement>('[data-configure-layout-dock]')! : place === 'fullscreen' ? fullscreen() : buildPanel();
+        fireEvent.click((place === 'dock' ? box : node)(host(), 1));
+        setSpeed('3');
+        const shared = formDataToConfig(build({ machines: [machine(1, { ...at(3.5), crafting_speed: 7 })] }));
+        window.location.hash = new URL(await encodeShareLink({ name: 'Shared', config: shared }, 'https://example.com/')).hash;
+        fireEvent(window, new Event('hashchange'));
+        fireEvent.click(await screen.findByRole('button', { name: 'Open build' }));
+        await act(async () => {});
+        expect(editors()).toEqual(after);
+        if (place === 'diagram') return;
+        // the page selects nothing, and the draft of the build before is gone without a question
+        expect(selected(host())).toBeNull();
+        expect(editor().getByRole('spinbutton', { name: 'Crafting Speed', hidden: true })).toHaveProperty('value', '7');
+    });
 });
