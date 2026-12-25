@@ -23,6 +23,10 @@ export interface SplitterCopy {
     ends?: EndAction[];
     /** The splitter's input and output priority, as the probe sets them */
     priority: [SplitterPriority, SplitterPriority];
+    /** The last tick logged, when it is not TICKS */
+    ticks?: number;
+    /** For a shape that is not the belt join family's: the loader before each end chest, by the chest's tile */
+    end_loaders?: Record<string, string>;
 }
 
 export { TICKS };
