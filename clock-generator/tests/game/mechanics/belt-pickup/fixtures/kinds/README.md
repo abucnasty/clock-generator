@@ -23,7 +23,7 @@ is still held against its recording; the table of the keys that run is `inserter
 20 keys of `BELT_PICKUP_NOT_ADMITTED` are of the set underground one lane: the basic inserter that takes from the
 far lane. 19 are of the normal quality: 11 at the entrance, on transport and express belts, and 8 at the exit, on fast and
 express belts. In each of these the first difference is a delivery: the game has made it on a tick on which the
-simulator still holds the hand. The last one is of the epic quality, at the exit of a backed-up fast belt with single items and
+simulator still holds the hand. The last one is of the epic quality, at the exit of a fast belt under backpressure with single items and
 a hand of 4: at sample 10 the game's hand holds 3 and the simulator's 2. The everyday tests replay 440 traces of this set,
 its turbo belts with stacks of 4.
 
@@ -40,7 +40,7 @@ of 4). The recordings of one item on the far lane of a straight belt are not all
 **Complete traces.** A trace of 600 ticks holds at least five deliveries. It needs fewer where full lanes bring less than
 five hands: one lane of single items on a transport belt brings 75 items, so a stack inserter with a hand of 16 or 15
 needs four. 96 traces have four. With one item, at the entrance they are 22: hand 16 in every quality on either lane, and the normal quality with hand 15 on the far
-lane, each moving and backed up. At the exit they are 23: the same, and the normal quality with hand 15 on the near lane, moving. With
+lane, each moving and under backpressure. At the exit they are 23: the same, and the normal quality with hand 15 on the near lane, moving. With
 two items they are 51: a hand takes one lane's.
 
 Each file is one game: `{game, recorder, traces}`. The fields of a trace are listed at the top of
@@ -98,7 +98,7 @@ Every run sends each key of the table through the generator and the core.
 4. `clears_not_tested_warning` on the place ends the "not tested" warning of the legendary stack inserter there, except
    for a hand that was not recorded and for a known mismatch.
 
-A mapped bend and the end of a straight belt need code of their own. For a place with the lane use `two-items` the
+A mapped bend and a pickup in front of a straight belt's last tile need code of their own. For a place with the lane use `two-items` the
 recordings of the same place with one item on the far lane decide too (`farLaneAloneDiffers`).
 
 ## Two items on the two lanes
@@ -113,7 +113,7 @@ crafts, because no pipes come. There are two kinds of recording:
 | A sink that stops taking one item for a time | `--lanes two-items --keep 2,240,480` | It leaves lane 2's item in the machine in the first 240 of every 480 ticks after the release. The machine takes that item up to its insertion limit (2), then no more until the 240 ticks are over |
 
 The item to keep is the one the inserter takes first, otherwise the recording shows no change to the other lane. In six
-trial games (turbo belts, stacks of 4, both lanes full, moving and backed up, the 55 inserters of the matrix each) that was
+trial games (turbo belts, stacks of 4, both lanes full, moving and under backpressure, the 55 inserters of the matrix each) that was
 always the near lane's, lane 2. With `--keep 2,240,480` every inserter changed to the far lane and came back. With
 `--keep 1,240,480`, or no kept item, every hand took the near lane's item. The two games with `--keep 1,240,480` are not
 committed. A slow inserter needs a kept time of several swings.
