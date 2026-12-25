@@ -28,7 +28,7 @@ function linesOf(info: DropScenarioInfo): {lines: {code: number; length: number}
     const slot = info.drop_slot ?? ({back: 0, front: 7} as Record<string, number>)[info.approach] ?? 3;
     let drop = -1;
     info.pieces.forEach((piece, index) => {
-        if (piece.side !== undefined) return;
+        if (piece.side !== undefined || piece.onto) return;
         const length = (line: number) => Math.round((piece.lengths?.[line - 1] ?? 1) * UNITS);
         const end = info.approach.startsWith("entrance") ? "input" : "output";
         if (piece.io === undefined ? !/^(entrance|exit)/.test(info.approach) && piece.u === slot : piece.io === end) drop = lines.length;

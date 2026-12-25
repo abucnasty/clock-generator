@@ -27,6 +27,12 @@
 -- chest's one, that takes from the line into a chest from tick `from` on. `one_lane`: the stream runs on lane `lane` only.
 -- The `over` and `behind` bends are for an inserter that reaches two slots and drops on the outer lane of a bend that flows on: the line turns back in slot 4, or
 -- has turned the other way in slot 2, which leaves the tile two slots from the bend free.
+-- `onto` = {way, gap?, entity?, puts?}: the bend's line ends after the bend (and `gap` straight belts) and runs from the side onto a belt that runs
+-- `along` with the line's first belts or `against` them: three belts before the join and three after it, or with `entity` an underground entrance or
+-- exit at the join. Its pieces come after the line's own, in the order of its travel, and the sink is its last one. Its lane next to the bend is the near one.
+-- `puts` = {{tick, ahead, lane}, ...}: copper stacks put on the start of the line, and with `onto.puts` = {{tick, ahead}, ...} on the near lane, at ticks
+-- after `go`. Those that found no room are in `refused`. `drain` = {free, ticks}: the sink is emptied every tick before tick `free` after `go`, then only at `ticks`.
+-- `belt_stack`: the belt stack size of this scenario alone, whose entities belong to a force of their own with the same bonuses otherwise.
 -- The chest is filled at tick `go`; the inserter picks up in the tick after. A line that flows ends in a sink: the last
 -- piece's lanes are emptied after every sample.
 local entities, surface = ...
@@ -44,6 +50,20 @@ assert(research() == research_before, "research changed")
 
 local DIRECTIONS = {north = defines.direction.north, east = defines.direction.east, south = defines.direction.south, west = defines.direction.west}
 local FRAMES = {north = {u = {0, -1}, v = {1, 0}}, east = {u = {1, 0}, v = {0, 1}}, south = {u = {0, 1}, v = {-1, 0}}, west = {u = {-1, 0}, v = {0, -1}}}
+-- the force of a scenario: the player's, or one with another belt stack size
+local FORCES = {}
+local function force_of(spec)
+    if not spec.belt_stack then return force end
+    local made = FORCES[spec.belt_stack]
+    if not made then
+        made = game.create_force("belt-stack-" .. spec.belt_stack)
+        made.inserter_stack_size_bonus = force.inserter_stack_size_bonus
+        made.bulk_inserter_capacity_bonus = force.bulk_inserter_capacity_bonus
+        made.belt_stack_size_bonus = spec.belt_stack - 1
+        FORCES[spec.belt_stack] = made
+    end
+    return made
+end
 local SLOTS = 8
 local GO = options.go
 
@@ -95,11 +115,29 @@ local function pieces_of(scenario)
         local t = spec.turn
         local tiles = spec.jog == "after" and {{0, 0, 0}, {1, 0, 0}, {2, 0, 0}, {3, 0, t}, {3, t, 0}, {4, t, 0}, {5, t, 0}, {6, t, 0}}
             or {{2, -2 * t, t}, {2, -t, t}, {2, 0, 0}, {3, 0, t}, {3, t, t}, {3, 2 * t, t}, {3, 3 * t, t}}
-        for k, tile in ipairs(tiles) do result[#result + 1] = {u = k - 1, kind = "transport-belt", at = {tile[1], tile[2]}, turn = tile[3]} end
+        for k, tile in ipairs(tiles) do
+            if not scenario.onto or k <= 4 then result[#result + 1] = {u = k - 1, kind = "transport-belt", at = {tile[1], tile[2]}, turn = tile[3]} end
+        end
     else
         result[#result + 1] = {u = 0, kind = "underground-belt", io = "input"}
         result[#result + 1] = {u = exit, kind = "underground-belt", io = "output"}
         if spec.flows then for u = exit + 1, exit + SLOTS - 4 do result[#result + 1] = {u = u, kind = "transport-belt"} end end
+    end
+    if scenario.onto then
+        local onto, t = scenario.onto, spec.turn
+        local gap, step = onto.gap or 0, onto.way == "along" and 1 or -1
+        if spec.layout == "bend" then while result[#result].u > 3 do result[#result] = nil end end
+        for k = 1, gap do result[#result + 1] = {u = 3 + k, kind = "transport-belt", at = {3, k * t}, turn = t} end
+        -- places along the receiving belt from the join
+        local tiles = {-3, -2, -1, 0, 1, 2, 3}
+        if onto.entity == "entrance" then tiles = {-3, -2, -1, 0, 3, 4} elseif onto.entity == "exit" then tiles = {-4, -3, 0, 1, 2, 3} end
+        for _, k in ipairs(tiles) do
+            local io = nil
+            if onto.entity == "entrance" then io = (k == 0 and "input") or (k == 3 and "output") or nil
+            elseif onto.entity == "exit" then io = (k == -3 and "input") or (k == 0 and "output") or nil end
+            result[#result + 1] = {u = 20 + k, kind = io and "underground-belt" or "transport-belt", io = io, at = {3 + k * step, (1 + gap) * t},
+                turn = step == 1 and 0 or 2, onto = true}
+        end
     end
     for _, side in ipairs(({left = {-1}, right = {1}, both = {-1, 1}})[scenario.side] or {}) do
         for k = 4, 1, -1 do result[#result + 1] = {u = 10 - k, kind = "transport-belt", at = {scenario.side_slot or 3, k * side}, turn = -side, side = side} end
@@ -169,6 +207,8 @@ local function build(index, spec)
         assert(approach.layout == "belts", "only a straight line ends without a sink")
         approach.flows = false
     end
+    if spec.drain then approach.flows = true end
+    if spec.onto and approach.jog == "before" then approach.pole = -approach.pole end
     if spec.drop_slot then
         assert(approach.iv ~= 0 and approach.layout == "belts", "only an inserter beside the line has a slot of its own")
         approach.iu, approach.drop_slot = spec.drop_slot, spec.drop_slot
@@ -180,13 +220,16 @@ local function build(index, spec)
     ox, oy = math.floor(ox) + 0.5, math.floor(oy) + 0.5
     local function at(u, v) return {ox + u * frame.u[1] + v * frame.v[1], oy + u * frame.u[2] + v * frame.v[2]} end
     local run = {spec = spec, pieces = {}, log = {}, approach = approach, seen = {}, next_seq = 0, asked = {0, 0}, placed = {0, 0}}
-    local travel = DIRECTIONS[spec.direction]
+    local travel, owner = DIRECTIONS[spec.direction], force_of(spec)
+    run.stack, run.refused = owner.belt_stack_size_bonus + 1, {}
+    -- the lane of the receiving belt on the bend's side: its left one where the belt runs on to the right of the way the bend faces out
+    if spec.onto then run.near = ((approach.turn == 1) == (spec.onto.way == "along")) and 1 or 2 end
     for _, piece in ipairs(pieces_of(spec)) do
-        local params = {name = "turbo-" .. piece.kind, position = piece.at and at(piece.at[1], piece.at[2]) or at(piece.u, 0), force = "player",
+        local params = {name = "turbo-" .. piece.kind, position = piece.at and at(piece.at[1], piece.at[2]) or at(piece.u, 0), force = owner,
             direction = (travel + 4 * (piece.turn or 0)) % 16}
         if piece.io then params.type = piece.io end
         local entity = assert(surface.create_entity(params), "could not build " .. params.name .. " in " .. spec.name)
-        run.pieces[#run.pieces + 1] = {entity = entity, u = piece.u, kind = piece.kind, io = piece.io, side = piece.side, lines = entity.get_max_transport_line_index()}
+        run.pieces[#run.pieces + 1] = {entity = entity, u = piece.u, kind = piece.kind, io = piece.io, side = piece.side, onto = piece.onto, lines = entity.get_max_transport_line_index()}
     end
     local reach = (spec.inserter == "long-handed-inserter") and 2 or 1
     local iu, iv = approach.iu, approach.iv
@@ -200,9 +243,9 @@ local function build(index, spec)
     end
     -- a machine of three tiles stands one tile further back, so the inserter takes from its near edge
     local back = reach + (spec.source and 1 or 0)
-    run.chest = assert(surface.create_entity({name = spec.source or "steel-chest", position = at(iu - approach.du * back, iv - approach.dv * back), force = "player"}),
+    run.chest = assert(surface.create_entity({name = spec.source or "steel-chest", position = at(iu - approach.du * back, iv - approach.dv * back), force = owner}),
         "could not build the source of " .. spec.name)
-    local inserter_params = {name = spec.inserter, position = at(iu, iv), force = "player", direction = DIRECTIONS[pickup_dir]}
+    local inserter_params = {name = spec.inserter, position = at(iu, iv), force = owner, direction = DIRECTIONS[pickup_dir]}
     if spec.quality then inserter_params.quality = spec.quality end
     run.inserter = assert(surface.create_entity(inserter_params), "could not build the inserter of " .. spec.name)
     if spec.hand then run.inserter.inserter_stack_size_override = spec.hand end
@@ -213,8 +256,8 @@ local function build(index, spec)
     if spec.side and approach.du == 0 and pole_u == (spec.side_slot or 3) then pole_u = iu - 1 end
     if spec.side and approach.du == 1 then pole_u = iu - 1 end
     if spec.side and approach.du == -1 then pole_v = iv + (spec.side == "right" and -1 or 1) end
-    assert(surface.create_entity({name = "small-electric-pole", position = at(pole_u, pole_v), force = "player"}), "pole of " .. spec.name)
-    local iface = assert(surface.create_entity({name = "electric-energy-interface", position = at(pole_u, pole_v + ((pole_v >= 0 or spec.source) and 3 or -3)), force = "player"}), "power of " .. spec.name)
+    assert(surface.create_entity({name = "small-electric-pole", position = at(pole_u, pole_v), force = owner}), "pole of " .. spec.name)
+    local iface = assert(surface.create_entity({name = "electric-energy-interface", position = at(pole_u + (spec.onto and 1 or 0), pole_v + ((pole_v >= 0 or spec.source) and 3 or -3)), force = owner}), "power of " .. spec.name)
     iface.electric_buffer_size = 1e10
     iface.power_production = 1e7
     iface.energy = 1e10
@@ -223,10 +266,18 @@ local function build(index, spec)
         -- the lines of each lane from the start on: an underground entrance has its tunnel line after its own, an exit's own line comes after that
         run.lanes, run.joins = {{}, {}}, {}
         for lane = 1, 2 do
-            for _, piece in ipairs(run.pieces) do if not piece.side then
+            for _, piece in ipairs(run.pieces) do if not piece.side and not piece.onto then
                 table.insert(run.lanes[lane], piece.entity.get_transport_line(lane))
                 if piece.io == "input" then table.insert(run.lanes[lane], piece.entity.get_transport_line(lane + 2)) end
             end end
+        end
+        if spec.onto then
+            local lines = {}
+            for _, piece in ipairs(run.pieces) do if piece.onto then
+                table.insert(lines, piece.entity.get_transport_line(run.near))
+                if piece.io == "input" then table.insert(lines, piece.entity.get_transport_line(run.near + 2)) end
+            end end
+            table.insert(run.lanes, lines)
         end
         -- then each side belt's lanes, the line it runs onto last
         for _, side in ipairs({-1, 1}) do
@@ -246,7 +297,7 @@ local function build(index, spec)
         for _, piece in ipairs(run.pieces) do for line_index = 1, piece.io == "output" and 2 or piece.lines do
             local line = piece.entity.get_transport_line(line_index)
             for at_end = 0, line.line_length - 0.25, 0.25 do
-                if line.insert_at(at_end, {name = "copper-plate", count = force.belt_stack_size_bonus + 1}, force.belt_stack_size_bonus + 1) then run.filled = run.filled + 1 end
+                if line.insert_at(at_end, {name = "copper-plate", count = run.stack}, run.stack) then run.filled = run.filled + 1 end
             end
         end end
     end
@@ -255,7 +306,7 @@ local function build(index, spec)
         for index = #run.pieces, 1, -1 do
             local line = run.pieces[index].entity.get_transport_line(spec.lane)
             for k = 0, 3 do if left > 0 then
-                assert(line.insert_at(k * 0.25, {name = "copper-plate", count = force.belt_stack_size_bonus + 1}, force.belt_stack_size_bonus + 1), "backlog of " .. spec.name)
+                assert(line.insert_at(k * 0.25, {name = "copper-plate", count = run.stack}, run.stack), "backlog of " .. spec.name)
                 left = left - 1
             end end
         end
@@ -267,15 +318,15 @@ local function build(index, spec)
         assert(side ~= 0, "a consumer stands across from an inserter beside the line")
         local toward = side == 1 and -1 or 1
         local x, y = toward * frame.v[1], toward * frame.v[2]
-        local params = {name = spec.consumer.name, position = at(slot, side), force = "player",
+        local params = {name = spec.consumer.name, position = at(slot, side), force = owner,
             direction = DIRECTIONS[(x == 1 and "east") or (x == -1 and "west") or (y == 1 and "south") or "north"]}
         if spec.consumer.quality then params.quality = spec.consumer.quality end
         run.consumer = assert(surface.create_entity(params), "could not build the consumer of " .. spec.name)
         if spec.consumer.hand then run.consumer.inserter_stack_size_override = spec.consumer.hand end
         run.consumer.disabled_by_script = true
-        assert(surface.create_entity({name = "steel-chest", position = at(slot, 2 * side), force = "player"}), "chest of the consumer of " .. spec.name)
-        assert(surface.create_entity({name = "small-electric-pole", position = at(slot - 1, side), force = "player"}), "pole of the consumer of " .. spec.name)
-        local power = assert(surface.create_entity({name = "electric-energy-interface", position = at(slot - 1, 4 * side), force = "player"}), "power of the consumer of " .. spec.name)
+        assert(surface.create_entity({name = "steel-chest", position = at(slot, 2 * side), force = owner}), "chest of the consumer of " .. spec.name)
+        assert(surface.create_entity({name = "small-electric-pole", position = at(slot - 1, side), force = owner}), "pole of the consumer of " .. spec.name)
+        local power = assert(surface.create_entity({name = "electric-energy-interface", position = at(slot - 1, 4 * side), force = owner}), "power of the consumer of " .. spec.name)
         power.electric_buffer_size = 1e10
         power.power_production = 1e7
         power.energy = 1e10
@@ -289,19 +340,23 @@ local function build(index, spec)
             -- a short piece (an underground end) takes fewer, and the count placed is logged
             queue_placed[line_index] = 0
             for k = 0, spec.queue - 1 do
-                if not line.insert_at(k * 0.25, {name = "copper-plate", count = force.belt_stack_size_bonus + 1}, force.belt_stack_size_bonus + 1) then break end
+                if not line.insert_at(k * 0.25, {name = "copper-plate", count = run.stack}, run.stack) then break end
                 queue_placed[line_index] = k + 1
             end
         end
     end
     info.scenarios[index] = {name = spec.name, approach = spec.approach, direction = spec.direction, inserter = spec.inserter,
         quality = spec.quality or "normal", traffic = spec.traffic, queue = spec.queue, queue_placed = queue_placed, flows = approach.flows,
-        pieces = (function() local l = {} for _, p in ipairs(run.pieces) do l[#l + 1] = {u = p.u, kind = p.kind, io = p.io, side = p.side, lines = p.lines, length = p.entity.get_transport_line(1).line_length,
+        pieces = (function() local l = {} for _, p in ipairs(run.pieces) do l[#l + 1] = {u = p.u, kind = p.kind, io = p.io, side = p.side, onto = p.onto, lines = p.lines, length = p.entity.get_transport_line(1).line_length,
             lengths = spec.whole and (function() local n = {} for k = 1, p.lines do n[k] = p.entity.get_transport_line(k).line_length end return n end)() or nil} end return l end)()}
     if spec.whole then
         local entry = info.scenarios[index]
         entry.lane, entry.drop_slot = spec.lane, spec.lane and approach.drop_slot
         entry.go, entry.built, entry.tunnel, entry.lead, entry.source, entry.gate, entry.filled = spec.go or GO, spec.build or 0, spec.tunnel, spec.lead, spec.source, spec.gate, run.filled
+    end
+    if spec.onto then
+        local entry = info.scenarios[index]
+        entry.onto, entry.near = {way = spec.onto.way, gap = spec.onto.gap, entity = spec.onto.entity}, run.near
     end
     if spec.dead_end then
         local entry = info.scenarios[index]
@@ -310,7 +365,7 @@ local function build(index, spec)
     if spec.side or approach.layout == "bend" or approach.layout == "jog" then
         local entry = info.scenarios[index]
         entry.side, entry.side_slot, entry.side_traffic, entry.ends = spec.side, spec.side and (spec.side_slot or 3), spec.side_traffic, approach.ends
-        entry.shapes = function() local l = {} for k, p in ipairs(run.pieces) do l[k] = p.entity.belt_shape end return l end
+        entry.shapes = function() local l = {} for k, p in ipairs(run.pieces) do l[k] = p.kind == "transport-belt" and p.entity.belt_shape or "none" end return l end
     end
     run.origin = {x = ox, y = oy}
     runs[index] = run
@@ -324,6 +379,7 @@ end
 
 -- Each stack is four whole numbers: piece * 8 + line, a number for its unique id (in order of first sight), its position along
 -- the line in 1/256 tile, and count * 2 plus 0 for iron, 1 for copper.
+local function spec_logs_all(spec) return spec.onto or spec.puts end
 local function stacks_of(run)
     local rows = {}
     for piece_index, piece in ipairs(run.pieces) do
@@ -333,7 +389,7 @@ local function stacks_of(run)
                 local seq = run.seen[detailed.unique_id]
                 if not seq then run.next_seq = run.next_seq + 1; seq = run.next_seq; run.seen[detailed.unique_id] = seq end
                 local wanted = not run.spec.lane or detailed.stack.name == "iron-plate"
-                if piece.side then wanted = wanted or piece.u == 9 else wanted = wanted or line_index == run.spec.lane end
+                if spec_logs_all(run.spec) then wanted = true elseif piece.side then wanted = wanted or piece.u == 9 else wanted = wanted or line_index == run.spec.lane end
                 if wanted then
                     rows[#rows + 1] = {piece_index * 8 + line_index, seq, math.floor(detailed.position * 256 + 0.5),
                         detailed.stack.count * 2 + (detailed.stack.name == "iron-plate" and 0 or 1)}
@@ -407,7 +463,7 @@ script.on_nth_tick(1, function()
         if side_traffic and t - (go - GO) >= 1 and t - (go - GO) <= side_traffic.stop then
             local phase = (t - (go - GO) - side_traffic.phase) % side_traffic.period
             for tick_index, tick_in_period in ipairs(side_traffic.ticks) do if phase == tick_in_period then
-                local stack, first = force.belt_stack_size_bonus + 1, {}
+                local stack, first = run.stack, {}
                 for _, piece in ipairs(run.pieces) do if piece.side and not first[piece.side] then
                     first[piece.side] = true
                     for line_index = 1, 2 do
@@ -427,7 +483,7 @@ script.on_nth_tick(1, function()
             local phase = (since - traffic.phase) % traffic.period
             for tick_index, tick_in_period in ipairs(traffic.ticks) do
                 if phase == tick_in_period then
-                    local stack = force.belt_stack_size_bonus + 1
+                    local stack = run.stack
                     local ahead = traffic.ahead and traffic.ahead[tick_index] or 0
                     -- a position is the distance to the end of the piece: the start of its first piece is its line length
                     for line_index = spec.one_lane and spec.lane or 1, spec.one_lane and spec.lane or 2 do
@@ -439,6 +495,18 @@ script.on_nth_tick(1, function()
                     end
                 end
             end
+        end
+        local function put_on(list, piece, lane_of)
+            for _, put in ipairs(list or {}) do if put[1] == since then
+                local line = piece.entity.get_transport_line(lane_of or put[3])
+                if not line.insert_at(line.line_length - (1 + put[2]) / 256, {name = "copper-plate", count = run.stack}, run.stack) then
+                    table.insert(run.refused, {since, lane_of and "onto" or "line", put[2], lane_of or put[3]})
+                end
+            end end
+        end
+        put_on(spec.puts, run.pieces[1])
+        if spec.onto and spec.onto.puts then
+            for _, piece in ipairs(run.pieces) do if piece.onto then put_on(spec.onto.puts, piece, run.near) break end end
         end
         if spec.take and since == run.take_at and spec.take.counts[run.take_index] then take_stacks(run, t) end
         if spec.consumer and since == spec.consumer.from then run.consumer.disabled_by_script = false end
@@ -461,7 +529,12 @@ script.on_nth_tick(1, function()
         end
     end
     for _, run in ipairs(runs) do
-        if run and run.approach.flows and (not run.spec.gate or t % run.spec.gate == 0) then
+        local drain, open = run and run.spec.drain, true
+        if drain and t - (run.spec.go or GO) >= drain.free then
+            open = false
+            for _, tick in ipairs(drain.ticks) do if t - (run.spec.go or GO) == tick then open = true end end
+        end
+        if run and open and run.approach.flows and (not run.spec.gate or t % run.spec.gate == 0) then
             for line_index = 1, run.last.lines do run.last.entity.get_transport_line(line_index).clear() end
         end
     end
@@ -472,6 +545,7 @@ script.on_nth_tick(1, function()
             if run.spec.side_traffic then info.scenarios[index].side_asked, info.scenarios[index].side_placed = run.side_asked, run.side_placed or 0 end
             if run.joins then info.scenarios[index].joins = run.joins end
             if run.taken then info.scenarios[index].taken = run.taken end
+            if run.spec.onto or run.spec.puts then info.scenarios[index].refused, info.scenarios[index].belt_stack = run.refused, run.stack end
         end
         local out = {info = info, columns = {"t", "held", "status", "stacks"},
             stack_columns = {"piece*8+line", "id", "position in 1/256 tile along the line", "count*2+item (0 iron, 1 copper)"}, runs = {}}
