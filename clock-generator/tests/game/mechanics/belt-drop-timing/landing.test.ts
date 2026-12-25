@@ -526,8 +526,8 @@ describe("where and when the game splits a lane that takes drops or a side load"
         expect([from_drop.filter(ticks => ticks < 0).length, Math.min(...from_drop), Math.max(...from_drop)]).toEqual([9, -61, 595]);
     });
 
-    test("the split stays while drops go on, and at least 3,002 ticks after the last drop in the 33 cells that were joined first and whose log has the hands put down all 64 items", () => {
-        const joined_first: number[] = [], split_from_the_start: number[] = [];
+    // the 33 cells and the 3,002 ticks after the last drop are held by ../splitter/cut-places.test.ts
+    test("the split stays while drops go on", () => {
         for (const {scenario, kept} of lanes) {
             const joins = kept.lane!.joins!, drops = kept.hands.flatMap(hand => hand.drops.map(([tick]) => tick));
             const end = joins.findIndex(([, now], at) => !now.includes("0") && joins.slice(0, at).some(([, earlier]) => earlier.includes("0") && earlier.includes("1")));
@@ -537,14 +537,8 @@ describe("where and when the game splits a lane that takes drops or a side load"
                 expect(joins.at(-1)![0], scenario.name).toBeLessThanOrEqual(602);
                 expect(kept.repeated!.at(-1)!.pickup, scenario.name).toBeGreaterThan(5_000);
             }
-            if (end < 0) continue;
-            expect(joins[end][0], scenario.name).toBeGreaterThan(drops.at(-1)!);
-            // the items put down, not those taken: where the log of the hand ends first, its last drop is not known
-            const put_down = kept.hands.flatMap(hand => hand.drops).reduce((sum, drop) => sum + drop[4], 0);
-            if (put_down === 64) (joins.slice(0, end).some(([, now]) => !now.includes("0")) ? joined_first : split_from_the_start).push(joins[end][0] - drops.at(-1)!);
+            if (end >= 0) expect(joins[end][0], scenario.name).toBeGreaterThan(drops.at(-1)!);
         }
-        expect([joined_first.length, Math.min(...joined_first)]).toEqual([33, 3_002]);
-        expect(Math.min(...split_from_the_start)).toBeGreaterThan(3_002);
         expect(lanes.filter(({scenario}) => scenario.brief).length).toBe(46);
     });
 });
