@@ -206,7 +206,7 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
     const notRecorded = (what: string) => `this combination is not in the game recordings (${what})`;
     const hands_of_kind = beltPickupHandsOfKind(facts.prototype, places);
     if (hands_of_kind.length === 0) return refused("kind", notRecorded(`no ${facts.prototype}`));
-    if (isBendWithoutLines(facts)) return refused("layout", notRecorded("a bend pickup without its physical lines"), "Paste the blueprint of the build again");
+    if (isBendWithoutLines(facts)) return refused("layout", "an older bend setting that only works with a legendary stack inserter", "Paste the blueprint of the build again");
     const no_layout = notRecorded(`no pickup layout "${facts.layout}" for this inserter`);
     if (!places.some(place => place.layout === facts.layout)) return refused("layout", no_layout);
     if (facts.belt === null) return refused("unknown", notRecorded("the build does not say which belt this is"));
@@ -231,6 +231,9 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
     if (recorded_hands.includes(hand)) {
         const keys = keysAt(hand);
         if (keys.every(key => beltPickupKeyRecorded(key, places))) return refused("not matched", "this combination does not match the game recordings", nearestText(keys), hand);
+        if (place !== undefined && facts.layout === "front-exit" && supplies.includes("moving")) {
+            return refused("not recorded", "not supported in front of an underground exit when the belt goes on", nearestText(keys), hand);
+        }
         if (place === undefined || !supplies.every(supply => place.supplies.includes(supply))) return refused("not recorded", no_layout, nearestText(keys), hand);
         return refused("not recorded", notRecorded(place.limits
             ?? (place.stacks.includes(stacks[0]) ? `no ${facts.quality} quality` : `no belt stack of ${stacks[0]}`)), nearestText(keys), hand);

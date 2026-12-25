@@ -193,7 +193,7 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
         const front_exit = { id: 1, type: "belt", pickup_layout: "front-exit", pickup_length: 0.5 };
         for (const prototype of ["bulk-inserter", "long-handed-inserter"]) {
             expect(told(fed({ prototype, source: front_exit }))).toEqual(
-                ["not recorded", expect.stringContaining('(no pickup layout "front-exit" for this inserter). take from this belt with a legendary stack inserter')]);
+                ["not recorded", expect.stringContaining("is not supported yet: not supported in front of an underground exit when the belt goes on. take from this belt with a legendary stack inserter")]);
             // a belt that ends there, and a lane that states no end
             for (const end of ["dead_end", null] as const) expect(told(fed({ prototype, source: front_exit }, [lane("iron-plate", 4, end), lane("iron-plate", 4, end)]))).toEqual(["admitted"]);
         }
@@ -453,7 +453,7 @@ describe("another inserter than the legendary stack inserter at a bend", () => {
     it("is refused without its physical lines, the form of the right bend's upstream pickup that only the legendary stack inserter was measured with", () => {
         const older = { layout: "bend-right-upstream", pickup_lane_lines: undefined };
         for (const [prototype, hand] of Object.entries(HANDS)) {
-            expect(cell({ prototype, quality: "epic", hand, ...older }), prototype).toEqual(["layout", expect.stringMatching(/ is not supported yet: this combination is not in the game recordings \(a bend pickup without its physical lines\)\. Paste the blueprint of the build again$/)]);
+            expect(cell({ prototype, quality: "epic", hand, ...older }), prototype).toEqual(["layout", expect.stringMatching(/ is not supported yet: an older bend setting that only works with a legendary stack inserter\. Paste the blueprint of the build again$/)]);
         }
         expect(cell({ prototype: "stack-inserter", hand: 16, ...older })).toEqual(["legacy"]);
     });
