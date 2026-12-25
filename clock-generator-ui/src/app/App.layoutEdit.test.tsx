@@ -5,7 +5,7 @@ import { build, infinityChest, machine, pageWidth } from '@/test/fixtures';
 import { LEGACY_BUILD_KEY } from '@/utils/buildLibrary';
 import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { formDataToConfig } from '@/utils/configForm/configMapping';
-import { encodeShareLink } from '@/utils/shareLink';
+import { encodeShareLink } from '@/test/shareLink';
 import { MessageProvider } from '@/components/Messages';
 import App from './App';
 
