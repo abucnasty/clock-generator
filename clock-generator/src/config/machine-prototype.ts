@@ -5,7 +5,7 @@ import { machineCanMake, machineRuleOfPrototype, placesResultsItself } from "../
 import { MachineType } from "../entities/machine/machine-type";
 import type { Config } from "./schema";
 import type { MachineConfiguration } from "./schema-entities";
-import { textWords } from "../crafting/entity-name";
+import { textWords } from "../crafting/names/entity-name";
 
 /**
  * The simulation rule of a machine of the config, internal to the engine: its prototype's (machine-rule.ts), else the

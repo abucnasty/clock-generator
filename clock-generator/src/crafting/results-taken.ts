@@ -2,8 +2,8 @@ import { sameItem } from "../data/item-ref";
 import { type ItemRef } from "../data/item-ref";
 import { Entity, Machine, ReadableEntityRegistry } from "../entities";
 import { StockRecording } from "./machine-stock";
-import { machineNameOf } from "./machine-name";
-import { textWords } from "./entity-name";
+import { machineNameOf } from "./names/machine-name";
+import { textWords } from "./names/entity-name";
 
 /** What the inserters that take the same results out of a machine's result target took over a span of a run */
 export interface ResultTakersOutcome {

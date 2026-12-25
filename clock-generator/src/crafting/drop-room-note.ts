@@ -8,8 +8,8 @@ import { computeMachineTargetRates } from "./machine-target-rates";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { buildOutputInsertersOf } from "./sequence/cycle/swing-counts";
 import { TargetProductionRate } from "./target-production-rate";
-import { buildToNameOf } from "./build-names";
-import { beltNameInText, theName } from "./entity-name";
+import { buildToNameOf } from "./names/build-names";
+import { beltNameInText, theName } from "./names/entity-name";
 
 // ============================================================================
 // Whether the drops of the copies fit, before Generate

@@ -24,10 +24,10 @@ import { windowCycleTicks, type WindowCycle } from "../common/subtick-window-cyc
 import { Config } from "../config";
 import { Logger } from "../common/logger";
 import type { OpenRange } from "../data-types";
-import { buildToNameOf } from "./build-names";
+import { buildToNameOf } from "./names/build-names";
 import { SerializableClockWindows } from "./clock";
 import { windowMap } from "./installation";
-import { lanesInSentence, NO_BUILD, type BuildToName } from "./entity-name";
+import { lanesInSentence, NO_BUILD, type BuildToName } from "./names/entity-name";
 import {
     recoveredOnSampledCounter, withSampledCounterRecovery, type RecoveryProof,
 } from "./assessment";

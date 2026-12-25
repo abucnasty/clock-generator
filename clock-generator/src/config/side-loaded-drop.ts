@@ -1,8 +1,8 @@
 import type { Logger } from "../common/logger";
 import type { Config } from "./schema";
 import { UNMAPPED_SIDE_LOAD_ADVICE, UNMAPPED_SIDE_LOAD_TITLE, unmappedSideLoadCopies } from "./output-line-advisories";
-import { buildToNameOf } from "../crafting/build-names";
-import { capitalized, inserterNameInText, NO_BUILD, theName, type BuildToName } from "../crafting/entity-name";
+import { buildToNameOf } from "../crafting/names/build-names";
+import { capitalized, inserterNameInText, NO_BUILD, theName, type BuildToName } from "../crafting/names/entity-name";
 
 /** An inserter whose drop the Sidecar marked as side-loading onto a belt that is fed from behind */
 export interface SideLoadedDrop {

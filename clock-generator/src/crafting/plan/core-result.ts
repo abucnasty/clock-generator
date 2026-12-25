@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { ItemMap, sameItem } from '../../data/item-ref';
 import { timetableRecordsOf } from '../timetable';
 import { chestName } from '../../common/entity-types';
-import { textWords } from '../entity-name';
+import { textWords } from '../names/entity-name';
 import type { AloneRun } from '../shared-lane-verdict-runs';
 import type { CopyLaneTakes } from '../shared-lane-verdict-types';
 import type { Config } from '../../config';

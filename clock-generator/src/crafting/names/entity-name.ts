@@ -1,4 +1,4 @@
-import { isItemRef, isRecipeRef, ItemSet, itemLabel, recipeLabel, sameItem, type ItemRef, type RecipeRef } from "../data/item-ref";
+import { isItemRef, isRecipeRef, ItemSet, itemLabel, recipeLabel, sameItem, type ItemRef, type RecipeRef } from "../../data/item-ref";
 /**
  * How a text about a result names a lane, a belt, an inserter, a chest and a drill: by its items, not by its number, as
  * machine-name.ts names a machine by its kind and recipe.
