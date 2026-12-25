@@ -25,7 +25,7 @@ the transport lines of the pieces around the drop (position, count, item, a numb
 | `joins-turbo` | 4, two cells 1 | legendary stack and long-handed inserter, one bulk: a bend that runs onto another belt from the side, and stopping straight lines | 50, of which 45 kept |
 | `close-turbo` | 4, six cells 2 or 3 | legendary stack inserter: stacks closer than a stack's room on such a bend's inner lane and on stopping straight lines | 42, of which 37 kept |
 | `paths-turbo` | 4 | legendary stack inserter, hand 4: lines with several hands, side belts, turns and undergrounds | 31, of which 27 kept |
-| `tunnels-turbo` | 1 | legendary stack inserter, hand 16, in 8 cells with a second one: entrances with tunnels of 0 to 4 tiles | 28 |
+| `tunnels-turbo` | 1 | legendary stack inserter, hand 16, in 8 scenarios with a second one: entrances with tunnels of 0 to 4 tiles | 28 |
 
 In `validation-*`, `stack-*` and `kinds-*` a scenario is an inserter and a chest on a line of eight slots (turbo belts, or an entrance, two tunnel slots, an exit and belts for the
 underground approaches), a pole and a power source. The chest is empty until tick 40; a scripted stream of copper stacks may run on the
@@ -104,8 +104,8 @@ fill the chest 40 ticks after the line was built and do not log the lines; the f
 5,000 ticks at a tunnel of two tiles: all 12 entrances from beside or from upstream ended as two lines, all 12 exits as one.
 
 **Entrances by the length of the tunnel.** In `tunnels-turbo` the chest is filled 640 ticks after the line was built, and the hands go on for 1,258 ticks. Each lane was one line when
-the first hand came. It was split 71 to 577 ticks after the first drop, in another tick in each cell, and stayed so to the end of the log. Each length was recorded in
-four cells with one inserter each: two beside the entrance, one on each side, and two upstream of it. All four gave the same:
+the first hand came. It was split 71 to 577 ticks after the first drop, in another tick in each scenario, and stayed so as long as it was logged. Each length was recorded in
+four scenarios with one inserter each: two beside the entrance, one on each side, and two upstream of it. All four gave the same:
 
 | Tiles in the tunnel | The lane is split | First four stacks after the split |
 | --- | --- | --- |
@@ -113,7 +113,7 @@ four cells with one inserter each: two beside the entrance, one on each side, an
 | 1 | behind the exit | `0,1,2,4` |
 | 2, 3 and 4 | between the entrance and its tunnel | `0,1,3,5` |
 
-A second inserter that drops onto the same lane further upstream can move the split. Tunnel of 1, both inserters beside the lane, one cell on each side; the second one puts down a hand every 300 ticks:
+A second inserter that drops onto the same lane further upstream can move the split. Tunnel of 1, both inserters beside the lane, one scenario on each side; the second one puts down a hand every 300 ticks:
 
 | The second inserter drops | The lane is split | First four stacks at the entrance after the split |
 | --- | --- | --- |
