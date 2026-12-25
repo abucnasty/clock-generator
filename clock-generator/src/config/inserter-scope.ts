@@ -1,5 +1,4 @@
 import type { RecipeRef } from "../data/item-ref";
-import { itemLabel } from "../data/item-ref";
 import { isItemRef, ItemSet, itemRef, sameItem } from "../data/item-ref";
 import { type ItemRef } from "../data/item-ref";
 import { pickupLayoutProblem, usesMappedBend, type PickupLaneLine } from "../common/belt-pickup-layout";
@@ -117,8 +116,8 @@ type FactLane = BeltPickupFacts["lanes"][number];
 /** The lanes with an item that the inserter takes */
 const carriedLanes = (facts: BeltPickupFacts): FactLane[] => facts.lanes.filter(lane => lane.item !== null && facts.items.some(entry => sameItem(entry, lane.item)));
 
-/** On which lanes the item lies, as the recordings name it */
-const laneUseOf = (facts: BeltPickupFacts, carried: readonly FactLane[]): BeltPickupKey["lanes"] => carried.length === 2 ? "both"
+/** On which lanes the item lies, or that each lane has an item of its own, as the recordings name it */
+const laneUseOf = (facts: BeltPickupFacts, carried: readonly FactLane[]): BeltPickupKey["lanes"] => carried.length === 2 ? sameItem(carried[0].item, carried[1].item) ? "both" : "two-items"
     : facts.lanes.indexOf(carried[0]) === (facts.near_lane ?? 1) - 1 ? "near" : "far";
 
 /** The supplies the lanes may have: a lane that states no end, or an unknown one, may be moving or backed up */
@@ -142,7 +141,8 @@ const laneEndsDiffer = (carried: readonly FactLane[]): boolean => (["infinite", 
  * consumption that states no end has an infinite end. An end stated as unknown runs only beside another unknown end.
  * Two lanes of which
  * one has an infinite end and the other has not (a dead end, or no stated end, which is built as a dead end) were not
- * recorded: refused.
+ * recorded: refused. Of two items, one on each lane, each must be admitted with its own hand, and both hands must be
+ * recorded ones.
  */
 export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly string[] = BELT_PICKUP_NOT_ADMITTED, places: readonly BeltPickupPlace[] = BELT_PICKUP_PLACES): BeltPickupCell {
     if (usesMappedBend(facts.layout, facts.pickup_lane_lines)) {
@@ -165,10 +165,10 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
     const carried = carriedLanes(facts);
     const items = [...new ItemSet(carried.flatMap(lane => lane.item === null ? [] : [lane.item]))];
     const stacks = [...new Set(carried.map(lane => lane.stack))].sort((a, b) => a - b);
-    const hand = items.length === 0 ? facts.hand : pickupHandOf(facts.hand, items[0]);
-    const refused = (reason: BeltPickupRefusal, why: string, advice: string = LEGENDARY_STACK_INSERTER_ADVICE): BeltPickupCell => ({
+    const hands = items.length === 0 ? [facts.hand] : [...new Set(items.map(item => pickupHandOf(facts.hand, item)))];
+    const refused = (reason: BeltPickupRefusal, why: string, advice: string = LEGENDARY_STACK_INSERTER_ADVICE, of_hand: number = hands[0]): BeltPickupCell => ({
         outcome: "refused", reason,
-        problem: `picking up from a belt with ${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind} (hand ${hand}, belt stack ${stacks.join(" and ") || "none"}, `
+        problem: `picking up from a belt with ${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind} (hand ${of_hand}, belt stack ${stacks.join(" and ") || "none"}, `
             + `${facts.belt ?? "a belt of no stated prototype"}) is not supported yet: ${why}. ${advice}`,
     });
     const notRecorded = (what: string) => `this combination is not in the game recordings (${what})`;
@@ -179,7 +179,6 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
     if (facts.belt === null) return refused("unknown", notRecorded("the build does not say which belt this is"));
     if (!places.some(place => place.belts.includes(facts.belt!))) return refused("belt tier", notRecorded(`no ${facts.belt}`));
     if (carried.length === 0) return { outcome: "admitted", keys: [] };
-    if (items.length > 1) return refused("mixed lanes", notRecorded(`it takes ${items.map(item => itemLabel(item)).join(" and ")} off the two lanes; one item was recorded`));
     if (stacks.length > 1) return refused("mixed lanes", notRecorded("the two lanes carry different belt stack sizes"));
     const lanes = laneUseOf(facts, carried);
     const supplies = suppliesOf(carried);
@@ -193,19 +192,21 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
         return nearest === null ? LEGENDARY_STACK_INSERTER_ADVICE
             : `The nearest supported combination: ${/^[aeiou]/.test(nearest.quality) ? "an" : "a"} ${nearest.quality} ${nearest.kind} with hand ${nearest.hand} on belt stack ${nearest.stack} of a ${nearest.belt}`;
     };
+    if (hands.every(at => recorded_hands.includes(at) && admittedAt(at))) return { outcome: "admitted", keys: hands.flatMap(keysAt) };
+    // of two items with a hand each, the first hand that does not run
+    const hand = hands.find(at => !recorded_hands.includes(at)) ?? hands.find(at => !admittedAt(at))!;
     if (recorded_hands.includes(hand)) {
         const keys = keysAt(hand);
-        if (admittedAt(hand)) return { outcome: "admitted", keys };
-        if (keys.every(key => beltPickupKeyRecorded(key, places))) return refused("not matched", "this combination does not match the game recordings", nearestText(keys));
-        if (place === undefined) return refused("not recorded", no_layout, nearestText(keys));
+        if (keys.every(key => beltPickupKeyRecorded(key, places))) return refused("not matched", "this combination does not match the game recordings", nearestText(keys), hand);
+        if (place === undefined) return refused("not recorded", no_layout, nearestText(keys), hand);
         return refused("not recorded", notRecorded(place.limits
-            ?? (place.stacks.includes(stacks[0]) ? `no ${facts.quality} quality` : `no belt stack of ${stacks[0]}`)), nearestText(keys));
+            ?? (place.stacks.includes(stacks[0]) ? `no ${facts.quality} quality` : `no belt stack of ${stacks[0]}`)), nearestText(keys), hand);
     }
-    // a hand outside the recorded hands of the kind runs where a recorded hand does; one of them runs only as recorded
-    const of_the_kind = hands_of_kind.includes(hand);
-    if (!of_the_kind && recorded_hands.some(admittedAt)) return { outcome: "hand not recorded", item: items[0], hand, recorded_hands };
-    return refused("hand", notRecorded(of_the_kind ? `no hand of ${hand} here` : `no hand of ${hand}, and this combination is not supported with a recorded hand`),
-        recorded_hands.length === 0 ? LEGENDARY_STACK_INSERTER_ADVICE : nearestText(keysAt(recorded_hands[recorded_hands.length - 1])));
+    // a hand outside the recorded hands of the kind runs with one item where a recorded hand does; one of them runs only as recorded
+    const only_as_recorded = lanes === "two-items" || hands_of_kind.includes(hand);
+    if (!only_as_recorded && recorded_hands.some(admittedAt)) return { outcome: "hand not recorded", item: items[0], hand, recorded_hands };
+    return refused("hand", notRecorded(only_as_recorded ? `no hand of ${hand} here` : `no hand of ${hand}, and this combination is not supported with a recorded hand`),
+        recorded_hands.length === 0 ? LEGENDARY_STACK_INSERTER_ADVICE : nearestText(keysAt(recorded_hands[recorded_hands.length - 1])), hand);
 }
 
 /** Whether a sink takes an item, as far as the build shows: a machine its ingredients and fuel, a chest what its filter lets in; yes where it does not show */
@@ -265,8 +266,8 @@ export function cellOf(config: BeltPickupCellConfig, inserter: ScopedInserter, n
 }
 
 /**
- * A belt pickup by the keys of its recordings, one for each supply its lanes may have. Null where no key names it: it
- * takes nothing or two items, or its lanes differ in belt stack or end.
+ * A belt pickup by the keys of its recordings, one for each supply its lanes may have, and of two items for each of their
+ * hands. Null where no key names it: it takes nothing, or its lanes differ in belt stack or end.
  */
 export function beltPickupKeysOf(config: BeltPickupCellConfig, inserter: ScopedInserter): BeltPickupKey[] | null {
     if (inserter.source.type !== "belt") return null;
@@ -274,10 +275,11 @@ export function beltPickupKeysOf(config: BeltPickupCellConfig, inserter: ScopedI
     const carried = carriedLanes(facts);
     const [first] = carried;
     if (first === undefined || first.item === null || facts.belt === null || laneEndsDiffer(carried)) return null;
-    if (carried.some(lane => !sameItem(lane.item, first.item) || lane.stack !== first.stack)) return null;
+    if (carried.some(lane => lane.stack !== first.stack)) return null;
     const { prototype: kind, quality, belt, layout } = facts;
-    const hand = pickupHandOf(facts.hand, first.item), lanes = laneUseOf(facts, carried);
-    return suppliesOf(carried).map(supply => ({ kind, quality, hand, belt, stack: first.stack, supply, layout, lanes }));
+    const lanes = laneUseOf(facts, carried);
+    const hands = [...new Set(carried.flatMap(lane => lane.item === null ? [] : [pickupHandOf(facts.hand, lane.item)]))];
+    return hands.flatMap(hand => suppliesOf(carried).map(supply => ({ kind, quality, hand, belt, stack: first.stack, supply, layout, lanes })));
 }
 
 /**

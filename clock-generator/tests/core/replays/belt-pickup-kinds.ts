@@ -111,10 +111,24 @@ export function readKindTraces(file: string): KindTrace[] {
     return (readCommittedJson(file) as { traces: KindTrace[] }).traces;
 }
 
+let last_lines: { file: string; lines: KindTrace["lines"][] } | null = null;
+/** The lane stocks of a file's traces, read again when another file's were asked for in between */
+function linesOfFile(file: string): KindTrace["lines"][] {
+    if (last_lines?.file !== file) last_lines = { file, lines: readKindTraces(file).map(trace => trace.lines) };
+    return last_lines.lines;
+}
+
 const files = new Map<string, KindTrace[]>();
-/** The traces of one committed file. They are held once, however a test asks for them: all of them twice do not fit in a worker's memory */
+/**
+ * The traces of one committed file. They are held once, however a test asks for them, and without their lane stocks, which
+ * are three quarters of a recording: those of every file at once do not fit in a worker's memory.
+ */
 export function committedTraces(file: string): KindTrace[] {
-    if (!files.has(file)) files.set(file, readKindTraces(file));
+    if (!files.has(file)) {
+        const traces = readKindTraces(file);
+        traces.forEach((trace, index) => Object.defineProperty(trace, "lines", { get: () => linesOfFile(file)[index], enumerable: true }));
+        files.set(file, traces);
+    }
     return files.get(file)!;
 }
 
@@ -214,6 +228,12 @@ export function twoItemsOf(trace: KindTrace): TwoItems | null {
     return { items, sink, keep, in_hand, in_sink, kept };
 }
 
+/** The script's writes after sample u of a trace of two items: the machine emptied, but for an item that it kept */
+function emptiedMachine({ items, kept, keep }: TwoItems, u: number): string[] {
+    return items.filter((_, lane) => !(kept[u] === 1 && keep?.[0] === lane))
+        .map(name => JSON.stringify({ set: { machine: MACHINE, item: itemRef(name), quantity: 0 } }));
+}
+
 /** Replays a trace on the core and finds the first sample that differs from the recording */
 export function replayKindTrace(
     trace: KindTrace,
@@ -251,12 +271,9 @@ export function replayKindTrace(
             }
         }
         if (two) {
-            // the script's writes after sample u: the machine emptied, but for an item that it kept
-            two.items.forEach((name, lane) => {
-                if (two.kept[u] === 1 && two.keep?.[0] === lane) return;
-                chunks.push(JSON.stringify({ set: { machine: MACHINE, item: itemRef(name), quantity: 0 } }));
-                step_count++;
-            });
+            const emptied = emptiedMachine(two, u);
+            chunks.push(...emptied);
+            step_count += emptied.length;
             chunks.push(READ_JSON, JSON.stringify({ machine: { machine: MACHINE, stock: two.items.map(name => itemRef(name)) } }));
             at.push(step_count + 1);
         } else {
@@ -362,6 +379,19 @@ function heldOnProductLanes(trace: KindTrace, ticks: number, phases: [number, nu
     return out;
 }
 
+/** heldOnProductLanes for a trace of two items: the held counts, and per sample the lane whose item the hand holds. The machine is emptied as in the recording */
+function handsOnProductLanes(trace: KindTrace, two: TwoItems, phases: [number, number] | null): { held: number[]; in_hand: (number | null)[] } {
+    const steps = (phases ?? []).map((phase, lane) => JSON.stringify({ seed_phase: { inserter: INSERTER, lane, phase } }));
+    const hand_at: number[] = [];
+    for (let u = 0; u < trace.last; u++) {
+        steps.push(...emptiedMachine(two, u), '{"tick":{}}', `{"hand":{"inserter":"${INSERTER}"}}`);
+        hand_at.push(steps.length - 1);
+    }
+    const { answers } = askPartsOfEncodedSteps(encodedConfigOfTrace(trace), `[${steps.join(",")}]`, { any_belt_pickup: true });
+    const hands = hand_at.map(at => answers[at] as PartHand);
+    return { held: [0, ...hands.map(hand => hand.quantity)], in_hand: [null, ...hands.map(({ item }) => item === null ? null : two.items.indexOf(item.name))] };
+}
+
 /** The stream phase of each lane at a moving trace's first sample: where its first stack stands in its 64/256 tile of spacing, in steps of 8; an empty lane has the other's */
 function recordedPhases(trace: KindTrace): [number, number] {
     const of = (line: number[]) => (line[0]! % 64) / 8;
@@ -374,10 +404,16 @@ function recordedPhases(trace: KindTrace): [number, number] {
 /**
  * Where the product's lanes differ from a recording. A moving lane: the full stream that a run builds, seeded with
  * the recording's own phase, gives the recorded held count at every sample. A backed-up lane, as built: the recording's
- * delivered hands after its second (the start is the fed lane's) are a run of the product's.
+ * delivered hands after its second (the start is the fed lane's) are a run of the product's. Two items: the held count
+ * and the item in the hand at every sample, on a backed-up lane too.
  */
 export function productLaneDifference(trace: KindTrace): string | null {
-    if (trace.key.lanes === "two-items") throw new Error(`${trace.id}: no comparison on the product's own lanes for two items yet`);
+    const two = twoItemsOf(trace);
+    if (two) {
+        const { held, in_hand } = handsOnProductLanes(trace, two, trace.key.supply === "moving" ? recordedPhases(trace) : null);
+        const sample = trace.held.findIndex((count, s) => held[s] !== count || in_hand[s] !== two.in_hand[s]);
+        return sample === -1 ? null : `${trace.id}: at sample ${sample}: the core ${held[sample]} of lane ${in_hand[sample]}, the game ${trace.held[sample]} of lane ${two.in_hand[sample]}`;
+    }
     if (trace.key.supply === "moving") {
         const held = heldOnProductLanes(trace, trace.last, recordedPhases(trace));
         if (held.length !== trace.held.length) return `${trace.id}: held samples: the core ${held.length}, the game ${trace.held.length}`;

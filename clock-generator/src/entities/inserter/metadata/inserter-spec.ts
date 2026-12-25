@@ -156,8 +156,8 @@ export type BeltPickupSupply = "moving" | "backed";
 
 /**
  * One belt pickup as the game recordings name it: the inserter, the hand it takes an item with, the belt and its belt
- * stack size, how the lane is supplied, the pickup layout, and whether the item is on both lanes or on the lane near to
- * or far from the inserter only.
+ * stack size, how the lane is supplied, the pickup layout, and whether the item is on both lanes, on the lane near to
+ * or far from the inserter only, or one of two items that the inserter takes, one off each lane.
  */
 export interface BeltPickupKey {
     readonly kind: string;
@@ -167,7 +167,7 @@ export interface BeltPickupKey {
     readonly stack: number;
     readonly supply: BeltPickupSupply;
     readonly layout: string;
-    readonly lanes: "both" | "near" | "far";
+    readonly lanes: "both" | "near" | "far" | "two-items";
 }
 
 /**
@@ -230,6 +230,9 @@ export const BELT_PICKUP_PLACES: readonly BeltPickupPlace[] = [
     { layout: "side-entrance", lanes: "far", ...EVERY_COMBINATION, clears_not_tested_warning: true },
     { layout: "side-exit", lanes: "near", ...EVERY_COMBINATION, clears_not_tested_warning: true },
     { layout: "side-exit", lanes: "far", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "side-straight", lanes: "two-items", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "side-entrance", lanes: "two-items", ...EVERY_COMBINATION, clears_not_tested_warning: true },
+    { layout: "side-exit", lanes: "two-items", ...EVERY_COMBINATION, clears_not_tested_warning: true },
 ];
 
 export function beltPickupKeyText(key: BeltPickupKey): string {
@@ -238,7 +241,9 @@ export function beltPickupKeyText(key: BeltPickupKey): string {
 
 /**
  * The recorded pickups in which the simulator's hand differs from the game's, by their key text: not admitted. The
- * first sample that differs in each is in the replay's report.
+ * first sample that differs in each is in the replay's report. A pickup of two items is listed too when the same pickup
+ * with one item on the far lane differs: with two items a hand goes to the far lane only when the sink takes no more of
+ * the near lane's item, and that was recorded on some belts and belt stacks only.
  */
 export const BELT_PICKUP_NOT_ADMITTED: readonly string[] = [
     "normal inserter hand 1, express-transport-belt stack 1, moving, side-entrance, far",
@@ -261,6 +266,40 @@ export const BELT_PICKUP_NOT_ADMITTED: readonly string[] = [
     "normal inserter hand 4, express-transport-belt stack 1, moving, side-exit, far",
     "normal inserter hand 4, fast-transport-belt stack 1, backed, side-exit, far",
     "epic inserter hand 4, fast-transport-belt stack 1, backed, side-exit, far",
+    "normal inserter hand 1, transport-belt stack 1, moving, side-straight, two-items",
+    "normal inserter hand 1, transport-belt stack 2, moving, side-straight, two-items",
+    "normal inserter hand 1, transport-belt stack 3, moving, side-straight, two-items",
+    "normal inserter hand 1, transport-belt stack 4, moving, side-straight, two-items",
+    "normal inserter hand 4, transport-belt stack 4, moving, side-straight, two-items",
+    "normal inserter hand 4, fast-transport-belt stack 1, moving, side-straight, two-items",
+    "normal inserter hand 4, express-transport-belt stack 1, moving, side-straight, two-items",
+    "normal inserter hand 4, express-transport-belt stack 2, moving, side-straight, two-items",
+    "normal inserter hand 4, express-transport-belt stack 3, moving, side-straight, two-items",
+    "normal inserter hand 4, express-transport-belt stack 1, backed, side-straight, two-items",
+    "normal inserter hand 1, express-transport-belt stack 1, moving, side-entrance, two-items",
+    "normal inserter hand 1, express-transport-belt stack 2, moving, side-entrance, two-items",
+    "normal inserter hand 1, express-transport-belt stack 3, moving, side-entrance, two-items",
+    "normal inserter hand 1, express-transport-belt stack 4, moving, side-entrance, two-items",
+    "normal inserter hand 1, transport-belt stack 1, moving, side-entrance, two-items",
+    "normal inserter hand 1, transport-belt stack 2, moving, side-entrance, two-items",
+    "normal inserter hand 1, transport-belt stack 3, moving, side-entrance, two-items",
+    "normal inserter hand 1, transport-belt stack 4, moving, side-entrance, two-items",
+    "normal inserter hand 4, express-transport-belt stack 1, backed, side-entrance, two-items",
+    "normal inserter hand 4, express-transport-belt stack 4, moving, side-entrance, two-items",
+    "normal inserter hand 4, transport-belt stack 4, moving, side-entrance, two-items",
+    "normal inserter hand 1, fast-transport-belt stack 1, moving, side-exit, two-items",
+    "normal inserter hand 1, fast-transport-belt stack 2, moving, side-exit, two-items",
+    "normal inserter hand 1, fast-transport-belt stack 3, moving, side-exit, two-items",
+    "normal inserter hand 1, fast-transport-belt stack 4, moving, side-exit, two-items",
+    "normal inserter hand 4, fast-transport-belt stack 1, moving, side-exit, two-items",
+    "normal inserter hand 4, fast-transport-belt stack 4, moving, side-exit, two-items",
+    "normal inserter hand 4, express-transport-belt stack 1, moving, side-exit, two-items",
+    "normal inserter hand 4, fast-transport-belt stack 1, backed, side-exit, two-items",
+    "epic inserter hand 4, fast-transport-belt stack 1, backed, side-exit, two-items",
+    "normal inserter hand 1, express-transport-belt stack 1, moving, side-straight, two-items",
+    "normal inserter hand 1, express-transport-belt stack 4, moving, side-straight, two-items",
+    "rare long-handed-inserter hand 1, transport-belt stack 1, moving, side-exit, two-items",
+    "uncommon long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, side-exit, two-items",
 ];
 
 /** A recording of the legendary stack inserter in which the simulator differs from the game */

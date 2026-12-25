@@ -30,11 +30,31 @@ export const is = (want: Partial<KindKey>) => (trace: KindTrace) => Object.entri
 /** The sets whose traces decide a key's admission: a sparse lane is one that no config states, so its traces are witnesses of the part-hand rule only */
 export const ADMISSION_SETS = RECORDED_SETS.filter(set => set.decides_admission).map(set => set.name);
 export const isLegacy = (key: KindKey) => key.kind === "stack-inserter" && key.quality === "legendary";
-/** Whether the simulator runs a key: two items are recorded, but run nowhere yet */
-export const keyAdmitted = ({ lanes, ...key }: KindKey) => lanes !== "two-items" && beltPickupKeyAdmitted({ ...key, lanes });
+/** Whether the simulator runs a key */
+export const keyAdmitted = (key: KindKey) => beltPickupKeyAdmitted(key);
 const runs = ({ key }: KindTrace) => isLegacy(key) || keyAdmitted(key);
 /** The known mismatch of the legendary stack inserter that a trace shows. It keeps generating there and is never refused. */
 export const knownMismatchOf = (trace: KindTrace) => BELT_PICKUP_KNOWN_MISMATCHES.find(mismatch => mismatch.trace === trace.id);
+
+/**
+ * The pickups with one item on the far lane of a straight belt that differ from their game recording. These recordings are
+ * not in this folder: the table has that place on turbo belts only.
+ */
+const STRAIGHT_FAR_LANE_DIFFERS = new Set([
+    ...[1, 2, 3, 4].map(stack => `hand 1, transport-belt stack ${stack}, moving`), "hand 4, transport-belt stack 4, moving", "hand 4, fast-transport-belt stack 1, moving",
+    ...[1, 2, 3].map(stack => `hand 4, express-transport-belt stack ${stack}, moving`), "hand 4, express-transport-belt stack 1, backed",
+].map(text => `normal inserter ${text}, side-straight, far`));
+
+/**
+ * Whether the same pickup as one of two items, but with one item on the far lane, differs from the game. A hand takes the
+ * far lane's item only when the sink takes no more of the near one's, which the recordings of two items show on some belts
+ * and belt stacks only. So a pickup of two items is admitted only where the far lane alone matches too.
+ */
+export function farLaneAloneDiffers(key: KindKey): boolean {
+    if (key.lanes !== "two-items") return false;
+    const text = keyText({ ...key, lanes: "far" });
+    return STRAIGHT_FAR_LANE_DIFFERS.has(text) || BELT_PICKUP_NOT_ADMITTED.includes(text);
+}
 
 export const REPORT_HEADER = "trace\tkey\tresult\tsample\twhat\tcore\tgame\tthe key";
 /** A trace's line of the report: where it first differs, and what the simulator does with its key */
@@ -58,7 +78,8 @@ export function tracesOnBelt(set: string, belt: KindBelt): KindTrace[] {
 
 /**
  * A test for each trace whose key the simulator runs: it matches the game, or differs as the list of the known mismatches
- * says. A key that is not admitted has no such test: the table's test asks that one of its recordings differs.
+ * says. A key that is not admitted has no such test: the table's test asks that one of its recordings differs, or for two
+ * items the far lane alone.
  */
 export function testTraces(traces_of: readonly (readonly [string, KindTrace[]])[]): void {
     describe("every trace against the game, by what the simulator does with its key", () => {
@@ -84,11 +105,11 @@ export function testBelt(belt: KindBelt): void {
     testTraces(traces_of);
 
     describe("the table of the belt pickups that the simulator runs", () => {
-        test("a key is admitted when, and only when, every recording that decides its admission matches", () => {
+        test("a key is admitted when, and only when, every recording that decides its admission matches, of two items also the far lane alone", () => {
             const keys = new Set(traces.map(trace => keyText(trace.key)));
             const ids = new Set(traces.map(trace => trace.id));
             const differing = traces.filter(trace => replayed(trace).first !== null);
-            const not_matched = [...new Set(differing.map(trace => keyText(trace.key)))].sort();
+            const not_matched = [...new Set([...differing, ...traces.filter(({ key }) => farLaneAloneDiffers(key))].map(trace => keyText(trace.key)))].sort();
             expect(not_matched.filter(text => !text.startsWith("legendary stack-inserter "))).toEqual(BELT_PICKUP_NOT_ADMITTED.filter(text => keys.has(text)).sort());
             expect(differing.filter(trace => isLegacy(trace.key)).map(trace => trace.id).sort()).toEqual(BELT_PICKUP_KNOWN_MISMATCHES.map(mismatch => mismatch.trace).filter(id => ids.has(id)).sort());
         });
@@ -99,7 +120,7 @@ export function testBelt(belt: KindBelt): void {
         // recording that decides an admission, the shifted starts too, comes out on those lanes: on a moving lane, seeded
         // with the recorded phase of the stream, the held count of every sample; on a backed-up lane the delivered hands
         // (their sizes, the ticks of their grabs and the ticks between them). A key that is not admitted runs on no lanes
-        // of the product.
+        // of the product. Of two items, the item in the hand and every sample are compared on both kinds of lane.
         // A window's recordings are left out: their inserter waits for a signal, which these runs do not give.
         const cases = traces_of
             .flatMap(([set, of_set]) => (["backed", "moving"] as const).map(supply => [set, supply, of_set.filter(trace => is({ supply })(trace) && runs(trace) && trace.settings.window === null)] as const))

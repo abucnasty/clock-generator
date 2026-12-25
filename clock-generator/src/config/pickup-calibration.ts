@@ -6,7 +6,7 @@ import {
     BELT_PICKUP_KNOWN_MISMATCHES, BELT_PICKUP_PLACES, beltPickupCalibrationOf, beltPickupKeyText, beltPickupPlaceHolds, configuredHandSize, type BeltPickupPlace,
 } from "../entities/inserter/metadata/inserter-spec";
 import type { Logger } from "../common/logger";
-import { beltPickupKeysOf, cellOf } from "./inserter-scope";
+import { beltPickupKeysOf, cellOf, type BeltPickupCell } from "./inserter-scope";
 import { modelLanesOf } from "../crafting/shared-lane-lanes";
 import { beltSpeedOf, laneItemsPerSecond } from "../entities/belt/belt-speed";
 import { chestAcceptsItem, recipeForItemTransfers } from "./output-transfer";
@@ -62,14 +62,22 @@ function sinkTakes(config: Config, inserter: InserterConfig, item: ItemRef): boo
 /**
  * The belt pickup of another inserter than the legendary stack inserter where it is outside the game recordings and
  * runs all the same (inserter-scope.ts cellOf): a hand that was not recorded, or a lane that the copies share or that is
- * supplied with less than it carries (the recordings have one inserter on a full lane). A refused pickup gives none.
+ * supplied with less than it carries (the recordings have one inserter on a full lane). One entry for each item it takes
+ * where that holds; a refused pickup gives none.
  */
 function otherInserterPickupsOf(config: Config, inserter: InserterConfig, inserter_id: number, belt: Config["belts"][number]): UncalibratedBeltPickup[] {
     const cell = cellOf(config, inserter);
     if (cell === null || cell.outcome === "legacy" || cell.outcome === "refused") return [];
-    const item = cell.outcome === "admitted" ? cell.keys.length === 0 ? null : belt.lanes.map(lane => lane.ingredient)
-        .find(it => it !== null && !filtersExclude(inserter, it) && sinkTakes(config, inserter, it)) ?? null : cell.item;
-    if (item === null) return [];
+    const items = cell.outcome === "hand not recorded" ? [cell.item] : cell.keys.length === 0 ? []
+        : [...new ItemSet(belt.lanes.flatMap(lane => lane.ingredient === null ? [] : [lane.ingredient]))].filter(it => !filtersExclude(inserter, it) && sinkTakes(config, inserter, it));
+    return items.flatMap(item => otherInserterPickupOf(config, inserter, inserter_id, belt, cell, item));
+}
+
+/** otherInserterPickupsOf for one of the items that the inserter takes */
+function otherInserterPickupOf(
+    config: Config, inserter: InserterConfig, inserter_id: number, belt: Config["belts"][number],
+    cell: Extract<BeltPickupCell, { outcome: "admitted" | "hand not recorded" }>, item: ItemRef,
+): UncalibratedBeltPickup[] {
     const carried = belt.lanes.filter(lane => sameItem(lane.ingredient, item));
     const underfed = carried.some(lane => lane.supply_rate !== undefined
         && lane.supply_rate < laneItemsPerSecond(beltSpeedOf(belt.type), lane.stack_size).toDecimal());
@@ -78,7 +86,7 @@ function otherInserterPickupsOf(config: Config, inserter: InserterConfig, insert
     const lane_supply = underfed ? "underfed" : shared ? "shared" : undefined;
     const hand_size = cell.outcome === "hand not recorded" ? cell.hand : null;
     if (hand_size === null && lane_supply === undefined) return [];
-    const recorded_hands = cell.outcome === "hand not recorded" ? cell.recorded_hands : cell.keys.length > 0 ? [cell.keys[0].hand] : [];
+    const recorded_hands = cell.outcome === "hand not recorded" ? cell.recorded_hands : [effectiveHandSize(configuredHandSize(inserter), item)];
     return [{ inserter_id, belt_id: belt.id, item, lane_stack_sizes: [], hand_size,
         item_stack_size: hand_size !== null && hand_size < configuredHandSize(inserter) ? hand_size : null,
         recorded_hands, ...(lane_supply && { lane_supply }) }];

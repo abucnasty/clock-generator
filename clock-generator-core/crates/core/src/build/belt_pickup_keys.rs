@@ -9,7 +9,7 @@ use crate::ItemRef;
 /// there. The recordings of a place hold every combination of its values.
 struct Place {
     layout: &'static str,
-    /// both, near or far
+    /// both, near or far; two-items where each lane has an item of its own
     lanes: &'static str,
     /// The recorded inserters, each with the hands it was recorded with
     hands: &'static [(&'static str, &'static [f64])],
@@ -62,9 +62,13 @@ const PLACES: &[Place] = &[
     Place { layout: "side-entrance", lanes: "far", ..EVERY_COMBINATION },
     Place { layout: "side-exit", lanes: "near", ..EVERY_COMBINATION },
     Place { layout: "side-exit", lanes: "far", ..EVERY_COMBINATION },
+    Place { layout: "side-straight", lanes: "two-items", ..EVERY_COMBINATION },
+    Place { layout: "side-entrance", lanes: "two-items", ..EVERY_COMBINATION },
+    Place { layout: "side-exit", lanes: "two-items", ..EVERY_COMBINATION },
 ];
 
-/// The recorded pickups in which the core's hand differs from the game's, by their key text: not admitted
+/// The recorded pickups in which the core's hand differs from the game's, by their key text: not admitted. One of two
+/// items stands here too when the same pickup with one item on the far lane differs
 const NOT_ADMITTED: &[&str] = &[
     "normal inserter hand 1, express-transport-belt stack 1, moving, side-entrance, far",
     "normal inserter hand 1, express-transport-belt stack 2, moving, side-entrance, far",
@@ -86,6 +90,40 @@ const NOT_ADMITTED: &[&str] = &[
     "normal inserter hand 4, express-transport-belt stack 1, moving, side-exit, far",
     "normal inserter hand 4, fast-transport-belt stack 1, backed, side-exit, far",
     "epic inserter hand 4, fast-transport-belt stack 1, backed, side-exit, far",
+    "normal inserter hand 1, transport-belt stack 1, moving, side-straight, two-items",
+    "normal inserter hand 1, transport-belt stack 2, moving, side-straight, two-items",
+    "normal inserter hand 1, transport-belt stack 3, moving, side-straight, two-items",
+    "normal inserter hand 1, transport-belt stack 4, moving, side-straight, two-items",
+    "normal inserter hand 4, transport-belt stack 4, moving, side-straight, two-items",
+    "normal inserter hand 4, fast-transport-belt stack 1, moving, side-straight, two-items",
+    "normal inserter hand 4, express-transport-belt stack 1, moving, side-straight, two-items",
+    "normal inserter hand 4, express-transport-belt stack 2, moving, side-straight, two-items",
+    "normal inserter hand 4, express-transport-belt stack 3, moving, side-straight, two-items",
+    "normal inserter hand 4, express-transport-belt stack 1, backed, side-straight, two-items",
+    "normal inserter hand 1, express-transport-belt stack 1, moving, side-entrance, two-items",
+    "normal inserter hand 1, express-transport-belt stack 2, moving, side-entrance, two-items",
+    "normal inserter hand 1, express-transport-belt stack 3, moving, side-entrance, two-items",
+    "normal inserter hand 1, express-transport-belt stack 4, moving, side-entrance, two-items",
+    "normal inserter hand 1, transport-belt stack 1, moving, side-entrance, two-items",
+    "normal inserter hand 1, transport-belt stack 2, moving, side-entrance, two-items",
+    "normal inserter hand 1, transport-belt stack 3, moving, side-entrance, two-items",
+    "normal inserter hand 1, transport-belt stack 4, moving, side-entrance, two-items",
+    "normal inserter hand 4, express-transport-belt stack 1, backed, side-entrance, two-items",
+    "normal inserter hand 4, express-transport-belt stack 4, moving, side-entrance, two-items",
+    "normal inserter hand 4, transport-belt stack 4, moving, side-entrance, two-items",
+    "normal inserter hand 1, fast-transport-belt stack 1, moving, side-exit, two-items",
+    "normal inserter hand 1, fast-transport-belt stack 2, moving, side-exit, two-items",
+    "normal inserter hand 1, fast-transport-belt stack 3, moving, side-exit, two-items",
+    "normal inserter hand 1, fast-transport-belt stack 4, moving, side-exit, two-items",
+    "normal inserter hand 4, fast-transport-belt stack 1, moving, side-exit, two-items",
+    "normal inserter hand 4, fast-transport-belt stack 4, moving, side-exit, two-items",
+    "normal inserter hand 4, express-transport-belt stack 1, moving, side-exit, two-items",
+    "normal inserter hand 4, fast-transport-belt stack 1, backed, side-exit, two-items",
+    "epic inserter hand 4, fast-transport-belt stack 1, backed, side-exit, two-items",
+    "normal inserter hand 1, express-transport-belt stack 1, moving, side-straight, two-items",
+    "normal inserter hand 1, express-transport-belt stack 4, moving, side-straight, two-items",
+    "rare long-handed-inserter hand 1, transport-belt stack 1, moving, side-exit, two-items",
+    "uncommon long-handed-inserter hand 4, turbo-transport-belt stack 4, moving, side-exit, two-items",
 ];
 
 /// A belt pickup as the lookup judges it
@@ -160,14 +198,16 @@ pub(super) fn mapped_bend_refusal(kind: &str, quality: &str, hand: f64, belt: &B
 /// was recorded. A lane that states no end may be moving or backed up, so the pickup must be admitted with both
 /// supplies. Two lanes whose ends differ were not recorded: the end is the one the lane states, an infinite end for a
 /// lane with a consumption that states none, and a dead end beside an infinite end for a lane that gives neither. An
-/// end stated as unknown runs only beside another unknown end.
+/// end stated as unknown runs only beside another unknown end. Of two items, one on each lane, each must be admitted
+/// with its own hand, and both hands must be recorded ones.
 pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
     if p.kind == "stack-inserter" && p.quality == "legendary" {
         return None;
     }
     let carried: Vec<_> = p.lanes.iter().filter(|lane| p.items.iter().any(|(item, _)| Some(*item) == lane.0)).collect();
-    let hand = carried.first().and_then(|lane| p.items.iter().find(|(item, _)| Some(*item) == lane.0))
-        .or(p.items.first()).map_or(0.0, |i| i.1);
+    // the hand of each lane's item
+    let hands: Vec<f64> = carried.iter().filter_map(|lane| p.items.iter().find(|(item, _)| Some(*item) == lane.0)).map(|i| i.1).collect();
+    let hand = hands.first().copied().or(p.items.first().map(|i| i.1)).unwrap_or(0.0);
     let belt = BELTS.iter().find(|(s, _)| *s == p.belt_speed).map(|(_, b)| *b);
     let mut stacks: Vec<f64> = Vec::new();
     for l in &carried {
@@ -193,10 +233,13 @@ pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
     if carried.is_empty() {
         return None;
     }
-    if carried.iter().any(|l| l.0 != carried[0].0) || stacks.len() > 1 {
+    if stacks.len() > 1 {
         return refused();
     }
-    let lanes = if carried.len() == 2 {
+    let two_items = carried.iter().any(|l| l.0 != carried[0].0);
+    let lanes = if two_items {
+        "two-items"
+    } else if carried.len() == 2 {
         "both"
     } else if p.lanes.iter().position(|l| std::ptr::eq(l, carried[0])) == Some(usize::from(p.near_lane.unwrap_or(1)) - 1) {
         "near"
@@ -222,8 +265,10 @@ pub(super) fn refusal(p: &BeltPickup) -> Option<String> {
     }
     let admitted_at = |at: f64| supplies.iter().all(|&backed| admitted(p.kind, p.quality, at, belt, stacks[0], backed, p.layout, lanes));
     let recorded = recorded_hands(p.kind, p.layout, lanes);
-    // a hand outside the recorded hands of the kind runs where a recorded hand does; one of them runs only as recorded
-    let runs = if recorded.contains(&hand) {
+    // a hand outside the recorded hands of the kind runs with one item where a recorded hand does; one of them runs only as recorded
+    let runs = if two_items {
+        hands.iter().all(|&at| admitted_at(at))
+    } else if recorded.contains(&hand) {
         admitted_at(hand)
     } else {
         !of_the_kind.contains(&hand) && recorded.iter().any(|&at| admitted_at(at))
@@ -275,12 +320,9 @@ mod tests {
         stack.lanes.iter_mut().for_each(|l| l.1 = 8.0);
         let mut mixed_stacks = base();
         mixed_stacks.lanes[1].1 = 2.0;
-        let mut two_items = base();
-        two_items.lanes[1].0 = Some(&COPPER_PLATE);
-        two_items.items.push((&COPPER_PLATE, 12.0));
         let mut underground_rare = pickup("bulk-inserter", "rare", 12.0, Some(true));
         underground_rare.layout = "side-entrance";
-        for refused in [layout, tier, stack, mixed_stacks, two_items, underground_rare, pickup("burner-inserter", "normal", 4.0, Some(true))] {
+        for refused in [layout, tier, stack, mixed_stacks, underground_rare, pickup("burner-inserter", "normal", 4.0, Some(true))] {
             assert!(refusal(&refused).is_some(), "{} {} {}", refused.kind, refused.layout, refused.belt_speed);
         }
         // one item on one lane: the lane near to the inserter, or the far one
@@ -318,6 +360,38 @@ mod tests {
         assert_eq!([epic(true), epic(false)], [false, true], "the epic inserter differs backed up only");
     }
 
+    /// Two items, one off each lane: beside a straight belt and beside both ends of an underground belt
+    #[test]
+    fn two_items_run_with_a_recorded_hand_each_and_lanes_that_are_alike() {
+        let two_items = |kind, quality, hands: [f64; 2], layout| {
+            let mut p = pickup(kind, quality, hands[0], Some(true));
+            p.layout = layout;
+            p.lanes[1].0 = Some(&COPPER_PLATE);
+            p.items.push((&COPPER_PLATE, hands[1]));
+            p
+        };
+        for layout in ["side-straight", "side-entrance", "side-exit"] {
+            for (kind, quality, hand) in [("bulk-inserter", "legendary", 12.0), ("inserter", "normal", 4.0), ("long-handed-inserter", "epic", 1.0), ("stack-inserter", "rare", 15.0)] {
+                let mut p = two_items(kind, quality, [hand; 2], layout);
+                p.lanes.iter_mut().for_each(|lane| lane.1 = 1.0);
+                assert_eq!(refusal(&p), None, "{kind} {layout}");
+            }
+        }
+        // an item that stacks to less than the hand cuts it: 10 is a recorded hand of the bulk inserter, 11 is none
+        let bulk = |hands| refusal(&two_items("bulk-inserter", "normal", hands, "side-straight"));
+        assert_eq!([bulk([12.0, 10.0]), bulk([10.0, 12.0])], [None, None]);
+        assert!([[11.0, 11.0], [12.0, 11.0], [11.0, 12.0]].into_iter().all(|hands| bulk(hands).is_some()));
+        // the lanes differ in belt stack, or one is backed up and the other moves
+        let mut stacks = two_items("bulk-inserter", "legendary", [12.0; 2], "side-straight");
+        stacks.lanes[1].1 = 2.0;
+        let mut ends = two_items("bulk-inserter", "legendary", [12.0; 2], "side-straight");
+        ends.lanes[1].2 = Some(false);
+        assert!(refusal(&stacks).is_some() && refusal(&ends).is_some());
+        let mut front = two_items("bulk-inserter", "legendary", [12.0; 2], "side-straight");
+        front.layout = "front-entrance";
+        assert!(refusal(&front).is_some());
+    }
+
     #[test]
     fn a_layout_and_lane_use_has_one_place() {
         for (at, place) in PLACES.iter().enumerate() {
@@ -327,12 +401,14 @@ mod tests {
 
     #[test]
     fn every_moving_pickup_that_runs_also_runs_backed_up() {
-        // the run with every lane a dead end rebuilds a build that was admitted with its own lane ends. In the two
+        // the run with every lane a dead end rebuilds a build that was admitted with its own lane ends. In these
         // exceptions the core's hand differs from the game's only when the lane is backed up
         let backed: Vec<_> = NOT_ADMITTED.iter().filter(|text| text.contains(", backed, ") && !NOT_ADMITTED.contains(&text.replace(", backed, ", ", moving, ").as_str())).collect();
         assert_eq!(backed, [
             &"normal inserter hand 4, express-transport-belt stack 1, backed, side-entrance, far",
             &"epic inserter hand 4, fast-transport-belt stack 1, backed, side-exit, far",
+            &"normal inserter hand 4, express-transport-belt stack 1, backed, side-entrance, two-items",
+            &"epic inserter hand 4, fast-transport-belt stack 1, backed, side-exit, two-items",
         ]);
     }
 

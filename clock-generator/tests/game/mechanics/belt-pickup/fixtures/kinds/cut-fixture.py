@@ -191,7 +191,7 @@ def deliveries_needed(trace):
     not counted: a hand of 16 or 15 off one lane of single items on a transport belt (75 items in 600 ticks) needs four."""
     key = trace["key"]
     if trace["settings"]["feed_every"] > 1: return 5
-    lanes = 1 if key["lanes"] in ("near", "far") else 2
+    lanes = 2 if key["lanes"] == "both" else 1  # of two items a hand takes one lane's
     brought = trace["last"] * trace["speed"] // 64 * key["stack"] * lanes
     return min(5, (brought - 1) // key["hand"])
 
@@ -259,6 +259,7 @@ def self_test():
     def needed(hand, lanes="far", stack=1, speed=8, feed_every=1):
         return deliveries_needed({"key": {"hand": hand, "lanes": lanes, "stack": stack}, "settings": {"feed_every": feed_every}, "speed": speed, "last": 600})
     check("one lane of single items on a transport belt brings a hand of 16 or 15 four times", [needed(16), needed(15), needed(12), needed(4)], [4, 4, 5, 5])
+    check("two items: a hand takes one lane's", [needed(16, "two-items"), needed(12, "two-items")], [4, 5])
     check("both lanes, larger stacks, a faster belt and a sparse lane need five", [needed(16, "both"), needed(16, stack=2), needed(16, speed=16), needed(16, feed_every=20)], [5, 5, 5, 5])
     try:
         hands_of([0, 4, 2], [rest, lane, sink]); check("a part drop is refused", False, True)

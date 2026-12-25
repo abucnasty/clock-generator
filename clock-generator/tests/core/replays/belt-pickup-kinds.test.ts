@@ -21,14 +21,14 @@ import { EntityId } from "../../../src/entities/entity-id";
 import { BELT_PICKUP_KNOWN_MISMATCHES, BELT_PICKUP_NOT_ADMITTED, BELT_PICKUP_PLACES, beltPickupKeyAdmitted, beltPickupKeyText, beltPickupRecordedKeys } from "../../../src/entities/inserter/metadata/inserter-spec";
 
 /**
- * Belt pickup by every inserter kind, against the game: each trace of the fixture (9,652 recordings of Factorio:
+ * Belt pickup by every inserter kind, against the game: each trace of the fixture (17,152 recordings of Factorio:
  * five kinds, five qualities, the hands that all the research gives and the smaller ones recorded, four belt tiers,
  * belt stacks of 1 to 4, moving and backed-up lanes) is replayed on the core's tick and held against the recording in
  * every sample: the stacks of both lanes, the held count and the sample the hand leaves the belt. A trace matches when
  * no sample differs.
  *
  * The one pass condition: the table of the pickups that the simulator runs (inserter-spec.ts) lists a key when, and only
- * when, every recording that decides its admission matches; a key outside the table is refused by the generator and by
+ * when, every recording that decides its admission matches, and for two items also the recording of the far lane alone; a key outside the table is refused by the generator and by
  * the core; the legendary stack inserter keeps generating whatever its recordings say (BELT_PICKUP_KNOWN_MISMATCHES lists
  * those that differ).
  *
@@ -49,7 +49,7 @@ describe("the fixture", () => {
     const deliveries = (trace: KindTrace) => trace.hands.length;
     /** Five, or fewer where full lanes bring less than five hands (deliveries_needed in cut-fixture.py) */
     const deliveriesNeeded = ({ key, settings, speed, last }: KindTrace) => settings.feed_every > 1 ? 5
-        : Math.min(5, Math.floor((Math.floor(last * speed / 64) * key.stack * (key.lanes === "near" || key.lanes === "far" ? 1 : 2) - 1) / key.hand));
+        : Math.min(5, Math.floor((Math.floor(last * speed / 64) * key.stack * (key.lanes === "both" ? 2 : 1) - 1) / key.hand));
 
     for (const set of RECORDED_SETS) test(`${set.name}: every trace, with its sample range, complete`, () => {
         const traces = kindTraces(set.name);
@@ -67,10 +67,14 @@ describe("the fixture", () => {
         }
     });
 
-    test("the keys: 1,760 of the matrix, each once; the other sets add layouts, one-lane use, windows, release phases and sparse feeds", () => {
+    test("the keys: 1,760 of the matrix, each once; the other sets add layouts, one-lane use, two items, windows, release phases and sparse feeds", () => {
         expect(new Set(kindTraces("matrix").map(trace => keyText(trace.key))).size).toBe(1760);
         expect(new Set(kindTraces("underground").map(trace => trace.key.layout))).toEqual(new Set(["side-entrance", "side-exit"]));
         expect(new Set(kindTraces("one-lane").map(trace => trace.key.lanes))).toEqual(new Set(["near", "far"]));
+        for (const set of ["two-items", "two-items-keep"]) {
+            expect(new Set(kindTraces(set).map(trace => trace.key.layout)), set).toEqual(new Set(["side-straight", "side-entrance", "side-exit"]));
+            expect(kindTraces(set).every(trace => trace.key.lanes === "two-items" && (trace.keep !== null) === (set === "two-items-keep")), set).toBe(true);
+        }
         expect(new Set(kindTraces("start-phase").map(trace => trace.settings.warmup))).toEqual(new Set([400, 401, 402, 403, 404, 405, 406, 407]));
         expect(kindTraces("sparse").every(trace => trace.settings.feed_every > 1)).toBe(true);
     });
@@ -102,6 +106,18 @@ describe("the fixture", () => {
             for (let u = 0; u < trace.last; u++) if (trace.held[u + 1] > trace.held[u]) expect(trace.open![u], `${trace.id}, update ${u}`).toBe(1);
             expect(trace.open!.includes(0) && trace.open!.includes(1), trace.id).toBe(true);
         }
+    });
+});
+
+describe("two items on the two lanes", () => {
+    /** The lane that each delivered hand took from: N the near one, f the far one */
+    const lanesOfHands = (trace: KindTrace) => trace.hands.map(([, , , delivery]) => trace.in_hand![delivery - 1] === trace.near ? "N" : "f").join("");
+
+    test("the hand goes to the far lane, and back, when the sink stops taking the near lane's item", () => {
+        for (const trace of kindTraces("two-items-keep")) expect(lanesOfHands(trace), `${trace.id}: ${keyText(trace.key)}`).toMatch(/N+f+N/);
+    });
+    test("a sink that takes both gets the near lane's item only, so these recordings do not test the far lane", () => {
+        for (const trace of kindTraces("two-items")) expect(lanesOfHands(trace), trace.id).toMatch(/^N+$/);
     });
 });
 
@@ -262,12 +278,13 @@ describe("the table of the belt pickups that the simulator runs", () => {
         const read_in_full = new Set(RECORDED_SETS.filter(set => set.decides_admission && (REPLAY_ALL || set.everyday === null)).map(set => set.name));
         const ids = new Set([...read_in_full].flatMap(set => kindTraces(set).map(trace => trace.id)));
         expect(BELT_PICKUP_KNOWN_MISMATCHES.filter(({ trace }) => !ids.has(trace) && (REPLAY_ALL || read_in_full.has(trace.split("/")[0])))).toEqual([]);
-        // the run with every lane a dead end rebuilds an admitted build: a moving key that runs also runs backed up. In the
-        // two exceptions the simulator's hand differs from the game's only when the lane is backed up
+        // the run with every lane a dead end rebuilds an admitted build: a moving key that runs also runs backed up. In
+        // these exceptions the simulator's hand differs from the game's only when the lane is backed up
         const only_moving = beltPickupRecordedKeys().filter(key => key.supply === "moving" && beltPickupKeyAdmitted(key))
             .map(key => ({ ...key, supply: "backed" as const })).filter(key => !beltPickupKeyAdmitted(key));
         expect(only_moving.map(beltPickupKeyText)).toEqual([
             "normal inserter hand 4, express-transport-belt stack 1, backed, side-entrance, far", "epic inserter hand 4, fast-transport-belt stack 1, backed, side-exit, far",
+            "normal inserter hand 4, express-transport-belt stack 1, backed, side-entrance, two-items", "epic inserter hand 4, fast-transport-belt stack 1, backed, side-exit, two-items",
         ]);
     });
 
