@@ -1,5 +1,5 @@
 import {describe, expect, test} from "vitest";
-import {CLOCKS, HUNDRED_TWENTY, LAB_RUNS, SHIFTS, SIXTY, type LabCell, type LabRun} from "./cases";
+import {CLOCKS, FOUR_KINDS, FRESHNESS, HUNDRED_TWENTY, LAB_RUNS, SHIFTS, SIXTY, SPOIL_TICKS, UNUSED, type LabCell, type LabRow, type LabRun} from "./cases";
 import {type Column, type LabRecording, loadRecording} from "./recording";
 
 /**
@@ -64,6 +64,9 @@ describe.each(LAB_RUNS)("$name", run => {
             expect(recording.cells[cell.name].t.length, cell.name).toBeGreaterThanOrEqual(cell.until ?? run.ticks);
             if (cell.mode !== "run") expect(recording.trials[cell.name].length, cell.name).toBe(run.stocks.length);
         }
+        const rows = recording.rows ?? {};
+        expect(Object.keys(rows).length).toBe(run.rows?.length ?? 0);
+        for (const row of run.rows ?? []) expect(rows[row.name].t.length, row.name).toBeGreaterThanOrEqual(row.until ?? run.ticks);
     });
     test("no source and no other pack ran empty", () => {
         for (const cell of run.cells) {
@@ -72,7 +75,14 @@ describe.each(LAB_RUNS)("$name", run => {
                 expect(Math.min(...log[name].map(Number)), `${cell.name}, ${name}`).toBeGreaterThan(0);
             }
             if (run.brief) expect(Math.min(...log.others.map(Number)), `${cell.name}, others`).toBeGreaterThan(0);
-            if (cell.mode !== "run" || !log.source_left) continue;
+            // an inserter without a filter takes the other packs out of the lab
+            if (run.spoiling && !(cell.out && !cell.out.filter)) {
+                const from = cell.others_from ?? 0;
+                expect(Math.min(...log.others.slice(from + 1).map(Number)), `${cell.name}, others`).toBeGreaterThan(0);
+                expect(Math.min(...log.control.slice(from + 1).map(Number)), `${cell.name}, control`).toBeGreaterThan(0);
+            }
+            // a belt with a set number of packs is empty behind the hand on purpose
+            if (cell.mode !== "run" || !log.source_left || cell.supply) continue;
             const left = byTick(log, "source_left"), right = byTick(log, "source_right");
             for (const {update, amounts} of handsOf(recording, cell.name, 20, run.ticks - 1)) {
                 expect(Number(left(update)) + Number(right(update)), `${cell.name} at ${update}`).toBeGreaterThanOrEqual(amounts[0]);
@@ -501,5 +511,471 @@ describe("clock: when a level is finished", () => {
         for (const cell of ["loop60-belt-B-0", "loop60-belt-B-3", "loop60-belt-always", "queued60-belt-B-1", "queued60-belt-A-150"]) expect(above(cell, 9), cell).toEqual([]);
         for (const cell of ["queued120-belt-B-1", "queued120-belt-A-180"]) expect(above(cell, 5), cell).toEqual([]);
         expect(rangeOf(recording, "loop60-chest-B-1")).toEqual([2, 32]);
+    });
+});
+
+describe("spoiling: packs that are partly or completely spoiled", () => {
+    const recording = recordings.spoiling, {status} = recording.info;
+    /** A normal pack a tick at a speed of 444.5 and a drain of 50% */
+    const USE = {60: 444.5 / 2 / 3600, 120: 444.5 / 2 / 7200} as const;
+    const TIMES = [60, 120] as const;
+    const of = (cell: string, name: string) => {
+        const read = byTick(recording.cells[cell], name);
+        return (t: number) => Number(read(t));
+    };
+    const statusOf = (cell: string, name: "status" | "inserter_status", t: number) => status[String(byTick(recording.cells[cell], name)(t))];
+    /** The largest difference between the bar of a lab and the rule, over the updates from..to; `spoils` is when its packs spoil */
+    const error = (cell: string, use: number, from: number, to: number, spoils: (t: number) => number) => {
+        const count = of(cell, "count"), bar = of(cell, "bar");
+        let largest = 0;
+        for (let t = from; t <= to; t++) {
+            const taken = count(t) - count(t + 1), expected = bar(t) + taken * (spoils(t) - t) / SPOIL_TICKS - use;
+            largest = Math.max(largest, Math.abs(bar(t + 1) - expected));
+        }
+        return largest;
+    };
+
+    test("a pack spoils in an hour and the lab looks at its freshness", () => {
+        expect(recording.info.spoiling).toMatchObject({spoil_ticks: SPOIL_TICKS, result: "spoilage", lab_ignores: false, time_modifier: 1});
+    });
+
+    // the first row without packs and without a bar; undefined: 200 packs last for the whole run
+    const EMPTY: Record<60 | 120, (number | undefined)[]> = {60: [3217, 3056, 2895, 2574, 1609, 323], 120: [undefined, undefined, 5747, 5108, 3193, 640]};
+    const TAKEN = {60: [200, 3200, 200, 3040, 200, 2880, 200, 2560, 200, 1600, 200, 320], 120: [188, 5975, 198, 5975, 200, 5717, 200, 5082, 200, 3176, 200, 636]};
+    describe.each(TIMES)("at %i seconds", time => {
+        test.each(FRESHNESS.map((percent, index) => [percent, index]))("a pack of %i%% gives a bar of its freshness, and the use and the progress stay", (percent, index) => {
+            const cell = `age-${time}-${percent}`, empty = EMPTY[time][index], last = (empty ?? 6000) - 2;
+            const count = of(cell, "count"), bar = of(cell, "bar"), spoils = percent * SPOIL_TICKS / 100;
+            // the first tick has no power yet
+            expect(error(cell, USE[time], 1, last, () => spoils)).toBeLessThan(1e-12);
+            const falls = fallsOf(recording, cell);
+            expect([falls.length, falls.at(-1)]).toEqual(TAKEN[time].slice(2 * index, 2 * index + 2));
+            // it takes a pack only when the bar does not cover the use
+            expect(falls.filter(t => bar(t) >= USE[time])).toEqual([]);
+            if (empty) {
+                expect([count(empty), bar(empty), bar(empty - 1) > 0]).toEqual([0, 0, true]);
+                expect([statusOf(cell, "status", empty), statusOf(cell, "status", empty + 1)]).toEqual(["working", "missing_science_packs"]);
+            }
+            const progress = byTick(recording.forces[cell], "progress");
+            const technology = String(byTick(recording.forces[cell], "research")(1)), size = recording.info.forces[cell].technologies[technology].count;
+            const {speed_bonus: speed, productivity_bonus: productivity, base_speed: base} = recording.info.cells[cell].effects;
+            const each = base * (1 + speed) * (1 + productivity) / (time * 60);
+            let largest = 0;
+            for (let t = 1; t <= last; t++) largest = Math.max(largest, Math.abs((Number(progress(t + 1)) - Number(progress(t))) * size - each));
+            expect(largest).toBeLessThan(1e-6);
+        });
+    });
+
+    test.each(TIMES.flatMap(time => (["chest", "belt"] as const).flatMap(source => [100, 80, 50].map(percent => [time, source, percent] as const))))(
+        "at %i seconds a hand from a %s with packs of %i%% starts at the limit of fresh packs and lasts for its freshness", (time, source, percent) => {
+            const cell = `limit-${time}-${source}-${percent}`, falls = new Set(fallsOf(recording, cell)), hands = handsOf(recording, cell, 0, 5900);
+            expect(new Set(hands.map(hand => hand.count))).toEqual(new Set([time === 60 ? 9 : 5]));
+            expect(hands.every(hand => falls.has(hand.update - 1))).toBe(true);
+            expect(hands[1].update - hands[0].update).toBe({60: {100: 259, 80: 207, 50: 130}, 120: {100: 516, 80: 413, 50: 258}}[time][percent as 100 | 80 | 50]);
+        });
+
+    test("a hand that goes into a lab with other packs gives one stack of the mean freshness, and the started pack stays as it is", () => {
+        let mixed = 0, lower = 0;
+        for (const time of TIMES) for (const cell of [`mix-${time}-50-gets-100`, `mix-${time}-100-gets-50`]) {
+            const count = of(cell, "count"), bar = of(cell, "bar"), spoils = of(cell, "spoils"), hand = of(cell, "hand_spoils");
+            for (const {empty} of handsOf(recording, cell, 0, 5990)) {
+                const packs = count(empty!), mean = Math.floor((packs * spoils(empty!) + 16 * hand(empty!)) / (packs + 16));
+                expect(packs).toBe(time === 60 ? 9 : 5);
+                expect(count(empty! + 1)).toBe(packs + 16);
+                expect([0, 1]).toContain(mean - spoils(empty! + 1));
+                expect(bar(empty! + 1)).toBeCloseTo(bar(empty!) - USE[time], 12);
+                mixed++;
+                lower += mean - spoils(empty! + 1);
+            }
+        }
+        expect([mixed, lower]).toEqual([97, 1]);
+    });
+
+    test("the freshness is fixed when the lab starts a pack", () => {
+        for (const [time, falls] of [[60, [1, 1800, 4650]], [120, [1, 3600]]] as const) {
+            const cell = `slow-${time}`;
+            expect(fallsOf(recording, cell)).toEqual(falls);
+            // after tick 1000 the packs behind the started one are fresher
+            expect([of(cell, "spoils")(1000), of(cell, "spoils")(1001)]).toEqual([108_000, 172_800]);
+            expect(error(cell, 1 / (time * 60), 1, 5999, of(cell, "spoils"))).toBeLessThan(1e-12);
+        }
+    });
+
+    test("a lab at work takes as many old packs in an update as it needs, so none of them spoils in it", () => {
+        for (const [time, sets] of [[60, [[1, 3, 135], [1001, 1015, 14], [2001, 2038, 6], [4001, 4075, 3]]],
+            [120, [[1, 4, 68], [1001, 1030, 7], [2001, 2074, 3], [4001, 4148, 2]]]] as const) {
+            const cell = `gone-${time}-working`, count = of(cell, "count"), bar = of(cell, "bar");
+            expect(new Set(recording.cells[cell].trash)).toEqual(new Set(["-"]));
+            for (const [from, empty, most] of sets) {
+                expect([count(empty - 1) > 0, count(empty)]).toEqual([true, 0]);
+                expect(error(cell, USE[time], from, empty - 2, of(cell, "spoils"))).toBeLessThan(1e-12);
+                const amounts = Array.from({length: empty - from}, (_, index) => count(from + index) - count(from + index + 1));
+                expect(Math.max(...amounts)).toBeLessThanOrEqual(most);
+                expect(bar(empty - 1)).toBeLessThan(USE[time]);
+            }
+        }
+    });
+
+    test("packs that spoil in the lab go to its trash and a new hand comes, until the trash holds 200", () => {
+        for (const time of TIMES) {
+            const cell = `gone-${time}-idle`, log = recording.cells[cell], trash = byTick(log, "trash"), slot = byTick(log, "slot"), count = of(cell, "count");
+            expect([count(300), trash(300), count(301), trash(301), slot(301)]).toEqual([30, "-", 0, "spoilage:30", "-"]);
+            const hands = handsOf(recording, cell, 0, 5999);
+            expect([hands[0].update, hands[0].empty]).toEqual([301, 305]);
+            for (const spoiled of [1501, 2301]) expect(hands.some(hand => hand.update === spoiled + 1), `${cell} at ${spoiled}`).toBe(true);
+            // 200 more: what the trash does not take stays where the packs lay
+            const before = Number(String(trash(3102)).split(":")[1]);
+            expect([trash(3103), slot(3103), slot(3900)]).toEqual(["spoilage:200", `spoilage:${before}`, `spoilage:${before}`]);
+            expect([count(3103), count(3900), statusOf(cell, "status", 3900), statusOf(cell, "inserter_status", 3900)])
+                .toEqual([0, 0, "missing_science_packs", "waiting_for_space_in_destination"]);
+            expect(hands.filter(hand => hand.update > 3101)).toEqual([]);
+        }
+    });
+
+    test("a hand that waits over the belt for more packs and spoils there goes into the trash of the lab, and the next one comes", () => {
+        for (const time of TIMES) {
+            const cell = `gone-${time}-hand-over-belt`, log = recording.cells[cell], held = byTick(log, "held"), trash = byTick(log, "trash");
+            expect([of(cell, "hand")(499), held(499), held(500)]).toEqual([8, "agricultural-science-pack:normal", "spoilage:normal"]);
+            expect(statusOf(cell, "inserter_status", 499)).toBe("waiting_for_more_items");
+            expect([held(503), held(504), trash(503), trash(504)]).toEqual(["spoilage:normal", "none", "-", "spoilage:8"]);
+            expect(handsOf(recording, cell, 505, 1500)[0]).toMatchObject({update: 1015, amounts: [4, 8, 12, 16], empty: 1022});
+        }
+    });
+
+    test("a hand that goes in in the update in which it would spoil goes in as packs without freshness", () => {
+        for (const [time, spoils, mean] of [[60, 426, 78_032], [120, 459, 51_778]] as const) {
+            const cell = `gone-${time}-hand-over-lab`;
+            expect([of(cell, "hand_spoils")(spoils), of(cell, "hand")(spoils), of(cell, "hand")(spoils + 1)]).toEqual([spoils, 16, 0]);
+            expect(of(cell, "spoils")(spoils + 1)).toBe(mean);
+            expect(new Set(recording.cells[cell].trash)).toEqual(new Set(["-"]));
+        }
+    });
+});
+
+describe("spoiled-hand: hands of spoilage and a full trash", () => {
+    const recording = recordings["spoiled-hand"], {status} = recording.info;
+    const at = (cell: string, name: string, t: number) => byTick(recording.cells[cell], name)(t);
+    const PACK = "agricultural-science-pack:normal", SPOILAGE = "spoilage:normal";
+    /** The items of one kind in a text such as spoilage:12+iron-plate:3 */
+    const amount = (text: string | number, item: string) => Number(new RegExp(`(?:^|\\+)${item}:(\\d+)`).exec(String(text))?.[1] ?? 0);
+
+    test.each(["way-60", "way-120"])("%s: a hand that spoils on its way goes into the trash and the next one comes", cell => {
+        // spoilage two updates before it arrives
+        expect([36, 37, 38, 39].map(t => at(cell, "held", t))).toEqual([PACK, SPOILAGE, SPOILAGE, "none"]);
+        expect([at(cell, "trash", 38), at(cell, "trash", 39), at(cell, "slot", 39)]).toEqual(["-", "spoilage:16", "-"]);
+        expect(handsOf(recording, cell, 39, 60)[0]).toMatchObject({update: 42, amounts: [16], empty: 46});
+        expect(new Set(recording.cells[cell].status.slice(2).map(value => status[String(value)]))).toEqual(new Set(["working"]));
+    });
+
+    test.each([["way-60-full", 14, 16, 16], ["way-120-full", 14, 16, 16], ["belt-60-full", 401, 405, 8], ["belt-120-full", 401, 405, 8]])(
+        "%s: with a full trash the arm keeps the spoilage over the lab until the trash is empty", (cell, spoiled, arrived, hand) => {
+            expect([at(cell, "held", spoiled - 1), at(cell, "held", spoiled)]).toEqual([PACK, SPOILAGE]);
+            const x = at(cell, "hand_x", arrived), rows = Array.from({length: 901 - arrived}, (_, index) => arrived + index);
+            const moved = rows.filter(t => at(cell, "held", t) !== SPOILAGE || at(cell, "hand_x", t) !== x || at(cell, "trash", t) !== "spoilage:200"
+                || at(cell, "slot", t) !== "-" || at(cell, "count", t) !== 0 || status[String(at(cell, "inserter_status", t))] !== "waiting_for_space_in_destination");
+            expect(moved).toEqual([]);
+            // the probe empties the trash after it read tick 900
+            expect([at(cell, "held", 901), at(cell, "trash", 901)]).toEqual(["none", `spoilage:${hand}`]);
+            expect(handsOf(recording, cell, 901, 1000)[0].update).toBe(904);
+        });
+
+    test("an inserter with a filter clears the slot, then the trash, and leaves the packs", () => {
+        const cell = "clear-60-filter", {out_chest: chest, out_held: held} = recording.cells[cell];
+        expect([at(cell, "slot", 301), at(cell, "trash", 301), at(cell, "count", 301)]).toEqual(["spoilage:60", "spoilage:200", 0]);
+        expect([at(cell, "slot", 333), at(cell, "slot", 334), at(cell, "trash", 334)]).toEqual(["spoilage:12", "-", "spoilage:200"]);
+        expect(handsOf(recording, cell, 301, 400)[0]).toMatchObject({update: 334, empty: 338});
+        expect([at(cell, "trash", 470), at(cell, "out_chest", 474)]).toEqual(["-", "spoilage:260"]);
+        // 13 packs that spoil later are taken as well
+        expect(chest.at(-1)).toBe("spoilage:273");
+        expect(new Set(held.map(value => String(value).split(":")[0]))).toEqual(new Set(["-", "spoilage"]));
+    });
+
+    test("an inserter without a filter takes the packs too, from the last slot on", () => {
+        const cell = "clear-60-any";
+        const first = (item: string) => recording.cells[cell].out_held.findIndex(value => String(value).startsWith(item));
+        expect(["promethium", "cryogenic", "electromagnetic", "spoilage", "agricultural"].map(first)).toEqual([302, 438, 574, 710, 750]);
+        const last = recording.cells[cell].out_chest.at(-1)!;
+        expect(["promethium-science-pack", "cryogenic-science-pack", "electromagnetic-science-pack", "agricultural-science-pack", "spoilage"]
+            .map(item => amount(last, item))).toEqual([200, 200, 200, 634, 72]);
+    });
+});
+
+describe("rows: labs that pass packs on", () => {
+    const recording = recordings.rows, {status, packs} = recording.info;
+    const rows = runOf("rows").rows!, fed = rows.filter(row => row.source === "belt"), logs = recording.rows!;
+    const numbers = (row: string, name: string): number[] => logs[row][name].map(Number);
+    const statusOf = (row: string, name: string): string[] => logs[row][name].map(value => status[String(value)]);
+    const armsOf = (row: LabRow): string[] => recording.info.rows![row.name].arms.map(arm => arm.name);
+    /** Every hand of an inserter: the row that first shows it, the one that first shows it full, the first one without it, and its largest amount */
+    const handsIn = (hand: number[]): {start: number; full: number; empty: number; most: number}[] => {
+        const hands = [];
+        for (let t = 1; t < hand.length; t++) {
+            if (hand[t] === 0 || hand[t - 1] !== 0) continue;
+            let empty = t, full = t;
+            for (; empty < hand.length && hand[empty] !== 0; empty++) if (hand[empty] > hand[full]) full = empty;
+            hands.push({start: t, full, empty, most: hand[full]});
+            t = empty;
+        }
+        return hands;
+    };
+    /** For each lab the ticks from `from` on in which it is missing packs, after its first working tick; a lab that never worked gives -1 */
+    const standing = (row: string, labs: number, from = 0): number[] => Array.from({length: labs}, (_, index) => {
+        const lab = statusOf(row, `s${index + 1}`), first = lab.findIndex((value, t) => t > 1 && value === "working");
+        return first < 0 ? -1 : lab.filter((value, t) => t > Math.max(first, from) && value === "missing_science_packs").length;
+    });
+
+    test("each row stands as described", () => {
+        for (const row of rows) {
+            const info = recording.info.rows![row.name];
+            const [speed, beacons] = row.lab === "biolab" ? row.beacons ? [352.84375, 10] : [444.5, 0] : row.beacons ? [140.065625, 6] : [3.5, 0];
+            expect(info.labs.length, row.name).toBe(2 * row.labs);
+            for (const lab of info.labs) {
+                expect(lab.base_speed * (1 + lab.speed_bonus), row.name).toBeCloseTo(speed, 6);
+                expect([lab.beacons, lab.drain], row.name).toEqual([beacons, row.lab === "biolab" ? 50 : 100]);
+            }
+            for (const arm of info.arms) {
+                const to = arm.name === "out" ? "steel-chest" : `lab ${arm.name === "top" ? 1 : arm.name}`;
+                const from = arm.name === "out" ? `lab ${row.labs}` : arm.name === "1" || arm.name === "top" ? "turbo-transport-belt" : `lab ${Number(arm.name) - 1}`;
+                expect([arm.pickup, arm.drop, arm.hand], row.name).toEqual([from, to, row.hand]);
+            }
+        }
+    });
+
+    test("no belt and no other pack ran empty", () => {
+        for (const row of fed) {
+            // a belt fills in the first ticks
+            for (const name of Object.keys(logs[row.name]).filter(name => /^(source|above)_/.test(name))) {
+                expect(Math.min(...numbers(row.name, name).slice(60)), `${row.name}, ${name}`).toBeGreaterThanOrEqual(8);
+            }
+            expect(Math.min(...numbers(row.name, "others")), row.name).toBeGreaterThan(0);
+        }
+    });
+
+    test("a hand starts at the same count from a lab as from a belt, waits until it is full and goes in 4 updates later", () => {
+        const limits: Record<string, number> = {"fast-60": 9, "fast-120": 5, "beaconed-60": 7, "beaconed-120": 4, "normal-60": 3, "normal-120": 2, "plain-60": 1};
+        const highest: Record<string, number> = {};
+        const wrong: string[] = [];
+        let between = 0;
+        for (const row of fed) {
+            const build = row.name.split("-").slice(0, 2).join("-");
+            for (const arm of armsOf(row)) {
+                const from_lab = arm !== "1" && arm !== "top", lab = arm === "top" ? "1" : arm;
+                const counts = row.kinds.map(kind => numbers(row.name, `c${lab}:${kind}`)), slots = row.kinds.length > 1 ? numbers(row.name, `k${arm}`) : [];
+                for (const {start, full, empty, most} of handsIn(numbers(row.name, `h${arm}`))) {
+                    const kind = slots.length ? row.kinds.indexOf(packs[slots[start] - 1]) : 0, key = `${build} ${from_lab ? "lab" : "belt"}`;
+                    highest[key] = Math.max(highest[key] ?? 0, counts[kind][start]);
+                    if (empty > recording.ticks) continue;
+                    if (most !== row.hand || empty - full !== 4) wrong.push(`${row.name}, inserter ${arm}, row ${start}`);
+                    if (from_lab) between++;
+                }
+            }
+        }
+        expect(highest).toEqual(Object.fromEntries(Object.entries(limits).flatMap(([build, limit]) => [[`${build} lab`, limit], [`${build} belt`, limit]])));
+        expect(wrong).toEqual([]);
+        expect(between).toBe(71376);
+    });
+
+    test("of the kinds the next lab lacks, the one in the last slot goes first", () => {
+        let choices = 0;
+        const others: string[] = [];
+        for (const row of fed.filter(row => row.kinds.length > 1)) {
+            const limit = row.lab === "biolab" ? 9 : 1;
+            for (let lab = 2; lab <= row.labs; lab++) {
+                const to = row.kinds.map(kind => numbers(row.name, `c${lab}:${kind}`)), from = row.kinds.map(kind => numbers(row.name, `c${lab - 1}:${kind}`));
+                const slots = numbers(row.name, `k${lab}`);
+                for (const {start} of handsIn(numbers(row.name, `h${lab}`))) {
+                    const took = row.kinds.indexOf(packs[slots[start] - 1]);
+                    const possible = row.kinds.flatMap((_, kind) => to[kind][start - 1] <= limit && from[kind][start - 1] > 0 ? [kind] : []);
+                    if (possible.length < 2 || !possible.includes(took)) continue;
+                    choices++;
+                    if (took !== possible.at(-1)) others.push(`${row.name}, lab ${lab}, row ${start}`);
+                }
+            }
+        }
+        expect(FOUR_KINDS.map(kind => packs.indexOf(kind))).toEqual([0, 1, 3, 4]);
+        expect(others).toEqual([]);
+        expect(choices).toBe(4450);
+    });
+
+    test.each([
+        ["fast-60-10-h16-empty", [68, 76, 80, 59, 33, 28, 29, 19, 10, 0]],
+        ["fast-60-10-h16-filled", [159, 230, 250, 242, 346, 365, 365, 231, 127, 0]],
+        ["fast-120-10-h16-empty", [46, 66, 84, 94, 98, 68, 60, 46, 26, 0]],
+        ["fast-120-10-h16-filled", [61, 169, 220, 214, 314, 363, 377, 310, 315, 0]],
+        ["beaconed-60-10-h16-empty", [104, 117, 123, 101, 77, 55, 41, 30, 17, 0]],
+        ["beaconed-120-10-h16-empty", [8, 0, 60, 79, 50, 56, 36, 30, 18, 0]],
+        ["normal-60-10-h16-empty", [264, 382, 590, 647, 690, 742, 653, 482, 33, 0]],
+        ["normal-60-10-h16-filled", [185, 462, 568, 702, 781, 738, 720, 463, 346, 0]],
+        ["normal-120-10-h16-empty", [14, 12, 46, 15, 37, 53, 14, 18, 7, 0]],
+        ["normal-120-10-h16-filled", [7, 0, 17, 0, 0, 0, 0, 0, 0, 0]],
+        ["plain-60-10-h16-empty", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+        ["plain-60-10-h16-filled", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+        ["fast-60-10-h16-k4-empty", [1581, 2900, 4477, 5797, 6022, 7106, 7299, 7180, 5632, 1839]],
+        ["fast-60-10-h16-k4-filled", [1613, 2711, 4803, 5796, 6556, 6897, 7420, 7739, 6063, 2221]],
+        // hands of 1: the first labs get the packs
+        ["fast-60-3-h1-empty", [690, 690, 9928]],
+        ["fast-60-6-h1-empty", [690, 690, 9928, -1, -1, -1]],
+        ["fast-120-6-h1-empty", [690, 690, 690, 684, 8094, -1]],
+        ["normal-60-6-h1-empty", [2244, 2244, 2239, 2238, -1, -1]],
+        ["normal-120-6-h1-filled", [0, 0, 0, 0, 0, 0]],
+    ])("%s: ticks without packs", (row, expected) => {
+        expect(standing(row, expected.length)).toEqual(expected);
+    });
+
+    test("in rows of 3 and 6 with hands of 16 and 4 no lab stands in the last 3,000 ticks", () => {
+        const short = fed.filter(row => row.labs < 10 && row.hand > 1);
+        expect(short.length).toBe(50);
+        for (const row of short) expect(standing(row.name, row.labs, 9000), row.name).toEqual(Array(row.labs).fill(0));
+    });
+
+    test("the inserter behind lab 1 leaves it without packs while the next hand is on its way", () => {
+        const row = "fast-60-3-h16-filled", red = FOUR_KINDS[0];
+        const lab = statusOf(row, "s1");
+        expect(lab.flatMap((value, t) => t > 1 && value === "missing_science_packs" ? [t] : [])).toEqual([1072, 1316, 1317, 1318, 1319, 1320, 1321, 1322]);
+        // row 1054 has 9 packs in lab 1; the inserter to lab 2 takes all 9 and waits for 7 more
+        expect([1054, 1055].map(t => [numbers(row, `c1:${red}`)[t], numbers(row, "h2")[t]])).toEqual([[9, 0], [0, 9]]);
+        expect([1062, 1063].map(t => [numbers(row, `c1:${red}`)[t], numbers(row, "h2")[t]])).toEqual([[16, 9], [9, 16]]);
+        expect(statusOf(row, "a2")[1056]).toBe("waiting_for_more_items");
+    });
+
+    test.each([["one-60-chest-h16", 659], ["one-none-chest-h16", undefined]])("%s: an inserter takes every pack of the last slot and waits for more", (row, stands) => {
+        const last = packs.at(-1)!;
+        expect(numbers(row, `c1:${last}`).filter((count, t, all) => count !== all[t - 1])).toEqual([40, 24, 8, 0]);
+        expect([numbers(row, "hout").at(-1), numbers(row, "kout").at(-1), statusOf(row, "aout").at(-1)]).toEqual([8, 12, "waiting_for_more_items"]);
+        expect(recording.info.rows![row].sink).toBe(`${last}:32`);
+        // the started pack stays in the lab
+        expect(new Set(numbers(row, `b1:${last}`).slice(0, 900))).toEqual(new Set([0.5]));
+        const lab = statusOf(row, "s1").indexOf("missing_science_packs");
+        expect(lab < 0 ? undefined : lab).toBe(stands);
+    });
+
+    test("into a second lab go all kinds, also those the research does not use, from the last slot on", () => {
+        const kinds = (row: string) => {
+            const slots = numbers(row, "k2");
+            return handsIn(numbers(row, "h2")).map(({start}) => slots[start]);
+        };
+        expect(kinds("one-60-lab-h16").slice(0, 12)).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+        // the limit without a research is 18: two hands of each kind
+        expect(kinds("one-none-lab-h16")).toEqual([12, 12, 11, 11, 10, 10, 9, 9, 8, 8, 7, 7, 6, 6, 5, 5, 4, 4, 3, 3, 2, 2, 1, 1]);
+        expect(packs.map(kind => numbers("one-none-lab-h16", `c1:${kind}`).at(-1))).toEqual(Array(12).fill(8));
+        // the second lab has no chemical packs and 4 of promethium
+        expect(kinds("one-60-mixed-h4")[0]).toBe(12);
+    });
+
+    test("an inserter with a part of a hand brings no other kind", () => {
+        const row = "one-60-lab-h16", red = FOUR_KINDS[0], production = FOUR_KINDS[3];
+        expect([numbers(row, "h2").at(-1), numbers(row, "k2").at(-1), statusOf(row, "a2").at(-1)]).toEqual([12, 5, "waiting_for_more_items"]);
+        expect([numbers(row, `c2:${red}`).at(-1), numbers(row, `c1:${red}`).at(-1), numbers(row, `c1:${production}`).at(-1)]).toEqual([0, 12, 0]);
+        expect([statusOf(row, "s1").at(-1), statusOf(row, "s2").at(-1)]).toEqual(["missing_science_packs", "missing_science_packs"]);
+    });
+});
+
+describe("normal-labs: the limit at a lab and at every research time, and packs the research does not use", () => {
+    const recording = recordings["normal-labs"], cells = runOf("normal-labs").cells, {status, packs} = recording.info;
+    const secondsOf = (force: string): number | undefined => {
+        const {queue, technologies} = recording.info.forces[force];
+        return queue === "none" ? undefined : technologies[queue].seconds;
+    };
+    const speedOf = (cell: string): number => {
+        const {base_speed, speed_bonus} = recording.info.cells[cell].effects;
+        return base_speed * (1 + speed_bonus);
+    };
+
+    /** The highest count at which a hand starts, for each build */
+    const LIMITS: [name: string, speed: number, seconds: number | undefined, limit: number][] = [
+        ["bare-15-lab-h16", 1, 15, 1], ["bare-30-lab-h16", 1, 30, 1], ["bare-45-lab-h16", 1, 45, 1], ["bare-60-lab-h16", 1, 60, 1],
+        ["bare-120-lab-h16", 1, 120, 1], ["bare-none-lab-h16", 1, undefined, 1],
+        ["all-15-lab-h16", 3.5, 15, 1], ["all-30-lab-h16", 3.5, 30, 1], ["all-45-lab-h16", 3.5, 45, 1], ["all-60-lab-h16", 3.5, 60, 1],
+        ["all-60-lab-h1", 3.5, 60, 1], ["all-120-lab-h16", 3.5, 120, 1], ["all-none-lab-h16", 3.5, undefined, 1], ["all-none-lab-h1", 3.5, undefined, 1],
+        ["all-15-beaconed-h16", 78.2075, 15, 7], ["all-15-beaconed-h1", 78.2075, 15, 7], ["all-30-beaconed-h16", 78.2075, 30, 4],
+        ["all-45-beaconed-h16", 78.2075, 45, 3], ["all-60-beaconed-h16", 78.2075, 60, 2], ["all-60-beaconed-h1", 78.2075, 60, 2],
+        ["all-120-beaconed-h16", 78.2075, 120, 1], ["all-none-beaconed-h16", 78.2075, undefined, 4], ["all-none-beaconed-h1", 78.2075, undefined, 4],
+        // 0.02% below and above a step of the formula
+        ["below-15-lab-h16", 51.4477, 15, 4], ["above-15-lab-h16", 51.4683, 15, 5], ["below-15-biolab-h16", 257.2384, 15, 20], ["above-15-biolab-h16", 257.3413, 15, 21],
+        ["below-30-lab-h16", 77.1715, 30, 3], ["above-30-lab-h16", 77.2024, 30, 4], ["below-30-biolab-h16", 385.8576, 30, 15], ["above-30-biolab-h16", 386.012, 30, 16],
+        ["below-45-lab-h16", 77.1715, 45, 2], ["above-45-lab-h16", 77.2024, 45, 3], ["below-45-biolab-h16", 385.8576, 45, 10], ["above-45-biolab-h16", 386.012, 45, 11],
+        ["below-60-lab-h16", 360.1338, 60, 7], ["above-60-lab-h16", 360.2779, 60, 8], ["below-60-biolab-h16", 1800.6690, 60, 35], ["above-60-biolab-h16", 1801.3894, 60, 36],
+        ["below-60-biolab-h1", 1800.6690, 60, 35], ["above-60-biolab-h1", 1801.3894, 60, 36],
+        ["below-120-lab-h16", 514.4768, 120, 5], ["above-120-lab-h16", 514.6827, 120, 6], ["below-120-biolab-h16", 2572.3842, 120, 25], ["above-120-biolab-h16", 2573.4134, 120, 26],
+        ["below-none-lab-h16", 154.3431, undefined, 6], ["above-none-lab-h16", 154.4048, undefined, 7],
+        ["below-none-biolab-h16", 771.7153, undefined, 30], ["above-none-biolab-h16", 772.024, undefined, 31],
+        // the upper end
+        ["upper-97-below-biolab-h16", 1260.5944, 15, 98], ["upper-98-above-biolab-h16", 1260.8465, 15, 99], ["upper-99-above-biolab-h16", 1273.7123, 15, 99],
+        ["upper-150-biolab-h16", 1929.6741, 15, 99], ["upper-lab-lab-h16", 1929.6741, 15, 99], ["upper-60-biolab-h16", 7718.6964, 60, 99],
+    ];
+
+    test("every build is in the table, with the speed and the research the game reports", () => {
+        expect(LIMITS.map(([name]) => name).sort()).toEqual(cells.map(cell => cell.name).sort());
+        for (const [name, speed, seconds] of LIMITS) {
+            const cell = cells.find(({name: other}) => other === name)!, {effects, force} = recording.info.cells[name];
+            // the table has 4 decimals; a step is 40 times as far away as this allows
+            expect(speedOf(name) / speed, name).toBeCloseTo(1, 5);
+            expect(secondsOf(force), name).toBe(seconds);
+            expect([effects.beacons, effects.drain], name).toEqual([cell.beacons, cell.lab ? 100 : 50]);
+            expect(recording.info.cells[name].hand, name).toBe(cell.hand);
+            if (seconds === undefined) continue;
+            // the started pack falls by speed x drain / time in every tick in which the lab takes no new one
+            const bar = byTick(recording.cells[name], "bar"), count = byTick(recording.cells[name], "count"), use = speedOf(name) * effects.drain / 100 / (seconds * 60);
+            const falls = Array.from({length: 54}, (_, index) => index + 5).filter(t => count(t) === count(t + 1)).map(t => (Number(bar(t)) - Number(bar(t + 1))) / use);
+            expect(falls.length, name).toBeGreaterThan(30);
+            expect(Math.max(...falls.map(fall => Math.abs(fall - 1))), name).toBeLessThan(1e-6);
+        }
+    });
+
+    test.each(LIMITS)("%s (speed %f): a hand starts at the limit and none over it", (name, _speed, seconds, limit) => {
+        expect(limit).toBe(Math.min(99, Math.max(1, Math.ceil(1.166 * speedOf(name) / (seconds ?? 30)))));
+        if (seconds === undefined) {
+            const trials = recording.trials[name];
+            expect(trials.filter(trial => trial.took).map(trial => trial.set)).toEqual(runOf("normal-labs").stocks.filter(count => count <= limit));
+            return;
+        }
+        const count = byTick(recording.cells[name], "count"), hands = handsOf(recording, name, 0, Infinity);
+        // the row of the tick in which the hand starts, and the one after it
+        expect(Math.max(...hands.map(hand => Number(count(hand.update))))).toBe(limit);
+        expect(Math.max(...hands.map(hand => hand.count))).toBe(limit);
+        // before the first hand the arm was at rest at a full chest while the lab held one more
+        expect(Array.from({length: hands[0].update}, (_, t) => Number(count(t))).filter(value => value === limit + 1).length).toBeGreaterThanOrEqual(2);
+    });
+
+    const rows = recording.rows!, COMING = ["automation-science-pack", "logistic-science-pack", "chemical-science-pack", UNUSED];
+    const numbers = (row: string, name: string): number[] => rows[row][name].map(Number);
+    const labOf = (row: string): string[] => rows[row].s1.map(value => status[String(value)]);
+    /** The counts of a kind at which a hand of it started */
+    const startsOf = (row: string, kind: string): number[] => ["1", "top"].filter(arm => rows[row][`h${arm}`]).flatMap(arm => {
+        const hand = numbers(row, `h${arm}`), slot = numbers(row, `k${arm}`), count = numbers(row, `c1:${kind}`);
+        return hand.flatMap((amount, t) => t > 0 && amount > 0 && hand[t - 1] === 0 && packs[slot[t] - 1] === kind ? [count[t - 1]] : []);
+    });
+    const upTo = (limit: number) => Array.from({length: limit + 1}, (_, count) => count);
+
+    test("no belt with several kinds of packs ran empty", () => {
+        for (const row of Object.keys(rows)) for (const name of Object.keys(rows[row]).filter(name => /^(source|above)_/.test(name))) {
+            expect(Math.min(...numbers(row, name).slice(60)), `${row}, ${name}`).toBeGreaterThanOrEqual(8);
+        }
+    });
+
+    test.each([["missing-lab-h16", [0], 16], ["missing-lab-h1", upTo(4), 5], ["missing-biolab-h1", upTo(18), 19]])(
+        "%s: a lab that lacks one kind gets every other kind, also the unused one, up to its limit", (row, starts, last) => {
+            expect(new Set(labOf(row).slice(2))).toEqual(new Set(["missing_science_packs"]));
+            for (const kind of COMING) {
+                expect(startsOf(row, kind), kind).toEqual(starts);
+                expect(numbers(row, `c1:${kind}`).at(-1), kind).toBe(last);
+            }
+            expect(new Set(numbers(row, "c1:production-science-pack"))).toEqual(new Set([0]));
+        });
+
+    test.each([["runs-out-lab-h16", [4], 19, [0], 16], ["runs-out-lab-h1", [4, 4], 5, upTo(4), 5]])(
+        "%s: the same when one kind runs out", (row, starts, last, unused, unused_last) => {
+            const lab = labOf(row);
+            expect([lab[81], ...new Set(lab.slice(82))]).toEqual(["working", "missing_science_packs"]);
+            for (const kind of COMING.slice(0, 3)) expect([startsOf(row, kind), numbers(row, `c1:${kind}`).at(-1)], kind).toEqual([starts, last]);
+            expect([startsOf(row, UNUSED), numbers(row, `c1:${UNUSED}`).at(-1)]).toEqual([unused, unused_last]);
+        });
+
+    test.each([["unused-lab-h16", [0], 16], ["unused-lab-h1", upTo(4), 5]])("%s: a lab at work keeps the unused packs, and red science goes on", (row, starts, last) => {
+        expect([startsOf(row, UNUSED), numbers(row, `c1:${UNUSED}`).at(-1)]).toEqual([starts, last]);
+        expect(new Set(labOf(row).slice(60))).toEqual(new Set(["working"]));
+        const red = startsOf(row, "automation-science-pack");
+        expect(red.length).toBeGreaterThanOrEqual(10);
+        expect(Math.max(...red)).toBe(4);
     });
 });

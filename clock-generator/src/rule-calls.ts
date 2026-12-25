@@ -7,10 +7,10 @@ import { loadConfigFromFile } from "./config/loader";
 import { config_paths } from "./config/config-paths";
 import "./data/factorio-data-file";
 import { EntityId } from "./entities";
-import { RULE_CALL_CAVEATS, RULE_THRESHOLDS, removedBetween, RuleCall, RuleRemoval } from "./crafting/rule-call";
-import { ruleCallsOfSample } from "./crafting/rule-calls-of-sample";
-import { ruleCount, RuleCountRun } from "./crafting/rule-count";
-import { TRUE_START_KNOWN_MISSES, TrueStartStanding, worseStanding } from "./crafting/true-start-standing";
+import { RULE_CALL_CAVEATS, RULE_THRESHOLDS, removedBetween, RuleCall, RuleRemoval } from "./crafting/rule-calls/rule-call";
+import { ruleCallsOfSample } from "./crafting/rule-calls/rule-calls-of-sample";
+import { ruleCount, RuleCountRun } from "./crafting/rule-calls/rule-count";
+import { TRUE_START_KNOWN_MISSES, TrueStartStanding, worseStanding } from "./crafting/rule-calls/true-start-standing";
 import { FactorioInserterState } from "./state/factorio-state-names";
 import { readExtractorDump } from "./verification/extractor-dump";
 import { parseRecording } from "./verification/recording";
@@ -18,7 +18,7 @@ import { ruleCountInputOfRecording } from "./verification/recording-rule-count";
 
 /**
  * The inserter cost series' clock-or-unwired call for each group of inserters of a build, as advice (see
- * crafting/rule-call.ts). Two ways in:
+ * crafting/rule-calls/rule-call.ts). Two ways in:
  *
  * - two runs of the same build, one with the groups unwired and one clocked, each an extractor dump of the series (the
  *   path without `.static.ndjson`) or a recording of the clock generator's recorder (a `.json` file);

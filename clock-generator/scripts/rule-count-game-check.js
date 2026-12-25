@@ -102,9 +102,9 @@ const TICKS = Number(process.env.TICKS ?? GAME_RUN.baseline);
     const { matchRecordingToConfig } = dist("verification/entity-matching.js");
     const { matchCopies } = dist("verification/entity-copies.js");
     const { ruleCountInputOfRecording } = dist("verification/recording-rule-count.js");
-    const { ruleCount } = dist("crafting/rule-count.js");
-    const { removedBetween } = dist("crafting/rule-call.js");
-    const { ruleCallsOfSample } = dist("crafting/rule-calls-of-sample.js");
+    const { ruleCount } = dist("crafting/rule-calls/rule-count.js");
+    const { removedBetween } = dist("crafting/rule-calls/rule-call.js");
+    const { ruleCallsOfSample } = dist("crafting/rule-calls/rule-calls-of-sample.js");
     const windows = selected.result.clock_windows;
     const game = {};
     for (const name of ["unclocked", "clocked"]) {

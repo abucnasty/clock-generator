@@ -100,7 +100,7 @@
     // rateOpenCaseOfBuild: only tests read it
     "src/crafting/shared-lane-verdict.ts": ["exports"],
     // trueStartsOfProgress: only tests read it
-    "src/crafting/true-starts.ts": ["exports"],
+    "src/crafting/rule-calls/true-starts.ts": ["exports"],
     // BELT_PROTOTYPES: only tests read it
     "src/entities/belt/belt-speed.ts": ["exports"],
     // outputLineFormOf: only tests read it

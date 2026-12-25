@@ -3,23 +3,23 @@ use crate::run::Members;
 use crate::{config::RadiusTable, session::Session};
 use serde_json::{json, Value};
 
-const DATA: &str = include_str!("../../../../../clock-generator/resources/data-filtered.json");
+pub(super) const DATA: &str = include_str!("../../../../../clock-generator/resources/data-filtered.json");
 
-fn answer_of(config: &Value, options: &Value) -> Value {
+pub(super) fn answer_of(config: &Value, options: &Value) -> Value {
     let members = Members { stock: true, shadow: true, ..Default::default() };
     let mut session = Session::new(serde_json::from_str(DATA).unwrap(), RadiusTable::builtin());
     let answer = session.run(&config.to_string(), &options.to_string(), None, members);
     serde_json::from_str(&answer.unwrap_or_else(|refused| panic!("{refused}"))).unwrap()
 }
 
-fn with(options: &Value, more: Value) -> Value {
+pub(super) fn with(options: &Value, more: Value) -> Value {
     let mut options = options.clone();
     options.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     options
 }
 
 /// Every series of a stock cut to its first `ticks` ticks
-fn cut(stock: &Value, ticks: usize) -> Value {
+pub(super) fn cut(stock: &Value, ticks: usize) -> Value {
     let mut stock = stock.clone();
     stock["ticks"] = json!(ticks);
     for list in ["machines", "inserters"] {
@@ -88,7 +88,7 @@ fn fixture(text: &str) -> (Value, Value) {
     (request["config"].take(), with(&options, json!({"machine_stock": true, "simulate_window_cycles": 1000})))
 }
 
-fn processing_units() -> (Value, Value) {
+pub(super) fn processing_units() -> (Value, Value) {
     fixture(include_str!("../../tests/fixtures/processing-unit-recovery.json"))
 }
 

@@ -33,6 +33,82 @@ function checkAssessment(from, to) {
     }
 }
 
+// Each file is parsed once, for the area check, the package walk and the export check.
+const parsed = new Map();
+function parse(file) {
+    if (!parsed.has(file)) parsed.set(file, ts.createSourceFile(file, ts.sys.readFile(file), ts.ScriptTarget.Latest, true));
+    return parsed.get(file);
+}
+
+// engine-areas.json lists the files of each area that may still be loose in src/crafting/, by name without .ts. A file passes
+// loose or in its area's folder, so a move changes neither the table nor this check. The files that stay loose have a list of
+// their own. Only the area imports its private modules, wherever they are.
+function checkAreas() {
+    const { "in no area": staying, ...areas } = require("./engine-areas.json");
+    const crafting = path.join(root, "src/crafting");
+    const codeIn = folder => new Set(fs.existsSync(folder) ? fs.readdirSync(folder).filter(name => /\.[cm]?[jt]sx?$/.test(name)) : []);
+    const loose = codeIn(crafting);
+    const known = new Set(staying.map(name => name + ".ts"));
+    const areaOf = new Map();
+    const privateModules = new Map();
+    const report = message => {
+        console.error(message);
+        process.exitCode = 1;
+    };
+    const outdated = message => report("scripts/engine-areas.json is out of date: " + message);
+
+    for (const name of known) if (!loose.has(name)) outdated(name + " is not in src/crafting/");
+    for (const [area, { files: modules = [], private: hidden = [], tests = [] }] of Object.entries(areas)) {
+        const moved = codeIn(path.join(crafting, area));
+        const listed = [...modules, ...tests].map(name => name + ".ts");
+        const named = modules.flatMap(name => [name + ".test.ts", name + ".generation.test.ts"]);
+        for (const name of [...listed, ...named]) {
+            known.add(name);
+            if (loose.has(name) && moved.has(name)) outdated(name + " is both in src/crafting/ and in src/crafting/" + area + "/");
+        }
+        for (const name of listed) {
+            if (!loose.has(name) && !moved.has(name)) outdated(name + " is neither in src/crafting/ nor in src/crafting/" + area + "/");
+        }
+        for (const name of modules) areaOf.set(name, area);
+        for (const name of hidden) {
+            if (!modules.includes(name)) outdated("the private module " + name + " is not in the files of " + area);
+            privateModules.set(area + "/" + name, { area, name });
+        }
+    }
+    for (const name of loose) {
+        if (!known.has(name)) report("src/crafting/" + name + " is in no area of scripts/engine-areas.json. Put it into the folder of its area: src/crafting/<area>/");
+    }
+
+    // Where a module is in crafting/ once its area has moved, without its extension. Scripts leave out src/ and dist/.
+    function placeOf(file) {
+        const name = /^(?:(?:\.\.\/)*(?:src|dist)\/)?crafting\/(.+?)(?:\.[cm]?[jt]sx?)?$/.exec(path.posix.normalize(file))?.[1];
+        return areaOf.has(name) ? areaOf.get(name) + "/" + name : name;
+    }
+    // Read every literal path, since preProcessFile misses some forms (`export * as`, and all that follows some regular expressions).
+    const sources = fileNames.filter(file => !/\.test\.tsx?$/.test(file));
+    const scripts = ts.sys.readDirectory(path.join(root, "scripts"), [".js", ".mjs", ".cjs", ".ts"]);
+    const names = [...privateModules.values()].map(({ name }) => name);
+    for (const file of [...sources, ...scripts]) {
+        // Few files name a private module, and walking all of them would slow the build.
+        const text = fs.readFileSync(file, "utf8");
+        if (!names.some(name => text.includes(name))) continue;
+        const source = parse(file);
+        const place = placeOf(relative(file));
+        ts.forEachChild(source, function visit(node) {
+            if (ts.isStringLiteralLike(node) && /^(?:\.|crafting\/)/.test(node.text)) {
+                const target = node.text.startsWith(".") ? relative(path.resolve(path.dirname(file), node.text)) : node.text;
+                const found = privateModules.get(placeOf(target));
+                if (found && !place?.startsWith(found.area + "/")) {
+                    const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+                    report(relative(file) + ":" + line + " Only src/crafting/" + found.area + "/ may import its private module " + found.name);
+                }
+            }
+            ts.forEachChild(node, visit);
+        });
+    }
+}
+if (path.dirname(project) === root) checkAreas();
+
 // Resolve aliases and type-only imports before TypeScript erases them. Check intermediaries too.
 const cache = ts.createModuleResolutionCache(path.dirname(project), file => ts.sys.useCaseSensitiveFileNames ? file : file.toLowerCase(), options);
 const resolveImport = (specifier, file) => ts.resolveModuleName(specifier, file, options, ts.sys, cache).resolvedModule;
@@ -91,13 +167,6 @@ if (path.dirname(project) === root) {
     }
 }
 
-// Each file is parsed once, for the package walk and the export check.
-const parsed = new Map();
-function parse(file) {
-    if (!parsed.has(file)) parsed.set(file, ts.createSourceFile(file, ts.sys.readFile(file), ts.ScriptTarget.Latest, true));
-    return parsed.get(file);
-}
-
 // A package linted through its own tsconfig keeps every module path inside its folder:
 // source, tests, scripts and config, in every import form a bundler or Node follows.
 const base = path.dirname(project);
@@ -125,9 +194,51 @@ if (base !== root) {
             process.exitCode = 1;
         }
     }
+    // Without an alias, TypeScript looks for a plain name below baseUrl.
+    if (options.baseUrl && leaves(options.baseUrl)) {
+        console.error(path.basename(project) + " baseUrl leaves the package: " + path.relative(base, options.baseUrl).split(path.sep).join("/")
+            + " (name a folder of the package, or remove it)");
+        process.exitCode = 1;
+    }
     const wildcard = segment => ["*", "?", "[", "{"].some(mark => segment.includes(mark));
+    // Where an alias or baseUrl sends a plain name, also when TypeScript finds no module there: an asset or a pattern.
+    function mapped(name) {
+        const aliases = Object.entries(options.paths ?? {}).map(([alias, targets]) => ({ parts: alias.split("*"), targets }));
+        const fits = ({ parts: [head, tail] }) => tail === undefined ? name === head
+            : name.length >= head.length + tail.length && name.startsWith(head) && name.endsWith(tail);
+        // TypeScript takes the exact name, then the longest text before the star.
+        const rank = ({ parts: [head, tail] }) => tail === undefined ? Infinity : head.length;
+        const [found] = aliases.filter(fits).sort((a, b) => rank(b) - rank(a));
+        const star = found?.parts.length > 1 ? name.slice(found.parts[0].length, name.length - found.parts[1].length) : "";
+        const targets = (found?.targets ?? []).map(target => path.resolve(pathsBase, target.replace("*", () => star)));
+        const plain = options.baseUrl && path.resolve(options.baseUrl, name);
+        return plain && fs.existsSync(plain) ? [...targets, plain] : targets;
+    }
+    // Whether the rest of a glob passes through a folder below this one that is a link out of the package.
+    function passesLink(folder, [segment, ...rest], exhaustive, seen = new Set()) {
+        // A brace that spans folders is read as any path below.
+        if (segment.includes("{") && (segment.includes("**") || segment.split("{").length !== segment.split("}").length)) [segment, rest] = ["**", []];
+        const deep = segment === "**";
+        // The last part names files.
+        if (!deep && rest.length === 0 || !fs.existsSync(folder)) return false;
+        const state = rest.length + " " + fs.realpathSync(folder);
+        if (seen.has(state)) return false;
+        seen.add(state);
+        if (deep && rest.length > 0 && passesLink(folder, rest, exhaustive, seen)) return true;
+        return fs.readdirSync(folder).some(name => {
+            // Vite leaves this folder out of every glob that is not exhaustive.
+            if (name === "node_modules" && !exhaustive) return false;
+            // Vite reads parentheses as plain characters.
+            if (!deep && !path.matchesGlob(name, segment.replace(/[()]/g, "\\$&"))) return false;
+            const target = path.join(folder, name);
+            if (!fs.statSync(target, { throwIfNoEntry: false })?.isDirectory()) return false;
+            return leaves(target) || passesLink(target, deep ? [segment, ...rest] : rest, exhaustive, seen);
+        });
+    }
     // `absolute` is where "/x" points: the package root for Vite, the file system for Node and URLs.
-    function resolvePackage(file, specifier, pattern = false, absolute = false) {
+    // `glob` is set for a pattern of import.meta.glob: the folder it starts from, and whether it is exhaustive. A pattern
+    // that excludes files loads nothing through a link.
+    function resolvePackage(file, specifier, pattern = false, absolute = false, glob = undefined, excludes = false) {
         const segments = specifier.split("/");
         const first = pattern ? segments.findIndex(wildcard) : -1;
         if (first >= 0 && segments.slice(first).includes("..")) return { escaped: true };
@@ -137,10 +248,18 @@ if (base !== root) {
         const rooted = text.startsWith("/");
         if (rooted && !absolute) text = path.join(base, text);
         if (relativePath || rooted || (text === "" && pattern)) {
-            if (leaves(path.resolve(path.dirname(file), text))) return { escaped: true };
+            const folder = glob && specifier.startsWith("**") ? base : path.resolve(glob?.folder ?? path.dirname(file), text);
+            if (leaves(folder) || glob && !excludes && first >= 0 && passesLink(folder, segments.slice(first), glob.exhaustive)) return { escaped: true };
         } else if (segments.includes("..")) {
             // Reject traversal supplied by the caller even when the alias root is local.
             return { escaped: true };
+        } else if (glob || !pattern) {
+            for (const target of mapped(glob ? specifier : text)) {
+                const parts = path.relative(base, target).split(path.sep);
+                const start = glob ? parts.findIndex(wildcard) : -1;
+                const folder = path.resolve(base, ...(start >= 0 ? parts.slice(0, start) : parts));
+                if (leaves(folder) || !excludes && start >= 0 && passesLink(folder, parts.slice(start), glob.exhaustive)) return { escaped: true };
+            }
         }
         if (pattern || !text) return { escaped: false };
         // Follow TS resolution for extensionless relative paths and local aliases, without rejecting external packages.
@@ -149,22 +268,30 @@ if (base !== root) {
         return { escaped, target };
     }
     function literal(node) {
-        if (node && ts.isStringLiteralLike(node)) return { value: node.text, pattern: false };
+        node = ts.skipOuterExpressions(node);
+        if (ts.isStringLiteralLike(node)) return { value: node.text, pattern: false };
         // A template keeps its literal head; the rest is unknown, so read it as a wildcard.
-        if (node && ts.isTemplateExpression(node)) return { value: node.head.text + "*", pattern: true };
+        if (ts.isTemplateExpression(node)) return { value: node.head.text + "*", pattern: true };
         return null;
     }
     const isImportMeta = node => ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword;
+    const isImport = node => ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword;
     const mocks = new Set(["mock", "doMock", "unmock", "doUnmock", "importActual", "importMock"]);
 
     function checkPackage(source, product) {
         const file = source.fileName;
-        function check(node, specifier, { glob = false, absolute = false } = {}) {
+        // Nothing here can follow a computed path. Product code spells every path out; scripts and tests may compute one.
+        function reportComputed(node, specifier) {
+            if (!product) return;
+            report(source, node, "Module path is computed: " + specifier.getText(source).replace(/\s+/g, " ") + ". Write it out as a string, so that this check can follow it.");
+        }
+        function check(node, specifier, { glob, absolute = false } = {}) {
+            if (!specifier) return;
             const found = literal(specifier);
-            if (!found) return;
-            const pattern = glob || found.pattern;
+            if (!found) return reportComputed(node, specifier);
+            const pattern = Boolean(glob) || found.pattern;
             const value = glob && found.value.startsWith("!") ? found.value.slice(1) : found.value;
-            const { escaped, target } = resolvePackage(file, value, pattern, absolute);
+            const { escaped, target } = resolvePackage(file, value, pattern, absolute, glob, value !== found.value);
             if (escaped) return reportEscape(source, node, found.value);
             if (!product) return;
             const name = value.split(/[?#]/, 1)[0];
@@ -172,7 +299,32 @@ if (base !== root) {
                 || (/^clock-generator(?:$|\/)/.test(name) && !browserEntries.some(entry => name === "clock-generator/" + entry))) {
                 return report(source, node, "Product UI cannot import: " + found.value + ".");
             }
+            if (found.pattern) return reportComputed(node, specifier);
             if (target && pending.has(target.resolvedFileName)) productFiles.add(target.resolvedFileName);
+        }
+        function checkGlob(node, [patterns, settings]) {
+            if (!patterns) return;
+            const glob = { folder: path.dirname(file), exhaustive: false };
+            const object = settings && ts.skipOuterExpressions(settings);
+            if (object && !ts.isObjectLiteralExpression(object)) reportComputed(node, object);
+            for (const property of object?.properties ?? []) {
+                if (!property.name || ts.isComputedPropertyName(property.name)) {
+                    reportComputed(node, property);
+                    continue;
+                }
+                const name = property.name.text;
+                if (name === "exhaustive") glob.exhaustive = true;
+                if (name !== "base") continue;
+                const folder = property.initializer && literal(property.initializer);
+                if (!folder || folder.pattern) {
+                    reportComputed(node, property.initializer ?? property.name);
+                    continue;
+                }
+                glob.folder = folder.value.startsWith("/") ? path.join(base, folder.value) : path.resolve(glob.folder, folder.value);
+                if (leaves(glob.folder)) return reportEscape(source, node, folder.value);
+            }
+            const list = ts.skipOuterExpressions(patterns);
+            for (const item of ts.isArrayLiteralExpression(list) ? list.elements : [list]) check(node, item, { glob });
         }
         function visit(node) {
             if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node) || ts.isJSDocImportTag?.(node)) && node.moduleSpecifier) {
@@ -186,17 +338,18 @@ if (base !== root) {
             } else if (ts.isCallExpression(node)) {
                 const callee = node.expression;
                 const [first] = node.arguments;
-                if (callee.kind === ts.SyntaxKind.ImportKeyword) check(node, first);
+                if (isImport(node)) check(node, first);
                 else if (ts.isIdentifier(callee) && callee.text === "require") check(node, first, { absolute: true });
                 else if (ts.isPropertyAccessExpression(callee)) {
-                    const owner = callee.expression;
+                    const owner = ts.skipOuterExpressions(callee.expression);
                     const name = callee.name.text;
                     if (ts.isIdentifier(owner) && owner.text === "require" && name === "resolve") check(node, first, { absolute: true });
-                    else if (ts.isIdentifier(owner) && owner.text === "vi" && mocks.has(name)) check(node, first);
-                    else if (isImportMeta(owner) && name === "resolve") check(node, first);
-                    else if (isImportMeta(owner) && (name === "glob" || name === "globEager")) {
-                        for (const item of first && ts.isArrayLiteralExpression(first) ? first.elements : [first]) check(node, item, { glob: true });
+                    else if (ts.isIdentifier(owner) && (owner.text === "vi" || owner.text === "vitest") && mocks.has(name)) {
+                        // vi.mock(import("./x")) holds an import, which is checked by itself.
+                        if (first && !isImport(first)) check(node, first);
                     }
+                    else if (isImportMeta(owner) && name === "resolve") check(node, first);
+                    else if (isImportMeta(owner) && (name === "glob" || name === "globEager")) checkGlob(node, node.arguments);
                 }
             } else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "URL") {
                 // Vite and Node read new URL("<path>", import.meta.url) as a file next to this module.

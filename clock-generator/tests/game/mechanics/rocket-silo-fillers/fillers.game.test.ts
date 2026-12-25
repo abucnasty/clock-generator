@@ -7,15 +7,15 @@ import {encodeBlueprintFile} from "../../../../src/blueprints/serde";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {writeCommitted} from "../../../committed-data.cjs";
-import {FILLER_LAST, FILLERS, auditOf} from "./cases";
+import {FILLER_LAST, FILLERS, SMALL_HOLD, auditOf} from "./cases";
 import {parseRecording} from "./recording";
 
 /**
  * Several fillers at one container, many cells to a game run, read every tick (probe.lua). An `-audit` stops after 59
  * ticks and checks the setup of its run alone. Each run's recording is written to ROCKET_SILO_FILLERS_CAPTURE_DIR/<run>/<run>.json.zst when
- * it is named; recordings/ holds the two the offline checks (recordings.test.ts) read. See README.md.
+ * it is named; recordings/ holds the three the offline checks (recordings.test.ts) read. See README.md.
  */
-for (const run of [FILLERS, FILLER_LAST].flatMap(run => [auditOf(run), run])) test(`rocket silo fillers: ${run.name}`, async context => {
+for (const run of [FILLERS, FILLER_LAST, SMALL_HOLD].flatMap(run => [auditOf(run), run])) test(`rocket silo fillers: ${run.name}`, async context => {
     const factorio = process.env.FACTORIO_PATH, save = process.env.FACTORIO_HARNESS_SAVE;
     context.skip(!factorio || !save || !fs.existsSync(save), "Factorio harness is not configured");
     const retained = process.env.ROCKET_SILO_FILLERS_CAPTURE_DIR;

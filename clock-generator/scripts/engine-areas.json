@@ -1,0 +1,71 @@
+{
+    "in no area": ["generate-blueprint-test-helpers"],
+    "names": {
+        "files": ["build-names", "entity-name", "machine-name"]
+    },
+    "rule-calls": {
+        "files": ["rule-call", "rule-calls-of-sample", "rule-count", "rule-count-stock", "true-start-standing", "true-starts"]
+    },
+    "clock": {
+        "files": ["backpressure-hand", "circuit-replay", "clock", "clock-identity", "clock-signals", "clock-strategy", "enable-control-router", "strategy-catalog"],
+        "private": ["backpressure-hand"],
+        "tests": ["backpressure-hand-ticks.test", "belt-near-lane.test", "clock-belt-label.test", "one-lane-belt.test"]
+    },
+    "explain": {
+        "files": ["deadlock-risk", "drop-room-note", "fuel-view", "insights", "insights-core", "kick-start", "results-taken", "why-not-stable"],
+        "tests": ["chest-drill-insights.test", "output-line-not-judged.test"]
+    },
+    "wake-ups": {
+        "files": ["belt-lines", "inserter-counters", "machine-stock", "wake-count", "wake-ledger", "wake-ups", "wake-ups-from-starts", "wake-ups-types"]
+    },
+    "run-log": {
+        "files": ["find-preview-events", "find-production-preview", "find-topology", "maker-log", "maker-log-events", "one-copy-log", "record-timeline", "tick-ledger", "timeline-recording", "timetable"]
+    },
+    "shared-lanes": {
+        "files": ["checked-lanes", "checked-lanes-types", "copies-verdict", "judged-config-hash", "lane-check-observer", "lane-feeder", "other-clocks", "output-belt-run", "shared-lane-judge-switch", "shared-lane-lanes", "shared-lane-log", "shared-lane-model", "shared-lane-trial", "shared-lane-verdict", "shared-lane-verdict-runs", "shared-lane-verdict-types"],
+        "private": ["lane-feeder", "shared-lane-judge-switch"],
+        "tests": ["copy-spacing-label.test", "feeder-entry-search.test", "flow-across-copy-spacing.test", "lane-check-from-positions.test", "lane-row-provenance.test", "local-feeds.test", "output-lines-judge.test", "output-swing-wait-counterexample.test", "partial-copy-recovery.test", "partial-copy-short.test", "sample-lane-facts.test", "shared-lane-rate-judge.test", "shared-lanes-not-checked.test", "warm-up-shared-lanes.test"]
+    },
+    "generate": {
+        "files": ["backoff-steps", "chest-drill-prediction", "chest-drill-windows", "drill-bonus-bar", "fill-report", "generate-clock", "machine-target-rates", "output-swing-pass", "target-production-rate", "tighten-selected-task", "tighten-verified-clock", "tighten-verified-clock-proposals", "whole-swing-window-cycles"],
+        "private": ["backoff-steps", "chest-drill-prediction", "drill-bonus-bar", "whole-swing-window-cycles"],
+        "tests": ["burner-fuel.test", "drill-steps.test", "fractional-copies.test", "fractional-swings-refused.test", "output-count.test", "recycler-machine.test", "region-search.test", "rocket-fuel.test", "secondary-planning.test", "start-hands.test"]
+    },
+    "trial": {
+        "files": ["confirmation-cut", "disturbance-trial", "export-delivery", "full-output-chests", "moving-pickup-phase-starts", "priced-proof", "repeat-check", "start-dependence", "taker-order", "trial", "trial-as-built", "trial-core", "trial-long-run", "trial-start-phases", "trial-windows"],
+        "tests": ["as-built-check-split.test", "belt-pickup-phases.test", "cold-start.test", "imp-sampled-output.test", "loop-windows.test", "settled-clock-origin.test", "subtick-observation-domain.test", "target-production-verdict.test"]
+    },
+    "alternatives": {
+        "files": ["alternatives", "alternatives-definitions", "alternatives-plan", "alternatives-run-one", "alternatives-tasks", "alternatives-types", "explore", "region-layer", "region-layer-task", "staged", "staged-capture", "staged-exhaustive", "takt-witness-task"],
+        "private": ["alternatives-definitions", "explore", "staged-exhaustive"],
+        "tests": ["alternative-tasks.test", "drill-into-chest.test", "empty-planning-run.test", "feasibility-refusal.test", "find-gates.test", "judged-start.test", "military-science.test", "no-enable-windows.test", "observed-window-cycle-limit.test", "primitive-alternatives.test", "primitive-grouped-attempt.test", "settled-output.test", "shortest-swing-counts-first.test", "witness-partial-copy.test"]
+    },
+    "candidates": {
+        "files": ["exhaust", "random-margins", "round-robin-polling-primitive-policy"],
+        "tests": ["always-enabled-override.test", "by-product-output-inserter.test", "fractional-window-cycle.test"]
+    },
+    "search/verification": {
+        "files": ["verification-signature"]
+    },
+    "builds": {
+        "tests": ["agricultural-science-loop-windows-ranking.generation.test", "agricultural-science-loop-windows.generation.test", "alternate-cycle-plan.generation.test", "backoff-skips-failed-count-checks.generation.test", "belt-fed-late-output-hand.generation.test", "belt-pickup-chest.generation.test", "by-product-lane.generation.test", "composed-clock-not-stable-on-shared-lane.generation.test", "container-chest.test", "coordinated-sources.generation.test", "decide-ghost-retry.generation.test", "drill-belt.generation.test", "find-examined-windows.generation.test", "find-stage.generation.test", "finite-output-chest.test", "flow-across-copy-spacing.generation.test", "flying-robot-frame-output-belt.test", "fractional-setpoint.generation.test", "front-straight-end.generation.test", "fuel-inserters-on-copies.generation.test", "fuel-on-near-lane.generation.test", "generate-blueprint.generation.test", "ghost-wakeup-last-window.generation.test", "grenade-clock.generation.test", "iron-ore-voider-400-clock.generation.test", "iron-plate-80-car-chest-clock.generation.test", "item-quality-twins.generation.test", "judged-start-boundary.generation.test", "lane-check-from-positions.generation.test", "lane-check-internal-failure.generation.test", "lcm-multiples.generation.test", "logistic-science.generation.test", "loss-trials-cold-start.generation.test", "metered-takers.generation.test", "moving-belt-pickup.generation.test", "native-route.generation.test", "output-swing-limit.generation.test", "output-swings.generation.test", "outside-supply.generation.test", "partial-copy-220.generation.test", "partial-copy-positions.test", "per-minute-basis.generation.test", "pitch-pickups-subtick.generation.test", "plan-reads-traits.test", "priced-proof-gate.generation.test", "proof-continuation.generation.test", "proof-recording.generation.test", "public-default-generation-data.generation.test", "region-layer-fallback.generation.test", "region-layer-shared-export.generation.test", "return-witness.generation.test", "rocket-fuel-jelly-stack-15.generation.test", "rocket-fuel.generation.test", "shared-lane-rate-judge.generation.test", "shared-lanes-not-checked.generation.test", "shared-windows.generation.test", "stage-memo.generation.test", "staged-exhaustive-lanes.generation.test", "staged-pool-dropped-clock.generation.test", "staged-pool.generation.test", "takt-output-hands.generation.test", "takt-output-witness-80.generation.test", "takt-window-room.generation.test", "tighten-worker-parity.generation.test", "time-study-missing-window.generation.test", "time-study-smaller.generation.test", "utility-science-480-lds-foundry-chain-saved-windows.generation.test", "utility-science.generation.test", "whole-build-copies.generation.test", "whole-build.generation.test", "witness-feed-gates.generation.test"]
+    },
+    "assessment": {
+        "tests": ["buffered-output-check.test"]
+    },
+    "plan": {
+        "tests": ["clock-from-windows.test", "clock-recording-phase.test", "fuel-room-retry.test", "generate-blueprint.test", "infinity-disposal.test", "lane-hand-room-subtick.test", "main-clock-phase.test", "orbit-judging.test", "primitive-bootstrap.test", "proof-ledger.test", "recipe-setpoint.test", "slot-limited-chest-clock.test", "target-production-phase-proof.test", "verification-policy.test", "wake-after-output-block.test", "warm-up-stop.test"]
+    },
+    "search": {
+        "tests": ["clock-ranking.test", "rank-keys.test"]
+    },
+    "sequence": {
+        "tests": ["container-output.test", "moving-belt-pickup.test", "places-results.test"]
+    },
+    "facts": {
+        "tests": ["either-lane-drops.test"]
+    },
+    "graph": {
+        "tests": ["regions-joined.test"]
+    }
+}

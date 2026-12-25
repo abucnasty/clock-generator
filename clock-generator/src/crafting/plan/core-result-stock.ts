@@ -6,7 +6,7 @@ import type { RawTransferRecord } from './unclocked-run-build';
 import type { BuildRun, RunOptions } from './unclocked-run-types';
 import { decodeCorpusValue } from './run-corpus';
 import { rememberFailureState, rememberWireWitness } from '../assessment';
-import { wire_item, wire_loss_outcome, wire_transitions } from './core-run-wire';
+import { finalHistoryRead, transitionsRead, wire_item, wire_loss_outcome } from './core-run-wire';
 import { OpenRange } from '../../data-types';
 import { EntityId, EntityType, type EntityRegistry } from '../../entities';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
@@ -523,7 +523,7 @@ export function stocksOf(options: RunOptions, stock: unknown, repeat: BuildRun["
 
 
 /** The text of a state change with each template slot replaced by its argument. */
-function reasonTextOf(reason: z.infer<typeof wire_transitions>["reasons"][number]): string {
+function reasonTextOf(reason: ReturnType<typeof transitionsRead>["reasons"][number]): string {
     const parts = reason.template.split("{}");
     let text = parts[0];
     for (let index = 1; index < parts.length; index++) {
@@ -535,7 +535,7 @@ function reasonTextOf(reason: z.infer<typeof wire_transitions>["reasons"][number
 
 
 export function transitionsOf(registry: EntityRegistry, transitions: unknown): CompactStateTransitionHistory {
-    const t = wire_transitions.parse(decoded(transitions));
+    const t = transitionsRead(decoded(transitions));
     const reason_ids: number[] = t.reasons.map(reason => reasonId(reasonTextOf(reason)));
     const entities: CompactEntityStateTransitions[] = t.entities.map(e => {
         const entity_id = freshIdOf(registry, e.entity_id);
@@ -547,12 +547,12 @@ export function transitionsOf(registry: EntityRegistry, transitions: unknown): C
             initial_status: e.initial_status,
             initial_factorio_state: e.initial_factorio_state,
             columns: {
-                tick: Int32Array.from(e.tick),
-                from: Uint8Array.from(e.from),
-                to: Uint8Array.from(e.to),
-                reason: Uint32Array.from(e.reason, local => reason_ids[local]),
-                state_tick: Int32Array.from(e.state_tick),
-                state: Uint8Array.from(e.state),
+                tick: new Int32Array(e.tick),
+                from: new Uint8Array(e.from),
+                to: new Uint8Array(e.to),
+                reason: new Uint32Array(e.reason.map(local => reason_ids[local])),
+                state_tick: new Int32Array(e.state_tick),
+                state: new Uint8Array(e.state),
             },
         };
     });
@@ -566,10 +566,7 @@ export function transitionsOf(registry: EntityRegistry, transitions: unknown): C
  * before_run | null]` one with the key (`null` for undefined). Any other length is refused.
  */
 export function finalHistoryOf(registry: EntityRegistry, final_history: unknown): InventoryTransferHistory {
-    const entries = z.array(z.tuple([z.string(), z.array(z.union([
-        z.tuple([wire_item, z.number(), z.number(), z.number()]),
-        z.tuple([wire_item, z.number(), z.number(), z.number(), z.number().nullable()]),
-    ]))])).parse(decoded(final_history));
+    const entries = finalHistoryRead(decoded(final_history));
     return new InventoryTransferHistory(new Map(entries.map(([id, transfers]) => [freshIdOf(registry, id), transfers.map((row): InventoryTransfer => {
         const [item_name, start, end, amount] = row;
         return { item_name, tick_range: OpenRange.from(start, end), amount,

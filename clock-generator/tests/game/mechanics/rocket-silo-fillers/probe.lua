@@ -25,8 +25,10 @@ for key, value in pairs(defines.entity_status) do info.status[tostring(value)] =
 --- a condition of the setup: every failure is kept, and the test asserts that there is none
 local function check(ok, what) if not ok then table.insert(info.checks, what) end end
 
+--- the force of the cell that is being built
+local owner = force
 local function create(spec)
-    spec.force = force
+    spec.force = owner
     local entity = surface.create_entity(spec)
     assert(entity, "could not build " .. spec.name)
     return entity
@@ -64,10 +66,20 @@ end
 function build.filler(_, part, at) return inserter(part, at) end
 function build.taker(_, part, at) return inserter(part, at) end
 
-local cells = {}
-for index, spec in ipairs(options.cells) do
-    local ox = math.floor(base.x) + 60 + ((index - 1) % PER_ROW) * PITCH
-    local oy = math.floor(base.y) + 60 + math.floor((index - 1) / PER_ROW) * PITCH
+--- a cell with a mining productivity of its own gets a force of its own, with the inserter bonuses of the save, and its own power
+local function force_of(index, spec, ox, oy)
+    if not spec.productivity then return force end
+    local own = game.create_force("filler-cell-" .. index)
+    own.inserter_stack_size_bonus, own.bulk_inserter_capacity_bonus = force.inserter_stack_size_bonus, force.bulk_inserter_capacity_bonus
+    own.belt_stack_size_bonus, own.mining_drill_productivity_bonus = force.belt_stack_size_bonus, spec.productivity
+    owner = own
+    local power = create({name = "electric-energy-interface", position = {ox - 20, oy - 20}})
+    power.electric_buffer_size, power.power_production, power.energy = 1e11, 1e10, 1e11
+    return own
+end
+
+--- an empty spot of concrete around a place
+local function clear(ox, oy)
     surface.request_to_generate_chunks({ox, oy}, 2)
     surface.force_generate_chunk_requests()
     for _, other in pairs(surface.find_entities_filtered({area = {{ox - HALF, oy - HALF}, {ox + HALF, oy + HALF}}})) do
@@ -76,7 +88,19 @@ for index, spec in ipairs(options.cells) do
     local tiles = {}
     for x = -HALF, HALF - 1 do for y = -HALF, HALF - 1 do table.insert(tiles, {name = "concrete", position = {ox + x, oy + y}}) end end
     surface.set_tiles(tiles)
-    cells[index] = {spec = spec, ox = ox, oy = oy, parts = {}, last = {}, series = {}}
+end
+
+--- the middle of the spot with this number
+local function spot(index)
+    return math.floor(base.x) + 60 + ((index - 1) % PER_ROW) * PITCH, math.floor(base.y) + 60 + math.floor((index - 1) / PER_ROW) * PITCH
+end
+
+local cells = {}
+for index, spec in ipairs(options.cells) do
+    local ox, oy = spot(index)
+    clear(ox, oy)
+    owner = force_of(index, spec, ox, oy)
+    cells[index] = {spec = spec, force = owner, ox = ox, oy = oy, parts = {}, last = {}, series = {}}
     -- the ore and the chests at the inserters' far ends stand before the cell's parts
     for _, part in ipairs(spec.parts) do
         if part.ore then
@@ -92,7 +116,8 @@ for index, spec in ipairs(options.cells) do
     end
 end
 for index, cell in ipairs(cells) do
-    local facts = {name = cell.spec.name, container = cell.spec.container, built = {}}
+    owner = cell.force
+    local facts = {name = cell.spec.name, container = cell.spec.container, productivity = cell.spec.productivity and owner.mining_drill_productivity_bonus, built = {}}
     for k, part in ipairs(cell.spec.parts) do
         local entity = build[part.kind](cell, part, {cell.ox + part.x, cell.oy + part.y})
         cell.parts[k] = {spec = part, entity = entity, mined = {}}
@@ -102,6 +127,35 @@ for index, cell in ipairs(cells) do
         check(math.abs(facts.built[k].x - part.x) < 0.01 and math.abs(facts.built[k].y - part.y) < 0.01, cell.spec.name .. ": " .. part.id .. " stands elsewhere")
     end
     info.cells[index] = facts
+end
+
+owner = force
+--- drills that only stand there, built in the order of the case, and the entity number of each in a blueprint of them. The numbers alone are written
+local numbered = {}
+for index, spec in ipairs(options.numbered or {}) do
+    local ox, oy = spot(#cells + index)
+    clear(ox, oy)
+    local group = {name = spec.name, units = {}, area = {{ox - HALF, oy - HALF}, {ox + HALF, oy + HALF}}}
+    for _, id in ipairs(spec.order) do
+        local place = spec.places[id]
+        group.units[create({name = "electric-mining-drill", position = {ox - 16 + place[1], oy - 10 + place[2]}}).unit_number] = id
+    end
+    numbered[index] = group
+end
+
+--- the ids of a build in the order of their entity numbers
+local function entity_numbers(group)
+    local inventory = game.create_inventory(1)
+    inventory.insert({name = "blueprint"})
+    local mapping, ids = inventory[1].create_blueprint({surface = surface, force = force, area = group.area}), {}
+    for number, entity in pairs(mapping) do ids[number] = group.units[entity.unit_number] or entity.name end
+    check(#ids == table_size(group.units) and table_size(mapping) == #ids, group.name .. ": the blueprint does not hold the drills alone")
+    inventory.destroy()
+    return table.concat(ids)
+end
+for index, group in ipairs(numbered) do
+    info.numbered = info.numbered or {}
+    info.numbered[index] = {name = group.name, when_built = entity_numbers(group)}
 end
 
 local function contents(inventory)
@@ -202,6 +256,7 @@ script.on_nth_tick(1, function()
     if t >= options["end"] then
         script.on_nth_tick(1, nil)
         local out = {info = info, first = 0, last = t, cells = {}}
+        for index, group in ipairs(numbered) do info.numbered[index].at_the_end = entity_numbers(group) end
         for index, cell in ipairs(cells) do
             audit(cell, info.cells[index])
             check(cell.first_drop, cell.spec.name .. ": nothing was dropped")
