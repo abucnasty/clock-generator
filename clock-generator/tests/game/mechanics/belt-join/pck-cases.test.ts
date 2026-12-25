@@ -125,7 +125,7 @@ describe("Piece 6 recording matrix", () => {
         expect(joinRun({ JOIN_SUITE: "pck-stack1" }).ticks).toBe(2400);
         expect(joinRun({ JOIN_SUITE: "pck-stack4", JOIN_COPIES: "" }).copies).toEqual(a.copies);
         expect(joinRun({}).copies).toEqual(COPIES);
-        expect(COPIES.filter(copy => copy.kept)).toHaveLength(34);
+        expect(COPIES.filter(copy => copy.kept)).toHaveLength(37);
         expect(joinRun({ JOIN_SUITE: "pck-stack1", JOIN_COPIES: b.copies[1].name }).copies).toEqual([b.copies[1]]);
         expect(() => joinRun({ JOIN_SUITE: "pck-stack4", JOIN_COPIES: b.copies[1].name })).toThrow();
     });

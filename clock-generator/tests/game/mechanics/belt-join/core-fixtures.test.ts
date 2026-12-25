@@ -16,11 +16,13 @@ import { compressed, decompressed, KeptCopy, loadKept } from "./recording";
  * longer kept. The files are zstd-compressed (`<name>.json.zst`); the check compares their decompressed text, so another
  * zstd's bytes do not fail it.
  */
-const legacy = COPIES.filter(copy => copy.kept);
+/** Kept copies that only the TypeScript model replays */
+const WITHOUT_FIXTURE = ["entrance-line-at-point", "entrance-line-behind-point", "entrance-behind-stack-ahead"];
+const legacy = COPIES.filter(copy => copy.kept && !WITHOUT_FIXTURE.includes(copy.name));
 const kept = [...legacy, ...PROMOTED_PCK_COPIES.filter(copy => copy.tier === "turbo")];
 const write = process.env.JOIN_CORE_FIXTURES_WRITE === "1";
 
-test("every kept copy has its core fixture and no other copy has one", () => {
+test("every kept copy but those of WITHOUT_FIXTURE has its core fixture and no other copy has one", () => {
     const names = kept.map(copy => `${copy.name}.json.zst`).sort();
     if (write) {
         fs.mkdirSync(CORE_FIXTURES_DIR, { recursive: true });
