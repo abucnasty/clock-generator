@@ -3,11 +3,11 @@ import {OverloadMultiplier} from "../../../../src/entities/machine/traits/overlo
 import {loadRecording as loadLimitRecording} from "../insertion-limit/recording";
 import {CONTROL, CRAFTS, PREDICTIONS, TRIALS} from "./cases";
 import {loadRecording, type MachineInfo} from "./recording";
-import {machineAfter, refusesIngredient} from "./simulation";
+import {FULL_OUTPUT, machineThrough, refusesIngredient} from "./simulation";
 
 /**
  * The recording of output-block.game.test.ts, read offline: machines with several item products, one of them left in the
- * output. What the game does, and where the simulator still differs. See README.md.
+ * output. What the game does, and that the simulator does the same. See README.md.
  */
 const recording = loadRecording();
 const infoOf = (name: string) => recording.info.trials.find(it => it.name === name)!;
@@ -113,22 +113,43 @@ describe("a craft whose product has no room starts, and waits when it is finishe
     });
 });
 
-/**
- * Where the simulator does not follow the game yet. These hold what it does today, so that a repair has to change them.
- * Kovarex is left out: the simulator keeps one stock of an item that is an ingredient and a product.
- */
-describe("the simulator's difference", () => {
-    test.each(several.filter(it => it.name !== "kovarex"))("$name: only the main product keeps ingredients out", ({name, ingredient}) => {
-        const info = infoOf(name), main = info.recipe === "advanced-metallic-asteroid-crushing" ? "iron-ore" : info.recipe === "uranium-processing" ? "uranium-238" : "jelly";
+describe("the simulator follows both rules", () => {
+    test.each(several)("$name: every product keeps ingredients out at its own output block", ({name, ingredient}) => {
+        const info = infoOf(name);
         for (const trial of recording.trials[name]) {
-            const output = trial.output!;
-            expect.soft(refusesIngredient(info, ingredient, output), JSON.stringify(output)).toBe((output[main] ?? 0) >= blocksOf(info)[main]);
+            expect.soft(refusesIngredient(info, ingredient, trial.output!), JSON.stringify(trial.output)).toBe(!trial.dropped);
         }
     });
 
-    test.each([["uranium-235-at-100", {"uranium-ore": 40}], ["jellynut-seed-at-10", {jellynut: 40}]])("%s: the craft does not start", (name, inputs) => {
-        const info = recording.info.crafts.find(it => it.name === name)!;
-        expect(machineAfter(info, inputs, CRAFTS.find(it => it.name === name)!.output!, 500)).toMatchObject({progress: 0, finished: 0});
-        expect(machineAfter(info, inputs, {}, 5).progress).toBeGreaterThan(0);
+    test.each([
+        ["kovarex-uranium-238-at-100", "uranium-238"],
+        ["kovarex-uranium-238-at-99", "uranium-238"],
+        ["kovarex-uranium-238-at-98", "uranium-238"],
+        ["kovarex-uranium-235-at-60", "uranium-235"],
+        ["kovarex-uranium-235-at-59", "uranium-235"],
+        ["uranium-235-at-100", "uranium-235"],
+        ["jellynut-seed-at-10", "jellynut-seed"],
+    ])("%s: the craft without room starts, waits finished and comes out whole once there is room", (name, product) => {
+        const info = recording.info.crafts.find(it => it.name === name)!, craft = CRAFTS.find(it => it.name === name)!;
+        const rows = rowsOf(name), k = rows.findIndex(row => row.progress >= 1);
+        const waits = rows[k], until = rows.findIndex(row => row.finished > waits.finished), released = rows[until];
+        const outputs = (row: Record<string, number>) => Object.fromEntries(info.products.map(it => [it.name, row[`out:${it.name}`]]));
+        // what the hands took until the craft came out: the column shows the hand as it is
+        const hands = rows.slice(k, until + 1).map(row => row[`take:${product}`]);
+        const taken = hands.slice(1).reduce((sum, count, i) => sum + Math.max(0, count - hands[i]), 0);
+
+        const [waiting, later, after] = machineThrough(info, craft.inputs ?? {jellynut: craft.refill!.to}, craft.output!,
+            [waits.t + 5, waits.t + 500], {[product]: taken});
+        expect(waiting).toEqual({status: FULL_OUTPUT, started: waits.finished + 1, finished: waits.finished, output: outputs(waits)});
+        expect(later).toEqual(waiting);
+        expect(after.finished).toBe(waits.finished + 1);
+        // uranium-238 comes by chance, so the simulator's amount in one craft is not the recorded one
+        if (info.recipe !== "uranium-processing") expect(after.output).toEqual(outputs(released));
+    });
+
+    test("crafts go on while the seeds have room for one more", () => {
+        const info = recording.info.crafts.find(it => it.name === "jellynut-seed-at-9")!;
+        const [ran] = machineThrough(info, {jellynut: 40}, {"jellynut-seed": 9}, [200], {});
+        expect(ran.finished).toBeGreaterThan(5);
     });
 });

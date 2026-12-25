@@ -23,7 +23,7 @@ pub use inserter::{
     WAITING_FOR_SINK,
 };
 pub use machine::{
-    Burner, ByProduct, CraftNeed, FluidByproduct, InputView, InvKind, Machine, MachineStatus, Slot, FULL_OUTPUT, ITEM_INGREDIENT_SHORTAGE,
+    Burner, ByProduct, CraftNeed, FluidByproduct, InputView, InvKind, Machine, MachineStatus, OutputView, Slot, FULL_OUTPUT, ITEM_INGREDIENT_SHORTAGE,
     NO_FUEL, WORKING,
 };
 
@@ -355,7 +355,7 @@ pub(crate) mod tests {
             output_by_chance: None, places_results: false, discards_overflow: false, results: vec![(2, 100.0)], by_products: vec![], fluid_byproduct: None, casting_input: None,
             target: None, counts_own_output: false,
             inputs: vec![InputView { item: 1, limit: 240.0, self_kept: false, near: 0 }, InputView { item: 0, limit: 24.0, self_kept: false, near: 0 }],
-            output_views: vec![(2, 12.0)], slots: vec![Slot::Ingredient(0), Slot::Ingredient(1)], slot_of: vec![(1, 0), (0, 1)], self_ingredients: vec![],
+            output_views: vec![OutputView { item: 2, blocked_at: 12.0, near: 2 }], slots: vec![Slot::Ingredient(0), Slot::Ingredient(1)], slot_of: vec![(1, 0), (0, 1)], self_ingredients: vec![],
             output_blocked_after_last_tick: false, finished_craft_in_last_tick: false, started_craft_in_last_tick: false,
             window_opening_take_decider: None, crafts_seen: 0, starts_seen: 0, results_placed: 0.0,
             input_subscribers: vec![], output_subscribers: vec![],
@@ -397,7 +397,7 @@ pub(crate) mod tests {
         m.output_item = Some(1);
         m.bonus_per_craft = productivity / 100.0;
         m.inputs = vec![InputView { item: 0, limit: 4.0, self_kept: false, near: 0 }];
-        m.output_views = vec![(1, 6.0)];
+        m.output_views = vec![OutputView { item: 1, blocked_at: 6.0, near: 1 }];
         m.slots = vec![Slot::Ingredient(0)];
         m.slot_of = vec![(0, 0)];
         m

@@ -28,6 +28,8 @@ pub struct PlanOutput {
     /// `amountIgnoredByProductivity`
     pub ignored: f64,
     pub stack: Option<f64>,
+    /// `OutputBlock.ingredients_blocked_at`: from this much of it in the output the machine takes no ingredients
+    pub blocked_at: f64,
 }
 
 pub struct PlanMachine {
@@ -1894,7 +1896,7 @@ mod tests {
     /// at min(640, ceil(160 + 12 sqrt(120)) + 1) = 293; a chance of 1 adds the amount every roll; a chance of 0 gives 0
     #[test]
     fn the_top_of_a_results_support() {
-        let ore = |amount: f64, chance: f64, extra: f64| PlanOutput { item: ItemRef::normal("iron-ore"), amount, chance, extra, expected: 0.0, ignored: 0.0, stack: Some(50.0) };
+        let ore = |amount: f64, chance: f64, extra: f64| PlanOutput { item: ItemRef::normal("iron-ore"), amount, chance, extra, expected: 0.0, ignored: 0.0, stack: Some(50.0), blocked_at: 50.0 };
         assert_eq!(top_count(&ore(1.0, 0.25, 0.0), 640.0).unwrap(), 293.0);
         assert_eq!(top_count(&ore(2.0, 0.25, 0.0), 640.0).unwrap(), 586.0);
         assert_eq!(top_count(&ore(0.0, 1.0, 0.5), 10.0).unwrap(), 10.0);
@@ -2153,20 +2155,21 @@ fn by_product_clock(a: &PlanInserter, m: &PlanMachine, window_cycle_ticks: f64, 
     // CraftingRate.fromCraftingSpeed: crafts a tick as a decimal
     let ticks_per_craft = parse(m.energy_required)?.div(&parse(m.crafting_speed)?)?.mul(&parse(60.0)?)?;
     let crafts_per_tick = parse(1.0)?.div(&ticks_per_craft)?.to_decimal();
-    // per by-product (ticks to make a hand, ticks to fill its stack less a hand)
+    // per by-product (ticks to make a hand, ticks to fill the room it has)
     let mut limits = Vec::new();
     for o in by_products {
         let hand = a.hand_for(&o.item);
         let rate = per_craft(o, m.productivity)?.mul(&parse(crafts_per_tick)?)?.to_decimal();
-        // OutputBlock.forByProduct: its stack
-        let room = (o.stack.expect("a by-product has an item stack") - hand).max(1.0);
+        // roomForByProduct: under its output block where that is less than its stack, else over a hand in the stack
+        let stack = o.stack.expect("a by-product has an item stack");
+        let room = if o.blocked_at < stack { hand.min(o.blocked_at - o.amount) } else { stack - hand }.max(1.0);
         limits.push(((hand / rate).floor(), (room / rate).floor()));
     }
     // the first of the soonest, as a strict `<` scan keeps it
     let soonest = |key: fn(&(f64, f64)) -> f64| limits[1..].iter().fold(key(&limits[0]), |m, l| if key(l) < m { key(l) } else { m });
-    let stack_ticks = soonest(|l| l.1);
-    let stack_fits = largest_divisor_at_most(window_cycle_ticks, stack_ticks, swing_ticks).is_some();
-    let interval = if stack_fits { stack_ticks } else { soonest(|l| l.0) };
+    let room_ticks = soonest(|l| l.1);
+    let room_fits = largest_divisor_at_most(window_cycle_ticks, room_ticks, swing_ticks).is_some();
+    let interval = if room_fits { room_ticks } else { soonest(|l| l.0) };
     // pickupTicks: from a machine, the pickup of the animation
     let pickup = a.pickup_ticks;
     let modulus = largest_divisor_at_most(window_cycle_ticks, interval, swing_ticks).ok_or(format!(

@@ -52,14 +52,29 @@ pub struct InputView {
     pub near: usize,
 }
 
-/// A by-product (yield.ts ByProduct): its item, stack, expected amount a craft and carry slot
+/// A by-product (yield.ts ByProduct): its item, stack, the amount a payout asks room for, expected amount a craft and
+/// carry slot
 #[derive(Debug, Clone, Copy)]
 #[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
 pub struct ByProduct {
     pub item: Item,
     pub max_stack_size: f64,
+    /// What the recipe gives of it at most, whatever its chance
+    pub full_amount: f64,
     pub amount_per_craft: f64,
     pub carry_slot: usize,
+    /// Where the inventory keeps the item's record (`Inventory::get_near`)
+    pub near: usize,
+}
+
+/// A product that keeps ingredients out from `blocked_at` of it in the output
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
+pub struct OutputView {
+    pub item: Item,
+    pub blocked_at: f64,
+    /// Where the inventory keeps the item's record (`Inventory::get_near`)
+    pub near: usize,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -125,6 +140,8 @@ pub struct Machine {
     pub craft_needs: Vec<CraftNeed>,
     pub craft_takes: Vec<CraftNeed>,
     // Yield
+    /// The main product held back. A machine that pays whole crafts (`pays_whole_crafts`) holds the recipe's amount here
+    /// for a finished craft: what the craft gives is worked out when it comes out
     pub pending_output: f64,
     pub products_finished: i64,
     pub bonus_progress: f64,
@@ -152,7 +169,7 @@ pub struct Machine {
     pub(crate) casting_input: Option<(f64, f64)>,
     // Ingress
     pub inputs: Vec<InputView>,
-    pub output_views: Vec<(Item, f64)>,
+    pub output_views: Vec<OutputView>,
     /// Per slot, how it takes its item and its ingredient view
     pub slots: Vec<Slot>,
     pub slot_of: Vec<(Item, usize)>,
@@ -263,7 +280,7 @@ impl Machine {
 
     #[inline]
     pub fn output_blocked(&self) -> bool {
-        self.output_views.iter().any(|&(item, blocked_at)| self.inventory.get_near(item, self.output_near) >= blocked_at)
+        self.output_views.iter().any(|view| self.inventory.get_near(view.item, view.near) >= view.blocked_at)
     }
 
     /// Whether the preparation takes the output for full: by the status, but for a machine that loses what does not fit,
@@ -351,18 +368,26 @@ impl Machine {
         }
     }
 
-    fn by_products_have_space(&self) -> bool {
-        if self.by_products.is_empty() {
-            return true;
-        }
-        if self.places_results {
-            return !self.result_stack_waits();
-        }
-        self.by_products.iter().all(|b| {
-            let quantity = self.inventory.get(b.item);
-            let next = (self.carried(b.carry_slot) + b.amount_per_craft + CARRY_EPSILON).floor();
-            !(quantity >= b.max_stack_size || quantity + next > b.max_stack_size)
-        })
+    /// A machine with by-products pays a craft whole: its products come out together, once each has room for its full
+    /// amount. A machine that places its results asks for no room (`result_stack_waits` stops it).
+    #[inline]
+    fn pays_whole_crafts(&self) -> bool {
+        !self.by_products.is_empty() && !self.places_results
+    }
+
+    /// Room for the by-product's full amount, also where a craft gives none of it. An amount above the stack asks for an
+    /// empty output, or the craft would wait for ever
+    fn by_product_has_space(&self, b: &ByProduct) -> bool {
+        let next = (self.carried(b.carry_slot) + b.amount_per_craft + CARRY_EPSILON).floor();
+        let asked = b.full_amount.max(next).min(b.max_stack_size);
+        self.inventory.get_near(b.item, b.near) + asked <= b.max_stack_size
+    }
+
+    /// Room for a payout, a craft's or the bonus bar's: every product at its full amount
+    #[inline]
+    fn has_space_for_payout(&self) -> bool {
+        self.has_output_space_for(self.output_amount)
+            && (!self.pays_whole_crafts() || self.by_products.iter().all(|b| self.by_product_has_space(b)))
     }
 
     /// Whole items of the main product where it comes by chance, the fraction carried on
@@ -404,11 +429,12 @@ impl Machine {
 
     #[inline]
     pub fn holds_products(&self) -> bool {
-        self.pending_output > 0.0 && !self.has_output_space_for(self.next_held_amount())
+        self.pending_output > 0.0
+            && !(if self.pays_whole_crafts() { self.has_space_for_payout() } else { self.has_output_space_for(self.next_held_amount()) })
     }
 
     pub fn bar_waits(&self) -> bool {
-        self.bonus_ready() && !self.has_output_space_for(self.output_amount)
+        self.bonus_ready() && !self.has_space_for_payout()
     }
 
     /// How far the bonus bar is past the point it pays from, in seconds of recipe time
@@ -432,11 +458,12 @@ impl Machine {
         ready
     }
 
+    /// A craft starts whatever the output holds: one without room waits when it is finished
     fn room_for_next_craft(&self) -> bool {
         if self.places_results && self.result_stack_waits() {
             return false;
         }
-        !self.holds_products() && self.by_products_have_space()
+        !self.holds_products()
     }
 
     /// Yield.outputFullCode() === NONE, its asks in its order
@@ -447,13 +474,7 @@ impl Machine {
         if self.holds_products() {
             return false;
         }
-        if !self.has_output_space_for(self.output_amount) {
-            return false;
-        }
-        if !self.by_products_have_space() {
-            return false;
-        }
-        self.output_item.is_none_or(|item| !(self.inventory.get_near(item, self.output_near) >= self.ingredients_blocked_at))
+        self.has_space_for_payout() && !self.output_blocked()
     }
 
     fn add_output(&mut self, amount: f64, sched: &mut Scheduling) {
@@ -473,6 +494,13 @@ impl Machine {
 
     #[inline]
     fn put_held_products_in_output(&mut self, sched: &mut Scheduling) {
+        if self.pays_whole_crafts() {
+            if self.pending_output > 0.0 && self.has_space_for_payout() {
+                self.pending_output = 0.0;
+                self.pay_craft(sched);
+            }
+            return;
+        }
         while self.pending_output > 0.0 {
             let amount = self.next_held_amount();
             if !self.has_output_space_for(amount) {
@@ -481,6 +509,17 @@ impl Machine {
             self.add_output(amount, sched);
             self.pending_output -= amount;
         }
+    }
+
+    /// Every product of one craft into the output, by-products last
+    fn pay_craft(&mut self, sched: &mut Scheduling) {
+        let amount = match self.output_by_chance {
+            None => self.output_amount,
+            Some(expected) => self.whole_of_main_product(expected),
+        };
+        self.add_output(amount, sched);
+        self.add_by_products(sched);
+        self.products_finished += 1;
     }
 
     #[inline]
@@ -497,14 +536,19 @@ impl Machine {
     }
 
     fn release_ready_bar(&mut self, sched: &mut Scheduling) {
-        while self.has_output_space_for(self.output_amount) {
+        while self.has_space_for_payout() {
             if let Some(fluid) = &mut self.fluid_byproduct {
                 fluid.produced += fluid.bonus;
             }
-            self.pending_output += match self.output_by_chance {
+            let bonus = match self.output_by_chance {
                 None => self.amount_per_bonus,
                 Some(_) => self.whole_of_main_product(self.amount_per_bonus),
             };
+            if self.pays_whole_crafts() {
+                self.add_output(bonus, sched); // the bar pays before a held craft; the by-products' share is in the crafts
+            } else {
+                self.pending_output += bonus;
+            }
             self.products_finished += 1;
             if let Some(timeline) = sched.fluid_timeline.as_mut() {
                 timeline.craft(EventKind::BonusPayout);
@@ -531,9 +575,10 @@ impl Machine {
         if let Some(fluid) = &mut self.fluid_byproduct {
             fluid.produced += fluid.normal;
         }
+        let whole = self.pays_whole_crafts();
         self.pending_output += match self.output_by_chance {
-            None => self.output_amount,
-            Some(expected) => self.whole_of_main_product(expected),
+            Some(expected) if !whole => self.whole_of_main_product(expected),
+            _ => self.output_amount,
         };
         if let Some(timeline) = sched.fluid_timeline.as_mut() {
             timeline.craft(EventKind::OrdinaryPayout);
@@ -541,8 +586,10 @@ impl Machine {
         // the bars were released above and this craft only takes room, so no bar can pay here
         self.put_held_products_in_output(sched);
         debug_assert!(self.nothing_to_release());
-        self.add_by_products(sched);
-        self.products_finished += 1;
+        if !whole {
+            self.add_by_products(sched);
+            self.products_finished += 1;
+        }
     }
 
     fn advance_bonus(&mut self, craft_progress: f64) {
@@ -867,20 +914,26 @@ impl Machine {
             MachineStatus::Working => Reason::HasInputs,
             // Yield.outputFullText(outputFullCode()): its asks in its order
             MachineStatus::FullOutput => {
-                let item = self.output_item.expect("a blocked item output");
-                let quantity = self.inventory.get(item);
                 if self.places_results && self.result_stack_waits() {
                     let item = self.results.iter().find(|&&(item, stack)| self.inventory.get(item) >= stack).expect("a waiting result").0;
-                    Reason::ResultStackWaits { item, target }
-                } else if self.holds_products() {
-                    Reason::HoldsProducts { item, stack: self.output_stack_size }
-                } else if !self.has_output_space_for(self.output_amount) {
-                    Reason::NoRoomForCraft { amount: self.output_amount, item, stack: self.output_stack_size }
-                } else if !self.by_products_have_space() {
-                    Reason::ByProductFull
-                } else {
-                    Reason::AtOutputBlock { item, quantity, blocked_at: self.ingredients_blocked_at }
+                    return Reason::ResultStackWaits { item, target };
                 }
+                let full_by_product = self.by_products.iter().find(|b| self.pays_whole_crafts() && !self.by_product_has_space(b));
+                let main = self.output_item.expect("a blocked item output");
+                if self.holds_products() {
+                    return match full_by_product {
+                        Some(b) if self.has_output_space_for(self.output_amount) => Reason::HoldsProducts { item: b.item, stack: b.max_stack_size },
+                        _ => Reason::HoldsProducts { item: main, stack: self.output_stack_size },
+                    };
+                }
+                if !self.has_output_space_for(self.output_amount) {
+                    return Reason::NoRoomForCraft { amount: self.output_amount, item: main, stack: self.output_stack_size };
+                }
+                if full_by_product.is_some() {
+                    return Reason::ByProductFull;
+                }
+                let view = self.output_views.iter().find(|v| self.inventory.get_near(v.item, v.near) >= v.blocked_at).expect("a product at its output block");
+                Reason::AtOutputBlock { item: view.item, quantity: self.inventory.get(view.item), blocked_at: view.blocked_at }
             }
             MachineStatus::ItemIngredientShortage if from == MachineStatus::FullOutput => {
                 let item = self.output_item.expect("a previously blocked item output");
@@ -1257,7 +1310,7 @@ mod tests {
     #[test]
     fn ts_pays_several_full_bars_at_once() {
         let mut m = gear_machine(1.0, 450.0);
-        m.output_views = vec![(1, 100.0)];
+        m.output_views = vec![OutputView { item: 1, blocked_at: 100.0, near: 0 }];
         let mut s = no_scheduling();
         m.advance_bonus(1.0);
         assert!((m.bonus_progress - 4.5).abs() < 5e-13);
@@ -1311,7 +1364,7 @@ mod tests {
     fn ts_holds_a_crafts_products_that_do_not_fit() {
         let mut m = gear_machine(1.0, 0.0);
         m.output_amount = 2.0;
-        m.output_views = vec![(1, 200.0)];
+        m.output_views = vec![OutputView { item: 1, blocked_at: 200.0, near: 0 }];
         let mut s = no_scheduling();
         m.inventory.add(1, 99.0);
         m.finish_craft(&mut s);
@@ -1330,7 +1383,8 @@ mod tests {
         m.inventory = Inventory { records: vec![(0, 0.0), (1, 0.0), (2, 0.0)], constant: false, writes: 0 };
         m.output_by_chance = Some(0.993);
         m.results = vec![(1, 100.0), (2, 100.0)];
-        m.by_products = vec![ByProduct { item: 2, max_stack_size: 100.0, amount_per_craft: 0.007, carry_slot: 1 }];
+        m.by_products = vec![ByProduct { item: 2, max_stack_size: 100.0, full_amount: 1.0, amount_per_craft: 0.007, carry_slot: 1, near: 2 }];
+        m.output_views = vec![OutputView { item: 1, blocked_at: 2.0, near: 1 }, OutputView { item: 2, blocked_at: 2.0, near: 2 }];
         m.carry = vec![-1.0, -1.0];
         m
     }
@@ -1353,12 +1407,55 @@ mod tests {
         assert_eq!(m.carry, vec![main, libm::fmaximum(0.0, by - (by + 1e-9).floor())]);
     }
 
-    /// "names a by-product that has filled its stack": the next craft has no room
+    /// A craft without room for a by-product starts, and waits whole when it is finished (Factorio 2.1.24,
+    /// `tests/game/mechanics/output-block/`): the room is asked for the full amount, also where the craft gives none
     #[test]
-    fn ts_a_full_by_product_stops_the_next_craft() {
+    fn a_craft_without_room_for_a_by_product_starts_and_waits_whole() {
         let mut m = uranium_machine();
+        let mut s = no_scheduling();
         m.inventory.add(2, 100.0);
-        assert!(!m.output_full_code_is_none() && !m.room_for_next_craft());
+        assert!(m.room_for_next_craft() && !m.output_full_code_is_none());
+        m.finish_craft(&mut s);
+        assert!(m.holds_products() && !m.room_for_next_craft() && m.nothing_to_release());
+        assert_eq!((m.products_finished, m.inventory.get(1), m.inventory.get(2), m.total_crafted), (0, 0.0, 100.0, 0.0));
+        assert_eq!(m.carry, vec![-1.0, -1.0], "a held craft gives nothing yet");
+        // a held craft takes no lean step and stays held through a visit
+        m.seconds = 0.1;
+        assert!(!m.lean_step());
+        m.seconds = 0.0;
+        m.release(&mut s);
+        assert_eq!(m.products_finished, 0);
+        m.take_output(2, 1.0, &mut s);
+        m.release(&mut s);
+        assert_eq!((m.pending_output, m.products_finished, m.inventory.get(2)), (0.0, 1, 99.0));
+        assert_eq!(m.carry, vec![0.993, 0.007]);
+    }
+
+    /// Either product keeps ingredients out at its own block
+    #[test]
+    fn a_by_product_keeps_ingredients_out_at_its_own_block() {
+        for item in [1, 2] {
+            let mut m = uranium_machine();
+            m.inventory.add(item, 1.0);
+            assert!(!m.output_blocked());
+            m.inventory.add(item, 1.0);
+            assert!(m.output_blocked() && !m.output_full_code_is_none() && m.room_for_next_craft());
+        }
+    }
+
+    /// An amount above the stack comes out of an empty output, or it would wait for ever
+    #[test]
+    fn a_by_product_of_more_than_a_stack_waits_for_an_empty_output() {
+        let mut m = uranium_machine();
+        m.by_products[0] = ByProduct { max_stack_size: 1.0, full_amount: 1.0, amount_per_craft: 2.5, ..m.by_products[0] };
+        let mut s = no_scheduling();
+        m.finish_craft(&mut s);
+        assert_eq!((m.products_finished, m.inventory.get(2)), (1, 2.0));
+        m.finish_craft(&mut s);
+        assert!(m.holds_products());
+        m.take_output(2, 2.0, &mut s);
+        m.release(&mut s);
+        assert_eq!((m.products_finished, m.inventory.get(2)), (2, 3.0));
     }
 
     /// "names the result a stack of which waits in a placer's output": a recycler holds no products, a stack stops it
@@ -1368,7 +1465,7 @@ mod tests {
         m.inventory = Inventory { records: vec![(0, 0.0), (1, 0.0), (2, 0.0)], constant: false, writes: 0 };
         m.places_results = true;
         m.results = vec![(1, 200.0), (2, 200.0)];
-        m.by_products = vec![ByProduct { item: 2, max_stack_size: 200.0, amount_per_craft: 0.5, carry_slot: 1 }];
+        m.by_products = vec![ByProduct { item: 2, max_stack_size: 200.0, full_amount: 1.0, amount_per_craft: 0.5, carry_slot: 1, near: 2 }];
         m.carry = vec![-1.0, -1.0];
         assert!(m.output_full_code_is_none());
         m.inventory.add(2, 200.0);
