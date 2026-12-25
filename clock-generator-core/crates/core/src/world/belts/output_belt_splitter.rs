@@ -11,6 +11,9 @@ pub(crate) const NO_CUT: i64 = i64::MAX;
 /// positions. One line nearer than the tile of a side load (two beside the inner lane of a turn), two lines nearer than the
 /// tile of an inserter's drop; the nearest one holds. The game makes a cut some time after the first stack comes onto the
 /// tile, the model has it from the start. Drops with 0 and with 2 lines between are not measured.
+/// In three forms the game cuts at another line than this: a drop on the outer lane of a turn right before the inner lane of the
+/// next turn, and a drop on the tile of a side load or on the next one
+/// (clock-generator/tests/game/mechanics/splitter/cut-places.test.ts).
 pub(crate) fn cut_before(lines: &[JoinLine], drops: &[(i64, usize, i64)], input: usize) -> i64 {
     const TILE: i64 = 256;
     const TURN_INNER: i64 = 106;
@@ -225,5 +228,14 @@ mod tests {
         // beside a turn's inner lane one belt further, beside its outer lane not
         assert_eq!([106, 295].map(|turn| cut(&[256, turn, 256], &[2], &[])), [179, 435]);
         assert_eq!(cut(&BELTS, &[2, 5], &[4]), 435);
+    }
+
+    /// The game cuts these three lanes at another line, 256, 768 and 768 before the input line's start; the model as join-model.ts
+    /// (clock-generator/tests/game/mechanics/splitter/cut-places.test.ts)
+    #[test]
+    fn three_lanes_are_cut_where_the_join_model_cuts_them_and_not_where_the_game_does() {
+        assert_eq!(cut(&[256, 256, 256, 106, 295, 256, 256, 256], &[], &[4]), 179 + 512);
+        assert_eq!(cut(&[256; 8], &[4], &[3]), 179 + 256);
+        assert_eq!(cut(&[256; 8], &[4], &[4]), 179 + 512);
     }
 }

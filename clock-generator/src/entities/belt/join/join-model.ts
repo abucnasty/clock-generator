@@ -513,8 +513,11 @@ export class JoinModel {
      * than the tile of a side load (two beside the inner lane of a turn), two lines nearer than the tile of an inserter's
      * drop. The nearest cut holds; there is none where no line is left between. The game makes a cut some time after the first
      * stack comes onto that tile (within 948 ticks of the build in the recordings), the model has it from the start.
-     * Whether a lane is ever whole again is not known, the model keeps the cut. Drops with 0 and with 2 lines between are not
-     * measured. A line longer than a tile counts as straight belts.
+     * The game can make a lane whole again long after its last drop, the model keeps the cut. Drops with 0 and with 2 lines
+     * between are not measured. In three forms the game cuts at another line than this: a drop on the outer lane of a turn
+     * right before the inner lane of the next turn, and a drop on the tile of a side load or on the next one
+     * (tests/game/mechanics/splitter/cut-places.test.ts).
+     * A line longer than a tile counts as straight belts.
      */
     private cutBefore(input: Line, drops: NonNullable<JoinLayout["drops"]>): number {
         /** The downstream edges of the tiles from the input line back */
