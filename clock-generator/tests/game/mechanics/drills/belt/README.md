@@ -18,6 +18,8 @@ always has more ready than it can place.
 | `switched-off` | each drill switched off by its circuit condition with a part of a stack or full drops held, around the update of its first drop, and while it waits on a shut belt |
 | `same-tile` | two drills onto one tile, in both build orders; as `on-top` two at one place, which only a script can build |
 | `belt-after-drill` | the belt built right after the drill, or 100 or 400 updates later |
+| `both-bars` | electric and big drills with level 3 modules and mining research that fill both bars in one update now and then, at belt stack capacity 1, and one at 4 |
+| `next-belt` | a burner drill right of the belt behind single items that pass 1/256 to 6/256 beyond the start of the next tile, with a log of which belts the game holds as one transport line |
 | `capacity` | the big drill at belt stack capacity 1, 2 and 3, plain and with plenty |
 
 What the recordings show, in Factorio 2.1.24:
@@ -33,9 +35,13 @@ What the recordings show, in Factorio 2.1.24:
 - **No room.** Only the next stack at or past the spot moves the place back. The drill waits when a stack stands exactly at the spot after the
   belt moved, and when one stands at the place it would land on or between that and the spot. A stack further behind does not stop a drop,
   however near: the new stack can stand 7/256 ahead of it.
+- **The next belt.** A stack on the next belt moves the place back only while the game holds both belts as one transport line. New belts start
+  as two lines and join after 4 to 269 updates here. While they are two, the new stack lands a step past the spot, up to 6/256 too near the stack
+  ahead, and the next update sets it back to 64/256 behind it. Of the drills recorded here only a burner drill right of the belt drops near enough to the next belt for this.
 - **Cadence.** With plenty and an open belt the drill drops every 2 ticks: 30 items a second for an electric drill, 120 in stacks of 4.
 - **More than a stack.** A drill that still holds a full drop after dropping one waits and does not mine in that tick. With less left it
-  mines. So on scrap at 185 items a second its bars stand in the ticks in which it has a second stack.
+  mines. So on scrap at 185 items a second its bars stand in the ticks in which it has a second stack. With ordinary bonuses the same happens
+  to a drill that drops single items: when both bars fill in one update, it drops one item, stands for that update and drops the other in the next.
 - **A row.** The drills at the start of the belt keep their rate and the last ones get what is left. Six electric drills of 8 items a second
   give 8, 8, 8, 6.1, 0 and 0 (updates 201 to 600). Drills on both sides do not affect each other.
 - **Passing items.** Behind single items every 2 ticks, that is without a gap, the big drill drops nothing until the lane shifts.
