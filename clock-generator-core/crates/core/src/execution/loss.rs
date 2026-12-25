@@ -2401,8 +2401,8 @@ mod tests {
             exporter["overrides"]["enable_control"]["decider_build_order"] = json!(2);
             config["inserters"].as_array_mut().unwrap().push(exporter);
         }).trials[0];
-        assert_eq!(trial.output_per_bin[1..], [48.0; 39]);
         assert!(trial.judged.recovers, "{:?}", trial.export_shortfalls);
+        assert_eq!(trial.output_per_bin[1..], [48.0; 39]);
     }
 
     #[test]
