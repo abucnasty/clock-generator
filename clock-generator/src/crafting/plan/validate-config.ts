@@ -9,7 +9,7 @@ import type { ReadableEntityRegistry } from "../../entities";
 import { outputSwingsPerCycleOf, skippedOutputShareError } from "./allocation";
 import { plannedOutputCycleOf, transferPlanOf, type PreparedCrafts } from "./unclocked-run-helpers";
 import { withTickPurpose } from "../run-log/tick-ledger";
-import { assertResultsNotTooSlow, coreFluidCheck, corePrepare } from "./core-check";
+import { assertCanClock, coreFluidCheck, corePrepare } from "./core-check";
 import { assertBuildChecks } from "./unclocked-run-build";
 import { isFluidSetpoint } from "../../config/setpoint-check";
 import { splitterRouteNoteOf } from "../../config/splitter-feeds";
@@ -94,13 +94,13 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
 }
 
 /**
- * A destroyed target is planned arithmetically, and the simulator only says whether its own plan refuses the results as
- * too slow, for the build that a generation clocks. Every other build uses the simulator's prepare.
+ * A destroyed target is planned arithmetically, and the simulator only says whether it refuses the build that a
+ * generation clocks, in words for the user. Every other build uses the simulator's prepare.
  */
 function preparedBuildOf(config: Config): { entity_registry: ReadableEntityRegistry; crafts: PreparedCrafts } {
     const entity_registry = createEntityRegistryFromConfig(config);
     if (config.setpoint.counts === "destroyed") {
-        withTickPurpose("config_check", () => assertResultsNotTooSlow(withoutOutsideSupply(config)), { claim: true });
+        withTickPurpose("config_check", () => assertCanClock(withoutOutsideSupply(config)), { claim: true });
         return { entity_registry, crafts: new Map() };
     }
     const { crafts } = withTickPurpose("config_check", () => corePrepare(config, false), { claim: true });
