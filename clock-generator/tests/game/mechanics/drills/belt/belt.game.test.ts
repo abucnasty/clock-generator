@@ -8,7 +8,7 @@ import {recordInFactorio} from "../../../../../src/harness/factorio-harness";
 import {decompressed, writeCommitted} from "../../../../committed-data.cjs";
 import {composeProbeSource} from "../../../helpers/probe-source";
 import {BELT_GAMES} from "./cases";
-import {dropsOf, firstInPlace, heldAfterDrop, laneOf, readGame, stacksOf, strayLandings, takesInFront} from "./recording";
+import {dropsOf, firstInPlace, heldAfterDrop, laneOf, readGame, stacksOf, strayLandings, takesInFront, turns} from "./recording";
 
 /**
  * Drills dropping onto turbo belts, logged every tick (probe.lua), many cells in a game. DRILLS_CAPTURE_DIR/<game>/<cell>.json.zst keeps
@@ -74,6 +74,11 @@ for (const {name, cells} of BELT_GAMES) test(`drills onto a belt: ${name}`, asyn
                 const held = heldAfterDrop(recording, drops);
                 expect(held.length > 0, `${cell.name}: held a second drop`).toBe(cell.capacity === 1);
                 expect(held.filter(t => !drops.some(drop => drop.t === t + 1)), `${cell.name}: held for more than an update`).toEqual([]);
+            }
+            // of two drills at one place that both wait, the one that has waited longer drops first
+            if (name === "same-update" && cell.drills.length === 2) {
+                const order = turns(recording, 1000), places = cell.open.reduce((sum, [from, to]) => sum + (to - from) / 2 + 1, 0);
+                expect(order, `${cell.name}: in turn`).toEqual(Array.from({length: places}, (_, i) => i % 2));
             }
             if (cell.drills.length === 1 && !cell.frozen) expect(strayLandings(recording, drops)).toEqual([]);
         }
