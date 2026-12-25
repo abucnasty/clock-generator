@@ -140,6 +140,12 @@ impl SharedLane {
         true
     }
 
+    /// Whether `place_produced_stack` would put a stack down in this update. It places nothing.
+    pub(crate) fn has_room_for_produced_stack(&mut self, tick: i64, spot: f64) -> bool {
+        self.advance_to(tick);
+        drop_landing(spot, self.speed, &self.stacks).is_some()
+    }
+
     pub(crate) fn clear_produced_stock(&mut self, tick: i64) {
         self.advance_to(tick);
         self.drained += self.items();
@@ -1139,6 +1145,41 @@ mod tests {
         assert!(differences.is_empty(), "{} lanes differ; the first: {}", differences.len(), differences[0]);
         // the comparison is not empty: the settled walk did skip stacks
         assert!(skipped > 0);
+    }
+
+    /// Two equal lanes with the same drops and takes, one of them asked for room at random ticks between them, also where many
+    /// ticks pass before a lane is next used: they stay equal, and the answer is what a drop in that tick then finds.
+    #[test]
+    fn asking_for_room_changes_nothing_later() {
+        let mut answers = [0; 2];
+        for seed in 0..400 {
+            let mut next = random(seed);
+            let args = random_args(&mut next);
+            let end = args.length_tiles * 256.0;
+            let mut asked = SharedLane::new(args);
+            let mut plain = asked.clone();
+            let mut tick = 0;
+            for _ in 0..150 {
+                tick += pick(&mut next, &[1, 1, 2, 7, 60]);
+                let spot = (next() * end).floor();
+                if next() < 0.7 {
+                    let room = asked.has_room_for_produced_stack(tick, spot);
+                    assert_eq!(asked.clone().place_produced_stack(tick, spot, 1.0), room);
+                    answers[room as usize] += 1;
+                }
+                if next() < 0.5 {
+                    tick += pick(&mut next, &[0, 0, 1, 40]);
+                    if next() < 0.5 && plain.cuts.is_none() {
+                        assert_eq!(asked.place_produced_stack(tick, spot, 1.0), plain.place_produced_stack(tick, spot, 1.0));
+                    } else {
+                        let mut last = [f64::NEG_INFINITY; 2];
+                        assert_eq!(reach_take(&mut asked, end, 256.0, &mut last[0], tick, 4.0), reach_take(&mut plain, end, 256.0, &mut last[1], tick, 4.0));
+                    }
+                    assert_eq!(asked, plain, "seed {seed}, tick {tick}");
+                }
+            }
+        }
+        assert!(answers.iter().all(|&count| count > 1000), "{answers:?}");
     }
 
     #[test]

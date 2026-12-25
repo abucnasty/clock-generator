@@ -309,3 +309,32 @@ fn joined_output_lines_go_on_from_a_kept_warm_up() {
         assert!(kept.warm_ups_kept().0 >= 3, "{order:?}");
     }
 }
+
+/// The count of the wake-ups only reads the recording: a run that asks for it and one that does not share a warm-up, give the same
+/// answer beside it, and weigh the same among the kept answers, so that a session drops the same ones
+#[test]
+fn a_count_of_the_wake_ups_changes_no_warm_up_and_no_kept_answer() {
+    let plain = json!({"cold_start": true, "fill_start": true, "window_cycle_ticks": 240, "warmup_window_cycles": 2, "simulate_window_cycles": 9,
+        "machine_stock": true, "stock_detail": "wake-ups", "detect_repeat": true, "record_next_repeat": true, "record_histories": false});
+    let inserter = |id: u32, source: Value, sink: Value| json!({"inserter_id": format!("inserter:{id}"), "source_machine_id": source, "sink_machine_id": sink,
+        "source_placer_id": null, "return_ticks": 5, "hand_size": 2, "stack_size": 2, "hand_sizes": [], "belt_lines": []});
+    let counted = with(&plain, json!({"wake_count": {"inserters": [inserter(1, Value::Null, json!("machine:1")), inserter(2, json!("machine:1"), Value::Null)]}}));
+    for log in [json!({}), json!({"record_timetable": true, "log_timetable": true})] {
+        let ask = |options: &Value| Asked { config: gears().to_string(), options: with(options, log.clone()).to_string(), copies: None, members: Members { stock: true, ..Default::default() } };
+        let weight = |options: &Value| {
+            let mut session = session(WARM_UPS_KEPT_BYTES);
+            answer(&mut session, &ask(options)).unwrap();
+            (session.answers_kept(), session.warm_ups_kept())
+        };
+        assert_eq!(weight(&counted), weight(&plain));
+        for (first, second) in [(&counted, &plain), (&plain, &counted)] {
+            let mut kept = session(WARM_UPS_KEPT_BYTES);
+            let answers = [first, second].map(|options| answer(&mut kept, &ask(options)).unwrap().0);
+            assert_eq!((kept.warm_ups_kept().0, kept.warm_ups_kept().1), (1, 1));
+            let counts = answers.clone().map(|mut answer| answer.as_object_mut().unwrap().remove("wake_count").map(|count| (count, answer)));
+            let (count, rest) = counts.into_iter().flatten().next().unwrap();
+            assert_eq!(count["inserters"].as_array().unwrap().len(), 2);
+            assert!(answers.contains(&rest), "the answer without the count");
+        }
+    }
+}

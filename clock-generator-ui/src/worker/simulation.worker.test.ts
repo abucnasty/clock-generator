@@ -1531,31 +1531,66 @@ if (part === 'main') describe('the shared hand of a recycler that places its res
         });
     });
 
-    it('keeps the plain planner refusal when the inserter takes without waiting for a full hand', async () => {
-        const build: Config = {
+    describe('of a target that counts the items destroyed', () => {
+        const destroying = (prototype: 'stack-inserter' | 'bulk-inserter', items_per_second: number): Config => ({
             ...config,
-            setpoint: { ...config.setpoint, item: fixtureItem("processing-unit"), counts: 'destroyed' },
-            inserters: config.inserters.map(inserter => inserter.id === 7 ? { ...inserter, prototype: 'bulk-inserter' } : inserter),
+            setpoint: { ...config.setpoint, item: fixtureItem("processing-unit"), counts: 'destroyed', items_per_second },
+            inserters: config.inserters.map(inserter => inserter.id === 7 ? { ...inserter, prototype } : inserter),
+        });
+        /** What Check, the at-target preview and Generate answer, with the types of the generation's responses in order */
+        async function answersOf(build: Config) {
+            const checked = await validate(67, build);
+            const preview = await queryWorker(69, { kind: 'machine-target-rates', config: build });
+            const offset = posted.length;
+            const plan = await send({ type: 'plan', runId: 68, config: build, streamLogs: true });
+            return { checked, preview, plan, stream: posted.slice(offset).map(response => response.type) };
+        }
+        const ratesOf = (crafts_per_second: number) => [{
+            machine_id: 1, output_rate_per_second: expect.closeTo(5 * crafts_per_second), crafting_share: expect.closeTo(crafts_per_second / 1.6),
+            outputs: [
+                { item_name: fixtureItem("electronic-circuit"), rate_per_second: expect.closeTo(5 * crafts_per_second) },
+                { item_name: fixtureItem("advanced-circuit"), rate_per_second: expect.closeTo(crafts_per_second / 2) },
+            ],
+        }];
+        const expectAccepted = async (build: Config, checked: WorkerResponse, cycles: { cycle_ticks: number; window_cycle_ticks: number }) => {
+            expect.soft(checked).toMatchObject({ type: 'validated', requestId: 67, validation: { counts: 'destroyed', ...cycles } });
+            expect.soft(listed(await coverageOf(build), build.machines).filter(issue => issue.blocks_generation)).toEqual([]);
         };
-        const checked = await validate(67, build) as ValidationFailedResponse;
-        const preview = await queryWorker(69, { kind: 'machine-target-rates', config: build });
-        const offset = posted.length;
-        const plan = await send({ type: 'plan', runId: 68, config: build, streamLogs: true });
 
-        expect.soft(checked).toStrictEqual({ type: 'validation-failed', requestId: 67, message: problem, internal: undefined, diagnostics: undefined });
-        expect.soft(preview).toStrictEqual({ type: 'query-failed', requestId: 69, message: problem });
-        const stream = posted.slice(offset);
-        expect.soft(stream.some(response => response.type === 'log' && response.runId === 68)).toBe(true);
-        expect.soft(stream.filter(response => response.type !== 'log').map(response => response.type)).toEqual(['core-counts', 'error']);
-        expect.soft(plan).toStrictEqual({ type: 'error', runId: 68, message: problem, stack: expect.any(String) });
-        if (plan.type !== 'error') throw new Error('Expected the plain planner refusal');
-        expect.soft(plan.stack?.split('\n')[0]).toBe(`Error: ${problem}`);
+        it('refuses a stack inserter with the ordered problems in every request', async () => {
+            const build = destroying('stack-inserter', 0.1);
+            const { checked, preview, plan, stream } = await answersOf(build);
+            expect.soft(checked).toStrictEqual({ type: 'validation-failed', requestId: 67, message, internal: undefined,
+                diagnostics: [{ kind: 'refusal', opening, problems: [problem] }] });
+            expect.soft(preview).toStrictEqual({ type: 'query-failed', requestId: 69, message });
+            expect.soft(plan).toMatchObject({ type: 'error', runId: 68, message });
+            expect.soft(stream).toEqual(['core-counts', 'error']);
+        });
 
-        const issues = listed(nothing_live, build.machines, checked);
-        expect(issues).toHaveLength(1);
-        expect(issues[0]).toMatchObject({ id: 'engine-check', text: checked.message, blocks_generation: true, source: 'engine' });
-        expect(issues[0].inserters).toBeUndefined();
-        expect([...refusedInserterIdsOf(issues)]).toEqual([]);
+        it('gives a bulk inserter, which does not wait for a full hand, a clock that holds', async () => {
+            const build = destroying('bulk-inserter', 0.5);
+            const { checked, preview, plan, stream } = await answersOf(build);
+            await expectAccepted(build, checked, { cycle_ticks: 1920, window_cycle_ticks: 5760 });
+            expect.soft(preview).toStrictEqual({ type: 'answer', requestId: 69, answer: ratesOf(0.5) });
+            expect.soft(stream).not.toContain('error');
+            expect(plan, plan.type === 'error' ? plan.message : undefined).toMatchObject({ type: 'primary-completed', runId: 68 });
+            expect((plan as PrimaryCompletedResponse).primary!.alternatives).toMatchObject([{
+                verdict: 'stable', assessment: { holds: true, disturbance_trial: { survives: true }, items_per_second: expect.closeTo(0.5) },
+                clockWindows: { 'inserter:7': expect.arrayContaining([{ start: expect.any(Number), end: expect.any(Number) }]) },
+            }]);
+        });
+
+        it('accepts a bulk inserter in Check at a rate whose rare results the simulator cannot plan', async () => {
+            const build = destroying('bulk-inserter', 0.1);
+            const not_planned = 'machine:1: windows of results that come too rarely for whole hands (exhaustPlan, not ported)';
+            const { checked, preview, plan, stream } = await answersOf(build);
+            await expectAccepted(build, checked, { cycle_ticks: 19200, window_cycle_ticks: 19200 });
+            expect.soft(preview).toStrictEqual({ type: 'answer', requestId: 69, answer: ratesOf(0.1) });
+            expect.soft(stream).toEqual(['core-counts', 'error']);
+            expect.soft(plan).toStrictEqual({ type: 'error', runId: 68, message: not_planned, stack: expect.any(String) });
+            if (plan.type !== 'error') throw new Error('Expected the refusal of the simulator');
+            expect.soft(plan.stack?.split('\n')[0]).toBe(`Error: ${not_planned}`);
+        });
     });
 });
 

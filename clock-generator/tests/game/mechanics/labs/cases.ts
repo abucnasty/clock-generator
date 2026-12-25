@@ -60,6 +60,8 @@ export interface LabCell {
     bar?: number;
     /** Packs of every other kind at the start, all legendary, enough for the whole run */
     others?: number;
+    /** The other kinds come only in this tick */
+    others_from?: number;
     /** run: the lab uses its packs; arm and set: trials at chosen counts, see probe.lua */
     mode: "run" | "arm" | "set";
     trials_from?: number;
@@ -67,7 +69,28 @@ export interface LabCell {
     tests?: LabTest[];
     /** The last tick of the log */
     until?: number;
-    events?: {t: number; op: "insert" | "count" | "bar"; count?: number; quality?: string; bar?: number}[];
+    /** The inserter is enabled by this clock of the run; the update of tick `opens`, or a whole cycle later, is the first of a window */
+    clock?: {name: string; opens: number};
+    /** A second kind of pack on the right lane of the belt, with its packs in the lab at the start; the tested kind is on the left lane */
+    second?: {name: string; count: number};
+    events?: {t: number; op: "insert" | "count" | "bar" | "others" | "spoil" | "clear-trash"; count?: number; quality?: string; bar?: number; spoils?: number}[];
+    /** The tick at which the packs spoil that lie in the lab at the start */
+    spoils?: number;
+    /** The tick at which the packs of the chest or the belt spoil */
+    source_spoils?: number;
+    /** A belt that stops in front of the arm gets only `count` packs, which spoil at tick `spoils`; from tick `again` on it is kept full */
+    supply?: {count: number; spoils: number; again: number};
+    /** The first full hand on its way to the lab from this tick on is made to spoil in the next tick */
+    spoil_hand?: number;
+    /** It is made to spoil as soon as it is full, two updates before it arrives */
+    spoil_early?: boolean;
+    /** From this tick on a bulk inserter takes from the lab into a chest, with a filter on this item or without */
+    out?: {from: number; filter?: string};
+}
+
+export interface LabClock {
+    cycle: [number, number];
+    window: number;
 }
 
 /** One game: every cell stands beside the others for the same ticks */
@@ -87,6 +110,18 @@ export interface LabRun {
     lead?: number;
     /** The research speed of the biolabs with `tests`, from which the probe sets the started pack */
     speed?: number;
+    /** The pack under test, red science without it */
+    pack?: string;
+    /** The researches whose times the log describes */
+    technologies?: string[];
+    /** The pack under test spoils, and `control` is a kind beside it that does not: the log has when each stack spoils */
+    spoiling?: {control: string};
+    /** A shorter log: see options.brief in probe.lua */
+    brief?: boolean;
+    /** Window cycles of p / q ticks, in which an inserter is enabled for `window` ticks */
+    clocks?: Record<string, LabClock>;
+    /** So many ticks after the position of the clock is in the window the inserter is enabled */
+    clock_delay?: number;
     forces: LabForce[];
     cells: LabCell[];
 }
@@ -98,6 +133,8 @@ export const HUNDRED_TWENTY = "research-productivity";
 /** A research of 60 seconds a unit that is done after its one level of 2,000 units; nothing follows from it */
 export const FINITE = "foundation";
 
+/** A kind of pack that both researches use, for the inserters that bring two kinds */
+const SECOND = "logistic-science-pack";
 const PRODUCTIVITY = {name: "productivity-module-3", count: 4};
 const OTHERS = 200;
 /** A level so high that it does not end in the run */
@@ -247,6 +284,82 @@ const swapped = (force: string): LabCell[] => {
     ];
 };
 
+/** Window cycles beside the 230400 / 889 = 259.168 ticks that a hand of 16 lasts at 60 seconds: A is that cycle, C is too short by 0.168 ticks */
+export const CLOCKS: Record<string, LabClock> = {
+    A: {cycle: [230400, 889], window: 20},
+    B: {cycle: [240, 1], window: 120},
+    C: {cycle: [259, 1], window: 20},
+    D: {cycle: [240, 1], window: 90},
+};
+/** The updates in which a level ends: every fourth cycle of the clocks of 240 ticks */
+const LEVELS = Array.from({length: 12}, (_, index) => 960 * (index + 1));
+/** From 60 to 120 seconds at the first of these ticks, back at the second, and so on; the update of the tick has the new research */
+export const SHIFTS = Array.from({length: 9}, (_, index) => 1200 * (index + 1) + 3);
+
+/** Inserters with a hand of 16 on a clock, or always enabled; two: a second kind of pack on the belt */
+const clocked = (force: string, source: "belt" | "chest" | "two", clocks: [name: string, opens?: number][]): LabCell[] => clocks.map(([clock, opens]) => ({
+    name: `${force}-${source}-${clock}${opens === undefined ? "" : `-${opens}`}`, force, beacons: 16, modules: PRODUCTIVITY, hand: 16,
+    source: source === "chest" ? "chest" : "belt", count: 20, others: OTHERS, mode: "run",
+    ...(opens !== undefined && {clock: {name: clock, opens}}), ...(source === "two" && {second: {name: SECOND, count: 20}})}));
+
+/** The only pack that spoils */
+export const SPOILS = "agricultural-science-pack";
+/** The ticks in which a fresh one spoils */
+export const SPOIL_TICKS = 216_000;
+/** An infinite research of 60 seconds that takes it, with 7 kinds of packs */
+export const SIXTY_SPOILS = "asteroid-productivity";
+const FAR = {[SIXTY_SPOILS]: 20, [HUNDRED_TWENTY]: 40};
+const RESEARCH = {60: SIXTY_SPOILS, 120: HUNDRED_TWENTY} as const;
+const TIMES = [60, 120] as const;
+/** The tick at which packs spoil that are `percent` fresh at the start */
+const freshly = (percent: number) => percent * SPOIL_TICKS / 100;
+export const FRESHNESS = [100, 95, 90, 80, 50, 10];
+
+const spoiling = (name: string, force: string, more: Partial<LabCell>): LabCell => ({name, force, beacons: 16, modules: PRODUCTIVITY, hand: 16,
+    source: "none", count: 200, spoils: freshly(100), others: OTHERS, mode: "run", ...more, events: [{t: 3000, op: "others"}, ...more.events ?? []]});
+
+/** One lab to a force, so that the progress is that of the lab */
+const ages = TIMES.flatMap(time => FRESHNESS.map(percent => spoiling(`age-${time}-${percent}`, `age-${time}-${percent}`, {spoils: freshly(percent)})));
+
+const limits = TIMES.flatMap(time => (["chest", "belt"] as const).flatMap(source => [100, 80, 50].map(percent =>
+    spoiling(`limit-${time}-${source}-${percent}`, `s${time}`, {source, count: 20, spoils: freshly(percent), source_spoils: freshly(percent)}))));
+
+/** The lab gets 20 packs of its own freshness three times, and hands of the other one go in */
+const mixes = TIMES.flatMap(time => [[50, 100], [100, 50]].map(([lab, source]) => spoiling(`mix-${time}-${lab}-gets-${source}`, `s${time}`, {source: "chest",
+    count: 20, spoils: freshly(lab), source_spoils: freshly(source), events: [2000, 4000].map(t => ({t, op: "insert" as const, count: 20, spoils: freshly(lab)}))})));
+
+const gone = TIMES.flatMap(time => [
+    // a lab at work whose packs are about to spoil: 100 ticks before that, 1,000, 2,500 and 5,000
+    spoiling(`gone-${time}-working`, `s${time}`, {spoils: 100,
+        events: [[1000, 1000], [2000, 2500], [4000, 5000]].map(([t, left]) => ({t, op: "insert" as const, count: 200, spoils: t + left}))}),
+    // a lab that lacks the other packs until tick 600, with fresh packs in the chest; later its packs are made to spoil, 200 at a time at last
+    spoiling(`gone-${time}-idle`, `s${time}`, {source: "chest", count: 30, others_from: 600, spoils: 300, source_spoils: freshly(100), events: [
+        {t: 1500, op: "spoil", spoils: 1501}, {t: 2300, op: "spoil", spoils: 2301},
+        ...[3100, 3900, 4700].flatMap(t => [{t, op: "insert" as const, count: 200, spoils: freshly(100)}, {t: t + 1, op: "spoil" as const, spoils: t + 2}])]}),
+    spoiling(`gone-${time}-hand-over-lab`, `s${time}`, {source: "chest", count: 20, source_spoils: freshly(100), spoil_hand: 300}),
+    // 8 packs on the belt, so the hand waits over it for more; fresh ones follow at tick 1,000
+    spoiling(`gone-${time}-hand-over-belt`, `s${time}`, {source: "belt", count: 5, source_spoils: freshly(100), supply: {count: 8, spoils: 500, again: 1000}}),
+]);
+
+/** Slow labs (speed 2) whose started pack lasts for long; the packs behind it change their freshness on the way */
+const slow = TIMES.map(time => spoiling(`slow-${time}`, `slow${time}`, {beacons: 0, count: 20, spoils: freshly(50),
+    events: [{t: 1000, op: "spoil", spoils: freshly(80)}]}));
+
+/** 200 packs that spoil at tick 10 in a lab that lacks the other packs fill its trash; those come at tick 20 */
+const FULL: Partial<LabCell> = {count: 200, spoils: 10, others_from: 20, source_spoils: freshly(100)};
+/** Hands of spoilage, and a lab whose trash is full */
+const stuck = [
+    ...TIMES.flatMap(time => [
+        // a few packs above the limit, so that the first hand starts soon
+        spoiling(`way-${time}`, `s${time}`, {source: "chest", count: time === 60 ? 12 : 7, source_spoils: freshly(100), spoil_hand: 5, spoil_early: true}),
+        spoiling(`way-${time}-full`, `s${time}`, {...FULL, source: "chest", spoil_hand: 5, spoil_early: true, events: [{t: 900, op: "clear-trash"}]}),
+        spoiling(`belt-${time}-full`, `s${time}`, {...FULL, source: "belt", supply: {count: 8, spoils: 400, again: 700}, events: [{t: 900, op: "clear-trash"}]}),
+    ]),
+    // the trash is full and spoilage lies in the slot of the pack; packs that spoil once more at tick 900
+    ...[undefined, "spoilage"].map(filter => spoiling(`clear-60-${filter ? "filter" : "any"}`, "s60", {...FULL, source: "chest", others_from: 200,
+        out: {from: 300, ...(filter && {filter})}, events: [{t: 100, op: "insert", count: 60, spoils: 102}, {t: 900, op: "spoil", spoils: 901}]})),
+];
+
 export const LAB_RUNS: LabRun[] = [{
     name: "limit-and-pack",
     ticks: 6000,
@@ -341,4 +454,95 @@ export const LAB_RUNS: LabRun[] = [{
         ...around("loop60"), ...around120("loop120"), ...around("second60"), ...around("relay60"), ...around("constant60"),
         ...around("gap1"), ...around("gap2"), ...around("gap5"), ...swapped("swap"),
     ],
+}, {
+    name: "clock",
+    ticks: 12000,
+    columns: 8,
+    stocks: [],
+    hold: 60,
+    trial_ticks: 0,
+    rest_ticks: 0,
+    ends: LEVELS,
+    brief: true,
+    clocks: CLOCKS,
+    clock_delay: 2,
+    forces: [
+        {name: "s60", research: [SIXTY], levels: LONG},
+        {name: "s120", research: [HUNDRED_TWENTY], levels: LONG},
+        {name: "shift", research: [SIXTY], levels: LONG, events: SHIFTS.map((t, index) => ({t, op: "queue" as const, technologies: [index % 2 ? SIXTY : HUNDRED_TWENTY]}))},
+        {name: "queued60", research: [SIXTY], levels: TWENTY, ends: {kind: "level", next: "same", pair: PAIR}},
+        {name: "queued120", research: [HUNDRED_TWENTY], levels: TWENTY, ends: {kind: "level", next: "same", pair: PAIR}},
+        {name: "loop60", levels: TWENTY, circuit: {technology: SIXTY, wiring: "loop"}, ends: {kind: "level", pair: PAIR}},
+        {name: "loop120", levels: TWENTY, circuit: {technology: HUNDRED_TWENTY, wiring: "loop"}, ends: {kind: "level", pair: PAIR}},
+    ],
+    cells: [
+        ...clocked("s60", "belt", [["A", 150], ["A", 144], ["B", 150], ["C", 150], ["D", 150], ["always"]]),
+        ...clocked("s60", "chest", [["A", 138], ["B", 138], ["C", 150], ["D", 138], ["always"]]),
+        ...clocked("s60", "two", [["A", 150], ["B", 150], ["always"]]),
+        ...clocked("s120", "belt", [["A", 180], ["B", 180], ["C", 180], ["D", 180], ["always"]]),
+        ...clocked("s120", "chest", [["A", 174], ["B", 180], ["C", 180], ["D", 180], ["always"]]),
+        ...clocked("s120", "two", [["A", 180], ["B", 180], ["always"]]),
+        // of clock A the worst phase of a change to 60 and to 120 seconds, and one in which a hand is loading at the first change; so for the others
+        ...clocked("shift", "belt", [["A", 12], ["A", 237], ["A", 160], ["B", 112], ["B", 1], ["B", 60], ["C", 14], ["C", 173],
+            ["D", 142], ["D", 1], ["D", 60], ["always"]]),
+        ...clocked("shift", "chest", [["B", 110], ["D", 140]]),
+        ...clocked("shift", "two", [["A", 12], ["B", 112], ["always"]]),
+        ...clocked("queued60", "belt", [["A", 150], ["B", 1], ["always"]]),
+        ...clocked("queued120", "belt", [["A", 180], ["B", 1]]),
+        // windows of clock B that open in the update that finishes a level, in the 2 updates after it, and in the one after those
+        ...clocked("loop60", "belt", [["B", 0], ["B", 1], ["B", 2], ["B", 3], ["A", 165], ["A", 154], ["always"]]),
+        ...clocked("loop60", "chest", [["B", 1]]),
+        ...clocked("loop120", "belt", [["B", 1], ["B", 2], ["A", 106]]),
+    ],
+}, {
+    name: "clock-long",
+    ticks: 30000,
+    columns: 4,
+    stocks: [],
+    hold: 60,
+    trial_ticks: 0,
+    rest_ticks: 0,
+    brief: true,
+    clocks: CLOCKS,
+    clock_delay: 2,
+    forces: [
+        {name: "s60", research: [SIXTY], levels: LONG},
+        {name: "s120", research: [HUNDRED_TWENTY], levels: LONG},
+    ],
+    cells: [
+        // the other kinds would run out near tick 19,400 at 60 seconds
+        ...clocked("s60", "belt", [["A", 156], ["B", 156], ["C", 156], ["D", 156]]).map(cell => ({...cell, events: [{t: 12000, op: "others" as const}]})),
+        ...clocked("s120", "belt", [["A", 186], ["B", 186], ["C", 186], ["D", 186]]),
+    ],
+}, {
+    name: "spoiling",
+    ticks: 6000,
+    columns: 8,
+    stocks: [],
+    hold: 60,
+    trial_ticks: 0,
+    rest_ticks: 0,
+    pack: SPOILS,
+    technologies: [SIXTY_SPOILS, HUNDRED_TWENTY],
+    spoiling: {control: "automation-science-pack"},
+    forces: [
+        ...TIMES.flatMap(time => FRESHNESS.map(percent => ({name: `age-${time}-${percent}`, research: [RESEARCH[time]], levels: FAR}))),
+        ...TIMES.map(time => ({name: `s${time}`, research: [RESEARCH[time]], levels: FAR})),
+        // without a bonus of the force: 5 x 0.4 = 2
+        ...TIMES.map(time => ({name: `slow${time}`, research: [RESEARCH[time]], levels: FAR, speed: 0})),
+    ],
+    cells: [...ages, ...limits, ...mixes, ...gone, ...slow],
+}, {
+    name: "spoiled-hand",
+    ticks: 1200,
+    columns: 4,
+    stocks: [],
+    hold: 60,
+    trial_ticks: 0,
+    rest_ticks: 0,
+    pack: SPOILS,
+    technologies: [SIXTY_SPOILS, HUNDRED_TWENTY],
+    spoiling: {control: "automation-science-pack"},
+    forces: TIMES.map(time => ({name: `s${time}`, research: [RESEARCH[time]], levels: FAR})),
+    cells: stuck,
 }];

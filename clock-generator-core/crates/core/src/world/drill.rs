@@ -161,17 +161,28 @@ impl Drill {
             None => 1.0,
             Some(e) => libm::fminimum(1.0, e.buffer / e.per_tick),
         };
-        let mut mined = advance_bar(&mut self.progress, self.step * share, self.mining_time);
-        mined += move_bonus_bar(&mut self.bonus, self.bonus_step * share, self.mining_time);
+        let from_mining_bar = advance_bar(&mut self.progress, self.step * share, self.mining_time);
+        let mined = from_mining_bar + move_bonus_bar(&mut self.bonus, self.bonus_step * share, self.mining_time);
         // spend(true, this): a tick of work draws a tick of energy; a drill keeps working, so the buffer is topped up
         if let Some(e) = self.energy.as_mut() {
             e.buffer -= libm::fminimum(e.buffer, e.per_tick);
             e.buffer = ENERGY_BUFFER_TICKS * e.per_tick;
         }
         if mined > 0.0 {
+            if let Target::Belt { lane, spot, .. } = self.target {
+                if from_mining_bar > 0.0 && self.shows_first_wait_at_once() && !belts.shared_lanes[lane].has_room_for_produced_stack(now, spot) {
+                    self.status = DRILL_WAITING_FOR_SPACE;
+                }
+            }
             self.held.add(item, mined);
         }
         Ok(changed)
+    }
+
+    /// Whether this drill shows a wait in the very update that mines its next item: an electric mining drill before its first item.
+    /// Recorded for that kind only; a big drill has no `reports_chest_refusal`, a burner drill has an energy buffer.
+    fn shows_first_wait_at_once(&self) -> bool {
+        self.reports_chest_refusal && self.energy.is_none() && self.results_placed == 0.0 && self.held.get(self.item) == 0.0
     }
 
     /// `useControl` (same-tick rule 12): the Control asks `next` from now on; WORKING with both bars at 0; what it holds kept
