@@ -413,6 +413,25 @@ describe("the rule \"kept-lists\"", () => {
         expect(wakes(taker(waiting, part, { takes_from_container: undefined }), [4])).toBe(0);
     });
 
+    it("leaves one at the container it takes from when another inserter made room in the machine before its update", () => {
+        // both are switched on in tick 1, where the machine is full; the other takes from it in tick 2 and is updated first
+        const waits = withHand([OFF, SPACE, SOURCE, SOURCE, SOURCE, SOURCE], [0, 0, 0, 0, 0, 0],
+            { source_machine_id: null, takes_from_container: true, sink_machine_id: "machine:1", handSizeOf: () => 16 });
+        const takes = withHand([OFF, WORKING, WORKING, WORKING, WORKING, WORKING], [0, 0, 16, 16, 16, 16], { inserter_id: "inserter:2", source_machine_id: "machine:1", sink_machine_id: null });
+        const woken = (taker: Partial<WatchingInserter>, crafts: number[], rest: WatchingInserter[] = [takes], placed: WatchedMachine[] = []) => {
+            const ticks: [number, string][] = [];
+            wakeUps([{ ...waits, ...taker }, ...rest], [machine("machine:1", 6, crafts), ...placed], 0, 6, (id, tick, end) => { if (id === "inserter:1") ticks.push([tick, end]); });
+            return ticks;
+        };
+        // no craft start wakes it: not a later one, and not one later in the tick of the take
+        expect(woken({}, [4])).toEqual([]);
+        expect(woken({}, [2, 4])).toEqual([]);
+        // what a machine places into that container does
+        expect(woken({ source_placer_id: "machine:3" }, [], [takes], [{ ...machine("machine:3", 6, []), results_placed: [0, 0, 0, 0, 1, 1] }])).toEqual([[4, "source"]]);
+        // room that the machine alone makes, by a craft start later in the tick, finds it on the machine's list
+        expect(woken({}, [2, 4], [])).toEqual([[2, "sink"]]);
+    });
+
     it("keeps an inserter switched off asleep on the list there until the machine's next alarm, and on none after it", () => {
         const states = [SOURCE, OFF, OFF, OFF, OFF, OFF];
         const plant = machine("machine:1", 6, [3, 5]);

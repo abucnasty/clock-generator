@@ -228,6 +228,9 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
     const feeder_joins = source_feeders.map(it => joined?.get(it.inserter_id));
     const fuelPutInAfter = (tick: number) => source_fuel?.[tick] === true && source_feeders.some((it, index) => it.held[tick] < it.held[tick - 1]
         && (feeder_joins[index] === undefined || updatedAfter(feeder_joins[index]![tick - 1])));
+    /** A take of the tick from the machine it puts into, by an inserter updated before it: its own update finds room */
+    const takenFirst = (tick: number) => sink_takers.some((it, index) => it.held[tick] > it.held[tick - 1]
+        && taker_joins[index] !== undefined && !updatedAfter(taker_joins[index]![tick - 1]));
     // the other takers of its source, and what those updated before it took in the tick
     const source_takers = source === null ? [] : (alarms.taken.get(source) ?? []).filter(it => it.inserter_id !== inserter.inserter_id);
     const source_taker_joins = source_takers.map(it => joined?.get(it.inserter_id));
@@ -290,8 +293,14 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         }
         // what it waits for when it is updated: its state after the tick before where that was a wait and its hand has not
         // changed since (the state after this tick is read after the machines', whose results change what it shows)
-        const end = off[tick] === 1 || watched[tick - 1] !== WATCHED_NONE && held[tick] === held[tick - 1]
+        let end = off[tick] === 1 || watched[tick - 1] !== WATCHED_NONE && held[tick] === held[tick - 1]
             ? watched[tick - 1] : watched[tick];
+        // it takes from a container and no longer waits for room. Where another inserter took before its update, or nothing after
+        // that made the room, it had room then: it found no items and waits at the container, whatever the machine starts later
+        if (end === WATCHED_SINK && sink !== null && inserter.takes_from_container === true && watched[tick] === WATCHED_SOURCE
+            && (takenFirst(tick) || alarmedAfter(ON_SINK, tick) === null)) {
+            end = WATCHED_SOURCE;
+        }
         if (end === WATCHED_SINK) {
             // waiting for room on a belt or in a chest: it stays on the update list (a hand that drops on a belt goes on
             // dropping as the belt makes room; front-exit build)
