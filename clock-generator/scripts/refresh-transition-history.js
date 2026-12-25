@@ -173,7 +173,7 @@ function diffHistories(oldRuns, newRuns) {
 }
 
 function trackUnarchivedRequests() {
-    const makers = dist('crafting/maker-log.js');
+    const makers = dist('crafting/run-log/maker-log.js');
     const { TIGHTEN_SELECTED_MAKER } = dist('crafting/tighten-selected-task.js');
 
     let unarchived = false;

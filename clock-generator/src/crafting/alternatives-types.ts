@@ -14,7 +14,7 @@ import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS } from './plan/clock-window-cyc
 import type { SecondaryPlanningCount } from './round-robin-polling-primitive-policy';
 import type { CheckedGroupedPart, CoordinatedSourcesPart, WiderCompositionRun } from './candidates/coordinated-sources-parts';
 import type { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run-types';
-import { CodedError, reasonOf } from './maker-log';
+import { CodedError, reasonOf } from './run-log/maker-log';
 import type { TightenSelectedInput, WindowMergeCost } from './tighten-selected-task';
 import { deciderGroupsOf, keepsDeciderGroups, primaryExportBlueprint, windowDecidersOf } from './installation';
 import { inserterSignalsOf } from './tighten-verified-clock';

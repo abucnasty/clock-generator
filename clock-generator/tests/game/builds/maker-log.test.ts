@@ -2,7 +2,7 @@ import fs from 'fs'; import path from 'path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadConfigFromFile } from '../../../src/config/loader';
 import { config_paths } from '../../../src/config/config-paths';
-import { MAKER_LOG_EVENTS, MAKER_LOG_FORMAT, MAKER_REASON_CODES, type MakerLogEvent } from '../../../src/crafting/maker-log';
+import { MAKER_LOG_EVENTS, MAKER_LOG_FORMAT, MAKER_REASON_CODES, type MakerLogEvent } from '../../../src/crafting/run-log/maker-log';
 import { makerLogLines } from './blast-log';
 import { generatedConfig, readLog, scratchFolder } from './maker-log-jobs';
 import { openNativeSession } from '../../../src/node';

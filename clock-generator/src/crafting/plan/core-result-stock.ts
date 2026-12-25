@@ -13,7 +13,7 @@ import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import Fraction from '../../data-types/fraction';
 import { FractionalSwingsRefusedError } from '../sequence/cycle/swing-distribution';
 import { fraction } from '../../data-types/fraction';
-import { reasonOf } from '../maker-log';
+import { reasonOf } from '../run-log/maker-log';
 import type { OutputCyclePlan } from '../sequence/cycle/output-cycle';
 import { describedEntity } from '../sequence/state-transition-history';
 import type { CompactEntityStateTransitions, CompactStateTransitionHistory } from '../sequence/compact-history';

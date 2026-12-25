@@ -4,12 +4,12 @@ import { Entity, EntityId } from "../entities";
 import { windowMap } from "./installation";
 import { withChestDrillWindows } from "./chest-drill-windows";
 import type { SerializableClockWindows } from "./clock";
-import type { ClockRunForLog } from "./one-copy-log";
+import type { ClockRunForLog } from "./run-log/one-copy-log";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
-import { clockWindowsOf, type InserterTimetableRecord, rangesOfWindowPart, timetableOf, type TimetableLine, type WindowRange } from "./timetable";
+import { clockWindowsOf, type InserterTimetableRecord, rangesOfWindowPart, timetableOf, type TimetableLine, type WindowRange } from "./run-log/timetable";
 import { longRunWindowCyclesOf } from "./trial-long-run";
 import { runClockOnBuild } from "./trial-core";
-import { withTickPurpose } from "./tick-ledger";
+import { withTickPurpose } from "./run-log/tick-ledger";
 
 /**
  * The repeat check of the maker log (scripts/blast/MAKER-LOG.md, event `repeat_check`): a clock that holds on one copy is run

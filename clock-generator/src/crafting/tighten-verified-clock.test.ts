@@ -22,7 +22,7 @@ import * as wakeLedger from "./wake-ups/wake-ledger";
 import * as wakeUpsFromStarts from "./wake-ups/wake-ups-from-starts";
 import type { InserterHandSeries, StockRecording } from "./wake-ups/machine-stock";
 import type { InserterCounters } from "./wake-ups/inserter-counters";
-import { clockWindowsOf, rangesOfWindowPart, windowRangesOf } from "./timetable";
+import { clockWindowsOf, rangesOfWindowPart, windowRangesOf } from "./run-log/timetable";
 import * as unclocked from "./plan/unclocked-run";
 import { editedGroupsHoldMargin, marginOf, tightenInPasses, tightenVerifiedClock } from "./tighten-verified-clock";
 import { canCloseWindow, hasLateOpenings, withLateOpenings, proposeTightenedWindows, repeatClassesOf } from "./tighten-verified-clock-proposals";

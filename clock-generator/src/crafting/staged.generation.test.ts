@@ -8,7 +8,7 @@ import type { Config } from "../config";
 import { generateClockAlternatives } from "./alternatives";
 import { type ClockAlternativesResult } from "./alternatives-types";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { type MakerLogEvent } from "./maker-log";
+import { type MakerLogEvent } from "./run-log/maker-log";
 import { generateStaged, resumeStaged } from "./staged";
 import type { GenerateClockOptions } from "./plan/unclocked-run-types";
 import { generatedWithMakerLog, type JobLoopLedger } from "../../tests/game/builds/blast-log";

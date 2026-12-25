@@ -52,7 +52,7 @@ import { pickupClockConfig, pickupClockSpeedCases } from '../pickup-clock-speed-
 import { overHoodClockCases, overHoodClockConfig } from '../over-hood-clock-fixtures';
 import { digestAlternative, digestJob, type ExpandHistory } from './blast.digest';
 import type { JobLoopLedger } from '../blast-log';
-import type { MakerLogSink } from '../../../../src/crafting/maker-log';
+import type { MakerLogSink } from '../../../../src/crafting/run-log/maker-log';
 
 /** The job file format, which the hash of the job list holds. 2: clock_sha256
  * is the hash of the clock's identity, without its text (1 hashed the text too). 3: results_sha256 and results, the digest
