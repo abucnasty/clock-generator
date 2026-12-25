@@ -1,19 +1,19 @@
-import assert from "../common/assert";
-import { Config } from "../config";
-import { Logger } from "../common/logger";
-import { createEntityRegistryFromConfig } from "./sequence/config-registry";
-import { generateClockAlternatives } from "./alternatives";
-import { ClockAlternative, ClockAlternativesResult } from "./alternatives-types";
-import { inserterEnds } from "./inserter-counters";
-import { StockRecording } from "./machine-stock";
-import { runBuild } from "./plan/unclocked-run-build";
+import assert from "../../common/assert";
+import { Config } from "../../config";
+import { Logger } from "../../common/logger";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
+import { generateClockAlternatives } from "../alternatives";
+import { ClockAlternative, ClockAlternativesResult } from "../alternatives-types";
+import { inserterEnds } from "../inserter-counters";
+import { StockRecording } from "../machine-stock";
+import { runBuild } from "../plan/unclocked-run-build";
 import { removedBetween, RuleRemoval } from "./rule-call";
 import { ruleCount, RuleCountRun } from "./rule-count";
 import { ruleCountInputOfStock } from "./rule-count-stock";
-import { FREE_RUNNING_CHECK_TICKS, longRunWindowCyclesOf, LOOP_WINDOW_CHECK_TICKS, rateObservationOf } from "./trial-long-run";
-import { runClockOnBuild } from "./trial-core";
-import { wakeUpsOfStock } from "./wake-ups";
-import { windowMap } from "./installation";
+import { FREE_RUNNING_CHECK_TICKS, longRunWindowCyclesOf, LOOP_WINDOW_CHECK_TICKS, rateObservationOf } from "../trial-long-run";
+import { runClockOnBuild } from "../trial-core";
+import { wakeUpsOfStock } from "../wake-ups";
+import { windowMap } from "../installation";
 
 /**
  * The rule of the inserter cost series applied to a build and its clock (see rule-count.ts and rule-call.ts), worked

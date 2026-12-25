@@ -3,7 +3,7 @@ import * as os from "os";
 import * as path from "path";
 import * as zlib from "zlib";
 import { describe, expect, it } from "vitest";
-import { ruleCount } from "../crafting/rule-count";
+import { ruleCount } from "../crafting/rule-calls/rule-count";
 import { ExtractorDump, ExtractorDumpInserter, expandChanges, readExtractorDump } from "./extractor-dump";
 
 /**
