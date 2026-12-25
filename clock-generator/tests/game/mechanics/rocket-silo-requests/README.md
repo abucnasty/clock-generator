@@ -15,9 +15,11 @@ A row is read before the game updates the tick's entities, so what the update of
 - **The steps are those of a launch by script** ([Rocket silo during a launch](../rocket-silo/README.md)), from the engine
   after 121 ticks to the next ready rocket after 1,617. Inserters take no new hand for the cargo before 933.
 - **The launch starts within 4 ticks** of the last item, of the request, or of the next rocket being ready with its cargo
-  already full. With one platform asking it was 1 tick after the request, and 2 ticks beside 9 or 29 platforms that asked in
-  vain for one other item. With several items asked for it was 2 to 4 ticks. What sets the wait within that range is not known.
-- **A request that stands for one tick can be missed.** One of 10 ticks was served.
+  already full. A full silo started 1 tick after the request when one platform asked, 2 ticks after it beside 9 or 29 platforms
+  that asked in vain for one other item, and 2 to 4 ticks after it when platforms asked for several items. What sets the wait
+  within that range is not known.
+- **A request that stands for one tick can be missed.** It was served when no other platform asked, and missed twice when others
+  did. One of 10 ticks beside 29 others was served.
 - **Ten full silos start in the same tick** for a request of ten rockets. For a request of one rocket, one of four starts.
 - **Without a request nothing starts.** Inserters go on loading, and the full rocket starts when the request returns. Half a
   rocket does not start for a request of a full one.
@@ -33,8 +35,8 @@ A row is read before the game updates the tick's entities, so what the update of
   a drill that mines it fills the rocket. Another item stays out, and an empty inserter takes none. This lasts as long as the
   silo wants the item, whether robots are on their way or not.
 - **Without robots the silo asks for nothing,** even if a platform wants the item.
-- **Turning the switch on moves the cargo into the silo's trash slots.** The end of the platform's request does the same to a
-  partly filled rocket.
+- **Turning the switch on moves the cargo into the silo's trash slots.** When the platform's request stops, a partly
+  filled rocket is emptied the same way.
 - **Ingredients still go into their slots.**
 
 ## Not recorded
@@ -47,4 +49,4 @@ ROCKET_SILO_REQUESTS_CAPTURE_DIR=.scratch/rocket-silo-requests \
   npm run test:game -- tests/game/mechanics/rocket-silo-requests/rocket-silo-requests.game.test.ts -t 'requests: delivery$'
 ```
 
-`requests: requests$` runs the other one. `audit-` before either name checks its setup alone.
+`requests: requests$` runs the other one. `audit-` before either name checks only that every silo stands as it should.

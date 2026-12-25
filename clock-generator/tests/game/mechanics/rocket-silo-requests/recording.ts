@@ -70,9 +70,3 @@ export function at(recording: SiloRecording, cell: string, name: string, t: numb
 export function between(recording: SiloRecording, cell: string, name: string, from: number, to: number): [number, Value][] {
     return changesOf(recording, cell, name).filter(([t]) => t >= from && t <= to && t > recording.first);
 }
-
-/** The items of one kind in a list "item=count,..."; 0 when it is not there */
-export function countOf(items: Value, item: string): number {
-    const found = String(items).split(",").find(part => part.startsWith(`${item}=`));
-    return found === undefined ? 0 : Number(found.slice(item.length + 1));
-}
