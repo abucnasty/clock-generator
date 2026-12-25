@@ -6,7 +6,7 @@ How to read the [timing tables](timing.md) and the [experiment findings](experim
 
 ## The line and where things are read
 
-Every scenario is a **line** of eight **slots** numbered 0 to 7 along its travel. Coordinates are in the line's own frame, in tiles: **u**
+Every scenario of the `validation`, `stack` and `kinds` runs is a **line** of eight **slots** numbered 0 to 7 along its travel. Coordinates are in the line's own frame, in tiles: **u**
 along the travel from the middle of slot 0 (so slot `k` spans `k − 0.5` to `k + 0.5`) and **v** to the right of the travel. The line runs
 east, north, south or west in different scenarios; nothing differs between them (checked in `recordings.test.ts`), and the tables use east.
 
@@ -16,8 +16,16 @@ each lane: an entrance's **open half** is the upstream half of its tile, its **h
 exit's hood is its upstream half, its open half the downstream half, where items come out (the terms of the
 [pickup glossary](../belt-pickup/glossary.md)).
 
-A **lane** is the game's transport line: 1 is the left lane in the direction of travel, 2 the right. An underground end also has lines 3
-and 4 for the part below ground; they are the same lanes.
+A **lane** is one side of the belt: 1 is the left lane in the direction of travel, 2 the right. Each belt has a transport line for each
+lane, with the same number. An underground entrance also has lines 3 and 4 for the part below ground, the **tunnel**; they are the same lanes.
+
+### One transport line or two
+
+The game can hold the lines of neighbouring belts as **one** transport line, or keep them apart. On a new belt every tile starts as a line of its
+own, and the game joins them later. It may split a lane again near an inserter that drops on it. In these pages an underground end is **one line** when it is
+joined with its tunnel (an exit also with the belt after it, if there is one), and **two lines** when it is held apart. The ticks at an underground end
+depend on this. The runs `age-turbo`, `ends-turbo`, `bends-turbo` and `lanes-turbo` log it for each tick. The other runs do **not** log it. What makes the game
+join or split a line is not known. Neither is the state of the lines in a real build.
 
 **Position** (the *landing*) is what the game reports for a stack: the distance in tiles to the end of the piece it stands in, read in the
 tick the stack appears, after that tick's step of the belt. A turbo belt steps 1/8 tile a tick, so a stack placed at a spot is read
@@ -25,6 +33,9 @@ tick the stack appears, after that tick's step of the belt. A turbo belt steps 1
 0.5 long. **Path** is the same measured from the start of slot 0: slot + 1 − position.
 
 ## The twelve approaches
+
+These are the approaches of the `stack` runs. The approaches of the later runs, on bends and around side-loaded tiles, are in the
+[mechanics fixture](../../tests/game/mechanics/belt-drop-timing/README.md#the-runs-that-keep-the-lane).
 
 An inserter swings from its chest to a drop point; the approach is where it stands. `left` and `right` are the sides of the line in the
 direction of travel.
@@ -45,12 +56,12 @@ direction of travel.
 The inserter that drops a fifth of a tile past the middle of the belt is the vanilla one: none of the kinds measured allows a custom drop
 position. **Into the hood** is a drop whose point falls on the hood half (`entrance-from-upstream`, `exit-from-downstream`), the near side
 of the underground end for the inserter; **over the hood** a drop that reaches across the hood to the open half (`entrance-from-downstream`,
-`exit-from-upstream`), the far side. A drop from the side onto an underground end falls on the middle of its tile, on the line between the
-two halves.
+`exit-from-upstream`), the far side. A drop from the side onto an underground end falls on the middle of its tile, where the
+two halves meet. At an exit, from beside and from downstream, the stacks land from a spot 1/256 tile inside the exit's own half.
 
 ## Lane states
 
-The receiving lane where the hand lands, set before the chest is filled (tick 40) and, for a stream, kept going while the hand drops.
+The receiving lane where the hand lands in the `stack` and `kinds` runs, set before the chest is filled (tick 40) and, for a stream, kept going while the hand drops.
 
 | State | What is on the lane |
 | --- | --- |
@@ -61,6 +72,8 @@ The receiving lane where the hand lands, set before the chest is filled (tick 40
 
 A stream stack is placed at the start of the line by the script (`insert_at`, which puts it one step in); the sink at the end of the line
 empties the last piece after every sample, so a flowing line never backs up.
+
+In `lanes-turbo` a lane also stands full up to the drop spot and moves on only when a stack is taken downstream (a **standing queue**).
 
 ## Hands, delays and offsets
 

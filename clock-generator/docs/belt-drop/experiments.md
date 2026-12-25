@@ -2,23 +2,29 @@
 
 [Belt drop documentation](README.md)
 
-What was measured, how the probe was validated, and where the simulator differs. The tables of the measurements are in the
+What was measured, how the probe was validated, and how the simulator compares. The tables of the measurements are in the
 [timing reference](timing.md).
 
 ## Coverage
 
-All on turbo belts and undergrounds, Factorio 2.1.24, one legendary stack inserter or one inserter of the kind named, a steel chest with 64 iron
-plates, the first hand judged (later hands are in the recordings). **1,444 scenarios in 11 recordings**, kept in
-`tests/game/mechanics/belt-drop-timing/recordings/`.
+The probe's runs are all on turbo belts and undergrounds, Factorio 2.1.24, with a chest of iron plates (an electric furnace in a few scenarios).
+**3,352 scenarios in 16 recordings** are kept in `tests/game/mechanics/belt-drop-timing/recordings/`: 1,444 in the 11 recordings of the `validation`, `stack` and `kinds`
+runs, where the first hand is judged, and 1,908 in the five later ones (`landing-turbo` 227, `age-turbo` 249, `ends-turbo` 366, `bends-turbo` 568, `lanes-turbo` 498). A 17th file,
+`side-drops.json.zst`, holds 880 cells of side drops onto an empty moving lane.
 
 | Question | Measured | Not measured |
 | --- | --- | --- |
-| Approach | the four sides and ends of a straight line (`left`, `right`, `back`, `front`) and eight at an underground pair: beside the entrance and the exit (both sides), into and over the hood of each | side-loading, splitters, bends, a line that turns |
+| Approach | the four sides and ends of a straight line (`left`, `right`, `back`, `front`); eight at an underground pair: beside the entrance and the exit (both sides), into and over the hood of each; bends, on the inner and the outer lane; a side-loaded tile and the tiles before and after it | splitters; the outer lane of a bend that flows on with any inserter but the legendary long-handed one |
+| One transport line or two | logged in each tick in `age-turbo`, `ends-turbo`, `bends-turbo` and `lanes-turbo`: it decides the ticks at an underground end and at a bend | the state in the `stack` and `kinds` runs and in `landing-turbo`; what makes the game join or split a line; the state in a real build |
 | Direction the line runs | east for every approach; north, south and west for the four sides and ends, empty lane (identical to east at all four belt stack sizes) | |
-| Belt speed | turbo (the game tests keep one tier); the earlier calibration measured an empty lane at the four speeds | express, fast, normal |
-| Belt stack size | 1, 2, 3 and 4 for the legendary stack inserter, 1, 3 and 4 for the other kinds | |
-| Lane state | empty; a stream on 25%, 50% and 75% of the lane in every phase; a full lane; a queue of 2, 3 and 4 stacks at a dead end | traffic from a second inserter, a lane that is stationary and full beyond the drop point |
-| Inserter kind | the stack inserter at legendary quality at all four belt stack sizes; at normal and legendary quality: inserter, long-handed inserter, fast inserter, bulk inserter, stack inserter | the three qualities between; the burner inserter (needs fuel, refused by the engine) |
+| Belt speed | the probe's runs: turbo (the game tests keep one tier); an empty lane at the four speeds, in the earlier calibration and in the side-drop cells; an occupied lane at the four speeds only as single drops (below) | whole runs of the probe on express, fast and normal belts; underground ends on those belts |
+| Belt stack size | 1, 2, 3 and 4 for the legendary stack inserter, 1, 3 and 4 for the other kinds; 1 to 4 for every kind in the side-drop cells | 2 to 4 with the lane and the state of its transport lines logged (the five later runs are at 1) |
+| Lane state | empty; a stream on 25%, 50% and 75% of the lane in every phase; uneven streams; a full lane; a queue of 2, 3 and 4 stacks at a dead end; a lane that stands full up to the drop spot and moves on when a stack is taken downstream, by a script or by a second inserter | traffic from a second inserter that drops on the lane |
+| Inserter kind | the stack inserter at legendary quality at all four belt stack sizes; at normal and legendary quality: inserter, long-handed inserter, fast inserter, bulk inserter, stack inserter. On an empty lane, side drop: these five at all five qualities. On uneven streams and a full lane: each of the five at two qualities (`lanes-turbo`) | the other 15 pairs of kind and quality on those streams; the burner inserter (needs fuel, refused by the engine) |
+
+**The slower belts on an occupied lane.** The repository holds 2,131 single recorded ticks of all four belts in which a hand was ready to drop: 1,804 drops and 327 ticks in
+which the hand waited (851 on turbo, 599 on express, 420 on fast and 261 on normal belts). They are in `recorded-landings.json.zst`, in `clock-generator-core/crates/core/tests/fixtures/`. They come from
+straight belts and bends, not from underground ends. They are single ticks with the stacks near the drop spot, not whole runs.
 
 **The kinds the pickup refusal lifts for.** The engine refuses a belt pickup for every kind but one: the legendary stack inserter, the only row
 of `BELT_PICKUP_CALIBRATED` (`inserter-spec.ts`; `inserter-scope.ts` refuses the rest with "not supported yet"). The other
@@ -37,54 +43,49 @@ earlier calibration's own baseline file (`speed-expectations.json.zst`, turbo): 
 
 ## Where the simulator differs
 
-"The simulator" is its lane rule for a belt drop (`LaneTraffic`, used by `BeltHandDrop`; the rule is in
-[the simulator page](../simulator.md#a-stack-inserter-dropping-onto-a-moving-lane)) and, for an empty lane, `Belt.amountToDropAtTick`. The
-comparison is made offline (`recordings.test.ts`, `simulator-replay.ts`): for the first hand of each scenario on a straight line the
+"The simulator" is its lane rule for a belt drop (`LaneTraffic` and its counterpart in the core; the rule is in
+[the simulator page](../simulator.md#a-stack-inserter-dropping-onto-a-moving-lane)) and, for an empty lane, `Belt.amountToDropAtTick`. The rule is the one the game
+follows on a lane held as one transport line. The comparison is made offline (`tests/core/replays/belt-drop-timing.test.ts`): for the first hand of each scenario on a straight line the
 simulator is given the hand it would give that inserter (a stack inserter's configured hand cut to whole belt stacks), the tick the hand first tries to drop
 (the game's pickup and its wait on an empty lane) and the scenario's own stream of copper as the stock on the lane, and its stacks'
-ticks, sizes and places are set against the game's. The rows for the other kinds give the simulator as it is now: a replay through its
+ticks, sizes and places are set against the game's. The rows for the other kinds and for a line that ends are replays through the simulator's
 tick (`tests/core/replays/belt-drop-kinds.test.ts`, `belt-drop-timing.test.ts`).
 
 | Case | Game | Simulator today | Verdict |
 | --- | --- | --- | --- |
 | Empty lane, a side or behind, legendary stack inserter, belt stack 1–4, any direction | `0,1,2,4,…`, landings 3/8, 1/2, 5/8 (behind: 0.176, 0.301, 0.426) | the same, all 3 approaches × 4 sizes × 4 directions | **equal** |
 | Stream on 50% of the lane, full lane | see [timing](timing.md) | the same ticks and places in all 12 first hands per size at 50% (3 approaches × 4 phases) and the 3 per size on a full lane | **equal** |
-| Stream on 75% of the lane | `0,6–8,14–16,22–24,…` | the same ticks; behind the line, in one phase of eight, the first stack lands 0.07 tile from where the game puts it (0.824 against 0.754 along) | **equal but one landing** (23 of 24 per size) |
+| Stream on 75% of the lane | `0,6–8,14–16,22–24,…` | the same ticks; behind the line, in one phase of eight, the first stack lands at 0.754 along where the game puts it at 0.824 | **equal but one landing** (23 of 24 per size) |
 | Stream on 25% of the lane | in 2 of 8 phases per approach the second stack goes down in the next tick (side drops, phases 4 and 6: `0,1,4,6,…` and `0,1,2,6,…`; behind the line, phases 2 and 4), a tick after the first, 1/8 tile behind it, with a stream stack within a quarter tile behind its landing (that stack waits a tick) | the same ticks and places in all 24 first hands per belt stack size | **equal** |
-| A line that ends at the inserter (`front`) | the last tile holds four stacks of a lane; fewer with a queue; the rest of the hand stays in the inserter | the whole hand lands (the rule assumes a freely draining lane, as the simulator page says); equal only for a hand of exactly four stacks on an empty lane (belt stack 4) | **differs** at belt stack 1–3 and with any queue |
-| An underground end the line flows through, 7 approaches | In the probe: `0,1,3,5,7,…` (the third stack a tick later) for 6; `entrance-from-downstream` `0,1,2,4,…`; the stacks read on a 0.5-tile open half. On the scaffolds of three sample builds (2.1.24), ten inserters that drop onto an underground end dropped at `0,1,2,4`; which layouts give which was not measured ([#678](https://github.com/abucnasty/clock-generator/issues/678)) | no underground drop: a belt drop with `0,1,2,4,…` at the middle of a tile | **differs** in where every stack lands; from the third stack on it differs from the probe's cells and equals the scaffolds' drops |
-| A drop into the hood of an exit, where the line ends | two stacks, then none | the whole hand | **differs** |
+| Single drops on an occupied lane, straight belts and bends, all four belts | the 2,131 recorded ticks above | the same landing, or the same wait, in all of them (`src/state/lane-traffic.test.ts` and `recorded_landings.rs` in the core) | **equal** |
+| A turbo line that ends at the inserter (`front`) | the last tile holds four stacks of a lane; fewer with a queue; the rest of the hand stays in the inserter | the same in every `front` scenario of the `stack` and `kinds` runs, when the drop states [`front_end_position`](../simulator.md#what-stays-different-in-a-drop-onto-a-belt); without it the lane drains freely and the whole hand lands | **equal** with that position stated |
+| An underground end the line flows through, 7 approaches | depends on [one line or two](timing.md#an-underground-end-as-one-line-or-as-two); the state was not logged in the `stack` runs | the rule for one line, always. The drop spot is that of the approach where the config states the underground end (`drop_tile` of the output belt); otherwise a hand drops at the position its `drop` gives, or on the middle of a tile of its own | the rule is the game's for **one line**. For **two lines** see [what stays different](../simulator.md#what-stays-different-in-a-drop-onto-a-belt). No replay sets the simulator against these recordings |
+| A drop into the hood of an exit, where the line ends | one line: three stacks, or one behind a queue; two lines: two stacks | `front_end_position` does not take this drop spot; the lane drains freely and the whole hand lands | **differs** in both states |
 | Other kinds than the stack inserter, belt stack 1 | one item a drop, `0,1,2,4,…` | one stack of 1 item a drop: the same | **equal** |
 | Other kinds than the stack inserter, belt stack 2, 3 or 4 | one item a drop (`0,1,2,4` for a hand of 4; 12 drops over 21 ticks for the bulk inserter's 12); the hand is not cut to whole belt stacks (4 at belt stack 3) | one item a drop, the hand not cut: the same, on the four belts at every quality for a side drop onto an empty lane | **equal** |
-| The swing from chest to belt (delay to the first drop), all five kinds, both qualities | `rotation + 1`: 35, 14, 24, 9, 12, 4, 12, 4, 12, 4 | `rotationTicks(prototype, quality) + 1` | **equal** |
+| The swing from chest to belt (delay to the first drop), all five kinds, normal and legendary | `rotation + 1`: 35, 14, 24, 9, 12, 4, 12, 4, 12, 4 | `rotationTicks(prototype, quality) + 1` | **equal** |
 | Lane choice by approach | the lane farther from the inserter for a side drop; the right lane (2) for a drop along the line, either way; the same for every kind | a hand with no named drop spot takes the lane of its item or the larger stack; the config's `drop` names the lane | not compared (the config names the lane, as the [lane probe](../../tests/game/mechanics/belt-drop-lane/README.md) says) |
+
+The differences that stay, and what is not known about them, are on [the simulator page](../simulator.md#what-stays-different-in-a-drop-onto-a-belt).
 
 **Reproducibility.** The same scenario built in two runs (the legendary stack inserter of `stack-n` and of `kinds-n`, with the same hand, stream
 and phase) gives the same ticks, sizes and lanes, and the same landings in 22 of 24 pairs. The two that differ are one scenario at belt
 stack 1 and 4: behind the line, a stream of 50%, phase 2. The first stack is read 0.246 tile from the end in `stack-n` and 0.176 in
-`kinds-n` (0.07 tile apart, a stream stack beside it); the ticks agree. Most likely it is whether the game updates the inserter or the belt
-first within that tick, which follows the order the entities were built in (not isolated here). A landing beside a stream stack is
-therefore good to about 0.07 tile, and the one case the simulator misses on a 75% stream (0.754 against 0.824 along) is inside that.
+`kinds-n` (0.07 tile apart, a stream stack beside it); the ticks agree. These runs do not log the transport lines. `age-turbo` does, and it has the same two landings
+from behind with a stack just over the start of the next belt: 0.246 in the 19 cells where the two belts were one line, 0.176 in the 11 where
+they were two (`landing.test.ts`). So the state of the lines is the likely cause here too. The one landing the simulator misses on a 75% stream (0.754 against the
+game's 0.824 along) is the same pair of places.
 
-The 25% phases the rule misses were tried against five variants of the one comparison in `LaneTraffic.landingAt` that decides whether a
-stream stack counts as ahead of the landing (on the offline replay, scratch only, not kept): none does better than the rule as it is (224 of
-252 first hands with a stream or a full lane over the four sizes; the variants give 224, 212 or 0), so the fix is not that comparison alone.
+### What the simulator took over
 
-### What a release that takes the fix would change
-
-For the release that takes #388's simulator half; none of it is done here.
-
-1. Done: a drop's size by kind. Every inserter except the stack inserter puts down one item a drop and keeps its whole hand; the stack
+1. A drop's size by kind. Every inserter except the stack inserter puts down one item a drop and keeps its whole hand; the stack
    inserter puts down the belt stack.
-2. A line that ends: a belt (or an underground exit) the config marks as ending at the inserter holds the last tile's room (four stacks a
-   lane, two on an exit's open half), and the hand waits for it; the rule's free-drain assumption holds only without it.
-3. Underground ends as drop targets, with their tick pattern (`0,1,3,5,…` in the probe, `0,1,2,4,…` across an entrance's hood and on the scaffolds' underground ends, which layouts
-   give which was not measured, [#678](https://github.com/abucnasty/clock-generator/issues/678)), and a drop point
-   by approach (hood half or open half) instead of the single spot at the middle of a tile.
-4. Done: on a 25% stream the simulator puts the second stack down a tick after the first, as the game does, although a stream stack stands within
+2. A turbo line that ends at the inserter. A drop from ahead of the last tile can state where the lane ends (`front_end_position`), and the hand waits
+   when the last tile is full. An underground exit that ends the line cannot be stated this way.
+3. The drop spot on an underground end, by approach, where the output belt of the config states the underground end (`drop_tile`). The ticks are always those of one transport line.
+4. The landing rule on an occupied lane. On a 25% stream the simulator puts the second stack down a tick after the first, as the game does, although a stream stack stands within
    a quarter tile behind the landing (that stack waits a tick). The drop-spacing check
    (`src/config/drop-spacing.ts`, [drops of several copies](../simulator.md#drops-of-several-copies-onto-one-belt)) asks the same rule.
-5. Any clock or verdict that moves must be checked in the game, as the issue says; none moves here.
 
 ## Related to the other documents
 
