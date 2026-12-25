@@ -32,7 +32,7 @@ export interface CraftCase extends MachineCase {
     feeds?: {item: string; inserter: "inserter" | "stack-inserter"}[];
     /** Inserters out of the machine, each for one product, still until tick `from` */
     takers?: {item: string; inserter: "inserter" | "stack-inserter"; from?: number}[];
-    /** Products the script takes out of the output a tick after they came, so that they always have room */
+    /** Products the script takes out of the output in every tick, after it logged them, so that they always have room */
     removes?: string[];
     /** A row for every tick up to this one, with the productivity bar in its last column */
     ticks?: number;
