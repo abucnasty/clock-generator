@@ -1,4 +1,4 @@
-import { itemRef } from "../data/item-ref";
+import { itemRef } from "../../data/item-ref";
 import { describe, expect, it } from "vitest";
 import { removedBetween, RULE_CALL_CAVEATS, RULE_THRESHOLDS, ruleCallOf } from "./rule-call";
 import { RuleCountGroup, RuleCountRun } from "./rule-count";

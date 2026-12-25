@@ -3,8 +3,8 @@ import * as fs from "fs";
 import * as readline from "readline";
 import * as zlib from "zlib";
 import { FactorioInserterState } from "../state/factorio-state-names";
-import { EndKind, RuleCountInserter, RuleCountMachine } from "../crafting/rule-count";
-import { trueStartsOfDump, TrueStartsDiagnostics } from "../crafting/true-starts";
+import { EndKind, RuleCountInserter, RuleCountMachine } from "../crafting/rule-calls/rule-count";
+import { trueStartsOfDump, TrueStartsDiagnostics } from "../crafting/rule-calls/true-starts";
 
 /**
  * Reader of the inserter cost series' extractor dumps (factorio-benchmarks, benchmarks/-inserter-cost-,
