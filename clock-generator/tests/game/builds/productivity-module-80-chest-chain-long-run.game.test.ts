@@ -37,7 +37,8 @@ const cases = [
 ];
 
 /**
- * Two long runs (29,520 and 23,040 ticks) of one clock each, from the empty staged start. They take the game every time (no recording
+ * Two long runs (29,520 and 23,040 ticks) of one clock each, from the staged start: the four foundries that need
+ * only fluid are full, all else is empty. They take the game every time (no recording
  * cache), so they run only when CHEST_CHAIN_LONG_RUN_DIR names the folder for them. The test judges the setup and writes what the
  * clock made; it does not say what the clock should make (productivity-module-80-chest-chain-long-run.test.ts reads the recording).
  */
