@@ -55,6 +55,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Changed
 
+- contracts: a supply loss on one copy also stops between the hands of an item that a machine needs for one hand of its product; `planned_trials` counts these stops
 - build: the workspace uses Rust edition 2024; the Node add-on uses `napi` 3.18 and `napi-derive` 3.9
 - build: dev test builds optimize outside dependencies (`opt-level = 2`) with line-table debug info
 - simulation: a machine's tick releases products once, finds its records by place and skips more settled asks
@@ -105,6 +106,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 - planning: an inserter that does not wait for a full hand may take several results of a machine out of its result target
 - simulation: stacks land on occupied belts by the rule recorded in the game, for inserters, drills and feeders
 - simulation: a front stack waits for a splitter's full priority output by the rule recorded in the game; side loads and drops cut the lane it counts
+- simulation: that cut is at the game's place also on underground entrances, before turns and undergrounds, and with several side loads and drops close together
 - simulation: a side load onto an underground entrance that ends a longer line of `output_belt` lands at the entrance; before, at the start of that line
 - simulation: a drill that still holds a full drop does not mine
 - simulation: an electric drill whose mining bar makes its first item while the belt has no room shows the wait in that tick

@@ -106,7 +106,8 @@ export function disturbanceTrialInsight(verdict: DisturbanceTrialVerdict, expect
             + "every machine goes on from what it holds then, and the enable windows of this clock do not bring the build back from "
             + "there. Each supply stop and output blockage is tried in the simulator: "
             + "cut at four places in the window cycle, and for a quarter, a half, three quarters and all of the time the build "
-            + "takes to stop.",
+            + "takes to stop. A supply is also stopped between hands of an item that a machine needs together for one hand "
+            + "of its product.",
         explanation: "Such a build has to be restarted by hand after an input ran out or the output backed up. Use a "
             + "clock marked Stable. Where no clock of a build is, the build may not be able to go back to its rate by itself after a supply stop or an output blockage, whatever the clock, "
             + "and its clocks are offered for what they are.",
