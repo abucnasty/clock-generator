@@ -22,6 +22,19 @@ export interface LabForce {
     /** The bonus of the force for lab speed; 2.5 (+250%) without it, all bonuses of the game */
     speed?: number;
     events?: ForceEvent[];
+    /** The first biolab of the force sets this research by circuit, on a signal that is always there */
+    circuit?: {technology: string; level?: number};
+    /**
+     * What happens at each tick of the run's `ends`. level: the level ends in the update of that tick; change: after that update the
+     * probe makes the other technology of the pair the research. next: what is queued behind the current research before that
+     */
+    ends?: {kind: "level" | "change"; next?: "same" | "other"; pair: [string, string]; count?: number};
+}
+
+/** The update of tick end + fall takes a pack from the lab and leaves `count` */
+export interface LabTest {
+    count: number;
+    fall: number;
 }
 
 /** One legendary biolab with its beacons, an inserter and a source of one kind of pack (probe.lua) */
@@ -45,6 +58,10 @@ export interface LabCell {
     /** run: the lab uses its packs; arm and set: trials at chosen counts, see probe.lua */
     mode: "run" | "arm" | "set";
     trials_from?: number;
+    /** One for each tick of the run's `ends` */
+    tests?: LabTest[];
+    /** The last tick of the log */
+    until?: number;
     events?: {t: number; op: "insert" | "count" | "bar"; count?: number; quality?: string; bar?: number}[];
 }
 
@@ -59,6 +76,10 @@ export interface LabRun {
     hold: number;
     trial_ticks: number;
     rest_ticks: number;
+    /** The ticks in which a level ends or the research changes */
+    ends?: number[];
+    /** The research speed of the biolabs with `tests`, from which the probe sets the started pack */
+    speed?: number;
     forces: LabForce[];
     cells: LabCell[];
 }
@@ -116,6 +137,55 @@ const LEVEL_END: LabCell["events"] = [1085, 2585, 4085].map(t => ({t, op: "count
 const ending = (name: string): LabCell => ({name: `${name}-b16-chest-16`, force: name, beacons: 16, modules: PRODUCTIVITY, hand: 16, source: "chest",
     count: 20, others: OTHERS, mode: "run", events: LEVEL_END});
 
+const at = (counts: number[], fall = 0): LabTest[] => counts.map(count => ({count, fall}));
+const falls = (count: number, ticks: number[]): LabTest[] => ticks.map(fall => ({count, fall}));
+/** The tests of the ends of two kinds that take turns, the first kind first */
+const turns = (first: LabTest[], second: LabTest[]): LabTest[] => first.flatMap((test, index) => second[index] ? [test, second[index]] : [test]);
+
+const tested = (force: string, name: string, hand: number, source: LabCell["source"], tests: LabTest[], until?: number): LabCell => ({
+    name: `${force}-${name}`, force, beacons: 16, modules: PRODUCTIVITY, hand, source, count: 20, others: OTHERS, mode: "run", tests, ...(until && {until})});
+
+/** Every count around a level that ends, then every tick around it at one count; `limit` is that of the research */
+const levels = (force: string, limit: number): LabCell[] => [
+    tested(force, "low", 16, "chest", at([4, 5, 6, 7, 8, 9, 10, 11, 12])),
+    tested(force, "high", 16, "chest", at([13, 14, 15, 16, 17, 18, 19, 20, 21])),
+    tested(force, "ticks", 16, "chest", falls(14, [-4, -3, -2, -1, 1, 2, 3, 4, 5])),
+    tested(force, "on-its-way", 16, "chest", falls(limit - 1, [-6, -5, -4, -3, -2, -1, 1, 2, 3])),
+    tested(force, "hand-4", 4, "chest", at([4, 6, 8, 9, 10, 12, 14, 17, 18])),
+    tested(force, "hand-1", 1, "chest", at([4, 6, 8, 9, 10, 12, 14, 17, 18])),
+    tested(force, "belt", 16, "belt", at([4, 9, 10, 12, 14, 16, 17, 18, 19])),
+    tested(force, "belt-ticks", 16, "belt", falls(14, [-4, -3, -2, -1, 1, 2, 3, 4, 5])),
+    tested(force, "belt-hand-4", 4, "belt", at([4, 6, 9, 10, 12, 14, 17, 18, 19])),
+    tested(force, "moving", 16, "moving", at([4, 9, 10, 12, 14, 16, 17, 18, 19])),
+];
+
+/** From 60 to 120 seconds at the first end, back at the second, and so on */
+const changes = (force: string): LabCell[] => {
+    const some = turns(at([5, 6, 7, 9, 10]), at([5, 7, 9, 10]));
+    return [
+        tested(force, "low", 16, "chest", turns(at([4, 5, 6, 7, 8]), at([4, 5, 6, 7]))),
+        tested(force, "high", 16, "chest", turns(at([9, 10, 11, 14, 18]), at([8, 9, 10, 14]))),
+        tested(force, "ticks", 16, "chest", turns(falls(7, [-4, -2, -1, 1, 3]), falls(7, [-4, -1, 1, 3]))),
+        tested(force, "on-its-way", 16, "chest", turns(falls(9, [-5, -4, -3, -2, -1]), falls(5, [-5, -3, -2, -1]))),
+        tested(force, "hand-4", 4, "chest", some),
+        tested(force, "hand-1", 1, "chest", some),
+        tested(force, "belt", 16, "belt", some),
+        tested(force, "belt-on-its-way", 16, "belt", turns(falls(9, [-5, -4, -3, -2, -1]), falls(5, [-5, -3, -2, -1]))),
+        tested(force, "belt-hand-4", 4, "belt", some),
+        tested(force, "moving", 16, "moving", some),
+    ];
+};
+
+/** One end each: nothing is researched after it, so there is no second */
+const nothing = (force: string): LabCell[] => ([["14", 16, "chest", 14, 0], ["18", 16, "chest", 18, 0], ["19", 16, "chest", 19, 0], ["asleep", 16, "chest", 14, 5],
+    ["low-asleep", 16, "chest", 10, 5], ["hand-4", 4, "chest", 14, 0], ["hand-1", 1, "chest", 14, 0], ["belt", 16, "belt", 14, 0],
+    ["belt-asleep", 16, "belt", 14, 5], ["moving-asleep", 16, "moving", 14, 5]] as const)
+    .map(([name, hand, source, count, fall]) => tested(force, name, hand, source, [{count, fall}], 1700));
+
+const PAIR: [string, string] = [SIXTY, HUNDRED_TWENTY];
+/** Levels of so many units that none ends before its time */
+const TWENTY = {[SIXTY]: 20, [HUNDRED_TWENTY]: 20};
+
 export const LAB_RUNS: LabRun[] = [{
     name: "limit-and-pack",
     ticks: 6000,
@@ -153,5 +223,35 @@ export const LAB_RUNS: LabRun[] = [{
         {name: "force60-chest-16", force: "force60", beacons: 0, modules: PRODUCTIVITY, hand: 16, source: "chest", count: 20, others: OTHERS, mode: "run"},
         {name: "force120-chest-16", force: "force120", beacons: 0, modules: PRODUCTIVITY, hand: 16, source: "chest", count: 20, others: OTHERS, mode: "run"},
         ending("alone"), ending("queued"), ending("last"),
+    ],
+}, {
+    name: "level-end-and-change",
+    ticks: 6000,
+    columns: 12,
+    stocks: [],
+    hold: 60,
+    trial_ticks: 0,
+    rest_ticks: 0,
+    ends: Array.from({length: 9}, (_, index) => 600 * (index + 1)),
+    speed: 444.5,
+    forces: [
+        {name: "circuit60", levels: TWENTY, circuit: {technology: SIXTY}, ends: {kind: "level", pair: PAIR}},
+        {name: "circuit120", levels: TWENTY, circuit: {technology: HUNDRED_TWENTY}, ends: {kind: "level", pair: PAIR}},
+        {name: "queued60", research: [SIXTY], levels: TWENTY, ends: {kind: "level", next: "same", pair: PAIR}},
+        {name: "queued120", research: [HUNDRED_TWENTY], levels: TWENTY, ends: {kind: "level", next: "same", pair: PAIR}},
+        {name: "nothing60", research: [SIXTY], levels: TWENTY, ends: {kind: "level", pair: PAIR, count: 1}},
+        {name: "nothing120", research: [HUNDRED_TWENTY], levels: TWENTY, ends: {kind: "level", pair: PAIR, count: 1}},
+        {name: "by-queue", research: [SIXTY], levels: TWENTY, ends: {kind: "level", next: "other", pair: PAIR}},
+        {name: "mid-level", research: [SIXTY], levels: TWENTY, ends: {kind: "change", pair: PAIR}},
+        // other ways to write the entry of the circuit: with a level, and with a research in the queue at the start
+        {name: "circuit60-level", levels: TWENTY, circuit: {technology: SIXTY, level: 100}, ends: {kind: "level", pair: PAIR}},
+        {name: "circuit60-started", research: [SIXTY], levels: TWENTY, circuit: {technology: SIXTY}, ends: {kind: "level", pair: PAIR}},
+    ],
+    cells: [
+        ...levels("circuit60", 10), ...levels("circuit120", 6), ...levels("queued60", 10), ...levels("queued120", 6),
+        ...nothing("nothing60"), ...nothing("nothing120"),
+        ...changes("by-queue"), ...changes("mid-level"),
+        tested("circuit60-level", "low", 16, "chest", at([4, 5, 6, 7, 8, 9, 10, 11, 12])),
+        tested("circuit60-started", "high", 16, "chest", at([13, 14, 15, 16, 17, 18, 19, 20, 21])),
     ],
 }];

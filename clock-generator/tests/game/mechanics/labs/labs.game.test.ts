@@ -39,7 +39,7 @@ for (const run of LAB_RUNS) test(`labs: ${run.name}`, async context => {
         expect(recording.problem).toBeUndefined();
         expect(recording.ticks).toBe(run.ticks);
         for (const cell of run.cells) {
-            expect(recording.cells[cell.name].t.length, cell.name).toBeGreaterThanOrEqual(run.ticks);
+            expect(recording.cells[cell.name].t.length, cell.name).toBeGreaterThanOrEqual(cell.until ?? run.ticks);
             if (cell.mode !== "run") expect(recording.trials[cell.name].length, cell.name).toBe(run.stocks.length);
         }
     } finally {if (!retained) fs.rmSync(scratch, {recursive: true, force: true});}

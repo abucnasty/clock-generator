@@ -7,6 +7,10 @@
 --   speed         laboratory_speed_modifier (2.5 is every bonus the game has)
 --   events        {t, op, ...}: queue (technologies: the whole queue), add (technology), cancel, clear, progress (value).
 --                   The log has what was researched before each, and what came of it. The probe never restarts a research
+--   circuit       {technology, level}: the first biolab of the force sets this research by circuit, on a signal that is always there
+--   ends          {kind, next, pair, count}: what happens at each tick of options.ends. kind level: the level ends in the update of
+--                   that tick; kind change: after that update the probe makes the other technology of the pair the research.
+--                   next: same or other, what is queued behind the current research before; count: only the first so many ends
 -- options.technologies: the technologies whose units the log describes
 -- options.cells: {name, force, beacons, modules, hand, source, quality, count, bar, others, mode, trials_from, events}
 --   beacons       16 or 14 legendary beacons with two legendary speed modules 3 each; 0 for none
@@ -19,6 +23,8 @@
 --   mode          run (the lab uses its packs); arm and set: trials from trials_from on, at each count of options.stocks
 --                   arm: the inserter waits at an empty chest, the count is set and the chest gets one hand
 --                   set: the source is full all the time, the lab holds options.hold packs, then the count is set
+--   tests         {count, fall}, one for each tick of options.ends: the update of tick end + fall takes a pack and leaves count
+--   until         the last tick of the log of this cell
 --   events        {t, op = "insert", count, quality} or {t, op = "count", count} or {t, op = "bar", bar}
 local entities, surface = ...
 local PACK = options.pack
@@ -190,6 +196,19 @@ local function build(spec, index)
     end
 
     cell.inventory = cell.lab.get_inventory(defines.inventory.lab_input)
+    local circuit = forces[spec.force].spec.circuit
+    if circuit and not forces[spec.force].wired then
+        forces[spec.force].wired = true
+        local constant = place("constant-combinator", ox - 3, oy - 4, {force = force})
+        constant.get_or_create_control_behavior().get_section(1).set_slot(1, {value = {type = "virtual", name = "signal-A", quality = "normal"}, min = 1})
+        local red = defines.wire_connector_id.circuit_red
+        assert(constant.get_wire_connector(red, true).connect_to(cell.lab.get_wire_connector(red, true), false, defines.wire_origin.player), "no wire")
+        local control = cell.lab.get_or_create_control_behavior()
+        control.set_research = true
+        control.research_conditions = {{condition = {first_signal = {type = "virtual", name = "signal-A"}, comparator = ">", constant = 0},
+            name = circuit.technology, count = circuit.level}}
+        info.forces[spec.force].circuit = {set_research = control.set_research, conditions = control.research_conditions}
+    end
     if spec.others then
         for slot, name in ipairs(info.packs) do
             if slot ~= TESTED then
@@ -351,6 +370,62 @@ local function write_log(t, problem)
     helpers.write_file("labs-probe.json", helpers.table_to_json(out), false)
 end
 
+---------------------------------------------------------------- the ends of a level and the changes of the research
+local LEAD, CLEAR, HOLD = 10, 30, 60
+
+local function note(name, kind, entry)
+    local applied = info[kind][name].applied
+    applied[#applied + 1] = entry
+end
+
+local function run_end(run, index, at, t)
+    local spec, force = run.spec.ends, run.force
+    if spec.count and index > spec.count then return end
+    local research = force.current_research
+    if t == at - LEAD - 1 then run.progress_before = force.research_progress
+        if spec.next then
+            local name = research and research.name or "none"
+            local other = name == spec.pair[1] and spec.pair[2] or spec.pair[1]
+            local technology = spec.next == "same" and name or other
+            local result = research ~= nil and force.add_research(technology)
+            note(run.spec.name, "forces", {t = t, op = "add", technology = technology, result = result, queue = queue_text(force)})
+        end
+    elseif spec.kind == "level" and t == at - LEAD then
+        -- progress is a sum of equal steps of all labs: the update of tick at takes it over 1
+        local step = force.research_progress - run.progress_before
+        local result = research ~= nil and step > 0
+        if result then force.research_progress = 1 - (LEAD + 0.5) * step end
+        note(run.spec.name, "forces", {t = t, op = "progress", result = result, step = number(step), research = research and research.name or "none",
+            level = research and research.level or 0})
+    elseif spec.kind == "change" and t == at + 1 then
+        local name = research and research.name or "none"
+        force.research_queue = {name == spec.pair[1] and spec.pair[2] or spec.pair[1]}
+        note(run.spec.name, "forces", {t = t, op = "change", from = name, queue = queue_text(force)})
+    end
+end
+
+local function run_test(cell, index, at, t)
+    local test = cell.spec.tests[index]
+    if not test then return end
+    local held = cell.inserter.held_stack
+    if t == at - HOLD then set_count(cell, options.hold)
+    elseif t == at - CLEAR then
+        if held.valid_for_read then
+            note(cell.spec.name, "cells", {t = t, op = "clear", hand = held.count})
+            held.clear()
+        end
+    elseif t == at - LEAD then
+        local research = cell.force.current_research
+        if research then
+            -- the lab uses its speed times its drain over the time of a unit, a tick
+            local use = options.speed * 0.5 / research.research_unit_energy
+            set_count(cell, test.count + 1)
+            cell.lab.set_stored_durability(PACK, {quality = cell.quality, durability = (LEAD + test.fall + 0.5) * use})
+        end
+        note(cell.spec.name, "cells", {t = t, op = "test", count = test.count, fall = test.fall, set = research ~= nil, hand = held.valid_for_read and held.count or 0})
+    end
+end
+
 local function run_tick(t)
     -- 1: read everything
     for _, run in pairs(forces) do
@@ -358,7 +433,7 @@ local function run_tick(t)
         local research = force.current_research
         add_row(run.log, {t, research and research.name or "none", research and research.level or 0, number(force.research_progress), queue_text(force)})
     end
-    for _, cell in ipairs(cells) do read_cell(cell, t) end
+    for _, cell in ipairs(cells) do if not cell.spec["until"] or t <= cell.spec["until"] then read_cell(cell, t) end end
     if t == 5 or t == options.ticks then
         for _, cell in ipairs(cells) do
             local lab, facts = cell.lab, info.cells[cell.spec.name]
@@ -376,6 +451,12 @@ local function run_tick(t)
     -- 2: change what this tick asks for
     for _, spec in ipairs(options.forces) do
         for _, event in ipairs(spec.events or {}) do if event.t == t then apply_force(forces[spec.name], event, t) end end
+    end
+    for index, at in ipairs(options.ends or {}) do
+        if t >= at - HOLD and t <= at + 1 then
+            for _, spec in ipairs(options.forces) do if spec.ends then run_end(forces[spec.name], index, at, t) end end
+            for _, cell in ipairs(cells) do if cell.spec.tests then run_test(cell, index, at, t) end end
+        end
     end
     for _, cell in ipairs(cells) do
         for _, event in ipairs(cell.spec.events or {}) do if event.t == t then apply_cell(cell, event, t) end end
