@@ -3,7 +3,7 @@ import { ITEM_QUALITIES, ItemSet, compareItems, itemRef, sameItem, type ItemQual
 import type { BuildGeometry } from './geometry-paths';
 import type { LaneFeedConflict, LaneItemQuestionReason, MixedLaneCause, PasteFilterCause, RequesterBlocker } from './outcome';
 import type { LaneDrops } from './shared-lanes';
-import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, tileOf, turnedVector } from './world';
+import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, prototypeVectorOf, tileOf, turnedVector } from './world';
 
 /** A vector as the game data writes it: a pair, or an object with x and y */
 export type FlowsVector = PrototypeVector;
@@ -457,6 +457,15 @@ export const CARDINAL = [0, 4, 8, 12];
 export function stepFrom(tile: Tile, direction: number, distance = 1): Tile {
     const offset = turnedVector({ x: 0, y: -distance }, direction);
     return { x: tile.x + offset.x, y: tile.y + offset.y };
+}
+
+
+/** The drop position of a drill or a recycler: its position plus its vector, x negated when mirrored, turned, on the game's grid */
+export function resultDropOf(entity: PlacedEntity, vector: FlowsVector | undefined): Point | null {
+    const v = prototypeVectorOf(vector);
+    if (!v || !CARDINAL.includes(entity.direction)) return null;
+    const turned = turnedVector({ x: entity.mirror ? -v.x : v.x, y: v.y }, entity.direction);
+    return { x: entity.position.x + turned.x, y: entity.position.y + turned.y };
 }
 
 

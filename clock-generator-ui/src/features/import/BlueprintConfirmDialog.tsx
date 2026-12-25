@@ -7,8 +7,9 @@ import { BlueprintImportPanel, BlueprintNotes } from './questions/BlueprintImpor
 import { ImportProvider } from './questions/ImportProvider';
 import { withoutAnswer, withoutAnswers } from './questions/answers';
 import { LinkedText, PictureLinks } from './questions/PictureLink';
+import { entityLabel } from 'clock-generator/light';
 import { beltLaneLabel } from '@/utils/entityLabel';
-import { CIRCUITS_REMOVED, sharedLaneText } from '@/utils/blueprintPaste';
+import { CIRCUITS_REMOVED, otherLanesText, sharedLaneText, singleItemLaneTexts } from '@/utils/blueprintPaste';
 import { pictureNumberOf } from '@/utils/selectionIds';
 import { SUBJECT_HEADING } from './questions/importPicture';
 import { ChooseWhatToImport, CopyFallbackLine, ImportActions, PasteAlerts, PasteGuidance, type ConfigImportConfirmDialogProps } from './preview/ImportDialogParts';
@@ -63,6 +64,7 @@ export function BlueprintConfirmDialog({
     const session = pending_import?.blueprint;
     const imports_belts = state.selected_preview?.counts.some(row => row.category === 'belts' && row.replacing) === true;
     const shared_lanes = imports_belts ? session?.pasted.shared_lanes ?? [] : [];
+    const single_item_lanes = imports_belts && session ? singleItemLaneTexts(session.pasted.single_item_lanes ?? [], session.pasted.research.bonuses, itemLabel) : [];
     const first_blocker = useRef<(() => void) | null>(null);
     return (
         <AppDialog open={pending_import !== null} bounded full_screen={narrow} onClose={handleCancelImport} title="Confirm Import from Factorio" disable_restore_focus
@@ -71,12 +73,17 @@ export function BlueprintConfirmDialog({
                 slot={<Box component="span" ref={setFooter} data-import-moves="" sx={{ display: 'contents' }} />} />}>
             <PictureLinks pasted={session && !pending_import?.reduction ? session.pasted : null} ground={ground_inserters}>
             {/* a short window's 30% has no room for the sentence on circuits and a warning on a lane under it */}
-            <Box sx={{ flex: '0 0 auto', maxHeight: shared_lanes.length > 0 ? 'max(30%, 132px)' : '30%', overflowY: 'auto', '& > .MuiAlert-root:last-of-type': { mb: 1 } }}>
+            <Box sx={{ flex: '0 0 auto', maxHeight: shared_lanes.length + single_item_lanes.length > 0 ? 'max(30%, 132px)' : '30%', overflowY: 'auto', '& > .MuiAlert-root:last-of-type': { mb: 1 } }}>
                 {/* first, so that no longer alert below pushes it out of this box, which scrolls */}
                 {session?.pasted.notes.some(note => note.code === 'circuit:removed') && <Alert severity="info" sx={{ mb: 1, ...(short && DENSE_ALERT) }}>{CIRCUITS_REMOVED}</Alert>}
                 {shared_lanes.length > 0 && <Alert severity="warning" sx={{ mb: 1, ...(short && DENSE_ALERT) }}>
                     {shared_lanes.map(row => <Box key={`${row.line}:${row.lane}`}>
                         <LinkedText text={sharedLaneText(row, itemLabel)} names={[{ name: beltLaneLabel(row.place, row.lane), entity: { line: row.line } }]} /></Box>)}
+                </Alert>}
+                {session && single_item_lanes.length > 0 && <Alert severity="info" sx={{ mb: 1, ...(short && DENSE_ALERT) }}>
+                    {single_item_lanes.map(({ line, place, text }) => <Box key={text}>
+                        <LinkedText text={text} names={[{ name: entityLabel('belt', place), entity: { line } }]} /></Box>)}
+                    {otherLanesText(session.pasted.research.bonuses)}
                 </Alert>}
                 {session?.pasted.circuit_recipe_choices && <Alert severity="warning" sx={{ mb: 1 }}>
                     The model uses a fixed recipe for each machine below. The circuit may change the recipe in game.

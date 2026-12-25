@@ -267,9 +267,24 @@ type SharedLane = NonNullable<ImportBuild['shared_lanes']>[number];
 /** The warning at the top of the dialog on a lane that carries more than the item it is imported with */
 export function sharedLaneText({ place, lane, item, others }: SharedLane, itemLabel: (item: ItemRef) => string): string {
     const nameOf = (it: ItemRef) => nameInSentence(itemLabel(it));
-    const also = new Intl.ListFormat('en', { type: 'conjunction' }).format(others.map(nameOf));
-    return `${beltLaneLabel(place, lane)} also carries ${also}. The clock counts only ${nameOf(item)}, so the lane has less room than it assumes.`;
+    return `${beltLaneLabel(place, lane)} also carries ${listed(others.map(nameOf))}. The clock counts only ${nameOf(item)}, so the lane has less room than it assumes.`;
 }
+
+const listed = (names: readonly string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(names);
+
+/** The lanes imported with stack size 1 under a research that gives stacks: one sentence for lanes of one belt with the same feeders */
+export function singleItemLaneTexts(lanes: NonNullable<ImportBuild['single_item_lanes']>, bonuses: ResearchBonuses, itemLabel: (id: string) => string): { line: number; place: number; text: string }[] {
+    if (laneStack(bonuses) === 1) return [];
+    const namesOf = (feeders: readonly string[]) => listed(feeders.map(id => nameInSentence(itemLabel(id))));
+    const twin = (row: typeof lanes[number], lane: 1 | 2) => lanes.some(other => other.line === row.line && other.lane === lane && namesOf(other.feeders) === namesOf(row.feeders));
+    return lanes.filter(row => !(row.lane === 2 && twin(row, 1))).map(row => ({
+        line: row.line, place: row.place,
+        text: `${entityLabel('belt', row.place)} gets stack size 1 on ${row.lane === 1 && twin(row, 2) ? 'both lanes' : `lane ${row.lane}`}: what feeds it places single items (${namesOf(row.feeders)}).`,
+    }));
+}
+export const otherLanesText = (bonuses: ResearchBonuses) => `Every other lane gets stack size ${laneStack(bonuses)}, assumed from the research profile.`;
+export const assumedStacksText = (bonuses: ResearchBonuses) => laneStack(bonuses) === 1 ? null
+    : `The import assumes stack size ${laneStack(bonuses)} on belts, except on a lane that only single items reach.`;
 
 export const circuitFilterLabel = (number: number) => `${entityLabel('inserter', number)} filters`;
 export const circuitFilterCheck = (number: number) =>

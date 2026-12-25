@@ -4,7 +4,7 @@ import type { ImportInputs } from 'clock-generator/browser';
 import type { ReactNode } from 'react';
 import { useGameNames } from '@/hooks/useGameNames';
 import { FilterSlotSelector } from '@/components/FilterSlotSelector';
-import { circuitFilterCheck, circuitFilterLabel, entitiesByNumber, GROUPED_NOTE, leftOutRows, notReadText, numbersUsedText, PLEASE_CHECK, readText } from '@/utils/blueprintPaste';
+import { assumedStacksText, circuitFilterCheck, circuitFilterLabel, entitiesByNumber, GROUPED_NOTE, leftOutRows, notReadText, numbersUsedText, PLEASE_CHECK, readText } from '@/utils/blueprintPaste';
 import { removeFilterSlot, setFilterSlot } from '@/utils/inserterFilters';
 import type { PastedBlueprint } from '@/worker/types';
 import { circuitFilterRows } from './importPanelWords';
@@ -56,12 +56,14 @@ export function ImportSettingsPanel({ pasted, filter_edits, onFilterEdit, item_n
     const entity_of = entitiesByNumber(pasted.entities);
     const not_read_names = new Set(pasted.notes.filter(note => note.code === GROUPED_NOTE).map(note => entity_of.get(note.entity_number)?.name).filter(name => name !== undefined));
     const not_read = notReadText(pasted.ignored, itemLabel, leftOutRows(pasted.notes, pasted.entities));
+    const assumed_stacks = assumedStacksText(pasted.research.bonuses);
     const filter_rows = circuitFilterRows(pasted, filter_edits);
     const filter_items = filter_rows.length > 0 ? [...item_names] : [];
     return <Box role="region" aria-label="Import settings" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
         {heading}
         <Box data-research-details="">
             <Typography variant="body2" color="textSecondary">Numbers used: {numbersUsedText(pasted.research.bonuses)}</Typography>
+            {assumed_stacks !== null && <Typography variant="body2">{assumed_stacks}</Typography>}
             <Typography variant="body2">
                 {readText(pasted.read)}{not_read && ` ${not_read}`}
                 {not_read_names.size > 0 && ` The site has no data for ${[...not_read_names].map(name => itemLabel(name)).join(', ')}.`}

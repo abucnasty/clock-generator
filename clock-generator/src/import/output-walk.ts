@@ -56,8 +56,8 @@ export interface OutputWalkInputs {
     geometry_data: GeometryData;
     /** The item the walk follows: the setpoint's, else the one the machines suggest */
     target: ItemRef | null;
-    /** The stack size of a belt lane, from the research */
-    stack: number;
+    /** The stack size of a config belt's lane, or the researched one where the piece has none */
+    stackOf: (source: OutputLineSource) => number;
     /** The import's kept inserters: config id and entity number, and whether their drop has a side-load mark */
     inserters: readonly { id: number; entity_number: number; marked: boolean }[];
     /** The config belt and lane that a piece's transport line 1 or 2 stands for (null where none) */
@@ -551,7 +551,9 @@ function componentRefusal(inputs: OutputWalkInputs, lines: ReadonlyMap<string, L
     }
     const not_turbo = pieces.find((n) => world.piece(n)!.kind !== "loader" && !MODELLED_BELTS.includes(world.piece(n)!.name));
     if (not_turbo !== undefined) return refuse("belt-not-modelled", `Only turbo belts are modelled there; this line uses ${nameOf(world.piece(not_turbo)!.name)}s.`);
-    if (inputs.stack !== MODELLED_STACK) return { ...refuse("belt-not-modelled", `Only belts with stacks of ${MODELLED_STACK} items are modelled there; this line has stacks of ${inputs.stack}.`), cause: "belt-stack-size" };
+    const stack = ids.map((id) => lines.get(id)!).map(({ piece, line }) => inputs.stackOf(inputs.sourceOf(piece, ((line - 1) % 2 + 1) as 1 | 2)))
+        .find((size) => size !== MODELLED_STACK);
+    if (stack !== undefined) return { ...refuse("belt-not-modelled", `Only belts with stacks of ${MODELLED_STACK} items are modelled there; this line has stacks of ${stack}.`), cause: "belt-stack-size" };
     const loader = ids.map((id) => lines.get(id)!.next).find((next) => next.kind === "loader" && !next.voids);
     if (loader !== undefined && loader.kind === "loader") {
         return refuse("loader-end-not-modelled", "Only loader ends that take every item into an infinity chest that removes them are modelled there; this line's loader end does not.");

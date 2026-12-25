@@ -1058,6 +1058,46 @@ describe('a pasted blueprint', () => {
         });
     });
 
+    if (part === 'products') describe('a lane that only single items reach', () => {
+        const paste = (arm: string) => blueprintOf([
+            ...Array.from({ length: 10 }, (_, i) => at(i + 1, 'turbo-transport-belt', i + 0.5, 0.5, { direction: 4 })),
+            at(20, 'steel-chest', -5.5, 0.5),
+            at(21, 'infinity-chest', 2.5, -1.5, { infinity_settings: { filters: [{ index: 1, name: 'iron-plate', quality: 'normal', count: 50, mode: 'at-least' }] } }),
+            at(22, arm, 2.5, -0.5, { direction: 0 }),
+            at(23, 'stack-inserter', 7.5, 1.5, { direction: 0 }), at(24, 'assembling-machine-3', 7.5, 3.5, { recipe: 'iron-gear-wheel' }),
+            at(25, 'stack-inserter', 7.5, 5.5, { direction: 0 }), at(26, 'steel-chest', 7.5, 6.5)]);
+        const single = 'Belt 1 gets stack size 1 on lane 2: what feeds it places single items (fast inserter).';
+        const allResearch = async (user: User, dialog: HTMLElement) => {
+            await user.click(within(dialog).getByRole('combobox', { name: 'Research profile' }));
+            await user.click(await screen.findByRole('option', { name: /^All research/ }));
+        };
+        const others = 'Every other lane gets stack size 4, assumed from the research profile.';
+
+        it('is named at the top of the dialog with what feeds it, and imported with stacks of 1', async () => {
+            await answerWithRealWorker();
+            const { user, dialog } = await openPreview(paste('fast-inserter'), data.names);
+            // with no research no belt has stacks, so there is nothing to say
+            expect(dialog.textContent).not.toContain('stack size');
+            await allResearch(user, dialog);
+            const line = await within(dialog).findByText(saying(single));
+            expect(line.closest('[role="alert"]')?.className).toContain('MuiAlert-colorInfo');
+            expect(line.closest('[role="alert"]')?.textContent).toContain(others);
+            await user.click(inSettings(dialog).getByRole('checkbox', { name: /^Belts/ }));
+            expect(within(dialog).queryByText(saying(single))).toBeNull();
+            await user.click(inSettings(dialog).getByRole('checkbox', { name: /^Belts/ }));
+            const lanes = (await appliedWhenReady(user)).belts[0].lanes;
+            expect(lanes.find(lane => lane.ingredient !== null)?.stack_size).toBe(1);
+        });
+
+        it('is not named where a stack inserter feeds it, and the settings say what is assumed', async () => {
+            await answerWithRealWorker();
+            const { user, dialog } = await openPreview(paste('stack-inserter'), data.names);
+            await allResearch(user, dialog);
+            await within(dialog).findByText('The import assumes stack size 4 on belts, except on a lane that only single items reach.');
+            expect(dialog.textContent).not.toContain('gets stack size 1');
+        });
+    });
+
     if (part === 'products') describe('the links from a message to the picture', () => {
         const stock = (name: string, quality = 'normal') => ({ infinity_settings: { filters: [{ index: 1, name, quality, count: 50, mode: 'at-least' }] } });
         const belts = (from: number, count: number, x: number, y: number) => Array.from({ length: count }, (_, i) => at(from + i, 'turbo-transport-belt', x + i, y, { direction: 4 }));
