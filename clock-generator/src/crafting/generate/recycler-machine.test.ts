@@ -127,9 +127,11 @@ describe('a recycler placing results into a machine', () => {
         expect(source().status).toBe(CraftingStatus.FULL_OUTPUT);
         expect(target().inventory.get(itemRef('electronic-circuit'))).toBe(0);
         expect(target().inventory.get(itemRef('advanced-circuit'))).toBe(0);
+        // the last craft waits finished: its results have no room
+        expect(source().finished).toBe(source().crafts - 1);
         outputs.forEach((output, i) => {
             const held = hands.reduce((sum, read) => sum + (sameItem(read().item, output.item_name) ? read().quantity : 0), 0);
-            expect(source().inventory.get(output.item_name)! + chest[i]() + held).toBe(Math.floor(source().crafts * output.amount_per_craft.toDecimal()));
+            expect(source().inventory.get(output.item_name)! + chest[i]() + held).toBe(Math.floor(source().finished * output.amount_per_craft.toDecimal()));
         });
         expect(stopped().crafts).toBe(source().crafts);
         expect(resumed().crafts).toBeGreaterThan(source().crafts);
@@ -151,10 +153,11 @@ describe('a recycler placing results into a machine', () => {
         probe.run();
         expect(target().crafts).toBeGreaterThan(0);
         expect(source().status).toBe(CraftingStatus.FULL_OUTPUT);
+        expect(source().finished).toBe(source().crafts - 1);
         for (const output of placer.outputs) {
             const item = output.item_name;
             const consumed = target().started * sink.inputs.getOrThrow(item).ingredient.amount;
-            expect(source().inventory.get(item)! + target().inventory.get(item)! + consumed).toBe(Math.floor(source().crafts * output.amount_per_craft.toDecimal()));
+            expect(source().inventory.get(item)! + target().inventory.get(item)! + consumed).toBe(Math.floor(source().finished * output.amount_per_craft.toDecimal()));
             expect(target().inventory.get(item)!).toBeLessThanOrEqual(directMachineInsertionLimit(output.ingredient.item, sink));
         }
         expect(stopped().crafts).toBe(source().crafts);

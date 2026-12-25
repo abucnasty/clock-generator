@@ -125,7 +125,7 @@ function handsDropped(config: Config, inserter: string, ticks: number): Map<numb
 }
 
 describe('a machine that places its results itself, with no result target', () => {
-    it('stops, and takes no ingredients, while a stack of any one of its results waits in its output', async () => {
+    it('stops, and takes no ingredients, while any one of its results might not fit in its output', async () => {
         // recycling electronic circuits gives a copper cable at 3/4 and an iron plate at 1/4: nothing takes the plates
         const config = recyclerWithTakers('electronic-circuit-recycling', 'electronic-circuit', [{prototype:'stack-inserter', item:'copper-cable'}]);
         const probe = new PartScenario(config);

@@ -71,8 +71,9 @@ take them. `paths.ts` names the ones unit tests load by sample-style keys (`Test
   build in the game.
 - `gears-of-three.ts` (`gearsOfThree`): the bulk gear wheel sample at 2.4 gears a second with a hand of 16 plates and an output hand of 3
   gears. Its whole generation takes a second or two and has a stable smaller Time Study, a stable Phase-Shifted Batches clock and enable
-  windows shaped against ghost wakeups. `time-study-smaller`, `decide-ghost-retry`, `staged` and `staged-exhaustive` (all
-  `src/crafting/*.generation.test.ts`) take it.
+  windows shaped against ghost wakeups. `time-study-smaller` and `decide-ghost-retry` (both
+  `src/crafting/builds/*.generation.test.ts`), and `staged` and `staged-exhaustive` (both
+  `src/crafting/alternatives/*.generation.test.ts`) take it.
 - `small-builds.ts` (`circuitWithSmallOutputHand`, `advancedCircuitLine`, `oneUtilityScienceCopy`, `withCopies`): samples cut down so that one
   step of the generation shows in seconds. On the first the tightening of the selected clock reaches zero wakeups, on the second late openings
   find the clock with fewer wakeups, and on the third one swing count is start-dependent

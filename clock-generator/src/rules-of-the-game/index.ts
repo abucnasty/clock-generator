@@ -162,15 +162,16 @@ export { wakeUps, wakeUpsOfStock } from "../crafting/wake-ups/wake-ups";
 
 /**
  * 18. A machine that places its results itself (the recycler, by its prototype's `vector_to_place_result`; docs/simulator.md
- * "A machine that places its results itself"): its results go into its output whatever it holds, any number of stacks, and
- * while a stack of any one of them waits there it starts no craft and takes no ingredients; with a result target (the
+ * "A machine that places its results itself"): it holds a finished craft until every result has room in its own stack for its full
+ * amount (one more where the recipe gives a fraction), and takes no ingredients from the first count without that room; with a
+ * result target (the
  * machine or container at its result spot) it puts what waits into that target each tick: into a machine by the
  * mining drill's stop (3, the shared `Placement` through `MachinePlacementPort`), into a container as far as it has
  * room, what the tick's crafts gave included. The machine's archetype binds its Placement to the target at build
  * (`CraftingMachineArchetype.create`); `Crafting.countPlacedInOutput` counts what a craft puts in its own output. At its
  * output an inserter that waits for a full hand (its prototype's `wait_for_full_hand`: the stack inserter) waits, and any
  * other swings what it holds. A result that comes by chance is made at its expected amount, the fraction carried to the next craft (`expectedAmount`: the chance times the amount and its
- * extra count fraction). Cases: `crafting/sequence/places-results.test.ts`. Recorded in the game (a lab on the ore voider
+ * extra count fraction). Cases: `crafting/sequence/places-results.test.ts`; the stop against the game, `tests/game/mechanics/recycler-stop`. Recorded in the game (a lab on the ore voider
  * benchmark's saves): 4 crafts a tick at crafting speed 7.5, iron ore back at 0.2511 a craft over 47,992, gears at 0.4978,
  * returns a tick a binomial of its crafts, and 50 ore waiting in its output when its car was full, its 12 result slots
  * not filled; on scrap (a lab beside it), each result in a slot of its own, a full stack of the rarest result stopping it

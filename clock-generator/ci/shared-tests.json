@@ -332,6 +332,7 @@
  "tests/game/mechanics/fuel/recordings.test.ts",
  "tests/game/mechanics/insertion-limit/recordings.test.ts",
  "tests/game/mechanics/labs/recordings.test.ts",
+ "tests/game/mechanics/output-block/bonus-recordings.test.ts",
  "tests/game/mechanics/output-block/recordings.test.ts",
  "tests/game/mechanics/rocket-silo-fillers/recordings.test.ts",
  "tests/game/mechanics/rocket-silo-fillers/simulation.test.ts",
