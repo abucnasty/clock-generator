@@ -48,7 +48,7 @@ The native add-on requires the Rust toolchain described in the [core build instr
 | `npm run compile` | Only compiles. It writes all of `dist/` when a source is newer than the build or a file of it is missing, and nothing when the build is current. The scripts that need the build start with it |
 | `npm run lint` | Runs ESLint and [item-ref-guard.js](scripts/item-ref-guard.js) |
 | `npm run checks` | Runs the code checks of this folder and of `../clock-generator-ui` side by side ([code-checks.js](scripts/ci/code-checks.js)); needs both installed |
-| `npm test` | Compiles, then runs the `unit`, `unit-source`, `core-replay` and `core-replay-source` projects ([vitest.config.ts](vitest.config.ts)) |
+| `npm test` | Compiles, then runs the `unit`, `unit-shared`, `unit-source`, `core-replay` and `core-replay-source` projects ([vitest.config.ts](vitest.config.ts)) |
 | `npm run test:typecheck` | Type-check simulator and game tests without running Factorio |
 | `npm run probe -- --help` | Retained raw mechanic captures using shared Lua helpers |
 | `npm run test:generation` | The generation tests (`*.generation.test.ts`): the clocks of whole samples, a few minutes |
@@ -748,7 +748,7 @@ resources/
 ### Running Tests
 
 ```bash
-npm test                 # the `unit` and `core-replay` projects and their `-source` parts: about a minute
+npm test                 # the `unit` and `core-replay` projects and their `-shared` and `-source` parts: about a minute
 npm run test:generation  # the `generation` project: the clocks of whole samples, a few minutes
 npm run test:all         # all projects in vitest.config.ts
 ```
@@ -756,6 +756,8 @@ npm run test:all         # all projects in vitest.config.ts
 The generation tests are the files named `*.generation.test.ts` ([vitest.config.ts](vitest.config.ts)). They generate every clock of a sample and check what is selected, so they take as long as the slowest sample (most of it one test of agricultural science). Pull requests run the projects of `npm test`; pull requests to master run the generation tests too (`.github/workflows/test.yml`). Run `npm run test:all` before opening one.
 
 The tests run the engine as tsc builds it into `dist/`, which the three commands above build first: run from the TypeScript as Vite transforms it for the tests, the generation tests take 1.8 times as long. A run of `npx vitest` stops and asks for `npm run build` when `dist/` is missing or older than `src/` or `tsconfig.build.json`. Only the projects `unit-source` and `core-replay-source` run the TypeScript of `src/`: the few tests that replace a module or load the engine again ([ci/source-tests.ts](ci/source-tests.ts)).
+
+Vitest runs each test file in its own instance of Node, except the files of the project `unit-shared` ([ci/shared-tests.json](ci/shared-tests.json)): there one instance runs many files, since loading the engine takes longer than most of them run. Such a file must leave that instance as it found it: the environment, the working folder, the globals, the listeners and the state of the engine. It writes no file, starts no other program, thread or timer, and uses no snapshot. [tests/shared-process.setup.ts](tests/shared-process.setup.ts) fails the file that leaves something changed, and names what. The game data is frozen there. What the engine keeps on purpose from one generation to the next is listed in that file.
 
 ### Recording a Build in Factorio
 
