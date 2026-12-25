@@ -6,7 +6,7 @@ import { Config } from "../../config";
 import { OpenRange } from "../../data-types";
 import { EntityId } from "../../entities";
 import { Logger } from "../../common/logger";
-import { StockRecording } from "../machine-stock";
+import { StockRecording } from "../wake-ups/machine-stock";
 import { TrialRun } from "../plan/unclocked-run-build";
 import type { AsBuiltStabilityCheck } from "../assessment";
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES } from "../trial-core";

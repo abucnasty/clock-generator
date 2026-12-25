@@ -3,7 +3,7 @@ import { sameItem } from '../data/item-ref';
 import { qualifiesAtOutputWait, swingCountAllowed, userForcedTerminalSwingCount, type JudgedOutputWait, type OutputSwingPass } from './output-swing-pass';
 import type { TargetCounts, Config } from '../config';
 import type { FactorioBlueprint } from '../blueprints/blueprint';
-import type { InserterCounters } from './inserter-counters';
+import type { InserterCounters } from './wake-ups/inserter-counters';
 import { decimalOf } from '../entities/traits/ratio';
 import { machinesInOrder, traitsOf } from '../entities/traits/traits-of';
 import type { Logger } from '../common/logger';

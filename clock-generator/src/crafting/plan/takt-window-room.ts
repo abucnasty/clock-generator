@@ -4,7 +4,7 @@ import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { LaneCapacityError, SharedLaneSupplyError } from "../../config/errors";
 import { OpenRange } from "../../data-types";
 import { Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../../entities";
-import type { StockRecording } from "../machine-stock";
+import type { StockRecording } from "../wake-ups/machine-stock";
 import { emitMakerLog, noteTaktStep, reasonOfError, type TaktStepAttempt } from "../maker-log";
 import { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
 import type { InventoryTransfer } from "../sequence/inventory-transfer";

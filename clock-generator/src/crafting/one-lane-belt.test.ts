@@ -6,7 +6,7 @@ import { everyInputLaneIsDeadEnd, withUnstatedLaneEnds } from "../entities/trait
 import { laneFactsOfConfig } from "../entities/traits/build-traits";
 import { isDeadEnd } from "../entities/traits/lane-facts";
 import { backpressureHandTicks } from "./clock";
-import { countedInserters } from "./inserter-counters";
+import { countedInserters } from "./wake-ups/inserter-counters";
 import { movingPickupPhaseStarts } from "./moving-pickup-phase-starts";
 import { clockBeltOf } from "./plan/unclocked-run";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";

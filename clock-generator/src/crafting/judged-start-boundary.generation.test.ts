@@ -6,7 +6,7 @@ import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
-import type { StockDetail } from "./machine-stock";
+import type { StockDetail } from "./wake-ups/machine-stock";
 import { buildAsBuiltConfig } from "./trial-core";
 import { runAsBuiltCheck } from "./trial-as-built";
 import { runBuild } from "./plan/unclocked-run-build";

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { WakeListener } from "../crafting/wake-ups";
+import type { WakeListener } from "../crafting/wake-ups/wake-ups";
 import type { EntityMatch } from "./entity-matching";
 import { parseRecording } from "./recording";
 import { wakeUpsOfRecording } from "./recording-wake-ups";

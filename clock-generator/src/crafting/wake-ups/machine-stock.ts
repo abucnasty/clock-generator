@@ -1,4 +1,4 @@
-import { sameItem, type ItemRef } from "../data/item-ref";
+import { sameItem, type ItemRef } from "../../data/item-ref";
 
 export interface ItemStockSeries {
     item: ItemRef;
@@ -33,7 +33,7 @@ export interface MachineStockSeries {
     results_placed?: number[];
     /**
      * For a machine that burns fuel: fuel items its burner took so far, and drops of fuel
-     * hands put in so far, per tick (what alarms its input and its output list, crafting/wake-ups.ts); absent otherwise
+     * hands put in so far, per tick (what alarms its input and its output list, crafting/wake-ups/wake-ups.ts); absent otherwise
      */
     fuel_taken?: number[];
     fuel_put_in?: number[];

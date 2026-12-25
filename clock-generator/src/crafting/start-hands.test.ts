@@ -5,7 +5,7 @@ import { type BlueprintGenerationResult } from "./plan/unclocked-run-types";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
-import type { StockRecording } from "./machine-stock";
+import type { StockRecording } from "./wake-ups/machine-stock";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { EntityId } from "../entities";
 

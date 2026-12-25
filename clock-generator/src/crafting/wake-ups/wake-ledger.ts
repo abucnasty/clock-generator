@@ -1,4 +1,4 @@
-import { FactorioInserterState } from "../state/factorio-state-names";
+import { FactorioInserterState } from "../../state/factorio-state-names";
 import type { StockRecording } from "./machine-stock";
 import { type InserterEnds, type WakeCause, wakeUpsOfStock } from "./wake-ups";
 import { armAwayOf } from "./wake-ups-types";

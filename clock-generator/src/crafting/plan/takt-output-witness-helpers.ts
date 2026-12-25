@@ -6,7 +6,7 @@ import type { GraphEdge } from '../../data-types/planner-graph';
 import { amountVariance, Entity, handSizeFor } from '../../entities';
 import { mainProductRateOf, traitsOf } from '../../entities/traits/traits-of';
 import { CodedError, reasonOf } from '../maker-log';
-import type { ItemStockSeries, StockRecording } from '../machine-stock';
+import type { ItemStockSeries, StockRecording } from '../wake-ups/machine-stock';
 import { markMachineOutputShares, markPlannedWithFractionalSwings, plannedTerminalSwingCount, plannedWithFractionalSwings, setPlannedTerminalSwingCount, usesEqualOutputShares, usesMachineOutputShares } from '../sequence/cycle/output-cycle';
 import { EntityTransferCountMap } from '../sequence/cycle/swing-counts';
 import { targetItemOf, targetMachinesOf } from '../sequence/cycle/target-ends';

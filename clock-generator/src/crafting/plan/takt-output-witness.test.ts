@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import "../../../tests/native-session.setup";
 import { ConfigSchema, type Config } from "../../config/schema";
 import { itemRef } from "../../data/item-ref";
-import { stockSeriesOf } from "../machine-stock";
+import { stockSeriesOf } from "../wake-ups/machine-stock";
 import { Duration, OpenRange } from "../../data-types";
 import { runTaktWitnessTask } from "../alternatives-tasks";
 import { quiet } from "../generate-blueprint-test-helpers";
