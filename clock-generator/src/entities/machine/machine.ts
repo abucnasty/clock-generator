@@ -19,7 +19,7 @@ import { MachineInputs } from "./input/machine-inputs";
 import { MachineInput } from "./input/machine-input";
 import { default_logger, Logger } from "../../common/logger";
 import { EnergyTrait, machineEnergy } from "../traits/energy";
-import { mainOutputBlock } from "../traits/output-block";
+import { productOutputBlock } from "../traits/output-block";
 import { recipeSelectionOf, RecipeSelectionTrait } from "../traits/recipe-selection";
 
 
@@ -169,16 +169,16 @@ function createMachine(
     };
     const machine_output: MachineOutput | MachineFluidOutput = recipe.output.item === undefined
         ? { ...output_rate, ingredient: recipe.output, output_block: null }
-        : { ...output_rate, ingredient: recipe.output, output_block: mainOutputBlock(recipe_selection, recipe, overload_multiplier) };
+        : { ...output_rate, ingredient: recipe.output, output_block: productOutputBlock(recipe_selection, recipe, overload_multiplier) };
 
     const item_outputs = recipe.outputs.map((result, index): MachineOutput => {
-        if (index > 0) return createByProductOutput(result, crafting_rate.crafts_per_tick, metadata.productivity);
+        if (index > 0) return createByProductOutput(result, crafting_rate.crafts_per_tick, metadata.productivity, productOutputBlock(recipe_selection, recipe, overload_multiplier, result));
         if (machine_output.output_block !== null) return machine_output;
         return {
             item_name: result.name,
             ...byProductOf(result, crafting_rate.crafts_per_tick, metadata.productivity),
             ingredient: result,
-            output_block: mainOutputBlock(recipe_selection, recipe, overload_multiplier),
+            output_block: productOutputBlock(recipe_selection, recipe, overload_multiplier),
         };
     });
 
@@ -309,15 +309,15 @@ function fuelOf(energy: EnergyTrait): [FuelConsumption | undefined, FuelSlot | u
     ];
 }
 
-/** A by-product's output: its amount and rate as byProductOf gives them, blocked once its stack is full */
-function createByProductOutput(result: EnrichedIngredient, crafts_per_tick: number, productivity: number): MachineOutput {
+/** A by-product's output: its amount and rate as byProductOf gives them, and its own output block */
+function createByProductOutput(result: EnrichedIngredient, crafts_per_tick: number, productivity: number, output_block: OutputBlock): MachineOutput {
     const { amount_per_craft, production_rate } = byProductOf(result, crafts_per_tick, productivity);
     return {
         item_name: result.name,
         amount_per_craft,
         production_rate,
         ingredient: result,
-        output_block: OutputBlock.forByProduct(result),
+        output_block,
     };
 }
 
