@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { FinishedClock, RatedClockLoss, SelectedClockCheck } from "../../trial/selected-clock-check";
+import type { FinishedClock, LongerRunResult, RatedClockLoss, SelectedClockCheck } from "../../trial/selected-clock-check";
 import { advance, continuePass, dispatchInput, open, type Request, type Row, type Run, type State } from "./planner";
 import { CHECK_SELECTED_MAKER, followChange, type CheckedRuns } from "./selected-check";
 
@@ -15,7 +15,7 @@ const row = (id: string, wake_ups: number, more: Partial<Row> = {}): Row => ({
 });
 const tighten_input = { period: 10, as_built_holds: true, wake_ups: 4 } as NonNullable<Row["tightenInput"]>;
 const run = (signature: string, ...alternatives: Row[]): Run => ({ signature, alternatives });
-const loss = (rate_off_target: number): RatedClockLoss => ({ start: "full", clock_tick: 3, output_items_per_window_cycle: 9, items_per_second: 1, rate_off_target });
+const loss = (rate_off_target: number): RatedClockLoss => ({ start: "full", clock_tick: 3, output_items_per_window_cycle: 9, expected_output_items: 10, items_per_second: 1, rate_off_target });
 const short = (rate_off_target = -0.1): SelectedClockCheck<RatedClockLoss> => ({ answer: "falls_short", loss: loss(rate_off_target) });
 const holds = { answer: "holds" } as const;
 
@@ -54,7 +54,7 @@ describe("the check of the clock a search selects", () => {
         expect(check(s, short())).toBe(10);
         expect(check(s, holds)).toBe(20);
         expect(selected(s)).toBe("slow");
-        expect(s.changes.map(it => it.kind)).toEqual(["untightened", "refused"]);
+        expect(s.changes.map(it => it.kind)).toEqual(["untightened", "marked"]);
         // the clock of the search stays in the list, and is tightened only once
         expect(s.result!.alternatives.map(it => [it.id, it.ranking.wake_ups_per_minute, it.ranking.meets_target_rate])).toEqual([["slow", 20, true], ["fast", 10, false]]);
         expect(s.receipts.filter(it => "ticket" in it && it.ticket.id === "tighten-selected")).toHaveLength(1);
@@ -81,12 +81,14 @@ describe("the check of the clock a search selects", () => {
         expect(s.result!.alternatives.map(it => it.qualification?.failed_clause)).toEqual(["stability", "stability", "stability"]);
     });
 
-    it("keeps a clock whose check gave no answer", () => {
+    it("keeps a clock whose check gave no answer, and says so of it alone", () => {
         const s = open(request);
         made(s, "primary", run("p", row("first", 10), row("second", 20)));
         check(s, { answer: "none" });
-        expect(s).toMatchObject({ status: "complete", changes: [] });
+        expect(s).toMatchObject({ status: "complete", changes: [{ kind: "marked", longer_run: { answer: "none" } }] });
         expect(selected(s)).toBe("first");
+        expect(s.result!.alternatives.map(it => it.ranking.meets_target_rate)).toEqual([true, true]);
+        expect(s.result!.alternatives.map(it => it.assessment)).toEqual([{ holds: true, longer_run: { answer: "none" } }, { holds: true }]);
     });
 
     it("checks the clock that is exported: with its close windows merged, then without the merge", () => {
@@ -250,11 +252,13 @@ it("changes a host's own clocks as it changed its rows", () => {
         untightened: [{ signature: "p", alternatives: [{ name: "a" }], merged_windows: { 0: { name: "a merged" } },
             also: [{ signature: "s", alternatives: [{ name: "b" }] }] }, null],
     };
-    const mark = (clock: Own, { rate_off_target }: RatedClockLoss) => ({ name: `${clock.name} ${rate_off_target}` });
+    const mark = (clock: Own, longer_run: LongerRunResult) => ({ name: `${clock.name} ${longer_run.answer === "none" ? "none" : longer_run.loss.rate_off_target}` });
     const back = followChange(own, { kind: "untightened" }, mark);
     expect(back.runs).toBe(own.untightened);
-    const plain = followChange(back, { kind: "refused", slot: 0, offset: 1, loss: loss(-1) }, mark);
+    const unanswered = followChange(back, { kind: "marked", slot: 0, offset: 1, longer_run: { answer: "none" } }, mark);
+    expect(unanswered.runs[0]!.merged_windows).toEqual({ 0: { name: "a merged none" } });
+    const plain = followChange(back, { kind: "marked", slot: 0, offset: 1, longer_run: { answer: "falls_short", loss: loss(-1) } }, mark);
     expect(plain.runs[0]).toEqual({ signature: "p", alternatives: [{ name: "a" }], also: [{ signature: "s", alternatives: [{ name: "b" }] }] });
-    const last = followChange(plain, { kind: "refused", slot: 3, offset: 1, loss: loss(-2) }, mark, () => 0);
+    const last = followChange(plain, { kind: "marked", slot: 3, offset: 1, longer_run: { answer: "falls_short", loss: loss(-2) } }, mark, () => 0);
     expect(last.runs[0]!.also![0].alternatives).toEqual([{ name: "b -2" }]);
 });

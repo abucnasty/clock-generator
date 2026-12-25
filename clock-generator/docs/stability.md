@@ -47,6 +47,23 @@ A start-dependent clock is listed as unstable in the one word of the clock (`ver
 
 The requested override alone is not evidence that a check completed. A null `assessment.start_dependence` can mean not requested or unavailable; the UI preserves the request and generation completion separately and counts actual returned starts. Fractional window cycle times omit shifted-phase samples. Holding from the modeled cold start, numerical rate, sampled-start verdict and evaluated recovery are separate facts: a start-dependent clock can hold its requested rate and have usable disturbance trial results while its overall verdict is unstable.
 
+### The check of the selected clock
+
+The clock that is about to be selected gets one more check (`src/crafting/trial/selected-clock-check.ts`). Only this clock has it. Every other clock in the list keeps the verdict of the shorter checks above: one that says "Stable" there can still fall short later, or from a full build. If you use a clock that is not the selected one, it was not checked this way.
+
+The check makes these runs of the exported clock, and stops at the first one that falls short:
+
+- one run of 36,001 ticks from the start that every clock is judged from. It has no limit of 120 window cycles, which the usual long run has;
+- 16 runs of 108,000 ticks (30 minutes of game time) from a full build: it ran without its clock until everything in it was full and its output was blocked. The 16 runs start the clock at 16 places, spread evenly over its window cycle.
+
+The check stops a run early where the state of the build repeats. A buffer chest that no inserter takes from has room without end in this check: a chest that fills up stops every clock and says nothing about this one.
+
+A run falls short where more than one hand of items is missing and the loss goes on: over twice as many window cycles, more than one and a half times as many items are missing. A short dip that the build does not repeat is not a loss.
+
+A clock that falls short is not selected. It stays in the list as unstable, with the rate that it fell to, and the next clock in the order of the selection is checked. Where the close windows of the clock were merged, or its windows were tightened, the clock from before that step is checked next and takes its place. If no clock passes, the one nearest to the setpoint is selected, as for any build without a stable clock. Where a run gives no answer, the clock keeps its verdict and the result says that there was no answer (`assessment.longer_run`). A clock whose start phases were checked in part, because another clock was already better, gets all of them before it is selected.
+
+The check is a sample and no proof. It tries 16 places of a window cycle that can have thousands, so a long window cycle is checked thinly, and it does not find a loss that begins after the run ends. A clock rounded down to whole ticks that was not tried on its own window cycle does not get the check.
+
 ### The rate of a clock that fails its first check
 
 The first check measures one window cycle, the eleventh after a cold start. A build whose state does not repeat with its clock moves different amounts in the window cycles that follow, so that one window cycle can be far from what the clock makes: on the processing unit circuit export sample the 1-swing clock moves 480 to 608 items in a window cycle of 528 ticks, 608 in the window cycle measured and 546 on average, and the game makes 546 (62.0 a second where the one window cycle said 69.09). A clock that fails its first check is therefore listed, ranked and described by the mean items a window cycle over the judged part of its long run, the figure a clock that fails the long run already gets, and its check says which it is (`as_built.output_basis`: `long-run mean`, or `one period` where the window cycle is too long for a long run). The check, the clocks that are made and every verdict are unchanged. The long run is made where the primary clock does not hold, since the rates rank the selection only where no clock holds. On the sample the clock with the highest rate by the mean is the 3-swing one (65.19 a second), which makes 66.4 in the game; the 1-swing clock the one window cycle favoured makes 62.0.

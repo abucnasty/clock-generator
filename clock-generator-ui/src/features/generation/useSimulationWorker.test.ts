@@ -1676,7 +1676,7 @@ describe('the final timed-output task', () => {
 describe('the check of the selected clock', () => {
     const finished = (expected_output_items: number) => ({ expected_output_items }) as NonNullable<ClockAlternativeView['finished']>;
     const checked = (id: string, wake_ups: number) => ({ ...selectionClock(id, wake_ups), finished: finished(wake_ups) });
-    const loss = { start: 'full' as const, clock_tick: 3, output_items_per_window_cycle: 9, items_per_second: 0.9, rate_off_target: -0.1 };
+    const loss = { start: 'full' as const, clock_tick: 3, output_items_per_window_cycle: 9, expected_output_items: 10, items_per_second: 0.9, rate_off_target: -0.1 };
     const selected = () => latest().alternatives[latest().selected_alternative_index];
     /** Answers the check that is out, and gives the wake-ups that name its clock */
     function finishCheck(run_id: number, check: SelectedClockCheck<RatedClockLoss>, sent: Map<object, number>): number {

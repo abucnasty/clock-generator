@@ -7,10 +7,11 @@ import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from 
 import { mergedWindowReplacementOf, replaceAlternativeInRuns, tightenSelectedTaskOf, TIGHTEN_SELECTED_MAKER,
     type TightenSelectedInput, type WindowMergeCost } from "../../generate/tighten-selected-task";
 import { TAKT_WITNESS_MAKER } from "../../alternatives/takt-witness-task";
-import type { FinishedClock, RatedClockLoss, SelectedClockCheck } from "../../trial/selected-clock-check";
+import type { FinishedClock, LongerRunResult, RatedClockLoss, SelectedClockCheck } from "../../trial/selected-clock-check";
 import { gate, groupOf, scheduledTask, type Group } from "./gates";
 import { nextPass, type Stage } from "./stages";
-import { CHECK_SELECTED_MAKER, followChange, rowsOf, withRefusedRank, type CheckChange } from "./selected-check";
+import { withLongerRun } from "../../explain/refused-clock";
+import { CHECK_SELECTED_MAKER, followChange, rowsOf, type CheckChange } from "./selected-check";
 
 export type Row = Pick<ClockAlternative, "id" | "label" | "ranking" | "qualification" | "verdict" | "judged_output_wait"> & NonNullable<Parameters<typeof tightenSelectedTaskOf>[0]> & Partial<Record<"outputSwingQualified", boolean>> & {
     assessment: { holds: boolean };
@@ -299,26 +300,26 @@ function judge(s: State, rows: Row[]) {
     return s.output?.next !== undefined;
 }
 
-function refuse(s: State, slot: number, offset: number, loss: RatedClockLoss) {
+function mark(s: State, slot: number, offset: number, longer_run: LongerRunResult) {
     const before = s.untightened;
-    const change: CheckChange = before && !rowsOf(before[slot]).includes(rowsOf(s.runs[slot])[offset])
-        ? { kind: "untightened" } : { kind: "refused", slot, offset, loss };
+    const change: CheckChange = longer_run.answer === "falls_short" && before && !rowsOf(before[slot]).includes(rowsOf(s.runs[slot])[offset])
+        ? { kind: "untightened" } : { kind: "marked", slot, offset, longer_run };
     s.changes.push(change);
     ({ runs: s.runs, untightened: s.untightened } = followChange({ runs: s.runs, untightened: before }, change, (row: Row) => {
-        const refused = withRefusedRank({ ...row, verdict: "unstable" as const, assessment: { holds: false } }, loss);
-        delete refused.finished;
-        delete refused.tightenInput;
-        return refused;
+        const marked = withLongerRun(row, longer_run);
+        delete marked.finished;
+        if (longer_run.answer === "falls_short") delete marked.tightenInput;
+        return marked;
     }));
     // the wait that the refused clock met is judged again, from the clocks that are left
-    if (s.request.output) delete s.output;
+    if (s.request.output && longer_run.answer === "falls_short") delete s.output;
 }
 
 /**
  * Whether the clock at `index` of a listing can be selected. A clock is first confirmed in full where its confirmation was cut
- * against a clock that no longer ranks before it, then checked over a longer run. `refused`: the listing has changed.
+ * against a clock that no longer ranks before it, then checked over a longer run. `listed-anew`: it did not pass, and the listing has changed.
  */
-function checkClock(s: State, { alternatives, occurrences }: Listing, index: number | null): "selectable" | "waits" | "refused" {
+function checkClock(s: State, { alternatives, occurrences }: Listing, index: number | null): "selectable" | "waits" | "listed-anew" {
     const row = index === null ? undefined : alternatives[index];
     if (index === null || row === undefined || !(row.ranking.meets_target_rate || row.verdict === "stable")) return "selectable";
     const { slot, offset } = occurrences[index];
@@ -335,9 +336,9 @@ function checkClock(s: State, { alternatives, occurrences }: Listing, index: num
         s.pending.push({ ...job(s, CHECK_SELECTED_MAKER, -3 - s.checks.length), finished: row.finished });
         return "waits";
     }
-    if (known.answer !== "falls_short") return "selectable";
-    refuse(s, slot, offset, known.loss);
-    return "refused";
+    if (known.answer === "holds") return "selectable";
+    mark(s, slot, offset, known);
+    return "listed-anew";
 }
 
 function drive(s: State) {
@@ -360,7 +361,7 @@ function drive(s: State) {
             if (!q.nested && !q.exhaustive && !judge(s, result.alternatives)) {
                 const state = checkClock(s, result, result.display);
                 if (state === "waits") return;
-                if (state === "refused") continue;
+                if (state === "listed-anew") continue;
             }
             s.phase++;
             continue;

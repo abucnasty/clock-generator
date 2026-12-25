@@ -37,5 +37,5 @@ export {
     open, advance, dispatchInput, listing, continuePass, signaturesOf, ORDINARY_MODEL_VERSION,
     type State, type Ticket, type Event, type Row, type Run,
 } from "./ordinary/planner";
-export { CHECK_SELECTED_MAKER, CHECK_SELECTED_LABEL, followChange, withRefusedRank, type CheckedRuns } from "./ordinary/selected-check";
+export { CHECK_SELECTED_MAKER, CHECK_SELECTED_LABEL, followChange, type CheckedRuns } from "./ordinary/selected-check";
 export { rebind, canCaptureReplay, smallerStudyForReuse, type Binding } from "./ordinary/resume";

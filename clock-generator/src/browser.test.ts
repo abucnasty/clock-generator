@@ -105,6 +105,7 @@ describe("the light entry", () => {
             "crafting/assessment/proof-ledger.ts",
             "crafting/candidates/coordinated-sources-parts.ts",
             "crafting/clock/strategy-catalog.ts",
+            "crafting/explain/refused-clock.ts",
             "crafting/explain/why-not-stable.ts",
             "crafting/generate/fill-report.ts",
             "crafting/generate/output-swing-pass.ts",

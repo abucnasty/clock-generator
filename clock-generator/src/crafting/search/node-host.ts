@@ -6,8 +6,9 @@ import { tightenSelectedInputOf } from "../alternatives/alternatives-tasks";
 import type { GenerateClockOptions } from "../plan/unclocked-run-types";
 import { regionLayerTaskOf } from "../alternatives/region-layer-task";
 import { taktWitnessTaskOf } from "../alternatives/takt-witness-task";
+import { withLongerRun } from "../explain/refused-clock";
 import { finishedClockOf, type FinishedClock, type RatedClockLoss, type SelectedClockCheck } from "../trial/selected-clock-check";
-import { advance, continuePass, dispatchInput, eachRun, followChange, open, withRefusedRank, type CheckedRuns, type Event, type PreferenceModel, type Row, type Run, type State, type Ticket } from "./index";
+import { advance, continuePass, dispatchInput, eachRun, followChange, open, type CheckedRuns, type Event, type PreferenceModel, type Row, type Run, type State, type Ticket } from "./index";
 
 let sequence = 0;
 
@@ -108,7 +109,7 @@ export function nodePass(model: PreferenceModel, attempt: NodeAttempt, config: C
     const settleChecks = (held: CheckedRuns<ClockAlternative>, position: (slot: number) => number,
         check: (clock: FinishedClock) => SelectedClockCheck<RatedClockLoss>, confirm: (slot: number) => ClockAlternativeRun | null): CheckedRuns<ClockAlternative> => {
         const follow = () => {
-            for (; followed < state.changes.length; followed++) held = followChange(held, state.changes[followed], withRefusedRank, position);
+            for (; followed < state.changes.length; followed++) held = followChange(held, state.changes[followed], withLongerRun, position);
         };
         follow();
         for (let ticket; (ticket = state.pending.find(t => t.finished || t.try > 1)); follow()) {

@@ -54,8 +54,9 @@ export interface ClockLoss {
     start: CheckedStart["build"];
     /** The tick of its window cycle the clock stood at when the run started */
     clock_tick: number;
-    /** What the clock makes from this start, a window cycle on average */
+    /** What the clock makes from this start, a window cycle on average, of the items it has to make */
     output_items_per_window_cycle: number;
+    expected_output_items: number;
 }
 
 /** A loss with its rate: items a second over all copies, and that rate less the setpoint */
@@ -66,6 +67,9 @@ export interface RatedClockLoss extends ClockLoss {
 
 /** `none`: a run gave no answer, which says nothing about the clock */
 export type SelectedClockCheck<L extends ClockLoss = ClockLoss> = { answer: "holds" } | { answer: "none" } | { answer: "falls_short"; loss: L };
+
+/** What stays with a clock that the check did not pass (`ClockAssessment.longer_run`) */
+export type LongerRunResult = Exclude<SelectedClockCheck<RatedClockLoss>, { answer: "holds" }>;
 
 /** A finished clock as plain data, with what the check reads of it: the same for a run in this process and for a worker */
 export interface FinishedClock extends Omit<CheckedClock, "config" | "windows"> {
@@ -171,7 +175,7 @@ export function lossFrom(clock: CheckedClock, start: CheckedStart, logger: Logge
         // a car, a wagon or a silo has the slots of the game: the clock held until it was full, and then the build stops for good
         if (run.full_output_chests?.length) return null;
         // a run that repeats does for good what it did
-        if (run.proven) return { start: start.build, clock_tick, output_items_per_window_cycle: run.output_items_per_window_cycle };
+        if (run.proven) return { start: start.build, clock_tick, expected_output_items, output_items_per_window_cycle: run.output_items_per_window_cycle };
         // counted again over whole counters, after as many window cycles as the run had
         const cycles = Math.ceil(check_ticks / window_cycle_ticks / counter.scale) * counter.scale;
         const countOver = (window_cycles: number) => {
@@ -190,7 +194,7 @@ export function lossFrom(clock: CheckedClock, start: CheckedStart, logger: Logge
             return null;
         }
         logger.log(`Longer run ${at}: ${missing} of ${expected_output_items * cycles} items missing over ${cycles} window cycles, and the loss goes on`);
-        return { start: start.build, clock_tick, output_items_per_window_cycle: expected_output_items - missing / cycles };
+        return { start: start.build, clock_tick, expected_output_items, output_items_per_window_cycle: expected_output_items - missing / cycles };
     });
 }
 
