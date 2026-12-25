@@ -1,4 +1,4 @@
-import { compareItems, sameItem } from "../data/item-ref";
+import { compareItems, sameItem } from "../../data/item-ref";
 /**
  * A deadlock a build can get into whatever its clock is (GOALS.md, "Two inserters that bring the same item"): when
  * two inserters bring the same item to a machine, one of them can be left holding it, with the item at its insertion
@@ -8,10 +8,10 @@ import { compareItems, sameItem } from "../data/item-ref";
  * The risk is read off the build alone: a machine with an inserter that brings two items or more, where another
  * inserter brings one of the same items. Whether it happens is a matter of the timing of the two against each other.
  */
-import { ItemName } from "../data";
-import { Entity, EntityId, ReadableEntityRegistry } from "../entities";
-import { machineNameOf } from "./names/machine-name";
-import { capitalized, insertersInSentence, NO_BUILD, textWords, type BuildToName } from "./names/entity-name";
+import { ItemName } from "../../data";
+import { Entity, EntityId, ReadableEntityRegistry } from "../../entities";
+import { machineNameOf } from "../names/machine-name";
+import { capitalized, insertersInSentence, NO_BUILD, textWords, type BuildToName } from "../names/entity-name";
 
 /** Two inserters that bring the same item to a machine, at least one of which brings another item too */
 export interface SharedItemDeadlockRisk {

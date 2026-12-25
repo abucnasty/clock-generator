@@ -28,7 +28,7 @@ import { TaktOutputHandsError } from '../plan/takt-output-hands';
 import { notMadeEvent } from '../run-log/maker-log-events';
 import { clockVerificationSignature, fractionalSwingsChangeChecksOf } from '../trial/trial';
 import { isExplored } from './explore';
-import type { NotMadeClock } from '../why-not-stable';
+import type { NotMadeClock } from '../explain/why-not-stable';
 import { isInternalError, withBuildFeeders } from '../shared-lanes/copies-verdict';
 import { buildRegionsOf, currentBuildRegions, withBuildRegions, type BuildRegions } from '../graph/build-regions';
 import { currentRegionScope } from '../candidates/region-lift';

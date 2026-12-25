@@ -1,16 +1,16 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { generateClockAlternatives } from "./alternatives/alternatives";
-import { loadConfigFromFile } from "../config/loader";
-import { quiet } from "./generate-blueprint-test-helpers";
-import { withPlanningPeriod } from "../config/planning-period";
+import { generateClockAlternatives } from "../alternatives/alternatives";
+import { loadConfigFromFile } from "../../config/loader";
+import { quiet } from "../generate-blueprint-test-helpers";
+import { withPlanningPeriod } from "../../config/planning-period";
 
 describe("why the selected clock does not meet goal 1, as a generation says it", () => {
     it("is the output chest filling up on issue #100's config, whose buffer chest nothing empties", async () => {
         // the config's former `type` on its machines is read with the game data, which the loader has from the samples above.
         // Planned on the 121 output cycles (9,680 ticks) it had while it left its three products out of the period; the period it
         // computes now is 3,025 (242,000 ticks). A period set this way only changes the metered takers' reason below.
-        const generated = generateClockAlternatives(withPlanningPeriod(await loadConfigFromFile(path.join(__dirname, "../../tests/configs/issue-100-electromagnetic-science-buffer-chest.json")), 121),
+        const generated = generateClockAlternatives(withPlanningPeriod(await loadConfigFromFile(path.join(__dirname, "../../../tests/configs/issue-100-electromagnetic-science-buffer-chest.json")), 121),
             { logger: quiet });
         expect(generated.alternatives.every(it => it.verdict === "unstable" && it.assessment.items_per_second === 0)).toBe(true);
         // every inserter is always enabled: each clock listed has no enable windows, so the note tells the unclocked run

@@ -5,7 +5,7 @@ import {
 } from "./start-dependence";
 import { clockVerdictOf, type ClockAssessment } from "../assessment";
 import { startDependenceSummary } from "../alternatives/alternatives-tasks";
-import { startDependenceInsight } from "../insights";
+import { startDependenceInsight } from "../explain/insights";
 import type { Config } from "../../config";
 
 const outcome = (id: string, reaches_target: boolean, output_items_per_window_cycle: number | null = null, cycle: number[] | null = null, off_bins: StartOutcome["off_bins"] = null, span_items: number | null = null, long_run_keeps_up: boolean | null = null): StartOutcome =>

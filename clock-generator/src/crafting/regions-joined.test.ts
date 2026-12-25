@@ -4,7 +4,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { buildRegionsOf, firstOrbitOf } from "./graph/build-regions";
-import { regionsJoinedInsights } from "./insights";
+import { regionsJoinedInsights } from "./explain/insights";
 
 const notices = (config: Config) => regionsJoinedInsights(config, buildRegionsOf(config));
 

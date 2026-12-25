@@ -1,4 +1,4 @@
-import { itemLabel } from "../data/item-ref";
+import { itemLabel } from "../../data/item-ref";
 /**
  * Why the selected clock does not meet goal 1 (GOALS.md: hold the target rate and get back to it after a loss), in one
  * of the causes below, each told from what the alternatives already carry: no search is added and nothing is generated
@@ -18,16 +18,16 @@ import { itemLabel } from "../data/item-ref";
  *
  * The UI calls this on its own view of the clocks, so the same words show there as in the result.
  */
-import type { DisturbanceTrialVerdict } from "./trial/disturbance-trial";
-import type { CopiesTrialVerdict } from "./shared-lanes/shared-lane-trial";
-import { capitalized, theName } from "./names/entity-name";
-import type { ClockBelt } from "./clock/clock";
-import type { ExportShortfall } from "./trial/export-delivery";
+import type { DisturbanceTrialVerdict } from "../trial/disturbance-trial";
+import type { CopiesTrialVerdict } from "../shared-lanes/shared-lane-trial";
+import { capitalized, theName } from "../names/entity-name";
+import type { ClockBelt } from "../clock/clock";
+import type { ExportShortfall } from "../trial/export-delivery";
 import type { ResultsTaken } from "./results-taken";
-import type { FullOutputChest } from "./trial/full-output-chests";
+import type { FullOutputChest } from "../trial/full-output-chests";
 import type { ClockInsight } from "./insights-core";
-import { distanceFromSetpointKey, nearerWithoutWindows, type ClockRanking } from "./search";
-import type { AsBuiltStabilityCheck, ClockAssessment, ClockVerdict } from "./assessment";
+import { distanceFromSetpointKey, nearerWithoutWindows, type ClockRanking } from "../search";
+import type { AsBuiltStabilityCheck, ClockAssessment, ClockVerdict } from "../assessment";
 
 export type WhyNotStableCause = "moving lane phases" | "output chest full" | "export belt short" | "results not taken out" | "shared lane short" | "join full" | "no recovery" | "nothing holds";
 
