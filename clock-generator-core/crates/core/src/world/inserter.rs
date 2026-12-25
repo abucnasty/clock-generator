@@ -1050,9 +1050,10 @@ pub fn phase_step(ins: &mut Inserter, env: &mut Env) -> Result<(), String> {
     Ok(())
 }
 
-/// Hand.sleepReason
+/// Hand.sleepReason, asked after the hand's step. `stayed`: its rule kept the phase in this update, so what the rule
+/// read of the sink still holds; it is asked again in the next update
 #[inline]
-pub fn sleep_reason(ins: &mut Inserter, env: &Env) -> Option<SleepReason> {
+pub fn sleep_reason(ins: &mut Inserter, env: &Env, stayed: bool) -> Option<SleepReason> {
     if ins.phase == InserterPhase::Swing || ins.phase == InserterPhase::Drop {
         return None;
     }
@@ -1067,7 +1068,20 @@ pub fn sleep_reason(ins: &mut Inserter, env: &Env) -> Option<SleepReason> {
             return None;
         }
     }
-    if !drop_accepts_hand(ins, env) || ins.held.map(|(item, _)| !drop_takes(ins, env, item)).unwrap_or(false) {
+    // A hand that stayed idle just read this sink and stored its answer.
+    // One that stayed waiting for a sink still holds a refused item.
+    // Neither phase steps the hand or changes the sink.
+    if stayed && ins.phase == InserterPhase::WaitingForSink {
+        debug_assert!(ins.held.is_some_and(|(item, _)| !drop_takes(ins, env, item)));
+        return Some(SleepReason::DestinationRefused);
+    }
+    let blocked = if stayed && ins.phase == InserterPhase::Idle {
+        debug_assert_eq!(ins.saw_sink_blocked, !drop_accepts_hand(ins, env));
+        ins.saw_sink_blocked
+    } else {
+        !drop_accepts_hand(ins, env)
+    };
+    if blocked || ins.held.is_some_and(|(item, _)| !drop_takes(ins, env, item)) {
         return Some(SleepReason::DestinationRefused);
     }
     if pickup_waits_for_items(ins, env) == Some(true) {
@@ -1247,6 +1261,36 @@ mod tests {
         assert!(!transition.waits_for_sink);
         assert_eq!(hand_reason(hand, &env, transition), Some(Reason::InserterDisabled));
         assert_eq!((hand.phase, hand.status), (InserterPhase::Disabled, InserterPhase::Disabled));
+    }
+
+    #[test]
+    fn the_sink_answer_reused_by_a_hand_that_stayed_follows_a_sink_that_closes_and_opens() {
+        let refused = Some(SleepReason::DestinationRefused);
+        for part_hand in [false, true] {
+            let mut w = clearing_a_machine(false);
+            let hand = &mut w.inserters[0];
+            hand.arm = None;
+            let mut env = Env { casting: None, rule_read: None, machines: &mut w.machines, containers: &mut w.containers,
+                belts: &mut w.belts, sched: &mut w.sched, tick: 0 };
+            env.machines[0].inventory.set(hand.items[0], 0.0);
+            if part_hand {
+                hand.held = Some((hand.items[0], 1.0));
+                (hand.phase, hand.status) = (InserterPhase::WaitingForSink, InserterPhase::WaitingForSink);
+            }
+            let product = env.machines[1].output_item.unwrap();
+            let limit = env.machines[1].ingredients_blocked_at;
+            let mut stays = vec![];
+            for stock in [limit, limit, 0.0, 0.0, limit, limit, 0.0] {
+                env.tick += 1;
+                env.machines[1].inventory.set(product, stock);
+                let stayed = phase_rule(hand, &mut env).is_none();
+                let reason = sleep_reason(hand, &env, stayed);
+                assert_eq!(reason, sleep_reason(hand, &env, false), "tick {}, stayed {stayed}", env.tick);
+                assert_eq!(reason == refused, stock == limit, "tick {}, stayed {stayed}", env.tick);
+                stays.push(stayed);
+            }
+            assert!(stays[..2] == [true, true] && stays.contains(&!part_hand), "{stays:?}");
+        }
     }
 
     #[test]
