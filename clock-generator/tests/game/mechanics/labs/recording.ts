@@ -48,7 +48,7 @@ export interface LabRecording {
     info: {
         cells: Record<string, CellInfo>;
         forces: Record<string, {speed: number; queue: string; technologies: Record<string, {seconds: number; count: number; level: number; packs: number}>;
-            applied: {t: number; op: string; result?: boolean; queue: string}[] | Record<string, never>}>;
+            applied: {t: number; op: string; before: {research: string; level: number; progress: string}; result?: boolean; queue: string}[] | Record<string, never>}>;
         status: Record<string, string>;
         packs: string[];
         pressure: number;

@@ -5,8 +5,8 @@
 -- options.forces: {name, research = {technology, ...}, levels = {technology = level}, unresearched = {technology, ...}, speed, events}
 --   research      the queue the force starts with; a force without it never researches anything
 --   speed         laboratory_speed_modifier (2.5 is every bonus the game has)
---   events        {t, op, ...}: queue (technologies: the whole queue), add (technology), cancel, clear, progress (value),
---                   resume (technologies: the queue, set only when nothing is researched). The log says what came of each
+--   events        {t, op, ...}: queue (technologies: the whole queue), add (technology), cancel, clear, progress (value).
+--                   The log has what was researched before each, and what came of it. The probe never restarts a research
 -- options.technologies: the technologies whose units the log describes
 -- options.cells: {name, force, beacons, modules, hand, source, quality, count, bar, others, mode, trials_from, events}
 --   beacons       16 or 14 legendary beacons with two legendary speed modules 3 each; 0 for none
@@ -317,20 +317,19 @@ end
 
 local function apply_force(run, event, t)
     local force, result = run.force, nil
+    local research = force.current_research
+    local before = {research = research and research.name or "none", level = research and research.level or 0, progress = number(force.research_progress)}
     if event.op == "queue" then force.research_queue = event.technologies
-    elseif event.op == "resume" then
-        result = force.current_research == nil
-        if result then force.research_queue = event.technologies end
     elseif event.op == "add" then result = force.add_research(event.technology)
     elseif event.op == "cancel" then force.cancel_current_research()
     elseif event.op == "clear" then force.research_queue = {}
     elseif event.op == "progress" then
         -- the game refuses it without a research
-        result = force.current_research ~= nil
+        result = research ~= nil
         if result then force.research_progress = event.value end
     else error("unknown op " .. tostring(event.op)) end
     local applied = info.forces[run.spec.name].applied
-    applied[#applied + 1] = {t = t, op = event.op, result = result, queue = queue_text(force)}
+    applied[#applied + 1] = {t = t, op = event.op, before = before, result = result, queue = queue_text(force)}
 end
 
 local function apply_cell(cell, event, t)

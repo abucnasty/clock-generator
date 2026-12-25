@@ -1,8 +1,8 @@
 /** What the probe does to a force in a tick, after it read that tick */
 export interface ForceEvent {
     t: number;
-    op: "queue" | "resume" | "add" | "cancel" | "clear" | "progress";
-    /** queue: the whole research queue, the first is the current research; resume: the same, only when nothing is researched */
+    op: "queue" | "add" | "cancel" | "clear" | "progress";
+    /** queue: the whole research queue, the first is the current research */
     technologies?: string[];
     /** add: a technology for the end of the queue */
     technology?: string;
@@ -133,13 +133,11 @@ export const LAB_RUNS: LabRun[] = [{
         // the speed of 16 beacons from the bonus of the force alone: 5 x 0.4 x (1 + 221.25) = 444.5
         {name: "force60", research: [SIXTY], levels: LONG, speed: 221.25},
         {name: "force120", research: [HUNDRED_TWENTY], levels: LONG, speed: 221.25},
-        // levels that end in the run: 2,000, 3,000 and 4,000 units
+        // levels that end in the run: 2,000, 3,000 and 4,000 units; the probe restarts nothing, so a force may be left without a research
         {name: "alone", research: [SIXTY], levels: {[SIXTY]: 4},
-            events: [2000, 3000, 4000].flatMap((units, index) => [{t: 980 + 1500 * index, op: "resume" as const, technologies: [SIXTY]},
-                {t: 1000 + 1500 * index, op: "progress" as const, value: nearly(units)}])},
+            events: [2000, 3000, 4000].map((units, index) => ({t: 1000 + 1500 * index, op: "progress" as const, value: nearly(units)}))},
         {name: "queued", research: [SIXTY], levels: {[SIXTY]: 4},
-            events: [2000, 3000, 4000].flatMap((units, index) => [{t: 980 + 1500 * index, op: "resume" as const, technologies: [SIXTY]},
-                {t: 990 + 1500 * index, op: "add" as const, technology: SIXTY},
+            events: [2000, 3000, 4000].flatMap((units, index) => [{t: 990 + 1500 * index, op: "add" as const, technology: SIXTY},
                 {t: 1000 + 1500 * index, op: "progress" as const, value: nearly(units)}])},
         {name: "last", research: [FINITE], unresearched: [FINITE], events: [{t: 1000, op: "progress", value: nearly(2000)}]},
     ],
