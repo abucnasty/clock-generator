@@ -168,7 +168,10 @@ One game for each kind of place:
 - **Preferred lane.** In line with the belt it is lane 1, for a mirrored inserter lane 2. At a bend the generator's
   configuration always names lane 1, so `near` is lane 1 there. The game does not always start with that lane: in trial
   games of ten inserters under backpressure every hand took the longer lane at an upstream or open-side pickup and the
-  shorter one where the belt ends. Mirrored inserters gave the same traces at a bend.
+  shorter one where the belt ends. Mirrored inserters gave the same traces at a bend, and so did a bend turned by a
+  quarter. A left bend gave the traces of the right one with the lanes swapped.
+- **Size.** A game of the matrix's 55 inserters (`--cells full --ticks 620`, turbo belt, stacks of 4) takes 10 to 16 kB when
+  it is packed alone.
 - **Over the hood.** The watched line stops at the tunnel, because the feed puts its stacks on the entrance itself.
 - **Replay.** The replay of a folder builds each of these places for every inserter, also where the generator refuses it.
   It names the lines of a bend, and it sets the supply of a straight belt's last tile to kept fed.
