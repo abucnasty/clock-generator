@@ -14,7 +14,7 @@ import { startDependenceNotChecked } from '../../../../src/crafting/trial/start-
 import { entityRouteProblems, SEARCH_MAKERS } from '../../../../src/crafting/generate-blueprint-test-helpers';
 import { judgedStartOf, type Config } from '../../../../src/config/schema';
 import { withoutOutsideSupply } from '../../../../src/config/outside-supply';
-import { judgeSharedLanes } from '../../../../src/crafting/shared-lane-verdict';
+import { judgeSharedLanes } from '../../../../src/crafting/shared-lanes/shared-lane-verdict';
 import { clockSeamInputs, withExportedWiring } from '../../../../src/crafting/trial/trial-core';
 import { disturbanceTrialsOf } from '../../../../src/crafting/trial/disturbance-trial';
 import { createEntityRegistryFromConfig } from '../../../../src/crafting/sequence/config-registry';
@@ -239,6 +239,14 @@ const forced_swings: JobCheck[] = [{
 // The production science sample with the pickups of its input belt made one inserter with two filters, and the packs put onto that belt, so that
 // the input inserter has 3/2 hands a cycle (PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP): the fractional swings alternative
 const fractional_swings: JobCheck[] = [{
+    name: 'the primary clock has whole swings: no swing distribution and no cycle multiplier',
+    run: ({ generated }) => {
+        const { output_cycle_plan } = byMaker(generated, 'planned-belt-slack').result;
+        expect(output_cycle_plan.fractional_swings_enabled).toBe(false);
+        expect(output_cycle_plan.swing_distribution).toBeUndefined();
+        expect(output_cycle_plan.cycle_multiplier).toBeUndefined();
+    },
+}, {
     name: 'the fractional swings alternative: a cycle multiplier, a swing distribution that sums to the totals and alternates, a duration extended by the multiplier',
     run: ({ generated }) => {
         const result = byMaker(generated, 'fractional').result;

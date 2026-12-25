@@ -3,6 +3,8 @@ import { itemRef } from "../data/item-ref";
 import { openNativeSession } from "../node";
 import { expect, test } from "vitest";
 import { ConfigSchema, type Config } from "../config";
+import { config_paths } from "../config/config-paths";
+import { loadConfigFromFile } from "../config/loader";
 import { generateClockAlternatives } from "./alternatives/alternatives";
 import { type ClockAlternative } from "./alternatives/alternatives-types";
 import { plannedTerminalSwingCount } from "./sequence/cycle/output-cycle";
@@ -82,9 +84,10 @@ test.each(twins)("recovers the original repeat with an explicit LCM on $name", (
 
 // The period travels on the planner's copy of the config: two periods of one build in one native session give the clocks
 // each gives in a fresh session (the core keeps its prepared plans apart by the config text, the run memo by its key).
-test("makes the same clocks for two periods of one build in one session as in fresh sessions", () => {
+test("makes the same clocks for two periods of one build in one session as in fresh sessions", async () => {
+    const config = await loadConfigFromFile(config_paths.COPPER_CABLE_FAST);
     const clockOf = (lcm: number) => {
-        const { alternatives, selected_index } = generateClockAlternatives(withPlanningPeriod(twin([5]), lcm), { logger: quiet });
+        const { alternatives, selected_index } = generateClockAlternatives(withPlanningPeriod(config, lcm), { logger: quiet });
         const { id, result, assessment } = alternatives[selected_index];
         return JSON.stringify({ id, used_lcm: result.used_lcm, ticks: result.simulation_duration.ticks, windows: result.clock_windows,
             wake_ups: assessment.wake_ups_per_minute });

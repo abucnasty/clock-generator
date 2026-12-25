@@ -1590,7 +1590,7 @@ fn results_fit_container(b: &PlanBuild, m: &PlanMachine, cycle_ticks: f64, craft
 }
 
 /// The refusal of results that need enable windows of their own (exhaustPlan, not ported), in words for the user. Check
-/// recognizes it by this text (`isResultsTooSlow`, core-check.ts).
+/// recognizes it by its last sentence (`saysCannotClockYet`, core-check.ts).
 fn results_too_slow(m: &PlanMachine) -> String {
     let number = m.key.trim_start_matches("machine:");
     format!("Machine {number} makes some of its results too slowly to fill an inserter's hand each cycle. The clock generator cannot clock that yet.")

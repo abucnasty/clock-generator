@@ -8,16 +8,19 @@ import type { ConfigValidation } from "./validate-config";
 import { FluidModelError } from "../../config/fluid-topology";
 
 /**
- * Whether a refusal of the simulator names a case that it does not run yet: its text says "not ported", or it is the one
+ * Whether a refusal of the simulator names a case that it does not run yet: its text says "not ported", or it is
  * written for the user. That is a feature the generator does not have, not a fault of the build.
  */
 export function isMissingFeature(message: string): boolean {
-    return message.includes("not ported") || isResultsTooSlow(message);
+    return message.includes("not ported") || saysCannotClockYet(message);
 }
 
-/** Whether a refusal is the planner's of results too slow for whole hands (`results_too_slow` in the core's plan.rs) */
-function isResultsTooSlow(message: string): boolean {
-    return /^Machine \d+ makes some of its results too slowly to fill an inserter's hand each cycle\./.test(message);
+/**
+ * Whether a refusal of the simulator is in words for the user: results too slow for whole hands (`results_too_slow` in
+ * the core's plan.rs), or placed into a chest that cannot take them (build/mod.rs)
+ */
+function saysCannotClockYet(message: string): boolean {
+    return message.endsWith("The clock generator cannot clock that yet.");
 }
 
 /** The core's prepare: each machine's crafts by id, in the registry's order, and the ticks it ran */
@@ -64,16 +67,18 @@ export function corePrepare(config: Config, every_lane_dead_end: boolean): CoreP
 
 /**
  * Asks the simulator to plan a build whose target counts an item destroyed, as a generation does first, and throws its
- * refusal of results too slow for whole hands. The plan is arithmetic: nothing is prepared. Every other refusal is left
- * to the generation.
+ * refusal of the build or of the plan where that is in words for the user. The plan is arithmetic: nothing is prepared.
+ * Every other refusal is left to the generation.
  */
-export function assertResultsNotTooSlow(config: Config): void {
+export function assertCanClock(config: Config): void {
     const { answer, counts } = askPrepare(config, false, true);
-    if (answer.ok !== true) return;
-    if (answer.plan === null || typeof answer.plan !== "object") throw malformed();
-    counts.answered++;
-    const refused = "refused" in answer.plan ? answer.plan.refused : undefined;
-    if (typeof refused === "string" && isResultsTooSlow(refused)) throw new Error(refused);
+    let refused = answer.refused;
+    if (answer.ok === true) {
+        if (answer.plan === null || typeof answer.plan !== "object") throw malformed();
+        counts.answered++;
+        refused = "refused" in answer.plan ? answer.plan.refused : undefined;
+    }
+    if (typeof refused === "string" && saysCannotClockYet(refused)) throw new Error(refused);
 }
 
 /** Check uses the same fluid cycle and transfer arithmetic as a generation. */

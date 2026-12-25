@@ -4,7 +4,7 @@ import { itemRef, sameItem } from "../../data/item-ref";
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { withoutOutsideSupply } from "../../config/outside-supply";
-import { withBuildFeeders } from "../copies-verdict";
+import { withBuildFeeders } from "../shared-lanes/copies-verdict";
 import type { Config } from "../../config/schema";
 import { toPlannerFacts } from "../facts/to-planner-facts";
 import { feasibilityOf } from "../plan/feasibility/assert-feasible";

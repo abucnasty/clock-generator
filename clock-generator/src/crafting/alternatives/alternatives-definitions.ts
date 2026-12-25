@@ -34,11 +34,11 @@ import { DisturbanceTrialAssessment } from '../trial/trial';
 import { isWakeLessLongRunPeriod } from '../trial/trial-long-run';
 import type { WakeUpsFromStarts } from '../wake-ups/wake-ups-from-starts';
 import { notTriedSentence } from '../why-not-stable';
-import { isInternalError } from '../copies-verdict';
+import { isInternalError } from '../shared-lanes/copies-verdict';
 import { confirmationCutNote } from '../trial/confirmation-cut';
 import { buildToNameOf } from '../names/build-names';
 import { capitalized, drillNameInText, insertersInSentence, textWords } from '../names/entity-name';
-import type { CopiesTrialVerdict } from '../shared-lane-trial';
+import type { CopiesTrialVerdict } from '../shared-lanes/shared-lane-trial';
 import { searchesEverywhere, BATCHED_SWINGS_DESCRIPTION, MOVED_OUTPUT_SWING_MAKER, RESULTS_IN_TURN_DESCRIPTION, RESULTS_IN_TURN_ID, SHORTER_WINDOW_CYCLE, SMALL_BATCHES_OPTIONS, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, holds, nameOf, observeTimeStudyResult, observedWindowCycleExceedsLimit, quiet_fractional_generator } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, QuietAlternativeOptions } from './alternatives-types';
 

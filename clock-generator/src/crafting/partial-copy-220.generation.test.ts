@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PART_COPY_220_ON_COPIES } from "../../tests/game/builds/job-checks/variants";
 import { recordedClockOf } from "../../tests/configs/recorded-clock";
 import { variantJobs } from "../../tests/game/builds/variant-jobs";
-import { copiesDisturbanceTrial } from "./shared-lane-trial";
+import { copiesDisturbanceTrial } from "./shared-lanes/shared-lane-trial";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 /**

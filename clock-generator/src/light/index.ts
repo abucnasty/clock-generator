@@ -73,7 +73,7 @@ export { coordinatedSourcesInputOf } from "../crafting/candidates/coordinated-so
 
 export { whyNotStable, whyNotStableClockOf } from "../crafting/why-not-stable";
 
-export { withOtherClocks } from "../crafting/other-clocks";
+export { withOtherClocks } from "../crafting/shared-lanes/other-clocks";
 
 export { everyInputLaneIsDeadEnd, withEveryLaneEnd, withUnstatedLaneEnds } from "../entities/traits/lane-ends";
 export { beltLaneFactsOf } from "../entities/traits/lane-facts";

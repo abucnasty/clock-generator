@@ -14,7 +14,7 @@ import { expandStateTransitionHistory, type CompactStateTransitionHistory, type 
 import { unplannedInserterClocks } from "./sequence/unplanned-inserter-clock";
 
 // The rocket fuel biochambers (ROCKET_FUEL_60), generated once for the describes below. The fuel consumption view of
-// every clock alternative of the sample is checked in rocket-fuel.generation.test.ts, with the alternatives; that no
+// every clock alternative of the sample is checked on its recorded job (tests/game/builds/job-checks/samples.ts), with the alternatives; that no
 // fuel plan is made for a build without a fuel inserter in rocket-fuel.test.ts.
 let config: Config;
 let result: BlueprintGenerationResult;

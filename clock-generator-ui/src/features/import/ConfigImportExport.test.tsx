@@ -28,7 +28,6 @@ import { NO_TARGET_NOTE, targetToFill } from '@/utils/pasteTarget';
 import { openProfileStore, PROFILES_KEY } from '@/utils/researchProfiles';
 import { researchChoiceOf } from '@/utils/researchLine';
 import { PASTE_PROMPTS } from '@/utils/wayIn';
-import { SHARE_FALLBACK_TEXT, shareLinkNotice } from '@/utils/shareLink';
 import molten from 'clock-generator/test-data/import/fluid-setpoint-mock.json';
 import ironFluidChain from 'clock-generator/test-data/import/fluid-rate/iron.json';
 import copperFluidChain from 'clock-generator/test-data/import/fluid-rate/copper.json';
@@ -267,17 +266,18 @@ function resetBuildEntry() {
         drills: [], inserters: [], belts: [], chests: [], guidance: Option.none, suggested_target: Option.none };
     validate.mockResolvedValue(incoming);
     props = { ref: entry, profile_storage: page_local, config: null, current_form, target: current_form.setpoint, onImport: vi.fn(), onApplyPaste: vi.fn(), onReset: vi.fn(), onBuildReplaced: vi.fn(), onUndoable: vi.fn(), onShowIntro: vi.fn(),
-        paste_is_next_step: false, build_name: null, build_title: 'Test build' };
+        paste_is_next_step: false, build_title: 'Test build' };
 }
 beforeEach(resetBuildEntry);
 
-if (part === 'main') it('shows the Research profiles item after Copy share link when given its prop, and calls it', async () => {
+if (part === 'main') it('shows the Research profiles item after Copy configuration when given its prop, and calls it, and no item for a link', async () => {
     const onOpenResearchProfiles = vi.fn();
     props = { ...props, onOpenResearchProfiles };
     const { user } = Render();
     await user.click(screen.getByRole('button', { name: 'More options' }));
     const names = screen.getAllByRole('menuitem').map(item => item.textContent);
-    expect(names.indexOf('Research profiles…')).toBe(names.indexOf('Copy share link') + 1);
+    expect(names.indexOf('Research profiles…')).toBe(names.indexOf('Copy configuration') + 1);
+    expect(names.filter(name => /link/i.test(name ?? ''))).toEqual([]);
     await user.click(screen.getByRole('menuitem', { name: 'Research profiles…' }));
     expect(onOpenResearchProfiles).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('menu')).toBeNull();
@@ -332,59 +332,6 @@ if (part === 'main') it('shows a plain error when copying the configuration fail
     } finally {
         writeText.mockRestore();
     }
-});
-
-if (part === 'main') describe('copying a share link', () => {
-    /** Letters that do not compress, so a name of them sets the length of the link */
-    const incompressible = (length: number) => {
-        let state = 1;
-        return Array.from({ length }, () => String.fromCharCode(97 + (state = state * 48271 % 2147483647) % 26)).join('');
-    };
-    /** Picks Copy share link for a build of that name, with the browser's answer to the copy; gives the link and what was notified */
-    async function copyShareLink(build_name: string, answer: () => Promise<void>) {
-        const user = userEvent.setup();
-        const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(answer);
-        onTestFinished(() => writeText.mockRestore());
-        const notify = vi.fn(() => 1);
-        props = { ...props, build_name, config: { setpoint: { item: fixtureItem('iron-plate'), items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [], chests: [] } };
-        render(<MessageActionsContext.Provider value={{ notify, dismiss: vi.fn(), announceMessage: vi.fn(), announce: vi.fn() }}>
-            <ConfigImportExport {...props} />
-        </MessageActionsContext.Provider>);
-        await user.click(screen.getByRole('button', { name: 'More options' }));
-        await user.click(screen.getByRole('menuitem', { name: 'Copy share link' }));
-        await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
-        return { link: writeText.mock.calls[0][0], notify };
-    }
-    const refuse = () => Promise.reject(new Error('denied'));
-
-    it('warns about a long link in the dialog, between the text and the field, when the browser refuses to copy', async () => {
-        const { link, notify } = await copyShareLink(incompressible(4_000), refuse);
-        expect(shareLinkNotice(link.length)).toBe('long');
-        const dialog = await screen.findByRole('dialog', { name: 'Share link' });
-        const field = within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Share link' });
-        expect(field.value).toBe(link);
-        const warning = within(dialog).getByRole('alert');
-        expect(warning.textContent).toBe(`The link is ${link.length.toLocaleString('en-US')} characters long, too long for some chats (Discord allows 2,000). Save configuration file is the safer way to share it.`);
-        expect(warning.className).toContain('Warning');
-        const text = within(dialog).getByText(SHARE_FALLBACK_TEXT);
-        expect(text.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(warning.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(notify).not.toHaveBeenCalled();
-    });
-
-    it('shows no warning in the dialog for a link that is not long', async () => {
-        const { link } = await copyShareLink('Plates', refuse);
-        expect(shareLinkNotice(link.length)).toBe('ok');
-        const dialog = await screen.findByRole('dialog', { name: 'Share link' });
-        expect(within(dialog).queryByRole('alert')).toBeNull();
-    });
-
-    it('keeps the message after a long link is copied, and opens no dialog', async () => {
-        const { link, notify } = await copyShareLink(incompressible(4_000), () => Promise.resolve());
-        await waitFor(() => expect(notify).toHaveBeenCalledExactlyOnceWith({ severity: 'warning',
-            text: `Share link copied. It is ${link.length.toLocaleString('en-US')} characters long, too long for some chats (Discord allows 2,000). Save configuration file is the safer way to share it.` }));
-        expect(screen.queryByRole('dialog')).toBeNull();
-    });
 });
 
 // ---------------------------------------------------------------- a pasted blueprint

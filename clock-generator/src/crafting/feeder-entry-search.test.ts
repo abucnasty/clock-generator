@@ -7,9 +7,9 @@ import { generateClockAlternatives } from "./alternatives/alternatives";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives/alternatives-plan";
 import { runCoordinatedSourcesTask } from "./alternatives/alternatives-tasks";
 import { COORDINATED_SOURCES_LABEL, TAKT_BATCHES } from "./alternatives/alternatives-types";
-import { buildFeeders, verdictWithCopies, withBuildFeeders } from "./copies-verdict";
+import { buildFeeders, verdictWithCopies, withBuildFeeders } from "./shared-lanes/copies-verdict";
 import { quiet } from "./generate-blueprint-test-helpers";
-import type { LaneFeeders } from "./shared-lane-model";
+import type { LaneFeeders } from "./shared-lanes/shared-lane-model";
 import { twoFoundries } from "../../tests/configs/foundry-takers";
 
 /** What the clock search's steps below saw of the build's feeders */
@@ -20,7 +20,7 @@ const STOPPED = "the search stopped where it left out the outside supply";
 // the strip of the outside supply, where every entry of the clock search starts: what the feeders are there, then a stop
 vi.mock("../config/outside-supply", async importOriginal => {
     const actual = await importOriginal<typeof import("../config/outside-supply")>();
-    const { buildFeeders: feeders } = await import("./copies-verdict");
+    const { buildFeeders: feeders } = await import("./shared-lanes/copies-verdict");
     return {
         ...actual,
         withoutOutsideSupply: <C extends Config>(config: C): C => {
@@ -33,8 +33,8 @@ vi.mock("../config/outside-supply", async importOriginal => {
     };
 });
 // the checks with the copies, as the generation's verdict makes them: what feeders they are given, and nothing run
-vi.mock("./shared-lane-verdict", async importOriginal => {
-    const actual = await importOriginal<typeof import("./shared-lane-verdict")>();
+vi.mock("./shared-lanes/shared-lane-verdict", async importOriginal => {
+    const actual = await importOriginal<typeof import("./shared-lanes/shared-lane-verdict")>();
     return {
         ...actual,
         judgeSharedLanes: (...args: Parameters<typeof actual.judgeSharedLanes>) => {
@@ -44,8 +44,8 @@ vi.mock("./shared-lane-verdict", async importOriginal => {
         },
     };
 });
-vi.mock("./shared-lane-trial", async importOriginal => {
-    const actual = await importOriginal<typeof import("./shared-lane-trial")>();
+vi.mock("./shared-lanes/shared-lane-trial", async importOriginal => {
+    const actual = await importOriginal<typeof import("./shared-lanes/shared-lane-trial")>();
     return {
         ...actual,
         copiesDisturbanceTrial: (...args: Parameters<typeof actual.copiesDisturbanceTrial>) => {
@@ -59,7 +59,7 @@ vi.mock("./shared-lane-trial", async importOriginal => {
 // Coordinated Sources, where it makes its clock: its checks can all be answered by the run memo, and then judge nothing above
 vi.mock("./candidates/coordinated-sources", async importOriginal => {
     const actual = await importOriginal<typeof import("./candidates/coordinated-sources")>();
-    const { buildFeeders: feeders } = await import("./copies-verdict");
+    const { buildFeeders: feeders } = await import("./shared-lanes/copies-verdict");
     return {
         ...actual,
         coordinatedSourcesClock: (...args: Parameters<typeof actual.coordinatedSourcesClock>) => {
@@ -71,7 +71,7 @@ vi.mock("./candidates/coordinated-sources", async importOriginal => {
 // the cut of a repeated group: the generation asks it once whether there is one, and the region step makes it. The step ends there.
 vi.mock("./alternatives/region-layer", async importOriginal => {
     const actual = await importOriginal<typeof import("./alternatives/region-layer")>();
-    const { buildFeeders: feeders } = await import("./copies-verdict");
+    const { buildFeeders: feeders } = await import("./shared-lanes/copies-verdict");
     return {
         ...actual,
         regionCutOf: (...args: Parameters<typeof actual.regionCutOf>) => {

@@ -29,7 +29,8 @@ import { applyPaste } from '@/utils/pastePreview';
 import { targetToFill } from '@/utils/pasteTarget';
 import { effectiveInserterStackSize } from '@/utils/inserterMetadata';
 import { withPickupType } from '@/utils/pickupGeometry';
-import { decodeShareLink, encodeShareLink, readShareHash } from '@/utils/shareLink';
+import { encodeShareLink } from '@/test/shareLink';
+import { decodeShareLink, readShareHash } from '@/utils/shareLink';
 import { problemsOf } from '@/utils/firstProblem';
 import { buildValidationIssues, refusedInserterIdsOf, type ValidationDiagnostic } from '@/utils/buildValidation';
 import { timelineRequestFor } from '@/utils/timelineRequest';
@@ -1588,6 +1589,23 @@ if (part === 'main') describe('the shared hand of a recycler that places its res
             expect.soft(preview).toStrictEqual({ type: 'answer', requestId: 69, answer: ratesOf(0.1) });
             expect.soft(stream).toEqual(['core-counts', 'error']);
             expect.soft(plan).toStrictEqual({ type: 'error', runId: 68, message: too_slow, stack: expect.any(String) });
+        });
+
+        it.each([
+            ['infinity chest', { type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
+            ['buffer chest', { type: 'buffer-chest', storage_size: 10, item_filter: fixtureItem("electronic-circuit") }],
+        ])('refuses results placed into chest 14 of the kind %s in Check and in Generate, whichever way the target counts', async (name, chest) => {
+            const says = `Machine 1 places its results into ${name} 14. The clock generator cannot clock that yet.`;
+            for (const setpoint of [destroying('bulk-inserter', 0.5).setpoint, config.setpoint]) {
+                const { inserters, ...rest } = destroying('bulk-inserter', 0.5);
+                const build = ConfigSchema.parse({ ...rest, setpoint, chests: config.chests!.map(it => it.id === 14 ? { id: 14, ...chest } : it),
+                    inserters: [...inserters, ...["electronic-circuit", "advanced-circuit"].map((result, index) => ({ id: 8 + index, prototype: 'bulk-inserter',
+                        source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 15 }, filters: [fixtureItem(result)] }))] });
+                const { checked, plan, stream } = await answersOf(build);
+                expect.soft(checked).toStrictEqual({ type: 'validation-failed', requestId: 67, message: says, internal: undefined, diagnostics: undefined });
+                expect.soft(stream).toEqual(['core-counts', 'error']);
+                expect.soft(plan).toStrictEqual({ type: 'error', runId: 68, message: says, stack: expect.any(String) });
+            }
         });
     });
 });

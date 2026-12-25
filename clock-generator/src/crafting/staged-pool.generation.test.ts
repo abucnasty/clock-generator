@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { planningPeriodOf } from "../config/planning-period";
-import { withoutOutsideSupply } from "../config/outside-supply";
 import type { Config } from "../config";
 import { generateClockAlternatives } from "./alternatives/alternatives";
 import { isWakeLessSwingsCandidate, splitLowerSwingDefinitions } from "./alternatives/alternatives-definitions";
@@ -26,7 +25,9 @@ import { inOwnSession, deeperRun, stagedRun, expectStagedParts, expectAliasesUna
  * the child run of its per-hand enable windows then runs, and gets the clock `variant` gives for the clock the maker made
  */
 async function withPerHandVariant<T>(variant: (clock: BlueprintGenerationResult) => BlueprintGenerationResult, work: (config: Config) => T): Promise<T> {
-    const config = await gearsOfThree();
+    // the build of the smaller Time Study at a rate where that one is not made
+    const three = await gearsOfThree();
+    const config: Config = { ...three, setpoint: { ...three.setpoint, items_per_second: 2 } };
     const make = phaseShiftedBatch.phaseShiftedBatchClock;
     let made: BlueprintGenerationResult;
     vi.spyOn(phaseShiftedBatch, "phaseShiftedBatchClock").mockImplementation((...args) =>
@@ -132,8 +133,16 @@ describe("the manifest, where the smaller Time Study runs", () => {
 });
 
 describe("the manifest, where long lower output swing lists defer counts", () => {
-    const stoneLowerCounts = (config: Config) => {
-        const { lower } = otherSwingCountsOffered(101, 101, false, 1200);
+    // The copper cable sample with an output hand of 1: 16 output swings each output cycle, so 13 lower counts get a clock of their own and
+    // the 4 with the longest window cycles are deferred. The list of 98 lower counts, with the ones whose wake-ups cannot be
+    // counted, is split in shortest-swing-counts-first.test.ts
+    const cableOfSixteenSwings = async (): Promise<Config> => {
+        const config = structuredClone(await loadConfigFromFile(config_paths.COPPER_CABLE_FAST));
+        config.inserters.find(it => it.id === 2)!.stack_size = 1;
+        return config;
+    };
+    const lowerCounts = (config: Config) => {
+        const { lower } = otherSwingCountsOffered(16, 16, false, 240);
         const eligible = lower
             .filter(count => !isWakeLessSwingsCandidate(config, count))
             .map(count => ({ id: `swings-${count}`, lower_swing_count: count }));
@@ -142,10 +151,10 @@ describe("the manifest, where long lower output swing lists defer counts", () =>
     };
 
     it("notes each deferred lower count that never runs as attempted with nothing made, without shifting later slots", async () => {
-        const config = withoutOutsideSupply(await loadConfigFromFile(config_paths.STONE_BRICK_HALF_DRILL_BELT));
-        const { initial_ids, deferred_ids } = stoneLowerCounts(config);
-        expect(initial_ids.length).toBe(8);
-        expect(deferred_ids.length).toBe(53);
+        const config = await cableOfSixteenSwings();
+        const { initial_ids, deferred_ids } = lowerCounts(config);
+        expect(initial_ids).toHaveLength(9);
+        expect(deferred_ids).toEqual(["swings-15", "swings-13", "swings-11", "swings-9"]);
 
         const captures: StagedCapture[] = [];
         const manifest: StagedSlotRow[] = [];
@@ -171,10 +180,10 @@ describe("the manifest, where long lower output swing lists defer counts", () =>
     }, 600_000);
 
     it("gives each deferred lower count that runs a normal manifest row in its own slot, without shifting later slots", async () => {
-        const config = withoutOutsideSupply(await loadConfigFromFile(config_paths.STONE_BRICK_HALF_DRILL_BELT));
-        const { initial_ids, deferred_ids } = stoneLowerCounts(config);
-        const stone_plan = inOwnSession(() => planClockAlternatives(config, { logger: quiet }));
-        const primary_result = stone_plan.primary!.alternatives[0].result;
+        const config = await cableOfSixteenSwings();
+        const { initial_ids, deferred_ids } = lowerCounts(config);
+        const plan = inOwnSession(() => planClockAlternatives(config, { logger: quiet }));
+        const primary_result = plan.primary!.alternatives[0].result;
         const unstable_primary = {
             ...primary_result,
             stability_check: {
@@ -196,7 +205,7 @@ describe("the manifest, where long lower output swing lists defer counts", () =>
         vi.spyOn(generation, "generateClockForConfig").mockImplementation((given, opts) => {
             if (opts?.takt_window_room?.call === "lower_swings") {
                 if (opts.takt_window_room.swings !== undefined) ran_lower.push(opts.takt_window_room.swings);
-                if (opts.takt_window_room.swings === 100) return originalForConfig(given, opts);
+                if (opts.takt_window_room.swings === 9) return originalForConfig(given, opts);
                 throw refusal();
             }
             return originalForConfig(given, opts);
@@ -214,7 +223,7 @@ describe("the manifest, where long lower output swing lists defer counts", () =>
             expect(ran_lower.filter(count => !isWakeLessSwingsCandidate(config, count)).map(count => `swings-${count}`)).toEqual([...initial_ids, ...deferred_ids]);
             for (const id of [...initial_ids, ...deferred_ids]) {
                 expect(manifest.filter(row => row.pass === "unrestricted" && row.slot === id))
-                    .toEqual([expect.objectContaining({ layer: 1, pass: "unrestricted", slot: id, status: "attempted", reason: null, made: id === "swings-100" })]);
+                    .toEqual([expect.objectContaining({ layer: 1, pass: "unrestricted", slot: id, status: "attempted", reason: null, made: id === "swings-9" })]);
             }
             for (const step of ["per-branch", "region-layer", "takt-witness", "tighten-selected"]) {
                 expect(manifest.filter(row => row.pass === "unrestricted" && row.slot === step)).toHaveLength(1);

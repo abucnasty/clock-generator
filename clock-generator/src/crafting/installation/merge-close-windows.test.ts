@@ -9,7 +9,7 @@ import { combineClockAlternativeRuns } from "../search";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { withMakerLog, type MakerLogEvent } from "../run-log/maker-log";
 import * as signals from "../clock/clock-signals";
-import * as copies from "../copies-verdict";
+import * as copies from "../shared-lanes/copies-verdict";
 import * as trial from "../trial/trial";
 import * as checks from "../trial/trial-as-built";
 import * as tightener from "../generate/tighten-verified-clock";

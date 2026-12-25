@@ -29,14 +29,14 @@ import { madeCompositionEvent, notMadeEvent } from '../run-log/maker-log-events'
 import { hasStockTheClockDoesNotSet } from '../wake-ups/wake-ups-from-starts';
 import { startDependenceNotChecked } from '../trial/start-dependence';
 import { NotMadeClock, WhyNotStable, whyNotStable, whyNotStableClockOf } from '../why-not-stable';
-import { withBuildFeeders } from '../copies-verdict';
-import { withLaneCheckObserver, withLaneCheckScope } from '../lane-check-observer';
+import { withBuildFeeders } from '../shared-lanes/copies-verdict';
+import { withLaneCheckObserver, withLaneCheckScope } from '../shared-lanes/lane-check-observer';
 import { buildRegionsOf, currentBuildRegions, withBuildRegions, type BuildRegions } from '../graph/build-regions';
 import { currentRegionScope } from '../candidates/region-lift';
 import { EntityRouteError } from '../clock/enable-control-router';
 import { entityNamesInSentence } from '../names/build-names';
 import { beltBufferChestIdsOf } from '../../config/belt-buffer';
-import { modelLanesOf } from '../shared-lane-lanes';
+import { modelLanesOf } from '../shared-lanes/shared-lane-lanes';
 import { inFindMaker, withdrawFindMaker } from '../run-log/find-production-preview';
 import { COORDINATED_SOURCES_DESCRIPTION, COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, keepsDecidersOf, keepsExportCount, keepsWindowMergeCost, quietOptions, sharedLaneLossNote, shouldRecordProof, windowMergeCostOf } from './alternatives-types';
 import type { ClockAlternative, ClockAlternativeRun, ClockAlternativesResult } from './alternatives-types';

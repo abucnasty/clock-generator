@@ -3,12 +3,12 @@ import { automationRow } from "../test-data/automation-row";
 import type { Config } from "../config/schema";
 import { gearRow, gearRowEuclideanWindows } from "../../tests/configs/gear-row";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { flowsAcrossCopySpacing, modelLanesOf, takenTogether, takerSpacingUnknown } from "./shared-lane-lanes";
-import { sharedLaneLayoutOf } from "./shared-lane-model";
-import { checkedLanesOf } from "./checked-lanes";
-import { sharedLanesOf } from "./checked-lanes-types";
-import { judgeSharedLanes as judgeSharedLanesOnDefault } from "./shared-lane-verdict";
-import { assumedCopySpacings } from "./shared-lane-verdict-types";
+import { flowsAcrossCopySpacing, modelLanesOf, takenTogether, takerSpacingUnknown } from "./shared-lanes/shared-lane-lanes";
+import { sharedLaneLayoutOf } from "./shared-lanes/shared-lane-model";
+import { checkedLanesOf } from "./shared-lanes/checked-lanes";
+import { sharedLanesOf } from "./shared-lanes/checked-lanes-types";
+import { judgeSharedLanes as judgeSharedLanesOnDefault } from "./shared-lanes/shared-lane-verdict";
+import { assumedCopySpacings } from "./shared-lanes/shared-lane-verdict-types";
 import { clockVerdictOf, type ClockAssessment } from "./assessment";
 // These tests pin the comparison with a run of one copy alone, which the rate judge (shared-lane-judge-switch.ts) leaves for its open cases.
 const judgeSharedLanes = (...[config, windows, cycle, logger, options]: Parameters<typeof judgeSharedLanesOnDefault>) => judgeSharedLanesOnDefault(config, windows, cycle, logger, { by_rate: false, ...options });

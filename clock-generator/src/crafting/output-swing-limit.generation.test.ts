@@ -10,7 +10,7 @@ import { type ClockAlternative, type ClockAlternativeRun } from "./alternatives/
 import { publishFindRun } from "./run-log/find-production-preview";
 import { qualifiesAtOutputWait, withInternalTerminalSwingCount, withOutputSwingPass, withOutputWaitEvidence, type OutputSwingPass } from "./generate/output-swing-pass";
 import { outputSwingLimitOf } from "./plan/output-swing-limit";
-import { verdictWithCopies } from "./copies-verdict";
+import { verdictWithCopies } from "./shared-lanes/copies-verdict";
 import { currentRunBackend, requestOf } from "./plan/run-backend";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { once } from "../../tests/crafting/once";

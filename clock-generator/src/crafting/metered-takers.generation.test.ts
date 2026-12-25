@@ -403,7 +403,7 @@ describe("source and target placement on a metered route", () => {
 
     it("refuses a recycler result aimed at a buffer for another item", () => {
         const configuration = placementConfiguration(recycler, sticks, 2, undefined, "copper-plate");
-        expect(() => meteredTakersClock(configuration, quiet)).toThrow("a result target chest:3 that is no slot chest of the build");
+        expect(() => meteredTakersClock(configuration, quiet)).toThrow("Machine 1 places its results into buffer chest 3. The clock generator cannot clock that yet.");
     });
 
     it("keeps the brick takers when the drills supply iron ore to the same concrete machines", () => {

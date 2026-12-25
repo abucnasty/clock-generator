@@ -3,8 +3,8 @@
  * check of the lanes found, and whether the clock holds with the copies and why not. The checks themselves run in
  * copies-verdict.ts; every reader of their result decides here.
  */
-import type { CopiesTrialVerdict } from "../shared-lane-trial";
-import type { SharedLaneJudgement, SharedLaneLoss } from "../shared-lane-verdict-types";
+import type { CopiesTrialVerdict } from "../shared-lanes/shared-lane-trial";
+import type { SharedLaneJudgement, SharedLaneLoss } from "../shared-lanes/shared-lane-verdict-types";
 
 /**
  * The lanes the copies share could not be checked: the check stopped with an error (a config it cannot lay out the

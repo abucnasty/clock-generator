@@ -5,17 +5,13 @@ import { readSavedConfig, serializeConfig } from '@/features/configuration/build
 import { parseFormConfig, readConfigFile } from '@/utils/configForm/formConfig';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
 import { beltStrategyUpdate } from './configForm/formData';
+import { encodeShareLink, shareLinkData } from '@/test/shareLink';
 import { copiesProblem } from './copiesProblem';
 import {
-    canShare,
     decodeShareLink,
-    encodeShareLink,
     MAX_JSON_BYTES,
     MAX_LINK_CHARS,
     readShareHash,
-    shareLinkNotice,
-    shareLongLinkWarning,
-    shareLongMessage,
     sharedBuildSummary,
 } from './shareLink';
 
@@ -61,19 +57,6 @@ const bigBuild = (): Config => ({
     overrides: { terminal_swing_count: 4 },
 } as unknown as Config);
 
-/** A build of `inserters` inserters, each with its own numbers, so it compresses as a real one does */
-function generatedBuild(inserters: number): Config {
-    const build = smallBuild();
-    build.machines = Array.from({ length: Math.ceil(inserters / 2) }, (_, i) => ({ id: i + 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, productivity: i * 0.01, crafting_speed: 1 + i * 0.037 }));
-    build.inserters = Array.from({ length: inserters }, (_, i) => ({
-        source: { type: 'machine', id: (i % build.machines.length) + 1 },
-        sink: { type: 'chest', id: 1 },
-        stack_size: (i % 16) + 1,
-        overrides: { enable_control: { mode: 'CLOCKED', ranges: [{ start: i * 7, end: i * 7 + 13 + (i % 5) }], window_cycle_ticks: 600 + i } },
-    })) as unknown as Config['inserters'];
-    return build;
-}
-
 /** The `{ version, data }` of a link */
 function partsOf(link: string) {
     const read = readShareHash(link.slice(link.indexOf('#')));
@@ -83,12 +66,6 @@ function partsOf(link: string) {
 
 /** The `{ version, data }` of a link made for `config` */
 const linkTo = async (config: Config, name: string | null = null) => partsOf(await encodeShareLink({ name, config }, BASE));
-
-async function deflatedBase64Url(text: string): Promise<string> {
-    const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('deflate-raw'));
-    const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
-    return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
 
 /** Each inserter's prototype, quality and stack size, only those it has */
 const metadataOf = (inserters: Record<string, unknown>[]) => inserters.map(ins =>
@@ -118,41 +95,40 @@ describe('share links: round trips', () => {
         expect(await decodeShareLink(partsOf(stored))).toEqual({ kind: 'build', name: 'Grüne Zahnräder ⚙', config: { format: 2, ...smallBuild() } });
     });
 
-    it('writes base64url without padding, at every length', async () => {
-        const lengths = new Set<number>();
-        for (let extra = 0; extra < 12; extra++) {
-            const link = await linkTo(smallBuild(), 'x'.repeat(extra));
-            expect(link.data).toMatch(/^[A-Za-z0-9_-]+$/);
-            lengths.add(link.data.length % 4);
-            expect(await decodeShareLink(link)).toMatchObject({ kind: 'build', name: 'x'.repeat(extra) || null });
-        }
-        // 0, 2 and 3 mod 4: whole groups, and 1 and 2 bytes over
-        expect([...lengths].sort()).toEqual([0, 2, 3]);
+    it('opens a link the page made before it stopped making them', async () => {
+        // made from a sample build by commit 89da76b22: never make this text again, it stands for the links people have
+        const made = `${BASE}#build=1.` + 'lVLRbqMwEPyV0z6bCCdHLvVv9PEUIcds6CpmzdlL1VzEv58MtAq9trrjBRnP7MywcwO2HYKBRwmM306R3CWBAhf4TC2YG5xD7KyA2SpIKH0glv'
+            + 'yZBLv8Xugp04uJDgp-DdaTXMEAZ7aHUU2EVPcY64QucANGb8ss1BMmMLtRQWfdE3E-_bwBZYSCiI56_C-lPoZmcELP00WVRaI9C3Fbpx6xAfOg'
+            + 'N4cf1YSUINc8H9Cjk0iuOA-RrcPVcI8tcmPjFRT0IZFQ4OzpBUxRlbtNpeAKptDl_mFTjeNRAXHCKBhXYVIYopvCLKJLYlAzYlSQiC93gBN6eb'
+            + '1V06luKKKbDRzGdYYk1l2KV-lPE0ywOtFvBKP3HyXS7xIpuFPV2xwwe1mFWzzIEE-hkGg59SFKsSTw9m2x3EZsCOce_fNW701_H9V6Dg_ev4cc'
+            + 's0v3hGmyeVTQRPI-ZdG53R-5f2tBR0zcFhMHFHTE2NS5w_XseO38M8-5bvUp8JDA6GqzK5fW3fXzUJa63JTzo_Vuq0BsbFG-rMnfK9t_tbL8N8'
+            + 'bxDw';
+        const config = {
+            setpoint: { item: { name: 'stone-brick', quality: 'normal' }, items_per_second: 120, copies: 3 },
+            machines: [{ id: 1, recipe: { name: 'stone-brick', quality: 'normal' }, productivity: 50, crafting_speed: 91.875, prototype: 'electric-furnace', quality: 'legendary', position: { x: -503.5, y: -1069.5 } }],
+            inserters: [{ id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1, belt_direction: 8 }, prototype: 'stack-inserter', quality: 'legendary', stack_size: 16, position: { x: -501.5, y: -1069.5 }, direction: 12 }],
+            belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: 'stone-brick', quality: 'normal' }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
+            chests: [],
+            drills: { configs: [{ id: 1, type: 'electric-mining-drill', mined_item_name: { name: 'stone', quality: 'normal' }, speed_bonus: 15.3075, productivity: 80010.00000001132, target: { type: 'machine', id: 1 }, position: { x: -506.5, y: -1069.5 }, direction: 4 }] },
+        };
+        const decoded = await decodeShareLink(partsOf(made));
+        expect(decoded).toEqual({ kind: 'build', name: 'Stone bricks', config: { format: 2, ...config } });
+        // checked as the page checks it before it asks to open the build
+        const file = readConfigFile(JSON.stringify((decoded as { config: unknown }).config));
+        expect(configFormatProblem(file)).toBeNull();
+        expect(ConfigSchema.safeParse(file).success).toBe(true);
+        expect(formDataToConfig(configToFormData(parseFormConfig(ConfigSchema, file).data!))).toEqual(config);
     });
 
     it('reads a name that is not text as none', async () => {
-        const data = await deflatedBase64Url(JSON.stringify({ name: 5, config: smallBuild() }));
+        const data = await shareLinkData(JSON.stringify({ name: 5, config: smallBuild() }));
         expect(await decodeShareLink({ version: '1', data })).toMatchObject({ kind: 'build', name: null });
     });
 });
 
 describe('share links: size', () => {
-    it('makes a link for a 60-inserter build well under the limit', async () => {
-        expect((await encodeShareLink({ name: null, config: generatedBuild(60) }, BASE)).length).toBeLessThan(MAX_LINK_CHARS);
-    });
-
-    it('says when a link is long for chats, or too long to make', () => {
-        expect([2_000, 2_001, 64_000, 64_001].map(shareLinkNotice)).toEqual(['ok', 'long', 'long', 'too-long']);
-    });
-
-    it('warns about the length of a long link, copied or not', () => {
-        const rest = 'characters long, too long for some chats (Discord allows 2,000). Save configuration file is the safer way to share it.';
-        expect(shareLongMessage(12_345)).toBe(`Share link copied. It is 12,345 ${rest}`);
-        expect(shareLongLinkWarning(12_345)).toBe(`The link is 12,345 ${rest}`);
-    });
-
     it('refuses a link that inflates past the limit, without inflating it all', async () => {
-        const data = await deflatedBase64Url(JSON.stringify({ name: null, config: { padding: ' '.repeat(2_000_000) } }));
+        const data = await shareLinkData(JSON.stringify({ name: null, config: { padding: ' '.repeat(2_000_000) } }));
         const read = vi.spyOn(ReadableStreamDefaultReader.prototype, 'read');
         expect(await decodeShareLink({ version: '1', data })).toEqual({ kind: 'problem', problem: 'too-big' });
         // stopped near MAX_JSON_BYTES: the chunks read add up to a little over it, not to 2 MB
@@ -169,7 +145,7 @@ describe('share links: size', () => {
 
 describe('share links: versions and broken data', () => {
     const broken = { kind: 'problem', problem: 'broken' };
-    const deflated = (...texts: string[]) => () => Promise.all(texts.map(deflatedBase64Url));
+    const deflated = (...texts: string[]) => () => Promise.all(texts.map(shareLinkData));
 
     it('tells a newer version from a broken one', async () => {
         const { data } = await linkTo(smallBuild());
@@ -198,10 +174,9 @@ describe('readShareHash', () => {
 });
 
 describe('share links: older browsers', () => {
-    it('cannot share without CompressionStream, and says so when opening', async () => {
+    it('says so when opening without CompressionStream', async () => {
         const link = await linkTo(smallBuild());
         vi.stubGlobal('CompressionStream', undefined);
-        expect(canShare()).toBe(false);
         expect(await decodeShareLink(link)).toEqual({ kind: 'problem', problem: 'unsupported' });
     });
 });
@@ -218,7 +193,7 @@ describe('sharedBuildSummary', () => {
 describe('shared builds through the real file and worker boundary', () => {
     it('refuses a format 1 build stored in a share link', async () => {
         const config = { ...smallBuild(), format: 1 };
-        const data = await deflatedBase64Url(JSON.stringify({ name: 'Old build', config }));
+        const data = await shareLinkData(JSON.stringify({ name: 'Old build', config }));
         const decoded = await decodeShareLink({ version: '1', data });
         expect(decoded.kind).toBe('build');
         if (decoded.kind !== 'build') return;
@@ -232,7 +207,7 @@ describe('shared builds through the real file and worker boundary', () => {
             format: 2, setpoint: { item: { name: 'iron-gear-wheel', quality: 'uncommon' }, copies: 1, items_per_second: 1 },
             belts: [], machines: [], inserters: [],
         };
-        const data = await deflatedBase64Url(JSON.stringify({ name: 'Qualified gear', config: build }));
+        const data = await shareLinkData(JSON.stringify({ name: 'Qualified gear', config: build }));
         const decoded = await decodeShareLink({ version: '1', data });
         expect(decoded.kind).toBe('build');
         if (decoded.kind !== 'build') return;
@@ -317,7 +292,7 @@ describe('shared builds through the real file and worker boundary', () => {
 
     it('rejects malformed decoded config at the worker boundary even with editable Copies', async () => {
         const config = { ...smallBuild(), machines: 'broken', setpoint: { ...smallBuild().setpoint, copies: 0.0001 } };
-        const decoded = await decodeShareLink({ version: '1', data: await deflatedBase64Url(JSON.stringify({ name: 'Broken', config })) });
+        const decoded = await decodeShareLink({ version: '1', data: await shareLinkData(JSON.stringify({ name: 'Broken', config })) });
         if (decoded.kind !== 'build') throw new Error(`Expected unknown decoded config, not ${decoded.problem}`);
         expect(parseFormConfig(ConfigSchema, readConfigFile(JSON.stringify(decoded.config))).success).toBe(false);
     });

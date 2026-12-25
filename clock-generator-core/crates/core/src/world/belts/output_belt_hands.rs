@@ -1,4 +1,4 @@
-//! The hands of the output inserters on the output belt (crafting/output-belt-run.ts `OutputBeltDrop.tryPlace`,
+//! The hands of the output inserters on the output belt (crafting/shared-lanes/output-belt-run.ts `OutputBeltDrop.tryPlace`,
 //! `OutputBeltRun.handDone`, `hands`): what the shared-lane check reads of a run of the copies
 //! (`copies.output_belt`). Each drop traffic (one a lane of each named inserter's belt) keeps its own hand; a hand done goes to its copy's
 //! list. Read by no key, record or visit.
