@@ -1383,10 +1383,11 @@ const gears = ({ stack_size = 4, ...target }: { stack_size?: number } & Partial<
     belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem("iron-plate"), stack_size, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size }] }],
     chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
 } as Config);
-/** gears() on 2-item belt stacks, its pickup over an underground belt's hood: the game recordings do not hold that place */
+/** gears() on a fast belt with 2-item stacks, its pickup in front of an underground entrance: the simulator's hand differs from the game's there */
 const untestedPickup = (target: Partial<Config['setpoint']> = {}): Config => {
-    const { inserters: [feeder, ...others], ...config } = gears({ stack_size: 2, ...target });
-    return { ...config, inserters: [{ ...feeder, source: { type: 'belt', id: 1, pickup_length: 0.5, pickup_layout: 'over-hood-exit' } }, ...others] };
+    const { inserters: [feeder, ...others], belts: [belt], ...config } = gears({ stack_size: 2, ...target });
+    return { ...config, belts: [{ ...belt, type: 'fast-transport-belt' }],
+        inserters: [{ ...feeder, source: { type: 'belt', id: 1, pickup_length: 0.5, pickup_layout: 'front-entrance' } }, ...others] };
 };
 
 if (part === 'main') describe('inserters that take from a belt into chests (#650)', () => {
@@ -1599,7 +1600,7 @@ if (part === 'main') describe('live advice on a gear assembler, which does not b
         const config = ConfigSchema.parse({
             ...untestedPickup({ item: fixtureItem("iron-gear-wheel", "uncommon") }),
             machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'uncommon' },   crafting_speed: 1, productivity: 0 }],
-            belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: fixtureItem("iron-plate", "uncommon"), stack_size: 2, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size: 2 }] }],
+            belts: [{ id: 1, type: 'fast-transport-belt', lanes: [{ ingredient: fixtureItem("iron-plate", "uncommon"), stack_size: 2, lane_end: { kind: 'infinite' } }, { ingredient: null, stack_size: 2 }] }],
         });
         expect(await coverageOf(config)).toMatchObject({ pickupsNotTested: [{ item: { name: "iron-plate", quality: "uncommon" } }] });
         expect(await validate(64, config)).toMatchObject({ type: 'validated' });

@@ -47,7 +47,7 @@ Normal means the standard transport-belt speed.
 Offline expectations and classifier-only checks do not count as native timing coverage. The speed backfill uses
 16-item hands and four-item belt stacks, and so does every native clock control: belt pickup timing is calibrated
 there only. Historical smaller-hand/interrupted-window/staggered-lane controls are not an exhaustive cross-speed
-matrix. Pickup at a bend or in front of the end of a straight belt, from one- to three-item belt stacks or with hands other than 16, is **Not tested**
+matrix. Pickup at a bend or in front of a straight belt's last tile, from one- to three-item belt stacks or with hands other than 16, is **Not tested**
 ([below](#belt-stack-sizes-and-hand-sizes)).
 
 ### Side pickups
@@ -104,8 +104,8 @@ the hood, the express belt with stacks of 3 is missing.
 
 | Scenario | Turbo | Express | Fast | Normal (transport) |
 | --- | --- | --- | --- | --- |
-| Pickup from 1-, 2- or 3-item belt stacks, at a bend or in front of the end of a straight belt | Not tested | Not tested | Not tested | Not tested |
-| Pickup with a hand other than 16 (an inserter `stack_size`, or an item that stacks to less), at a bend or in front of the end of a straight belt | Not tested | Not tested | Not tested | Not tested |
+| Pickup from 1-, 2- or 3-item belt stacks, at a bend or in front of a straight belt's last tile | Not tested | Not tested | Not tested | Not tested |
+| Pickup with a hand other than 16 (an inserter `stack_size`, or an item that stacks to less), at a bend or in front of a straight belt's last tile | Not tested | Not tested | Not tested | Not tested |
 
 The same-item probes' 8- and 12-item hands ([calibration](../simulator.md#picking-up-from-moving-belts-and-underground-endpoints))
 matched subsequent grabs when seeded with the observed first grab, on moving turbo and express belts of four-item
