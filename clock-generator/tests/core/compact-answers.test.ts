@@ -2,6 +2,7 @@
 // the whole ones on real runs: each run that a judged clock asks for is asked again without them, on a job of its own that gets the
 // same requests in the same order. All that the readers take from the two has to be the same, and all else in the answers too, the
 // loop ledger included, which shows that both jobs kept the same warm-ups and answers.
+import { isDeepStrictEqual } from 'node:util';
 import { expect, test } from 'vitest';
 import type { Config } from '../../src/config/schema';
 import type { OutputLines } from '../../src/config/output-lines';
@@ -80,8 +81,18 @@ const windows = Object.fromEntries([
     ...OUTPUT_INSERTERS.map(id => [`inserter:${id}`, [{ start: 0, end: 3 }, { start: 36, end: 39 }]] as const),
 ]);
 
+/** `toStrictEqual`, whose own comparison is slow, asked only for values that differ: it then says where */
+function expectSame(compact: unknown, whole: unknown) {
+    if (!isDeepStrictEqual(compact, whole)) expect(compact).toStrictEqual(whole);
+}
+
+/** The pairs of output lines that read the same: several runs give the same pair, and one reading of it says all */
+const same_lines = new Set<string>();
+
 /** Both readings of the output lines, over windows that begin and end at, before and after the hands' own events */
 function expectSameLines(compact: any, whole: any) {
+    const pair = JSON.stringify([compact, whole]);
+    if (same_lines.has(pair)) return;
     expect(compact.window).toEqual(whole.window);
     const to = whole.window[1];
     const ticks: number[] = whole.hands.flatMap((hand: any) => [hand.arrival, hand.last, hand.queued, hand.held, hand.crossed,
@@ -91,11 +102,12 @@ function expectSameLines(compact: any, whole: any) {
     const read = cuts.filter((_, at) => at < 20 || at % 97 === 0 || at === cuts.length - 1);
     const reading = { infer_misses_from_waits: true, rateOf: () => ({ items_per_second: 26, hand: 16 }) };
     for (const cut of read) {
-        expect(queuedHandsOf(compact, cut)).toStrictEqual(queuedHandsOf(whole, cut));
+        expectSame(queuedHandsOf(compact, cut), queuedHandsOf(whole, cut));
         for (const from of [0, Math.floor(cut / 2), cut]) {
-            expect(outputLinesEvidenceOf(compact, [from, cut], reading)).toStrictEqual(outputLinesEvidenceOf(whole, [from, cut], reading));
+            expectSame(outputLinesEvidenceOf(compact, [from, cut], reading), outputLinesEvidenceOf(whole, [from, cut], reading));
         }
     }
+    same_lines.add(pair);
 }
 
 /** The drops of the inserters named, their hands for each of the items included */
