@@ -1,5 +1,5 @@
-import { ItemMap, type ItemRef } from '../data/item-ref';
-import { FactorioInserterState } from '../state/factorio-state-names';
+import { ItemMap, type ItemRef } from '../../data/item-ref';
+import { FactorioInserterState } from '../../state/factorio-state-names';
 import { stockSeriesOf, type StockRecording } from './machine-stock';
 import { ON_OTHER, ON_SINK, ON_SOURCE, TICKS_PER_MINUTE, WATCHED_NONE, WATCHED_SINK, WATCHED_SOURCE, watchedClassOf } from './wake-ups-types';
 import type { BeltLineTakers, KeptListsAlarms, PreparedInserter, WakeUps, WatchedEnd, WatchedMachine, WatchingInserter } from './wake-ups-types';

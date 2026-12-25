@@ -246,8 +246,8 @@ function simulateRun(config, clock, { periods: window_cycles, seed, offset, stag
     const stock = simulateClockOnly(config, clock.windows, clock.period, window_cycles, quiet, start);
     const recording = recordingOfStock(stock, config, clock.clock_ticks);
     // the rule on the simulator's own states, read from its stock (a recording of it leaves out what the rule reads of a belt's room and a machine's placed results)
-    const { wakeUpsOfStock } = dist("crafting/wake-ups.js");
-    const { inserterEnds } = dist("crafting/inserter-counters.js");
+    const { wakeUpsOfStock } = dist("crafting/wake-ups/wake-ups.js");
+    const { inserterEnds } = dist("crafting/wake-ups/inserter-counters.js");
     const wake_ticks = {};
     wakeUpsOfStock(stock, inserterEnds(config), 0, (inserter_id, tick) => (wake_ticks[inserter_id] ??= []).push(tick));
     recording.wake_ticks = wake_ticks;

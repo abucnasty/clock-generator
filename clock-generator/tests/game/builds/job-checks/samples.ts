@@ -11,7 +11,7 @@ import { validateConfig } from '../../../../src/crafting/plan/validate-config';
 import { windowDeciderCount, type ClockAlternative, type ClockAlternativesResult } from '../../../../src/crafting/alternatives-types';
 import { REGION_LAYER_LABEL } from '../../../../src/crafting/region-layer-task';
 import { itemRef, sameItem } from '../../../../src/data/item-ref';
-import { stockSeriesOf } from '../../../../src/crafting/machine-stock';
+import { stockSeriesOf } from '../../../../src/crafting/wake-ups/machine-stock';
 import { lossId } from '../../../../src/crafting/disturbance-trial';
 import { excessLossOf } from '../../../../src/crafting/random-margins';
 import { clockIdentity } from '../../../../src/crafting/clock-identity';

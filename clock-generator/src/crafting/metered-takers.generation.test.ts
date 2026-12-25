@@ -4,7 +4,7 @@ import { createRequire } from "module";
 import path from "path";
 import { OpenRange } from "../data-types";
 import { itemRef } from "../data/item-ref";
-import { stockSeriesOf } from "./machine-stock";
+import { stockSeriesOf } from "./wake-ups/machine-stock";
 import { buildAsBuiltConfig, runClockOnBuild } from "./trial-core";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";

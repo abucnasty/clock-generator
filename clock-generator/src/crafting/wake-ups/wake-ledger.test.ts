@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { Config, ConfigSchema } from "../config/schema";
-import { Logger } from "../common/logger";
-import { OpenRange } from "../data-types";
+import { Config, ConfigSchema } from "../../config/schema";
+import { Logger } from "../../common/logger";
+import { OpenRange } from "../../data-types";
 import { inserterEnds } from "./inserter-counters";
-import { runClockOnBuild } from "./trial-core";
+import { runClockOnBuild } from "../trial-core";
 import { ledgerOfStock, wakeUpsCountOf } from "./wake-ledger";
 import { ghostWakeUpsOfStock, wakeUpsOfStock } from "./wake-ups";
 

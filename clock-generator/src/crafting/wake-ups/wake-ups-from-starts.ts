@@ -1,5 +1,5 @@
-import { Entity, ReadableEntityRegistry } from "../entities";
-import { loopInserters } from "./sequence/unplanned-inserter-clock";
+import { Entity, ReadableEntityRegistry } from "../../entities";
+import { loopInserters } from "../sequence/unplanned-inserter-clock";
 
 /**
  * Wake-ups from more than one start (GOALS.md, goal 2; docs/wake-ups.md, "Wake-ups from more than one start").

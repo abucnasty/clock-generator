@@ -1,4 +1,4 @@
-import { stockSeriesOf } from "../machine-stock";
+import { stockSeriesOf } from "../wake-ups/machine-stock";
 import { sameItem } from "../../data/item-ref";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { OpenRange } from "../../data-types";

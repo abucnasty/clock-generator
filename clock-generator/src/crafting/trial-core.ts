@@ -7,7 +7,7 @@ import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import type { OpenRange } from '../data-types';
 import { EntityId } from '../entities';
 import type { Logger } from '../common/logger';
-import type { StockRecording } from './machine-stock';
+import type { StockRecording } from './wake-ups/machine-stock';
 import { judgeCounterSpan } from './assessment';
 import { rotateRanges } from './clock';
 import { withoutInternalTerminalSwingCount } from './output-swing-pass';

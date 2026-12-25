@@ -9,9 +9,9 @@ import { generateClockAlternatives } from "./alternatives";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
 import { simulateClockOnly, wakeUpsFromStartsOf } from "./trial-long-run";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { inserterEnds } from "./inserter-counters";
+import { inserterEnds } from "./wake-ups/inserter-counters";
 import { runAsBuiltCheck } from "./trial-as-built";
-import { wakeUpsOfStock } from "./wake-ups";
+import { wakeUpsOfStock } from "./wake-ups/wake-ups";
 
 function tiled(windows: SerializableClockWindows, period: number, copies: number, offset = 0): Map<string, OpenRange[]> {
     return new Map(Object.entries(windows).map(([id, ranges]) => [

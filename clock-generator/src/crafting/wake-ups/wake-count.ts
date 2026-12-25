@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { Config } from "../config";
-import type { ItemRef } from "../data/item-ref";
+import type { Config } from "../../config";
+import type { ItemRef } from "../../data/item-ref";
 import { countersOfTallies, wakeUpsAndCountersOfStock, type CountedInserter, type InserterCounters, type InserterTally } from "./inserter-counters";
 import type { StockRecording } from "./machine-stock";
 import { wakeUpsOfCounts, type WokenInserter } from "./wake-ups";

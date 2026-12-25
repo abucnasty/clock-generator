@@ -32,7 +32,7 @@ import { handsAt, lastTerminalOf } from './core-line-hands';
 import { timelineOf } from './core-timeline';
 import { handOfItem, traitsOf } from '../../entities/traits/traits-of';
 import { decoded, finalHistoryOf, freshIdOf, rawTransfersOf, recordOf, registryOf, rememberLossWireWitnesses, stocksOf, transitionsOf } from './core-result-stock';
-import { wakeCountOf } from '../wake-count';
+import { wakeCountOf } from '../wake-ups/wake-count';
 import { rememberWireWitness } from '../assessment';
 import type { RunDerivations } from './core-result-stock';
 

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { config_paths } from "../config/config-paths";
-import { loadConfigFromFile } from "../config/loader";
+import { config_paths } from "../../config/config-paths";
+import { loadConfigFromFile } from "../../config/loader";
 import type { StockDetail, StockRecording } from "./machine-stock";
-import { runClockOnBuild } from "./trial-core";
-import { runBuild } from "./plan/unclocked-run-build";
+import { runClockOnBuild } from "../trial-core";
+import { runBuild } from "../plan/unclocked-run-build";
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 
