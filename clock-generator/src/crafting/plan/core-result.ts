@@ -27,7 +27,7 @@ import type { InserterClock } from '../sequence/unplanned-inserter-clock';
 import { beginShadow, beginTickLoop, countCutReasons, tickLedgerReadsShadows, type CutReasons, type TickLoop } from '../tick-ledger';
 import { reportFill, type FillReport } from '../fill-report';
 import { freeSpanOf, type OutputBeltRun, type OutputHand } from '../output-belt-run';
-import { copiesOfWire, wire_drops } from './core-copies-wire';
+import { copiesOfWire, dropsOfWire } from './core-copies-wire';
 import { handsAt, lastTerminalOf } from './core-line-hands';
 import { timelineOf } from './core-timeline';
 import { handOfItem, traitsOf } from '../../entities/traits/traits-of';
@@ -38,8 +38,7 @@ import type { RunDerivations } from './core-result-stock';
 
 /** The named inserters' hands and pickups in the reference run of one copy. */
 export function aloneReadOf(answer: unknown, ids: readonly string[], taker_ids: readonly string[]): AloneRun {
-    const { drops } = wire_drops.parse(answer);
-    const named = drops.filter(entry => ids.includes(entry.id));
+    const named = dropsOfWire(recordOf(answer), ids);
     const recorders = new Map(named.map(({ id, hands, pickups, hand_ends }) => [id, { hands, pickups, hand_ends }]));
     const sizes = new Map(named.filter(entry => taker_ids.includes(entry.id)).map(({ id, hand_sizes }) => [id, new ItemMap(hand_sizes)]));
     const last_tick = Math.max(0, ...named.map(entry => entry.last_tick));

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { copiesTakesOf, outputLinesEvidenceOf, queuedHandsOf } from "./core-result";
+import { aloneReadOf, copiesTakesOf, outputLinesEvidenceOf, queuedHandsOf } from "./core-result";
 
 const terminal = { line: "out", belt: 2, lane: 1 };
 const join = { kind: "side_load", sender: "in", receiver: "out" };
@@ -60,4 +60,26 @@ it("reads what the copies made from flat pairs as from whole counts, a count of 
     expect(copiesTakesOf(compact)).toStrictEqual(copiesTakesOf(whole));
     expect(copiesTakesOf({ ...rest, made_flat: [] })).toStrictEqual(copiesTakesOf({ ...rest, made: [] }));
     expect(() => copiesTakesOf({ ...rest, made_flat: [{ ...machine, counts: [7] }] })).toThrow("counts are no flat pairs");
+});
+
+it("reads flat drops as whole ones: empty hands, one item in two qualities, and an inserter that dropped nothing", () => {
+    const [plain, rare] = [{ name: "iron-plate", quality: "normal" }, { name: "iron-plate", quality: "rare" }] as const;
+    const ids = ["inserter:1", "inserter:2"];
+    const [busy, idle] = ids.map(id => ({ id, hand_sizes: [[plain, 7], [rare, 5]], hand_ends: [12], last_tick: 15 }));
+    const whole = { drops: [
+        { ...busy, hands: [{ tick: 4, item: null, items: 2 }, { tick: 12, item: rare, items: 7 }], pickups: [{ tick: 8, item: plain, items: 7 }] },
+        { ...idle, hands: [], pickups: [] },
+    ] };
+    const compact = (place: unknown) => ({ drops: { items: [plain, rare], rows: [
+        { ...busy, hands: [4, null, 2, 12, place, 7], pickups: [8, 0, 7] },
+        { ...idle, hands: [], pickups: [] },
+    ] } });
+    for (const named of [ids, ["inserter:2"], []]) {
+        const [read, was] = [compact(1), whole].map(answer => aloneReadOf(answer, named, named));
+        expect(read.recorders).toStrictEqual(was.recorders);
+        expect(read.last_tick).toBe(was.last_tick);
+        for (const id of named) for (const item of [plain, rare]) expect(read.handOf(id, item)).toBe(was.handOf(id, item));
+    }
+    expect(() => aloneReadOf(compact(2), ids, ids)).toThrow("the core's hands give no hand in [12,2,7]");
+    expect(() => aloneReadOf({ drops: { items: [], rows: [{ ...busy, hands: [4, null], pickups: [] }] } }, ids, ids)).toThrow("no flat triples");
 });
