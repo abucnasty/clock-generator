@@ -1,5 +1,6 @@
 // node scripts/alternatives.js <KEY> [on|off] [swings]
-// The potential clocks of a sample, the selected one starred: verdict (with the losses it does not get back from), rate, wake-ups a minute, belt. <on|off> is
+// The potential clocks of a sample, the selected one starred: verdict (with the losses it does not get back from; NOT TRIED: it holds,
+// and its losses were not tried, since it is not the selected one), rate, wake-ups a minute, belt. <on|off> is
 // "Backed-up belts" (off by default); [swings] forces the output swings per cycle on every clock. SEARCH=1 turns
 // "Search for fewer wake-ups" on; START_DEPENDENCE=1 tries every clock from other starts too (start-dependent clocks are named).
 const [key, belts = "off", swings] = process.argv.slice(2);
@@ -18,7 +19,7 @@ const { deadlockRiskNote } = dist("crafting/explain/deadlock-risk.js");
         : generateQuietClockAlternatives(config);
     const { alternatives, selected_index, skipped_searches, start_dependence_note } = generated;
     alternatives.forEach((a, index) => console.log(
-        index === selected_index ? "*" : " ", a.id.padEnd(28), a.verdict === "stable" ? "stable     " : a.verdict === "no recovery" ? "NO RECOVERY" : "UNSTABLE   ", `${a.assessment.items_per_second.toFixed(2)}/s`.padEnd(10),
+        index === selected_index ? "*" : " ", a.id.padEnd(28), a.verdict === "stable" ? a.assessment.recovery_not_checked ? "NOT TRIED  " : "stable     " : a.verdict === "no recovery" ? "NO RECOVERY" : "UNSTABLE   ", `${a.assessment.items_per_second.toFixed(2)}/s`.padEnd(10),
         `wake ${a.assessment.wake_ups_per_minute?.toFixed(1) ?? "-"}`.padEnd(13), (a.belt ? clockBeltLabel(a.belt) : "-").padEnd(18), a.label,
         a.assessment.disturbance_trial?.survives === false ? `(${a.assessment.disturbance_trial.broken_by.join(", ") || "off with nothing cut"})` : ""));
     for (const a of alternatives) {

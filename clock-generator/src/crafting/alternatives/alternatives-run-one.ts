@@ -22,7 +22,7 @@ import { clockBeltLabel } from '../clock/clock';
 import { OpenRange } from '../../data-types';
 import { primitive_recovery_rows, verificationPlanningConfigOf } from '../candidates/round-robin-polling-primitive-policy';
 import { verifiedCheck } from '../trial/trial-as-built';
-import { withConfirmationCut } from '../trial/confirmation-cut';
+import { confirmationCutMade, withConfirmationCut } from '../trial/confirmation-cut';
 import { clockOnlyRunOf, rebuildWindowBlueprints } from '../plan/unclocked-run';
 import { BlueprintGenerationResult, SimulationStabilityCheck, fractionalSwingsOf } from '../plan/unclocked-run-types';
 import { clockedByConfig } from '../plan/unclocked-run-helpers';
@@ -257,13 +257,16 @@ export function runAlternativeOfWithModel(
     const completed = result.primitive_round_robin_polling?.verification;
     const deadlock_risks = sharedItemDeadlockRisks(entity_registry);
     // the search tries only the clock it selects. A clock is tried here all the same where the trials decide more than that: a build
-    // with a deadlock risk, a clock checked on another config or on another window cycle than its own
+    // with a deadlock risk, a clock checked on another config or on another window cycle than its own, a clock that is made again
+    // with other windows where it does not get back from a loss (the loop's and the chest drills' below), a clock compared with the same one
+    // on wider windows (`runWider`), a clock of a run with a cut check, which is made again without the cut where it is not stable
     const lossesOf = (made: AlternativeDefinition, clock: BlueprintGenerationResult): DisturbanceTrialAssessment => {
         const on = made.planned_on ?? config;
         const { ticks, exact_ticks } = clock.simulation_duration;
         const whole = exact_ticks ? exact_ticks.denominator === 1 : Number.isInteger(ticks);
         return lossesLeftOut() && currentRegionScope() === undefined && deadlock_risks.length === 0 && on === config
             && (whole || clock.subtick !== undefined) && !lossesKnown(on, clock)
+            && !confirmationCutMade() && comparison?.assessMerged(clock) !== true && clock.loop_windows === undefined && !(definition.chest_drill_fallbacks?.length && plannedChestDrillWindows(clock))
             ? { disturbance_trial: null, left_out: true } : disturbanceTrialVerdictOf(on, clock, logger, report);
     };
     const remembered = completed?.signature === signature ? { disturbance_trial: completed.disturbance_trial,

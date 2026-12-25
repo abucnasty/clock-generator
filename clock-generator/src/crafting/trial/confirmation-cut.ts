@@ -46,6 +46,8 @@ export interface ConfirmationCutContext {
     maker: string;
     incumbent: StableClockOnOffer;
     onCut?: (event: ConfirmationCutEvent) => void;
+    /** Set once a check of the maker's run was cut */
+    cut_made?: true;
 }
 
 /**
@@ -60,6 +62,8 @@ export interface TaskConfirmationCut {
 
 let current: ConfirmationCutContext | undefined;
 export function confirmationCutActive() { return current !== undefined; }
+/** Whether the maker that runs had a check cut, so that it runs again where a clock of it is not stable (`needsConfirmationRedo`) */
+export function confirmationCutMade() { return current?.cut_made === true; }
 
 /** Runs `make` with the cut of `context`, or with no cut at all where it is undefined */
 export function withConfirmationCut<T>(context: ConfirmationCutContext | undefined, make: () => T): T {
@@ -162,6 +166,7 @@ export function confirmationCutOf(wake_ups_per_minute: number | undefined, phase
         phases_not_run, incumbent_id: incumbent.id, incumbent_label: incumbent.label,
         incumbent_wake_ups_per_minute: incumbent.wake_ups_per_minute, wake_ups_per_minute,
     };
+    current.cut_made = true;
     current.onCut?.({ ...cut, maker: current.maker, check, window_cycle_ticks });
     return cut;
 }

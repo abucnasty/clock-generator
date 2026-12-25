@@ -23,7 +23,7 @@ const { describeSharedItem } = dist("crafting/explain/deadlock-risk.js");
         // of the build, the same for every clock: two inserters that bring the same item to a machine
         row.deadlock_risks = (alternatives[0]?.deadlock_risks ?? []).map(describeSharedItem);
         row.alternatives = alternatives.map(a => ({
-            id: a.id, label: a.label, is_stable: a.verdict === "stable", holds_expected_output: a.verdict !== "unstable",
+            id: a.id, label: a.label, is_stable: a.verdict === "stable" && !a.assessment.recovery_not_checked, losses_not_tried: a.assessment.recovery_not_checked === true, holds_expected_output: a.verdict !== "unstable",
             broken_by: a.assessment.disturbance_trial?.broken_by ?? null, meets_target_rate: a.ranking.meets_target_rate,
             items_per_second: a.assessment.items_per_second,
             wake_ups_per_minute: a.assessment.wake_ups_per_minute, start_dependence: a.assessment.start_dependence,

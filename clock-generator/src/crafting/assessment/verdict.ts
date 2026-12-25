@@ -108,7 +108,8 @@ export interface ClockAssessment {
  * loss; unstable when it does not hold, fails the sampled-start check, or a copy loses swings on a lane the copies share
  * (`shared_lane_losses`). A clock the losses could not be tried on keeps
  * the word of what it holds, stable, and `disturbance_trial_not_tried` says why they were not: it ranks below every
- * clock tried and getting back, and above every clock tried and not (`recoveryUntried`, rank.ts).
+ * clock tried and getting back, and above every clock tried and not (`recoveryUntried`, rank.ts). So does a clock whose losses a
+ * search left out, since it did not select it: `recovery_not_checked` says so, and the word does not say that it recovers.
  */
 export type ClockVerdict = "stable" | "no recovery" | "unstable";
 
