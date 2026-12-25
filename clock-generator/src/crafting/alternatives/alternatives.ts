@@ -431,6 +431,8 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
             report();
             return checkSelectedOnBuild(config, clock, options);
         }, slot => {
+            // only the definitions' searches are cut, so only their slots are made again
+            if (definitions[slot - 1] === undefined) throw Error(`Slot ${slot} has no search to make again`);
             const again = definitions[slot - 1].id;
             not_made.splice(0, not_made.length, ...not_made.filter(clock => clock.id !== again));
             return makeDefinition(slot);

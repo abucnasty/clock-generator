@@ -3,7 +3,6 @@ import type { Logger } from '../../common/logger';
 import { ChestType } from '../../common/entity-types';
 import type { OpenRange } from '../../data-types';
 import { rateDecimal } from '../../config/setpoint-rate';
-import { Entity } from '../../entities';
 import type { ClockAlternative } from '../alternatives/alternatives-types';
 import { verificationPlanningConfigOf } from '../candidates/round-robin-polling-primitive-policy';
 import type { SerializableClockWindows } from '../clock/clock';
@@ -11,14 +10,24 @@ import { isInternalError } from '../shared-lanes/copies-verdict';
 import { windowMap, withWitnessDeciderOrder } from '../installation';
 import { fractionalSwingsOf, withTrialWiring, type FractionalSwings } from '../plan/unclocked-run-types';
 import { createEntityRegistryFromConfig } from '../sequence/config-registry';
+import { targetItemOf } from '../sequence/cycle/target-ends';
 import { quietLogger, runClockOnBuild, type ClockTrialOptions } from './trial-core';
-import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, withLongRunsEndedWhereTheyFail } from './trial-long-run';
+import { FREE_RUNNING_CHECK_TICKS, longRunOfFreeRunningBuild, targetOutputOf, withLongRunsEndedWhereTheyFail } from './trial-long-run';
 
 /**
  * The last check of the selected clock (docs/stability.md): a longer run from the start every clock is judged from, then runs
  * from a build that filled up without its clock, with the clock at places spread evenly over its window cycle. A clock can
  * hold in every check before it and fall short here: it loses a hand only every hundred window cycles, or only when the
- * build is full as the clock starts. The places are a sample, so the check proves nothing of the places between them.
+ * build is full as the clock starts. The places are a sample, so the check proves nothing of the places between them: a long
+ * window cycle is checked thinly, and a loss that begins after the run is not found.
+ *
+ * It runs one copy of the build, without the inserters that feed its belts from outside: a belt counts as supplied, as its lanes
+ * state. What copies take from each other on a shared lane is not in it. A clock rounded down to whole ticks that was not tried
+ * on its own window cycle does not get the check (`finishedClockOf`).
+ *
+ * A clock that falls short is not selected (search/ordinary/planner.ts). It stays in the list as unstable, with the rate it fell
+ * to, and the next clock is checked; where its close windows were merged or its windows tightened, the clock from before that
+ * step takes its place. If no clock passes, the one nearest to the setpoint is selected. A clock without an answer keeps its verdict.
  */
 
 /** One tick more than the usual long run, which is what lifts its cap of 120 window cycles (`longRunWindowCyclesOf`) */
@@ -139,9 +148,9 @@ export function lossGoesOn(missing: number, missing_in_twice: number, hand: numb
 }
 
 /**
- * The build with a chest that takes everything in place of each chest, car, wagon or silo that no inserter takes from. Robots, a
- * train, a launch or a player empty it. With its own room it fills up in the longer run and stops the build, which would refuse a
- * clock that holds and hide the loss of one that does not.
+ * The build with a chest that takes everything in place of each chest, car, tank, wagon or silo that no inserter takes from. The
+ * game does not do this: there the container fills up and stops the build, whatever the clock. But robots, a train, a launch or
+ * the user can empty it, and a full one would refuse a clock that holds and hide the loss of one that does not.
  */
 function withRoomForTheOutput(config: Config): Config {
     const emptied = new Set(config.inserters.flatMap(({ source }) => source.type === "chest" ? [source.id] : []));
@@ -178,7 +187,8 @@ export function lossFrom(clock: CheckedClock, start: CheckedStart, logger: Logge
         const missingIn = (window_cycles: number) => expected_output_items * window_cycles - runClockOnBuild(config, windows, window_cycle_ticks, quiet, {
             ...options, warmup_window_cycles: cycles, simulate_window_cycles: window_cycles, factorio_states: false, record_histories: false,
         }).stability_check.actual_output_items;
-        const hand = Math.max(1, ...createEntityRegistryFromConfig(config).getAll().filter(Entity.isInserter).map(it => it.metadata.stack_size));
+        // as far as the long run that fell short lets the output be off
+        const { hand } = targetOutputOf(targetItemOf(config.setpoint), createEntityRegistryFromConfig(config));
         const missing = missingIn(cycles);
         if (missing <= hand || !lossGoesOn(missing, missingIn(2 * cycles), hand)) {
             logger.log(`Longer run ${at}: it fell short, and the loss does not go on`);
