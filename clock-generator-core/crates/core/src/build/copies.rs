@@ -1,6 +1,6 @@
 //! The copies of a build on the lanes they share (the copies config to world): the config with its later
 //! copies (`copyEntriesOf`, crafting/sequence/build-copies.ts) and the rows' shared lanes put into the World of that
-//! config in place of the takers' own stocks (`installSharedLanes`, crafting/shared-lane-model.ts 378-423). What the
+//! config in place of the takers' own stocks (`installSharedLanes`, crafting/shared-lanes/shared-lane-model.ts 378-423). What the
 //! checked builds do not state (feeders, a lane end its role gives) is refused by name.
 #![forbid(unsafe_code)]
 

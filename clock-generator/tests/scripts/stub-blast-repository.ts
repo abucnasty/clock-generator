@@ -77,7 +77,9 @@ for (const k of ${JSON.stringify(JOBS)}) {
   if (named(env.STUB_FAIL).includes(k)) process.exit(1);
   if (named(env.STUB_KILL).includes(k)) { process.kill(process.ppid, 'SIGKILL'); process.kill(process.pid, 'SIGKILL'); }
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(env.STUB_WAIT || 20));
-  fs.writeFileSync(path.join(env.BLAST_OUT, k + '.json'), JSON.stringify({ seconds: Number(k.slice('config-J'.length)) }) + '\\n');
+  const tmp = path.join(env.BLAST_OUT, '.' + k + '.json.' + process.pid + '.tmp');
+  fs.writeFileSync(tmp, JSON.stringify({ seconds: Number(k.slice('config-J'.length)) }) + '\\n');
+  fs.renameSync(tmp, path.join(env.BLAST_OUT, k + '.json'));
   process.exit(0);
 }
 fs.writeFileSync(path.join(env.BLAST_OUT, '.drained'), '');

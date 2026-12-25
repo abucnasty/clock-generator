@@ -55,6 +55,8 @@ export interface DropCase {
     take?: {first: number; gaps: number[]; counts: number[]; at?: number};
     /** An inserter across the line that takes from it beside `slot`, from tick `from` on */
     consumer?: {name: string; quality?: string; hand?: number; slot: number; from: number};
+    /** A second inserter of the same kind and hand on the same side, which drops on the same lane onto the belt in `slot`: `items` copper plates come into its chest at the fill and then `every` so many ticks */
+    second?: {slot: number; items: number; every: number};
     /** The stream runs on `lane` only */
     one_lane?: boolean;
     /** The bend's line, after `gap` straight belts, runs from the side onto a belt (or an underground end) that runs along the line's first belts or against them */
@@ -65,9 +67,12 @@ export interface DropCase {
     drain?: {free: number; ticks: number[]};
     /** The belt stack size of this scenario, when not the run's */
     belt_stack?: 1 | 2 | 3 | 4;
+    /** In place of an approach: a line of any pieces with several hands and side belts */
+    path?: DropPath;
 }
 
 export type Approach =
+    | "path"
     | "left" | "right" | "back" | "front"
     | "entrance-left" | "entrance-right" | "exit-left" | "exit-right"
     | "entrance-from-upstream" | "entrance-from-downstream" | "exit-from-upstream" | "exit-from-downstream" | BendApproach;
@@ -749,6 +754,33 @@ function closeCases(): DropCase[] {
         ticks: 200, items: 3200, side: "right", side_slot: 1, side_traffic: {ticks: Array.from({length: 12}, (_, k) => from + 13 * k), period: 1_000_000, phase: 0, stop: 10_000}});
     return cases;
 }
+/**
+ * Drops onto an underground entrance by the length of its tunnel, made only when DROP_TIMING_RUNS names the run: from which length on does the game end up holding the
+ * entrance and its tunnel as two lines? The chest is filled 640 ticks after the line was built, when its pieces are joined, and the hands go on for 1,258 ticks, twice as
+ * long as a split has taken. From beside, one copy stands left of the line and one right of it, all behind the same number of belts. In the `second` cells
+ * another inserter drops onto the lane on the first to the fourth belt before the entrance: a hand every SECOND_EVERY ticks, so that most hands at the entrance still meet an empty lane.
+ */
+const TUNNEL_LEAD = 5, SECOND_EVERY = 300;
+function tunnelCases(): DropCase[] {
+    const {label, ...base} = LEGENDARY_STACK, cases: DropCase[] = [];
+    const add = (approach: Approach, tunnel: number, state: string, more: Partial<DropCase> = {}) => cases.push({name: `${approach}-east-${label}-tunnel${tunnel}-${state}`,
+        approach, direction: "east", ...base, whole: true, joins: true, go: LATE, items: 1600, tunnel, ...more});
+    const beside = ["entrance-left", "entrance-right"] as const;
+    const alone = (tunnel: number) => {
+        for (const approach of beside) add(approach, tunnel, "alone", {lead: TUNNEL_LEAD});
+        for (const copy of [0, 1]) add("entrance-from-upstream", tunnel, `alone${copy}`);
+    };
+    const withSecond = (before: number) => {
+        for (const approach of beside) add(approach, 1, `second${before}`, {lead: TUNNEL_LEAD, second: {slot: -before, items: 16, every: SECOND_EVERY}});
+    };
+    for (const tunnel of [0, 1, 3, 4]) alone(tunnel);
+    for (const before of [1, 2]) withSecond(before);
+    alone(2);
+    for (const before of [3, 4]) withSecond(before);
+    return cases;
+}
+const TUNNEL_RUN: DropRun = {name: "tunnels-turbo", go: GO, ticks: 1258, force: {belt_stack_size_bonus: 0}, lane: true, scenarios: tunnelCases()};
+
 /** Scenarios of joins-turbo, built again as controls */
 const CLOSE_CONTROLS = ["front-line-stops-2", "bend-left-facing-onto-against-own-dense", "bend-left-facing-onto-along-own-stops"];
 /** Built and not kept: the side belt feeds the lane nearer to the inserter, and the hand drops on the other one */
@@ -756,13 +788,114 @@ const SIDE_BELTS_UPSTREAM = ["right-side-belt-upstream-later", "right-side-belt-
 /** Named in DROP_TIMING_RUNS alone. Only this run holds stacks closer than a stack's room by design */
 const CLOSE_RUN: DropRun = {name: "close-turbo", go: GO, ticks: TICKS, force: {belt_stack_size_bonus: 3}, lane: true, left_out: [...CLOSE_CONTROLS, ...SIDE_BELTS_UPSTREAM],
     scenarios: [...JOIN_RUN.scenarios.filter(it => CLOSE_CONTROLS.includes(it.name)), ...closeCases()]};
+/** A line of any pieces with several hands and side belts (probe.lua `path`) */
+export interface DropPath {
+    /** Along the travel: b a belt, L and R a turn, i<n> an underground entrance with n free tiles behind it, o an exit */
+    pieces: string[];
+    ends: "loader" | "onto" | "onto-entrance" | "splitter-left" | "splitter-right" | "sink";
+    touches: PathTouch[];
+}
+export interface PathTouch {
+    kind: "drop" | "side";
+    /** The piece it lands on, from 1 */
+    piece: number;
+    lane: 1 | 2;
+    /** The first tick after `go` the chest is filled or the side belt is given a stack, and the ticks from one to the next */
+    at: number;
+    every: number;
+    /** The hand stands in the tunnel beside the underground end, not beside the line */
+    inline?: true;
+}
+/** Every touch goes on to the end at this period */
+const TOUCH_PERIOD = 128;
+/** A line is this old when it is first touched: older than the latest join of a line just built */
+const PATH_GO = 640;
+/** The touches of the second moment begin this long after those of the first: longer than any split was seen after the drop or side load that made it (595 ticks) */
+const SECOND_MOMENT = 704;
+/** Watched after the last touch has begun: one and a half times those 595 ticks */
+const WATCHED = 900;
+/** The most ticks from a moment until each of its touches has landed once */
+const ALL_BEGUN = TOUCH_PERIOD + 32;
+
+/**
+ * A line and its touches from two texts, one a lane, of the same pieces. A piece may end in what touches it on that lane: d a hand beside the line, D a hand in the
+ * tunnel, s a side belt; with a 2 behind it (d2, s2) the touch belongs to the second moment.
+ * The stacks of one lane never meet: each touch has its own share of the period in a frame that moves with the belt.
+ */
+function pathCase(name: string, ends: DropPath["ends"], lane1: string, lane2: string): DropCase {
+    const {label: _, ...stack} = LEGENDARY_STACK;
+    const touches: PathTouch[] = [];
+    let pieces: string[] = [], second = false;
+    for (const [index, text] of [lane1, lane2].entries()) {
+        const words = text.split(" ").map(word => /^([bLRo]|i\d+)(?:([dDs])(2?))?$/.exec(word)!), lane = (index + 1) as 1 | 2;
+        const named = words.map(word => word[1]!);
+        if (index && named.join() !== pieces.join()) throw new Error(`the lanes of ${name} are not of the same pieces`);
+        pieces = named;
+        const count = words.filter(word => word[2]).length;
+        let way = 0, share = 0;
+        words.forEach(([, piece, touch, later], k) => {
+            const half = /^[io]/.test(piece!) ? 128 : 256;
+            if (touch) {
+                const moment = later ? SECOND_MOMENT : 0, travel = touch === "s" ? 24 : 5;
+                const passes = Math.round((way + half / 2) / STEP + share++ * TOUCH_PERIOD / count) - travel - moment;
+                second ||= !!later;
+                touches.push({kind: touch === "s" ? "side" : "drop", piece: k + 1, lane, at: moment + ((passes % TOUCH_PERIOD) + TOUCH_PERIOD) % TOUCH_PERIOD, every: TOUCH_PERIOD, ...(touch === "D" && {inline: true})});
+            }
+            // the outer lane of a turn is longer: lane 1 of one to the right
+            way += piece === "L" || piece === "R" ? ((piece === "R") === (lane === 1) ? 295 : INNER) : half + (piece![0] === "i" ? (Number(piece!.slice(1)) + 1) * 256 : 0);
+        });
+    }
+    return {name, approach: "path", direction: "east", ...stack, hand: 4, whole: true, joins: true, go: PATH_GO, ticks: (second ? SECOND_MOMENT : 0) + ALL_BEGUN + WATCHED, path: {pieces, ends, touches}};
+}
+/** Lines as in the scaffolds they are named after, then pairs of drops and shapes that no other recording has. The order says what matters most */
+function pathCases(): DropCase[] {
+    const belts = (count: number) => Array.from({length: count}, () => "b").join(" ");
+    const pair = (apart: number): DropCase => {
+        const line = (up: string, down: string) => ["b b", up, ...(apart > 1 ? [belts(apart - 1)] : []), down, belts(6)].join(" ");
+        return pathCase(`two-drops-${apart}-apart`, "loader", line("bd", "bd2"), line("bd2", "bd"));
+    };
+    return [
+        pathCase("electromagnetic-out", "loader", "b b R L i4 os i7 os i7 os i7 os i2 o b b b b b", "b bs R L i4 o i7 o i7 o i7 o i2 o b b b b b"),
+        pathCase("electromagnetic-across", "onto", "os i7 os i7 os i7 os b L", "os i7 os i7 os i7 os b L"),
+        pathCase("automation-across", "onto-entrance", "o i7 o i7 o i7 o R", "os i7 os i7 os i7 os R"),
+        pathCase("military-out", "loader", "o i7s o i7s o i7s o i7s o i7s o b", "o i7s o i7s o i7s o i7s o i7s o b"),
+        pathCase("utility-out", "loader", "o bs i6 o bs i6 o bs i6 o bs i6 o bs i6 o bs i6 o bs i10 o b", "o b i6 o b i6 o b i6 o b i6 o b i6 o b i6 o b i10 o b"),
+        pathCase("flying-robot-out", "loader", "o bd i3 o bd i3 od L R i10 o i4 o bs R L b b b b b", "o bd i3 o bd i3 od L R i10 o i4 o bs R L b b b b b"),
+        pathCase("flying-robot-feed", "onto", "bd i3 od b i3 od b L", "bd i3 od b i3 od b L"),
+        pathCase("lithium-feed", "onto-entrance", "i9 o i1 o b b R b b b b b b b", "i9D oD i1 o bs b R b b b b b b b"),
+        pathCase("logistic-left-feed", "onto", "bd b b b b b bd b b b b b bd L R i10s o R", "bd b b b b b bd b b b b b bd L R i10s o R"),
+        pathCase("logistic-right-feed", "onto", "b b b b b b bd b b b b b bd b b b L", "bd b b b b b bd b b b b b bd b b b L"),
+        pathCase("logistic-out", "loader", "b bs b b b L R i10 o i4 o i10 o i6 o i1s o b b b", "b b b b b L R i10 o i4 os i10 os i6 os i1 o b b b"),
+        pathCase("automation-out", "splitter-left", "i4s o b b L R i7 o i7 o i7 o i8 o i3 o", "i4 o b bd L R i7 os i7 os i7 os i8 o i3 o"),
+        pathCase("lithium-out", "loader", "i3s o b", "i3s o b"),
+        pathCase("automation-left-input", "splitter-left", "bd b R b b R i6 o R L", "bd b R b b R i6 o R L"),
+        pathCase("iron-plate-feed", "loader", "i8 od b b b R b b b b b b", "i8D o b b b R b b b b b b"),
+        ...[1, 2, 3, 5, 6].map(pair),
+        pathCase("three-touches", "loader", "b bd bd bs2 b b b b b b b b b", "b b bd b bd2 b bd b b b b b b"),
+        pathCase("side-loads-on-underground-ends", "loader", "b i2s o b b b b b", "b i2 os b b b b b"),
+        pathCase("side-loads-on-close-underground-ends", "loader", "b i0s o b b b b b", "b i0 os b b b b b"),
+        pathCase("long-stretches", "loader", `b bd ${belts(55)}`, `b b ${belts(34)} bd ${belts(20)}`),
+        pathCase("short-before-splitter", "splitter-left", "b b b bs b", "b b bd b b"),
+        pathCase("short-before-loader", "loader", "b b b bs b", "b b bd b b"),
+        pathCase("short-before-sink", "sink", "b b b bs b", "b b bd b b"),
+    ];
+}
+/** Controls: scenarios of older runs whose hands and lanes the recordings keep */
+const PATH_CONTROLS: [run: DropRun, scenario: string][] = [
+    [JOIN_RUN, "front-line-stops-2"], [BEND_RUN, "bend-right-beside-uneven0-late"], [LANE_RUN, "bend-left-over-uneven1-late"], [VALIDATION_RUNS[3]!, "left-east-legendary-stack-empty"],
+];
+/** Named in DROP_TIMING_RUNS alone: where the game splits lanes with several touches, turns and undergrounds */
+const PATH_RUN: DropRun = {name: "paths-turbo", go: GO, ticks: TICKS, force: {belt_stack_size_bonus: 3}, lane: true, left_out: PATH_CONTROLS.map(([, name]) => name),
+    scenarios: [...PATH_CONTROLS.map(([run, name]): DropCase => ({...run.scenarios.find(it => it.name === name)!, ...(run.force?.belt_stack_size_bonus === 0 && {belt_stack: 1})})), ...pathCases()]};
 /** The scenarios a run builds again from older runs: their hands and lanes are those of the recording named */
-export const CONTROLS_OF: Record<string, [run: DropRun, scenario: string][]> = {[JOIN_RUN.name]: JOIN_CONTROLS, [CLOSE_RUN.name]: CLOSE_CONTROLS.map(name => [JOIN_RUN, name])};
+export const CONTROLS_OF: Record<string, [run: DropRun, scenario: string][]> = {[JOIN_RUN.name]: JOIN_CONTROLS, [CLOSE_RUN.name]: CLOSE_CONTROLS.map(name => [JOIN_RUN, name]), [PATH_RUN.name]: PATH_CONTROLS};
 
 /** The runs of every game test pass */
 export const ALL_RUNS: DropRun[] = [...VALIDATION_RUNS, ...STACK_RUNS, ...KIND_RUNS];
 /** The runs made only when DROP_TIMING_RUNS names them */
-export const NAMED_RUNS: DropRun[] = [LANDING_RUN, AGE_RUN, END_RUN, BEND_RUN, LANE_RUN, JOIN_RUN, CLOSE_RUN];
+export const NAMED_RUNS: DropRun[] = [LANDING_RUN, AGE_RUN, END_RUN, BEND_RUN, LANE_RUN, JOIN_RUN, CLOSE_RUN, TUNNEL_RUN];
+/** Runs of lines of any pieces, made only when DROP_TIMING_RUNS names them. recordings/ keeps of them what path-splits.ts says */
+export const PATH_RUNS: DropRun[] = [PATH_RUN];
 /** The scenarios a run's recording keeps */
 export const keptScenarios = (run: DropRun): DropCase[] => run.scenarios.filter(it => !run.left_out?.includes(it.name));
 /** Ticks the probe logs of a scenario: from two before the chest is filled, or from when the line is built */

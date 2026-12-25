@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Config, ConfigSchema } from "../config/schema";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { sharedLaneLayoutOf } from "./shared-lane-model";
+import { sharedLaneLayoutOf } from "./shared-lanes/shared-lane-model";
 import { laneEndOf } from "../../tests/core/copies-trace";
 /**
  * Copies of a gear build on one lane they share, to a dead end: each takes 10 plates in one swing a window cycle of 120

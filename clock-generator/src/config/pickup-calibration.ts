@@ -7,7 +7,7 @@ import {
 } from "../entities/inserter/metadata/inserter-spec";
 import type { Logger } from "../common/logger";
 import { beltPickupKeysOf, cellOf, type BeltPickupCell } from "./inserter-scope";
-import { modelLanesOf } from "../crafting/shared-lane-lanes";
+import { modelLanesOf } from "../crafting/shared-lanes/shared-lane-lanes";
 import { beltSpeedOf, laneItemsPerSecond } from "../entities/belt/belt-speed";
 import { chestAcceptsItem, recipeForItemTransfers } from "./output-transfer";
 import { filtersExclude } from "./inserter-filters";

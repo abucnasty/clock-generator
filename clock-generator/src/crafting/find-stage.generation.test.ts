@@ -120,10 +120,10 @@ it("stops at eight swings before the earlier display slot for sixteen", async ()
     const plan = await import("./alternatives/alternatives-plan");
     const { findQualification } = await import("./search");
     const config = await loadConfigFromFile(config_paths.STONE_BRICK_HALF_DRILL_BELT);
-    const original = plan.planClockAlternativesWithModel;
+    const original = plan.planClockAlternativesOnBuild;
     let preference: Parameters<typeof original>[0];
     let clock: import("./alternatives/alternatives-types").ClockAlternative;
-    vi.spyOn(plan, "planClockAlternativesWithModel").mockImplementation((...args) => {
+    vi.spyOn(plan, "planClockAlternativesOnBuild").mockImplementation((...args) => {
         preference = args[0];
         expect(Object.isFrozen(preference)).toBe(true);
         expect(preference.version).toBe("ordinary-v1");

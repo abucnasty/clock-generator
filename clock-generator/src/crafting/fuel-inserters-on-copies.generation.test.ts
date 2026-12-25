@@ -3,8 +3,8 @@ import { recordedClockOf } from "../../tests/configs/recorded-clock";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";
 import { isNotChecked, sharedLaneCheckRead } from "./assessment";
-import { checkedLanesOf } from "./checked-lanes";
-import { verdictWithCopies } from "./copies-verdict";
+import { checkedLanesOf } from "./shared-lanes/checked-lanes";
+import { verdictWithCopies } from "./shared-lanes/copies-verdict";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 // The rocket fuel sample at two copies: its nutrient inserters carry only the biochambers' fuel, on clocks of their own

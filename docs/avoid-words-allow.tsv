@@ -10,10 +10,12 @@ structure	low density structure	The game's item Low density structure
 process	verification process	A process of checking, not a build
 end	(dead|infinite|unknown|lane) ends?	Dead end, infinite end, unknown end and lane end are terms of the glossary (Lane end)
 end	underground ends?	The entrance or exit piece of an underground belt, not a clock
+end	end of the (entrance|tunnel)	The downstream edge of an underground entrance or its tunnel, not a clock
 end	end of each lane	The end of a lane is its lane end, a term of the glossary (Lane end)
 end	end of each window	The last tick of an enable window, not a clock
 end	window cycle's end	The last tick of a window cycle, not a clock
 end	end of the last bin	The last tick of a judged bin, not a clock
+end	end of a line	The last tile of a belt or train line, not a clock
 setup	setup(/gate smoke runs| pilots)	A probe's trial runs in a game test of the fixture README, not a build
 backed-up	ordinary backed-up supply retains finite stock and refills gaps at belt speed\.	Existing sentence in the simulator goals
 zone	and the zone	A DNS zone of Cloudflare, not a part of a layout

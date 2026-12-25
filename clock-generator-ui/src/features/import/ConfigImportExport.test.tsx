@@ -28,7 +28,6 @@ import { NO_TARGET_NOTE, targetToFill } from '@/utils/pasteTarget';
 import { openProfileStore, PROFILES_KEY } from '@/utils/researchProfiles';
 import { researchChoiceOf } from '@/utils/researchLine';
 import { PASTE_PROMPTS } from '@/utils/wayIn';
-import { SHARE_FALLBACK_TEXT, shareLinkNotice } from '@/utils/shareLink';
 import molten from 'clock-generator/test-data/import/fluid-setpoint-mock.json';
 import ironFluidChain from 'clock-generator/test-data/import/fluid-rate/iron.json';
 import copperFluidChain from 'clock-generator/test-data/import/fluid-rate/copper.json';
@@ -78,7 +77,7 @@ vi.mock('@/utils/layoutRouteScene', async importOriginal => {
 });
 vi.mock('@/hooks/useDisplayPreferences', () => ({ useDisplayPreferences: () => ({ scheme: 'dark', setScheme: vi.fn() }) }));
 // the clock generator's refusals of the build an import would make: each query's config is recorded, and the case answers it
-const refusals = vi.hoisted(() => ({ configs: [] as unknown[], answer: (() => []) as (config: unknown) => unknown }));
+const refusals = vi.hoisted(() => ({ configs: [] as unknown[], answer: (() => []) as (config: unknown, already_refused?: unknown) => unknown }));
 // the worker's blueprint to store with an import: each query is recorded, and the case answers it
 type StoredQuery = Extract<EngineQuery, { kind: 'stored-blueprint' }>;
 const stored = vi.hoisted(() => ({ queries: [] as unknown[], answer: null as unknown as (query: StoredQuery) => unknown }));
@@ -87,10 +86,10 @@ vi.mock('@/worker/engineClient', () => ({ askEngine: async (request: EngineQuery
         stored.queries.push(request);
         return stored.answer(request);
     }
-    const raw = request as unknown as { kind: string; config?: unknown };
+    const raw = request as unknown as { kind: string; config?: unknown; already_refused?: unknown };
     if (raw.kind === 'paste-refusals') {
         refusals.configs.push(raw.config);
-        return refusals.answer(raw.config);
+        return refusals.answer(raw.config, raw.already_refused);
     }
     const answer = await validate(request);
     // Older paste tests stub only the import query. Their unspecified conversion check finds no repeated units.
@@ -267,17 +266,18 @@ function resetBuildEntry() {
         drills: [], inserters: [], belts: [], chests: [], guidance: Option.none, suggested_target: Option.none };
     validate.mockResolvedValue(incoming);
     props = { ref: entry, profile_storage: page_local, config: null, current_form, target: current_form.setpoint, onImport: vi.fn(), onApplyPaste: vi.fn(), onReset: vi.fn(), onBuildReplaced: vi.fn(), onUndoable: vi.fn(), onShowIntro: vi.fn(),
-        paste_is_next_step: false, build_name: null, build_title: 'Test build' };
+        paste_is_next_step: false, build_title: 'Test build' };
 }
 beforeEach(resetBuildEntry);
 
-if (part === 'main') it('shows the Research profiles item after Copy share link when given its prop, and calls it', async () => {
+if (part === 'main') it('shows the Research profiles item after Copy configuration when given its prop, and calls it, and no item for a link', async () => {
     const onOpenResearchProfiles = vi.fn();
     props = { ...props, onOpenResearchProfiles };
     const { user } = Render();
     await user.click(screen.getByRole('button', { name: 'More options' }));
     const names = screen.getAllByRole('menuitem').map(item => item.textContent);
-    expect(names.indexOf('Research profiles…')).toBe(names.indexOf('Copy share link') + 1);
+    expect(names.indexOf('Research profiles…')).toBe(names.indexOf('Copy configuration') + 1);
+    expect(names.filter(name => /link/i.test(name ?? ''))).toEqual([]);
     await user.click(screen.getByRole('menuitem', { name: 'Research profiles…' }));
     expect(onOpenResearchProfiles).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('menu')).toBeNull();
@@ -332,59 +332,6 @@ if (part === 'main') it('shows a plain error when copying the configuration fail
     } finally {
         writeText.mockRestore();
     }
-});
-
-if (part === 'main') describe('copying a share link', () => {
-    /** Letters that do not compress, so a name of them sets the length of the link */
-    const incompressible = (length: number) => {
-        let state = 1;
-        return Array.from({ length }, () => String.fromCharCode(97 + (state = state * 48271 % 2147483647) % 26)).join('');
-    };
-    /** Picks Copy share link for a build of that name, with the browser's answer to the copy; gives the link and what was notified */
-    async function copyShareLink(build_name: string, answer: () => Promise<void>) {
-        const user = userEvent.setup();
-        const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(answer);
-        onTestFinished(() => writeText.mockRestore());
-        const notify = vi.fn(() => 1);
-        props = { ...props, build_name, config: { setpoint: { item: fixtureItem('iron-plate'), items_per_second: 1, copies: 1 }, machines: [], inserters: [], belts: [], chests: [] } };
-        render(<MessageActionsContext.Provider value={{ notify, dismiss: vi.fn(), announceMessage: vi.fn(), announce: vi.fn() }}>
-            <ConfigImportExport {...props} />
-        </MessageActionsContext.Provider>);
-        await user.click(screen.getByRole('button', { name: 'More options' }));
-        await user.click(screen.getByRole('menuitem', { name: 'Copy share link' }));
-        await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
-        return { link: writeText.mock.calls[0][0], notify };
-    }
-    const refuse = () => Promise.reject(new Error('denied'));
-
-    it('warns about a long link in the dialog, between the text and the field, when the browser refuses to copy', async () => {
-        const { link, notify } = await copyShareLink(incompressible(4_000), refuse);
-        expect(shareLinkNotice(link.length)).toBe('long');
-        const dialog = await screen.findByRole('dialog', { name: 'Share link' });
-        const field = within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Share link' });
-        expect(field.value).toBe(link);
-        const warning = within(dialog).getByRole('alert');
-        expect(warning.textContent).toBe(`The link is ${link.length.toLocaleString('en-US')} characters long, too long for some chats (Discord allows 2,000). Save configuration file is the safer way to share it.`);
-        expect(warning.className).toContain('Warning');
-        const text = within(dialog).getByText(SHARE_FALLBACK_TEXT);
-        expect(text.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(warning.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(notify).not.toHaveBeenCalled();
-    });
-
-    it('shows no warning in the dialog for a link that is not long', async () => {
-        const { link } = await copyShareLink('Plates', refuse);
-        expect(shareLinkNotice(link.length)).toBe('ok');
-        const dialog = await screen.findByRole('dialog', { name: 'Share link' });
-        expect(within(dialog).queryByRole('alert')).toBeNull();
-    });
-
-    it('keeps the message after a long link is copied, and opens no dialog', async () => {
-        const { link, notify } = await copyShareLink(incompressible(4_000), () => Promise.resolve());
-        await waitFor(() => expect(notify).toHaveBeenCalledExactlyOnceWith({ severity: 'warning',
-            text: `Share link copied. It is ${link.length.toLocaleString('en-US')} characters long, too long for some chats (Discord allows 2,000). Save configuration file is the safer way to share it.` }));
-        expect(screen.queryByRole('dialog')).toBeNull();
-    });
 });
 
 // ---------------------------------------------------------------- a pasted blueprint
@@ -518,6 +465,16 @@ describe('a pasted blueprint', () => {
     const importAlert = (scope: HTMLElement = document.body) => within(scope).queryByRole('alert', IMPORT_ALERT);
     /** The alert that lists why Import is off, which the dialog must show */
     const alertIn = (dialog: HTMLElement) => within(dialog).getByRole('alert', IMPORT_ALERT);
+    const linkIn = (scope: HTMLElement, name: string) => within(scope).getByRole('button', { name });
+    const markOf = (dialog: HTMLElement) => dialog.querySelector('[data-route-mark]');
+    /** Where in the blueprint the marked entity stands, by the scene's own item; of a belt, where each of its pieces stands */
+    function marked(dialog: HTMLElement) {
+        const key = markOf(dialog)?.getAttribute('data-route-mark');
+        const { items } = scenes.last!;
+        const rects = items.filter(item => item.kind === 'piece' ? `belt:${item.piece.line}` === key : item.key === key).map(item => item.rect);
+        expect(markOf(dialog)?.querySelectorAll('rect')).toHaveLength(2 * rects.length);
+        return rects.map(rect => [(rect.min_x + rect.max_x) / 2, (rect.min_y + rect.max_y) / 2]);
+    }
     /** The worker's answer to a blueprint query, with no suggested setpoint */
     const withoutSuggestion = (query: BlueprintQuery) => {
         const answer = blueprintAnswer(query);
@@ -1100,16 +1057,6 @@ describe('a pasted blueprint', () => {
     if (part === 'products') describe('the links from a message to the picture', () => {
         const stock = (name: string, quality = 'normal') => ({ infinity_settings: { filters: [{ index: 1, name, quality, count: 50, mode: 'at-least' }] } });
         const belts = (from: number, count: number, x: number, y: number) => Array.from({ length: count }, (_, i) => at(from + i, 'turbo-transport-belt', x + i, y, { direction: 4 }));
-        const linkIn = (scope: HTMLElement, name: string) => within(scope).getByRole('button', { name });
-        const markOf = (dialog: HTMLElement) => dialog.querySelector('[data-route-mark]');
-        /** Where in the blueprint the marked entity stands, by the scene's own item; of a belt, where each of its pieces stands */
-        function marked(dialog: HTMLElement) {
-            const key = markOf(dialog)?.getAttribute('data-route-mark');
-            const { items } = scenes.last!;
-            const rects = items.filter(item => item.kind === 'piece' ? `belt:${item.piece.line}` === key : item.key === key).map(item => item.rect);
-            expect(markOf(dialog)?.querySelectorAll('rect')).toHaveLength(2 * rects.length);
-            return rects.map(rect => [(rect.min_x + rect.max_x) / 2, (rect.min_y + rect.max_y) / 2]);
-        }
         /** The words of the dialog's live region */
         const said = (dialog: HTMLElement) => dialog.querySelector('#import-editor > [aria-live="polite"]')!.textContent;
         const refuse = (...refused: object[]) => { refusals.answer = () => refused; };
@@ -3184,6 +3131,50 @@ describe('a pasted blueprint', () => {
             const applied = formDataToConfig(await appliedWhenReady(user));
             expect(applied.machines[0].result_target).toEqual({ type: 'chest', id: 1 });
             expect(applied.drills!.configs[0].target).toEqual({ type: 'chest', id: 1 });
+        });
+
+        describe('a rocket silo set to automatic requests', () => {
+            const words = (id: number) => `Rocket silo ${id} is set to "Automatic requests from space platforms", so inserters and mining drills cannot load its cargo. Switch the setting off in Factorio, then copy the blueprint again.`;
+            const silo = (n: number, x: number, automatic: boolean) => at(n, 'rocket-silo', x, 0.5, { recipe: 'rocket-part', ...(automatic && { use_transitional_requests: true }) });
+            const loader = (n: number, x: number, item: string) => [supply(n, x, -5.5, item), at(n + 1, 'stack-inserter', x, -4.5, { direction: 0, quality: 'legendary' })];
+            const drill = at(30, 'electric-mining-drill', 6.5, 0.5, { direction: 12 });
+            const CLOCK_ALERT = { name: 'After import, the clock generator refuses this build:' };
+            /** The paste in the dialog, with the real worker and the real refusals */
+            const open = async (entities: ReturnType<typeof at>[]) => {
+                await answerWithRealWorker();
+                refusals.answer = (config, already_refused) => pasteRefusals(config as Parameters<typeof pasteRefusals>[0], already_refused as Parameters<typeof pasteRefusals>[1]);
+                return openPreview(blueprintOf(entities));
+            };
+            const importCauses = (dialog: HTMLElement) => within(alertIn(dialog)).getAllByRole('listitem').map(row => row.textContent);
+
+            it('keeps Import off for an inserter with cargo, names the right silo and leads to it', async () => {
+                const { user, dialog } = await open([silo(1, 0.5, false), ...loader(10, 0.5, 'iron-plate'), silo(2, 30.5, true), ...loader(12, 30.5, 'iron-plate')]);
+                expect(importCauses(dialog)).toEqual([words(2)]);
+                expectImportBlocked();
+                await user.click(linkIn(alertIn(dialog), 'Rocket silo 2'));
+                expect(marked(dialog)).toEqual([[30.5, 0.5]]);
+            });
+
+            it('says one message for a drill, once its ore is known', async () => {
+                const { user, dialog } = await open([silo(1, 0.5, true), drill]);
+                await user.click(inEditor(dialog).getByRole('button', { name: /iron.ore/i }));
+                await vi.waitFor(() => expect(importCauses(dialog)).toEqual([words(1)]));
+                await vi.waitFor(() => expect((refusals.configs.at(-1) as { drills?: { configs: unknown[] } }).drills?.configs).toHaveLength(1));
+                await vi.waitFor(() => expect(screen.queryByRole('alert', CLOCK_ALERT)).toBeNull());
+                expect(dialog.textContent).not.toContain('drops straight into');
+                expectImportBlocked();
+            });
+
+            it.each([
+                { name: 'gets only ingredients', entities: [silo(1, 0.5, true), ...loader(10, 0.5, 'rocket-fuel')] },
+                { name: 'has the setting off', entities: [silo(1, 0.5, false), ...loader(10, 0.5, 'iron-plate')] },
+            ])('imports a build whose silo $name', async ({ entities }) => {
+                const { user, dialog } = await open(entities);
+                expect(dialog.textContent).not.toContain('Automatic requests from space platforms');
+                const applied = formDataToConfig(await appliedWhenReady(user));
+                expect(applied.chests!.some(chest => chest.type === 'rocket-silo')).toBe(true);
+                expect(applied.inserters).toHaveLength(1);
+            });
         });
 
         it.each([

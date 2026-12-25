@@ -80,7 +80,7 @@ const BeltLaneConfigSchema = z.object({
     /**
      * The supply length: the belt before copy 1's pickup, in tiles along the flow from the middle of the first tile where the
      * items come onto the lane (the most upstream feeder) to the middle of copy 1's pickup tile (the most upstream taker of
-     * the config's copy). The run of the copies starts the lane there (crafting/shared-lane-model.ts `sharedLaneLayoutOf`),
+     * the config's copy). The run of the copies starts the lane there (crafting/shared-lanes/shared-lane-model.ts `sharedLaneLayoutOf`),
      * full, so the stock on it is the game's, and a supply stop stops the items there. Without it the lane starts 1 tile
      * before copy 1's pickup.
      */
@@ -453,7 +453,7 @@ const config_fields = z.object({
     overrides: ConfigOverridesSchema.optional().describe("Settings that replace what the generator chooses for the configuration."),
     /**
      * The belts from the copies' output inserters to the infinite end, in tiles (config/output-belt.ts). The run of the copies
-     * moves the output on it (crafting/output-belt-run.ts).
+     * moves the output on it (crafting/shared-lanes/output-belt-run.ts).
      */
     output_belt: OutputBeltSchema.optional().describe("The output belt: the side belt that each copy's output inserter drops on, and the stretches "
         + "of belt from the copies to the infinite end, in tiles. The run of the copies moves the output on it, and an output blockage shuts its infinite end."),

@@ -3,7 +3,7 @@ import { itemRef as fixtureItem, recipeRef } from 'clock-generator/light';
 import { screen, waitFor, within, render } from '@testing-library/react';
 import { BeltPickupSinkError, type InserterCoverageIssue, type OutputTransferSummary } from 'clock-generator/browser';
 import { describe, expect, it, vi } from 'vitest';
-import { bufferChest, infinityChest, inserter, names, show, machine, belt } from '@/test/fixtures';
+import { bufferChest, containerChest, drill, infinityChest, inserter, names, show, machine, belt } from '@/test/fixtures';
 import { buildValidationIssues, navigateToOutputRouteRepair, outputRouteRepairTarget } from '@/utils/buildValidation';
 import type { ChestFormData, InserterFormData, ConfigFormData } from '@/utils/configForm/formData';
 import { focusIdOf, focusProblemTarget } from '@/utils/firstProblem';
@@ -50,6 +50,26 @@ it('renders one named validation panel with one chest error, preserving the repa
     expect(screen.queryByText(/Advisory/)).toBeNull();
     await user.click(within(row).getByRole('button', { name: 'Enable Remove unfiltered items for Chest 7' }));
     expect(onEnableRemoval).toHaveBeenCalledExactlyOnceWith(0);
+});
+
+it.each([
+    { type: 'car', name: 'car' }, { type: 'tank', name: 'tank' }, { type: 'cargo-wagon', name: 'cargo wagon' },
+] as const)('says what, why and what to do when two ores share the free slots of a $name', async ({ type, name }) => {
+    const slots = type === 'cargo-wagon' ? 40 : 80;
+    const chests = [containerChest(2, type, { slot_filters: Array.from({ length: slots - 4 }, (_, index) => ({ slot: index + 1, blocked: true as const })) })];
+    const drills = ['iron-ore', 'coal'].map((ore, index) => drill(index + 1, { mined_item_name: fixtureItem(ore), target: { type: 'chest', id: 2 } }));
+    const issues = buildValidationIssues({ field_problems: [], coverage: [], chests, drills, inserters: [], machines: [], chest_issues: [], coverageText: () => '' });
+    expect(issues).toMatchObject([{ severity: 'warning', blocks_generation: false }]);
+    const { user } = show(<BuildValidationPanel issues={issues} machines={[]} belts={[]} chests={chests} inserters={[]}
+        onApplyFix={vi.fn()} onSwitchType={vi.fn()} onEnableRemoval={vi.fn()} onReview={vi.fn()} />, { names: names({ 'iron-ore': 'Iron ore', coal: 'Coal' }) });
+    await user.click(screen.getByRole('button', { name: 'Details' }));
+    const dialog = screen.getByRole('dialog', { name: 'Two ores share the free slots of one container' });
+    expect(within(dialog).getAllByRole('term').map(term => term.textContent)).toEqual(['What', 'Why', 'What to do']);
+    expect(within(dialog).getAllByRole('definition').map(row => row.textContent)).toEqual([
+        `The mining drill for iron ore and the mining drill for coal both drop into the ${name}. 4 of its slots have no filter, so each slot takes the first ore that reaches it.`,
+        'A slot holds one kind of item. When one ore fills all free slots, the other ore has no room, and the machine that needs it stops.',
+        `In the game, filter slots of the ${name} for iron ore and other slots for coal, then import the build again. You can also set the filters here, under Filtered slots. Or use one container for each ore.`,
+    ]);
 });
 
 it.each([

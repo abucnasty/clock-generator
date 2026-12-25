@@ -5,7 +5,7 @@ import { withoutOutsideSupply } from "../../src/config/outside-supply";
 import type { OpenRange } from "../../src/data-types";
 import { copiesRequestOf } from "../../src/crafting/plan/run-backend";
 import { copyNumberOf } from "../../src/crafting/sequence/build-copies";
-import { copiesSpanSeamInput, type SharedLaneLayout } from "../../src/crafting/shared-lane-model";
+import { copiesSpanSeamInput, type SharedLaneLayout } from "../../src/crafting/shared-lanes/shared-lane-model";
 import { recordedCoreRun } from "./core-backend";
 
 type Column = { stock: { machine: string; item: ItemRef } } | { progress: string } | { bonus: string } | { hand: string };
