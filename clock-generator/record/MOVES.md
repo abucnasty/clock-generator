@@ -8,6 +8,15 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: land a side load at an underground entrance after a run of belts
+
+A side load onto an underground entrance that ends a longer line of the output belt lands at the entrance, as in the game. Before, it landed at
+the start of that line. Only the results hash of nine listed clocks in these two jobs moved. No selected clock, verdict, rate, window cycle,
+wakeup count or window changed.
+
+- config-MILITARY_SCIENCE_240: `coordinated_sources`, selected, recovers after 10 window cycles in its slowest loss trial on the copies instead of 9. In the four `round_robin_polling` clocks, not selected, some proofs close after another number of window cycles. `time_study_windows`, not selected and unstable before and after, makes 236.8 packs a second on the copies instead of 230.03, since copy 5 misses 245 of its 3,672 swings instead of 763.
+- config-LOGISTIC_SCIENCE_240: in `takt_batches_observed`, selected, and in `time_study_windows` and `takt_batches_swings_2`, not selected, some proofs close after another number of window cycles.
+
 ## fix: give every product of a machine its own output block
 
 Each product of a machine has its own limit in the output, as in the game. Before, 10 jellynut seeds (one stack) in the output kept jellynuts out
