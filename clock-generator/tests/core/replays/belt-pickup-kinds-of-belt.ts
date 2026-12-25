@@ -96,11 +96,13 @@ export function testBelt(belt: KindBelt): void {
 
     describe("the product's own lanes give the recorded hands", () => {
         // the replay above feeds the recorded arrivals; a run builds a dead end's standing stacks or a full stream. Every
-        // key of a recorded place gives its recording on those lanes: on a moving lane, seeded with the recorded phase of
-        // the stream, the held count of every sample; on a backed-up lane the delivered hands (their sizes, the ticks of
-        // their grabs and the ticks between them). A key that is not admitted runs on no lanes of the product.
-        const cases = RECORDED_SETS.filter(set => set.places.length > 0)
-            .flatMap(set => (["backed", "moving"] as const).map(supply => [set.name, supply, tracesOnBelt(set.name, belt).filter(trace => is({ supply })(trace) && runs(trace))] as const))
+        // recording that decides an admission, the shifted starts too, comes out on those lanes: on a moving lane, seeded
+        // with the recorded phase of the stream, the held count of every sample; on a backed-up lane the delivered hands
+        // (their sizes, the ticks of their grabs and the ticks between them). A key that is not admitted runs on no lanes
+        // of the product.
+        // A window's recordings are left out: their inserter waits for a signal, which these runs do not give.
+        const cases = traces_of
+            .flatMap(([set, of_set]) => (["backed", "moving"] as const).map(supply => [set, supply, of_set.filter(trace => is({ supply })(trace) && runs(trace) && trace.settings.window === null)] as const))
             .filter(([, , of_supply]) => of_supply.length > 0);
         test.each(cases)(`%s on a ${belt}, %s`, (_set, _supply, of_supply) => {
             expect(of_supply.map(productLaneDifference).filter(Boolean)).toEqual([]);
