@@ -7,7 +7,7 @@ import {encodeBlueprintFile} from "../../../../src/blueprints/serde";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {handsOf} from "./analysis";
-import {ALL_RUNS, JOIN_CONTROLS, loggedTicks, NAMED_RUNS} from "./cases";
+import {ALL_RUNS, CONTROLS_OF, loggedTicks, NAMED_RUNS} from "./cases";
 import {keptLane} from "./lane";
 import {loadRecording, parseRecording, RECORDINGS_DIR} from "./recording";
 import {runFigures, trimRecording} from "./summary";
@@ -20,6 +20,14 @@ import {writeCommitted} from "../../../committed-data.cjs";
  * (comma separated; default ALL_RUNS); the runs of NAMED_RUNS are made only when it names them. See README.md.
  */
 const wanted = process.env.DROP_TIMING_RUNS?.split(",");
+/** The first row in which two lists differ, or null: a recording is too long to print whole */
+function firstDifference(fresh: readonly unknown[], kept: readonly unknown[]): {row: number; fresh?: string; kept?: string} | null {
+    for (let row = 0; row < Math.max(fresh.length, kept.length); row++) {
+        const [a, b] = [JSON.stringify(fresh[row]), JSON.stringify(kept[row])];
+        if (a !== b) return {row, fresh: a, kept: b};
+    }
+    return null;
+}
 for (const run of wanted ? [...ALL_RUNS, ...NAMED_RUNS].filter(run => wanted.includes(run.name)) : ALL_RUNS) test(`belt drop timing: ${run.name}`, async context => {
     const factorio = process.env.FACTORIO_PATH, save = process.env.FACTORIO_HARNESS_SAVE;
     context.skip(!factorio || !save || !fs.existsSync(save), "Factorio harness is not configured");
@@ -43,10 +51,10 @@ for (const run of wanted ? [...ALL_RUNS, ...NAMED_RUNS].filter(run => wanted.inc
         for (const scenario of run.scenarios) if (!scenario.brief) expect(recording.runs[scenario.name].length, scenario.name).toBe(loggedTicks(run, scenario));
         if (retained) writeCommitted(path.join(scratch, `${run.name}.json.zst`), fs.readFileSync(output));
         // scenarios of older runs built again in this one: the hands, and where the older run keeps it the lane, are those of its recording
-        for (const [older, name] of JOIN_CONTROLS.filter(([, name]) => run.left_out?.includes(name) && run.name === "joins-turbo")) {
+        for (const [older, name] of CONTROLS_OF[run.name] ?? []) {
             const kept = loadRecording(older.name).scenarios[name];
-            expect(handsOf(recording, name), `${name} of ${older.name}`).toEqual(kept.hands);
-            if (kept.lane) expect(keptLane(recording, name).stacks, `the lane of ${name} of ${older.name}`).toEqual(kept.lane.stacks);
+            expect(firstDifference(handsOf(recording, name), kept.hands), `the hands of ${name} of ${older.name}`).toBeNull();
+            if (kept.lane) expect(firstDifference(keptLane(recording, name).stacks, kept.lane.stacks), `the lane of ${name} of ${older.name}`).toBeNull();
         }
         // the control: the game still gives, for every scenario, the ticks, sizes, lanes and landings of the recording kept in recordings/
         if (fs.existsSync(path.join(RECORDINGS_DIR, `${run.name}.json.zst`))) {
