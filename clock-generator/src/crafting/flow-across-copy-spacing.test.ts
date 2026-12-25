@@ -4,8 +4,8 @@ import { config_paths } from "../config/config-paths";
 import { FlowAcrossCopySpacingError } from "../config/errors";
 import type { Config } from "../config/schema";
 import { validateConfig } from "./plan/validate-config";
-import { flowsAcrossCopySpacing } from "./shared-lane-lanes";
-import { sharedLaneRunsOf } from "./shared-lane-verdict";
+import { flowsAcrossCopySpacing } from "./shared-lanes/shared-lane-lanes";
+import { sharedLaneRunsOf } from "./shared-lanes/shared-lane-verdict";
 
 /** The config with belt 3 stating the flow direction given, or none, and its lanes changed as `lane` says */
 function withBelt3(config: Config, flow_direction: 0 | 4 | 8 | 12 | undefined, lane: Partial<Config["belts"][number]["lanes"][number]> = {}): Config {

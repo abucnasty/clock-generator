@@ -11,6 +11,7 @@
 // took over (`warmup_reused`). That count has to be what the frozen run stepped; the row is then read as if the run had made it.
 // The splitter__ jobs run all copies of a build with a splitter (`copies`: the copies record). They were frozen after the core got the
 // recorded rule for a front stack that waits for its full priority output, and a core without that rule gives other answers.
+// Landing a side load at an underground entrance after a run of belts moves three answers of splitter__config-LOGISTIC_SCIENCE_240.
 // The state a failed loss trial saves (`failure`, execution/loss_failure.rs) is no result and is left out of the comparison.
 //
 //   CLOCK_FROZEN_LINES=<a new folder>  also writes frozen.txt and now.txt there, a line a run (job TAB seq TAB answer text), for

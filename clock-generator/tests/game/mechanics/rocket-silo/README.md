@@ -84,8 +84,8 @@ The simulator takes a rocket silo as a chest that is always open and launches no
 - **Nine cells are equal in every row up to the order.** With the cargo taken out by hand at the order they stay equal until an
   inserter takes a new hand: the simulator does so at once, the game from 933. From there one loader loads as in the
   simulator, tick by tick.
-- **`take-out` differs before the launch too.** A loader waits at a full cargo and a taker makes room: the simulator's loader drops
-  in the same tick, the game's a tick later.
+- **`take-out` is equal in every row up to the order.** A loader waits at a full cargo and a taker makes room: the loader drops a
+  tick later.
 - **Not compared:** the cells with both lanes of a belt filled, with ingredients or with a drill, which the simulator refuses for
   a silo, and `take-only`, whose taker gets nothing in the simulator as no inserter loads that silo.
 

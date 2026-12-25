@@ -3,7 +3,7 @@ import {
     aggregateRecoveryCoverage, clockVerdictOf, copiesRecoveryCoverage, type ClockAssessment, type RecoveryCoverage,
 } from "../../assessment";
 import type { DisturbanceTrialVerdict } from "../../trial/disturbance-trial";
-import type { CopiesTrialVerdict } from "../../shared-lane-trial";
+import type { CopiesTrialVerdict } from "../../shared-lanes/shared-lane-trial";
 import { findFailedClause, recoveryUntried, type FindTopology } from "./eligibility";
 
 // eligibility.ts belongs to the light entry, so it reads the trial data by a rule of its own instead of importing the

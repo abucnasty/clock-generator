@@ -15,15 +15,24 @@ export interface PasteRefusal {
 
 type RefusedBuild = Parameters<typeof insertersScopeProblem>[0];
 
+/** The rows, by id, that a refusal of the import itself is about */
+export interface RefusedRows {
+    inserters: readonly number[];
+    drills: readonly number[];
+}
+
 /**
  * The clock generator's refusals of a build, before it is made: first each machine and drill that drops straight into a
  * rocket silo, then each inserter whose belt pickup capture is refused, in the build's order, then at most one refusal of an
  * inserter that is out of scope. That one is the whole build's refusal of belt pickups that drop where a belt pickup cannot,
  * where there is one, else the first inserter with no capture refusal that is out of scope (as `insertersScopeProblem`
- * finds it). An empty list where the build is in scope.
+ * finds it). An empty list where the build is in scope. The rows of `already_refused` are said by the import for where they
+ * drop, so only a refused pickup capture is given for them.
  */
-export function pasteRefusals(config: RefusedBuild): PasteRefusal[] {
-    const causes: PasteRefusal[] = siloDropRefusals(config).map(refusal => ({ inserter_ids: [], ...refusal, kind: "scope" }));
+export function pasteRefusals(config: RefusedBuild, already_refused: RefusedRows = { inserters: [], drills: [] }): PasteRefusal[] {
+    const causes: PasteRefusal[] = siloDropRefusals(config)
+        .filter(({ entity }) => entity.kind !== "drill" || !already_refused.drills.includes(entity.id))
+        .map(refusal => ({ inserter_ids: [], ...refusal, kind: "scope" }));
     const captured = new Set<number>();
     config.inserters.forEach((inserter, index) => {
         const problem = pickupCaptureProblem(inserter.source);
@@ -32,7 +41,9 @@ export function pasteRefusals(config: RefusedBuild): PasteRefusal[] {
         captured.add(id);
         causes.push({ inserter_ids: [id], text: problem, kind: "capture" });
     });
-    const scope = scopeRefusal(config, captured);
+    // each keeps its number, which the refusals name it by
+    const inserters = config.inserters.map((inserter, index) => ({ ...inserter, id: inserter.id ?? index + 1 }));
+    const scope = scopeRefusal({ ...config, inserters: inserters.filter(({ id }) => !already_refused.inserters.includes(id)) }, captured);
     return scope === null ? causes : [...causes, scope];
 }
 

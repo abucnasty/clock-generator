@@ -1,7 +1,7 @@
 //! The output belt of a config (`output_belt`) to the run `world/belts/output_belt.rs` moves: the geometry of
 //! config/output-belt.ts `outputBeltGeometry`, the lines of entities/belt/join/output-belt-join.ts `outputBeltJoinOf`, the
 //! JoinModel's constructor (join-model.ts 138-173, `movementOrder` 271-295), and the one-copy install of
-//! crafting/output-belt-run.ts (`oneCopyOutputBelt`, `putOutputBelt`). Line names are the TypeScript's strings: the build
+//! crafting/shared-lanes/output-belt-run.ts (`oneCopyOutputBelt`, `putOutputBelt`). Line names are the TypeScript's strings: the build
 //! description writes them as ids, and the join finds its lines by them. Every throw and every place the TypeScript
 //! leaves to its validator (`outputBeltProblems`, which stays TypeScript) is a refusal by name. Ported: a run of one copy,
 //! its unproven parts refused by name.
@@ -600,21 +600,21 @@ fn join_of(g: &Geometry) -> Res<Join> {
         let receiver = lines.line(load.receiver_line.as_deref())?;
         let receiver_id = lines.0[receiver].id.clone();
         if load.layout == Layout::Entrance {
-            // the entrance's own line is the upstream half of its tile; the downstream half is the tunnel's, on each lane
+            // the downstream half of the entrance's tile, the last of its line, is the tunnel's, on each lane
             let own = format!("{} lane:", LANES[load.lane]);
             let other = load.receiver_line.as_deref().expect("found").replacen(&own, &format!("{} lane:", LANES[1 - load.lane]), 1);
             let other = lines.line(Some(&other))?;
             for tile in [receiver, other] {
                 let half = LayoutLine {
                     id: format!("{} (its tunnel half)", lines.0[tile].id),
-                    length: lines.0[tile].length - UNDERGROUND_END_LINE_LENGTH,
+                    length: UNDERGROUND_END_LINE_LENGTH,
                     feeds: lines.0[tile].feeds.clone(),
                     end: None,
                 };
                 let half_id = half.id.clone();
                 lines.set(half);
                 // the Map holds the tile by reference: find it again by its id (a set never moves a line)
-                lines.0[tile].length = UNDERGROUND_END_LINE_LENGTH;
+                lines.0[tile].length -= UNDERGROUND_END_LINE_LENGTH;
                 lines.0[tile].feeds = Some(half_id);
             }
         }
@@ -1583,6 +1583,10 @@ pub(crate) fn replay_output_lines(graph: &OutputLinesGraph) -> Res<(OutputBelt, 
     let (belt, _, ids) = model_of(&join, 0)?;
     Ok((belt, ids))
 }
+
+#[cfg(test)]
+#[path = "output_belt_entrance_tests.rs"]
+mod entrance_tests;
 
 #[cfg(test)]
 #[path = "output_belt_form_tests.rs"]

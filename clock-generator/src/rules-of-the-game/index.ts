@@ -69,9 +69,9 @@ export { loopInserters, alwaysEnabledInserters } from "../crafting/sequence/unpl
 
 /**
  * 9. Two inserters that bring the same item (GOALS.md "Two inserters that bring the same item"): a deadlock risk of the
- * build, read off the config. Cases: `crafting/deadlock-risk.test.ts` (utility science, 0 of 192 in 53 window cycles).
+ * build, read off the config. Cases: `crafting/explain/deadlock-risk.test.ts` (utility science, 0 of 192 in 53 window cycles).
  */
-export { sharedItemDeadlockRisks } from "../crafting/deadlock-risk";
+export { sharedItemDeadlockRisks } from "../crafting/explain/deadlock-risk";
 
 /**
  * 10. A pickup from a belt (docs/simulator.md): the stock the hand reaches on each lane, taken one belt stack a tick at

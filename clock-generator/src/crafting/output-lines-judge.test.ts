@@ -3,12 +3,12 @@ import { automationRow } from "../test-data/automation-row";
 import type { Config } from "../config/schema";
 import type { OutputLines } from "../config/output-lines";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { verdictWithCopies } from "./copies-verdict";
-import { modelLanesOf } from "./shared-lane-lanes";
+import { verdictWithCopies } from "./shared-lanes/copies-verdict";
+import { modelLanesOf } from "./shared-lanes/shared-lane-lanes";
 import { outputLinesEvidenceOf, queuedHandsOf } from "./plan/core-result";
-import { judgedWithLines, judgeSharedLanes, ladderInputsOf, linesJudgedIn, sharedLaneRunsOf, type JudgedLoss } from "./shared-lane-verdict";
-import { copiesSpanOf, deliveredRunOf, ladderRunOf, runAlone, shortfallsSpanOf, targetRatesOf, type RunOfCopies, type TargetRates } from "./shared-lane-verdict-runs";
-import { copyLaneTakes, type CopyMade } from "./shared-lane-verdict-types";
+import { judgedWithLines, judgeSharedLanes, ladderInputsOf, linesJudgedIn, sharedLaneRunsOf, type JudgedLoss } from "./shared-lanes/shared-lane-verdict";
+import { copiesSpanOf, deliveredRunOf, ladderRunOf, runAlone, shortfallsSpanOf, targetRatesOf, type RunOfCopies, type TargetRates } from "./shared-lanes/shared-lane-verdict-runs";
+import { copyLaneTakes, type CopyMade } from "./shared-lanes/shared-lane-verdict-types";
 import type * as RunBackend from "./plan/run-backend";
 
 /**

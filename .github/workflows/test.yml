@@ -173,7 +173,7 @@ jobs:
         if: steps.due.outputs.due != 'false'
         env:
           CLOCK_CORE_REQUIRED: '1'
-        run: npx --no-install vitest run --project unit --project unit-source --project core-replay --project core-replay-source --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
+        run: npx --no-install vitest run --project unit --project unit-shared --project unit-source --project core-replay --project core-replay-source --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
 
       - name: Peak memory and processor time
         if: always()
@@ -554,6 +554,9 @@ jobs:
       # The tests of `npm run test:generation` without its `tsc`: the build above is the same type check.
       - name: Generation tests
         if: steps.due.outputs.due != 'false'
+        env:
+          # a file for each of the runner's 4 vCPUs: by itself Vitest leaves one free. The unit tests gained nothing from a fourth file
+          VITEST_MAX_WORKERS: '4'
         run: >-
           npx --no-install vitest run --project generation --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
           --reporter=json --outputFile.json=.scratch/test-results/generation.json

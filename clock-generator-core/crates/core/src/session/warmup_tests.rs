@@ -59,6 +59,25 @@ fn drill() -> Value {
     config
 }
 
+/// Two loaders that wait at a full chest, asleep most of the time, and a taker that makes room by its clock
+fn waiting_loaders() -> Value {
+    let mut config = gears();
+    let plate = json!({"name": "iron-plate", "quality": "normal"});
+    config["belts"] = json!([]);
+    config["chests"] = json!([
+        {"id": 1, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true},
+        {"id": 2, "type": "buffer-chest", "storage_size": 1, "item_filter": plate},
+        {"id": 3, "type": "infinity-chest", "item_filter": [{"item_name": plate, "request_count": 100}]}
+    ]);
+    config["inserters"][0]["source"] = json!({"type": "chest", "id": 2});
+    config["inserters"][0]["overrides"] = json!({"enable_control": {"mode": "CLOCKED", "window_cycle_ticks": 240, "ranges": [{"start": 0, "end": 99}]}});
+    for id in [3, 4] {
+        config["inserters"].as_array_mut().unwrap().push(json!({"id": id, "source": {"type": "chest", "id": 3}, "sink": {"type": "chest", "id": 2},
+            "stack_size": 12, "overrides": {"enable_control": {"mode": "ALWAYS"}}}));
+    }
+    config
+}
+
 /// A machine whose output hand of 16 needs more hands of its input than one window can take, so that its input runs on its
 /// latch alone where `belt_inputs_on_latch` asks for it
 fn chests() -> Value {
@@ -360,4 +379,20 @@ fn a_run_that_ends_early_and_the_whole_run_are_two_answers_in_both_orders() {
         }
         assert_eq!(kept.answers_kept().0, 2, "{order:?}");
     }
+}
+
+/// Who sleeps at a container, and since when, is part of a finished warm-up: a run that starts from one goes on as the
+/// run that made it does
+#[test]
+fn loaders_asleep_at_a_chest_are_kept_with_the_warm_up() {
+    let ask = |cycles: u32| Asked {
+        config: waiting_loaders().to_string(), copies: None, members: Members { transitions: true, stock: true, wake_activations: true, ..Members::default() },
+        options: json!({"cold_start": true, "fill_start": true, "window_cycle_ticks": 240, "warmup_window_cycles": 3, "machine_stock": true,
+            "simulate_window_cycles": cycles}).to_string(),
+    };
+    let mut kept = session(WARM_UPS_KEPT_BYTES);
+    answer(&mut kept, &ask(1)).unwrap();
+    let from_kept = answer(&mut kept, &ask(2)).unwrap();
+    assert_eq!(kept.warm_ups_kept().0, 1);
+    assert_eq!(from_kept, answer(&mut session(0), &ask(2)).unwrap());
 }

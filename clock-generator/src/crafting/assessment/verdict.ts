@@ -1,12 +1,12 @@
 import type { LoopStockBound } from "../candidates/loop-stock-bound";
 import type { ConfirmationCut } from "../trial/confirmation-cut";
 import type { CopyAfterLoss, DisturbanceTrialVerdict, LossOutcome, TrialCountAtRate } from "../trial/disturbance-trial";
-import type { CopiesTrialVerdict } from "../shared-lane-trial";
+import type { CopiesTrialVerdict } from "../shared-lanes/shared-lane-trial";
 import type { ExportShortfall } from "../trial/export-delivery";
 import type { FullOutputChest } from "../trial/full-output-chests";
 import type { InserterCounters } from "../wake-ups/inserter-counters";
 import type { SimulationStabilityCheck } from "../plan/unclocked-run-types";
-import type { ResultsTaken } from "../results-taken";
+import type { ResultsTaken } from "../explain/results-taken";
 import type { StartDependence } from "../trial/start-dependence";
 import type { LongRunLimit } from "../trial/trial-long-run";
 import type { WakeUps } from "../wake-ups/wake-ups-types";

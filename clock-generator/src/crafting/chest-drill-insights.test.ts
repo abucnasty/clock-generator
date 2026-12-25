@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { chestName, ChestType } from "../common/entity-types";
 import { Duration } from "../data-types";
-import { chestDrillInsights } from "./insights";
+import { chestDrillInsights } from "./explain/insights";
 
 describe("the names of the chests", () => {
     it("say what a container is, and a buffer or infinity chest is a chest", () => {

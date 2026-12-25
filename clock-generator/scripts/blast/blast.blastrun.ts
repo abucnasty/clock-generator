@@ -30,7 +30,7 @@
 // BLAST_OVERRIDES (a JSON object merged into each config's `overrides` before it is generated: the side of a flag pair that is on, e.g.
 // {"judged_start":"backpressure"}; it is not in the job list's config hashes, and not keyed: use a new folder),
 // BLAST_FILL_LOG (a folder: one JSON line a run that asked for the fill of the backpressure start, with the job's key, written to
-// <folder>/<pid>.jsonl; none in a worktree from before the fill),
+// <folder>/<pid>.jsonl; none in a worktree without fill-report.ts),
 // BLAST_DUMP (a folder: the whole result the entry returned for each job, as canonical JSON compressed with zstd, <folder>/<job>.result.json.zst,
 // for a comparison of two runs by value; with CLOCK_STAGES also the staged parts, <folder>/<job>.staged.json.zst: the manifest, the tick ledger,
 // the pool without its clocks and the pool key of each listed clock's result; it changes no job file, so it is not keyed; see dumpOf).
@@ -284,8 +284,8 @@ const withExtraOverrides = (config: any) => EXTRA_OVERRIDES === undefined ? conf
 /** Writes what each run that asked for the fill did (BLAST_FILL_LOG), where the build has the fill; a path, as below. Returns the job to name in it */
 async function fillLog(): Promise<{ job: string | undefined } | undefined> {
     const dir = process.env.BLAST_FILL_LOG;
-    const file = path.resolve(__dirname, '../../../..', 'src', 'crafting', 'runner', 'steps', 'backpressure-fill-step.ts');
-    if (!dir || !fs.existsSync(file)) return undefined;
+    const file = craftingFile('generate', 'fill-report.ts');
+    if (!dir || file === undefined) return undefined;
     const named: { job: string | undefined } = { job: undefined };
     fs.mkdirSync(dir, { recursive: true });
     (await import(file)).observeFills((report: unknown) => fs.appendFileSync(path.join(dir, `${process.pid}.jsonl`), JSON.stringify({ job: named.job, ...(report as object) }) + '\n'));

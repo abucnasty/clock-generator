@@ -246,10 +246,11 @@ underground exit, or downstream of it, drops 1/256 tile inside the exit's half.
 
 - The game holds neighbouring belt tiles as one line or as several. The rule above is the one for a single line, and
   the simulator always uses it. On a new belt the tiles are not joined yet. Later the game splits a lane again near a
-  tile that takes drops or a side load. An underground entrance with a tunnel of two tiles ends up apart from its
-  tunnel when an inserter keeps dropping onto it: a hand from beside it or from upstream then drops at `0,1,3,5` where
-  the simulator's drops at `0,1,2,4`. The recordings do not show what sets the tick in which the game joins or splits a
-  lane.
+  tile that takes drops or a side load. An underground entrance with a tunnel of two to four tiles ends up apart
+  from its tunnel when an inserter keeps dropping onto it from beside or from upstream. With a tunnel of one tile this
+  happens when a second inserter drops onto the same lane, on the second or third belt before the entrance (recorded
+  from beside). A hand at the entrance then drops at `0,1,3,5` where the simulator's drops at `0,1,2,4`. The recordings
+  do not show what sets the tick in which the game joins or splits a lane.
 - When a belt with stacks closer than a quarter tile backs up, the game moves the rear stack back. The simulator never
   moves a stack back, so it can fit one stack more on the belt.
 
@@ -325,13 +326,13 @@ for a clock whose run of the copies was made and ran the output belt; for any ot
 the output belt, so the rate and stability shown for it were worked out without the waits between copies. A line of the drops `output_belt` states is judged stretch by stretch on its lane, and the result says
 that items from stretches upstream are not counted.
 
-The result also lists the spacings of the copies (from the width of a copy for one loop of the tiles the belt moves in a window cycle, and the same list at any of these plus a loop; where no spacing can fit, because the hands of a lane outnumber those tiles, it says so instead) and the distances between a copy's two inserters at which the hands fit, and the editor says it before Generate for the time one output hand takes at the setpoint (`src/crafting/drop-room-note.ts`). The idea, the arithmetic of pitches and offsets and the evidence are in [drop spacing](../tests/game/mechanics/drop-spacing/README.md).
+The result also lists the spacings of the copies (from the width of a copy for one loop of the tiles the belt moves in a window cycle, and the same list at any of these plus a loop; where no spacing can fit, because the hands of a lane outnumber those tiles, it says so instead) and the distances between a copy's two inserters at which the hands fit, and the editor says it before Generate for the time one output hand takes at the setpoint (`src/crafting/explain/drop-room-note.ts`). The idea, the arithmetic of pitches and offsets and the evidence are in [drop spacing](../tests/game/mechanics/drop-spacing/README.md).
 
 ### Copies that take from one lane
 
 A clock is made on one copy of the build. Where the copies take from the same lane (a lane's `sharing`, default
 `shared`), each clock that holds is run once more with every copy built, each with its own machines, chests,
-drills and inserters on the clock of the config's own (`src/crafting/shared-lane-model.ts`). So is a lane that two or
+drills and inserters on the clock of the config's own (`src/crafting/shared-lanes/shared-lane-model.ts`). So is a lane that two or
 more inserters of a build of one copy take from: it runs with all of them on it, each where its position puts it. Where
 one of them has no position, the distance between them is not known: the lane does not run with them together, and its
 row gives the code `taker_spacing_unknown`. The copies stand in a row,
@@ -342,7 +343,7 @@ lane's `supply_rate`, move at the belt's speed and leave at its end (`lane_end`:
 end takes them at the lane's capacity; an unknown end is run both ways). A
 partial copy holds its share of each shared lane's takers, rounded up for each, the ones furthest upstream, with what their
 machines need. The belt of a lane flows in one direction (`flow_direction`). Without it, the check runs
-the items in each direction along the copies. The verdict has two checks (`src/crafting/shared-lane-verdict.ts`). First,
+the items in each direction along the copies. The verdict has two checks (`src/crafting/shared-lanes/shared-lane-verdict.ts`). First,
 a taker that puts down fewer of the lane's items over the whole window cycles of the second half of the run than in a
 run of one copy alone is short. Second, a shortfall makes the clock unstable only where a machine or an output inserter
 of a copy is behind its target over the same window cycles; a machine of a partial copy is held to its share of a full
@@ -366,7 +367,7 @@ and quality's turn). A dead-ended lane starts as its feeders fill it from empty,
 arm. On the nine copies of automation science 240 with the scaffold's four feeders stated, the run equals the game's
 lane, feeders and takers on every tick from the start of the clock to the copper stop (7,473 ticks), and a run from the
 game's state at the stop follows every copy through the stop and the restart for 2,829 ticks (#737). The generation
-does not see the feeders yet: it judges the clock on the config without its outside supply.
+clocks the config without its outside supply. It keeps the feeders for the checks of each clock on the shared lanes.
 
 A shared lane of `lane_end` `dead_end` that states its `underground_entrances` (the middle of each entrance with an exit after
 it, in tiles from the middle of copy 1's pickup tile, upstream negative) runs as the game's lines: the game cuts a lane at
@@ -392,7 +393,7 @@ machines two copies share in the game are not.
 ### The output belt of the copies
 
 Where a config states its output belt (`output_belt`), the run of the copies moves every stack on it in each tick
-(`src/crafting/output-belt-run.ts`). The stacks go from the output inserters of the copies to the infinite end. The config
+(`src/crafting/shared-lanes/output-belt-run.ts`). The stacks go from the output inserters of the copies to the infinite end. The config
 states tiles. The engine makes the lines of each lane from them (`src/config/output-belt.ts`,
 `src/entities/belt/join/output-belt-join.ts`). The join model moves the stacks on the lines in each tick
 ([belt join](../tests/game/mechanics/belt-join/README.md)). It has each side belt and its join, and the joins of the
@@ -413,7 +414,7 @@ Without the line, the run had no assembler short.
 
 A section can state several lines. Each group of `stretch_groups` ends in an infinite end of its own, with a loader on
 each lane. An output inserter that `side_belts` names drops on its own side belt. The lithium plate sample's scaffold
-shows it (`tests/configs/lithium-rows.ts`, the test in `src/crafting/output-belt-run.test.ts`): two rows of three
+shows it (`tests/configs/lithium-rows.ts`, the test in `src/crafting/shared-lanes/output-belt-run.test.ts`): two rows of three
 furnaces, each row's plates on a line of its own. In the game (Factorio 2.1.24), one clock made 5,120 to 5,680 of its
 5,760 plates a window cycle. With furnaces 7 and 8 off the lines, it made 5,152, then 5,728. With one furnace a row on
 the lines, it made 5,760 in every window cycle. The run gives the same: short, short, full. Another clock made its plates
@@ -468,9 +469,11 @@ the runs of this build reach it:
   has that shape.
 - In the ticks after a build, the game can put a stack one step (32) off at a cut between two of its lines. The run of the
   copies starts with no build. So this is a limit of the recordings, not of the run.
-- Not measured: a stack of the receiving lane at 68 to 70 at a join onto an underground exit. Not measured: a contest
-  onto an underground entrance. The generation of this build makes 968,144 landings onto an exit and 230,539 onto the
-  entrance, the trials included. No landing onto an exit has a stack at 68 to 70, in the generation or in the blockage.
+- Not measured: a stack of the receiving lane at 68 to 70 at a join onto an underground exit. A contest onto an
+  underground entrance agrees with the game in every tick of the seven recorded copies. Not measured there: a side head
+  that lands at its first try from position 0 of its line. The generation of this build makes 968,144 landings onto an
+  exit and 230,539 onto the entrance, the trials included. No landing onto an exit has a stack at 68 to 70, in the
+  generation or in the blockage.
 - The runs reach a contest onto the entrance: 6,756 landings in the generation, and 806 in the blockage, have a stack of
   the receiving lane behind the side head's own spot. The layout has no line that feeds the entrance's lane from
   upstream. So each such stack is an earlier stack of the same lane change, in a lane that is full.
@@ -507,7 +510,7 @@ This is a risk of the build, whatever the items are: a machine with an inserter 
 
 Seen on the utility science sample in Factorio 2.1.21 on 2026-10-10, under uneven output swings with backed-up belts: the machine held 16 processing units, 16 low density structures and no flying robot frames, the inserter that brings the frames held 12 low density structures, and the build made 0 of 192 in each of 53 window cycles. Under batched swings it made 192 in each. The simulator has the deadlock: started in that state it stays in it. None of its checks gets a build into it.
 
-The generator reads the risk off the config alone, with the items of an inserter that has no filters worked out from its belt and its machine (`clock-generator/src/crafting/deadlock-risk.ts`). A build that has it is named as a deadlock risk wherever its clocks are listed, and copying the blueprint of one of its clocks warns which two inserters share which item. On such a build the verdict of the disturbance trials does not decide the selection, since the trials do not see the deadlock: its clocks that hold their expected output are ranked as they were before a clock had to go back to its rate after a loss, by their wakeups.
+The generator reads the risk off the config alone, with the items of an inserter that has no filters worked out from its belt and its machine (`clock-generator/src/crafting/explain/deadlock-risk.ts`). A build that has it is named as a deadlock risk wherever its clocks are listed, and copying the blueprint of one of its clocks warns which two inserters share which item. On such a build the verdict of the disturbance trials does not decide the selection, since the trials do not see the deadlock: its clocks that hold their expected output are ranked as they were before a clock had to go back to its rate after a loss, by their wakeups.
 
 ### Two inserters that take from one machine
 
@@ -535,6 +538,27 @@ The simulator updates the inserters of a tick in one order: the update list (`cl
 The observers and the shown-enabled step of a tick visit the inserters in another order: the takers of a machine before the inserters that put into it (`inserterUpdateOrder`). They do not update the inserters.
 
 One limit is left. The simulator does not model the order of a loaded save: it starts from the order of the build. So that order matters only for a recording that was made from a save.
+
+### Waiting at a container
+
+An inserter that finds a chest, a car, a tank, a wagon or a rocket silo full, or that finds nothing there to take, is in sleep from that update on. A container has two wake lists: the inserters that wait for items and the inserters that wait for room (`Sleepers` in `clock-generator-core/crates/core/src/world/scheduling.rs`).
+
+- **Waking.** A drop wakes every inserter that waits for items, and a take every inserter that waits for room, also those that then find nothing for them. Each acts in the next tick, whichever was built first.
+- **The order.** The inserters woken by one drop or take join the front of the update list. The one longest in sleep acts first, before the inserters that never slept. An inserter that its circuit switches on joins at the front too.
+- **A part of a hand for a machine.** An inserter that took a part of a hand in this update and puts into a machine sleeps on two lists, the container's and the machine's input list, as one that takes from a machine does. So a craft start, a fuel take or an output taken at that machine wakes it too. If it then finds nothing more it goes to sleep on the container's list alone, as the last that went to sleep there. With an empty hand it sleeps on the container's list alone.
+- **What is shown.** While it sleeps, an inserter is shown waiting: for source items with an empty hand, for more items with a part of a hand, for space over a full container. From what wakes it until its next update an inserter with items in its hand is shown working. The wakeups are counted from these states ([wakeups](wake-ups.md)).
+- **By a drill or a machine.** What a drill or a recycler puts into the container wakes those who wait for items in the same way.
+- **An infinity chest** has no lists: it is never full, and what it gives never runs out.
+
+Recorded in Factorio 2.1.24 (`tests/game/mechanics/waiting-loaders/`): 25 builds with one filling and one emptying inserter, and 14 of 16 builds with several inserters, are equal to the simulator in contents, hands and shown states from the first take or drop on, except for the state named below. In the other two a drill brings the first items. The simulator's drill drops a tick before the game's, and the taker acts a tick after the drop in both.
+
+Limits:
+
+- **The tick of the arrival.** An inserter that arrives in the tick of the take or drop is still on the update list, and its place there decides. The recordings do not tell "built last" from "set free last" there, so that order is not settled for the game.
+- **An empty hand at a full car, wagon or silo.** The game shows it working on its way back and then waiting for source items. The simulator shows it waiting for space.
+- **The second list of a part of a hand** is recorded with a car as the source and a recycler as the sink (6 of 6 craft starts in which no ore came to the car, on two clocks of one build), and with machines as source and sink ([wakeups](wake-ups.md)). For other containers and machines, and for a fuel take or an output taken with a container as the source, it is inferred.
+- **Not recorded:** an empty hand that a craft start could wake at a container, a tank with several inserters, several inserters that wait at a full car or an empty wagon, and two items in shared slots.
+- **Drills keep their own rule.** A drill that waits for room has no place in these lists and drops a tick after the take, where the game's drops in the tick of the take. Of two drills at one full container only the first in the config drops (`tests/game/mechanics/rocket-silo-fillers/`).
 
 ### When a waiting inserter acts
 
@@ -586,7 +610,7 @@ Since 0.20.0 a car, a tank, a cargo wagon and a rocket silo are chests of mixed 
 - **What an inserter takes.** The item of the last slot that holds one it may take, from that slot and then the slots before it; a hand that holds some of an item takes only more of it.
 - **Blocked slots.** A slot filter `{slot, blocked: true}` is a slot that inserters cannot fill, as the game's No item and Deconstruction planner filters make it. It adds no capacity and no item. Sidecar exports both game filters as blocked slots, and a config that names either as a slot's item is read as blocked. In the game, a slot behind the red bar of a cargo wagon takes nothing, also when its filter fits the item. A pasted wagon keeps its red bar: the import makes every slot behind it a blocked slot.
 - **A rocket silo.** The ingredients of its fixed rocket part recipe go into its input slots, a whole hand at a time while the slot holds less than the automated insertion limit (2 at crafting speed 1). Any other item, and the ingredients when the recipe is of another quality, go into its rocket inventory while the rocket lifts their weight (1,000,000; the game holds weights in 1/65536 parts). An inserter takes only from the rocket inventory. No craft is run.
-- **Two inserters in one tick** (a known limit, listed in `src/rules-of-the-game/index.ts`). Which of two inserters acting on one container in the same tick goes first follows the order they were built in, the last built first, as for the clock deciders above; the simulator serves the inserter its update list puts first ([The update list](#the-update-list)), which at the start of a run is the one with the highest config id. Built the other way, two of the five builds split the container differently in the game. The placement rules hold in both orders.
+- **Two inserters in one tick** (a known limit, listed in `src/rules-of-the-game/index.ts`). Which of two inserters acting on one container in the same tick goes first follows the order they were built in, the last built first, as for the clock deciders above; the simulator serves the inserter its update list puts first ([The update list](#the-update-list)), which at the start of a run is the one with the highest config id. An inserter that waits at the container is not part of this: it acts a tick after the take or drop that wakes it ([Waiting at a container](#waiting-at-a-container)). Built the other way, two of the five builds split the container differently in the game. The placement rules hold in both orders.
 - A car or wagon that comes last in a line fills up or runs dry.
 - **A train that arrives and leaves** is not modelled: the simulator's wagon always stands beside its inserters. In the
   game, inserters fill and empty a wagon only while its train waits at its station or stands in manual mode, and stop at
@@ -637,7 +661,7 @@ Where no such window cycle exists (scrap at +300%: holmium ore at 0.04 of a hand
 - **Each window** takes, in full hands, what its results give a window cycle at that share, or their expected count and a 32nd of the backlog a lost output leaves where that is more (the container full of the lightest of them and a stack of each waiting in the machine, which the window then drains within the 32 window cycles a disturbance trial gives before the 8 it has to hold). Each inserter there may hold a part hand from the window before, and each result may have a part hand left in the container: up to (inserters + results − 1) × (hand − 1) more. A window of h hands is (h − 1) hand cycles and one tick long, as an inserter starts a hand in every hand cycle of a window.
 - **One stack inserter with several filters** at the container is refused. Holding part of a hand of one of its results, it takes only more of that one, so its other results pile up in the container, and once it is full the one it waits for cannot come in: the build stops for good. Recorded in Factorio 2.1.21 on a recycler on scrap placing into a rocket silo, with processing units, low density structure and holmium ore on one filter stack inserter (the simulator does the same): after 47 minutes it held the same part hand at 284 openings in a row with the silo full, and no scrap came in again. Any other inserter swings the part hand and may take several results: recorded in Factorio 2.1.24 on a recycler that destroys electronic circuits and places copper cable and iron plate into a chest or a car, where a bulk inserter with both on its filters kept emptying the container for the 6,600 ticks of the recording, and a stack inserter in the same build stopped. Several inserters may take the same results.
 - **The openings** are spread evenly over the window cycle in the order the recipe lists the results ("Results in turn"), so the container never holds a whole window cycle of every result at once. The inserters that bring the item destroyed get one window a hand, spread evenly, as in even hands.
-- **The hands are not whole.** An inserter that waits for a full hand keeps its part hand from one window to the next, so the plan's hands of a result a window cycle are a fraction (gears 9.6) and carried: the window cycle is no multiple of them, and the clock's window cycle is the plan's window cycle. The simulator runs the windows from its start phases and for 20 window cycles after its warmup, and the clock holds when the inserters bring the item in at the target in every judged window cycle, every result the machine placed went into the container (it never waited in the machine's output) and the inserters that take each result took what the crafts gave, within a window cycle's worth and a hand each (`src/crafting/results-taken.ts`), and the arithmetic holds (the container's worst moment within what it holds).
+- **The hands are not whole.** An inserter that waits for a full hand keeps its part hand from one window to the next, so the plan's hands of a result a window cycle are a fraction (gears 9.6) and carried: the window cycle is no multiple of them, and the clock's window cycle is the plan's window cycle. The simulator runs the windows from its start phases and for 20 window cycles after its warmup, and the clock holds when the inserters bring the item in at the target in every judged window cycle, every result the machine placed went into the container (it never waited in the machine's output) and the inserters that take each result took what the crafts gave, within a window cycle's worth and a hand each (`src/crafting/explain/results-taken.ts`), and the arithmetic holds (the container's worst moment within what it holds).
 
 A build of results this rare whose container is a chest of one item or an infinity chest is refused: its room is not known.
 
