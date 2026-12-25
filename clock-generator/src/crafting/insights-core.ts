@@ -10,8 +10,8 @@ import { CompactEntityStateTransitions, CompactStateTransitionHistory, transitio
 import { kickStartTaken } from './kick-start';
 import type { SpareTime } from './why-not-stable';
 import { recipeForItemTransfers } from '../config/output-transfer';
-import { machineNameOf, type MachineToName } from './machine-name';
-import { capitalized, entityNameOf, textWords, type BuildToName } from './entity-name';
+import { machineNameOf, type MachineToName } from './names/machine-name';
+import { capitalized, entityNameOf, textWords, type BuildToName } from './names/entity-name';
 
 
 
