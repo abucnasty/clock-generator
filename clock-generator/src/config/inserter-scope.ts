@@ -232,7 +232,7 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
         const keys = keysAt(hand);
         if (keys.every(key => beltPickupKeyRecorded(key, places))) return refused("not matched", "this combination does not match the game recordings", nearestText(keys), hand);
         if (place !== undefined && facts.layout === "front-exit" && supplies.includes("moving")) {
-            // no advice: another inserter in its place would not reach this belt, or would stop it
+            // no advice: a legendary stack inserter in line with the exit stands on the tile where the belt would go on
             return { outcome: "refused", reason: "not recorded", problem: `${pickup(hand)} is not supported in front of an underground exit when the belt goes on.` };
         }
         if (place === undefined || !supplies.every(supply => place.supplies.includes(supply))) return refused("not recorded", no_layout, nearestText(keys), hand);
