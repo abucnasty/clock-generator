@@ -80,7 +80,7 @@ pub enum Reason {
     FuelArrivedWithoutInputs,
     /// `output "<item>" <quantity> < <blocked_at> and not enough inputs for craft`
     OutputUnderBlock { item: Item, quantity: f64, blocked_at: f64 },
-    /// `a stack of <item> waits in its output[ for room in <target>]`; the target as (is a machine, World index)
+    /// `another craft of <item> might not fit in its output[, waiting for room in <target>]`; the target as (is a machine, World index)
     ResultStackWaits { item: Item, target: Option<(bool, usize)> },
     /// `machine holds <item> of a finished craft that does not fit under max stack size of <stack>`
     HoldsProducts { item: Item, stack: f64 },
@@ -167,10 +167,10 @@ pub fn named(r: &Reason, items: &[crate::ItemRef], labels: &Labels) -> Named {
         OutputUnderBlock { item, quantity, blocked_at } => {
             ("OUTPUT_UNDER_BLOCK", "output \"{}\" {} < {} and not enough inputs for craft", vec![t(item), n(quantity), n(blocked_at)])
         }
-        ResultStackWaits { item, target: None } => ("RESULT_STACK_WAITS", "a stack of {} waits in its output", vec![t(item)]),
+        ResultStackWaits { item, target: None } => ("RESULT_STACK_WAITS", "another craft of {} might not fit in its output", vec![t(item)]),
         ResultStackWaits { item, target: Some((machine, k)) } => {
             let id = if machine { labels.machines[k].clone() } else { labels.containers[k].0.clone() };
-            ("RESULT_STACK_WAITS", "a stack of {} waits in its output for room in {}", vec![t(item), Arg::Text(id)])
+            ("RESULT_STACK_WAITS", "another craft of {} might not fit in its output, waiting for room in {}", vec![t(item), Arg::Text(id)])
         }
         HoldsProducts { item, stack } => {
             ("HOLDS_PRODUCTS", "machine holds {} of a finished craft that does not fit under max stack size of {}", vec![t(item), n(stack)])

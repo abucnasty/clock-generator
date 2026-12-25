@@ -6,6 +6,7 @@
 // Delivering machine-pass input notices last-visited first and output notices first-visited first moves seven answers.
 // Counting output transfers on non-orbit repeats when record_histories is false moves 24 repeat_output_items from 0 to their true count.
 // Recording export-belt filler transfers when record_histories is false clears 12 bogus export_shortfalls (0/s) on PROCESSING_UNIT_80_CIRCUIT_EXPORT runs.
+// Holding a recycler's finished craft until every result has room moves only pickups_from_the_take, in 19 answers of the recycler-fed electromagnetic build.
 // A job keeps finished warm-ups: a run that starts from one steps none of its fill and warm-up, and its ledger says how many ticks it
 // took over (`warmup_reused`). That count has to be what the frozen run stepped; the row is then read as if the run had made it.
 // The splitter__ jobs run all copies of a build with a splitter (`copies`: the copies record). They were frozen after the core got the

@@ -15,6 +15,13 @@ than a hand, it came back only when that room was used up, and the by-product pi
 
 - config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: `euclidean_swings`, not selected and unstable before and after, makes 240.99 packs a second instead of 149.95. The window of inserter 9, which takes the advanced circuits off the recycler (stack of 200, hand of 16), comes back every 55 ticks instead of every 605.
 
+## fix: stop a recycler when its next result might not fit
+
+A recycler and its inserters stop from the first count at which a result's next full amount could go over its stack, as recorded in the game, and the
+craft it has begun waits until every result has room. Before, they stopped at a whole stack. Only this job moved. No verdict, rate, window cycle or hold moved.
+
+- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: worse, selected `coordinated_sources` f8d32766 -> 032c06b9, both stable at 240 a second on 40 ticks, 1,407.375 -> 1,478.25 wakeups a minute, windows inserter:6 38-38 -> 0-2,39-39, inserter:7 19-19 -> 18-21, inserter:11 4-31 -> 34-39,0-21. The recyclers now hold at most 200 of a result instead of 204, and their inserters are let in at other ticks. So the windows of `round_robin_polling` moved (1,924.875 -> 2,029.5 wakeups), and Coordinated Sources takes the windows of these three inserters from it. Accepted: the earlier clock rests on a recycler that takes items where the game's does not. The new clock holds in the game on one copy and on five copies, there also after losses and blocked output. Of `euclidean_swings`, not selected and unstable before and after, only the results hash moved.
+
 ## fix: count the missed wakeups at containers that machines fill
 
 An inserter that goes to sleep at a chest or a car is woken when a machine places a result there later in the same tick, and one that took a part of a hand there is woken by the machine it puts into. Neither was counted. The clocks are the same: no selection, window, verdict, rate or hold moved, and only the counts of these two jobs did. The figures are from the single start of the record. The app shows the average over 12 start points, 775 for the selected clock of the overbeaconed build and 1,050 for that of the exact speed build.

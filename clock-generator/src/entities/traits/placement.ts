@@ -30,7 +30,7 @@ export interface PlacementTrait {
     readonly into_container: "room";
     /** When in a tick it places: a drill before it mines; a machine before it crafts and again after */
     readonly phase: "before-mining" | "before-and-after-craft";
-    /** Whether it starts no craft while a stack of any result waits in its output (a machine that places its results) */
+    /** Whether results waiting in its output stop it: a recycler holds the craft whose results might not fit (a machine that places its results) */
     readonly stops_while_stack_waits: boolean;
 }
 
