@@ -10,6 +10,6 @@ export * from './browser';
 export type { SetpointRate } from "./config/setpoint-rate";
 
 // Node only: the staged generation, for tests, blasts and scripts (the browser export is not part of it)
-export { generateStaged, resumeStaged, STAGED_POLICY_VERSION } from './crafting/staged';
-export type { StagedCoverage, StagedOptions, StagedPolicy, StagedPoolEntry, StagedProvenance, StagedResult, StagedStageResult, StagedTickLedger } from './crafting/staged';
-export type { StagedSlotRow } from './crafting/staged-capture';
+export { generateStaged, resumeStaged, STAGED_POLICY_VERSION } from './crafting/alternatives/staged';
+export type { StagedCoverage, StagedOptions, StagedPolicy, StagedPoolEntry, StagedProvenance, StagedResult, StagedStageResult, StagedTickLedger } from './crafting/alternatives/staged';
+export type { StagedSlotRow } from './crafting/alternatives/staged-capture';

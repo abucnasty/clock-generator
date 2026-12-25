@@ -4,7 +4,7 @@ import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { decodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
 import { sha256 } from "../../common/sha256";
 import type { Config } from "../../config";
-import type { ClockAlternative } from "../alternatives-types";
+import type { ClockAlternative } from "../alternatives/alternatives-types";
 import { clockIdentity } from "../clock/clock-identity";
 import { KEPLER_RULE } from "../clock/clock-strategy";
 import type { EntityRoutes } from "../clock/enable-control-router";

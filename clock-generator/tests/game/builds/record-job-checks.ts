@@ -14,7 +14,7 @@ import fs from 'fs';
 import path from 'path';
 import { expect } from 'vitest';
 import type { Config } from '../../../src/config/schema';
-import type { ClockAlternativesResult } from '../../../src/crafting/alternatives-types';
+import type { ClockAlternativesResult } from '../../../src/crafting/alternatives/alternatives-types';
 import { SAMPLE_CHECKS } from './job-checks/samples';
 import { VARIANT_CHECKS } from './job-checks/variants';
 import { FIXTURE_CHECKS } from './job-checks/fixtures';

@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { generateClockForConfig } from "./generate/generate-clock";
-import { planClockAlternatives } from "./alternatives-plan";
+import { planClockAlternatives } from "./alternatives/alternatives-plan";
 import { validateConfig, type ConfigValidation } from "./plan/validate-config";
-import { type ClockAlternative } from "./alternatives-types";
+import { type ClockAlternative } from "./alternatives/alternatives-types";
 import { type SerializableClockWindows } from "./clock/clock";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";

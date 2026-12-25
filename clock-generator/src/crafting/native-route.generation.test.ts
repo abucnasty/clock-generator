@@ -5,9 +5,9 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { isolatedPair } from "../../tests/configs/isolated-output-swing-pair";
 import { openNativeSession } from "../node";
-import { generateClockAlternatives, generateQuietClockAlternatives } from "./alternatives";
+import { generateClockAlternatives, generateQuietClockAlternatives } from "./alternatives/alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
-import { generateStaged } from "./staged";
+import { generateStaged } from "./alternatives/staged";
 import { runBackendCounts } from "./plan/run-backend";
 
 const compiled = (name: string) => createRequire(__filename)(path.resolve(__dirname, "../../dist/crafting/search", name + ".js"));

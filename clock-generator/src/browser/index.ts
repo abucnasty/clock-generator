@@ -107,12 +107,12 @@ export { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf } from "../cra
 export type { StrategyCatalogRow, TuningMethod, Selection, EnableControlStrategyRouter, EnableControl, SourceControl, ClockRouting, ClockSettings, SettingChip, OutputCountSetting, WindowCycleSetting, SharedWindowsSetting, LoopsSetting, DrillWindowsSetting, BeltPickupSetting } from "../crafting/clock/strategy-catalog";
 export { generateClockForConfig, generateClockWithSwingBackoff } from '../crafting/generate/generate-clock';
 export { validateConfig, ConfigValidation } from '../crafting/plan/validate-config';
-export { planClockAlternatives, runClockAlternativeTask, runClockAlternativeTaskWithParts } from '../crafting/alternatives-plan';
-export { runCoordinatedSourcesTask, runTaktWitnessTask, runTightenSelectedTask, tightenSelectedInputOf } from '../crafting/alternatives-tasks';
-export { COORDINATED_SOURCES_MAKER, windowMergeCostOf, ClockAlternative, ClockAlternativesResult, ClockAlternativeRun, ClockAlternativeContext, ClockAlternativeTask, ClockAlternativesPlan } from '../crafting/alternatives-types';
+export { planClockAlternatives, runClockAlternativeTask, runClockAlternativeTaskWithParts } from '../crafting/alternatives/alternatives-plan';
+export { runCoordinatedSourcesTask, runTaktWitnessTask, runTightenSelectedTask, tightenSelectedInputOf } from '../crafting/alternatives/alternatives-tasks';
+export { COORDINATED_SOURCES_MAKER, windowMergeCostOf, ClockAlternative, ClockAlternativesResult, ClockAlternativeRun, ClockAlternativeContext, ClockAlternativeTask, ClockAlternativesPlan } from '../crafting/alternatives/alternatives-types';
 export { TIGHTEN_SELECTED_MAKER } from '../crafting/generate/tighten-selected-task';
-export { TAKT_WITNESS_MAKER } from '../crafting/takt-witness-task';
-export { REGION_LAYER_MAKER, regionLayerInputOf, regionLayerTaskOf, RegionLayerInput } from '../crafting/region-layer-task';
+export { TAKT_WITNESS_MAKER } from '../crafting/alternatives/takt-witness-task';
+export { REGION_LAYER_MAKER, regionLayerInputOf, regionLayerTaskOf, RegionLayerInput } from '../crafting/alternatives/region-layer-task';
 export { CoordinatedSourcesInput, CoordinatedSourcesPart } from '../crafting/candidates/coordinated-sources-parts';
 export { combineClockAlternativeRuns, nothingQualifies, type FindQualification, ClockRanking, rankingOf } from '../crafting/search';
 export { clockBeltLabel, ClockBelt, SerializableClockWindows } from '../crafting/clock/clock';
@@ -120,12 +120,12 @@ export { BlueprintGenerationResult, GenerationProgress, ClockOnlyRun, FuelConsum
 export { SearchReport, SearchCandidate, SearchRangeEdge } from '../crafting/candidates/search';
 export { AlwaysOnReason, AlwaysOnReasons } from '../crafting/clock/enable-control-router';
 
-export { generateClockAlternatives, runRegionLayerTask } from '../crafting/alternatives';
-export type { SmallerTimeStudyAllowanceState } from '../crafting/alternatives-types';
+export { generateClockAlternatives, runRegionLayerTask } from '../crafting/alternatives/alternatives';
+export type { SmallerTimeStudyAllowanceState } from '../crafting/alternatives/alternatives-types';
 export type { CheckedGroupedPart } from '../crafting/candidates/coordinated-sources-parts';
 export type { ConfirmationCutEvent, TaskConfirmationCut } from '../crafting/trial/confirmation-cut';
 export { observeFills } from '../crafting/generate/fill-report';
-export { regionCutOf } from '../crafting/region-layer';
+export { regionCutOf } from '../crafting/alternatives/region-layer';
 export type { StableClockOnOffer } from '../crafting/search';
 
 export { blueprintFileFor, combinatorLetters, type CombinatorLetter, type CombinatorGroups } from '../crafting/installation';

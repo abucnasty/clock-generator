@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { config_paths } from "../config/config-paths";
-import { loadConfigFromFile } from "../config/loader";
+import { config_paths } from "../../config/config-paths";
+import { loadConfigFromFile } from "../../config/loader";
 import { generateClockAlternatives } from "./alternatives";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
 import { type ClockAlternative } from "./alternatives-types";
-import { clockIdentity } from "./clock/clock-identity";
+import { clockIdentity } from "../clock/clock-identity";
 import { exploredClocksOf, isExplored, STRATEGY_STATUS } from "./explore";
-import { quiet } from "./generate-blueprint-test-helpers";
-import type { ClockRanking } from "./search";
+import { quiet } from "../generate-blueprint-test-helpers";
+import type { ClockRanking } from "../search";
 
 const options = { logger: quiet, factorio_states: false, fuel_consumption_view: false };
 

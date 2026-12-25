@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { config_paths } from "../../../config/config-paths";
 import { loadConfigFromFile } from "../../../config/loader";
 import type { Config } from "../../../config/schema";
-import { generateClockAlternatives } from "../../alternatives";
+import { generateClockAlternatives } from "../../alternatives/alternatives";
 import { generateClockWithSwingBackoff } from "../../generate/generate-clock";
 import { quiet } from "../../generate-blueprint-test-helpers";
 import { pitchPickupsClock } from "../../candidates/pitch-pickups";

@@ -4,7 +4,7 @@ import { config_paths } from "../../../config/config-paths";
 import { describeFeasibilityIssue } from "../../../config";
 import { loadConfigFromFile } from "../../../config/loader";
 import { Config } from "../../../config/schema";
-import { generateQuietClockAlternatives } from "../../alternatives";
+import { generateQuietClockAlternatives } from "../../alternatives/alternatives";
 import { assertFeasible } from "./assert-feasible";
 import { belt, feasibilityOfConfig, infinityChest, inserter, lane, withTarget } from "../../../../tests/crafting/feasibility/feasibility-test-helpers";
 

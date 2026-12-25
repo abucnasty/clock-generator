@@ -6,9 +6,9 @@ import type { State } from "../../src/crafting/search/ordinary/planner";
 
 const requireBuilt = createRequire(__filename);
 const planner = requireBuilt("../../dist/crafting/search/ordinary/planner.js") as typeof import("../../src/crafting/search/ordinary/planner");
-const plans = requireBuilt("../../dist/crafting/alternatives-plan.js") as typeof import("../../src/crafting/alternatives-plan");
-const layers = requireBuilt("../../dist/crafting/staged-exhaustive.js") as typeof import("../../src/crafting/staged-exhaustive");
-const tasks = requireBuilt("../../dist/crafting/alternatives-tasks.js") as typeof import("../../src/crafting/alternatives-tasks");
+const plans = requireBuilt("../../dist/crafting/alternatives/alternatives-plan.js") as typeof import("../../src/crafting/alternatives/alternatives-plan");
+const layers = requireBuilt("../../dist/crafting/alternatives/staged-exhaustive.js") as typeof import("../../src/crafting/alternatives/staged-exhaustive");
+const tasks = requireBuilt("../../dist/crafting/alternatives/alternatives-tasks.js") as typeof import("../../src/crafting/alternatives/alternatives-tasks");
 
 type Spied = (...args: never[]) => unknown;
 interface Kept<F extends Spied> { mock: Pick<MockInstance<F>["mock"], "calls" | "results" | "invocationCallOrder"> }

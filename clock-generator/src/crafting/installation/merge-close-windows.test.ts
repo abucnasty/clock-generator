@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { automation_output_windows as outputs, mergeable_automation_period as period, mergeable_automation_row as config,
     mergeableAutomationWindows, separatedAutomationWindows } from "../../test-data/mergeable-automation-row";
-import { generateClockAlternatives } from "../alternatives";
-import { runAlternativeOf } from "../alternatives-run-one";
-import { runTightenSelectedTask, tightenSelectedInputOf } from "../alternatives-tasks";
-import { windowDeciderCount, windowMergeCostOf } from "../alternatives-types";
+import { generateClockAlternatives } from "../alternatives/alternatives";
+import { runAlternativeOf } from "../alternatives/alternatives-run-one";
+import { runTightenSelectedTask, tightenSelectedInputOf } from "../alternatives/alternatives-tasks";
+import { windowDeciderCount, windowMergeCostOf } from "../alternatives/alternatives-types";
 import { combineClockAlternativeRuns } from "../search";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { withMakerLog, type MakerLogEvent } from "../run-log/maker-log";

@@ -7,7 +7,7 @@ import { makerLogLines } from './blast-log';
 import { generatedConfig, readLog, scratchFolder } from './maker-log-jobs';
 import { openNativeSession } from '../../../src/node';
 import { watchNativeTicks } from '../../core/core-backend';
-import { PRIMARY_PLANNING_MAKER } from '../../../src/crafting/alternatives-types';
+import { PRIMARY_PLANNING_MAKER } from '../../../src/crafting/alternatives/alternatives-types';
 
 /** The kinds of event a job gives only where its copies share a lane */
 const LANE_KINDS = ['job_lanes', 'lane_facts'];
@@ -19,7 +19,7 @@ const STEP_KINDS = ['takt_step'];
 const FIND_KINDS = ['find_preview', 'find_confirmed', 'find_examined'];
 /** The kinds of event a job gives only when its generation asks for a priced proof (Search deeper) through the Node core */
 const PROOF_KINDS = ['proof_cache'];
-/** The kinds of event only a staged generation gives (src/crafting/staged.ts; asserted in staged.generation.test.ts) */
+/** The kinds of event only a staged generation gives (src/crafting/alternatives/staged.ts; asserted in staged.generation.test.ts) */
 const STAGED_KINDS = ['stage_ticks', 'staged_manifest', 'staged_pool'];
 const SCRATCH = scratchFolder('maker-log-test');
 

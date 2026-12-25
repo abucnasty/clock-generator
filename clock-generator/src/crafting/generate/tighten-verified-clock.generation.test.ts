@@ -7,10 +7,10 @@ import { captureTightenSelectedInput, expectWorkerParity, expectWorkerParityOn }
 import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import type { Config } from "../../config/schema";
-import { generateClockAlternatives } from "../alternatives";
-import { planClockAlternatives, runClockAlternativeTask } from "../alternatives-plan";
-import { runCoordinatedSourcesTask, runTightenSelectedTask, tightenSelectedInputOf } from "../alternatives-tasks";
-import type { ClockAlternative, ClockAlternativesResult } from "../alternatives-types";
+import { generateClockAlternatives } from "../alternatives/alternatives";
+import { planClockAlternatives, runClockAlternativeTask } from "../alternatives/alternatives-plan";
+import { runCoordinatedSourcesTask, runTightenSelectedTask, tightenSelectedInputOf } from "../alternatives/alternatives-tasks";
+import type { ClockAlternative, ClockAlternativesResult } from "../alternatives/alternatives-types";
 import { coordinatedSourcesInputOf } from "../candidates/coordinated-sources-parts";
 import { quiet } from "../generate-blueprint-test-helpers";
 import type { TightenSelectedInput } from "./tighten-selected-task";

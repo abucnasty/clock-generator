@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
-import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
-import { type ClockAlternative } from "./alternatives-types";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives/alternatives-plan";
+import { type ClockAlternative } from "./alternatives/alternatives-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { loadConfigFromFile } from "../config/loader";
 import { config_paths } from "../config/config-paths";

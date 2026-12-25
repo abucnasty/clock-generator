@@ -10,11 +10,11 @@
  * own and is not changed by the log.
  */
 
-import type { ClockAlternative } from "../alternatives-types";
+import type { ClockAlternative } from "../alternatives/alternatives-types";
 import type { ClockRunForLog, OneCopyForLog } from "./one-copy-log";
 import type { SharedLanesForLog } from "../shared-lane-log";
 import { withTickLedger, withTickMaker, type TickLedgerCount } from "./tick-ledger";
-import { inStagedSlot } from "../staged-capture";
+import { inStagedSlot } from "../alternatives/staged-capture";
 
 /** The format of the log, on the `job` event: a field's name and meaning do not change, a new field, a field less or a changed meaning is a new number */
 export const MAKER_LOG_FORMAT = "maker-log-14";

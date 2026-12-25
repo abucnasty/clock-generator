@@ -6,7 +6,7 @@ import { afterAll, describe, expect, test } from "vitest";
 import { encodeBlueprintFile } from "../../../../src/blueprints/serde";
 import { config_paths } from "../../../../src/config/config-paths";
 import { loadConfigFromFile } from "../../../../src/config/loader";
-import { generateClockAlternatives } from "../../../../src/crafting/alternatives";
+import { generateClockAlternatives } from "../../../../src/crafting/alternatives/alternatives";
 import { recordInFactorio } from "../../../../src/harness/factorio-harness";
 
 /** Runs a headless Factorio, so it needs the game and a save to build in; without either it is skipped, not failed */

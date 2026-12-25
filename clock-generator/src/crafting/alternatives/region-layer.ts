@@ -8,17 +8,17 @@
  *
  * The step runs after Coordinated Sources and before the final ranking; the generation of the cut group runs no region step.
  */
-import type { Config } from "../config";
-import type { ClockStrategy } from "./clock/clock-strategy";
-import type { SerializableClockWindows } from "./clock/clock";
-import type { AlwaysOnReason } from "./clock/enable-control-router";
-import { firstOrbitOf, type BuildRegions } from "./graph/build-regions";
-import { cutRegionConfig } from "./graph/region-config";
-import { liftedSources, offsetsOf, regionLiftOf, shiftedLift, wholePlanOn, type RegionLift, type RegionStaggerEntry } from "./candidates/region-lift";
-import { finishedClock } from "./candidates/round-robin-polling";
+import type { Config } from "../../config";
+import type { ClockStrategy } from "../clock/clock-strategy";
+import type { SerializableClockWindows } from "../clock/clock";
+import type { AlwaysOnReason } from "../clock/enable-control-router";
+import { firstOrbitOf, type BuildRegions } from "../graph/build-regions";
+import { cutRegionConfig } from "../graph/region-config";
+import { liftedSources, offsetsOf, regionLiftOf, shiftedLift, wholePlanOn, type RegionLift, type RegionStaggerEntry } from "../candidates/region-lift";
+import { finishedClock } from "../candidates/round-robin-polling";
 import type { RecommendedForRegions } from "./region-layer-task";
-import { fractionalSwingsOf, type BlueprintGenerationResult, type GenerateClockOptions } from "./plan/unclocked-run-types";
-import { windowMap } from "./installation";
+import { fractionalSwingsOf, type BlueprintGenerationResult, type GenerateClockOptions } from "../plan/unclocked-run-types";
+import { windowMap } from "../installation";
 
 /** What the result of a lifted clock says of it (`BlueprintGenerationResult.region_layer`) */
 export interface RegionLayerDecision {

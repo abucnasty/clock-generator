@@ -1,8 +1,8 @@
 import { createRequire } from "module";
 import path from "path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { generateClockAlternatives } from "./alternatives";
-import { type ClockAlternativesResult } from "./alternatives-types";
+import { generateClockAlternatives } from "./alternatives/alternatives";
+import { type ClockAlternativesResult } from "./alternatives/alternatives-types";
 import { loadConfigFromFile, parseConfig } from "../config/loader";
 import { readFileSync } from "fs";
 import { config_paths } from "../config/config-paths";

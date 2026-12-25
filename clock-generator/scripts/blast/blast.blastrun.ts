@@ -20,7 +20,7 @@
 // BLAST_LEDGER (a file: the process appends `<job> <pid>` for each job it claims; blast.sh's claims check reads it),
 // BLAST_ORDER (a file of seconds by job that orders the jobs before ci/record-durations.json does; see measuredSeconds),
 // CLOCK_STAGES, CLOCK_COVERAGE and CLOCK_STAGED_POLICY (set by blast.sh --stages and --coverage, never by the caller: the staged generation,
-// `generateStaged` in src/crafting/staged.ts, with every per-job option; the job file keeps the legacy fields under their keys and adds `staged`,
+// `generateStaged` in src/crafting/alternatives/staged.ts, with every per-job option; the job file keeps the legacy fields under their keys and adds `staged`,
 // the manifest and the tick ledger by layer and pass, and with exhaustive the waits and the comparison of picks; with BLAST_LOG the maker log also holds the staged events, the pool among them. key.py keys
 // all three, so a staged run never resumes the folder of a default one),
 // CLOCK_EXPLORE (1: generate with `explore_strategies`, the explore mode; every job file then also holds `explored`, see below; key.py
@@ -42,9 +42,7 @@ import fs from 'fs'; import path from 'path';
 import { createHash } from 'crypto';
 import { zstdCompressSync } from 'node:zlib';
 import { test } from 'vitest';
-import { generateClockAlternatives } from '../../../../src/crafting/alternatives';
 import type { GenerateClockOptions } from '../../../../src/crafting/plan/unclocked-run-types';
-import { clockHash } from '../../../../src/crafting/clock/clock-identity';
 import * as playerDescription from '../../../../src/blueprints/components/player-description';
 import { loadConfigFromFile } from '../../../../src/config/loader';
 import * as configPaths from '../../../../src/config/config-paths';
@@ -237,6 +235,26 @@ function descriptionsCut(result: any): number | null {
             .filter((entity: any) => wasCut(entity.player_description ?? '')).length;
 }
 
+/** The file of an engine module in its folder of src/crafting/; a worktree from before the folders has it directly in src/crafting/. Undefined where it is in neither */
+function craftingFile(folder: string, name: string): string | undefined {
+    const crafting = path.resolve(__dirname, '../../../..', 'src', 'crafting');
+    return [path.join(crafting, folder, name), path.join(crafting, name)].find(file => fs.existsSync(file));
+}
+
+type Engine = Pick<typeof import('../../../../src/crafting/alternatives/alternatives'), 'generateClockAlternatives'>
+    & Pick<typeof import('../../../../src/crafting/clock/clock-identity'), 'clockHash'>;
+/** The generation and the hash of a clock, which every job needs. Paths, not literals, so that a worktree from before the folders loads them too */
+async function engineModules(): Promise<Engine> {
+    const load = (folder: string, name: string) => {
+        const file = craftingFile(folder, name);
+        if (file === undefined) throw new Error(`This worktree has no ${name} in src/crafting/${folder}/ or src/crafting/`);
+        return import(file);
+    };
+    const { generateClockAlternatives } = await load('alternatives', 'alternatives.ts');
+    const { clockHash } = await load('clock', 'clock-identity.ts');
+    return { generateClockAlternatives, clockHash };
+}
+
 /** expandStateTransitionHistory, where the build has it (a worktree from before the sealed histories has not, and its histories are plain) */
 async function historyExpander(): Promise<ExpandHistory | undefined> {
     const file = path.resolve(__dirname, '../../../..', 'src', 'crafting', 'sequence', 'compact-history.ts');
@@ -286,17 +304,17 @@ async function makerLogModule(): Promise<typeof import('../blast-log') | undefin
     return fs.existsSync(file) ? import(file) : undefined;
 }
 
-/** The staged generation (src/crafting/staged.ts), where CLOCK_STAGES asks for it; a worktree without it refuses the run. A path, as below */
+/** The staged generation (src/crafting/alternatives/staged.ts), where CLOCK_STAGES asks for it; a worktree without it refuses the run. A path, as below */
 async function stagedModule(): Promise<{ generateStaged: (config: any, options: any) => any; resumeStaged: (config: any, to: string, options: any) => any;
     valueKeyOf: (value: unknown) => string } | undefined> {
     if (STAGED === undefined) return undefined;
-    const file = path.resolve(__dirname, '../../../..', 'src', 'crafting', 'staged.ts');
-    if (!fs.existsSync(file)) throw new Error('CLOCK_STAGES is set, but this worktree has no staged generation (src/crafting/staged.ts)');
+    const file = craftingFile('alternatives', 'staged.ts');
+    if (file === undefined) throw new Error('CLOCK_STAGES is set, but this worktree has no staged generation (src/crafting/alternatives/staged.ts)');
     return import(file);
 }
 
 /** Every alternative of a config, each exported clock hashed, and the selected one; with the properties and the per-job checks of the result, where the modules are there */
-function clocksOf(config: any, job_options: JobOptions | undefined, expand: ExpandHistory | undefined, key: string, properties: Awaited<ReturnType<typeof propertyModule>>,
+function clocksOf({ generateClockAlternatives, clockHash }: Engine, config: any, job_options: JobOptions | undefined, expand: ExpandHistory | undefined, key: string, properties: Awaited<ReturnType<typeof propertyModule>>,
     job_checks_module: Awaited<ReturnType<typeof jobChecksModule>>, maker_log?: MakerLogSink, repeat_check = false,
     jobCheck: <T>(work: () => T) => T = work => work(), staged?: Awaited<ReturnType<typeof stagedModule>>) {
     // every per-job option, the same through both entries
@@ -373,6 +391,7 @@ test.skipIf(!OUT)('blast', async () => {
     // one job per process: blast.sh writes the job list first, and each process would build every config again
     if (!ONE || MODE === 'jobs' || !fs.existsSync(path.join(OUT!, '_jobs.json'))) await writeJobList(jobs);
     if (MODE === 'jobs') return;
+    const engine = await engineModules();
     const expand = await historyExpander();
     const properties = await propertyModule();
     const job_checks = await jobChecksModule();
@@ -399,7 +418,7 @@ test.skipIf(!OUT)('blast', async () => {
             // before the job's result: a result without its log is not made, and a log without a result is overwritten
             // the checks after the generation are counted to their own purpose (blast-log.ts `jobChecked`)
             const generate = (sink?: MakerLogSink, repeat_check = false, checked?: <T>(work: () => T) => T) =>
-                clocksOf(config, job.options, expand, key, properties, job_checks, sink, repeat_check, checked, staged);
+                clocksOf(engine, config, job.options, expand, key, properties, job_checks, sink, repeat_check, checked, staged);
             const clocks = maker_log ? maker_log.generatedWithMakerLog(process.env, OUT!, { key, group: job.group, name: job.name },
                 generate, work => { loop_ledger = work; }) : generate();
             body = { group: job.group, name: job.name, ...clocks };

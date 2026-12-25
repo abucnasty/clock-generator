@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { threeCopiesOnLine, TWO_SWINGS } from "../../tests/configs/whole-build-clocks";
-import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
+import { planClockAlternatives, runClockAlternativeTask } from "./alternatives/alternatives-plan";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 // Three copies of a build of three of the automation science assemblers, the copies 27 tiles apart, on the output line of the

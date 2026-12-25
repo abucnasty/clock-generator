@@ -4,7 +4,7 @@ import type { Config } from "../../config";
 import { rateDecimal } from "../../config/setpoint-rate";
 import type { OpenRange } from "../../data-types";
 import { EntityId } from "../../entities/entity-id";
-import type { ClockAlternative, ClockAlternativeRun } from "../alternatives-types";
+import type { ClockAlternative, ClockAlternativeRun } from "../alternatives/alternatives-types";
 import type { SerializableClockWindows } from "../clock/clock";
 import { findTopologyOf } from "./find-topology";
 import type { OutputSwingPass } from "../generate/output-swing-pass";

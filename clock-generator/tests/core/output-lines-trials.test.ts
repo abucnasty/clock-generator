@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 import { ConfigSchema } from "../../src/config/schema";
 import { parseConfig } from "../../src/config/loader";
-import { generateClockAlternatives } from "../../src/crafting/alternatives";
-import { planClockAlternatives } from "../../src/crafting/alternatives-plan";
+import { generateClockAlternatives } from "../../src/crafting/alternatives/alternatives";
+import { planClockAlternatives } from "../../src/crafting/alternatives/alternatives-plan";
 import { quiet } from "../../src/crafting/generate-blueprint-test-helpers";
 import { outputLinesOfRun } from "../../src/crafting/plan/core-result";
 import { currentRunBackend, runBackendCounts } from "../../src/crafting/plan/run-backend";

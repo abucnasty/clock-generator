@@ -11,7 +11,7 @@ import { generatedConfig, quiet, readLog, scratchFolder } from './maker-log-jobs
 import { digestAlternative, digestJob } from '../../../scripts/blast/blast.digest';
 import { windowsHashOf } from '../../../src/crafting/run-log/maker-log-events';
 import { beginTickLoop, countCutReasons, emptyCutReasons, tickLedgerOn, withTickPurpose } from '../../../src/crafting/run-log/tick-ledger';
-import { generateClockAlternatives } from '../../../src/crafting/alternatives';
+import { generateClockAlternatives } from '../../../src/crafting/alternatives/alternatives';
 
 // The tests of the maker log that need no generation of the job in maker-log.test.ts, the longest one: they run beside it.
 

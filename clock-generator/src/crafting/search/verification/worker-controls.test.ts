@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { ClockAlternative } from "../../alternatives-types";
+import type { ClockAlternative } from "../../alternatives/alternatives-types";
 import { bindOutputControls, ordinaryOutputControls } from "./worker-controls";
 import type { Config } from "../../../config";
 

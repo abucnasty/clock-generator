@@ -5,7 +5,7 @@ import type { Recipe } from "../data";
 import { itemRef } from "../data/item-ref";
 import { Machine } from "../entities/machine/machine";
 import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
-import { generateClockAlternatives } from "./alternatives";
+import { generateClockAlternatives } from "./alternatives/alternatives";
 import { corePrepare } from "./plan/core-check";
 import { maxSwingsOfPreparedBuild } from "./plan/unclocked-run";
 import { targetItemOf } from "./sequence/cycle/target-ends";

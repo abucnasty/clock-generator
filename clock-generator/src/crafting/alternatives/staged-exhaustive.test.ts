@@ -1,17 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Config } from "../config/schema";
+import type { Config } from "../../config/schema";
 import type { ClockAlternative, ClockAlternativeRun } from "./alternatives-types";
 import { generateStagedLayerTwoPass } from "./alternatives";
-import type { OutputSwingLimit } from "./generate/output-swing-pass";
-import { freshRunBackend } from "./plan/run-backend";
-import { openOrdinaryModel, type ClockRanking } from "./search";
+import type { OutputSwingLimit } from "../generate/output-swing-pass";
+import { freshRunBackend } from "../plan/run-backend";
+import { openOrdinaryModel, type ClockRanking } from "../search";
 import { captureStaged, inStagedPass, inStagedSlot, withStagedCapture, type StagedCapture, type StagedPass, type StagedRanked, type StagedSlotRow } from "./staged-capture";
 import { compareLayers, runLayerTwo, type StagedWaits } from "./staged-exhaustive";
-import { TIGHTEN_SELECTED_MAKER } from "./generate/tighten-selected-task";
+import { TIGHTEN_SELECTED_MAKER } from "../generate/tighten-selected-task";
 import { valueKeyOf } from "./staged";
 
 vi.mock("./alternatives", async importOriginal => ({ ...await importOriginal<typeof import("./alternatives")>(), generateStagedLayerTwoPass: vi.fn() }));
-vi.mock("./plan/run-backend", async importOriginal => ({ ...await importOriginal<typeof import("./plan/run-backend")>(), freshRunBackend: vi.fn() }));
+vi.mock("../plan/run-backend", async importOriginal => ({ ...await importOriginal<typeof import("../plan/run-backend")>(), freshRunBackend: vi.fn() }));
 
 const LIMIT = { through_count: 12, wait: 6, swing_ticks: 60 } as unknown as OutputSwingLimit;
 const CONFIG = {} as Config;
