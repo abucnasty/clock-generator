@@ -1,14 +1,15 @@
 # Belt drop documentation
 
-When an inserter's hand lands on a turbo belt: the tick of each stack, the lane and the place it lands on, from each side and end of a
-line and of an underground pair, with the receiving lane in each state, for each inserter kind. Measured in the game (Factorio 2.1.24,
-2026-11-05) for [#388](https://github.com/abucnasty/clock-generator/issues/388); **turbo belts and undergrounds only, the tier the game tests
-keep**. This is a measurement and its write-up: the simulator is not changed by it, and [experiments](experiments.md#where-the-simulator-differs)
-states where it differs, for the release that takes the fix.
+When an inserter's hand lands on a turbo belt: the tick of each stack, the lane and the place it lands on. It covers drops from
+each side, from behind and from ahead, on straight belts and underground belts, bends and side-loaded tiles, the receiving lane in each state, and each inserter kind. Measured in the game
+(Factorio 2.1.24), first for [#388](https://github.com/abucnasty/clock-generator/issues/388). The runs of the probe are on **turbo belts and
+undergrounds only, the tier the game tests keep**; [coverage](experiments.md#coverage) says what is recorded of the slower belts. The
+simulator now lands drops on an occupied lane by the rule that these recordings show. [Experiments](experiments.md#where-the-simulator-differs)
+compares the two.
 
-- [Diagram glossary](glossary.md): the twelve approaches, where each drop point falls, the lane states, how positions are read.
+- [Diagram glossary](glossary.md): the twelve approaches, where each drop point falls, one transport line or two, the lane states, how positions are read.
 - [Timing reference](timing.md): the measured tables, one per question.
-- [Experiment findings](experiments.md): coverage, the validation against the earlier calibration, and the differences from the simulator.
+- [Experiment findings](experiments.md): coverage, the check against the earlier calibration, and the comparison with the simulator.
 - [Capture and configuration](capture.md): the probe, the recordings and how to repeat a run.
 
 The [earlier calibration](../../tests/game/mechanics/belt-drop/fixtures/turbo-stacks/README.md) covers one case (a side drop onto an empty
@@ -23,12 +24,11 @@ hood, open half) are used here.
   of the belt (1/8 tile) past its drop point, the second a further 1/8 behind that, the third and every later one at the same place as the
   third: from the side at 3/8, 1/2, 5/8 and again 5/8 tile from the end of the belt piece, from behind at 0.176, 0.301, 0.426 and again 0.426. A
   drop from a side lands on the lane **farther** from the inserter; a drop along the line, either way, on its right lane.
-- **An underground end**, in the probe's cells, takes `0,1,3,5,7,…`: the third stack comes a tick later than on a straight line. The exception is a drop from
-  downstream of an entrance, across its hood onto its open half, which keeps `0,1,2,4,…`. Ten inserters that drop onto an underground end
-  on the scaffolds of three sample builds (Factorio 2.1.24) dropped at `0,1,2,4` instead. Which layouts give which was not measured
-  ([#678](https://github.com/abucnasty/clock-generator/issues/678)). A drop **into the hood** of an entrance puts
-  every stack at the hood's mouth, where it goes below ground; a drop from downstream into the hood of an exit, where the line ends,
-  takes two stacks and then none.
+- **An underground end** gives ticks that depend on whether the game holds the entrance or exit and its tunnel as [one transport line or as
+  two](glossary.md#one-transport-line-or-two). From beside, and from upstream, one line takes `0,1,2,4,…` and two lines take `0,1,3,5,…`. A drop from
+  downstream of an entrance takes `0,1,2,4,…` in both states, but its second stack lands further on when the lines are two. At an exit that ends
+  the line, a drop from downstream puts down three stacks on one line and two stacks on two lines. What makes the game join or split a line is not known
+  ([timing](timing.md#an-underground-end-as-one-line-or-as-two)).
 - **A line that ends at the inserter** takes a hand until its last tile is full: four stacks (a tile of a lane), fewer with a queue
   at its end, none with four queued.
 - **A moving lane** with stacks on it delays and spreads the hand: a stream that fills a quarter of the lane makes a hand of four stacks
@@ -37,10 +37,9 @@ hood, open half) are used here.
 - **Every inserter kind but the stack inserter drops one item at a time**, at the same ticks as the stack inserter's stacks (`0,1,2,4,6,…`),
   whatever the belt stack size; only the stack inserter puts down a belt stack. The wait to the first drop is the swing the engine
   already has for each kind and quality.
-- **The simulator's lane rule** (`LaneTraffic`) reproduces the game's first hand on a straight line with an empty lane (at every belt stack
-  size, from every side and direction), on a lane with half of it taken and on a full lane, and nearly so with three quarters taken. It
-  differs in some phases of a stream that fills a quarter of the lane (6 of 24 first hands at each belt stack size), on a line that ends at
-  the inserter and at the entrance and exit of every underground belt (the simulator has no such drop). Every kind but the stack
-  inserter puts down one item a drop in the simulator too, at every belt stack size.
+- **The simulator's lane rule** (`LaneTraffic`) is the game's rule for a lane held as one transport line. On a straight line it reproduces the
+  first hand of the `stack` runs on an empty lane, on a lane with a quarter or half of it taken and on a full lane. With three quarters taken it gives every tick and all but
+  one landing in 24 first hands. A turbo line that ends at the inserter stops the hand when the config states where the line ends. What stays different is on
+  [the simulator page](../simulator.md#what-stays-different-in-a-drop-onto-a-belt). Every kind but the stack inserter puts down one item a drop in the simulator too, at every belt stack size.
 
 Publishing remains on hold.

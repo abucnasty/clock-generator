@@ -32,7 +32,7 @@ export interface DropScenarioInfo {
     drop_target: string;
     /** The drop position the game reports once the chest is filled, in the line's frame from the middle of slot 0: u along the travel, v to the right of it */
     drop: {u: number; v: number};
-    pieces: {u: number; kind: string; io?: string; lines: number; /** The side a side belt's piece belongs to */ side?: number; /** Tiles, line by line */ lengths?: number[]}[];
+    pieces: {u: number; kind: string; io?: string; lines: number; /** The side a side belt's piece belongs to */ side?: number; /** A piece of the belt that the line runs onto from the side */ onto?: true; /** Tiles, line by line */ lengths?: number[]}[];
     allow_custom_vectors: boolean;
     /** The lane the hand drops on and the slot, where the scenario names the lane */
     lane?: 1 | 2;

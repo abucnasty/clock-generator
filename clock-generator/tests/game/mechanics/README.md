@@ -13,10 +13,13 @@ targeted commands and screenshot regeneration. Screenshots are layout references
 - [Staged start](staged-start/README.md): saturated belts and fresh inserters of the build put down in a controlled order.
 - [Clock wiring](clock-wiring/README.md): replacing inserter conditions inherited from a real build.
 - [Containers](containers/README.md): cars, wagons and rocket silos as chests, against the simulator inserter by inserter.
+- [Rocket silo during a launch](rocket-silo/README.md): when the cargo takes full hands, new hands and a drill's ore, from the order to the next ready rocket, against the simulator's silo, which launches nothing.
+- [Trains](trains/README.md): a train that arrives, stands and leaves beside a filling and an emptying inserter, tick by tick: the first hand, hands kept at the departure and in the next wagon, trains at a red signal, in manual mode and passing, and the standing time against the simulator.
 - [Drills](drills/README.md): mining drills at a low research level, their progress bars against the simulator tick by tick.
 - [Burner fuel](fuel/README.md): furnaces, a burner drill and a captive biter spawner against a biochamber, tick by tick: the energy buffer, the top-up, stops and restarts, running out of fuel, an inserter filling the slot.
 - [Insertion limit](insertion-limit/README.md): inserters dropping into assembling machines and furnaces near the automated insertion limit: where they stop, how much goes in, against the simulator's rule.
 - [Output block](output-block/README.md): recipes with several item products, one product left in the machine: when it keeps ingredients out, and what a craft does whose product has no room. The simulator differs in both.
+- [Ingredients of rocket silos](rocket-silo-ingredients/README.md): inserters at silos that make parts, at speeds from 1 to 10.3: the insertion limit, full slots, a full cargo, and a silo that has made both rockets and takes no new hands.
 - [Drill status](drill-status/README.md): the status the game shows for mining drills that are switched off, blocked by a full chest or at a machine's stop, against the simulator's tick by tick.
 - [Belt drop lane](belt-drop-lane/README.md): the lane an inserter drops on, from each side and each end of a belt running in each direction, against the simulator's two lane choices.
 - [Control latency](control-latency/README.md): a decider switching inserters waiting at a chest, in sleep at a machine, over a belt, in pairs and while moving; inserters woken by a take or a craft.
