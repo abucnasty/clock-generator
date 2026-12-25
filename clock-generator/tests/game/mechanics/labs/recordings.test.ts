@@ -699,7 +699,7 @@ describe("spoiled-hand: hands of spoilage and a full trash", () => {
 
 describe("rows: labs that pass packs on", () => {
     const recording = recordings.rows, {status, packs} = recording.info;
-    const rows = runOf("rows").rows!, inRows = rows.filter(row => row.source === "belt"), logs = recording.rows!;
+    const rows = runOf("rows").rows!, fed = rows.filter(row => row.source === "belt"), logs = recording.rows!;
     const numbers = (row: string, name: string): number[] => logs[row][name].map(Number);
     const statusOf = (row: string, name: string): string[] => logs[row][name].map(value => status[String(value)]);
     const armsOf = (row: LabRow): string[] => recording.info.rows![row.name].arms.map(arm => arm.name);
@@ -739,7 +739,7 @@ describe("rows: labs that pass packs on", () => {
     });
 
     test("no belt and no other pack ran empty", () => {
-        for (const row of inRows) {
+        for (const row of fed) {
             // a belt fills in the first ticks
             for (const name of Object.keys(logs[row.name]).filter(name => /^(source|above)_/.test(name))) {
                 expect(Math.min(...numbers(row.name, name).slice(60)), `${row.name}, ${name}`).toBeGreaterThanOrEqual(8);
@@ -753,17 +753,17 @@ describe("rows: labs that pass packs on", () => {
         const highest: Record<string, number> = {};
         const wrong: string[] = [];
         let between = 0;
-        for (const row of inRows) {
+        for (const row of fed) {
             const build = row.name.split("-").slice(0, 2).join("-");
             for (const arm of armsOf(row)) {
-                const fromLab = arm !== "1" && arm !== "top", lab = arm === "top" ? "1" : arm;
+                const from_lab = arm !== "1" && arm !== "top", lab = arm === "top" ? "1" : arm;
                 const counts = row.kinds.map(kind => numbers(row.name, `c${lab}:${kind}`)), slots = row.kinds.length > 1 ? numbers(row.name, `k${arm}`) : [];
                 for (const {start, full, empty, most} of handsIn(numbers(row.name, `h${arm}`))) {
-                    const kind = slots.length ? row.kinds.indexOf(packs[slots[start] - 1]) : 0, key = `${build} ${fromLab ? "lab" : "belt"}`;
+                    const kind = slots.length ? row.kinds.indexOf(packs[slots[start] - 1]) : 0, key = `${build} ${from_lab ? "lab" : "belt"}`;
                     highest[key] = Math.max(highest[key] ?? 0, counts[kind][start]);
                     if (empty > recording.ticks) continue;
                     if (most !== row.hand || empty - full !== 4) wrong.push(`${row.name}, inserter ${arm}, row ${start}`);
-                    if (fromLab) between++;
+                    if (from_lab) between++;
                 }
             }
         }
@@ -775,7 +775,7 @@ describe("rows: labs that pass packs on", () => {
     test("of the kinds the next lab lacks, the one in the last slot goes first", () => {
         let choices = 0;
         const others: string[] = [];
-        for (const row of inRows.filter(row => row.kinds.length > 1)) {
+        for (const row of fed.filter(row => row.kinds.length > 1)) {
             const limit = row.lab === "biolab" ? 9 : 1;
             for (let lab = 2; lab <= row.labs; lab++) {
                 const to = row.kinds.map(kind => numbers(row.name, `c${lab}:${kind}`)), from = row.kinds.map(kind => numbers(row.name, `c${lab - 1}:${kind}`));
@@ -820,7 +820,7 @@ describe("rows: labs that pass packs on", () => {
     });
 
     test("in rows of 3 and 6 with hands of 16 and 4 no lab stands in the last 3,000 ticks", () => {
-        const short = inRows.filter(row => row.labs < 10 && row.hand > 1);
+        const short = fed.filter(row => row.labs < 10 && row.hand > 1);
         expect(short.length).toBe(50);
         for (const row of short) expect(standing(row.name, row.labs, 9000), row.name).toEqual(Array(row.labs).fill(0));
     });
