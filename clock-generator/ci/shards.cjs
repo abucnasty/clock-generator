@@ -7,7 +7,7 @@
 
 const path = require('node:path');
 
-/** Test files a CI shard is taken to run at once when the files are dealt out: the estimate below was fitted to 3, and test.yml may run 4 */
+/** Test files a CI shard is taken to run at once when the files are dealt out: the estimate below was fitted to 3. Only the generation tests run 4 (test.yml) */
 const WORKERS = 3;
 
 /**

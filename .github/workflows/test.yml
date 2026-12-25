@@ -173,8 +173,6 @@ jobs:
         if: steps.due.outputs.due != 'false'
         env:
           CLOCK_CORE_REQUIRED: '1'
-          # a file for each of the runner's 4 vCPUs, here and in the two steps below that set it: by itself Vitest leaves one free
-          VITEST_MAX_WORKERS: '4'
         run: npx --no-install vitest run --project unit --project unit-source --project core-replay --project core-replay-source --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
 
       - name: Peak memory and processor time
@@ -557,6 +555,7 @@ jobs:
       - name: Generation tests
         if: steps.due.outputs.due != 'false'
         env:
+          # a file for each of the runner's 4 vCPUs: by itself Vitest leaves one free. The unit tests gained nothing from a fourth file
           VITEST_MAX_WORKERS: '4'
         run: >-
           npx --no-install vitest run --project generation --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
@@ -985,8 +984,6 @@ jobs:
       # all but the tests that generate the clock of every sample, which are the shards after these
       - name: Unit tests
         if: steps.due.outputs.due != 'false'
-        env:
-          VITEST_MAX_WORKERS: '4'
         run: npm run test:fast -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
 
       # this shard saves the module for all UI jobs, after its own tests passed; `same` is not set when the module came from

@@ -327,7 +327,7 @@ describe('the compiled Rust core in test.yml', () => {
         }
         const loading = Object.keys(workflow.jobs).filter(id => workflow.steps(id).some(step => step.uses === './.github/actions/rust-core'));
         expect(loading.sort()).toEqual(Object.keys(loads).sort());
-        expect(workflow.steps('unit-shards').find(step => step.name === 'Unit tests')!.env).toEqual({ CLOCK_CORE_REQUIRED: '1', VITEST_MAX_WORKERS: '4' });
+        expect(workflow.steps('unit-shards').find(step => step.name === 'Unit tests')!.env).toEqual({ CLOCK_CORE_REQUIRED: '1' });
     });
 
     it('compiles the quick way on a pull request into master only, and by hand where that is asked for away from master and prod', () => {
