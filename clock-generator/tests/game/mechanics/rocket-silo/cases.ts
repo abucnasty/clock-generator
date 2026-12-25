@@ -106,7 +106,7 @@ export const LATE_CELLS: SiloCell[] = [
 const BETTER: Quality[] = ["normal", "uncommon", "rare", "epic", "legendary"];
 const ingredients = ["rocket-fuel", "processing-unit", "low-density-structure"].map((chest, k) => ({x: 2 * k - 2, source: {chest}}));
 
-/** Silos of every quality, inserters that a finished silo refuses, and four cells of CELLS once more */
+/** Silos of every quality, inserters that a finished silo refuses, three more launches with late parts, and four cells of CELLS once more */
 export const BETTER_CELLS: SiloCell[] = [
     ...BETTER.flatMap((quality): SiloCell[] => [
         {name: quality, quality, ...crafting, ...waiting},
@@ -114,6 +114,8 @@ export const BETTER_CELLS: SiloCell[] = [
     {name: "legendary-no-ingredients", quality: "legendary", ...waiting},
     {name: "refused", second: false, inserters: ingredients},
     {name: "refused-prodded", second: false, inserters: ingredients.map(inserter => ({...inserter, prodded: {from: -200, hold: 100}}))},
+    // the last part is made while the lights blink before the doors would close: at 950, 1,000 and 1,040
+    ...[950, 1000, 1040].map((last): SiloCell => ({name: `late-44-at-${last}`, parts: 44, progress: (1080 - last) / 180, ...crafting})),
     ...["full-one", "full-nine", "freed-chest", "crafting-loader"].map(name => CELLS.find(cell => cell.name === name)!),
 ];
 
