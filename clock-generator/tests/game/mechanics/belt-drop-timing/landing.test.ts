@@ -508,10 +508,10 @@ describe("where and when the game splits a lane that takes drops or a side load"
         }
         expect(joined_lanes).toBe(156);
         expect(short.filter(({kept}) => beltsAfter(kept.lane!) === 1).map(({name}) => name)).toEqual([...Array<string>(4).fill("joins-turbo"), "close-turbo"]);
-        // watched for less time than the 595 ticks a split can take
-        for (const it of lineCells(["joins-turbo", "close-turbo"]).filter(({kept, lane}) => kept.hands.length && beltsAfter(lane) === 1)) {
-            expect(it.from + (it.scenario.ticks ?? it.run.ticks) - it.ready[0].tick, it.scenario.name).toBeLessThan(595);
-        }
+        // the probe logs every lane's lines until the longest scenario of the run ends, the hands only for their own scenario's ticks
+        const watched = lineCells(["joins-turbo", "close-turbo"]).filter(({kept, lane}) => kept.hands.length && beltsAfter(lane) === 1)
+            .map(it => Math.max(...it.run.scenarios.map(({go, ticks}) => (go ?? it.run.go) + (ticks ?? it.run.ticks))) - it.ready[0].tick);
+        expect(watched).toEqual([1_195, 1_195, 1_190, 1_190, 545]);
     });
 
     test("a joined lane without a side load was split 1 to 595 ticks after the hand was first ready, in 9 cells before its first drop", () => {
@@ -526,17 +526,24 @@ describe("where and when the game splits a lane that takes drops or a side load"
         expect([from_drop.filter(ticks => ticks < 0).length, Math.min(...from_drop), Math.max(...from_drop)]).toEqual([9, -61, 595]);
     });
 
-    test("the split stays while drops go on, and at least 3,002 ticks after the last drop in the 44 cells that were joined first and whose hands put down all 64 items", () => {
+    test("the split stays while drops go on, and at least 3,002 ticks after the last drop in the 33 cells that were joined first and whose log has the hands put down all 64 items", () => {
         const joined_first: number[] = [], split_from_the_start: number[] = [];
         for (const {scenario, kept} of lanes) {
             const joins = kept.lane!.joins!, drops = kept.hands.flatMap(hand => hand.drops.map(([tick]) => tick));
             const end = joins.findIndex(([, now], at) => !now.includes("0") && joins.slice(0, at).some(([, earlier]) => earlier.includes("0") && earlier.includes("1")));
-            if (scenario.brief) expect(splitsAt(kept.lane!, joins.at(-1)![1]), scenario.name).toEqual([placeOf(scenario)[1]]);
+            if (scenario.brief) {
+                // hands go on for 5,000 ticks and the lines do not change after the split
+                expect(splitsAt(kept.lane!, joins.at(-1)![1]), scenario.name).toEqual([placeOf(scenario)[1]]);
+                expect(joins.at(-1)![0], scenario.name).toBeLessThanOrEqual(602);
+                expect(kept.repeated!.at(-1)!.pickup, scenario.name).toBeGreaterThan(5_000);
+            }
             if (end < 0) continue;
             expect(joins[end][0], scenario.name).toBeGreaterThan(drops.at(-1)!);
-            if (kept.hands.reduce((sum, hand) => sum + hand.held, 0) === 64) (joins.slice(0, end).some(([, now]) => !now.includes("0")) ? joined_first : split_from_the_start).push(joins[end][0] - drops.at(-1)!);
+            // the items put down, not those taken: where the log of the hand ends first, its last drop is not known
+            const put_down = kept.hands.flatMap(hand => hand.drops).reduce((sum, drop) => sum + drop[4], 0);
+            if (put_down === 64) (joins.slice(0, end).some(([, now]) => !now.includes("0")) ? joined_first : split_from_the_start).push(joins[end][0] - drops.at(-1)!);
         }
-        expect([joined_first.length, Math.min(...joined_first)]).toEqual([44, 3_002]);
+        expect([joined_first.length, Math.min(...joined_first)]).toEqual([33, 3_002]);
         expect(Math.min(...split_from_the_start)).toBeGreaterThan(3_002);
         expect(lanes.filter(({scenario}) => scenario.brief).length).toBe(46);
     });

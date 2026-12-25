@@ -90,9 +90,9 @@ copy, and at least 567 in another. The places:
 - after a side load onto the tile just before the drop tile: right behind the drop tile;
 - after drops onto an entrance with a tunnel of two tiles: between the entrance and its tunnel.
 
-With one belt or none after a drop tile, no split was seen. One belt was recorded in 5 lanes (`joins-turbo`, `close-turbo`), for less time than a split can
-take. The split stays while drops go on. After the last drop it stayed at least 3,002 ticks in 44 cells. Two inserters that drop onto one lane were not
-recorded.
+With one belt or none after a drop tile, no split was seen. One belt was recorded in 5 lanes (`joins-turbo`, `close-turbo`): 4 were logged for at least 1,190
+ticks after the hand was first ready, one for 545. The split stays while drops go on. After the last drop it stayed at least 3,002 ticks in 33 cells. Two
+inserters that drop onto one lane were not recorded.
 
 ## Bends, side-loaded tiles and a standing queue
 
