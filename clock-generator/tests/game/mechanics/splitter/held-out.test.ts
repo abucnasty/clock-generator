@@ -6,12 +6,14 @@ import { compressed } from "../belt-join/recording";
 import { controlCopy, CONTROLS, EXTRA_STEPS, NO_PRIORITY } from "./cases";
 import { CROSSED, HELD_OUT, SECOND_RUN, STEP_AGAIN } from "./held-out-cases";
 import { choicesOf, isWrong, strangeMoves, verdictOf } from "./judge";
-import { differences, loadRecording, predict } from "./recording";
+import { differences, loadRecording, predict, replay } from "./recording";
 import { OTHER_RULES, RULE } from "./reference";
+import { NOT_DECIDED, OTHER_CHOICES, SECOND_RUN_KEPT, seenPutOns } from "./second-run";
 import { facing } from "./shapes";
 
 /**
- * The second run's copies and their judge, without Factorio: the judge on the recordings of the first run. With
+ * The second run's copies and their judge, without Factorio: the judge on the recordings of the first run, then the
+ * recordings of the second. With
  * SPLITTER_HELD_OUT_PREDICTIONS_DIR it stores the rule, the judge and the predicted rows before a game run.
  */
 test("the copies are the ones that were planned, and none has a step written into its prediction", () => {
@@ -63,6 +65,32 @@ test.each(HELD_OUT.filter(({ layout }) => layout.splitters!.length === 2).map(co
     expect(new Set(choices.map(choice => choice.splitter)).size).toBe(2);
     expect(choices.filter(isWrong)).toEqual([]);
     expect(strangeMoves(copy, predicted)).toEqual([]);
+});
+
+describe("the second run", () => {
+    const kept = SECOND_RUN_KEPT.map(copy => ({ name: copy.name, copy, recording: loadRecording(copy.name) }));
+    test.each(kept)("$name: recorded without priority, its lines as long as the layout's and one after the other as there", ({ copy, recording }) => {
+        expect(recording.priority).toEqual(["none", "none"]);
+        const lengths = new Map(recording.lines);
+        for (const line of copy.layout.lines) expect(lengths.get(line.id), line.id).toBe(line.length);
+        expect(strangeMoves(copy, recording)).toEqual([]);
+    });
+    const crossed = (name: string) => CROSSED.some(copy => copy.name === name);
+    test.each(kept.filter(({ name }) => !crossed(name) && !NOT_DECIDED.includes(name)))("$name: the rule gives every stack's line, position and number in every tick", ({ copy, recording }) => {
+        expect(differences(recording, replay(copy, recording))).toEqual([]);
+    });
+    test.each(kept.filter(({ name }) => NOT_DECIDED.includes(name)))("$name: every choice is the rule's, and the rows first differ before the splitter", ({ name, copy, recording }) => {
+        const judged = verdictOf(copy, recording);
+        expect(judged).toMatchObject({ verdict: "not decided", wrong: [] });
+        // beside it, no verdict: the rule with the recorded step, or with the stacks put on where they are first seen
+        if (name === "south-free") expect(judged).toMatchObject({ recorded_steps: [{ t: 340, stack: 1 }], with_recorded_steps: [] });
+        else expect(differences(recording, replay(copy, { ...recording, put_ons: seenPutOns(recording) }))).toEqual([]);
+    });
+    test.each(kept.filter(({ name }) => crossed(name)))("$name: the choices at both splitters are the rule's, but for one", ({ name, copy, recording }) => {
+        const choices = choicesOf(copy, recording);
+        expect(new Set(choices.map(choice => choice.splitter)).size).toBe(2);
+        expect(choices.filter(isWrong)).toEqual(OTHER_CHOICES[name] ?? []);
+    });
 });
 
 const out = process.env.SPLITTER_HELD_OUT_PREDICTIONS_DIR;

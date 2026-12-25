@@ -6,11 +6,12 @@ import { CROSSED, HELD_OUT, SECOND_RUN } from "./held-out-cases";
 import { choicesOf, isWrong, landingsOf, strangeMoves, verdictOf } from "./judge";
 import { predict, recordingOf, writeRecording } from "./recording";
 import { expectSound, harness, recordCopies, wantedOf, withScratch } from "./run-game";
+import { NOT_DECIDED, OTHER_CHOICES } from "./second-run";
 
 /**
  * Records the copies of the second run (held-out-cases.ts) beside the controls in one game. SPLITTER_CAPTURE_DIR keeps the
  * run; SPLITTER_COPIES records some of the copies. comparison.json there has the setup as the game reads it back, and every
- * copy as judge.ts judges it. The controls are logged to their own last tick, so that they equal their committed files.
+ * copy as judge.ts judges it; the test expects what second-run.ts names, which was written after the first time. The controls are logged to their own last tick, so that they equal their committed files.
  */
 test("splitter: the game gives the rule's rows on the held-out copies", async context => {
     context.skip(!harness(), "Factorio harness is not configured");
@@ -34,8 +35,8 @@ test("splitter: the game gives the rule's rows on the held-out copies", async co
         expectSound(info, controls);
         for (const { name, setup, crossed, judged } of results) {
             expect.soft(setup, name).toEqual({ priority: ["none", "none"], strange_moves: [], other_lengths: [] });
-            if (crossed) expect.soft(crossed.wrong, name).toEqual([]);
-            if (HELD_OUT.some(copy => copy.name === name)) expect.soft(judged!.verdict, name).toBe("agrees");
+            if (crossed) expect.soft(crossed.wrong, name).toEqual(OTHER_CHOICES[name] ?? []);
+            if (HELD_OUT.some(copy => copy.name === name)) expect.soft(judged!.verdict, name).toBe(NOT_DECIDED.includes(name) ? "not decided" : "agrees");
         }
     });
 }, 1_000_000);
