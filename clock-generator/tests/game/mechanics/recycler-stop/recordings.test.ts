@@ -1,6 +1,7 @@
 import {describe, expect, test} from "vitest";
-import {BARE, CELLS, CRAFTS, PREDICTIONS, RELEASED_AT, TRIAL_CLEARED_AT, TRIALS} from "./cases";
+import {BARE, CELLS, CRAFTS, PREDICTIONS, RELEASED_AT, TICKS, TRIAL_CLEARED_AT, TRIALS} from "./cases";
 import {loadRecording, type CellInfo} from "./recording";
+import {recyclerThrough, refusesItem} from "./simulation";
 
 /** The recording of recycler-stop.game.test.ts, read offline: when a recycler with a nearly full output stops. See README.md. */
 const recording = loadRecording();
@@ -78,4 +79,38 @@ test("a recycler that faces bare ground puts one item there, and one more when t
     expect(on_ground[0]).toEqual([0, 200, 0, 0]);
     expect(on_ground[1]).toEqual([1, 199, 1, 0]);
     expect(on_ground.at(-1)).toEqual([RELEASED_AT + 1, 198, 1, 0]);
+});
+
+describe("the simulator stops in the same tick", () => {
+    test.each(PREDICTIONS)("$item: its inserters bring nothing from $stops_from $product", ({item, product, stops_from}) => {
+        for (const {name, output} of TRIALS.filter(it => it.item === item && product in it.output!)) {
+            expect.soft(refusesItem(infoOf(name), output!), name).toBe(output![product] >= stops_from);
+        }
+    });
+
+    /** The recorded cell and the simulator's recycler side by side, tick by tick from the first craft's, until `until` */
+    const compare = (name: string, until: number) => {
+        const {input, output, taker} = CRAFTS.find(it => it.name === name)!, info = infoOf(name), rows = rowsOf(name);
+        const product = taker?.item ?? "electronic-circuit";
+        // the first craft starts in the game's tick 2, the simulator's first
+        const takes = new Map(rows.slice(1).flatMap((row, k) => row.taker > rows[k].taker ? [[row.t - 1, row.taker - rows[k].taker] as const] : []));
+        const simulated = recyclerThrough(info, input!, output!, until - 1, {item: product, at: takes});
+        const recorded = simulated.map((_, k) => rows.filter(row => row.t <= k + 2).at(-1)!);
+        return {
+            game: recorded.map((row, k) => [k + 2, row.finished, input! - row.in, row[`out:${product}`]]),
+            simulator: simulated.map((it, k) => [k + 2, it.finished, it.started, it.output[product]]),
+        };
+    };
+
+    // one product that every craft gives in full stops the recycler, so luck plays no part in any tick of these
+    const certain = ["processing-unit-electronic-circuit", "low-density-structure-copper-plate", "iron-chest-iron-plate"];
+    test.each(CRAFTS.filter(it => certain.some(product => it.name.startsWith(`craft-${product}`))))("$name: every craft, in all 3,000 ticks", ({name}) => {
+        const {game, simulator} = compare(name, TICKS);
+        expect(simulator).toEqual(game);
+    });
+
+    test.each(CRAFTS.filter(it => it.predicted.crafts === 0 || it.target))("$name: until the output is emptied", ({name}) => {
+        const {game, simulator} = compare(name, RELEASED_AT - 1);
+        expect(simulator).toEqual(game);
+    });
 });

@@ -26,7 +26,8 @@ circuits a recycler of processing units finishes two crafts, stops with 198 and 
 
 **On bare ground it puts one item**, of its first result, and one more when that item is gone. The simulator does not model this.
 
-**The simulator** still differs: it stops the recycler with a full stack of a result, before the next craft takes its item.
+**The simulator does the same** (`recordings.test.ts`, "the simulator stops in the same tick"). It gives a result that comes by
+chance at its average amount, so the test compares the ticks in which luck plays no part.
 
 ## How it is recorded
 

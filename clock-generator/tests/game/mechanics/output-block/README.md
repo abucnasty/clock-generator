@@ -28,8 +28,8 @@ by chance, too: with 10 of 10 seeds in the machine the first jellynut craft wait
 of the first jellynut craft, the machine stopped there with no jelly out. When a hand took 4 seeds, the bar's 4 jelly came out
 and the craft went on.
 
-**The simulator does the same** (`recordings.test.ts`, "the simulator follows both rules"). A machine that puts its products
-down itself, such as a recycler, is no part of this: there the simulator blocks at a full stack of any product. What the bar
+**The simulator does the same** (`recordings.test.ts`, "the simulator follows both rules"). A recycler
+follows a rule of its own ([when a recycler stops](../recycler-stop/README.md)). What the bar
 gives of a by-product is spread over the crafts in the simulator, so with productivity its single by-products come at other
 crafts than in the game.
 
@@ -51,5 +51,5 @@ OUTPUT_BLOCK_CAPTURE_DIR=.scratch/output-block \
   npm run test:game -- tests/game/mechanics/output-block/output-block.game.test.ts
 ```
 
-Copy `several-products.json.zst` from the capture into `recordings/` to replace the recording. Not recorded: furnaces and
-recyclers (they take ingredients by another rule), fluid products, and a generated clock.
+Copy `several-products.json.zst` from the capture into `recordings/` to replace the recording. Not recorded: furnaces
+(they take ingredients by another rule), fluid products, and a generated clock.

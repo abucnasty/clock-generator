@@ -678,14 +678,17 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
             }
             let near: Vec<usize> = r.ingredients.iter().map(|(i, _)| place(if is_self(i) { &self_records } else { &inventory }, item(i))).collect();
             let output_near = out.map_or(0, |out| place(&inventory, out));
-            // Ingress: a machine that places its results views every output at its stack, any other each at its own block
+            // Ingress: each output at its own block. A recycler's inserters stop with it, at the first count at which a result's
+            // full amount goes over its stack (tests/game/mechanics/recycler-stop/); an amount above the stack asks for none
             let output_views = r
                 .outputs
                 .iter()
                 .zip(std::iter::once(&m.blocked_at).chain(&m.by_products_blocked_at))
                 .filter_map(|(o, &blocked_at)| {
                     let (stack, item) = (o.stack?, item(&o.name));
-                    Some(OutputView { item, blocked_at: if m.places_results { stack } else { blocked_at }, near: place(&inventory, item) })
+                    let full_amount = o.amount + if o.extra > 0.0 { 1.0 } else { 0.0 };
+                    let blocked_at = if m.places_results { (stack - full_amount + 1.0).max(1.0) } else { blocked_at };
+                    Some(OutputView { item, blocked_at, near: place(&inventory, item) })
                 })
                 .collect();
             machine_states.push(MachineState {

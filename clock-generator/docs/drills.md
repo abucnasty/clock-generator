@@ -67,7 +67,7 @@ Stone reaches 114 in the rail builds and 214 in `landfill-l45`, including its dr
 
 The force comparison leaves open the effects of varying only the bulk inserter bonus, changing research after building the receiver, researching inserter capacity on a new force, and putting the drill and receiver on separate forces.
 
-A recycler adds 64 items to the larger of the stack size and the automated insertion limit. The target takes the results its recipe uses. Other results stay in the recycler for inserters to remove. A full stack of any result waiting there stops the recycler. Its `result_target` names the target machine or container.
+A recycler adds 64 items to the larger of the stack size and the automated insertion limit. The target takes the results its recipe uses. Other results stay in the recycler for inserters to remove. The recycler stops as soon as its next results might not fit there ([When a recycler stops](../tests/game/mechanics/recycler-stop/README.md)). Its `result_target` names the target machine or container.
 
 ## Mining productivity
 

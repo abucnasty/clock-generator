@@ -91,6 +91,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- simulation: a recycler stops, and takes no more items, when its next results might not fit, and holds the craft it has begun; before, it stopped with a whole stack of a result
 - simulation: every product of a machine set to its recipe keeps ingredients out at its own output block; before, only the main product
 - simulation: a craft starts whatever the output holds and waits finished, with all its products, until each has room; before, a full by-product kept it from starting
 - planning: a by-product inserter's window repeats before the by-product reaches its output block, where that is less than its stack
