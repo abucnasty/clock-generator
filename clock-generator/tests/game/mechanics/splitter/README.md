@@ -4,6 +4,9 @@ What a splitter with both priorities "none" does when an output is blocked or tw
 goes to, and which input goes first. Recorded in Factorio 2.1.24 with turbo belts and stacks of 4. The simulator does not
 have this rule yet and refuses such a splitter. [reference.ts](reference.ts) has the rule for these tests only.
 
+It also has the rule for a splitter with priorities whose output with the priority is shut:
+[when the front stack goes to the other output](#with-priorities-the-output-with-the-priority-is-shut).
+
 The movement, the positions and the splitter with priorities are in the [belt join family](../belt-join/README.md), whose
 probe and helpers this family uses.
 
@@ -52,6 +55,54 @@ not changed for them.
   known, and it can come in any recording.
 - When a belt is full and stands, the game puts a stack at 255, whatever spot the script asks for.
 
+## With priorities: the output with the priority is shut
+
+One input is fed, the other is empty, and the shut output is full. When does the front stack go to the other output? The
+simulator sends it on at once. The game often makes it wait.
+
+**The rule.** The front stack goes when the next stack is 64 behind it, or when no other stack is on the belts before the
+splitter. Until then it runs up to 0 and stands. The stacks behind it close up to 64, the nearest gap first, and all of this
+takes from the one step of 32 that the lane has in a tick. If a part of the step is left when every gap is closed, the front
+stack goes in the same tick, and all stacks go on by that part.
+
+As a sum: take the front stack's distance to 0, and add for each gap behind it the part beyond 64. The front stack goes in
+this tick when the sum is below 32. It then lands at 45 plus the sum on the other output. With one stack behind a front stack
+that stands at 0, it goes from a distance of 95, and at 96 it waits one tick more.
+When the next stack is 64 behind already, later gaps do
+not count: the front stack goes and lands at 45 plus its own distance to 0.
+
+**All belts before the splitter count.** A front stack stood for 64 ticks and waited for a stack that was eight belts away.
+A stack that has not come onto the first belt yet does not count.
+
+**How far it is checked.** One game of 12 copies of 900 ticks (Factorio 2.1.24, 2026-12-24), beside two copies of the belt join
+family that equal their committed recordings. The rule, eight others and the rows of each were stored before the game. All nine
+gave every row of the 18 recordings of splitters with priorities that existed.
+
+| Rule | 8 held-out copies | 4 other copies |
+| --- | --- | --- |
+| The rule above | all agree | all agree |
+| It counts only the input line and the belt before it | 8 differ | 2 differ |
+| It goes also when the sum is exactly 32 | 3 differ | 4 differ |
+| It counts only the first two gaps | 8 differ | 4 differ |
+| Only a front stack that stands at 0 goes before the next one is 64 behind it | 6 differ | 4 differ |
+| Only the last two stacks go early (all belts, or only the belt before) | 8 differ | 4 differ |
+| The last two go once they are at most 96 apart (all belts, or only the belt before) | 8 differ | 4 differ |
+
+The [copies](shut-priority-cases.ts) have two to eight stacks in a group, both inputs, and distances from 64 to 2250. The held-out copies
+draw their groups from seeds and have two pairs of priorities. In the 12 copies 719 stacks went to the other output: 431
+with the next one 64 behind, 169 with none behind, and 119 because the stacks behind had closed up in that tick.
+[shut-priority-recordings/](shut-priority-recordings) has the four other copies and four of the held-out ones, and
+[shut-priority.test.ts](shut-priority.test.ts) replays them.
+
+**Not recorded:**
+
+- an output with the priority that is not free and still moves. In these copies no front stack met one, also not in a
+  calculation in which the shut loader opens during the run.
+- stacks on the other input at the same time, on such thin belts
+- anything but eight straight turbo belts before the splitter: turns, undergrounds, slower belts, a belt with a circuit
+  connection, a side load or another splitter. Which of them stops the count is not known.
+- filters, and stacks of fewer than 4
+
 ## Run it again
 
 The offline tests run in `npm test`: [recordings.test.ts](recordings.test.ts) replays each recording once against the rule and
@@ -66,6 +117,8 @@ npm test -- tests/game/mechanics/splitter
 SPLITTER_CAPTURE_DIR=.scratch/splitter/run-01 npm run test:game -- tests/game/mechanics/splitter/splitter.game.test.ts
 SPLITTER_CAPTURE_DIR=.scratch/splitter/run-02 npm run test:game -- tests/game/mechanics/splitter/held-out.game.test.ts
 SPLITTER_CAPTURE_DIR=.scratch/splitter/run-03 npm run test:game -- tests/game/mechanics/splitter/every-phase.game.test.ts
+# record the splitter with priorities whose output with the priority is shut
+SPLITTER_CAPTURE_DIR=.scratch/splitter/shut-priority npm run test:game -- tests/game/mechanics/splitter/shut-priority.game.test.ts
 ```
 
 A game run writes its recordings and comparison.json, with every difference from the rule. `recordings/` has all copies of

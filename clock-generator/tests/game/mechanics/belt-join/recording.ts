@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import zlib from "zlib";
 import { JoinModel, PutOn, TickInput } from "../../../../src/entities/belt/join/join-model";
-import { endLinesOf, JoinCopy, layoutOf, Stream } from "./cases";
+import { endLinesOf, JoinCopy, layoutOf } from "./cases";
 import type { PckCopy } from "./pck-cases";
 
 /** What probe.lua writes of the copies besides their rows (info.json) */
@@ -117,10 +117,10 @@ export function dropLinesOf(copy: JoinCopy | PckCopy): string[] {
 }
 
 export function putOnsOf(copy: JoinCopy | PckCopy, info: JoinInfo["copies"][number], rows: CopyRows): KeptCopy["put_ons"] {
-    const spots = new Map<string, Stream>(copy.streams.map(s => [s.line, s]));
     const lengths = new Map(info.pieces.flatMap(p => p.lines.map((length, i): [string, number] => [`${p.key}/${i + 1}`, length])));
     const put_ons: KeptCopy["put_ons"] = [];
-    for (const s of info.streams) for (const t of s.done) put_ons.push([t, s.line, spots.get(s.line)!.spot ?? lengths.get(s.line)! - 1, 0]);
+    // the probe gives the streams in the copy's order; one line can have several, each with its spot
+    info.streams.forEach((s, i) => { for (const t of s.done) put_ons.push([t, s.line, copy.streams[i].spot ?? lengths.get(s.line)! - 1, 0]); });
     const drop_lines = new Set(dropLinesOf(copy));
     if (drop_lines.size) {
         const scripted = new Set(put_ons.map(([t, line]) => `${t}:${line}`));

@@ -5,10 +5,11 @@ import type { Side } from "./cases";
 /**
  * A reference of one splitter for the tests of this family only: the movement of the join model
  * (src/entities/belt/join/join-model.ts) with a rule for a splitter without priorities, which that model refuses. With
- * priorities it is that model's splitter, so the committed belt join recordings check its movement. See README.md.
+ * priorities it is that model's splitter but for a head that the output with the priority refuses (`refused_head`), so the
+ * committed belt join recordings check its movement. See README.md.
  */
 
-/** The rule for "none". Every other value than RULE's is a rule the copies are to tell apart from it. */
+/** The rules. Every other value than RULE's is a rule the copies are to tell apart from it. */
 export interface Rule {
     /** The output and the input a lane tries first at the start; the first input was left open until the first run gave it */
     first_output: Side;
@@ -21,10 +22,17 @@ export interface Rule {
     memories: "lane" | "splitter";
     /** Whose head goes to an output's back end when the spot behind the stack ahead is past it */
     back_end: "none" | "first-input" | "both";
+    /**
+     * With priorities, when a head that the output with the priority refuses goes to the other output while the other input is
+     * empty: at once; once the next stack is 64 behind it or there is none; or also in the tick in which every stack behind it
+     * has closed up and a part of the step is left over
+     */
+    refused_head: "at-once" | "next-at-64" | "closed-up";
 }
 
 export const RULE: Rule = {
     first_output: "right", first_input: "left", output_memory: "not-taken", input_memory: "not-served", memories: "lane", back_end: "none",
+    refused_head: "closed-up",
 };
 
 /** Rules that differ from RULE in one part */
@@ -65,6 +73,8 @@ export class SplitterReference {
     private readonly splitter: JoinSplitter;
     private readonly memory: { output: Side; input: Side }[];
     private pending: ReferenceInput["ends"] = [];
+    /** How far the stacks behind a head that went after they closed up go in this tick, by their numbers */
+    private readonly closing = new Map<number, number>();
 
     constructor(layout: JoinLayout, private readonly rule: Rule = RULE) {
         this.lines = new Map(layout.lines.map(({ id, length, end }): [string, Line] => [id, { id, length, end, stacks: [] }]));
@@ -133,12 +143,15 @@ export class SplitterReference {
     private move(line: Line, first = false): void {
         const stacks = line.stacks;
         line.stacks = [];
-        for (const { id, position: from } of stacks) {
+        for (const [i, { id, position: from }] of stacks.entries()) {
             const ahead = line.stacks.at(-1)?.position ?? (line.input ? null : this.lastAfter(line));
             let position = Math.min(from, Math.max(from - STEP, ahead === null ? -Infinity : ahead + GAP));
+            const closing = this.closing.get(id);
+            if (closing !== undefined) position = from - closing;
+            this.closing.delete(id);
             if (line.end === "loader" && position < LOADER_TAKE_POSITION) continue;
             if (position < 0) {
-                if (line.input && this.handOver(line, id, from, first)) continue;
+                if (line.input && this.handOver(line, id, from, first, stacks.slice(i + 1))) continue;
                 if (line.feeds) {
                     this.insert(line.feeds, { id, position: line.feeds.length + position });
                     continue;
@@ -159,15 +172,42 @@ export class SplitterReference {
         return null;
     }
 
-    private handOver(input: Line, id: number, from: number, first: boolean): boolean {
+    /**
+     * The part of the step that is left for a head once it stands at 0 and every stack behind it on the belts before the
+     * splitter has closed up to 64: the head takes its way first, then each gap from the front on what it needs. Notes how
+     * far the stacks behind it go. Null when nothing is left. The whole step when the next stack is 64 behind it already.
+     */
+    private leftAfterClosing(input: Line, from: number, behind: Line["stacks"]): number | null {
+        const all = behind.map(stack => ({ ...stack }));
+        let offset = input.length;
+        for (let line = input.before; line; line = line.before) {
+            for (const { id, position } of line.stacks) all.push({ id, position: position + offset });
+            offset += line.length;
+        }
+        if (all.length === 0 || all[0].position - from <= GAP) return STEP - from;
+        if (this.rule.refused_head === "next-at-64") return null;
+        const closed = [from, ...all.map((stack, i) => stack.position - (i === 0 ? from : all[i - 1].position) - GAP)];
+        const left = STEP - closed.reduce((sum, part) => sum + part, 0);
+        if (left <= 0) return null;
+        all.forEach(({ id, position }, i) => this.closing.set(id, position - (GAP * (i + 1) - left)));
+        return left;
+    }
+
+    private handOver(input: Line, id: number, from: number, first: boolean, behind: Line["stacks"] = []): boolean {
         const { side, lane } = input.input!;
         const { outputs, input_priority, output_priority } = this.splitter;
         const memory = this.memory[lane];
-        const natural = SPLITTER_LANE_LENGTH - input.length + from - STEP;
+        let natural = SPLITTER_LANE_LENGTH - input.length + from - STEP;
         const to_back_end = input_priority !== "none" ? side === input_priority
             : this.rule.back_end === "both" || (this.rule.back_end === "first-input" && first);
         const tried = output_priority === "none" ? memory.output : output_priority;
         for (const output_side of [tried, OTHER[tried]]) {
+            if (output_priority !== "none" && output_side !== output_priority && this.rule.refused_head !== "at-once"
+                && this.line(this.splitter.inputs[OTHER[side]][lane]).stacks.length === 0) {
+                const left = this.leftAfterClosing(input, from, behind);
+                if (left === null) return false;
+                natural = SPLITTER_LANE_LENGTH - input.length - left;
+            }
             const output = this.line(outputs[output_side][lane]);
             const back = output.length - 1;
             const last = output.stacks.at(-1)?.position ?? this.lastAfter(output);

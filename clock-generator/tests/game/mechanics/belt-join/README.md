@@ -219,6 +219,12 @@ from tick 262. 91 copies, 720 ticks after the build: the smoke (2 read-from queu
   (67 and below). Not measured: a line stack from 68 to 70 onto an exit, and any contest onto an entrance.
 - **The splitter** is recorded with a turbo belt or a turned belt after its outputs, and with ends shut and opened
   behind them. The model refuses a splitter with "none" for a priority.
+- **A thin belt at a splitter whose output with the priority is shut** differs from the model. The four `splitter-thin-*`
+  copies (Factorio 2.1.24, 2026-12-24) feed one input a stack every 4 or every 8 ticks. While more stacks follow, the game
+  holds the head at position 0 of the input line until the next stack is 64 behind it, 3 or 7 ticks, and then puts it onto
+  the other output. The model sends it on at once. The last two stacks of a stream are different: the first of them goes
+  with the other still 82 behind it, and the very last goes at once. Both inputs do the same. The copies are not kept.
+  The rule, with recordings, is in the [splitter family](../splitter/README.md#with-priorities-the-output-with-the-priority-is-shut).
 - The installed output belt graph covers turbo belts with stacks of four. The model keeps each loader present for
   the whole run.
 
