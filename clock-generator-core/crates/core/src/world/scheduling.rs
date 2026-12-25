@@ -71,7 +71,8 @@ pub struct Channel {
 }
 
 /// The two wake lists of a target that others fill and empty: who sleeps until items come, and who sleeps until there is
-/// room. A take or a drop wakes the whole list, and the one longest in sleep acts first.
+/// room. A take or a drop wakes the whole list, and the one longest in sleep acts first. At a car or a tank both are one
+/// list, so each take and each drop wakes all.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Sleepers {
     pub for_items: Option<usize>,

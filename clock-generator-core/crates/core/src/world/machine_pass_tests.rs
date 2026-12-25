@@ -420,12 +420,17 @@ fn metallurgic_science_45_reopens_the_ore_gate_in_the_tick_of_the_plate_take() {
 
 /// Two loaders and a taker at a chest of one stack, 100 plates. The taker, held off, is let go by the test
 fn shared_chest() -> (World, crate::config::Labels, [usize; 3]) {
+    shared_container(json!({"id": 1, "type": "buffer-chest", "storage_size": 1, "item_filter": item("iron-plate")}))
+}
+
+/// The same at another container with the id 1
+fn shared_container(container: Value) -> (World, crate::config::Labels, [usize; 3]) {
     let (gear, plate) = (item("iron-gear-wheel"), item("iron-plate"));
     let (mut world, labels) = world_of_config(json!({
         "setpoint": {"item": gear, "items_per_second": 1, "copies": 1},
         "machines": [{"id": 1, "recipe": gear, "crafting_speed": 1, "productivity": 0}],
         "chests": [
-            {"id": 1, "type": "buffer-chest", "storage_size": 1, "item_filter": plate},
+            container,
             {"id": 2, "type": "infinity-chest", "item_filter": [{"item_name": plate, "request_count": 100}]},
             {"id": 3, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true}
         ],
@@ -452,7 +457,10 @@ fn held(world: &World, arm: usize) -> f64 {
 
 /// The chest full and both loaders asleep over it, `first` the longer
 fn both_asleep(first: usize) -> (World, crate::config::Labels, [usize; 3]) {
-    let (mut world, labels, arms) = shared_chest();
+    both_asleep_in(shared_chest(), first)
+}
+
+fn both_asleep_in((mut world, labels, arms): (World, crate::config::Labels, [usize; 3]), first: usize) -> (World, crate::config::Labels, [usize; 3]) {
     world.inserters[arms[2]].control = Control::never();
     let second = 1 - first;
     let kept = std::mem::replace(&mut world.inserters[arms[second]].control, Control::never());
@@ -496,6 +504,36 @@ fn a_take_wakes_every_loader_for_the_next_tick_the_longest_asleep_first() {
         assert_eq!(held(&world, arms[first]), before[first] - 4.0);
         assert_eq!(held(&world, arms[second]), before[second]);
         assert!(!active(&world, arms[second]));
+    }
+}
+
+/// As recorded in the game: at a car and a tank a drop also wakes those who wait for room, and a take those who wait for
+/// items. At a chest and a cargo wagon each wakes its own list only
+#[test]
+fn a_car_and_a_tank_wake_all_who_wait_there() {
+    let one_slot = |kind: &str, slots: u32| json!({"id": 1, "type": kind,
+        "slot_filters": (2..=slots).map(|slot| json!({"slot": slot, "blocked": true})).collect::<Vec<_>>()});
+    let chest = json!({"id": 1, "type": "buffer-chest", "storage_size": 1, "item_filter": item("iron-plate")});
+    for (container, wakes_all) in [(chest, false), (one_slot("cargo-wagon", 40), false), (one_slot("car", 80), true), (one_slot("tank", 80), true)] {
+        let kind = container["type"].clone();
+        for first in [0, 1] {
+            let (mut world, _, arms) = both_asleep_in(shared_container(container.clone()), first);
+            let place = chest_of(&world, arms[0]);
+            world.sched.items_came(place);
+            assert_eq!([0, 1].map(|k| active(&world, arms[k])), [wakes_all; 2], "the loaders at a {kind} after a drop");
+            world.sched.room_came(place);
+            assert!(active(&world, arms[0]) && active(&world, arms[1]), "the loaders at a {kind} after a take");
+            assert_eq!(world.sched.active_order()[0], world.sched.member_of[arms[first]], "the longest in sleep acts first");
+        }
+        let (mut world, _, arms) = shared_container(container);
+        for loader in [arms[0], arms[1]] { world.inserters[loader].control = Control::never(); }
+        for _ in 0..60 { world.run_tick().unwrap(); }
+        assert!(!active(&world, arms[2]), "the taker sleeps at an empty {kind}");
+        let place = chest_of(&world, arms[0]);
+        world.sched.room_came(place);
+        assert_eq!(active(&world, arms[2]), wakes_all, "the taker at a {kind} after a take");
+        world.sched.items_came(place);
+        assert!(active(&world, arms[2]), "the taker at a {kind} after a drop");
     }
 }
 
