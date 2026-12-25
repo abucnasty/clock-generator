@@ -30,6 +30,8 @@ export const is = (want: Partial<KindKey>) => (trace: KindTrace) => Object.entri
 /** The sets whose traces decide a key's admission: a sparse lane is one that no config states, so its traces are witnesses of the part-hand rule only */
 export const ADMISSION_SETS = RECORDED_SETS.filter(set => set.decides_admission).map(set => set.name);
 export const isLegacy = (key: KindKey) => key.kind === "stack-inserter" && key.quality === "legendary";
+/** Whether the simulator runs a key: two items are recorded, but run nowhere yet */
+export const keyAdmitted = ({ lanes, ...key }: KindKey) => lanes !== "two-items" && beltPickupKeyAdmitted({ ...key, lanes });
 /** The known mismatch of the legendary stack inserter that a trace shows. It keeps generating there and is never refused. */
 export const knownMismatchOf = (trace: KindTrace) => BELT_PICKUP_KNOWN_MISMATCHES.find(mismatch => mismatch.trace === trace.id);
 
@@ -37,7 +39,7 @@ export const REPORT_HEADER = "trace\tkey\tresult\tsample\twhat\tcore\tgame\tthe 
 /** A trace's line of the report: where it first differs, and what the simulator does with its key */
 export function reportRow(trace: KindTrace): string {
     const { first } = replayed(trace);
-    const runs = isLegacy(trace.key) ? "legacy" : beltPickupKeyAdmitted(trace.key) ? "admitted" : "refused";
+    const runs = isLegacy(trace.key) ? "legacy" : keyAdmitted(trace.key) ? "admitted" : "refused";
     return [trace.id, keyText(trace.key), first === null ? "match" : "differs", first?.sample ?? "", first?.what ?? "", first?.core ?? "", first?.game ?? "", runs].join("\t");
 }
 

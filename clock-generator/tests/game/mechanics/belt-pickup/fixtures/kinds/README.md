@@ -71,7 +71,33 @@ Every run sends each key of the table through the generator and the core.
 4. `clears_not_tested_warning` on the place ends the "not tested" warning of the legendary stack inserter there, except
    for a hand that was not recorded and for a known mismatch.
 
-A lane use other than both, near or far, a mapped bend and the end of a straight belt need code of their own.
+A mapped bend and the end of a straight belt need code of their own. Two items can be recorded, cut and replayed (below),
+but no table has them yet, so every inserter except the legendary stack inserter refuses them. An entry for them also
+needs the lane use `two-items` in both tables and the comparison on the product's own lanes (`productLaneDifference`).
+
+## Two items on the two lanes
+
+`--lanes two-items` puts steel plates on lane 1 and iron gear wheels on lane 2. The inserter stands south of an eastbound
+belt, so lane 2 is the near one. The sink is an assembling machine 1 set to engine units: it takes both items and never
+crafts, because no pipes come. There are two kinds of recording:
+
+| Kind | Options | What the script does |
+|---|---|---|
+| A sink that always takes both | `--lanes two-items` | It empties the machine every tick |
+| A sink that stops taking one item for a time | `--lanes two-items --keep 2,240,480` | It leaves lane 2's item in the machine in the first 240 of every 480 ticks after the release. The machine takes that item up to its insertion limit (2 in the simulator), then no more until the 240 ticks are over |
+
+The item to keep is the one the inserter takes first, otherwise the recording shows no change to the other lane. In the
+simulator that is the near lane's, lane 2. The game's choice is not recorded yet. A slow inserter needs a kept time of
+several swings.
+
+A trace names the item of each lane once (`items`), and for every sample the lane whose item the hand holds (`in_hand`).
+With them come the machine and its recipe (`sink`), what the machine holds before the script empties it (`in_sink`) and
+whether an item was kept (`kept`). The key's lane use is `two-items`. A trace of one item has none of these fields. The
+cutter checks that a hand's item came off its own lane and that the machine holds what the hands brought. The replay
+builds the same machine, writes to it what the script wrote, and also compares the item in the hand and the machine's
+contents. `belt-pickup-two-items.test.ts` tests this form with recordings made by hand from the simulator.
+
+A game with one item gets the same script as before, byte for byte.
 
 ## Record again
 
@@ -81,6 +107,7 @@ A lane use other than both, near or far, a mapped bend and the end of a straight
 `--feed-every <N>` (sparse). The smaller sets take a cells file: the normal and the legendary inserter of each kind
 at the hand that all the research gives. The recorder here is the one that made the recordings but for the place it
 reads `.env` from; it was not run again after that change. Then `python3 -I cut-fixture.py <recordings> .` (`--check`
-counts only; `--set <name>` cuts one set and needs only its recordings; `--self-test` runs the hand-made checks of the
+counts only; `--set <name>` cuts one set and needs only its recordings; `--games` cuts the games of a folder that belong to
+no set yet, for the replay of a folder; `--self-test` runs the hand-made checks of the
 departure marker). The cutter stops before it writes
 anything when the files sum to more than 26,214,400 bytes (25 MiB); they sum to 600,848.

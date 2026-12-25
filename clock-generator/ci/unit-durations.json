@@ -413,6 +413,7 @@
  "tests/core/replays/belt-pickup-kinds-transport.test.ts": 12.8,
  "tests/core/replays/belt-pickup-kinds-turbo.test.ts": 15.9,
  "tests/core/replays/belt-pickup-kinds.test.ts": 13.5,
+ "tests/core/replays/belt-pickup-two-items.test.ts": 6.0,
  "tests/core/replays/belt-to-chest-replay.test.ts": 0.1,
  "tests/core/replays/bend-pickup.test.ts": 3.2,
  "tests/core/replays/container-fill.test.ts": 1.3,

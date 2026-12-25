@@ -1,6 +1,7 @@
 // node record-belt-pickups.js <built clock-generator dir> <new out dir> --belt <transport|fast|express|turbo>
-//     --stack <1..4> --supply <moving|backed> [--lanes both|1|2] [--cells pilot|control|full|<json file>]
+//     --stack <1..4> --supply <moving|backed> [--lanes both|1|2|two-items] [--cells pilot|control|full|<json file>]
 //     [--ticks 2400] [--warmup 400] [--feed-every N] [--window open,period] [--at belt|entrance|exit]
+//     [--keep lane,ticks,period]
 // --window wires each inserter to a constant combinator the script switches on for `open` ticks in every `period`
 // (the inserter's condition: signal-A > 0); each tick then also records the signal the inserter reads, whether its
 // status is other than disabled_by_control_behavior (open), and the combinator's switch.
@@ -9,6 +10,12 @@
 // --at entrance|exit makes the pickup tile an underground belt entrance or exit (one tile of tunnel between the two
 // ends); the upstream columns then hold, as one line, every line upstream of the pickup piece's own half tile (for an
 // exit: the tunnel line, the entrance's half tile, the belt before it), each stack's position counted on from the line before.
+// --lanes two-items puts steel plates on lane 1 and iron gear wheels on lane 2. The sink is then an assembling machine set to
+// engine units: it takes both items, and never crafts, because the pipes are missing. The script empties it every tick, so
+// it always takes both. --keep 2,240,480 does not empty lane 2's item in the first 240 of every 480 ticks after the
+// release: the machine takes that item up to its insertion limit, then no more of it until the 240 ticks are over. Each
+// tick then also records the item in the hand (0 none, else its lane), what the machine holds of each lane's item before
+// the script empties it, and whether an item was kept. The script stops on an item on the wrong lane.
 // One headless game (the harness save): one cell per inserter kind, quality and hand, side by side, each with its own
 // belt of the tier, fed at the back with stacks of the size asked, and an infinity chest that removes what arrives.
 // A moving cell's belt runs on past the pickup tile into belts emptied every tick; a backed-up cell's belt ends at the
@@ -26,13 +33,19 @@ for (let i = 0; i < rest.length; i += 2) opt[rest[i].replace(/^--/, "")] = rest[
 const ROOT = path.resolve(ROOT_ARG), OUT = path.resolve(OUT_ARG);
 const BELTS = { transport: "transport-belt", fast: "fast-transport-belt", express: "express-transport-belt", turbo: "turbo-transport-belt" };
 const belt = BELTS[opt.belt], stack = Number(opt.stack), supply = opt.supply, lanes = opt.lanes ?? "both";
-if (!belt || ![1, 2, 3, 4].includes(stack) || !["moving", "backed"].includes(supply) || !["both", "1", "2"].includes(lanes)) {
+const two_items = lanes === "two-items";
+if (!belt || ![1, 2, 3, 4].includes(stack) || !["moving", "backed"].includes(supply) || !["both", "1", "2", "two-items"].includes(lanes)) {
     console.error("bad --belt, --stack, --supply or --lanes"); process.exit(2);
 }
 const ticks = Number(opt.ticks ?? 2400), warmup = Number(opt.warmup ?? 400), feed_every = Number(opt["feed-every"] ?? 1);
 const at = opt.at ?? "belt";
 if (!["belt", "entrance", "exit"].includes(at) || (at !== "belt" && opt.window)) { console.error("bad --at"); process.exit(2); }
 const window = opt.window ? opt.window.split(",").map(Number) : null; // open ticks, period
+const keep = opt.keep ? opt.keep.split(",").map(Number) : null; // lane, ticks kept, period
+if (keep && !(two_items && keep.length === 3 && keep.every(Number.isInteger) && [1, 2].includes(keep[0]) && keep[1] > 0 && keep[1] < keep[2])) {
+    console.error("bad --keep"); process.exit(2);
+}
+if (two_items && window) { console.error("--window takes one item"); process.exit(2); }
 
 const QUALITIES = ["normal", "uncommon", "rare", "epic", "legendary"];
 const HANDS = { "inserter": [4, 1], "long-handed-inserter": [4, 1], "fast-inserter": [4, 1], "bulk-inserter": [12, 10], "stack-inserter": [16, 15, 4] };
@@ -59,7 +72,31 @@ require(path.join(ROOT, "dist/data/factorio-data-file"));
 const { HarnessSession } = require(path.join(ROOT, "dist/harness/factorio-harness"));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-const job = { cells, belt, stack, supply, lanes: lanes === "both" ? [1, 2] : [Number(lanes)], ticks, warmup, feed_every, window, at, file: "oin-belt-pickups.jsonl" };
+const job = { cells, belt, stack, supply, lanes: lanes === "both" || two_items ? [1, 2] : [Number(lanes)], ticks, warmup, feed_every, window, at, file: "oin-belt-pickups.jsonl" };
+if (two_items) Object.assign(job, { items: ["steel-plate", "iron-gear-wheel"], machine: "assembling-machine-1", recipe: "engine-unit" }, keep && { keep });
+// What the script does otherwise with two items. A game with one item gets the script that made the committed recordings.
+const lua = two_items ? {
+    sink: `force.recipes[job.recipe].enabled = true
+  local sink = s.create_entity({ name = job.machine, position = {math.floor(dp.x) + 0.5, math.floor(dp.y) + 0.5 + (dp.y > pp.y and 1 or -1)}, force = force })
+  sink.set_recipe(job.recipe)`,
+    sink_of_cell: "sink = sink, ",
+    check_item: `if d.stack.name ~= S.job.items[(l - 1) % 2 + 1] then error("lane " .. l .. " holds " .. d.stack.name) end `,
+    sample: `
+    local hand, kept = 0, 0
+    if n > 0 then hand = h.name == S.job.items[1] and 1 or 2 end
+    if S.job.keep and t >= S.job.warmup and (t - S.job.warmup) % S.job.keep[3] < S.job.keep[2] then kept = S.job.keep[1] end
+    local in_sink = {}
+    for l = 1, 2 do
+      in_sink[l] = c.sink.get_item_count(S.job.items[l])
+      if in_sink[l] > 0 and kept ~= l then c.sink.remove_item({ name = S.job.items[l], count = in_sink[l] }) end
+    end
+    extra = string.format(",%d,%d,%d,%d", hand, in_sink[1], in_sink[2], kept > 0 and 1 or 0)`,
+    item: "S.job.items[l]",
+} : {
+    sink: `local sink = s.create_entity({ name = "infinity-chest", position = {math.floor(dp.x) + 0.5, math.floor(dp.y) + 0.5}, force = force })
+  sink.remove_unfiltered_items = true`,
+    sink_of_cell: "", check_item: "", sample: "", item: `"iron-plate"`,
+};
 const SETUP = `
 local job = helpers.json_to_table([==[${JSON.stringify(job)}]==])
 local s = game.surfaces[1]
@@ -101,8 +138,7 @@ for i, c in ipairs(job.cells) do
   if job.supply == "moving" then
     for k = last + 1, last + 2 do drain[#drain + 1] = belt_at(k) end
   end
-  local sink = s.create_entity({ name = "infinity-chest", position = {math.floor(dp.x) + 0.5, math.floor(dp.y) + 0.5}, force = force })
-  sink.remove_unfiltered_items = true
+  ${lua.sink}
   local comb = nil
   if job.window then
     local c2 = s.create_entity({ name = "constant-combinator", position = {x + 2.5, y + 0.5}, force = force })
@@ -116,7 +152,7 @@ for i, c in ipairs(job.cells) do
     ib.circuit_condition = { first_signal = { type = "virtual", name = "signal-A" }, comparator = ">", constant = 0 }
     ins.disabled_by_script = false
   end
-  S.cells[i] = { comb = comb, ins = ins, feed = feed, pick = pick, chain = chain, drain = drain, x = ins.position.x, y = ins.position.y }
+  S.cells[i] = { ${lua.sink_of_cell}comb = comb, ins = ins, feed = feed, pick = pick, chain = chain, drain = drain, x = ins.position.x, y = ins.position.y }
   meta.cells[i] = { kind = c.kind, quality = c.quality, hand = c.hand, override = ins.inserter_stack_size_override,
     target_pickup_count = ins.inserter_target_pickup_count, position = ins.position, pickup = pp, drop = dp,
     at = job.at, belt = pick.name, belt_type = pick.type == "underground-belt" and pick.belt_to_ground_type or "belt",
@@ -150,14 +186,14 @@ script.on_event(defines.events.on_tick, function(ev)
       local items = {}
       if l <= 2 then
         for _, d in pairs(c.pick.get_transport_line(l).get_detailed_contents()) do
-          items[#items + 1] = string.format("[%.5f,%d,%d]", d.position, d.stack.count, d.unique_id)
+          ${lua.check_item}items[#items + 1] = string.format("[%.5f,%d,%d]", d.position, d.stack.count, d.unique_id)
         end
       else
         local offset = 0
         for _, seg in ipairs(c.chain) do
           local line = seg.e.get_transport_line(seg.base + l - 2)
           for _, d in pairs(line.get_detailed_contents()) do
-            items[#items + 1] = string.format("[%.5f,%d,%d]", d.position + offset, d.stack.count, d.unique_id)
+            ${lua.check_item}items[#items + 1] = string.format("[%.5f,%d,%d]", d.position + offset, d.stack.count, d.unique_id)
           end
           offset = offset + line.line_length
         end
@@ -168,12 +204,12 @@ script.on_event(defines.events.on_tick, function(ev)
     if c.comb then
       extra = string.format(",%d,%d,%d", c.ins.get_signal({ type = "virtual", name = "signal-A" }, defines.wire_connector_id.circuit_red),
         c.ins.status == defines.entity_status.disabled_by_control_behavior and 0 or 1, c.comb.enabled and 1 or 0)
-    end
+    end${lua.sample}
     parts[i] = string.format("[%d,%.4f,%.4f,%s,%s,%s,%s%s]", n, hp.x - c.x, hp.y - c.y, lanes[1], lanes[2], lanes[3], lanes[4], extra)
     if t % S.job.feed_every == 0 then for _, l in ipairs(S.job.lanes) do
       local line = c.feed.get_transport_line(l)
       for _ = 1, 8 do
-        if not (line.can_insert_at_back() and line.insert_at_back({ name = "iron-plate", count = S.job.stack }, S.job.stack)) then break end
+        if not (line.can_insert_at_back() and line.insert_at_back({ name = ${lua.item}, count = S.job.stack }, S.job.stack)) then break end
         if S.job.feed_every > 1 then break end
       end
     end end

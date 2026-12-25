@@ -7,7 +7,7 @@ import { askPartsOfConfig, type PartHand, type PartStep } from "../core-part";
 import {
     configOfKey, DEPARTURE_OFFSET, expectedSwings, filesToReplay, KIND_SETS, keyText, kindTraces, RECORDED_SETS, RECORDER_LAYOUTS, REPLAY_ALL, replayKindTrace, type KindKey, type KindTrace,
 } from "./belt-pickup-kinds";
-import { ADMISSION_SETS, all, BELT_TIERS, expectMatches, is, isLegacy, knownMismatchOf, REPORT_HEADER, reportRow, testTraces, tracesOnBelt, type KindBelt } from "./belt-pickup-kinds-of-belt";
+import { ADMISSION_SETS, all, BELT_TIERS, expectMatches, is, isLegacy, keyAdmitted, knownMismatchOf, REPORT_HEADER, reportRow, testTraces, tracesOnBelt, type KindBelt } from "./belt-pickup-kinds-of-belt";
 import type { Config } from "../../../src/config";
 import { ConfigSchema } from "../../../src/config/schema";
 import { beltPickupSinkRefusal, cellOf } from "../../../src/config/inserter-scope";
@@ -271,7 +271,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
         for (const key of beltPickupRecordedKeys() as KindKey[]) {
             // a key whose recording is not read in the everyday tests: either lane may be the near one
             const config = configOfKey(key, near_of.get(keyText(key)) ?? 0);
-            const expected = isLegacy(key) || beltPickupKeyAdmitted(key);
+            const expected = isLegacy(key) || keyAdmitted(key);
             expect([generatorRuns(config), coreRuns(config)], keyText(key)).toEqual([expected, expected]);
             counts[expected ? "runs" : "refused"]++;
         }
