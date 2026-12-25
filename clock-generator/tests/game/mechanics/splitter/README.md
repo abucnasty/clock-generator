@@ -17,11 +17,11 @@ Each lane has two memories of its own: an output and an input.
    it over. When both hand over in one tick, the order is as before.
 3. **Room.** A head goes to its own spot on the output line, or 64 behind the stack ahead if that is further upstream. It
    goes over only when that spot is on the output line (127 at most). With priorities, a head of the input with the
-   priority can go to the back end (127) instead. Without them no head does.
+   priority can go to the far upstream spot (127) instead. Without them no head does.
 4. **Start.** The first output is the right one, the first input the left one, as the splitter faces.
 
 Within a tick `reference.ts` moves the outputs and the lines after them first, then the first input, then the other. A head
-that no output takes waits at the end of its input line. An output with no belt behind it is a line of 128 that lets
+that no output takes waits at 0 on its input line. An output with no belt behind it is a line of 128 that lets
 nothing out: it takes two stacks a lane, at 0 and 64, and then counts as blocked.
 
 ## How far it is checked
@@ -55,7 +55,7 @@ not changed for them.
 ## Run it again
 
 The offline tests run in `npm test`. The game tests are outside CI: run them again only when the Factorio version changes.
-They need Factorio and the harness save ([setup](../../README.md)). From `clock-generator/`:
+They need Factorio and the harness save ([game guide](../../README.md)). From `clock-generator/`:
 
 ```bash
 # offline: the rule against the recordings
@@ -102,8 +102,8 @@ The rows of this run refute each other rule in `reference.ts`:
 | Output memory | switches after every stack | `shut-left-fed-left`, `shut-left-fed-right`, `shut-right-fed-both`, `shut-left-in-the-run` |
 | Input memory | one input always first | both `shut-*-fed-both`, both `shut-*-in-the-run`, both `two-into-*-full` |
 | A memory for each lane | both lanes share them | 17 of the 18 copies with both lanes fed (all except `two-into-two-full`) |
-| Room | the first input's head goes to the back end | both `shut-*-fed-both`, both `shut-*-in-the-run`, the four `two-into-left-*` and `two-into-right-*` |
-| Room | both inputs' heads go to the back end | the same 8 and the four `shut-*` fed from one input |
+| Room | the first input's head goes to the far upstream spot | both `shut-*-fed-both`, both `shut-*-in-the-run`, the four `two-into-left-*` and `two-into-right-*` |
+| Room | both inputs' heads go to the far upstream spot | the same 8 and the four `shut-*` fed from one input |
 | First output | left | all 22 copies |
 | First input | right | the 6 copies of the input memory, `two-into-two-full`, `two-into-two-half-full` |
 
