@@ -12,7 +12,7 @@ import { withMakerLog, type MakerLogEvent } from "../../src/crafting/run-log/mak
 import { runBuild } from "../../src/crafting/plan/unclocked-run-build";
 import { createEntityRegistryFromConfig } from "../../src/crafting/sequence/config-registry";
 import { alwaysEnabledInserters } from "../../src/crafting/sequence/unplanned-inserter-clock";
-import { clockSeamInputs, firstClockSpan, runClockOnBuild } from "../../src/crafting/trial-core";
+import { clockSeamInputs, firstClockSpan, runClockOnBuild } from "../../src/crafting/trial/trial-core";
 
 /**
  * A run asked with its histories left unread (run-backend.ts `withMembersUnread`) asks the core once. A history is asked only

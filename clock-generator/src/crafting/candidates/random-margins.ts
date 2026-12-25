@@ -1,6 +1,6 @@
 import { type ItemRef } from "../../data/item-ref";
 import { amountVariance, EntityId, Inserter, Machine, ReadableEntityRegistry, yieldOf } from "../../entities";
-import type { ExcessLoss } from "../disturbance-trial";
+import type { ExcessLoss } from "../trial/disturbance-trial";
 import type { Ingredient } from "../../data";
 import { ItemMap } from "../../data/item-ref";
 import { OpenRange } from "../../data-types";

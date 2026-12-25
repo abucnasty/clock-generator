@@ -1,5 +1,5 @@
 import {expect, test} from "vitest";
-import { disturbanceTrialOf } from "./trial-long-run";
+import { disturbanceTrialOf } from "./trial/trial-long-run";
 import { clocksOfTasks } from "./generate-blueprint-test-helpers";
 import {config_paths} from "../config/config-paths";
 import {loadConfigFromFile} from "../config/loader";

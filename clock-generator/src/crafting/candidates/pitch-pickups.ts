@@ -11,8 +11,8 @@ import { TrialRun, unclockedRun } from "../plan/unclocked-run-build";
 import { checkTaktPlanningHands, checkTaktReplayHands, checkedTaktClock, taktOutputHandsApply } from "../plan/takt-output-hands";
 import { cyclicUnion } from "../plan/takt-window-room";
 import type { AsBuiltStabilityCheck } from "../assessment";
-import { AsBuiltRun } from "../trial-as-built";
-import { runClockOnBuild as runClockOnWindows } from "../trial-core";
+import { AsBuiltRun } from "../trial/trial-as-built";
+import { runClockOnBuild as runClockOnWindows } from "../trial/trial-core";
 import { withTickPurpose } from "../run-log/tick-ledger";
 
 /** A run of the build on windows the full-hand search tries: its ticks are the search's */

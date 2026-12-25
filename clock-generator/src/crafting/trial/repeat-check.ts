@@ -1,15 +1,15 @@
-import type { Logger } from "../common/logger";
-import type { Config } from "../config";
-import { Entity, EntityId } from "../entities";
-import { windowMap } from "./installation";
-import { withChestDrillWindows } from "./generate/chest-drill-windows";
-import type { SerializableClockWindows } from "./clock/clock";
-import type { ClockRunForLog } from "./run-log/one-copy-log";
-import { createEntityRegistryFromConfig } from "./sequence/config-registry";
-import { clockWindowsOf, type InserterTimetableRecord, rangesOfWindowPart, timetableOf, type TimetableLine, type WindowRange } from "./run-log/timetable";
+import type { Logger } from "../../common/logger";
+import type { Config } from "../../config";
+import { Entity, EntityId } from "../../entities";
+import { windowMap } from "../installation";
+import { withChestDrillWindows } from "../generate/chest-drill-windows";
+import type { SerializableClockWindows } from "../clock/clock";
+import type { ClockRunForLog } from "../run-log/one-copy-log";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
+import { clockWindowsOf, type InserterTimetableRecord, rangesOfWindowPart, timetableOf, type TimetableLine, type WindowRange } from "../run-log/timetable";
 import { longRunWindowCyclesOf } from "./trial-long-run";
 import { runClockOnBuild } from "./trial-core";
-import { withTickPurpose } from "./run-log/tick-ledger";
+import { withTickPurpose } from "../run-log/tick-ledger";
 
 /**
  * The repeat check of the maker log (scripts/blast/MAKER-LOG.md, event `repeat_check`): a clock that holds on one copy is run

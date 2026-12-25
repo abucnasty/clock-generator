@@ -1,7 +1,7 @@
 import type { RecoveryProof } from "../assessment";
 import { planningPeriodOf, type PlanningConfig } from "../../config/planning-period";
-import type { DisturbanceTrialVerdict } from "../disturbance-trial";
-import type { StartDependence } from "../start-dependence";
+import type { DisturbanceTrialVerdict } from "../trial/disturbance-trial";
+import type { StartDependence } from "../trial/start-dependence";
 import type { Config } from "../../config";
 import { plannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
 import type { BlueprintGenerationResult } from "../plan/unclocked-run-types";

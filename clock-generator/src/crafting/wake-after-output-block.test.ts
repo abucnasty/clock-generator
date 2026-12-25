@@ -1,7 +1,7 @@
 import { itemRef } from "../data/item-ref";
 import { beforeAll, describe, expect, it } from "vitest";
 import { clockFromWindows } from "./plan/unclocked-run";
-import { simulateClockOnly } from "./trial-long-run";
+import { simulateClockOnly } from "./trial/trial-long-run";
 import { type MachineStartStock } from "./plan/unclocked-run-types";
 import { type SerializableClockWindows } from "./clock/clock";
 import { loadConfigFromFile } from "../config/loader";

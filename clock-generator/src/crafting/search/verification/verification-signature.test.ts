@@ -10,7 +10,7 @@ import type { VerificationAssessment } from "../../alternatives-definitions";
 import { planClockAlternatives, runClockAlternativeTask } from "../../alternatives-plan";
 import { runAlternativeOf } from "../../alternatives-run-one";
 import {plannedFractionally, quiet} from "../../generate-blueprint-test-helpers";
-import * as trial from "../../trial";
+import * as trial from "../../trial/trial";
 
 const options = {logger: quiet, verify_as_built: false, fuel_consumption_view: false, factorio_states: false, modulo_blueprint: false};
 const signature = trial.clockVerificationSignature;

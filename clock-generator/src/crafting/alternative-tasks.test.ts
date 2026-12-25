@@ -19,7 +19,7 @@ import * as generation from "./generate/generate-clock";
 import type {NotMadeClock} from "./why-not-stable";
 import {canRoundRobinPollingShorten, hasInsertersOutsideRoundRobinPlan} from "./candidates/round-robin-polling";
 import { isWakeLessSwingsCandidate } from "./alternatives-definitions";
-import { isWakeLessLongRunPeriod } from "./trial-long-run";
+import { isWakeLessLongRunPeriod } from "./trial/trial-long-run";
 import {outputSwingRanking, withInternalTerminalSwingCount, type OutputSwingPass} from "./generate/output-swing-pass";
 import {withoutOutsideSupply} from "../config/outside-supply";
 import {createEntityRegistryFromConfig} from "./sequence/config-registry";

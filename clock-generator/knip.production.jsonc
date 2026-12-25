@@ -60,7 +60,7 @@
     // REF slice 2 file: MAX_TIGHTEN_CONFIRMS, only tests read it
     "src/crafting/generate/tighten-verified-clock.ts": ["exports"],
     // loss-trial path (LPJ): exhaustiveCrossingKey, only tests read it
-    "src/crafting/trial.ts": ["exports"],
+    "src/crafting/trial/trial.ts": ["exports"],
     // wasCut: tests and scripts/blast/blast.blastrun.ts (copied under tests/ by blast.sh, so no entry)
     "src/blueprints/components/player-description.ts": ["exports"],
     // clockIdentity: tests, src/crafting/kepler/ and the per-job checks

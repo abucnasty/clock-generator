@@ -11,9 +11,9 @@ import type { InventoryTransfer } from "../sequence/inventory-transfer";
 import { outputArmsOf } from "../sequence/cycle/target-ends";
 import { plannedWithFractionalSwings, usesMachineOutputShares } from "../sequence/cycle/output-cycle";
 import { withTickPurpose } from "../run-log/tick-ledger";
-import { disturbanceTrialVerdictOf } from "../trial";
-import { AS_BUILT_START_PHASES, runClockOnBuild } from "../trial-core";
-import { startShiftsOf } from "../trial-start-phases";
+import { disturbanceTrialVerdictOf } from "../trial/trial";
+import { AS_BUILT_START_PHASES, runClockOnBuild } from "../trial/trial-core";
+import { startShiftsOf } from "../trial/trial-start-phases";
 import {
     clockOfWindows,
 } from "./unclocked-run";

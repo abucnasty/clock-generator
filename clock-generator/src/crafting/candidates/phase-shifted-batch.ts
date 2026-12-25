@@ -5,7 +5,7 @@ import { EntityId, EntityType } from "../../entities";
 import { InserterStatus, MachineStatus } from "../../state";
 import { Logger } from "../../common/logger";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
-import { AsBuiltRun } from "../trial-as-built";
+import { AsBuiltRun } from "../trial/trial-as-built";
 import { checkedClock, clockOfPlan } from "../plan/unclocked-run";
 import { BlueprintGenerationResult, GenerateClockOptions } from "../plan/unclocked-run-types";
 import { TrialRun, unclockedRun } from "../plan/unclocked-run-build";

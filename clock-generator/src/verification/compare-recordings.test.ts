@@ -5,7 +5,7 @@ import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
 import { pitchPickupsClock } from "../crafting/candidates/pitch-pickups";
 import { generateClockWithSwingBackoff } from "../crafting/generate/generate-clock";
-import { simulateClockOnly } from "../crafting/trial-long-run";
+import { simulateClockOnly } from "../crafting/trial/trial-long-run";
 import { type BlueprintGenerationResult } from "../crafting/plan/unclocked-run-types";
 import type { StockRecording } from "../crafting/wake-ups/machine-stock";
 import { wakeUpsOfStock } from "../crafting/wake-ups/wake-ups";

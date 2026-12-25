@@ -8,8 +8,8 @@ import { plannedTerminalSwingCount, plannedWithFractionalSwings, usesEqualOutput
 import { targetItemOf } from "../sequence/cycle/target-ends";
 import type { InserterClock } from "../sequence/unplanned-inserter-clock";
 import { countRunMemoHit, withTickPurpose } from "../run-log/tick-ledger";
-import { AS_BUILT_START_PHASES, clockSeamInputs, runClockOnBuild } from "../trial-core";
-import { startShiftsOf } from "../trial-start-phases";
+import { AS_BUILT_START_PHASES, clockSeamInputs, runClockOnBuild } from "../trial/trial-core";
+import { startShiftsOf } from "../trial/trial-start-phases";
 import { counterOverLimitOf } from "./clock-window-cycle-limit";
 import { currentReusableShortStarts } from "./run-memo";
 import { checkedClock, clockWindowsForExport } from "./unclocked-run";

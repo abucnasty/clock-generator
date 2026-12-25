@@ -7,7 +7,7 @@ import type { Config } from '../../config';
 import { SIMULATION_BUDGET_TICKS } from '../plan/clock-window-cycle-limit';
 import { runBuild, trialRunOf } from '../plan/unclocked-run-build';
 import { recordSimulationTimeline } from './record-timeline';
-import { runClockOnBuild } from '../trial-core';
+import { runClockOnBuild } from '../trial/trial-core';
 import { quiet } from '../generate-blueprint-test-helpers';
 import { expandStateTransitionHistory } from '../sequence/compact-history';
 

@@ -6,7 +6,7 @@ import { Entity, EntityId, handSizeFor } from "../../entities";
 import { fullHandOf } from "../../entities/traits/hand";
 import type { SerializableClockWindows } from "../clock/clock";
 import type { UnclockedRun } from "../plan/unclocked-run-build";
-import type { AsBuiltRun } from "../trial-as-built";
+import type { AsBuiltRun } from "../trial/trial-as-built";
 import { MARGIN_SHIFT_TICKS } from "./round-robin-polling-plan";
 
 type Range = { start: number; end: number };

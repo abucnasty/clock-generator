@@ -14,11 +14,11 @@ import { type GhostWindow, windowsWithoutGhostWakeUps } from "../plan/ghost-wind
 import { ghostWakeUpsOfStock } from "../wake-ups/wake-ups";
 import { inserterEnds } from "../wake-ups/inserter-counters";
 import { LONG_RUN_SETTLE_SHARE } from "../assessment";
-import type { AsBuiltRun } from "../trial-as-built";
+import type { AsBuiltRun } from "../trial/trial-as-built";
 import { ArithmeticWindowsNotApplicable, batchedSwingsWindowsByArithmetic } from "../plan/batched-arithmetic";
 import { estimatedOutputSwings } from "../plan/output-swing-estimate";
-import { disturbanceTrialVerdictOf } from "../trial";
-import { startPhaseProofOn, withStartPhaseProof } from "../trial-core";
+import { disturbanceTrialVerdictOf } from "../trial/trial";
+import { startPhaseProofOn, withStartPhaseProof } from "../trial/trial-core";
 import { OpenRange } from "../../data-types";
 import { primitiveRoundRobinPollingOptionsSupported, verifiedPrimitiveRoundRobinPollingClock } from "../candidates/round-robin-polling-primitive-verified";
 import type { PrimitiveRoundRobinPollingAttemptReport } from "../candidates/round-robin-polling-primitive-policy";
@@ -31,7 +31,7 @@ import { isFluidSetpoint } from "../../config/setpoint-check";
 import { fillsAreObserved } from "./fill-report";
 import { equalShareTaktClock, settledTaktClock, taktWindowRoomApplies, taktWindowRoomClock } from "../plan/takt-window-room";
 import { checkTaktDraftWindows, checkTaktPlanningHands, checkedTaktClock, checkedTaktDraft, taktOutputHandsApply, TaktOutputHandsError } from "../plan/takt-output-hands";
-import { withConfirmationCut } from "../confirmation-cut";
+import { withConfirmationCut } from "../trial/confirmation-cut";
 import { BackoffSteps } from "./backoff-steps";
 
 /** New budget-pruned results retain planner-unit requests separately from legacy final-taker aggregate reporting. */

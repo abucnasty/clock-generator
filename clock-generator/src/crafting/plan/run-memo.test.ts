@@ -7,7 +7,7 @@ import { loadConfigFromFile } from "../../config/loader";
 import { withEveryLaneEnd } from "../../entities/traits/lane-ends";
 import { generateClockAlternatives } from "../alternatives";
 import { generateClockForConfig } from "../generate/generate-clock";
-import { disturbanceTrialKey, disturbanceTrialVerdictOf } from "../trial";
+import { disturbanceTrialKey, disturbanceTrialVerdictOf } from "../trial/trial";
 import { BlueprintGenerationResult } from "./unclocked-run-types";
 import { unclockedRun, runBuild, trialRunOf } from "./unclocked-run-build";
 import { RUN_MEMO_MIN_TICKS, RunMemo, withRunMemo } from "./run-memo";

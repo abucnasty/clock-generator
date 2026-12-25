@@ -24,7 +24,7 @@ import type { BlueprintGenerationResult } from "./plan/unclocked-run-types";
 import * as rank from "./search";
 import * as searchRank from "./search/rank";
 import { replaceAlternativeInRuns } from "./generate/tighten-selected-task";
-import * as trial from "./trial";
+import * as trial from "./trial/trial";
 
 const maker = "time_study_smaller";
 const expected_id = "time_study_windows_lcm_2";

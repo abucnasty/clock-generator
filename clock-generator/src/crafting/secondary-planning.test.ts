@@ -11,7 +11,7 @@ import type { BlueprintGenerationResult } from "./plan/unclocked-run-types";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { OutputCyclePlan, plannedTerminalSwingCount } from "./sequence/cycle/output-cycle";
 import { TargetProductionRate } from "./generate/target-production-rate";
-import * as trial from "./trial";
+import * as trial from "./trial/trial";
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };
 const options = { logger: quiet, verify_as_built: true, factorio_states: false, fuel_consumption_view: false, modulo_blueprint: false };

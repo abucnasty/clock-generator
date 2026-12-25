@@ -15,16 +15,16 @@ import { coordinatedSourcesInputOf } from "../candidates/coordinated-sources-par
 import { quiet } from "../generate-blueprint-test-helpers";
 import type { TightenSelectedInput } from "./tighten-selected-task";
 import { MAX_TIGHTEN_CONFIRMS } from "./tighten-verified-clock-proposals";
-import type { AsBuiltRun } from "../trial-as-built";
+import type { AsBuiltRun } from "../trial/trial-as-built";
 
 // The built engine calls these modules through the CommonJS exports that Node caches.
 const requireBuilt = createRequire(__filename);
-const pricing = requireBuilt("../../../dist/crafting/priced-proof.js") as typeof import("../priced-proof");
+const pricing = requireBuilt("../../../dist/crafting/trial/priced-proof.js") as typeof import("../trial/priced-proof");
 const proposals = requireBuilt("../../../dist/crafting/generate/tighten-verified-clock-proposals.js") as typeof import("./tighten-verified-clock-proposals");
 const routing = requireBuilt("../../../dist/crafting/clock/enable-control-router.js") as typeof import("../clock/enable-control-router");
-const trials = requireBuilt("../../../dist/crafting/trial.js") as typeof import("../trial");
-const trial_core = requireBuilt("../../../dist/crafting/trial-core.js") as typeof import("../trial-core");
-const verification = requireBuilt("../../../dist/crafting/trial-as-built.js") as typeof import("../trial-as-built");
+const trials = requireBuilt("../../../dist/crafting/trial/trial.js") as typeof import("../trial/trial");
+const trial_core = requireBuilt("../../../dist/crafting/trial/trial-core.js") as typeof import("../trial/trial-core");
+const verification = requireBuilt("../../../dist/crafting/trial/trial-as-built.js") as typeof import("../trial/trial-as-built");
 
 const options = { logger: quiet };
 // The wake-ups, verdicts and loss trials of the samples as they are, after tightening, are the record's (clock-generator/record/config-*.json),

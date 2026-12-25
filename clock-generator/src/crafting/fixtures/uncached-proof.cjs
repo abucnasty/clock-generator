@@ -5,7 +5,7 @@ const { openNativeSession } = require("../../../dist/node");
 const { withMakerLog } = require("../../../dist/crafting/run-log/maker-log");
 const { currentRunBackend, runBackendCounts } = require("../../../dist/crafting/plan/run-backend");
 const { withRunMemo } = require("../../../dist/crafting/plan/run-memo");
-const { priceClockLedger } = require("../../../dist/crafting/priced-proof");
+const { priceClockLedger } = require("../../../dist/crafting/trial/priced-proof");
 const { restoreClockProofReplay } = require("../../../dist/crafting/assessment");
 
 const { ledger, recipes } = workerData;

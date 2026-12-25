@@ -4,10 +4,10 @@ import type { ClockAlternative, ClockAlternativesResult } from "../alternatives-
 import type { SharedLaneLoss } from "../shared-lane-verdict-types";
 import { isNotChecked } from "../assessment";
 import { modelLanesOf } from "../shared-lane-lanes";
-import type { DisturbanceTrialVerdict, TrialCount } from "../disturbance-trial";
+import type { DisturbanceTrialVerdict, TrialCount } from "../trial/disturbance-trial";
 import type { Logger } from "../../common/logger";
 import { clockLanesOf, clockRunOf, MAKER_LOG_FORMAT, reasonOf, reasonOfError, repeatCheckOn, runOfOneCopyOf, taktStepOf, timedCheck, type MakerLogEvent, type MakerReason } from "./maker-log";
-import { repeatCheckOf } from "../repeat-check";
+import { repeatCheckOf } from "../trial/repeat-check";
 import { jobLaneLoadsOf } from "../shared-lane-log";
 import { wakeUpsCountOf } from "../wake-ups/wake-ledger";
 

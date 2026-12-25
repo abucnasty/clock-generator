@@ -21,9 +21,9 @@ import { checkedClock, clockOfPlan } from "./plan/unclocked-run";
 import * as unclockedRuns from "./plan/unclocked-run";
 import { unclockedRun } from "./plan/unclocked-run-build";
 import * as tickLedger from "./run-log/tick-ledger";
-import * as trialWindows from "./trial-windows";
-import { firstClockSpan } from "./trial-core";
-import * as trialCore from "./trial-core";
+import * as trialWindows from "./trial/trial-windows";
+import { firstClockSpan } from "./trial/trial-core";
+import * as trialCore from "./trial/trial-core";
 
 const item = fixtureItem('iron-gear-wheel');
 const first = "inserter:2", other = "inserter:3";

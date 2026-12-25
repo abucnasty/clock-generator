@@ -7,9 +7,9 @@ import * as phases from "./plan/phase-crossings";
 import * as planningBuild from "./plan/unclocked-run-build";
 import * as planningHelpers from "./plan/unclocked-run-helpers";
 import * as target from "./assessment";
-import { exhaustiveCrossingKey } from "./trial";
-import { exhaustiveStartPhases } from "./trial-start-phases";
-import { runAsBuiltCheck } from "./trial-as-built";
+import { exhaustiveCrossingKey } from "./trial/trial";
+import { exhaustiveStartPhases } from "./trial/trial-start-phases";
+import { runAsBuiltCheck } from "./trial/trial-as-built";
 import {quiet} from "./generate-blueprint-test-helpers";
 
 const fixture = JSON.parse(readFileSync(path.join(__dirname, "fixtures/imp-sampled-output.json"), "utf8"));

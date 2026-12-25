@@ -9,7 +9,7 @@ import { BuildRun, RunOptions } from "./plan/unclocked-run-types";
 import { runBuild } from "./plan/unclocked-run-build";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { unplannedInserterClocks } from "./sequence/unplanned-inserter-clock";
-import { buildAsBuiltConfig } from "./trial-core";
+import { buildAsBuiltConfig } from "./trial/trial-core";
 
 const logger = { log() {}, warn() {}, error() {}, debug() {} };
 

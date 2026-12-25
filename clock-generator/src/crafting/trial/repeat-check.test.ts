@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { Config, ConfigSchema } from "../config/schema";
-import { Logger } from "../common/logger";
-import type { SerializableClockWindows } from "./clock/clock";
+import { Config, ConfigSchema } from "../../config/schema";
+import { Logger } from "../../common/logger";
+import type { SerializableClockWindows } from "../clock/clock";
 import { narrowedWindows, repeatCheckOf, sharedSourcesOf } from "./repeat-check";
-import type { TimetableLine } from "./run-log/timetable";
-import { observeFills, type FillReport } from "./generate/fill-report";
-import { openNativeSession } from "../node";
-import { currentRunBackend } from "./plan/run-backend";
+import type { TimetableLine } from "../run-log/timetable";
+import { observeFills, type FillReport } from "../generate/fill-report";
+import { openNativeSession } from "../../node";
+import { currentRunBackend } from "../plan/run-backend";
 
 const quiet = { log: () => {}, warn: () => {}, error: () => {}, debug: () => {} } as unknown as Logger;
 const T = 120;

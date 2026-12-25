@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { simulateClockOnly } from "./trial-long-run";
+import { simulateClockOnly } from "./trial/trial-long-run";
 import { type SerializableClockWindows } from "./clock/clock";
 import { loadConfigFromFile } from "../config/loader";
 import { ItemSet, itemRef } from "../data/item-ref";

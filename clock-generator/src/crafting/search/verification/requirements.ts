@@ -1,8 +1,8 @@
 import type { Config } from "../../../config";
 import { CIRCUIT_LATENCY_TICKS } from "../../../common/rule-constants";
 import { proposeChest, type Proposal } from "../../kepler/propose";
-import { AS_BUILT_START_PHASES } from "../../trial-core";
-import { startShiftsOf } from "../../trial-start-phases";
+import { AS_BUILT_START_PHASES } from "../../trial/trial-core";
+import { startShiftsOf } from "../../trial/trial-start-phases";
 import { canonicalVerificationJson as canonical } from "./verification-signature";
 
 export type Chest = Extract<Proposal, { kind: "proposal" }>;

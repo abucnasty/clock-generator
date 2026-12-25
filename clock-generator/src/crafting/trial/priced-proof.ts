@@ -1,18 +1,18 @@
-import { timedMaker } from "./run-log/maker-log";
-import { feedTheLoops } from "./plan/core-result";
-import { lossOutcomeOf, verifiedStockOf } from "./plan/core-result-stock";
-import { wire_priced_span } from "./plan/core-run-wire";
-import { readReply } from "./plan/dispatch-counts";
-import { currentRunBackend } from "./plan/run-backend";
-import type { RepeatCertificate } from "./plan/unclocked-run-build";
+import { timedMaker } from "../run-log/maker-log";
+import { feedTheLoops } from "../plan/core-result";
+import { lossOutcomeOf, verifiedStockOf } from "../plan/core-result-stock";
+import { wire_priced_span } from "../plan/core-run-wire";
+import { readReply } from "../plan/dispatch-counts";
+import { currentRunBackend } from "../plan/run-backend";
+import type { RepeatCertificate } from "../plan/unclocked-run-build";
 import {
     SINGLE_COPY_SCOPE, attachRecoveryWitness, attachRowWitness, clockProofOf, proofRecipeOf, recoveryLayoutOf,
     recoveryTrialPasses, releaseReturnWitnessInterning, rememberWireWitness, replaceLedgerRows,
     type PricedProofSummary, type ProofLedgerRow, type RecoveryProof,
-} from "./assessment";
+} from "../assessment";
 import type { LossTrial } from "./disturbance-trial";
 import { spanProofPasses } from "./trial-long-run";
-import { beginTickLoop, withTickPurpose } from "./run-log/tick-ledger";
+import { beginTickLoop, withTickPurpose } from "../run-log/tick-ledger";
 
 const PILOT_BINS = 640;
 const PRICE = 5;

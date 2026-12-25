@@ -1,5 +1,5 @@
-import { ChestType } from "../common/entity-types";
-import { ItemName } from "../data";
+import { ChestType } from "../../common/entity-types";
+import { ItemName } from "../../data";
 
 /**
  * A chest the build puts its output into that nothing takes from and that has no room for it any more, where a run
