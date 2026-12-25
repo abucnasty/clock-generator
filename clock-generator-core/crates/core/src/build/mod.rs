@@ -570,7 +570,8 @@ impl BeltSource {
     /// 1/256 tile. In the recordings of a left or right turbo bend after a straight belt it is 7 on the outer line and 10 on
     /// the inner line, modulo the 32 that the belt moves in a tick: the remainders of 295 and 106. On straight belts and
     /// underground belts the recordings are at whole steps of 8. After a side load, another bend or a queue the stacks can
-    /// stand elsewhere (22 and 25 in one recorded build), which is not modelled.
+    /// stand elsewhere (22 and 25 in one recorded build), which is not modelled. No bend of a slower belt was recorded, and
+    /// a run refuses a pickup there; a part request that admits it gets the same 7 and 10, from the lengths of the lines.
     fn moving_start(&self, lane: usize) -> f64 {
         self.on_outer_line(lane).map_or(0.0, |outer| if outer { 7.0 } else { 10.0 })
     }
