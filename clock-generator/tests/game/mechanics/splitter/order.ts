@@ -1,9 +1,9 @@
-import { GAP, SPLITTER_LANE_LENGTH, STEP, STRAIGHT_LINE_LENGTH } from "../../../../src/entities/belt/join/join-rules";
+import { GAP, SPLITTER_LANE_LENGTH, STEP } from "../../../../src/entities/belt/join/join-rules";
 import { JoinModel } from "../../../../src/entities/belt/join/join-model";
 import { streamTicks } from "../belt-join/cases";
-import type { Side, SplitterCopy } from "./cases";
+import { OTHER, Side, SIDES, SplitterCopy } from "./cases";
 import { Choice, choicesOf, linesBefore } from "./judge";
-import type { SplitterRecording, StackRow } from "./recording";
+import { endsOf, sorted, SplitterRecording, StackRow, streamsOf } from "./recording";
 import { RULE, SplitterReference } from "./reference";
 
 /**
@@ -17,13 +17,12 @@ export const ORDERS: Order[] = ["output-first", "input-first"];
 
 type Recorded = Pick<SplitterRecording, "lines" | "rows">;
 type To = { output: Side; position: number } | null;
-const OTHER: Record<Side, Side> = { left: "right", right: "left" };
 
 /** A choice with the output that its lane remembers, by the rule, from the stacks that the recording shows */
-export interface Remembered extends Choice { remembered: Side }
+interface Remembered extends Choice { remembered: Side }
 
 /** Every choice of the judge with the remembered output: right at first, then the output that the last stack did not go to */
-export function rememberedChoices(copy: SplitterCopy, recording: Recorded): Remembered[] {
+function rememberedChoices(copy: SplitterCopy, recording: Recorded): Remembered[] {
     const memory = new Map<string, Side>();
     return choicesOf(copy, recording).map(choice => {
         const lane = `${choice.splitter}/${choice.lane}`;
@@ -102,7 +101,7 @@ export function restartChoices(copy: SplitterCopy, recording: Recorded): Restart
     return rememberedChoices(copy, recording).flatMap(({ t, splitter, lane, input, stack, from, remembered, game }): RestartChoice[] => {
         const { inputs, outputs } = copy.layout.splitters![splitter];
         const line = (side: Side) => outputs[side][lane - 1];
-        const starts_again = (["left", "right"] as const).filter(side => startsAgain(on(t - 2, line(side), stack), on(t - 1, line(side), stack), on(t, line(side), stack)));
+        const starts_again = SIDES.filter(side => startsAgain(on(t - 2, line(side), stack), on(t - 1, line(side), stack), on(t, line(side), stack)));
         const input_length = by_id.get(inputs[input][lane - 1])!.length;
         const tried = new Set<Side>();
         const go = (order: Order): To => {
@@ -145,7 +144,8 @@ export function predictCrossed(copy: SplitterCopy, order: Order): Pick<SplitterR
     const index = new Map(lines.map(({ id }, i) => [id, i]));
     const put_ons: SplitterRecording["put_ons"] = [];
     const rows: StackRow[][] = [];
-    const streams = copy.streams.map(s => ({ line: s.line, position: s.spot ?? STRAIGHT_LINE_LENGTH - 1, ticks: new Set(streamTicks(s)) }));
+    const streams = streamsOf(copy);
+    const ends = endsOf(copy);
     const path = (reference: SplitterReference, output: string): Stacks => {
         const stacks: Stacks = [];
         let offset = 0;
@@ -158,8 +158,7 @@ export function predictCrossed(copy: SplitterCopy, order: Order): Pick<SplitterR
     const history: Map<string, Stacks>[] = [new Map(), new Map()];
     for (let t = 0; t <= copy.ticks!; t++) {
         const now = new Map<string, Stacks>();
-        behind.tick({ end_changes: (copy.ends ?? []).filter(end => end.t === t).flatMap(({ action, chests }) => chests.flatMap(chest =>
-            [1, 2].map(lane => ({ line: `${copy.end_loaders![chest.join()]}/${lane}`, end: action === "block" ? "shut" as const : "loader" as const })))) });
+        behind.tick({ end_changes: ends.filter(end => end[0] === t).map(([, line, end]) => ({ line, end })) });
         for (const [i, reference] of references.entries()) {
             const { inputs, outputs } = splitters![i];
             for (const line of reference["lines"].values()) if (!before.has(line.id)) line.stacks = behind["line"](line.id).stacks;
@@ -172,7 +171,7 @@ export function predictCrossed(copy: SplitterCopy, order: Order): Pick<SplitterR
                 for (const side of [first, OTHER[first]]) {
                     for (let line: ReturnType<SplitterReference["line"]> | undefined = reference["line"](inputs[side][lane]); line; line = line.before) {
                         // in the guessed order an output that starts again and had no room a tick before is as good as full
-                        const full = line.input && line.stacks.length && line.stacks[0].position < STEP && order === "input-first" ? (["left", "right"] as const).filter(output => {
+                        const full = line.input && line.stacks.length && line.stacks[0].position < STEP && order === "input-first" ? SIDES.filter(output => {
                             const id = outputs[output][lane];
                             const moved = path(reference, id);
                             const was = history[1].get(id) ?? [];
@@ -190,8 +189,7 @@ export function predictCrossed(copy: SplitterCopy, order: Order): Pick<SplitterR
         history.shift();
         history.push(now);
         const all = new Map(references.flatMap(reference => [...reference["lines"].values()]).filter(({ id }) => before.has(id)).map(line => [line.id, line.stacks]));
-        rows.push(lines.flatMap(({ id }) => (all.get(id) ?? behind["line"](id).stacks).map((stack): StackRow => [index.get(id)!, stack.position, stack.id]))
-            .sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]));
+        rows.push(sorted(lines.flatMap(({ id }) => (all.get(id) ?? behind["line"](id).stacks).map((stack): StackRow => [index.get(id)!, stack.position, stack.id]))));
     }
     return { lines: lines.map(({ id, length }) => [id, length]), put_ons, rows };
 }

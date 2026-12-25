@@ -1,5 +1,5 @@
 import type { EndAction, Stream } from "../belt-join/cases";
-import type { Side, SplitterCopy } from "./cases";
+import { OTHER, Side, SIDES, SplitterCopy } from "./cases";
 import { crossed, facing, Shape } from "./shapes";
 
 /**
@@ -12,8 +12,6 @@ import { crossed, facing, Shape } from "./shapes";
 /** The last tick logged; the controls keep their own */
 export const HELD_OUT_TICKS = 1000;
 
-const SIDES = ["left", "right"] as const;
-const OTHER: Record<Side, Side> = { left: "right", right: "left" };
 const BOTH = [1, 2] as const;
 
 /** An input's stream on some lanes: the first tick, every how many ticks, how many stacks, the insert spot */

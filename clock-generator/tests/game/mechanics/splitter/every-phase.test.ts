@@ -1,6 +1,4 @@
-import { createHash } from "crypto";
 import fs from "fs";
-import path from "path";
 import { describe, expect, test } from "vitest";
 import { compressed } from "../belt-join/recording";
 import { EXTRA_STEPS, NO_PRIORITY } from "./cases";
@@ -11,6 +9,7 @@ import { followed, ORDERS, predictCrossed, refusalsByPhase, refusedInserts, rest
 import { differences, loadRecording, predict, replay } from "./recording";
 import { OTHER_RULES, RULE } from "./reference";
 import { SOUND_SETUP, setupOf } from "./run-game";
+import { source, storePredictions } from "./store";
 import { FOLLOWED, THIRD_RUN_KEPT } from "./third-run";
 
 /**
@@ -74,14 +73,8 @@ describe("the third run", () => {
     });
 });
 
-const out = process.env.SPLITTER_EVERY_PHASE_PREDICTIONS_DIR;
-test.runIf(out)("the rule, the orders, the judge and the rows are stored", () => {
-    fs.mkdirSync(out!, { recursive: true });
-    if (fs.readdirSync(out!).length) throw new Error("Choose a new empty SPLITTER_EVERY_PHASE_PREDICTIONS_DIR");
-    const write = (name: string, data: Buffer) => {
-        fs.writeFileSync(path.join(out!, name), data);
-        return `${createHash("sha256").update(data).digest("hex")}  ${name}\n`;
-    };
+const STORE = "SPLITTER_EVERY_PHASE_PREDICTIONS_DIR";
+test.runIf(process.env[STORE])("the rule, the orders, the judge and the rows are stored", () => {
     const orders = OPENED_AT.flatMap(copy => ORDERS.map(order => ({ copy, order, rows: predictCrossed(copy, order) })));
     const summary = {
         rule: RULE,
@@ -92,12 +85,10 @@ test.runIf(out)("the rule, the orders, the judge and the rows are stored", () =>
         opened_at: Object.fromEntries(orders.map(({ copy, order, rows }) => [`${copy.name}.${order}`, restartChoices(copy, rows)])),
     };
     const files = fs.readdirSync(__dirname).filter(file => file.endsWith(".ts"));
-    const sums = [
-        write("summary.json", Buffer.from(JSON.stringify(summary, null, 1))),
-        ...files.map(file => write(file, fs.readFileSync(path.join(__dirname, file)))),
-        ...thin.map(({ name, rows }) => write(`${name}.json.zst`, compressed(JSON.stringify(rows)))),
-        ...orders.map(({ copy, order, rows }) => write(`${copy.name}.${order}.json.zst`, compressed(JSON.stringify(rows)))),
-    ];
-    fs.writeFileSync(path.join(out!, "SHA256SUMS"), sums.join(""));
-    fs.writeFileSync(path.join(out!, "stored-at.txt"), `${new Date().toISOString()}\n`);
+    storePredictions(STORE, [
+        ["summary.json", Buffer.from(JSON.stringify(summary, null, 1))],
+        ...files.map(source),
+        ...thin.map(({ name, rows }): [string, Buffer] => [`${name}.json.zst`, compressed(JSON.stringify(rows))]),
+        ...orders.map(({ copy, order, rows }): [string, Buffer] => [`${copy.name}.${order}.json.zst`, compressed(JSON.stringify(rows))]),
+    ]);
 }, 200_000);

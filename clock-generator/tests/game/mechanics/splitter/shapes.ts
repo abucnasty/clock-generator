@@ -1,7 +1,7 @@
 import type { JoinLayout, JoinLine, JoinSplitter } from "../../../../src/entities/belt/join/join-model";
 import { LOADER_LINE_LENGTH, SPLITTER_INPUT_LINE_LENGTH, SPLITTER_OUTPUT_LINE_LENGTH, STRAIGHT_LINE_LENGTH } from "../../../../src/entities/belt/join/join-rules";
 import type { ShapeEntity } from "../belt-join/cases";
-import type { Side } from "./cases";
+import { ROW, Side, SIDES } from "./cases";
 
 /**
  * Shapes of the splitter family that the belt join family does not have: the splitter with another number of belts, two
@@ -21,17 +21,16 @@ export interface Shape {
 /** A piece of a shape: its entity, and its size in tiles */
 interface Piece { entity: ShapeEntity; width: number; height: number }
 
-const ROW: Record<Side, 0 | 1> = { left: 0, right: 1 };
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 const LANES = [1, 2] as const;
 
-export const beltAt = (x: number, y: number, direction: number): Piece =>
+const beltAt = (x: number, y: number, direction: number): Piece =>
     ({ entity: { name: "turbo-transport-belt", x: x + 0.5, y: y + 0.5, direction }, width: 1, height: 1 });
 
 const topLeft = ({ entity, width, height }: Piece): [number, number] => [entity.x - width / 2, entity.y - height / 2];
 
 /** A splitter's lines by its top-left tile: 1 to 4 are its inputs, 5 to 8 its outputs, left before right as it faces */
-export const splitterAt = (key: string): JoinSplitter => ({
+const splitterAt = (key: string): JoinSplitter => ({
     inputs: { left: [`${key}/1`, `${key}/2`], right: [`${key}/3`, `${key}/4`] },
     outputs: { left: [`${key}/5`, `${key}/6`], right: [`${key}/7`, `${key}/8`] },
     input_priority: "none", output_priority: "none",
@@ -44,7 +43,7 @@ export const splitterAt = (key: string): JoinSplitter => ({
 function rows(splitters: number[], last: number, bare?: Side): { pieces: Piece[]; shape: Shape } {
     const pieces: Piece[] = splitters.map(x => ({ entity: { name: "turbo-splitter", x: x + 0.5, y: 1, direction: 4 }, width: 1, height: 2 }));
     const lines: JoinLine[] = [];
-    for (const side of ["left", "right"] as const) {
+    for (const side of SIDES) {
         const y = ROW[side];
         const tiles = range(0, side === bare ? splitters.at(-1)! : last);
         for (const x of tiles) if (!splitters.includes(x)) pieces.push(beltAt(x, y, 4));

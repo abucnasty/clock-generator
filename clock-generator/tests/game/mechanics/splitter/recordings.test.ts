@@ -3,10 +3,14 @@ import { describe, expect, test } from "vitest";
 import { EXTRA_STEPS, NO_PRIORITY } from "./cases";
 import { differences, loadRecording, RECORDINGS_DIR, replay } from "./recording";
 import { OTHER_RULES, RULE } from "./reference";
+import { setupOf, SOUND_SETUP } from "./run-game";
 import { SECOND_RUN_KEPT } from "./second-run";
 import { THIRD_RUN_KEPT } from "./third-run";
 
-/** The first run's recordings without priority (splitter.game.test.ts; the second run's: held-out.test.ts, the third's: every-phase.test.ts), read without Factorio, against the rule of reference.ts. See README.md. */
+/**
+ * The first run's recordings (splitter.game.test.ts), read without Factorio, against the rule of reference.ts. The second
+ * run's are in held-out.test.ts, the third's in every-phase.test.ts. See README.md.
+ */
 const copies = NO_PRIORITY.map(copy => ({ name: copy.name, copy, recording: loadRecording(copy.name) }));
 
 test("every copy is kept", () => {
@@ -16,9 +20,7 @@ test("every copy is kept", () => {
 test.each(copies)("$name: recorded without priority, its lines as long as the layout's", ({ copy, recording }) => {
     expect(recording.factorio).toMatch(/^2\.1\./);
     expect(recording.belt_stack_size).toBe(4);
-    expect(recording.priority).toEqual(["none", "none"]);
-    const lengths = new Map(recording.lines);
-    for (const line of copy.layout.lines) expect(lengths.get(line.id), line.id).toBe(line.length);
+    expect(setupOf(copy, recording)).toEqual(SOUND_SETUP);
 });
 
 describe("the rule gives the game's rows: every stack's line, position and number in every tick", () => {

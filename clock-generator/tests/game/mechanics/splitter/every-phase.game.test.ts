@@ -1,7 +1,8 @@
 import fs from "fs";
 import path from "path";
 import { expect, test } from "vitest";
-import { controlCopy, CONTROLS, TICKS } from "./cases";
+import { TICKS } from "../belt-join/cases";
+import { controlCopy, CONTROLS } from "./cases";
 import { THIN, THIRD_RUN } from "./every-phase-cases";
 import { choicesOf, isWrong, landingsOf, verdictOf } from "./judge";
 import { followed, refusalsByPhase, refusedInserts, restartChoices, standing } from "./order";

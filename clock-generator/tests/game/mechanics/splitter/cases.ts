@@ -1,5 +1,5 @@
 import { JoinLayout, SplitterPriority } from "../../../../src/entities/belt/join/join-model";
-import { COPIES as JOIN_COPIES, EndAction, JoinCopy, layoutOf, ShapeEntity, SHAPES, Stream, TICKS } from "../belt-join/cases";
+import { COPIES as JOIN_COPIES, EndAction, JoinCopy, layoutOf, ShapeEntity, SHAPES, Stream } from "../belt-join/cases";
 
 /**
  * The copies of the splitter family: a turbo splitter with both priorities "none", built and fed by the probe of the belt
@@ -10,8 +10,9 @@ import { COPIES as JOIN_COPIES, EndAction, JoinCopy, layoutOf, ShapeEntity, SHAP
  */
 
 export type Side = "left" | "right";
-const SIDES = ["left", "right"] as const;
-const ROW: Record<Side, 0 | 1> = { left: 0, right: 1 };
+export const SIDES = ["left", "right"] as const;
+export const OTHER: Record<Side, Side> = { left: "right", right: "left" };
+export const ROW: Record<Side, 0 | 1> = { left: 0, right: 1 };
 
 export interface SplitterCopy {
     name: string;
@@ -28,8 +29,6 @@ export interface SplitterCopy {
     /** For a shape that is not the belt join family's: the loader before each end chest, by the chest's tile */
     end_loaders?: Record<string, string>;
 }
-
-export { TICKS };
 
 /** The entities of the shape; without the belts, the loader and the chest behind the output `bare` */
 const entitiesOf = (bare?: Side): ShapeEntity[] =>
@@ -75,7 +74,7 @@ export const NO_PRIORITY: SplitterCopy[] = [
     copy("lane-memory-1-then-2", "left input: three stacks on lane 1, then four on lane 2", [...feed("left", [1], 121, 2, 3), ...feed("left", [2], 221, 2, 4)]),
     copy("lane-memory-2-then-1", "right input: three stacks on lane 2, then four on lane 1", [...feed("right", [2], 121, 2, 3), ...feed("right", [1], 221, 2, 4)]),
     ...SIDES.flatMap(open => {
-        const bare = open === "left" ? "right" : "left";
+        const bare = OTHER[open];
         return [
             copy(`two-into-${open}-full`, `both inputs full; no belt behind the ${bare} output`, FED.both, undefined, bare),
             copy(`two-into-${open}-half-full`, `both inputs half-full, the right one a tick later; no belt behind the ${bare} output`, HALF_FULL, undefined, bare),

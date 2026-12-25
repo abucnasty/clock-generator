@@ -6,9 +6,9 @@ import { FactorioBlueprintFile } from "../../../../src/blueprints/blueprint";
 import { encodeBlueprintFile } from "../../../../src/blueprints/serde";
 import { recordInFactorio } from "../../../../src/harness/factorio-harness";
 import { composeProbeSource } from "../../helpers/probe-source";
-import { streamTicks } from "../belt-join/cases";
+import { streamTicks, TICKS } from "../belt-join/cases";
 import { CopyRows, JoinInfo, keptCopy, loadKept, parseInfo, parseLog } from "../belt-join/recording";
-import { CONTROLS, SplitterCopy, TICKS } from "./cases";
+import { CONTROLS, SplitterCopy } from "./cases";
 import { strangeMoves } from "./judge";
 import type { SplitterRecording } from "./recording";
 

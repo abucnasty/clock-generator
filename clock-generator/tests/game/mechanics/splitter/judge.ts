@@ -1,6 +1,6 @@
 import { JoinModel } from "../../../../src/entities/belt/join/join-model";
 import { STEP } from "../../../../src/entities/belt/join/join-rules";
-import type { ExtraStep, Side, SplitterCopy } from "./cases";
+import { ExtraStep, OTHER, Side, SIDES, SplitterCopy } from "./cases";
 import { differences, LaneDifference, replay, SplitterRecording } from "./recording";
 import { OTHER_RULES, Rule, RULE, SplitterReference } from "./reference";
 
@@ -16,9 +16,6 @@ interface Place { line: string; position: number }
 /** For each tick, where each stack is, by its number */
 const placesOf = ({ lines, rows }: Recorded): Map<number, Place>[] =>
     rows.map(stacks => new Map(stacks.map(([line, position, id]) => [id, { line: lines[line][0], position }])));
-
-const SIDES = ["left", "right"] as const;
-const OTHER: Record<Side, Side> = { left: "right", right: "left" };
 
 /** A head at the edge of a splitter's input line in a tick: the output and the position the rule gives it, and the game; null where it stays */
 export interface Choice {

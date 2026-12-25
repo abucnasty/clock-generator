@@ -1,6 +1,3 @@
-import { createHash } from "crypto";
-import fs from "fs";
-import path from "path";
 import { describe, expect, test } from "vitest";
 import { compressed } from "../belt-join/recording";
 import { controlCopy, CONTROLS, EXTRA_STEPS, NO_PRIORITY } from "./cases";
@@ -8,13 +5,15 @@ import { CROSSED, HELD_OUT, SECOND_RUN, STEP_AGAIN } from "./held-out-cases";
 import { choicesOf, isWrong, strangeMoves, verdictOf } from "./judge";
 import { differences, loadRecording, predict, replay } from "./recording";
 import { OTHER_RULES, RULE } from "./reference";
+import { setupOf, SOUND_SETUP } from "./run-game";
 import { NOT_DECIDED, OTHER_CHOICES, SECOND_RUN_KEPT, seenPutOns } from "./second-run";
 import { facing } from "./shapes";
+import { source, storePredictions } from "./store";
 
 /**
  * The second run's copies and their judge, without Factorio: the judge on the recordings of the first run, then the
- * recordings of the second. With
- * SPLITTER_HELD_OUT_PREDICTIONS_DIR it stores the rule, the judge and the predicted rows before a game run.
+ * recordings of the second. With SPLITTER_HELD_OUT_PREDICTIONS_DIR it stores the rule, the judge and the predicted rows
+ * before a game run.
  */
 test("the copies are the ones that were planned, and none has a step written into its prediction", () => {
     expect([HELD_OUT.length, CROSSED.length, STEP_AGAIN.length]).toEqual([28, 6, 4]);
@@ -70,10 +69,7 @@ test.each(HELD_OUT.filter(({ layout }) => layout.splitters!.length === 2).map(co
 describe("the second run", () => {
     const kept = SECOND_RUN_KEPT.map(copy => ({ name: copy.name, copy, recording: loadRecording(copy.name) }));
     test.each(kept)("$name: recorded without priority, its lines as long as the layout's and one after the other as there", ({ copy, recording }) => {
-        expect(recording.priority).toEqual(["none", "none"]);
-        const lengths = new Map(recording.lines);
-        for (const line of copy.layout.lines) expect(lengths.get(line.id), line.id).toBe(line.length);
-        expect(strangeMoves(copy, recording)).toEqual([]);
+        expect(setupOf(copy, recording)).toEqual(SOUND_SETUP);
     });
     const crossed = (name: string) => CROSSED.some(copy => copy.name === name);
     test.each(kept.filter(({ name }) => !crossed(name) && !NOT_DECIDED.includes(name)))("$name: the rule gives every stack's line, position and number in every tick", ({ copy, recording }) => {
@@ -93,24 +89,16 @@ describe("the second run", () => {
     });
 });
 
-const out = process.env.SPLITTER_HELD_OUT_PREDICTIONS_DIR;
-test.runIf(out)("the rule, the judge and the rows are stored, and each held-out copy tells the rule from another", () => {
-    fs.mkdirSync(out!, { recursive: true });
-    if (fs.readdirSync(out!).length) throw new Error("Choose a new empty SPLITTER_HELD_OUT_PREDICTIONS_DIR");
-    const write = (name: string, data: Buffer) => {
-        fs.writeFileSync(path.join(out!, name), data);
-        return `${createHash("sha256").update(data).digest("hex")}  ${name}\n`;
-    };
+const STORE = "SPLITTER_HELD_OUT_PREDICTIONS_DIR";
+test.runIf(process.env[STORE])("the rule, the judge and the rows are stored, and each held-out copy tells the rule from another", () => {
     const predicted = [...HELD_OUT, ...STEP_AGAIN].map(copy => ({ copy, rows: predict(copy) }));
     const decided_by = Object.fromEntries(predicted.map(({ copy, rows }) => [copy.name,
         Object.entries(OTHER_RULES).filter(([, part]) => differences(rows, predict(copy, { ...RULE, ...part })).length).map(([name]) => name)]));
-    const sums = [write("rule.json", Buffer.from(JSON.stringify({ rule: RULE, decided_by }, null, 1)))];
-    for (const file of ["reference.ts", "row-reference.ts", "cases.ts", "shapes.ts", "held-out-cases.ts", "recording.ts", "judge.ts", "run-game.ts", "held-out.game.test.ts"]) {
-        sums.push(write(file, fs.readFileSync(path.join(__dirname, file))));
-    }
-    for (const { copy, rows } of predicted) sums.push(write(`${copy.name}.json.zst`, compressed(JSON.stringify(rows))));
-    fs.writeFileSync(path.join(out!, "SHA256SUMS"), sums.join(""));
-    fs.writeFileSync(path.join(out!, "stored-at.txt"), `${new Date().toISOString()}\n`);
+    storePredictions(STORE, [
+        ["rule.json", Buffer.from(JSON.stringify({ rule: RULE, decided_by }, null, 1))],
+        ...["reference.ts", "row-reference.ts", "cases.ts", "shapes.ts", "held-out-cases.ts", "recording.ts", "judge.ts", "run-game.ts", "held-out.game.test.ts"].map(source),
+        ...predicted.map(({ copy, rows }): [string, Buffer] => [`${copy.name}.json.zst`, compressed(JSON.stringify(rows))]),
+    ]);
     for (const { copy, rows } of predicted) expect([...choicesOf(copy, rows).filter(isWrong), ...strangeMoves(copy, rows)], copy.name).toEqual([]);
     for (const { name } of HELD_OUT) expect(decided_by[name], name).not.toEqual([]);
 }, 200_000);

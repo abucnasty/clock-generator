@@ -1,4 +1,4 @@
-import type { Side, SplitterCopy } from "./cases";
+import { OTHER, Side, SIDES, SplitterCopy } from "./cases";
 import { copy, CROSSED, Feed, HELD_OUT_TICKS } from "./held-out-cases";
 import { crossed, facing } from "./shapes";
 
@@ -8,9 +8,6 @@ import { crossed, facing } from "./shapes";
  * the spot asked. Here the streams are so thin that the open output takes everything and no belt before the splitter stands
  * (every-phase.test.ts shows it on the predicted rows). No copy here has an entry in EXTRA_STEPS. See README.md.
  */
-
-const SIDES = ["left", "right"] as const;
-const OTHER: Record<Side, Side> = { left: "right", right: "left" };
 
 /** The shut output needs about 350 ticks to fill at this density; it opens at 1000 */
 const THIN_TICKS = 1400;

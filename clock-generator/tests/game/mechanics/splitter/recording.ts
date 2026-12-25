@@ -2,9 +2,9 @@ import fs from "fs";
 import path from "path";
 import type { LineEnd } from "../../../../src/entities/belt/join/join-model";
 import { STRAIGHT_LINE_LENGTH } from "../../../../src/entities/belt/join/join-rules";
-import { EndAction, endLinesOf, JoinCopy, streamTicks } from "../belt-join/cases";
+import { EndAction, endLinesOf, JoinCopy, streamTicks, TICKS } from "../belt-join/cases";
 import { compressed, CopyRows, decompressed, JoinInfo, KeptCopy, keptCopy } from "../belt-join/recording";
-import { ExtraStep, SplitterCopy, TICKS } from "./cases";
+import type { ExtraStep, SplitterCopy } from "./cases";
 import { Rule, RULE, Stack } from "./reference";
 import { Reference, referenceOf } from "./row-reference";
 
@@ -23,7 +23,7 @@ export interface SplitterRecording extends Omit<KeptCopy, "rows"> {
 export const RECORDINGS_DIR = path.join(__dirname, "recordings");
 
 /** The belt join family's helpers read a copy's name, streams and hands alone */
-export const asJoinCopy = (copy: SplitterCopy): JoinCopy =>
+const asJoinCopy = (copy: SplitterCopy): JoinCopy =>
     ({ name: copy.name, about: copy.about, shape: "splitter", kept: false, streams: copy.streams, ends: copy.ends });
 
 export function recordingOf(copy: SplitterCopy, info: JoinInfo, game: CopyRows): SplitterRecording {
@@ -50,7 +50,8 @@ const endChanges = (copy: SplitterCopy, { t, action, chests }: EndAction): KeptC
     (copy.end_loaders ? [1, 2].map(lane => `${copy.end_loaders![chest.join()]}/${lane}`) : endLinesOf(chest))
         .map((line): KeptCopy["ends"][number] => [t, line, action === "block" ? "shut" : "loader"]));
 
-const sorted = (rows: StackRow[]) => rows.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+/** By line, then position, then number: the order of every tick's rows */
+export const sorted = (rows: StackRow[]) => rows.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
 
 /**
  * A file holds the rows stack by stack, a thirtieth of the size: for each put-on, the line and the position of its stack in
@@ -105,11 +106,17 @@ export function replay(copy: SplitterCopy, recording: Pick<KeptCopy, "lines" | "
     return run(copy, rule, recording.lines, recording.ends, recording.rows.length - 1, t => at.get(t) ?? [], [extra].flat());
 }
 
+/** The changes of a copy's ends as a recording has them, from what its script does */
+export const endsOf = (copy: SplitterCopy): KeptCopy["ends"] => (copy.ends ?? []).flatMap(action => endChanges(copy, action));
+
+/** The line, the insert spot and the ticks of each of a copy's streams */
+export const streamsOf = (copy: SplitterCopy) =>
+    copy.streams.map(s => ({ line: s.line, position: s.spot ?? STRAIGHT_LINE_LENGTH - 1, ticks: new Set(streamTicks(s)) }));
+
 /** The rows of a copy before any game run: an insert that finds no room on its belt is not done, as the game does it */
 export function predict(copy: SplitterCopy, rule: Rule = RULE): Run {
-    const ends = (copy.ends ?? []).flatMap(action => endChanges(copy, action));
-    const streams = copy.streams.map(s => ({ line: s.line, position: s.spot ?? STRAIGHT_LINE_LENGTH - 1, ticks: new Set(streamTicks(s)) }));
-    return run(copy, rule, copy.layout.lines.map(({ id, length }) => [id, length]), ends, copy.ticks ?? TICKS, (t, reference) => streams
+    const streams = streamsOf(copy);
+    return run(copy, rule, copy.layout.lines.map(({ id, length }) => [id, length]), endsOf(copy), copy.ticks ?? TICKS, (t, reference) => streams
         .filter(s => s.ticks.has(t) && reference.hasRoom(s.line, s.position)).map(({ line, position }): [string, number] => [line, position]));
 }
 

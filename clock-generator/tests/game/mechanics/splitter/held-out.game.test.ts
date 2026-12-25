@@ -1,7 +1,8 @@
 import fs from "fs";
 import path from "path";
 import { expect, test } from "vitest";
-import { controlCopy, CONTROLS, TICKS } from "./cases";
+import { TICKS } from "../belt-join/cases";
+import { controlCopy, CONTROLS } from "./cases";
 import { CROSSED, HELD_OUT, SECOND_RUN } from "./held-out-cases";
 import { choicesOf, isWrong, landingsOf, verdictOf } from "./judge";
 import { predict, recordingOf, writeRecording } from "./recording";
@@ -11,7 +12,8 @@ import { NOT_DECIDED, OTHER_CHOICES } from "./second-run";
 /**
  * Records the copies of the second run (held-out-cases.ts) beside the controls in one game. SPLITTER_CAPTURE_DIR keeps the
  * run; SPLITTER_COPIES records some of the copies. comparison.json there has the setup as the game reads it back, and every
- * copy as judge.ts judges it; the test expects what second-run.ts names, which was written after the first time. The controls are logged to their own last tick, so that they equal their committed files.
+ * copy as judge.ts judges it; the test expects what second-run.ts names, which was written after the first time. The
+ * controls are logged to their own last tick, so that they equal their committed files.
  */
 test("splitter: the game gives the rule's rows on the held-out copies", async context => {
     context.skip(!harness(), "Factorio harness is not configured");
