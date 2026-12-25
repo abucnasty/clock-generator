@@ -62,7 +62,7 @@ function luminanceOf({ r, g, b }: Rgba): number {
 
 /**
  * The contrast of `fg` on `bg`, 1 to 21. A translucent `fg` is blended over `bg`, as the browser draws it. A translucent
- * `bg` is blended over black, the darkest thing that could be under it: the table in `tokens.ts` gives every surface
+ * `bg` is blended over black, the darkest thing that could be under it: the table in `tokens.test.ts` gives every surface
  * opaque, so this only matters to a caller that measures a tint on its own.
  */
 export function contrastRatio(fg: string, bg: string): number {
