@@ -7,10 +7,10 @@ import { ChestType } from 'clock-generator/light';
 import type { ReactNode } from 'react';
 import {
     isRocketSilo,
-    type ChestFormData, type ContainerChestFormData, type ItemCountFormData, type RocketSiloFormData,
+    type ChestFormData, type ContainerChestFormData, type ItemCountFormData, type QualityName, type RocketSiloFormData,
     type SlotContainerFormData, type SlotContentFormData,
 } from '@/utils/configForm/formData';
-import { containerSlotCount, slotCounts, slotCountsText } from '@/utils/containerSlotFilters';
+import { containerSlotCount, resizedSlotFilters, slotCounts, slotCountsText } from '@/utils/containerSlotFilters';
 import { chestLabel } from '@/utils/entityLabel';
 import { ItemPickerField } from '@/controls/ItemPickerField';
 import { NumberField } from '@/controls/NumberField';
@@ -61,10 +61,14 @@ function SlotFields({ chest, item_names, onChange, name, field_sx }: {
     const contents = chest.contents ?? [];
     const nextSlot = (taken: { slot: number }[]) => Math.max(0, ...taken.map(row => row.slot)) + 1;
     const setContents = (rows: SlotContentFormData[]) => onChange({ contents: rows } as Partial<ChestFormData>);
+    const setWagonQuality = (quality: QualityName) => {
+        const slot_filters = chest.slot_filters && resizedSlotFilters(chest.slot_filters, containerSlotCount(chest), containerSlotCount({ type: chest.type, quality }));
+        onChange({ quality, ...(slot_filters !== chest.slot_filters && { slot_filters }) } as Partial<ChestFormData>);
+    };
     return <>
         {chest.type === ChestType.CARGO_WAGON && <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
             <QualityField value={chest.quality} input_aria_label={`Quality, ${name}`} sx={field_sx}
-                onChange={quality => onChange({ quality } as Partial<ChestFormData>)} />
+                onChange={setWagonQuality} />
         </Box>}
         <ContainerFilterGrid chest={chest} item_names={item_names} onChange={slot_filters => onChange({ slot_filters } as Partial<ChestFormData>)} />
         <RowList title="Contents" note="What each slot holds when the build starts, at most a stack."
