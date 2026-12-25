@@ -76,6 +76,14 @@ describe("an inserter starts a new hand below the insertion limit", () => {
     });
 });
 
+test("+300% rocket part productivity makes both rockets with 25 crafts, without it takes 100", () => {
+    const crafts = (name: string) => {
+        const {log} = caseOf(crafting, name);
+        return log["rocket-fuel"].filter(([, count], k) => k > 0 && count < log["rocket-fuel"][k - 1][1]).length;
+    };
+    expect([crafts("one-productivity"), crafts("one-10.3")]).toEqual([25, 100]);
+});
+
 describe("a craft makes room in a full slot", () => {
     test.each(NINES)("$name: one waiting hand gives one item a tick later, the inserter built last first", ({name}) => {
         const {log, inserters} = caseOf(crafting, name);
@@ -133,6 +141,8 @@ describe("a silo that has made both rockets", () => {
         expectBothDone(it, SOURCE_ON);
         for (const item of INGREDIENTS) expect.soft(valueAt(it.log[item], SOURCE_ON), item).toBe(STACKS[item] + 4 * HAND);
         expect(valueAt(it.log["rocket-fuel"], it.end)).toBe(84);
+        expect(it.end - SOURCE_ON).toBe(4200);
+        expect(valueAt(it.log.belt_moved!, it.end)).toBe(name === "full-moving-belt" ? 1 : 0);
         for (const {log} of it.inserters) {
             expect.soft(log.hand).toEqual([[0, 0], [SOURCE_ON, HAND]]);
             expect.soft(it.status(log.status, it.end)).toBe("waiting_for_space_in_destination");

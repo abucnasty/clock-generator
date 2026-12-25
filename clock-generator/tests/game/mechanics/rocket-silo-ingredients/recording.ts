@@ -22,6 +22,7 @@ export interface InserterInfo {
 export interface CaseInfo {
     name: string;
     crafting_speed: number;
+    /** The silo's own, from modules: 0 also where the force has rocket part productivity (cases.ts) */
     productivity_bonus: number;
     recipe: string;
     energy_required: number;

@@ -28,8 +28,8 @@ with empty slots or with a part of a craft in them. It says "waiting for source 
 sleep: an inserter that was switched off and on, and one that was built anew, did not start either. The same silo with 49
 of the 50 parts takes hands in the next tick. A hand that is already full still goes in, whole.
 
-**Full hands stay.** 16 rocket fuel at full slots, and 16 iron plates at a cargo of 1,000, did not change to the end of the
-run (4,200 and 1,400 ticks), beside a belt that moves and one that stands. When the cargo becomes full while a hand still
+**Full hands stay.** 16 rocket fuel at full slots, and 16 iron plates at a cargo of 1,000, did not change in the 4,200
+and 1,400 ticks that were left of the runs, beside a belt that moves and one that stands. When the cargo becomes full while a hand still
 collects, the hand stops where it is: 3 and 14 plates stayed.
 
 The simulator has the same rule for the limit (`OverloadMultiplier`), and `recordings.test.ts` compares the two at every
