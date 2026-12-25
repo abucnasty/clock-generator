@@ -1,6 +1,6 @@
-import type { FactorioBlueprint, FactorioBlueprintFile } from "../blueprints/blueprint";
-import { sha256 } from "../common/sha256";
-import type { ClockSchedule } from "./installation";
+import type { FactorioBlueprint, FactorioBlueprintFile } from "../../blueprints/blueprint";
+import { sha256 } from "../../common/sha256";
+import type { ClockSchedule } from "../installation";
 
 /** An exported clock: `result.subtick ?? result` of a generation, or anything with its blueprint and schedule */
 interface ExportedClock {

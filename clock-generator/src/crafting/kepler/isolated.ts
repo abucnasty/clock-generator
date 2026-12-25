@@ -9,8 +9,8 @@ import { currentRunMemo } from "../plan/run-backend";
 import { stagedCaptureOn } from "../staged-capture";
 import { withTickMaker } from "../run-log/tick-ledger";
 import type { AlternativeDefinition } from "../alternatives-types";
-import { KEPLER_RULE } from "../clock-strategy";
-import { catalogRowOf } from "../strategy-catalog";
+import { KEPLER_RULE } from "../clock/clock-strategy";
+import { catalogRowOf } from "../clock/strategy-catalog";
 
 /** Only the explicit comparison invokes this definition directly through runAlternativeOf. */
 export function keplerDefinition(run: AlternativeDefinition["run"]): AlternativeDefinition {

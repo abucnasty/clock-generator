@@ -8,7 +8,7 @@ import type { OpenRange } from '../data-types';
 import Fraction, { fraction } from '../data-types/fraction';
 import { laneFactsOfConfig } from '../entities/traits/build-traits';
 import type { FlowDirection, LaneEnd } from '../entities/traits/lane-facts';
-import type { SerializableClockWindows } from './clock';
+import type { SerializableClockWindows } from './clock/clock';
 import { capitalized, inserterNameInText, theName, lanesInSentence, NO_BUILD, textWords, type BuildToName } from './names/entity-name';
 import { droppedOnto, ModelLane, modelLanesOf, takenLanesOf, takenTogether, takerSpacingUnknown } from './shared-lane-lanes';
 import { HandDropped, LaidOutLane, LaneRow, type LaneRowLayout, runOnSharedLanes, SharedLaneLayout, sharedLaneLayoutOf } from './shared-lane-model';

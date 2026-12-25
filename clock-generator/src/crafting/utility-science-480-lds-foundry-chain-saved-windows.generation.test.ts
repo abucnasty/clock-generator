@@ -5,7 +5,7 @@ import { withPlanningPeriod, type PlanningConfig } from "../config/planning-peri
 import { clockFromWindows } from "./plan/unclocked-run";
 import { clockVerdictOf } from "./assessment";
 import { type BlueprintGenerationResult } from "./plan/unclocked-run-types";
-import { type SerializableClockWindows } from "./clock";
+import { type SerializableClockWindows } from "./clock/clock";
 import { disturbanceTrialOf } from "./trial-long-run";
 import { verdictOf } from "./disturbance-trial";
 import { quiet } from "./generate-blueprint-test-helpers";

@@ -9,14 +9,14 @@ import { Entity } from "../../../entities";
 import { onWindowCycles } from "./coordinated-sources";
 import * as groups from "../../candidates/coordinated-sources-groups";
 import { windowCycleClocksOf, type CoordinatedSourcesPart } from "../../candidates/coordinated-sources-parts";
-import { alternativeIdOf, strategyOf } from "../../clock-strategy";
-import { alwaysOnReasonsOf, classifyEntities, entityRoutesOf } from "../../enable-control-router";
+import { alternativeIdOf, strategyOf } from "../../clock/clock-strategy";
+import { alwaysOnReasonsOf, classifyEntities, entityRoutesOf } from "../../clock/enable-control-router";
 import { keplerDefinition } from "../../kepler/isolated";
 import { proposeChest } from "../../kepler/propose";
 import * as rank from "../rank";
 import * as eligibility from "../verification/eligibility";
 import { createEntityRegistryFromConfig } from "../../sequence/config-registry";
-import { catalogRowOf, strategyRowOf } from "../../strategy-catalog";
+import { catalogRowOf, strategyRowOf } from "../../clock/strategy-catalog";
 
 const result = { used_terminal_swing_count: 1, fuel_hand_room_ticks: {} };
 const findings = { destroyed_target: false };
@@ -45,8 +45,8 @@ it("keeps preference code out of the construction and routing runtime imports", 
             if (!direct_only) visit(target);
         }
     }
-    for (const entry of ["kepler/propose", "kepler/timing", "kepler/resolve", "enable-control-router",
-        "clock-strategy", "strategy-catalog"]) visit(path.join(root, entry + ".ts"));
+    for (const entry of ["kepler/propose", "kepler/timing", "kepler/resolve", "clock/enable-control-router",
+        "clock/clock-strategy", "clock/strategy-catalog"]) visit(path.join(root, entry + ".ts"));
     visit(path.join(root, "candidates/coordinated-sources-groups.ts"), true);
 });
 

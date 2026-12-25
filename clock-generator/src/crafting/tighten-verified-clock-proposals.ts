@@ -2,7 +2,7 @@ import { type Config } from '../config/schema';
 import { EnableControlMode } from '../common/enable-control-types';
 import { FactorioInserterState as State } from '../state/factorio-state-names';
 import { windowMap } from './installation';
-import { fuelRoomTicks, laneHandRoomTicks, type SerializableClockWindows } from './clock';
+import { fuelRoomTicks, laneHandRoomTicks, type SerializableClockWindows } from './clock/clock';
 import { inserterEnds } from './wake-ups/inserter-counters';
 import type { InserterHandSeries, StockRecording } from './wake-ups/machine-stock';
 import { windowsWithoutGhostWakeUps } from './plan/ghost-windows';

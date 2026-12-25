@@ -1,4 +1,4 @@
-import type { SerializableClockWindows } from '../../clock';
+import type { SerializableClockWindows } from '../../clock/clock';
 import { costKey } from '../rank';
 import { applyTighteningEdit, MAX_TIGHTEN_CONFIRMS, type TighteningGroupProposal } from '../../tighten-verified-clock-proposals';
 

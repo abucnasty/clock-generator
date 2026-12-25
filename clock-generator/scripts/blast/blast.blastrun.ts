@@ -44,7 +44,7 @@ import { zstdCompressSync } from 'node:zlib';
 import { test } from 'vitest';
 import { generateClockAlternatives } from '../../../../src/crafting/alternatives';
 import type { GenerateClockOptions } from '../../../../src/crafting/plan/unclocked-run-types';
-import { clockHash } from '../../../../src/crafting/clock-identity';
+import { clockHash } from '../../../../src/crafting/clock/clock-identity';
 import * as playerDescription from '../../../../src/blueprints/components/player-description';
 import { loadConfigFromFile } from '../../../../src/config/loader';
 import * as configPaths from '../../../../src/config/config-paths';

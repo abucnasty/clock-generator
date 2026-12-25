@@ -1,6 +1,6 @@
 import type { Config } from "../../config";
 import type { OpenRange } from "../../data-types";
-import type { SerializableClockWindows } from "../clock";
+import type { SerializableClockWindows } from "../clock/clock";
 import { inserterEnds } from "../wake-ups/inserter-counters";
 import type { StockRecording } from "../wake-ups/machine-stock";
 import { noteRunOfOneCopy, timedCheck } from "./maker-log";

@@ -4,7 +4,7 @@ import assert from "../../common/assert";
 import { default_logger } from "../../common/logger";
 import type { Config } from "../../config";
 import { Entity } from "../../entities";
-import type { AlwaysOnReason } from "../enable-control-router";
+import type { AlwaysOnReason } from "../clock/enable-control-router";
 import { windowRecords } from "../installation";
 import { aggregateRecoveryCoverage } from "../assessment";
 import { reasonOfError } from "../run-log/maker-log";

@@ -8,7 +8,7 @@ import Fraction, { fraction } from '../data-types/fraction';
 import { EntityId } from '../entities';
 import { laneFactsOfConfig } from '../entities/traits/build-traits';
 import { fractionOf } from '../entities/traits/ratio';
-import type { SerializableClockWindows } from './clock';
+import type { SerializableClockWindows } from './clock/clock';
 import { windowMap } from './installation';
 import { buildToNameOf } from './names/build-names';
 import { modelLanesOf } from './shared-lane-lanes';

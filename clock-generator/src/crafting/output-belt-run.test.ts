@@ -6,7 +6,7 @@ import type { Config } from "../config";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { simulateClockOnly } from "./trial-long-run";
-import { type SerializableClockWindows } from "./clock";
+import { type SerializableClockWindows } from "./clock/clock";
 
 import { freeSpanOf } from "./output-belt-run";
 import { outputBeltOf } from "./plan/core-result";

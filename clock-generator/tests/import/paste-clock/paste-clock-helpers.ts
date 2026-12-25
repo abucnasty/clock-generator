@@ -10,7 +10,7 @@ import { outputLinesAtSetpoint } from "../../../src/config/output-lines-at-setpo
 import type { SetpointRate } from "../../../src/config/setpoint-rate";
 import { withConfigFormat } from "../../../src/config/format";
 import { parseConfig } from "../../../src/config/loader";
-import { clockHash } from "../../../src/crafting/clock-identity";
+import { clockHash } from "../../../src/crafting/clock/clock-identity";
 import { generateClockAlternatives } from "../../../src/crafting/alternatives";
 import { geometryDataOf, worldDataOf } from "../../../src/import/assemble-data";
 import { decodeBlueprint } from "../../../src/import/decode";

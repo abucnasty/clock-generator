@@ -15,7 +15,7 @@ import * as coordinatedSourcesParts from "./candidates/coordinated-sources-parts
 import { coordinatedSourcesInputOf, type CheckedGroupedPart } from "./candidates/coordinated-sources-parts";
 import { currentRegionScope, withRegionScope, type RegionScope } from "./candidates/region-lift";
 import * as study from "./candidates/time-study-windows";
-import { EntityRouteError } from "./enable-control-router";
+import { EntityRouteError } from "./clock/enable-control-router";
 import { quiet, withSearches } from "./generate-blueprint-test-helpers";
 import { MAKER_REASON_CODES, type MakerLogEvent } from "./run-log/maker-log";
 import * as passes from "./output-swing-pass";

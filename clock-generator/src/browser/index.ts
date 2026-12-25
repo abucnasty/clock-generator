@@ -102,9 +102,9 @@ export { machineFuelOf } from '../config/supplied-fuel';
 // Blueprint Generation
 // ============================================================================
 
-export type { ClockStrategy, StrategyId, StrategyRef } from "../crafting/clock-strategy";
-export { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf } from "../crafting/strategy-catalog";
-export type { StrategyCatalogRow, TuningMethod, Selection, EnableControlStrategyRouter, EnableControl, SourceControl, ClockRouting, ClockSettings, SettingChip, OutputCountSetting, WindowCycleSetting, SharedWindowsSetting, LoopsSetting, DrillWindowsSetting, BeltPickupSetting } from "../crafting/strategy-catalog";
+export type { ClockStrategy, StrategyId, StrategyRef } from "../crafting/clock/clock-strategy";
+export { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf } from "../crafting/clock/strategy-catalog";
+export type { StrategyCatalogRow, TuningMethod, Selection, EnableControlStrategyRouter, EnableControl, SourceControl, ClockRouting, ClockSettings, SettingChip, OutputCountSetting, WindowCycleSetting, SharedWindowsSetting, LoopsSetting, DrillWindowsSetting, BeltPickupSetting } from "../crafting/clock/strategy-catalog";
 export { generateClockForConfig, generateClockWithSwingBackoff } from '../crafting/generate-clock';
 export { validateConfig, ConfigValidation } from '../crafting/plan/validate-config';
 export { planClockAlternatives, runClockAlternativeTask, runClockAlternativeTaskWithParts } from '../crafting/alternatives-plan';
@@ -115,10 +115,10 @@ export { TAKT_WITNESS_MAKER } from '../crafting/takt-witness-task';
 export { REGION_LAYER_MAKER, regionLayerInputOf, regionLayerTaskOf, RegionLayerInput } from '../crafting/region-layer-task';
 export { CoordinatedSourcesInput, CoordinatedSourcesPart } from '../crafting/candidates/coordinated-sources-parts';
 export { combineClockAlternativeRuns, nothingQualifies, type FindQualification, ClockRanking, rankingOf } from '../crafting/search';
-export { clockBeltLabel, ClockBelt, SerializableClockWindows } from '../crafting/clock';
+export { clockBeltLabel, ClockBelt, SerializableClockWindows } from '../crafting/clock/clock';
 export { BlueprintGenerationResult, GenerationProgress, ClockOnlyRun, FuelConsumptionView, GenerateClockOptions, SimulationStabilityCheck, SwingAttemptResult, SwingBackoffReport } from '../crafting/plan/unclocked-run-types';
 export { SearchReport, SearchCandidate, SearchRangeEdge } from '../crafting/candidates/search';
-export { AlwaysOnReason, AlwaysOnReasons } from '../crafting/enable-control-router';
+export { AlwaysOnReason, AlwaysOnReasons } from '../crafting/clock/enable-control-router';
 
 export { generateClockAlternatives, runRegionLayerTask } from '../crafting/alternatives';
 export type { SmallerTimeStudyAllowanceState } from '../crafting/alternatives-types';
@@ -409,7 +409,7 @@ export type {
     ReturnWitnessScope,
 } from "../crafting/assessment";
 export { hasPricedProof, priceClockLedger } from "../crafting/priced-proof";
-export { clockHash } from "../crafting/clock-identity";
+export { clockHash } from "../crafting/clock/clock-identity";
 
 export { compareKepler, type OrdinarySelection, type ComparisonRequest } from "../crafting/kepler/compare";
 export { inputKeyOf as keplerInputKey, exportKeyOf as keplerExportKey } from "../crafting/kepler/occurrence";

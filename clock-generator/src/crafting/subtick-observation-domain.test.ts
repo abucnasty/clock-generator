@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
-import { clockHash } from "./clock-identity";
+import { clockHash } from "./clock/clock-identity";
 import { judgeCounterSpan } from "./assessment";
 import * as unclockedRun from "./plan/unclocked-run";
 import * as trialStartPhases from "./trial-start-phases";

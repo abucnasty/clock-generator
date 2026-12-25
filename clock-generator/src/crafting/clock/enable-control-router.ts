@@ -1,10 +1,10 @@
 import * as E from "fp-ts/Either";
 import { absurd, pipe } from "fp-ts/function";
-import { Entity, EntityId, ReadableEntityRegistry } from "../entities";
-import type { ChestDrillClock, ChestDrillWhy } from "./chest-drill-windows";
+import { Entity, EntityId, ReadableEntityRegistry } from "../../entities";
+import type { ChestDrillClock, ChestDrillWhy } from "../chest-drill-windows";
 import type { ClockStrategy, ListedStrategyId, StrategyRef } from "./clock-strategy";
-import type { BlueprintGenerationResult } from "./plan/unclocked-run-types";
-import { alwaysEnabledInserters, loopInserters, type InserterClock } from "./sequence/unplanned-inserter-clock";
+import type { BlueprintGenerationResult } from "../plan/unclocked-run-types";
+import { alwaysEnabledInserters, loopInserters, type InserterClock } from "../sequence/unplanned-inserter-clock";
 import type { TuningMethod } from "./strategy-catalog";
 
 /**

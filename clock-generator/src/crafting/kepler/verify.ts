@@ -1,5 +1,5 @@
 import { CollectingLogger } from "../../common/logger";
-import { EntityRouteError, entityRoutesOf, type EntityRoutes } from "../enable-control-router";
+import { EntityRouteError, entityRoutesOf, type EntityRoutes } from "../clock/enable-control-router";
 import { clockedByConfig } from "../plan/unclocked-run-helpers";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { clockFromWindows } from "../plan/unclocked-run";
@@ -9,9 +9,9 @@ import { decodeBlueprintFileBrowser, encodeBlueprintFileBrowser } from "../../bl
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import type { ClockAlternative } from "../alternatives-types";
 import { aggregateRecoveryCoverage } from "../assessment";
-import { CircuitReplay } from "../circuit-replay";
+import { CircuitReplay } from "../clock/circuit-replay";
 import type { Config } from "../../config";
-import { KEPLER_RULE } from "../clock-strategy";
+import { KEPLER_RULE } from "../clock/clock-strategy";
 import { chestProtocol, requirements, type Chest, type VerificationRequest } from "../search/verification/requirements";
 import type { ComparisonWork } from "./ledger";
 import { startPhaseProofOn } from "../trial-core";

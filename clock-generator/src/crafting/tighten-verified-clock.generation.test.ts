@@ -21,7 +21,7 @@ import type { AsBuiltRun } from "./trial-as-built";
 const requireBuilt = createRequire(__filename);
 const pricing = requireBuilt("../../dist/crafting/priced-proof.js") as typeof import("./priced-proof");
 const proposals = requireBuilt("../../dist/crafting/tighten-verified-clock-proposals.js") as typeof import("./tighten-verified-clock-proposals");
-const routing = requireBuilt("../../dist/crafting/enable-control-router.js") as typeof import("./enable-control-router");
+const routing = requireBuilt("../../dist/crafting/clock/enable-control-router.js") as typeof import("./clock/enable-control-router");
 const trials = requireBuilt("../../dist/crafting/trial.js") as typeof import("./trial");
 const trial_core = requireBuilt("../../dist/crafting/trial-core.js") as typeof import("./trial-core");
 const verification = requireBuilt("../../dist/crafting/trial-as-built.js") as typeof import("./trial-as-built");

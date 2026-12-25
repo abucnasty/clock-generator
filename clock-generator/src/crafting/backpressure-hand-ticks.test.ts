@@ -5,7 +5,7 @@ import {Config} from "../config";
 import {loadConfigFromFile} from "../config/loader";
 import {withEveryLaneEnd} from "../entities/traits/lane-ends";
 import {OpenRange} from "../data-types";
-import {backpressureHandTicks, withWindowsAtLeast} from "./clock";
+import {backpressureHandTicks, withWindowsAtLeast} from "./clock/clock";
 import {game_fixture_paths} from "../../tests/game/helpers/fixture-paths";
 
 // The front underground exit's electromagnetic plant: its input inserter takes accumulators and supercapacitors, each

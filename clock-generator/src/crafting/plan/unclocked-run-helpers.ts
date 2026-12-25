@@ -27,7 +27,7 @@ import { withByProductLanes } from '../../config/by-product-lanes';
 import { laneFactsOfConfig } from '../../entities/traits/build-traits';
 import { everyInputLaneIsDeadEnd, withEveryLaneEnd } from '../../entities/traits/lane-ends';
 import { beltPickupCalibrationOf } from '../../entities/inserter/metadata/inserter-spec';
-import { SerializableClockWindows, fuelHandRoomTicks } from '../clock';
+import { SerializableClockWindows, fuelHandRoomTicks } from '../clock/clock';
 import { subtickClockForWindowCycle } from '../../common/subtick-window-cycle';
 import { fractional_starts } from './fractional-starts';
 import type { EntityEnableControlOverrideMap } from './unclocked-run-types';

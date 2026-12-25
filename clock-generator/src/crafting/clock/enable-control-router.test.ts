@@ -1,17 +1,17 @@
 import * as E from "fp-ts/Either";
 import { beforeAll, describe, expect, it } from "vitest";
-import { config_paths } from "../config/config-paths";
-import { test_config_paths } from "../../tests/configs/paths";
-import { loadConfigFromFile } from "../config/loader";
-import type { ReadableEntityRegistry } from "../entities";
-import type { ChestDrillClock } from "./chest-drill-windows";
+import { config_paths } from "../../config/config-paths";
+import { test_config_paths } from "../../../tests/configs/paths";
+import { loadConfigFromFile } from "../../config/loader";
+import type { ReadableEntityRegistry } from "../../entities";
+import type { ChestDrillClock } from "../chest-drill-windows";
 import type { ClockStrategy } from "./clock-strategy";
-import { ChestType } from "../common/entity-types";
+import { ChestType } from "../../common/entity-types";
 import { alwaysOnReasonsOf, chestDrillReasons, classifyEntities, unroutedInserterIds, EntityRouteError, entityRoutesOf, planningRunMovedNothing, routesOfResult, switchesNothing } from "./enable-control-router";
-import { entityRouteProblems, quiet } from "./generate-blueprint-test-helpers";
-import { generateClockForConfig } from "./generate-clock";
-import { createEntityRegistryFromConfig } from "./sequence/config-registry";
-import { alwaysEnabledInserters, loopInserters } from "./sequence/unplanned-inserter-clock";
+import { entityRouteProblems, quiet } from "../generate-blueprint-test-helpers";
+import { generateClockForConfig } from "../generate-clock";
+import { createEntityRegistryFromConfig } from "../sequence/config-registry";
+import { alwaysEnabledInserters, loopInserters } from "../sequence/unplanned-inserter-clock";
 
 const drill = (extra: Partial<ChestDrillClock>): ChestDrillClock =>
     ({ drill_id: 1, chest_id: 1, chest_type: "buffer-chest", item: { name: "iron-ore", quality: "normal" }, enabled_ticks: null, window_count: 0, planned: true, ...extra });

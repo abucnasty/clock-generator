@@ -18,7 +18,7 @@ import {
     type ClockRunProof, type OutputReason, type StartUpShortfall, type TargetProduction,
 } from './assessment';
 import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, disturbanceTrialsOf, ExcessLoss, LossOutcome, lossLimitOf, reportOf, type SkippedTrial, withEveryTrialCounted } from './disturbance-trial';
-import { SerializableClockWindows, rotateRanges } from './clock';
+import { SerializableClockWindows, rotateRanges } from './clock/clock';
 import { subtickClockForWindowCycle, type SubtickWindowCycle } from '../common/subtick-window-cycle';
 import { orbitJudgingOn } from './plan/run-backend';
 import { TARGET_RATE_TOLERANCE } from './search';

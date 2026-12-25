@@ -12,7 +12,7 @@ import { Entity, type ReadableEntityRegistry } from "../../entities";
 import { clockCounter, witnessBlueprintMetadata, type SignalPerInserterBlueprint } from "./blueprint";
 import { combinatorKey, combinatorLetters } from "./combinator-letters";
 import { itemIcons, lockFilterDescription, PART_OF_THE_CLOCK } from "./descriptions";
-import { CircuitReplay } from "../circuit-replay";
+import { CircuitReplay } from "../clock/circuit-replay";
 import {
     encodeWitnessGate, phaseOf, validWitnessBus, witnessBit, witnessConditionCount, type WitnessProgram,
 } from "../plan/witness-feed-gates";

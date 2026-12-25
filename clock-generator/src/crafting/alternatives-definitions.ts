@@ -10,7 +10,7 @@ import { default_logger } from '../common/logger';
 import { needsSampledCounterRecovery, withSampledCounterRecovery, type AsBuiltStabilityCheck, type ClockAssessment } from './assessment';
 import { type DisturbanceTrialVerdict } from './disturbance-trial';
 import { chestDrillFallbackConfig, hasPlannedChestDrill } from './chest-drill-windows';
-import { delayedHandRoomTicks, fuelRoomTicks } from './clock';
+import { delayedHandRoomTicks, fuelRoomTicks } from './clock/clock';
 import { timeDivisionWindowsClock } from './candidates/time-division-windows';
 import { pitchPickupsClock } from './candidates/pitch-pickups';
 import { canRoundRobinPollingShorten } from './candidates/round-robin-polling';

@@ -4,7 +4,7 @@ import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
 import { generateClockForConfig } from "./generate-clock";
-import { rotateRanges } from "./clock";
+import { rotateRanges } from "./clock/clock";
 import { BuildRun, RunOptions } from "./plan/unclocked-run-types";
 import { runBuild } from "./plan/unclocked-run-build";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";

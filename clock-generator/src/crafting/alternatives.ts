@@ -22,7 +22,7 @@ import { resultEvents } from './run-log/maker-log-events';
 import { withStartPhaseProof } from './trial-core';
 import { materializeReturnWitnesses, proofRequested, releaseReturnWitnessInterning, type RecoveryProof } from './assessment';
 import { priceClockLedger } from './priced-proof';
-import type { ClockStrategy, DefinitionSettings } from './clock-strategy';
+import type { ClockStrategy, DefinitionSettings } from './clock/clock-strategy';
 import { exploredClocksOf, isExplored } from './explore';
 import type { NotMadeClock } from './why-not-stable';
 import { currentLaneFeeders, withBuildFeeders } from './copies-verdict';
@@ -32,7 +32,7 @@ import { currentRegionScope, withRegionScope, type RegionScope } from './candida
 import { clocksToLift, liftedClockOf, regionCutOf, regionStaggerEvents, type CutClock } from './region-layer';
 import { confirmationCutApplies, madeUnderConfirmationCut } from './confirmation-cut';
 import { REGION_LAYER_LABEL, REGION_LAYER_MAKER, regionLayerInputOfWithModel, type RegionLayerInput } from './region-layer-task';
-import { EntityRouteError } from './enable-control-router';
+import { EntityRouteError } from './clock/enable-control-router';
 import { primaryExportBlueprint } from './installation';
 import { buildLanesOf } from './checked-lanes-types';
 import { withOtherClocks } from './other-clocks';

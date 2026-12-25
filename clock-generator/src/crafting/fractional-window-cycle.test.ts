@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { OpenRange } from "../data-types";
-import { windowOfTicks, windowTicks, withWindowsAtLeast, withWindowsKeepingLength, withWindowsLengthened } from "./clock";
+import { windowOfTicks, windowTicks, withWindowsAtLeast, withWindowsKeepingLength, withWindowsLengthened } from "./clock/clock";
 import { subtickClockForWindowCycle } from "../common/subtick-window-cycle";
 import { evenlySpacedOutputWindows, paddedWindows } from "./candidates/transforms";
 import { movedOutputSwingCandidates } from "./candidates/time-study-derive";

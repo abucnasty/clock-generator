@@ -10,7 +10,7 @@ import { Entity, EntityId } from '../entities';
 import { laneFactsOfConfig } from '../entities/traits/build-traits';
 import { beltSpeedOf, tilesPerTickOf } from '../entities/belt/belt-speed';
 import { handOfItem, traitsOf, traitsOfMachine } from '../entities/traits/traits-of';
-import type { SerializableClockWindows } from './clock';
+import type { SerializableClockWindows } from './clock/clock';
 import { computeMachineTargetRates } from './machine-target-rates';
 import { OutputCyclePlan } from './sequence/cycle/output-cycle';
 import { targetInsertersOf, targetItemOf, targetMachinesOf } from './sequence/cycle/target-ends';

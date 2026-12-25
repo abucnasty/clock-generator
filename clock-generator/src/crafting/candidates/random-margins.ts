@@ -5,7 +5,7 @@ import type { Ingredient } from "../../data";
 import { ItemMap } from "../../data/item-ref";
 import { OpenRange } from "../../data-types";
 import { fraction } from "../../data-types/fraction";
-import { rotateRanges } from "../clock";
+import { rotateRanges } from "../clock/clock";
 import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { destroyedTargetCrafts, resultTakersOf } from "../sequence/cycle/swing-counts";
 import { targetInsertersOf, targetMachinesOf } from "../sequence/cycle/target-ends";

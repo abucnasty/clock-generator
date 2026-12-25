@@ -10,7 +10,7 @@ import { InserterStatus } from "../../state";
 import { Logger } from "../../common/logger";
 import { chestAsModelled } from "../../config/modelled-chest";
 import { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
-import { lastPosition, positionStep, windowTicks, withWindowsKeepingLength, withWindowsLengthened } from "../clock";
+import { lastPosition, positionStep, windowTicks, withWindowsKeepingLength, withWindowsLengthened } from "../clock/clock";
 import { withConfirmationCut } from "../confirmation-cut";
 import { TrialRun } from "../plan/unclocked-run-build";
 import { alwaysEnabledByConfig, windowsFromHistory } from "../plan/unclocked-run-helpers";

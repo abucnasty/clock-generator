@@ -84,7 +84,7 @@ const flag = name => argv.includes(name);
 const sha256File = file => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 /** the identity hash of a clock file written by export-clock.js: its blueprint string decoded, tags and descriptions stripped, and its schedule (what find() names a clock by) */
 function clockFileHash(file) {
-    const { clockHash } = dist("crafting/clock-identity.js");
+    const { clockHash } = dist("crafting/clock/clock-identity.js");
     const clock = JSON.parse(fs.readFileSync(file, "utf8"));
     if (typeof clock.blueprint !== "string" || clock.schedule === undefined) throw new Error(`${file} is not a clock file of export-clock.js (it has no blueprint string and schedule)`);
     const decoded = JSON.parse(zlib.inflateSync(Buffer.from(clock.blueprint.slice(1), "base64")).toString("utf-8"));
@@ -107,7 +107,7 @@ async function configOf(seeded = false) {
 /** finds the clock with the hash among the alternatives the generator makes */
 async function find() {
     const { generateClockAlternatives } = dist("crafting/alternatives.js");
-    const { clockHash } = dist("crafting/clock-identity.js");
+    const { clockHash } = dist("crafting/clock/clock-identity.js");
     const config = await configOf();
     const generated = generateClockAlternatives(config, { logger: quiet });
     const wanted = opt("--hash");

@@ -6,7 +6,7 @@ import { recordInFactorio } from "../../../src/harness/factorio-harness";
 import { scheduledInserterIds } from "../../../src/harness/factorio-harness-blueprint";
 import { generateClockAlternatives } from "../../../src/crafting/alternatives";
 import { composeProbeSource } from "../helpers/probe-source";
-import { clockHash } from "../../../src/crafting/clock-identity";
+import { clockHash } from "../../../src/crafting/clock/clock-identity";
 import { runHolds } from "./clock-controls";
 import { EM480, em480Fixture } from "./electromagnetic-science-480-clock-fixtures";
 import { writeEm480Replay } from "./electromagnetic-science-480-output-belt-replay";

@@ -8,7 +8,7 @@ import type { Ingredient } from "../../data";
 import { OpenRange } from "../../data-types";
 import { weightUnits, weightUnitsOf } from "../../common/item-weight";
 import { countDistribution, RANDOM_MARGIN_LEVEL, rollsPerCraft } from "./random-margins";
-import { rotateRanges } from "../clock";
+import { rotateRanges } from "../clock/clock";
 import { textWords } from "../names/entity-name";
 
 /**

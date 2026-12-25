@@ -9,7 +9,7 @@ import { EntityId } from '../entities';
 import type { Logger } from '../common/logger';
 import type { StockRecording } from './wake-ups/machine-stock';
 import { judgeCounterSpan } from './assessment';
-import { rotateRanges } from './clock';
+import { rotateRanges } from './clock/clock';
 import { withoutInternalTerminalSwingCount } from './output-swing-pass';
 import { withOwnStabilityCheck } from './plan/run-memo';
 import { historiesAskedAtOnce } from './plan/run-backend';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { BlueprintWire } from "../blueprints/components";
+import type { BlueprintWire } from "../../blueprints/components";
 import { CircuitReplay } from "./circuit-replay";
 
 const signal = (name: string) => ({ name: `signal-${name}` });

@@ -5,7 +5,7 @@ import { Duration, OpenRange } from '../../data-types';
 import type { SerializableMachineFacts } from '../../data-types/machine-facts';
 import type { PlannerGraph } from '../../data-types/planner-graph';
 import { Entity, handSizeFor } from '../../entities';
-import type { AlwaysOnReason } from '../enable-control-router';
+import type { AlwaysOnReason } from '../clock/enable-control-router';
 import { exportedItemsOf, exportShortfallsOfRun } from '../export-delivery';
 import { graphOf } from './feasibility/assert-feasible';
 import { CodedError } from '../run-log/maker-log';

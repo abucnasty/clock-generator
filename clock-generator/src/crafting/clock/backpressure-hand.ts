@@ -1,4 +1,4 @@
-import { BeltSpeed } from "../entities/belt";
+import { BeltSpeed } from "../../entities/belt";
 
 
 interface Stack {position: number; count: number}

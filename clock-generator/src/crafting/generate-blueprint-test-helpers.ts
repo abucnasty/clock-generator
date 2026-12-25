@@ -2,7 +2,7 @@ import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
 import { EntityId } from "../entities";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
-import { routesOfResult } from "./enable-control-router";
+import { routesOfResult } from "./clock/enable-control-router";
 import { clockedByConfig } from "./plan/unclocked-run-helpers";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives-plan";
 import type { GenerateClockOptions } from "./plan/unclocked-run-types";

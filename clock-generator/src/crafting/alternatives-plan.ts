@@ -10,7 +10,7 @@ import { warnSideLoadedDrops } from '../config/side-loaded-drop';
 import { warnMachinePrototypes } from '../config/machine-prototype';
 import { Logger, default_logger } from '../common/logger';
 import { hasPlannedChestDrill } from './chest-drill-windows';
-import { planningRunMovedNothing } from './enable-control-router';
+import { planningRunMovedNothing } from './clock/enable-control-router';
 import { perHandWindowsClock } from './candidates/round-robin-polling';
 import { timeStudyWindowsClock } from './candidates/time-study-windows';
 import { terminalCountForAlternativePlanning } from './generate-clock';
